@@ -1,5 +1,5 @@
 /**
- * Tunnel-type selector semantics (UISF2-002 / UI2-006): the Local/Remote/Dynamic
+ * Tunnel-type selector semantics: the Local/Remote/Dynamic
  * choice is the shared ui/RadioGroup card variant, so it is a radiogroup named
  * by its visible "Tunnel type" label, exposes aria-checked, and supports Radix
  * arrow-key roving selection.
@@ -111,7 +111,7 @@ function description(el: HTMLElement): string {
 setupConnectionsRegion();
 setupAgentsRegion();
 
-describe("TunnelEditor — tunnel type selector (UISF2-002)", () => {
+describe("TunnelEditor — tunnel type selector", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -150,7 +150,7 @@ describe("TunnelEditor — tunnel type selector (UISF2-002)", () => {
 
   it("starts with the type the New menu asked for (#6028)", async () => {
     await render(null, "remote");
-    // Chosen once: the kinds show when asked for (U-008).
+    // Chosen once: the kinds show when asked for.
     expect(q("tunnel-editor-type-selector")).toBeNull();
     expect(q("tunnel-editor-title").textContent).toBe("Let a server reach something here");
     click(q("tunnel-editor-change-type"));
@@ -179,7 +179,7 @@ describe("TunnelEditor — tunnel type selector (UISF2-002)", () => {
     expect(saved.tunnelType.type).toBe("remote");
   });
 
-  it("names every control and leaves no orphan <label> (UISF2-010, #4351)", async () => {
+  it("names every control and leaves no orphan <label> (#4351)", async () => {
     await render();
     expect(getByRole("radiogroup", "What it is for", container)).toBe(
       q("tunnel-editor-type-selector")

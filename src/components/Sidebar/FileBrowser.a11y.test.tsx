@@ -1,5 +1,5 @@
 /**
- * Accessibility semantics of the file browser list (#4349, audit A11Y2-007).
+ * Accessibility semantics of the file browser list (#4349).
  *
  * The list must be a named, multi-selectable listbox whose rows are options
  * exposing their selection through aria-selected (#4559), whose accessible

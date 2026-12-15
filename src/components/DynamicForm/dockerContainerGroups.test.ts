@@ -83,7 +83,7 @@ describe("composeServicesFromContainers (#3784)", () => {
   });
 });
 
-describe("docker grouping uses the shared name collator (#4374, I18N2-003)", () => {
+describe("docker grouping uses the shared name collator (#4374)", () => {
   it("orders compose projects naturally (proj2 before proj10)", () => {
     const groups = groupContainersByComposeProject([
       c("a", "proj10"),

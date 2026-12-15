@@ -1,5 +1,5 @@
 /**
- * PluginCatalogSettings (PROD-048, #6678): Settings → Plugins → Add a plugin.
+ * PluginCatalogSettings (#6678): Settings → Plugins → Add a plugin.
  * Pins that all three routes (Browse, From file, From URL) sit side by side,
  * the index is fetched only on request, the index URL override starts folded,
  * entries show their compatibility (ABI / platform / toolchain / native) and

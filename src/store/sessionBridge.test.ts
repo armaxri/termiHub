@@ -296,7 +296,7 @@ describe("shared region reconcile fan-out", () => {
   });
 });
 
-describe("version guard (FES-006)", () => {
+describe("version guard", () => {
   const life = (status: ProjectedSessionLifecycle["status"]): ProjectedSessionLifecycle => ({
     status,
     reconnect: initialReconnectState,
@@ -566,7 +566,7 @@ describe("regionExited — the overlay mount-gate predicate (#2621)", () => {
   });
 });
 
-describe("authFailed — terminal non-retryable auth rejection (SM-005)", () => {
+describe("authFailed — terminal non-retryable auth rejection", () => {
   const life = (
     status: ProjectedSessionLifecycle["status"],
     extra = {}

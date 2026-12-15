@@ -174,7 +174,7 @@ describe("eventMatchesCombo", () => {
   });
 });
 
-describe("eventMatchesCombo — layout-independent physical-key matching (I18N-011)", () => {
+describe("eventMatchesCombo — layout-independent physical-key matching", () => {
   // Letter/digit position shortcuts (Ctrl/Cmd+K, Cmd+0, …) must match the
   // physical key via event.code, so they fire on the same physical key on any
   // keyboard layout — even when the produced character (event.key) differs.
@@ -241,7 +241,7 @@ describe("eventMatchesCombo — layout-independent physical-key matching (I18N-0
   });
 });
 
-describe("findMatchingAction — layout-independent (I18N-011, Linux/Win context)", () => {
+describe("findMatchingAction — layout-independent (Linux/Win context)", () => {
   beforeEach(() => {
     clearOverrides();
   });
@@ -262,7 +262,7 @@ describe("findMatchingAction — layout-independent (I18N-011, Linux/Win context
   });
 });
 
-describe("processKeyEvent — layout-independent chords (I18N-011, macOS context)", () => {
+describe("processKeyEvent — layout-independent chords (macOS context)", () => {
   let originalAgent: PropertyDescriptor | undefined;
 
   beforeEach(() => {

@@ -52,7 +52,7 @@ export function importSummary(result: VaultImportResult): string {
 
 /**
  * Restore the passwords of an encrypted export an older termiHub made (its
- * Export vault, PROD-063) into the current store. Opened from Backup & restore
+ * Export vault) into the current store. Opened from Backup & restore
  * (#5860); the words follow the chosen store, not "vault".
  *
  * Two steps: pick the file + enter its passphrase → preview (counts and

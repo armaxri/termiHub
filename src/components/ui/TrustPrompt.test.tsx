@@ -1,9 +1,9 @@
 /**
- * Tests for the shared {@link TrustPrompt} primitive (UISF-007) — the
+ * Tests for the shared {@link TrustPrompt} primitive — the
  * trust-on-first-use dialog behind both the SSH host-key and RDP certificate
  * prompts. Verifies the three verdicts fire the right callbacks, that a changed
  * identity surfaces the MITM warning, and that a `copyable` fact copies its
- * value to the clipboard and confirms (UX-034).
+ * value to the clipboard and confirms.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";

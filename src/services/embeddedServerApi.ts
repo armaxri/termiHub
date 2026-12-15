@@ -17,7 +17,7 @@ export async function deleteEmbeddedServer(serverId: string): Promise<void> {
 }
 
 /**
- * Read a server's access log and detailed stats (PROD-034/036). Only entries
+ * Read a server's access log and detailed stats. Only entries
  * with a sequence number above `sinceSeq` are returned, so callers can poll
  * incrementally. Resolves `null` when the server has no desktop-hosted log
  * (never started on this computer, or hosted on an agent).

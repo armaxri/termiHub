@@ -1,9 +1,9 @@
 /**
  * Tests for {@link RemoteDesktopCertPrompt} — the RDP certificate-trust dialog
- * (#1767), now rendered through the shared {@link TrustPrompt} primitive
- * (UISF-007). Verifies the three verdicts route the right (accept, remember)
+ * (#1767), now rendered through the shared {@link TrustPrompt} primitive.
+ * Verifies the three verdicts route the right (accept, remember)
  * pair, that a changed certificate shows the MITM warning, and that the
- * fingerprint is copyable (UX-034).
+ * fingerprint is copyable.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";

@@ -97,7 +97,7 @@ export const COLOR_TO_CSS_VAR: Record<keyof ThemeColors, string> = {
 };
 
 /**
- * Elevation shadow tokens, tuned per color scheme (UI-012). The dark scheme's
+ * Elevation shadow tokens, tuned per color scheme. The dark scheme's
  * heavy dark-alpha shadows read as muddy smudges on the light theme's pale
  * surfaces, flattening depth. Light schemes therefore get softer, lower-alpha
  * shadows (and drop the dark scheme's inset white top-highlight, which is
@@ -134,7 +134,7 @@ const changeCallbacks = new Set<ThemeChangeCallback>();
 /**
  * Monotonic counter bumped every time a theme is (re-)applied. Lets consumers
  * that bake resolved colours into something CSS cannot reach (a uPlot canvas)
- * key a rebuild on it via `useSyncExternalStore` (UI2-004).
+ * key a rebuild on it via `useSyncExternalStore`.
  */
 let themeRevision = 0;
 
@@ -223,7 +223,7 @@ function setCssVariables(theme: ThemeDefinition): void {
   for (const [key, cssVar] of Object.entries(COLOR_TO_CSS_VAR)) {
     root.style.setProperty(cssVar, theme.colors[key as keyof ThemeColors]);
   }
-  // Elevation shadows are tuned per color scheme (UI-012): light themes get
+  // Elevation shadows are tuned per color scheme: light themes get
   // softer, lower-alpha shadows so depth reads on pale surfaces. Written every
   // apply so switching light->dark (or vice versa) restores the correct set.
   for (const [token, value] of Object.entries(ELEVATION_SHADOWS[theme.colorScheme])) {
@@ -272,7 +272,7 @@ export function applyTheme(
   // The next window or start paints this theme before it loads (#7229).
   rememberBootTheme(setting, currentTheme);
   // Settings-driven applies (theme switch, custom-theme save, workspace
-  // override) notify too, so canvas consumers recolour live (UI2-004).
+  // override) notify too, so canvas consumers recolour live.
   notifyThemeChange();
 
   if (setting === "system" && typeof window !== "undefined") {

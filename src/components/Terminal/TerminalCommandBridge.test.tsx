@@ -1,5 +1,5 @@
 /**
- * Tests for the terminal command bridge (PROD-054).
+ * Tests for the terminal command bridge.
  *
  * The bridge listens for the `termihub:*` DOM events that palette/keyboard
  * callers dispatch from outside the terminal registry provider, and forwards

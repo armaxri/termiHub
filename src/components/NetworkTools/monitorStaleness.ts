@@ -42,8 +42,8 @@ export function isMonitorStale(
  * @param now - current epoch millis (defaults to `Date.now()`)
  */
 export function formatCheckedAgo(timestampMs: number, now: number = clock.now()): string {
-  // Delegates to the shared relative-time helper with second granularity
-  // (LIBFE-002). Unlike `formatRelativeTime`, monitors keep the compact
+  // Delegates to the shared relative-time helper with second granularity.
+  // Unlike `formatRelativeTime`, monitors keep the compact
   // "Nd ago" form indefinitely rather than falling back to an absolute date.
   return formatRelativeAgo(now - timestampMs, { seconds: true });
 }

@@ -14,8 +14,8 @@ import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 
 /**
- * Workspaces domain slice — a cut of the appStore god-module split
- * (ARCH-001 / FES-011), following the earlier slices PR #2880 (file-browser),
+ * Workspaces domain slice — a cut of the appStore god-module split,
+ * following the earlier slices PR #2880 (file-browser),
  * #2890 (transfers), #2902 (monitoring) and #2909 (connection-tree).
  *
  * Only the cleanly-separable **workspace list / CRUD** surface lives here: the
@@ -78,7 +78,7 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
 
   deleteWorkspaceFromBackend: async (workspaceId) => {
     // Only mutate local state after the backend delete resolves, and rethrow
-    // on failure so the caller can surface the error (GAP G7). A swallowed
+    // on failure so the caller can surface the error. A swallowed
     // failure would optimistically remove the item, then silently "un-delete"
     // it on the next loadWorkspaces with no explanation.
     await apiDeleteWorkspace(workspaceId);

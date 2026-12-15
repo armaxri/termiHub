@@ -1,5 +1,5 @@
 /**
- * #5823 (R-003): the "Agent disconnected" banner was cut off at 800x600 and a
+ * #5823: the "Agent disconnected" banner was cut off at 800x600 and a
  * toast covered its Reconnect button. These pin the fix: the banner sits at
  * the top of the pane, its copy is short and wraps instead of clipping, it is
  * a toast keep-clear zone, and Reconnect stays clickable with a toast on screen.
@@ -121,7 +121,7 @@ describe("TerminalViewModeBanner layout (#5823)", () => {
     agentDisconnected["tab-a"] = true;
     render("tab-a");
     const label = q("terminal-view-mode-banner").querySelector(".terminal-view-mode-banner__label");
-    // The R-003 sentence was 92 characters; heading + hint now fit one line.
+    // A 92-character sentence wraps; heading + hint fit one line.
     expect(label?.textContent).toBe(`Agent disconnected. ${VIEW_MODE_ENTER_HINT}`);
     expect(label!.textContent!.length).toBeLessThanOrEqual(48);
     // The full instruction stays in the tooltip; the announcement is the

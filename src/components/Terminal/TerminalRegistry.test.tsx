@@ -981,7 +981,7 @@ describe("fitTerminal — degenerate-container guard (#2693)", () => {
   });
 });
 
-describe("search results wiring (PROD-058)", () => {
+describe("search results wiring", () => {
   /** Minimal SearchAddon mock with a controllable onDidChangeResults emitter. */
   function createMockSearchAddon() {
     const listeners = new Set<(r: ISearchResultChangeEvent) => void>();

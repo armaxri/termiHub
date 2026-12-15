@@ -1,5 +1,5 @@
 /**
- * Split-guard tests (PROD-060): a pane may only be split when the resulting
+ * Split-guard tests: a pane may only be split when the resulting
  * panes stay at or above the minimum usable size, so splitting can never produce
  * an unusable sliver. Exercises the pure `panelTree` helpers directly.
  */
@@ -20,7 +20,7 @@ function split(
   return { type: "split", id, direction, children, ...(sizes ? { sizes } : {}) };
 }
 
-describe("leafSizePercent (PROD-060)", () => {
+describe("leafSizePercent", () => {
   it("reports the whole window for a sole root leaf", () => {
     expect(leafSizePercent(leaf("solo"), "solo")).toBe(100);
   });
@@ -44,7 +44,7 @@ describe("leafSizePercent (PROD-060)", () => {
   });
 });
 
-describe("canSplitLeaf (PROD-060)", () => {
+describe("canSplitLeaf", () => {
   it("allows splitting a full-window pane", () => {
     expect(canSplitLeaf(leaf("solo"), "solo")).toBe(true);
   });

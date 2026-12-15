@@ -85,13 +85,13 @@ describe("the Run local process step", () => {
     });
   });
 
-  it("both blocked kinds say that nothing of the automation runs (A-031)", () => {
+  it("both blocked kinds say that nothing of the automation runs", () => {
     for (const reason of [LOCAL_PROCESS_STEP_REASON, UNKNOWN_STEP_REASON]) {
       expect(reason).toMatch(/^Will not run: .* Nothing of the automation runs until you /);
     }
   });
 
-  it("without the switch: Save and run is unavailable and says why; Save works (A-032)", async () => {
+  it("without the switch: Save and run is unavailable and says why; Save works", async () => {
     await open(false);
     expect(query("automation-editor-footer-note")?.textContent).toBe(
       "Cannot run: local programs are switched off."
@@ -104,7 +104,7 @@ describe("the Run local process step", () => {
     expect((await editor.save()).name).toBe("Renamed");
   });
 
-  it("Open Settings steps aside and keeps the draft (A-031)", async () => {
+  it("Open Settings steps aside and keeps the draft", async () => {
     await open(false);
     const openSettingsTab = vi.fn();
     act(() => useAppStore.setState({ openSettingsTab }));

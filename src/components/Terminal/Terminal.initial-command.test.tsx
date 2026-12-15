@@ -1,5 +1,5 @@
 /**
- * Regression tests for the workspace-launch initial command (FEC-003).
+ * Regression tests for the workspace-launch initial command.
  *
  * Before the fix, the initial command was sent via a naked
  * `setTimeout(() => sendInput(sessionId, cmd + "\n"), 200)`:
@@ -170,7 +170,7 @@ async function mountAndConnect(props: Record<string, unknown> = {}) {
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
-describe("Terminal — initial command readiness (FEC-003)", () => {
+describe("Terminal — initial command readiness", () => {
   it("sends the initial command once when the first output chunk arrives", async () => {
     vi.useFakeTimers();
     try {

@@ -1,6 +1,6 @@
 /**
- * The sidebar monitor rows are built on the shared SidebarListItem (#5193,
- * audit UI-006): status dot + name + actions on the first line, actions
+ * The sidebar monitor rows are built on the shared SidebarListItem (#5193):
+ * status dot + name + actions on the first line, actions
  * reachable from the keyboard. Since #5789 the row follows the list-row rule:
  * the name (the URL when unnamed), the description and a marker only when the
  * state needs attention; the URL, method, interval and latest reading are in

@@ -6,7 +6,7 @@ interface RemoteDesktopCertPromptProps {
   prompt: RemoteDesktopCertPromptPayload | null;
   /**
    * The name of the connection being opened or tested, shown above the host
-   * (#5862, R-111). Omitted when there is none to name.
+   * (#5862). Omitted when there is none to name.
    */
   connectionName?: string;
   /** Called with the user's verdict: `accept` proceeds, `remember` persists it. */
@@ -23,7 +23,7 @@ interface RemoteDesktopCertPromptProps {
  * *changed* for a previously-trusted host (`changed`), the dialog warns
  * prominently about a possible man-in-the-middle before offering to proceed.
  *
- * Rendered through the shared {@link TrustPrompt} primitive (UISF-007), so the
+ * Rendered through the shared {@link TrustPrompt} primitive, so the
  * MITM warning and three-verdict footer stay identical to the SSH host-key
  * prompt, and names the connection the user opened (#5862). The verdict is
  * routed back to the backend via `remoteDesktopCertDecision`.

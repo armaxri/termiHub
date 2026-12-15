@@ -27,12 +27,12 @@ const summary = (over: Partial<ScheduleSummaryInput> = {}) =>
     ...over,
   });
 
-describe("scheduleSummary: what will happen, before saving (A-046)", () => {
+describe("scheduleSummary: what will happen, before saving", () => {
   it("names the next run and where", () => {
     expect(summary()).toEqual(["On. Next run: tomorrow 02:00 on Build Box."]);
   });
 
-  it("promises no run of one that is off, only what happens when it is switched on (B-030)", () => {
+  it("promises no run of one that is off, only what happens when it is switched on", () => {
     expect(summary({ isOn: false })).toEqual([
       "When switched on: next run tomorrow 02:00 on Build Box.",
     ]);
@@ -41,7 +41,7 @@ describe("scheduleSummary: what will happen, before saving (A-046)", () => {
     ]);
   });
 
-  it("says everything that is missing, and nothing about a run (B-032)", () => {
+  it("says everything that is missing, and nothing about a run", () => {
     expect(summary({ isOn: false, missing: ["give it a name", "choose a connection"] })).toEqual([
       "To save: give it a name and choose a connection.",
     ]);

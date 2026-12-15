@@ -1,5 +1,5 @@
 /**
- * Window takeover on a graphical tab (#3388, SM-003 single-attach for windows):
+ * Window takeover on a graphical tab (#3388 single-attach for windows):
  * when another window of this app controls the tab's remote-desktop session, the
  * tab shows the shared "Taken over by another window" overlay with Reclaim over
  * its frozen canvas, suppresses input, and hides every surface that could drive

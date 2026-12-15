@@ -11,7 +11,7 @@ const errorsOf = (steps: AutomationStep[], triggers: AutomationTrigger[] = []) =
   return { errors: draftErrors(draft), values: draftValues(draft), draft };
 };
 
-describe("fields a step cannot do without (A-022)", () => {
+describe("fields a step cannot do without", () => {
   it.each<[string, AutomationStep, AutomationStep]>([
     ["command", { kind: "send-command", command: " " }, { kind: "send-command", command: "ls" }],
     ["script", { kind: "run-script", script: "" }, { kind: "run-script", script: "ls" }],

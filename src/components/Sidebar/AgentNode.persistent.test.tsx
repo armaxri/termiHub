@@ -1,5 +1,5 @@
 /**
- * Persistent-session row actions in the Remote Agents tree (#5322, COV-027).
+ * Persistent-session row actions in the Remote Agents tree (#5322).
  *
  * A persistent agent shell row carries inline Start / Attach / Stop buttons and
  * the matching context-menu items. Each one calls through to the real

@@ -1,5 +1,5 @@
 /**
- * Why a trigger can never start its automation (C-001): it is said where the trigger is
+ * Why a trigger can never start its automation: it is said where the trigger is
  * offered, on its card and on the row, so that nobody relies on one. All **pure**.
  */
 import { t, tf } from "@/i18n/catalog";

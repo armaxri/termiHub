@@ -215,7 +215,7 @@ export function KeyboardSettings({
     });
   }, [confirmReplace, replaceOverrides]);
 
-  // JSON export/import of the current keybinding overrides (PROD-055), reusing the
+  // JSON export/import of the current keybinding overrides, reusing the
   // shared flat-sidebar file dialog flow. A cancelled dialog is a silent no-op.
   const exportKeybindingsToFile = useJsonFileExport("keyboard shortcuts");
   const importKeybindingsFromFile = useJsonFileImport("keyboard shortcuts");

@@ -421,7 +421,7 @@ describe("KeyboardSettings", () => {
     }
   });
 
-  describe("keyboard-operable rebinding (#4330 / A11Y2-001)", () => {
+  describe("keyboard-operable rebinding (#4330)", () => {
     function bindingButton(action: string): HTMLButtonElement {
       const el = container.querySelector<HTMLButtonElement>(
         `[data-testid="keybinding-binding-${action}"]`

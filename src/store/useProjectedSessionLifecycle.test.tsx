@@ -80,9 +80,9 @@ describe("useProjectedSessionLifecycle (per tab)", () => {
     expect(latest?.disconnectError).toBe("auth failed");
   });
 
-  it("returns a referentially stable slice across re-renders when unchanged (FES-010)", async () => {
+  it("returns a referentially stable slice across re-renders when unchanged", async () => {
     // The slice must keep its identity across unrelated re-renders so consumers
-    // that key effects / memoized children on it do not churn (FES-010). A fresh
+    // that key effects / memoized children on it do not churn. A fresh
     // object literal each render would break `Object.is` even with equal fields.
     harness.transport.setSession(TAB, connected());
     const seen: ProjectedSessionLifecycleSlice[] = [];

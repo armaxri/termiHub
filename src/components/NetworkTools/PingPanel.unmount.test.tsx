@@ -1,5 +1,5 @@
 /**
- * Unmount during a ping start (#4576, follow-up of #4375 / FES2-006).
+ * Unmount during a ping start (#4576, follow-up of #4375).
  *
  * Start registers three listeners and then starts the backend task, all behind
  * awaits. If the panel unmounts while any of that is pending, the listeners

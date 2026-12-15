@@ -1,5 +1,5 @@
 /**
- * Regression tests for UX2-004 (#4314): the workspace editor reports its unsaved
+ * Regression tests for #4314: the workspace editor reports its unsaved
  * state through `setEditorDirty`, so the tab-bar close guard covers it, and its
  * Cancel button goes through the shared unsaved-changes prompt instead of
  * closing the tab straight away. A clean editor still closes at once.
@@ -71,7 +71,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("WorkspaceEditor — unsaved changes (UX2-004)", () => {
+describe("WorkspaceEditor — unsaved changes", () => {
   it("a loaded workspace starts clean and turns dirty on an edit", async () => {
     await render("ws-1");
     expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBeFalsy();

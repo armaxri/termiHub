@@ -134,7 +134,7 @@ describe("UpdateNotification (Button migration)", () => {
     expect(dismiss).not.toHaveBeenCalled();
   });
 
-  it("does not open a disallowed-scheme release URL and does not dismiss (SEC-012)", async () => {
+  it("does not open a disallowed-scheme release URL and does not dismiss", async () => {
     useAppStore.setState({
       updateInfo: {
         available: true,

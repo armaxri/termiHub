@@ -1,5 +1,5 @@
 /**
- * Tests for the workflow parameter run-time prompt (PROD-0040).
+ * Tests for the workflow parameter run-time prompt.
  *
  * The prompt is the interactive half of parameterized workflows: it pre-fills a
  * field per declared parameter from its `default`, collects the user's values,
@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 describe("WorkflowParamPromptDialog", () => {
-  it("says where it runs and what each value is for (B-006)", () => {
+  it("says where it runs and what each value is for", () => {
     render();
     openPrompt(
       [{ name: "env", type: "string" }],

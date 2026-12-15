@@ -99,7 +99,7 @@ describe("TunnelDiagram", () => {
     expect(container.textContent).not.toContain("This computer");
   });
 
-  it("names the SSH server as the user knows it, not by a role (#6117, F-010)", () => {
+  it("names the SSH server as the user knows it, not by a role (#6117)", () => {
     act(() => {
       root.render(
         <TunnelDiagram
@@ -122,7 +122,7 @@ describe("TunnelDiagram", () => {
     expect(container.textContent).not.toContain("relay");
   });
 
-  it("keeps an address on one line with all of it in the tooltip (#6117, F-006)", () => {
+  it("keeps an address on one line with all of it in the tooltip (#6117)", () => {
     render({
       type: "local",
       config: {

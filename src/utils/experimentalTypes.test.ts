@@ -69,7 +69,7 @@ describe("buildGatedTypeOptions", () => {
     expect(byValue.vnc).toEqual({ value: "vnc", label: "VNC", preview: true });
     expect(byValue.rdp).toEqual({ value: "rdp", label: "RDP", preview: true });
     expect(byValue["mock-remote-desktop"].label).toBe("Mock Remote Desktop");
-    // No "— Experimental" suffix anywhere in a label (R-166).
+    // No "— Experimental" suffix anywhere in a label.
     expect(opts.some((o) => /experimental/i.test(o.label))).toBe(false);
   });
 

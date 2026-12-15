@@ -1,5 +1,5 @@
 /**
- * Shared monotonic version guard for the projection bridges (FES-006).
+ * Shared monotonic version guard for the projection bridges.
  *
  * Every `src/store/*Bridge.ts` caches the last projected view it received from its
  * region so a hook that subscribes after the first diff — and the store's own
@@ -51,7 +51,7 @@
  * so the first snapshot always applies. */
 export const NO_VERSION_APPLIED = -1;
 
-/** A per-region monotonic version guard (FES-006). See the module docs. */
+/** A per-region monotonic version guard. See the module docs. */
 export interface VersionGuard {
   /**
    * Whether a snapshot at region `version` should be applied. Records `version`

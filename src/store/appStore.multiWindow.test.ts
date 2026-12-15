@@ -336,7 +336,7 @@ describe("appStore — multi-window re-parenting seam (#1900)", () => {
     });
   });
 
-  // #3368 (SM-003 single-attach for windows): one window controls a session; a
+  // #3368 (single-attach for windows): one window controls a session; a
   // window another window took it over from is evicted until it explicitly
   // reclaims — never automatically.
   describe("window takeover → evicted → reclaim (#3368)", () => {

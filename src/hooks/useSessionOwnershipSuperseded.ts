@@ -5,7 +5,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 
 /**
- * Global hook that explains a silent loss of resize rights (SM-026).
+ * Global hook that explains a silent loss of resize rights.
  *
  * Session ownership is single-owner by design: when two windows render the same
  * session, the last to `claim` it owns the PTY size and the losing window's
@@ -35,8 +35,7 @@ export function useSessionOwnershipSuperseded(): void {
     })
       .then((fn) => {
         // If the effect tore down before registration resolved, unlisten
-        // immediately so the listener does not leak past the hook's life
-        // (FEC-017).
+        // immediately so the listener does not leak past the hook's life.
         if (disposed) {
           fn();
         } else {

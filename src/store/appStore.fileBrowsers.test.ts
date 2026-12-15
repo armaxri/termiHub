@@ -254,7 +254,7 @@ describe("file-browser actions drive the authoritative region", () => {
   });
 });
 
-describe("stale directory-list responses are dropped by request order (SM-007)", () => {
+describe("stale directory-list responses are dropped by request order", () => {
   // These tests drive the list mocks through per-call deferred promises. Fully
   // reset them (not just clear call history) so a persistent `mockResolvedValue`
   // left by an earlier test in this file cannot answer an unconsumed call.
@@ -486,7 +486,7 @@ describe("stale directory-list responses are dropped by request order (SM-007)",
     expect(useAppStore.getState().sessionFileBrowserId).toBeNull();
   });
 
-  it("clearFileBrowserError dismisses a pane error without re-listing (SM-008)", async () => {
+  it("clearFileBrowserError dismisses a pane error without re-listing", async () => {
     vi.mocked(localListDir).mockReset();
     vi.mocked(localListDir).mockRejectedValueOnce(new Error("boom"));
     await useAppStore.getState().navigateLocal("/root");

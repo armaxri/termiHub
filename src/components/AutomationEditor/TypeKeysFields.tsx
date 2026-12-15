@@ -27,7 +27,7 @@ export interface TypeKeysFieldsProps {
 }
 
 /**
- * The keys a Type keys step types (PROD-039, #5818): one row per chunk in a
+ * The keys a Type keys step types (#5818): one row per chunk in a
  * lossless escape notation (see `keysFormat`), so control keys are visible and
  * editable, and the typing speed saved with the step (#5820). An untouched row
  * saves back byte for byte.
@@ -102,8 +102,7 @@ export function TypeKeysFields({ draft, step, path, stepNumber, onChange }: Type
         data-testid={`automation-editor-keys-hint-${path}`}
       >
         Typed exactly as written. Press Enter in a row to add an Enter key; while you edit a row it
-        shows as <code>⏎</code>.{" "}
-        {/* A button that looks like one, with what it opens (#6249, R-009). */}
+        shows as <code>⏎</code>. {/* A button that looks like one, with what it opens (#6249). */}
         <Button
           variant="secondary"
           size="xs"
@@ -176,7 +175,7 @@ export function TypeKeysFields({ draft, step, path, stepNumber, onChange }: Type
           Add keys
         </Button>
       </div>
-      {/* With one row there is nothing between rows to time (B-012). */}
+      {/* With one row there is nothing between rows to time. */}
       {(keys.length > 1 || speed !== "recorded") && (
         <div className="automation-step__inline">
           <Field label="Typing speed" htmlFor={`automation-step-speed-${path}`}>

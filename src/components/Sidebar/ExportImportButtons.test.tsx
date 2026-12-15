@@ -1,5 +1,5 @@
 /**
- * Unit tests for the shared export/import action pair (UISF-019, #4709).
+ * Unit tests for the shared export/import action pair (#4709).
  *
  * These lock in the contract the Macro/Workflow/Workspace toolbars rely on: the
  * two icon-only actions render in export-then-import order with the caller's

@@ -1,5 +1,5 @@
 /**
- * File-browser bookmarks menu + manage dialog (PROD-007, #3558): add the
+ * File-browser bookmarks menu + manage dialog (#3558): add the
  * current folder, jump to a bookmark, rename and remove — all scoped to the
  * current connection and routed through the backend-owned store.
  */

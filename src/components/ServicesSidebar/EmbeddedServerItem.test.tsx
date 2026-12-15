@@ -112,7 +112,7 @@ describe("EmbeddedServerItem", () => {
     container.remove();
   });
 
-  it("exposes a non-colour accessible name on the status dot for each state (A11Y-003)", () => {
+  it("exposes a non-colour accessible name on the status dot for each state", () => {
     // Running state.
     render(<EmbeddedServerItem {...baseProps({ state: runningState })} />);
     let dot = container.querySelector('[data-testid="server-status-srv-1"]');

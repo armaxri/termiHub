@@ -128,7 +128,7 @@ import {
 /**
  * Format a kB count (as reported by the system monitor) into a human-readable,
  * locale-aware size. Delegates to the shared {@link formatBytes} after scaling
- * kB → bytes, so every byte-size readout shares one implementation (LIBFE-002).
+ * kB → bytes, so every byte-size readout shares one implementation.
  */
 function formatKb(kb: number): string {
   return formatBytes(kb * 1024);
@@ -502,7 +502,7 @@ function ServicesIndicator() {
   const attention = models.filter(needsLook);
   const looks = serviceLookLabels(attention);
   // A tunnel that lost its connection and tries again is down for now: the bar
-  // says so, not nothing (#6117, F-005).
+  // says so, not nothing (#6117).
   const reconnecting = models.filter((model) => model.health === "reconnecting");
   if (running.length === 0 && looks.length === 0 && reconnecting.length === 0) return null;
 
@@ -724,8 +724,7 @@ function MonitoringStatus() {
 
   /**
    * Bumped by the Retry control to re-run the auto-connect effect after clearing
-   * the failed-host latch, so a failed auto-connect is not a dead-end (audit
-   * gaps G7 + G9).
+   * the failed-host latch, so a failed auto-connect is not a dead-end.
    */
   const [retryNonce, setRetryNonce] = useState(0);
 
@@ -859,7 +858,7 @@ function MonitoringStatus() {
     }
   }, [activeMonitorKey, cancelMonitoring]);
 
-  // Rolling history for the active monitor (PROD-0030). Preferred source is the
+  // Rolling history for the active monitor. Preferred source is the
   // region's retained ring (#3204), so a remounted status bar or a new window
   // shows the existing history at once; without it the per-metric windows are
   // reconstructed client-side from the `sampleCount`-gated stream. Both paths
@@ -978,7 +977,7 @@ function MonitoringStatus() {
   const isStale = badge === "stale";
   const isOffline = badge === "offline";
   // A mid-stream drop that has entered the bounded reconnect campaign reports
-  // "reconnecting" (SM-014). The last-known numbers are frozen while the
+  // "reconnecting". The last-known numbers are frozen while the
   // transport is re-dialled, so they get the same "not live" treatment as stale
   // — dimmed, with an explicit badge — rather than being shown as live.
   const isReconnecting = badge === "reconnecting";
@@ -1086,7 +1085,7 @@ function MonitoringStatus() {
           )}
           {/*
             The bounded reconnect campaign moves the collector loop to
-            "reconnecting" (SM-014). The last-known numbers stay visible but
+            "reconnecting". The last-known numbers stay visible but
             dimmed, prefixed with a spinner badge, so the user knows the
             transport dropped and is being re-dialled rather than reading the
             frozen values as live. Recovery flips the status back to "live".
@@ -1336,7 +1335,7 @@ interface MonitoringDetailDropdownProps {
   paused: boolean;
   /** Current per-entry refresh interval in ms (#1233). */
   intervalMs: number;
-  /** Rolling per-metric history for the sparklines and history panel (PROD-0030). */
+  /** Rolling per-metric history for the sparklines and history panel. */
   histories: MonitorHistories;
   /** Stop collecting readings; the terminal session stays open (#5750). */
   onStop: () => void;
@@ -1380,7 +1379,7 @@ function MonitoringDetailDropdown({
   const isConnecting = status === "connecting" || (loading && !stats);
   const isOffline = status === "offline";
   // A mid-stream reconnect leaves `loading` false (the entry stays connected)
-  // but reports status "reconnecting" (SM-014); reflect it on the host button
+  // but reports status "reconnecting"; reflect it on the host button
   // with the same spinner + title as an in-flight connect so the recovery is
   // visible at the host level, not only via the badge.
   const isReconnecting = status === "reconnecting";
@@ -1467,7 +1466,7 @@ function MonitoringDetailDropdown({
               <MenuSeparator />
             </>
           )}
-          {/* Process list + kill (PROD-0028) — opens the process table panel. */}
+          {/* Process list + kill — opens the process table panel. */}
           {monitorKey && (
             <>
               {stats && isMetricUnavailable(stats, "processes") ? (

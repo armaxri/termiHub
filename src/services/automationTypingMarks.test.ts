@@ -8,7 +8,7 @@ import {
 } from "./automationTypingMarks";
 
 /**
- * #6021 (R-068): what an automation types into a terminal is marked there. The
+ * #6021: what an automation types into a terminal is marked there. The
  * marks go out once a run starts a line in a terminal, never for the user's own
  * typing, and say which automation typed it and what started it.
  */

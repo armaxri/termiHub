@@ -1,5 +1,5 @@
 /**
- * Tests for the plugin update-check store (PROD-051): recording outcomes and
+ * Tests for the plugin update-check store: recording outcomes and
  * errors per plugin, the stale-outcome rule (an outcome for an older installed
  * version is hidden), and the "update available" predicate.
  */

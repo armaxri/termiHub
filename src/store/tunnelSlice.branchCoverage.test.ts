@@ -1,5 +1,5 @@
 /**
- * Residual branch coverage for the tunnel slice (TFE-006).
+ * Residual branch coverage for the tunnel slice.
  *
  * The lifecycle happy paths, the first-connect toast, the rejection/catch arms
  * and the start/stop re-entrancy guards are pinned by
@@ -146,7 +146,7 @@ async function captureLogs(fn: () => Promise<void> | void): Promise<string[]> {
   return messages;
 }
 
-describe("tunnelSlice — residual branch coverage (TFE-006)", () => {
+describe("tunnelSlice — residual branch coverage", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     clientHooks.listener = null;

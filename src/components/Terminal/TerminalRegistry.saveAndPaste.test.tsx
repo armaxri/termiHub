@@ -1,5 +1,5 @@
 /**
- * Automated replacements for legacy manual items (#3681, audit TIN-015):
+ * Automated replacements for legacy manual items (#3681):
  *
  * - MT-TAB-08 — "Save to file" opens the save dialog with the default filename.
  * - MT-TAB-10 — cancelling the save dialog writes nothing and offers no tab.

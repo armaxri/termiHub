@@ -98,7 +98,7 @@ function setActiveTab(tab: TerminalTab) {
 setupSettingsRegion();
 setupAgentsRegion();
 setupFileBrowsersRegion();
-// Size the virtualized list so its rows mount under jsdom (MOCK-008).
+// Size the virtualized list so its rows mount under jsdom.
 setupVirtualListSizing();
 
 describe("FileBrowser – useFileBrowserSync", () => {
@@ -2224,7 +2224,7 @@ describe("FileBrowser – session-layer editor tabs (#1557)", () => {
   });
 });
 
-describe("FileBrowser – failed-listing recovery controls (SM-008)", () => {
+describe("FileBrowser – failed-listing recovery controls", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

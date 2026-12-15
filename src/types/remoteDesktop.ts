@@ -10,14 +10,14 @@ import { RECONNECT_POLICY } from "@/utils/reconnectBackoff";
 
 /**
  * Maximum automatic reconnect attempts (mirrors Rust `MAX_RECONNECT_ATTEMPTS`):
- * the shared reconnect policy's budget (SM-020, #3730), the same every other
+ * the shared reconnect policy's budget (#3730), the same every other
  * reconnect loop uses.
  */
 export const MAX_RECONNECT_ATTEMPTS = RECONNECT_POLICY.maxAttempts;
 
 /**
  * Upper bound on either framebuffer dimension, in pixels (mirrors Rust
- * `MAX_FRAMEBUFFER_DIMENSION`, MOCK-011). The backend frame pump already drops
+ * `MAX_FRAMEBUFFER_DIMENSION`). The backend frame pump already drops
  * frames above it; the canvas re-checks before sizing its offscreen buffer.
  */
 export const MAX_FRAMEBUFFER_DIMENSION = 8192;
@@ -36,7 +36,7 @@ export type ScaleMode = "fit" | "pixel" | "match";
 const ALL_SCALE_MODES: readonly ScaleMode[] = ["fit", "pixel", "match"];
 
 /**
- * Scale modes a fixed-resolution session may use (PROD-026). "Match Window"
+ * Scale modes a fixed-resolution session may use. "Match Window"
  * asks the remote to resize to the tab, which a fixed session never does, so it
  * only toggles between local scaling (Fit) and 1:1 pixels.
  */
@@ -44,7 +44,7 @@ const FIXED_SCALE_MODES: readonly ScaleMode[] = ["fit", "pixel"];
 
 /**
  * Whether a graphical connection's settings pin the remote to a fixed
- * resolution (mirrors Rust `fixed_resolution_requested`, PROD-026). Anything
+ * resolution (mirrors Rust `fixed_resolution_requested`). Anything
  * other than `resolutionMode: "fixed"` — including a connection saved before
  * the option existed — is dynamic.
  */
@@ -61,14 +61,14 @@ export function scaleModesFor(fixedResolution: boolean): readonly ScaleMode[] {
 /**
  * The scale mode actually applied: a fixed-resolution session that was saved
  * with "Match Window" falls back to "Fit", so it scales locally instead of
- * requesting remote resizes (PROD-026).
+ * requesting remote resizes.
  */
 export function effectiveScaleMode(mode: ScaleMode, fixedResolution: boolean): ScaleMode {
   return scaleModesFor(fixedResolution).includes(mode) ? mode : "fit";
 }
 
 // The core graphical DTOs are generated from their Rust source of truth
-// (core/src/connection/graphical.rs) via ts-rs (audit DUP-030 / MOCK-010, ts-rs
+// (core/src/connection/graphical.rs) via ts-rs (ts-rs
 // rollout #3088). `GraphicalSessionState` is also referenced within this file
 // (the state helpers), so it is imported locally and re-exported. The frame and
 // cursor DTOs describe the backend's serde form; the webview receives frames and
@@ -114,8 +114,8 @@ export type RemoteDesktopInput =
 /**
  * `remote-desktop-clipboard` event payload (remote → local text).
  *
- * Generated from the Rust `RemoteDesktopClipboardEvent` via ts-rs (MOCK-010,
- * ts-rs rollout #3088); re-exported under the historical `…Payload` name so
+ * Generated from the Rust `RemoteDesktopClipboardEvent` via ts-rs
+ * (ts-rs rollout #3088); re-exported under the historical `…Payload` name so
  * consumers stay unchanged.
  */
 export type { RemoteDesktopClipboardEvent as RemoteDesktopClipboardPayload } from "./generated/RemoteDesktopClipboardEvent";
@@ -129,21 +129,21 @@ export type { RemoteDesktopClipboardEvent as RemoteDesktopClipboardPayload } fro
 export type { RemoteClipboardFile } from "./generated/RemoteClipboardFile";
 
 /**
- * Dimensions of a remote-desktop clipboard image (PROD-021). The pixels never
+ * Dimensions of a remote-desktop clipboard image. The pixels never
  * reach the webview — the backend moves them between the session and the host
  * OS clipboard itself. Generated from the Rust `ClipboardImageInfo` via ts-rs.
  */
 export type { ClipboardImageInfo } from "./generated/ClipboardImageInfo";
 
 /**
- * Image-clipboard state the clipboard panel renders from (PROD-021). Generated
+ * Image-clipboard state the clipboard panel renders from. Generated
  * from the Rust `ClipboardImageStatus` via ts-rs.
  */
 export type { ClipboardImageStatus } from "./generated/ClipboardImageStatus";
 
 /**
  * `remote-desktop-state` event payload. Generated from the Rust
- * `RemoteDesktopStateEvent` via ts-rs (MOCK-010, #3088); re-exported under the
+ * `RemoteDesktopStateEvent` via ts-rs (#3088); re-exported under the
  * historical `…Payload` name so consumers stay unchanged.
  */
 export type { RemoteDesktopStateEvent as RemoteDesktopStatePayload } from "./generated/RemoteDesktopStateEvent";
@@ -155,8 +155,8 @@ export type { RemoteDesktopStateEvent as RemoteDesktopStatePayload } from "./gen
  * previously-trusted host (`true`) — the possible-MITM case the dialog warns
  * about prominently.
  *
- * Generated from the Rust `RemoteDesktopCertPromptEvent` via ts-rs (MOCK-010,
- * ts-rs rollout #3088); re-exported under the historical `…Payload` name so
+ * Generated from the Rust `RemoteDesktopCertPromptEvent` via ts-rs
+ * (ts-rs rollout #3088); re-exported under the historical `…Payload` name so
  * consumers stay unchanged.
  */
 export type { RemoteDesktopCertPromptEvent as RemoteDesktopCertPromptPayload } from "./generated/RemoteDesktopCertPromptEvent";

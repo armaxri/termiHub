@@ -95,7 +95,7 @@ export interface DragToCommand {
   /**
    * Modifier keys held for the whole gesture — set on every pointer event from
    * the press to the release, as a real held key would be. The file browser
-   * reads `altKey` to turn a drag-to-move into a copy (PROD-006).
+   * reads `altKey` to turn a drag-to-move into a copy.
    */
   modifiers?: DragModifiers;
   /**
@@ -567,7 +567,7 @@ export interface ComposeCommand {
 
 /**
  * Read a terminal's non-text state that the canvas hides (#4013): its OSC 133
- * command marks (#3415), its inline-image store (PROD-057) and its xterm
+ * command marks (#3415), its inline-image store and its xterm
  * selection (#6267). Returns a {@link TerminalInspection}. `commandMarks` /
  * `inlineImages` are `null` when the tab has no tracker / image controller
  * mounted, `selection` when nothing is selected. When `tabId` is omitted
@@ -811,7 +811,7 @@ export interface ReadSerialInputLinesCommand {
 
 /**
  * Request that **this** window close, exactly as the OS title-bar close button
- * would (multi-window, TIN-014 / #3720).
+ * would (multi-window, #3720).
  *
  * A native window's close has no DOM control, so the multi-window journeys
  * (close-with-live-tabs decision dialog, per-OS quit policy — #1903) cannot be

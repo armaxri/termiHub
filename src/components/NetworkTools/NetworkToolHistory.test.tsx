@@ -1,5 +1,5 @@
 /**
- * History section of a network-tool panel (PROD-032): lists only this tool's
+ * History section of a network-tool panel: lists only this tool's
  * recorded runs, opens one read-only, re-runs, deletes, exports and clears.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";

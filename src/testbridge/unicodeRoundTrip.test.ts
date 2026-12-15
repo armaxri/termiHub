@@ -1,5 +1,5 @@
 /**
- * Unicode round-trip coverage through the REAL in-app input handler (I18N-016).
+ * Unicode round-trip coverage through the REAL in-app input handler.
  *
  * The test bridge's `type` command drives a real `<input>`/`<textarea>` via the
  * native value setter + an `input` event (dispatcher.ts) — the same path the
@@ -76,7 +76,7 @@ async function roundTrip(deps: BridgeDeps, testId: string, text: string): Promis
   return (read as { value: string }).value;
 }
 
-describe("Unicode round-trip through the input handler (I18N-016)", () => {
+describe("Unicode round-trip through the input handler", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
   });

@@ -54,7 +54,7 @@ export const MAX_ENTRIES = 2000;
 
 /**
  * Target the backend re-emits forwarded frontend WARN/ERROR entries under
- * (`record_frontend_log`, OBS-001), tagged with the forwarding window's label.
+ * (`record_frontend_log`), tagged with the forwarding window's label.
  */
 const BACKEND_FRONTEND_ECHO_TARGET = "frontend";
 
@@ -62,7 +62,7 @@ const BACKEND_FRONTEND_ECHO_TARGET = "frontend";
  * Whether `entry` is the backend echo of a frontend entry raised in THIS window.
  * The viewer already shows the direct `frontend::<module>` copy from this
  * window's frontend log history, so it drops that echo instead of listing every
- * frontend warning twice (#4327, OBS2-004). Echoes from other windows are the
+ * frontend warning twice (#4327). Echoes from other windows are the
  * only way their warnings reach this viewer, so they are kept (#4535). An echo
  * without a window label cannot be attributed and is dropped, as before.
  */
@@ -203,7 +203,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
 
   const handleSave = useCallback(async (entriesToSave: LogEntry[], scope: ExportScope) => {
     try {
-      // Redact before the logs leave the app (OBS-008, #7017): a user saving
+      // Redact before the logs leave the app (#7017): a user saving
       // logs to attach to a bug report must not leak secrets, host names, IPs,
       // usernames or home paths. A failed redaction saves nothing.
       const content = await redactForExport(entriesToSave.map(formatEntry).join("\n"));
@@ -227,7 +227,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
 
   const handleCopyEntry = useCallback(async (entry: LogEntry) => {
     try {
-      // Redact before copying to the clipboard (OBS-008, #7017). The Tauri
+      // Redact before copying to the clipboard (#7017). The Tauri
       // clipboard plugin, not navigator.clipboard, which rejects on
       // macOS/WKWebView when the window is not focused (#4327).
       await writeText(await redactForExport(formatEntry(entry)));
@@ -241,7 +241,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
 
   const handleCopyAll = useCallback(async (entriesToCopy: LogEntry[], scope: ExportScope) => {
     try {
-      // Redact before copying to the clipboard (OBS-008, #7017).
+      // Redact before copying to the clipboard (#7017).
       const content = await redactForExport(entriesToCopy.map(formatEntry).join("\n"));
       await writeText(content);
       // toast-policy: no-in-place-surface — the logs are on the clipboard
@@ -457,7 +457,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
 }
 
 /**
- * Record a failed export action as an ERROR entry in this log (OBS2-006). The
+ * Record a failed export action as an ERROR entry in this log. The
  * caller raises the "Couldn't …" toast with its literal title (#7012).
  */
 function logFailure(action: string, err: unknown): void {
@@ -466,7 +466,7 @@ function logFailure(action: string, err: unknown): void {
 
 /**
  * Deliberately exact (case-insensitive) substring matching rather than the shared
- * diacritic-insensitive `itemMatchesQuery` (#4582, as LIBFE2-005 allows): log
+ * diacritic-insensitive `itemMatchesQuery` (#4582): log
  * search is used to find literal tokens (error codes, paths, module targets) in
  * a buffer that can hold thousands of lines and is re-filtered on every new entry,
  * so the cheap `includes()` keeps the filter fast and never folds characters a

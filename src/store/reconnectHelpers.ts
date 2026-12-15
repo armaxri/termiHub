@@ -1,5 +1,5 @@
 /**
- * Connect / resilient-reconnect helpers (ARCH-001/FES-011, #2881): the aborted
+ * Connect / resilient-reconnect helpers (#2881): the aborted
  * connect message, reconnect eligibility and the on-reconnect command. Moved
  * verbatim out of `appStore.ts` (which re-exports them) so slices import them
  * without pulling in the root store; the live store is read through
@@ -37,7 +37,7 @@ export const ABORTED_CONNECT_MESSAGE = "Connection aborted.";
  *
  * - **Direct SSH, serial and telnet (#1962, #5390):** a terminal whose connection
  *   has the unified "Auto-Reconnect" setting enabled. The default is per type: on
- *   for SSH (PARITY-008) and serial (reopen the port after a USB adapter drops),
+ *   for SSH and serial (reopen the port after a USB adapter drops),
  *   off for telnet. Backend-driven backoff loop; a serial attempt reopens the
  *   port only when the configured device is back.
  * - **Agent-hosted (#2476):** a shell session on a remote agent — always

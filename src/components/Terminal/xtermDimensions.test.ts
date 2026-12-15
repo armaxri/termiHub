@@ -1,5 +1,5 @@
 /**
- * Tests for the typed xterm render-service dimensions adapter (FEC-001).
+ * Tests for the typed xterm render-service dimensions adapter.
  *
  * The horizontal-scroll layout math needs the exact sub-pixel cell width the
  * renderer uses. That value lives only on xterm's PRIVATE render service

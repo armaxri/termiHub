@@ -126,7 +126,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
   const hopsTable = tracerouteHopsTable(hops);
   const copyText = () => resultsToText([`Traceroute ${ran.host || host}`, footer], hopsTable);
 
-  // Record every finished run to the local history (PROD-032).
+  // Record every finished run to the local history.
   // The tab shows whether the run is going, done or failed (#7088).
   useReportNetworkRunState(status);
   useRecordRunOnFinish("traceroute", status, () => ({

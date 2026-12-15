@@ -33,7 +33,7 @@ export const STATUS_LABELS: Record<TabStatus, string> = {
 };
 
 /**
- * A distinct icon shape per status (UX-014). The status indicator was previously
+ * A distinct icon shape per status. The status indicator was previously
  * a colour-only dot, legible only on hover — failing the WCAG "use of colour"
  * criterion and unclear at a glance. Each state now has its own silhouette
  * (filled disc / spinner / warning triangle / unplugged) so it is distinguishable

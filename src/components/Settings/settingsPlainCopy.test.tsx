@@ -82,7 +82,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("Connections ▸ Connection defaults ▸ File browser (R-030, #5860)", () => {
+describe("Connections ▸ Connection defaults ▸ File browser (#5860)", () => {
   it("says SSH connections, not SSH agent sessions", async () => {
     await render(<ConnectionDefaultsSettings settings={SETTINGS} onChange={vi.fn()} />);
     const hint = text("settings-file-browser-hint");
@@ -138,7 +138,7 @@ describe("Connections ▸ Connection defaults ▸ File browser (R-030, #5860)", 
   });
 });
 
-describe("Terminal ▸ Command marks (R-093)", () => {
+describe("Terminal ▸ Command marks", () => {
   it("names the shells, not the protocol", async () => {
     await render(<TerminalSettings settings={SETTINGS} onChange={vi.fn()} />);
     expect(text("settings-terminal-command-decorations-hint")).toBe(

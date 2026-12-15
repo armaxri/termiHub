@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Clock policy lint (#6150, audit TST-013). The repo's ESLint config rejects
+ * Clock policy lint (#6150). The repo's ESLint config rejects
  * raw `Date.now()` / `performance.now()` / `setTimeout` / `setInterval` in
  * production code (use the seam in src/utils/clock.ts) and real-time sleeps in
  * tests. Today's raw-timer files and sleeping tests are grandfathered in

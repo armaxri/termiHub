@@ -4,7 +4,7 @@ import { resolveWindowEviction, type ControllingWindow } from "@/utils/tabOwners
 
 /**
  * The window that has taken over this tab's session, when that is a *different*
- * window than the one rendering the tab (#3368, SM-003 single-attach for
+ * window than the one rendering the tab (#3368 single-attach for
  * windows) — or `null` when this window controls (or may freely drive) it.
  *
  * Reactive over the store's `session → window` ownership mirror, which every

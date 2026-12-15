@@ -116,7 +116,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* What an automation's Enter does, and where (A-048). */
+/* What an automation's Enter does, and where. */
 .command-palette__target {
   flex-shrink: 1;
   max-width: 55%;

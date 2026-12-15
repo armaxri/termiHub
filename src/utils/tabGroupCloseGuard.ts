@@ -1,6 +1,6 @@
 /**
- * The guards for bulk-closing tabs: a whole tab group (UX2-001, #4306) and a
- * split panel (UX2-003, #4314).
+ * The guards for bulk-closing tabs: a whole tab group (#4306) and a
+ * split panel (#4314).
  *
  * Closing a group or panel unmounts every tab in it, so each live terminal
  * session ends and each unsaved editor is discarded. Every user-facing group
@@ -129,7 +129,7 @@ function groupTabs(group: { rootPanel: Parameters<typeof getAllLeaves>[0] }): Te
 
 /**
  * Raise the panel-close confirmation when removing split panel `panelId` would
- * end live sessions or discard unsaved editors (UX2-003). Returns `true` when
+ * end live sessions or discard unsaved editors. Returns `true` when
  * the confirmation was raised (the caller must not close), `false` when nothing
  * would be lost.
  *

@@ -1,6 +1,6 @@
 /**
  * Persist a typed secret only once the connect it was typed for has succeeded
- * (#5156, UX-002).
+ * (#5156).
  *
  * A password or key passphrase the user typed into a connect-time prompt (or
  * the credential re-entry form) used to be written to the credential store

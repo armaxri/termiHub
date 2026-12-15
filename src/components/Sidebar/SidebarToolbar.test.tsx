@@ -1,5 +1,5 @@
 /**
- * Unit tests for the shared sidebar toolbar chrome (UISF-019).
+ * Unit tests for the shared sidebar toolbar chrome.
  *
  * These lock in the DOM parity contract the extraction relies on: the toolbar
  * renders the shared `sidebar-toolbar` wrapper, its alignment modifiers, and its

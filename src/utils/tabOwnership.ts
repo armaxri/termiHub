@@ -10,7 +10,7 @@ export interface ControllingWindow {
 
 /**
  * Resolve the window that controls a tab's session when that window is a
- * *different* one than the window rendering the tab (#2872, follow-up to SM-026).
+ * *different* one than the window rendering the tab (#2872).
  *
  * In multi-window mode a session has a single owning window (the backend
  * `session → window` map, mirrored into the store's `sessionOwners` and kept
@@ -37,8 +37,8 @@ export function resolveControllingWindow(params: {
 }
 
 /**
- * Resolve whether this window is **evicted** from a session it renders (#3368,
- * SM-003 single-attach for windows): another window has taken the session over.
+ * Resolve whether this window is **evicted** from a session it renders (#3368
+ * single-attach for windows): another window has taken the session over.
  *
  * Only one window controls a session. When a different window claims it (an
  * explicit take-over), this window keeps rendering the tab but shows the

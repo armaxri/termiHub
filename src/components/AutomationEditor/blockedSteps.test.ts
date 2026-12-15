@@ -1,4 +1,4 @@
-/** Tests for the editor footer's "Cannot run" summary (A-032, #6925). */
+/** Tests for the editor footer's "Cannot run" summary (#6925). */
 import { describe, expect, it } from "vitest";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationStep } from "@/types/generated/AutomationStep";

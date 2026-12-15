@@ -401,7 +401,7 @@ describe("AgentUpdateBanner", () => {
     // The apply RPC rejects because the transport died as the agent re-execs; the
     // classifier confirms the agent's connection dropped → expected. The
     // rejection message is deliberately non-English to prove the decision does not
-    // depend on message text (I18N-008).
+    // depend on message text.
     const dropped = new Error("Verbindung getrennt");
     mockedApi.requestAgentDeferredUpdate.mockRejectedValue(dropped);
     mockedDisconnect.isExpectedApplyDisconnect.mockResolvedValue(true);

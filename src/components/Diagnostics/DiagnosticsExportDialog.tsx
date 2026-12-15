@@ -72,7 +72,7 @@ type EntryPreview =
   | { name: string; state: "error"; message: string };
 
 /**
- * Help → "Export diagnostics" (OBS-010). Lists exactly which files the bundle
+ * Help → "Export diagnostics". Lists exactly which files the bundle
  * will contain, and shows any of them, redacted exactly as the zip will hold
  * it, when the user clicks its row (#7020) — including crash reports of already-connected remote agents,
  * each of which the user can exclude (#3574), and those agents' log files,

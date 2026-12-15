@@ -217,7 +217,7 @@ export function RowLines({
             </span>
           ) : (
             // The head and the triggers, as prose that wraps between words where
-            // the row is narrow, never cut (#6431); a hotkey stays whole (R-012).
+            // the row is narrow, never cut (#6431); a hotkey stays whole.
             // The whole line is also its tooltip.
             <Tooltip content={triggers.text} side="top">
               <span

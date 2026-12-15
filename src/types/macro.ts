@@ -1,6 +1,6 @@
 /**
  * Typed keys as the run path takes them, and as older builds stored them:
- * generated from `src-tauri/src/macros/config.rs` via ts-rs (audit DUP-030, #3088).
+ * generated from `src-tauri/src/macros/config.rs` via ts-rs (#3088).
  */
 
 /**

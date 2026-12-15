@@ -67,7 +67,7 @@ describe("countLiveSessions", () => {
   });
 });
 
-describe("dirtyEditorTabs (UX2-003)", () => {
+describe("dirtyEditorTabs", () => {
   it("keeps only tabs flagged in editorDirtyTabs, whatever their content type", () => {
     const tabs = [
       makeTab({ id: "a", contentType: "editor", sessionId: null }),

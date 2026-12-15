@@ -40,7 +40,7 @@ minHostAbi: string,
  */
 native: boolean, 
 /**
- * The build-toolchain record of the native library (ABI 1.1, PLG-013).
+ * The build-toolchain record of the native library (ABI 1.1).
  */
 toolchain?: PluginIndexToolchain, 
 /**

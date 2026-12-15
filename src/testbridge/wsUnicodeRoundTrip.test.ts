@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Unicode wire round-trip over the REAL WebSocket bridge (I18N-016).
+ * Unicode wire round-trip over the REAL WebSocket bridge.
  *
  * Extends {@link ./wsRoundTrip.test.ts}: the runner's `ws` server talks to the
  * in-app client over a real socket, so every command/response is JSON-framed
@@ -28,7 +28,7 @@ const SAMPLES = [
   "value = قيمة 42\n行 🎉", // multiline bidi + emoji
 ];
 
-describe("Unicode WebSocket bridge round-trip (I18N-016)", () => {
+describe("Unicode WebSocket bridge round-trip", () => {
   let server: WebSocketBridgeServer | undefined;
   let client: BridgeWebSocketClient | undefined;
   /** Last `type` text the in-app client received off the wire. */

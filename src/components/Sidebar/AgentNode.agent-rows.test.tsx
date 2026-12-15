@@ -2,12 +2,12 @@
  * Agent rows (#5851): the agent's name gets the row width, empty states name
  * their action, and a host without the agent is a neutral next step.
  *
- *  - R-015 / R-047: Connect / Reconnect are icon buttons; the description sits
+ *  - Connect / Reconnect are icon buttons; the description sits
  *    in the name's text column. jsdom does not lay out, so the narrow-width
  *    cases lock the structure and the CSS rules that let only the name shrink.
- *  - R-013: a connected agent with nothing saved says "No connections yet."
+ *  - A connected agent with nothing saved says "No connections yet."
  *    with a "New connection" link, not "Right-click to create one."
- *  - R-095: a connect that finds no agent leaves the row neutral ("Agent not
+ *  - A connect that finds no agent leaves the row neutral ("Agent not
  *    installed", grey dot) with Set up agent, not red + Reconnect.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -183,7 +183,7 @@ describe("AgentNode — agent rows (#5851)", () => {
     expect(
       cssRule(".connection-list__group-header--agent .connection-list__group-actions--inline")
     ).toMatch(/flex-shrink: 0/);
-    // The description is no longer indented by a guessed padding (R-047).
+    // The description is no longer indented by a guessed padding.
     expect(cssRule(".connection-list__group-description")).not.toMatch(/padding-left/);
   });
 
@@ -229,7 +229,7 @@ describe("AgentNode — agent rows (#5851)", () => {
     });
   });
 
-  describe("not installed is a neutral next step (R-095)", () => {
+  describe("not installed is a neutral next step", () => {
     it("maps not-installed to a neutral presentation with Set up agent", () => {
       expect(agentRowPresentation("disconnected", true, true)).toEqual({
         tone: "disabled",

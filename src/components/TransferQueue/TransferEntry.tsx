@@ -15,7 +15,7 @@ export interface TransferEntryProps {
   /**
    * Render the narrow, two-line **compact variant** for the file-browser sidebar
    * footer (~250–350px) instead of the wide multi-column Transfer Queue row
-   * (UX-020 / #2905). The compact variant stacks a head line (direction icon,
+   * (#2905). The compact variant stacks a head line (direction icon,
    * name, percent/status, controls) over a full-width progress bar, reusing the
    * same data, {@link TransferControls}, {@link Progress}, and status/byte
    * derivations — so both surfaces share one component and one data source
@@ -187,7 +187,7 @@ function FailureDetails({ reasonId, hintId, reason, hint }: FailureDetailsProps)
 }
 
 /**
- * Byte-count readout for a row (UX-019): `"45 MB / 120 MB"` when the total is
+ * Byte-count readout for a row: `"45 MB / 120 MB"` when the total is
  * known, or just the transferred bytes (`"45 MB"`) when the size is
  * indeterminate — so an unknown-total transfer still shows visible progress.
  */
@@ -221,7 +221,7 @@ export function splitTransferLocation(path: string, name: string): { head: strin
 /**
  * A single Transfer Queue row (#1337): direction icon, name, remote path, a
  * per-state coloured progress bar, percent, transferred/total bytes, throughput,
- * an estimated time-remaining (UX-019), a status label, and the state-appropriate
+ * an estimated time-remaining, a status label, and the state-appropriate
  * {@link TransferControls}.
  *
  * The progress bar composes the shared {@link Progress} primitive; per-state
@@ -290,7 +290,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   if (compact) {
     // Compact head readout: percent while it is known, else the transferred-byte
     // count for an indeterminate active transfer (so it still shows movement) —
-    // matching the byte-based feedback in the wide row (#3149 / UX-019).
+    // matching the byte-based feedback in the wide row (#3149).
     const meta =
       entry.percent != null ? `${entry.percent}%` : indeterminate ? byteCountLabel(entry) : "";
     return (

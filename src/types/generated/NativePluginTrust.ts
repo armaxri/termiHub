@@ -2,8 +2,8 @@
 import type { NativeAckInfo } from "./NativeAckInfo";
 
 /**
- * The native-plugin trust state for the Settings surface (SEC-002 / PLG-006 /
- * ARCH-008): the global default-off switch, the informed-consent disclosure to
+ * The native-plugin trust state for the Settings surface:
+ * the global default-off switch, the informed-consent disclosure to
  * show, and the per-plugin acknowledgments recorded so far.
  */
 export type NativePluginTrust = { 

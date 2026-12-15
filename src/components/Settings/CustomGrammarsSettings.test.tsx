@@ -99,7 +99,7 @@ describe("CustomGrammarsSettings", () => {
     expect((query("custom-grammar-name-input") as HTMLInputElement).value).toBe("My Language");
   });
 
-  it("renders the draft inputs via the shared ui/Input primitive (UISF-013)", async () => {
+  it("renders the draft inputs via the shared ui/Input primitive", async () => {
     mockedOpen.mockResolvedValue("/path/to/my-lang.tmLanguage.json");
     mockedReadTextFile.mockResolvedValue(VALID_GRAMMAR);
 

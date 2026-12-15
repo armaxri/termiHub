@@ -70,7 +70,7 @@ async function render(value: unknown, onChange = vi.fn(), context?: ContainerCon
   return onChange;
 }
 
-describe("DynamicField dockerContainer picker (PROD-017)", () => {
+describe("DynamicField dockerContainer picker", () => {
   it("shows a loading hint while the list is pending", async () => {
     mockedList.mockReturnValue(new Promise(() => {}));
     await render("");

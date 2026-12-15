@@ -62,7 +62,7 @@ describe("send-command", () => {
 });
 
 describe("wait", () => {
-  it("is edited in seconds and stored in milliseconds (R-167)", async () => {
+  it("is edited in seconds and stored in milliseconds", async () => {
     await open({ kind: "wait", delayMs: 250 });
     expect(valueOf("automation-editor-step-delay-0")).toBe("0.25");
     typeText("automation-editor-step-delay-0", "1.2");
@@ -119,7 +119,7 @@ describe("run-script", () => {
     expect(await saved()).toEqual({ kind: "run-script", script: "echo hi" });
   });
 
-  describe("from a file (#4310, FEC2-001)", () => {
+  describe("from a file (#4310)", () => {
     const file: AutomationStep = { kind: "run-script", script: "old", sourcePath: "/a.sh" };
     const allowlist = () => currentSettingsView().workflowScriptSourceAllowlist;
 

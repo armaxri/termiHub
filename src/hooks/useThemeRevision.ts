@@ -7,7 +7,7 @@ import { getThemeRevision, onThemeChange } from "@/themes";
  * a workspace override, a theme-editor preview, or an OS color-scheme change in
  * "system" mode. Use it as an effect/memo dependency for anything that bakes
  * resolved theme colours somewhere CSS variables cannot reach, such as a
- * `<canvas>` (UI2-004).
+ * `<canvas>`.
  */
 export function useThemeRevision(): number {
   return useSyncExternalStore(onThemeChange, getThemeRevision);

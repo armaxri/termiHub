@@ -4,7 +4,7 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
 /**
- * Locale-guard import-order enforcement (I18N-013).
+ * Locale-guard import-order enforcement.
  *
  * `src/utils/ensureValidLocale` sanitises an invalid `navigator.language`
  * (e.g. `"C"`/`"POSIX"`) on import, BEFORE any other module evaluates. In
@@ -35,7 +35,7 @@ function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
-describe("main.tsx locale-guard import order (I18N-013)", () => {
+describe("main.tsx locale-guard import order", () => {
   const source = readFileSync(MAIN_TSX, "utf8");
   const code = stripComments(source);
 

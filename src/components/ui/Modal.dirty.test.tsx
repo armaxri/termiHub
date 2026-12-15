@@ -1,5 +1,5 @@
 /**
- * Regression tests for UX2-004 (#4314): a Modal holding unsaved input must not
+ * Regression tests for #4314: a Modal holding unsaved input must not
  * discard it on Escape, a scrim click, the X, or a footer Cancel. With `dirty`
  * set, every dismiss path asks first through the shared unsaved-changes dialog;
  * a clean Modal still closes immediately.
@@ -68,7 +68,7 @@ const dismissPaths: Array<[string, () => void]> = [
   ["a footer Cancel", () => act(() => q("footer-cancel")!.click())],
 ];
 
-describe("Modal — dirty dismiss guard (UX2-004)", () => {
+describe("Modal — dirty dismiss guard", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

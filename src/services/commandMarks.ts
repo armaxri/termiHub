@@ -1,6 +1,5 @@
 /**
- * OSC 133 semantic-prompt ("command mark") tracking for a terminal (#3415,
- * audit finding PROD-059).
+ * OSC 133 semantic-prompt ("command mark") tracking for a terminal (#3415).
  *
  * Shells with termiHub's shell integration (and shells/prompts that support it
  * natively, e.g. fish 4+, starship, VS Code's integration scripts) bracket every

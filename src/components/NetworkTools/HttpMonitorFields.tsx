@@ -19,7 +19,7 @@ interface HttpMonitorFieldsProps {
   errors: DraftErrors;
   agents: RemoteAgentDefinition[];
   urlRef?: Ref<HTMLInputElement>;
-  /** The URL field was left: it may now say it is wrong (F-009). */
+  /** The URL field was left: it may now say it is wrong. */
   onUrlLeft: () => void;
 }
 

@@ -1,5 +1,5 @@
 /**
- * PluginUpdateCheckSettings (PROD-051): the default-off periodic plugin update
+ * PluginUpdateCheckSettings: the default-off periodic plugin update
  * check. Pins that the section explains the install-only / confirm-always model,
  * the toggle defaults off, and flipping it persists the merged settings.
  */

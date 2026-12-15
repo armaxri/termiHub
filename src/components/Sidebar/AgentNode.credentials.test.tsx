@@ -1,5 +1,5 @@
 /**
- * Agent connect credential paths (#5322, COV-027).
+ * Agent connect credential paths (#5322).
  *
  * - Cancelling a password prompt (the first prompt, or the retry after a
  *   rejected saved password) ends the connect attempt: no reconnect is made and

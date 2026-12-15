@@ -6,7 +6,7 @@
  * Serializes adjacently-tagged as `{ "kind": "wrongPassword", "message": … }`
  * or `{ "kind": "other", "message": … }`, so the import dialog offers the
  * re-promptable wrong-password affordance by branching on a stable `kind`
- * rather than substring-matching the English error text (I18N-010). The
+ * rather than substring-matching the English error text. The
  * `message` stays populated for display/logging in every case.
  */
 export type ImportError = { "kind": "wrongPassword", message: string, } | { "kind": "other", message: string, };

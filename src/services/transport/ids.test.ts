@@ -25,7 +25,7 @@ describe("newId", () => {
   });
 
   it("mints distinct ids within the same millisecond (no Date.now collision)", () => {
-    // Regression for FES-001 / LIBFE-001: bare `conn-${Date.now()}` ids collided
+    // Regression: bare `conn-${Date.now()}` ids collided
     // when two connections were created within the same millisecond (bulk import,
     // fleet onboarding, double-fire), silently overwriting the first entity.
     const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);

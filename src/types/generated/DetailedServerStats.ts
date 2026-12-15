@@ -3,7 +3,7 @@ import type { TopEntry } from "./TopEntry";
 import type { TransferInfo } from "./TransferInfo";
 
 /**
- * Detailed per-server statistics (PROD-036).
+ * Detailed per-server statistics.
  */
 export type DetailedServerStats = { 
 /**

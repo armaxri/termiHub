@@ -125,7 +125,7 @@
   background: none;
   border: none;
   /* The type comes from the shared .ui-section-label (#6156): sentence case
-     (#5848, R-088), xs, in secondary text below the connection names. */
+     (#5848), xs, in secondary text below the connection names. */
   cursor: pointer;
   padding: 0;
   min-width: 0;
@@ -185,7 +185,7 @@
   flex-shrink: 1;
 }
 
-/* Row 1 (#5702, R-010): the toggle takes the free width (so the name can
+/* Row 1 (#5702): the toggle takes the free width (so the name can
    ellipsize) and the agent's single state action — Connect, Reconnect or
    Cancel — sits inline at its end instead of costing a second row. */
 .connection-list__group-row {
@@ -195,7 +195,7 @@
   min-width: 0;
 }
 
-/* An agent's name and description share one text column (R-047, #5851), so
+/* An agent's name and description share one text column (#5851), so
    the description starts exactly under the name, like a connection row's. The
    column takes the toggle's free width: markers after it stay compact and the
    name is what ellipsizes, last. */
@@ -241,7 +241,7 @@
   flex-shrink: 0;
 }
 
-/* A connected agent's "+" and "…" (R-033, #7548): at the row's end at rest,
+/* A connected agent's "+" and "…" (#7548): at the row's end at rest,
    muted, as a disconnected agent's Connect is, so they are there to find
    without a hover; they brighten on hover and focus, and while the menu is
    open. A long name ellipsizes before them, as on every other agent row. */
@@ -709,7 +709,7 @@
 
 /* Agent node — the connection-state dot now renders via the shared StatusDot
    primitive (src/components/ui/StatusDot.tsx); see the `connected`/`connecting`/
-   `disconnected` tones there (UISF-003 follow-up). */
+   `disconnected` tones there. */
 /* The session an open tab shows (#5960): its tab's status mark after the name
    (#7498). The mark brings its own colour (TabBar.css), so this only spaces it. */
 .agent-node__open-marker {
@@ -756,7 +756,7 @@
 }
 
 /* The action in an agent's empty state (#5851): an inline text link, like the
-   Connections empty state's. `--text-link` meets AA on the sidebar (R-139). */
+   Connections empty state's. `--text-link` meets AA on the sidebar. */
 .agent-node__link {
   padding: 0;
   border: none;

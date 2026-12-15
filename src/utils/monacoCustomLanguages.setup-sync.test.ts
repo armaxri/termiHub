@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import * as monaco from "monaco-editor";
 import { BUILTIN_LANGUAGE_IDS } from "./monacoCustomLanguages";
 
-// Guard against MOCK-007 drift.
+// Guard against mock drift.
 //
 // The global test setup (`src/test/setup.ts`) mocks
 // `monaco.languages.getLanguages()` with a hard-coded language list that other

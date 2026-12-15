@@ -1,6 +1,6 @@
 /**
  * `useMonitorHistory` — rolling metric history for a system monitor
- * (PROD-0030, #3204).
+ * (#3204).
  *
  * **Region-preferred.** The `system-monitors` projection region retains a bounded
  * ring of recent samples per live monitor (`history`, #3204), so a newly-opened

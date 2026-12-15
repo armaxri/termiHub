@@ -130,7 +130,7 @@ export function serialStatusChip(
   const parity = typeof fields.parity === "string" ? fields.parity : SERIAL_DEFAULTS.parity;
   const parityLetter = (parity.charAt(0) || "n").toUpperCase();
   const frame = `${baud} ${dataBits}${parityLetter}${stopBits}`;
-  // The device's short name leads (#5831, R-072): a ~110-character absolute
+  // The device's short name leads (#5831): a ~110-character absolute
   // path used to push the important part off the chip. The full path stays in
   // the tooltip.
   const label = `${serialDeviceName(port)} · ${frame}`;

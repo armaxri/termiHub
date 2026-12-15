@@ -4,5 +4,5 @@ export { SettingsNav, settingsTabId } from "./SettingsNav";
 // this barrel is imported by always-eager components (SplitView, ConnectionEditor);
 // without a `sideEffects: false` package flag, re-exporting them would keep that
 // (side-effectful) editor machinery in the eager entry chunk even though nothing
-// imports them by name from the barrel (PERF-001). They are loaded lazily by
+// imports them by name from the barrel. They are loaded lazily by
 // SettingsPanel via EditorSettingsSection; import them from their own modules.

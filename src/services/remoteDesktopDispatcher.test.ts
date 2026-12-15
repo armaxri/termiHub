@@ -39,7 +39,7 @@ const clip = (session_id: string, text: string): RemoteDesktopClipboardPayload =
   text,
 });
 
-describe("RemoteDesktopDispatcher (FEC2-002, #4378)", () => {
+describe("RemoteDesktopDispatcher (#4378)", () => {
   let dispatcher: RemoteDesktopDispatcher;
 
   beforeEach(() => {

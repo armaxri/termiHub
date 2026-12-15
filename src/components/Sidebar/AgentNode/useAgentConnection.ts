@@ -151,7 +151,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
   }, [agent.id, disconnectRemoteAgent, handleConnect, markUserEnded]);
 
   // Disconnect — drop the transport but leave persistent daemon-backed
-  // remote sessions running so they re-list on the next connect (G9, #1237).
+  // remote sessions running so they re-list on the next connect (#1237).
   // The store action rejects on failure without toasting (#5278): report it
   // once here and re-throw, so the header Button (`errorToast={false}`) lands
   // in its error state.
@@ -174,7 +174,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
     });
   }, [handleDisconnect]);
 
-  // Cancel an in-flight connect (G1, #1235). Fires cancel_connect_agent, which
+  // Cancel an in-flight connect (#1235). Fires cancel_connect_agent, which
   // aborts the blocking SSH + initialize handshake; the backend then emits
   // `disconnected` (single writer), so the state dot returns on its own — no
   // optimistic write here. The prompt-driven `connecting` local state (set by

@@ -1,5 +1,5 @@
 /**
- * Contract tests for the network-tool run-location table (#2191, PROD-033):
+ * Contract tests for the network-tool run-location table (#2191):
  * which tools may run on an agent, the backend key each routes under (these
  * mirror `agent_tools::tool` in `src-tauri/src/network/agent_tools.rs`), and
  * that every desktop-only tool explains why.
@@ -41,7 +41,7 @@ describe("NETWORK_TOOL_LOCATION", () => {
         expect(info.agentUnavailableReason, tool).toBeTruthy();
       }
     }
-    // The HTTP monitor shows no tab-level selector at all (F-009).
+    // The HTTP monitor shows no tab-level selector at all.
     expect(NETWORK_TOOL_LOCATION["http-monitor"].perItem).toBe(true);
   });
 });

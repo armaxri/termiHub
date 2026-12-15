@@ -12,7 +12,7 @@ export function freePort(port: number, context: Pick<ServiceContext, "usedPorts"
 
 /**
  * The service of this computer that is set to `port`, other than `own`, and the
- * next port nobody is set to (V-002).
+ * next port nobody is set to.
  */
 export function portTaken(
   port: number | "",
@@ -26,7 +26,7 @@ export function portTaken(
 }
 
 /**
- * What a TFTP server's port means to a device (V-003): they ask on 69, and on some
+ * What a TFTP server's port means to a device: they ask on 69, and on some
  * systems only an administrator may open a port below 1024.
  */
 export function tftpPortNote(

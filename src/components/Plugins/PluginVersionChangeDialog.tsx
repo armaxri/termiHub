@@ -61,7 +61,7 @@ export function versionChangeCopy(change: PluginVersionChange): VersionChangeCop
 /**
  * Confirmation prompt shown when installing a package would replace an
  * installed plugin with an older version, a different build of the same
- * version, or a version that cannot be compared (PLG-012). The backend refused
+ * version, or a version that cannot be compared. The backend refused
  * the install and changed nothing; confirming re-issues it with the explicit
  * confirmation flag.
  */

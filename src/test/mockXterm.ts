@@ -1,7 +1,7 @@
 import { vi, type Mock } from "vitest";
 
 /**
- * Shared test double for `@xterm/xterm`'s `Terminal` (MOCK-003).
+ * Shared test double for `@xterm/xterm`'s `Terminal`.
  *
  * Every `Terminal` component test needs to mock `@xterm/xterm` — jsdom has no
  * real renderer, and the component drives dozens of xterm methods on mount. Each

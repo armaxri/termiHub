@@ -65,7 +65,7 @@ const NO_TARGETS: never[] = [];
  * create an automation. It replaces the Macros and Workflows sidebars.
  *
  * Toolbar: New (step by step, typed keystrokes, and a link to import and export,
- * which live in the settings) and Record, every one named in text (R-037) and both
+ * which live in the settings) and Record, every one named in text and both
  * in view at every width. The list holds every
  * automation, searchable by name, description and tag; rows show names and
  * state, never settings. Below it, the collapsible Schedules and History
@@ -86,7 +86,7 @@ export function AutomationSidebar() {
   const recordInNewTerminal = useAppStore((s) => s.recordInNewTerminal);
   const recording = useAppStore((s) => s.recording !== null);
   const recordingIntoEditor = useAppStore((s) => s.recording?.intoEditor != null);
-  // Where Run types (R-113, R-119): the active terminal tab's title.
+  // Where Run types: the active terminal tab's title.
   const runTarget = useAppStore((s) => {
     const tab = getActiveTab(s);
     return tab?.contentType === "terminal" ? tab.title || "Terminal" : null;
@@ -138,7 +138,7 @@ export function AutomationSidebar() {
   const listRef = useRef<HTMLDivElement>(null);
   const reducedMotion = usePrefersReducedMotion();
 
-  // One that starts to wait is in view: somebody has to do something there (C-008).
+  // One that starts to wait is in view: somebody has to do something there.
   const waitingIds = [...running]
     .filter(([, targets]) => targets.some((target) => target.waiting))
     .map(([id]) => id)
@@ -349,7 +349,7 @@ export function AutomationSidebar() {
                   ) : (
                     <CircleDot size={ICON_SIZE.xs} />
                   ),
-                  // Without a terminal it opens one (B-028).
+                  // Without a terminal it opens one.
                   onClick:
                     !recording && runTarget === null
                       ? () => void recordInNewTerminal()

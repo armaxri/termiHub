@@ -1,5 +1,5 @@
 /**
- * Shared uPlot glue (PROD-0030). Both the network {@link
+ * Shared uPlot glue. Both the network {@link
  * import("../NetworkTools/LatencyChart").LatencyChart} and the monitoring
  * {@link import("../StatusBar/MetricSparkline").MetricSparkline} render a live
  * uPlot line whose canvas has to be created once, resized with its container,
@@ -54,8 +54,8 @@ export interface UseUplotSpec {
  * Own a uPlot instance's full lifecycle for a container `<div>`: create it once
  * (wired to the container width), keep its width in sync via a `ResizeObserver`,
  * push new data on every update, and destroy it on unmount. The plot is also
- * rebuilt on every theme change so the canvas re-reads the colour tokens
- * (UI2-004). Returns the ref the caller must attach to its container element.
+ * rebuilt on every theme change so the canvas re-reads the colour tokens.
+ * Returns the ref the caller must attach to its container element.
  */
 export function useUplot({
   data,
@@ -66,7 +66,7 @@ export function useUplot({
 }: UseUplotSpec): MutableRefObject<HTMLDivElement | null> {
   const containerRef = useRef<HTMLDivElement | null>(null);
   // Bumps on every theme apply/preview; a canvas cannot follow CSS variables,
-  // so the plot is rebuilt to re-resolve its colours (UI2-004).
+  // so the plot is rebuilt to re-resolve its colours.
   const themeRevision = useThemeRevision();
   const plotRef = useRef<uPlot | null>(null);
   // Latest closures/data read inside effects without widening their deps.

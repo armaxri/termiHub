@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { cutOffText } from "./useServiceLifecycleConfirm";
 
 /**
- * #6117 (F-002): a stop says who it cuts off, by service, and never calls them
+ * #6117: a stop says who it cuts off, by service, and never calls them
  * "connections", the word for the saved SSH connections.
  */
 describe("cutOffText", () => {

@@ -141,7 +141,7 @@ export function useSectionResize(expandedCount: number): UseSectionResizeResult 
     [flexValues, handleMouseMove, handleMouseUp]
   );
 
-  // Keyboard resizing (A11Y2-003, #4329): ArrowDown grows the section above
+  // Keyboard resizing (#4329): ArrowDown grows the section above
   // the handle, ArrowUp shrinks it, one step at a time.
   const resizeByKey = useCallback((e: React.KeyboardEvent, handleIndex: number) => {
     let sign: number;

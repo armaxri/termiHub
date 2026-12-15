@@ -24,8 +24,8 @@ name: string,
 /**
  * Plugin version string. Should be a [semantic version](https://semver.org)
  * (`"1.4.0"`): the install path compares it against the installed copy
- * and requires confirmation for a downgrade or an uncomparable version
- * (PLG-012). It is not otherwise interpreted.
+ * and requires confirmation for a downgrade or an uncomparable version.
+ * It is not otherwise interpreted.
  */
 version: string, 
 /**
@@ -44,7 +44,7 @@ license: string,
  * Declared plugin ABI version, as `"major.minor"`.
  *
  * A **mirror** of the one authoritative version — the native plugin ABI
- * ([`CURRENT_PLUGIN_ABI_VERSION`], PLG-002) — never an independent number.
+ * ([`CURRENT_PLUGIN_ABI_VERSION`]) — never an independent number.
  * It gates install/enable for every plugin (so an incompatible plugin is
  * shown as incompatible instead of failing at load), and for a native
  * backend the loader additionally requires it to equal the ABI the library
@@ -85,7 +85,7 @@ connectionPolicy?: ConnectionPolicyManifest,
  */
 settings?: { [key in string]: PluginSettingSchema }, 
 /**
- * Optional HTTPS URL of the plugin's update document (PROD-051), used by
+ * Optional HTTPS URL of the plugin's update document, used by
  * the opt-in "Check for updates" — see `super::update_check`. Absent
  * means the plugin never reports updates. Never triggers an install by
  * itself.

@@ -41,7 +41,7 @@ describe("validateTunnelType", () => {
   it("rejects a blank host", () => {
     const { valid, errors } = validateTunnelType(local({ remoteHost: "  " }));
     expect(valid).toBe(false);
-    // Asked for in words (V-006).
+    // Asked for in words.
     expect(errors.remoteHost).toBe("Enter what to reach, for example db.internal.");
   });
 

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * Static guards on the webview's Tauri capability set (SEC-013 / #3115).
+ * Static guards on the webview's Tauri capability set (#3115).
  *
  * `src-tauri/capabilities/*.json` decides which plugin commands the webview may
  * call and on which paths / URLs. These tests read it as plain data, so an

@@ -1,7 +1,7 @@
 /**
  * Shared connect-time secret resolution for the connection editor.
  *
- * Both **Save and connect** and **Test** (UX-007, #3284) need the same answer to
+ * Both **Save and connect** and **Test** (#3284) need the same answer to
  * "does this connection need a password / key passphrase that is not in the
  * live form, and if so, what is it?". The lookup order is:
  *
@@ -178,7 +178,7 @@ export async function resolveConnectSecret({
   if (authMethod && (connectionId || credentialRef) && !skipStoredCredential) {
     // The Save box decides whether a stored secret is read (#6963).
     const savePassword = settings.savePassword === true;
-    // Unlock gate (G3, #1144): a locked master-password store must be unlocked
+    // Unlock gate (#1144): a locked master-password store must be unlocked
     // before the stored credential can be read.
     const unlock = await ensureCredentialStoreUnlockedForConnect({
       authMethod,

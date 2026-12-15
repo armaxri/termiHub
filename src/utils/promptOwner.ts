@@ -14,7 +14,7 @@ export function parsePromptOwner(owner: string): { tabId: string; attempt: numbe
 }
 
 /**
- * The name of the connection behind a prompt owner (#5862, R-111): the title
+ * The name of the connection behind a prompt owner (#5862): the title
  * of the terminal tab whose connect raised the prompt. A tab opened from a
  * saved connection carries that connection's name. `undefined` when the
  * prompt has no owning tab (SFTP, tunnels) or the tab is gone.

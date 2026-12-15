@@ -1,5 +1,5 @@
 /**
- * Event-driven cancellable sleep (#4381, WA-FE2-005).
+ * Event-driven cancellable sleep (#4381).
  *
  * Replaces `while (Date.now() < deadline) { if (canceled) return; await sleep(100) }`
  * busy-sleep loops: instead of waking every 100 ms to poll a cancel flag, the

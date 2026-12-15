@@ -1,8 +1,8 @@
 /**
- * Inline terminal images (PROD-057).
+ * Inline terminal images.
  *
  * Wraps `@xterm/addon-image`, which renders SIXEL graphics and the iTerm2
- * Inline Images Protocol (IIP, `OSC 1337 ; File=…`) directly in the terminal —
+ * Inline Images Protocol (IIP, `OSC 1337; File=…`) directly in the terminal —
  * e.g. `img2sixel`, `chafa -f sixel`, `imgcat`, or matplotlib's sixel backend.
  *
  * Two concerns shape this module:

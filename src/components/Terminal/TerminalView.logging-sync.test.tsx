@@ -1,5 +1,5 @@
 /**
- * Session-logging status sync and per-tab stop (#5172, COV-013).
+ * Session-logging status sync and per-tab stop (#5172).
  *
  * The toolbar's "Log session output" toggle mirrors the backend: whenever the
  * active terminal changes, TerminalView re-queries `sessionLoggingStatus` so the

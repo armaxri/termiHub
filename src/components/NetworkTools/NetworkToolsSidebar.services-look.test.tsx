@@ -1,5 +1,5 @@
 /**
- * A sidebar monitor row reads like a Services row (F-009): where it runs, the
+ * A sidebar monitor row reads like a Services row: where it runs, the
  * state word, the whole reason with its next step, and only the actions that
  * can be done now.
  */
@@ -84,7 +84,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("a monitor row in the words of Services (F-009)", () => {
+describe("a monitor row in the words of Services", () => {
   it("says the machine it runs on", async () => {
     await render([
       monitor("far", {
@@ -93,7 +93,7 @@ describe("a monitor row in the words of Services (F-009)", () => {
       }),
     ]);
     expect(q('[data-testid="monitor-machine-far"]')?.textContent).toBe("Edge gateway");
-    // Cut at its end, never in the middle (F-009 round 2).
+    // Cut at its end, never in the middle (round 2).
     expect(q('[data-testid="monitor-machine-far"] .network-sidebar__monitor-where')).not.toBeNull();
     expect(q('[data-testid="monitor-machine-here"]')).toBeNull();
   });
@@ -105,7 +105,7 @@ describe("a monitor row in the words of Services (F-009)", () => {
       config: { ...monitor("far").config, host: { kind: "agent", agentId: "edge" } } as never,
     });
     await render([far]);
-    // About its site, not its agent: "Agent offline" (F-009 round 2).
+    // About its site, not its agent: "Agent offline" (round 2).
     expect(q('[data-testid="monitor-marker-far"]')?.textContent).toBe("Agent offline");
     expect(q('[data-testid="monitor-reason-far"]')?.textContent).toContain(OFFLINE);
     expect(labels("far")).not.toContain("Resume monitor");

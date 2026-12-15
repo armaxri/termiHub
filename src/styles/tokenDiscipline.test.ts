@@ -4,7 +4,7 @@ import { join, dirname, sep } from "path";
 import { fileURLToPath } from "url";
 
 /**
- * Token-discipline regression test (UI Modernization Phase 1, #1059).
+ * Token-discipline regression test (#1059).
  *
  * Guards the design-token layer against regressions introduced during token
  * hardening: no ad-hoc dark-scrim overlays, no hardcoded white foreground
@@ -140,7 +140,7 @@ function hasStandaloneRawHex(css: string): boolean {
 /**
  * True when `css` uses a raw `px` value in a `padding` / `margin` / `gap` /
  * `row-gap` / `column-gap` declaration that is NOT on the `--spacing-*` scale
- * (UI-009, #2898).
+ * (#2898).
  *
  * The `--spacing-*` scale in variables.css is the single source of spacing
  * truth; component CSS must reference a token rather than a raw px. Two
@@ -518,7 +518,7 @@ describe("undefined design-token guard (#2052)", () => {
 });
 
 /**
- * Z-index scale guard (UI-002).
+ * Z-index scale guard.
  *
  * Before this, only two z-index tokens existed (`--z-dropdown`, `--z-toast`) and
  * ~20 raw literals were scattered across components with no coherent ordering:
@@ -529,7 +529,7 @@ describe("undefined design-token guard (#2052)", () => {
  *  - the scale is defined once in variables.css and is strictly monotonic, and
  *  - component CSS references `--z-*` tokens rather than raw numeric z-index.
  */
-describe("z-index scale (UI-002)", () => {
+describe("z-index scale", () => {
   /** Parse the numeric `--z-*` tokens declared in variables.css. */
   function zTokens(): Map<string, number> {
     const css = stripCssComments(readFileSync(join(STYLES_DIR, "variables.css"), "utf8"));
@@ -576,7 +576,7 @@ describe("z-index scale (UI-002)", () => {
     }
   });
 
-  it("keeps modals above page banners and the noise/scrim overlay (the UI-002 bug)", () => {
+  it("keeps modals above page banners and the noise/scrim overlay (the bug)", () => {
     // The concrete bug: a banner/overlay must never cover an open modal dialog.
     expect(z("--z-modal")).toBeGreaterThan(z("--z-banner"));
     expect(z("--z-modal")).toBeGreaterThan(z("--z-overlay"));
@@ -636,7 +636,7 @@ describe("z-index scale (UI-002)", () => {
   });
 
   /**
-   * UI2-001 / #4347: every portaled Radix content (Select, DropdownMenu,
+   * #4347: every portaled Radix content (Select, DropdownMenu,
    * ContextMenu, Popover, Tooltip, incl. SubContent) must stack at or above
    * `--z-popover`. Radix copies the content's z-index onto its popper wrapper
    * in document.body, so a menu styled with `--z-sticky` (100) opened under the
@@ -723,7 +723,7 @@ describe("z-index scale (UI-002)", () => {
 });
 
 /**
- * Type-scale guard (UI-005).
+ * Type-scale guard.
  *
  * Before this, the font-size scale was only four steps (xs 11 / sm 12 / md 13 /
  * lg 14) and ~150 raw `font-size: Npx` declarations sprawled across components —
@@ -736,7 +736,7 @@ describe("z-index scale (UI-002)", () => {
  *  - the full tier scale is defined in variables.css, and
  *  - component CSS references `--font-size-*` tokens rather than raw px.
  */
-describe("type scale (UI-005)", () => {
+describe("type scale", () => {
   it("defines the full font-size tier scale in variables.css", () => {
     const css = stripCssComments(readFileSync(join(STYLES_DIR, "variables.css"), "utf8"));
     for (const tok of [
@@ -775,7 +775,7 @@ describe("type scale (UI-005)", () => {
 });
 
 /**
- * Spacing-scale guard (UI-009, #2898, #3170).
+ * Spacing-scale guard (#2898, #3170).
  *
  * The `--spacing-*` scale in variables.css
  * (xxs 2 · xs 4 · xs-sm 6 · sm 8 · sm-md 10 · md 12 · lg 16 · xl 24 · 2xl 32) is
@@ -795,7 +795,7 @@ describe("type scale (UI-005)", () => {
  */
 const SPACING_PX_ALLOWLIST: string[] = [];
 
-describe("spacing scale (UI-009)", () => {
+describe("spacing scale", () => {
   it("defines the full spacing tier scale in variables.css", () => {
     const css = stripCssComments(readFileSync(join(STYLES_DIR, "variables.css"), "utf8"));
     for (const tok of [
@@ -831,7 +831,7 @@ describe("spacing scale (UI-009)", () => {
   });
 });
 
-describe("off-scale spacing detection (UI-009)", () => {
+describe("off-scale spacing detection", () => {
   it("flags an off-scale raw px in padding/margin/gap", () => {
     expect(hasOffScaleSpacingPx(".a {\n  padding: 6px;\n}")).toBe(true);
     expect(hasOffScaleSpacingPx(".a {\n  gap: 10px;\n}")).toBe(true);
@@ -928,7 +928,7 @@ describe("raw-hex guard ignores comments (#1563)", () => {
 });
 
 /**
- * UISF2-007 / #4382: empty / no-results / loading placeholders compose from
+ * #4382: empty / no-results / loading placeholders compose from
  * the shared `EmptyState` primitive (src/components/ui/EmptyState.tsx). A
  * bespoke `x__empty` / `x__placeholder` class (plus its per-file CSS) is the
  * pattern that kept being copied beside the primitive, so it is banned outright
@@ -938,7 +938,7 @@ describe("raw-hex guard ignores comments (#1563)", () => {
 const BESPOKE_EMPTY_CLASS_RE = /[a-z0-9-]+__(?:empty|placeholder)(?![\w-])/;
 
 /**
- * UISF2-006 / #4382: a ContentOverlay busy state passes the shared `Spinner`
+ * #4382: a ContentOverlay busy state passes the shared `Spinner`
  * as its icon, never a hand-rolled `<Loader2 className="…--spin
  * motion-essential-spinner">`. Files that render ContentOverlay must not carry
  * the hand-rolled spinner marker.
@@ -1000,7 +1000,7 @@ describe("shared EmptyState / Spinner adoption (#4382)", () => {
 });
 
 /**
- * UISF2-008 / UISF2-009 (#4383): menus and selects are composed from the
+ * #4383: menus and selects are composed from the
  * shared `ui/Menu` and `ui/Select` primitives. Importing the Radix menu or
  * select packages directly outside `src/components/ui/` would fork the skin,
  * the `--z-popover` tier and the modal-portal handling again.
@@ -1046,7 +1046,7 @@ describe("Radix menu/select parts are only imported inside ui/ (#4383)", () => {
 });
 
 /**
- * UI-002 of the 2026-11 UI audit (#5165): `--text-disabled` sits at ~2:1
+ * Of the 2026-11 UI audit (#5165): `--text-disabled` sits at ~2:1
  * against every surface, which WCAG only tolerates for *disabled* controls.
  * It must never colour readable information (status, timestamps, versions,
  * section headers, empty-state titles) — those use `--text-muted` (de-emphasised
@@ -1173,15 +1173,14 @@ describe("--text-disabled is reserved for disabled states (#5165)", () => {
 });
 
 /**
- * Type tokens, one section label, one sidebar empty state (#6156; audit UI-017,
- * UI-019, UI-027, UI-035).
+ * Type tokens, one section label, one sidebar empty state (#6156).
  *
  * - Weights, tracking and radii come from tokens: a raw `font-weight: 600`,
  *   `letter-spacing: 0.04em` or `border-radius: 2px` drifts per component.
  * - The section-label look lives in one place, `.ui-section-label` in ui.css.
  *   Tracked capitals (`text-transform: uppercase` plus `letter-spacing`) are
  *   that look; a component rule that rebuilds them is a copy. The copy style
- *   is sentence case (#5848, R-088), so the shared label is too.
+ *   is sentence case (#5848), so the shared label is too.
  * - `--font-size-2xs` is the count-badge tier only; headers and badges use xs.
  * - The sidebars share one EmptyState variant, `inline`.
  */
@@ -1400,7 +1399,7 @@ describe("one sidebar empty state (#6156)", () => {
 });
 
 /**
- * Icon size scale (#6157, audit UI-028).
+ * Icon size scale (#6157).
  *
  * Lucide icons came in 16 sizes, several off-grid (11, 13, 15). The scale is
  * `ICON_SIZE` in src/components/ui/iconSize.ts (xs 12 · sm 14 · md 16 · lg 20 ·

@@ -509,14 +509,14 @@ describe("a file of a newer build", () => {
       { parameters: [{ name: "p", type: "string", later: 1 }] },
       "a setting of value 1 (“later”)",
     ],
-  ])("loses an unknown key of %s, and says which (A-050)", (_where, over, part) => {
+  ])("loses an unknown key of %s, and says which", (_where, over, part) => {
     const result = importFile(
       exported(automation({ ...over, name: "New" } as Partial<Automation>))
     );
     expect(leftOut(result)).toEqual([["New", part]]);
     const [{ importedInPart, ...taken }] = result.automations;
     expect(JSON.stringify(taken)).not.toContain("later");
-    // Its row says so until it was saved once; a file cannot say so, nor is it exported (B-041).
+    // Its row says so until it was saved once; a file cannot say so, nor is it exported.
     expect(importedInPart).toEqual([part]);
     expect(exported(result.automations[0])).not.toContain("importedInPart");
   });

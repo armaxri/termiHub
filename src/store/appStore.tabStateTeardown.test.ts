@@ -3,13 +3,13 @@
  * per-session state must be torn down when a tab leaves a window — whether it is
  * closed or moved to another window — and when a tab's session is replaced.
  *
- * - FES2-002: `moveTabToWindow` used to strip the tab from the source tree
+ * - `moveTabToWindow` used to strip the tab from the source tree
  *   without any of `closeTab`'s teardown, leaking every per-tab map entry, the
  *   session-lifecycle record, broadcast membership and the persistent-session
  *   attachment for a tab id that no longer exists in any window.
  * - #4453: `closeTabGroup` removed a whole group's tabs without running any of
  *   that teardown for them.
- * - FES2-007: the session-keyed `sessionCapabilities` / `sessionHighlighting`
+ * - The session-keyed `sessionCapabilities` / `sessionHighlighting`
  *   maps were never pruned, so they grew with every connect / reconnect.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -209,7 +209,7 @@ describe("per-tab / per-session state teardown (#4313)", () => {
     harness.teardown();
   });
 
-  describe("moveTabToWindow (FES2-002)", () => {
+  describe("moveTabToWindow", () => {
     beforeEach(() => {
       seedTabs([makeTab("moved", "sess-moved"), makeTab("stay", "sess-stay")]);
       seedPerTabState("moved");
@@ -313,7 +313,7 @@ describe("per-tab / per-session state teardown (#4313)", () => {
     });
   });
 
-  describe("closeTab (FES2-007)", () => {
+  describe("closeTab", () => {
     it("drops the closed tab's session-keyed entries", () => {
       seedTabs([makeTab("a", "sess-a"), makeTab("b", "sess-b")]);
       seedSessionState("sess-a");
@@ -529,7 +529,7 @@ describe("per-tab / per-session state teardown (#4313)", () => {
     });
   });
 
-  describe("session replaced or cleared (FES2-007)", () => {
+  describe("session replaced or cleared", () => {
     beforeEach(() => {
       seedTabs([makeTab("a", "sess-old")]);
       seedSessionState("sess-old");

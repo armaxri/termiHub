@@ -113,7 +113,7 @@ export interface TransferPaneProps {
 }
 
 /**
- * One side of the dual-pane transfer view (PROD-007, #3558): the sidebar's
+ * One side of the dual-pane transfer view (#3558): the sidebar's
  * folding breadcrumb path bar (#5541; click the current folder or the empty
  * space after it, or press Cmd/Ctrl+L, to type a path), Up / Refresh, the
  * sidebar list's filter box and sort headers with a hidden-files toggle, and a

@@ -1,5 +1,5 @@
 /**
- * Pure routing for a finished tab drag (TFE2-004, #4329).
+ * Pure routing for a finished tab drag (#4329).
  *
  * `SplitView.handleDragEnd` used to inline all of this, which left it
  * untestable. It now reads the dnd-kit event into a {@link TabDropInput},

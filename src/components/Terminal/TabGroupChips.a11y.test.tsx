@@ -1,5 +1,5 @@
 /**
- * Accessibility regressions for the tab-group chips (A11Y2-011, #4351).
+ * Accessibility regressions for the tab-group chips (#4351).
  *
  * The chip is a <button>; it used to contain a `<span role="button">` close
  * control (nested buttons are invalid, and that span was neither focusable nor
@@ -58,7 +58,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("TabGroupChips — no nested interactive controls (A11Y2-011)", () => {
+describe("TabGroupChips — no nested interactive controls", () => {
   it("names each chip by its group and nests no button inside it", async () => {
     const { first, firstName } = seedTwoGroups();
     await render();

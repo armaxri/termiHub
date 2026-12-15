@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { terminalWhere } from "./terminalWhere";
 
-describe("terminalWhere (A-035)", () => {
+describe("terminalWhere", () => {
   it.each([
     ["local", {}, "this computer"],
     ["ssh", { host: "web-1", username: "arne", port: 22 }, "arne@web-1"],

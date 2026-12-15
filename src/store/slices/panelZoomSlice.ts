@@ -5,7 +5,7 @@ import { getComposedLayout } from "../layoutHelpers";
 import { getAllLeaves } from "@/utils/panelTree";
 
 /**
- * Panel zoom overlay slice (ARCH-001/FES-011, appStore god-module split via
+ * Panel zoom overlay slice (appStore god-module split via
  * #2881): the runtime-only (never persisted) `zoomedTabId` that temporarily
  * expands the active terminal tab to full view, plus its setter and the
  * active-tab toggle. Distinct from the webview scale factor in ZoomSlice.

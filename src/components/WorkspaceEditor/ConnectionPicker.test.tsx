@@ -3,9 +3,9 @@
  * inline Local Shell, saved connections (grouped by folder), and per-agent
  * connection definitions. These tests pin the rendered groupings, search filtering,
  * the empty state, the offline/empty-agent branches, and that each choice fires
- * onSelect with the right WorkspaceTabDef. Part of TFE-007 coverage (#2934).
+ * onSelect with the right WorkspaceTabDef. Part of #2934.
  *
- * The picker is built on the shared ui/Modal (A11Y2-005 / UISF2-001, #4332): it
+ * The picker is built on the shared ui/Modal (#4332): it
  * renders into a portal as a labelled dialog that traps focus and closes on
  * Escape, and its search box is a combobox driving an accessible listbox.
  */
@@ -203,7 +203,7 @@ describe("ConnectionPicker", () => {
     expect(h.onCancel).toHaveBeenCalledTimes(1);
   });
 
-  describe("dialog semantics (A11Y2-005 / UISF2-001)", () => {
+  describe("dialog semantics", () => {
     it("opens as a modal dialog labelled by its 'Add connection' title", () => {
       render();
       const el = dialog();

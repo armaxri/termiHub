@@ -1,6 +1,6 @@
 /**
- * Redact common secret shapes from free-form log text before it leaves the app
- * (OBS-008). This runs on the LogViewer copy/save paths and the "Copy debug
+ * Redact common secret shapes from free-form log text before it leaves the app.
+ * This runs on the LogViewer copy/save paths and the "Copy debug
  * info" bundle, so a user filing a bug report cannot accidentally leak
  * passwords, tokens, keys, or credentials in plaintext.
  *

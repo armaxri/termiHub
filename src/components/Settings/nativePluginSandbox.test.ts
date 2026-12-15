@@ -197,7 +197,7 @@ describe("nativePluginSandbox helpers", () => {
     expect(accessChips(plugin()).map((c) => c.id)).toEqual(["data", "files", "programs"]);
   });
 
-  it("shows the local-network opt-in as a trust chip (SEC2-005)", () => {
+  it("shows the local-network opt-in as a trust chip", () => {
     const denied = accessChips(plugin({ permissions: ["terminal", "network"] })).find(
       (c) => c.id === "local-network"
     );

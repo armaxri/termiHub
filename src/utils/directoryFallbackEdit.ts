@@ -6,7 +6,7 @@
  *   connection editor, on `startingDirectory`.
  * - A saved WSL connection: its connection editor, on `startingDirectory`.
  * - A direct shell without its own directory got the active workspace's
- *   default working directory (PROD-052): the workspace editor, on that field.
+ *   default working directory: the workspace editor, on that field.
  * - An agent-hosted shell (local or WSL, #7008) opened from a saved agent
  *   definition: that definition's editor, on `startingDirectory`.
  * - Anything else (an unsaved terminal, an ad-hoc agent shell): nowhere; the

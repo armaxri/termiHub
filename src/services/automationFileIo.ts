@@ -100,7 +100,7 @@ function unknownKind(raw: unknown): string | null {
 }
 
 /**
- * What a part is and where (B-041): its key means nothing to the reader, so it says
+ * What a part is and where: its key means nothing to the reader, so it says
  * "a setting of step 2 (“later”)".
  */
 function partName(path: readonly (string | number)[]): string {
@@ -329,7 +329,7 @@ function hasLocalProcess(steps: readonly AutomationStep[]): boolean {
  *   does not hold keeps its id and is reported: it is never matched by name;
  * - triggers, hotkeys included, are switched off (#5818): a file never decides
  *   what starts by itself;
- * - a script file to read from disk is removed (#4310, FEC2-001): a file never
+ * - a script file to read from disk is removed (#4310): a file never
  *   decides which local file is typed into a terminal;
  * - the backend stamps the dates.
  */
@@ -409,7 +409,7 @@ export function prepareAutomationImport(
       updatedAt: "",
     };
     if (automation.triggers.length > 0) automation.triggersEnabled = false;
-    // Its row says so until the user has looked at it and saved it (B-041).
+    // Its row says so until the user has looked at it and saved it.
     if (leftOut.length > 0) automation.importedInPart = leftOut;
     result.automations.push(automation);
     result.entries.push({

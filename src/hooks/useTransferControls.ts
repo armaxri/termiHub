@@ -8,10 +8,10 @@ import { errorMessage } from "@/utils/errorMessage";
 /**
  * The transfer-control action handlers shared by every surface that offers
  * per-transfer controls — the docked {@link import("@/components/TransferQueue").TransferQueue}
- * panel and the file-browser footer (UX-020: one control language, not two).
+ * panel and the file-browser footer (one control language, not two).
  *
- * Each handler drives a backend transfer command and gives honest feedback
- * (audit FEC-004 / UX-016): the command resolves `true` only when the transfer
+ * Each handler drives a backend transfer command and gives honest feedback:
+ * the command resolves `true` only when the transfer
  * really changed state, which the transfer's row then shows in place; a `false`
  * resolution is a silent backend no-op — for example an unknown or
  * already-finished id — and surfaces an *info* toast.
@@ -36,8 +36,7 @@ function failed(control: string, err: unknown): void {
 /**
  * Build the shared {@link TransferControlHandlers}. Extracted from the Transfer
  * Queue panel so the file-browser footer drives the identical control contract
- * (same commands, same no-op/error toasts) instead of a divergent set
- * (UX-020).
+ * (same commands, same no-op/error toasts) instead of a divergent set.
  */
 export function useTransferControls(): TransferControlHandlers {
   const runControl = useCallback(

@@ -5,7 +5,7 @@ import { fromStepDraft, visitStepDrafts, type StepDraft } from "./automationDraf
 import { isKnownStepKind } from "./stepMeta";
 
 /**
- * Why running the draft would be refused, in a few words, or `null` (A-032): a
+ * Why running the draft would be refused, in a few words, or `null`: a
  * step of an unknown kind, a "Run automation" step whose automation was deleted
  * and whose failure would stop the run (#6925), or a local process while the
  * switch is off, of its own or of an automation it runs. A **pure** helper.

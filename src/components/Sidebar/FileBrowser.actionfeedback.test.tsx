@@ -193,7 +193,7 @@ async function commitRenameTo(newName: string) {
 }
 
 setupFileBrowsersRegion();
-// Size the virtualized list so its rows mount under jsdom (MOCK-008).
+// Size the virtualized list so its rows mount under jsdom.
 setupVirtualListSizing();
 
 describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
@@ -445,7 +445,7 @@ describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
     });
   });
 
-  // --- Local download (Save-as copy) feedback (UX-017) ---
+  // --- Local download (Save-as copy) feedback ---
   //
   // The local Save-as copy is a blocking round-trip with no transfer-progress
   // event, so it must surface its own success/error toast — previously it

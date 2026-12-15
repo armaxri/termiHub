@@ -123,7 +123,7 @@ describe("the chip's words", () => {
   it("say that a password prompt is answered", () => {
     start();
     act(() => store().recordInput("a", "x", (then) => then("Password: ")));
-    // Beside the Stop, not in it (B-011).
+    // Beside the Stop, not in it.
     expect(label()).toBe("Stop recording");
     expect(query("recording-bar-prompt")?.textContent).toBe(
       "Password prompt: what you type now is kept out of the recording. When saving you decide whether to store it."
@@ -166,20 +166,20 @@ describe("the bar", () => {
     expect(query("recording-bar-editor")?.textContent).toContain(
       "Recording into “Deploy prep”: type in prod-web."
     );
-    // Its one Stop: the chip is away meanwhile (A-010).
+    // Its one Stop: the chip is away meanwhile.
     expect(label()).toBe("none");
     click("recording-bar-return");
     expect(store().recordedTake?.forEditor).toBe(true);
     expect(query("recording-save-dialog")).toBeNull();
   });
 
-  it("takes a wrong start back to the editor without the keys (A-010)", () => {
+  it("takes a wrong start back to the editor without the keys", () => {
     start("Deploy prep");
     click("recording-bar-cancel");
     expect(store()).toMatchObject({ recording: null, recordedTake: null });
   });
 
-  it("Keep for later is the X by name (A-009)", () => {
+  it("Keep for later is the X by name", () => {
     start();
     act(() => store().stopRecording());
     click("recording-save-keep");

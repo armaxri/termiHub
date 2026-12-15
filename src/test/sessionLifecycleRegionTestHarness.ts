@@ -197,7 +197,7 @@ export function failed(
 }
 
 /**
- * A terminal, non-retryable `authFailed` projected lifecycle (SM-005): the server
+ * A terminal, non-retryable `authFailed` projected lifecycle: the server
  * rejected the credentials. Drives the credential re-entry overlay (#3089).
  */
 export function authFailed(error = "Authentication failed"): ProjectedSessionLifecycle {
@@ -220,7 +220,7 @@ export function sessionLost(error?: string): ProjectedSessionLifecycle {
 }
 
 /**
- * An `evicted` projected lifecycle (SM-003): another desktop/window took the
+ * An `evicted` projected lifecycle: another desktop/window took the
  * session over. The session is alive elsewhere, the reconnect loop is idle and the
  * backend session id is kept (a Reclaim re-takes the same session).
  */

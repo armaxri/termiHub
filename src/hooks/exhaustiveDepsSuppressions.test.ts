@@ -4,7 +4,7 @@ import { join, dirname, relative, sep } from "path";
 import { fileURLToPath } from "url";
 
 /**
- * Hook-dependency suppression policy (#4370, WA-FE2-006).
+ * Hook-dependency suppression policy (#4370).
  *
  * `react-hooks/exhaustive-deps` is an error. A deliberate omission (a
  * mount-once effect, an effect keyed on an id rather than the object) may be

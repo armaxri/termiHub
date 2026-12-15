@@ -14,7 +14,7 @@ export type AutomationMarkTerminal = Pick<
 >;
 
 /**
- * Mark the line at the cursor as typed by an automation (#6021, R-068).
+ * Mark the line at the cursor as typed by an automation (#6021).
  *
  * - A tint under the row, on the layer below the text: the text stays as it is
  *   for reading, selecting, copying and searching.

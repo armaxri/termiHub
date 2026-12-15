@@ -242,7 +242,7 @@ describe("what the row says", () => {
     }
   });
 
-  it("keeps the address on one line, never broken inside the host, Copy beside it (#6117, F-006)", () => {
+  it("keeps the address on one line, never broken inside the host, Copy beside it (#6117)", () => {
     render(tunnelIn("connected"));
     const code = q("tunnel-address-t")!.querySelector("code")!;
     expect(code.getAttribute("title")).toBe("localhost:5432");

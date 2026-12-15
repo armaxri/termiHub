@@ -152,7 +152,7 @@ describe("ActivityBar Settings menu — no import/export entries (#5195)", () =>
   });
 });
 
-describe("ActivityBar landmark (A11Y2-012, #4351)", () => {
+describe("ActivityBar landmark (#4351)", () => {
   it("is a navigation landmark labelled 'Activity bar'", () => {
     render();
     const nav = getByRole("navigation", "Activity bar", container);

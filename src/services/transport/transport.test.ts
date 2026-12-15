@@ -83,7 +83,7 @@ describe("WebSocketTransport", () => {
     expect(frames).toHaveLength(1);
   });
 
-  it("fans out frames to multiple subscribers per region, unsubscribing one keeps the other (FEC-007)", async () => {
+  it("fans out frames to multiple subscribers per region, unsubscribing one keeps the other", async () => {
     const socket = new FakeSocket();
     socket.responses.set("projection.subscribe", snapshot);
     const transport = new WebSocketTransport(socket, "client-1");
@@ -120,7 +120,7 @@ describe("WebSocketTransport", () => {
     expect(b).toEqual([diff, diff]);
   });
 
-  it("close() tears down the notification listener and drops all subscribers (FEC-007)", async () => {
+  it("close() tears down the notification listener and drops all subscribers", async () => {
     const socket = new FakeSocket();
     socket.responses.set("projection.subscribe", snapshot);
     const transport = new WebSocketTransport(socket, "client-1");

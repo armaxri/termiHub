@@ -105,7 +105,7 @@ export interface RunWorkflowOptions {
   /** Tab to run against; defaults to the active terminal tab. */
   targetTabId?: string;
   /**
-   * Run against this set of tabs instead (PROD-047). Takes precedence over
+   * Run against this set of tabs instead. Takes precedence over
    * {@link targetTabId}. The targets run concurrently, at most
    * {@link concurrency} at a time (#3418). Tabs that are not connected are
    * skipped and reported; each target gets its own run-history record.
@@ -118,7 +118,7 @@ export interface RunWorkflowOptions {
    */
   concurrency?: number;
   /**
-   * What launched the run, recorded in the persisted run history (PROD-0046).
+   * What launched the run, recorded in the persisted run history.
    * Defaults to `"manual"` (sidebar / toolbar); the palette, hotkeys and triggers
    * pass their own value.
    */
@@ -133,7 +133,7 @@ export interface RunWorkflowOptions {
 export type LocalProcessAuthDecision = "once" | "always" | "cancel";
 
 /**
- * State backing the open workflow-parameter prompt (PROD-0040), or `null` when
+ * State backing the open workflow-parameter prompt, or `null` when
  * none is open. Set when a run reaches a workflow that declares parameters; the
  * prompt collects a value per parameter (pre-filled from each `default`) and
  * resolves the pending promise with the collected values, or `null` when the
@@ -241,7 +241,7 @@ export interface WorkflowsSlice {
   /** Resolve the open local-process authorization prompt with the user's choice. */
   resolveLocalProcessPrompt: (decision: LocalProcessAuthDecision) => void;
   /**
-   * Pending workflow-parameter prompt (PROD-0040), or `null` when none is open.
+   * Pending workflow-parameter prompt, or `null` when none is open.
    * Set when a run starts a workflow that declares parameters; resolved by the
    * user via the prompt dialog with the collected values (or `null` to cancel).
    */
@@ -274,7 +274,7 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
       return;
     }
 
-    // Resolve the target set: an explicit multi-target selection (PROD-047), an
+    // Resolve the target set: an explicit multi-target selection, an
     // explicit single tab, or the active terminal tab.
     const multi = opts?.targetTabIds !== undefined;
     const requested = multi
@@ -319,7 +319,7 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
       return;
     }
 
-    // Collect declared parameter values before starting the run (PROD-0040) —
+    // Collect declared parameter values before starting the run —
     // once for the whole run, shared by every target. Cancelling the prompt
     // aborts the run before any in-flight run is disturbed. A parameter-free
     // workflow skips this entirely and runs with an empty value map.
@@ -367,7 +367,7 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
       return;
     }
 
-    // Fan-out (PROD-047, #3418), on the one path runs on several terminals take
+    // Fan-out (#3418), on the one path runs on several terminals take
     // (#5984): the targets run concurrently — at most `concurrency` at a time, the
     // rest queued — under one shared per-target status toast. Each target is an
     // ordinary run (own run id, own history record); a failure on one target never

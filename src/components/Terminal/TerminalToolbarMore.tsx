@@ -78,7 +78,7 @@ export interface TerminalToolbarMoreProps {
  * so it follows the platform and any user override).
  *
  * Session logging and recording are on/off states, so their rows are
- * checkbox rows (#5849, R-066): the label stays put ("Log session output") and
+ * checkbox rows (#5849): the label stays put ("Log session output") and
  * a tick plus `aria-checked` say whether it is on, instead of a row whose
  * wording flips and says nothing while off. Every row keeps a tick column so
  * the labels line up.
@@ -102,7 +102,7 @@ export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
   } = props;
   const moreLabel = t("terminalToolbar.more");
   const terminals = playback?.targetTabIds?.length ?? 1;
-  // It stops the run in every terminal, so it says in how many (B-003).
+  // It stops the run in every terminal, so it says in how many.
   const playbackLabel = !playback
     ? ""
     : terminals > 1

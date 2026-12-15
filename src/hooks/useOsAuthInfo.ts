@@ -18,7 +18,7 @@ function isOsAuthInfo(value: unknown): value is OsAuthInfo {
 
 /**
  * OS user-verification capabilities (Touch ID / Windows Hello) and the
- * biometric-unlock state (#3433, PROD-064).
+ * biometric-unlock state (#3433).
  *
  * `info` is `null` until loaded (or when the query fails — callers treat that
  * as "not available", failing closed). It is re-read whenever the credential

@@ -1,5 +1,5 @@
 /**
- * File-browser bookmarks UI store (PROD-007, #3558): the cache stays in step
+ * File-browser bookmarks UI store (#3558): the cache stays in step
  * with the backend-owned store on load / add / rename / remove.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";

@@ -26,7 +26,7 @@ export function useFileBrowserOwnerTab(
 }
 
 /**
- * The bookmark scope of the file browser (PROD-007, #3558), derived from the
+ * The bookmark scope of the file browser (#3558), derived from the
  * tab that owns the browsed filesystem ({@link useFileBrowserOwnerTab}).
  */
 export function useFileBookmarkScope(

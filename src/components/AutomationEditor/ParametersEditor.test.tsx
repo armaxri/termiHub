@@ -1,5 +1,5 @@
 /**
- * Tests for the workflow parameters editor (PROD-0040).
+ * Tests for the workflow parameters editor.
  *
  * The editor is a controlled list of parameter rows. These pin the CRUD surface:
  * adding a parameter, editing its name, toggling required, rendering the enum

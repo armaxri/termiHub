@@ -7,7 +7,7 @@ import { useScheduleLabels } from "./useScheduleLabels";
 export interface ScheduleTrouble {
   /** The schedules that are on. */
   on: ScheduleView[];
-  /** How many of them will not run (their automation or connections are gone, B-016). */
+  /** How many of them will not run (their automation or connections are gone). */
   blocked: number;
   /** The last runs that need attention ("1 failed"), or empty. */
   concern: string;
@@ -15,7 +15,7 @@ export interface ScheduleTrouble {
 
 /**
  * The trouble of the schedules that are on, from one source for every place that
- * counts them: the status bar and Settings ▸ Schedules (#5860, G-003).
+ * counts them: the status bar and Settings ▸ Schedules (#5860).
  */
 export function useScheduleTrouble(): ScheduleTrouble {
   const schedules = useAppStore((s) => s.schedules);

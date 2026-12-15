@@ -1,5 +1,5 @@
 /**
- * The shared unsaved-changes dialog (UISF2-005, #4314). It is reused by the
+ * The shared unsaved-changes dialog (#4314). It is reused by the
  * connection editor, the file editor, the tunnel and workspace editors and the
  * Modal dismiss guard, so its copy follows a `subject` instead of always saying
  * "connection", and it is announced once (description only, never twice).
@@ -83,7 +83,7 @@ describe("UnsavedChangesDialog", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  describe("copy follows the subject (UISF2-005)", () => {
+  describe("copy follows the subject", () => {
     it("says connection for a connection editor", () => {
       render(<UnsavedChangesDialog {...baseProps} subject="connection" />);
       expect(q("unsaved-changes-message")!.textContent).toContain("This connection has unsaved");

@@ -11,7 +11,7 @@ import type { InstalledPlugin } from "@/types/plugin";
  * `configSchema` (which the generic `DynamicForm` then renders).
  *
  * A plugin type is registered under the stable, namespaced id
- * `plugin:<pluginId>:<connectionType>` ({@link pluginConnectionTypeId}, PLG-007)
+ * `plugin:<pluginId>:<connectionType>` ({@link pluginConnectionTypeId})
  * — never the bare manifest `connectionType`, and never an id that depends on
  * load order. Anything matching a saved connection or open tab against a
  * plugin's backend must compare against that id. When two types share a display

@@ -1,5 +1,5 @@
 /**
- * Tests for agent lifecycle stage 3 (#1237, G9): the connected agent header
+ * Tests for agent lifecycle stage 3 (#1237): the connected agent header
  * surfaces two distinct intents.
  *
  *  - **Disconnect** → `disconnect_agent`: drops the transport, leaves
@@ -134,7 +134,7 @@ async function flush(): Promise<void> {
 
 setupAgentsRegion();
 
-describe("AgentNode — Disconnect vs Shut down agent (#1237, G9, #7123)", () => {
+describe("AgentNode — Disconnect vs Shut down agent (#1237, #7123)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

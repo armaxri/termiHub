@@ -82,7 +82,7 @@ function toSwatch(value: string): string {
  * grid and its live-preview side effect stay imperative local state.
  */
 export function ThemeEditor({ open, initialTheme, onSave, onCancel }: ThemeEditorProps) {
-  // The shared RHF + zod scaffold (UISF2-003): `meta` is a complete, stable
+  // The shared RHF + zod scaffold: `meta` is a complete, stable
   // snapshot of the form-owned fields.
   const {
     form: { control, getValues, reset, setValue },
@@ -127,7 +127,7 @@ export function ThemeEditor({ open, initialTheme, onSave, onCancel }: ThemeEdito
   const baseColors = useMemo(() => resolveBaseTheme(meta.baseTheme).colors, [meta.baseTheme]);
 
   // Any difference from the opened theme (a colour pick, a rename, a new base)
-  // arms the Modal's dismiss guard (UX2-004).
+  // arms the Modal's dismiss guard.
   const isDirty =
     toDraftKey(draft) !== toDraftKey({ ...metaOf(initialTheme), colors: initialTheme.colors });
 
@@ -167,7 +167,7 @@ export function ThemeEditor({ open, initialTheme, onSave, onCancel }: ThemeEdito
       data-testid="theme-editor-dialog"
       footer={
         <>
-          {/* Routed through the Modal so unsaved picks ask first (UX2-004). */}
+          {/* Routed through the Modal so unsaved picks ask first. */}
           <ModalClose>
             <Button variant="ghost" data-testid="theme-editor-cancel">
               Cancel

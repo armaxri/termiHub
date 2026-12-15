@@ -1,5 +1,5 @@
 /**
- * IME / composition coverage for the shared editor keyboard handler (I18N-016).
+ * IME / composition coverage for the shared editor keyboard handler.
  *
  * `useEditorKeyboard` guards Enter and Escape with the shared
  * `isImeComposing` helper (src/utils/imeComposition.ts): while an IME is
@@ -78,7 +78,7 @@ function compose(type: "compositionstart" | "compositionupdate" | "compositionen
   });
 }
 
-describe("useEditorKeyboard IME composition (I18N-016)", () => {
+describe("useEditorKeyboard IME composition", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

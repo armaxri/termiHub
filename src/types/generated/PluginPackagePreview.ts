@@ -2,7 +2,7 @@
 
 /**
  * A package's install preview (#3507): its trusted manifest plus whether it
- * ships a native library for this computer's platform (PLG-011).
+ * ships a native library for this computer's platform.
  *
  * Unlike [`validate_plugin`], a multi-platform package that lacks this host's
  * target triple is **not** an error here: the install dialog shows it with a

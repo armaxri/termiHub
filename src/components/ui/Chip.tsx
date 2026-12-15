@@ -36,7 +36,7 @@ export interface ChipProps {
  *
  * With `onPressedChange` it becomes a toggle chip: a real `<button>` with
  * `aria-pressed`, styled like the shared radio-card selection (accent border +
- * tint) when pressed (UI2-006).
+ * tint) when pressed.
  */
 export function Chip({
   label,

@@ -149,14 +149,14 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     session.errorKind,
     session.reconnect
   );
-  // A fixed-resolution session (PROD-026) only toggles Fit ↔ 1:1: it scales
+  // A fixed-resolution session only toggles Fit ↔ 1:1: it scales
   // locally and never asks the remote to resize.
   const scaleCycle = scaleModesFor(session.fixedResolution);
   const scaleMode = effectiveScaleMode(
     scaleModeOverride ?? session.scaleMode,
     session.fixedResolution
   );
-  // #3388 (SM-003 single-attach for windows): another window of this app has
+  // #3388 (single-attach for windows): another window of this app has
   // taken this graphical session over. The canvas stays mounted but frozen on
   // its last frame (frames now go only to the controlling window), dimmed under
   // the shared "Taken over by another window" overlay. Input, resize and

@@ -36,7 +36,7 @@ export interface AutomationSectionsState {
   savedSchedule: { id: string; seq: number } | null;
   /**
    * Counts the times the Schedules section was opened from elsewhere (Settings,
-   * the status bar), so it marks itself as what changed (#5860, G-009).
+   * the status bar), so it marks itself as what changed (#5860).
    */
   schedulesRevealed: number;
   /** Mark a schedule's row as just saved. */
@@ -70,7 +70,7 @@ export const useAutomationSections = create<AutomationSectionsState>((set) => ({
   markScheduleSaved: (id) =>
     set((s) => ({ savedSchedule: { id, seq: (s.savedSchedule?.seq ?? 0) + 1 } })),
   setListOpen: (listOpen) => set({ listOpen }),
-  // One at a time: the open one needs the room (B-034).
+  // One at a time: the open one needs the room.
   setSchedulesOpen: (schedulesOpen) =>
     set((s) =>
       schedulesOpen ? { schedulesOpen, historyOpen: false, ...seenOnClose(s) } : { schedulesOpen }

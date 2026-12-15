@@ -142,7 +142,7 @@ describe("ensureValidNavigatorLocale", () => {
 });
 
 /**
- * I18N-014: user-facing name sorts (filenames, hostnames, connection names)
+ * User-facing name sorts (filenames, hostnames, connection names)
  * previously used a bare `localeCompare`, giving lexicographic number ordering
  * and case/diacritic-dependent results. `compareNames` uses a shared numeric,
  * base-sensitivity collator.

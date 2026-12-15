@@ -16,7 +16,7 @@ type CheckedCursorShape = PixelRect & { hotspotX: number; hotspotY: number };
 /**
  * Whether a framebuffer size is safe to allocate an offscreen canvas for:
  * integral, non-zero and within `MAX_FRAMEBUFFER_DIMENSION` on both axes
- * (MOCK-011; mirrors Rust `FrameUpdate::sanitize`).
+ * (mirrors Rust `FrameUpdate::sanitize`).
  */
 export function isFramebufferSizeValid(width: number, height: number): boolean {
   return [width, height].every(

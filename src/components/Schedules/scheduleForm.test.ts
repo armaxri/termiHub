@@ -148,7 +148,7 @@ describe("describeTargetNames", () => {
     });
   });
 
-  it("says when every connection was deleted (A-045)", () => {
+  it("says when every connection was deleted", () => {
     const { label, gone } = describeTargetNames(
       { kind: "connections", connectionIds: ["zz"] },
       lookup,

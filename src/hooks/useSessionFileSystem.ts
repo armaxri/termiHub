@@ -61,7 +61,7 @@ const LEG_LABELS = {
  * Run one Upload / Download leg of the shared pane transfer engine (#3913)
  * with the feedback its transport needs. A queued leg defers its success toast
  * to the transfer-progress event path (`runTransfer`); a byte-based leg emits
- * no event, so it owns its loading → success / error toast (UX-017, #2906).
+ * no event, so it owns its loading → success / error toast (#2906).
  * Its failure toast offers Retry, which runs the leg again with the same
  * feedback (#7098). Resolves to whether the leg succeeded.
  */
@@ -93,7 +93,7 @@ function runButtonLeg(
  * browser capability (`session_*` commands) rather than a separate `SftpManager`
  * session.
  *
- * # Queued vs byte-based transfers (#2421, PROD-010)
+ * # Queued vs byte-based transfers (#2421)
  *
  * Two transport shapes back a session (mirroring the editor split in #2420):
  *
@@ -101,7 +101,7 @@ function runButtonLeg(
  *   rich transfer-queue engine: `session_download` / `session_upload` register a
  *   background transfer that keeps the listing live and feeds the Transfer Queue
  *   with progress/ETA/pause/resume/retry. The backend resolves the executor from
- *   the live session, so FTP credentials never cross into the frontend (PROD-010).
+ *   the live session, so FTP credentials never cross into the frontend.
  * - An agent-hosted session drives the same queue when its agent serves ranged
  *   file slices (`fileRanges`, #3587), one `connection.files.*` request per chunk.
  * - A **byte-based** backend (an older agent) cannot drive the queue, so
@@ -172,7 +172,7 @@ export function useSessionFileSystem() {
   }, [sessionFileBrowserId]);
 
   // Whether the current session can drive the rich transfer-queue engine — SFTP,
-  // FTP (PROD-010) or Docker (#3567). Gates whether download/upload route through
+  // FTP or Docker (#3567). Gates whether download/upload route through
   // the queue (progress/ETA/pause/resume/retry) or the blocking byte-based
   // fallback that a remote-agent session uses. Determined by the
   // `session_supports_transfer_queue` probe; `false` until it resolves, so the

@@ -6,7 +6,7 @@ import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 /**
- * Settings → Plugins → the opt-in periodic plugin update check (PROD-051).
+ * Settings → Plugins → the opt-in periodic plugin update check.
  *
  * termiHub has no plugin registry for 0.1: plugins are installed from local
  * files. A plugin may publish an HTTPS update URL; its Plugins-view entry can

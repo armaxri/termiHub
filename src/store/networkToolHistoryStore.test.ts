@@ -1,5 +1,5 @@
 /**
- * Network-tool run-history UI store (PROD-032): recording honours the
+ * Network-tool run-history UI store: recording honours the
  * `networkToolHistoryEnabled` setting and never throws, and delete/clear keep
  * the cached list in step with the backend.
  */

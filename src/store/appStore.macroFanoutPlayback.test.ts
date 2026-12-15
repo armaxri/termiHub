@@ -1,5 +1,5 @@
 /**
- * Tests for multi-target ("broadcast") macro playback (PROD-042, #3443).
+ * Tests for multi-target ("broadcast") macro playback (#3443).
  *
  * Pins `playMacro(id, { targetTabIds })`: every connected target runs the
  * macro as its own run (#5818 slice 5, replacing the lock-step fan-out),
@@ -88,7 +88,7 @@ function seedFleet() {
   seedLayoutState({ rootPanel: leaf, activePanelId: "leaf-1" });
 }
 
-describe("appStore — multi-target macro playback (PROD-042)", () => {
+describe("appStore — multi-target macro playback", () => {
   let injected: Array<[string, string]>;
   const harness = installSessionLifecycleHarness();
 

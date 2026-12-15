@@ -25,7 +25,7 @@ const program: AutomationStep = { kind: "run-local-process", program: "make", ar
 const future = { kind: "future-step" } as unknown as AutomationStep;
 const calls = (automationId: string): AutomationStep => ({ kind: "run-automation", automationId });
 
-describe("runBlockedReason (A-016)", () => {
+describe("runBlockedReason", () => {
   const reason = (steps: AutomationStep[], experimental = true, others: Automation[] = []) =>
     runBlockedReason(
       automation("a", steps),

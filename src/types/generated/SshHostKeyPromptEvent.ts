@@ -14,8 +14,8 @@ import type { SshHostKeyRole } from "./SshHostKeyRole";
  * `previous_keys` carries the key(s) that were trusted for this host before
  * when the presented key *changed* — remembered in termiHub's own trust store
  * and/or recorded in the user's `~/.ssh/known_hosts` — so the prompt can show
- * the previously-trusted key beside the new one for comparison (UX-034,
- * #5627). It is `null` for first contact.
+ * the previously-trusted key beside the new one for comparison
+ * (#5627). It is `null` for first contact.
  */
 export type SshHostKeyPromptEvent = { prompt_id: string, host: string, port: number, key_type: string, fingerprint: string, changed: boolean, previous_keys: Array<PreviousHostKey> | null, 
 /**

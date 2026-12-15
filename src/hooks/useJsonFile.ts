@@ -33,7 +33,7 @@ export interface JsonFileExportOptions {
  * `Failed to export <entityLabel>: <message>` error toast. A cancelled dialog
  * returns before any write and is a silent no-op (no toast), matching the
  * previous inline `writeMacrosToFile` / `writeWorkflowsToFile` /
- * `WorkspaceSidebar.handleExport` implementations (UISF-020).
+ * `WorkspaceSidebar.handleExport` implementations.
  *
  * @param entityLabel Plural entity noun for the error toast (e.g. `"macros"`).
  */
@@ -72,8 +72,8 @@ export function useJsonFileExport(
  *
  * The success feedback lives in `onParsed` (not this hook) because it diverges
  * per entity — a plain count toast for macros, a security-surfacing toast for
- * workflows carrying local-process steps, a reload-then-count for workspaces
- * (UISF-020). The parse/count/toast therefore stays caller-owned; only the
+ * workflows carrying local-process steps, a reload-then-count for workspaces.
+ * The parse/count/toast therefore stays caller-owned; only the
  * dialog + read + error handling are shared.
  *
  * @param entityLabel Plural entity noun for the error toast (e.g. `"macros"`).

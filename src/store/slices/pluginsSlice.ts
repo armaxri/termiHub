@@ -140,7 +140,7 @@ export interface PluginsSlice {
    * Resolves `null` once installed. Resolves a
    * {@link PluginInstallPendingConfirmation} instead — with nothing installed —
    * when the backend requires confirmation of a downgrade / same-version rebuild
-   * (PLG-012) and/or a publisher-key change (#3489); re-call with the matching
+   * and/or a publisher-key change (#3489); re-call with the matching
    * `confirmations` once the user agrees.
    */
   installPlugin: (
@@ -244,7 +244,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
         confirmations.confirmSignerChange ?? false
       );
       if (result.status === "confirmationRequired") {
-        // Nothing was installed: the caller asks the user to confirm (PLG-012).
+        // Nothing was installed: the caller asks the user to confirm.
         toast.dismiss(toastId);
         return { version: result.change, signer: null };
       }

@@ -56,13 +56,13 @@ const agentConfig = {
   authMethod: "key" as const,
 };
 
-describe("api response-validation (TFE-004)", () => {
+describe("api response-validation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  // These wrappers ship raw bytes over IPC as a compact base64 string (PERF-009
-  // — was a JSON number-array, ~4–6x wire bloat) and must decode them back into
+  // These wrappers ship raw bytes over IPC as a compact base64 string
+  // (was a JSON number-array, ~4–6x wire bloat) and must decode them back into
   // a Uint8Array for callers. Assert the command + arg shape AND that the base64
   // response decodes byte-exact — including high bytes (>127) and non-UTF8
   // sequences that a naive string round-trip would corrupt. `bytes` spans the
@@ -112,7 +112,7 @@ describe("api response-validation (TFE-004)", () => {
   });
 
   // isImportError is the pure classifier callers branch on to decide whether a
-  // caught rejection is a structured backend ImportError (I18N-010). Its branch
+  // caught rejection is a structured backend ImportError. Its branch
   // logic is response validation in its own right.
   describe("isImportError type guard", () => {
     it("accepts a wrongPassword ImportError", () => {
@@ -215,7 +215,7 @@ describe("api response-validation (TFE-004)", () => {
 
   // The transfer-queue controls return a boolean the caller MUST honour: `false`
   // is a no-op (unknown/finished id or an unsupported legacy transfer) and the
-  // caller must not report success on it (audit FEC-004 / UX-016). Assert both
+  // caller must not report success on it. Assert both
   // the truthy state-change and the falsy no-op are returned faithfully.
   describe("transfer-queue control boolean semantics", () => {
     const cases: Array<[string, (id: string) => Promise<boolean>, string]> = [
@@ -707,7 +707,7 @@ describe("api response-validation (TFE-004)", () => {
       expect(result).toEqual(installed);
     });
 
-    it("installPlugin forwards the version-change confirmation (PLG-012)", async () => {
+    it("installPlugin forwards the version-change confirmation", async () => {
       mockedInvoke.mockResolvedValue({ status: "installed", plugin: {} });
 
       await installPlugin("/tmp/p1.termihub-plugin", false, false, true);

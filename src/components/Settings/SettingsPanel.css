@@ -1,5 +1,5 @@
-/* Placeholder shown while the lazily code-split Editor settings chunk loads
-   (PERF-001). Reserves a little vertical space to avoid a jump on first open. */
+/* Placeholder shown while the lazily code-split Editor settings chunk loads.
+   Reserves a little vertical space to avoid a jump on first open. */
 .settings-panel__lazy-fallback {
   min-height: var(--spacing-2xl);
 }
@@ -232,7 +232,7 @@
   white-space: nowrap;
 }
 
-/* Composed on the shared ui/Input primitive (UISF-013): border, background,
+/* Composed on the shared ui/Input primitive: border, background,
    radius, and the focus ring come from `.ui-input`. This class only carries the
    dense settings-row layout — flex sizing plus the compact 28px height / 12px
    font that differ from the primitive default. The compound selector wins over
@@ -665,7 +665,7 @@
   color: var(--text-secondary);
 }
 
-/* A search result's page, above its fields (#5860, G-002). */
+/* A search result's page, above its fields (#5860). */
 .settings-panel__result-path {
   display: flex;
   align-items: center;
@@ -681,7 +681,7 @@
   margin-top: 0;
 }
 
-/* Settings ▸ Schedules: what needs fixing, as the status bar says it (#5860, G-003). */
+/* Settings ▸ Schedules: what needs fixing, as the status bar says it (#5860). */
 .schedules-settings__trouble {
   margin: 0 0 var(--spacing-sm);
   font-size: var(--font-size-sm);

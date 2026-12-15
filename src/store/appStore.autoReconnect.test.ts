@@ -299,7 +299,7 @@ describe("appStore — resilient reconnect is region-authoritative (#1962 / #220
     expect(useAppStore.getState().terminalRetryCounters[tabId] ?? 0).toBe(retryBefore + 1);
   });
 
-  it("does NOT re-drive another window's tab on its Waiting→Connecting edge (FES2-004)", async () => {
+  it("does NOT re-drive another window's tab on its Waiting→Connecting edge", async () => {
     // A local drop wires this window's region subscription; the foreign tab id
     // lives only in the shared region (it belongs to another window's layout).
     const localTab = makeSshTab(true);
@@ -444,7 +444,7 @@ describe("appStore — on-reconnect command (#1978 / #2205 PR-B)", () => {
   });
 });
 
-describe("appStore — unified autoReconnect eligibility (PARITY-008)", () => {
+describe("appStore — unified autoReconnect eligibility", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
   });
@@ -540,7 +540,7 @@ describe("appStore — per-type auto-reconnect (#5390)", () => {
   });
 });
 
-describe("appStore — plugin connections never auto-reconnect (PLG-004)", () => {
+describe("appStore — plugin connections never auto-reconnect", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
   });

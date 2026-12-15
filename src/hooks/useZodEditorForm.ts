@@ -104,7 +104,7 @@ export interface ZodEditorForm<TValues extends FieldValues> extends ZodValidity 
 
 /**
  * The shared react-hook-form + zod scaffold for editor dialogs and tabs
- * (UISF2-003, #4346).
+ * (#4346).
  *
  * It wraps `useForm` with a `zodResolver`, subscribes to every field, and takes
  * a complete snapshot of the values on each render. It then validates the

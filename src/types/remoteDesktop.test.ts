@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { effectiveScaleMode, isFixedResolution, scaleModesFor } from "./remoteDesktop";
 
-describe("remote-desktop resolution helpers (PROD-026)", () => {
+describe("remote-desktop resolution helpers", () => {
   it("treats only resolutionMode 'fixed' as a fixed resolution", () => {
     expect(isFixedResolution({ resolutionMode: "fixed" })).toBe(true);
     expect(isFixedResolution({ resolutionMode: " Fixed " })).toBe(true);

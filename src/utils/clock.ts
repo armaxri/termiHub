@@ -1,5 +1,5 @@
 /**
- * The frontend's one clock seam (#6150, audit TST-013).
+ * The frontend's one clock seam (#6150).
  *
  * App code reads time and schedules timers through {@link clock} instead of
  * calling `Date.now()`, `performance.now()`, `setTimeout` or `setInterval`

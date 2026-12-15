@@ -107,7 +107,7 @@ describe("StatusDot", () => {
   it("exposes a non-colour accessible name when a label is given", () => {
     render(<StatusDot tone="notice" label="Update available" testId="dot" />);
     const dot = container.querySelector('[data-testid="dot"]') as HTMLElement;
-    // role=img + aria-label make the status perceivable without colour (A11Y-003).
+    // role=img + aria-label make the status perceivable without colour.
     expect(dot.getAttribute("role")).toBe("img");
     expect(dot.getAttribute("aria-label")).toBe("Update available");
   });

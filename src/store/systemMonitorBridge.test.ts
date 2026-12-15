@@ -115,7 +115,7 @@ describe("dispatchMonitorIntent (client-originated, authoritative round-trip)", 
   });
 });
 
-describe("version guard (FES-006)", () => {
+describe("version guard", () => {
   it("applies the first snapshot, then a newer one, and drops a stale older one", () => {
     const v1 = monitorsView([fakeMonitor("s1", { stats: fakeStats("host-a", 10) })]);
     const v2 = monitorsView([fakeMonitor("s1", { stats: fakeStats("host-a", 20) })]);

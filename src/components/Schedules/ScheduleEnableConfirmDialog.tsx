@@ -35,7 +35,7 @@ export interface ScheduleEnableConfirmDialogProps {
 }
 
 /**
- * The one-time confirmation before a schedule is first switched on (PROD-043): a
+ * The one-time confirmation before a schedule is first switched on: a
  * scheduled run types into remote hosts unattended, so the user must see and
  * accept exactly which hosts, what, and when.
  */

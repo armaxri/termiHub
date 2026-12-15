@@ -7,7 +7,7 @@ import { fileOpFailureKind } from "@/utils/fileOpError";
 /**
  * Pure planning helpers for moving/copying file-browser entries into another
  * folder of the same filesystem — the drag-to-move gesture and the keyboard
- * "Move to… / Copy to…" dialog (audit PROD-006). No I/O lives here: the caller
+ * "Move to… / Copy to…" dialog. No I/O lives here: the caller
  * lists the destination for conflicts and executes the transfer through the
  * existing paste plumbing.
  */

@@ -20,10 +20,10 @@ export function schedulesTroubleText(blocked: number, concern: string): string {
 }
 
 /**
- * Settings ▸ Automation ▸ Schedules (#5860, R-018). Schedules have one list, in
+ * Settings ▸ Automation ▸ Schedules (#5860). Schedules have one list, in
  * the Automations sidebar next to the automations they run, where they are
  * created, edited, paused and deleted. This page says so, shows how many there
- * are and what needs fixing (as the status bar does, G-003), and opens that list,
+ * are and what needs fixing (as the status bar does), and opens that list,
  * also when the Automations view is hidden from the activity bar.
  */
 export function SchedulesSettings() {

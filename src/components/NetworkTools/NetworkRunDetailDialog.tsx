@@ -21,7 +21,7 @@ interface NetworkRunDetailDialogProps {
 }
 
 /**
- * Read-only view of one recorded network-tool run (PROD-032): when and where it
+ * Read-only view of one recorded network-tool run: when and where it
  * ran, with which parameters, how it ended, and its stored result table —
  * exportable as CSV or JSON, and re-runnable with the same parameters.
  */

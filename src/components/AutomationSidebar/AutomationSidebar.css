@@ -49,7 +49,7 @@
 }
 
 /*
- * An open section and the list share the room fairly (B-034, #6115): half each,
+ * An open section and the list share the room fairly (#6115): half each,
  * and a short list gives what it does not need to the section. Where max-content
  * is not understood, the split stays half and half.
  */
@@ -115,11 +115,11 @@
 
 /*
  * The row's trailing edge (#6723): markers, the trigger switch and Run, all in
- * the name's line and always visible (#5636, R-075, R-077). Edit and "…" are
+ * the name's line and always visible (#5636). Edit and "…" are
  * the actions and, as on the Services rows, lie on the name's tail just before
  * Run while the row is pointed at or focused: the name's room never changes as
  * they show, so its middle cut does not jump under the pointer. The selected
- * row keeps Edit in its line (A-015) at the very spot where it showed while
+ * row keeps Edit in its line at the very spot where it showed while
  * pointed at, so a press on Edit that selects the row still ends in a click.
  */
 .automation-item {
@@ -178,7 +178,7 @@
   white-space: nowrap;
 }
 
-/* Readable on the sidebar in every theme (A-018). */
+/* Readable on the sidebar in every theme. */
 .automation-item__marker--running {
   color: var(--text-primary);
 }
@@ -219,7 +219,7 @@
   align-items: center;
 }
 
-/* The row the keys act on (B-018), as in the other lists. */
+/* The row the keys act on, as in the other lists. */
 .sidebar-list-item.automation-item--selected {
   /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected. */
   --text-secondary: var(--text-secondary-on-selection);
@@ -228,7 +228,7 @@
   background: var(--bg-selected);
 }
 
-/* Off, the track has the row's own tone here; its edge shows it (C-026). */
+/* Off, the track has the row's own tone here; its edge shows it. */
 .automation-item--selected .ui-toggle[data-state="unchecked"] {
   border-color: var(--text-secondary);
 }
@@ -347,7 +347,7 @@
 /* The trigger line reads as prose (#6431): short of room it wraps between
    words, so "Triggers off · Connecting to Build Box" stays whole on a narrow
    sidebar instead of being cut twice ("Trigger… Connecting to…"). A hotkey has
-   no space in it, so "Ctrl+Alt+R" never breaks (R-012). */
+   no space in it, so "Ctrl+Alt+R" never breaks. */
 .automation-item__line-text--one-line {
   overflow-wrap: break-word;
 }

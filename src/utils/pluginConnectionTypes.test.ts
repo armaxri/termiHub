@@ -73,7 +73,7 @@ describe("partitionConnectionTypes", () => {
 });
 
 describe("pluginConnectionTypeId", () => {
-  it("namespaces the connection type by plugin id (PLG-007)", () => {
+  it("namespaces the connection type by plugin id", () => {
     expect(pluginConnectionTypeId("k8s-tools", "k8s")).toBe("plugin:k8s-tools:k8s");
   });
 

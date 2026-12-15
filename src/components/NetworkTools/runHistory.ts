@@ -1,5 +1,5 @@
 /**
- * Helpers for recording and exporting network-tool runs (PROD-032).
+ * Helpers for recording and exporting network-tool runs.
  *
  * Panels describe a finished run as a {@link RunSnapshot} (params, summary,
  * result table); these helpers stamp it with an id, timing and run location and

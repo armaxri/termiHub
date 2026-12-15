@@ -43,7 +43,7 @@ interface WorkspaceSettingsSectionProps {
 }
 
 /**
- * Editor for a workspace's settings overrides (PROD-052): theme, terminal font,
+ * Editor for a workspace's settings overrides: theme, terminal font,
  * and defaults for new local shells. Every field is optional — leaving it empty
  * inherits the global setting. A connection's own values still win.
  */

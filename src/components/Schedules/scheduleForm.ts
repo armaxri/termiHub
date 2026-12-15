@@ -1,5 +1,5 @@
 /**
- * Form model for the schedule editor (PROD-043): the zod schema, the
+ * Form model for the schedule editor: the zod schema, the
  * conversions between the flat form values and a {@link ScheduleInput}, and
  * the human-readable summaries the list and confirm dialog show.
  *
@@ -127,7 +127,7 @@ export function blankScheduleForm(action?: ScheduleAction): ScheduleFormValues {
     targetsKind: "connections",
     connectionIds: [],
     groupId: "",
-    // Once a day: a slip with minutes runs a backup 96 times (C-023).
+    // Once a day: a slip with minutes runs a backup 96 times.
     ruleKind: "daily",
     everyMinutes: 15,
     time: "09:00",

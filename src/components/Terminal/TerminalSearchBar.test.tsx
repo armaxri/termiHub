@@ -178,7 +178,7 @@ describe("TerminalSearchBar (Button migration)", () => {
   });
 });
 
-describe("TerminalSearchBar match count + whole word (PROD-058)", () => {
+describe("TerminalSearchBar match count + whole word", () => {
   async function typeQuery(text: string) {
     const input = container.querySelector<HTMLInputElement>(".terminal-search-bar__input")!;
     const setter = Object.getOwnPropertyDescriptor(

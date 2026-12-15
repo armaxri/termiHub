@@ -170,7 +170,7 @@ describe("FileBrowserTab", () => {
     expect(container.querySelector('[data-testid="file-browser-tab-retry"]')).not.toBeNull();
   });
 
-  describe("shared ContentOverlay phases (UISF2-006 / #4382)", () => {
+  describe("shared ContentOverlay phases (#4382)", () => {
     function liveRegion(): HTMLElement | null {
       return container.querySelector("[data-testid='content-overlay-live']");
     }

@@ -82,7 +82,7 @@ async function renderForm(props: {
   });
 }
 
-describe("ConnectionSettingsForm container picker source (PROD-017 / #3424)", () => {
+describe("ConnectionSettingsForm container picker source (#3424)", () => {
   it("lists the local runtime's containers by default", async () => {
     await renderForm({});
     expect(mockedLocal).toHaveBeenCalledWith("podman");

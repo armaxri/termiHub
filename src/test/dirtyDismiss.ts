@@ -1,7 +1,7 @@
 import { act } from "react";
 
 /**
- * Shared drivers for the dirty-dismiss regression tests (UX2-004, #4314): each
+ * Shared drivers for the dirty-dismiss regression tests (#4314): each
  * dismiss path a Modal-based editor dialog can be closed by, plus the input
  * helper that makes a form dirty the way a real keystroke would.
  */

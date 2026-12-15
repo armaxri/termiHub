@@ -1,5 +1,5 @@
 /*
- * Shared primitive styles for the UI Modernization design system (Phase 2).
+ * Shared primitive styles for the UI Modernization design system.
  *
  * Every value references a token from src/styles/variables.css — no raw hex,
  * no rgba() overlays, no pixel radii. Class names use the `.ui-*`
@@ -179,7 +179,7 @@
 /*
  * A disabled ghost (toolbar icon) button stays flat (#6404): the raised box
  * above reads as a pressed, active toggle on an icon (Up at a root). It dims
- * through the theme's `--text-disabled` token, not element opacity (UI-026),
+ * through the theme's `--text-disabled` token, not element opacity,
  * so each theme sets how faint an unavailable icon is.
  */
 .ui-btn--ghost[disabled],
@@ -685,7 +685,7 @@
   color: var(--text-secondary);
 }
 
-/* ── Menu (Radix ContextMenu / DropdownMenu skin, UISF2-008) ────────── */
+/* ── Menu (Radix ContextMenu / DropdownMenu skin) ───────────────────── */
 /* Portaled menus stack on the popover tier so they open above modals (#4347). */
 .ui-menu__content {
   min-width: 170px;
@@ -1087,7 +1087,7 @@
   background: var(--accent-color);
 }
 
-/* Card variant (UISF2-002 / UI2-006): the Radix radio IS the card, so the
+/* Card variant: the Radix radio IS the card, so the
    whole card is clickable and roving-focusable. One selected style for every
    "pick one of N described options" selector: accent border + accent tint. */
 .ui-radio-group--cards {
@@ -1510,7 +1510,7 @@
   border-top: 1px solid var(--border-secondary);
 }
 
-/* Content goes on below the footer's edge: it fades out there (A-024). */
+/* Content goes on below the footer's edge: it fades out there. */
 /* A dialog opened over this one owns the actions now: the lower dialog's
    footer would show a second Cancel / Save right under it (#6183, editor-7). */
 .ui-modal[data-covered] .ui-modal__foot {
@@ -1696,7 +1696,7 @@
   color: var(--color-warning);
 }
 
-/* === Spinner (UISF-001) ===
+/* === Spinner ===
    The single inline loading-spinner primitive (src/components/ui/Spinner.tsx),
    consolidating ~two dozen per-component `.*__spinner` / `.*__spin` classes that
    each re-declared the same rotation. Owns the shared `th-spin` rotation and
@@ -1707,7 +1707,7 @@
   flex-shrink: 0;
 }
 
-/* === StatusDot (UISF-003) ===
+/* === StatusDot ===
    The single small coloured status dot (src/components/ui/StatusDot.tsx),
    consolidating the per-component `.*__dot` / `.*__status` spans that each
    re-declared the same round-dot geometry and colour modifiers. The tone→token
@@ -1753,8 +1753,8 @@
 }
 
 /* Connection/run-state palette (`--state-*`), kept distinct from the semantic
-   tones so migrated connection dots keep their exact colours (UISF-003
-   follow-up). `disabled` is the muted "off" tone. */
+   tones so migrated connection dots keep their exact colours (follow-up
+   ). `disabled` is the muted "off" tone. */
 .status-dot--connected {
   background-color: var(--state-connected);
 }
@@ -1830,9 +1830,9 @@
   }
 }
 
-/* === Section label (#6156, UI-017) ===
+/* === Section label (#6156) ===
    The one look for a section, group or column label in a sidebar, panel or
-   dialog. Sentence case, as the copy style asks (#5848, R-088); the slight
+   dialog. Sentence case, as the copy style asks (#5848); the slight
    tracking keeps 11px semibold text open. A component rule adds layout only
    (margin, padding, flex) and, where a state needs it, a colour. */
 .ui-section-label {
@@ -1842,7 +1842,7 @@
   color: var(--text-secondary);
 }
 
-/* === EmptyState (UISF-002) ===
+/* === EmptyState ===
    The single empty-/loading-state primitive (src/components/ui/EmptyState.tsx),
    consolidating the per-component `.*__empty` blocks across lists, panels, and
    dialogs. Three density variants share the same slots; only alignment/padding
@@ -1856,7 +1856,7 @@
 .ui-empty__title {
   margin: 0;
   font-size: var(--font-size-sm);
-  /* One title look in every variant but the card (#6156, UI-019). */
+  /* One title look in every variant but the card (#6156). */
   font-weight: var(--font-weight-medium);
   color: var(--text-secondary);
 }
@@ -1885,7 +1885,7 @@
   border: none;
   background: none;
   padding: 0;
-  /* The AA text token, not the accent button fill (R-139, #5702). */
+  /* The AA text token, not the accent button fill (#5702). */
   color: var(--text-link);
   cursor: pointer;
   font: inherit;
@@ -1974,7 +1974,7 @@
 
 /* ── TrustPrompt ────────────────────────────────────────────────────── */
 /* The shared trust-on-first-use dialog for SSH host keys and RDP
-   certificates (UISF-007). Composed on the Modal/Button primitives; every
+   certificates. Composed on the Modal/Button primitives; every
    value is a token. Mirrors the two dialogs it replaced 1:1. */
 .ui-trust-prompt__title {
   display: inline-flex;
@@ -2187,7 +2187,7 @@
 }
 
 /* ── ContentOverlay ─────────────────────────────────────────────────────
-   Shared body skeleton for the connection-state overlays (UISF-008): the
+   Shared body skeleton for the connection-state overlays: the
    centred icon → heading → message → actions column that the terminal
    connect/disconnect overlays, the remote-desktop overlay, and the agent-error
    tab all hand-rolled. The outer container (backdrop, positioning, dismiss,
@@ -2250,7 +2250,7 @@
 
 .ui-search-input {
   /* Geometry, not spacing: the 18px leading-icon / clear-button footprint the
-     input text must clear (UI-009 calc-nudge exception, #3170). */
+     input text must clear (calc-nudge exception, #3170). */
   --search-input-icon-space: 18px;
   position: relative;
   display: flex;
@@ -2385,7 +2385,7 @@
   font-weight: var(--font-weight-medium);
 }
 
-/* Row holding a field label next to its optional "?" help affordance (UX-009).
+/* Row holding a field label next to its optional "?" help affordance.
    The help Button keeps its own inline margin, so no extra gap is set here. */
 .settings-form__label-row {
   display: flex;
@@ -2518,7 +2518,7 @@
 }
 
 /* Toggle chip (multi-select, aria-pressed): same selected skin as the radio
-   card — accent border + accent tint (UI2-006). */
+   card — accent border + accent tint. */
 .ui-chip--toggle {
   font: inherit;
   font-size: var(--font-size-sm);

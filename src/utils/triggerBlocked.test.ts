@@ -22,7 +22,7 @@ const on = (kind: "on-connect" | "on-disconnect", ...connectionIds: string[]) =>
   ({ kind, connectionIds }) as AutomationTrigger;
 const output: AutomationTrigger = { kind: "on-output-match", connectionIds: ["c"], pattern: "x" };
 
-describe("a trigger that can never start its automation (C-001)", () => {
+describe("a trigger that can never start its automation", () => {
   it("nobody is there after a disconnect or for matching output", () => {
     for (const trigger of [on("on-disconnect", "c"), output]) {
       expect(blocked(trigger, waits)).toBe("step 2 waits for you");

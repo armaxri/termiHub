@@ -122,7 +122,7 @@ describe("PluginManagerView (#1997)", () => {
 
     expect(container.querySelector('[data-testid="plugin-row-k8s"]')).not.toBeNull();
     // The dot renders via the shared StatusDot primitive: enabled → connected,
-    // disabled → disabled, error → disconnected tone (UISF-003 follow-up).
+    // disabled → disabled, error → disconnected tone.
     expect(container.querySelector('[data-testid="plugin-state-dot-k8s"]')?.className).toContain(
       "status-dot--connected"
     );
@@ -452,7 +452,7 @@ describe("PluginManagerView (#1997)", () => {
     });
   });
 
-  describe("update check (PROD-051)", () => {
+  describe("update check", () => {
     function updatable(id: string, version: string): InstalledPlugin {
       const p = plugin(id, id, version, "active");
       p.manifest.updateUrl = `https://example.com/${id}/update.json`;

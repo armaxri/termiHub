@@ -34,7 +34,7 @@ describe("deriveTabStatus", () => {
     expect(deriveTabStatus(maps, "a")).toBe("failed");
   });
 
-  it("returns 'evicted' when another desktop took the session over (SM-003)", () => {
+  it("returns 'evicted' when another desktop took the session over", () => {
     // Evicted wins over every other flag: the session is alive but not ours, so it
     // must never read as connected (and input fan-out must skip it).
     const maps = makeMaps({

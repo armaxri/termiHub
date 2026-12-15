@@ -5,7 +5,7 @@ import { whenItRunsSummary } from "./WhenItRuns";
 const hotkey: AutomationTrigger = { kind: "hotkey", binding: "Ctrl+Alt+R" };
 const output: AutomationTrigger = { kind: "on-output-match", connectionIds: ["c"], pattern: "x" };
 
-describe("the closed When it runs section (B-019)", () => {
+describe("the closed When it runs section", () => {
   const summary = (over: Partial<Parameters<typeof whenItRunsSummary>[0]> = {}) =>
     whenItRunsSummary({
       triggers: [],

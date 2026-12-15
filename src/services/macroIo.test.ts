@@ -40,7 +40,7 @@ describe("macroIo — serialize/parse envelope", () => {
     expect(macros[0].steps).toEqual(original.steps);
   });
 
-  it("round-trips hand-authored steps with control characters (PROD-039)", () => {
+  it("round-trips hand-authored steps with control characters", () => {
     // Steps as the editor produces them from typed escape notation.
     const authored = ["cd /srv\\r", "\\e[A\\r", "\\x03", "C:\\\\tmp\\t"].map((text, i) => {
       const parsed = parseMacroStepText(text);

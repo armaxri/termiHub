@@ -185,7 +185,7 @@ describe("appStore — broadcast input actions (#1955, region-authoritative #220
       expect(result).toEqual(["src", "t2"]);
     });
 
-    it("never fans input out to a tab another desktop took over (SM-003)", async () => {
+    it("never fans input out to a tab another desktop took over", async () => {
       seedTabs([makeTab({ id: "src" }), makeTab({ id: "t2" }), makeTab({ id: "t3" })]);
       await ensureSessionSubscribed();
       sessionHarness.transport.setSession("t3", evicted());

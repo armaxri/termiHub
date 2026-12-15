@@ -182,7 +182,7 @@ describe("serializeWorkflows / parseWorkflowEnvelope", () => {
   });
 });
 
-describe("parseWorkflowEnvelope conditional steps (PROD-0044)", () => {
+describe("parseWorkflowEnvelope conditional steps", () => {
   it("round-trips a conditional with a nested branch and an else", () => {
     const wf = sampleWorkflow({
       name: "cond",
@@ -239,7 +239,7 @@ describe("parseWorkflowEnvelope conditional steps (PROD-0044)", () => {
   });
 });
 
-describe("parseWorkflowEnvelope loop and wait-for-output steps (PROD-044)", () => {
+describe("parseWorkflowEnvelope loop and wait-for-output steps", () => {
   it("round-trips a count loop and a while loop with bodies", () => {
     const wf = sampleWorkflow({
       name: "loops",
@@ -297,7 +297,7 @@ describe("parseWorkflowEnvelope loop and wait-for-output steps (PROD-044)", () =
   });
 });
 
-describe("parseWorkflowEnvelope step error handling (PROD-045)", () => {
+describe("parseWorkflowEnvelope step error handling", () => {
   const envelopeWith = (step: unknown): string =>
     JSON.stringify({ version: WORKFLOW_EXPORT_VERSION, workflows: [{ name: "X", steps: [step] }] });
 
@@ -357,7 +357,7 @@ function rawStepsEnvelope(...steps: unknown[]): string {
   return rawEnvelope({ name: "X", steps });
 }
 
-describe("parseWorkflowEnvelope run-script / wait / run-local-process rejections (TFE2-005)", () => {
+describe("parseWorkflowEnvelope run-script / wait / run-local-process rejections", () => {
   it("rejects a run-script missing its script", () => {
     expect(() => parseWorkflowEnvelope(rawStepsEnvelope({ kind: "run-script" }))).toThrow(
       'Invalid workflow file: step 0 of workflow at index 0 ("X") (run-script) is missing "script".'
@@ -413,7 +413,7 @@ describe("parseWorkflowEnvelope run-script / wait / run-local-process rejections
   });
 });
 
-describe("parseWorkflowEnvelope parameters (PROD-0040, TFE2-005)", () => {
+describe("parseWorkflowEnvelope parameters", () => {
   it("round-trips a parameter of each type, preserving label/default/required/options", () => {
     const wf = sampleWorkflow({
       parameters: [

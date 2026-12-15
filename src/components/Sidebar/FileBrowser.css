@@ -427,7 +427,7 @@
 }
 
 /* Error display: the failed-listing banner stacks its message over the
-   Retry / Dismiss recovery controls (SM-008) so both fit the narrow sidebar. */
+   Retry / Dismiss recovery controls so both fit the narrow sidebar. */
 .file-browser__error {
   display: flex;
   flex-direction: column;
@@ -815,7 +815,7 @@
   flex: 1;
 }
 
-/* Drag-to-move (PROD-006): the dragged source rows dim, a folder row or a
+/* Drag-to-move: the dragged source rows dim, a folder row or a
    breadcrumb under the pointer shows whether the drop would land (accent) or be
    refused — into itself / read-only (error). */
 .file-browser__row-wrapper--dragging {
@@ -864,7 +864,7 @@
   pointer-events: none;
 }
 
-/* ── Bookmarks (PROD-007, #3558) ─────────────────────────────────────────── */
+/* ── Bookmarks (#3558) ───────────────────────────────────────────────────── */
 
 .file-bookmarks__menu {
   max-width: 320px;

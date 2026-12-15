@@ -12,7 +12,7 @@ import { createCustomTheme } from "@/themes/customThemes";
 // import, but they discard the calls; here we record every `register` /
 // `setLanguageConfiguration` / `setTheme` / `loadLanguage` / `shikiToMonaco`
 // call so the tokenizer/language-registration branches (otherwise ~2% covered)
-// actually execute and can be asserted (audit finding TFE-009).
+// actually execute and can be asserted.
 
 const rec = vi.hoisted(() => ({
   registeredLanguages: [] as {
@@ -96,7 +96,7 @@ async function freshModule() {
 }
 
 describe("getMonacoTheme", () => {
-  // UI2-002 (#4356): the editor theme is keyed on the app theme's colorScheme,
+  // #4356: the editor theme is keyed on the app theme's colorScheme,
   // not its id — previously only the id "light" got a light editor, so
   // Solarized Light and light custom/plugin themes rendered a dark editor.
   it("maps the light app theme to the light Shiki theme", async () => {

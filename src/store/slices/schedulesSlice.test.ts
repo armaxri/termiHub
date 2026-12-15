@@ -29,7 +29,7 @@ function view(id: string, over: Partial<ScheduleView> = {}): ScheduleView {
   };
 }
 
-describe("schedulesSlice (PROD-043)", () => {
+describe("schedulesSlice", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     Object.values(api).forEach((f) => f.mockReset());

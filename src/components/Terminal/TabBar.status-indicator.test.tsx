@@ -100,7 +100,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("TabBar — non-colour status indicator (UX-014)", () => {
+describe("TabBar — non-colour status indicator", () => {
   it("renders an icon shape (not just a coloured dot) for the connected state", async () => {
     await render([makeTerminalTab("t1", true)]);
     const shape = iconShapeFor("t1");
@@ -186,7 +186,7 @@ describe("TabBar — non-colour status indicator (UX-014)", () => {
   it("has no accessibility violations on the status indicator itself", async () => {
     // Scope the audit to the indicator: the surrounding tab strip has a separate,
     // pre-existing `nested-interactive` structure (role=tab + close button) that is
-    // out of scope for UX-014.
+    // out of scope here.
     await render([makeTerminalTab("failed", true)]);
     act(() => {
       useAppStore.setState({ terminalSpawnErrors: { failed: "boom" } });

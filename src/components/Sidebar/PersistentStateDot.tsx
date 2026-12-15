@@ -53,7 +53,7 @@ export function persistentRunStateDotStyle(runState: PersistentRunState | null):
  * Sidebar run-state dot for a persistent session, with an overlaid numeric
  * count badge when the session is `attached` with more than one tab (#1930).
  *
- * The dot renders through the shared {@link StatusDot} primitive (UISF-003);
+ * The dot renders through the shared {@link StatusDot} primitive;
  * the badge shows the attached-tab count (e.g. ●²) and the dot's hover tooltip
  * switches from the bare run-state word to a list of the attached tab names.
  * A single-tab (or non-attached) session renders exactly the plain dot it did

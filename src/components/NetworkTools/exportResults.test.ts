@@ -1,5 +1,5 @@
 /**
- * Unit tests for the shared network-tool result export helper (PROD-031).
+ * Unit tests for the shared network-tool result export helper.
  *
  * Covers the per-tool CSV formatters (shape + escaping) and the save-dialog /
  * writeTextFile plumbing, including the cancel (no path) and error paths.
@@ -94,7 +94,7 @@ describe("network export CSV formatters", () => {
   });
 });
 
-describe("CSV formula neutralisation (#4376, LIBFE2-002)", () => {
+describe("CSV formula neutralisation (#4376)", () => {
   it("prefixes a single quote to string cells starting with = + - @", () => {
     expect(
       tableToCsv({

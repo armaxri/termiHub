@@ -1,9 +1,9 @@
 /**
  * Accessibility regressions for the terminal tab (#4351).
  *
- * - A11Y2-010: the unsaved, broadcast and persistent badges carry accessible
+ * - The unsaved, broadcast and persistent badges carry accessible
  *   text (role="img" + aria-label), so tab state is announced, not just drawn.
- * - A11Y2-011: no interactive control is nested inside `role="tab"`. The close
+ * - No interactive control is nested inside `role="tab"`. The close
  *   glyph and the controlled-by-window badge are pointer-only affordances;
  *   keyboard users close the focused tab with Delete/Backspace.
  */
@@ -85,7 +85,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("Tab badges have accessible text (A11Y2-010)", () => {
+describe("Tab badges have accessible text", () => {
   it("announces the unsaved, broadcast and persistent badges as labelled images", () => {
     renderTab();
     expect(getByRole("img", "Unsaved changes", container)).toBe(
@@ -119,7 +119,7 @@ describe("Tab badges have accessible text (A11Y2-010)", () => {
   });
 });
 
-describe("Tab has no nested interactive controls (A11Y2-011)", () => {
+describe("Tab has no nested interactive controls", () => {
   it("contains no button or focusable descendant inside role=tab", () => {
     renderTab();
     const tab = getByRole("tab", undefined, container);

@@ -7,7 +7,7 @@ import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 
-// FEC-018 (part 2): while a file tab is zoomed, the zoom overlay mounts the
+// (part 2): while a file tab is zoomed, the zoom overlay mounts the
 // authoritative FileEditor and the in-panel copy stays mounted (to own the
 // shared Monaco model) but goes dormant. A dormant (`supersededByZoom`) instance
 // must not run a second OS file watch, and must not fight the overlay for the
@@ -118,7 +118,7 @@ function unwatchCalls() {
   return mockedInvoke.mock.calls.filter((c) => c[0] === "unwatch_local_file");
 }
 
-describe("FileEditor — dormant while superseded by zoom (FEC-018)", () => {
+describe("FileEditor — dormant while superseded by zoom", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

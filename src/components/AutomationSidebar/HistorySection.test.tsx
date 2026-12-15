@@ -123,7 +123,7 @@ describe("HistorySection (#5818, slice 9)", () => {
     ]);
   });
 
-  it("a row says in words how it ended and when (A-038)", () => {
+  it("a row says in words how it ended and when", () => {
     // A minute apart each, so no row needs seconds.
     const at = (minute: number) => new Date(new Date().setHours(2, minute, 0, 0)).toISOString();
     const endedAt = at(5);
@@ -540,7 +540,7 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(query("automation-run-toggle-run-2")!.getAttribute("aria-expanded")).toBe("true");
     expect(query("automation-run-origin-run-2")!.textContent).toBe("Schedule");
     expect(query("automation-run-status-run-2")!.textContent).toBe("Failed at step 3 of 5");
-    // The outcome says it: no second line for the same (A-039).
+    // The outcome says it: no second line for the same.
     expect(query("automation-run-steps-run-2")).toBeNull();
     expect(query("automation-run-details-run-2")!.textContent).toContain(
       "The automation was deleted."
@@ -613,7 +613,7 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(clearAutomationRuns).toHaveBeenCalledWith(["run-2", "run-4"]);
   });
 
-  it("names the scope of the header's clear action (#6247, R-016)", () => {
+  it("names the scope of the header's clear action (#6247)", () => {
     render(RUNS);
     const all = query("automation-history-clear")!;
     expect(all.textContent?.trim()).toBe("Clear all…");
@@ -643,7 +643,7 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(clearAutomationRuns).not.toHaveBeenCalled();
   });
 
-  describe("scheduled times without a run (A-043)", () => {
+  describe("scheduled times without a run", () => {
     const missed = {
       at: "2026-09-25T08:00:00Z",
       outcome: "skipped" as const,
@@ -691,7 +691,7 @@ describe("HistorySection (#5818, slice 9)", () => {
       );
     });
 
-    it("say what to do, and lead to the schedule and to a run now (B-033)", () => {
+    it("say what to do, and lead to the schedule and to a run now", () => {
       const openScheduleEditor = vi.fn();
       useAppStore.setState({ openScheduleEditor });
       const asked: unknown[] = [];

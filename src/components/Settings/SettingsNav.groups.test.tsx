@@ -71,7 +71,7 @@ describe("SettingsNav groups (#5561)", () => {
     container.remove();
   });
 
-  it("drops the selected pill while a search shows its matches (#5860, G-001)", () => {
+  it("drops the selected pill while a search shows its matches (#5860)", () => {
     render("general", vi.fn(), { highlighted: new Set<CatId>(["security"]) });
     expect(q("settings-nav-general")?.className).not.toContain("settings-nav__item--active");
     expect(q("settings-nav-general")?.className).toContain("settings-nav__item--dimmed");
@@ -84,7 +84,7 @@ describe("SettingsNav groups (#5561)", () => {
     render("general");
     expect(q("settings-navgroup-basics")?.textContent).toBe("Basics");
     expect(q("settings-navgroup-security")?.textContent).toBe("Security");
-    // Folded, it names what it holds (#5860, G-007).
+    // Folded, it names what it holds (#5860).
     expect(q("settings-navgroup-advanced-toggle")?.textContent).toBe(
       "AdvancedPlugins, Portable mode"
     );

@@ -33,7 +33,7 @@ function formatLatest(block: MetricBlock): string {
 }
 
 /**
- * A dedicated monitoring history panel (PROD-0030). Renders small time-series
+ * A dedicated monitoring history panel. Renders small time-series
  * charts for the active host's key metrics — CPU, memory, swap (when present),
  * and network throughput (down/up) — over the client-side rolling window
  * reconstructed by {@link import("@/store/useMonitorHistory").useMonitorHistory}.

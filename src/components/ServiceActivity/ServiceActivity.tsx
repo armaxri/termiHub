@@ -129,7 +129,7 @@ function ServiceActivity({
       {model.failing && path}
       {address?.copy && (
         <div className="service-activity__address">
-          {/* One line, never broken inside the host (#6117, F-006). */}
+          {/* One line, never broken inside the host (#6117). */}
           <code
             className="service-activity__url"
             title={address.copy}

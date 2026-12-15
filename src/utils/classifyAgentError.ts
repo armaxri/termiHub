@@ -62,8 +62,7 @@ export interface ClassifiedAgentError {
  * single source of truth in `src-tauri/src/utils/errors.rs`), so a slug rename
  * or removal on the backend is a compile error here rather than silent drift.
  * Classifying by these codes (rather than by matching English message text) is
- * what makes the outcome correct under any locale or rewording (I18N-002 /
- * ERR-003 / ARCH-006 / TAURI-008).
+ * what makes the outcome correct under any locale or rewording.
  */
 const AGENT_CODE_TO_CATEGORY: Partial<
   Record<
@@ -136,7 +135,7 @@ function sharedTitle(kind: ConnectionErrorKind, hint: ConnectionErrorHint | null
 /**
  * Classify a backend agent-connect error into a user-facing error.
  *
- * Classification is purely code-driven (ARCH-006 / TAURI-008 / ERR-008 Phase 3).
+ * Classification is purely code-driven.
  * An SSH connect failure (unreachable, refused, DNS, timeout, auth, ssh-agent,
  * host key, …) is worded from the shared connection-failure catalog with the
  * SSH family, the same words a terminal tab shows for it (#6591); only the

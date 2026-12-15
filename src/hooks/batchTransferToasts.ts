@@ -1,5 +1,5 @@
 /**
- * Transfers whose terminal toast a batch summary owns (#4348, FEC2-004).
+ * Transfers whose terminal toast a batch summary owns (#4348).
  *
  * A graphical-session upload (`uploadToRemoteDesktop`) shows one summary toast
  * for a whole drop ("Uploaded 30 files to …"). The global `transfer-progress`

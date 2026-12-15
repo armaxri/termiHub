@@ -3,7 +3,7 @@ import type { ToastFailure } from "@/components/ui/Toast/toast";
 import { failureTo } from "@/test/toastFailure";
 
 /**
- * TFE-005 — error / rejection / guard-branch coverage for the actions that
+ * Error / rejection / guard-branch coverage for the actions that
  * REMAIN defined directly in `appStore.ts` (the deferred tab/panel-tree layout
  * ops + session-lifecycle core + workspace launch/restore + last-session save).
  *

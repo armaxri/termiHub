@@ -31,7 +31,7 @@ function idPart(value: string): string {
  * Shell, saved connections (grouped by folder), and per-agent connection
  * definitions.
  *
- * Built on the shared {@link Modal} (A11Y2-005 / UISF2-001), which supplies the
+ * Built on the shared {@link Modal}, which supplies the
  * dialog role and name, the focus trap, Escape-to-close and focus restore. The
  * search box is an ARIA combobox that drives a listbox through
  * `aria-activedescendant`: focus stays in the search box while ArrowUp/ArrowDown

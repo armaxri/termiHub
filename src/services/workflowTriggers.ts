@@ -175,7 +175,7 @@ export function resetOnConnectDispatchState(): void {
   dispatchedSessions.clear();
 }
 
-// ── On-disconnect (PROD-041, #3791) ─────────────────────────────────────────
+// ── On-disconnect (#3791) ───────────────────────────────────────────────────
 
 /** How a session ended, as far as an on-disconnect trigger cares. */
 export type SessionEndCause = "drop" | "user-close";

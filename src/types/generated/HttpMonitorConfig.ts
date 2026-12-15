@@ -4,7 +4,7 @@
  * Configuration for a single HTTP monitor.
  *
  * This and [`HttpCheckResult`] / [`HttpMonitorState`] generate the frontend
- * DTOs via ts-rs (audit DUP-030, #3802); see `crate::network::types` for the
+ * DTOs via ts-rs (#3802); see `crate::network::types` for the
  * `Option` → `field?: T | null` convention used.
  */
 export type HttpMonitorConfig = { id: string, 
@@ -21,7 +21,7 @@ name?: string,
  */
 description?: string, url: string, intervalMs: number, method: string, expectedStatus: number, timeoutMs: number, 
 /**
- * Opt-in escape hatch for monitoring an internal host (SEC-008).
+ * Opt-in escape hatch for monitoring an internal host.
  *
  * When `true`, the monitor is allowed to reach loopback (`127/8`, `::1`),
  * RFC 1918 private ranges (`10/8`, `172.16/12`, `192.168/16`), shared address

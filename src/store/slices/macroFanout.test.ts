@@ -70,7 +70,7 @@ describe("tallyMacroTargets (#5818 slice 5)", () => {
   });
 });
 
-describe("describeMacroFanoutOutcome (PROD-042)", () => {
+describe("describeMacroFanoutOutcome", () => {
   const base = {
     requested: 3,
     delivered: 3,

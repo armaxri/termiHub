@@ -221,7 +221,7 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
       {total + skipped.length === 0 ? (
         <p data-testid="automation-import-names">The file holds no automations.</p>
       ) : (
-        // One block per automation, what came in first (A-051).
+        // One block per automation, what came in first.
         <ul className="automation-import" data-testid="automation-import-names">
           {/* What needs the user first, then what came in ready (files-1). */}
           {attentionFirst(entries).map((entry) => {

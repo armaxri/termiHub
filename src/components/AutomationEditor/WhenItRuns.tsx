@@ -42,7 +42,7 @@ const AUTOMATION_TRIGGER_KINDS: readonly AutomationTriggerKind[] = [
   "on-output-match",
 ] as const;
 
-/** What each trigger does, under its name in the menu (B-024). */
+/** What each trigger does, under its name in the menu. */
 const TRIGGER_HINT = {
   hotkey: "automation.triggerHint.hotkey",
   "on-connect": "automation.triggerHint.onConnect",
@@ -103,7 +103,7 @@ export function WhenItRuns({
   const linked =
     automationId === null ? [] : schedules.filter((s) => s.action.automationId === automationId);
 
-  // Never offered without its reason (C-001).
+  // Never offered without its reason.
   const cannotHint = tf("automation.startBlocked.menu", { reason: unattendedBlocked ?? "" });
   const cannotStart = (kind: AutomationTriggerKind) =>
     unattendedBlocked !== null && (kind === "on-disconnect" || kind === "on-output-match");
@@ -138,7 +138,7 @@ export function WhenItRuns({
           turns on, and that running it yourself always works (#6700). */}
       {triggers.length === 0 && (
         <p className="automation-triggers__manual" data-testid="automation-editor-when-manual">
-          {/* A note, not a Run button (#6249, R-011). */}
+          {/* A note, not a Run button (#6249). */}
           <Info size={ICON_SIZE.sm} aria-hidden="true" /> When you run it: from the sidebar, the
           command palette or a terminal.
         </p>
@@ -318,7 +318,7 @@ export interface WhenItRunsSummaryInput {
   connectionName: ConnectionName;
 }
 
-/** What a closed "When it runs" section says: which keys and connections, and what is off (B-019). */
+/** What a closed "When it runs" section says: which keys and connections, and what is off. */
 export function whenItRunsSummary({
   triggers,
   triggersEnabled,

@@ -45,8 +45,8 @@ terminal?: boolean,
 /**
  * Whether this connection type can host SSH-style port forwards (tunnels).
  *
- * Replaces the old hardcoded `type_id == "ssh"` gate in the tunnel manager
- * (PARITY-001): a backend that can build a port forward advertises this, so
+ * Replaces the old hardcoded `type_id == "ssh"` gate in the tunnel manager:
+ * a backend that can build a port forward advertises this, so
  * the gate is capability-driven rather than a brittle name comparison. Only
  * SSH sets it today — the forward is built on an SSH session, and agent-hosted
  * tunnels relocate *where* that SSH forward runs but still require an SSH

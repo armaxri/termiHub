@@ -19,7 +19,7 @@ function makeFlow(overrides: Partial<ConstructorParameters<typeof TerminalOutput
   return { flow, pausedChanges, overflows };
 }
 
-describe("TerminalOutputFlow watermarks (PERF2-002)", () => {
+describe("TerminalOutputFlow watermarks", () => {
   it("passes small output straight through without pausing", () => {
     const { flow, pausedChanges } = makeFlow();
     flow.push(bytes(10));

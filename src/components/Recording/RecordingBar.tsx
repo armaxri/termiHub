@@ -44,7 +44,7 @@ export function RecordingBar() {
     );
   }
 
-  // Said beside the Stop, not in it (B-011).
+  // Said beside the Stop, not in it.
   if (recording?.atPrompt) {
     return (
       <div className="recording-bar" data-testid="recording-bar-prompt">

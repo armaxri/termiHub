@@ -111,7 +111,7 @@ function fieldPatch(key: string, value: unknown): Partial<JumpHostConfig> {
  * (#940): by **referencing a saved SSH connection** (a dropdown; stored as
  * `connectionId`) or by **inline configuration** (host, port, username, auth).
  * The inline fields are rendered through the shared schema-driven
- * {@link DynamicField} against the SSH connection schema (UISF-014), so they
+ * {@link DynamicField} against the SSH connection schema, so they
  * stay identical to the primary connection form — no hand-rolled inputs and no
  * locally re-declared auth-method list. The per-hop connect timeout applies to
  * both modes. Used both for a lone jump host and inside a hop card in a

@@ -15,7 +15,7 @@ import type { SavedConnection, RemoteAgentDefinition } from "@/types/connection"
 import { DEFAULT_AGENT_SETTINGS } from "@/types/connection";
 
 // ---------------------------------------------------------------------------
-// Top-level metadata migration (UISF-011, #3073)
+// Top-level metadata migration (#3073)
 //
 // The editor's hand-rolled scalar fields — connection name, storage-file target,
 // and the agent-definition "persistent" flag — were migrated to
@@ -326,7 +326,7 @@ describe("ConnectionEditor top-level fields — Save gate (zod)", () => {
   });
 });
 
-// #5284 (UX-018) gave a blank name a required marker and a lazy "Name is
+// #5284 gave a blank name a required marker and a lazy "Name is
 // required." error. Since #6646 the target names a connection while Name is
 // blank, so a blank name is neither required nor an error.
 describe("ConnectionEditor top-level fields — derived name (#6646)", () => {

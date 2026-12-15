@@ -1,9 +1,9 @@
 /**
- * Shared UI primitive layer (UI Modernization, Phase 2).
+ * Shared UI primitive layer.
  *
  * Compose app UI from these token-driven primitives rather than hand-rolling
  * buttons, inputs, dialogs, or toggles. Later phases add the async Button
- * lifecycle (Phase 3) and migrate existing call sites (Phase 4).
+ * lifecycle and migrate existing call sites.
  */
 export { Button } from "./Button";
 export type { ButtonProps, ButtonVariant, ButtonSize } from "./Button";

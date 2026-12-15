@@ -34,7 +34,7 @@ export function driveXServerEnsure(handlers: XServerEnsureHandlers): () => void 
       const off = await onXServerProgress((p) => {
         if (!cancelled) handlers.onProgress(p);
       });
-      // Disposed guard (FEC2-005): torn down while the listener registered —
+      // Disposed guard: torn down while the listener registered —
       // drop it and do not start provisioning for a dialog that is gone.
       if (cancelled) {
         off();

@@ -42,7 +42,7 @@ export type { BackoffConfig, ReconnectEvent, ReconnectPhase, ReconnectState };
 export const MAX_JITTER_RATIO = 0.5;
 
 /**
- * The one shared reconnect policy (SM-020, #3730) every reconnect loop follows —
+ * The one shared reconnect policy (#3730) every reconnect loop follows —
  * terminal tabs, the agent transport, tunnels, graphical sessions and monitoring.
  * Twin of the Rust `RECONNECT_POLICY` (and its `DEFAULT_BACKOFF` alias); the golden
  * fixtures pin the two equal.

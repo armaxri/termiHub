@@ -220,7 +220,7 @@ describe("CustomRuleEditor", () => {
     });
   });
 
-  describe("zod field errors (UISF2-003)", () => {
+  describe("zod field errors", () => {
     const save = () => byTestId("custom-rule-save") as HTMLButtonElement;
     const nameError = () => document.getElementById("custom-rule-name-error");
 

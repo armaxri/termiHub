@@ -10,7 +10,7 @@ export function stepCountText(count: number): string {
 }
 
 /**
- * What running `automation` does, a line per step (A-035): what is typed into the
+ * What running `automation` does, a line per step: what is typed into the
  * terminals the user confirms. A **pure** helper.
  */
 export function runPreview(

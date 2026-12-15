@@ -90,9 +90,9 @@ export const EMPTY_STEP_SUMMARY = "Not set yet";
 /** Shown for a "Run automation" step whose automation is not in the library. */
 export const MISSING_AUTOMATION = "Missing automation";
 
-/** A duration in seconds, the unit the editor uses (R-167): `0.5 s`, `12 s`. */
+/** A duration in seconds, the unit the editor uses: `0.5 s`, `12 s`. */
 export function formatSeconds(ms: number): string {
-  // As the number fields write it, which follow the system (B-025).
+  // As the number fields write it, which follow the system.
   return `${(ms / 1000).toLocaleString(resolveUiLocale(), { maximumFractionDigits: 3, useGrouping: false })} s`;
 }
 

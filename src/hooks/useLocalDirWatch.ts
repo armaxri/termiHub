@@ -40,10 +40,10 @@ export function useLocalDirWatch(
   // A monotonic per-effect-run counter. Combined with the stable `watchId` it
   // gives every watch registration a unique id, so a slow-to-register watch
   // from a superseded run only ever unwatches *its own* registration and can
-  // never tear down the current run's watch that reuses the base id (FEC-005).
+  // never tear down the current run's watch that reuses the base id.
   const watchRunRef = useRef(0);
 
-  // Coalesce bursts through the shared debounced-callback hook (LIBFE-003). Its
+  // Coalesce bursts through the shared debounced-callback hook. Its
   // identity is stable across renders and it always invokes the latest
   // `onExternalChange`, so the path-scoped watch effect never re-subscribes when
   // the callback identity changes, and its pending timer is dropped on unmount.
@@ -59,8 +59,8 @@ export function useLocalDirWatch(
 
     // Idempotently tear down the OS watch — but only once it has actually
     // registered. Calling `unwatchLocalDir` before the matching
-    // `watchLocalDir` resolves would race ahead of it and leak the OS watcher
-    // (FEC-005). `closeWatch` is a no-op until registration completes; the
+    // `watchLocalDir` resolves would race ahead of it and leak the OS watcher.
+    // `closeWatch` is a no-op until registration completes; the
     // start path calls it once registration lands if teardown got there first.
     const closeWatch = () => {
       if (watchClosed || !registered) return;

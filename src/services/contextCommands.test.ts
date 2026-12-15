@@ -404,7 +404,7 @@ describe("close-tab-group", () => {
     expect(spy).toHaveBeenCalled();
   });
 
-  it("raises the count-aware group confirm when the group holds a live session (UX2-001)", () => {
+  it("raises the count-aware group confirm when the group holds a live session", () => {
     const groupId = useAppStore.getState().addTabGroup();
     addActiveTab("terminal");
     seedSettings({ closeLiveSessionConfirm: "shortcut" });

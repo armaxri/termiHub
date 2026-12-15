@@ -16,7 +16,7 @@ interface ConditionFieldsProps {
 }
 
 /**
- * The `left` / operator / `right` comparison (PROD-0044) of a condition step and
+ * The `left` / operator / `right` comparison of a condition step and
  * of a loop's while-condition. `${param}` references (and `${iteration}` inside
  * a loop) are resolved at run time.
  */
@@ -110,7 +110,7 @@ export interface ConditionalFieldsProps {
   onChange: (draft: StepDraft) => void;
 }
 
-/** A condition and the steps of its two branches (PROD-0044). */
+/** A condition and the steps of its two branches. */
 export function ConditionalFields({ draft, step, path, error, onChange }: ConditionalFieldsProps) {
   return (
     <div
@@ -140,7 +140,7 @@ export interface LoopFieldsProps {
 }
 
 /**
- * How often a loop repeats, and the steps it repeats (PROD-044). The runner caps
+ * How often a loop repeats, and the steps it repeats. The runner caps
  * the number of iterations.
  */
 export function LoopFields({ draft, step, path, error, onChange }: LoopFieldsProps) {

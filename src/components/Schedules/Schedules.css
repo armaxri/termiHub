@@ -1,4 +1,4 @@
-/* Scheduled automations (PROD-043). Tokens only. */
+/* Scheduled automations. Tokens only. */
 
 /* Wraps the fields so leaving one, or a failed Save, can reveal errors (#5917);
    it adds no box, so the Modal body lays the fields out as before. */
@@ -167,7 +167,7 @@
   border-top: 1px solid var(--border-primary);
 }
 
-/* Opened from Settings or the status bar: marked for a moment (#5860, G-009). */
+/* Opened from Settings or the status bar: marked for a moment (#5860). */
 .schedules:focus:not(:focus-visible) {
   outline: none;
 }

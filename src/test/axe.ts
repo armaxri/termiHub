@@ -2,7 +2,7 @@ import { axe } from "jest-axe";
 
 /**
  * Shared accessibility (a11y) regression helper — the seed of an automated
- * accessibility net (audit finding TFE-012). Renders-then-audits a component
+ * accessibility net. Renders-then-audits a component
  * with `axe-core` and asserts zero violations via the `jest-axe`
  * `toHaveNoViolations` matcher (registered globally in `src/test/setup.ts`).
  *

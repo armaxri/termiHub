@@ -1,5 +1,5 @@
 /**
- * Pure model for the monitoring history panel (PROD-0030). Turns the rolling
+ * Pure model for the monitoring history panel. Turns the rolling
  * {@link MonitorHistories} into an ordered list of metric "blocks" — each a
  * labelled series with its own y-range and unit — so the panel component is a
  * thin render over testable data rather than carrying the shaping logic itself.

@@ -1,7 +1,7 @@
 /**
  * Per-theme indicator, input-border and focus tokens, and the surfaces the older
- * contrast guards did not cover (#6154; audit UI-013, UI-014, UI-024, UI-025,
- * UI-026). Every built-in theme, WCAG 2.2: 4.5:1 for text (SC 1.4.3), 3:1 for
+ * contrast guards did not cover (#6154).
+ * Every built-in theme, WCAG 2.2: 4.5:1 for text (SC 1.4.3), 3:1 for
  * non-text indicators and boundaries (SC 1.4.11).
  */
 import { describe, expect, it } from "vitest";
@@ -49,7 +49,7 @@ function grade(
   }
 }
 
-describe("text on raised and input surfaces (UI-014)", () => {
+describe("text on raised and input surfaces", () => {
   grade("text", "textPrimary", ["bgTertiary", "bgInput"], TEXT);
   grade("text", "textSecondary", ["bgTertiary", "bgInput"], TEXT);
   grade("text", "textMuted", ["bgInput"], TEXT);
@@ -57,14 +57,14 @@ describe("text on raised and input surfaces (UI-014)", () => {
   grade("text", "textMutedOnSelection", ["bgTertiary"], TEXT);
 });
 
-describe("state dots where they show (UI-014)", () => {
+describe("state dots where they show", () => {
   const surfaces = ["sidebarBg", "bgSecondary", "tabBg", "tabActiveBg"] as const;
   grade("dot", "stateConnected", surfaces, NON_TEXT);
   grade("dot", "stateConnecting", surfaces, NON_TEXT);
   grade("dot", "stateDisconnected", surfaces, NON_TEXT);
 });
 
-describe("notice, broadcast and automation accents per theme (UI-013)", () => {
+describe("notice, broadcast and automation accents per theme", () => {
   // Both also colour status-bar text (the agent update count, the broadcast pill).
   grade("text", "colorNotice", ["bgSecondary"], TEXT);
   grade("text", "broadcastAccent", ["bgSecondary"], TEXT);
@@ -80,7 +80,7 @@ describe("notice, broadcast and automation accents per theme (UI-013)", () => {
   });
 });
 
-describe("the input border (UI-025)", () => {
+describe("the input border", () => {
   grade("boundary", "borderInput", ["bgInput", "bgPrimary", "sidebarBg", "bgDropdown"], NON_TEXT);
 
   it("draws the border of inputs, selects and text areas", () => {
@@ -95,7 +95,7 @@ describe("the input border (UI-025)", () => {
   });
 });
 
-describe("the focus ring (UI-024)", () => {
+describe("the focus ring", () => {
   grade(
     "ring",
     "focusBorder",
@@ -129,7 +129,7 @@ describe("the focus ring (UI-024)", () => {
   );
 });
 
-describe("disabled controls (UI-026)", () => {
+describe("disabled controls", () => {
   // Raised surface for filled variants; a ghost stays flat (#6404), since a
   // raised box on an icon reads as pressed. No variant dims with opacity.
   it("are muted text on a raised surface, not faded with stacked opacity", () => {
@@ -162,7 +162,7 @@ describe("plugin themes without the new tokens (#6154)", () => {
 });
 
 /**
- * The scrollbar thumb against what it sits on (#6167, audit UI-016 b). The
+ * The scrollbar thumb against what it sits on (#6167 b). The
  * track is transparent, so the thumb is composited over the scroller's surface;
  * the result must reach 3:1 against that surface (SC 1.4.11), or a persistent
  * thumb (#3144) reads as no scrollbar at all.

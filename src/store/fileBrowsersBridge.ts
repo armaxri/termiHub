@@ -161,7 +161,7 @@ let lastView: FileBrowsersView = EMPTY_FILE_BROWSERS_VIEW;
 // re-delivering the same view with a fresh object identity) does not churn the view
 // identity or re-notify subscribers.
 let lastViewSignature: string = JSON.stringify(EMPTY_FILE_BROWSERS_VIEW);
-// The monotonic region-version guard for `lastView` (FES-006): a projected view
+// The monotonic region-version guard for `lastView`: a projected view
 // strictly older than the last applied is stale and ignored, so a late-delivered
 // snapshot can never clobber a newer view; an optimistic overlay re-emitted at the
 // same version still commits.

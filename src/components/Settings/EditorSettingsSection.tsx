@@ -11,7 +11,7 @@ interface EditorSettingsSectionProps {
  * language packages, and custom TextMate grammars.
  *
  * These three panels are grouped into this single component so that
- * `SettingsPanel` can load them as one lazy chunk via `React.lazy` (PERF-001).
+ * `SettingsPanel` can load them as one lazy chunk via `React.lazy`.
  * They are the only Settings panels that statically pull in Monaco / Shiki
  * (`getAvailableLanguages`, `registerAdditionalLanguagePackages`,
  * `registerCustomGrammars`, the bundled-languages metadata list); code-splitting

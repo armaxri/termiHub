@@ -1,5 +1,5 @@
 /**
- * TS → agent contract test for the `connections.*` RPC params (AGT-028).
+ * TS → agent contract test for the `connections.*` RPC params.
  *
  * Builds representative payloads with the real frontend builders (the ones the
  * connection editor and the store actions call) and pins them to the committed
@@ -123,7 +123,7 @@ function buildCases(): Array<{ name: string; method: string; params: unknown }> 
   ];
 }
 
-describe("agent connections.* payload contract (AGT-028)", () => {
+describe("agent connections.* payload contract", () => {
   it("frontend-built payloads match the fixture the Rust DTO contract test decodes", async () => {
     const fixture = { cases: buildCases() };
     await expect(`${JSON.stringify(fixture, null, 2)}\n`).toMatchFileSnapshot(FIXTURE);

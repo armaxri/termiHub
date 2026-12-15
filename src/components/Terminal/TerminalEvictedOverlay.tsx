@@ -23,7 +23,7 @@ interface TerminalEvictedOverlayProps {
 }
 
 /**
- * "Taken over by another termiHub" overlay (SM-003, maintainer decision:
+ * "Taken over by another termiHub" overlay (maintainer decision:
  * single-attach). Only one termiHub or window controls a session at a time; when
  * another one attaches, this tab rests in the sticky `evicted` state — the session
  * is alive elsewhere, input is not sent, and nothing reconnects on its own (that

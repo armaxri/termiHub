@@ -23,7 +23,7 @@ interface ConnectionPortForwardingSectionProps {
 }
 
 /**
- * The tunnels of an SSH connection in its editor (PROD-023; #6028, slice 13).
+ * The tunnels of an SSH connection in its editor (#6028, slice 13).
  *
  * A view of the same tunnels as Services, with the same rows, words, actions
  * and editor: each row is the Services row, its buttons do what they do there,

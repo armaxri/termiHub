@@ -5,8 +5,8 @@ import { readConfigNumber, readConfigString } from "@/utils/connectionConfigFiel
 export type TerminalWhereTab = Pick<TerminalTab, "connectionType" | "config">;
 
 /**
- * The machine a terminal types into, so a title like "bash 2" can be told apart
- * (A-035): `arne@web-1`, `10.0.0.2:23`, `/dev/ttyUSB0`, else the connection's kind;
+ * The machine a terminal types into, so a title like "bash 2" can be told apart:
+ * `arne@web-1`, `10.0.0.2:23`, `/dev/ttyUSB0`, else the connection's kind;
  * "this computer" for a local shell. A **pure** helper.
  */
 export function terminalWhere(tab: TerminalWhereTab): string {

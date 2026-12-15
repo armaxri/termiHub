@@ -279,7 +279,7 @@ export function AutomationEditorDialog({
     revealAndFocus(`[data-step-uid="${uid}"]`);
   };
 
-  /** Scroll to the Name field and focus it, showing its error (R-008). */
+  /** Scroll to the Name field and focus it, showing its error. */
   const revealName = () => {
     if (revealAndFocus(".automation-editor__head")) return;
     const name = document.getElementById("automation-editor-name");
@@ -297,7 +297,7 @@ export function AutomationEditorDialog({
     // Refused anyway, and the footer says why.
     if (run && blockedBy !== null) return;
     // An untouched automation is not written again: its file keeps its bytes.
-    // Except to say that an import in part was looked at (B-041).
+    // Except to say that an import in part was looked at.
     const changed =
       isNew ||
       draftContentKey(draft) !== draftContentKey(initial) ||
@@ -319,7 +319,7 @@ export function AutomationEditorDialog({
     exemptSelector: "[data-enter-exempt]",
   });
 
-  // Why running it would be refused, in a few words; it can be saved (A-032).
+  // Why running it would be refused, in a few words; it can be saved.
   const blockedBy = useMemo(
     () => blockedSummary(draft.steps, (id) => automations.find((a) => a.id === id), localSwitches),
     [draft.steps, automations, localSwitches]
@@ -327,7 +327,7 @@ export function AutomationEditorDialog({
   // The first step to fix is named in the hint, and linked (#6183, editor-4).
   const stepProblem = firstStepProblem(draft, allErrors);
   const missing = missingSummary(allErrors, stepProblem);
-  // A hotkey somebody else answers to is stored and never works (B-022).
+  // A hotkey somebody else answers to is stored and never works.
   const deadHotkey = draft.triggers
     .flatMap(({ trigger }) =>
       trigger.kind === "hotkey" ? [hotkeyConflict(trigger.binding, stepEditor.automations)] : []
@@ -456,15 +456,15 @@ export function AutomationEditorDialog({
               }
             />
           )}
-          {/* Routed through the Modal so a dirty form asks first (UX2-004). */}
+          {/* Routed through the Modal so a dirty form asks first. */}
           <ModalClose>
             <Button variant="secondary" data-testid="automation-editor-cancel">
               Cancel
             </Button>
           </ModalClose>
-          {/* Save is the primary, on the right, in New and Edit (A-021). While
+          {/* Save is the primary, on the right, in New and Edit. While
               something is missing both look unavailable, as the note says (live
-              review editor-3), and stay reachable: a click shows it (A-023). */}
+              review editor-3), and stay reachable: a click shows it. */}
           <Button
             variant="secondary"
             className="automation-editor__save-run"
@@ -603,7 +603,7 @@ export function AutomationEditorDialog({
         </section>
 
         {/* One order for every automation (live review editor-6): the steps come
-            first; the heading of When it runs names its triggers (A-024). */}
+            first; the heading of When it runs names its triggers. */}
         {whenSection}
 
         {showValues && (

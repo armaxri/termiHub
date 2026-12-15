@@ -1,5 +1,5 @@
 /**
- * Component test for the process table panel (PROD-0028).
+ * Component test for the process table panel.
  *
  * The destructive path is what matters: a kill must never fire until the user
  * confirms, the confirmation must name the exact pid + process, and confirming
@@ -58,7 +58,7 @@ function byTestId(id: string): HTMLElement | null {
   return document.querySelector(`[data-testid="${id}"]`);
 }
 
-describe("ProcessTablePanel (PROD-0028)", () => {
+describe("ProcessTablePanel", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

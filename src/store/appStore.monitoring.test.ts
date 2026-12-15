@@ -285,7 +285,7 @@ describe("monitorKeyForTab", () => {
 
 /**
  * The dying-tab monitor teardown shared by the session-exit / disconnect-error /
- * reconnect-gave-up / session-lost settlement actions (TFE-005 / #3217): each
+ * reconnect-gave-up / session-lost settlement actions (#3217): each
  * derives the dying tab's monitor key from its live session id and, when a live
  * monitor exists for that key, tears it down via `disconnectMonitoring`
  * (→ `session_monitoring_close`). This pins the `if (deadKey && monitors[deadKey])`

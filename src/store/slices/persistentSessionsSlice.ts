@@ -18,9 +18,9 @@ import { frontendLog } from "@/utils/frontendLog";
 import { findLeafByTab } from "@/utils/panelTree";
 
 /**
- * Session Picker + persistent connection sessions slice (ARCH-001/FES-011,
- * appStore god-module split via #2881): the interactive Session Picker state
- * (SI-3, #1366) and the persistent-session registry for local and agent-hosted
+ * Session Picker + persistent connection sessions slice
+ * (appStore god-module split via #2881): the interactive Session Picker state
+ * (#1366) and the persistent-session registry for local and agent-hosted
  * connections, with its start / attach / stop / adopt / restart actions.
  *
  * Extracted verbatim from the monolithic root store as a behavior-preserving
@@ -34,7 +34,7 @@ import { findLeafByTab } from "@/utils/panelTree";
  * transitions and store init (subscription order is unchanged).
  */
 export interface PersistentSessionsSlice {
-  // Session Picker (SI-3, #1366)
+  // Session Picker (#1366)
   /**
    * Whether the interactive Session Picker is showing. Raised by a `--pick`
    * spawn arriving on `spawn-picker-requested`, which defers the decision to the
@@ -136,7 +136,7 @@ export const createPersistentSessionsSlice: StateCreator<
   [],
   PersistentSessionsSlice
 > = (set, get) => ({
-  // Session Picker (SI-3, #1366)
+  // Session Picker (#1366)
   spawnPickerVisible: false,
   spawnPickerRequest: undefined,
   showSpawnPicker: (request) => set({ spawnPickerVisible: true, spawnPickerRequest: request }),

@@ -1,9 +1,9 @@
 /**
- * #5625 (R-028): transfers live in one place — the docked Transfers panel. The
+ * #5625: transfers live in one place — the docked Transfers panel. The
  * file-browser sidebar no longer repeats the list (it squeezed the file list);
  * it shows at most a one-line summary of the browsed session's transfers, read
  * from the same authoritative `transfers` projection region, that opens the
- * panel. (Before #5625 this footer rendered the compact rows, UX-020 / #2905.)
+ * panel. (Before #5625 this footer rendered the compact rows, #2905.)
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";

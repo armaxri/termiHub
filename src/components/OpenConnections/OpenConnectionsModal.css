@@ -283,7 +283,7 @@
   gap: var(--spacing-xs);
 }
 
-/* A row whose reason decides the next step: the reason on its own line (#6117, F-001). */
+/* A row whose reason decides the next step: the reason on its own line (#6117). */
 .oc-row__main {
   display: flex;
   flex: 1;

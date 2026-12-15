@@ -1,5 +1,5 @@
 /**
- * Pinning tests for the core tabs/panel layout domain (ARCH-001/FES-011, #2881).
+ * Pinning tests for the core tabs/panel layout domain (#2881).
  *
  * Written before the layout core was lifted out of the monolithic root store into
  * its own slice, and required to pass unchanged before and after that move. They
@@ -13,7 +13,7 @@
  *   (#3791 / #3793), which must run while the tab is still in the layout;
  * - a split / move / close sequence leaves `rootPanel` / `tabGroups` in exactly
  *   the pinned shape, in both `appStore` and the authoritative region;
- * - the zoom-follow rollback (#3256 / SM-027) for `setActiveTab` and
+ * - the zoom-follow rollback (#3256) for `setActiveTab` and
  *   `setActivePanel`.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -221,7 +221,7 @@ describe("setAndReseed ordering (#2562)", () => {
   });
 });
 
-describe("closeTab cleanup (FES-003, #3791 / #3793)", () => {
+describe("closeTab cleanup (#3791 / #3793)", () => {
   const PER_TAB_MAPS = [
     "tabCwds",
     "tabHorizontalScrolling",
@@ -492,7 +492,7 @@ describe("split / move / close sequences leave the layout in the pinned shape", 
   });
 });
 
-describe("zoom-follow rollback (#3256 / SM-027)", () => {
+describe("zoom-follow rollback (#3256)", () => {
   it("an accepted setActiveTab follows the zoom overlay within the panel", async () => {
     useAppStore.setState({ zoomedTabId: "t1" });
     useAppStore.getState().setActiveTab("t2", "a");

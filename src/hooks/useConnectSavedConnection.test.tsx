@@ -127,7 +127,7 @@ beforeEach(() => {
   mockedCreateTerminal.mockResolvedValue("session-1");
   mockedIsSshKeyEncrypted.mockResolvedValue(true);
   addTabSpy = vi.fn(() => "tab-1");
-  // Toast is the feedback surface for UX-011/UX-012. Stub the helpers so the
+  // Toast is the connect feedback surface. Stub the helpers so the
   // hook's connecting-indicator lifecycle and cancel acknowledgement are
   // observable without a mounted ToastProvider.
   loadingToastSpy = vi.spyOn(toast, "loading").mockReturnValue("connecting-toast");
@@ -352,7 +352,7 @@ describe("useConnectSavedConnection", () => {
   it("keeps a rejected stored credential and re-prompts with the replace choice (#5156)", async () => {
     mockedResolveCredential.mockResolvedValue("saved-secret");
     // The backend marks a genuine auth rejection with the typed, locale-
-    // independent code (I18N-001).
+    // independent code.
     mockedCreateTerminal.mockRejectedValue(
       new Error("[thub-code:auth_failed] Authentication failed")
     );
@@ -478,7 +478,7 @@ describe("useConnectSavedConnection", () => {
     expect(mockedStoreCredential).not.toHaveBeenCalled();
   });
 
-  it("shows a save that fails after connecting, with why (WA-FE-005, #6964)", async () => {
+  it("shows a save that fails after connecting, with why (#6964)", async () => {
     const { toast } = await import("@/components/ui");
     const failure = vi.spyOn(toast, "failure").mockReturnValue("err");
     mockedStoreCredential.mockRejectedValueOnce(new Error("keychain locked"));
@@ -509,7 +509,7 @@ describe("useConnectSavedConnection", () => {
     failure.mockRestore();
   });
 
-  it("keeps a stored credential on a non-English auth failure (typed signal, I18N-001)", async () => {
+  it("keeps a stored credential on a non-English auth failure (typed signal)", async () => {
     mockedResolveCredential.mockResolvedValue("saved-secret");
     // A localized/reworded remote message that no English substring test would
     // match — the typed code still drives the rejection handling.
@@ -529,9 +529,9 @@ describe("useConnectSavedConnection", () => {
   it("never discards a valid credential for a non-auth error mentioning 'auth failed'", async () => {
     mockedResolveCredential.mockResolvedValue("good-secret");
     // A transport error whose text happens to contain "auth failed" but carries
-    // NO typed code — it must not delete the credential (the inverse mis-fire
-    // I18N-001 warns about). This would FAIL against the old substring gate,
-    // which discards on the text alone.
+    // NO typed code — it must not delete the credential (the inverse
+    // mis-fire). A substring gate, which discards on the text alone, fails
+    // this.
     mockedCreateTerminal.mockRejectedValue(
       new Error("SSH error: ssh-agent auth failed: broken pipe")
     );
@@ -651,10 +651,10 @@ describe("useConnectSavedConnection", () => {
     expect(mockedStoreCredential).not.toHaveBeenCalled();
   });
 
-  // UX-011: the pre-connect window (unlock → resolve → blocking pre-connect
+  // The pre-connect window (unlock → resolve → blocking pre-connect
   // handshake) must not be a silent gap — a connecting indicator appears up
   // front and is dismissed when the tab/overlay takes over or the prompt shows.
-  it("shows a connecting indicator during the slow pre-connect and dismisses it when the tab opens (UX-011)", async () => {
+  it("shows a connecting indicator during the slow pre-connect and dismisses it when the tab opens", async () => {
     mockedResolveCredential.mockResolvedValue("stored-secret");
     const { connect } = await renderHook();
     await act(async () => {
@@ -670,7 +670,7 @@ describe("useConnectSavedConnection", () => {
     expect(addTabSpy).toHaveBeenCalledOnce();
   });
 
-  it("dismisses the connecting indicator before showing the password prompt (UX-011)", async () => {
+  it("dismisses the connecting indicator before showing the password prompt", async () => {
     const { connect } = await renderHook();
     await act(async () => {
       void connect(makeSshConn("pw-prompt", "password"));
@@ -687,9 +687,9 @@ describe("useConnectSavedConnection", () => {
     expect(useAppStore.getState().passwordPromptOpen).toBe(true);
   });
 
-  // UX-012: cancelling the prompt must acknowledge the click (matching the
+  // Cancelling the prompt must acknowledge the click (matching the
   // editor path's toast.info) instead of returning silently.
-  it("toasts an acknowledgement when the password prompt is cancelled (UX-012)", async () => {
+  it("toasts an acknowledgement when the password prompt is cancelled", async () => {
     const { connect } = await renderHook();
     let connectPromise: Promise<unknown> | undefined;
     await act(async () => {
@@ -710,10 +710,10 @@ describe("useConnectSavedConnection", () => {
     expect(addTabSpy).not.toHaveBeenCalled();
   });
 
-  // UX-013: a rejected stored credential is kept (#5156) and the re-prompt
+  // A rejected stored credential is kept (#5156) and the re-prompt
   // carries an explanatory notice — surfaced IN the prompt, not as a separate
-  // error toast. The rejection gates on the typed auth-failure code (I18N-001).
-  it("re-prompts with an explanatory notice when a stored credential is rejected (UX-013)", async () => {
+  // error toast. The rejection gates on the typed auth-failure code.
+  it("re-prompts with an explanatory notice when a stored credential is rejected", async () => {
     mockedResolveCredential.mockResolvedValue("stale-secret");
     mockedCreateTerminal.mockRejectedValue(
       new Error("[thub-code:auth_failed] Authentication failed")
@@ -782,7 +782,7 @@ describe("useConnectSavedConnection", () => {
     );
   });
 
-  it("shows no re-prompt notice for an ordinary first-time password prompt (UX-013)", async () => {
+  it("shows no re-prompt notice for an ordinary first-time password prompt", async () => {
     const { connect } = await renderHook();
     await act(async () => {
       void connect(makeSshConn("pw-first", "password"));
@@ -793,7 +793,7 @@ describe("useConnectSavedConnection", () => {
     expect(useAppStore.getState().passwordPromptNotice).toBe("");
   });
 
-  it("adds no rejection notice on a non-auth error mentioning 'auth failed' (typed gating, I18N-001) (UX-013)", async () => {
+  it("adds no rejection notice on a non-auth error mentioning 'auth failed' (typed gating)", async () => {
     mockedResolveCredential.mockResolvedValue("good-secret");
     // Transport error whose text contains "auth failed" but carries NO typed
     // code: the credential must survive and no notice must be raised.

@@ -32,7 +32,7 @@ interface WorkspaceListItemProps {
   /**
    * True while any workspace launch is in flight. The Launch control is disabled
    * and double-click is suppressed so a second press cannot start a concurrent
-   * launch (GAP G6, #1146).
+   * launch (#1146).
    */
   launchDisabled?: boolean;
   /**

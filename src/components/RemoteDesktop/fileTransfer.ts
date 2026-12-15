@@ -132,7 +132,7 @@ export const SETTLEMENT_IDLE_MS = 120_000;
  * unseen; `track` names the ids once known. The watch ends when every id
  * settled, after {@link SETTLEMENT_IDLE_MS} without an event of the tracked ids,
  * or when `signal` aborts (the session closed) — the listener never outlives
- * it (#4348, FEC2-004).
+ * it (#4348).
  */
 async function watchSettlement(signal?: AbortSignal): Promise<{
   track: (ids: string[]) => Promise<Settlement>;

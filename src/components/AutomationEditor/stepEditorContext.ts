@@ -37,7 +37,7 @@ export interface StepEditorContextValue {
   failureOpen: ReadonlySet<string>;
   /** Show a step's "If this step fails" options. */
   showFailure: (uid: string) => void;
-  /** Step aside for the settings, at `category`; the editor keeps its draft (A-031). */
+  /** Step aside for the settings, at `category`; the editor keeps its draft. */
   openSettings: (category?: "general" | "local-programs") => void;
   /** Tell a screen reader what a reorder or a delete just did. */
   announce: (message: string) => void;

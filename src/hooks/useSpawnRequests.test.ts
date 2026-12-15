@@ -237,7 +237,7 @@ describe("useSpawnRequests — container spawn wiring (#1446)", () => {
     expect(allTabs().some((t) => t.spawned)).toBe(false);
   });
 
-  it("opens a shell tab for a non-container spawn (SI-2 local/WSL/SSH)", async () => {
+  it("opens a shell tab for a non-container spawn (local/WSL/SSH)", async () => {
     await mountHook();
 
     await act(async () => {
@@ -327,7 +327,7 @@ describe("useSpawnRequests — kind discriminator (#1465)", () => {
   it("routes an explicit local kind to the shell resolver even when container fields are present", async () => {
     await mountHook();
 
-    // Container fields present but the authoritative kind says local → SI-2's
+    // Container fields present but the authoritative kind says local → the
     // shell open path, not the container one. The discriminator wins over
     // field presence.
     await act(async () => {
@@ -382,7 +382,7 @@ describe("useSpawnRequests — kind discriminator (#1465)", () => {
     expect(allTabs().find((t) => t.spawned)?.connectionType).toBe("local");
   });
 
-  // ---- Session Picker routing (SI-3, #1366) ------------------------------
+  // ---- Session Picker routing (#1366) ------------------------------------
 
   it("raises the picker instead of spawning when a picker request arrives", async () => {
     await mountHook();
@@ -421,7 +421,7 @@ describe("useSpawnRequests — kind discriminator (#1465)", () => {
   });
 });
 
-describe("useSpawnRequests — shell spawn wiring (#1365, SI-2)", () => {
+describe("useSpawnRequests — shell spawn wiring (#1365)", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
@@ -807,7 +807,7 @@ describe("useSpawnRequests — WSL/SSH backend wiring (#1511)", () => {
   });
 });
 
-describe("applySpawnChoice — folding a picker choice back into its request (SI-3, #1366)", () => {
+describe("applySpawnChoice — folding a picker choice back into its request (#1366)", () => {
   const REQUEST: SpawnRequestPayload = {
     location: "/home/user/app",
     entry_id: "entry-1",

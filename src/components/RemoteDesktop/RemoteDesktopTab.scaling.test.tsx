@@ -1,5 +1,5 @@
 /**
- * Scale-mode cycling on a graphical tab (PROD-026): a dynamic session cycles
+ * Scale-mode cycling on a graphical tab: a dynamic session cycles
  * Fit → 1:1 → Match Window, while a fixed-resolution session only toggles
  * Fit ↔ 1:1 — it scales the canvas locally and never enters Match Window (the
  * mode that asks the remote to resize).
@@ -118,7 +118,7 @@ function cycle(times: number): Array<string | null | undefined> {
   return seen;
 }
 
-describe("RemoteDesktopTab — scale-mode cycling (PROD-026)", () => {
+describe("RemoteDesktopTab — scale-mode cycling", () => {
   it("cycles Fit → 1:1 → Match Window for a dynamic session", () => {
     render(false);
     expect(canvasMode()).toBe("fit");

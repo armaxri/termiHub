@@ -6,7 +6,7 @@ import type { UntrustedImportedTab } from "./UntrustedImportedTab";
  *
  * Carries the number of workspaces actually imported plus any non-fatal
  * warnings surfaced during the import — most notably dangling connection
- * references (PER-009), where a workspace tab points at a connection that no
+ * references, where a workspace tab points at a connection that no
  * longer resolves. The tab is kept regardless; the warning lets the UI tell the
  * user the imported workspace is partially broken instead of failing silently.
  */

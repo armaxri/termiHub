@@ -71,7 +71,7 @@ vi.mock("@/utils/restoreMode", () => ({
   filterSessionBySelection: vi.fn(async (session: unknown) => session),
 }));
 
-// Spy on the shared toast hub so restore-failure feedback (G3, #1146) is observable.
+// Spy on the shared toast hub so restore-failure feedback (#1146) is observable.
 vi.mock("@/components/ui", () => ({
   toast: {
     success: vi.fn(),

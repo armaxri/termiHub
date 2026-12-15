@@ -7,7 +7,7 @@ import { COLOR_TO_CSS_VAR } from "./engine";
 import type { ThemeColors } from "./types";
 
 /**
- * Dark-theme token parity (UI-001, #4013).
+ * Dark-theme token parity (#4013).
  *
  * `src/styles/variables.css` `:root` is the design-system source of truth, and
  * the theme engine writes `dark.ts` over it at runtime via `COLOR_TO_CSS_VAR`.
@@ -54,7 +54,7 @@ function normalizeColor(value: string): string {
 
 const rootVars = parseCustomProperties(rootBlock(VARIABLES_CSS));
 
-describe("dark theme token parity with variables.css (UI-001)", () => {
+describe("dark theme token parity with variables.css", () => {
   const coreKeys = (Object.keys(COLOR_TO_CSS_VAR) as (keyof ThemeColors)[]).filter(
     (k) => !ANSI_KEYS.has(k)
   );
@@ -82,7 +82,7 @@ describe("dark theme token parity with variables.css (UI-001)", () => {
   });
 });
 
-describe("index.html pre-paint background (UI-001)", () => {
+describe("index.html pre-paint background", () => {
   const match = INDEX_HTML.match(
     /html,\s*body\s*\{\s*background-color:\s*var\(--boot-bg,\s*(#[0-9a-fA-F]{3,8})\)\s*;?/
   );

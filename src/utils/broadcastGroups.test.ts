@@ -29,7 +29,7 @@ function tab(
   } as TerminalTab;
 }
 
-describe("broadcast group names (PROD-061)", () => {
+describe("broadcast group names", () => {
   it("normalizes whitespace", () => {
     expect(normalizeBroadcastGroupName("  web   servers ")).toBe("web servers");
   });
@@ -43,7 +43,7 @@ describe("broadcast group names (PROD-061)", () => {
   });
 });
 
-describe("groupableConnectionIds (PROD-061)", () => {
+describe("groupableConnectionIds", () => {
   it("keeps only selected terminals with a saved connection, de-duplicated", () => {
     const tabs = [tab("a", "c1"), tab("b", "c1"), tab("c"), tab("d", "c2"), tab("e", "c3")];
     expect(groupableConnectionIds(tabs, ["a", "b", "c", "d"])).toEqual({
@@ -60,7 +60,7 @@ describe("groupableConnectionIds (PROD-061)", () => {
   });
 });
 
-describe("resolveBroadcastGroup (PROD-061)", () => {
+describe("resolveBroadcastGroup", () => {
   const group = { id: "g", name: "web", connectionIds: ["c1", "c2", "c9"] };
 
   it("resolves every open terminal of a member connection and lists missing members", () => {
@@ -77,7 +77,7 @@ describe("resolveBroadcastGroup (PROD-061)", () => {
   });
 });
 
-describe("upsert/remove (PROD-061)", () => {
+describe("upsert/remove", () => {
   it("appends a new group", () => {
     const next = upsertBroadcastGroup([], " web ", ["c1", "c1"], () => "id1");
     expect(next).toEqual([{ id: "id1", name: "web", connectionIds: ["c1"] }]);
@@ -100,7 +100,7 @@ describe("upsert/remove (PROD-061)", () => {
   });
 });
 
-describe("sanitizeBroadcastGroups (PROD-061)", () => {
+describe("sanitizeBroadcastGroups", () => {
   it("drops malformed entries from a hand-edited settings file", () => {
     expect(
       sanitizeBroadcastGroups([

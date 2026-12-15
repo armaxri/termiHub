@@ -559,7 +559,7 @@ input.layout-size-input:focus {
   box-shadow: 0 0 0 1px var(--accent-color);
 }
 
-/* Per-workspace settings overrides (PROD-052). */
+/* Per-workspace settings overrides. */
 .workspace-settings {
   display: flex;
   flex-direction: column;

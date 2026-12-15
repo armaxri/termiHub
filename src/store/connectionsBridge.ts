@@ -142,7 +142,7 @@ let overlays: PendingOverlay[] = [];
 /** The effective view every reader sees: {@link baseView} with the pending
  * {@link overlays} applied. Reference-identical to `baseView` with no overlay. */
 let lastView: ConnectionsView = EMPTY_VIEW;
-// The monotonic region-version guard for `baseView` (FES-006): a projected view
+// The monotonic region-version guard for `baseView`: a projected view
 // strictly older than the last applied is a stale, out-of-order delivery and is
 // ignored, so it can never clobber a newer view.
 const versionGuard = makeVersionGuard();

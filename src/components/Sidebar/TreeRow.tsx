@@ -17,7 +17,7 @@ import type { MatchRange } from "@/utils/textHighlight";
  * `role="treeitem"` / `aria-*` / roving-`tabIndex` wiring, and the same
  * className-modifier scheme (`--dragging` / `--selected` / `--persistent` /
  * `--reorder-over` / `--drop-over`). These components own that shell so the two
- * trees stop hand-rolling — and drifting — the same DOM (UISF-017).
+ * trees stop hand-rolling — and drifting — the same DOM.
  *
  * They are deliberately behaviour-free: drag-and-drop wiring, selection state,
  * keyboard handlers, and the per-row content (icons, badges, status, actions)

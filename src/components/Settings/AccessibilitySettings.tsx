@@ -91,7 +91,7 @@ function zoomShortcutText(): string {
 }
 
 /**
- * Accessibility settings (A11Y-006, #6550): the one place a user who needs
+ * Accessibility settings (#6550): the one place a user who needs
  * assistance finds every relevant control. Screen reader mode, the Reduce
  * motion override, the interface size and the stronger terminal contrast live
  * here. Cursor blink is a plain on/off, so it is a toggle here too, bound to

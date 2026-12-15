@@ -1,5 +1,5 @@
 /**
- * A11Y-007: the shared focus indicator must be strong and clearly visible.
+ * The shared focus indicator must be strong and clearly visible.
  *
  * Primitives (buttons, inputs, selects, toggles, checkboxes, the modal close
  * button) render their `:focus-visible` ring from `--shadow-focus`, which
@@ -23,7 +23,7 @@ function tokenValue(css: string, token: string): string | null {
   return m ? m[1].replace(/\s+/g, " ").trim() : null;
 }
 
-describe("focus ring strength (A11Y-007)", () => {
+describe("focus ring strength", () => {
   const variables = readFileSync(join(STYLES_DIR, "variables.css"), "utf8");
   const shadowFocus = tokenValue(variables, "--shadow-focus");
 

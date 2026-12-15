@@ -1,5 +1,5 @@
 /**
- * An opened History entry scrolls into view (B-034): its name on top, also when
+ * An opened History entry scrolls into view: its name on top, also when
  * the entry is taller than the list (#6448): the title row then stays pinned.
  */
 import { describe, it, expect, afterEach } from "vitest";

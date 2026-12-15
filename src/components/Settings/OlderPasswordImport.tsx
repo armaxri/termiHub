@@ -51,8 +51,8 @@ export function useOlderPasswordImport() {
 
 /**
  * Backup & restore ▸ restore passwords from a file an older termiHub exported
- * with Settings ▸ Security ▸ Export vault (PROD-063). Backing up is one flow
- * since #5860 (R-052): passwords go into the backup with everything else; this
+ * with Settings ▸ Security ▸ Export vault. Backing up is one flow
+ * since #5860: passwords go into the backup with everything else; this
  * keeps the older files readable. A locked master-password store is unlocked
  * through the shared unlock flow first. While passwords cannot go anywhere, the
  * section says why and offers the way to set storage up instead (#6480): no

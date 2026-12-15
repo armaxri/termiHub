@@ -75,7 +75,7 @@ export function useServiceContext(needsNetwork: boolean): ServiceContext {
     return holders;
   }, [tunnels, servers, tunnelStates, serverStates]);
 
-  // Who is set to a port of this computer (V-002), whether it runs or not.
+  // Who is set to a port of this computer, whether it runs or not.
   const portUsers = useMemo(() => {
     const users = new Map<number, { id: string; name: string }>();
     const add = (port: number, id: string, name: string) => {

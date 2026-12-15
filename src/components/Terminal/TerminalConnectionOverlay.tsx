@@ -168,7 +168,7 @@ export function TerminalConnectionOverlay({
   const isReattaching = useAppStore((s) => s.terminalReattaching[tabId] ?? false);
   const error = useAppStore((s) => s.terminalSpawnErrors[tabId] ?? "");
   // Typed failure kind from the backend's locale-independent error code
-  // (I18N-009) — the only input, with the backend family, to hint selection.
+  // — the only input, with the backend family, to hint selection.
   const errorKind = useAppStore((s) => s.terminalSpawnErrorKinds[tabId] ?? "other");
   // Where a Ping host / Look up host step runs (#6878); `null`: none can.
   const stepRunLocation = failureStepRunLocation(viaAgent, agentId);
@@ -268,7 +268,7 @@ export function TerminalConnectionOverlay({
   }, [tabId, reconnectTerminal]);
 
   // Remediation commands are host-OS specific (#1831). The hint is a pure
-  // function of (backend family, failure kind) (#2088, I18N-009).
+  // function of (backend family, failure kind) (#2088).
   const platform = getPlatform();
   const backendFamily = backendFamilyFromSessionType(sessionType);
   // What the tab signs in with: a key gets its own hint and Copy public key (#7075).

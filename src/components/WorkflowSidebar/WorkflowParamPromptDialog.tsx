@@ -40,7 +40,7 @@ function isMissing(param: WorkflowParameter, value: ParamValue): boolean {
 }
 
 /**
- * Run-time prompt collecting a workflow's declared parameter values (PROD-0040).
+ * Run-time prompt collecting a workflow's declared parameter values.
  *
  * Shown when a run starts a workflow that declares parameters. Each field is
  * pre-filled from the parameter's `default`; on submit the collected values are

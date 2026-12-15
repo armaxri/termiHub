@@ -83,12 +83,12 @@ export interface AutomationRowProps {
 /**
  * One automation in the sidebar: the name (what users scan and search for,
  * #5519), the user's description when there is one, and Run, always visible,
- * which becomes Stop while it runs (#5636, R-075). Under them the row says, in
+ * which becomes Stop while it runs (#5636). Under them the row says, in
  * words, what no icon can (#6026): what starts it by itself, with the triggers'
  * switch, or what does not start it while they are off; when a schedule runs it
  * next; where it runs and at which step; and why it cannot run. What it types and
  * when it last ran are in the name's tooltip (#5757). The selected row shows
- * Edit (A-015); Edit and "…" lie on the name's tail while the row is pointed at
+ * Edit; Edit and "…" lie on the name's tail while the row is pointed at
  * or focused, as on the Services rows, so the name keeps its room (#6723).
  * Right-click opens the same menu as "…". Double-click
  * opens the editor: only Run types into a terminal.
@@ -127,7 +127,7 @@ export function AutomationRow({
     : several
       ? tf("automation.marker.runningCount", { count: targets.length })
       : t("automation.marker.running");
-  // The line under the name says it in words, and the name keeps its room (C-008).
+  // The line under the name says it in words, and the name keeps its room.
   const iconOnly = compact || several || waiting;
   // The row's own name says its state too, so moving through the list reads
   // "Deploy prep, Running" instead of every button inside the row.
@@ -162,7 +162,7 @@ export function AutomationRow({
   // A state in words (Running, Failed, Cannot run) takes the line under the
   // name, so the name keeps the header's room (#6413), and above the
   // description, so a list cut short never hides it (#6431). Only an
-  // icon-only Running marker stays beside the name (C-008).
+  // icon-only Running marker stays beside the name.
   const runningMarker = running ? (
     <Tooltip content={runningText} side="top" disabled={!iconOnly}>
       <span
@@ -258,7 +258,7 @@ export function AutomationRow({
         actions.onStop(id);
       }}
     >
-      {/* It ends every line below, so it says so (B-003). */}
+      {/* It ends every line below, so it says so. */}
       {several ? tf("automation.stop.all", { count: targets.length }) : null}
     </Button>
   );

@@ -29,7 +29,7 @@ import { useTransferControls, type TransferControlHandlers } from "./useTransfer
 
 /**
  * The transfer-control handlers are shared by the Transfer Queue panel and the
- * file-browser footer (UX-020): one control contract, honest FEC-004 feedback.
+ * file-browser footer: one control contract, honest feedback.
  */
 describe("useTransferControls", () => {
   let container: HTMLDivElement;

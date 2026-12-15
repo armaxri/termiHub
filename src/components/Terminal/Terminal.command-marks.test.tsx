@@ -6,7 +6,7 @@ import { TerminalPortalProvider } from "./TerminalRegistry";
 import { mockXtermInstances, type MockXTerm } from "@/test/mockXterm";
 import { getCommandMarkTracker, OSC_133 } from "@/services/commandMarks";
 
-// OSC 133 command marks (#3415, PROD-059): Terminal wires an OSC 133 handler to
+// OSC 133 command marks (#3415): Terminal wires an OSC 133 handler to
 // a per-tab CommandMarkTracker, registers that tracker for the command bridge /
 // palette, tears both down on unmount, and lets the prompt-navigation shortcuts
 // fall through to the shell when it emits no marks (no behaviour change).

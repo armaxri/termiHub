@@ -423,7 +423,7 @@ export function ServiceListItem({
           {address.copy && (
             <span className="service-row__address-text">
               {/* One line, never broken inside the host: only the host loses its
-                  middle, the port stays (#6117, F-006, #6326); Copy has a slot of
+                  middle, the port stays (#6117, #6326); Copy has a slot of
                   its own after it, and Copy and the tooltip have all of it. */}
               <code title={address.copy}>
                 <AddressText text={address.copy} />

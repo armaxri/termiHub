@@ -4,7 +4,7 @@ import type { AppState } from "../appStore";
 import { omitKey } from "../layoutHelpers";
 
 /**
- * Per-session syntax-highlighting override slice (ARCH-001/FES-011, appStore
+ * Per-session syntax-highlighting override slice (appStore
  * god-module split via #2881). Extracted verbatim from the monolithic root store
  * as a behavior-preserving Zustand slice, so the public store shape and behavior
  * are unchanged.

@@ -8,7 +8,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
- * Where the saved passwords are, in the words of the chosen store (#5860, R-052),
+ * Where the saved passwords are, in the words of the chosen store (#5860),
  * or `null` while passwords are not saved.
  */
 export function passwordBackupText(mode: CredentialStorageMode): string | null {
@@ -24,7 +24,7 @@ export function passwordBackupText(mode: CredentialStorageMode): string | null {
 }
 
 /**
- * Settings ▸ Passwords ▸ Back up saved passwords: one backup flow (#5860, R-052).
+ * Settings ▸ Passwords ▸ Back up saved passwords: one backup flow (#5860).
  * Backup & restore backs the passwords up with everything else; this section says
  * so and goes there, instead of a second, passwords-only export.
  */

@@ -1,5 +1,5 @@
 /**
- * Dual-pane transfer engine (PROD-007, #3558): local ↔ remote copies run
+ * Dual-pane transfer engine (#3558): local ↔ remote copies run
  * through the transfer queue when the session supports it (seeding a queue row
  * per file) and fall back to a backend byte copy otherwise; folders are
  * recreated and copied recursively.

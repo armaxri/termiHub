@@ -1,5 +1,5 @@
 /**
- * Zod schemas for the workflow domain model (#4386, LIBFE2-007).
+ * Zod schemas for the workflow domain model (#4386).
  *
  * One declarative description of {@link WorkflowStep}, {@link WorkflowTrigger},
  * {@link WorkflowParameter} and {@link Workflow}, used to validate **untrusted**
@@ -55,7 +55,7 @@ type KindOf<U, K> = Extract<U, { kind: K }>;
 /** A finite, non-negative number (delays, timeouts, counts, cooldowns). */
 const nonNegative = () => z.number().min(0);
 
-/** The retry backoff modes (PROD-045). */
+/** The retry backoff modes. */
 const workflowRetryBackoffSchema = z.enum(["fixed", "exponential"]);
 
 /**
@@ -81,14 +81,14 @@ const workflowStepRetrySchema = z.object({
 });
 const _retryExact: AssertExact<z.output<typeof workflowStepRetrySchema>, WorkflowStepRetry> = true;
 
-/** The error-handling fields every step kind carries (PROD-045). */
+/** The error-handling fields every step kind carries. */
 const stepPolicyShape = {
   continueOnError: z.boolean().optional(),
   retry: workflowStepRetrySchema.optional(),
 };
 
 /**
- * A structured condition (PROD-0044). `right` precedes `op` so a file with bad
+ * A structured condition. `right` precedes `op` so a file with bad
  * operands reports that before a bad operator, as the hand-written check did.
  */
 const workflowConditionSchema = z.object({
@@ -101,7 +101,7 @@ const _conditionExact: AssertExact<
   WorkflowCondition
 > = true;
 
-/** A loop's mode: a fixed `count` or a `while` condition (PROD-044). */
+/** A loop's mode: a fixed `count` or a `while` condition. */
 const workflowLoopModeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("count"), count: nonNegative() }),
   z.object({ kind: z.literal("while"), condition: workflowConditionSchema }),
@@ -330,7 +330,7 @@ const workflowTriggerSchema = z.discriminatedUnion("kind", triggerOptions);
 // Parameters and the workflow itself
 // ---------------------------------------------------------------------------
 
-/** One declared workflow parameter (PROD-0040). */
+/** One declared workflow parameter. */
 const workflowParameterSchema = z.object({
   name: nonBlankStringSchema(),
   type: z.enum(["string", "number", "boolean", "enum"]),

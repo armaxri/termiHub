@@ -340,7 +340,7 @@ describe("TerminalSettings", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("false");
   });
 
-  it("renders the inline images toggle, on by default, and flips onChange (PROD-057)", () => {
+  it("renders the inline images toggle, on by default, and flips onChange", () => {
     const onChange = renderWith(defaultSettings);
     const toggle = container.querySelector(
       '[data-testid="settings-terminal-inline-images"]'

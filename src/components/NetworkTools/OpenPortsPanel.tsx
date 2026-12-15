@@ -93,7 +93,7 @@ export function OpenPortsPanel() {
     refreshSurfacedInline();
   }, [refreshSurfacedInline]);
 
-  // The list belongs to one vantage (this computer or an agent host, PROD-033).
+  // The list belongs to one vantage (this computer or an agent host).
   // When "Run on" changes, drop the stale list rather than show one host's
   // ports under another's label; Refresh then lists the new vantage. (An
   // automatic re-fetch here could race the backend recording the new choice.)
@@ -111,7 +111,7 @@ export function OpenPortsPanel() {
     if (protocolFilter !== "All" && p.protocol !== protocolFilter) return false;
     if (filter) {
       // Deliberately exact substring matching rather than the shared
-      // diacritic-insensitive `itemMatchesQuery` (#4582, as LIBFE2-005 allows):
+      // diacritic-insensitive `itemMatchesQuery` (#4582):
       // addresses, ports, PIDs and process names are literal technical tokens,
       // and `:80` must not be widened by any normalization.
       const q = filter.toLowerCase();

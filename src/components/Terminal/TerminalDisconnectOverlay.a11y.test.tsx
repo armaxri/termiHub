@@ -1,6 +1,6 @@
 /**
  * Screen-reader announcement and focus handling of the terminal disconnect
- * overlay variants (#4331 / A11Y2-002): every failure and disconnect state must
+ * overlay variants (#4331): every failure and disconnect state must
  * land in a live region with the right politeness, describe itself with its
  * message, and move focus to its primary action only in the active tab.
  */

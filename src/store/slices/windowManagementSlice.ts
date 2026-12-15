@@ -60,7 +60,7 @@ import { clock } from "@/utils/clock";
 /** Debounce timer for reporting a secondary window's layout slice (#1925). */
 
 /**
- * Window-management slice (ARCH-001/FES-011, appStore god-module split via #2881):
+ * Window-management slice (appStore god-module split via #2881):
  * the multi-window session-ownership mirror (#1900 / #1964 / #3368), draining
  * queued tab hand-offs, reporting this window's layout to the aggregation
  * authority (#1925), opening a new window (#1902), and the close-with-live-tabs
@@ -196,7 +196,7 @@ export interface WindowManagementSlice {
    *   running" and every session the close ends is known to sit idle at its
    *   prompt (#6805); those end here. The caller may destroy the window.
    * - `"prompt"` — at least one non-persistent session would be terminated, or
-   *   an editor tab holds unsaved changes (UX2-003), so the decision dialog is
+   *   an editor tab holds unsaved changes, so the decision dialog is
    *   raised ({@link pendingWindowClose}); the caller
    *   must NOT destroy the window — the dialog resolves it.
    */
@@ -248,7 +248,7 @@ export interface WindowManagementSlice {
 }
 
 /**
- * The window-close dialog rows for this window's unsaved editors (UX2-003),
+ * The window-close dialog rows for this window's unsaved editors,
  * each flagged with whether "Move tabs" can carry its unsaved state (#4412,
  * #4500) and, for a form editor, which typed secrets stay behind.
  */
@@ -490,7 +490,7 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
   scheduleWindowLayoutReport: () => {
     // While a restore/hydrate is settling, the layout tree is mid-flight; a
     // report now would push a transient slice to the aggregation authority and
-    // nudge the main window to persist it (GAP G5, #1146). Hold until settled.
+    // nudge the main window to persist it (#1146). Hold until settled.
     if (get().restoreInProgress) return;
     debounceWrite("window-layout", LAST_SESSION_SAVE_DEBOUNCE_MS, () =>
       get().reportOwnWindowLayout()
@@ -540,7 +540,7 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
       tabCommandActivity(tabId, probed)
     );
     // Unsaved editors carry no session, so the session classification never
-    // sees them; a dirty editor alone must still stop the close (UX2-003).
+    // sees them; a dirty editor alone must still stop the close.
     const dirtyEditors = dirtyEditorRows(tabs, get().editorDirtyTabs);
     // A starting connection is already a session row (#5112), not an other tab.
     const otherTabs = otherTabsField(
@@ -655,7 +655,7 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
       tabs.map((tab) => {
         const sessionId = tab.sessionId as string;
         // Bulk window-session teardown: surface a failed detach/close at ERROR
-        // (a leaked session), LogViewer-only with no per-item toast (UX-033).
+        // (a leaked session), LogViewer-only with no per-item toast.
         const teardown = tab.persistentConnectionId
           ? apiDetachPersistentTab(sessionId, tab.id)
           : apiCloseTerminal(sessionId);

@@ -34,7 +34,7 @@ export interface PluginUpdateSectionProps {
 }
 
 /**
- * The "Updates" block of the plugin detail panel (PROD-051, #3717), shown for a
+ * The "Updates" block of the plugin detail panel (#3717), shown for a
  * plugin that declares an `updateUrl` or that the plugin index offers an update
  * for.
  *

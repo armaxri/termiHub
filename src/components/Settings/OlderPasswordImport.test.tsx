@@ -134,7 +134,7 @@ describe("OlderPasswordImport (#5860)", () => {
     expect(query("older-password-import-btn")).not.toBeNull();
   });
 
-  it("leads with the old button's name, Export vault (G-006)", () => {
+  it("leads with the old button's name, Export vault", () => {
     render("os_keychain");
     expect(query("older-password-import")?.textContent).toContain(
       "Have a file from Export vault in an older termiHub?"

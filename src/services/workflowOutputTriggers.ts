@@ -1,5 +1,5 @@
 /**
- * On-output-match workflow triggers (PROD-041, #3791): validation of the
+ * On-output-match workflow triggers (#3791): validation of the
  * authored pattern and the bounded, batched matcher that watches terminal
  * output and fires bound workflows.
  *

@@ -1,7 +1,7 @@
 /**
- * Regression tests for UX2-002 (#4306).
+ * Regression tests for #4306.
  *
- * The UX-026 live-session confirm used to live only in the workspace sidebar, so
+ * The live-session confirm used to live only in the workspace sidebar, so
  * the command palette and a forwarded `--workspace` launched straight into
  * `teardownAllSessions`. The check now sits in one store entry point,
  * `requestLaunchWorkspace`, whose pending request is rendered by the app-level
@@ -69,7 +69,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog (UX2-002)", () => {
+describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog", () => {
   it("renders nothing when no launch is pending", () => {
     render();
     expect(q("confirm-launch-workspace-dialog")).toBeNull();

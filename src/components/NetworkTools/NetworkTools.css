@@ -211,7 +211,7 @@
 /* Status / info / error messages */
 .network-panel__info {
   padding: var(--spacing-xs) var(--spacing-sm);
-  /* Accent-tinted fill that tracks the active theme (UI-003). */
+  /* Accent-tinted fill that tracks the active theme. */
   background-color: var(--bg-selected);
   border-left: 3px solid var(--accent-color);
   border-radius: var(--radius-sm);
@@ -223,7 +223,7 @@
 
 .network-panel__error {
   padding: var(--spacing-xs) var(--spacing-sm);
-  /* Error tint from the theme-tracked status token (UI-003). */
+  /* Error tint from the theme-tracked status token. */
   background-color: var(--color-error-bg);
   border-left: 3px solid var(--color-error);
   border-radius: var(--radius-sm);
@@ -452,7 +452,7 @@
   border-bottom: 1px solid var(--border-secondary);
 }
 
-/* The URL and the state word on one line (F-009). */
+/* The URL and the state word on one line. */
 .http-monitor-row__head {
   display: flex;
   align-items: baseline;
@@ -546,8 +546,8 @@
 
 /* Monitor rows are SidebarListItem rows (#5193); only the second line — the
    state marker that needs attention (#5789; the reading and its age are in the
-   tooltip) — is styled here. Muted, not disabled: it has to stay readable
-   (UI-002). */
+   tooltip) — is styled here. Muted, not disabled: it has to stay readable.
+*/
 .network-sidebar__monitor-meta {
   display: flex;
   flex-wrap: wrap;
@@ -577,7 +577,7 @@
   color: var(--text-muted-on-selection);
 }
 
-/* A long machine name is cut at its end, whole in the tooltip (F-009 round 2). */
+/* A long machine name is cut at its end, whole in the tooltip (round 2). */
 .network-sidebar__monitor-where {
   min-width: 0;
   overflow: hidden;
@@ -585,7 +585,7 @@
   white-space: nowrap;
 }
 
-/* Why it does not check, wrapped, never cut (F-009). */
+/* Why it does not check, wrapped, never cut. */
 .network-sidebar__monitor-reason {
   white-space: normal;
 }
@@ -622,7 +622,7 @@
 /* Port scan warning */
 .network-panel__warning {
   padding: var(--spacing-xs) var(--spacing-sm);
-  /* Warning tint from the theme-tracked status token (UI-003). */
+  /* Warning tint from the theme-tracked status token. */
   background-color: var(--bg-warning);
   border-left: 3px solid var(--color-warning);
   border-radius: var(--radius-sm);
@@ -633,7 +633,7 @@
 }
 
 /* ===================================================================
-   Run history (PROD-032)
+   Run history
    =================================================================== */
 
 .network-history {

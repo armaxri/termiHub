@@ -4,7 +4,7 @@ import type { ToolbarAction } from "@/components/ui";
 import "./SidebarToolbar.css";
 
 /**
- * Shared sidebar toolbar (actions bar) chrome (UISF-019).
+ * Shared sidebar toolbar (actions bar) chrome.
  *
  * Every management sidebar opens with a top actions row — a flex strip of ghost
  * buttons (New / Record / export / import) sitting above the list, with a

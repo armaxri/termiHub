@@ -9,7 +9,7 @@
  * the agent — the target is reached from the agent, not the desktop. See
  * `docs/architecture/services.md#tunnel-endpoints`.
  *
- * The TypeScript DTO is generated via ts-rs (audit DUP-030). Its ports widen to
+ * The TypeScript DTO is generated via ts-rs. Its ports widen to
  * `number | ""`: the frontend shares this shape with the tunnel editor, where a
  * cleared field is the `""` blank-value convention (#1444). A persisted config
  * always holds a number.

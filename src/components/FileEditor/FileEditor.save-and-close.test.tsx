@@ -153,7 +153,7 @@ function armCloseRequest(): ReturnType<typeof vi.fn> {
   return closeTabSpy;
 }
 
-describe("FileEditor — Save and close gates on a real save (FEC-010)", () => {
+describe("FileEditor — Save and close gates on a real save", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

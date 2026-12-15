@@ -11,7 +11,7 @@ import { highContrastDarkTheme } from "./high-contrast-dark";
 import { highContrastLightTheme } from "./high-contrast-light";
 
 /**
- * Empty-state text links (R-139, #5702).
+ * Empty-state text links (#5702).
  *
  * The Connections empty state's links were painted with `--accent-color`, the
  * button-fill token. On Solarized Dark that blue (#227bba) is darkened so white

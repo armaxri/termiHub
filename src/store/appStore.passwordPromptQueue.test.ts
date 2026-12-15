@@ -17,7 +17,7 @@ import { useAppStore } from "./appStore";
 import { isPasswordPromptAbort } from "./slices/passwordPromptSlice";
 
 /**
- * Concurrent password prompts (#4312, FES2-001): requestPassword queues its
+ * Concurrent password prompts (#4312): requestPassword queues its
  * requests FIFO and shows one at a time, so a second prompt can never orphan
  * the first one's promise. Every request settles exactly once, with its own
  * answer and its own "Save password" choice.

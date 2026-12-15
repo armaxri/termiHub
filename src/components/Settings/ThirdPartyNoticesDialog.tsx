@@ -29,7 +29,7 @@ export interface ThirdPartyNoticesDialogProps {
 
 /**
  * Viewer for the third-party license notices bundled with the app
- * (THIRD_PARTY_NOTICES.txt, generated from the real dependency graph — PKG-009).
+ * (THIRD_PARTY_NOTICES.txt, generated from the real dependency graph).
  * The notices are fetched on first open; builds that do not bundle them (dev
  * builds) point to the online attribution page instead.
  */

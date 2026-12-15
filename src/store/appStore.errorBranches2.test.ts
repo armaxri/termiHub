@@ -1,5 +1,5 @@
 /**
- * Error/guard branch coverage for `appStore.ts` actions — follow-up to TFE-005
+ * Error/guard branch coverage for `appStore.ts` actions —
  * (PR #2982), tracked by #2983.
  *
  * PR #2982 covered the layout / session-lifecycle / window / workspace-save

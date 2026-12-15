@@ -1,5 +1,5 @@
 /**
- * Tablist arrow + Enter/Space selection in the TabBar (#5182, UX-008).
+ * Tablist arrow + Enter/Space selection in the TabBar (#5182).
  *
  * Arrow keys move focus only (manual activation); Enter/Space on the focused
  * tab selects it through the store and hands focus to a terminal tab's content.

@@ -1,5 +1,5 @@
 /**
- * Tauri command wrappers for the network-tool run history (PROD-032) and the
+ * Tauri command wrappers for the network-tool run history and the
  * HTTP monitor check history (#3462).
  *
  * The backend owns the stores (`network-tool-history.json`,

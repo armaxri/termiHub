@@ -1,6 +1,5 @@
 /**
- * Builders for the agent `connections.*` / `connections.folders.*` RPC params
- * (AGT-028).
+ * Builders for the agent `connections.*` / `connections.folders.*` RPC params.
  *
  * Every frontend call site that creates, updates, moves or re-expands an agent
  * connection or folder builds its payload here, typed against the ts-rs-generated

@@ -17,7 +17,7 @@ function savedOffToastId(scheduleId: string): string {
 }
 
 /**
- * App-level host of the schedule editor (PROD-043), so it can be opened from
+ * App-level host of the schedule editor, so it can be opened from
  * the schedules list and from any automation row.
  */
 export function ScheduleEditorHost() {
@@ -26,7 +26,7 @@ export function ScheduleEditorHost() {
   const saveSchedule = useAppStore((s) => s.saveSchedule);
   const setScheduleEnabled = useAppStore((s) => s.setScheduleEnabled);
   const openAutomationEditor = useAutomationEditor((s) => s.open);
-  // Saved to be switched on: the hosts are still to be confirmed (B-030).
+  // Saved to be switched on: the hosts are still to be confirmed.
   const [switchOnId, setSwitchOnId] = useState<string | null>(null);
   const closeScheduleEditor = useAppStore((s) => s.closeScheduleEditor);
   const { automations, connections, groups } = useScheduleLabels();

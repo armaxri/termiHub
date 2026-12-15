@@ -1,4 +1,4 @@
-// ts-rs-generated DTO (audit DUP-030). Imported here so this module can both
+// ts-rs-generated DTO. Imported here so this module can both
 // re-export it (below) and reference it locally in the interfaces further down.
 import type { ServerType } from "./embeddedServer";
 import type { ConnectionConfig } from "./generated/ConnectionConfig";
@@ -67,7 +67,7 @@ export type TabContentType =
    */
   | "remote-desktop"
   /**
-   * The dual-pane local ↔ remote transfer view (PROD-007, #3558): a local and a
+   * The dual-pane local ↔ remote transfer view (#3558): a local and a
    * remote file pane side by side, copying between them through the transfer
    * queue. The tab carries a {@link TransferViewMeta}.
    */
@@ -192,7 +192,7 @@ export interface TunnelEditorMeta {
   /**
    * For a NEW tunnel (`tunnelId === null`): the SSH connection to pre-select,
    * set when the editor is opened from a connection's "SSH tunnels"
-   * section (PROD-023). Ignored when editing an existing tunnel.
+   * section. Ignored when editing an existing tunnel.
    */
   sshConnectionId?: string;
   /** For a NEW tunnel: its type, chosen in the New menu (#6028). */
@@ -240,7 +240,7 @@ export type NetworkTool =
   | "open-ports";
 
 /**
- * Metadata for a dual-pane transfer-view tab (PROD-007, #3558). The remote pane
+ * Metadata for a dual-pane transfer-view tab (#3558). The remote pane
  * follows the terminal tab it was opened for — the tab id, not a session id, so
  * a reconnect (which swaps the session id) keeps the pane attached.
  */
@@ -385,7 +385,7 @@ export interface TerminalAutoReconnectState {
 
 // Per-connection terminal display options.
 // Generated from the Rust `TerminalOptions` (src-tauri/src/connection/config.rs)
-// via ts-rs (audit DUP-030 / FEC-008). `cursorStyle`/`lineEnding` are narrowed to
+// via ts-rs. `cursorStyle`/`lineEnding` are narrowed to
 // their frontend unions and `syntaxHighlighting` to `ConnectionHighlightingConfig`
 // by fidelity overrides on the Rust side; the backend's forward-compat `extra`
 // catch-all (#2311) is deliberately not part of the frontend type.
@@ -393,12 +393,12 @@ export type { TerminalOptions } from "./generated/TerminalOptions";
 
 // An external connection file configured for a remote agent.
 // Generated from the Rust `ExternalAgentFile` (src-tauri/src/terminal/backend.rs)
-// via ts-rs — do not hand-edit the shape here (audit DUP-030).
+// via ts-rs — do not hand-edit the shape here.
 export type { ExternalAgentFile } from "./generated/ExternalAgentFile";
 
 // SSH transport configuration for a remote agent (no session details).
 // Generated from the Rust `RemoteAgentConfig` (src-tauri/src/terminal/backend.rs)
-// via ts-rs (audit DUP-030). `allowSelfUpdate` (SI-8, hidden per WA-FE-002) and
+// via ts-rs. `allowSelfUpdate` (hidden in the UI) and
 // `deferred`/`updateStrategy` are retained for forward-compat + tolerant loading.
 export type { RemoteAgentConfig } from "./generated/RemoteAgentConfig";
 
@@ -406,7 +406,7 @@ export type { RemoteAgentConfig } from "./generated/RemoteAgentConfig";
 // identifies the connection type (e.g. "ssh", "local"), and `config` holds
 // type-specific settings as unstructured key-value pairs.
 // Generated from the Rust `ConnectionConfig` (src-tauri/src/terminal/backend.rs)
-// via ts-rs (audit DUP-030). Imported at the top of this module; re-exported here.
+// via ts-rs. Imported at the top of this module; re-exported here.
 export type { ConnectionConfig };
 
 /**
@@ -418,7 +418,7 @@ export type { ConnectionConfig };
 export type { BroadcastScope };
 
 /**
- * A persistent, named broadcast group (PROD-061, #3443): a reusable set of
+ * A persistent, named broadcast group (#3443): a reusable set of
  * **saved connections** the user can broadcast to (or replay a macro on) without
  * re-picking a custom selection every session. Stored in `AppSettings.broadcastGroups`.
  *

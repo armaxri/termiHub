@@ -110,7 +110,7 @@ describe("TransferControls", () => {
     expect(h.onRemove).toHaveBeenCalledTimes(1);
   });
 
-  // #3304: every Transfer Queue row is a queued transfer (SFTP since PROD-0012,
+  // #3304: every Transfer Queue row is a queued transfer (SFTP since
   // FTP, remote copy) that honours pause/resume/retry, so the controls render
   // for every row — there is no longer a per-connection-type gate.
   describe("every queued transfer (SFTP and FTP)", () => {
@@ -144,7 +144,7 @@ describe("TransferControls", () => {
       expect(query("transfer-pause")).toBeNull();
     });
   });
-  // #5625 (R-097): a trash can reads as "delete the file". Removing a finished
+  // #5625: a trash can reads as "delete the file". Removing a finished
   // row only drops it from the list, so the control says exactly that.
   it("Remove reads as 'remove from list', not as deleting the file", () => {
     render("completed");

@@ -133,7 +133,7 @@ export function buildRestoreRequest(
 }
 
 /**
- * Restore a backup (PROD-068): pick the file (+ passphrase) → per-section
+ * Restore a backup: pick the file (+ passphrase) → per-section
  * preview → choose parts, merge or replace, and conflict handling → restore.
  * The backend applies the chosen parts all-or-nothing; termiHub then restarts
  * so the restored stores load fresh.

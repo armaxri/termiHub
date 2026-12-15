@@ -1101,7 +1101,7 @@ const SHIFTED_PUNCT_TO_BASE: Record<string, string> = {
  * layout-independent codes that always identify the physical key regardless of
  * which character it produces on the active keyboard layout. This is what makes
  * `Ctrl/Cmd+<letter/digit>` shortcuts fire on the same physical key on a
- * non-US/non-Latin layout, where the produced `event.key` differs (I18N-011).
+ * non-US/non-Latin layout, where the produced `event.key` differs.
  */
 function comboKeyToCode(key: string): string | null {
   if (key.length !== 1) return null;

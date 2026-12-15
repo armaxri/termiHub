@@ -107,8 +107,8 @@ describe("SidebarListItem", () => {
   });
 
   it("maps status tones to modifier classes", () => {
-    // SidebarStatusDot is now an alias of the shared StatusDot primitive
-    // (UISF-003), so it renders the promoted `status-dot` classes.
+    // SidebarStatusDot is now an alias of the shared StatusDot primitive,
+    // so it renders the promoted `status-dot` classes.
     act(() => root.render(<SidebarStatusDot tone="error" testId="dot" />));
     const dot = container.querySelector('[data-testid="dot"]') as HTMLElement;
     expect(dot.classList.contains("status-dot")).toBe(true);
@@ -118,7 +118,7 @@ describe("SidebarListItem", () => {
   it("exposes a non-colour accessible name when a label is given", () => {
     act(() => root.render(<SidebarStatusDot tone="success" label="Running" testId="dot" />));
     const dot = container.querySelector('[data-testid="dot"]') as HTMLElement;
-    // role=img + aria-label make the status perceivable without colour (A11Y-003).
+    // role=img + aria-label make the status perceivable without colour.
     expect(dot.getAttribute("role")).toBe("img");
     expect(dot.getAttribute("aria-label")).toBe("Running");
   });

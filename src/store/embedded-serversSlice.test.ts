@@ -1,5 +1,5 @@
 /**
- * Unit coverage for the embedded-servers store slice (TFE-006).
+ * Unit coverage for the embedded-servers store slice.
  *
  * The slice was previously exercised almost only by its delete-error regression
  * (#1427), leaving the load / refresh / save / start / stop / quick-share paths —
@@ -114,7 +114,7 @@ function runningState(id: string): ServerState {
   };
 }
 
-describe("embedded-servers slice (TFE-006)", () => {
+describe("embedded-servers slice", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();

@@ -436,7 +436,7 @@ describe("a folder shared from the file browser (slice 12)", () => {
     await render({ serverType: "ftp", folder: "/home/ann/Builds" });
     expect((field("root") as HTMLInputElement).value).toBe("/home/ann/Builds");
     expect((field("name") as HTMLInputElement).value).toBe("Builds");
-    // Who can open it is asked, never preset: a share is for someone else (#6117, F-004).
+    // Who can open it is asked, never preset: a share is for someone else (#6117).
     expect(checked("bind-here")).toBe("false");
     expect(checked("bind-network")).toBe("false");
     expect(note()).toBe("Still needed: who can open it");
@@ -451,7 +451,7 @@ describe("a folder shared from the file browser (slice 12)", () => {
     expect(actions.startEmbeddedServer).toHaveBeenCalledWith(saved().id);
   });
 
-  it("asks who also when the kind is changed (#6117, F-004)", async () => {
+  it("asks who also when the kind is changed (#6117)", async () => {
     await render({ serverType: "tftp", folder: "/srv/fw" });
     await act(async () => byTestId("server-editor-change-type")!.click());
     await press("proto-http");
@@ -481,7 +481,7 @@ describe("a folder shared from the file browser (slice 12)", () => {
   });
 });
 
-describe("its port (V-002, V-003)", () => {
+describe("its port", () => {
   it("is one that no service of this computer is set to", async () => {
     seed([
       DOCS,
@@ -581,7 +581,7 @@ describe("a saved one", () => {
     await render({ serverId: "srv-1" });
     expect(byTestId("server-editor-title")?.textContent).toBe("Docs");
     expect(field("address")?.getAttribute("data-value")).toBe("10.1.2.3");
-    // Focus without selecting: typing must not replace the folder (U-008).
+    // Focus without selecting: typing must not replace the folder.
     const folder = field("root") as HTMLInputElement;
     expect(document.activeElement).toBe(folder);
     expect(folder.selectionEnd! - folder.selectionStart!).toBe(0);
@@ -617,7 +617,7 @@ describe("a saved one", () => {
   it("that runs says when changes apply, and can be restarted with them", async () => {
     seed([DOCS], "running");
     await render({ serverId: "srv-1" });
-    // Said always while it runs (#6117, F-013); a restart only when saved
+    // Said always while it runs (#6117); a restart only when saved
     // changes wait for one (#6774).
     const subtitle = () => byTestId("server-editor-subtitle")?.textContent;
     expect(subtitle()).toContain("· Running");
@@ -637,7 +637,7 @@ describe("a saved one", () => {
     type("port", "8090");
     expect(note()).toBe("Starts only when you start it.");
     expect(field("save")?.textContent).toBe("Save, apply later");
-    // Closing without saving keeps it as it runs (F-014).
+    // Closing without saving keeps it as it runs.
     await act(async () => byTestId("server-dialog-cancel")!.click());
     expect(byTestId("unsaved-changes-dialog")?.textContent).toContain(
       "It keeps running unchanged."

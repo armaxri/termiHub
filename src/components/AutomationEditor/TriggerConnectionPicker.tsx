@@ -21,7 +21,7 @@ interface TriggerConnectionPickerProps {
  * The saved-connection checklist a connection-bound trigger
  * (on-connect, on-disconnect, on-output-match) binds to. A bound connection that
  * was deleted is named and can be removed, and a trigger with none left says
- * that it starts nothing (A-025).
+ * that it starts nothing.
  */
 export function TriggerConnectionPicker({
   label,

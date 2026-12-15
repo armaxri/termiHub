@@ -26,7 +26,7 @@ export interface ZoomOverlayProps {
 const ESCAPE_OWNERS = ".xterm, .monaco-editor";
 
 /**
- * Leave Escape to a focused terminal or code editor (A11Y2-009, #4329): vim,
+ * Leave Escape to a focused terminal or code editor (#4329): vim,
  * less, fzf and Monaco's find widget all need it. There, Shift+Escape closes the
  * overlay instead — and is not passed on, so the terminal sees nothing.
  */
@@ -64,7 +64,7 @@ function ZoomTitle({ title, icon, menu }: Pick<ZoomOverlayProps, "title" | "icon
 
 /**
  * The panel zoom overlay: one tab expanded over the whole window, built on the
- * shared {@link Modal} (A11Y2-009, #4329). It is a labelled modal dialog that
+ * shared {@link Modal} (#4329). It is a labelled modal dialog that
  * traps focus, closes on Escape (Shift+Escape from inside a terminal or editor)
  * and returns focus to where it was when it opened.
  */

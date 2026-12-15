@@ -3,7 +3,7 @@
  *
  * Frame and cursor updates for a graphical session arrive over a Tauri IPC
  * `Channel` as `ArrayBuffer`s instead of JSON events whose pixel data was an
- * array with one number per byte (PERF2-001). This module opens that channel
+ * array with one number per byte. This module opens that channel
  * and decodes its messages; the encoder is
  * `src-tauri/src/session/remote_desktop_frames.rs` — keep the two in step.
  *

@@ -14,7 +14,7 @@ export interface TabStatusMarkProps {
 }
 
 /**
- * A tab's status mark (UX-014): one silhouette per state, coloured per state,
+ * A tab's status mark: one silhouette per state, coloured per state,
  * named by its tooltip and accessible name. The tab strip and the agent
  * sidebar's session rows (#7498) draw the same mark for the same session.
  */

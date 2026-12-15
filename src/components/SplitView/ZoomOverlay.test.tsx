@@ -1,5 +1,5 @@
 /**
- * The zoom overlay is a real modal dialog (A11Y2-009, #4329).
+ * The zoom overlay is a real modal dialog (#4329).
  *
  * It used to be a plain `<div>` with a window-level capture listener that
  * swallowed every Escape — so vim/less/fzf in a zoomed terminal never saw it —

@@ -85,7 +85,7 @@ export function ShellIntegrationSettings() {
 
   // The grip is a drag-only button, so it also takes the keyboard sensor
   // (Space to lift, arrows to move, Space to drop); the Move up/down buttons are
-  // the simpler keyboard path (A11Y2-003, #4329).
+  // the simpler keyboard path (#4329).
   const sensors = useSensors(
     useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS),
     useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
@@ -334,7 +334,7 @@ export function ShellIntegrationSettings() {
         />
       </SettingsField>
 
-      {/* Label left, switch right, like every other setting (#5860, G-011). */}
+      {/* Label left, switch right, like every other setting (#5860). */}
       <SettingsField
         label="Always open a new window"
         hint="Instead of a tab in the running instance."

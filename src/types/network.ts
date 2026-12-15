@@ -1,7 +1,7 @@
 /**
  * TypeScript types for built-in network diagnostic tools.
  *
- * The wire DTOs are generated via ts-rs (audit DUP-030, #3802) from their Rust
+ * The wire DTOs are generated via ts-rs (#3802) from their Rust
  * sources of truth: `core/src/network/types.rs` (tool results),
  * `core/src/monitoring/http_monitor.rs` (HTTP monitor) and
  * `src-tauri/src/network/tool_history.rs` (run history). Only frontend-only

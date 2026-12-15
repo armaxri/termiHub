@@ -284,7 +284,7 @@ describe("empty state", () => {
     expect(query("automation-editor-dialog")).not.toBeNull();
   });
 
-  it("without a terminal offers to open one and record there (A-004)", async () => {
+  it("without a terminal offers to open one and record there", async () => {
     const recordInNewTerminal = vi.fn(async () => true);
     seedLayoutState({
       rootPanel: { type: "leaf", id: "leaf", tabs: [], activeTabId: null },
@@ -305,7 +305,7 @@ describe("empty state", () => {
   });
 });
 
-describe("toolbar (R-037)", () => {
+describe("toolbar", () => {
   it("names every action in text", async () => {
     await render();
     expect(query("automation-new-btn")!.textContent).toBe("New");
@@ -346,7 +346,7 @@ describe("toolbar (R-037)", () => {
     expect(query("automation-record-btn")!.textContent).toBe("Stop recording");
   });
 
-  it("leaves the stop of a recording for the editor to the bar (A-010)", async () => {
+  it("leaves the stop of a recording for the editor to the bar", async () => {
     await render();
     act(() =>
       useAppStore.setState({
@@ -413,7 +413,7 @@ describe("running", () => {
     });
   });
 
-  it("edits on a row double-click and never runs, and leaves its buttons alone (A-015)", async () => {
+  it("edits on a row double-click and never runs, and leaves its buttons alone", async () => {
     await render();
     const dbl = (testId: string) =>
       act(() => {
@@ -442,7 +442,7 @@ describe("running", () => {
     await render();
     expect(query("automation-running-workflow-1")!.textContent).toBe("Running");
     expect(query("automation-start-workflow-1")).toBeNull();
-    // One terminal has its line too: where, and which step (A-017).
+    // One terminal has its line too: where, and which step.
     expect(query("automation-target-r1")!.textContent).toContain("in web-1, step 1 of 1");
     // One terminal: Stop stays beside the name, and no list head (#7548).
     expect(query("automation-targets-head-workflow-1")).toBeNull();
@@ -471,7 +471,7 @@ describe("running", () => {
     });
     await render();
     expect(query("automation-running-workflow-1")!.getAttribute("aria-label")).toBe("Running 2");
-    // It ends both, so it says so; each line has its own (B-003). It heads the
+    // It ends both, so it says so; each line has its own. It heads the
     // terminals' list, not the name's line, so the name keeps its room (#7548).
     expect(query("automation-stop-workflow-1")!.textContent).toBe("Stop all (2)");
     const head = query("automation-targets-head-workflow-1")!;
@@ -520,7 +520,7 @@ describe("running", () => {
 });
 
 describe("markers", () => {
-  it("switches triggers without running or opening anything (R-077)", async () => {
+  it("switches triggers without running or opening anything", async () => {
     await render();
     const line = query("automation-armed-workflow-2")!;
     expect(line.textContent).toBe("Triggers on · Matching output in prod");
@@ -537,7 +537,7 @@ describe("markers", () => {
     expect(query("automation-editor-dialog")).toBeNull();
   });
 
-  it("says what no longer happens while they are off, and still offers Run (A-013)", async () => {
+  it("says what no longer happens while they are off, and still offers Run", async () => {
     await render([{ ...triggered, triggersEnabled: false }]);
     expect(query("automation-armed-workflow-2")!.textContent).toBe(
       "Triggers off · Matching output in prod"
@@ -554,7 +554,7 @@ describe("markers", () => {
     expect(document.body.textContent).toContain("You can still run it yourself.");
   });
 
-  it("keeps the switch of an automation with only a hotkey, on and off (A-014)", async () => {
+  it("keeps the switch of an automation with only a hotkey, on and off", async () => {
     const hotkey: Automation = {
       ...triggered,
       triggers: [{ kind: "hotkey", binding: "Ctrl+Alt+D" }],
@@ -571,7 +571,7 @@ describe("markers", () => {
       "Triggers on · Hotkey Ctrl+Alt+D"
     );
     expect(document.activeElement).toBe(query("automation-arm-toggle-workflow-2"));
-    // One line, the hotkey kept whole beside its label (#6249, R-012).
+    // One line, the hotkey kept whole beside its label (#6249).
     const line = query("automation-armed-workflow-2")!;
     expect(line.classList).toContain("automation-item__line-text--one-line");
     expect(line.querySelector(".automation-item__triggers-head")?.textContent).toBe(
@@ -610,7 +610,7 @@ describe("markers", () => {
     expect(query("automation-blocked-workflow-1")).toBeNull();
   });
 
-  it("says which step cannot run instead of offering Run (A-016)", async () => {
+  it("says which step cannot run instead of offering Run", async () => {
     await render([
       {
         ...steps,
@@ -641,7 +641,7 @@ describe("markers", () => {
     });
     useAppStore.setState({ automationWaits: [{ runId: "r1" }] as never });
     await render();
-    // In words on the line under the name, which keeps its room (C-008).
+    // In words on the line under the name, which keeps its room.
     expect(query("automation-running-workflow-1")!.getAttribute("aria-label")).toBe(
       "Waiting for you"
     );

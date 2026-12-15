@@ -2,7 +2,7 @@
  * Inline credential re-entry on the terminal auth-failure overlays (#3089).
  *
  * A tab whose credentials the server rejected lands in the terminal, non-
- * retryable `authFailed` state (SM-005). Instead of only "Try Again" (which
+ * retryable `authFailed` state. Instead of only "Try Again" (which
  * re-sends the same rejected credential), the overlay lets the user enter a
  * new password / key passphrase / key file and reconnect from the tab, with
  * the familiar "Save" box deciding whether the secret goes to the credential

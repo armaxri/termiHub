@@ -1,4 +1,4 @@
-/** Transfer-pane cursor and range-selection helpers (PROD-007, #3558). */
+/** Transfer-pane cursor and range-selection helpers (#3558). */
 import { describe, it, expect } from "vitest";
 import type { FileEntry } from "@/types/connection";
 import { nextPaneCursor, paneSwitchTarget, rangeSelection } from "./paneSelection";

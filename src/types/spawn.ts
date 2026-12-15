@@ -1,5 +1,5 @@
 /**
- * Types for the interactive Session Picker (SI-3, #1366).
+ * Types for the interactive Session Picker (#1366).
  *
  * The picker turns a `--pick` spawn request into an explicit {@link SpawnChoice}
  * — which target to open, and how. Resolving that choice into backend session

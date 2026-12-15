@@ -1,5 +1,5 @@
 /**
- * Tests for per-step error handling in the workflow runner (PROD-045): bounded
+ * Tests for per-step error handling in the workflow runner: bounded
  * retry with fixed/exponential back-off, continue-on-error, cancellation during
  * a retry wait, nested-step policies, and back-compat (a workflow without the
  * new fields still stops on its first failure with the same result shape).

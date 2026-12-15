@@ -2,11 +2,11 @@
  * One disconnect / reconnect model that always states the cause (#5831).
  *
  * The usability review saw one SSH tab auto-reconnect with a banner while
- * another showed a manual overlay with no cause (R-061), telnet say "The
- * connection was lost" when the server had closed it (R-062), a dark scrim hide
- * the scrollback (R-028), a strip with no "Retry now" that did not say what
- * happens after the last attempt (R-164) and a ~110-character serial path
- * (R-072). These pin one cause line per cause across the overlay, the strip and
+ * another showed a manual overlay with no cause, telnet say "The
+ * connection was lost" when the server had closed it, a dark scrim hide
+ * the scrollback, a strip with no "Retry now" that did not say what
+ * happens after the last attempt and a ~110-character serial path.
+ * These pin one cause line per cause across the overlay, the strip and
  * the view-mode banner, the auto-reconnect-off note, the clear overlay and the
  * strip's Retry now.
  */
@@ -116,7 +116,7 @@ describe("TerminalDisconnectOverlay — the cause line (#5831)", () => {
     const overlay = await renderWith(droppedWith("remote_closed"));
     expect(overlay.textContent).toContain("The server closed the connection.");
     expect(overlay.textContent).not.toContain("connection was lost");
-    // R-062: telnet is the same model and says why it did not retry.
+    // Telnet is the same model and says why it did not retry.
     expect(
       container.querySelector("[data-testid='terminal-disconnect-auto-reconnect-off']")?.textContent
     ).toBe(

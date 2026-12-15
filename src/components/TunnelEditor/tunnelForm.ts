@@ -9,8 +9,8 @@ import type { HostChoice } from "@/utils/hostChoice";
 import { isLoopbackBind, tunnelHostMachine } from "@/utils/tunnelHost";
 
 /**
- * A new tunnel of `kind`. Whatever its kind, nobody else can open it (U-007); `free`
- * moves a port this computer opens off one that a service is set to (V-002).
+ * A new tunnel of `kind`. Whatever its kind, nobody else can open it; `free`
+ * moves a port this computer opens off one that a service is set to.
  */
 export function newTunnelType(
   kind: TunnelType["type"],
@@ -89,7 +89,7 @@ export function whoLabels(tunnelType: TunnelType, machines: TunnelMachines): Rec
 const at = (host: string, port: PortValue) => `${host.trim() || "?"}:${port === "" ? "?" : port}`;
 
 /**
- * What a tunnel without a name is called (V-008): the machine it reaches, when that
+ * What a tunnel without a name is called: the machine it reaches, when that
  * says something, else what it is for.
  */
 export function targetName(
@@ -161,7 +161,7 @@ export function reachSentence(tunnelType: TunnelType, machines: TunnelMachines):
       return tf("tunnel.sentence.remote", { target: at(localHost, localPort), machine });
     }
     case "dynamic": {
-      // What a browser's proxy setting needs, as it can be typed here (V-005).
+      // What a browser's proxy setting needs, as it can be typed here.
       const { localHost, localPort } = tunnelType.config;
       const host = whoOf(localHost) === "here" ? "localhost" : localHost.trim();
       const port = localPort === "" ? "?" : String(localPort);

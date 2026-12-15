@@ -28,7 +28,7 @@ export const TEST_BRIDGE_PORT_GLOBAL_KEY = "__TERMIHUB_TEST_BRIDGE_PORT__";
  *  - `localStorage["termihub.testBridge"] === "1"`,
  *  - a truthy `window.__TERMIHUB_TEST_BRIDGE__` global.
  *
- * **Production build gate (SEC-005):** in a production build (`import.meta.env.PROD`)
+ * **Production build gate:** in a production build (`import.meta.env.PROD`)
  * the runtime signals (query param, `localStorage`, injected global) are ignored
  * unless the build was explicitly compiled with `VITE_TEST_BRIDGE=1`. A shipped
  * release sets no such flag, so no query string, persisted value, or injected

@@ -25,11 +25,11 @@ const SPAWN_TOAST_DURATION_MS = 3000;
  * Whether a spawn request targets a "new container" spawn (#1446/#1465).
  *
  * The authoritative signal is the explicit `kind` discriminator: `"container"`
- * is ours, and the SI-2-owned kinds (`"local"`/`"wsl"`/`"ssh"`) are not. Older
+ * is ours, and the shell-open kinds (`"local"`/`"wsl"`/`"ssh"`) are not. Older
  * payloads (and CLI invocations with no discriminating flags) carry `"auto"`
  * (or no `kind`); for those we fall back to the legacy presence-based inference
  * — a container iff a `container_image`/`container_mount` is set — so behaviour
- * is byte-for-byte identical during the SI-2 transition.
+ * is byte-for-byte identical during the transition.
  */
 function isContainerSpawn(req: SpawnRequestPayload): boolean {
   switch (req.kind) {
@@ -48,7 +48,7 @@ function isContainerSpawn(req: SpawnRequestPayload): boolean {
 
 /**
  * The parts of a Session Picker choice that steer resolution rather than the
- * request itself (SI-3, #1366): the specific shell / WSL distribution to open,
+ * request itself (#1366): the specific shell / WSL distribution to open,
  * and the container runtime to use. Empty for every non-picked spawn, which
  * keeps the pre-picker fallbacks.
  */
@@ -60,8 +60,8 @@ interface PickedTarget {
 }
 
 /**
- * Fold a confirmed {@link SpawnChoice} back into the request it decided (SI-3,
- * #1366), producing the request the normal spawn path can handle plus the
+ * Fold a confirmed {@link SpawnChoice} back into the request it decided
+ * (#1366), producing the request the normal spawn path can handle plus the
  * {@link PickedTarget} steering its resolution.
  *
  * The choice only ever *narrows* the request: it pins the `kind` the user chose
@@ -165,8 +165,8 @@ export async function resolveSpawnSecret(
  *
  * A container spawn resolves Docker settings via `resolve_container_spawn` and
  * opens a Docker session tab (#1446). A local/WSL/SSH spawn resolves the target
- * directory via `resolve_shell_spawn` and opens a shell tab `cd`'d there (#1365,
- * SI-2). Either way a toast confirms the action; a missing path warns.
+ * directory via `resolve_shell_spawn` and opens a shell tab `cd`'d there (#1365).
+ * Either way a toast confirms the action; a missing path warns.
  */
 async function handleSpawnRequest(
   req: SpawnRequestPayload,
@@ -204,7 +204,7 @@ async function handleSpawnRequest(
     return;
   }
 
-  // Local / WSL / SSH spawn: open a shell tab at the resolved target (SI-2).
+  // Local / WSL / SSH spawn: open a shell tab at the resolved target.
   try {
     const spawn = await resolveShellSpawn(
       req.location,
@@ -256,7 +256,7 @@ async function handleSpawnRequest(
 
 /**
  * App-scoped hook that consumes spawn requests (#1364/#1446/#1465/#1365) and
- * raises the Session Picker for those that ask for one (SI-3, #1366).
+ * raises the Session Picker for those that ask for one (#1366).
  *
  * Subscribes to the live `spawn-request` and `spawn-picker-requested` events
  * and, once subscribed, drains any cold-start pending spawn (parked by a
@@ -358,7 +358,7 @@ async function persistRememberedChoice(
 }
 
 /**
- * The confirm handler for the Session Picker (SI-3, #1366): fold the choice back
+ * The confirm handler for the Session Picker (#1366): fold the choice back
  * into its request, persist it when "Remember this choice" was ticked (#1561),
  * and open the session through the same path every other spawn takes.
  */

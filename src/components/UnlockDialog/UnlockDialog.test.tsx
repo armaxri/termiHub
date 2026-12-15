@@ -290,7 +290,7 @@ describe("UnlockDialog", () => {
     expect(unlockBtn.disabled).toBe(true);
   });
 
-  // --- G8 (#1144): corrupt store surfaces a reset affordance, not a wrong-pw loop ---
+  // --- (#1144): corrupt store surfaces a reset affordance, not a wrong-pw loop ---
 
   async function submitPassword(value: string) {
     const input = query("unlock-dialog-input") as HTMLInputElement;
@@ -502,7 +502,7 @@ describe("UnlockDialog", () => {
     expect(query("unlock-dialog-reset-confirm")).toBeNull();
   });
 
-  describe("biometric unlock (PROD-064)", () => {
+  describe("biometric unlock", () => {
     async function renderOpen(onOpenChange = vi.fn()) {
       await act(async () => {
         root.render(<UnlockDialog open={true} onOpenChange={onOpenChange} />);

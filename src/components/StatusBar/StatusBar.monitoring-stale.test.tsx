@@ -115,7 +115,7 @@ function setActiveMonitor(patch: Partial<MonitoringEntry>) {
   );
 }
 
-describe("StatusBar — monitoring Stale indicator (#1229, G1)", () => {
+describe("StatusBar — monitoring Stale indicator (#1229)", () => {
   let container: HTMLDivElement;
   let root: Root;
 

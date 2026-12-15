@@ -123,10 +123,10 @@ function render(props: {
   });
 }
 
-/** A new schedule starts with Daily (C-023). */
+/** A new schedule starts with Daily. */
 const everyMinutes = () => pick("schedule-editor-rule-kind", "Every N minutes");
 
-describe("ScheduleEditorDialog (PROD-043)", () => {
+describe("ScheduleEditorDialog", () => {
   beforeEach(() => {
     experimental.on = false;
     container = document.createElement("div");
@@ -139,7 +139,7 @@ describe("ScheduleEditorDialog (PROD-043)", () => {
     container.remove();
   });
 
-  it("says everything that is missing; Save stays a button that looks alive (B-032)", () => {
+  it("says everything that is missing; Save stays a button that looks alive", () => {
     render({});
     const save = () => query("schedule-editor-save") as HTMLButtonElement;
     expect(save().getAttribute("aria-disabled")).toBeNull();
@@ -154,7 +154,7 @@ describe("ScheduleEditorDialog (PROD-043)", () => {
     expect(summary().join()).not.toContain("To save");
   });
 
-  it("saves to be switched on, when it would run (B-030)", async () => {
+  it("saves to be switched on, when it would run", async () => {
     const onSave = vi.fn();
     render({ onSave });
     setInput("schedule-editor-name", "Nightly");
@@ -199,7 +199,7 @@ describe("ScheduleEditorDialog (PROD-043)", () => {
     expect(onSave.mock.calls[0][0].description).toBe("Checks the web hosts");
   });
 
-  describe("what to do with a closed connection (#3527, A-044)", () => {
+  describe("what to do with a closed connection (#3527)", () => {
     const stored = (connectIfNeeded?: boolean): ScheduleInput => ({
       id: "s1",
       name: "Backups",
@@ -271,7 +271,7 @@ describe("ScheduleEditorDialog (PROD-043)", () => {
     });
   });
 
-  describe("what will happen, before saving (A-046)", () => {
+  describe("what will happen, before saving", () => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     tomorrow.setHours(2, 0, 0, 0);
@@ -350,7 +350,7 @@ describe("ScheduleEditorDialog (PROD-043)", () => {
     });
   });
 
-  describe("deleted connections (A-045)", () => {
+  describe("deleted connections", () => {
     const stored = (connectionIds: string[]): ScheduleInput => ({
       id: "s1",
       name: "Backups",
@@ -405,7 +405,7 @@ describe("ScheduleEditorDialog (PROD-043)", () => {
     });
   });
 
-  describe("an automation nobody is there for (A-047)", () => {
+  describe("an automation nobody is there for", () => {
     const note = () => query("schedule-editor-automation-note")?.textContent ?? null;
     const withStep = (over: Partial<Automation>): Automation[] => [{ ...automations[0], ...over }];
 
@@ -419,7 +419,7 @@ describe("ScheduleEditorDialog (PROD-043)", () => {
         automations: withStep({ parameters: [{ name: "env", type: "string", required: true }] }),
       });
       expect(note()).toContain("it asks for “env”");
-      // The reason stands once, at the field, with the way there (B-035).
+      // The reason stands once, at the field, with the way there.
       expect(summary()).toContain("Will not run on a schedule.");
       expect(summary().join()).not.toContain("env");
       expect(query("schedule-editor-save-on")).toBeNull();

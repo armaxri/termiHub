@@ -67,7 +67,7 @@ describe("applyTheme", () => {
     );
   });
 
-  it("applies per-scheme elevation shadows tuned for the theme (UI-012)", () => {
+  it("applies per-scheme elevation shadows tuned for the theme", () => {
     // Dark: heavy dark-alpha shadow. Light: softer, lower-alpha shadow so depth
     // reads on pale surfaces. The two must differ, and light must be lighter.
     applyTheme("dark");
@@ -81,7 +81,7 @@ describe("applyTheme", () => {
     expect(lightShadow).toContain("rgba(0, 0, 0, 0.12)");
   });
 
-  it("restores the dark shadow set when switching light -> dark (UI-012)", () => {
+  it("restores the dark shadow set when switching light -> dark", () => {
     applyTheme("light");
     applyTheme("dark");
     expect(document.documentElement.style.getPropertyValue("--shadow-overlay")).toContain(
@@ -222,7 +222,7 @@ describe("onThemeChange", () => {
     expect(getCurrentTheme().id).toBe("light");
   });
 
-  it("fires callbacks when a theme is applied from settings (UI2-004)", () => {
+  it("fires callbacks when a theme is applied from settings", () => {
     applyTheme("dark");
     const cb = vi.fn();
     onThemeChange(cb);
@@ -231,7 +231,7 @@ describe("onThemeChange", () => {
     expect(getCurrentTheme().id).toBe("solarized-light");
   });
 
-  it("bumps the theme revision on every apply and preview (UI2-004)", () => {
+  it("bumps the theme revision on every apply and preview", () => {
     const before = getThemeRevision();
     applyTheme("light");
     expect(getThemeRevision()).toBe(before + 1);

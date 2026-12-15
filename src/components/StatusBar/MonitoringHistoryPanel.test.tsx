@@ -1,5 +1,5 @@
 /**
- * Component test for the monitoring history panel (PROD-0030): it renders a
+ * Component test for the monitoring history panel: it renders a
  * chart per metric once samples exist, and a loading empty-state when the window
  * is still empty. uPlot is mocked so the assertions are about which blocks
  * render, not canvas output.

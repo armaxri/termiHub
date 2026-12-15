@@ -61,7 +61,7 @@ describe("initialRunTargetChoice (#5818 slice 5)", () => {
     expect(initialRunTargetChoice(group, options())).toEqual(group);
   });
 
-  it("opens on all terminals when the remembered split is the same choice (C-012)", () => {
+  it("opens on all terminals when the remembered split is the same choice", () => {
     const split = { kind: "panel", parallel: false } as const;
     expect(initialRunTargetChoice(split, options())).toEqual(split);
     expect(initialRunTargetChoice(split, options({ panel: ["a", "b"] }))).toEqual({

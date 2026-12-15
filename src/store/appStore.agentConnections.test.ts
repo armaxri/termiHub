@@ -580,7 +580,7 @@ describe("appStore — agent connection management", () => {
     });
   });
 
-  describe("setAgentConnectionState — lastError (G3, #1236)", () => {
+  describe("setAgentConnectionState — lastError (#1236)", () => {
     function makeAgent(overrides: Partial<RemoteAgentDefinition> = {}): RemoteAgentDefinition {
       return {
         id: AGENT_ID,

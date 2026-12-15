@@ -117,7 +117,7 @@ export function ImportMigrationSettings() {
       const json = await readTextFile(filePath);
       setImportDialog(true, json);
     } catch (err) {
-      // Record the read failure in the user-openable LogViewer (OBS-005).
+      // Record the read failure in the user-openable LogViewer.
       frontendError("import_migration", `failed to read import file: ${errorMessage(err)}`);
       toast.failure({ title: readFailureTitle(filePath), reason: err });
     }

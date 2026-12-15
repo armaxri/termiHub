@@ -16,9 +16,9 @@ interface HttpMonitorRowProps {
   whereUnknown?: boolean;
   /** Now, for the age of the last check. */
   now?: number;
-  /** What can be run now (F-009). */
+  /** What can be run now. */
   runs: MonitorRunActions;
-  /** What helps with its reason (F-009). */
+  /** What helps with its reason. */
   nextSteps: MonitorNextStep[];
   onNextStep: (step: MonitorNextStep["id"], id: string) => void;
   onShow: (id: string) => void;
@@ -32,7 +32,7 @@ interface HttpMonitorRowProps {
 
 /**
  * One row of the HTTP monitor panel's monitor list, in the words of a Services
- * row (F-009): the URL and the state word, how and where it checks, why it does
+ * row: the URL and the state word, how and where it checks, why it does
  * not with the next step, and the actions that can be done now, labelled, on a
  * line of their own.
  */
@@ -53,10 +53,10 @@ export function HttpMonitorRow({
 }: HttpMonitorRowProps) {
   const id = m.config.id;
   // Titled by the name the user gave it, as in the sidebar; its URL is then
-  // said in the meta line (R-032).
+  // said in the meta line.
   const name = m.config.name?.trim();
   const label = name || m.config.url;
-  // One word for the state of the monitor, about its site (F-009 round 2).
+  // One word for the state of the monitor, about its site (round 2).
   const marker = monitorRowMarker(m, now);
   // Stopped after a failed check: the reason line says the failed check, so
   // the state word says only that it is stopped, not the failure twice (rows-3).

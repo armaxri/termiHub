@@ -1,6 +1,6 @@
 /**
  * Kill / cancel paths of the Open connections panel that had no unit coverage
- * (COV-015, #5275): cancel-all-connecting, cancel (all) establishing agents,
+ * (#5275): cancel-all-connecting, cancel (all) establishing agents,
  * kill (all) proxy sessions via an agent, close (all) native agent sessions and
  * cancel (all) transfers.
  *
@@ -8,7 +8,7 @@
  * commands and asserts both the backend calls and what the user sees: which
  * rows stay listed, and which toast fires. The partial-failure cases reject the
  * backend call for exactly one row, so the failed row must stay listed (it is
- * still live) while the others disappear (UX-033).
+ * still live) while the others disappear.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ToastFailure } from "@/components/ui";
@@ -193,7 +193,7 @@ async function bulkAndConfirm(ariaLabel: string) {
 
 setupAgentsRegion();
 
-describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
+describe("OpenConnectionsModal — kill / cancel paths", () => {
   const harness = installSessionLifecycleHarness();
   let container: HTMLDivElement;
   let root: Root;

@@ -26,7 +26,7 @@ export interface LayoutCommit {
 
 /**
  * Bind the root store's layout commit helpers to a slice's `set` / `get`
- * (ARCH-001/FES-011, #2881). Extracted verbatim from the monolithic root store,
+ * (#2881). Extracted verbatim from the monolithic root store,
  * where these were closures in the `create` body; every layout-writing slice
  * calls this once so it commits through the exact same code. The helpers hold no
  * state of their own, so each slice's copy behaves identically.
@@ -60,7 +60,7 @@ export function createLayoutCommit(
    * Build the transactional rollback for the coupled **non-layout** fields an
    * optimistic layout reducer committed via `set(rest)` — in {@link setLayoutLocal}
    * (granular `layout.*` intents) or {@link setAndReseed} (the `layout.replaceGroups`
-   * reseed) (SM-027, #3256). The `ProjectionClient` overlay reverts only the
+   * reseed) (#3256). The `ProjectionClient` overlay reverts only the
    * panel-tree structure on a rejection; these fields (`tabContent`, `zoomedTabId`,
    * the per-tab maps, `pendingSettings*`) live outside the region and would
    * otherwise stay mutated, diverging the store. Given the pre-apply `prev` state

@@ -24,8 +24,8 @@ maxConnections?: number,
  */
 connectTimeoutMs?: number, 
 /**
- * Opt in to dialling the local machine and private networks (SEC2-005,
- * #4367): loopback (`127/8`, `::1`), RFC 1918, shared address space
+ * Opt in to dialling the local machine and private networks
+ * (#4367): loopback (`127/8`, `::1`), RFC 1918, shared address space
  * (`100.64/10`) and IPv6 unique-local (`fc00::/7`). Without it the bridge
  * refuses those targets. Link-local, unspecified, broadcast and cloud
  * metadata addresses stay refused either way (see

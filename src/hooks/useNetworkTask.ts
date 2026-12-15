@@ -84,7 +84,7 @@ export function useNetworkTask({
 
   const taskIdRef = useRef<string | null>(null);
   const unlistenersRef = useRef<UnlistenFn[]>([]);
-  // Run token (FES2-006): bumped by every run and by unmount, so a run resuming
+  // Run token: bumped by every run and by unmount, so a run resuming
   // after an await can tell it was superseded or orphaned.
   const runTokenRef = useRef(0);
   const mountedRef = useRef(true);
@@ -142,7 +142,7 @@ export function useNetworkTask({
       }
       const id = await start();
       if (!isCurrent()) {
-        // Nobody is left to cancel this task (FES2-006): cancel it here.
+        // Nobody is left to cancel this task: cancel it here.
         void cancelRef
           .current(id)
           .catch((err: unknown) =>

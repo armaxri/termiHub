@@ -11,8 +11,7 @@ import type { CommandName } from "@/types/commands.generated";
 
 // Remote tabs don't OS-watch, but FileEditor still imports onLocalFileChanged;
 // stub it so the module resolves (it is never invoked for remote tabs). Keep the
-// real base64 helpers — api.ts's session_read_file decode depends on them
-// (PERF-002).
+// real base64 helpers — api.ts's session_read_file decode depends on them.
 vi.mock("@/services/events", async () => {
   const actual = await vi.importActual<typeof import("@/services/events")>("@/services/events");
   return { ...actual, onLocalFileChanged: vi.fn(() => Promise.resolve(() => {})) };
@@ -140,7 +139,7 @@ let backend: FakeBackend;
 
 function installInvoke() {
   backend = fakeBackend({
-    // File bytes cross IPC as base64, not a JSON number-array (PERF-002).
+    // File bytes cross IPC as base64, not a JSON number-array.
     session_read_file: () => btoa(String.fromCharCode(...new TextEncoder().encode(diskContent))),
     session_stat: () => statEntry(),
     session_check_writable: () => "unknown",
@@ -284,8 +283,8 @@ describe("FileEditor — remote external-change poll (#1627)", () => {
   it("does not poll a remote file that is not the visible tab", async () => {
     render(SFTP_META, /* isVisible */ false);
     await flush();
-    // A single load-time stat is expected: the large-file guard (#PROD-014 /
-    // #PERF-002) stats before reading, and content loads regardless of
+    // A single load-time stat is expected: the large-file guard
+    // stats before reading, and content loads regardless of
     // visibility. The assertion here is that the *poll* adds no further stats.
     const statsAfterLoad = countInvokes("session_stat");
     await pollOnce();

@@ -96,7 +96,7 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState());
 });
 
-describe("what one came for (U-008)", () => {
+describe("what one came for", () => {
   it("comes first: the target, then the server, the port and who", async () => {
     await render({ tunnelType: "local" });
     expect(text("title")).toBe("Reach something through a server");
@@ -185,7 +185,7 @@ describe("who can open it", () => {
       "socks5://localhost:1080 · only this computer",
       "proxy to SOCKS5, host localhost, port 1080. It then browses through Build Box.",
     ],
-  ] as const)("is nobody else for a new %s tunnel (U-007)", async (kind, address, reaches) => {
+  ] as const)("is nobody else for a new %s tunnel", async (kind, address, reaches) => {
     await render({ tunnelType: kind });
     expect(field("bind-here").getAttribute("aria-checked")).toBe("true");
     expect(byTestId("tunnel-editor-warning")).toBeNull();
@@ -241,7 +241,7 @@ describe("who can open it", () => {
   });
 });
 
-describe("its port (V-002)", () => {
+describe("its port", () => {
   it("is one that no service of this computer is set to", async () => {
     seed(DB);
     useAppStore.setState({ embeddedServers: [{ id: "s", name: "Docs", port: 8080 } as never] });
@@ -294,7 +294,7 @@ describe("its port (V-002)", () => {
     expect(byTestId("tunnel-editor-port-taken")).toBeNull();
   });
 
-  it("names a remote and a dynamic tunnel by what they are for (V-008)", async () => {
+  it("names a remote and a dynamic tunnel by what they are for", async () => {
     await render({ tunnelType: "dynamic" });
     leaveField(field("local-port"));
     expect(field("name").value).toBe("Browse through Build Box");
@@ -306,7 +306,7 @@ describe("a running tunnel", () => {
   it("says when changes apply, and can be restarted with them", async () => {
     seed(DB, "connected");
     await render({ tunnelId: "db" });
-    // Said always while it runs (#6117, F-013); a restart only when saved
+    // Said always while it runs (#6117); a restart only when saved
     // changes wait for one (#6774).
     const subtitle = () => document.querySelector("[data-testid='tunnel-editor-subtitle']");
     expect(subtitle()?.textContent).toContain("· Running");
@@ -347,7 +347,7 @@ it("starts as chosen", async () => {
   await render({ tunnelType: "dynamic" });
   type("name", "Proxy");
   expect(text("form")).toContain("Start when a session to Build Box opens");
-  // A new one reconnects, as connections do (V-007).
+  // A new one reconnects, as connections do.
   expect(field("reconnect").getAttribute("aria-checked")).toBe("true");
   await press("auto-start");
   await press("save");

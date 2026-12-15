@@ -1,6 +1,6 @@
 /**
- * Multi-target ("run on many") helpers for manual workflow runs (PROD-047,
- * #3418): resolving which selected tabs are runnable, running the targets
+ * Multi-target ("run on many") helpers for manual workflow runs
+ * (#3418): resolving which selected tabs are runnable, running the targets
  * concurrently under a bounded pool, rendering one per-target status toast while
  * they run, and summarising the per-target outcomes in one toast.
  */

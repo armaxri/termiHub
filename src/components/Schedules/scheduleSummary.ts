@@ -70,7 +70,7 @@ export function scheduleSummary(s: ScheduleSummaryInput): string[] {
         `${tf("schedule.blocked", { reason: s.targets.gone })} ${t("schedule.summary.repair")}`
       );
     } else {
-      // Off is off: the next run is only what would happen then (B-030).
+      // Off is off: the next run is only what would happen then.
       const key = fromSwitch
         ? "schedule.summary.nextAfter"
         : !staysOn

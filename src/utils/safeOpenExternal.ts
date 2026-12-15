@@ -4,7 +4,7 @@ import { frontendLog } from "@/utils/frontendLog";
 /**
  * Schemes we are willing to hand to the OS opener. Everything else — `file:`,
  * `javascript:`, custom protocol-handler schemes, and malformed input — is
- * refused before it reaches the OS handler (SEC-012).
+ * refused before it reaches the OS handler.
  */
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
@@ -52,7 +52,7 @@ interface UriLike {
  * attacker-influenceable when the file is remote/SFTP, so route every clicked
  * link through {@link safeOpenExternal} and always report the link as handled
  * (`true`) so Monaco never falls back to its default opener for a rejected
- * scheme (SEC-012).
+ * scheme.
  */
 export function openMonacoLink(resource: UriLike): true {
   void safeOpenExternal(resource.toString(true));

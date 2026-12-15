@@ -12,7 +12,7 @@ interface TunnelDiagramProps {
   agentName?: string;
   /** The part that failed, marked on the path (#6028, slice 10). */
   failing?: TunnelPart;
-  /** The SSH connection's name: the hop is named as the user knows it (#6117, F-010). */
+  /** The SSH connection's name: the hop is named as the user knows it (#6117). */
   serverName?: string;
 }
 
@@ -35,7 +35,7 @@ function pathOf(
   agent: boolean,
   serverName: string | undefined
 ): [Box[], Arrow[]] {
-  // "Build Box", an SSH server; not a role such as "relay" (F-010).
+  // "Build Box", an SSH server; not a role such as "relay".
   const server = (detail: string): Box =>
     serverName
       ? { part: "server", title: serverName, detail: "SSH server", highlight: false }
@@ -137,7 +137,7 @@ export function TunnelDiagram({ tunnelType, agentName, failing, serverName }: Tu
             )}
             <div className={classes.join(" ")} data-part={box.part}>
               <BreakableToken className="tunnel-diagram__box-title" text={box.title} />
-              {/* Never broken inside an address (#6117, F-006). */}
+              {/* Never broken inside an address (#6117). */}
               <span className="tunnel-diagram__box-detail" title={box.detail}>
                 <MiddleEllipsis text={box.detail} />
               </span>

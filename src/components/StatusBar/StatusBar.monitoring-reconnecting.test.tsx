@@ -1,5 +1,5 @@
 /**
- * Tests for the status-bar Reconnecting indicator (audit finding SM-014).
+ * Tests for the status-bar Reconnecting indicator.
  *
  * When a mid-stream transport drop moves the collector loop into a bounded
  * reconnect campaign it reports a `reconnecting` status (core
@@ -121,7 +121,7 @@ function setActiveMonitor(patch: Partial<MonitoringEntry>) {
   );
 }
 
-describe("StatusBar — monitoring Reconnecting indicator (SM-014)", () => {
+describe("StatusBar — monitoring Reconnecting indicator", () => {
   let container: HTMLDivElement;
   let root: Root;
 

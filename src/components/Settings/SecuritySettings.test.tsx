@@ -477,7 +477,7 @@ describe("SecuritySettings", () => {
   });
 
   it("triggers the unlock flow when Change master password is clicked while locked", async () => {
-    // GAP G4: change_master_password requires an unlocked store. When locked, the
+    // Change_master_password requires an unlocked store. When locked, the
     // change-password button must route through the unlock flow instead of opening a
     // dialog that dead-ends on a raw "Store is locked" error.
     useAppStore.setState({
@@ -909,7 +909,7 @@ describe("SecuritySettings", () => {
     });
   });
 
-  describe("storage-mode selector semantics (UISF2-002)", () => {
+  describe("storage-mode selector semantics", () => {
     it("shows the chooser's options: same order, names, descriptions, badge (#5553)", async () => {
       await render();
       const cards = readStorageCards(query("storage-mode-group")!);

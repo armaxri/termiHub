@@ -7,7 +7,7 @@ import {
   type WebglRendererOptions,
 } from "./webglRenderer";
 
-// Regression tests for #4308 (PERF2-004): WebGL contexts are a resource of
+// Regression tests for #4308: WebGL contexts are a resource of
 // visible terminals only, capped by a shared pool so N tabs can never exhaust
 // the WebView's ~16 active-context limit, and a lost context is recoverable.
 

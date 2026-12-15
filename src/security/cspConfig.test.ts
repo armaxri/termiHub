@@ -18,7 +18,7 @@ import {
  * integration lane (`tests/system/tests/test_csp.py`).
  *
  * The allow-list below is the reviewed sign-off for every source the shipped
- * policy carries (WA-CI-035, recorded in docs/architecture/security.md → "The policy").
+ * policy carries (recorded in docs/architecture/security.md → "The policy").
  * A new directive or source anywhere in the effective policy of any platform
  * fails this test until it is added here **with a reason** and documented.
  */

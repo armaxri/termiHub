@@ -91,7 +91,7 @@ export function ConnectionDefaultsSettings({
               />
             </SettingsField>
           )}
-          {/* The X server is folded under Advanced; its sibling setting points there (G-007). */}
+          {/* The X server is folded under Advanced; its sibling setting points there. */}
           {show("defaultX11Forwarding") && (
             <p className="settings-panel__description settings-panel__link-line">
               termiHub can start an X server for these windows.

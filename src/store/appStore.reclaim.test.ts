@@ -1,5 +1,5 @@
 /**
- * `reclaimSession` (SM-003, single-attach): the one user action that leaves the
+ * `reclaimSession` (single-attach): the one user action that leaves the
  * sticky `evicted` state. It performs the explicit takeover via the
  * `reclaim_session` command; a failure keeps the tab evicted, surfaces an error
  * toast and never retries on its own.
@@ -40,7 +40,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
 
 import { useAppStore } from "./appStore";
 
-describe("appStore.reclaimSession (SM-003)", () => {
+describe("appStore.reclaimSession", () => {
   beforeEach(() => {
     mockReclaimSession.mockReset();
     toastMocks.error.mockReset();

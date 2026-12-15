@@ -99,7 +99,7 @@ function installState(
 const TONE_ICON = { ok: CircleCheck, warn: TriangleAlert, bad: CircleAlert } as const;
 
 /**
- * One plugin listed in the curated plugin index (PROD-048): name, version,
+ * One plugin listed in the curated plugin index: name, version,
  * author, description, compatibility badges and the Install / Update action.
  * The action is disabled — with the reason shown — whenever this computer
  * cannot install the listed version.

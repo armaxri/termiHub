@@ -42,7 +42,7 @@ function typeLabel(type: ConnectionType): string {
   return TYPE_LABELS[type] ?? String(type);
 }
 
-/** Select-value prefix for a saved named broadcast group (PROD-061). */
+/** Select-value prefix for a saved named broadcast group. */
 const GROUP_PREFIX = "group:";
 
 /**
@@ -54,7 +54,7 @@ const GROUP_PREFIX = "group:";
  * chosen scope to a concrete target set, starts broadcast, and persists the
  * scope as `lastBroadcastScope` (via `startBroadcast`).
  *
- * Saved named broadcast groups (PROD-061, #3443) appear as extra scopes: a
+ * Saved named broadcast groups (#3443) appear as extra scopes: a
  * group resolves to the open terminals of its saved connections and starts a
  * frozen (`custom`) broadcast, listing exactly which terminals receive input and
  * which members are not open. The custom picker can save its selection as a

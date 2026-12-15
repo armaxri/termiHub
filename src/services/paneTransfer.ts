@@ -1,5 +1,5 @@
 /**
- * The one local ↔ session copy engine (PROD-007 #3558, unified in #3563):
+ * The one local ↔ session copy engine (#3558, unified in #3563):
  * copy files and folders between the local disk and one remote session. It
  * backs the dual-pane transfer view, the sidebar's local → session paste
  * (`sessionFolderPaste.pasteFileLeg`), its session → local paste

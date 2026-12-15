@@ -1,5 +1,5 @@
 /**
- * Export-results test for the Port Scanner panel (PROD-031).
+ * Export-results test for the Port Scanner panel.
  *
  * Covers the tabular CSV shape: Export is disabled with no results, and once
  * results stream in it writes host/port/state/latency rows through the shared

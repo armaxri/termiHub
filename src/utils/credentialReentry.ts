@@ -2,7 +2,7 @@
  * Inline credential re-entry after an authentication rejection (#3089).
  *
  * A tab whose server rejected its credentials lands in the terminal,
- * non-retryable `authFailed` state (SM-005). Retrying would re-send the same
+ * non-retryable `authFailed` state. Retrying would re-send the same
  * rejected secret, so the terminal overlays let the user enter a new one — a
  * password, or a key passphrase and/or a different key file — and reconnect
  * the tab with it, without editing the saved connection first.
@@ -16,7 +16,7 @@
  *
  * Whether re-entry is offered at all is decided structurally by the callers
  * (`authFailed` region status, `auth_failed` spawn-error kind), never by
- * parsing message text (I18N-001).
+ * parsing message text.
  */
 import { reportingSaveFailure, toastReentrySaveFailed } from "@/utils/credentialSaveFailure";
 import { storeCredential } from "@/services/api";

@@ -366,7 +366,7 @@
 }
 
 /*
-  Reconnecting (SM-014): the transport dropped and the loop is re-dialling. The
+  Reconnecting: the transport dropped and the loop is re-dialling. The
   numbers are frozen and dimmed like stale, but this badge signals the recovery
   is in progress with a spinner. Warning tone matches the stale family — the
   data is not live — while the spinner + label distinguish it from a settled
@@ -466,7 +466,7 @@
   width: 100%;
 }
 
-/* Monitoring history panel — stacked time-series charts (PROD-0030). */
+/* Monitoring history panel — stacked time-series charts. */
 .monitoring-history {
   display: flex;
   flex-direction: column;
@@ -575,7 +575,7 @@
   font-size: var(--font-size-xs);
 }
 
-/* These menu labels are sentences, not section caps (R-117, #5628). */
+/* These menu labels are sentences, not section caps (#5628). */
 .ui-menu__label.monitoring-menu__interval-label,
 .ui-menu__label.monitoring-menu__label {
   text-transform: none;
@@ -615,7 +615,7 @@
 }
 
 /* Layout-only placement for the shared StatusDot in the status bar; its size
-   and tone->token colour come from the StatusDot primitive (UISF-003). */
+   and tone->token colour come from the StatusDot primitive. */
 .update-indicator__dot {
   margin-left: var(--spacing-xs);
 }
@@ -640,7 +640,7 @@
   letter-spacing: var(--letter-spacing-label);
 }
 
-/* Process table (PROD-0028): the process list + kill panel. Grid rows keep the
+/* Process table: the process list + kill panel. Grid rows keep the
    columns aligned; tokens only — no magic values. */
 /* Why Kill is disabled: the session's agent is reconnecting (#7346). */
 .process-table__notice {

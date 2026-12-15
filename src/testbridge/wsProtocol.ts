@@ -52,7 +52,7 @@ export function isResponseEnvelope(value: unknown): value is BridgeResponseEnvel
   );
 }
 
-// ── Multi-window routing (TIN-014, #3720) ───────────────────────────────────
+// ── Multi-window routing (#3720) ────────────────────────────────────────────
 //
 // Every native window is its own page with its own TestBridge, so each opens its
 // own runner socket. The window names itself in the connection URL's query

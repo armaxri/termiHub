@@ -30,7 +30,7 @@ import { clock } from "@/utils/clock";
 export const SCHEDULES_HEADER_COMPACT_WIDTH = 220;
 
 /**
- * The schedules list (PROD-043): one {@link ScheduleRow} per schedule, with its
+ * The schedules list: one {@link ScheduleRow} per schedule, with its
  * switch (the first time it is switched on asks for confirmation of the target
  * hosts), edit and delete, and the global pause switch. What ran, and what did
  * not, is in the one History (#6024). Lives in the Automations sidebar, where it collapses to
@@ -127,7 +127,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   }, [justSaved, rowExists, open]);
 
   // Opened from Settings or the status bar: the section takes the focus and is
-  // marked for a moment, so the user sees what changed (#5860, G-009).
+  // marked for a moment, so the user sees what changed (#5860).
   const revealed = useAutomationSections((s) => s.schedulesRevealed);
   const [shownReveal, setShownReveal] = useState(revealed);
   const revealing = collapse !== undefined && revealed > shownReveal;
@@ -147,10 +147,10 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const count = collapse && schedules.length > 0 ? ` (${schedules.length})` : "";
   const suffix = paused ? ` · ${t("schedule.state.paused")}` : count;
   const concern = concernText(failed, notRun);
-  // A verb, not a switch (A-019): an "off" switch beside "Schedules" read as if
+  // A verb, not a switch: an "off" switch beside "Schedules" read as if
   // the schedules were off.
   const pauseLabel = paused ? "Resume all schedules" : "Pause all schedules";
-  // There is nothing to pause while no schedule is switched on (R-135, #6734);
+  // There is nothing to pause while no schedule is switched on (#6734);
   // a pause left on stays reachable so it can be undone.
   const anyOn = schedules.some((s) => s.enabled);
   const pauseToggle =
@@ -190,7 +190,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
         <SidebarSectionHeader
           ref={headerRef}
           title="Schedules"
-          // The header of the sidebar is narrow: words before the icon (B-028, B-037).
+          // The header of the sidebar is narrow: words before the icon.
           icon={collapse ? undefined : <CalendarClock size={ICON_SIZE.xs} aria-hidden="true" />}
           suffix={suffix || undefined}
           collapse={
@@ -239,7 +239,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
         </div>
       )}
       {showTitle && concern !== "" ? (
-        // On a line of its own: the header keeps its words (C-002, C-022).
+        // On a line of its own: the header keeps its words.
         <button
           type="button"
           className="schedules__concern"

@@ -56,7 +56,7 @@ export interface PluginInstallDialogProps {
    */
   hostPlatform?: string | null;
   /**
-   * Whether the package ships a native library for this computer (PLG-011).
+   * Whether the package ships a native library for this computer.
    * When `false` the dialog explains why it cannot be installed, lists the
    * platforms it does support, and offers no install action. Defaults to `true`.
    */
@@ -155,7 +155,7 @@ export function installButtonLabel(
  * When the package would replace an installed plugin with an older version, a
  * different build of the same version, or an uncomparable version, the backend
  * refuses and the dialog swaps to a {@link PluginVersionChangeDialog}; only an
- * explicit confirmation there re-issues the install (PLG-012).
+ * explicit confirmation there re-issues the install.
  *
  * When the package is signed by a different key than the installed copy, is
  * unsigned where the installed copy was signed, or the installed copy's signer

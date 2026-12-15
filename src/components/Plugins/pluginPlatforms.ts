@@ -1,6 +1,6 @@
 /**
  * Supported-platform presentation for multi-platform native plugin packages
- * (PLG-011, #3507).
+ * (#3507).
  *
  * A native package's `extensions.terminalBackend.libraries` maps Rust target
  * triples to in-package library paths. These pure helpers turn that map into

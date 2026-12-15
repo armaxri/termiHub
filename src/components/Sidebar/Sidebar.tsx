@@ -32,7 +32,7 @@ export function Sidebar({ width }: SidebarProps) {
   if (sidebarCollapsed) return null;
 
   return (
-    // Complementary landmark named after the active view (A11Y2-012).
+    // Complementary landmark named after the active view.
     <aside
       className="sidebar"
       data-testid="sidebar"

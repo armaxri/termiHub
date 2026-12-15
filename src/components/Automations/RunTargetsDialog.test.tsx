@@ -155,7 +155,7 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
   it("counts live terminals for this panel and all terminals", () => {
     seedTabs([term("a", "s-a"), term("b", "s-b"), term("c", null)]);
     render();
-    // Without a split that would be the same choice twice (C-012).
+    // Without a split that would be the same choice twice.
     expect(q("run-targets-target-panel")).toBeNull();
     expect(document.body.textContent).toContain("All terminals: host-a, host-b");
     // Broadcast is off, so its option is not offered.
@@ -311,7 +311,7 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     expect(onRun).toHaveBeenCalledTimes(1);
   });
 
-  it("confirms with each terminal's machine and what is typed (A-035)", () => {
+  it("confirms with each terminal's machine and what is typed", () => {
     const at = (id: string, host: string): TerminalTab => ({
       ...term(id, `s-${id}`),
       config: { type: "ssh", config: { host, username: "ops" } },
@@ -329,7 +329,7 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     expect(q("run-targets-confirm-steps").textContent).toContain("Run command: make deploy");
   });
 
-  it("says why it cannot run instead of running (A-016)", () => {
+  it("says why it cannot run instead of running", () => {
     seedTabs([term("a", "s-a")]);
     useAppStore.setState(
       automationLibraryState([stored([{ kind: "run-local-process", program: "make", args: [] }])])

@@ -1,11 +1,11 @@
 /**
- * Tests for the real `agent-state-change` handler (TFE2-001, #4309).
+ * Tests for the real `agent-state-change` handler (#4309).
  *
  * These call {@link handleAgentStateChange} — the exact function
  * `TerminalView` registers with `listen` — rather than a
  * copy of their loops, so the tests cannot drift from the shipped code.
  *
- * SM2-001 regression: a user Disconnect/Shutdown of an agent used to fold every
+ * Regression: a user Disconnect/Shutdown of an agent used to fold every
  * hosted tab into `reconnecting`. The disconnect deletes the agent's retained
  * transport config, so the backend redrive could never succeed and the tabs
  * spun through minutes of "Reconnecting…" before a confusing failure. A

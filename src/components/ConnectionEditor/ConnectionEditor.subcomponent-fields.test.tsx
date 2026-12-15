@@ -14,7 +14,7 @@ import type { SavedConnection, RemoteAgentDefinition } from "@/types/connection"
 import { DEFAULT_AGENT_SETTINGS } from "@/types/connection";
 
 // ---------------------------------------------------------------------------
-// Sub-component-delegated top-level fields (UISF-011, #3081, part of #3073)
+// Sub-component-delegated top-level fields (#3081, part of #3073)
 //
 // `icon` (Appearance tab), `terminalOptions` (Terminal tab + the Appearance tab
 // color), and `agentSettings` (Agent tab) are owned by the editor's
@@ -543,7 +543,7 @@ describe("ConnectionEditor sub-component fields — agent payloads", () => {
     const payload = updateAgentDef.mock.calls[0][1];
     expect(payload.terminal_options).toEqual({ fontFamily: "Hack" });
     expect(payload.icon).toBeNull();
-    // AGT-028 regression: the connection type goes out under the wire key `type`
+    // Regression: the connection type goes out under the wire key `type`
     // (it used to be sent as `session_type`, which the agent silently dropped).
     expect(payload.type).toBe("shell");
     expect(payload).not.toHaveProperty("session_type");
@@ -564,7 +564,7 @@ describe("ConnectionEditor sub-component fields — agent payloads", () => {
     clickSave();
     await flush();
 
-    // The canonical connections.create form carries every key (AGT-028).
+    // The canonical connections.create form carries every key.
     const payload = saveAgentDef.mock.calls[0][1];
     expect(payload.terminal_options).toBeNull();
     expect(payload.icon).toBeNull();

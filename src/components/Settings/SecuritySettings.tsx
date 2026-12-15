@@ -217,7 +217,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
    * Begins a storage-mode switch. Switching *away* from an existing master-password
    * store touches encrypted data (it must be decrypted to migrate/discard), so when
    * that store is locked this routes through the shared unlock flow first — the same
-   * gate the change-password flow uses (audit G4).
+   * gate the change-password flow uses.
    *
    * A switch that moves or deletes saved passwords asks first, naming how many and
    * from where (#5837); one with nothing saved switches at once. A master password

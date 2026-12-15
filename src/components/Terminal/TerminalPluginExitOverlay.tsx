@@ -42,7 +42,7 @@ function capitalize(text: string): string {
  * stopped responding, used too much memory or sent invalid data. Names the
  * plugin, says termiHub and the other sessions are unaffected, reports the
  * restart count from the `plugin-sandbox` region and shows the exit reason.
- * Plugin types have no auto-reconnect (PLG-004), so the user decides:
+ * Plugin types have no auto-reconnect, so the user decides:
  * **Restart session** or **Close tab**.
  *
  * A plugin that termiHub turned off after repeated crashes cannot restart, so

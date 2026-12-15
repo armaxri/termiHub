@@ -1,6 +1,5 @@
 /**
- * Keyboard operability of the workspace editor's tab-group chips (#4349,
- * audit A11Y2-008).
+ * Keyboard operability of the workspace editor's tab-group chips (#4349).
  *
  * The chips decide which group's layout the LayoutDesigner edits. They used to
  * be a click-only `<div>` with a double-click-only rename, so keyboard users
@@ -173,7 +172,7 @@ describe("WorkspaceEditor — group chips are a keyboard tablist (#4349)", () =>
     expect(document.activeElement).toBe(tabs()[0]);
   });
 
-  it("leaves no <label> that labels nothing — 'Layout' is a heading text (UISF2-010, #4351)", async () => {
+  it("leaves no <label> that labels nothing — 'Layout' is a heading text (#4351)", async () => {
     await render();
     const heading = container.querySelector(
       ".workspace-editor__layout-header .workspace-editor__label"

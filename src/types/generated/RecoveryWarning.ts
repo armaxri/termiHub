@@ -3,7 +3,7 @@
 /**
  * A warning generated during file recovery.
  *
- * The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030).
+ * The TypeScript DTO is generated from this struct via ts-rs.
  */
 export type RecoveryWarning = { 
 /**

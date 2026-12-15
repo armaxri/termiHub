@@ -4,7 +4,7 @@ import { join, dirname, relative, sep } from "path";
 import { fileURLToPath } from "url";
 
 /**
- * Stale-comment guard (DEAD2-005, #4371).
+ * Stale-comment guard (#4371).
  *
  * The projection regions are authoritative: the render cuts' `appStore` seed,
  * faithful-mirror gate and `appStore` fallback were all removed. Comments that
@@ -41,7 +41,7 @@ function productionSources(dir: string): string[] {
   return out;
 }
 
-describe("stale appStore-fallback comments (DEAD2-005)", () => {
+describe("stale appStore-fallback comments", () => {
   it("no production source describes the removed appStore fallback or mirror gate", () => {
     const hits: string[] = [];
     for (const file of productionSources(SRC_DIR)) {

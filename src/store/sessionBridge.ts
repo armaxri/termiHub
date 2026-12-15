@@ -1,6 +1,6 @@
 /**
- * Session-lifecycle projection bridge — Phase 4 step 2 of the stateless-UI
- * migration (#2203, part of #2152 / #2139).
+ * Session-lifecycle projection bridge of the stateless UI
+ * (#2203, part of #2152 / #2139).
  *
  * Phase 4 step 1 (#2202) landed a shadow, backend-authoritative
  * `SessionLifecycleStore` served as the shared `session-lifecycle` projection
@@ -71,7 +71,7 @@ export type ProjectedSessionStatus =
   | "reconnecting"
   | "failed"
   /** A genuine **authentication rejection** — wrong password/passphrase or a
-   * refused key (SM-005). A distinct, terminal, **non-retryable** failure: unlike
+   * refused key. A distinct, terminal, **non-retryable** failure: unlike
    * `failed` (a transient failure the reconnect loop may have exhausted), the same
    * credentials can never succeed, so the backend never armed a reconnect loop.
    * The frontend renders the same terminal error treatment as `failed` with
@@ -86,7 +86,7 @@ export type ProjectedSessionStatus =
    * `SessionStatus::SessionLost`. */
   | "sessionLost"
   /** The session is **alive**, but another desktop (or window) took control of it
-   * (SM-003, maintainer decision: single-attach — only one desktop controls a
+   * (maintainer decision: single-attach — only one desktop controls a
    * session at a time). Terminal until user action: nothing auto-reconnects out of
    * it (that would ping-pong control); the overlay offers an explicit **Reclaim**
    * and no input is sent while evicted. Twin of Rust `SessionStatus::Evicted`. */
@@ -631,7 +631,7 @@ export type SessionViewListener = (
 
 const viewListeners = new Set<SessionViewListener>();
 let lastSessions: Record<string, ProjectedSessionLifecycle> = {};
-// The monotonic region-version guard for `lastSessions` (FES-006): a projected view
+// The monotonic region-version guard for `lastSessions`: a projected view
 // strictly older than the last applied is a stale, out-of-order delivery and is
 // ignored, so it can never clobber a newer view. Equal versions still apply, so the
 // optimistic overlays this bridge re-emits at the current region version (the
@@ -892,7 +892,7 @@ export type BackendAgentReconnectOutcome =
    * recovered (#2512): the tab folds to the explicit session-lost notice with a
    * manual "start new shell" action — never a silent replacement shell. */
   | { kind: "sessionLost"; error?: string }
-  /** Another desktop took the session over mid-reconnect (SM-003): the tab rests
+  /** Another desktop took the session over mid-reconnect: the tab rests
    * in the explicit `evicted` state awaiting a user Reclaim — drive nothing. */
   | { kind: "evicted" }
   /** The effect was torn down (`isCanceled`) — abandon the wait, drive nothing. */
@@ -942,12 +942,12 @@ export function waitForBackendAgentReconnectOutcome(
     // (#2512): a distinct terminal outcome from a plain give-up — the frontend
     // renders the explicit session-lost notice, never a silent new shell.
     if (life.status === "sessionLost") return { kind: "sessionLost", error: life.error };
-    // Taken over by another desktop (SM-003): terminal until the user reclaims.
+    // Taken over by another desktop: terminal until the user reclaims.
     if (life.status === "evicted") return { kind: "evicted" };
     if (
       life.reconnect.phase === "gaveup" ||
       life.status === "failed" ||
-      // An auth rejection is terminal + non-retryable (SM-005): the backend stopped
+      // An auth rejection is terminal + non-retryable: the backend stopped
       // the loop, so the wait settles as a give-up (never falls through to retry).
       life.status === "authFailed"
     ) {
@@ -1002,15 +1002,15 @@ export function waitForBackendAgentReconnectOutcome(
 }
 
 /**
- * Whether the tab's session was **taken over** by another desktop/window (SM-003,
- * single-attach): the projected status is the sticky `evicted` state. Drives the
+ * Whether the tab's session was **taken over** by another desktop/window
+ * (single-attach): the projected status is the sticky `evicted` state. Drives the
  * "Taken over" overlay + Reclaim and gates terminal input off.
  */
 export function effectiveEvicted(projected: ProjectedSessionLifecycle | undefined): boolean {
   return projected?.status === "evicted";
 }
 
-/** Effective `tabId → true` map of evicted tabs (SM-003), for the list consumers. */
+/** Effective `tabId → true` map of evicted tabs, for the list consumers. */
 export function effectiveEvictedMap(
   view: Record<string, ProjectedSessionLifecycle>
 ): Record<string, boolean> {
@@ -1023,7 +1023,7 @@ export function effectiveEvictedMap(
 
 /**
  * Whether terminal input for `tabId` must be dropped because another desktop
- * controls the session (SM-003). Reads the live projected region.
+ * controls the session. Reads the live projected region.
  */
 export function isTabEvicted(tabId: string): boolean {
   return effectiveEvicted(currentSessionView()[tabId]);
@@ -1059,7 +1059,7 @@ export function effectiveDisconnectError(
 ): string | undefined {
   // Both terminal failure states surface their error through the same overlay
   // treatment: `failed` (transient exhausted / initial-connect error) and the
-  // distinct non-retryable `authFailed` (SM-005).
+  // distinct non-retryable `authFailed`.
   return projected?.status === "failed" || projected?.status === "authFailed"
     ? projected.error
     : undefined;
@@ -1067,7 +1067,7 @@ export function effectiveDisconnectError(
 
 /**
  * Whether the projected session is in the terminal, non-retryable auth-rejection
- * state (SM-005): the overlay shows the same terminal error treatment as `failed`
+ * state: the overlay shows the same terminal error treatment as `failed`
  * but with auth-specific wording ("Authentication failed — check credentials").
  */
 export function effectiveAuthFailed(projected: ProjectedSessionLifecycle | undefined): boolean {
@@ -1143,7 +1143,7 @@ export function effectiveExitInfo(
  * A session is exited when the region shows it in one of the terminal-ended
  * statuses — `disconnected` (user kill / non-resilient drop / cancelled loop),
  * `failed` (initial-connect error / reconnect give-up), `authFailed` (a terminal
- * non-retryable auth rejection, SM-005) or `sessionLost` (#2512) —
+ * non-retryable auth rejection) or `sessionLost` (#2512) —
  * **or** when only the pure-metadata `session.exited` fired (a *clean* process exit
  * dispatches no status intent, so the region keeps its live `status` and records
  * the end solely as `exit`). A `reconnecting` session is deliberately **not**

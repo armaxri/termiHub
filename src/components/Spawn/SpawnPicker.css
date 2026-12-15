@@ -1,4 +1,4 @@
-/* Session Picker (SI-3, #1366). Layout only — the dialog shell, buttons,
+/* Session Picker (#1366). Layout only — the dialog shell, buttons,
    selects, inputs and toggles all come from src/components/ui/. */
 
 .spawn-picker__path {

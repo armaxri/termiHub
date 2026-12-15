@@ -1,5 +1,5 @@
 /**
- * Run-history helpers (PROD-032): record building (row cap, run location),
+ * Run-history helpers: record building (row cap, run location),
  * CSV/JSON export, and the record-on-finish / re-run hooks.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";

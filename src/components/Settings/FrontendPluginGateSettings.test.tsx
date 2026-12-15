@@ -2,8 +2,8 @@
  * FrontendPluginGateSettings (#2048): the default-off opt-in that gates untrusted
  * frontend-plugin JavaScript. These tests pin that the section + trust warning
  * render, the toggle reflects the projected setting (defaulting off), and flipping
- * it persists the merged settings via `updateSettings`. Part of TFE-007 coverage
- * (#2934).
+ * it persists the merged settings via `updateSettings`. Part of
+ * #2934.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";

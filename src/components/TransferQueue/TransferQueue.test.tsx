@@ -204,7 +204,7 @@ describe("TransferQueue panel", () => {
     );
   }
 
-  it("shows the overall rate and ETA in the footer (PROD-038)", () => {
+  it("shows the overall rate and ETA in the footer", () => {
     seed([
       entry({ id: "t1", transferred: 0, totalBytes: 2048 * 10, speedBytesPerSec: 1024 }),
       entry({ id: "t2", transferred: 0, totalBytes: 2048 * 10, speedBytesPerSec: 1024 }),
@@ -214,7 +214,7 @@ describe("TransferQueue panel", () => {
     expect(query("transfer-queue-throughput")?.textContent).toBe("2 KB/s · ~20s left");
   });
 
-  it("shows the rate but no ETA when a pending size is unknown (PROD-038)", () => {
+  it("shows the rate but no ETA when a pending size is unknown", () => {
     seed([
       entry({ id: "t1", speedBytesPerSec: 1024 }),
       entry({ id: "t2", totalBytes: null, percent: null, speedBytesPerSec: 1024 }),
@@ -223,7 +223,7 @@ describe("TransferQueue panel", () => {
     expect(query("transfer-queue-throughput")?.textContent).toBe("2 KB/s");
   });
 
-  it("hides the footer throughput when every transfer is paused (PROD-038)", () => {
+  it("hides the footer throughput when every transfer is paused", () => {
     seed([entry({ state: "paused", speedBytesPerSec: null })]);
     renderQueue();
     expect(query("transfer-queue")).not.toBeNull();
@@ -299,7 +299,7 @@ describe("TransferQueue panel", () => {
     expect(transferCancel).not.toHaveBeenCalledWith("done");
   });
 
-  // #5625 (R-097): with nothing left to cancel, "Cancel all" is noise.
+  // #5625: with nothing left to cancel, "Cancel all" is noise.
   it("hides Cancel all when every transfer has finished", () => {
     seed([entry({ id: "done", state: "completed" }), entry({ id: "bad", state: "failed" })]);
     act(() =>
@@ -325,7 +325,7 @@ describe("TransferQueue panel", () => {
     expect(query("transfer-cancel-all")).not.toBeNull();
   });
 
-  // #5625 (R-028): the panel gets out of the way once its work is done. It
+  // #5625: the panel gets out of the way once its work is done. It
   // collapses into the status-bar indicator a moment after every transfer has
   // completed, and comes back by itself when a new transfer starts.
   describe("auto-collapse", () => {
@@ -450,12 +450,12 @@ describe("TransferQueue panel", () => {
     });
   });
 
-  // Honest controls (audit FEC-004 / UX-016): the per-row actions must reflect
+  // Honest controls: the per-row actions must reflect
   // the real backend outcome — success only on a true state change, an accurate
   // message on a silent no-op, and an error toast on a rejection.
   function renderPanel(entries: TransferEntry[]) {
     // An SSH (SFTP) session: its queued transfers support Pause/Resume/Retry
-    // since PROD-0012 (#3304), so the honest-control tests run against it.
+    // (#3304), so the honest-control tests run against it.
     seedLiveTab("ssh");
     seed(entries);
     act(() =>
@@ -545,7 +545,7 @@ describe("TransferQueue panel", () => {
     expect(toast.info).toHaveBeenCalledWith("Transfer already finished");
   });
 
-  // #3304: SFTP transfers run on the same queue as FTP (PROD-0012) and honour
+  // #3304: SFTP transfers run on the same queue as FTP and honour
   // pause/resume/retry, so an SSH-session row shows the same controls as FTP.
   it.each(["ssh", "ftp"])("shows Pause, Resume and Retry for a %s-session transfer", (type) => {
     seedLiveTab(type);

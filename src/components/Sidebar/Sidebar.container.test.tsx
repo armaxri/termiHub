@@ -1,5 +1,5 @@
 /**
- * Container-level tests for `Sidebar` (issue #2953 / audit finding TFE-007).
+ * Container-level tests for `Sidebar` (issue #2953).
  *
  * `Sidebar` is a thin multi-store container: it reads `sidebarView` and
  * `sidebarCollapsed` from the app store and switches which panel subcomponent
@@ -183,7 +183,7 @@ describe("Sidebar container (#2953)", () => {
   });
 });
 
-describe("Sidebar landmark (A11Y2-012, #4351)", () => {
+describe("Sidebar landmark (#4351)", () => {
   it("is a complementary landmark named after the active view", () => {
     act(() => {
       useAppStore.setState({ sidebarView: "services", sidebarCollapsed: false });

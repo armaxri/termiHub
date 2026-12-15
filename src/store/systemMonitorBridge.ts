@@ -107,7 +107,7 @@ export type MonitorsViewListener = (view: SystemMonitorsView) => void;
 
 const viewListeners = new Set<MonitorsViewListener>();
 let lastView: SystemMonitorsView = EMPTY_VIEW;
-// The monotonic region-version guard for `lastView` (FES-006): a projected view
+// The monotonic region-version guard for `lastView`: a projected view
 // strictly older than the last applied is a stale, out-of-order delivery and is
 // ignored, so it can never clobber a newer view.
 const versionGuard = makeVersionGuard();

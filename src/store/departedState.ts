@@ -1,6 +1,6 @@
 /**
  * Forget state keyed by a session or tab id once the session or tab left the
- * window (#7329, audit 2026-12 REL-28).
+ * window (#7329).
  *
  * Several small modules keep a module-level map keyed by session id ("asked
  * the backend once per session", "when input was last sent") or by tab id

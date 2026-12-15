@@ -7,7 +7,7 @@ import { FileEditor, LARGE_FILE_THRESHOLD_BYTES } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { fakeBackend, type CommandHandlers } from "@/test/fakeBackend";
 
-// The large-file guard (#PROD-014 / #PERF-002) stats a file before reading it
+// The large-file guard stats a file before reading it
 // and refuses to load blindly above LARGE_FILE_THRESHOLD_BYTES. These tests
 // verify that over-threshold files hit the warning path (no eager read) while
 // under-threshold files open exactly as before.
@@ -95,7 +95,7 @@ function query(testId: string): HTMLElement | null {
   return container.querySelector(`[data-testid="${testId}"]`);
 }
 
-describe("FileEditor — large-file guard (#PROD-014 / #PERF-002)", () => {
+describe("FileEditor — large-file guard", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

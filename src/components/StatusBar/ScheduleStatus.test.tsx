@@ -25,7 +25,7 @@ function view(id: string, enabled: boolean, running = false): ScheduleView {
   };
 }
 
-describe("ScheduleStatus (PROD-043)", () => {
+describe("ScheduleStatus", () => {
   let container: HTMLDivElement;
   let root: Root;
   const pill = () => container.querySelector<HTMLButtonElement>('[data-testid="schedule-status"]');

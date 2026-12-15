@@ -21,7 +21,7 @@ export interface NameDescriptionTagsItem {
 /**
  * The default flat-sidebar fields: `name`, `description`, and every `tag`.
  * Shared by the Macro and Workflow managers, which previously each
- * re-implemented this predicate inline (UISF-020).
+ * re-implemented this predicate inline.
  */
 export function nameDescriptionTagsFields<T extends NameDescriptionTagsItem>(
   item: T
@@ -57,7 +57,7 @@ export interface ListFilter<T> {
 /**
  * Search-query state plus the filtered list for a flat list or picker.
  * Encapsulates the `query` useState and the filter memo that the Macro,
- * Workflow, and Recent Sessions sidebars each duplicated inline (UISF-020), and
+ * Workflow, and Recent Sessions sidebars each duplicated inline, and
  * delegates matching to the shared {@link textFieldsMatchQuery} (#4372).
  *
  * Pass a **stable** `getFields` reference (a module-level function such as

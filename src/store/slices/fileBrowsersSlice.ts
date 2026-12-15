@@ -33,8 +33,8 @@ export function sessionListErrorMessage(err: unknown): string {
   return listingFailureMessage(err);
 }
 
-// Per-pane monotonic request sequence for the file-browser list operations
-// (SM-007). A directory listing is async: if the user navigates from folder A to
+// Per-pane monotonic request sequence for the file-browser list operations.
+// A directory listing is async: if the user navigates from folder A to
 // folder B while A's listing is still in flight and A's response resolves *last*,
 // its terminal `loadSucceeded`/`loadFailed` would clobber B and land the browser
 // back on the folder the user already left. Each navigate/refresh captures the
@@ -114,7 +114,7 @@ export async function resolveSessionListedPath(
 
 /**
  * SFTP / local file-browser domain slice — the first cut of the appStore
- * god-module split (ARCH-001 / FES-011).
+ * god-module split.
  *
  * The view (active pane, per-pane cwd/listing/loading/error, and the copy-cut
  * clipboard) does NOT live here (#2283): it is owned by the backend
@@ -149,7 +149,7 @@ export interface FileBrowsersSlice {
   setFileBrowserMode: (mode: "local" | "session" | "none") => void;
 
   /**
-   * Dismiss a pane's failed-listing error banner without re-listing (SM-008).
+   * Dismiss a pane's failed-listing error banner without re-listing.
    * Clears only the pane's `error`, leaving its last-good path/listing intact —
    * the recovery counterpart to `refreshLocal`/`refreshSession` (Retry).
    */
@@ -181,7 +181,7 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
     if (/^[A-Za-z]:$/.test(normalizedPath)) {
       normalizedPath = normalizedPath + "/";
     }
-    // Claim the latest local-pane request slot (SM-007): a slower earlier
+    // Claim the latest local-pane request slot: a slower earlier
     // listing that resolves after this one must not overwrite it.
     const requestSeq = ++localFileBrowserRequestSeq;
     localPendingPath = normalizedPath;
@@ -232,7 +232,7 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
   setSessionFileBrowserId: (sessionId) => set({ sessionFileBrowserId: sessionId }),
 
   navigateSession: async (sessionId: string, path: string) => {
-    // Claim the latest session-pane request slot (SM-007): a slower earlier
+    // Claim the latest session-pane request slot: a slower earlier
     // listing that resolves after this one must not overwrite it.
     const requestSeq = ++sessionFileBrowserRequestSeq;
     sessionPending = { sessionId, path };
@@ -300,7 +300,7 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
     mirrorFileBrowserIntent("fileBrowser.setMode", { mode });
   },
 
-  // Dismiss a pane's failed-listing error (SM-008) — a client-originated
+  // Dismiss a pane's failed-listing error — a client-originated
   // transition with no async list op, unlike navigate/refresh.
   clearFileBrowserError: (pane) => {
     mirrorFileBrowserIntent("fileBrowser.clearError", { pane });

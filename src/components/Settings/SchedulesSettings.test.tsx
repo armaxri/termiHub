@@ -8,7 +8,7 @@ import type { ScheduleView } from "@/types/schedule";
 import { SchedulesSettings, schedulesSummary, schedulesTroubleText } from "./SchedulesSettings";
 
 /**
- * Settings ▸ Automation ▸ Schedules (#5860, R-018): schedules have one list, in
+ * Settings ▸ Automation ▸ Schedules (#5860): schedules have one list, in
  * the Automations sidebar. This page says so, counts them and opens that list;
  * it does not show a second list with other controls.
  */
@@ -85,7 +85,7 @@ describe("SchedulesSettings (#5860)", () => {
     expect(schedulesSummary(total, on, paused)).toBe(text);
   });
 
-  it("says what needs fixing, as the status bar does, and offers the fix (G-003)", () => {
+  it("says what needs fixing, as the status bar does, and offers the fix", () => {
     render([
       view({
         lastResult: {
@@ -115,7 +115,7 @@ describe("SchedulesSettings (#5860)", () => {
     expect(schedulesTroubleText(blocked, concern)).toBe(text);
   });
 
-  it("marks the list it opens, so the user sees what changed (G-009)", () => {
+  it("marks the list it opens, so the user sees what changed", () => {
     const before = useAutomationSections.getState().schedulesRevealed;
     render([]);
     act(() => query("schedules-settings-open")!.click());

@@ -1,5 +1,5 @@
 /**
- * TerminalView toolbar actions (#5172, COV-013): broadcast stop/start, the
+ * TerminalView toolbar actions (#5172): broadcast stop/start, the
  * split and close-panel handlers, macro playback cancel, and the wiring of the
  * three toolbar dialogs.
  *

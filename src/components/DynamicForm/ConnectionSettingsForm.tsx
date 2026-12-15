@@ -111,7 +111,7 @@ interface ConnectionSettingsFormProps {
   serialPortAgentId?: string;
   /**
    * Whether `dockerContainer` fields may list the LOCAL container runtime's
-   * containers (PROD-017). Pass `false` for agent-hosted connections, whose
+   * containers. Pass `false` for agent-hosted connections, whose
    * containers live on the agent's machine; the field then accepts a typed
    * name/ID only. Defaults to `true`.
    */
@@ -231,7 +231,7 @@ export function ConnectionSettingsForm({
 }: ConnectionSettingsFormProps) {
   const zodSchema = useMemo(() => settingsSchemaToZod(schema), [schema]);
 
-  // The shared RHF + zod scaffold (UISF2-003): `watchedValues` is a complete,
+  // The shared RHF + zod scaffold: `watchedValues` is a complete,
   // stable snapshot of the form, and `schemaErrors` holds every zod issue. Only
   // the visible fields' errors count towards validity (see `validity` below).
   const {
@@ -319,7 +319,7 @@ export function ConnectionSettingsForm({
   // match this snapshot, which suppresses the no-op `onChange` that `reset`
   // echoes on a type switch — WITHOUT a sticky "am I resetting?" flag.
   //
-  // A flag was the previous approach and was unsafe (FEC-019): it was set before
+  // A flag was the previous approach and was unsafe: it was set before
   // `reset`, expecting the synchronous watch echo to consume it, but that echo is
   // not guaranteed to reach our subscription. When the parent passes a fresh
   // `onChange` identity on the switch render, React tears the watch subscription
@@ -670,7 +670,7 @@ function matchHostOf(key: string | undefined, values: Record<string, unknown>): 
 /**
  * One settings group section. A plain group renders its label as a static
  * heading with its fields below; a group flagged `collapsed` (progressive
- * disclosure, UX-008) delegates to {@link CollapsibleGroupSection}. Kept as a
+ * disclosure) delegates to {@link CollapsibleGroupSection}. Kept as a
  * thin switch so only genuinely-collapsible groups pay for the open/close
  * state.
  */

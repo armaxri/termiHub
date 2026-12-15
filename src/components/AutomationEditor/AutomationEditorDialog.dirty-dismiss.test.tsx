@@ -1,5 +1,5 @@
 /**
- * Regression tests for UX2-004 (#4314): the editor must not drop an automation
+ * Regression tests for #4314: the editor must not drop an automation
  * on Escape, a scrim click or Cancel. Every kind of edit counts; a clean editor
  * closes immediately.
  */
@@ -33,7 +33,7 @@ async function open(isNew = false): Promise<void> {
   editor = await mountEditor(stored, { isNew });
 }
 
-describe("AutomationEditorDialog — dirty dismiss (UX2-004)", () => {
+describe("AutomationEditorDialog — dirty dismiss", () => {
   it.each([
     ["Escape", () => pressEscape("automation-editor-name")],
     ["scrim click", () => clickScrim("automation-editor-dialog")],
@@ -96,7 +96,7 @@ describe("AutomationEditorDialog — dirty dismiss (UX2-004)", () => {
     expect(unsavedPromptOpen()).toBe(false);
   });
 
-  it("says on the prompt that a draft with an invalid step cannot be saved (#6249, R-010)", async () => {
+  it("says on the prompt that a draft with an invalid step cannot be saved (#6249)", async () => {
     await open();
     click("automation-editor-step-toggle-0");
     typeInto("automation-editor-keys-text-0-0", "\\q");

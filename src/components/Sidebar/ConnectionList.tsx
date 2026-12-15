@@ -2268,7 +2268,7 @@ export function ConnectionList() {
       ? remoteAgentsOverride.collapsed
       : remoteAgentsEmpty;
   // After the editor creates or saves an agent, expand Remote agents and
-  // scroll the agent into view once its row renders (R-081, #5851).
+  // scroll the agent into view once its row renders (#5851).
   const [revealAgentId, setRevealAgentId] = useState<string | null>(null);
   useEffect(
     () =>
@@ -2317,7 +2317,7 @@ export function ConnectionList() {
       : {};
   const isOuterResizable = "onMouseDown" in outerResizeProps;
 
-  // One filter for saved and agent connections (R-035). Remote Agents search
+  // One filter for saved and agent connections. Remote Agents search
   // (#2485): the query narrows *which* agents render, not
   // only each agent's contents. An agent is surfaced when its own name/label
   // matches (e.g. `dev0` → "Dev Agent (dev0)") OR it holds a matching saved
@@ -2374,7 +2374,7 @@ export function ConnectionList() {
   );
 
   // Whether the agents' section shows a match, so the saved tree does not say
-  // that nothing matches above it (R-035).
+  // that nothing matches above it.
   const agentsMatch = experimental && normalizedAgentQuery !== "" && visibleAgents.length > 0;
   const nothingMatches = filter !== null && !savedMatch(filter) && !agentsMatch;
   // Only the agents match: Saved shrinks to its header and a muted line, so the
@@ -2395,7 +2395,7 @@ export function ConnectionList() {
 
   return (
     <div className="connection-list">
-      {/* One filter for the saved and the agents' connections (R-035). */}
+      {/* One filter for the saved and the agents' connections. */}
       <div className="connection-list__filter">
         <SearchInput
           value={filterQuery}

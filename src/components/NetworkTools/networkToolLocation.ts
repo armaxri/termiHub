@@ -24,7 +24,7 @@ export interface NetworkToolLocationInfo {
   agentUnavailableReason?: string;
   /**
    * Each item of the tool chooses its own machine (the HTTP monitor), so its
-   * tab has no tab-level "Run on" at all (F-009).
+   * tab has no tab-level "Run on" at all.
    */
   perItem?: boolean;
 }
@@ -32,12 +32,12 @@ export interface NetworkToolLocationInfo {
 /**
  * Maps each frontend {@link NetworkTool} to its run-location behaviour (#2191).
  *
- * Every diagnostic tool can run on an agent (PROD-033): ping, traceroute, port
+ * Every diagnostic tool can run on an agent: ping, traceroute, port
  * scan, DNS, Wake-on-LAN and open ports proxy to the agent's `network.*`
  * methods, and ping sweep runs through the agent's generic `tool.run`. The HTTP
  * monitor is the one exception: a monitor is hosted on an agent **per monitor**
  * (its own "Run on" field, via `service.*`), so its tab shows no tab-level
- * selector (F-009).
+ * selector.
  */
 export const NETWORK_TOOL_LOCATION: Record<NetworkTool, NetworkToolLocationInfo> = {
   ping: { backendKey: "ping", agentAllowed: true },

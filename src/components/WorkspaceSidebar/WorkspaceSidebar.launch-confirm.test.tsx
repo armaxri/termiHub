@@ -1,5 +1,5 @@
 /**
- * Regression tests for UX-026 / UX2-002.
+ * Regression tests for the workspace-launch live-session confirm.
  *
  * Launching a workspace runs `teardownAllSessions` before it swaps the layout.
  * The live-session confirm now lives in the shared `requestLaunchWorkspace`
@@ -72,7 +72,7 @@ async function renderSidebar() {
   await flush();
 }
 
-describe("WorkspaceSidebar — launch confirmation (UX-026)", () => {
+describe("WorkspaceSidebar — launch confirmation", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

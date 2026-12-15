@@ -114,10 +114,10 @@ export interface ProjectedSessionLifecycleSlice {
   /** True while the agent is actively reconnecting (region `status: reconnecting`). */
   reconnecting: boolean;
   /** The failed-(re)connect error, if any (region `status: failed` or the
-   * terminal non-retryable `authFailed`, SM-005, + `error`). */
+   * terminal non-retryable `authFailed`, + `error`). */
   disconnectError: string | undefined;
   /** True when the projected status is the terminal, non-retryable `authFailed`
-   * state (SM-005): a genuine auth rejection. The overlay renders the same terminal
+   * state: a genuine auth rejection. The overlay renders the same terminal
    * error treatment as a plain failure but with auth-specific wording; the user
    * must fix credentials and manually reconnect (the loop was never armed). */
   authFailed: boolean;
@@ -132,8 +132,8 @@ export interface ProjectedSessionLifecycleSlice {
   /** The backend-supplied "why the session could not be recovered" message shown
    * in the session-lost notice, if any (#2512). `undefined` unless `sessionLost`. */
   sessionLostError: string | undefined;
-  /** True when another desktop/window took this session over (SM-003,
-   * single-attach): the overlay shows "Taken over" with a Reclaim action and
+  /** True when another desktop/window took this session over
+   * (single-attach): the overlay shows "Taken over" with a Reclaim action and
    * terminal input is dropped. Sourced from the region's sticky `evicted` state. */
   evicted: boolean;
   /** The backend-supplied "taken over by …" note, if any. `undefined` unless
@@ -202,7 +202,7 @@ export function useProjectedSessionLifecycle(tabId: string): ProjectedSessionLif
   // the region emits a new snapshot), so keying on it keeps the returned object
   // referentially stable across unrelated re-renders — otherwise a fresh object
   // literal each render re-runs every consumer's effects / re-renders memoized
-  // children even when nothing changed (FES-010). Mirrors the sibling
+  // children even when nothing changed. Mirrors the sibling
   // `useProjectedSessionLifecycleMaps`, which already memoizes its map view.
   return useMemo(() => {
     const p = projected;
@@ -243,7 +243,7 @@ export interface ProjectedSessionLifecycleMaps {
    * from a stale-green "connected" when the session could not be recovered (#2524).
    */
   terminalSessionLost: Record<string, boolean>;
-  /** Tabs whose session another desktop/window took over (SM-003). */
+  /** Tabs whose session another desktop/window took over. */
   terminalEvicted: Record<string, boolean>;
   /** Tabs whose session has **exited** (#2621): the overlay/view-mode mount gate,
    * derived purely from the region ({@link effectiveExitedMap}, #2625). Drives the

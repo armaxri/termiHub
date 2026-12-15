@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-// Explicit user "Disconnect" (UX-015): drop a tab's live backend connection while
+// Explicit user "Disconnect": drop a tab's live backend connection while
 // keeping the tab open in a reconnectable state — distinct from closing the tab,
 // which tears it down and loses the scrollback. These tests assert the store
 // action drops the session (via the intentional-kill path) and never removes the
@@ -63,7 +63,7 @@ function makeLiveTerminalTab(sessionId: string, persistentConnectionId?: string)
     );
 }
 
-describe("disconnectTerminal (UX-015)", () => {
+describe("disconnectTerminal", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     useAppStore.setState(useAppStore.getInitialState());
@@ -114,7 +114,7 @@ describe("disconnectTerminal (UX-015)", () => {
     expect(liveTabIds()).toContain(tabId);
   });
 
-  it("clears the intentional-kill marker when the close rejects (FES2-003)", async () => {
+  it("clears the intentional-kill marker when the close rejects", async () => {
     closeTerminalMock.mockImplementationOnce(() => Promise.reject(new Error("backend down")));
     const tabId = makeLiveTerminalTab("sess-1");
 
@@ -129,7 +129,7 @@ describe("disconnectTerminal (UX-015)", () => {
     expect(liveTabIds()).toContain(tabId);
   });
 
-  it("clears the intentional-kill marker when the detach rejects (FES2-003)", async () => {
+  it("clears the intentional-kill marker when the detach rejects", async () => {
     detachPersistentTabMock.mockImplementationOnce(() => Promise.reject(new Error("stuck")));
     const tabId = makeLiveTerminalTab("sess-1", "persist-1");
 

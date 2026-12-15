@@ -453,7 +453,7 @@ describe("ConnectionEditor — Save and connect credential handling", () => {
     expect(toast.info).toHaveBeenCalled();
   });
 
-  it("prompts to unlock the credential store before resolving when locked (G3, #1144)", async () => {
+  it("prompts to unlock the credential store before resolving when locked (#1144)", async () => {
     // Regression: Save and connect was the only connect path missing the
     // mode===master_password && status===locked unlock gate. With the store
     // locked it silently fell back to an interactive password prompt instead

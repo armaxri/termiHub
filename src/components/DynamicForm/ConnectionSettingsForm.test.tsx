@@ -193,7 +193,7 @@ describe("ConnectionSettingsForm", () => {
     expect(shellInput!.value).toBe("");
   });
 
-  // Regression for FEC-019: on a connection-type switch the form calls `reset`
+  // Regression: on a connection-type switch the form calls `reset`
   // and previously set an `isResetting` flag, expecting the ensuing `watch`
   // emission to consume it. But when the parent hands a fresh `onChange`
   // identity on that same render, React tears the watch subscription down and
@@ -202,7 +202,7 @@ describe("ConnectionSettingsForm", () => {
   // consumed. It then swallowed the *next* genuine user edit — Save persisted
   // the stale value. The fix drops the sticky flag for a value-snapshot
   // comparison, so a real edit always propagates.
-  it("propagates a genuine edit after a schema switch that drops the reset watch echo (FEC-019)", () => {
+  it("propagates a genuine edit after a schema switch that drops the reset watch echo", () => {
     const SCHEMA_A: SettingsSchema = {
       groups: [
         {
@@ -280,7 +280,7 @@ describe("ConnectionSettingsForm", () => {
     expect(query("dynamic-field-password")).toBeNull();
   });
 
-  describe("visibleWhen against a default-on toggle (PARITY-008)", () => {
+  describe("visibleWhen against a default-on toggle", () => {
     const RECONNECT_SCHEMA: SettingsSchema = {
       groups: [
         {
@@ -547,9 +547,9 @@ describe("ConnectionSettingsForm", () => {
     });
   });
 
-  // UX-008: a group flagged `collapsed` renders behind an expander, starting
+  // A group flagged `collapsed` renders behind an expander, starting
   // closed, so a basic SSH connection shows only the essential groups.
-  describe("progressive disclosure of collapsed groups (UX-008)", () => {
+  describe("progressive disclosure of collapsed groups", () => {
     const COLLAPSIBLE_SCHEMA: SettingsSchema = {
       groups: [
         {

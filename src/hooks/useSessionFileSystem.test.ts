@@ -65,8 +65,7 @@ vi.mock("@/services/api", () => ({
   // SFTP-backed suite overrides this to resolve.
   sessionHasExecCapability: vi.fn(() => Promise.reject(new Error("not sftp-backed"))),
   // Default: false → session is NOT queue-capable (Docker / agent), so transfers
-  // use the byte-based fallback. The SFTP and FTP suites override this to true
-  // (PROD-010).
+  // use the byte-based fallback. The SFTP and FTP suites override this to true.
   sessionSupportsTransferQueue: vi.fn(() => Promise.resolve(false)),
   // Default: no chmod / chown / symlink (Docker / FTP / WSL). The attribute-op
   // suite overrides this per session type (#4353).
@@ -435,7 +434,7 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
     );
   });
 
-  // PROD-0013: a session→session copy between two SFTP-backed sessions streams
+  // A session→session copy between two SFTP-backed sessions streams
   // directly source→destination through the desktop as ONE tracked transfer —
   // no local temp file, no byte round-trip. This replaces the pre-PROD-0013
   // download-to-temp + upload dance (two rows + a local disk copy, #2469). The
@@ -509,7 +508,7 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
   });
 
   // A cross-session SFTP↔SFTP paste routes the direct copy between the two
-  // distinct sessions (source id ≠ destination id) exactly once (PROD-0013).
+  // distinct sessions (source id ≠ destination id) exactly once.
   it("routes a cross-session SFTP copy directly between the two sessions", async () => {
     vi.mocked(sessionCopyRemote).mockResolvedValue(0);
 
@@ -607,7 +606,7 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     expect(vi.mocked(sessionDownload)).not.toHaveBeenCalled();
   });
 
-  // UX-017: a byte-based download is a blocking round-trip with no
+  // A byte-based download is a blocking round-trip with no
   // transfer-progress event, so it must surface its own success/error toast.
   it("surfaces a success toast when a byte-based download succeeds", async () => {
     const api = await mountHook();
@@ -1206,7 +1205,7 @@ describe("useSessionFileSystem — mutation + clipboard wiring", () => {
   });
 });
 
-// PROD-010: an FTP session is a queue-capable byte backend — the exec probe
+// An FTP session is a queue-capable byte backend — the exec probe
 // REJECTS (it is not SFTP-backed, so no VS Code / chmod), but the
 // session_supports_transfer_queue probe RESOLVES true, so download/upload route
 // through the rich queue engine (session_download / session_upload) exactly like
@@ -1339,7 +1338,7 @@ describe("useSessionFileSystem — FTP transport (queue-capable, not SFTP)", () 
   });
 });
 
-// PROD-004: pasting a DIRECTORY must copy the whole subtree, not silently drop
+// Pasting a DIRECTORY must copy the whole subtree, not silently drop
 // its contents. Same-backend copies route through the recursive server-side
 // `copy()` capability (#3201, `session_copy`); cross-session / byte-based /
 // local→session pastes recreate the destination tree (`session_mkdir`) and copy
@@ -1376,7 +1375,7 @@ function fileEntry(name: string, path: string): FileEntry {
   };
 }
 
-describe("useSessionFileSystem — recursive directory paste (PROD-004)", () => {
+describe("useSessionFileSystem — recursive directory paste", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

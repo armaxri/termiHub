@@ -1,5 +1,5 @@
 /**
- * Pins the startup hydration order of `loadFromBackend` (ARCH-001/FES-011, #2881).
+ * Pins the startup hydration order of `loadFromBackend` (#2881).
  *
  * `loadFromBackend` is the store's startup orchestrator: it primes the
  * region subscriptions, hydrates the persisted settings side-effects, loads the

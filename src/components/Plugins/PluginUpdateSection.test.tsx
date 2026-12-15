@@ -1,5 +1,5 @@
 /**
- * Tests for the plugin detail panel's update block (PROD-051): each check state
+ * Tests for the plugin detail panel's update block: each check state
  * renders its message, "Check for updates" checks only this plugin, and
  * "Download & install…" downloads + validates the package and hands it to the
  * normal install dialog (never installing it directly).
@@ -176,7 +176,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("PluginUpdateSection (PROD-051)", () => {
+describe("PluginUpdateSection", () => {
   it("explains the opt-in model before any check and offers no download", () => {
     render();
     expect(q("plugin-update-idle")?.textContent).toContain(

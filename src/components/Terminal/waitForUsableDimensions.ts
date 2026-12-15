@@ -10,7 +10,7 @@ export const MIN_REATTACH_COLS = MIN_SAFE_FIT_COLS;
  * Wall-clock bound (ms) on the reattach dimension wait. Measured with
  * `Date.now()`, not by counting animation frames, so it elapses even when the
  * window is minimized or occluded and `requestAnimationFrame` never fires
- * (#4381, WA-FE2-008).
+ * (#4381).
  */
 export const REATTACH_FIT_TIME_BOUND_MS = 3000;
 

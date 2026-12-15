@@ -1,4 +1,4 @@
-/* Loading state for a lazily code-split panel chunk (the file editor, PERF-001).
+/* Loading state for a lazily code-split panel chunk (the file editor).
    Kept Monaco-free so it can render before the editor chunk arrives. */
 .split-view__lazy-fallback {
   display: flex;

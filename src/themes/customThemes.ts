@@ -119,7 +119,7 @@ export function resolveCustomTheme(custom: ThemeDefinition): ThemeDefinition {
     colors[key] = typeof value === "string" && value.trim() !== "" ? value : base.colors[key];
   }
   // Not user-editable: always derived from the (possibly edited) accent, so a
-  // stale white copied from the base can never sit on a light accent (UI2-003).
+  // stale white copied from the base can never sit on a light accent.
   colors.textOnAccent = deriveTextOnAccent(colors.accentColor);
   // Likewise derived, from the (possibly edited) muted/secondary and row
   // colours (#5200, #5249).

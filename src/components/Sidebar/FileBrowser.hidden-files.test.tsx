@@ -1,5 +1,5 @@
 /**
- * Tests for the file browser show/hide hidden-files toggle (PROD-008).
+ * Tests for the file browser show/hide hidden-files toggle.
  *
  * Dot-prefixed entries are shown, dimmed, by default (#7145: termiHub is an
  * expert tool). The "Show hidden files" toggle hides them, and its state is
@@ -94,7 +94,7 @@ function row(name: string): HTMLElement | null {
 setupFileBrowsersRegion();
 setupVirtualListSizing();
 
-describe("FileBrowser — hidden-files toggle (PROD-008)", () => {
+describe("FileBrowser — hidden-files toggle", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

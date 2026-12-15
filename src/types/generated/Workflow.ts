@@ -37,7 +37,7 @@ steps: Array<WorkflowStep>,
  */
 triggers: Array<WorkflowTrigger>, 
 /**
- * Optional declared parameters (PROD-0040) interpolated into step text
+ * Optional declared parameters interpolated into step text
  * fields via `${name}`. Empty and omitted from JSON for a workflow that
  * uses no parameters, so existing files round-trip byte-identically.
  */

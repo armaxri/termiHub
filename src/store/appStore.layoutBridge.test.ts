@@ -235,7 +235,7 @@ describe("E2 — region is the sole writer of appStore's layout", () => {
   });
 });
 
-describe("SM-027 — a rejected layout.* intent rolls back coupled non-layout fields too", () => {
+describe("a rejected layout.* intent rolls back coupled non-layout fields too", () => {
   // The optimistic apply commits the panel-tree structure AND the coupled
   // non-layout fields a reducer returns (`tabContent`, `zoomedTabId`, the per-tab
   // maps) before the backend acks. A rejection must revert BOTH together — leaving
@@ -251,7 +251,7 @@ describe("SM-027 — a rejected layout.* intent rolls back coupled non-layout fi
 
     // Structure reverted (the existing overlay rollback): the new tab is gone.
     expect(tabIds(layoutState().rootPanel)).toEqual(beforeTreeIds);
-    // Coupled field reverted (SM-027): no stale `tabContent` entry lingers for the
+    // Coupled field reverted: no stale `tabContent` entry lingers for the
     // rejected tab — the by-id map matches its pre-apply keys exactly.
     expect(useAppStore.getState().tabContent[newId]).toBeUndefined();
     expect(Object.keys(useAppStore.getState().tabContent).sort()).toEqual(beforeContentIds);
@@ -268,7 +268,7 @@ describe("SM-027 — a rejected layout.* intent rolls back coupled non-layout fi
 
     // Structure reverted: focus is back on the pre-apply panel.
     expect(layoutState().activePanelId).toBe("a");
-    // Coupled field reverted (SM-027): the zoom overlay still targets t1, not b's
+    // Coupled field reverted: the zoom overlay still targets t1, not b's
     // t3 — it does not strand a tab that is no longer in the focused panel.
     expect(useAppStore.getState().zoomedTabId).toBe("t1");
   });

@@ -32,7 +32,7 @@ export function validateTunnelType(tunnelType: TunnelType): TunnelValidation {
     if (key.endsWith("Host")) {
       const host = typeof value === "string" ? value : "";
       const err = validateHost(host, key === bindField(tunnelType) ? "Address" : "Host");
-      // What a local tunnel reaches is asked for in words (V-006).
+      // What a local tunnel reaches is asked for in words.
       const target = tunnelType.type === "local" && key === "remoteHost";
       if (err) errors[key] = target && host.trim() === "" ? t("tunnel.editor.target.missing") : err;
     } else if (key.endsWith("Port")) {

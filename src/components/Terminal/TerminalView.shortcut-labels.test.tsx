@@ -1,6 +1,6 @@
 /**
  * The Toggle Sidebar tooltip/aria-label shows the effective binding from the
- * keybinding service (#4374, WA-FE2-003) instead of a hand-built string that
+ * keybinding service (#4374) instead of a hand-built string that
  * sniffed `navigator.platform` and showed the wrong key on Windows/Linux.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -61,7 +61,7 @@ function renderView(): void {
   act(() => root.render(<TerminalView />));
 }
 
-describe("TerminalView — Toggle Sidebar shortcut label (#4374, WA-FE2-003)", () => {
+describe("TerminalView — Toggle Sidebar shortcut label (#4374)", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
   });
@@ -94,7 +94,7 @@ describe("TerminalView — Toggle Sidebar shortcut label (#4374, WA-FE2-003)", (
   });
 });
 
-describe("TerminalView landmark (A11Y2-012, #4351)", () => {
+describe("TerminalView landmark (#4351)", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
   });

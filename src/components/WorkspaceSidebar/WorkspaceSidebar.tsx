@@ -53,7 +53,7 @@ export function WorkspaceSidebar() {
 
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   // The save that is waiting on an overwrite confirmation because its name
-  // collides with an existing workspace (UX-027). `id` is the existing
+  // collides with an existing workspace. `id` is the existing
   // workspace's id, reused so overwriting is a true in-place update.
   const [pendingOverwrite, setPendingOverwrite] = useState<{
     id: string;
@@ -61,7 +61,7 @@ export function WorkspaceSidebar() {
     scope: SaveWorkspaceScope;
     description?: string;
   } | null>(null);
-  // The delete/export/import flows come from the shared sidebar hooks (UISF-020).
+  // The delete/export/import flows come from the shared sidebar hooks.
   const exportWorkspacesToFile = useJsonFileExport("workspaces");
   const importWorkspacesFromFile = useJsonFileImport("workspaces");
   const workspaceDelete = useDeleteConfirm<{ id: string; name: string }>(async ({ id }) => {
@@ -80,8 +80,8 @@ export function WorkspaceSidebar() {
     openWorkspaceEditorTab(null);
   }, [openWorkspaceEditorTab]);
 
-  // Launching tears down every live session (UX-026). The live-session confirm
-  // sits in the shared `requestLaunchWorkspace` entry point (UX2-002), rendered
+  // Launching tears down every live session. The live-session confirm
+  // sits in the shared `requestLaunchWorkspace` entry point, rendered
   // by the app-level ConfirmWorkspaceLaunchDialog, so every launch path shares it.
   const handleLaunch = useCallback(
     (workspaceId: string) => requestLaunchWorkspace(workspaceId),
@@ -103,7 +103,7 @@ export function WorkspaceSidebar() {
   );
 
   // Open the confirmation dialog rather than deleting immediately — delete is a
-  // destructive one-click action on a named workspace (GAP G7).
+  // destructive one-click action on a named workspace.
   const handleDelete = useCallback(
     (workspaceId: string) => {
       const workspace = workspaces.find((ws) => ws.id === workspaceId);
@@ -114,7 +114,7 @@ export function WorkspaceSidebar() {
   );
 
   // Persist the current layout as a workspace. `overwriteId` reuses an existing
-  // workspace's id so the save is a true update rather than a duplicate (UX-027).
+  // workspace's id so the save is a true update rather than a duplicate.
   const persistWorkspace = useCallback(
     async (
       name: string,
@@ -130,7 +130,7 @@ export function WorkspaceSidebar() {
       } catch (err) {
         // Keep the dialog open so the user does not falsely believe the save
         // succeeded (disk full / permission / lock poisoned would otherwise
-        // vanish silently — GAP G2).
+        // vanish silently).
         const message = errorMessage(err);
         frontendLog("workspace", `Failed to save workspace "${name}": ${message}`);
         toast.failure({ title: `Couldn't save workspace`, reason: message });
@@ -143,7 +143,7 @@ export function WorkspaceSidebar() {
   const handleSaveCurrent = useCallback(
     async (name: string, scope: SaveWorkspaceScope, description?: string) => {
       // Saving over an existing name used to silently create a second,
-      // indistinguishable workspace (UX-027). Detect the collision (trimmed,
+      // indistinguishable workspace. Detect the collision (trimmed,
       // case-insensitive — matching the connection editor's unique-name check)
       // and defer to an overwrite confirmation instead of writing straight away.
       const target = name.trim().toLowerCase();
@@ -213,7 +213,7 @@ export function WorkspaceSidebar() {
   const loadWorkspaces = useAppStore((s) => s.loadWorkspaces);
 
   // A cancelled file dialog is a silent no-op (no toast). Only a genuine failure
-  // surfaces an error (GAP G8).
+  // surfaces an error.
   //
   // A tab bound to a connection id that several connection files hold has no
   // portable name and is exported by id (#3625). Once the file is written, each
@@ -239,8 +239,7 @@ export function WorkspaceSidebar() {
   }, [exportWorkspacesToFile]);
 
   // A cancelled file dialog is a silent no-op. A parse failure or duplicate-skip
-  // must be reported so the user can tell if 0, some, or all workspaces imported
-  // (GAP G8).
+  // must be reported so the user can tell if 0, some, or all workspaces imported.
   //
   // Dangling connection references (a tab pointing at a connection that no longer
   // exists) are non-fatal: the workspace still imports and the tab is kept, but

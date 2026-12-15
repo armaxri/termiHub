@@ -38,10 +38,10 @@ export interface AgentMoreMenuProps {
 }
 
 /**
- * A connected agent row's "…" menu (R-013, #5851): the agent's less frequent
+ * A connected agent row's "…" menu (#5851): the agent's less frequent
  * actions in one labelled menu instead of bare icons that took a row of their
- * own. Disconnect and Shut down agent stay two distinct teardown intents (G9,
- * #1237): both end the open tabs on the agent, and background sessions keep
+ * own. Disconnect and Shut down agent stay two distinct teardown intents
+ * (#1237): both end the open tabs on the agent, and background sessions keep
  * running either way; Shut down agent also stops the agent with its tunnels and
  * services, after a confirm (#7123).
  */

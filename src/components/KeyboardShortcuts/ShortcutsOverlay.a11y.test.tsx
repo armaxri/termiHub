@@ -1,7 +1,7 @@
 /**
  * Accessibility (a11y) regression test for the {@link ShortcutsOverlay} — a real,
- * store-backed dialog composed from the shared `ui/` primitives (audit finding
- * TFE-012). It renders a keyboard cheat-sheet table inside a Modal; auditing it
+ * store-backed dialog composed from the shared `ui/` primitives.
+ * It renders a keyboard cheat-sheet table inside a Modal; auditing it
  * guards the dialog name, the search field's accessible name, and the table
  * structure against regression. See `src/test/axe.ts` for the shared helper.
  */
@@ -25,7 +25,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("ShortcutsOverlay — accessibility (TFE-012)", () => {
+describe("ShortcutsOverlay — accessibility", () => {
   it("has no a11y violations when open", async () => {
     act(() => root.render(<ShortcutsOverlay open onOpenChange={() => {}} />));
     expect(await checkA11y()).toHaveNoViolations();

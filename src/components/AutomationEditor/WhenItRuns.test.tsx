@@ -1,6 +1,6 @@
 /**
- * "When it runs" (#5818): triggers with their settings right under them
- * (R-158), the Armed switch, and the schedules that run the automation.
+ * "When it runs" (#5818): triggers with their settings right under them,
+ * the Armed switch, and the schedules that run the automation.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -96,7 +96,7 @@ describe("triggers", () => {
     expect(first.textContent).toContain("You can always run it yourself");
   });
 
-  it("marks the run-by-hand line as a note, not a Run button (#6249, R-011)", async () => {
+  it("marks the run-by-hand line as a note, not a Run button (#6249)", async () => {
     await open();
     const line = query("automation-editor-when-manual")!;
     expect(line.querySelector(".lucide-play")).toBeNull();
@@ -120,7 +120,7 @@ describe("triggers", () => {
     expect(await savedTriggers()).toEqual([{ kind: "on-connect", connectionIds: ["conn-2"] }]);
   });
 
-  it("names a deleted connection, says the trigger starts nothing, and removes it (A-025)", async () => {
+  it("names a deleted connection, says the trigger starts nothing, and removes it", async () => {
     await open([
       { kind: "on-output-match", connectionIds: ["Work/Old Box"], pattern: "Continue?" },
     ]);
@@ -207,7 +207,7 @@ describe("triggers", () => {
     expect(query("automation-editor-when-waits")).toBeNull();
   });
 
-  it("offers no trigger that can never start it without its reason (C-001)", async () => {
+  it("offers no trigger that can never start it without its reason", async () => {
     await open([{ kind: "on-output-match", connectionIds: ["conn-1"], pattern: "x" }], {
       steps: [{ kind: "wait-for-user" }],
     });
@@ -233,7 +233,7 @@ describe("triggers", () => {
     }
   });
 
-  it("shows the limits that apply as placeholders (A-026)", async () => {
+  it("shows the limits that apply as placeholders", async () => {
     await open([{ kind: "on-output-match", connectionIds: ["conn-1"], pattern: "x" }]);
     // A dimmed number alone read as a set value (#6183, editor-8): say it is the default.
     expect(query("automation-trigger-cooldown-0")).toHaveProperty("placeholder", "10 (default)");

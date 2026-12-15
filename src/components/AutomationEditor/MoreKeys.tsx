@@ -11,7 +11,7 @@ export interface MoreKeysProps {
 }
 
 /**
- * The keys that have no letter (B-013), each inserted with a click: nobody has to
+ * The keys that have no letter, each inserted with a click: nobody has to
  * know that Arrow up is `⎋[A`. Any other byte can still be written.
  */
 export function MoreKeys({ path, onInsert }: MoreKeysProps) {

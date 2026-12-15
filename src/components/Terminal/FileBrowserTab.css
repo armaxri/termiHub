@@ -14,7 +14,7 @@
 }
 
 /* The phase body (icon/heading/hint/actions) is the shared ContentOverlay
-   primitive (UISF2-006); only the placeholder icon tone lives here. */
+   primitive; only the placeholder icon tone lives here. */
 .file-browser-tab__icon {
   color: var(--text-secondary);
   opacity: 0.85;

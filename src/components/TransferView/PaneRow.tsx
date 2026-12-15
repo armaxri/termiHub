@@ -30,7 +30,7 @@ export interface PaneRowProps {
 }
 
 /**
- * One row of a transfer-view pane (PROD-007, #3558; #6643): icon, name,
+ * One row of a transfer-view pane (#3558; #6643): icon, name,
  * Modified and Size. It is a drag source, a drop target when it is a folder
  * (highlighted while a drag from the other pane hovers it), and opens the row
  * menu on right-click.

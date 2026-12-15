@@ -1,5 +1,5 @@
 /**
- * Tests for the first-run Connections empty state (UX-001/UX-002/UX-004): a
+ * Tests for the first-run Connections empty state: a
  * brand-new user with zero connections sees a "No connections yet" card with a
  * primary "New Connection" CTA (wired to the new-connection flow) plus a
  * signpost to the experimental feature areas — and that card is absent as soon
@@ -185,7 +185,7 @@ describe("ConnectionList — first-run empty state", () => {
     expect(container.querySelector('[data-testid="connections-empty-state"]')).toBeNull();
   });
 
-  // R-077 / R-122 (#5702): the first-run card is one sentence + the button.
+  // / R-122 (#5702): the first-run card is one sentence + the button.
   // The experimental note moved to the Workflows view (#5954).
   it("keeps the full card to one sentence and a button, with no experimental note", async () => {
     await render(root);
@@ -212,7 +212,7 @@ describe("ConnectionList — first-run empty state", () => {
       expect(empty!.className).toContain("ui-empty--inline");
       expect(empty!.querySelector(".ui-empty__icon")).toBeNull();
       expect(empty!.querySelector(".ui-btn")).toBeNull();
-      // One entry point to create from (#5848, R-096): no inline link beside
+      // One entry point to create from (#5848): no inline link beside
       // the header's "New ▾" menu.
       expect(empty!.querySelector('[data-testid="connections-empty-new-connection"]')).toBeNull();
       expect(empty!.querySelector("button")).toBeNull();

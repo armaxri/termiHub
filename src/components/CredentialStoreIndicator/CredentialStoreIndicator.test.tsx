@@ -251,7 +251,7 @@ describe("CredentialStoreIndicator", () => {
     expect(indicator.getAttribute("type")).toBe("button");
     expect(indicator.getAttribute("data-state")).toBe("unlocked");
     expect(indicator.getAttribute("aria-label")).toBe("Unlocked, lock the credential store now");
-    // Normal-contrast outlined control, not the muted status text (R-071, R-121).
+    // Normal-contrast outlined control, not the muted status text.
     expect(indicator.className).toContain("credential-indicator--button");
     expect(indicator.className).toContain("credential-indicator--unlocked");
   });

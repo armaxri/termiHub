@@ -125,7 +125,7 @@
   min-width: 0;
 }
 
-/* What a folded group holds (#5860, G-007). */
+/* What a folded group holds (#5860). */
 .settings-nav__group-contents {
   font-weight: var(--font-weight-normal);
   color: var(--text-secondary);

@@ -1,5 +1,5 @@
 // The monitoring DTOs are generated from their Rust source of truth via ts-rs
-// (audit DUP-030, ts-rs rollout #3088): `SystemStats`, `MonitorStatus`,
+// (ts-rs rollout #3088): `SystemStats`, `MonitorStatus`,
 // `MonitorStatusReason`, `ProcessInfo` and `KillSignal` from core
 // `core/src/monitoring/`, and `MonitoringEntry` from the projection record in
 // `src-tauri/src/system_monitor_projection/store.rs` (as is the history-ring

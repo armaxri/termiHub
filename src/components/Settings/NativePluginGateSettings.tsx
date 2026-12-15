@@ -20,8 +20,8 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { NATIVE_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
 
 /**
- * Settings → Plugins → the native plugin trust gate (SEC-002 / PLG-006 /
- * ARCH-008) and sandbox status (#4188).
+ * Settings → Plugins → the native plugin trust gate
+ * and sandbox status (#4188).
  *
  * Native plugin backends are dynamic libraries. Each runs in its own sandboxed
  * plugin process (ADR-19), and every row shows its isolation, process status

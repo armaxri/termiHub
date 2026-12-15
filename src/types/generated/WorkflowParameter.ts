@@ -2,7 +2,7 @@
 import type { WorkflowParameterType } from "./WorkflowParameterType";
 
 /**
- * A named parameter a workflow declares (PROD-0040).
+ * A named parameter a workflow declares.
  *
  * Parameter references of the form `${name}` in a step's text fields
  * (`send-command.command`, `run-script.script`, and

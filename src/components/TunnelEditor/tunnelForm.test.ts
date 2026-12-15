@@ -24,7 +24,7 @@ function type(kind: TunnelType["type"], bind?: string): TunnelType {
 }
 
 describe("a new tunnel", () => {
-  it.each(["local", "remote", "dynamic"] as const)("%s is open to nobody else (U-007)", (kind) => {
+  it.each(["local", "remote", "dynamic"] as const)("%s is open to nobody else", (kind) => {
     expect(["127.0.0.1", "localhost"]).toContain(bindOf(type(kind)));
     expect(openWarning(type(kind), HERE)).toBeUndefined();
   });
@@ -135,14 +135,14 @@ describe("what it reaches", () => {
     ["localhost", undefined],
     ["127.0.0.1", undefined],
     ["", undefined],
-  ])("%j names a local tunnel %j (V-008)", (remoteHost, name) => {
+  ])("%j names a local tunnel %j", (remoteHost, name) => {
     const made = type("local");
     const reaches = { ...made, config: { ...made.config, remoteHost } } as TunnelType;
     expect(targetName(reaches, HERE)).toBe(name);
   });
 });
 
-it("names the other kinds by what they are for (V-008)", () => {
+it("names the other kinds by what they are for", () => {
   expect(targetName(type("remote"), HERE)).toBe("Port 3000 for Build Box");
   expect(targetName(type("dynamic"), HERE)).toBe("Browse through Build Box");
   expect(targetName(type("dynamic"), {})).toBeUndefined();
@@ -151,7 +151,7 @@ it("names the other kinds by what they are for (V-008)", () => {
   expect(targetName(open, HERE)).toBeUndefined();
 });
 
-it("presets ports nobody is set to (V-002)", () => {
+it("presets ports nobody is set to", () => {
   const taken = new Set([8080, 8081, 1080]);
   const free = (port: number) => {
     let next = port;

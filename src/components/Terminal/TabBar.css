@@ -257,7 +257,7 @@
 
 /* One rule for inactive tabs (#6410): the secondary text colour, hovered or
    not, so no inactive tab looks brighter or dimmer than the next (an
-   inactive tab is not disabled: a colour token, never opacity, UI-026). Hover
+   inactive tab is not disabled: a colour token, never opacity). Hover
    shows by its background and close button; the hovered surface takes the
    secondary colour graded for it (#5249). Only the active tab is primary. */
 .tab:hover {
@@ -400,7 +400,7 @@
 /* "Controlled by another window" badge (#2872): a persistent, unobtrusive
    indicator on a tab whose session is owned by a different window (resize
    disabled here). Clicking it focuses the owning window; it is a labelled
-   image rather than a nested button (A11Y2-011), with a context-menu twin. */
+   image rather than a nested button, with a context-menu twin. */
 .tab__controlled-badge {
   display: inline-flex;
   align-items: center;
@@ -448,7 +448,7 @@
   vertical-align: middle;
 }
 
-/* Connection-status indicator (UX-014). Each state renders a distinct lucide
+/* Connection-status indicator. Each state renders a distinct lucide
    icon (see STATUS_ICON in Tab.tsx) so status is legible by shape — not colour
    alone and not only on hover. The per-state colour below is a redundant cue on
    top of the shape; the icon inherits it via `currentColor`. */
@@ -522,7 +522,7 @@
   color: var(--text-secondary);
 }
 
-/* Taken over by another desktop/window (SM-003): the session is alive but not
+/* Taken over by another desktop/window: the session is alive but not
    ours — a calm, non-pulsing neutral tone distinct from connected and from the
    alert states. */
 .tab__state-dot--evicted {

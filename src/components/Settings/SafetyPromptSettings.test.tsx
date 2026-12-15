@@ -1,9 +1,9 @@
 /**
- * SafetyPromptSettings (UX-029/UX-030): the confirmation/warning prompts split out
+ * SafetyPromptSettings: the confirmation/warning prompts split out
  * of the old "General" category. These tests pin that each guard toggle renders,
  * reflects its (default-on) value, drives the function-updater onChange with the
  * flipped value, groups under the right sub-headers, and honors `visibleFields`.
- * Part of TFE-007 zero-test component coverage (#2934).
+ * Part of #2934.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Mock } from "vitest";

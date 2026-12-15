@@ -26,7 +26,7 @@ const BACKOFF_OPTIONS: { value: WorkflowRetryBackoff; label: string }[] = [
 ];
 
 /**
- * "If this step fails" (PROD-045): stop or continue, after an optional bounded
+ * "If this step fails": stop or continue, after an optional bounded
  * number of retries. Turning an option off removes its key, so a step without
  * failure options is stored as if it never had any.
  */

@@ -145,7 +145,7 @@ describe("KeyPathInput validation hint (#896 / PR #204)", () => {
   it("treats a whitespace-only value as empty — no validation, no valid hint (security invariant)", async () => {
     // A path of only spaces is not a real key; the component must not fire a
     // backend check for it nor surface any "valid" affirmation. This locks the
-    // TFE-009 invariant that an empty/blank key path is never silently accepted.
+    // invariant that an empty/blank key path is never silently accepted.
     vi.useFakeTimers();
     renderInput("   ");
 
@@ -466,7 +466,7 @@ describe("KeyPathInput combobox interactions", () => {
     });
   });
 
-  describe("WAI-ARIA combobox pattern (#4330 / A11Y2-004)", () => {
+  describe("WAI-ARIA combobox pattern (#4330)", () => {
     function listbox(): HTMLElement {
       return query("field-keyPath-key-path-dropdown") as HTMLElement;
     }

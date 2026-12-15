@@ -102,7 +102,7 @@ interface DynamicFieldProps {
    */
   serialPortAgentId?: string;
   /**
-   * Context for `dockerContainer` fields (PROD-017): the connection's selected
+   * Context for `dockerContainer` fields: the connection's selected
    * container runtime (`auto` / `docker` / `podman`) the picker lists from,
    * and whether listing is possible at all. For an agent-hosted connection the
    * local runtime is not the agent's: pass the agent's id so the picker lists
@@ -199,7 +199,7 @@ export function DynamicField({
   const controlId = `${reactId}-${field.key}`;
   const errorId = `${controlId}-error`;
   const descriptionId = field.description ? `${controlId}-description` : undefined;
-  // Platform-honesty note (audit PROD-019): a non-null result means this field's
+  // Platform-honesty note: a non-null result means this field's
   // backend feature does nothing on the current platform, so it is disabled and
   // annotated (see `platformFieldSupport.ts`).
   const platformNote = fieldPlatformLimitation(field.key);
@@ -333,7 +333,7 @@ export function DynamicField({
 /** Props for {@link FieldStatusNotes}. */
 interface FieldStatusNotesProps {
   testIdBase: string;
-  /** Platform-limitation note (PROD-019), or null/undefined when none. */
+  /** Platform-limitation note, or null/undefined when none. */
   platformNote?: string | null;
   platformNoteId?: string;
   /** Set while credential storage is off: id of the "storage off" note. */
@@ -424,7 +424,7 @@ function renderFieldInput(
   serialPorts: SerialPortSource,
   onBlur?: () => void,
   /** Force-disable the control because its feature is unavailable on this
-   * platform (audit PROD-019). Currently only honoured by boolean toggles. */
+   * platform. Currently only honoured by boolean toggles. */
   platformDisabled = false,
   containerContext?: ContainerContext,
   savedConnectionContext?: SavedConnectionContext,
@@ -629,7 +629,7 @@ interface FieldA11y {
 }
 
 /**
- * The "?" help affordance shared by every field type (UX-009): the app's one
+ * The "?" help affordance shared by every field type: the app's one
  * {@link HelpTip} (#6902) with the field's extended `helpText`, split on blank
  * lines into paragraphs. Returns `null` when the field has no `helpText`, so it
  * costs nothing for the common case. Test hooks: `${testIdBase}-help` (button)
@@ -1033,7 +1033,7 @@ export function filterComposeServiceGroups<G extends { services: { value: string
 }
 
 /**
- * Container picker for the Docker connection editor (PROD-017).
+ * Container picker for the Docker connection editor.
  *
  * The text input stays the source of truth — the user can always type a
  * container name or ID — and doubles as the search box for the list of the

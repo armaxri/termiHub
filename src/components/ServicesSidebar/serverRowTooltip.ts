@@ -35,7 +35,7 @@ export function serverRowTooltip(
     tf("server.tooltip.root", { path: config.rootDirectory }),
   ];
   if (config.readOnly) out.push(t("server.tooltip.readOnly"));
-  // Devices ask on 69 (V-003).
+  // Devices ask on 69.
   if (config.serverType === "tftp") out.push(tftpPortNote(config.port, opts.onAgent ?? false));
   if (opts.runsOn) out.push(opts.runsOn);
   // How it starts (#6776).

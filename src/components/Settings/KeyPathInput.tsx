@@ -186,7 +186,7 @@ export function KeyPathInput({
             data-testid={`${prefix}key-path-input`}
           />
         </Tooltip>
-        {/* Says what it picks, not just "Browse" (#5860, G-011). */}
+        {/* Says what it picks, not just "Browse" (#5860). */}
         <Tooltip content="Choose key file…">
           <button
             type="button"

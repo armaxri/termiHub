@@ -23,7 +23,7 @@ describe("errorMessage", () => {
   });
 
   it("returns the message of a structured backend error envelope", () => {
-    // The object shape TerminalError now serializes to (ARCH-006 / TAURI-008).
+    // The object shape TerminalError now serializes to.
     expect(
       errorMessage({ code: "auth_failed", message: "Authentication failed", details: null })
     ).toBe("Authentication failed");

@@ -27,7 +27,7 @@ const automation: Automation = {
   updatedAt: "",
 };
 
-describe("an automation that was imported in part (B-041)", () => {
+describe("an automation that was imported in part", () => {
   let container: HTMLDivElement;
   let root: Root;
   const save = vi.fn((a: Automation) => Promise.resolve(a));

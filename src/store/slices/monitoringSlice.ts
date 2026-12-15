@@ -21,8 +21,8 @@ import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 
 /**
- * System-monitoring domain slice — a cut of the appStore god-module split
- * (ARCH-001 / FES-011), following the first slices PR #2880 (file-browser) and
+ * System-monitoring domain slice — a cut of the appStore god-module split,
+ * following the first slices PR #2880 (file-browser) and
  * PR #2890 (transfers).
  *
  * The per-host/session monitoring state (the `monitors` map + stats cache) does

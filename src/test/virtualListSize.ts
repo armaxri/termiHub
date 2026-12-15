@@ -1,6 +1,5 @@
 /**
- * Opt-in jsdom sizing + scroll backing for `@tanstack/react-virtual` lists
- * (audit finding MOCK-008).
+ * Opt-in jsdom sizing + scroll backing for `@tanstack/react-virtual` lists.
  *
  * jsdom performs no layout, so a scroll container reports `offsetHeight` /
  * `clientHeight` / `scrollHeight` of 0 and a windowing library renders an empty
@@ -13,7 +12,7 @@
  * This used to live as an always-on block in the global `src/test/setup.ts`,
  * where it monkey-patched a hard-coded `2000px` box onto `HTMLElement.prototype`
  * for *every* test regardless of the component under test — a hidden global
- * constant that reduced test trustworthiness (MOCK-008). It is now an explicit,
+ * constant that reduced test trustworthiness. It is now an explicit,
  * per-suite opt-in: a test that renders a virtualized list calls
  * {@link setupVirtualListSizing} (or {@link installVirtualListSizing}) and states
  * the size it wants, so element size is visible in the test rather than assumed.

@@ -45,7 +45,7 @@ async function freshWindowStore() {
   return mod.useAppStore;
 }
 
-describe("appStore — globally unique tab ids (FES-004)", () => {
+describe("appStore — globally unique tab ids", () => {
   it("two independent windows mint distinct ids for their first tab", async () => {
     const windowA = await freshWindowStore();
     const windowB = await freshWindowStore();

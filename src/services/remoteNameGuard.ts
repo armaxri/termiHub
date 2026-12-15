@@ -1,6 +1,6 @@
 /**
  * Skip and report remote entries whose name is not one safe path component
- * (#7293, SEC-01). The copy engines (the pane copy and the folder paste) ask a
+ * (#7293). The copy engines (the pane copy and the folder paste) ask a
  * guard about every name a remote listing gave them before they join it onto a
  * destination folder. A rejected entry is never written and never renamed: it
  * is skipped, and the copy ends with one failure toast that lists them all.

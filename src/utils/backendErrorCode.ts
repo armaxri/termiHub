@@ -11,7 +11,7 @@
  *
  * This module extracts that code and strips the marker so the human message can
  * still be displayed cleanly. It is deliberately the ONLY place that knows the
- * wire format, so the destructive stored-credential discard (I18N-001) gates on
+ * wire format, so the destructive stored-credential discard gates on
  * a typed signal rather than on `raw.includes("auth failed")`.
  */
 
@@ -74,7 +74,7 @@ export interface ParsedBackendError {
 
 /**
  * A structured backend error envelope `{ code, message, details? }` — the object
- * shape `TerminalError` now serializes to (ARCH-006 / TAURI-008). Distinguished
+ * shape `TerminalError` now serializes to. Distinguished
  * from a legacy `Error`/string by carrying both a string `code` and `message`.
  */
 function isStructuredBackendError(
@@ -92,7 +92,7 @@ function isStructuredBackendError(
 /**
  * Parse an unknown caught value into its {@link ParsedBackendError}.
  *
- * Dual-read shim (ARCH-006 / TAURI-008): accepts EITHER the new structured
+ * Dual-read shim: accepts EITHER the new structured
  * envelope object `{ code, message, details? }` (its `message` already has any
  * machine marker stripped by the backend) OR the legacy flat string
  * `[thub-code:<slug>] <message>`. Also accepts a bare string, an `Error`, or any
@@ -115,7 +115,7 @@ export function parseBackendError(error: unknown): ParsedBackendError {
 /**
  * True when the error is a genuine authentication rejection, per the typed
  * backend signal. Never depends on the human message text, so it is correct
- * under any locale or wording (I18N-001).
+ * under any locale or wording.
  */
 export function isAuthFailure(error: unknown): boolean {
   return parseBackendError(error).code === AUTH_FAILED_CODE;

@@ -1,5 +1,5 @@
 /**
- * #4327 (LIBFE2-004) — Log Viewer copies go through the Tauri clipboard plugin.
+ * #4327 — Log Viewer copies go through the Tauri clipboard plugin.
  *
  * `navigator.clipboard.writeText` rejects on macOS/WKWebView when the document
  * is not focused (see TerminalRegistry), so the viewer must use the plugin's
@@ -122,7 +122,7 @@ describe("LogViewer copy via the Tauri clipboard (#4327)", () => {
     );
   });
 
-  it("records a failed copy as an ERROR entry in the log (OBS2-006)", async () => {
+  it("records a failed copy as an ERROR entry in the log", async () => {
     vi.mocked(writeText).mockRejectedValue(new Error("clipboard denied"));
     const logged: LogEntry[] = [];
     const unsub = onFrontendLog((entry) => logged.push(entry));

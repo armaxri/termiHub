@@ -1,6 +1,6 @@
 /**
- * Smoothed byte-rate (throughput) and ETA math shared by the live readouts
- * (PROD-038): tunnel up/down rates and the Transfer Queue's per-row fallback
+ * Smoothed byte-rate (throughput) and ETA math shared by the live readouts:
+ * tunnel up/down rates and the Transfer Queue's per-row fallback
  * and overall footer.
  *
  * The rate is a **time-weighted exponential moving average** over cumulative

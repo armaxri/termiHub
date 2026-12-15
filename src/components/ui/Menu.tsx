@@ -13,7 +13,7 @@ import {
 import "./ui.css";
 
 /**
- * Shared Menu primitive (UISF2-008): token-styled skins over
+ * Shared Menu primitive: token-styled skins over
  * `@radix-ui/react-context-menu` and `@radix-ui/react-dropdown-menu`.
  *
  * Compose a menu from a root + trigger ({@link ContextMenuRoot} /

@@ -14,13 +14,13 @@ export interface HttpMonitorDraft {
   method: string;
   expectedStatus: number | "";
   timeoutSecs: number | "";
-  /** SEC-008 opt-in for loopback / private targets (#4017). */
+  /** Opt-in for loopback / private targets (#4017). */
   allowPrivateNetwork: boolean;
   /** The row name the sidebar shows (#5789); blank falls back to the URL. */
   name: string;
   /** The one-line description under the name; blank shows none. */
   description: string;
-  /** Where it runs; `null` while that is the question to answer (F-009). */
+  /** Where it runs; `null` while that is the question to answer. */
   runLocation: RunLocation | null;
 }
 
@@ -60,7 +60,7 @@ export function draftFromMonitor(monitor: HttpMonitorState): HttpMonitorDraft {
   };
 }
 
-/** What is wrong with a draft's fields; `url` only once it was left (F-009). */
+/** What is wrong with a draft's fields; `url` only once it was left. */
 export interface DraftErrors {
   url: string | null;
   interval: string | null;

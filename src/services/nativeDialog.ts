@@ -15,7 +15,7 @@
  *
  * A stub is honoured only while the test bridge is enabled
  * ({@link isTestBridgeEnabled}), which a production build without
- * `VITE_TEST_BRIDGE=1` can never be (SEC-005). There is one pending stub per
+ * `VITE_TEST_BRIDGE=1` can never be. There is one pending stub per
  * dialog kind: setting a new one replaces the old, so a stub left over by a
  * failed test cannot leak further than the next stub.
  */

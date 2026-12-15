@@ -15,8 +15,8 @@ import type { ConnectionTypeInfo } from "@/types/connection";
  */
 
 /**
- * Badge text marking an experimental connection type in the type picker (#5873,
- * R-166). A neutral "Preview" rather than "— Experimental": the old suffix read
+ * Badge text marking an experimental connection type in the type picker (#5873).
+ * A neutral "Preview" rather than "— Experimental": the old suffix read
  * as part of the protocol's name and did not say what was experimental.
  */
 export const PREVIEW_BADGE_LABEL = "Preview";
@@ -24,7 +24,7 @@ export const PREVIEW_BADGE_LABEL = "Preview";
 /**
  * Known limits of a preview type, by type ID (#5873). Shown in the one-line note
  * under the type picker; a type without an entry gets the generic note only.
- * VNC has no audio channel (PROD-020, `docs/architecture/remote-desktop.md`).
+ * VNC has no audio channel (`docs/architecture/remote-desktop.md`).
  */
 const PREVIEW_TYPE_LIMITS: Readonly<Record<string, string>> = {
   vnc: "VNC has no audio.",

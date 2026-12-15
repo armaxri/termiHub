@@ -1,5 +1,5 @@
 /**
- * Regression tests for UX2-004 (#4314): the tunnel editor reports its unsaved
+ * Regression tests for #4314: the tunnel editor reports its unsaved
  * state through `setEditorDirty`, so the tab-bar close guard covers it, and its
  * Cancel button and Escape go through the shared unsaved-changes prompt instead
  * of closing the tab straight away. A clean editor still closes at once.
@@ -77,7 +77,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("TunnelEditor — unsaved changes (UX2-004)", () => {
+describe("TunnelEditor — unsaved changes", () => {
   it("marks the tab dirty once a field changes, and clean again when reverted", async () => {
     await render();
     expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBeFalsy();

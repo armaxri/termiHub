@@ -132,7 +132,7 @@ describe("Select", () => {
     expect(desc?.textContent).toBe("/opt/homebrew/bin/fish");
   });
 
-  it("renders group, separator and label skins in the children mode (UISF2-009)", () => {
+  it("renders group, separator and label skins in the children mode", () => {
     render(
       <Select data-testid="sel" value="ssh" onChange={() => {}}>
         <SelectItem value="ssh">SSH</SelectItem>

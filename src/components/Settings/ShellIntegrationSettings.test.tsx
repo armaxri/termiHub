@@ -267,7 +267,7 @@ describe("ShellIntegrationSettings", () => {
     });
   });
 
-  describe("reordering without a pointer (A11Y2-003, #4329)", () => {
+  describe("reordering without a pointer (#4329)", () => {
     const entry = (id: string) => ({
       id,
       name: `Entry ${id}`,

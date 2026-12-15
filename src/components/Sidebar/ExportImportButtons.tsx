@@ -3,7 +3,7 @@ import type { ToolbarAction } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
- * Shared export / import icon-button pair (UISF-019).
+ * Shared export / import icon-button pair.
  *
  * The Macro, Workflow, and Workspace sidebars each repeated the same trailing
  * pair of icon-only ghost buttons in their toolbar — an "export all" and an

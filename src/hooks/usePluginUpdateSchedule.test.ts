@@ -1,5 +1,5 @@
 /**
- * Tests for the opt-in periodic plugin update check (PROD-051, #3717): nothing
+ * Tests for the opt-in periodic plugin update check (#3717): nothing
  * runs while the setting is off (the default) or no plugin is installed; when
  * on, a check runs after the startup delay and then daily, and stops again when
  * the setting is turned off.

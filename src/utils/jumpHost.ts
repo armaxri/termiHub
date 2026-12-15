@@ -305,7 +305,7 @@ export function ambiguousConnectionIds(connections: SavedConnection[]): Set<stri
  * order. An inline hop *is* an SSH-style host, so it reuses the very fields the
  * SSH connection schema already declares — including the `authMethod` options
  * and the `keyPath`/`password` conditional visibility — rather than a bespoke,
- * drift-prone copy (UISF-014).
+ * drift-prone copy.
  */
 const INLINE_HOP_FIELD_KEYS = [
   "host",

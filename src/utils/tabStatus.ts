@@ -51,8 +51,8 @@ export interface TabStatusMaps {
    */
   terminalSessionLost?: Record<string, boolean>;
   /**
-   * True when another desktop/window took the tab's session over (SM-003,
-   * single-attach). Region-only, so optional like `terminalSessionLost`.
+   * True when another desktop/window took the tab's session over
+   * (single-attach). Region-only, so optional like `terminalSessionLost`.
    */
   terminalEvicted?: Record<string, boolean>;
   /**
@@ -77,7 +77,7 @@ export interface TabStatusMaps {
  * lifecycle maps.
  *
  * Priority order (most severe / most terminal first):
- *  0. `evicted`      — another desktop/window controls the session (SM-003); it
+ *  0. `evicted`      — another desktop/window controls the session; it
  *     is alive but not ours, so it must never read as `connected` (and input,
  *     e.g. broadcast, must skip it).
  *  1. `disconnected` (session lost) — the live session is unrecoverable (#2512);

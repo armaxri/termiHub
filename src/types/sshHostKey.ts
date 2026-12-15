@@ -8,7 +8,7 @@
  * handshake; `changed` is `true` for the possible-MITM case (a different key for
  * a previously-trusted host) that the dialog warns about prominently.
  *
- * Generated from the Rust `SshHostKeyPromptEvent` via ts-rs (MOCK-010, ts-rs
+ * Generated from the Rust `SshHostKeyPromptEvent` via ts-rs (ts-rs
  * rollout #3088); re-exported under the historical `…Payload` name so consumers
  * stay unchanged.
  */

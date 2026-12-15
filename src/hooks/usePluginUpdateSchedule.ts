@@ -11,7 +11,7 @@ export const FIRST_PLUGIN_UPDATE_CHECK_DELAY_MS = 60_000;
 export const PLUGIN_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The opt-in periodic plugin update check (PROD-051, #3717).
+ * The opt-in periodic plugin update check (#3717).
  *
  * Does nothing unless Settings → Plugins → "Check for Plugin Updates
  * Automatically" (`pluginUpdateCheckEnabled`) is on — it is off by default — and

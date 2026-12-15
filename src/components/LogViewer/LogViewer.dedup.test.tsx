@@ -1,5 +1,5 @@
 /**
- * #4327 (OBS2-004) — one frontend WARN/ERROR must produce exactly one Log Viewer row.
+ * #4327 — one frontend WARN/ERROR must produce exactly one Log Viewer row.
  *
  * `frontendWarn`/`frontendError` deliver the entry to the viewer directly AND
  * forward it to the backend's durable log, which re-emits it under the

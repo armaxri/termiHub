@@ -4,7 +4,7 @@ import { parameterUse } from "./parameterUses";
 
 const command = (text: string): AutomationStep => ({ kind: "send-command", command: text });
 
-describe("parameterUse (B-006)", () => {
+describe("parameterUse", () => {
   it("says which step uses the value, and how", () => {
     expect(parameterUse("env", [command("ls"), command("deploy ${env}")])).toBe(
       "Used in step 2 (Run command: deploy ${env})"

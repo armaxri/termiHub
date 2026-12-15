@@ -202,7 +202,7 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
     expect(toggle.classList.contains("ui-section-label")).toBe(false);
   });
 
-  it("connects with a plug, not a Run triangle (R-034)", () => {
+  it("connects with a plug, not a Run triangle", () => {
     renderAgent(makeAgent());
     const connect = byTestId(`agent-connect-${AGENT_ID}`)!;
     expect(connect.querySelector("svg.lucide-plug")).not.toBeNull();

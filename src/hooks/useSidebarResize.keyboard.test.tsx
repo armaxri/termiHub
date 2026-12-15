@@ -1,5 +1,5 @@
 /**
- * Keyboard operability of the sidebar resize handle (A11Y2-003, #4329).
+ * Keyboard operability of the sidebar resize handle (#4329).
  *
  * The handle used to be a bare `<div onMouseDown>`: not focusable, no
  * separator semantics, and no way to change the sidebar width without a

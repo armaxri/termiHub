@@ -17,7 +17,7 @@ describe("statusLabel", () => {
       expect(connectionStateLabel("mystery")).toBe("mystery");
     });
 
-    // SM-020 slice 4 behavior-preservation lock: the backend unified the agent's
+    // Behavior-preservation lock: the backend unified the agent's
     // connection-status enum onto the canonical `SessionStatus`, but the four
     // states the agent emits serialise to these exact wire strings, so the badge
     // label for every agent state stays byte-identical.

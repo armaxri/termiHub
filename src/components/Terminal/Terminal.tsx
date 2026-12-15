@@ -183,7 +183,7 @@ const HORIZONTAL_SCROLL_COLS = 500;
 const DEFAULT_CURSOR_STYLE = "block" as const;
 const DEFAULT_CURSOR_BLINK = true;
 
-// Fallback window for the workspace-launch initial command (FEC-003). The
+// Fallback window for the workspace-launch initial command. The
 // command is normally sent the moment the first output chunk arrives for the
 // session (proof the backend is live and accepting input); this bounded timer
 // is a pure safety net so the command is never silently dropped if a backend
@@ -199,7 +199,7 @@ const INITIAL_COMMAND_FALLBACK_MS = 200;
 /**
  * Record a failed spawn on the tab: the human message (machine marker stripped)
  * plus its typed failure kind from the backend's locale-independent error code,
- * so the connection overlay selects its hint structurally (I18N-009).
+ * so the connection overlay selects its hint structurally.
  */
 function setClassifiedSpawnError(tabId: string, err: unknown): void {
   const parsed = parseBackendError(err);
@@ -286,7 +286,7 @@ function updateHorizontalScrollWidth(xterm: XTerm, fitAddon: FitAddon, _containe
   // to full container width and hiding content under the right-side scrollbar.
   // The private-internals read is isolated behind the typed `xtermDimensions`
   // adapter, whose test fails loudly if an xterm upgrade restructures the shape
-  // (FEC-001) — no public xterm API exposes this sub-pixel width.
+  // — no public xterm API exposes this sub-pixel width.
   const cellWidth = getRenderedCellWidth(xterm);
   if (!cellWidth) return;
 
@@ -495,14 +495,14 @@ export function Terminal({
   // cleanup on unmount. Lets the xterm teardown tell a final unmount (tab,
   // group or window close — the instance is discarded) from an effect re-run
   // such as a reconnect, and skip the full-scrollback serialization on the
-  // former (#4308, PERF2-006).
+  // former (#4308).
   const isUnmountingRef = useRef(false);
-  // Inline-image controller for the live xterm (PROD-057). Created and disposed
+  // Inline-image controller for the live xterm. Created and disposed
   // with the xterm instance; the settings effect below toggles it live.
   const inlineImagesRef = useRef<InlineImagesController | null>(null);
   // Cancellation token for a teardown (persistent-detach / close) deferred on
-  // unmount. Rather than a wall-clock `setTimeout(…, 50)` guess (FEC-014 /
-  // WA-FE-009), the teardown is deferred to a microtask so a same-tick effect
+  // unmount. Rather than a wall-clock `setTimeout(…, 50)` guess,
+  // the teardown is deferred to a microtask so a same-tick effect
   // re-run — React StrictMode's dev unmount→remount, or a reconnect (retryCount
   // dep change) — can cancel it before the backend session is torn down. The
   // re-run's `setupTerminal` synchronously flips `cancelled` on this token
@@ -569,7 +569,7 @@ export function Terminal({
       // StrictMode's unmount→remount, or an effect re-run such as a reconnect).
       // The teardown is a microtask, so flipping this token synchronously here —
       // before the microtask drains — deterministically prevents it firing into
-      // the session this run is about to (re)establish (FEC-014 / WA-FE-009).
+      // the session this run is about to (re)establish.
       if (pendingCloseRef.current !== null) {
         pendingCloseRef.current.cancelled = true;
         pendingCloseRef.current = null;
@@ -676,7 +676,7 @@ export function Terminal({
             return { terminalForceFreshReconnect: next };
           });
         }
-        // Classify the establishment path with the pure selector (FEC-016). It
+        // Classify the establishment path with the pure selector. It
         // reads only this explicit snapshot — the corpse guard (never reattach
         // to the dead mount-time id on reconnect) and the never-fall-through rule
         // (a `reconnecting` region always awaits the backend redrive) live there.
@@ -737,7 +737,7 @@ export function Terminal({
               signal
             );
             // The *decision* — which action the settled outcome warrants — is a
-            // pure function of the outcome and the effect's cancel state (TFE-002).
+            // pure function of the outcome and the effect's cancel state.
             // The concrete store side effects for the chosen action run inline
             // below, unchanged.
             const redrive = resolveBackendRedriveOutcome({ outcome, isCanceled: isCanceled() });
@@ -991,7 +991,7 @@ export function Terminal({
                 // engine (connectRemoteAgent + park + bounded MAX_AGENT_SPAWN_ATTEMPTS)
                 // is the correct driver, with no double-drive risk (#2205 PR-B).
                 //
-                // The decision (FEC-016) and the effects of every terminal outcome
+                // The decision and the effects of every terminal outcome
                 // — auth failure, park waiting for the agent, re-establish a gone
                 // agent then park, give up — live in `applyAgentSpawnFailure`.
                 const action = applyAgentSpawnFailure({
@@ -1040,7 +1040,7 @@ export function Terminal({
                 }
                 // Strip any backend code marker so a machine token
                 // (e.g. an auth-failure signal) never leaks into the overlay,
-                // and keep the code as the typed failure kind (I18N-009).
+                // and keep the code as the typed failure kind.
                 setClassifiedSpawnError(tabId, err);
                 // The backend folds only an initial attempt's failure; settle a
                 // retry's here so the overlay leaves "Connecting…" (#5081).
@@ -1166,7 +1166,7 @@ export function Terminal({
 
         // Output batching: stage chunks and flush in a single RAF callback.
         // The staged buffer is bounded and paces the backend by xterm's write
-        // callbacks (PERF2-002, see terminalFlowControl).
+        // callbacks (see terminalFlowControl).
         const outputFlow = createSessionOutputFlow(sessionId, (msg) =>
           frontendLog("terminal", `${msg} tab=${tabId}`)
         );
@@ -1315,7 +1315,7 @@ export function Terminal({
         };
 
         // Initial command (workspace launch): send it once the session is
-        // actually READY rather than after a fixed 200 ms guess (FEC-003). The
+        // actually READY rather than after a fixed 200 ms guess. The
         // primary signal is the FIRST output chunk for THIS session — that proves
         // the backend/PTY is live and accepting input. A bounded fallback timer
         // (INITIAL_COMMAND_FALLBACK_MS) guarantees the command is never silently
@@ -1349,7 +1349,7 @@ export function Terminal({
         const showOutput = (data: Uint8Array) => {
           redrawWait.notifyOutput();
           // First output chunk for this session is our readiness signal for the
-          // workspace-launch initial command (FEC-003). Idempotent via the guard.
+          // workspace-launch initial command. Idempotent via the guard.
           sendInitialCommand();
           // Frontend-plugin protocol parsers now run in a sandbox worker (#2136),
           // so applying them is asynchronous. FAST PATH: when no parser is
@@ -1541,7 +1541,7 @@ export function Terminal({
         const userInput = trackUserInput(xterm);
         const readPrompt: PromptReader = (then) => readTerminalPrompt(tabId, then);
         const sendTyped = (data: string, fromUser = true) => {
-          // SM-003 (single-attach): another desktop/window controls this session
+          // (single-attach): another desktop/window controls this session
           // — never send it input until the user explicitly reclaims it.
           if (isTabEvicted(tabId)) return;
           // #3368: another *window* took this session over — same rule, window-
@@ -1608,7 +1608,7 @@ export function Terminal({
           }
         });
 
-        // SM-003: after an explicit Reclaim (region `evicted → connected`) the PTY
+        // After an explicit Reclaim (region `evicted → connected`) the PTY
         // still has the size the other desktop gave it — re-assert this
         // terminal's dimensions so the replayed + live output lays out correctly.
         let wasEvicted = isTabEvicted(tabId);
@@ -1631,7 +1631,7 @@ export function Terminal({
         });
 
         // #3368: while another window controls the session, its output is
-        // emitted only to that window (PERF-004), so this view goes stale. When
+        // emitted only to that window, so this view goes stale. When
         // this window controls the session again (explicit Reclaim, or the other
         // window closed and released it), repaint from the backend ring buffer and
         // re-assert this terminal's size (the other window sized the PTY).
@@ -1711,7 +1711,7 @@ export function Terminal({
 
         // Arm the initial-command fallback (used by workspace launch). If no
         // output chunk has arrived within INITIAL_COMMAND_FALLBACK_MS the command
-        // is sent anyway so it is never silently dropped (FEC-003). Cleared in
+        // is sent anyway so it is never silently dropped. Cleared in
         // cleanupRef and by sendInitialCommand once the first chunk fires.
         if (initialCommandText !== null) {
           initialCommandTimer = clock.setTimeout(sendInitialCommand, INITIAL_COMMAND_FALLBACK_MS);
@@ -1725,7 +1725,7 @@ export function Terminal({
           unsubExit();
           // Cancel the pending initial-command fallback and block any further
           // send — the session is being torn down or replaced, so the command
-          // must never land in a dead/wrong session (FEC-003). Unsubscribing
+          // must never land in a dead/wrong session. Unsubscribing
           // output above already stops the first-output path.
           initialCommandSent = true;
           if (initialCommandTimer !== null) {
@@ -1768,8 +1768,7 @@ export function Terminal({
             // Defer the teardown to a microtask so React StrictMode's rapid
             // unmount→remount (or any same-tick effect re-run) can cancel it, via
             // the token flipped in setupTerminal above, before the backend
-            // session is destroyed. Deterministic ordering, not a 50ms guess
-            // (FEC-014 / WA-FE-009).
+            // session is destroyed. Deterministic ordering, not a 50ms guess.
             const sid = sessionIdRef.current;
             sessionIdRef.current = null;
             const token = { cancelled: false };
@@ -1965,9 +1964,9 @@ export function Terminal({
     const serializeAddon = new SerializeAddon();
     xterm.loadAddon(serializeAddon);
 
-    // Clickable web links (PROD-056). URLs in terminal output become clickable
+    // Clickable web links. URLs in terminal output become clickable
     // and are opened through the app's scheme-allowlisted external-open path
-    // (safeOpenExternal, SEC-012) — never a raw OS opener — so a link can only
+    // (safeOpenExternal) — never a raw OS opener — so a link can only
     // ever hand an http/https/mailto URL to the OS handler. The addon never
     // opens anything itself; it only surfaces the clicked URI to this handler.
     const webLinksAddon = new WebLinksAddon((_event, uri) => {
@@ -2098,7 +2097,7 @@ export function Terminal({
     webglRenderer.setVisible(isOnScreenRef.current);
     webglInitialAttach = false;
 
-    // Inline images (PROD-057): SIXEL + iTerm2 inline image protocol via the
+    // Inline images: SIXEL + iTerm2 inline image protocol via the
     // lazily-imported image addon, with conservative memory caps (see
     // inlineImages.ts). Loaded after open() and after the renderer so its image
     // layer sits over whichever renderer (WebGL or DOM) is live. Images are kept
@@ -2208,7 +2207,7 @@ export function Terminal({
       return true;
     });
 
-    // OSC 133 semantic-prompt marks (#3415, PROD-059): prompt navigation,
+    // OSC 133 semantic-prompt marks (#3415): prompt navigation,
     // command-output selection and the exit-status gutter. Inert when the shell
     // never emits OSC 133.
     // The first mark also ends the tab's "waiting for the first prompt" dot (#5891).
@@ -2535,7 +2534,7 @@ export function Terminal({
       // hold true even when the reconnect fails (#1126). Serialize before
       // dispose; guard so a serialize failure never blocks teardown. Skipped on
       // a final unmount, where no next run exists and serializing a possibly
-      // multi-MB buffer would only delay the close (#4308, PERF2-006).
+      // multi-MB buffer would only delay the close (#4308).
       scrollbackSnapshotRef.current = null;
       if (!isUnmountingRef.current) {
         try {
@@ -2558,7 +2557,7 @@ export function Terminal({
       webglRenderer.dispose();
       if (webglRendererRef.current === webglRenderer) webglRendererRef.current = null;
       // Dispose the inline-image addon (and cancel any in-flight lazy load) on
-      // the same boundary as the terminal (PROD-057).
+      // the same boundary as the terminal.
       unregisterInlineImages();
       inlineImages.dispose();
       if (inlineImagesRef.current === inlineImages) inlineImagesRef.current = null;
@@ -2566,7 +2565,7 @@ export function Terminal({
       // (refresh enabled) until the new xterm re-activates WebGL (#2107).
       webglRendererActiveRef.current = false;
       // Dispose the web-links addon alongside the other addons so its link
-      // provider is removed deterministically before the terminal (PROD-056).
+      // provider is removed deterministically before the terminal.
       webLinksAddon.dispose();
       // Remove the native-paste suppressor before disposing xterm so the listener
       // never outlives its textarea (StrictMode double-invoke teardown, #2595).
@@ -2825,7 +2824,7 @@ export function Terminal({
   }, [title]);
 
   // React to settings changes on live terminals (per-tab overrides take precedence)
-  // Effective = global settings + active workspace overrides (PROD-052).
+  // Effective = global settings + active workspace overrides.
   const projectedSettings = useEffectiveSettings();
   const theme = projectedSettings.theme;
   const fontFamily = projectedSettings.fontFamily;
@@ -2929,7 +2928,7 @@ export function Terminal({
     if (xterm) applyCombineEmoji(xterm, combineEmoji);
   }, [combineEmoji]);
 
-  // Toggle inline images live (PROD-057).
+  // Toggle inline images live.
   const inlineImagesEnabled = projectedSettings.terminalInlineImages !== false;
   useEffect(() => {
     inlineImagesRef.current?.setEnabled(inlineImagesEnabled);

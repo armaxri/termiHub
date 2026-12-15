@@ -5,7 +5,7 @@
  * A workflow is an *authored* (not recorded) ordered list of typed steps that
  * can be launched by one or more triggers. The wire types are generated from
  * their Rust source of truth (`src-tauri/src/workflows/config.rs`) via
- * ts-rs (audit DUP-030, ts-rs rollout #3088), so the frontend cannot drift from
+ * ts-rs (ts-rs rollout #3088), so the frontend cannot drift from
  * the backend's `#[serde(tag = "kind")]` kebab-case / camelCase shapes.
  */
 

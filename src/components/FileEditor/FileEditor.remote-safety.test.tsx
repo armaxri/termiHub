@@ -20,8 +20,7 @@ vi.mock("@/store/layoutSelectors", async () => {
 
 // Remote tabs don't OS-watch, but FileEditor still imports onLocalFileChanged;
 // stub it so the module resolves (it is never invoked for remote tabs). Keep the
-// real base64 helpers — api.ts's session_read_file decode depends on them
-// (PERF-002).
+// real base64 helpers — api.ts's session_read_file decode depends on them.
 vi.mock("@/services/events", async () => {
   const actual = await vi.importActual<typeof import("@/services/events")>("@/services/events");
   return { ...actual, onLocalFileChanged: vi.fn(() => Promise.resolve(() => {})) };

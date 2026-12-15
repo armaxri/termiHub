@@ -3,7 +3,7 @@ import { joinWords } from "@/utils/joinWords";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
 
 /**
- * Where a run uses the value it asks for (B-006): "Used in step 2 (Condition: If
+ * Where a run uses the value it asks for: "Used in step 2 (Condition: If
  * ${env} equals prod)", so its short name means something. `""` when no step does.
  * A **pure** helper.
  */

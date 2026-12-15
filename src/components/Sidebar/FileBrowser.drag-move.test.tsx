@@ -1,6 +1,5 @@
 /**
- * Drag-to-move and the keyboard "Move to… / Copy to…" path in the file browser
- * (audit PROD-006).
+ * Drag-to-move and the keyboard "Move to… / Copy to…" path in the file browser.
  *
  * The drag gesture itself is pointer-driven dnd-kit, which jsdom cannot hit-test
  * (every rect is zero-sized), so these tests record what each row registers with
@@ -173,7 +172,7 @@ function calls(cmd: string) {
 setupFileBrowsersRegion();
 setupVirtualListSizing();
 
-describe("FileBrowser — drag-to-move (PROD-006)", () => {
+describe("FileBrowser — drag-to-move", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

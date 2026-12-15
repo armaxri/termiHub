@@ -97,7 +97,7 @@ export function PasswordPrompt() {
   const showStorageOff = credentialStoreStatus?.mode === "none" && allowSave && !showChoose;
 
   // A key passphrase unlocks a private key file — it is not the remote account
-  // password, so label the prompt accordingly (UX-010).
+  // password, so label the prompt accordingly.
   const isPassphrase = kind === "key_passphrase";
   // No transport given: every such caller prompts for an SSH login.
   const transportName = transport || "SSH";

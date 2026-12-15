@@ -1,6 +1,6 @@
 /**
  * Tests for the "Establishing / recovering" section of the Open Connections
- * panel (G2, #1235): agents still connecting or reconnecting are now visible
+ * panel (#1235): agents still connecting or reconnecting are now visible
  * and killable. Connecting → cancel_connect_agent aborts the handshake;
  * reconnecting → disconnect ends the backoff loop.
  */

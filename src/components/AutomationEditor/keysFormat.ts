@@ -56,7 +56,7 @@ export function formatMacroStepData(data: string, maxLength = 80): string {
 export const MAX_PREVIEW_LINES = 12;
 
 /**
- * Split a macro's recorded input into the lines it types (R-112, #5680): the
+ * Split a macro's recorded input into the lines it types (#5680): the
  * steps' data is joined and cut at each Enter / line feed, so a keystroke-by-
  * keystroke recording and a hand-authored one-line-per-step macro both read
  * as the commands they send. Each line is made printable with
@@ -78,7 +78,7 @@ export function macroPreviewLines(steps: MacroStep[], maxLength = 80): string[] 
 }
 
 /*
- * ── Editable escape notation (PROD-039) ─────────────────────────────────────
+ * ── Editable escape notation ────────────────────────────────────────────────
  *
  * The editor lets a user type or correct a step's input by hand. Raw control
  * characters cannot be typed into (or safely shown in) a text field, so a step
@@ -89,7 +89,7 @@ export function macroPreviewLines(steps: MacroStep[], maxLength = 80): string[] 
  *   \xHH  any byte/code unit 0x00–0xFF given as two hex digits
  *   \⏎ \⇥ \⎋  that character itself
  *
- * The keys with a glyph show as it, as in the collapsed row (A-030).
+ * The keys with a glyph show as it, as in the collapsed row.
  *
  * `escapeMacroStepData` renders recorded data into that notation and
  * `parseMacroStepText` turns the notation back into the raw input played into

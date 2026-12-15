@@ -941,7 +941,7 @@ describe("api service", () => {
       expect(result).toBe(false);
     });
 
-    it("listDockerContainers passes the runtime to the command (PROD-017)", async () => {
+    it("listDockerContainers passes the runtime to the command", async () => {
       const containers = [
         { id: "abc", name: "web", image: "nginx", state: "running", status: "Up", running: true },
       ];
@@ -1335,8 +1335,8 @@ describe("api service", () => {
   // number-array (~4x wire bloat + per-byte array allocation). The wrappers
   // encode/decode at the boundary so callers still deal in raw bytes; the
   // round-trip must be byte-exact for arbitrary bytes, including high bytes
-  // (>127) and non-UTF8 sequences (PERF-002).
-  describe("file bytes base64 IPC (PERF-002)", () => {
+  // (>127) and non-UTF8 sequences.
+  describe("file bytes base64 IPC", () => {
     beforeEach(() => {
       mockedInvoke.mockReset();
     });
@@ -1409,7 +1409,7 @@ describe("api service", () => {
     });
   });
 
-  // Queued local copies (PARITY-004, #3567).
+  // Queued local copies (#3567).
   describe("localCopyStart", () => {
     it("resolves false without waiting when the backend copied directly", async () => {
       mockedInvoke.mockResolvedValue({ queued: [], skipped: [] });

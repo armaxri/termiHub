@@ -485,7 +485,7 @@ describe("saving", () => {
   });
 });
 
-describe("recording in a new terminal (A-004)", () => {
+describe("recording in a new terminal", () => {
   it("does not record a terminal the user left meanwhile", async () => {
     useAppStore.setState({ addLocalShellTab: () => "b" });
     expect(await store().recordInNewTerminal()).toBe(false);

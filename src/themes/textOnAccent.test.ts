@@ -17,7 +17,7 @@ import { highContrastDarkTheme } from "./high-contrast-dark";
 import { highContrastLightTheme } from "./high-contrast-light";
 
 /**
- * `--text-on-accent` regression tests (UI2-003, #4356).
+ * `--text-on-accent` regression tests (#4356).
  *
  * The foreground drawn on the accent (primary buttons, checked checkboxes,
  * active chips) used to be a static white in variables.css. Custom and plugin

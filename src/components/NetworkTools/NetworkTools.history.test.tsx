@@ -1,5 +1,5 @@
 /**
- * Panel ↔ run-history wiring (PROD-032): finished runs are recorded with their
+ * Panel ↔ run-history wiring: finished runs are recorded with their
  * params, status and run location (local and agent), and a history Re-run
  * restores the recorded params and starts the tool with them.
  */

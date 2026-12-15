@@ -1,5 +1,5 @@
 /**
- * Pure helpers for persistent, named broadcast groups (PROD-061, #3443).
+ * Pure helpers for persistent, named broadcast groups (#3443).
  *
  * A {@link BroadcastGroup} is a named set of **saved-connection ids**. Tab ids
  * are ephemeral (a new id every session), so a group resolves at use time to the

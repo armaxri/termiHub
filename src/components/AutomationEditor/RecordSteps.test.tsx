@@ -100,7 +100,7 @@ describe("Record steps", () => {
     expect(store().recording?.tabId).toBe("a");
   });
 
-  it("without a terminal opens one and records there (A-034)", async () => {
+  it("without a terminal opens one and records there", async () => {
     seedTabs([]);
     await open();
     expect(query("automation-editor-record")?.textContent).toBe("Record steps in a new terminal");
@@ -115,7 +115,7 @@ describe("Record steps", () => {
     expect(store().recording).toMatchObject({ tabId: "a", intoEditor: stored.name });
   });
 
-  it("a canceled recording comes back with the draft and nothing else (A-010)", async () => {
+  it("a canceled recording comes back with the draft and nothing else", async () => {
     await open();
     typeText("automation-editor-name", "Renamed");
     await chooseFrom("automation-editor-record", "automation-editor-record-in-a");
@@ -128,7 +128,7 @@ describe("Record steps", () => {
     expect(store().recordedTake).toBeNull();
   });
 
-  it("the footer names the terminal it would run in (A-021)", async () => {
+  it("the footer names the terminal it would run in", async () => {
     await open();
     expect(query("automation-editor-save-run")?.textContent).toBe("Save and run in prod-web");
   });

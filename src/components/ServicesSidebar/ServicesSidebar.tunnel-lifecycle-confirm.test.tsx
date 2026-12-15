@@ -1,5 +1,5 @@
 /**
- * Regression tests for UX-021.
+ * Regression tests for the live-tunnel Stop / Reconnect confirmation.
  *
  * Stop and force-Reconnect on a LIVE tunnel used to fire immediately on a single
  * click, dropping every connection forwarded through it with no chance to
@@ -84,7 +84,7 @@ async function renderSidebar() {
   await flush();
 }
 
-describe("Services, tunnels — stop/reconnect confirmation (UX-021)", () => {
+describe("Services, tunnels — stop/reconnect confirmation", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

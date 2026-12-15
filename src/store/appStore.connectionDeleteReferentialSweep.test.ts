@@ -1,5 +1,5 @@
 /**
- * Referential-integrity sweep on connection delete (FES-009).
+ * Referential-integrity sweep on connection delete.
  *
  * `deleteConnection` / `bulkDeleteConnections` remove the entity from the
  * `connections` region and persist the deletion, but several pieces of state are
@@ -15,7 +15,7 @@
  *   client, so the sweep leaves tunnels alone and raises no toast of its own.
  *
  * These tests drive the real `appStore` delete actions against the same faithful
- * connections backend double the FES-005 / #2831 atomicity tests use, then assert
+ * connections backend double the #2831 atomicity tests use, then assert
  * no dangling references remain — and, critically, that the (irreversible)
  * persistent-session teardown runs ONLY after the delete is confirmed durable, so
  * a rejected persist (the connection still on disk and shown again) never tears
@@ -175,7 +175,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("connection delete sweeps dependent state (FES-009)", () => {
+describe("connection delete sweeps dependent state", () => {
   it("deleteConnection tears down the persistent session, clears dangling tab refs, and leaves tunnels to the backend", async () => {
     useAppStore.getState().addConnection(makeConnection("ssh-1"));
     expect(ids()).toEqual(["ssh-1"]);
@@ -205,7 +205,7 @@ describe("connection delete sweeps dependent state (FES-009)", () => {
     expect(useAppStore.getState().tunnels).toHaveLength(2);
   });
 
-  it("does NOT tear down the persistent session when the delete persist rejects (FES-005 ordering)", async () => {
+  it("does NOT tear down the persistent session when the delete persist rejects (ordering)", async () => {
     useAppStore.getState().addConnection(makeConnection("ssh-1"));
     seedDependents("ssh-1");
 

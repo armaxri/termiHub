@@ -151,7 +151,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 data-icon="file-text"
                 onClick={openLogViewerTab}
               >
-                {/* A file of text lines: the conventional log glyph (#5848, R-022). */}
+                {/* A file of text lines: the conventional log glyph (#5848). */}
                 <FileText size={ICON_SIZE.xl} strokeWidth={1.5} />
               </button>
             </Tooltip>

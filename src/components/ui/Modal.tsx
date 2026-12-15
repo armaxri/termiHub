@@ -97,7 +97,7 @@ function ModalStatus({ status }: { status: InlineStatus | null }): React.ReactEl
 
 /**
  * Keeps `data-more-below` on the dialog's scrolling body while content goes on
- * below its edge (A-024): the footer fades it out there. It ends with the body.
+ * below its edge: the footer fades it out there. It ends with the body.
  */
 function watchMoreBelow(body: HTMLDivElement | null): void {
   if (!body || typeof ResizeObserver === "undefined") return;
@@ -169,7 +169,7 @@ export interface ModalProps {
    */
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
   /**
-   * The modal holds unsaved input (UX2-004). While `true`, every dismiss path
+   * The modal holds unsaved input. While `true`, every dismiss path
    * (Escape, a click on the scrim, the X, and any {@link ModalClose} button)
    * first raises an {@link UnsavedChangesDialog}; only "Discard" forwards the
    * close to {@link ModalProps.onOpenChange | onOpenChange}. Explicit actions
@@ -178,7 +178,7 @@ export interface ModalProps {
   dirty?: boolean;
   /**
    * A sentence the {@link ModalProps.dirty | dirty} guard's prompt adds after its
-   * question, e.g. that the form cannot be saved yet and why (#6249, R-010).
+   * question, e.g. that the form cannot be saved yet and why (#6249).
    */
   dirtyNote?: string;
   /**
@@ -296,7 +296,7 @@ export function Modal({
   // ref stored in state re-renders once the node mounts, so menus opened later
   // pick up the real container rather than falling back to `document.body`.
   const [contentEl, setContentEl] = React.useState<HTMLDivElement | null>(null);
-  // The discard prompt raised by a dismiss while `dirty` (UX2-004).
+  // The discard prompt raised by a dismiss while `dirty`.
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
   if (!open && confirmDiscard) setConfirmDiscard(false);
   // The element that had focus when the modal opened, so focus can return to it
@@ -521,7 +521,7 @@ function unsavedChangesMessage(subject: UnsavedChangesSubject, name?: string): s
 }
 
 /**
- * The single "unsaved changes" confirmation (UISF2-005), shared by every editor
+ * The single "unsaved changes" confirmation, shared by every editor
  * that can lose work on close: the connection, file, tunnel and workspace
  * editors, and the {@link Modal} dirty-dismiss guard.
  *

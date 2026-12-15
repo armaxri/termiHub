@@ -1,5 +1,5 @@
 /**
- * Multi-window helpers (ARCH-001/FES-011, #2881): window labels, capturing and
+ * Multi-window helpers (#2881): window labels, capturing and
  * restoring a windowed layout (#1905 / #1925), advisory session ownership
  * (#1939), and the transfer-aware tab hand-off between windows (#1951 / #1964).
  * Moved verbatim out of `appStore.ts` (which re-exports them) so slices import

@@ -72,7 +72,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("WorkspaceSettingsSection (PROD-052)", () => {
+describe("WorkspaceSettingsSection", () => {
   it("renders every overridable field", () => {
     render({});
     for (const id of [

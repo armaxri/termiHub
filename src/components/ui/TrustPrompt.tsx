@@ -12,7 +12,7 @@ import "./ui.css";
 /**
  * One host/identity fact rendered in the {@link TrustPrompt} `<dl>` (a host,
  * a key type, a fingerprint, …). A `copyable` fact grows a copy affordance that
- * writes {@link value} to the clipboard and confirms via a toast (UX-034).
+ * writes {@link value} to the clipboard and confirms via a toast.
  */
 export interface TrustFact {
   /** The `<dt>` label, e.g. `Host`, `Fingerprint`. */
@@ -41,7 +41,7 @@ export interface TrustFact {
    */
   copyNoun?: string;
   /**
-   * Draw a {@link FingerprintGlyph} beside the value (#5862, R-109), so two
+   * Draw a {@link FingerprintGlyph} beside the value (#5862), so two
    * fingerprints shown together are told apart at a glance.
    */
   glyph?: boolean;
@@ -80,8 +80,8 @@ export interface TrustPromptProps {
   /** Host / identity facts rendered in order. */
   facts: TrustFact[];
   /**
-   * For a *changed* identity: plain sentences saying what changed (#5862,
-   * R-109), e.g. "The fingerprint is different" and the key type change.
+   * For a *changed* identity: plain sentences saying what changed (#5862),
+   * e.g. "The fingerprint is different" and the key type change.
    * Rendered as a list under the facts; ignored for a new identity.
    */
   changes?: string[];
@@ -116,8 +116,8 @@ export interface TrustPromptProps {
 }
 
 /**
- * The shared trust-on-first-use dialog for security-sensitive server identities
- * (UISF-007). An SSH host key (#1959) and an RDP certificate (#1767) are the same
+ * The shared trust-on-first-use dialog for security-sensitive server identities.
+ * An SSH host key (#1959) and an RDP certificate (#1767) are the same
  * decision — trust an unknown identity, or a *changed* one that could be a
  * man-in-the-middle — so both render through this one component to keep the MITM
  * warning, the three-verdict footer, ESC=reject, and the `role="alert"` behaviour
@@ -143,7 +143,7 @@ export interface TrustPromptProps {
  *
  * Composed from the shared {@link Modal} + {@link Button} primitives; all values
  * come from design tokens. Facts marked `copyable` grow a copy button that
- * confirms via a toast (UX-034).
+ * confirms via a toast.
  */
 export function TrustPrompt({
   open,

@@ -1,5 +1,5 @@
 /**
- * Tests for {@link FingerprintGlyph} (#5862, R-109): the block glyph drawn
+ * Tests for {@link FingerprintGlyph} (#5862): the block glyph drawn
  * from a fingerprint so an old and a new host key look different at a glance.
  */
 import { describe, it, expect } from "vitest";

@@ -1,5 +1,5 @@
 /**
- * Regression tests for UX2-003 (#4314), split-panel half.
+ * Regression tests for #4314, split-panel half.
  *
  * Closing a split panel checked only for live sessions, so a panel whose tabs
  * were unsaved editors (which carry no session) was removed at once and the
@@ -58,7 +58,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("closePanelGuarded — unsaved editors (UX2-003)", () => {
+describe("closePanelGuarded — unsaved editors", () => {
   it("prompts instead of removing a panel that holds a dirty editor", async () => {
     const { panelId, tabId } = seedSplit("editor");
     useAppStore.getState().setEditorDirty(tabId, true);

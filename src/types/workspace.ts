@@ -1,6 +1,6 @@
 // Workspace DTOs generated from their Rust source of truth
-// (`src-tauri/src/workspace/{config,settings}.rs`) via ts-rs (audit DUP-030 /
-// MOCK-005, #3088). The on-disk `workspaces.json` shape is owned by the Rust
+// (`src-tauri/src/workspace/{config,settings}.rs`) via ts-rs
+// (#3088). The on-disk `workspaces.json` shape is owned by the Rust
 // structs; these re-exports keep the frontend on the same contract.
 import type { WorkspaceLayoutNode } from "./generated/WorkspaceLayoutNode";
 
@@ -42,11 +42,11 @@ export type { WorkspaceNetworkToolDef } from "./generated/WorkspaceNetworkToolDe
 /** The start directories of a `transfer-view` workspace tab (#7057). */
 export type { WorkspaceTransferViewDef } from "./generated/WorkspaceTransferViewDef";
 
-/** One extra environment variable for new local sessions of a workspace (PROD-052). */
+/** One extra environment variable for new local sessions of a workspace. */
 export type { WorkspaceEnvVar } from "./generated/WorkspaceEnvVar";
 
 /**
- * Per-workspace settings overrides (PROD-052). Every field is optional; an
+ * Per-workspace settings overrides. Every field is optional; an
  * absent field inherits the global setting. Precedence is
  * `global < workspace < connection`.
  */

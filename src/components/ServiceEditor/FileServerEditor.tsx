@@ -95,7 +95,7 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
   const original = meta.copyOf ? servers.find(({ id }) => id === meta.copyOf) : undefined;
   const saved = savedSignIn(existing);
   const schema = useMemo(() => fileServerSchema(saved), [saved]);
-  // The ports the services of this computer are set to (V-002).
+  // The ports the services of this computer are set to.
   const { usedPorts } = useServiceContext(false);
   const free = (port: number) => freePort(port, { usedPorts });
   /** What it starts with, before anything is typed. */
@@ -162,7 +162,7 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
   // ── What it is for ─────────────────────────────────────────────────────────
   const [choosing, setChoosing] = useState(false);
   // Whether who can open it is still what a new server of this kind starts with.
-  // A share asks who from the start (F-004): no preset to follow the kind.
+  // A share asks who from the start: no preset to follow the kind.
   const [presetWho, setPresetWho] = useState(!existing && !original && !meta.folder);
   const changeType = (type: ServerType) => {
     const next = withType(getValues(), type, presetWho, free);

@@ -1,4 +1,4 @@
-/** Display helpers shared by the network-tool run-history views (PROD-032). */
+/** Display helpers shared by the network-tool run-history views. */
 
 import type { NetworkHistoryTool, NetworkRunStatus, NetworkToolRun } from "@/types/network";
 import { resolveUiLocale } from "@/utils/locale";

@@ -339,7 +339,7 @@ export async function connectSavedConnection(
     if (refusal) return { status: "refused", reason: refusal };
   }
 
-  // UX-011: the credential-aware path below can run several slow steps —
+  // The credential-aware path below can run several slow steps —
   // unlock, stored-credential resolve, and a blocking pre-connect SSH
   // handshake — before any tab or overlay appears. Surface a lightweight,
   // non-blocking "Connecting…" indicator during that window so a click is
@@ -537,7 +537,7 @@ export async function connectSavedConnection(
       return { status: "refused", reason: t("schedule.connect.skip.storeLocked") };
     }
 
-    // UX-011: from here on the flow runs the genuinely slow steps (unlock,
+    // From here on the flow runs the genuinely slow steps (unlock,
     // stored-credential resolve, blocking pre-connect handshake). Show the
     // non-blocking connecting indicator before them, so the pre-tab window is
     // never a silent gap — except while the unlock dialog is up: it is then
@@ -608,7 +608,7 @@ export async function connectSavedConnection(
     // place (it would never be read) — #3557.
     const sharedCredential = resolution.namedCredentialId !== undefined;
 
-    // UX-013: when a stored credential is rejected by the server we keep it
+    // When a stored credential is rejected by the server we keep it
     // (#5156) and fall through to re-prompt. Carry the reason INTO that re-prompt
     // (as prompt context) rather than firing a separate mid-connect error
     // toast (which the flow deliberately avoids as noise), so the user
@@ -673,12 +673,12 @@ export async function connectSavedConnection(
           rejectedCredentialNotice =
             "The shared credential was rejected — enter it for this connect, or rotate it in Settings ▸ Passwords.";
         } else if (isAuthFailure(err)) {
-          // Genuine auth rejection (typed, locale-independent signal —
-          // I18N-001). The saved secret is KEPT (#5156): a rejection can be
+          // Genuine auth rejection (typed, locale-independent signal).
+          // The saved secret is KEPT (#5156): a rejection can be
           // transient (account lock, PAM hiccup, wrong 2FA path), so only the
           // user replaces it — the re-prompt offers "Replace saved …", and a
           // replacement is persisted only once it connects. Worded per
-          // credential kind; surfaced as prompt context (UX-013).
+          // credential kind; surfaced as prompt context.
           savedRejected = true;
           rejectedCredentialNotice =
             resolution.credentialType === "key_passphrase"
@@ -741,7 +741,7 @@ export async function connectSavedConnection(
       const host = readConfigString(connection.config, "host") ?? "";
       const username = readConfigString(connection.config, "username") ?? "";
       // The prompt modal is now the feedback surface — clear the pre-connect
-      // indicator before it appears (UX-011).
+      // indicator before it appears.
       dismissConnecting();
       // The label names the connection in the prompt title, so a queued
       // prompt says which connect it belongs to (#4312).
@@ -753,7 +753,7 @@ export async function connectSavedConnection(
         promptOptions
       );
       if (answer === null) {
-        // Acknowledge the cancel so the click isn't silently dropped (UX-012),
+        // Acknowledge the cancel so the click isn't silently dropped,
         // matching the editor path's toast.info on connect-cancel.
         toastConnectCanceled(connection, options, "prompt");
         return { status: "canceled" };
@@ -770,7 +770,7 @@ export async function connectSavedConnection(
       const host = readConfigString(connection.config, "host") ?? "";
       const username = readConfigString(connection.config, "username") ?? "";
       // The prompt modal is now the feedback surface — clear the pre-connect
-      // indicator before it appears (UX-011).
+      // indicator before it appears.
       dismissConnecting();
       const keyPath = readConfigString(connection.config, "keyPath") ?? "";
       const answer = await requestPassword(
@@ -782,7 +782,7 @@ export async function connectSavedConnection(
         keyPath.trim() ? { ...promptOptions, keyPath } : promptOptions
       );
       if (answer === null) {
-        // Acknowledge the cancel (UX-012), matching the editor path.
+        // Acknowledge the cancel, matching the editor path.
         toastConnectCanceled(connection, options, "prompt");
         return { status: "canceled" };
       }

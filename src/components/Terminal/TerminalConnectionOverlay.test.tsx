@@ -782,7 +782,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
   });
 
   // Regression for #1830: the fix command and its guidance appear exactly once,
-  // in the hint panel. The backend message states only the fact (I18N-009), so
+  // in the hint panel. The backend message states only the fact, so
   // the raw error box is shown verbatim — no em-dash split.
   it("does not duplicate the serial permission remediation command", async () => {
     const command = "sudo usermod -aG dialout $USER";
@@ -810,7 +810,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
     );
   });
 
-  // I18N-009: hints are selected from the typed kind, never from the message.
+  // Hints are selected from the typed kind, never from the message.
   // A German (OS-localized) message still gets the right hint…
   it("selects the hint from the kind for a non-English message", async () => {
     const busy = await renderFailure(

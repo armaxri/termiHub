@@ -20,7 +20,7 @@ export interface InUse {
   count: number;
 }
 
-/** Who a stop or a restart cuts off, by service (#6117, F-002). */
+/** Who a stop or a restart cuts off, by service (#6117). */
 export function cutOffText(kind: ServiceLifecycle, open: number, inUse: readonly InUse[]): string {
   if (kind === "stopAll" && inUse.length > 0) {
     const list = inUse

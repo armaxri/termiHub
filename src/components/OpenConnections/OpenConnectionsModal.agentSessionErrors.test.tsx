@@ -1,5 +1,5 @@
 /**
- * Regression tests for #4377 (ERR2-003): the Open Connections panel used to hide
+ * Regression tests for #4377: the Open Connections panel used to hide
  * an agent's live sessions when listing them failed (the failure collapsed to
  * an empty list, so the "Sessions on <agent>" section vanished), and "Kill All"
  * on Agent Connections swallowed disconnect failures with no feedback.

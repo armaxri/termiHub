@@ -151,7 +151,7 @@ export function ServicesSidebar() {
           () => undefined,
           (err: unknown) => void toast.failure({ title: t("service.stopAll.failed"), reason: err })
         ),
-      // Who it cuts off, by name (#6117, F-002).
+      // Who it cuts off, by name (#6117).
       stoppable
         .filter(({ counters }) => (counters?.active ?? 0) > 0)
         .map(({ name, counters }) => ({ name, count: counters?.active ?? 0 }))
@@ -167,7 +167,7 @@ export function ServicesSidebar() {
     void stopAllNow.current();
   }, [stopAllRequested, takeStopAll]);
   const keepTunnelRunning = useAppStore((s) => s.keepTunnelRunning);
-  /** Take back every stop that an offline agent has not got (V-004). */
+  /** Take back every stop that an offline agent has not got. */
   const keepAll = useCallback(
     (models: readonly ServiceModel[]) =>
       Promise.all(
@@ -478,7 +478,7 @@ interface GroupHeaderProps extends RowProps {
   onToggle: () => void;
   /**
    * The counts above the list say how many of this group run: it holds every
-   * service, so the line does not say it twice (R-030).
+   * service, so the line does not say it twice.
    */
   countsAbove?: boolean;
 }
@@ -613,7 +613,7 @@ interface AgentHeaderProps extends RowProps {
 function AgentHeader({ row, onConnect, onKeepAll, rowRef, rowProps }: AgentHeaderProps) {
   // Not the part of a chained tunnel that runs here.
   const own = row.models.filter((model) => offlineAgentOf(model) === row.agentId);
-  // Said once, for all of them (V-004).
+  // Said once, for all of them.
   const pending = own.length > 0 && own.every((model) => model.state === "stopping");
   // The list takes Enter on the line, not on its buttons.
   const keepKeys = (e: React.KeyboardEvent<HTMLButtonElement>) => {

@@ -70,7 +70,7 @@ function setActiveTab(tab: TerminalTab) {
 setupSettingsRegion();
 setupAgentsRegion();
 setupFileBrowsersRegion();
-// Size the virtualized list so its rows mount under jsdom (MOCK-008).
+// Size the virtualized list so its rows mount under jsdom.
 setupVirtualListSizing();
 
 // Fixed date so the absolute-timestamp tooltip is deterministic (mid-January

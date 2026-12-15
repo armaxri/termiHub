@@ -15,7 +15,7 @@ import type { SessionCloseConfirmRequest } from "@/types/terminal";
  * `tabCloseFlow.ts`), a split panel, or a whole tab group, while the
  * `settings.closeLiveSessionConfirm` choice asks for that kind of close
  * (#5844). A panel or group close also
- * prompts when it would discard unsaved editors (UX2-001, UX2-003); the "Don't
+ * prompts when it would discard unsaved editors; the "Don't
  * ask again" opt-out is then hidden, since it only covers live sessions.
  *
  * Reads `pendingSessionCloseConfirm` from the store; renders nothing when no

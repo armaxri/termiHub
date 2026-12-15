@@ -175,7 +175,7 @@ describe("QuickConnectBar", () => {
     }
   });
 
-  describe("WAI-ARIA combobox pattern (#4330 / A11Y2-004)", () => {
+  describe("WAI-ARIA combobox pattern (#4330)", () => {
     const HISTORY = [
       sshEntry(),
       sshEntry({ dedupKey: "ssh:admin@prod2:22", title: "admin@prod2" }),

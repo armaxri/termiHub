@@ -22,7 +22,7 @@ describe("serviceAddress (#6028)", () => {
     ["192.168.1.7", HERE, "192.168.1.7:80", undefined, "anyone who reaches 192.168.1.7"],
     ["fe80::1", HERE, "[fe80::1]:80", undefined, "anyone who reaches fe80::1"],
     ["[fe80::1]", HERE, "[fe80::1]:80", undefined, "anyone who reaches [fe80::1]"],
-    // Bound to one address: who reaches that one (V-010).
+    // Bound to one address: who reaches that one.
     // Open to others, and nobody knows how: never a localhost.
     ["0.0.0.0", OFFLINE, undefined, undefined, NO_NETWORK],
     ["::", OFFLINE, undefined, undefined, NO_NETWORK],

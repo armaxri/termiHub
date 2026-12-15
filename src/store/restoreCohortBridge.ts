@@ -1,6 +1,6 @@
 /**
  * Restore-cohort projection bridge — the restore-cohort machine is now
- * **region-authoritative** (#2206, Phase 4 step 5; reducer removal after the
+ * **region-authoritative** (#2206; reducer removal after the
  * render + mutation cut of #2241).
  *
  * The client-scoped [`RestoreCohortStore`](../../src-tauri/src/restore_cohort_projection/store.rs)
@@ -106,7 +106,7 @@ let startPromise: Promise<ProjectionClient> | null = null;
 /** The last projected view received — the frontend's current picture of the
  * authoritative cohort state, read synchronously by the store's cohort actions. */
 let lastView: RestoreCohortView = EMPTY_RESTORE_COHORT_VIEW;
-// The monotonic region-version guard for `lastView` (FES-006): a projected view
+// The monotonic region-version guard for `lastView`: a projected view
 // strictly older than the last applied is a stale, out-of-order delivery and is
 // ignored, so it can never clobber a newer view (nor re-fire a stale settlement).
 const versionGuard = makeVersionGuard();
@@ -203,7 +203,7 @@ export function setRestoreSettlementRenderer(fn: RestoreSettlementRenderer | nul
 
 /** React to a region diff: cache the view, and fire the settlement renderer once
  * per new monotonic `seq` so the aggregate summary toast appears exactly once. A
- * stale (strictly-older region version) diff is ignored (FES-006) so it can neither
+ * stale (strictly-older region version) diff is ignored so it can neither
  * clobber a newer view nor re-fire a settlement. */
 function commitRestoreCohortView(view: RestoreCohortView, version: number): void {
   if (!versionGuard.shouldApply(version)) return;
@@ -219,7 +219,7 @@ function commitRestoreCohortView(view: RestoreCohortView, version: number): void
 
 // ── Cohort-settled signal (#4387) ──────────────────────────────────────────────
 //
-// The restore-in-progress auto-save guard (GAP G5, #1146) used to lower after a
+// The restore-in-progress auto-save guard (#1146) used to lower after a
 // fixed 2s wall-clock guess. The region already knows exactly when a cohort has
 // settled — every tab connected or failed — so the guard now listens for that.
 //

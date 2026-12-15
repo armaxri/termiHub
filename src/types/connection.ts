@@ -1,6 +1,6 @@
 import { RemoteAgentConfig } from "./terminal";
-// DTOs generated from their Rust source of truth via ts-rs (audit DUP-030 /
-// MOCK-005). Imported here so this module can both re-export them (below) and
+// DTOs generated from their Rust source of truth via ts-rs.
+// Imported here so this module can both re-export them (below) and
 // reference them locally (e.g. the tree-node union, DEFAULT_AGENT_SETTINGS).
 import type { ConnectionFolder } from "./generated/ConnectionFolder";
 import type { AgentSettings } from "./generated/AgentSettings";
@@ -48,20 +48,20 @@ export interface TransferState {
 
 // In-memory representation of a saved connection (with a generated path-based
 // ID). Generated from the Rust `SavedConnection`
-// (src-tauri/src/connection/config.rs) via ts-rs (audit DUP-030 / FEC-008); the
+// (src-tauri/src/connection/config.rs) via ts-rs; the
 // CI staleness gate replaces the former hand-rolled Rust drift guard.
 export type { SavedConnection };
 
 // In-memory representation of a folder (with a generated path-based ID).
 // Generated from the Rust `ConnectionFolder` (src-tauri/src/connection/config.rs)
-// via ts-rs (audit DUP-030).
+// via ts-rs.
 export type { ConnectionFolder };
 
 /**
  * A single jump host (bastion) hop in an SSH `ProxyJump` chain.
  *
- * Generated from the Rust `JumpHostConfig` (`core/src/config/mod.rs`) via ts-rs
- * (audit DUP-030). Stored inline on an SSH connection's `proxyJump` array. A hop
+ * Generated from the Rust `JumpHostConfig` (`core/src/config/mod.rs`) via ts-rs.
+ * Stored inline on an SSH connection's `proxyJump` array. A hop
  * either carries the inline connection fields or references a saved SSH
  * connection by `connectionId`, which the backend expands to inline fields at
  * connect time (#940). `port` is `number | ""` because the jump-host editor
@@ -92,7 +92,7 @@ export interface SshEditorSettings {
  * A host from the user's `~/.ssh/config` that declares a `ProxyJump`, offered
  * for one-shot import into the first-class jump-host editor (#1702).
  * Generated from the Rust `ImportableHost` (`commands/ssh_config_import.rs`)
- * via ts-rs (audit DUP-030).
+ * via ts-rs.
  */
 export type { SshConfigImportHost } from "./generated/SshConfigImportHost";
 
@@ -100,7 +100,7 @@ export type { SshConfigImportHost } from "./generated/SshConfigImportHost";
  * A whole SSH connection resolved from a `~/.ssh/config` `Host` stanza (#1722),
  * offered to the connection editor to pre-populate a new SSH connection.
  * Generated from the Rust `ImportableConnection`
- * (`commands/ssh_config_import.rs`) via ts-rs (audit DUP-030).
+ * (`commands/ssh_config_import.rs`) via ts-rs.
  */
 export type { SshConfigImportConnection } from "./generated/SshConfigImportConnection";
 
@@ -110,7 +110,7 @@ export type { SshConfigImportConnection } from "./generated/SshConfigImportConne
  * `username` are optional per-host overrides — absent means "inherit the
  * template's value". The same shape also carries scan-result hosts into the
  * flow. Generated from the Rust `InventoryHost` (`commands/inventory_import.rs`)
- * via ts-rs (audit DUP-030).
+ * via ts-rs.
  */
 export type { InventoryHost } from "./generated/InventoryHost";
 
@@ -142,14 +142,14 @@ export type { PuttyImportPreview } from "./generated/PuttyImportPreview";
 export type { HostKeySelection } from "./generated/HostKeySelection";
 export type { HostKeyImportResult } from "./generated/HostKeyImportResult";
 
-// DUP-008: the connection tree's source of truth is the Rust on-disk
+// The connection tree's source of truth is the Rust on-disk
 // `ConnectionTreeNode` (`src-tauri/src/connection/config.rs`). It never crosses
 // IPC: storage flattens it into the generated `ConnectionFolder` /
 // `SavedConnection` above, which are what the frontend consumes. The former
 // hand-written `ConnectionTreeItem` mirror had no consumers and was removed.
 
 // Generated from the Rust `ExternalFileConfig` (src-tauri/src/connection/settings.rs)
-// via ts-rs (audit DUP-030). Imported at the top of this module; re-exported here.
+// via ts-rs. Imported at the top of this module; re-exported here.
 export type { ExternalFileConfig };
 
 /** Error encountered when loading an external connection file (generated via ts-rs). */
@@ -166,7 +166,7 @@ export type { ConnectionTypeInfo };
 
 // Runtime behaviour preferences for a connected remote agent.
 // Generated from the Rust `AgentSettings` (src-tauri/src/connection/config.rs)
-// via ts-rs (audit DUP-030 / MOCK-005). The default *value* below stays
+// via ts-rs. The default *value* below stays
 // hand-written — ts-rs generates types, not values.
 export type { AgentSettings };
 
@@ -183,7 +183,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
 
 // Capabilities reported by a connected remote agent — generated from the Rust
 // `AgentCapabilities` (`src-tauri/src/terminal/agent_manager/types.rs`) via
-// ts-rs (audit DUP-030, #3802).
+// ts-rs (#3802).
 export type { AgentCapabilities };
 export type { FavoriteConnectionDetails };
 
@@ -213,7 +213,7 @@ export interface RemoteAgentDefinition {
   capabilities?: AgentCapabilities;
   /**
    * The last error reported when the agent transitioned to `disconnected` after
-   * auto-reconnect exhausted its retries (G3, #1236). Surfaced as the tooltip on
+   * auto-reconnect exhausted its retries (#1236). Surfaced as the tooltip on
    * the disconnected header's Reconnect button. Cleared on the next connect
    * attempt (`connecting`) or a successful `connected` transition.
    */
@@ -252,11 +252,11 @@ export interface PersistentSessionEntry {
 // ── Layout / activity bar ─────────────────────────────────────────────────
 
 // The persisted layout is generated from the Rust `LayoutConfig`
-// (`src-tauri/src/connection/settings.rs`) via ts-rs (audit DUP-030, #3088).
+// (`src-tauri/src/connection/settings.rs`) via ts-rs (#3088).
 export type { LayoutConfig };
 
 // Settings sub-DTOs generated from `src-tauri/src/connection/settings.rs` via
-// ts-rs (audit DUP-030, #3088).
+// ts-rs (#3088).
 export type { SerialPortScanPrefix, CustomLanguageGrammar, UpdateSettings };
 
 /** Where the activity bar sits. */
@@ -298,7 +298,7 @@ export const LAYOUT_PRESETS: Record<string, LayoutConfig> = {
 
 // Shell context-menu / CLI-spawn integration settings and status (epic #1363),
 // generated from `src-tauri/src/connection/shell_integration.rs` via ts-rs
-// (audit DUP-030, #3088).
+// (#3088).
 export type { ShellEntryVisibility } from "./generated/ShellEntryVisibility";
 export type { ShellEntry } from "./generated/ShellEntry";
 export type { ShellIntegrationSettings } from "./generated/ShellIntegrationSettings";
@@ -306,7 +306,7 @@ export type { DetectedFileManager } from "./generated/DetectedFileManager";
 export type { ShellIntegrationStatus } from "./generated/ShellIntegrationStatus";
 
 // Generated from the Rust `AppSettings` (`src-tauri/src/connection/settings.rs`)
-// via ts-rs (audit DUP-030, #3802). Frontend-owned shapes the backend stores
+// via ts-rs (#3802). Frontend-owned shapes the backend stores
 // opaquely (`customThemes`, `syntaxHighlighting`, `shellIntegration`) are typed
 // through ts-rs overrides that point back at their frontend definitions.
 export type { AppSettings };

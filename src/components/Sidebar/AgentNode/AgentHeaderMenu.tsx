@@ -71,7 +71,7 @@ export function AgentHeaderMenu({ agent, view, actions }: AgentHeaderMenuProps) 
     <ContextMenuContent onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}>
       {isConnecting ? (
         // A connecting agent is no longer a dead-end: offer Abort, which
-        // aborts the in-flight handshake (G1, #1235; one verb, #7125).
+        // aborts the in-flight handshake (#1235; one verb, #7125).
         <MenuItem
           onSelect={() => void handleCancelConnect()}
           data-testid="context-agent-cancel-connect"

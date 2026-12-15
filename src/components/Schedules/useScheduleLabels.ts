@@ -51,7 +51,7 @@ export function useScheduleLabels() {
     [automations, localSwitches, targets]
   );
 
-  /** The same in a few words, for a line about something else (B-016). */
+  /** The same in a few words, for a line about something else. */
   const blockedShort = useCallback(
     (s: { action: ScheduleAction; targets: ScheduleTargets }): string | null => {
       const find = (id: string) => automations.find((x) => x.id === id);

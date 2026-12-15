@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 /**
- * Branch-coverage suite (TFE-005) for agent-lifecycle guard/bail-out branches and
+ * Branch-coverage suite for agent-lifecycle guard/bail-out branches and
  * best-effort refresh catches in appStore that were previously unexecuted.
  *
  * Focus categories (all failure/guard paths, asserting the observable outcome —
@@ -146,7 +146,7 @@ afterEach(() => {
   unsubscribe();
 });
 
-describe("TFE-005 — agent missing-entity bail-outs", () => {
+describe("agent missing-entity bail-outs", () => {
   it("connectRemoteAgent no-ops for an unknown agent id (no backend call, no throw)", async () => {
     await expect(
       useAppStore.getState().connectRemoteAgent("does-not-exist")
@@ -163,7 +163,7 @@ describe("TFE-005 — agent missing-entity bail-outs", () => {
   });
 });
 
-describe("TFE-005 — deleteRemoteAgent tears down a live transport best-effort", () => {
+describe("deleteRemoteAgent tears down a live transport best-effort", () => {
   it("disconnects a still-connected agent, logs a teardown failure, and still deletes", async () => {
     mockDisconnectAgent.mockRejectedValueOnce(new Error("socket hung"));
     const agent = makeAgent({ id: "agent-live", name: "Live", connectionState: "connected" });
@@ -203,7 +203,7 @@ describe("TFE-005 — deleteRemoteAgent tears down a live transport best-effort"
   });
 });
 
-describe("TFE-005 — best-effort refresh catches log without toasting", () => {
+describe("best-effort refresh catches log without toasting", () => {
   it("checkVscodeAvailability logs on failure, does not toast, and leaves the flag false", async () => {
     mockVscodeAvailable.mockRejectedValueOnce(new Error("probe failed"));
 

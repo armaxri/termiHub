@@ -1,6 +1,6 @@
 /**
- * Tests for persistent named broadcast groups in the scope dialog (PROD-061,
- * #3443): saved groups appear as scopes with their open count, starting one
+ * Tests for persistent named broadcast groups in the scope dialog
+ * (#3443): saved groups appear as scopes with their open count, starting one
  * broadcasts to exactly the open terminals of its saved connections (frozen,
  * `custom` membership), the dialog says which members are not open, and the
  * custom picker can save its selection as a group.
@@ -107,7 +107,7 @@ function setInput(el: HTMLInputElement, value: string) {
   });
 }
 
-describe("BroadcastScopeDialog — named groups (PROD-061)", () => {
+describe("BroadcastScopeDialog — named groups", () => {
   beforeEach(async () => {
     useAppStore.setState(useAppStore.getInitialState());
     container = document.createElement("div");

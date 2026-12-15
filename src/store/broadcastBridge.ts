@@ -1,6 +1,6 @@
 /**
  * Broadcast-membership projection bridge — the authoritative, client-scoped
- * `broadcast@<clientId>` region (#2206, Phase 4 step 5 of #2139).
+ * `broadcast@<clientId>` region (#2206, #2139).
  *
  * The broadcast **shadow** (PR #2254) landed a backend-authoritative,
  * client-scoped `BroadcastStore` served as the `broadcast@<clientId>` region with
@@ -116,7 +116,7 @@ export type BroadcastViewListener = (view: BroadcastView) => void;
 
 const viewListeners = new Set<BroadcastViewListener>();
 let lastView: BroadcastView = EMPTY_BROADCAST_VIEW;
-// The monotonic region-version guard for `lastView` (FES-006): a projected view
+// The monotonic region-version guard for `lastView`: a projected view
 // strictly older than the last applied is a stale, out-of-order delivery and is
 // ignored, so it can never clobber a newer view.
 const versionGuard = makeVersionGuard();

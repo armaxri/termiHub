@@ -1,5 +1,5 @@
 /**
- * Component test for the CPU sparkline (PROD-0030): mounting with N samples must
+ * Component test for the CPU sparkline: mounting with N samples must
  * hand uPlot a series of N points, and a data update must push the new series.
  * uPlot is mocked so the test asserts the data contract without a real canvas.
  */

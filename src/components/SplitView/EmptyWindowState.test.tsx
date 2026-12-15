@@ -134,7 +134,7 @@ function clickTestId(container: HTMLElement, testid: string): void {
   });
 }
 
-describe("EmptyWindowState (#1902, UX-003)", () => {
+describe("EmptyWindowState (#1902)", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -340,7 +340,7 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
     });
   });
 
-  describe("with saved connections (R-087, R-107)", () => {
+  describe("with saved connections", () => {
     it("shows the connections as one-click buttons, without Open connection… or New connection", () => {
       mockConnections = [fakeConnection("web"), fakeConnection("db", "db-host")];
       act(() => root.render(<EmptyWindowState />));

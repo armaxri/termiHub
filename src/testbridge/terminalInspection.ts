@@ -1,7 +1,7 @@
 /**
  * Read a terminal's non-text state for the `inspectTerminal` bridge verb
  * (#4013): its OSC 133 command marks (#3415), its inline-image store
- * (PROD-057) and its xterm selection (#6267). Marks and images live in
+ * and its xterm selection (#6267). Marks and images live in
  * per-tab registries the terminal fills on mount; the selection comes from the
  * tab's xterm, which the caller passes in.
  */

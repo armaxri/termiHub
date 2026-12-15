@@ -2,7 +2,7 @@ import type { ConnectionConfig } from "@/types/terminal";
 
 /**
  * Typed, runtime-checked accessors for the schema-driven settings bag on a
- * {@link ConnectionConfig} (FEC-008 / WA-FE-003).
+ * {@link ConnectionConfig}.
  *
  * A connection's per-type settings live in `ConnectionConfig.config`, an
  * unstructured `Record<string, unknown>` because the concrete field set is
@@ -19,7 +19,7 @@ import type { ConnectionConfig } from "@/types/terminal";
  *
  * A full discriminated union of the per-type config shapes — which would need to
  * mirror the Rust DTOs and stay in lockstep with them — is deliberately deferred
- * (see the FEC-008 follow-up and DUP-030, the TS↔Rust codegen tracker). Until a
+ * (see the follow-up and the TS↔Rust codegen tracker). Until a
  * generated union exists, these accessors are the safe, drift-free way to read
  * the bag.
  */

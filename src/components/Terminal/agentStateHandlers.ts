@@ -35,7 +35,7 @@ import { resolveAgentSpawnAction, type AgentSpawnAction } from "./terminalConnec
 
 /**
  * Apply the agent `reconnecting` transition to every terminal tab owned by the
- * agent (G8, #1242).
+ * agent (#1242).
  *
  * Two cases, so every agent tab gets honest feedback during a drop:
  * - **Live-session tabs** (`sessionId` set): the shared `session-lifecycle`
@@ -212,7 +212,7 @@ export function applyAgentSpawnFailure(input: AgentSpawnFailureInput): AgentSpaw
   )?.connectionState;
 
   // The *decision* is a pure function of the agent transport state and the
-  // bounded attempt counter (FEC-016); the effects for the chosen action run below.
+  // bounded attempt counter; the effects for the chosen action run below.
   const action = resolveAgentSpawnAction({
     agentState,
     attempt,
@@ -269,7 +269,7 @@ export function applyAgentSpawnFailure(input: AgentSpawnFailureInput): AgentSpaw
   return action;
 }
 
-// ── agent-state-change handler (TFE2-001, #4309) ─────────────────────────────
+// ── agent-state-change handler (#4309) ───────────────────────────────────────
 
 /**
  * Why the agent ended, carried on every backend "disconnected" event (#4447):

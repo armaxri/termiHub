@@ -7,7 +7,7 @@
  * caller always gets a non-empty slug.
  *
  * Shared by the macro and workflow sidebars, which differed only in their
- * fallback string (#UISF-016 consolidated two identical copies here).
+ * fallback string, so they share this one copy.
  *
  * @param name the display name to slugify
  * @param fallback slug returned when `name` yields an empty slug

@@ -153,7 +153,7 @@ describe("JumpHostEntry", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  describe("source selector semantics (UISF2-002)", () => {
+  describe("source selector semantics", () => {
     it("is a named radiogroup of radios from the shared primitive", () => {
       render({ hop: hop() });
       const saved = query("jump-host-source-saved-0") as HTMLElement;

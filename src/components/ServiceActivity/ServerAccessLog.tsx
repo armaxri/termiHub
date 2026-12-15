@@ -140,7 +140,7 @@ function TopList({ title, items }: { title: string; items: TopEntry[] }) {
 /**
  * The access log of a file server in its Activity (#6028, slice 9): who is
  * downloading now, requests and errors, top paths and clients, and a filterable,
- * clearable list of requests (PROD-034, PROD-036).
+ * clearable list of requests.
  */
 export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
   const { view, available, error, clear, retry } = useEmbeddedServerActivity(serverId, live);

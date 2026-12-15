@@ -61,7 +61,7 @@ describe("PasswordPrompt", () => {
     expect(query("password-prompt-input")!.closest(".password-input")!.parentElement).toBe(body);
   });
 
-  it("labels the prompt as a password by default (UX-010)", async () => {
+  it("labels the prompt as a password by default", async () => {
     await act(async () => {
       useAppStore.getState().requestPassword("example.com", "alice");
     });
@@ -75,7 +75,7 @@ describe("PasswordPrompt", () => {
     expect(query("password-prompt-input")?.getAttribute("aria-label")).toBe("SSH password");
   });
 
-  it("labels the prompt as a key passphrase when kind is key_passphrase (UX-010)", async () => {
+  it("labels the prompt as a key passphrase when kind is key_passphrase", async () => {
     await act(async () => {
       useAppStore.getState().requestPassword("example.com", "alice", "", "key_passphrase");
     });
@@ -88,7 +88,7 @@ describe("PasswordPrompt", () => {
     expect(query("password-prompt-input")?.getAttribute("aria-label")).toBe("SSH key passphrase");
   });
 
-  it("labels the save checkbox for the passphrase case (UX-010)", async () => {
+  it("labels the save checkbox for the passphrase case", async () => {
     useAppStore.setState({
       credentialStoreStatus: { mode: "master_password", status: "unlocked" },
     });
@@ -150,7 +150,7 @@ describe("PasswordPrompt", () => {
     expect(answer).toEqual({ password: "pw", shouldSave: false });
   });
 
-  it("renders no notice for an ordinary prompt (UX-013)", async () => {
+  it("renders no notice for an ordinary prompt", async () => {
     await act(async () => {
       useAppStore.getState().requestPassword("example.com", "alice");
     });
@@ -159,7 +159,7 @@ describe("PasswordPrompt", () => {
     expect(query("password-prompt-notice")).toBeNull();
   });
 
-  it("renders the re-prompt notice when requestPassword carries one (UX-013)", async () => {
+  it("renders the re-prompt notice when requestPassword carries one", async () => {
     await act(async () => {
       useAppStore
         .getState()

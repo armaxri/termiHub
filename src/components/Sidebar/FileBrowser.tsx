@@ -184,7 +184,7 @@ interface FileRowProps {
   rowRef: (el: HTMLButtonElement | null) => void;
   /**
    * What dragging this row carries: the whole selection when the row is part of
-   * a multi-selection, otherwise just the row (PROD-006).
+   * a multi-selection, otherwise just the row.
    */
   dragEntries: FileEntry[];
   /** Which data columns the listing shows (#5623); a column never shows without data. */
@@ -594,7 +594,7 @@ function FileRow({
   columns,
 }: FileRowProps) {
   // Every row is a drag source for drag-to-move; directory rows are also drop
-  // targets (PROD-006). A row being renamed is not rendered as a FileRow at all
+  // targets. A row being renamed is not rendered as a FileRow at all
   // (see RenameRow), so drag-and-drop is never live during a rename.
   const dnd = useFileRowDnd(entry, dragEntries, false);
   const menuItemProps = {
@@ -1098,7 +1098,7 @@ interface FileBrowserErrorActionsProps {
 }
 
 /**
- * Recovery controls shown on a failed directory listing (SM-008): a **Retry**
+ * Recovery controls shown on a failed directory listing: a **Retry**
  * that re-invokes the listing (driving the Button's async pending state) and a
  * **Close** that clears the error so the placeholder/banner is no longer a
  * dead-end. Composed from the shared `Button` primitive.
@@ -1242,7 +1242,7 @@ export function FileBrowser() {
   });
   const [filterQuery, setFilterQuery] = useState("");
 
-  // Persisted show/hide toggle for hidden (dot-prefixed) entries (PROD-008).
+  // Persisted show/hide toggle for hidden (dot-prefixed) entries.
   // Lives on the layout config so it survives restarts alongside the other
   // file-browser view prefs; default (absent) shows them (#7145).
   const showHiddenFiles = useAppStore((s) =>
@@ -1429,7 +1429,7 @@ export function FileBrowser() {
   const activeTabConnectionType = useAppStore((s) => getActiveTab(s)?.connectionType ?? null);
   const openTransferViewTab = useAppStore((s) => s.openTransferViewTab);
 
-  // Open the dual-pane transfer view (PROD-007) for the browsed remote session —
+  // Open the dual-pane transfer view for the browsed remote session —
   // attached to the terminal tab that owns it, so a reconnect keeps it — seeded
   // with the folder shown here.
   const handleOpenTransferView = useCallback(() => {
@@ -1446,7 +1446,7 @@ export function FileBrowser() {
     });
   }, [mode, sessionFileBrowserId, currentPath, openTransferViewTab]);
 
-  // Drag-to-move / Move to… engine (PROD-006): guards, conflict prompt, and the
+  // Drag-to-move / Move to… engine: guards, conflict prompt, and the
   // shared paste plumbing with a one-shot clipboard.
   // The plain Paste reuses the same engine with the user's clipboard (#3458).
   const {
@@ -1549,7 +1549,7 @@ export function FileBrowser() {
           }
           break;
         case "download":
-          // downloadFile surfaces its own feedback on every backend (UX-017):
+          // downloadFile surfaces its own feedback on every backend:
           // the SFTP-backed path via the transfer channel, and the local Save-as
           // copy + byte-based (Docker / FTP / agent) round-trip via a
           // loading→success/error toast.
@@ -1889,7 +1889,7 @@ export function FileBrowser() {
           setMoveToRequest({ entries, operation: action === "moveTo" ? "move" : "copy" });
           break;
         case "download": {
-          // Reuse the single-download path for each selected entry (PROD-005):
+          // Reuse the single-download path for each selected entry:
           // every download surfaces its own transfer feedback. A selected
           // folder is flagged so a session download copies its tree into a
           // picked folder instead of a single-file download of the folder path

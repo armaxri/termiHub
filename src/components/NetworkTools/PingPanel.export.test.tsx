@@ -1,5 +1,5 @@
 /**
- * Export-results test for the Ping panel (PROD-031).
+ * Export-results test for the Ping panel.
  *
  * The Export button is disabled with no replies, and once replies stream in it
  * writes the replies as CSV through the shared save-dialog / writeTextFile path.

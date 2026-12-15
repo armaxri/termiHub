@@ -135,13 +135,13 @@ type PaletteEntry =
       /** What else finds it: the verb, its former names, its tags. */
       aliases: string[];
       automationId: string;
-      /** What Enter does with it (A-048). */
+      /** What Enter does with it. */
       automation: Automation;
       /** Its triggers are off. */
       triggersOff: boolean;
       /** Why it cannot run; it is inert then. */
       blocked: string | null;
-      /** The same in a few words, on the row (B-039). */
+      /** The same in a few words, on the row. */
       blockedShort: string | null;
       /** A step it runs past or may stop at, as a deleted automation (#6937). */
       notice: string | null;
@@ -325,8 +325,8 @@ function automationAliases({ name, tags }: Pick<Automation, "name" | "tags">): s
 }
 
 /**
- * What Enter on an automation does, as the row's trailing hint: "Run in bash"
- * (B-040). The name leads the row and the step count is the editor's business
+ * What Enter on an automation does, as the row's trailing hint: "Run in bash".
+ * The name leads the row and the step count is the editor's business
  * (#5519, #6700).
  */
 function automationDoes(automation: Automation, terminal: string): string {
@@ -405,11 +405,11 @@ function isDisabled(entry: PaletteEntry): boolean {
  * delegated to `match-sorter`. Connecting reuses {@link useConnectSavedConnection}
  * so the palette shares the sidebar's exact credential flow.
  *
- * An automation's row starts with its name and ends with what Enter does and
- * where ("Run in prod-web", A-048, #6700); without a terminal the run picker asks where. While broadcasting, a "Run
- * automation on broadcast group" entry (#3430) opens a sub-picker; the chosen
- * automation runs on the group's connected terminals. Every run goes through
- * `runAutomation`. Backspace on an empty picker query returns to the root list.
+ * An automation's row starts with its name and ends with what Enter does and where ("Run in
+ * prod-web", #6700); without a terminal the run picker asks where. While broadcasting, a "Run
+ * automation on broadcast group" entry (#3430) opens a sub-picker; the chosen automation runs on
+ * the group's connected terminals. Every run goes through `runAutomation`. Backspace on an empty
+ * picker query returns to the root list.
  *
  * A search also finds settings, listed last (#6675); a search that finds
  * nothing offers to search Settings for it, on a button and on Enter. When
@@ -449,8 +449,8 @@ export function CommandPalette(): React.ReactElement {
     [experimental, remoteAgents, agentDefinitions]
   );
   const localSwitches = useLocalProcessSwitches();
-  // Where an automation would type (R-083): the active terminal tab's title.
-  // "asks where" needs something to choose from (C-024).
+  // Where an automation would type: the active terminal tab's title.
+  // "asks where" needs something to choose from.
   const anyTerminal = useAppStore((s) =>
     collectLiveTabs(s).some((tab) => tab.contentType === "terminal")
   );
@@ -492,7 +492,7 @@ export function CommandPalette(): React.ReactElement {
   const [recentKeys, setRecentKeys] = useState<readonly string[]>(paletteRecents);
 
   // All entries, by kind; the empty list regroups them (emptyQuerySections).
-  // What it does now, not what it can do (C-024).
+  // What it does now, not what it can do.
   const recordLabel = recording
     ? "Stop recording"
     : runTarget === null
@@ -790,7 +790,7 @@ export function CommandPalette(): React.ReactElement {
           origin: "palette",
         });
       } else if (entry.kind === "workspace") {
-        // The shared entry point confirms first when live sessions would end (UX2-002).
+        // The shared entry point confirms first when live sessions would end.
         requestLaunchWorkspace(entry.workspaceId);
       } else if (entry.kind === "setting") {
         openSettingsTab({ category: entry.category });

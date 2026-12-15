@@ -33,8 +33,8 @@ export type JsonValue =
  */
 export type JsonSchema = { [key: string]: JsonValue };
 
-// The plugin DTOs are generated from their Rust source of truth via ts-rs (audit
-// DUP-030, ts-rs rollout #3088): the manifest, lifecycle, version/signer-change,
+// The plugin DTOs are generated from their Rust source of truth via ts-rs
+// (ts-rs rollout #3088): the manifest, lifecycle, version/signer-change,
 // update-check, trust-store and index types from core `core/src/plugin/` (behind
 // core's `plugin` feature), and the command results from
 // `src-tauri/src/commands/plugin{,_update,_index}.rs`. `JsonValue` / `JsonSchema`
@@ -79,7 +79,7 @@ export type { PluginSignerChange, PluginTrustInfo, PluginVersionChange };
  * `signer` and `version` may both be present — the dialog asks for both at once.
  */
 export interface PluginInstallPendingConfirmation {
-  /** A pending version change (PLG-012), or `null`. */
+  /** A pending version change, or `null`. */
   version: PluginVersionChange | null;
   /** A pending publisher-key change (#3489), or `null`. */
   signer: PluginSignerChange | null;

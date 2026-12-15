@@ -1,5 +1,5 @@
 /**
- * Cancel-button unsaved-changes guard tests (UX-006): the visible Cancel button
+ * Cancel-button unsaved-changes guard tests: the visible Cancel button
  * must route through the same dirty guard as Escape and tab-close, so a dirty
  * form opens the confirmation dialog instead of silently discarding edits.
  */
@@ -103,7 +103,7 @@ function click(el: HTMLElement) {
 
 setupConnectionsRegion();
 
-describe("ConnectionEditor — Cancel button unsaved-changes guard (UX-006)", () => {
+describe("ConnectionEditor — Cancel button unsaved-changes guard", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

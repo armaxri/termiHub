@@ -183,7 +183,7 @@ describe("TabBar — close file editor tab with unsaved changes", () => {
   });
 });
 
-describe("TabBar — tunnel and workspace editors use their own unsaved prompt (UX2-004)", () => {
+describe("TabBar — tunnel and workspace editors use their own unsaved prompt", () => {
   it.each(["tunnel-editor", "server-editor", "workspace-editor"] as const)(
     "routes a dirty %s tab close through setPendingCloseRequest",
     async (contentType) => {
@@ -230,7 +230,7 @@ describe("TabBar — unsaved-changes fallback dialog (shared Modal, no window.co
     const dialog = document.querySelector(DIALOG);
     expect(dialog).toBeTruthy();
     expect(dialog?.textContent).toContain("unsaved changes");
-    // Generic copy: the fallback is not only reached by file tabs (UISF2-005).
+    // Generic copy: the fallback is not only reached by file tabs.
     expect(dialog?.textContent).toContain("This tab has unsaved changes");
     // Nothing closes until the user confirms.
     expect(closeTab).not.toHaveBeenCalled();

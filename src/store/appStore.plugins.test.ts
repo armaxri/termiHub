@@ -303,7 +303,7 @@ describe("appStore — plugins (#1993)", () => {
     expect(toastInfo).not.toHaveBeenCalled();
   });
 
-  it("installPlugin resolves the version change when confirmation is required (PLG-012)", async () => {
+  it("installPlugin resolves the version change when confirmation is required", async () => {
     const pending = {
       pluginId: "new-plugin",
       pluginName: "Plugin new-plugin",
@@ -452,7 +452,7 @@ describe("appStore — plugins (#1993)", () => {
     expect(useAppStore.getState().selectedPluginId).toBe("kept");
   });
 
-  it("uninstallPlugin toasts an error and rethrows on failure (TFE-006)", async () => {
+  it("uninstallPlugin toasts an error and rethrows on failure", async () => {
     useAppStore.setState({ plugins: [makePlugin("gone", "active")] });
     vi.mocked(apiUninstallPlugin).mockRejectedValueOnce(new Error("in use"));
 
@@ -481,7 +481,7 @@ describe("appStore — plugins (#1993)", () => {
     ]);
   });
 
-  it("enablePlugin toasts an error and rethrows on failure (TFE-006)", async () => {
+  it("enablePlugin toasts an error and rethrows on failure", async () => {
     useAppStore.setState({ plugins: [makePlugin("toggle", "disabled")] });
     vi.mocked(apiEnablePlugin).mockRejectedValueOnce(new Error("incompatible"));
 

@@ -46,11 +46,11 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalView.css";
 
 /**
- * The in-app test bridge, included ONLY in test/E2E builds (TIN-003).
+ * The in-app test bridge, included ONLY in test/E2E builds.
  *
  * `import.meta.env.VITE_TEST_BRIDGE` is a build-time constant: Vite inlines it,
  * so in a production build (no `VITE_TEST_BRIDGE=1`) this ternary folds to a
- * literal `false ? … : null` and Rollup tree-shakes the guarded dynamic
+ * literal `false ? …: null` and Rollup tree-shakes the guarded dynamic
  * `import()` — the entire `@/testbridge/*` dispatcher is dropped from the
  * shipped bundle rather than merely dormant. The backend `test-bridge` cargo
  * feature gates the same surface out of release binaries; the harness build
@@ -75,7 +75,7 @@ export function TerminalView() {
   }, []);
 
   // Backend `agent-state-change` events. The handler lives in
-  // `agentStateHandlers` so tests drive the real code (TFE2-001): it updates
+  // `agentStateHandlers` so tests drive the real code: it updates
   // the agent's state (sidebar dots) and moves its hosted tabs — resume,
   // session-lost, reconnect, or a clean end after a user Disconnect/Shutdown
   // (#4309). (The `remote-state-change` listener was removed: no backend code
@@ -286,8 +286,8 @@ export function TerminalView() {
 
   const handleClosePanel = () => {
     if (!activePanelId || allLeaves.length <= 1) return;
-    // Confirms first when the panel holds live sessions or unsaved editors
-    // (UX2-003), so removing it never silently discards work.
+    // Confirms first when the panel holds live sessions or unsaved editors,
+    // so removing it never silently discards work.
     closePanelGuarded(activePanelId);
   };
 

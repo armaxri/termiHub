@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { TerminalSlot } from "./SplitView";
 
-// FEC-012: TerminalSlot adopts the imperative xterm DOM element into its slot.
+// TerminalSlot adopts the imperative xterm DOM element into its slot.
 // When the element is not yet registered, adoption retries inside a RAF. That
 // retry branch previously only cancelled the RAF on cleanup and never parked the
 // element back — so an element adopted via the retry was left orphaned in a
@@ -67,7 +67,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("TerminalSlot RAF-path adoption (FEC-012)", () => {
+describe("TerminalSlot RAF-path adoption", () => {
   it("parks the element back to the parking node on unmount after a RAF-retry adoption", () => {
     // Mount while the element is NOT yet registered → adoption takes the RAF
     // retry branch (no synchronous adopt).

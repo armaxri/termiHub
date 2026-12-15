@@ -5,7 +5,7 @@ import { type LayoutConfig, DEFAULT_LAYOUT, LAYOUT_PRESETS } from "@/types/conne
 import { cancelDebouncedWrite, debounceWrite } from "@/utils/debouncedWrites";
 
 /**
- * UI-chrome / layout-config domain slice (ARCH-001/FES-011, appStore god-module
+ * UI-chrome / layout-config domain slice (appStore god-module
  * split via #2881): the sidebar state (`sidebarView` / `sidebarCollapsed` /
  * `sidebarWidth` + setters), the persisted `layoutConfig` (activity-bar
  * visibility, sidebar position, status-bar etc.) with its update / preset /

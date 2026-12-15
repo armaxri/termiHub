@@ -59,7 +59,7 @@ export interface ThemeColors {
   /**
    * Foreground for text and icons drawn on the accent surface (primary buttons,
    * checked checkboxes, active chips). Built-in themes pin it; custom and
-   * plugin themes derive it from `accentColor` by WCAG contrast (UI2-003).
+   * plugin themes derive it from `accentColor` by WCAG contrast.
    */
   textOnAccent: string;
 

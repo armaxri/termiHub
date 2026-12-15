@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 /**
- * Branch-coverage suite (#3027, TFE-005 follow-up) for terminal session-lifecycle
+ * Branch-coverage suite (#3027) for terminal session-lifecycle
  * guard / error / flag-clear branches in `appStore.ts` left dark by the existing
  * suites:
  *

@@ -420,7 +420,7 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  describe("version-change confirmation (PLG-012)", () => {
+  describe("version-change confirmation", () => {
     const downgrade: PluginVersionChange = {
       pluginId: "k8s",
       pluginName: "Kubernetes Exec",

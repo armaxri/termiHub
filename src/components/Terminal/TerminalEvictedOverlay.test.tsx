@@ -28,7 +28,7 @@ async function flush(): Promise<void> {
   });
 }
 
-describe("TerminalEvictedOverlay (SM-003 single-attach)", () => {
+describe("TerminalEvictedOverlay (single-attach)", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let transport: FakeSessionTransport;

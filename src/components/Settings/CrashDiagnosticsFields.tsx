@@ -95,7 +95,7 @@ function LocalCrashReportsField() {
 }
 
 /**
- * General → Diagnostics controls for local crash reports (OBS-010): the
+ * General → Diagnostics controls for local crash reports: the
  * next-start crash notice toggle, the list of past crash reports (#7020) and
  * the "Export diagnostics" entry point.
  */

@@ -46,13 +46,13 @@ describe("backendErrorCode", () => {
 
   it("detects auth failure regardless of the human message language", () => {
     // A localized / reworded remote message that no English substring test
-    // would match — the typed code still identifies it (I18N-001).
+    // would match — the typed code still identifies it.
     expect(isAuthFailure("[thub-code:auth_failed] Authentifizierung fehlgeschlagen")).toBe(true);
     expect(isAuthFailure("[thub-code:auth_failed] 認証に失敗しました")).toBe(true);
   });
 
   it("does NOT report auth failure for a non-auth error, even one mentioning auth", () => {
-    // The inverse mis-fire I18N-001 warns about: a transport error whose text
+    // The inverse mis-fire: a transport error whose text
     // happens to contain "auth failed" must never be treated as a rejection.
     expect(isAuthFailure("SSH error: ssh-agent auth failed: broken pipe")).toBe(false);
     expect(isAuthFailure("SSH error: Password auth failed: connection reset")).toBe(false);
@@ -66,7 +66,7 @@ describe("backendErrorCode", () => {
     expect(backendErrorMessage("plain message")).toBe("plain message");
   });
 
-  describe("structured envelope (ARCH-006 / TAURI-008)", () => {
+  describe("structured envelope", () => {
     it("reads the code and message from the structured object shape", () => {
       const parsed = parseBackendError({
         code: "auth_failed",

@@ -292,7 +292,7 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
   const copyText = () =>
     resultsToText([`Port check ${host} · ports ${ports}`, footer], portScanResultsTable(displayed));
 
-  // Record every finished scan to the local history (PROD-032).
+  // Record every finished scan to the local history.
   // The tab shows whether the run is going, done or failed (#7088).
   useReportNetworkRunState(status);
   useRecordRunOnFinish("port-scanner", status, () => ({

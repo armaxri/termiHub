@@ -1,5 +1,5 @@
 /**
- * Keyboard activation of a focused tab (#5182, UX-008).
+ * Keyboard activation of a focused tab (#5182).
  *
  * The strip follows the WAI-ARIA tabs pattern with *manual* activation: arrows
  * move focus, Enter/Space activates the focused tab. Delete/Backspace still

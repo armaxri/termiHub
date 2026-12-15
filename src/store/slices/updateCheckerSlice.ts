@@ -17,7 +17,7 @@ import type { AppUpdateErrorKind } from "@/types/generated/AppUpdateErrorKind";
 import { toAppUpdateError } from "@/components/UpdateNotification/appUpdateError";
 
 /**
- * Update-checker domain slice (ARCH-001/FES-011, appStore god-module split via
+ * Update-checker domain slice (appStore god-module split via
  * #2881): the app-update availability probe plus the skip/dismiss lifecycle —
  * the current check state, the last {@link UpdateInfo}, the notification-dismissed
  * flag, and the actions that drive them. `checkForUpdates` folds a previously

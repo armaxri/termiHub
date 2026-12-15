@@ -1,5 +1,5 @@
 // The embedded-server DTOs are generated from their Rust source of truth via
-// ts-rs (audit DUP-030, ts-rs rollout #3088): the config/state/activity types
+// ts-rs (ts-rs rollout #3088): the config/state/activity types
 // from core `core/src/embedded_servers/{config,activity}.rs` (behind core's
 // `embedded-servers` feature) and `NetworkInterface` from
 // `src-tauri/src/commands/embedded_servers.rs`. `FtpAuth` / `HttpBasicAuth`

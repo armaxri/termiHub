@@ -1,6 +1,6 @@
 /**
- * Table-driven test of every `on*` event wrapper in `events.ts` (TFE2-006,
- * #4344): each subscribes to the documented Tauri event (a `TAURI_EVENT` name)
+ * Table-driven test of every `on*` event wrapper in `events.ts`
+ * (#4344): each subscribes to the documented Tauri event (a `TAURI_EVENT` name)
  * and forwards the event to its callback. Most wrappers were otherwise only
  * ever registered in tests, never fired, so their forwarding line had no
  * coverage.
@@ -84,7 +84,7 @@ const wrappers = (Object.entries(events) as [string, unknown][]).filter(
   (entry): entry is [string, Wrapper] => /^on[A-Z]/.test(entry[0]) && typeof entry[1] === "function"
 );
 
-describe("events.ts wrappers forward their event (TFE2-006)", () => {
+describe("events.ts wrappers forward their event", () => {
   beforeEach(() => listeners.clear());
 
   it("finds the wrappers", () => {

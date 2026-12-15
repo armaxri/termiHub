@@ -45,13 +45,13 @@ interface TunnelsView {
 const _tunnelStartInFlight = new Set<string>();
 const _tunnelStopInFlight = new Set<string>();
 
-// First-connect toast tracking (#2169, UX-023). After the projection migration
+// First-connect toast tracking (#2169). After the projection migration
 // (#2150) `tunnel.start` / `tunnel.reconnect` are fire-and-forget: the ack only
 // confirms the start was *accepted*, and the real connecting → connected / error
 // transition arrives later as a projected status diff. So the pending
 // `toast.loading("Starting …")` is kept alive across the ack and only resolved in
 // place once the projected status settles — dismissed on the genuine
-// `connected` transition (the tunnel's own status dot shows it, #5859; UX-023:
+// `connected` transition (the tunnel's own status dot shows it, #5859;
 // the pending toast never ends a beat before the handshake), or to `error` on a `→ error` transition (#2169: restores the
 // immediate failure feedback the old synchronous red toast gave). This mirrors
 // how the connection overlay distinguishes connecting from connected, without
@@ -171,7 +171,7 @@ const SETTLED_STATUSES: ReadonlySet<TunnelStatus> = new Set<TunnelStatus>([
 ]);
 
 /**
- * Resolve the pending first-connect toast (#2169, UX-023) in place for any tunnel
+ * Resolve the pending first-connect toast (#2169) in place for any tunnel
  * THIS client dispatched a start/reconnect for whose projected status just
  * settled, then stop tracking it.
  *
@@ -230,7 +230,7 @@ function resolveFirstConnectToasts(
  * before. User actions dispatch `tunnel.*` intents (pessimistic — the resulting
  * status/config change is reflected only when its projection diff arrives, never
  * optimistically). Toasts confirm the intent ack, except start/reconnect, whose
- * pending toast is held until the actual `connected`/`error` transition (UX-023).
+ * pending toast is held until the actual `connected`/`error` transition.
  */
 export interface TunnelSlice {
   tunnels: TunnelConfig[];
@@ -260,8 +260,8 @@ export interface TunnelSlice {
   keepTunnelRunning: (tunnelId: string) => Promise<void>;
   /**
    * A terminal session for the saved SSH connection `connectionId` just
-   * connected: start the tunnels bound to it with `startWithConnection`
-   * (PROD-023). No-op (no intent) when none are bound. The backend selects the
+   * connected: start the tunnels bound to it with `startWithConnection`.
+   * No-op (no intent) when none are bound. The backend selects the
    * tunnels and skips any already active, so a repeat call is harmless; each
    * start's status arrives as a projection diff (the sidebar badge), with no
    * toast — the session's own "Connected" toast is the user-facing signal.
@@ -307,7 +307,7 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
         const view = (state.view ?? {}) as Partial<TunnelsView>;
         const nextStates = view.states ?? {};
         // Resolve pending first-connect toasts against the previously cached
-        // states BEFORE overwriting them (#2169, UX-023).
+        // states BEFORE overwriting them (#2169).
         resolveFirstConnectToasts(get().tunnelStates, nextStates, view.tunnels ?? [], get());
         // A failure toast ends once its tunnel runs, or is gone (#6248).
         clearFailuresOfRunning("tunnel", nextStates, "connected");
@@ -381,7 +381,7 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
       // and render on the tunnel row.
       const ack = await dispatchTunnelIntent("tunnel.start", { id: tunnelId });
       throwIfRejected(ack, "start tunnel");
-      // Accepted, but NOT yet connected (UX-023): the toast stays pending
+      // Accepted, but NOT yet connected: the toast stays pending
       // ("Starting …") until the projected `connected`/`error` transition
       // resolves it via `resolveFirstConnectToasts` (#2169).
       expireUnseen(tunnelId);
@@ -438,7 +438,7 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     try {
       const ack = await dispatchTunnelIntent("tunnel.reconnect", { id: tunnelId });
       throwIfRejected(ack, "reconnect tunnel");
-      // Accepted, but the fresh handshake is not done (UX-023): hold the toast
+      // Accepted, but the fresh handshake is not done: hold the toast
       // pending until the projected `connected`/`error` transition resolves it
       // via `resolveFirstConnectToasts` (#2169).
       expireUnseen(tunnelId);

@@ -1,4 +1,4 @@
-/** Bookmark scope derivation (PROD-007, #3558). */
+/** Bookmark scope derivation (#3558). */
 import { describe, it, expect } from "vitest";
 import {
   agentBookmarkScopePrefix,

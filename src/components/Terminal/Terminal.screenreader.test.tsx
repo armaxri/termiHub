@@ -1,5 +1,5 @@
 /**
- * A11Y-006: the terminal must expose its output to assistive technology when the
+ * The terminal must expose its output to assistive technology when the
  * user enables Screen Reader Mode. xterm's `screenReaderMode` mirrors output into
  * an offscreen live region a screen reader can read; these tests pin that the
  * setting drives that xterm option both at construction and on a live change.
@@ -153,7 +153,7 @@ function terminalInput(): HTMLTextAreaElement {
 
 setupSettingsRegion();
 
-describe("Terminal — screen-reader mode reflects the setting (A11Y-006)", () => {
+describe("Terminal — screen-reader mode reflects the setting", () => {
   it("enables xterm screenReaderMode when the setting is on", async () => {
     seedSettings({ screenReaderMode: true });
 

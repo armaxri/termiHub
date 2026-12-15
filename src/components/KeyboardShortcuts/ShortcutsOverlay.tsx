@@ -143,7 +143,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
   /**
    * Close the read-only overlay and deep-link to Settings → Keyboard, where the
    * shortcuts can actually be rebound. This is the single discoverable bridge
-   * from the shortcuts cheat sheet to the editor (UX-031).
+   * from the shortcuts cheat sheet to the editor.
    */
   const handleEditShortcuts = () => {
     onOpenChange(false);

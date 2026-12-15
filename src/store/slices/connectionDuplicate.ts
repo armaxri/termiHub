@@ -77,7 +77,7 @@ async function duplicateOne(
   frontendLog("connection_sync", `duplicateConnections: persisting copy of ${original.id}`);
   try {
     // A rejected persist drops the overlay, so a never-persisted copy disappears
-    // (FES-005, #2831).
+    // (#2831).
     const result = await persistWithOverlay(
       insertConnectionAfter(copy, afterId),
       () => persistDuplicate(copy, original.id, original.sourceFile ?? null),

@@ -1,5 +1,5 @@
 /**
- * The short display name of a serial device (#5831, R-072): the last segment of
+ * The short display name of a serial device (#5831): the last segment of
  * its path (`/dev/ttyPR0` → `ttyPR0`, `\\.\COM10` → `COM10`). The full path
  * goes in a tooltip.
  */

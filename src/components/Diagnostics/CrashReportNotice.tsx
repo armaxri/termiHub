@@ -18,7 +18,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./Diagnostics.css";
 
 /**
- * Non-blocking notice shown on the first start after a crash (OBS-010).
+ * Non-blocking notice shown on the first start after a crash.
  *
  * The check runs after mount and is never awaited by startup; a failure just
  * leaves the notice hidden. Any action (view, dismiss) marks the report as seen
@@ -31,9 +31,9 @@ import "./Diagnostics.css";
  * button of the same size. Exporting lives in the report viewer, where the user
  * has seen what they would export. Turning the notices off is a small link
  * under the description that names its scope ("Don't tell me about future
- * crashes"), so it no longer sits first where the eye lands (R-086).
+ * crashes"), so it no longer sits first where the eye lands.
  */
-/** The opt-out link, worded for its real scope: every future crash notice (R-086). */
+/** The opt-out link, worded for its real scope: every future crash notice. */
 export const CRASH_NOTICE_OPT_OUT_LABEL = "Don't tell me about future crashes";
 
 export function CrashReportNotice() {

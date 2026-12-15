@@ -179,14 +179,14 @@
 }
 
 /* Connection-state overlays. The body layout (icon/heading/message/actions)
-   comes from the shared `.ui-content-overlay` primitive (UISF-008); this is only
+   comes from the shared `.ui-content-overlay` primitive; this is only
    the positioned backdrop that the body fills. */
 .rd-overlay {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
-  /* Unified content-overlay backdrop (UI-008): same treatment as the terminal
+  /* Unified content-overlay backdrop: same treatment as the terminal
      connecting/disconnected overlays, so the desktop stays faintly visible. */
   background: var(--overlay-content-bg);
   backdrop-filter: var(--overlay-blur-sm);
@@ -251,7 +251,7 @@
   color: var(--text-primary);
 }
 
-/* Rendered through ui/Textarea (UISF2-010); the doubled selector keeps this
+/* Rendered through ui/Textarea; the doubled selector keeps this
    panel's compact look over the primitive's defaults regardless of CSS order. */
 .rd-clipboard .rd-clipboard__text {
   flex: 1 1 auto;
@@ -311,7 +311,7 @@
   text-overflow: ellipsis;
 }
 
-/* Image section of the clipboard panel (PROD-021) */
+/* Image section of the clipboard panel */
 .rd-clipboard__image {
   display: flex;
   flex-direction: column;

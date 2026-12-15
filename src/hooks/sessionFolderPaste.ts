@@ -73,7 +73,7 @@ function linkToFolderPaste(pasteId: string | undefined, transferId: string): voi
 /**
  * Stream a file between two sessions (SFTP or Docker at either end) as ONE
  * tracked transfer, seeding a single queue row keyed on the destination
- * (PROD-0013, #3586).
+ * (#3586).
  */
 function startSessionRemoteCopy(
   srcSession: string,
@@ -150,8 +150,8 @@ export async function pasteFileLeg(
     if (deleteSourceOnCut && src !== t.destSession) await checkSessionPaste(t, srcPath, destPath);
     // Cross-session or copy. When BOTH endpoints can stream (SFTP or Docker),
     // copy directly source→destination through the desktop as ONE tracked
-    // transfer — no local temp file, no whole-file round trip (PROD-0013,
-    // #3586). An FTP or agent endpoint has no streaming reader/writer for a
+    // transfer — no local temp file, no whole-file round trip
+    // (#3586). An FTP or agent endpoint has no streaming reader/writer for a
     // remote copy, so it keeps the read/write fallback below.
     let tracked: boolean;
     if (t.srcRemoteCopy && t.destRemoteCopy) {
@@ -300,7 +300,7 @@ async function copySnapshot(
 
 /**
  * Recursively copy a DIRECTORY from `srcDir` → `destPath` so a pasted folder
- * lands with ALL of its contents (audit PROD-004). Resolves to whether any leg
+ * lands with ALL of its contents. Resolves to whether any leg
  * drove the dedicated (event-emitting) channel.
  *
  * A same-session paste copied file by file first asks the backend whether the

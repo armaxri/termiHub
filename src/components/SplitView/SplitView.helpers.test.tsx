@@ -8,11 +8,11 @@ import {
   copyTerminalSelection,
 } from "./SplitView";
 
-// FEC-018: the dnd-kit event data and the remote-session config were read with
+// The dnd-kit event data and the remote-session config were read with
 // unchecked casts, and the quick-action clipboard write was fire-and-forget.
 // These cover the hardened guards and the copy-then-clear behavior.
 
-describe("SplitView dnd guards (FEC-018)", () => {
+describe("SplitView dnd guards", () => {
   it("dndId normalizes string | number ids to a string", () => {
     expect(dndId("tab-1")).toBe("tab-1");
     expect(dndId(42)).toBe("42");
@@ -52,7 +52,7 @@ describe("SplitView dnd guards (FEC-018)", () => {
   });
 });
 
-describe("copyTerminalSelection (FEC-018)", () => {
+describe("copyTerminalSelection", () => {
   it("clears the selection only after a successful clipboard write", async () => {
     const clearSelection = vi.fn();
     const reportError = vi.fn();

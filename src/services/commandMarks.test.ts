@@ -1,5 +1,5 @@
 /**
- * OSC 133 command-mark tracking (#3415, PROD-059), exercised against the REAL
+ * OSC 133 command-mark tracking (#3415), exercised against the REAL
  * xterm.js parser and buffer (jsdom) so marker positions, scrollback trimming,
  * selection and buffer readback are the library's own behaviour, not a mock's.
  */
@@ -557,7 +557,7 @@ describe("CommandMarkTracker (real xterm)", () => {
     });
   });
 
-  describe("bounded bookkeeping (#4354, FEC2-003)", () => {
+  describe("bounded bookkeeping (#4354)", () => {
     /** Spies a registration method and reports how many results are still live. */
     function liveCounter(method: "registerMarker" | "registerDecoration"): () => number {
       const spy = vi.spyOn(term, method);

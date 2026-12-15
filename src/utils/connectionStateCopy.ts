@@ -1,5 +1,5 @@
 /**
- * One wording for connection states (#6159, audit UX-023 / UX-029).
+ * One wording for connection states (#6159).
  *
  * The sidebar, tabs, the status bar, overlays and toasts all say a
  * connection's state with these words, so a dropped link reads the same

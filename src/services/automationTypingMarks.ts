@@ -1,5 +1,5 @@
 /**
- * What an automation types into a terminal is marked there (#6021, R-068): a
+ * What an automation types into a terminal is marked there (#6021): a
  * triggered or scheduled run is recognisable in the scrollback, and the user's
  * own typing is never marked.
  *

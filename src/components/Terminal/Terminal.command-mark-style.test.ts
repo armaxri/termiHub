@@ -6,7 +6,7 @@
  * could never show because the bar ignored the pointer (#5563). A later review
  * (#5640) found the bar touched the prompt text and that success and failure
  * differed only by hue, which red-green colour-blind users cannot tell apart.
- * The next review (#5854 R-078) found 3px bars still too thin to see and hover,
+ * The next review (#5854) found 3px bars still too thin to see and hover,
  * and the dashed failure bar looking like the solid one at a normal distance.
  * jsdom does not lay out or cascade, so this pins the stylesheet rules that
  * fix it. The colours' contrast is graded per theme in

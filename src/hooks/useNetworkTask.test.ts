@@ -210,7 +210,7 @@ describe("useNetworkTask", () => {
     act(() => root.unmount());
     expect(opts.cancel).toHaveBeenCalledWith("task-1");
   });
-  // FES2-006 (#4375): a run whose start() resolves after the hook unmounted must
+  // #4375: a run whose start() resolves after the hook unmounted must
   // cancel the task it started, since nothing else is left to cancel it.
   it("cancels a task whose start resolves after unmount", async () => {
     let resolveStart: (id: string) => void = () => {};

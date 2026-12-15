@@ -3,6 +3,6 @@
 /**
  * One saved connection's id changed from `old_id` to `new_id`.
  *
- * The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030).
+ * The TypeScript DTO is generated from this struct via ts-rs.
  */
 export type ConnectionIdChange = { oldId: string, newId: string, };

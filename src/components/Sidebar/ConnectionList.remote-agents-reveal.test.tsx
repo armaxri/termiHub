@@ -1,6 +1,6 @@
 /**
  * Remote agents section (#5851):
- *  - R-081: after the editor creates or saves an agent, the section expands
+ *  - After the editor creates or saves an agent, the section expands
  *    (even if the user collapsed it) and the agent's row scrolls into view.
  *  - An expanded section with no agents names its action: "No remote agents
  *    yet. New remote agent".
@@ -95,7 +95,7 @@ const toggle = () =>
     '[data-testid="connection-list-remote-agents-toggle"]'
   );
 
-describe("ConnectionList – reveal an agent after the editor saves it (R-081, #5851)", () => {
+describe("ConnectionList – reveal an agent after the editor saves it (#5851)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

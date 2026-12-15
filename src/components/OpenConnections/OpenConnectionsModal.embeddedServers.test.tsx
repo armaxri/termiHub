@@ -1,6 +1,6 @@
 /**
- * Tests for the "Embedded servers" section of the Open connections panel
- * (SM-017): running embedded HTTP/FTP/TFTP servers were absent from the panel,
+ * Tests for the "Embedded servers" section of the Open connections panel:
+ * running embedded HTTP/FTP/TFTP servers were absent from the panel,
  * contradicting its "every live subsystem" mandate — a user could not see or
  * stop a running embedded server from the one place meant to show everything.
  * The section is driven by the store's `embeddedServers` config list + live
@@ -222,7 +222,7 @@ describe("OpenConnectionsModal — Embedded servers section", () => {
     await renderModal();
     const rows = serverRows();
     expect(rows).toHaveLength(1);
-    // The state word of the Services list (#6117, F-001).
+    // The state word of the Services list (#6117).
     expect(rows[0].querySelector(".oc-row__badge")?.textContent).toBe("Not reachable");
     expect(rows[0].querySelector(".oc-row__kill")).not.toBeNull();
   });

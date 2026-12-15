@@ -125,7 +125,7 @@ describe("ConnectionEditor — experimental type-picker gating", () => {
     expect(rd).toBeTruthy();
     const badge = rd!.querySelector('[data-testid="connection-type-preview-badge"]');
     expect(badge?.textContent).toBe("Preview");
-    // The old suffix said nothing about what was experimental (R-166).
+    // The old suffix said nothing about what was experimental.
     expect(rd?.textContent).not.toContain("Experimental");
     expect(rd?.textContent).toContain("Mock Remote Desktop");
     const local = options.find((o) => o.getAttribute("data-value") === "local");

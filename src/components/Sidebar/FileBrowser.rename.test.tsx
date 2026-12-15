@@ -101,7 +101,7 @@ async function startRenameOnReport() {
 }
 
 setupFileBrowsersRegion();
-// Size the virtualized list so its rows mount under jsdom (MOCK-008).
+// Size the virtualized list so its rows mount under jsdom.
 setupVirtualListSizing();
 
 describe("FileBrowser — inline rename (#1348)", () => {

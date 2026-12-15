@@ -237,7 +237,7 @@ export function AgentUpdateBanner({
       // agent-reported `remote_error` fails at once, #3959), falling back to the
       // agent's authoritative connection state (a drop within a short window) for
       // a timeout or uncoded error — never by parsing the error message, which
-      // was locale-fragile and over-broad (I18N-008).
+      // was locale-fragile and over-broad.
       if (await isExpectedApplyDisconnect(agentId, err)) {
         markApplying();
         return;
@@ -284,7 +284,7 @@ export function AgentUpdateBanner({
     dismissAgentUpdate(agentId);
   }, [agentId, dismissAgentUpdate]);
 
-  // With sessions open the apply waits for them, so say that first (R-012).
+  // With sessions open the apply waits for them, so say that first.
   const handleApplyClick = useCallback(async () => {
     if (openSessions > 0) {
       setConfirming(true);
