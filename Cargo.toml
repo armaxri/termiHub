@@ -1,19 +1,19 @@
 [workspace]
 members = [
-    "core",
-    "src-tauri",
-    "agent",
-    "plugin-api",
+    "crates/core",
+    "app/src-tauri",
+    "crates/agent",
+    "crates/plugin-api",
     # Out-of-process native plugin host (#4182): the `termihub-plugin-runner`
     # sidecar binary plus the loader/IPC library core shares with it.
-    "plugin-runner",
+    "crates/plugin-runner",
     # Test-only stand-in for the runner (#4550): the core plugin tests spawn it
     # through the real host spawn path on every OS. Never bundled or shipped.
-    "plugin-runner/fake-runner",
+    "crates/plugin-runner/fake-runner",
     # The shared current-user SID / protected-DACL helper (#4322): a windows-sys
     # leaf crate both core and plugin-runner depend on.
-    "win-security",
-    "vendor/vnc-rs",
+    "crates/win-security",
+    "crates/vendor/vnc-rs",
     # Example plugins (#1994): kept as workspace members so `cargo build`/`clippy`
     # guarantee they keep compiling against the plugin-api ABI on every platform.
     "examples/plugins/echo-backend",
@@ -37,9 +37,9 @@ members = [
 # unstable options and its `doc-cfg` feature needs nightly, so it cannot sit
 # under the workspace-wide `cargo fmt --all` / `clippy --all-features` gates.
 exclude = [
-    "rdp-sidecar",
-    "vendor/serial2",
-    "plugin-runner/fuzz",
+    "crates/rdp-sidecar",
+    "crates/vendor/serial2",
+    "crates/plugin-runner/fuzz",
 ]
 resolver = "2"
 
@@ -160,4 +160,4 @@ zip = { version = "9.0.3", default-features = false, features = [
 # Delta: on macOS, fall back to a termios speed when the IOSSIOSPEED ioctl is
 # rejected (pseudo-terminals, drivers without custom-speed support), #3701.
 [patch.crates-io]
-serial2 = { path = "vendor/serial2" }
+serial2 = { path = "crates/vendor/serial2" }
