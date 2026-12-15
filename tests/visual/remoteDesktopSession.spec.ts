@@ -302,7 +302,12 @@ for (const win of CAPTURE_WINDOWS) {
         );
         await live(page);
         await hoverDesktop(page);
-        await expect(page.locator(id("remote-desktop-files-btn"))).toBeDisabled();
+        const files = page.locator(id("remote-desktop-files-btn"));
+        await expect(files).toBeDisabled();
+        // aria-disabled, so it stays keyboard-reachable, with its reason as
+        // its description (#7622).
+        await expect(files).toHaveAttribute("aria-disabled", "true");
+        await expect(files).toHaveAttribute("aria-description", /.+/);
         await shoot(page, "toolbar-files-disabled");
       });
 
