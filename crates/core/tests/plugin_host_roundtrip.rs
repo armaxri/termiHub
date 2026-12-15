@@ -25,13 +25,21 @@ use plugin_fixture::{fixture_library, Variant};
 use termihub_core::plugin::{
     AbiIncompatibility, AbiVersion, BackendLoadOptions, HostError, CURRENT_PLUGIN_ABI_VERSION,
 };
+use termihub_core::util::sha256::sha256_hex_of_file;
 use termihub_plugin_runner::loader::{load_plugin_library, PluginLibrary};
 
 /// Open `lib` with the runner's loader, mapping its error as the host does.
+/// The library is pinned to its own digest, as the host pins it to the
+/// approved hash.
 fn load(lib: &Path, manifest_api_version: Option<&str>) -> Result<PluginLibrary, HostError> {
+    let digest = format!(
+        "sha256:{}",
+        sha256_hex_of_file(lib).expect("hash the library")
+    );
     load_plugin_library(
         lib,
         &BackendLoadOptions {
+            expected_digest: Some(&digest),
             manifest_api_version,
             ..BackendLoadOptions::default()
         },

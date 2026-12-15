@@ -155,7 +155,7 @@ fn loaded(abi: AbiVersion) -> Message {
 fn configure() -> Configure {
     Configure {
         library_path: "/plugins/probe/backend/libprobe.so".into(),
-        expected_digest: None,
+        expected_digest: Some(format!("sha256:{}", "0".repeat(64))),
         manifest_api_version: Some(format!(
             "{}.{}",
             CURRENT_PLUGIN_ABI_VERSION.major, CURRENT_PLUGIN_ABI_VERSION.minor

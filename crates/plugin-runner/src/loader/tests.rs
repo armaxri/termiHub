@@ -30,8 +30,7 @@ fn a_load_without_an_expected_digest_is_refused_before_anything_is_mapped() {
     let path = dir.path().join("garbage.plugin");
     std::fs::write(&path, b"not a shared library").unwrap();
     let err = prepare_plugin_library(&path, &BackendLoadOptions::default())
-        .err()
-        .expect("a load without a digest is refused");
+        .expect_err("a load without a digest is refused");
     assert!(err.to_string().contains("no expected digest"), "{err}");
     assert!(!err.is_incompatible());
     let err = load_plugin_library(&path, &BackendLoadOptions::default())

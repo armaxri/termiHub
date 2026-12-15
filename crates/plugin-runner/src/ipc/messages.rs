@@ -27,8 +27,10 @@ pub struct Hello {
 pub struct Configure {
     /// Absolute path of the plugin's backend library (UTF-8).
     pub library_path: String,
-    /// Signed `sha256:` digest the library must match at load;
-    /// `None` for a legacy unsigned plugin.
+    /// The approved `sha256:` digest the library must match at load. The host
+    /// always sends it; the runner refuses a `Configure` without one before it
+    /// maps anything (#7709). Kept optional on the wire so a missing digest
+    /// decodes and is refused with a clear `LoadFailed`, not a protocol error.
     pub expected_digest: Option<String>,
     /// The manifest `apiVersion` the library's ABI must mirror.
     pub manifest_api_version: Option<String>,

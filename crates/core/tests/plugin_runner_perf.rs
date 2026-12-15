@@ -66,6 +66,7 @@ use termihub_core::output::OUTPUT_CHANNEL_CAPACITY;
 use termihub_core::plugin::sandbox::PluginRunnerConfig;
 use termihub_core::plugin::{BackendLoadOptions, InstalledPlugin, PluginHost};
 
+use termihub_core::util::sha256::sha256_hex_of_file;
 use termihub_plugin_api::{
     FfiByteSlice, FfiOwnedBytes, FfiStr, LoadedBackend, PluginFileMetadata, PluginHostBridge,
     PluginHostBridgeVTable, PluginOutputSender, PluginStatus, PluginTcpStream, PluginWriteMode,
@@ -145,8 +146,16 @@ impl DirectEcho {
     /// session whose output is relayed onto a tokio channel by a forwarding
     /// thread.
     fn open(path: &Path) -> (Arc<Self>, OutputReceiver) {
-        let library =
-            load_plugin_library(path, &BackendLoadOptions::default()).expect("direct load");
+        // Pinned to its own digest, as the host pins it to the approved hash.
+        let digest = format!(
+            "sha256:{}",
+            sha256_hex_of_file(path).expect("hash the library")
+        );
+        let options = BackendLoadOptions {
+            expected_digest: Some(&digest),
+            ..BackendLoadOptions::default()
+        };
+        let library = load_plugin_library(path, &options).expect("direct load");
         let (std_tx, std_rx) = std::sync::mpsc::channel::<Vec<u8>>();
         let (tx, rx) = tokio::sync::mpsc::channel(OUTPUT_CHANNEL_CAPACITY);
         std::thread::spawn(move || {

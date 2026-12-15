@@ -61,7 +61,7 @@ impl Drop for Probe {
 fn configure() -> Configure {
     Configure {
         library_path: String::new(),
-        expected_digest: None,
+        expected_digest: Some(format!("sha256:{}", "0".repeat(64))),
         manifest_api_version: None,
         accept_unverified_toolchain: false,
         plugin_id: "probe".to_owned(),
