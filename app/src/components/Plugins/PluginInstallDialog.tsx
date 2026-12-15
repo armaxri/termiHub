@@ -16,6 +16,7 @@ import type {
   PluginInstallPendingConfirmation,
   PluginManifest,
   PluginTrustInfo,
+  RefusedFilesystemPath,
   ResolvedFilesystemPath,
 } from "@/types/plugin";
 import { BreakableToken, Button, Checkbox, Modal } from "@/components/ui";
@@ -36,6 +37,7 @@ import { platformLabel, pluginPlatformSupport } from "./pluginPlatforms";
 import { PluginAccessDiffSection } from "./PluginAccessDiffSection";
 import { PluginFilesystemPaths } from "./PluginFilesystemPaths";
 import { PluginPlatformList } from "./PluginPlatformList";
+import { PluginRefusedPaths } from "./PluginRefusedPaths";
 import { PluginSignerChangeDialog } from "./PluginSignerChangeDialog";
 import { PluginVersionChangeDialog } from "./PluginVersionChangeDialog";
 import { openSessionsText, usePluginOpenSessions } from "./pluginSessionImpact";
@@ -67,6 +69,12 @@ export interface PluginInstallDialogProps {
    * form so the user consents to the real folder.
    */
   resolvedFilesystemPaths?: ResolvedFilesystemPath[];
+  /**
+   * Declared folders termiHub refuses on this computer, each with the reason
+   * (from `preview_plugin`, #7699). When any is present the dialog says the
+   * plugin cannot be installed, lists them, and offers no install action.
+   */
+  refusedFilesystemPaths?: RefusedFilesystemPath[];
   /**
    * The installed copy's version when the package would replace it — an update,
    * downgrade or re-install (from `preview_plugin`, #4418).
@@ -198,6 +206,7 @@ export function PluginInstallDialog({
   hostPlatform = null,
   platformSupported = true,
   resolvedFilesystemPaths,
+  refusedFilesystemPaths = [],
   installedVersion,
   accessDiff,
   onClose,
@@ -220,7 +229,9 @@ export function PluginInstallDialog({
   const banner = trustBanner(trust);
   const BannerIcon = banner.icon;
   const unavailable = !platformSupported;
-  const blocked = trust.isBlocked || unavailable;
+  // A refused folder would stop the plugin loading, so it cannot be approved (#7699).
+  const refused = refusedFilesystemPaths.length > 0;
+  const blocked = trust.isBlocked || unavailable || refused;
   const isNative = pluginHasNativeCode(manifest.extensions);
   const runsJavaScript = pluginRunsJavaScript(manifest.extensions);
   const gateNote = pluginInstallGateNote(manifest.extensions, frontendPluginsEnabled);
@@ -352,6 +363,14 @@ export function PluginInstallDialog({
             </span>
           </div>
         </div>
+      )}
+
+      {refused && (
+        <PluginRefusedPaths
+          pluginName={manifest.name}
+          refused={refusedFilesystemPaths}
+          resolved={resolvedFilesystemPaths}
+        />
       )}
 
       {unavailable && platforms && (

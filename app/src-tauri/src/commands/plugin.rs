@@ -18,10 +18,11 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use termihub_core::plugin::{
     check_host_platform, host_target_triple, native_trust_binding,
-    native_trust_binding_with_snapshot, resolve_filesystem_paths_for_host, validate_package,
-    AckAcceptances, AckStatus, InstallOptions, InstalledPlugin, NativeAck, NativeTrustSnapshot,
-    NativeTrustStore, PluginAccessDiff, PluginHost, PluginManager, PluginManagerError,
-    PluginManifest, ResolvedFilesystemPath, SignerChange, TrustAssessment, TrustBinding,
+    native_trust_binding_with_snapshot, refused_filesystem_paths,
+    resolve_filesystem_paths_for_host, validate_package, AckAcceptances, AckStatus, InstallOptions,
+    InstalledPlugin, NativeAck, NativeTrustSnapshot, NativeTrustStore, PluginAccessDiff,
+    PluginHost, PluginManager, PluginManagerError, PluginManifest, ProtectedLocations,
+    RefusedFilesystemPath, ResolvedFilesystemPath, SignerChange, TrustAssessment, TrustBinding,
     TrustLevel, TrustedPublisher, VersionChange, NATIVE_TRUST_DISCLOSURE,
 };
 
@@ -75,6 +76,20 @@ pub struct PluginPackagePreview {
         )
     )]
     pub resolved_filesystem_paths: Vec<ResolvedFilesystemPath>,
+    /// The `filesystemPaths` entries termiHub refuses on this computer, each
+    /// with its reason (#7699): its home folder, its own folders, its install
+    /// folder or a location whose files run as code outside the sandbox. The
+    /// plugin would fail to load, so the install dialog blocks it before
+    /// approval. Omitted when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(
+        test,
+        ts(
+            optional,
+            type = "Array<import(\"./RefusedFilesystemPath\").RefusedFilesystemPath>"
+        )
+    )]
+    pub refused_filesystem_paths: Vec<RefusedFilesystemPath>,
     /// The installed copy's version when a plugin with this id is already
     /// installed — an update, downgrade or re-install (#4418). Omitted for a
     /// fresh install.
@@ -96,14 +111,17 @@ pub struct PluginPackagePreview {
 
 /// Build the [`PluginPackagePreview`] for an already-validated manifest,
 /// comparing its access against `installed` (the manifest of the copy it would
-/// replace) when there is one.
+/// replace) when there is one, and carrying the `refused_filesystem_paths` the
+/// load-time protected-folder check would refuse (#7699).
 fn package_preview(
     manifest: PluginManifest,
     installed: Option<&PluginManifest>,
+    refused_filesystem_paths: Vec<RefusedFilesystemPath>,
 ) -> PluginPackagePreview {
     let platform_supported = check_host_platform(&manifest).is_ok();
     let resolved_filesystem_paths = resolve_filesystem_paths_for_host(&manifest.filesystem_paths);
     PluginPackagePreview {
+        refused_filesystem_paths,
         installed_version: installed.map(|i| i.version.clone()),
         access_diff: installed.map(|i| PluginAccessDiff::between(i, &manifest)),
         manifest,
@@ -124,14 +142,31 @@ fn installed_manifest(manager: &PluginManager, id: &str) -> Option<PluginManifes
         .map(|p| p.manifest)
 }
 
-/// [`preview_plugin`] against an explicit manager.
+/// [`preview_plugin`] against an explicit manager, on this host.
 fn preview_package(
     path: &std::path::Path,
     manager: &PluginManager,
 ) -> Result<PluginPackagePreview, String> {
+    preview_package_with(
+        path,
+        manager,
+        termihub_core::config::home_directory().as_deref(),
+        &ProtectedLocations::for_host(),
+    )
+}
+
+/// [`preview_package`] against an explicit home folder and protected
+/// locations, the same ones the plugin host checks at load (#7699).
+fn preview_package_with(
+    path: &std::path::Path,
+    manager: &PluginManager,
+    home: Option<&std::path::Path>,
+    protected: &ProtectedLocations,
+) -> Result<PluginPackagePreview, String> {
     let manifest = validate_package(path).map_err(|e| e.to_string())?;
     let installed = installed_manifest(manager, &manifest.id);
-    Ok(package_preview(manifest, installed.as_ref()))
+    let refused = refused_filesystem_paths(&manifest, manager.root(), home, protected);
+    Ok(package_preview(manifest, installed.as_ref(), refused))
 }
 
 /// Validate a `.termihub-plugin` package at `path` for the install dialog,
@@ -1116,7 +1151,7 @@ mod tests {
         let manifest = backend_manifest(
             r#", "libraries": { "riscv64gc-unknown-linux-gnu": "backend/riscv64gc-unknown-linux-gnu/libecho.so" }"#,
         );
-        let preview = package_preview(manifest, None);
+        let preview = package_preview(manifest, None, Vec::new());
         assert!(!preview.platform_supported);
         assert_eq!(preview.host_platform, host_target_triple());
 
@@ -1136,8 +1171,8 @@ mod tests {
         let with_host = backend_manifest(&format!(
             r#", "libraries": {{ "{host}": "backend/{host}/lib" }}"#
         ));
-        assert!(package_preview(with_host, None).platform_supported);
-        assert!(!package_preview(backend_manifest(""), None).platform_supported);
+        assert!(package_preview(with_host, None, Vec::new()).platform_supported);
+        assert!(!package_preview(backend_manifest(""), None, Vec::new()).platform_supported);
         assert_eq!(get_plugin_host_platform(), host);
     }
 
@@ -1218,5 +1253,65 @@ mod tests {
             json!(["network"])
         );
         assert!(json["accessDiff"]["connectionPolicy"].is_null());
+    }
+
+    /// #7699: the install preview of a plugin whose filesystem root is a
+    /// protected folder (`~/.ssh` in a fake home) lists it as refused, so the
+    /// dialog blocks it before the user approves anything.
+    #[test]
+    fn preview_refuses_a_protected_root_before_approval() {
+        use serde_json::json;
+        use termihub_core::plugin::ProtectedLocations;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let home = tmp.path().join("home").join("alice");
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        let ssh = home.join(".ssh").to_string_lossy().into_owned();
+        // termiHub's config folder holds the plugins, apart from the home.
+        let mgr = PluginManager::new(tmp.path().join("config").join("plugins"));
+        let pkg = pack_access(tmp.path(), "1.0.0", json!(["filesystem"]), json!([ssh]));
+
+        let protected = ProtectedLocations::new(Some(&home), None);
+        let preview = preview_package_with(&pkg, &mgr, Some(&home), &protected).unwrap();
+
+        assert_eq!(preview.refused_filesystem_paths.len(), 1);
+        assert_eq!(preview.refused_filesystem_paths[0].declared, ssh);
+        let json = serde_json::to_value(&preview).unwrap();
+        assert_eq!(json["refusedFilesystemPaths"][0]["declared"], json!(ssh));
+        assert!(json["refusedFilesystemPaths"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("outside the sandbox"));
+    }
+
+    /// #7699: a safe root carries no refusal and still installs.
+    #[test]
+    fn preview_of_a_safe_root_refuses_nothing_and_installs() {
+        use serde_json::json;
+        use termihub_core::plugin::ProtectedLocations;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let home = tmp.path().join("home").join("alice");
+        std::fs::create_dir_all(&home).unwrap();
+        let captures = home.join("captures").to_string_lossy().into_owned();
+        // termiHub's config folder holds the plugins, apart from the home.
+        let mgr = PluginManager::new(tmp.path().join("config").join("plugins"));
+        let pkg = pack_access(
+            tmp.path(),
+            "1.0.0",
+            json!(["filesystem"]),
+            json!([captures]),
+        );
+
+        let protected = ProtectedLocations::new(Some(&home), None);
+        let preview = preview_package_with(&pkg, &mgr, Some(&home), &protected).unwrap();
+        assert!(preview.refused_filesystem_paths.is_empty());
+        let json = serde_json::to_value(&preview).unwrap();
+        assert!(json.get("refusedFilesystemPaths").is_none());
+
+        let opts = InstallOptions {
+            accept_untrusted: true,
+            ..InstallOptions::default()
+        };
+        mgr.install_with(&pkg, opts).unwrap();
+        assert_eq!(mgr.get("acme-tool").unwrap().manifest.version, "1.0.0");
     }
 }

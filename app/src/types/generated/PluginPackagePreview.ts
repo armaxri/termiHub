@@ -29,6 +29,14 @@ platformSupported: boolean,
  */
 resolvedFilesystemPaths?: Array<import("./ResolvedFilesystemPath").ResolvedFilesystemPath>, 
 /**
+ * The `filesystemPaths` entries termiHub refuses on this computer, each
+ * with its reason (#7699): its home folder, its own folders, its install
+ * folder or a location whose files run as code outside the sandbox. The
+ * plugin would fail to load, so the install dialog blocks it before
+ * approval. Omitted when none.
+ */
+refusedFilesystemPaths?: Array<import("./RefusedFilesystemPath").RefusedFilesystemPath>, 
+/**
  * The installed copy's version when a plugin with this id is already
  * installed — an update, downgrade or re-install (#4418). Omitted for a
  * fresh install.

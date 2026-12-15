@@ -220,6 +220,7 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
           hostPlatform={pending.hostPlatform}
           platformSupported={pending.platformSupported}
           resolvedFilesystemPaths={pending.resolvedFilesystemPaths}
+          refusedFilesystemPaths={pending.refusedFilesystemPaths}
           installedVersion={pending.installedVersion}
           accessDiff={pending.accessDiff}
           onClose={() => setPending(null)}
