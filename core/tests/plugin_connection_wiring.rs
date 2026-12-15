@@ -25,7 +25,7 @@ use std::time::Duration;
 
 mod plugin_fixture;
 mod plugin_runner_support;
-use plugin_fixture::{artifact_name, fixture_library, Variant};
+use plugin_fixture::{fixture_library, install_library, with_host_library, Variant};
 
 use termihub_core::connection::{ConnectionType, ConnectionTypeRegistry, FieldType};
 use termihub_core::plugin::{
@@ -92,8 +92,8 @@ fn manifest_json(id: &str, name: &str, connection_type: &str) -> String {
 }
 
 /// Install a plugin `id` into `root/<id>/` by writing its manifest and copying
-/// the built `lib` into `backend/`, then return the [`InstalledPlugin`] the host
-/// consumes.
+/// the built `lib` into `backend/<host-triple>/`, then return the
+/// [`InstalledPlugin`] the host consumes.
 fn install(
     root: &Path,
     lib: &Path,
@@ -102,14 +102,12 @@ fn install(
     connection_type: &str,
 ) -> InstalledPlugin {
     let dir = root.join(id);
-    let backend = dir.join("backend");
-    std::fs::create_dir_all(&backend).expect("create plugin backend dir");
-    std::fs::copy(lib, backend.join(artifact_name())).expect("copy backend library");
+    install_library(&dir, lib);
 
     // Write the manifest to disk too, so a `PluginManager` scanning the root sees
     // an installed plugin (the direct `host.load` callers use the return value and
     // don't need it, but the startup-load test scans from disk).
-    let manifest_src = manifest_json(id, name, connection_type);
+    let manifest_src = with_host_library(&manifest_json(id, name, connection_type));
     std::fs::write(dir.join("manifest.json"), &manifest_src).expect("write manifest");
 
     // The native-plugin trust gate is default-OFF; a real user would enable native
@@ -166,13 +164,12 @@ fn manifest_json_with_settings(id: &str, name: &str, connection_type: &str) -> S
 }
 
 /// Install a plugin from an explicit manifest source (so tests can vary the
-/// `settings` block), copying the built `lib` into `backend/` and returning the
-/// [`InstalledPlugin`] the host consumes.
+/// `settings` block), copying the built `lib` into `backend/<host-triple>/` and
+/// returning the [`InstalledPlugin`] the host consumes.
 fn install_with_manifest(root: &Path, lib: &Path, id: &str, manifest_src: &str) -> InstalledPlugin {
     let dir = root.join(id);
-    let backend = dir.join("backend");
-    std::fs::create_dir_all(&backend).expect("create plugin backend dir");
-    std::fs::copy(lib, backend.join(artifact_name())).expect("copy backend library");
+    install_library(&dir, lib);
+    let manifest_src = &with_host_library(manifest_src);
     std::fs::write(dir.join("manifest.json"), manifest_src).expect("write manifest");
 
     // Trust the native plugin (default-off gate) so it loads (see `install`).
@@ -233,7 +230,7 @@ fn write_manifest_only(root: &Path, id: &str, name: &str, connection_type: &str)
     std::fs::create_dir_all(&dir).expect("create plugin dir");
     std::fs::write(
         dir.join("manifest.json"),
-        manifest_json(id, name, connection_type),
+        with_host_library(&manifest_json(id, name, connection_type)),
     )
     .expect("write manifest");
 }
