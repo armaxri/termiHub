@@ -28,6 +28,7 @@ fn plain_backup() -> String {
 
 /// A minimal encrypted backup header that `restore::parse` accepts (the
 /// envelope is never opened when saving).
+#[cfg(unix)]
 fn encrypted_backup() -> String {
     json!({
         "format": "termihub-backup",
