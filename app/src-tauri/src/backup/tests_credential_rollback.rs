@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use anyhow::Result;
 
 use super::commit::{CREDENTIALS_COPY_FILE, CREDENTIALS_RECORD_FILE, MANIFEST_FILE};
-use super::pending::{apply_pending_restore, ROLLBACK_DIR};
+use super::pending::{apply_pending_restore, APPLIED_DIR, ROLLBACK_DIR};
 use super::restore::{self, PENDING_DIR};
 use super::tests::{build, choice, mp_manager, options, populate, sealed_vault, PASSPHRASE};
 use super::*;
@@ -145,6 +145,52 @@ fn interrupted_revert_is_finished_on_the_next_start() {
 
     assert!(warning.message.contains(UNCHANGED), "{}", warning.message);
     assert_vault_is_pre_restore(dst.path());
+}
+
+#[test]
+fn crash_during_final_cleanup_keeps_imported_credentials() {
+    let dst = tempfile::tempdir().unwrap();
+    drop(restore_into_master_password_store(dst.path()));
+    // The swap succeeded and was committed; the start died while the
+    // committed directory was being deleted. Its manifest and staged store
+    // files are gone, the record of the credential import is still there.
+    let pending = dst.path().join(PENDING_DIR);
+    std::fs::copy(pending.join("macros.json"), dst.path().join("macros.json")).unwrap();
+    let applied = dst.path().join(APPLIED_DIR);
+    std::fs::rename(&pending, &applied).unwrap();
+    std::fs::remove_file(applied.join(MANIFEST_FILE)).unwrap();
+    std::fs::remove_file(applied.join("macros.json")).unwrap();
+    assert!(applied.join(CREDENTIALS_RECORD_FILE).is_file());
+    let restored_macros = std::fs::read(dst.path().join("macros.json")).unwrap();
+
+    assert!(apply_pending_restore(dst.path()).is_none());
+
+    let mgr = vault_at_next_start(dst.path());
+    assert_eq!(
+        mgr.get(&key("Local")).unwrap().as_deref(),
+        Some("from-backup")
+    );
+    assert_eq!(mgr.get(&key("Other")).unwrap().as_deref(), Some("added"));
+    assert_eq!(
+        std::fs::read(dst.path().join("macros.json")).unwrap(),
+        restored_macros
+    );
+    assert!(!applied.exists());
+    assert!(!dst.path().join(ROLLBACK_DIR).exists());
+}
+
+#[test]
+fn half_deleted_pending_dir_before_commit_still_reverts_credentials() {
+    let dst = tempfile::tempdir().unwrap();
+    drop(restore_into_master_password_store(dst.path()));
+    // Not committed: the pending directory itself lost its manifest.
+    std::fs::remove_file(dst.path().join(PENDING_DIR).join(MANIFEST_FILE)).unwrap();
+
+    let warning = apply_pending_restore(dst.path()).expect("the failure is reported");
+
+    assert!(warning.message.contains(UNCHANGED), "{}", warning.message);
+    assert_vault_is_pre_restore(dst.path());
+    assert!(!dst.path().join(PENDING_DIR).exists());
 }
 
 #[test]

@@ -7,6 +7,12 @@
 //! dies mid-swap, the next start finds the rollback manifest, keeps the
 //! original snapshot, and simply redoes the (idempotent) swap.
 //!
+//! Once every file is in place the restore is committed (#7676): the pending
+//! directory is renamed to [`APPLIED_DIR`] before it is handed on and deleted.
+//! A start that finds that directory only finishes the cleanup. It never takes
+//! the failure path, so a crash while deleting a committed restore can neither
+//! report it as failed nor put the previous credentials back.
+//!
 //! Plugin directories (#3515) are swapped by **renames**, not copies: the
 //! rollback manifest records whether each directory existed, then the swap
 //! moves the original into the rollback directory and the staged copy into
@@ -38,6 +44,8 @@ use crate::utils::fs::write_atomic;
 /// Snapshot of the originals, taken before the swap.
 pub const ROLLBACK_DIR: &str = ".backup-restore-rollback";
 const ROLLBACK_MANIFEST: &str = "rollback.json";
+/// A committed restore whose files are all in place, being cleaned up.
+pub const APPLIED_DIR: &str = ".backup-restore-applied";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -292,9 +300,11 @@ fn swap_dir(
             std::fs::create_dir_all(parent)?;
         }
         std::fs::rename(&staged, &target)?;
-    } else if !entry.existed && target.exists() {
-        std::fs::remove_dir_all(&target)?;
     }
+    // Nothing staged: either nothing is to be put in place (the original, if
+    // any, was moved away above), or an interrupted attempt already moved the
+    // staged copy in. A directory that did not exist is only ever listed with
+    // a staged copy, so one at the target now is that copy: keep it (#7676).
     Ok(())
 }
 
@@ -355,29 +365,64 @@ pub fn apply_pending_restore(config_dir: &Path) -> Option<RecoveryWarning> {
 
     let pending = config_dir.join(PENDING_DIR);
     let rollback = config_dir.join(ROLLBACK_DIR);
+    let applied = config_dir.join(APPLIED_DIR);
+    // A restore committed by an earlier start that died while cleaning up.
+    let mut warning = None;
+    if applied.is_dir() {
+        info!("Finishing the cleanup of an applied backup restore");
+        warning = finish_committed(config_dir, &applied, &rollback);
+    }
+    let pending_warning = apply_pending(config_dir, &pending, &rollback, &applied);
+    pending_warning.or(warning)
+}
+
+/// Hand on what a committed restore carries, then delete it and the rollback
+/// snapshot. Every step is idempotent, so a start that died part-way through
+/// (with `committed` half deleted) simply runs it again.
+fn finish_committed(
+    config_dir: &Path,
+    committed: &Path,
+    rollback: &Path,
+) -> Option<RecoveryWarning> {
+    restored_off::promote(config_dir, committed);
+    // Offer to undo the restore (or report the undo done), #6811.
+    safety_copy::promote(config_dir, committed);
+    // Hand a deferred credential import on before the directory goes.
+    let warning = deferred::promote(config_dir, committed);
+    remove_dir(committed);
+    remove_dir(rollback);
+    warning
+}
+
+fn apply_pending(
+    config_dir: &Path,
+    pending: &Path,
+    rollback: &Path,
+    applied: &Path,
+) -> Option<RecoveryWarning> {
     if !pending.is_dir() {
-        remove_dir(&rollback);
+        remove_dir(rollback);
         return None;
     }
 
-    let manifest = match read_manifest(&pending) {
+    let manifest = match read_manifest(pending) {
         Ok(m) => m,
         Err(e) => {
             error!("Discarding an invalid pending backup restore: {e}");
-            let warning = failure_warning(config_dir, &pending, e);
-            remove_dir(&pending);
-            remove_dir(&rollback);
+            let warning = failure_warning(config_dir, pending, e);
+            remove_dir(pending);
+            remove_dir(rollback);
             return Some(warning);
         }
     };
 
-    let snapshot = match snapshot(config_dir, &rollback, &manifest) {
+    let snapshot = match snapshot(config_dir, rollback, &manifest) {
         Ok(s) => s,
         Err(e) => {
             error!("Could not prepare the backup restore: {e}");
-            let warning = failure_warning(config_dir, &pending, e);
-            remove_dir(&pending);
-            remove_dir(&rollback);
+            let warning = failure_warning(config_dir, pending, e);
+            remove_dir(pending);
+            remove_dir(rollback);
             return Some(warning);
         }
     };
@@ -385,7 +430,7 @@ pub fn apply_pending_restore(config_dir: &Path) -> Option<RecoveryWarning> {
     let dir_outcomes = snapshot.dirs.iter().map(|entry| {
         (
             entry.file.clone(),
-            swap_dir(config_dir, &pending, &rollback, entry).map_err(anyhow::Error::from),
+            swap_dir(config_dir, pending, rollback, entry).map_err(anyhow::Error::from),
         )
     });
     let file_outcomes = manifest.files.iter().map(|file| {
@@ -404,10 +449,10 @@ pub fn apply_pending_restore(config_dir: &Path) -> Option<RecoveryWarning> {
     for (file, outcome) in dir_outcomes.chain(file_outcomes) {
         if let Err(e) = outcome {
             error!(file = %file, "Restoring a backed-up store failed; rolling back: {e:#}");
-            let failed = roll_back(config_dir, &rollback, &snapshot);
+            let failed = roll_back(config_dir, rollback, &snapshot);
             let mut details = format!("Could not write {file}: {e:#}");
             if failed.is_empty() {
-                remove_dir(&rollback);
+                remove_dir(rollback);
             } else {
                 // Keep the snapshot so the originals are not lost.
                 details.push_str(&format!(
@@ -416,19 +461,22 @@ pub fn apply_pending_restore(config_dir: &Path) -> Option<RecoveryWarning> {
                     rollback.display()
                 ));
             }
-            let warning = failure_warning(config_dir, &pending, details);
-            remove_dir(&pending);
+            let warning = failure_warning(config_dir, pending, details);
+            remove_dir(pending);
             return Some(warning);
         }
     }
 
-    restored_off::promote(config_dir, &pending);
-    // Offer to undo the restore (or report the undo done), #6811.
-    safety_copy::promote(config_dir, &pending);
-    // Hand a deferred credential import on before the pending dir goes.
-    let warning = deferred::promote(config_dir, &pending);
-    remove_dir(&pending);
-    remove_dir(&rollback);
+    // Commit: from here on a crash is finished as a success, never rolled
+    // back (#7676). Should the rename fail, the cleanup runs in place.
+    let committed = match std::fs::rename(pending, applied) {
+        Ok(()) => applied,
+        Err(e) => {
+            warn!("Could not mark the backup restore as applied: {e}");
+            pending
+        }
+    };
+    let warning = finish_committed(config_dir, committed, rollback);
     info!(files = ?manifest.files, dirs = ?manifest.dirs, "Backup restore applied");
     warning
 }
