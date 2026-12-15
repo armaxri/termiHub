@@ -44,8 +44,8 @@ graph TB
 `crates/core/src/plugin/` owns the package format and its management:
 
 - **Manifest** (`manifest.rs`): id, version, `apiVersion`, declared extensions, `permissions`,
-  `filesystemPaths` and `connectionPolicy`. An invalid manifest refuses the install with a typed
-  error.
+  `filesystemPaths`, read-only `filesystemReadPaths` and `connectionPolicy`. An invalid manifest
+  refuses the install with a typed error.
 - **Install, update, remove** (`manager.rs`, `package.rs`, `fat_pack.rs`): a package may hold
   libraries for several platforms; only the current platform's is installed. Install records live
   in `plugin-state.json` (`plugin_state.rs`). Downgrades and signer changes need an explicit

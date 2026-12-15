@@ -98,22 +98,23 @@ silently ignored.
 
 ### Fields
 
-| Field              | Type     | Required          | Notes                                                                                                                                                                                                                  |
-| ------------------ | -------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`               | string   | yes               | Stable, filesystem-safe identifier; becomes the install directory name. Must be a slug of lowercase letters, digits and single interior hyphens, 1–64 chars (e.g. `k8s-exec`).                                         |
-| `name`             | string   | yes               | Human-readable display name.                                                                                                                                                                                           |
-| `version`          | string   | yes               | Plugin [semver](https://semver.org) version. Installing an older version, or a different build of the same one, over an installed copy asks the user to confirm.                                                       |
-| `author`           | string   | yes               | Plugin author.                                                                                                                                                                                                         |
-| `description`      | string   | yes               | Short description.                                                                                                                                                                                                     |
-| `license`          | string   | yes               | SPDX-style license identifier.                                                                                                                                                                                         |
-| `apiVersion`       | string   | yes               | Plugin ABI version as canonical `"major.minor"` (currently `"1.1"`; theme/JS-only plugins may keep `"1.0"`); must mirror the native library's ABI — see [API-version compatibility](#api-version-compatibility).       |
-| `platforms`        | string[] | yes               | Supported desktop platforms: `windows`, `linux`, `macos`.                                                                                                                                                              |
-| `permissions`      | string[] | yes               | Requested capabilities (see below). May be empty.                                                                                                                                                                      |
-| `filesystemPaths`  | string[] | with `filesystem` | Folders the plugin may read and write through termiHub: absolute paths, or `${home}/…` / `${config}/…`. Required with, and only allowed with, the `filesystem` permission — see [Filesystem paths](#filesystem-paths). |
-| `connectionPolicy` | object   | no                | Limits on the network connections a session opens through termiHub: `maxConnections`, `connectTimeoutMs` and `allowLocalNetwork`. Absent keeps the defaults — see [Connection policy](#connection-policy).             |
-| `extensions`       | object   | yes               | Extension points provided; **at least one** required.                                                                                                                                                                  |
-| `settings`         | object   | no                | User-configurable settings, keyed by setting name.                                                                                                                                                                     |
-| `updateUrl`        | string   | no                | HTTPS URL of the plugin's [update document](#updates-and-the-01-distribution-model). Enables "Check for updates"; never installs anything by itself.                                                                   |
+| Field                 | Type     | Required          | Notes                                                                                                                                                                                                                                                               |
+| --------------------- | -------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | string   | yes               | Stable, filesystem-safe identifier; becomes the install directory name. Must be a slug of lowercase letters, digits and single interior hyphens, 1–64 chars (e.g. `k8s-exec`).                                                                                      |
+| `name`                | string   | yes               | Human-readable display name.                                                                                                                                                                                                                                        |
+| `version`             | string   | yes               | Plugin [semver](https://semver.org) version. Installing an older version, or a different build of the same one, over an installed copy asks the user to confirm.                                                                                                    |
+| `author`              | string   | yes               | Plugin author.                                                                                                                                                                                                                                                      |
+| `description`         | string   | yes               | Short description.                                                                                                                                                                                                                                                  |
+| `license`             | string   | yes               | SPDX-style license identifier.                                                                                                                                                                                                                                      |
+| `apiVersion`          | string   | yes               | Plugin ABI version as canonical `"major.minor"` (currently `"1.1"`; theme/JS-only plugins may keep `"1.0"`); must mirror the native library's ABI — see [API-version compatibility](#api-version-compatibility).                                                    |
+| `platforms`           | string[] | yes               | Supported desktop platforms: `windows`, `linux`, `macos`.                                                                                                                                                                                                           |
+| `permissions`         | string[] | yes               | Requested capabilities (see below). May be empty.                                                                                                                                                                                                                   |
+| `filesystemPaths`     | string[] | with `filesystem` | Folders the plugin may read and write through termiHub: absolute paths, or `${home}/…` / `${config}/…`. Only allowed with the `filesystem` permission, which needs at least one entry here or in `filesystemReadPaths` — see [Filesystem paths](#filesystem-paths). |
+| `filesystemReadPaths` | string[] | with `filesystem` | Folders the plugin may only read through termiHub, with the same entry rules as `filesystemPaths`. Every write there is refused — see [Read-only folders](#read-only-folders).                                                                                      |
+| `connectionPolicy`    | object   | no                | Limits on the network connections a session opens through termiHub: `maxConnections`, `connectTimeoutMs` and `allowLocalNetwork`. Absent keeps the defaults — see [Connection policy](#connection-policy).                                                          |
+| `extensions`          | object   | yes               | Extension points provided; **at least one** required.                                                                                                                                                                                                               |
+| `settings`            | object   | no                | User-configurable settings, keyed by setting name.                                                                                                                                                                                                                  |
+| `updateUrl`           | string   | no                | HTTPS URL of the plugin's [update document](#updates-and-the-01-distribution-model). Enables "Check for updates"; never installs anything by itself.                                                                                                                |
 
 ### Permissions
 
@@ -122,18 +123,19 @@ permission string fails validation, which is what lets the install-time consent
 prompt be exhaustive. Request the minimum a plugin actually needs — a theme
 plugin, for instance, needs **none**.
 
-| Permission   | Grants                                                |
-| ------------ | ----------------------------------------------------- |
-| `terminal`   | Creating and managing terminal sessions.              |
-| `network`    | Making outbound network connections.                  |
-| `filesystem` | Reading and writing files (scoped to declared paths). |
-| `ui`         | Rendering UI components in designated slots.          |
-| `settings`   | Storing and reading plugin-specific configuration.    |
+| Permission   | Grants                                                                                    |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| `terminal`   | Creating and managing terminal sessions.                                                  |
+| `network`    | Making outbound network connections.                                                      |
+| `filesystem` | Reading and writing files (scoped to declared paths; read-only in `filesystemReadPaths`). |
+| `ui`         | Rendering UI components in designated slots.                                              |
+| `settings`   | Storing and reading plugin-specific configuration.                                        |
 
 ### Filesystem paths
 
 A plugin with the `filesystem` permission reaches files only through termiHub's
-capability bridge, and only inside the folders it lists in `filesystemPaths`.
+capability bridge, and only inside the folders it lists in `filesystemPaths`
+(read and write) or [`filesystemReadPaths`](#read-only-folders) (read only).
 The install dialog shows every listed folder, so list exactly the folders the
 plugin needs. Its own private data folder needs no entry: it is always
 available (see the host context's `data_dir`).
@@ -180,11 +182,38 @@ so is a path that leaves the declared folders through `..` or a symlink. Only
 regular files and folders are served: a named pipe (FIFO), socket or device
 file inside a declared folder is refused with a permission error.
 
+#### Read-only folders
+
+A plugin that only reads files, such as logs or captures, lists those folders
+in `filesystemReadPaths` instead of `filesystemPaths`:
+
+```json
+"permissions": ["terminal", "filesystem"],
+"filesystemReadPaths": ["/var/log/app", "${home}/captures"]
+```
+
+The plugin can read, stat and list files below a read-only folder. Every
+write there (`write_file` in any mode, which also covers creating a file) is
+refused with a permission error. A folder may also lie inside a read-write
+`filesystemPaths` folder, or contain one: a path is writable when a read-write
+folder covers it. The entries follow every rule above, including the
+placeholders and the protected locations. Either list satisfies the
+`filesystem` permission. The install dialog marks each read-only folder
+**Read-only**, and the native trust and the update comparison treat a folder
+that changes from read-only to read-write as new access.
+
+Read-only access is enforced by termiHub's capability bridge, the only route
+to any declared folder: the plugin's process gets no access to declared
+folders at all, read-only or read-write, from the OS sandbox (Seatbelt,
+landlock or the AppContainer; see [The plugin sandbox](#the-plugin-sandbox)).
+
 #### Protected locations
 
-Every listed folder is readable **and writable**. Write access to some
+Every `filesystemPaths` folder is readable **and writable**. Write access to some
 locations lets a plugin run code outside the sandbox, so termiHub refuses an
-entry that is, contains or lies inside one of them. It compares the entry as
+entry that is, contains or lies inside one of them. A `filesystemReadPaths`
+entry is held to the same list, since these locations also hold credentials
+and configuration. It compares the entry as
 written and with symlinks resolved, and ignores letter case on macOS and
 Windows. Where the protected item is a file, such as `~/.bashrc`, any folder
 that holds it is refused too.
@@ -383,7 +412,8 @@ Registers a new connection type backed by a native dynamic library (see
 > Plugins** _and_ explicitly trust the plugin there. The trust
 > acknowledgement is bound to a SHA-256 hash of the library file **and** to the
 > access the user approved: the manifest's `permissions`, its `filesystemPaths`
-> (normalised, so `/data/app/` and `/data/app` are the same folder) and its
+> and `filesystemReadPaths` (normalised, so `/data/app/` and `/data/app` are the
+> same folder) and its
 > `connectionPolicy`. Rebuilding or replacing the library, or shipping a
 > manifest that asks for different access, requires trusting the plugin again.
 > This includes an update that only narrows access: the host requires an exact
@@ -1214,8 +1244,9 @@ version asks for confirmation first.
 
 When the package replaces an installed copy (an update or a re-install), the
 install dialog compares its access with the installed version's: what it asks
-for that the installed version did not — permissions, `filesystemPaths` folders
-(declared form and resolved folder) and `connectionPolicy` — appears under a
+for that the installed version did not — permissions, `filesystemPaths` and
+read-only `filesystemReadPaths` folders (declared form and resolved folder) and
+`connectionPolicy` — appears under a
 _"This update asks for more access"_ banner, and what it no longer requests is
 listed below. The comparison uses the same canonical access a native plugin's
 trust is bound to, so a folder written differently but resolving to the same
@@ -1282,8 +1313,8 @@ What the host guarantees:
   its signature/trust banner, permission list and confirmations. A native
   backend's library hash changes with every build, so an updated native plugin
   must be trusted again before it loads. The same applies when an update keeps
-  the library but changes the manifest's `permissions`, `filesystemPaths` or
-  `connectionPolicy`.
+  the library but changes the manifest's `permissions`, `filesystemPaths`,
+  `filesystemReadPaths` or `connectionPolicy`.
 - **Only strictly newer versions are offered** — the check can never lead to a
   downgrade. A newer version whose `minHostAbi` this termiHub cannot load is
   shown as "needs a newer termiHub" and cannot be downloaded.
