@@ -164,7 +164,9 @@ pub use plugin_index::{
     InstallStatus, PluginIndex, PluginIndexEntry, PluginIndexEntryView, PluginIndexError,
     PluginIndexPackage, ToolchainStatus, ANY_PLATFORM, INDEX_SCHEMA_VERSION, MAX_INDEX_BYTES,
 };
-pub use protected_locations::ProtectedLocations;
+pub use protected_locations::{
+    refused_filesystem_paths, ProtectedLocations, RefusedFilesystemPath,
+};
 pub use security::{
     assess_trust, check_declared_filesystem_path, FilesystemScope, PermissionError, PermissionSet,
     RecoveryAction, RecoveryState, RestartTracker, TrustAssessment, TrustLevel,

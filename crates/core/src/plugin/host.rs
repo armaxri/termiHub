@@ -45,7 +45,7 @@ use super::manager::InstalledPlugin;
 use super::manifest::TerminalBackendExtension;
 use super::native_trust::{NativeTrustStore, TrustBinding};
 use super::plugin_state::{self, PluginStateRecord};
-use super::protected_locations::ProtectedLocations;
+use super::protected_locations::{self, ProtectedLocations};
 use super::sandbox::{
     default_runner_path, AutoDisableHook, PluginHealth, PluginRunnerConfig, PluginSandboxStatus,
     SandboxOutcome, SandboxedPluginHandle, RUNNER_MISSING,
@@ -836,9 +836,7 @@ impl PluginHost {
         // whole, nor termiHub's own folders: the plugins root and the config
         // folder it lives in (`<config>/plugins`), which hold settings,
         // credentials, and every plugin's files and data (#4293).
-        let app_dirs: Vec<&Path> = std::iter::once(self.root.as_path())
-            .chain(self.root.parent().filter(|p| p.parent().is_some()))
-            .collect();
+        let app_dirs = protected_locations::app_dirs(&self.root);
         // Nor termiHub's install folder or a location whose files run as code
         // outside the sandbox, since every root is read-write (#7683).
         permissions.check_protected_folders_with(
