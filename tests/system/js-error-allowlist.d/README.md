@@ -22,4 +22,4 @@ the error:
 - `nodeid` (optional): a regex that limits the entry to matching tests.
 
 Name the file `<issue>-<slug>.json`, and delete it in the PR that fixes the issue.
-See docs/testing.md, "JS error gate".
+See docs/testing/ci.md, "JS error gate".

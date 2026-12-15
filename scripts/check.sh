@@ -251,7 +251,7 @@ fi
 
 echo ""
 echo "=== Every #[ignore] is bound to a lane, manual id or issue ==="
-# An ignored test must name what runs it; see docs/testing.md (#5177).
+# An ignored test must name what runs it; see docs/testing/rust.md (#5177).
 if node scripts/internal/check-ignored-tests.mjs; then
     echo "PASS"
 else

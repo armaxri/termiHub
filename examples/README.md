@@ -76,7 +76,7 @@ cp examples/dev0.dev.local.json dev.local.json   # or dev1 / dev2 / dev3
 The steps differ per key on purpose: `test_port_offset` jumps by `1000` (it is
 added to every base test port, which span `2201…8080`), `dev_port` /
 `dev_agent_port` step by `10`, and `compose_project` just bumps its suffix. See
-[`docs/testing.md` → Parallel test isolation](../docs/testing.md#parallel-test-isolation)
+[Parallel test isolation](../docs/testing/parallel-isolation.md)
 for the full derivation and the list of every resource that gets namespaced.
 
 ## Serial Port Testing

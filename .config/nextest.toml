@@ -73,7 +73,7 @@ test-group = 'appcontainer'
 [profile.ci]
 # Run every test even after a failure, so one red test does not hide others.
 fail-fast = false
-# No retries: a flake must stay visible (quarantine it, see docs/testing.md).
+# No retries: a flake must stay visible (quarantine it, see docs/testing/ci.md).
 retries = 0
 # A test is reported SLOW after 60s and killed (failing, with its name) after
 # 3 periods. Measured locally on macOS, the slowest workspace test takes well

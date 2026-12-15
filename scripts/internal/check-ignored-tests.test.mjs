@@ -202,7 +202,7 @@ describe("checkRepo", () => {
           ["x; quarantine: #2495", "flaky"],
           ["x; helper: parent", "child"]
         ) + 'fn parent() { cmd.args(["child", "--ignored"]); }\n',
-      "docs/testing.md": docs("good", "via_script", "by_hand", "flaky", "child"),
+      "docs/testing/rust.md": docs("good", "via_script", "by_hand", "flaky", "child"),
       "tests/system/tests/test_guided_x.py": guided("MT-RUST-01"),
     });
     expect(checkRepo(root, lanes).problems).toEqual([]);
@@ -222,7 +222,7 @@ describe("checkRepo", () => {
           ["x; manual: MT-RUST-01", "unwalked"],
           ["x; helper: missing_parent", "orphan"]
         ),
-      "docs/testing.md": docs(
+      "docs/testing/rust.md": docs(
         "bare",
         "unbound",
         "unregistered",

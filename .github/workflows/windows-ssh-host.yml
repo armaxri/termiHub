@@ -44,7 +44,7 @@ name: Windows SSH Host
 # (e.g. 250, where nightly 47037918720 typed) and `resize_load=sftp-transfer`
 # (a large SFTP upload to the same sshd during both sessions). Such a run is
 # its own concurrency group, so it never cancels the nightly or another
-# dispatch. docs/testing.md -> "Stress repeat".
+# dispatch. docs/testing/ci.md -> "Stress repeat".
 #
 # Never on a PR (#5461, maintainer decision 2026-11-11: a PR gates on Build +
 # Code Quality only; a Windows build of the desktop crate costs several

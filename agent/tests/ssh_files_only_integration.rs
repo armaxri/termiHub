@@ -55,7 +55,7 @@ use common::parent_death::GuardedSpawn;
 const STEP_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The `ssh-sftp-only` fixture's port, honouring this checkout's test-port
-/// offset (see `docs/testing.md` → "Parallel test isolation").
+/// offset (see `docs/testing/parallel-isolation.md` → "Parallel test isolation").
 fn port_ssh_sftp_only() -> u16 {
     test_fixtures::fixture_port("TERMIHUB_TEST_SSH_SFTP_ONLY_PORT", 2215)
 }

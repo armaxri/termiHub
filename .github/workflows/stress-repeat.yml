@@ -35,7 +35,7 @@ name: Stress Repeat
 # failure bundles (`cargo-test.log`: the failed repeat's stdout and stderr).
 #
 # DISPATCH ONLY (maintainer stance: no automated jobs): no schedule, no push,
-# no pull_request trigger. Usage and cost: docs/testing.md -> "Stress repeat".
+# no pull_request trigger. Usage and cost: docs/testing/ci.md -> "Stress repeat".
 
 on:
   workflow_dispatch:

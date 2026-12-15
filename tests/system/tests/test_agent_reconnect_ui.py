@@ -1,38 +1,34 @@
 """Automated full-app agent-reconnect **UI** grade over the bridge (#2574).
 
-This supersedes ``test_agent_reconnect_live.py`` (which asserted on the Rust
-**log**, not the UI, and was gated on a scarce foreground display). It drives the
+It drives the
 real desktop app through the complete agent-reconnect UI cycle and asserts on
 what the **user sees** — the disconnect overlay, the tab list, and the terminal
 buffer — read through the WebSocket bridge, never on pixels and never on the log.
 
 **The deterministic break primitive (#2573).** The transport is severed with the
 in-process ``test_sever_agent_transport`` bridge command (exposed as
-:meth:`Driver.sever_agent_transport`), not the retired ``lsof``/process-title
-shell drop (which false-passed in #2510/#2550) and not a clean ``disconnect_agent``
+:meth:`Driver.sever_agent_transport`), not an external shell drop (which can
+false-pass) and not a clean ``disconnect_agent``
 (which is a user-cancel, not a transport loss). The command drops the desktop
 russh transport in-process, so the peer's sshd handler sees an abrupt EOF/RST —
 a faithful analog of a real transport drop — while the setsid'd session daemon
 survives and the sshd master keeps listening, so the reconnect re-adopts the
 live session. It needs no operator, no root, no port lookup.
 
-**Why this runs unattended (no display gate).** The old suite needed a
-foreground display because the *client*-driven reconnect engine parked the
-WKWebView's JS timers when the window was not foreground-active. That engine was
-deleted (#2558) and reconnect is now **backend-driven** (#2560): the Rust I/O
+**Why this runs unattended (no display gate).** Reconnect is
+**backend-driven**: the Rust I/O
 task drives the whole reconnect and folds the ``session-lifecycle`` region
 server-side (#2556), so the outcome cannot be webview-stalled. The frontend
 overlay is a pure projection **mirror** of that region, and the test-bridge
 anti-throttle (``macos_unthrottle`` — occlusion detection off + an
 ``NSProcessInfo`` activity assertion, engaged whenever ``TERMIHUB_TEST_BRIDGE_PORT``
 is set, #2480) keeps its timers ticking headless. Every bridge poll additionally
-drives the event loop. So this suite drops the ``ensure_display_backed_runner``
+drives the event loop. So this suite needs no ``ensure_display_backed_runner``
 gate and runs on any runner that can launch the app + a loopback sshd. It stays
 on the nightly ``-m integration`` lane because it needs the built app, a real
 ``sshd``, and the ``termihub-agent`` binary — not because it needs a display.
 
-The grade (mirrors the retired manual checklist in
-``scripts/internal/verify-agent-reconnect.sh``, now deleted):
+The grade:
 
 1. connect a key-auth agent at a harness-controlled loopback sshd, open a shell,
    and start a 1 Hz counter in it;
