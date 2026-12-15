@@ -406,10 +406,7 @@ impl Supervisor {
                 return;
             };
             match self.reopen(&configured).await {
-                Some((conn, next_rx)) => {
-                    *self.inner.lock().unwrap_or_else(|e| e.into_inner()) = Some(conn);
-                    rx = next_rx;
-                }
+                Some(next_rx) => rx = next_rx,
                 // Gave up or stopped: dropping `output_tx` ends the session.
                 // A give-up says why before the output closes (#5783).
                 None => {
@@ -494,12 +491,10 @@ impl Supervisor {
         }
     }
 
-    /// Run one reconnect loop. `Some` carries the reopened backend and its
-    /// output; `None` means the loop gave up or the session was stopped.
-    async fn reopen(
-        &mut self,
-        configured: &str,
-    ) -> Option<(Box<dyn ConnectionType>, OutputReceiver)> {
+    /// Run one reconnect loop. `Some` carries the reopened backend's output;
+    /// the backend itself is already in place by then, so the wrapper writes
+    /// to it. `None` means the loop gave up or the session was stopped.
+    async fn reopen(&mut self, configured: &str) -> Option<OutputReceiver> {
         info!(
             port = configured,
             "Serial port dropped; reopening it in place"
@@ -552,10 +547,13 @@ impl Supervisor {
                     let rx = conn.subscribe_output();
                     // ModemManager may take the first bytes of the reopened
                     // port (#7497): the desktop says so on the tab.
-                    self.publish(SessionReconnectStatus::Reconnected {
-                        serial_advisory: conn.serial_advisory(),
-                    });
-                    return Some((conn, rx));
+                    let serial_advisory = conn.serial_advisory();
+                    // Put the port in place before saying it is back (#7602):
+                    // the desktop types as soon as it hears `reconnected`, and
+                    // a write that found no port then was dropped.
+                    *self.inner.lock().unwrap_or_else(|e| e.into_inner()) = Some(conn);
+                    self.publish(SessionReconnectStatus::Reconnected { serial_advisory });
+                    return Some(rx);
                 }
                 Err(e) => {
                     // A real open error on a present port: it counts.
