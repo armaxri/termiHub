@@ -85,7 +85,7 @@ describe("isShellScript", () => {
     expect(isShellScript("tool", heads)).toBe(false);
     expect(isShellScript("Makefile", heads)).toBe(false);
     expect(isShellScript("scripts/x.mjs", heads)).toBe(false);
-    expect(isShellScript("graft/x.sh", heads)).toBe(false);
+    expect(isShellScript("target/debug/x.sh", heads)).toBe(false);
     expect(isShellScript("node_modules/a/b.sh", heads)).toBe(false);
   });
 });
