@@ -230,7 +230,7 @@ describe("FileBrowser — Delete and Ctrl/Cmd+C, X, V (#6642)", () => {
     await select("a.txt");
     expect(await press(row("a.txt"), "v", { metaKey: true })).toBe(true);
     expect(backend.callsTo("local_copy_start")).toEqual([
-      { srcPath: "/src/x.txt", destPath: "/home/x.txt" },
+      { srcPath: "/src/x.txt", destPath: "/home/x.txt", overwrite: false },
     ]);
   });
 

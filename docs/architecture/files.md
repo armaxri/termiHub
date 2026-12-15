@@ -186,6 +186,13 @@ A transfer never destroys the user's file before the new one is complete:
   the final move of a download (a hard link, which the filesystem refuses over an existing name)
   and of a staged upload refuse a destination that appeared meanwhile, an in-place upload writes
   nothing over one, and the refusal fails the row at once, also after a Retry or a relaunch.
+  Local copies (`local_copy_start`: a drop onto the local pane, a local paste) and
+  session-to-session copies (`session_copy_remote` and the `session_write_file` byte fallback) take
+  the same flag. A local copy refuses an existing destination file or folder before it writes
+  anything; its direct copy goes through a partial moved in with a hard link, and its queued files
+  carry the decision like a download. A session-to-session copy refuses before an in-place write
+  and checks again before a staged copy's final move. An editor saving the file it opened writes
+  with `overwrite` set.
 - **Names that are not valid UTF-8.** A listing decodes them lossily (the bytes become U+FFFD),
   so the name and path it reports do not address the file. A folder copy skips and reports such a
   name in either direction, a picked entry is refused, and the local file operations refuse a

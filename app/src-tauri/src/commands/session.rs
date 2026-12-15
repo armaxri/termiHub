@@ -927,15 +927,24 @@ pub async fn session_stat(
 ///
 /// `data` is the file bytes base64-encoded by the frontend; it is
 /// decoded back to raw bytes before the write (see [`decode_file_bytes`]).
+///
+/// `overwrite` is `true` when the write may replace an existing file: an
+/// editor saving the file it opened, or a Replace the user confirmed
+/// (#7743). Otherwise an existing `path` is refused as already existing and
+/// left as it is — the byte-based leg of a session-to-session copy.
 #[tauri::command]
 pub async fn session_write_file(
     session_id: String,
     path: String,
     data: String,
+    overwrite: Option<bool>,
     manager: State<'_, SessionManager>,
 ) -> Result<(), TerminalError> {
-    debug!(session_id, path, "Session file write");
+    debug!(session_id, path, overwrite, "Session file write");
     let bytes = decode_file_bytes(&data)?;
+    if !overwrite.unwrap_or(false) {
+        ensure_remote_destination_free(&manager, &session_id, &path).await?;
+    }
     manager.write_file(&session_id, &path, &bytes).await
 }
 
@@ -1057,7 +1066,7 @@ fn already_exists(message: String) -> TerminalError {
 
 /// Map a failed local no-clobber check to its error: an existing file is
 /// typed as already existing.
-fn no_clobber_error(path: &str, e: std::io::Error) -> TerminalError {
+pub(crate) fn no_clobber_error(path: &str, e: std::io::Error) -> TerminalError {
     if e.kind() == std::io::ErrorKind::AlreadyExists {
         already_exists(e.to_string())
     } else {

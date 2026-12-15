@@ -162,7 +162,8 @@ async function sessionWriteFileContent(
   path: string,
   content: string
 ): Promise<void> {
-  await sessionWriteFile(sessionId, path, new TextEncoder().encode(content));
+  // Saving the opened file replaces it by design (#7743).
+  await sessionWriteFile(sessionId, path, new TextEncoder().encode(content), true);
 }
 
 /**
