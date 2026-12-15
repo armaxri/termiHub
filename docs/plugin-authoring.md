@@ -171,8 +171,9 @@ an entry that is, or contains, the user's home folder (such as `/Users` or
 any entry that leads onto a pseudo-filesystem through a symlink.
 It also refuses the [protected locations](#protected-locations) below.
 The install dialog already lists each such entry with the reason and offers no
-install action; an installed plugin that has one fails to load with an error
-naming the entry. A subfolder of the home folder, such as `/Users/me/captures`,
+install action, and the install itself is refused with the same reason, so such
+a plugin is never written to disk. A plugin installed before a folder became
+protected fails to load with an error naming the entry. A subfolder of the home folder, such as `/Users/me/captures`,
 is fine.
 
 Requests are checked the same way at run time. A relative path is refused, and
