@@ -1902,6 +1902,8 @@ The swap keeps the previous binary as `<exe>.previous`, the same name the deskto
 
 If neither runs (the new binary never executes any code), the desktop's next deploy or update finds `<exe>.previous` and restores it.
 
+Both checks record the SHA-256 of the binary that did not start in the agent's `state.json` (`update.rolled_back`, the last 8) and drop the staged update with that digest. The self-update poll reads the digest from a release's `.sha256` sidecar and skips a release it has recorded: it does not download or stage it, and it does not send `agent.update_available` for it. The last session closing does not apply a staged update with a recorded digest either. A release with another digest (a fixed re-release) is still taken. An explicit `agent.request_update` or `agent.request_deferred_update` for a recorded digest clears the record and installs the binary.
+
 **Request:**
 
 ```json
