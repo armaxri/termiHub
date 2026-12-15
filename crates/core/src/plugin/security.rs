@@ -1422,6 +1422,48 @@ mod tests {
         assert!(perms.check_path(&secret).is_err());
     }
 
+    /// A network-path entry (`//server/share/x`, `\\server\share\x`) is in
+    /// Windows form, so on Unix it grants nothing. Unix treats `//srv/...` as
+    /// absolute and would otherwise collapse it onto the POSIX folder
+    /// `/srv/...` (#7688).
+    #[test]
+    #[cfg(unix)]
+    fn network_path_entry_grants_no_posix_folder_on_unix() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let folder = tmp.path().canonicalize().unwrap().join("share").join("x");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("f");
+        std::fs::write(&file, b"secret").unwrap();
+        let posix = folder.to_string_lossy().into_owned();
+        let forward = format!("/{posix}");
+        let backward = format!("\\{}", posix.replace('/', "\\"));
+        for entry in ["//srv/share/x", "\\\\srv\\share\\x", &forward, &backward] {
+            let perms =
+                PermissionSet::from_parts([PluginPermission::Filesystem], &[entry.to_owned()]);
+            assert!(
+                perms
+                    .check_consistency(&crate::plugin::PluginExtensions::default())
+                    .is_ok(),
+                "{entry:?} is a valid foreign-form entry"
+            );
+            assert!(
+                perms.filesystem().roots().is_empty(),
+                "{entry:?} must grant no root on Unix"
+            );
+            assert!(
+                perms.check_path(Path::new("/srv/share/x/f")).is_err(),
+                "{entry:?} must not grant /srv/share/x"
+            );
+            assert!(
+                perms.check_path(&file).is_err(),
+                "{entry:?} must not grant {posix}"
+            );
+        }
+        // The same folder in plain POSIX form is still granted.
+        let perms = PermissionSet::from_parts([PluginPermission::Filesystem], &[posix.clone()]);
+        assert!(perms.check_path(&file).is_ok());
+    }
+
     #[test]
     fn protected_folders_refuse_home_and_termihub_folders() {
         let tmp = tempfile::TempDir::new().unwrap();
