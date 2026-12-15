@@ -2,7 +2,7 @@
 
 Loads ``scripts/internal/check-testid-drift.py`` directly (it is a script, not a package)
 and exercises its pure extraction/classification helpers with synthetic inputs,
-then runs the live guard against the real ``src/`` + ``tests/system/`` trees and
+then runs the live guard against the real ``app/src/`` + ``tests/system/`` trees and
 asserts there is no drift. No app build and no Docker are involved — the guard is
 a static source scan, so this runs in the fast per-PR machinery lane alongside
 ``test_testid_catalog.py`` (the guard has its own blocking CI job too).
@@ -259,7 +259,7 @@ def test_conflicting_helper_definitions_are_skipped():
 
 
 def test_live_typo_in_registry_backed_id_is_drift(monkeypatch):
-    # End to end on the real src/**: a typo'd settings category is drift, a real
+    # End to end on the real app/src/**: a typo'd settings category is drift, a real
     # one is not.
     refs = {"settings-nav-apperance": {"x.py"}, "settings-nav-appearance": {"x.py"}}
     monkeypatch.setattr(mod, "harness_references", lambda: (refs, {}))
@@ -284,7 +284,7 @@ def test_live_template_config_resolves_cleanly():
 def test_no_testid_drift_on_current_tree():
     literal_drift, prefix_drift = mod.find_drift()
     assert literal_drift == [], (
-        "harness references literal testids absent from src/**: "
+        "harness references literal testids absent from app/src/**: "
         + ", ".join(t for t, _ in literal_drift)
     )
     assert prefix_drift == [], (

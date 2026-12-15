@@ -38,7 +38,7 @@ updating the control's value as an IME does.
 [`test_ime_composition.py`](../../tests/system/tests/test_ime_composition.py)
 asserts the commit reaches the shell, and Monaco's saved file, exactly once — no
 preedit leak, no duplicate or partial commit — and
-`src/testbridge/composition.test.ts` pins the same replay against the real xterm
+`app/src/testbridge/composition.test.ts` pins the same replay against the real xterm
 per PR. MT-NIN-10 … 14 gate only what no script reaches: the native preedit
 and candidate window, and the real IME's key order.
 
@@ -49,7 +49,7 @@ asserts xterm's cell model through `readTerminalCells`: wide CJK cells with a
 spacer, marks attached to their base, logical-order RTL, every joiner kept on
 its emoji (Unicode 11 widths do not join ZWJ sequences). It also waits for the
 DOM renderer to paint each sample and saves `glyphs.png` for visual review;
-`src/testbridge/terminalCells.test.ts` pins the cell model per PR. How the
+`app/src/testbridge/terminalCells.test.ts` pins the cell model per PR. How the
 WebGL renderer paints them with each OS's font fallback stays a human judgement (MT-UI-46), made from a native WebGL | DOM capture.
 
 ### Why not WebDriver (`tauri-driver`)
@@ -270,17 +270,17 @@ running termiHub; the local X server is provisioned per platform (
 [X Server Provisioning](../architecture/remote-desktop.md#x-server-provisioning-ssh-x11-forwarding),
 [ADR-10](../architecture.md#adr-10-per-platform-x-server-provisioning)).
 
-| Layer                                                                                                                                    | Coverage                                                                                                                            |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Per-platform decision, adopt/spawn lifecycle, session refcount, consent gate, Linux gap classifier, VcXsrv/XQuartz install, cancellation | Rust unit tests (`src-tauri/src/terminal/xserver/*`, `core/src/backends/ssh/x11.rs`)                                                |
-| Setup dialog, connect-time consent, X Servers rows                                                                                       | Vitest (`XServerSetupDialog`, `XServerConnectConsent`, `OpenConnectionsModal.xservers`)                                             |
-| Forwarded channel, `DISPLAY`, graceful degradation                                                                                       | `core/tests/ssh_x11.rs`, `test_ssh.py::TestSshX11Display` against the `ssh-x11` fixture                                             |
-| In-container Xvfb render (`render-check.sh`)                                                                                             | `core/tests/ssh_x11.rs::x11_fixture_render_check_maps_a_window` runs it over a termiHub SSH session (integration-fixtures workflow) |
-| Real X client (`xdpyinfo`) over `x11-req`, cookie swap (only the fake cookie remote, the real one local)                                 | `core/tests/ssh_x11_req.rs` against the `ssh-x11` fixture and a private runner Xvfb (integration-fixtures workflow)                 |
-| A forwarded X11 client's window on the app's display (Linux Xvfb)                                                                        | `test_ssh.py::TestSshX11Display` window grade via `xdotool search` (MT-XPLAT-03, MT-SSH-15)                                         |
-| A running X server adopted without a setup prompt (Linux Xvfb)                                                                           | `test_ssh.py::TestSshX11Display::test_running_x_server_is_adopted_without_a_setup_prompt` (MT-SSH-50)                               |
-| Wayland-only session without XWayland guides the XWayland install                                                                        | `test_ssh_x11_wayland.py` under a headless weston, its own CI step (MT-SSH-50)                                                      |
-| Per-OS install UX on the operator's display, no orphan server                                                                            | Release gate: MT-SSH-51 (macOS, XQuartz), MT-SSH-52 (Windows, VcXsrv via winget)                                                    |
+| Layer                                                                                                                                    | Coverage                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Per-platform decision, adopt/spawn lifecycle, session refcount, consent gate, Linux gap classifier, VcXsrv/XQuartz install, cancellation | Rust unit tests (`app/src-tauri/src/terminal/xserver/*`, `crates/core/src/backends/ssh/x11.rs`)                                            |
+| Setup dialog, connect-time consent, X Servers rows                                                                                       | Vitest (`XServerSetupDialog`, `XServerConnectConsent`, `OpenConnectionsModal.xservers`)                                                    |
+| Forwarded channel, `DISPLAY`, graceful degradation                                                                                       | `crates/core/tests/ssh_x11.rs`, `test_ssh.py::TestSshX11Display` against the `ssh-x11` fixture                                             |
+| In-container Xvfb render (`render-check.sh`)                                                                                             | `crates/core/tests/ssh_x11.rs::x11_fixture_render_check_maps_a_window` runs it over a termiHub SSH session (integration-fixtures workflow) |
+| Real X client (`xdpyinfo`) over `x11-req`, cookie swap (only the fake cookie remote, the real one local)                                 | `crates/core/tests/ssh_x11_req.rs` against the `ssh-x11` fixture and a private runner Xvfb (integration-fixtures workflow)                 |
+| A forwarded X11 client's window on the app's display (Linux Xvfb)                                                                        | `test_ssh.py::TestSshX11Display` window grade via `xdotool search` (MT-XPLAT-03, MT-SSH-15)                                                |
+| A running X server adopted without a setup prompt (Linux Xvfb)                                                                           | `test_ssh.py::TestSshX11Display::test_running_x_server_is_adopted_without_a_setup_prompt` (MT-SSH-50)                                      |
+| Wayland-only session without XWayland guides the XWayland install                                                                        | `test_ssh_x11_wayland.py` under a headless weston, its own CI step (MT-SSH-50)                                                             |
+| Per-OS install UX on the operator's display, no orphan server                                                                            | Release gate: MT-SSH-51 (macOS, XQuartz), MT-SSH-52 (Windows, VcXsrv via winget)                                                           |
 
 ## Theme, layout and scrollbar grades
 
@@ -305,7 +305,7 @@ The building blocks:
 
 - `termihub_harness/colors.py` parses computed colours (`rgb()`, `rgba()`,
   `color(srgb …)`, hex tokens) and computes the WCAG contrast ratio, mirroring
-  `src/themes/contrast.ts`. A translucent colour such as a scrollbar thumb is
+  `app/src/themes/contrast.ts`. A translucent colour such as a scrollbar thumb is
   composited onto its surface first.
 - `measure_terminal` also reports the gutter thumb's geometry and computed
   colour, the text area's right edge, the last row's bottom, the container and

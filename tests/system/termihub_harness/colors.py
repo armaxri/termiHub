@@ -4,7 +4,7 @@ The bridge returns colours as the WebView computes them: ``rgb(…)`` /
 ``rgba(…)`` for resolved properties, ``color(srgb r g b / a)`` from newer
 WebKit, or the authored ``#rrggbb`` / ``rgba(…)`` text of a CSS custom property
 read off ``:root``. This module parses all of those and implements the WCAG 2.x
-relative luminance and contrast ratio, mirroring ``src/themes/contrast.ts`` so a
+relative luminance and contrast ratio, mirroring ``app/src/themes/contrast.ts`` so a
 system test grades a colour pair exactly as the theme engine's own unit tests do.
 
 A translucent colour (a scrollbar thumb is ``rgba(…, 0.5)``) has no contrast of

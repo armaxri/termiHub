@@ -7,25 +7,25 @@ of them share one browser abstraction and one transfer queue. Decision record:
 
 ## Browsing
 
-- **One trait.** `FileBrowser` (`core/src/files/browser.rs`) is the single file interface. A
+- **One trait.** `FileBrowser` (`crates/core/src/files/browser.rs`) is the single file interface. A
   session exposes it through `ConnectionType::file_browser()`; the local disk uses
   `LocalFileBrowser`.
 - **One command path.** The sidebar file browser and editor tabs go through the
   connection-agnostic `session_*` commands (`session_list_files`, `session_read_file`,
   `session_write_file`, …), which resolve the session's browser
-  (`src-tauri/src/session/file_ops.rs`). Local-disk commands (`commands/files.rs`) are async and
+  (`app/src-tauri/src/session/file_ops.rs`). Local-disk commands (`commands/files.rs`) are async and
   run on the blocking pool with timeouts (`files/off_main.rs`).
-- **Desktop extras** (`src-tauri/src/files/`): bookmarks, folder watching, local copies, drag-out
+- **Desktop extras** (`app/src-tauri/src/files/`): bookmarks, folder watching, local copies, drag-out
   to the OS (`drag_out.rs`), and opening folders.
 - **Views.** The sidebar `FileBrowser` follows the active tab's session; the `TransferView` tab
-  (`src/components/TransferView/`) shows two panes for copying between any two endpoints; the
+  (`app/src/components/TransferView/`) shows two panes for copying between any two endpoints; the
   `file-browser@<clientId>` region holds per-window browser state.
 
 ## The transfer queue
 
 ```mermaid
 flowchart LR
-    UI[File browser /<br/>transfer view] -->|enqueue| Q[TransferRegistry<br/>core/src/files/transfer/]
+    UI[File browser /<br/>transfer view] -->|enqueue| Q[TransferRegistry<br/>crates/core/src/files/transfer/]
     Q --> S[Per-session scheduler<br/>2 concurrent by default]
     S --> E{Executor}
     E --> SFTP[sftp.rs]
@@ -36,7 +36,7 @@ flowchart LR
     E --> RR[remote_copy.rs<br/>session to session]
     Q -->|transfer-progress| P[transfers region]
     P --> PANEL[TransferQueue panel<br/>+ status-bar indicator]
-    Q <-->|transfers.json| PERSIST[persist + relaunch<br/>src-tauri/src/files/transfer/]
+    Q <-->|transfers.json| PERSIST[persist + relaunch<br/>app/src-tauri/src/files/transfer/]
 ```
 
 - **States** follow the [transfer state machine](#transfer-state-machine). Generic commands drive
@@ -45,7 +45,7 @@ flowchart LR
   (`DEFAULT_MAX_CONCURRENT`, `scheduler.rs`). Progress events are throttled to one per 100 ms and
   carry an ETA. An attempt that moves no bytes for 60 s (`STALL_TIMEOUT`) is abandoned as stalled
   and retried.
-- **UI.** The `TransferQueue` panel (`src/components/TransferQueue/`), docked above the status
+- **UI.** The `TransferQueue` panel (`app/src/components/TransferQueue/`), docked above the status
   bar, is the one list of transfers; it collapses into a status-bar indicator once everything has
   finished. A finished download offers "Reveal in Finder" (per-platform wording).
 - **Local copies** above 8 MiB (`local_copy_start`, including local ↔ WSL over `\\wsl$`) run in
@@ -64,13 +64,13 @@ flowchart LR
   staging file; either end may be SFTP, Docker or a ranged agent session. An FTP end uses the
   byte-based fallback.
 - **Session folder pastes** that are copied file by file from the frontend
-  (`src/hooks/sessionFolderPaste.ts`) record a folder-paste manifest in `transfers.json` until the
+  (`app/src/hooks/sessionFolderPaste.ts`) record a folder-paste manifest in `transfers.json` until the
   whole folder lands. A manifest left over at launch becomes a notice whose Retry resumes the
   paste, skipping files the destination already holds with the same size.
 
 ### Transfer state machine
 
-The states and transitions are a pure module with no I/O (`core/src/files/transfer/state.rs`), so
+The states and transitions are a pure module with no I/O (`crates/core/src/files/transfer/state.rs`), so
 every valid and invalid transition is unit-tested without a server.
 
 ```mermaid
@@ -99,12 +99,12 @@ stateDiagram-v2
 
 ## SFTP sessions
 
-An SSH session's file browser (`SftpFileBrowser`, `core/src/backends/ssh/`) is the SFTP session:
+An SSH session's file browser (`SftpFileBrowser`, `crates/core/src/backends/ssh/`) is the SFTP session:
 there is no separate SFTP connection that could outlive its tab.
 
 - **Browsing** shares one SFTP channel on the session's SSH connection.
 - **Each transfer attempt** opens its own SFTP channel on that connection
-  (`core/src/files/transfer/sftp.rs`), so browsing stays responsive while a transfer runs, and a
+  (`crates/core/src/files/transfer/sftp.rs`), so browsing stays responsive while a transfer runs, and a
   broken channel is replaced on the next attempt.
 - **Open Connections** lists every in-flight transfer with a Cancel.
 - **Quit** cancels every in-flight transfer before the sessions close
@@ -124,7 +124,7 @@ same SSH connection.
 - **Capability.** `session_has_exec_capability` reports whether the connection can open an exec
   channel. SFTP-only and relayed connections cannot, so they get no sudo option. FTP has no
   elevated save.
-- **Elevated save** (`session_write_file_elevated`, `core/src/backends/ssh/sftp_ops.rs`): the
+- **Elevated save** (`session_write_file_elevated`, `crates/core/src/backends/ssh/sftp_ops.rs`): the
   content is written to a temporary file over SFTP. An exec channel then runs
   `env LC_ALL=C LANG=C LANGUAGE= sudo -k -S -p <unique prompt> /bin/sh -c <fixed script>`, with the
   temporary and destination paths passed as arguments, never interpolated. The script prints an
@@ -144,25 +144,25 @@ same SSH connection.
 A transfer never destroys the user's file before the new one is complete:
 
 - **Downloads** write a hidden sibling, `.<name>.<transfer id>.termihub-part`
-  (`core/src/files/partial.rs`), and rename it over the destination after the last byte and a
+  (`crates/core/src/files/partial.rs`), and rename it over the destination after the last byte and a
   sync, keeping the replaced file's permissions and any symlink at the destination. Cancel removes
   only the partial; pause and failure keep it for the resume.
 - **Uploads and remote copies** do the same on the far side where it can replace in one step:
-  SFTP with `posix-rename@openssh.com` (`core/src/backends/ssh/sftp_replace.rs`), FTP with
-  `RNFR`/`RNTO` when the server allows replacing (`core/src/backends/ftp/replace.rs`), an agent
+  SFTP with `posix-rename@openssh.com` (`crates/core/src/backends/ssh/sftp_replace.rs`), FTP with
+  `RNFR`/`RNTO` when the server allows replacing (`crates/core/src/backends/ftp/replace.rs`), an agent
   host with `connection.files.rename` + `replace` (capability `fileReplace`), Docker and WSL with
-  two shell scripts run in the container or distribution (`core/src/files/replace_sh.rs`).
+  two shell scripts run in the container or distribution (`crates/core/src/files/replace_sh.rs`).
 - Where that is impossible (no posix-rename, a symlinked or hard-linked destination, a server that
   will not rename over a file, an agent without `fileReplace`), the transfer writes in place, its
   row is flagged `inPlace`, and its Cancel says the remote file may be left partly written. A
   cancel removes only what the transfer created.
 - The embedded TFTP server receives uploads the same way, and the HTTP and TFTP servers serve a
   path only when it lies inside the shared folder after following every symlink
-  (`core/src/embedded_servers/confine.rs`).
+  (`crates/core/src/embedded_servers/confine.rs`).
 
 ## Persistence and relaunch
 
-Transfers survive an app restart (`src-tauri/src/files/transfer/`, `transfers.json`):
+Transfers survive an app restart (`app/src-tauri/src/files/transfer/`, `transfers.json`):
 
 - **Resume gate.** Before every attempt the executor fingerprints the source (size + mtime; FTP
   via `SIZE` + `MDTM`) and resumes from the persisted checkpoint only when it is unchanged. A
@@ -184,7 +184,7 @@ Transfers survive an app restart (`src-tauri/src/files/transfer/`, `transfers.js
 
 ## FTP client
 
-The `ftp` connection type (`core/src/backends/ftp/`) is a file-only session: it reports the
+The `ftp` connection type (`crates/core/src/backends/ftp/`) is a file-only session: it reports the
 capability `terminal: false`, `write`/`resize` are no-ops, and `file_browser()` returns its
 `FtpFileBrowser`. A connection whose type reports `terminal: false` opens a file-browser tab
 (`FileBrowserTab`) instead of a terminal; nothing in the frontend is specific to FTP. It is
@@ -200,6 +200,6 @@ distinct from the SFTP browser and from the embedded FTP **server** (see [Servic
   then hides the username and password fields.
 - Passwords resolve through the credential store like SSH and never reach `connections.json` or
   logs. A plain-FTP connection shows an insecure-connection warning first
-  (`src/utils/ftpSecurity.ts`), with FTPS offered.
+  (`app/src/utils/ftpSecurity.ts`), with FTPS offered.
 - Registered on the desktop and the agent, so an agent-hosted FTP connection uses the same
   backend.

@@ -5,17 +5,17 @@ page is the source of truth for both. When the code and this page disagree, fix 
 this page in the same pull request when the design deliberately changes. Wording rules (labels,
 toasts, empty states) are in [Copy style](copy-style.md).
 
-- Tokens: `src/styles/variables.css` (static values and the Dark theme's colors before the theme
+- Tokens: `app/src/styles/variables.css` (static values and the Dark theme's colors before the theme
   applies).
-- Theme colors: `src/themes/` (see [Theme system](architecture/frontend.md#theme-system)).
-- Primitives: `src/components/ui/`, exported from `src/components/ui/index.ts`, styled by
-  `src/components/ui/ui.css` and `src/components/ui/Toast/toast.css`.
-- Guards: `src/styles/tokenDiscipline.test.ts` and
-  `src/components/ui/Toast/toastPolicy.test.ts`.
+- Theme colors: `app/src/themes/` (see [Theme system](architecture/frontend.md#theme-system)).
+- Primitives: `app/src/components/ui/`, exported from `app/src/components/ui/index.ts`, styled by
+  `app/src/components/ui/ui.css` and `app/src/components/ui/Toast/toast.css`.
+- Guards: `app/src/styles/tokenDiscipline.test.ts` and
+  `app/src/components/ui/Toast/toastPolicy.test.ts`.
 
 ## Rules
 
-1. **Compose from primitives.** Build UI from `src/components/ui/`. Never add a bespoke `__btn`
+1. **Compose from primitives.** Build UI from `app/src/components/ui/`. Never add a bespoke `__btn`
    class, input, empty state or dialog shell. If a primitive is missing, add or extend it in
    `ui/`.
 2. **Build on installed libraries.** Primitives are thin token-styled skins: Radix for dialogs,
@@ -35,7 +35,7 @@ toasts, empty states) are in [Copy style](copy-style.md).
 ## Tokens
 
 All tokens are CSS custom properties on `:root`. Color tokens are theme tokens: the theme engine
-(`src/themes/engine.ts`, `COLOR_TO_CSS_VAR`) writes them at runtime for the active theme. The other
+(`app/src/themes/engine.ts`, `COLOR_TO_CSS_VAR`) writes them at runtime for the active theme. The other
 tokens are static.
 
 | Group           | Tokens                                                                                                                                                                                  |
@@ -67,7 +67,7 @@ tokens are static.
 Modals sit above banners. Every portaled menu, select and popover uses the popover tier, so it opens
 in front of a modal.
 
-The high-contrast themes set `data-contrast="high"` on the root, and `src/styles/high-contrast.css`
+The high-contrast themes set `data-contrast="high"` on the root, and `app/src/styles/high-contrast.css`
 adds shape cues (thicker focus ring, outlined rows, borders on every button) so no state is told by
 color alone.
 
@@ -118,7 +118,7 @@ No mutating or async action resolves silently, but the changed screen is the fee
 | Blocking connect                                           | `ConnectProgress` over the session                       |
 | Failure, background event, off-screen result or undo offer | A toast                                                  |
 
-`toast` (`src/components/ui/Toast/`) wraps `sonner` with `success`, `info`, `error`, `failure`,
+`toast` (`app/src/components/ui/Toast/`) wraps `sonner` with `success`, `info`, `error`, `failure`,
 `loading`, `promise` and `dismiss`. Errors persist until dismissed; success and info dismiss on
 their own; a loading toast resolves in place. Every `toast.success`, `toast.info` and
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
@@ -131,7 +131,7 @@ in memory only and starts empty on every launch.
 
 ## Scrollbars
 
-Scrollbars are styled once in `src/styles/global.css`: thin, with a thumb that is visible at rest
+Scrollbars are styled once in `app/src/styles/global.css`: thin, with a thumb that is visible at rest
 on every platform (`--scrollbar-thumb`) and brightens on hover (`--scrollbar-thumb-hover`).
 Components never hide or restyle them. The one exception is `Terminal/Terminal.css`: the terminal
 draws its own gutter scrollbar with the same tokens, because in horizontal-scroll mode a bar on the
@@ -149,7 +149,7 @@ under reduced motion, beside a text label that carries the progress.
 
 ## Token discipline
 
-`src/styles/tokenDiscipline.test.ts` fails the build when component CSS or TSX:
+`app/src/styles/tokenDiscipline.test.ts` fails the build when component CSS or TSX:
 
 - uses a raw hex color, a bare `#fff`, or an `rgba(0, 0, 0, 0.7)` scrim;
 - uses a raw `font-size`, `font-weight`, `letter-spacing`, `border-radius` or `z-index`, or a
@@ -166,7 +166,7 @@ under reduced motion, beside a text label that carries the progress.
 
 ## ConfirmDialog
 
-`ConfirmDialog` (`src/components/ui/ConfirmDialog.tsx`) is the one confirmation dialog. It composes
+`ConfirmDialog` (`app/src/components/ui/ConfirmDialog.tsx`) is the one confirmation dialog. It composes
 `Modal` + `Button` (+ `Checkbox`). Use it before a destructive or irreversible action, before a heavy
 action the user may not expect, and for a small decision that needs a form (the body slot). Do not
 hand-roll a confirmation on a raw `Modal`.

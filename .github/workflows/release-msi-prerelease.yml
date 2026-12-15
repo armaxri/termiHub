@@ -103,7 +103,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for f in package.json src-tauri/tauri.conf.json; do
+          for f in package.json app/src-tauri/tauri.conf.json; do
             node -e '
               const fs = require("fs");
               const [file, version] = process.argv.slice(1);
@@ -144,7 +144,7 @@ jobs:
           set -euo pipefail
           read -ra wix <<< "$WIX_CONFIG" # "--config <file>": two arguments
           pnpm tauri build --ci --target "$RUST_TARGET" --bundles msi \
-            --config src-tauri/tauri.conpty.conf.json "${wix[@]}" -- --locked
+            --config app/src-tauri/tauri.conpty.conf.json "${wix[@]}" -- --locked
 
       - name: Assert the MSI ProductVersion is the mapped version
         shell: pwsh

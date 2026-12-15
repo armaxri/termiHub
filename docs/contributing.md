@@ -139,28 +139,28 @@ Start the app with `./scripts/dev.sh` (Windows: `scripts\dev.cmd`) rather than a
 
 ## Repository Layout
 
-| Folder           | What it holds                                                                      |
-| ---------------- | ---------------------------------------------------------------------------------- |
-| `src/`           | React frontend (TypeScript)                                                        |
-| `src-tauri/`     | Tauri desktop app: Rust backend, IPC commands, bundling config                     |
-| `core/`          | Shared Rust core (`termihub-core`): connection types, protocol, files, monitoring  |
-| `agent/`         | Remote agent (`termihub-agent`), its cross-compile setup and signing keys          |
-| `plugin-api/`    | Plugin ABI crate that plugins build against                                        |
-| `plugin-runner/` | Out-of-process host that runs plugins in a sandbox                                 |
-| `rdp-sidecar/`   | RDP helper sidecar; a separate crate outside the workspace, with its own `vendor/` |
-| `win-security/`  | Small Windows-only security helpers shared by the Rust crates                      |
-| `vendor/`        | In-tree forks of third-party crates and their register (see its README)            |
-| `plugins/`       | The signed plugin index and trusted public keys, not plugin code (see its README)  |
-| `examples/`      | Example plugins and a virtual serial loopback                                      |
-| `tests/`         | System harness, visual checks, Docker fixtures, test data and a crash probe        |
-| `scripts/`       | Developer entry points (`.sh` + `.cmd`); helpers in `scripts/internal/`            |
-| `docs/`          | User and contributor documentation; see [the docs index](README.md)                |
-| `public/`        | Static frontend assets: terminal fonts and the app icon                            |
-| `licenses/`      | License texts of bundled third-party fonts and programs                            |
-| `.github/`       | CI workflows and composite actions                                                 |
-| `.config/`       | nextest config and the templates for local config files                            |
-| `.cargo/`        | Workspace Cargo config and the `cargo audit` ignore list                           |
-| `.claude/`       | Shared Claude Code instructions, settings and agents                               |
+| Folder                  | What it holds                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `app/src/`              | React frontend (TypeScript)                                                               |
+| `app/src-tauri/`        | Tauri desktop app: Rust backend, IPC commands, bundling config                            |
+| `crates/core/`          | Shared Rust core (`termihub-core`): connection types, protocol, files, monitoring         |
+| `crates/agent/`         | Remote agent (`termihub-agent`), its cross-compile setup and signing keys                 |
+| `crates/plugin-api/`    | Plugin ABI crate that plugins build against                                               |
+| `crates/plugin-runner/` | Out-of-process host that runs plugins in a sandbox                                        |
+| `crates/rdp-sidecar/`   | RDP helper sidecar; a separate crate outside the workspace, with its own `crates/vendor/` |
+| `crates/win-security/`  | Small Windows-only security helpers shared by the Rust crates                             |
+| `crates/vendor/`        | In-tree forks of third-party crates and their register (see its README)                   |
+| `docs/plugin-index/`    | The signed plugin index and trusted public keys, not plugin code (see its README)         |
+| `examples/`             | Example plugins and a virtual serial loopback                                             |
+| `tests/`                | System harness, visual checks, Docker fixtures, test data and a crash probe               |
+| `scripts/`              | Developer entry points (`.sh` + `.cmd`); helpers in `scripts/internal/`                   |
+| `docs/`                 | User and contributor documentation; see [the docs index](README.md)                       |
+| `app/public/`           | Static frontend assets: terminal fonts and the app icon                                   |
+| `licenses/`             | License texts of bundled third-party fonts and programs                                   |
+| `.github/`              | CI workflows and composite actions                                                        |
+| `.config/`              | nextest config and the templates for local config files                                   |
+| `.cargo/`               | Workspace Cargo config and the `cargo audit` ignore list                                  |
+| `.claude/`              | Shared Claude Code instructions, settings and agents                                      |
 
 ---
 
@@ -218,21 +218,21 @@ A PR runs no macOS and no Windows job.
 ([`scripts/internal/ci-changes.mjs`](../scripts/internal/ci-changes.mjs)) and
 each job runs only if the PR can affect it:
 
-| Check                                                     | Runs on a PR when…                                                     |
-| --------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Rust Code Quality (fmt, clippy, feature iso, rustdoc)     | Rust or `rdp-sidecar/` changed; comment-only Rust: fmt + rustdoc only  |
-| Frontend Code Quality (lint, tsc, prettier, IPC contract) | frontend, Rust, or docs/Markdown changed                               |
-| … its Test-ID drift guard step                            | frontend or `tests/system/` changed (harness-only: this step only)     |
-| Run Tests (ubuntu-latest, 1/2) and (ubuntu-latest, 2/2)   | Rust changed — each shard runs half of the Rust tests                  |
-| Frontend Tests (1/2, 2/2)                                 | frontend changed — vitest in 2 shards, no coverage on a PR             |
-| RDP Sidecar Quality                                       | `rdp-sidecar/` changed                                                 |
-| Shell Script Quality                                      | a shell/cmd script changed                                             |
-| Workflow Lint (actionlint)                                | a `.github/` file changed                                              |
-| Plugin IPC Fuzz Crate (stable check)                      | `plugin-runner/`, `plugin-api/`, `win-security/` or Cargo.toml changed |
-| System-Test Harness (machinery)                           | `tests/system/` or files it reads                                      |
-| Security Audit                                            | a dependency manifest/lockfile changed                                 |
-| Vendored Forks Consistency                                | `vendor/**`, a lockfile or `docs/supply-chain.md` changed              |
-| Lint Commit Messages                                      | always                                                                 |
+| Check                                                     | Runs on a PR when…                                                                          |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Rust Code Quality (fmt, clippy, feature iso, rustdoc)     | Rust or `crates/rdp-sidecar/` changed; comment-only Rust: fmt + rustdoc only                |
+| Frontend Code Quality (lint, tsc, prettier, IPC contract) | frontend, Rust, or docs/Markdown changed                                                    |
+| … its Test-ID drift guard step                            | frontend or `tests/system/` changed (harness-only: this step only)                          |
+| Run Tests (ubuntu-latest, 1/2) and (ubuntu-latest, 2/2)   | Rust changed — each shard runs half of the Rust tests                                       |
+| Frontend Tests (1/2, 2/2)                                 | frontend changed — vitest in 2 shards, no coverage on a PR                                  |
+| RDP Sidecar Quality                                       | `crates/rdp-sidecar/` changed                                                               |
+| Shell Script Quality                                      | a shell/cmd script changed                                                                  |
+| Workflow Lint (actionlint)                                | a `.github/` file changed                                                                   |
+| Plugin IPC Fuzz Crate (stable check)                      | `crates/plugin-runner/`, `crates/plugin-api/`, `crates/win-security/` or Cargo.toml changed |
+| System-Test Harness (machinery)                           | `tests/system/` or files it reads                                                           |
+| Security Audit                                            | a dependency manifest/lockfile changed                                                      |
+| Vendored Forks Consistency                                | `crates/vendor/**`, a lockfile or `docs/supply-chain.md` changed                            |
+| Lint Commit Messages                                      | always                                                                                      |
 
 The test rows (Run Tests, Frontend Tests, System-Test Harness) also skip when the PR head
 commit carries `[skip-tests]`; see below.
@@ -259,7 +259,7 @@ removed) are **all** whole-line `//`, `///` or `//!` comments counts as a docs c
 a Rust change: Rust Code Quality runs only its policy checks, `cargo fmt --check` and the
 rustdoc build (`-D warnings`), and the PR skips Clippy and the Rust tests. Code with a
 trailing comment, a `//` line inside a string or block comment, a doctest line (inside a
-doc code fence), a file that uses ts-rs (its docs flow into `src/types/generated`), and an
+doc code fence), a file that uses ts-rs (its docs flow into `app/src/types/generated`), and an
 added, deleted or renamed file all keep the full Rust lane. Clippy's doc lints on a
 comment-only change surface post-merge.
 
@@ -402,7 +402,7 @@ How the lanes that grade `develop` fire anyway:
   `coverage.yml` and `code-quality.yml` have no schedule of their own; neither do the
   weekly `update-rehearsal.yml` and the release dry run (`release.yml -f
 dry_run=true`). The dry run is also dispatched when a `develop` push changed a file
-  matching its `dispatchPaths` (the release workflows, `src-tauri/tauri*.conf.json`,
+  matching its `dispatchPaths` (the release workflows, `app/src-tauri/tauri*.conf.json`,
   `scripts/internal/release-*`) since the head of its newest run: `release.yml` itself
   must not run on a plain `develop` push. Code Quality is dispatched nightly on
   `develop`, so `develop` is graded every night on Windows and macOS, including the
@@ -577,8 +577,8 @@ CI compiles, tests, lints and releases with **one** exact Rust version, stored i
 change the compiler that builds the shipped binaries. The same version is the declared minimum
 supported Rust version (`rust-version`): in `[workspace.package]` of the root `Cargo.toml`
 (inherited by every first-party member via `rust-version.workspace = true`) and in
-`rdp-sidecar/Cargo.toml` (workspace-excluded, so declared literally). Vendored crates under
-`vendor/` keep their upstream `rust-version`.
+`crates/rdp-sidecar/Cargo.toml` (workspace-excluded, so declared literally). Vendored crates under
+`crates/vendor/` keep their upstream `rust-version`.
 
 This pins **CI only**. There is deliberately no repo-root `rust-toolchain.toml`: local development keeps whatever stable you have installed, as long as it is at least the
 declared `rust-version`.
@@ -592,11 +592,11 @@ periodically so new lints are adopted on purpose rather than by surprise:
 
 1. Write the new exact version (e.g. `1.99.0`) to `.github/rust-version`.
 2. Set the same value as `rust-version` in the root `Cargo.toml` `[workspace.package]` and in
-   `rdp-sidecar/Cargo.toml`.
+   `crates/rdp-sidecar/Cargo.toml`.
 3. Run `node scripts/internal/check-rust-version.mjs` — it must pass.
 4. Install that version locally (`rustup toolchain install X.Y.Z`) and fix what it surfaces:
    `cargo +X.Y.Z clippy --workspace --all-targets --all-features -- -D warnings` (and the same in
-   `rdp-sidecar/`). Fix new lints in the same PR; the PR's CI then proves build, tests and lints on
+   `crates/rdp-sidecar/`). Fix new lints in the same PR; the PR's CI then proves build, tests and lints on
    the new version.
 
 ### uv version
@@ -744,7 +744,7 @@ Committed git hooks (in [`scripts/hooks/`](../scripts/hooks/)) are enabled by `.
 via git's native `core.hooksPath` — no extra dependency, and opt-in per clone. To enable them in
 an existing clone, run `git config core.hooksPath scripts/hooks`.
 
-- **pre-commit** — Prettier + ESLint on staged `src/`/`docs/` files (fast).
+- **pre-commit** — Prettier + ESLint on staged `app/src/`/`docs/` files (fast).
 - **commit-msg** — commitlint on your message, so a bad type/case or an over-long header fails
   locally instead of in the Lint Commit Messages CI job.
 - **pre-push** — `./scripts/ci-local.sh --quick`.
@@ -784,7 +784,7 @@ pnpm test                # Vitest single run
 pnpm test:watch          # Vitest watch mode
 pnpm test:coverage       # Vitest with coverage
 pnpm build               # TypeScript check of the app (no tests) + Vite build
-pnpm exec tsc --noEmit   # TypeScript check of src/ including the tests
+pnpm exec tsc -p app/tsconfig.json --noEmit   # TypeScript check of app/src/ including the tests
 
 # Rust workspace (all crates)
 cargo fmt --all -- --check
@@ -795,7 +795,7 @@ cargo test --workspace --all-features
 `pnpm run lint` runs with `--max-warnings 0`, and `react-hooks/exhaustive-deps` is an
 error. A deliberate dependency omission (a mount-once effect, an effect keyed on an id)
 takes an `eslint-disable-next-line` with a one-line justification comment directly above
-it; `src/hooks/exhaustiveDepsSuppressions.test.ts` enforces that and caps the count.
+it; `app/src/hooks/exhaustiveDepsSuppressions.test.ts` enforces that and caps the count.
 Depend on a stable value (`useDeepStable`, `useZodEditorForm`'s `draft`) instead of a
 `JSON.stringify` dependency key.
 
@@ -1051,29 +1051,29 @@ To add a new connection type (e.g., a new protocol), follow the steps below; [Ar
 
 ### 1. Implement `ConnectionType` (Rust, core)
 
-Create a new module in `core/src/backends/` (e.g., `my_protocol.rs`, or a `my_protocol/` directory for larger backends):
+Create a new module in `crates/core/src/backends/` (e.g., `my_protocol.rs`, or a `my_protocol/` directory for larger backends):
 
-- Implement the `ConnectionType` trait (`core/src/connection/mod.rs`): metadata (`type_id`, `display_name`), `settings_schema()`, `capabilities()`, the lifecycle (`connect` / `disconnect`), and terminal I/O (`write`, `resize`, `subscribe_output`)
-- Describe the settings with a `SettingsSchema` (`core/src/connection/schema.rs`) — this is what the frontend renders
-- Use `OUTPUT_CHANNEL_CAPACITY` (`core/src/output/mod.rs`) for the output channel instead of a hard-coded bound
+- Implement the `ConnectionType` trait (`crates/core/src/connection/mod.rs`): metadata (`type_id`, `display_name`), `settings_schema()`, `capabilities()`, the lifecycle (`connect` / `disconnect`), and terminal I/O (`write`, `resize`, `subscribe_output`)
+- Describe the settings with a `SettingsSchema` (`crates/core/src/connection/schema.rs`) — this is what the frontend renders
+- Use `OUTPUT_CHANNEL_CAPACITY` (`crates/core/src/output/mod.rs`) for the output channel instead of a hard-coded bound
 
 ### 2. Add a Cargo Feature
 
-Gate the module behind a new feature in `core/Cargo.toml` (like `serial`, `telnet`, `ssh`, `docker`) and add a `#[cfg(feature = "...")]` `pub mod` line in `core/src/backends/mod.rs`. Enable the feature in the `termihub-core` dependency of `src-tauri/Cargo.toml` and/or `agent/Cargo.toml`.
+Gate the module behind a new feature in `crates/core/Cargo.toml` (like `serial`, `telnet`, `ssh`, `docker`) and add a `#[cfg(feature = "...")]` `pub mod` line in `crates/core/src/backends/mod.rs`. Enable the feature in the `termihub-core` dependency of `app/src-tauri/Cargo.toml` and/or `crates/agent/Cargo.toml`.
 
 ### 3. Register the Factory
 
-- **Shared by desktop and agent**: add a `registry.register(...)` call to `register_core_backends()` in `core/src/connection/registry.rs`
-- **Desktop only**: register it in `src-tauri/src/session/registry.rs`
-- **Agent only**: register it in `agent/src/registry.rs`
+- **Shared by desktop and agent**: add a `registry.register(...)` call to `register_core_backends()` in `crates/core/src/connection/registry.rs`
+- **Desktop only**: register it in `app/src-tauri/src/session/registry.rs`
+- **Agent only**: register it in `crates/agent/src/registry.rs`
 
 ### 4. Frontend — No Changes Needed
 
-The frontend discovers connection types from the registry and renders the settings form from the schema (`src/components/DynamicForm/`). The generic `{type, config}` `ConnectionConfig` stores the settings, so no new TypeScript types, settings components, or dropdown entries are needed.
+The frontend discovers connection types from the registry and renders the settings form from the schema (`app/src/components/DynamicForm/`). The generic `{type, config}` `ConnectionConfig` stores the settings, so no new TypeScript types, settings components, or dropdown entries are needed.
 
 ### 5. Test
 
-- Add unit tests next to the backend in `core/src/backends/`
+- Add unit tests next to the backend in `crates/core/src/backends/`
 - Use the test containers in `tests/docker/` for system testing
 - Test on your target platform
 - Run `cargo clippy` and `pnpm build` to check for errors
@@ -1158,7 +1158,7 @@ For UI changes, test at minimum:
 
 ## Agent Development
 
-The remote agent (`termihub-agent`) is a standalone Rust binary in `agent/` that runs on remote hosts (build servers, ARM devices, NAS boxes, etc.). It provides background terminal sessions that survive desktop disconnects and agent restarts.
+The remote agent (`termihub-agent`) is a standalone Rust binary in `crates/agent/` that runs on remote hosts (build servers, ARM devices, NAS boxes, etc.). It provides background terminal sessions that survive desktop disconnects and agent restarts.
 
 ### Operating Modes
 
@@ -1177,16 +1177,16 @@ The remote agent (`termihub-agent`) is a standalone Rust binary in `agent/` that
 
 ```bash
 # Run agent in dev mode (TCP listener)
-cd agent && cargo run -- --listen
+cd crates/agent && cargo run -- --listen
 
 # Run agent tests
-cd agent && cargo test
+cd crates/agent && cargo test
 
 # Clippy
-cd agent && cargo clippy --all-targets --all-features -- -D warnings
+cd crates/agent && cargo clippy --all-targets --all-features -- -D warnings
 
 # Format check
-cd agent && cargo fmt --check
+cd crates/agent && cargo fmt --check
 ```
 
 See [Architecture → Remote Agent](architecture/agent.md#modules) for the module breakdown and [Remote Protocol](remote-protocol.md) for the JSON-RPC protocol specification.
@@ -1223,7 +1223,7 @@ scripts\build-agents.cmd          # Windows
 
 - `setup-agent-cross` installs cross-rs at the version pinned in `.github/cross-version`, the same
   one CI uses (see [cross-rs version](#cross-rs-version)); `--dry-run` prints the plan
-- All Linux targets use `cross-rs` (Docker/Podman-based), which builds inside local images with the musl toolchain (`agent/Cross.toml`; `setup-agent-cross` builds the images)
+- All Linux targets use `cross-rs` (Docker/Podman-based), which builds inside local images with the musl toolchain (`crates/agent/Cross.toml`; `setup-agent-cross` builds the images)
 - Docker Desktop or Podman Desktop must be running before building
 
 ### Build Options
@@ -1275,13 +1275,13 @@ branch's CI build. The desktop then talks to the agent over an SSH exec channel 
   grace period after the last client disconnects (`TERMIHUB_AGENT_MONITORING_ORPHAN_GRACE_SECS`,
   default 300).
 
-**Manual systemd install (development and test hosts).** `agent/install.sh` copies a binary to
-`/usr/local/bin/`, installs the systemd service from `agent/systemd/` (which runs the agent with
+**Manual systemd install (development and test hosts).** `crates/agent/install.sh` copies a binary to
+`/usr/local/bin/`, installs the systemd service from `crates/agent/systemd/` (which runs the agent with
 `--listen 127.0.0.1:7685`) and enables it. Pass the binary path explicitly, which is the simplest
 choice for a cross-compiled build:
 
 ```bash
-cd agent
+cd crates/agent
 sudo ./install.sh ../target/aarch64-unknown-linux-musl/release/termihub-agent
 # same as: sudo ./install.sh --binary <path>
 ```
@@ -1293,7 +1293,7 @@ Without a path, the script uses the first of these that exists:
    `PATH`
 2. `target/release/termihub-agent` at the repository root, where a native
    `cargo build --release -p termihub-agent` writes it
-3. `agent/target/release/termihub-agent`, for a copied-out `agent/` directory built on its own
+3. `crates/agent/target/release/termihub-agent`, for a copied-out `crates/agent/` directory built on its own
 
 A cross-compiled binary under `target/<triple>/release/` is never found automatically; pass its
 path. `--dry-run` prints every step without changing anything, and `--destdir DIR` stages the
@@ -1364,8 +1364,8 @@ your user to the `dialout` group (`sudo usermod -a -G dialout $USER`) and log in
 
 ### App icons
 
-`public/termihub.svg` is the master for every app icon. It also serves as the favicon. Every file
-in `src-tauri/icons/` is generated from it, so never edit those files by hand. After changing
+`app/public/termihub.svg` is the master for every app icon. It also serves as the favicon. Every file
+in `app/src-tauri/icons/` is generated from it, so never edit those files by hand. After changing
 the SVG, regenerate them and commit the result:
 
 ```bash
@@ -1378,7 +1378,7 @@ node scripts/internal/generate-app-icons.mjs
 - `icon.icon/` is the layered macOS 26 icon in Icon Composer format: the SVG's `#frame`,
   `#background` and `#face` as separate layers plus an `icon.json`. The face is the glass
   foreground; the background group sits on a fill in the background colour, which macOS replaces
-  in the tinted and clear appearances. `src-tauri/tauri.macos.conf.json` bundles it on macOS
+  in the tinted and clear appearances. `app/src-tauri/tauri.macos.conf.json` bundles it on macOS
   only (a directory in `bundle.icon` breaks the Linux and Windows bundlers). The Tauri bundler
   compiles it with `actool` (Xcode 26 or later) into `Assets.car` and sets `CFBundleIconName`;
   `icon.icns` stays the icon of older macOS. To preview the appearances, open it in Icon Composer
@@ -1420,7 +1420,7 @@ Use [Keep a Changelog](https://keepachangelog.com/) categories (`Added`, `Change
 > release time the release workflow detects that section and injects the `<!-- security -->`
 > marker into the GitHub release body, which is what makes the desktop app's update check
 > flag the release as a security update (a non-suppressible, red-dot notification — see
-> [`src-tauri/src/commands/update.rs`](../src-tauri/src/commands/update.rs)). A maintainer
+> [`app/src-tauri/src/commands/update.rs`](../app/src-tauri/src/commands/update.rs)). A maintainer
 > can also force the marker on a release by setting the `TERMIHUB_SECURITY_RELEASE`
 > repository variable. The marker is emitted by
 > [`scripts/internal/emit-release-notes.mjs`](../scripts/internal/emit-release-notes.mjs).
@@ -1530,11 +1530,11 @@ scripts/internal/release-cut.sh backmerge X.Y.Z # after the release: open the PR
   also refuses unless develop is ready to be released
   ([`release-cut-readiness.mjs`](../scripts/internal/release-cut-readiness.mjs), read-only):
 
-  | Entry condition                                    | What counts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Fix                                                                                         |
-  | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-  | A fresh, green [release dry run](#release-dry-run) | The newest dry run on develop whose commit contains the last change to `.github/workflows/release*.yml`, `src-tauri/tauri*.conf.json` (the updater public key), `scripts/internal/release-*` (the stable-channel rule) or `scripts/internal/updater-*`. It must have started after the `TAURI_SIGNING_PRIVATE_KEY` secrets and the `TERMIHUB_STABLE_RELEASE` variable last changed, and **Sign Updater Bundles**, **Updater Manifest**, **Check Release Assets** and the five dry-run install smokes must be `success` (a skipped job does not count) | `gh workflow run release.yml --ref develop -f dry_run=true`                                 |
-  | A green nightly System Integration                 | The newest finished dispatched `system-integration.yml` run on develop, at most 48 hours old. The Release Candidate runs the same lanes, so a red nightly means `gate` would stall on a commit that is already on `main`                                                                                                                                                                                                                                                                                                                              | fix it on develop; `gh workflow run system-integration.yml --ref develop -f branch=develop` |
-  | A green [Update Rehearsal](#in-app-updater)        | The newest `update-rehearsal.yml` run on develop (dispatch or push), finished, at most eight days old                                                                                                                                                                                                                                                                                                                                                                                                                                                 | fix it on develop; `gh workflow run update-rehearsal.yml --ref develop`                     |
+  | Entry condition                                    | What counts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fix                                                                                         |
+  | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+  | A fresh, green [release dry run](#release-dry-run) | The newest dry run on develop whose commit contains the last change to `.github/workflows/release*.yml`, `app/src-tauri/tauri*.conf.json` (the updater public key), `scripts/internal/release-*` (the stable-channel rule) or `scripts/internal/updater-*`. It must have started after the `TAURI_SIGNING_PRIVATE_KEY` secrets and the `TERMIHUB_STABLE_RELEASE` variable last changed, and **Sign Updater Bundles**, **Updater Manifest**, **Check Release Assets** and the five dry-run install smokes must be `success` (a skipped job does not count) | `gh workflow run release.yml --ref develop -f dry_run=true`                                 |
+  | A green nightly System Integration                 | The newest finished dispatched `system-integration.yml` run on develop, at most 48 hours old. The Release Candidate runs the same lanes, so a red nightly means `gate` would stall on a commit that is already on `main`                                                                                                                                                                                                                                                                                                                                  | fix it on develop; `gh workflow run system-integration.yml --ref develop -f branch=develop` |
+  | A green [Update Rehearsal](#in-app-updater)        | The newest `update-rehearsal.yml` run on develop (dispatch or push), finished, at most eight days old                                                                                                                                                                                                                                                                                                                                                                                                                                                     | fix it on develop; `gh workflow run update-rehearsal.yml --ref develop`                     |
 
   Why the dry run must be fresh: the publishing half of `release.yml` (create-release, the
   uploads, agent signing, verify-release, publish, mark-latest) only ever runs on a real
@@ -1661,15 +1661,15 @@ A full run (no flags) of `release-check.sh` / `release-check.cmd` is slow: it ru
 unit tests, coverage and a production build. Every check below is blocking unless marked as
 a warning:
 
-| Check                         | What it requires                                                                                                                                                                                                                                                                                                                         |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Versions                      | All seven version files agree and the Tauri npm packages match their Rust crates (`--versions-only` runs just this)                                                                                                                                                                                                                      |
-| Changelog                     | A dated `## [X.Y.Z] - YYYY-MM-DD` section; stale `[Unreleased]` items and leftover `docs/changes/` fragments are warnings                                                                                                                                                                                                                |
-| Unit tests, coverage, quality | `pnpm test`, `cargo test --workspace`, the [coverage ratchet](testing/coverage.md#coverage-ratchet) and `scripts/check.sh`                                                                                                                                                                                                               |
-| Git state                     | A clean tree on `main` or `release/*` that contains `origin/main` (`scripts/internal/release-main-ancestry.mjs`; otherwise the release PR into `main` conflicts, so merge `main` back into `develop` first)                                                                                                                              |
-| Integration / system tests    | The [release integration gate](#release-integration-gate), run locally: green Release Candidate, Update Rehearsal, Code Quality, Build, Dev Build and Security Audit runs on `HEAD`. Needs `gh`, logged in, and `HEAD` pushed. On failure it prints the exact `gh workflow run … --ref …` commands                                       |
-| TODO/FIXME/HACK markers       | No comment marker in shipped source (`src`, `src-tauri/src`, `core/src`, `agent/src`, `plugin-api/src`, `rdp-sidecar/src`) unless it is listed, with a reason, in [`scripts/internal/release-marker-allowlist.json`](../scripts/internal/release-marker-allowlist.json). An allowlist entry that no longer matches any marker also fails |
-| Bundle build + smoke test     | `scripts/build.sh` (`build.cmd`) builds the real installer, which must exist, and `scripts/smoke-test.sh` (`smoke-test.cmd`) launches the built app from it. Needs a desktop session (headless Linux uses `xvfb-run` if installed), and no other termiHub instance may be running, because the smoke test refuses to share one           |
+| Check                         | What it requires                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Versions                      | All seven version files agree and the Tauri npm packages match their Rust crates (`--versions-only` runs just this)                                                                                                                                                                                                                                                      |
+| Changelog                     | A dated `## [X.Y.Z] - YYYY-MM-DD` section; stale `[Unreleased]` items and leftover `docs/changes/` fragments are warnings                                                                                                                                                                                                                                                |
+| Unit tests, coverage, quality | `pnpm test`, `cargo test --workspace`, the [coverage ratchet](testing/coverage.md#coverage-ratchet) and `scripts/check.sh`                                                                                                                                                                                                                                               |
+| Git state                     | A clean tree on `main` or `release/*` that contains `origin/main` (`scripts/internal/release-main-ancestry.mjs`; otherwise the release PR into `main` conflicts, so merge `main` back into `develop` first)                                                                                                                                                              |
+| Integration / system tests    | The [release integration gate](#release-integration-gate), run locally: green Release Candidate, Update Rehearsal, Code Quality, Build, Dev Build and Security Audit runs on `HEAD`. Needs `gh`, logged in, and `HEAD` pushed. On failure it prints the exact `gh workflow run … --ref …` commands                                                                       |
+| TODO/FIXME/HACK markers       | No comment marker in shipped source (`src`, `app/src-tauri/src`, `crates/core/src`, `crates/agent/src`, `crates/plugin-api/src`, `crates/rdp-sidecar/src`) unless it is listed, with a reason, in [`scripts/internal/release-marker-allowlist.json`](../scripts/internal/release-marker-allowlist.json). An allowlist entry that no longer matches any marker also fails |
+| Bundle build + smoke test     | `scripts/build.sh` (`build.cmd`) builds the real installer, which must exist, and `scripts/smoke-test.sh` (`smoke-test.cmd`) launches the built app from it. Needs a desktop session (headless Linux uses `xvfb-run` if installed), and no other termiHub instance may be running, because the smoke test refuses to share one                                           |
 
 **Why integration tests are checked in CI, not run locally.** The integration lanes need
 the Docker fixtures, a real display and a quiet machine. On macOS the container VMs pin the
@@ -1695,24 +1695,24 @@ or to run the real bundle build + smoke test.
 Update the version number in all seven locations:
 
 1. **`package.json`** — `"version": "X.Y.Z"`
-2. **`src-tauri/Cargo.toml`** — `version = "X.Y.Z"`
-3. **`src-tauri/tauri.conf.json`** — `"version": "X.Y.Z"`
-4. **`agent/Cargo.toml`** — `version = "X.Y.Z"`
-5. **`core/Cargo.toml`** — `version = "X.Y.Z"`
-6. **`plugin-runner/Cargo.toml`** — `version = "X.Y.Z"` (bundled as a sidecar; reports its
+2. **`app/src-tauri/Cargo.toml`** — `version = "X.Y.Z"`
+3. **`app/src-tauri/tauri.conf.json`** — `"version": "X.Y.Z"`
+4. **`crates/agent/Cargo.toml`** — `version = "X.Y.Z"`
+5. **`crates/core/Cargo.toml`** — `version = "X.Y.Z"`
+6. **`crates/plugin-runner/Cargo.toml`** — `version = "X.Y.Z"` (bundled as a sidecar; reports its
    version to the host at runtime)
-7. **`rdp-sidecar/Cargo.toml`** — `version = "X.Y.Z"` (bundled as a sidecar)
+7. **`crates/rdp-sidecar/Cargo.toml`** — `version = "X.Y.Z"` (bundled as a sidecar)
 
 Then refresh both lockfiles so the release builds (which pass `--locked`) accept the new
-versions. The RDP sidecar is outside the workspace and has its own `rdp-sidecar/Cargo.lock`,
+versions. The RDP sidecar is outside the workspace and has its own `crates/rdp-sidecar/Cargo.lock`,
 which also records `termihub-core`:
 
 ```bash
 cargo update --workspace
-cargo update --workspace --manifest-path rdp-sidecar/Cargo.toml
+cargo update --workspace --manifest-path crates/rdp-sidecar/Cargo.toml
 ```
 
-**`plugin-api/Cargo.toml` is not bumped.** It is the native-plugin ABI crate and is
+**`crates/plugin-api/Cargo.toml` is not bumped.** It is the native-plugin ABI crate and is
 independently versioned on purpose: its compatibility promise is
 `CURRENT_PLUGIN_ABI_VERSION`, not the app version (see the comment in its manifest). The version check prints its
 version for the record but never compares it.
@@ -1723,9 +1723,9 @@ Check them before tagging with `./scripts/release-check.sh --versions-only --exp
 The version check runs in two places:
 
 - **On every PR** that touches a version file or lockfile, `release-check.sh --versions-only`
-  runs. The frontend and Rust areas (all version files except `rdp-sidecar/Cargo.toml`,
+  runs. The frontend and Rust areas (all version files except `crates/rdp-sidecar/Cargo.toml`,
   plus `Cargo.lock` and `pnpm-lock.yaml`) run it in the `Frontend Code Quality` job. The
-  sidecar area (`rdp-sidecar/Cargo.toml` and `rdp-sidecar/Cargo.lock`) runs it in the
+  sidecar area (`crates/rdp-sidecar/Cargo.toml` and `crates/rdp-sidecar/Cargo.lock`) runs it in the
   `RDP Sidecar Quality` job, without the npm install. A PR whose version sources
   disagree, or whose `@tauri-apps/*` npm packages drift from their Rust crates on
   major/minor, fails there and blocks the PR Gate. That PR check has no tag, so it cannot
@@ -1793,8 +1793,8 @@ the _net_ user-facing change, not the development path:
 
 ```bash
 # Commit the version bump and changelog (all seven version files + CHANGELOG)
-git add package.json src-tauri/Cargo.toml src-tauri/tauri.conf.json agent/Cargo.toml \
-  core/Cargo.toml plugin-runner/Cargo.toml rdp-sidecar/Cargo.toml rdp-sidecar/Cargo.lock \
+git add package.json app/src-tauri/Cargo.toml app/src-tauri/tauri.conf.json crates/agent/Cargo.toml \
+  crates/core/Cargo.toml crates/plugin-runner/Cargo.toml crates/rdp-sidecar/Cargo.toml crates/rdp-sidecar/Cargo.lock \
   Cargo.lock CHANGELOG.md
 git commit -m "chore: release vX.Y.Z"
 
@@ -2070,7 +2070,7 @@ run keeps every check:
 
 The Linux x64, macOS and Windows x64 smokes also grade these on the shipped artifacts:
 
-- **App icon.** The bundle's icons are byte-identical to `src-tauri/icons`:
+- **App icon.** The bundle's icons are byte-identical to `app/src-tauri/icons`:
   the macOS `.icns`, the Linux hicolor PNGs and AppImage `.DirIcon`
   ([`release-smoke-bundle-icon.sh`](../scripts/internal/release-smoke-bundle-icon.sh)),
   and every image of `icon.ico` embedded in `termihub.exe`
@@ -2204,7 +2204,7 @@ To reproduce the SBOMs locally (no build needed; generated files land next to ea
 
 ```bash
 cargo cyclonedx --format json --spec-version 1.5 --target all --override-filename sbom
-cargo cyclonedx --manifest-path rdp-sidecar/Cargo.toml --format json --spec-version 1.5 \
+cargo cyclonedx --manifest-path crates/rdp-sidecar/Cargo.toml --format json --spec-version 1.5 \
   --target all --override-filename sbom
 # frontend, in a scratch copy of package.json + pnpm-lock.yaml (needs a hoisted tree)
 pnpm install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted
@@ -2314,13 +2314,13 @@ release key, and a
 release desktop deploys an agent binary on **any** path — immediate install over SSH, the
 Windows fallback, and the coordinated push — only when that signature verifies. The public half is compiled into
 the agent and the desktop (via `termihub-core`) from
-[`agent/keys/update-signing.pub.pem`](../agent/keys/update-signing.pub.pem); the private
+[`crates/agent/keys/update-signing.pub.pem`](../crates/agent/keys/update-signing.pub.pem); the private
 half exists **only** as a GitHub Actions secret (`AGENT_UPDATE_SIGNING_KEY`, or
 `AGENT_UPDATE_SIGNING_KEY_NEXT` after a [rotation](#agent-update-signing-key)).
 
 ```mermaid
 flowchart LR
-    K["setup-agent-signing-key.sh<br/>(maintainer, once)"] -->|public key| P[agent/keys/update-signing.pub.pem]
+    K["setup-agent-signing-key.sh<br/>(maintainer, once)"] -->|public key| P[crates/agent/keys/update-signing.pub.pem]
     K -->|private key, stdin| S[(secret AGENT_UPDATE_SIGNING_KEY)]
     P -->|include_str! via termihub-core| A[agent binary]
     P -->|include_str! via termihub-core| D[desktop]
@@ -2332,12 +2332,12 @@ flowchart LR
 
 - **What is signed:** `Ed25519(b"termihub-agent-update-v1\0" || SHA-256(binary))`. The
   `<asset>.sig` sidecar holds the 64-byte signature, base64, one line. See
-  `core/src/agent_update_signature.rs` (shared by the agent and the desktop, feature
+  `crates/core/src/agent_update_signature.rs` (shared by the agent and the desktop, feature
   `agent-update-signing`) and `scripts/internal/agent-update-signing.sh`.
 - **Desktop side:** every agent-binary resolution (cache, bundle, download) is checked for the
   `.sha256` checksum and then the `.sig` signature before it is deployed; the coordinated
   and immediate paths re-check the signature over the exact bytes they upload
-  (`src-tauri/src/terminal/agent_binary.rs`). A release desktop fails closed, like the
+  (`app/src-tauri/src/terminal/agent_binary.rs`). A release desktop fails closed, like the
   checksum rule. Dev/branch desktop builds (debug, CI dev build, or a `-dev`
   version) tolerate a _missing_ signature, but a present one must verify.
 - **Placeholder:** until the key is generated, the committed file is a marked
@@ -2351,7 +2351,7 @@ flowchart LR
 - **Beyond the signature:** the update RPCs also require the agent
   instance's update auth token, and an older binary is applied only as a _matched
   downgrade_ (pinned to the desktop's own version). The version is read from a
-  build-version record every agent binary embeds (`agent/src/update/build_version.rs`), so
+  build-version record every agent binary embeds (`crates/agent/src/update/build_version.rs`), so
   the signature is what makes it trustworthy. See
   [remote-protocol → Update authorization and downgrade policy](remote-protocol.md#update-authorization-and-downgrade-policy).
 
@@ -2362,7 +2362,7 @@ flowchart LR
 ./scripts/internal/setup-agent-signing-key.sh             # generates + stores the secret
 ```
 
-It writes the public key into `agent/keys/update-signing.pub.pem`, stores the private key
+It writes the public key into `crates/agent/keys/update-signing.pub.pem`, stores the private key
 via `gh secret set AGENT_UPDATE_SIGNING_KEY` (stdin, never echoed, shredded locally), and
 self-tests the pair. Then commit the `.pub.pem` through a normal PR into `develop`. There is
 deliberately no backup of the private key.
@@ -2396,7 +2396,7 @@ sequenceDiagram
    ./scripts/internal/setup-agent-signing-key.sh --rotate --dry-run   # trial on a temp copy
    ./scripts/internal/setup-agent-signing-key.sh --rotate
    git checkout -b build/agent-signing-key-rotation origin/develop
-   git add agent/keys/update-signing.pub.pem
+   git add crates/agent/keys/update-signing.pub.pem
    git commit -m 'build(agent): add the next agent update signing public key'
    ```
 
@@ -2412,7 +2412,7 @@ sequenceDiagram
    ./scripts/internal/setup-agent-signing-key.sh --switch-over --dry-run   # trial
    ./scripts/internal/setup-agent-signing-key.sh --switch-over
    git checkout -b build/agent-signing-key-switch-over origin/develop
-   git add agent/keys/update-signing.pub.pem
+   git add crates/agent/keys/update-signing.pub.pem
    git commit -m 'build(agent): switch agent update signing to the rotated key'
    ```
 
@@ -2441,17 +2441,17 @@ depend on the old agent's check; the desktop verifies against its own compiled-i
 ### Plugin Index Signing Key
 
 Release desktops only accept the default plugin index
-([`plugins/index.json`](../plugins/index.json) on `main`) when
-`plugins/index.json.sig` is a valid Ed25519 signature from the termiHub plugin-index key
+([`docs/plugin-index/index.json`](plugin-index/index.json) on `main`) when
+`docs/plugin-index/index.json.sig` is a valid Ed25519 signature from the termiHub plugin-index key
 (see [architecture.md](architecture.md)). It reuses the agent update signing scheme and PEM format,
 with a **separate** key: the public half is compiled into the desktop from
-[`plugins/keys/index-signing.pub.pem`](../plugins/keys/index-signing.pub.pem); the private half
+[`crates/core/keys/index-signing.pub.pem`](../crates/core/keys/index-signing.pub.pem); the private half
 exists **only** as the `PLUGIN_INDEX_SIGNING_KEY` GitHub Actions secret.
 
 ```mermaid
 flowchart LR
-    K["setup-plugin-index-signing-key.sh<br/>(maintainer, once)"] -->|public key| P[plugins/keys/index-signing.pub.pem]
-    K -->|signs current index| G[plugins/index.json.sig]
+    K["setup-plugin-index-signing-key.sh<br/>(maintainer, once)"] -->|public key| P[crates/core/keys/index-signing.pub.pem]
+    K -->|signs current index| G[docs/plugin-index/index.json.sig]
     K -->|private key, stdin| S[(secret PLUGIN_INDEX_SIGNING_KEY)]
     S --> W[Plugin Index Signature workflow]
     W -->|fresh .sig on index change| G
@@ -2460,7 +2460,7 @@ flowchart LR
 ```
 
 - **What is signed:** `Ed25519(b"termihub-plugin-index-v1\0" || SHA-256(index bytes))`, base64,
-  one line. See `core/src/plugin/index_signature.rs` and
+  one line. See `crates/core/src/plugin/index_signature.rs` and
   `scripts/internal/plugin-index-signing.sh` (`status`, `check-key`, `sign`, `verify`).
 - **Placeholder:** until the key is generated, the committed key file is a marked placeholder.
   Desktops then load the index without checking and Browse says "Signature not checked"
@@ -2473,18 +2473,18 @@ flowchart LR
   ```
 
   It generates the keypair with OpenSSL 3, writes the public key, signs the current
-  `plugins/index.json` into `plugins/index.json.sig`, and pipes the private key to
+  `docs/plugin-index/index.json` into `docs/plugin-index/index.json.sig`, and pipes the private key to
   `gh secret set PLUGIN_INDEX_SIGNING_KEY` (never echoed; shredded on exit; no backup). Then commit
   both files in one PR into `develop`, as the script prints. Release desktops built after that
   require the signature; dev/branch builds tolerate a missing one until it reaches `main`.
   `--dry-run` does everything except the `gh` call, on temp copies (the `Shell Script Quality`
   job runs it via `scripts/internal/check-script-headless.sh`).
 
-- **Changing the index:** every PR that touches `plugins/index.json` must also carry a fresh
-  `plugins/index.json.sig`. The `Plugin Index Signature` check fails on a stale one and, when
+- **Changing the index:** every PR that touches `docs/plugin-index/index.json` must also carry a fresh
+  `docs/plugin-index/index.json.sig`. The `Plugin Index Signature` check fails on a stale one and, when
   the secret is available (not on fork PRs), puts the fresh signature in its job summary and in
   the `plugin-index-signature` artifact
-  (`gh run download <run-id> -n plugin-index-signature -D plugins/`). Commit it to the PR. For a
+  (`gh run download <run-id> -n plugin-index-signature -D docs/plugin-index/`). Commit it to the PR. For a
   fork PR, run the workflow on a maintainer branch via `workflow_dispatch`. CI never commits the
   signature itself because `main` and `develop` require PRs.
 - **Loss or compromise:** re-run the setup script with `--force` and commit the new key and
@@ -2497,12 +2497,12 @@ First-party plugins are signed with the termiHub first-party publisher key, whos
 compiled into every desktop as an immutable **bundled** publisher
 (see [architecture.md](architecture.md)). Same scheme and PEM format as the two keys above, with a
 **separate** key: the public half lives in
-[`plugins/keys/first-party-publisher.pub.pem`](../plugins/keys/first-party-publisher.pub.pem);
+[`crates/core/keys/first-party-publisher.pub.pem`](../crates/core/keys/first-party-publisher.pub.pem);
 the private half exists **only** as the `FIRST_PARTY_PLUGIN_SIGNING_KEY` GitHub Actions secret.
 
 ```mermaid
 flowchart LR
-    K["setup-plugin-publisher-key.sh<br/>(maintainer, once)"] -->|public key| P[plugins/keys/first-party-publisher.pub.pem]
+    K["setup-plugin-publisher-key.sh<br/>(maintainer, once)"] -->|public key| P[crates/core/keys/first-party-publisher.pub.pem]
     K -->|private key file, stdin| S[(secret FIRST_PARTY_PLUGIN_SIGNING_KEY)]
     S --> W[Plugin Packaging workflow]
     W -->|signs| F[multi-platform first-party package]
@@ -2563,7 +2563,7 @@ install**, which reads `latest.json`, downloads this install's bundle and verifi
 (and the version it was signed for, `requireSignedVersion`); then **Restart to update** installs
 it and restarts. Each step is its own click; nothing installs on its own. A manifest offering
 any version other than the newer one the check showed is refused: termiHub never downgrades in
-place. macOS and Linux relaunch through `src-tauri/src/utils/relaunch.rs`, which keeps a dev or
+place. macOS and Linux relaunch through `app/src-tauri/src/utils/relaunch.rs`, which keeps a dev or
 test instance's `TERMIHUB_*` environment; on Windows the installer restarts the app without it,
 so an isolated instance there keeps the downloads page.
 
@@ -2579,7 +2579,7 @@ flowchart LR
 ```
 
 **Release mechanics** (`release.yml`): the public key lives only in
-[`src-tauri/tauri.updater.conf.json`](../src-tauri/tauri.updater.conf.json), which only the
+[`app/src-tauri/tauri.updater.conf.json`](../app/src-tauri/tauri.updater.conf.json), which only the
 release workflow merges, so `main`/`develop` builds never offer an in-place update. The fragment
 has no `createUpdaterArtifacts`: the bundler does not sign, so `tauri build` never needs the
 private key. `build-app` stages each
@@ -2607,7 +2607,7 @@ branch after changing anything on the updater path.
 #### Updater Signing Key
 
 The updater key is a minisign key pair in Tauri's format. The public half goes into
-`plugins.updater.pubkey` of `src-tauri/tauri.updater.conf.json`; the private half and its
+`plugins.updater.pubkey` of `app/src-tauri/tauri.updater.conf.json`; the private half and its
 password exist as the GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
@@ -2621,7 +2621,7 @@ password exist as the GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and
   It generates the key pair with `tauri signer generate` and a random password, self-tests a
   signature round-trip, writes the public key into the config, and pipes the private key and
   password to `gh secret set` (never echoed; shredded on exit). Then commit
-  `src-tauri/tauri.updater.conf.json` in a PR into `develop`, as the script prints. The first
+  `app/src-tauri/tauri.updater.conf.json` in a PR into `develop`, as the script prints. The first
   release built after that ships `latest.json`; copies installed from it update in place from
   the next release on. `--dry-run` does everything except the `gh` calls and writes to a temp
   copy (the `Shell Script Quality` job runs it where the Tauri CLI is installed).
@@ -2690,7 +2690,7 @@ same certificate as the leaf.)
 
 **How release.yml uses it:** the
 identity never shares a runner with dependency or build code. The RDP helper and plugin runner
-must be signed **before** the app is compiled (`core/build.rs` embeds their SHA-256, and a
+must be signed **before** the app is compiled (`crates/core/build.rs` embeds their SHA-256, and a
 certificate signature carries its signing time, so signing them later would change their
 bytes), so the macOS build runs in four phases:
 
@@ -2802,7 +2802,7 @@ are set; releases are then signed exactly as described above.
 
 - [`macos-codesign.sh`](../scripts/internal/macos-codesign.sh) signs every binary with the
   hardened runtime, Apple's secure timestamp (`--timestamp`) and its own entitlements from
-  [`src-tauri/packaging/macos/entitlements/`](../src-tauri/packaging/macos/entitlements/):
+  [`app/src-tauri/packaging/macos/entitlements/`](../app/src-tauri/packaging/macos/entitlements/):
   - `app.plist` (the app and its main executable): no exceptions;
   - `rdp-helper.plist`: no exceptions;
   - `plugin-runner.plist`: `com.apple.security.cs.disable-library-validation`, because the
@@ -2915,10 +2915,10 @@ termiHub targets 40 concurrent terminal sessions. This section covers how to pro
 
 ### Architecture Optimizations
 
-- **Singleton Event Dispatcher** — A single global Tauri event listener per event type (`terminal-output`, `terminal-exit`) instead of per-terminal listeners. Events are routed via O(1) `Map` lookup by `session_id`. Location: `src/services/events.ts`.
-- **Output Batching (requestAnimationFrame)** — Terminal output chunks are buffered and flushed in a single `requestAnimationFrame` callback. Location: `src/components/Terminal/Terminal.tsx`.
-- **Backend Output Coalescing** — The Rust backend coalesces pending output chunks (up to 32 KB) into a single Tauri event emission. Location: `core/src/output/coalescer.rs`, driven by the session output pump in `core/src/session/pump.rs`.
-- **Bounded Channels** — Backend output channels are bounded at `OUTPUT_CHANNEL_CAPACITY` (64) for backpressure. Location: `core/src/output/mod.rs`.
+- **Singleton Event Dispatcher** — A single global Tauri event listener per event type (`terminal-output`, `terminal-exit`) instead of per-terminal listeners. Events are routed via O(1) `Map` lookup by `session_id`. Location: `app/src/services/events.ts`.
+- **Output Batching (requestAnimationFrame)** — Terminal output chunks are buffered and flushed in a single `requestAnimationFrame` callback. Location: `app/src/components/Terminal/Terminal.tsx`.
+- **Backend Output Coalescing** — The Rust backend coalesces pending output chunks (up to 32 KB) into a single Tauri event emission. Location: `crates/core/src/output/coalescer.rs`, driven by the session output pump in `crates/core/src/session/pump.rs`.
+- **Bounded Channels** — Backend output channels are bounded at `OUTPUT_CHANNEL_CAPACITY` (64) for backpressure. Location: `crates/core/src/output/mod.rs`.
 
 ### Profiling with Chrome DevTools
 
@@ -2963,4 +2963,4 @@ The suite covers: PERF-01 (create 40 terminals), PERF-02 (UI responsiveness), PE
 
 ### Session Limit
 
-The backend enforces a maximum of 50 concurrent sessions (`MAX_SESSIONS` in `src-tauri/src/session/manager.rs`). Attempting to create more returns an error displayed in the terminal.
+The backend enforces a maximum of 50 concurrent sessions (`MAX_SESSIONS` in `app/src-tauri/src/session/manager.rs`). Attempting to create more returns an error displayed in the terminal.

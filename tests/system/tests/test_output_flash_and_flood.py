@@ -307,7 +307,7 @@ class TestSshConnectFlash(
         tab_id = self.active_tab_id()
         if WINDOWS_SSH_HOST:
             # A Win32-OpenSSH host reports no cwd without the shell hook (by
-            # design, core/src/backends/ssh/remote_cwd.rs): anchor on the
+            # design, crates/core/src/backends/ssh/remote_cwd.rs): anchor on the
             # login shell's prompt instead.
             self.wait(
                 lambda: first_match_offset(

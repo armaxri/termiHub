@@ -23,15 +23,15 @@ from __future__ import annotations
 
 from typing import Any, Optional, Sequence
 
-#: Twin of ``MAX_LISTED_TITLES`` in ``src/utils/reopenTab.ts``.
+#: Twin of ``MAX_LISTED_TITLES`` in ``app/src/utils/reopenTab.ts``.
 MAX_LISTED_TITLES = 3
 #: The toast type an undo offer uses (sonner's ``data-type``).
 UNDO_TOAST_TYPE = "info"
 #: Title of the SSH security popover.
 SSH_POPOVER_TITLE = "Connection security"
-#: Name of the agent's auto-created shell connection (``agent/src/session/definitions.rs``).
+#: Name of the agent's auto-created shell connection (``crates/agent/src/session/definitions.rs``).
 DEFAULT_SHELL_NAME = "Default shell"
-#: Twin of ``AGENT_TAB_SEPARATOR`` in ``src/utils/defaultTabTitle.ts``.
+#: Twin of ``AGENT_TAB_SEPARATOR`` in ``app/src/utils/defaultTabTitle.ts``.
 AGENT_TAB_SEPARATOR = " · "
 #: Rounding slack for box comparisons, in CSS pixels.
 EPS = 1.0

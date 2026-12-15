@@ -9,7 +9,7 @@
   (no System.Drawing, so it also runs under pwsh on Linux/macOS) and checks:
 
     - the executable has an RT_GROUP_ICON resource with one entry per image of
-      src-tauri/icons/icon.ico;
+      app/src-tauri/icons/icon.ico;
     - every image of icon.ico is embedded byte for byte as an RT_ICON resource.
 
   A missing, placeholder or stale icon fails, instead of waiting for an operator
@@ -19,7 +19,7 @@
   The installed termihub.exe.
 
 .PARAMETER Ico
-  The repository's src-tauri/icons/icon.ico.
+  The repository's app/src-tauri/icons/icon.ico.
 #>
 [CmdletBinding()]
 param(

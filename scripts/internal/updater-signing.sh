@@ -24,7 +24,7 @@
 #       Each <bundle>.sig is bound to app version S (minisign trusted comment
 #       `version:S`, what `requireSignedVersion` checks). Afterwards every .sig
 #       is verified against the public key in --config (default
-#       src-tauri/tauri.updater.conf.json). The key comes only from the
+#       app/src-tauri/tauri.updater.conf.json). The key comes only from the
 #       TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 #       environment variables, never argv; nothing prints key material.
 #
@@ -159,7 +159,7 @@ cmd_sign() {
     [ -x "$signer" ] || die "signer $signer is not executable"
     [ -d "$dir" ] || die "$dir is not a directory"
     [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || die "TAURI_SIGNING_PRIVATE_KEY is not set"
-    config="${config:-$REPO_ROOT/src-tauri/tauri.updater.conf.json}"
+    config="${config:-$REPO_ROOT/app/src-tauri/tauri.updater.conf.json}"
     local platform_args=()
     [ -z "$platforms" ] || platform_args=(--platforms "$platforms")
 

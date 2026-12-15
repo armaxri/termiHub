@@ -7,8 +7,8 @@ agent error, the ssh-agent start command as the remedy, and a Retry button, and
 the app keeps running.
 
 The SSH ConnectionType schema offers ``agent`` as an ``authMethod``
-(``core/src/backends/ssh/mod.rs``), and auth dispatches on it
-(``core/src/backends/ssh/auth.rs``). This test was parked for a long time on the
+(``crates/core/src/backends/ssh/mod.rs``), and auth dispatches on it
+(``crates/core/src/backends/ssh/auth.rs``). This test was parked for a long time on the
 wrong premise that the option did not exist (#4339).
 
 The suite's app is launched without ``SSH_AUTH_SOCK``, so on macOS/Linux no

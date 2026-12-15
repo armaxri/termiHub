@@ -26,7 +26,7 @@ if errorlevel 1 (
 )
 
 REM The plugin runner (#4182) is the second externalBin in the same fragment
-REM (#4202): build and stage it too. core\build.rs embeds its SHA-256, which the
+REM (#4202): build and stage it too. crates\core\build.rs embeds its SHA-256, which the
 REM app checks before spawning the bundled runner.
 echo === Building plugin runner for bundling ===
 call "%~dp0build-plugin-runner.cmd" --release --tauri-externalbin
@@ -46,7 +46,7 @@ if errorlevel 1 (
     echo === Generating third-party notices ===
     call pnpm notices:generate
     if errorlevel 1 exit /b 1
-    set "NOTICES_CONFIG=--config src-tauri/tauri.notices.conf.json"
+    set "NOTICES_CONFIG=--config app/src-tauri/tauri.notices.conf.json"
 )
 
 REM Sideloaded ConPTY host (#4121): bundled next to termihub.exe via
@@ -60,6 +60,6 @@ if errorlevel 1 (
 )
 
 echo Building termiHub for production...
-call pnpm tauri build --config src-tauri/tauri.sidecar.conf.json %NOTICES_CONFIG% --config src-tauri/tauri.conpty.conf.json
+call pnpm tauri build --config app/src-tauri/tauri.sidecar.conf.json %NOTICES_CONFIG% --config app/src-tauri/tauri.conpty.conf.json
 if errorlevel 1 exit /b 1
 exit /b 0

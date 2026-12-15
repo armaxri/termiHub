@@ -65,7 +65,7 @@ set_agent_build_env() {
 #
 # Returns non-zero -- and the caller FAILS the target -- when no
 # hashing tool exists, the write fails, or the sidecar ends up empty: the
-# sidecar feeds core/build.rs (#1762), the update checksum, and the .sig flow,
+# sidecar feeds crates/core/build.rs (#1762), the update checksum, and the .sig flow,
 # so a silently missing one must never pass as a successful build.
 write_checksum() {
     local binary="$1"
@@ -105,7 +105,7 @@ verify_checksum_sidecars() {
 
 # Write (or clear) the "<binary>.sig" update-signature sidecar (#3213).
 # With --sign-key, sign via scripts/internal/agent-update-signing.sh (the same
-# pipeline release.yml uses; the key must match agent/keys/update-signing.pub.pem).
+# pipeline release.yml uses; the key must match crates/agent/keys/update-signing.pub.pem).
 # Without it, remove any stale .sig so an old signature is never paired with
 # freshly built bytes. Local builds are normally unsigned: a debug agent accepts
 # unsigned updates with a warning, a release agent refuses them.
@@ -244,7 +244,7 @@ Options:
                      release agent that still carries the env-gated update test hook
                      (`--features test-hooks`); OFF for every real release build.
   --sign-key <pem>   Also write a <binary>.sig update signature with this Ed25519
-                     private key (must match agent/keys/update-signing.pub.pem).
+                     private key (must match crates/agent/keys/update-signing.pub.pem).
                      Without it any stale .sig next to the binary is removed.
   --help, -h         Show this help message
 
@@ -456,7 +456,7 @@ if [ "$SEQUENTIAL" = true ] || [ "${#SELECTED_TARGETS[@]}" -le 1 ]; then
         else
             echo "  Building with cross-rs..."
             # shellcheck disable=SC2086
-            CROSS_CONFIG=agent/Cross.toml cross build $PROFILE_FLAG $FEATURES_FLAG --target "$target" -p termihub-agent 2>&1 \
+            CROSS_CONFIG=crates/agent/Cross.toml cross build $PROFILE_FLAG $FEATURES_FLAG --target "$target" -p termihub-agent 2>&1 \
                 | { grep -v "<jemalloc>:" || true; } \
                 || build_exit=$?
         fi
@@ -533,7 +533,7 @@ else
                     cargo build $PROFILE_FLAG $FEATURES_FLAG --target "$target" -p termihub-agent 2>&1
             else
                 # shellcheck disable=SC2086
-                CARGO_TARGET_DIR="$cross_dir" CROSS_CONFIG=agent/Cross.toml \
+                CARGO_TARGET_DIR="$cross_dir" CROSS_CONFIG=crates/agent/Cross.toml \
                     cross build $PROFILE_FLAG $FEATURES_FLAG --target "$target" -p termihub-agent 2>&1
             fi \
                 | awk -v prefix="[$target] " '

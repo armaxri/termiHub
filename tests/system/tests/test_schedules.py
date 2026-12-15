@@ -1,7 +1,7 @@
 """Scheduled runs through the real app: fire once, pause, resume (#5226).
 
 The scheduler commands have mock-app unit coverage (#5168,
-``src-tauri/src/commands/schedules_tests.rs``). This journey drives the parts
+``app/src-tauri/src/commands/schedules_tests.rs``). This journey drives the parts
 those tests cannot: the backend tick loop on the real wall clock, the window's
 ``schedule-fire`` listener playing the macro into a connected terminal, and the
 ack/report round trip that records the attempt.

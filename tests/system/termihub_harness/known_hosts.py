@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Optional
 
 #: The env var a test-bridge app build reads its known_hosts path from (mirrors
-#: ``TEST_KNOWN_HOSTS_FILE_ENV`` in ``src-tauri/src/utils/test_bridge.rs``).
+#: ``TEST_KNOWN_HOSTS_FILE_ENV`` in ``app/src-tauri/src/utils/test_bridge.rs``).
 KNOWN_HOSTS_ENV = "TERMIHUB_TEST_KNOWN_HOSTS_FILE"
 
 _lock = threading.Lock()

@@ -3,7 +3,7 @@
 # Fail if a shipped agent binary embeds the TEST-ONLY update-signing key (#4083).
 #
 # Only agents built with the `test-hooks` cargo feature (the system-test build)
-# may trust agent/keys/test-only/update-signing-TEST-ONLY.pub.pem. The key is
+# may trust crates/agent/keys/test-only/update-signing-TEST-ONLY.pub.pem. The key is
 # compiled in verbatim (include_str!) under #[cfg(feature = "test-hooks")], so
 # its base64 line appearing in a binary means the build enabled test-hooks.
 # That binary must never ship: anyone can sign an update with the committed
@@ -12,7 +12,7 @@
 # Usage:
 #   scripts/internal/assert-no-test-signing-key.sh <binary>...
 #
-# Also fails if the release trust file (agent/keys/update-signing.pub.pem)
+# Also fails if the release trust file (crates/agent/keys/update-signing.pub.pem)
 # lists the test key. Exit status: 0 = clean, 1 = test key found, 2 = usage.
 # Runs in agent.yml (every agent build, including the per-PR Linux builds) and
 # in release.yml (every release asset, before it is signed).
@@ -26,8 +26,8 @@ export LC_ALL=C
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-TEST_PUB="$REPO_ROOT/agent/keys/test-only/update-signing-TEST-ONLY.pub.pem"
-RELEASE_PUB="$REPO_ROOT/agent/keys/update-signing.pub.pem"
+TEST_PUB="$REPO_ROOT/crates/agent/keys/test-only/update-signing-TEST-ONLY.pub.pem"
+RELEASE_PUB="$REPO_ROOT/crates/agent/keys/update-signing.pub.pem"
 
 if [ "$#" -eq 0 ]; then
     echo "usage: $0 <binary>..." >&2
@@ -66,7 +66,7 @@ for bin in "$@"; do
     done
     if [ "$hit" -eq 1 ]; then
         echo "::error::$bin embeds the TEST-ONLY update-signing key: it was built with the" \
-            "test-hooks feature and must never ship (see agent/keys/test-only/README.md)" >&2
+            "test-hooks feature and must never ship (see crates/agent/keys/test-only/README.md)" >&2
         found=1
     else
         echo "ok: $bin does not embed the TEST-ONLY update-signing key"

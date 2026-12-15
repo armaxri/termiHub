@@ -1,0 +1,125 @@
+/* Empty-window first-class state (#1902). Fills the SplitView content area when
+   the window holds zero tabs, replacing the tab-bar/panel tree with a centred
+   call-to-action. */
+.empty-window {
+  display: flex;
+  /* `safe` (#7058): content wider or taller than a narrow panel starts at the
+     edge and scrolls, instead of being centred past both edges. */
+  align-items: safe center;
+  justify-content: safe center;
+  height: 100%;
+  width: 100%;
+  overflow: auto;
+}
+
+/* #7058: the card never grows past the panel; its text wraps and the recent
+   connection names truncate instead. */
+.empty-window > .ui-empty--card {
+  max-width: min(380px, 100%);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* The card itself (icon badge, title, description, actions) is the shared
+   EmptyState `card` variant (app/src/components/ui/EmptyState.tsx); this wrapper
+   only centres it in the SplitView content area. */
+
+/* #7058: the card's action slot takes the card's width, never its content's,
+   so a long connection name truncates instead of widening the card. */
+.empty-window .ui-empty__actions {
+  align-self: stretch;
+  min-width: 0;
+}
+
+/* #5856: the button row, then (with saved connections) the recent list. */
+.empty-window__actions {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-lg);
+  width: 100%;
+}
+
+.empty-window__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-sm);
+}
+
+.empty-window__recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  width: 100%;
+  text-align: left;
+}
+
+.empty-window__recent-label {
+  margin: 0 0 var(--spacing-xxs);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+}
+
+.empty-window__recent-item {
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* A long connection name is cut in its middle like the tree (#7058). */
+.empty-window__recent-name {
+  flex: 0 1 auto;
+}
+
+/* #7058: the compact state's "Or drag a tab here." line. */
+.empty-window__hint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+/* #7198: "Privacy · Change" wrap as one unit, never split across lines. */
+.empty-window__privacy-links {
+  white-space: nowrap;
+}
+
+/* #7199: the palette's key cap; a button, so clicking it opens the palette. */
+.empty-window__key {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.empty-window__key kbd {
+  display: inline-block;
+  padding: 1px var(--spacing-xs-sm);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-tertiary);
+  font-family: monospace;
+  font-size: var(--font-size-xs);
+  color: var(--text-primary);
+}
+
+.empty-window__key:hover kbd {
+  border-color: var(--focus-border);
+}
+
+/* #6162: the same state in one empty panel of a split — tighter, no icon badge. */
+.empty-window--compact .ui-empty--card {
+  padding: var(--spacing-md);
+}
+
+.empty-window--compact .ui-empty__title {
+  font-size: var(--font-size-md);
+}
+
+.empty-window--compact .empty-window__actions {
+  gap: var(--spacing-md);
+}

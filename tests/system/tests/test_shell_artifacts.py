@@ -1,7 +1,7 @@
 """Unit tests for the shell-integration artifact readers (#4963; no app launch).
 
 Covers :mod:`termihub_harness.shell_artifacts`: the expected command lines and
-slugs mirror ``src-tauri/src/spawn/registry.rs``, the Linux and macOS readers
+slugs mirror ``app/src-tauri/src/spawn/registry.rs``, the Linux and macOS readers
 find only termiHub-owned artifacts, the real-HKCU guard, and the inter-process
 lock. Machinery tests (no ``integration`` marker), so they run in the normal
 lane.

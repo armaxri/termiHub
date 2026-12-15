@@ -195,9 +195,9 @@ describe("globToRegExp / matchingPaths (#7308)", () => {
   });
 
   it("lets ** cross segments, including none", () => {
-    const re = globToRegExp("src/**/x.ts");
-    expect(re.test("src/x.ts")).toBe(true);
-    expect(re.test("src/a/b/x.ts")).toBe(true);
+    const re = globToRegExp("app/src/**/x.ts");
+    expect(re.test("app/src/x.ts")).toBe(true);
+    expect(re.test("app/src/a/b/x.ts")).toBe(true);
     expect(globToRegExp("docs/**").test("docs/a/b.md")).toBe(true);
   });
 
@@ -208,18 +208,18 @@ describe("globToRegExp / matchingPaths (#7308)", () => {
   it("lists the changed files that match any glob", () => {
     expect(
       matchingPaths(
-        ["src-tauri/tauri*.conf.json", "scripts/internal/release-*"],
+        ["app/src-tauri/tauri*.conf.json", "scripts/internal/release-*"],
         [
-          "src-tauri/tauri.conf.json",
-          "src-tauri/tauri.windows.conf.json",
-          "src-tauri/src/lib.rs",
+          "app/src-tauri/tauri.conf.json",
+          "app/src-tauri/tauri.windows.conf.json",
+          "app/src-tauri/src/lib.rs",
           "scripts/internal/release-check.sh",
           "scripts/internal/update-rehearsal.sh",
         ]
       )
     ).toEqual([
-      "src-tauri/tauri.conf.json",
-      "src-tauri/tauri.windows.conf.json",
+      "app/src-tauri/tauri.conf.json",
+      "app/src-tauri/tauri.windows.conf.json",
       "scripts/internal/release-check.sh",
     ]);
   });
@@ -257,10 +257,10 @@ describe("update rehearsal + release dry run lanes (#7308)", () => {
       matchingPaths(release.dispatchPaths, [
         ".github/workflows/release.yml",
         ".github/workflows/release-windows-smoke.yml",
-        "src-tauri/tauri.conf.json",
-        "src-tauri/tauri.updater.conf.json",
+        "app/src-tauri/tauri.conf.json",
+        "app/src-tauri/tauri.updater.conf.json",
         "scripts/internal/release-assets.mjs",
-        "src/App.tsx",
+        "app/src/App.tsx",
       ])
     ).toHaveLength(5);
   });

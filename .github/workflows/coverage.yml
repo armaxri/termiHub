@@ -130,7 +130,7 @@ jobs:
             libasound2-dev
           # The Linux clipboard owners' second-client tests (#4087, #4004, #5170)
           # start their own Xvfb / headless sway and paste with xclip / wl-paste;
-          # without these they skip and src-tauri/src/linux_clipboard reads as
+          # without these they skip and app/src-tauri/src/linux_clipboard reads as
           # ~5-8 % covered. No recommends: nothing here needs Xwayland.
           sudo apt-get install -y --no-install-recommends xvfb xclip sway wl-clipboard
 
@@ -151,7 +151,7 @@ jobs:
           fallback: none
 
       # Nightly integration coverage (#3656): the integration-fixtures
-      # lane runs core/tests against live Docker fixtures under cargo-llvm-cov on
+      # lane runs crates/core/tests against live Docker fixtures under cargo-llvm-cov on
       # its scheduled/dispatched runs. Fetch the newest such lcov for this branch
       # plus the list of files changed since its commit (their line numbers may
       # have moved, so coverage.sh skips them). Advisory: when none is available
@@ -300,7 +300,7 @@ jobs:
           tool: cargo-nextest@0.9.143
           fallback: none
 
-      # core/tests/sideloaded_conpty.rs runs a real PTY on the pinned sideloaded
+      # crates/core/tests/sideloaded_conpty.rs runs a real PTY on the pinned sideloaded
       # ConPTY host and fails, never skips, on a runner without it (#4130) —
       # staged exactly as the per-PR Windows "Run Tests" leg does.
       - name: Stage the sideloaded ConPTY host for the Rust tests

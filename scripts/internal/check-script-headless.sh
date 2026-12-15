@@ -28,7 +28,7 @@
 # It needs only OpenSSL 3, uploads nothing and never touches the repo key file.
 # The same section runs the plugin-index signing key setup (#3716) in --dry-run
 # and proves a signed index verifies, a tampered one and a foreign key do not,
-# and that the repo key file and plugins/index.json are left untouched.
+# and that the repo key file and docs/plugin-index/index.json are left untouched.
 #
 # A third section runs build-agents.sh's REAL checksum sidecar writer
 # (`write_checksum`) and its post-build gate (`verify_checksum_sidecars`) on a
@@ -82,7 +82,7 @@ cd "$REPO_ROOT"
 # with `--help` and must exit 0. Keep this in sync with the scripts that
 # actually implement a help branch (check with: grep -l -- '--help' scripts/*.sh).
 SCRIPTS=(
-  "agent/install.sh"
+  "crates/agent/install.sh"
   "scripts/build-agents.sh"
   "scripts/internal/agent-update-signing.sh"
   "scripts/internal/apply-branch-protection.sh"
@@ -165,7 +165,7 @@ help_failures="$failures"
 # Every key below is generated for this run and destroyed with the temp dir.
 SETUP="scripts/internal/setup-agent-signing-key.sh"
 SIGNING="scripts/internal/agent-update-signing.sh"
-REPO_KEY="agent/keys/update-signing.pub.pem"
+REPO_KEY="crates/agent/keys/update-signing.pub.pem"
 LC="$(mktemp -d)"
 trap 'rm -rf "$LC"' EXIT
 
@@ -262,8 +262,8 @@ lc_refuse "select-key during the overlap without the old key" \
 # --- Plugin-index signing key setup, dry-run (#3716) ---
 PI_SETUP="scripts/internal/setup-plugin-index-signing-key.sh"
 PI_SIGNING="scripts/internal/plugin-index-signing.sh"
-PI_REPO_KEY="plugins/keys/index-signing.pub.pem"
-PI_INDEX="plugins/index.json"
+PI_REPO_KEY="crates/core/keys/index-signing.pub.pem"
+PI_INDEX="docs/plugin-index/index.json"
 pi_key_before="$(cat "$PI_REPO_KEY")"
 pi_index_before="$(cat "$PI_INDEX")"
 pi_sig_before="$(cat "$PI_INDEX.sig" 2>/dev/null || true)"
@@ -296,7 +296,7 @@ fi
 
 # --- First-party plugin publisher key setup, dry-run (#3980) ---
 FP_SETUP="scripts/internal/setup-plugin-publisher-key.sh"
-FP_REPO_KEY="plugins/keys/first-party-publisher.pub.pem"
+FP_REPO_KEY="crates/core/keys/first-party-publisher.pub.pem"
 fp_key_before="$(cat "$FP_REPO_KEY")"
 mkdir -p "$LC/fp"
 lc_step "first-party publisher: setup --dry-run (temp key file)" bash "$FP_SETUP" --dry-run
@@ -323,7 +323,7 @@ fi
 # --- In-app updater signing key setup, dry-run (#5758) ---
 # Needs the repo's Tauri CLI (pnpm install) for `tauri signer`; skipped without it.
 UP_SETUP="scripts/internal/setup-updater-signing-key.sh"
-UP_CONFIG="src-tauri/tauri.updater.conf.json"
+UP_CONFIG="app/src-tauri/tauri.updater.conf.json"
 if [ -x node_modules/.bin/tauri ]; then
   up_before="$(cat "$UP_CONFIG")"
   mkdir -p "$LC/up"
@@ -841,11 +841,11 @@ printf '[Desktop Entry]\nExec=termihub\nIcon=termihub\nName=termiHub\n' \
   >"$BI/root/usr/share/applications/termiHub.desktop"
 for pair in 32x32:32x32.png 128x128:128x128.png 256x256@2:128x128@2x.png; do
   mkdir -p "$BI/root/usr/share/icons/hicolor/${pair%%:*}/apps"
-  cp "src-tauri/icons/${pair#*:}" "$BI/root/usr/share/icons/hicolor/${pair%%:*}/apps/termihub.png"
+  cp "app/src-tauri/icons/${pair#*:}" "$BI/root/usr/share/icons/hicolor/${pair%%:*}/apps/termihub.png"
 done
 bundle_icon_run() { # <label> <expected exit>
   local out rc=0
-  out="$(bash scripts/internal/release-smoke-bundle-icon.sh --icons src-tauri/icons \
+  out="$(bash scripts/internal/release-smoke-bundle-icon.sh --icons app/src-tauri/icons \
     --linux-root "$BI/root" 2>&1)" || rc=$?
   if [ "$rc" -eq "$2" ]; then
     echo "ok    bundle icon smoke: $1 (exit $rc)"
@@ -857,7 +857,7 @@ bundle_icon_run() { # <label> <expected exit>
   fi
 }
 bundle_icon_run "passes the repository icons" 0
-cp src-tauri/icons/StoreLogo.png "$BI/root/usr/share/icons/hicolor/128x128/apps/termihub.png"
+cp app/src-tauri/icons/StoreLogo.png "$BI/root/usr/share/icons/hicolor/128x128/apps/termihub.png"
 bundle_icon_run "fails a placeholder icon in one size" 1
 rm "$BI/root/usr/share/icons/hicolor/"*/apps/termihub.png
 bundle_icon_run "fails when the theme has no icon" 1
@@ -872,11 +872,11 @@ GUARD="scripts/internal/assert-no-test-bridge.sh"
 TB="$LC/test-bridge-guard"
 mkdir -p "$TB"
 tb_marker="$(sed -n 's/^pub const TEST_BRIDGE_BUILD_MARKER: &str = "\(.*\)";$/\1/p' \
-  src-tauri/src/utils/test_bridge.rs)"
+  app/src-tauri/src/utils/test_bridge.rs)"
 printf 'release\0binary\0' >"$TB/release-app"
 printf 'test\0%s\0binary' "$tb_marker" >"$TB/test-bridge-app"
 tb_http_env="$(sed -n 's/^pub const TEST_HTTP_BASE_ENV: &str = "\(.*\)";$/\1/p' \
-  src-tauri/src/utils/test_bridge.rs)"
+  app/src-tauri/src/utils/test_bridge.rs)"
 printf 'seam\0%s\0binary' "$tb_http_env" >"$TB/http-base-app"
 guard_run() { # <label> <expected exit> <binary...>
   local label="$1" want="$2" out rc=0
@@ -901,7 +901,7 @@ guard_run "refuses a missing binary" 2 "$TB/missing"
 # watchdog) — the name read from its Rust definition, like the guard.
 AH="scripts/internal/assert-no-agent-test-hooks.sh"
 ah_name="$(sed -n 's/^pub const PARENT_PID_ENV: &str = "\(.*\)";$/\1/p' \
-  agent/src/test_parent_watchdog.rs)"
+  crates/agent/src/test_parent_watchdog.rs)"
 printf 'release\0agent\0' >"$TB/release-agent"
 printf 'test\0%s\0agent' "$ah_name" >"$TB/watchdog-agent"
 ah_run() { # <label> <expected exit> <binary...>
@@ -923,11 +923,11 @@ ah_run "refuses a missing binary" 2 "$TB/missing"
 # --- Bundled plugin runner check (#4202) ---
 # The stub runner answers like the real one: exit 64 (usage) to a wrong
 # --protocol. The stub app embeds the runner's SHA-256 between NUL bytes, as
-# core/build.rs embeds it into the real binary's read-only data.
+# crates/core/build.rs embeds it into the real binary's read-only data.
 PRB="scripts/internal/verify-plugin-runner-bundle.sh"
 PR="$LC/plugin-runner-bundle"
 mkdir -p "$PR/ok" "$PR/norun" "$PR/bare"
-usage_src="$(sed -n 's/^ *pub const USAGE: i32 = \([0-9]*\);$/\1/p' plugin-runner/src/runner/mod.rs)"
+usage_src="$(sed -n 's/^ *pub const USAGE: i32 = \([0-9]*\);$/\1/p' crates/plugin-runner/src/runner/mod.rs)"
 printf "#!/bin/sh\n[ \"\$1 \$2\" = '--protocol 0' ] && exit %s\nexit 0\n" "$usage_src" \
   >"$PR/ok/termihub-plugin-runner"
 printf '#!/bin/sh\nexit 0\n' >"$PR/norun/termihub-plugin-runner"
@@ -967,7 +967,7 @@ prb_run "refuses no app binary" 2
 test_bridge_and_earlier_failures="$failures"
 
 # --- Bundled RDP helper check (#4222) ---
-# The stub app embeds the helper's SHA-256 between NUL bytes, as core/build.rs
+# The stub app embeds the helper's SHA-256 between NUL bytes, as crates/core/build.rs
 # embeds it into the real binary's read-only data. Appending a byte stands in
 # for a signing step that rewrote the helper after staging.
 RHB="scripts/internal/verify-rdp-helper-bundle.sh"

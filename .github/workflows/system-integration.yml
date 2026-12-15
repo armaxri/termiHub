@@ -868,7 +868,7 @@ jobs:
             echo "::notice::$script has no --quit-probe in this tree; skipping"
             exit 0
           fi
-          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -n1)"
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' app/src-tauri/Cargo.toml | head -n1)"
           "$script" --exe target/debug/bundle/macos/termiHub.app/Contents/MacOS/termiHub \
             --log "$TERMIHUB_LOG_DIR/termihub.log" --version "$version" \
             --close applevent --quit-probe --out "$RUNNER_TEMP/quit-probe"
@@ -1257,9 +1257,9 @@ jobs:
           retention-days: 14
 
   # Agent-crate Docker integration tests. The agent's Rust
-  # Docker/real-daemon integration suites — agent/tests/docker_integration.rs
-  # (7 tests), agent/tests/docker_deferred_update_integration.rs (1 test), and
-  # the Docker case in agent/tests/self_update_integration.rs
+  # Docker/real-daemon integration suites — crates/agent/tests/docker_integration.rs
+  # (7 tests), crates/agent/tests/docker_deferred_update_integration.rs (1 test), and
+  # the Docker case in crates/agent/tests/self_update_integration.rs
   # (active_docker_session_is_never_interrupted) — each carry a `#[ignore]`, so
   # the per-PR `cargo test --workspace` gate (code-quality.yml → Run Tests) never
   # runs them: real-daemon tests are slow and must not flake the fast merge gate,
@@ -1306,7 +1306,7 @@ jobs:
         # #4614: the suites start alpine:latest containers; pull it through the
         # mirror.gcr.io mirror with retry + backoff so a Docker Hub pull limit
         # or outage cannot red the lane. The suites now name the ECR Public
-        # mirror reference (core/src/test_images.rs, #7210), so pre-pull that.
+        # mirror reference (crates/core/src/test_images.rs, #7210), so pre-pull that.
         # The graded tree may predate the action (a dispatched `both` run checks
         # out main): skip it there rather than fail on a missing action.
         if: hashFiles('.github/actions/docker-hub-mirror/action.yml') != ''

@@ -297,7 +297,7 @@ services:
       target: update-swap
       additional_contexts:
         keys: ../fixtures/ssh-keys
-        update-test-key: ../../agent/keys/test-only
+        update-test-key: ../../crates/agent/keys/test-only
       args:
         PENDING_UPDATE_VERSION: "9.9.9"
     container_name: ${TERMIHUB_TEST_PROJECT:-termihub}-remote-agent-update-swap
@@ -454,7 +454,7 @@ services:
   # xrdp 0.10 + xorgxrdp (TLS security, user testuser/testpass). The session
   # paints its root pure red and echoes `ping:<x>` clipboard text back as
   # `pong:<x>`. Drives the `rdp` backend's IronRDP sidecar end to end
-  # (core/tests/rdp.rs, #3609): logon, decode, fixed/dynamic resolution over
+  # (crates/core/tests/rdp.rs, #3609): logon, decode, fixed/dynamic resolution over
   # Display Control, CLIPRDR, a typed wrong-password failure and sidecar cleanup.
   rdp-server:
     build: ./rdp-server

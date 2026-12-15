@@ -10,13 +10,13 @@
 //
 // This check statically cross-references both sides:
 //
-//   Rust: every `#[tauri::command]` fn under src-tauri/src/, restricted to the
-//         ones registered in `tauri::generate_handler![...]` (src-tauri/src/lib.rs).
+//   Rust: every `#[tauri::command]` fn under app/src-tauri/src/, restricted to the
+//         ones registered in `tauri::generate_handler![...]` (app/src-tauri/src/lib.rs).
 //         Parameters Tauri injects itself (State, AppHandle, Window,
 //         WebviewWindow, Webview, Request, ...) are skipped; `Option<T>`
 //         parameters are optional; everything else is required.
 //   TS:   every call of `invoke` imported from `@tauri-apps/api/core` in
-//         src/**/*.{ts,tsx} (tests excluded), parsed with the TypeScript
+//         app/src/**/*.{ts,tsx} (tests excluded), parsed with the TypeScript
 //         compiler API.
 //
 // It fails on: an unknown / unregistered command name, a missing required
@@ -29,10 +29,10 @@
 // production caller. A command counts as reached when some production invoke()
 // of it either sits outside any named function, or sits in a named function
 // (typically the api.ts wrapper) whose identifier is referenced at least once
-// more anywhere in production src/ — i.e. the wrapper is actually called,
+// more anywhere in production app/src/ — i.e. the wrapper is actually called,
 // imported or passed on, not merely exercised by its own unit test. This is a
 // name-based heuristic (a same-named identifier elsewhere hides an orphan), so
-// it is a drift guard, not a proof. Commands driven only from outside src/
+// it is a drift guard, not a proof. Commands driven only from outside app/src/
 // (test bridge, system harness) belong in ORPHAN_ALLOWLIST with a reason.
 //
 // Usage: node scripts/internal/check-invoke-contract.mjs [--root <repo-dir>]
@@ -64,7 +64,7 @@ export const INJECTED_TYPES = new Set([
 ]);
 
 /**
- * Registered commands with no production caller in src/ that are kept on
+ * Registered commands with no production caller in app/src/ that are kept on
  * purpose, each with the reason. Keep this list short: a command that nothing
  * calls is attack surface and maintenance cost (#4344).
  *
@@ -294,7 +294,7 @@ export function parseRustCommands(source) {
  * The synchronous commands in {@link OFF_MAIN_THREAD_FILES} that are not
  * allowlisted, as problem lines (#7306).
  *
- * @param {Record<string, string>} rustFiles - source text by path relative to src-tauri/src.
+ * @param {Record<string, string>} rustFiles - source text by path relative to app/src-tauri/src.
  * @param {Map<string, string>} [allowlist] - sync commands kept on purpose.
  * @returns {string[]}
  */
@@ -318,7 +318,7 @@ export function findMainThreadFileCommands(rustFiles, allowlist = SYNC_FILE_COMM
 /**
  * Parse the command paths listed in `tauri::generate_handler![...]`.
  *
- * @param {string} libSource - src-tauri/src/lib.rs text.
+ * @param {string} libSource - app/src-tauri/src/lib.rs text.
  * @returns {string[]} registered paths, e.g. `commands::plugin::enable_plugin`.
  */
 export function parseRegisteredCommands(libSource) {
@@ -332,7 +332,7 @@ export function parseRegisteredCommands(libSource) {
     .filter((p) => /^[\w:]+$/.test(p));
 }
 
-/** Module path of a Rust file relative to `src-tauri/src` (`commands/plugin.rs` → `commands::plugin`). */
+/** Module path of a Rust file relative to `app/src-tauri/src` (`commands/plugin.rs` → `commands::plugin`). */
 export function modulePathOf(relFile) {
   const parts = relFile.replace(/\\/g, "/").replace(/\.rs$/, "").split("/");
   if (parts[parts.length - 1] === "mod" || parts[parts.length - 1] === "lib") parts.pop();
@@ -342,8 +342,8 @@ export function modulePathOf(relFile) {
 /**
  * Build the command contract: registered command name → its frontend params.
  *
- * @param {Record<string, string>} rustFiles - path relative to src-tauri/src → source.
- * @param {string} libSource - src-tauri/src/lib.rs text.
+ * @param {Record<string, string>} rustFiles - path relative to app/src-tauri/src → source.
+ * @param {string} libSource - app/src-tauri/src/lib.rs text.
  * @returns {{contract: Map<string, ReturnType<typeof parseRustCommands>[number]>,
  *   problems: string[]}}
  */
@@ -476,7 +476,9 @@ export function findOrphans(contract, calls, identifierCounts, allowlist = ORPHA
     if (allowlist.has(name)) continue;
     const sites = byCommand.get(name) ?? [];
     if (sites.length === 0) {
-      problems.push(`orphan command '${name}': registered but never invoked from production src/`);
+      problems.push(
+        `orphan command '${name}': registered but never invoked from production app/src/`
+      );
       continue;
     }
     const reached = sites.some(
@@ -654,7 +656,7 @@ export function isProductionTsFile(rel) {
   const p = rel.replace(/\\/g, "/");
   if (!/\.(ts|tsx)$/.test(p) || p.endsWith(".d.ts")) return false;
   if (/\.(test|spec)\.tsx?$/.test(p)) return false;
-  if (p.startsWith("src/test/") || p.includes("/__tests__/") || p.includes("/__mocks__/")) {
+  if (p.startsWith("app/src/test/") || p.includes("/__tests__/") || p.includes("/__mocks__/")) {
     return false;
   }
   return true;
@@ -716,7 +718,7 @@ export function scanSources(sources) {
  * @param {Map<string, string>} [allowlist] - orphan exemptions (fixture repos pass their own).
  */
 export function checkRepo(root, allowlist = ORPHAN_ALLOWLIST) {
-  const rustRoot = path.join(root, "src-tauri", "src");
+  const rustRoot = path.join(root, "app", "src-tauri", "src");
   const rustFiles = {};
   for (const f of walk(rustRoot, (p) => p.endsWith(".rs"))) {
     const text = readFileSync(f, "utf8");
@@ -725,7 +727,7 @@ export function checkRepo(root, allowlist = ORPHAN_ALLOWLIST) {
   const libSource = readFileSync(path.join(rustRoot, "lib.rs"), "utf8");
   const { contract, problems } = buildContract(rustFiles, libSource);
   const sources = [];
-  for (const f of walk(path.join(root, "src"), () => true)) {
+  for (const f of walk(path.join(root, "app", "src"), () => true)) {
     const rel = path.relative(root, f).replace(/\\/g, "/");
     if (isProductionTsFile(rel)) sources.push({ rel, text: readFileSync(f, "utf8") });
   }

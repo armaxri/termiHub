@@ -3,7 +3,7 @@
     Assert no shipped Windows binary needs the Visual C++ redistributable (#4172).
 
 .DESCRIPTION
-    Release builds link the Visual C++ runtime statically (src-tauri/build.rs for
+    Release builds link the Visual C++ runtime statically (app/src-tauri/build.rs for
     termihub.exe, scripts/build-rdp-sidecar.* for termihub-rdp-helper.exe,
     scripts/build-plugin-runner.* for termihub-plugin-runner.exe), so a
     user installs termiHub without first installing the VC++ redistributable.

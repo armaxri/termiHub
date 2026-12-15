@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the JPEG fixture's 1024x768 test pattern as a binary PPM (stdout).
 
-Layout (must match ``core/tests/vnc.rs`` VNC-18 and ``tests/system/tests/test_vnc.py``):
+Layout (must match ``crates/core/tests/vnc.rs`` VNC-18 and ``tests/system/tests/test_vnc.py``):
 
 * background: solid grey (64, 64, 64);
 * top-left 512x384: a smooth two-axis gradient, ``R = x * 255 // 511``,

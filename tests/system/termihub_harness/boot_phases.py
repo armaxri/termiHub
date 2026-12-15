@@ -1,7 +1,7 @@
 """Read the app's ``boot-phase`` lines and name the layer a stalled launch is in (#6427).
 
 The app writes one line per startup phase of its main window
-(``src-tauri/src/boot/startup_phases.rs``), e.g.::
+(``app/src-tauri/src/boot/startup_phases.rs``), e.g.::
 
     boot-phase main-window-create +3ms: building the main window and its webview (webview 131.0)
     boot-phase setup +5210ms: main window and webview created; setup() starts

@@ -1,6 +1,6 @@
 """VNC end-to-end UI tests through the bridge harness.
 
-``core/tests/vnc.rs`` covers the ``vnc`` backend against real servers, but
+``crates/core/tests/vnc.rs`` covers the ``vnc`` backend against real servers, but
 nothing covered a VNC session through the app itself: opening the tab, mounting
 the canvas, painting pixels, resizing, and surviving a server outage. These
 suites drive the real app against the Docker ``vnc`` profile fixtures:
@@ -307,7 +307,7 @@ class TestVncJpegPassThrough(_VncSuite):
     the pass-through path ran — and that its pixels are right: a wrong-pixel
     decode would not trip the fallback. The fixture also copies the gradient
     server-side (an RFB CopyRect, proven bit-exact against the backend's shadow by
-    ``core/tests/vnc_jpeg.rs`` VNC-18); the copy must show the gradient too.
+    ``crates/core/tests/vnc_jpeg.rs`` VNC-18); the copy must show the gradient too.
 
     Off Linux the scripted server's JPEG desktop stands in (#7323): the same
     gradient, one Tight JPEG rectangle, then one CopyRect of it.
@@ -411,7 +411,7 @@ class TestVncDynamicResolution(_VncSuite):
         finally:
             # The dynamic session resized the shared Xvnc desktop; restart the
             # container so it serves its 1024x768 pattern again for anyone else
-            # (core/tests/vnc.rs VNC-06/07 assert that size).
+            # (crates/core/tests/vnc.rs VNC-06/07 assert that size).
             self.close_all_tabs()
             try:
                 control.restart()

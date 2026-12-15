@@ -1,5 +1,5 @@
 # RDP server (xrdp + xorgxrdp) for the `rdp` graphical-backend integration suite
-# (core/tests/rdp.rs, #3609).
+# (crates/core/tests/rdp.rs, #3609).
 #
 # RDP runs through the separately-built `termihub-rdp-helper` sidecar (IronRDP),
 # whose connect -> TLS -> logon -> decode path only exists against a real server.

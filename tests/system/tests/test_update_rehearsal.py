@@ -56,7 +56,7 @@ STABLE_PATH = "/api.github.com/repos/armaxri/termiHub/releases/latest"
 GOOD_MANIFEST = "latest.json"
 TAMPERED_MANIFEST = "latest-tampered.json"
 #: The ``AppUpdateErrorKind`` of a refused signature
-#: (``src/components/UpdateNotification/appUpdateError.ts``), read from the
+#: (``app/src/components/UpdateNotification/appUpdateError.ts``), read from the
 #: ``data-kind`` of Settings > Updates' ``update-install-error`` notice.
 REFUSED_SIGNATURE = "signature"
 #: Downloading and verifying a debug AppImage on a busy runner.

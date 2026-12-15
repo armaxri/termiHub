@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Render a nightly test's JSON report as job-summary rows (#5352).
 //
-// The plugin sandbox perf gate (core/tests/plugin_runner_perf.rs) and the
-// injected-shell side-effect audit (core/src/backends/local_shell_side_effect_tests.rs)
+// The plugin sandbox perf gate (crates/core/tests/plugin_runner_perf.rs) and the
+// injected-shell side-effect audit (crates/core/src/backends/local_shell_side_effect_tests.rs)
 // write a report into $TERMIHUB_REPORT_DIR:
 //
 //   { "schema": 1, "report": "plugin-sandbox-perf", "title": "...",

@@ -64,8 +64,8 @@ vi.mock("@tauri-apps/api/fs", () => ({
 
 Do not mock `invoke` with `if (cmd === "local_stat")` branches: a renamed or
 retyped command keeps such a test green. Use `fakeBackend()` from
-`src/test/fakeBackend.ts`. Its handlers are keyed by the generated `Commands`
-map (`src/types/commands.generated.ts`): each one receives the arguments the
+`app/src/test/fakeBackend.ts`. Its handlers are keyed by the generated `Commands`
+map (`app/src/types/commands.generated.ts`): each one receives the arguments the
 frontend sends and must return the result type it reads.
 
 ```typescript
@@ -80,8 +80,8 @@ expect(backend.callsTo("local_read_file")).toEqual([{ path: "/a.txt" }]);
 A command without a handler rejects and fails the test when it finishes, so a
 test lists every command its code reaches; put what a component asks on mount in
 one shared object and spread it (`CONNECTION_EDITOR_MOUNT` in
-`src/test/connectionEditorBackend.ts`, `FILE_BROWSER_MOUNT` in
-`src/test/fileBrowserBackend.ts`). `backend.handle({ … })` adds or replaces
+`app/src/test/connectionEditorBackend.ts`, `FILE_BROWSER_MOUNT` in
+`app/src/test/fileBrowserBackend.ts`). `backend.handle({ … })` adds or replaces
 handlers mid-test, and `backend.clearCalls()` forgets the calls so far.
 
 The map is generated from every production `invoke` call by
@@ -93,9 +93,9 @@ retyping an `invoke`; `scripts/check.sh`, the Code Quality job and
 
 A hand-typed `invoke` response only proves the frontend handles what the test
 author _thinks_ the backend sends. For the main IPC wrappers, use the golden
-JSON in `src/test/fixtures/wire/` instead. The `ipc_wire_fixtures` Rust test
-(`src-tauri/src/ipc_wire_fixtures.rs`) serializes the real DTOs into those
-files. `src/services/wireContract.test.ts` feeds them to the wrappers and pins
+JSON in `app/src/test/fixtures/wire/` instead. The `ipc_wire_fixtures` Rust test
+(`app/src-tauri/src/ipc_wire_fixtures.rs`) serializes the real DTOs into those
+files. `app/src/services/wireContract.test.ts` feeds them to the wrappers and pins
 the output: null vs absent keys, enum strings, numbers and flattened maps.
 
 After a serde change to one of those DTOs, regenerate the fixtures and commit
@@ -118,7 +118,7 @@ inputs, so every platform generates the same file.
 
 ## 6. Component-test timeout
 
-The global Vitest `testTimeout` is raised to **15000ms** in `vitest.config.ts`
+The global Vitest `testTimeout` is raised to **15000ms** in `app/vitest.config.ts`
 (the default is 5000ms). The React-DOM `createRoot` component tests are otherwise
 instant — immediately-resolving mocks, no real timers — but the `windows-latest`
 CI runner can spend minutes on environment setup alone, starving those tests
@@ -129,7 +129,7 @@ a per-`it` override (`it("…", async () => { … }, 30000)`) over lowering the 
 ## 7. Time and timers: the clock seam and fake timers
 
 Frontend code reads the time and schedules timers through one seam,
-`clock` from `src/utils/clock.ts`: `clock.now()` instead of `Date.now()`,
+`clock` from `app/src/utils/clock.ts`: `clock.now()` instead of `Date.now()`,
 `clock.monotonic()` instead of `performance.now()`, and
 `clock.setTimeout` / `clock.setInterval` (with the matching `clear*`) instead
 of the raw timers. The default clock looks the globals up at call time, so
@@ -143,10 +143,10 @@ Tests do not wait on the wall clock. Instead of
 `beforeEach` (and `vi.useRealTimers()` in `afterEach`) and advance virtual time
 with `await vi.advanceTimersByTimeAsync(ms)`; `vi.waitFor` advances fake timers
 while it polls. To let pending promises settle without any timer, use
-`flushAsync()` / `flushMacrotask()` from `src/test/flushAsync.ts`.
+`flushAsync()` / `flushMacrotask()` from `app/src/test/flushAsync.ts`.
 
 ESLint enforces both: it rejects the raw clock and timers in production code
 and the `new Promise(… setTimeout …)` sleep in tests. Files that still do
 either are grandfathered in `scripts/internal/clock-baseline.json`. The list
-only shrinks: `src/test/clockLint.test.ts` fails when a listed file no longer
+only shrinks: `app/src/test/clockLint.test.ts` fails when a listed file no longer
 needs its entry, so delete the entry in the same change that migrates the file.

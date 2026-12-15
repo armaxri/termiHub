@@ -46,7 +46,7 @@ def test_key_table_covers_every_menu_key_once():
     graded = (*EDIT_KEYS, *WINDOW_KEYS, QUIT_KEY)
     assert sorted(graded) == sorted(MENU_KEYS)
     assert len(set(graded)) == len(graded)
-    # The rdp-sidecar keymap's set-1 codes (rdp-sidecar/src/keymap.rs).
+    # The rdp-sidecar keymap's set-1 codes (crates/rdp-sidecar/src/keymap.rs).
     assert MENU_KEYS["a"].scancode == 0x1E
     assert MENU_KEYS["q"].scancode == 0x10
     assert len({k.scancode for k in MENU_KEYS.values()}) == len(MENU_KEYS)

@@ -15,7 +15,7 @@ The container agent is a release musl build with ``--features test-hooks``. The
 image's ``update-swap`` target stages a copy of that agent with a trailer
 appended (different bytes and SHA-256, still a launchable agent), signs it the
 way release CI does but with the committed TEST-ONLY key
-(``agent/keys/test-only/``), and arms the env hook with the staged path and
+(``crates/agent/keys/test-only/``), and arms the env hook with the staged path and
 digest. Only a ``test-hooks`` agent trusts that key; the apply runs the unchanged
 production confinement, digest and signature
 gates. Shipped agents never embed the key (CI:
@@ -25,7 +25,7 @@ gates. Shipped agents never embed the key (CI:
 
 A worker counts its own sessions as busy, and a persistent session it holds (or
 recovered unattached) keeps it busy, so an agent holding a persistent session
-never applies. Exactly as ``agent/tests/self_update_integration.rs::
+never applies. Exactly as ``crates/agent/tests/self_update_integration.rs::
 idle_auto_apply_keeps_the_hosts_persistent_sessions`` does at the agent level,
 one connection (the *holder*) owns the persistent session and another (the
 *applier*) owns the busy shell whose tab is the last one closed. The applier

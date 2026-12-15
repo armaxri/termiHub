@@ -32,7 +32,7 @@ Passphrase for all: `testpass123`
 > **Note:** every fixture is in OpenSSH format, which russh's `load_secret_key`
 > decrypts directly. Support for the legacy **encrypted PEM/SEC1** form
 > (`-----BEGIN EC PRIVATE KEY-----` with `Proc-Type/DEK-Info`), which russh
-> misparses as PKCS#1, lives in `core/src/backends/ssh/legacy_pem.rs` and is
+> misparses as PKCS#1, lives in `crates/core/src/backends/ssh/legacy_pem.rs` and is
 > covered by that module's own unit tests (with inline keys) rather than by these
 > fixtures.
 

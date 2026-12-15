@@ -17,20 +17,20 @@ const TRACKED = [
   "README.md",
   "docs/a.md",
   "docs/guide/b.md",
-  "core/src/lib.rs",
-  "core/Cargo.toml",
+  "crates/core/src/lib.rs",
+  "crates/core/Cargo.toml",
   ".github/workflows/ci.yml",
 ];
 
 describe("globToRegExp", () => {
   it("matches `**` across folders and `*` within one", () => {
-    expect(globToRegExp("core/**").test("core/src/lib.rs")).toBe(true);
-    expect(globToRegExp("core/*").test("core/src/lib.rs")).toBe(false);
-    expect(globToRegExp("core/*.toml").test("core/Cargo.toml")).toBe(true);
+    expect(globToRegExp("crates/core/**").test("crates/core/src/lib.rs")).toBe(true);
+    expect(globToRegExp("crates/core/*").test("crates/core/src/lib.rs")).toBe(false);
+    expect(globToRegExp("crates/core/*.toml").test("crates/core/Cargo.toml")).toBe(true);
     expect(globToRegExp("**/*.rs").test("lib.rs")).toBe(true);
-    expect(globToRegExp("**/*.rs").test("core/src/lib.rs")).toBe(true);
-    expect(globToRegExp("core/src/li?.rs").test("core/src/lib.rs")).toBe(true);
-    expect(globToRegExp("core/src/l[ia]b.rs").test("core/src/lib.rs")).toBe(true);
+    expect(globToRegExp("**/*.rs").test("crates/core/src/lib.rs")).toBe(true);
+    expect(globToRegExp("crates/core/src/li?.rs").test("crates/core/src/lib.rs")).toBe(true);
+    expect(globToRegExp("crates/core/src/l[ia]b.rs").test("crates/core/src/lib.rs")).toBe(true);
   });
 
   it("treats dots and other regex characters literally", () => {
@@ -43,7 +43,7 @@ describe("workflow path filters", () => {
 on:
   pull_request:
     paths:
-      - 'core/**'
+      - 'crates/core/**'
       - '!core/old/**'
   push:
     paths-ignore:
@@ -54,7 +54,7 @@ on:
   it("collects paths and paths-ignore per event", () => {
     expect(workflowPathFilters(workflow)).toEqual([
       { event: "push", key: "paths-ignore", pattern: "docs/**" },
-      { event: "pull_request", key: "paths", pattern: "core/**" },
+      { event: "pull_request", key: "paths", pattern: "crates/core/**" },
       { event: "pull_request", key: "paths", pattern: "!core/old/**" },
     ]);
   });
@@ -86,7 +86,10 @@ describe("staleChangeRules", () => {
   });
 
   it("reports roots with no tracked file under them and untracked files", () => {
-    const rules = { ROOTS: ["core/", "gone/"], FILES: ["core/Cargo.toml", "Cross.toml"] };
+    const rules = {
+      ROOTS: ["crates/core/", "gone/"],
+      FILES: ["crates/core/Cargo.toml", "Cross.toml"],
+    };
     expect(staleChangeRules(rules, TRACKED, {})).toEqual([
       "scripts/internal/ci-changes.mjs: ROOTS 'gone/' matches no tracked file",
       "scripts/internal/ci-changes.mjs: FILES 'Cross.toml' matches no tracked file",
@@ -128,7 +131,7 @@ describe("relativeLinks", () => {
 describe("brokenMarkdownLinks", () => {
   it("resolves links relative to the doc, folders and root-absolute links", () => {
     const docs = {
-      "docs/guide/b.md": "[a](../a.md) [dir](../guide/) [root](/core/src/lib.rs) [up](..)",
+      "docs/guide/b.md": "[a](../a.md) [dir](../guide/) [root](/crates/core/src/lib.rs) [up](..)",
     };
     expect(brokenMarkdownLinks(docs, TRACKED)).toEqual([]);
   });

@@ -117,7 +117,7 @@ and loading toasts are not listed. The list is kept in memory only and is empty 
 
 Every `toast.success`, `toast.info` and `toast.promise` call carries a `// toast-policy: <reason>`
 comment naming why it is not visible in place (`background`, `off-screen`, `undo`,
-`no-in-place-surface`, `dialog-status`, `explains-outcome`). `src/components/ui/Toast/toastPolicy.test.ts`
+`no-in-place-surface`, `dialog-status`, `explains-outcome`). `app/src/components/ui/Toast/toastPolicy.test.ts`
 fails on an untagged call, so a new success toast always comes with its justification.
 
 ## Error toasts
@@ -150,7 +150,7 @@ toast.failure({ title: `Couldn't stop ${name}`, reason: err, retry: () => stop(i
 things fail, the description names them with their reason, "web1, web2, db (permission denied)".
 A longer list names the first three ("web1, web2, db and 4 more") and puts every item with its
 reason behind a "Details" disclosure (`toast.failure({ …, details })`, built by
-`failureListText` in `src/utils/failureList.ts`). A **partial result** whose buttons act on what
+`failureListText` in `app/src/utils/failureList.ts`). A **partial result** whose buttons act on what
 did go through says that first: "Imported 9 of 12 connections into Work", then "3 couldn't be
 saved: …", with Show and Undo for the 9. It is one toast, never a failure beside a success.
 
@@ -160,12 +160,12 @@ a report about the program). Why the split: a title that only names the action s
 a stack of toasts, and screen readers announce the short title first, then the reason.
 
 Titles that already name the outcome ("Connection failed", "Upload interrupted") are fine; the rule
-is about the action toasts. `src/components/ui/Toast/errorToastCopy.test.ts` fails on a new error
+is about the action toasts. `app/src/components/ui/Toast/errorToastCopy.test.ts` fails on a new error
 toast title that starts "Failed to" or "Could not" or carries the raw error. A raw error is any
 interpolated error-ish value (`${err}`, `${message}`, `${err.message}`, `${lastError}`, `${reason}`)
 and any `: ${…}` tail that ends the title, whatever the value is called
 ([#7098](https://github.com/armaxri/termiHub/issues/7098)). The toasts written
-before the rule are counted per file in `src/components/ui/Toast/errorToastBaseline.json`; the
+before the rule are counted per file in `app/src/components/ui/Toast/errorToastBaseline.json`; the
 counts must match exactly, so the list only shrinks. After fixing toasts, lower the file's count
 (or remove the entry) in the same commit.
 
@@ -196,7 +196,7 @@ Name the credential storage options exactly as their option cards do, wherever t
 them: **OS Keychain**, **Master password** and **Don't save passwords**
 ([#5685](https://github.com/armaxri/termiHub/issues/5685)). "OS Keychain" keeps its capital K
 everywhere ("stored in the OS Keychain"). Text that refers to the options takes the labels from
-`CREDENTIAL_STORAGE_CHOICES` (`src/utils/credentialStorageCopy.ts`) instead of retyping them.
+`CREDENTIAL_STORAGE_CHOICES` (`app/src/utils/credentialStorageCopy.ts`) instead of retyping them.
 
 | Do                                           | Don't                                        |
 | -------------------------------------------- | -------------------------------------------- |
@@ -232,7 +232,7 @@ Services view's New menu).
 
 A connection's state reads the same on every surface: the sidebar, tabs, the status bar, overlays
 and toasts ([#6159](https://github.com/armaxri/termiHub/issues/6159)). The
-words live in one map, `src/utils/connectionStateCopy.ts`, which reads them from the message catalog;
+words live in one map, `app/src/utils/connectionStateCopy.ts`, which reads them from the message catalog;
 `connectionStateCopy.test.ts` fails when a surface types its own or uses a retired word.
 
 | State             | Word (dot, tooltip, accessible name) | Heading (overlay, banner, toast) | Verb                  |
@@ -274,7 +274,7 @@ words live in one map, `src/utils/connectionStateCopy.ts`, which reads them from
   strip where nothing dropped, such as **Agent installed** (#7454).
 - **Not connected** is neutral: nothing failed. It is grey, and its verb is **Connect**.
 - **Why** a connect failed is not a state word. An agent row says it with `agentFailureReason`
-  (`src/components/Sidebar/agentFailureReason.ts`, #6160); a terminal says it on its failure
+  (`app/src/components/Sidebar/agentFailureReason.ts`, #6160); a terminal says it on its failure
   screen.
 - **One surface per object.** A tab's state shows on the tab and in its pane; a monitor's in the
   status bar; an agent's on its row. A toast adds only what no surface shows (see
@@ -315,7 +315,7 @@ not fit, **a name loses its middle and prose loses its end.**
   segments, tunnel targets — are cut in their middle: `Production databa…datacenter`, not
   `Production database replica in th…`. Names that differ only at their end
   (`replica eu-central 4`, `replica eu-central 5`) stay apart. Every one splits through the
-  shared word-aware cut (`splitNameForMiddleTruncation` in `src/utils/middleTruncation.ts`):
+  shared word-aware cut (`splitNameForMiddleTruncation` in `app/src/utils/middleTruncation.ts`):
   prose-like names give way between whole words, id-like tokens keep their last characters,
   a short host with its port is never cut, and a short name (`Deploy staging`) still keeps
   its end (`Depl…staging`). Use `TruncatedText` with `keepEnd`, `MiddleCutText`
@@ -388,7 +388,7 @@ services, HTTP monitors, plugins) shows:
 - **The name the user gave the item.**
 - **Its short description**, when the user wrote one: muted, under the name, up to two lines. A
   description is optional, single line and at most 80 characters
-  (`ITEM_DESCRIPTION_MAX_LENGTH` in `src/utils/itemDescription.ts`). No description, no line.
+  (`ITEM_DESCRIPTION_MAX_LENGTH` in `app/src/utils/itemDescription.ts`). No description, no line.
 - **A compact state marker, only when the state needs attention:** running, error or failed,
   waiting, cannot run, connected, disabled, paused. A routine state that the dot already says
   ("connected") is not a marker.
@@ -510,7 +510,7 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
 
 "Something waits for you" is said one way everywhere
 ([#6901](https://github.com/armaxri/termiHub/issues/6901)). The words and tones live in
-`src/utils/attention.ts`.
+`app/src/utils/attention.ts`.
 
 - **Two tones.** Amber (`notice`) for something offered or waiting for a step: an update, a
   download, a restart. Red (`error`) for something that failed, and for a security update.
@@ -548,7 +548,7 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
 ## Empty sidebar areas
 
 Every sidebar area that has nothing yet shows the same empty state (#6579), through
-`SidebarEmptyState` in `src/components/ui/SidebarEmptyState.tsx`:
+`SidebarEmptyState` in `app/src/components/ui/SidebarEmptyState.tsx`:
 
 - The area's activity-bar icon.
 - The title **"No <things> yet"**, with no final period ("No workspaces yet", not "No workspaces
@@ -565,18 +565,18 @@ Every sidebar area that has nothing yet shows the same empty state (#6579), thro
 
 A group inside an area (Remote agents, Monitors, Schedules) uses the `compact` form: no icon, the
 same title, sentence and button. Search with no results stays a plain one-line `EmptyState`
-("No sessions match “x”."). `src/components/ui/sidebarEmptyStateGuard.test.ts` checks every use for
+("No sessions match “x”."). `app/src/components/ui/sidebarEmptyStateGuard.test.ts` checks every use for
 an icon and the title form.
 
 ## Changing existing copy
 
 - Update every test, system test and visual expectation that asserts the old string.
 - When a Settings label changes, add the old phrasing to that setting's `keywords` in
-  `src/components/Settings/settingsRegistry.ts`, so Settings search still finds it.
+  `app/src/components/Settings/settingsRegistry.ts`, so Settings search still finds it.
 
 ## Enforcement
 
-ESLint enforces the mechanically checkable rules on production frontend code (`src/`, not tests)
+ESLint enforces the mechanically checkable rules on production frontend code (`app/src/`, not tests)
 through the local rule in
 [`scripts/internal/eslint-copy-style.mjs`](../scripts/internal/eslint-copy-style.mjs):
 
@@ -600,7 +600,7 @@ accessible names and tooltips (the `aria-label`, `title`, `tooltip` and `heading
 descriptors keep their titles (for example `classifyAgentError`).
 
 Menu items are the text of `MenuItem`, `MenuCheckboxItem`, `MenuRadioItem`, `MenuSubTrigger` and
-`MenuLabel` from `src/components/ui/Menu.tsx` (or a raw Radix `*.Item`), plus `label:` fields of
+`MenuLabel` from `app/src/components/ui/Menu.tsx` (or a raw Radix `*.Item`), plus `label:` fields of
 menu and command descriptors. Text inside a nested component (an icon, a shortcut hint) is not
 checked as the label. The native macOS app menu (Rust) follows Apple's Title Case convention and
 is not linted.

@@ -12,7 +12,7 @@ dropped from ``script-src``.
 Why disk-seeding rather than the install UI: the plugin manager scans
 ``<config>/plugins/<id>/`` for a directory with a valid ``manifest.json`` and
 derives each plugin's enabled/active state from ``plugin-state.json`` at that
-root (``core/src/plugin/manager.rs``). Signing/trust gates only the *package
+root (``crates/core/src/plugin/manager.rs``). Signing/trust gates only the *package
 install* path, not the directory scan — so writing the plugin files directly is
 a faithful stand-in for an installed plugin, without needing a signed
 ``.termihub-plugin`` package. The write runs in the restart down-window (the

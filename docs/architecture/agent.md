@@ -1,6 +1,6 @@
 # Remote Agent
 
-`termihub-agent` (`agent/`) runs on a remote Linux, macOS or Windows host. The desktop starts it
+`termihub-agent` (`crates/agent/`) runs on a remote Linux, macOS or Windows host. The desktop starts it
 over SSH and talks JSON-RPC 2.0 over NDJSON on the exec channel's stdio. It hosts sessions that
 survive desktop disconnects and agent restarts, plus file browsing, monitoring, tunnels, embedded
 servers and network tools next to the target. The wire protocol is specified in
@@ -43,40 +43,40 @@ graph LR
 ```
 
 - **Daemon IPC.** Frames are `[type: 1 B][length: 4 B BE][payload]`
-  (`agent/src/daemon/protocol.rs`) over a Unix domain socket (`0o700` directory) or a Windows
-  named pipe with a per-user DACL (`agent/src/daemon/transport.rs`). No TCP port is opened.
+  (`crates/agent/src/daemon/protocol.rs`) over a Unix domain socket (`0o700` directory) or a Windows
+  named pipe with a per-user DACL (`crates/agent/src/daemon/transport.rs`). No TCP port is opened.
 - **Detached on every platform.** `daemon/spawn.rs` starts a daemon as an orphaned child on Unix
   and with `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW` on Windows; shells use
   portable-pty (ConPTY on Windows). Persistent sessions therefore work on Windows too.
 - **Single attach.** A daemon serves one worker at a time; a new attach takes over the I/O. A
   restarted worker re-attaches and receives the ring-buffer replay.
-- **State.** `state.json` (`agent/src/state/`) records sessions for recovery after a worker
+- **State.** `state.json` (`crates/agent/src/state/`) records sessions for recovery after a worker
   restart; daemons are also found by probing their endpoints, so a lost file does not lose
   sessions.
 
 ## Modules
 
-| Module              | Location                       | Responsibility                                                                                                                                                                   |
-| ------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **IO**              | `agent/src/io/`                | stdio and TCP transports, request lanes, in-flight cancellation, notification queue, update auth                                                                                 |
-| **Handler**         | `agent/src/handler/`           | The JSON-RPC dispatcher (`jsonrpsee` `RpcModule`); `connection.*` methods route generically through the registry                                                                 |
-| **Session**         | `agent/src/session/`           | `SessionManager` (create, attach, detach, close, recover), connection definitions, agent forwarding, output budget                                                               |
-| **Daemon**          | `agent/src/daemon/`            | Frame protocol, IPC transport, daemon process, client, serial reopen, file/monitoring/process RPCs over the daemon                                                               |
-| **Registry**        | `agent/src/registry.rs`        | Agent `ConnectionTypeRegistry`: the core backends plus FTP; no graphical types                                                                                                   |
-| **Transport**       | `agent/src/transport.rs`       | Adapters from core traits (`OutputSink`, `ProcessSpawner`) to the daemon infrastructure                                                                                          |
-| **Client registry** | `agent/src/client_registry.rs` | The worker's record of its connected desktop                                                                                                                                     |
-| **Registry daemon** | `agent/src/registry_daemon/`   | The host-wide registry role                                                                                                                                                      |
-| **Files**           | `agent/src/files/`             | Connection-scoped file browsing (local, SFTP relay for SSH targets, Docker)                                                                                                      |
-| **Monitoring**      | `agent/src/monitoring/`        | Stats of the agent host and of SSH targets, over the core collectors                                                                                                             |
-| **Tunnel**          | `agent/src/tunnel/`            | Agent-hosted SSH tunnels over the core tunnel substrate                                                                                                                          |
-| **Service**         | `agent/src/service/`           | Agent-hosted embedded HTTP/FTP/TFTP servers                                                                                                                                      |
-| **Network**         | `agent/src/network/`           | Streaming tool runs (`tool.start`) over the core tool registry                                                                                                                   |
-| **KI prompt**       | `agent/src/ki_prompt/`         | Relays SSH keyboard-interactive (OTP, 2FA, PAM) prompts to the desktop                                                                                                           |
-| **Update**          | `agent/src/update/`            | Staging, signature check and apply of agent updates; optional self-update from GitHub (off by default)                                                                           |
-| **Store version**   | `agent/src/store_version.rs`   | Schema versioning and downgrade safety for the agent's JSON stores (the shared `core::util::persist` layer)                                                                      |
-| **File log**        | `agent/src/file_log.rs`        | Size-bounded rotating log per process, `<config-dir>/logs/termihub-agent-<role>-<pid>.log`, one budget for the folder                                                            |
-| **Log framing**     | `agent/src/log_frame.rs`       | Each `--stdio` log record goes to stderr as one framed JSON line that the desktop re-emits at its level (see [Stderr log side-band](../remote-protocol.md#stderr-log-side-band)) |
-| **Panic hook**      | `agent/src/panic_hook.rs`      | Redacted crash reports in `<config-dir>/logs/crash-reports/` (see [ADR-16](../architecture.md#adr-16-local-only-diagnosability-no-telemetry))                                    |
+| Module              | Location                              | Responsibility                                                                                                                                                                   |
+| ------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **IO**              | `crates/agent/src/io/`                | stdio and TCP transports, request lanes, in-flight cancellation, notification queue, update auth                                                                                 |
+| **Handler**         | `crates/agent/src/handler/`           | The JSON-RPC dispatcher (`jsonrpsee` `RpcModule`); `connection.*` methods route generically through the registry                                                                 |
+| **Session**         | `crates/agent/src/session/`           | `SessionManager` (create, attach, detach, close, recover), connection definitions, agent forwarding, output budget                                                               |
+| **Daemon**          | `crates/agent/src/daemon/`            | Frame protocol, IPC transport, daemon process, client, serial reopen, file/monitoring/process RPCs over the daemon                                                               |
+| **Registry**        | `crates/agent/src/registry.rs`        | Agent `ConnectionTypeRegistry`: the core backends plus FTP; no graphical types                                                                                                   |
+| **Transport**       | `crates/agent/src/transport.rs`       | Adapters from core traits (`OutputSink`, `ProcessSpawner`) to the daemon infrastructure                                                                                          |
+| **Client registry** | `crates/agent/src/client_registry.rs` | The worker's record of its connected desktop                                                                                                                                     |
+| **Registry daemon** | `crates/agent/src/registry_daemon/`   | The host-wide registry role                                                                                                                                                      |
+| **Files**           | `crates/agent/src/files/`             | Connection-scoped file browsing (local, SFTP relay for SSH targets, Docker)                                                                                                      |
+| **Monitoring**      | `crates/agent/src/monitoring/`        | Stats of the agent host and of SSH targets, over the core collectors                                                                                                             |
+| **Tunnel**          | `crates/agent/src/tunnel/`            | Agent-hosted SSH tunnels over the core tunnel substrate                                                                                                                          |
+| **Service**         | `crates/agent/src/service/`           | Agent-hosted embedded HTTP/FTP/TFTP servers                                                                                                                                      |
+| **Network**         | `crates/agent/src/network/`           | Streaming tool runs (`tool.start`) over the core tool registry                                                                                                                   |
+| **KI prompt**       | `crates/agent/src/ki_prompt/`         | Relays SSH keyboard-interactive (OTP, 2FA, PAM) prompts to the desktop                                                                                                           |
+| **Update**          | `crates/agent/src/update/`            | Staging, signature check and apply of agent updates; optional self-update from GitHub (off by default)                                                                           |
+| **Store version**   | `crates/agent/src/store_version.rs`   | Schema versioning and downgrade safety for the agent's JSON stores (the shared `core::util::persist` layer)                                                                      |
+| **File log**        | `crates/agent/src/file_log.rs`        | Size-bounded rotating log per process, `<config-dir>/logs/termihub-agent-<role>-<pid>.log`, one budget for the folder                                                            |
+| **Log framing**     | `crates/agent/src/log_frame.rs`       | Each `--stdio` log record goes to stderr as one framed JSON line that the desktop re-emits at its level (see [Stderr log side-band](../remote-protocol.md#stderr-log-side-band)) |
+| **Panic hook**      | `crates/agent/src/panic_hook.rs`      | Redacted crash reports in `<config-dir>/logs/crash-reports/` (see [ADR-16](../architecture.md#adr-16-local-only-diagnosability-no-telemetry))                                    |
 
 ## State on the host
 
@@ -101,8 +101,8 @@ An agent's saved config has two parts, edited on two tabs of the connection edit
 
 - **Transport** (**Connection** tab): host, port, credentials and the agent path. These are
   needed to reach the agent; a change takes effect on the next connect.
-- **Runtime** (**Agent** tab, `src/components/ConnectionEditor/AgentSettingsForm.tsx`):
-  `AgentSettings` (`src-tauri/src/connection/config.rs`), that is monitoring, file browser and
+- **Runtime** (**Agent** tab, `app/src/components/ConnectionEditor/AgentSettingsForm.tsx`):
+  `AgentSettings` (`app/src-tauri/src/connection/config.rs`), that is monitoring, file browser and
   Docker on or off, default shell, starting directory, log level, verbose tracing and the
   background-session buffer size. They are stored with the agent in `connections.json`, sent in
   `initialize`, and, while connected, pushed live with `agent.settingsUpdate`
@@ -139,8 +139,8 @@ stateDiagram-v2
   dropped.
 - Connecting and reconnecting agents are listed in Open Connections, where they can be cancelled.
 
-On the desktop side the agent is driven by `src-tauri/src/terminal/agent_manager.rs` (connection,
-I/O task, reconnect, recovery) and proxied per session by `src-tauri/src/session/remote_proxy.rs`.
+On the desktop side the agent is driven by `app/src-tauri/src/terminal/agent_manager.rs` (connection,
+I/O task, reconnect, recovery) and proxied per session by `app/src-tauri/src/session/remote_proxy.rs`.
 
 ## Creating an agent session
 
@@ -171,13 +171,13 @@ Session lifecycle methods share the `connection.*` namespace (`create`, `attach`
 ## Deployment
 
 When an agent connects and the binary is missing or incompatible, the desktop installs it
-(`src-tauri/src/terminal/agent_deploy.rs`, `agent_install.rs`, `agent_setup.rs`):
+(`app/src-tauri/src/terminal/agent_deploy.rs`, `agent_install.rs`, `agent_setup.rs`):
 
 1. Detect the remote OS and architecture (`uname -s`/`uname -m`, or the Windows probes when the
    OpenSSH shell is cmd.exe or PowerShell).
 2. Resolve the binary: a release asset downloaded from GitHub, or a local build. Check that its
    architecture matches the host, and verify its Ed25519 signature
-   (`core/src/agent_update_signature.rs`; key compiled in from `agent/keys/update-signing.pub.pem`).
+   (`crates/core/src/agent_update_signature.rs`; key compiled in from `crates/agent/keys/update-signing.pub.pem`).
 3. Upload it via SFTP and install it: `~/.local/bin/termihub-agent` on Linux and macOS (or the
    saved custom agent path; a path with shell characters or a file there that is not a termiHub
    agent is refused), `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe` on Windows, with
@@ -194,7 +194,7 @@ When an agent connects and the binary is missing or incompatible, the desktop in
 | x64 Windows   | `windows-x64`        |
 | ARM64 Windows | `windows-arm64`      |
 
-The mapping is `core/src/agent_release_asset.rs`. Linux agents are static musl binaries
+The mapping is `crates/core/src/agent_release_asset.rs`. Linux agents are static musl binaries
 cross-compiled with `cross-rs`; macOS and Windows agents are built natively
 (`scripts/build-agents.sh`).
 
@@ -226,17 +226,17 @@ sequenceDiagram
   their daemons outlive the swap and are re-attached by the new worker.
 - An update needs the auth token from the agent's `updateAuthTokenPath`, a SHA-256 re-checked just
   before the swap, and, for release-built agents, the Ed25519 signature.
-- **Compatibility** (`core/src/util/version.rs`): an agent serves a desktop when both have the
+- **Compatibility** (`crates/core/src/util/version.rs`): an agent serves a desktop when both have the
   same major version and the agent's minor is at least the desktop's. Patch and pre-release are
   ignored. A newer agent therefore never breaks an older desktop; an older minor is
   `AgentTooOld`, another major `MajorMismatch`.
-- **Binary resolution** (`src-tauri/src/terminal/agent_binary.rs`): the local cache
+- **Binary resolution** (`app/src-tauri/src/terminal/agent_binary.rs`): the local cache
   (`~/.cache/termihub/agent-binaries/<version>/`), then the binary bundled with the app, then a
   GitHub release download. Every result is checked against its `.sha256` and `.sig` sidecars
   before any deploy; release builds fail closed when a sidecar is missing.
 - **Deferred update**: the pending update is recorded in `state.json` and applied when the last
   session closes; the swap re-execs the agent (Unix) while the session daemons keep running.
-- The optional self-update (`agent/src/update/github.rs`, off unless the agent's
+- The optional self-update (`crates/agent/src/update/github.rs`, off unless the agent's
   `allowSelfUpdate` is on) checks GitHub every 24 hours, stages and verifies a newer release while
   no session is active, and emits `agent.update_available`, which drives the desktop's update
   strip. With the `immediate` or `deferred` update strategy a staged update is applied when the

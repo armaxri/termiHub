@@ -25,7 +25,7 @@ Export Diagnostics (#3571) with the zip's contents verified
 automatically. Since #5860 there is one backup flow: the passwords-only export
 is gone and Backup & restore restores a file an older termiHub exported (the
 overwrite path of #4076 is unit-tested in ``OlderPasswordImport.test.tsx`` and
-``src-tauri/src/credential/vault/tests.rs``).
+``app/src-tauri/src/credential/vault/tests.rs``).
 
 Covered (#4122): a cancelled save writes nothing and leaves the export dialog
 usable.
@@ -73,7 +73,7 @@ _STORED_SSH_PASSWORD = "harness-ssh-secret-1004"
 #: Password protecting the encrypted export blob.
 _EXPORT_PASSWORD = "harness-export-pw-1004"
 #: A password file the removed Settings ▸ Security ▸ Export vault made (#5860), and
-#: its passphrase (``src-tauri/src/credential/vault/tests.rs`` opens it too).
+#: its passphrase (``app/src-tauri/src/credential/vault/tests.rs`` opens it too).
 _OLDER_EXPORT_FIXTURE = (
     Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "credentials" / "older-export.json"
 )

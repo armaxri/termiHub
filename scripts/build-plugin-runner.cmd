@@ -3,7 +3,7 @@ REM Build the plugin runner (termihub-plugin-runner.exe) and optionally stage it
 REM
 REM The runner (#4182) is the out-of-process host for native plugin backends. It
 REM is a workspace member, but ships like the RDP sidecar: NEXT TO the desktop
-REM binary via Tauri `externalBin` (#4202). core\build.rs embeds the staged
+REM binary via Tauri `externalBin` (#4202). crates\core\build.rs embeds the staged
 REM file's SHA-256, which the app checks before spawning the bundled runner.
 REM
 REM Usage: scripts\build-plugin-runner.cmd [--release] [--locked] [--target <triple>]
@@ -14,7 +14,7 @@ REM                         stale Cargo.lock (release builds use it, #4282).
 REM   --target <triple>     Cross-build for a specific Rust target triple (e.g.
 REM                         aarch64-pc-windows-msvc). Default: the host triple.
 REM                         Output lands under target\<triple>\<profile>\.
-REM   --tauri-externalbin   Stage the binary into src-tauri\binaries\ named
+REM   --tauri-externalbin   Stage the binary into app\src-tauri\binaries\ named
 REM                         termihub-plugin-runner-<triple>.exe, the layout Tauri
 REM                         `externalBin` expects, plus a .sha256 sidecar.
 REM   --out <dir>           Also copy the binary into <dir> (e.g. next to a
@@ -94,7 +94,7 @@ echo                                        [--tauri-externalbin] [--out ^<dir^>
 echo   --release             Build with optimizations (default: debug).
 echo   --locked              Fail instead of updating a stale Cargo.lock.
 echo   --target ^<triple^>     Cross-build for a Rust target triple (default: host).
-echo   --tauri-externalbin   Stage src-tauri\binaries\termihub-plugin-runner-^<triple^>.exe
+echo   --tauri-externalbin   Stage app\src-tauri\binaries\termihub-plugin-runner-^<triple^>.exe
 echo                         for Tauri externalBin, plus a .sha256 sidecar.
 echo   --out ^<dir^>           Also copy the built binary into ^<dir^>.
 exit /b 0
@@ -127,7 +127,7 @@ if defined TARGET (
 
 REM Windows MSVC: link the Visual C++ runtime statically (#4172), so the runner
 REM shipped in the installer needs no VC++ redistributable, like termihub.exe
-REM (src-tauri\build.rs) and the RDP helper. With an explicit --target, RUSTFLAGS
+REM (app\src-tauri\build.rs) and the RDP helper. With an explicit --target, RUSTFLAGS
 REM reach only the target's crates, never build scripts or proc macros, and
 REM `cc`-built C code follows the crt-static target feature to /MT.
 if defined TARGET if not "!TARGET:-windows-msvc=!"=="!TARGET!" set "RUSTFLAGS=!RUSTFLAGS! -C target-feature=+crt-static"
@@ -149,7 +149,7 @@ echo Built: %BIN_PATH%
 if not "%EXTERNALBIN%"=="1" goto after_externalbin
 REM Tauri appends -<triple> (and .exe on Windows targets); it strips the triple
 REM at bundle time, leaving termihub-plugin-runner[.exe] next to the app binary.
-set "STAGE_DIR=src-tauri\binaries"
+set "STAGE_DIR=app\src-tauri\binaries"
 set "STAGE_NAME=termihub-plugin-runner-%TARGET%%EXE_SUFFIX%"
 set "STAGED=%STAGE_DIR%\%STAGE_NAME%"
 if not exist "%STAGE_DIR%" mkdir "%STAGE_DIR%"
@@ -160,7 +160,7 @@ if errorlevel 1 (
 )
 echo Staged for Tauri externalBin: %STAGED%
 
-REM core\build.rs hashes the staged binary itself to embed the digest the host
+REM crates\core\build.rs hashes the staged binary itself to embed the digest the host
 REM checks before spawn, so this `.sha256` file is transparency/local
 REM verification only -- but it must never be empty or bogus (#3475).
 call :write_checksum "%STAGED%"

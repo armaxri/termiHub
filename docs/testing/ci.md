@@ -210,13 +210,13 @@ build, no Docker), binds all three, so a deliberate app change fails in its own
 PR and not in a later nightly:
 
 - **Test ids**: every `data-testid` a selector call uses exists in
-  `src/**`.
+  `app/src/**`.
 - **UI copy**: every string literal the harness compares with rendered
   text — `driver.get_text(...)`, `get_attribute` for a copy attribute
   (`aria-label`, `title`, `placeholder`, `aria-description`, `alt`), a helper
   that returns one of
   them, or a local assigned from one — can be rendered by the app. It is bound
-  when it occurs in a non-test source (`src/**`, or the Rust of `src-tauri`,
+  when it occurs in a non-test source (`app/src/**`, or the Rust of `src-tauri`,
   `core` and `agent`, whose messages the UI shows), matches a message template
   (`"To save: {list}."`), is counted copy (`"3 items"` where the source reads
   `{count} items`), or is built from phrases that each occur there. Comments do
@@ -456,7 +456,7 @@ termihub_harness.stress_repeat run --kind cargo --package termihub-core
 
 **The SSH resize-then-type leg** runs on the Windows SSH Host lane instead, as a dispatch
 mode: only the `bash` leg's SSH resize-then-type repro
-(`core/tests/resize_input_repro.rs`, control without and production with the
+(`crates/core/tests/resize_input_repro.rs`, control without and production with the
 resize nudge), optionally with a large SFTP upload to the same sshd during both
 measured sessions and with the waits the nightly typed at:
 
@@ -649,12 +649,12 @@ secret, keep that from happening:
   workstation. The Docker fixture image builds keep their own bounded retry.
 
 **Test images the tests start themselves.** The Rust and Python
-tests that start a public image (the `core/tests/docker_*` suites, which also
+tests that start a public image (the `crates/core/tests/docker_*` suites, which also
 run in the per-PR _Run Tests_ gate without the mirror action, the agent Docker
 suites and `test_external_spawn.py`) never name a Docker Hub image. They use
 the ECR Public mirror of the Docker library (`public.ecr.aws/docker/library`),
 which has no anonymous Docker Hub pull limit, through one shared definition:
-`core/src/test_images.rs` (`ALPINE_3`, `ALPINE_LATEST`, `mirrored()`) for Rust
+`crates/core/src/test_images.rs` (`ALPINE_3`, `ALPINE_LATEST`, `mirrored()`) for Rust
 and `tests/system/termihub_harness/container_images.py` for Python. Their pull
 helpers (`test_images::ensure_image`, the agent's `common::pull_test_image`,
 `container_images.pull_image`) retry a `429` or transient registry error with
@@ -680,7 +680,7 @@ not available to pull requests from forks.
 
 To give the merge gate _some_ app-boot coverage without the nightly lane's build
 cost, the frontend Vitest job runs a lightweight shell-mount smoke
-([`src/App.smoke.test.tsx`](../../src/App.smoke.test.tsx)). It mounts the whole
+([`app/src/App.smoke.test.tsx`](../../app/src/App.smoke.test.tsx)). It mounts the whole
 `App` component tree in jsdom against the default store state and asserts every
 top-level region (activity bar, terminal view, status bar, sidebar) renders and
 the `ErrorBoundary` did not trip. This catches a **broad boot/wiring break** — a
@@ -688,7 +688,7 @@ bad import, a removed provider, a hook that throws on mount, a store selector
 that crashes on the initial state — on every frontend PR (in the Frontend Tests shards) and on all three
 OSes post-merge (see the CI lanes in [contributing.md](../contributing.md)). It runs in a fraction of a second: a single
 React-DOM `createRoot` mount, no app build, no Docker, all Tauri IPC stubbed in
-[`src/test/setup.ts`](../../src/test/setup.ts). It deliberately asserts only the
+[`app/src/test/setup.ts`](../../app/src/test/setup.ts). It deliberately asserts only the
 coarse shell (fast, non-flaky); backend hydration and deep behavior stay with
 the per-component tests and the nightly integration lane. The real per-platform
 boot under CSP
@@ -697,7 +697,7 @@ nightly integration check — the two are complementary, not a substitute.
 
 ## Windows agent CI coverage
 
-The remote agent (`agent/`) is built and tested on Windows via dedicated CI jobs:
+The remote agent (`crates/agent/`) is built and tested on Windows via dedicated CI jobs:
 
 - **Build + test** ([`agent.yml`](../../.github/workflows/agent.yml)): the `build-windows` job (post-merge only, on push to `develop`/`main`) runs on `windows-latest`, builds the agent for `x86_64-pc-windows-msvc` (native MSVC — cross-rs cannot build the MSVC ABI), and runs `cargo test -p termihub-agent -p termihub-core --all-features`. The full workspace test suite (a superset of those tests) also runs on `windows-latest` via the [`code-quality.yml`](../../.github/workflows/code-quality.yml) `tests` matrix — on every PR that changes Rust, and post-merge.
 - **Release artifact** ([`release.yml`](../../.github/workflows/release.yml)): the `agent-binaries-windows` job ships `termihub-agent-windows-x64.exe` and `termihub-agent-windows-arm64.exe` (cross-compiled from the x64 runner) alongside the Linux and macOS agent binaries on every tagged release.
@@ -705,7 +705,7 @@ The remote agent (`agent/`) is built and tested on Windows via dedicated CI jobs
 
 ### Live-agent-TCP tests run serially on Windows
 
-16 live-agent-TCP tests — 15 in `agent/tests/local_agent_integration.rs` and 1 in `agent/tests/tcp_listener_readiness.rs`, all named `live_agent_tcp_*` — each spawn a real `termihub-agent --listen` process and drive it over TCP. On the shared Windows test legs, cold-starting many agents at once alongside the rest of the suite oversubscribes the runner's few cores until an agent answers past any reasonable deadline (`Os { code: 10060, kind: TimedOut }`). The cause is environmental, so the tests run in isolation there:
+16 live-agent-TCP tests — 15 in `crates/agent/tests/local_agent_integration.rs` and 1 in `crates/agent/tests/tcp_listener_readiness.rs`, all named `live_agent_tcp_*` — each spawn a real `termihub-agent --listen` process and drive it over TCP. On the shared Windows test legs, cold-starting many agents at once alongside the rest of the suite oversubscribes the runner's few cores until an agent answers past any reasonable deadline (`Os { code: 10060, kind: TimedOut }`). The cause is environmental, so the tests run in isolation there:
 
 - **The shared Windows legs skip them.** Code Quality's `Run Tests (windows-latest)` and `agent.yml`'s post-merge `build-windows` set `CI_RUST_TESTS_SPLIT_SERIAL=1`, which makes [`ci-rust-tests.sh`](../../scripts/internal/ci-rust-tests.sh) `bulk`/`heavy` pass `--skip live_agent_tcp_`.
 - **A dedicated, blocking job runs exactly them, serially.** Code Quality's **`Agent Live Tests (Windows, serial)`** job runs `ci-rust-tests.sh serial`, i.e. only the `live_agent_tcp_*` tests with `--test-threads=1` (one agent cold-start at a time, nothing else on the runner) and `TERMIHUB_TEST_TIMING=1`, so a failure names the slow phase (gate wait, cold start or first RPC). It runs post-merge only: on every push to `develop`/`main` and on `workflow_dispatch`, never on a PR.

@@ -10,19 +10,19 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { Globe, Save } from "lucide-react";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/FileEditor/FileEditor.css";
-import { applyTheme } from "../../../src/themes/engine";
-import { Button, TooltipProvider } from "../../../src/components/ui";
-import { ICON_SIZE } from "../../../src/components/ui/iconSize";
-import { EditorLinkBadge } from "../../../src/components/FileEditor/EditorLinkBadge";
-import { EditorLinkBanner } from "../../../src/components/FileEditor/EditorLinkBanner";
-import { EditorLoadError } from "../../../src/components/FileEditor/EditorLoadError";
-import { SaveErrorBanner } from "../../../src/components/FileEditor/SaveErrorBanner";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/FileEditor/FileEditor.css";
+import { applyTheme } from "../../../app/src/themes/engine";
+import { Button, TooltipProvider } from "../../../app/src/components/ui";
+import { ICON_SIZE } from "../../../app/src/components/ui/iconSize";
+import { EditorLinkBadge } from "../../../app/src/components/FileEditor/EditorLinkBadge";
+import { EditorLinkBanner } from "../../../app/src/components/FileEditor/EditorLinkBanner";
+import { EditorLoadError } from "../../../app/src/components/FileEditor/EditorLoadError";
+import { SaveErrorBanner } from "../../../app/src/components/FileEditor/SaveErrorBanner";
 import {
   describeEditorFailure,
   type RemoteLink,
-} from "../../../src/components/FileEditor/remoteEditorSafety";
+} from "../../../app/src/components/FileEditor/remoteEditorSafety";
 
 const params = new URLSearchParams(location.search);
 applyTheme(params.get("theme") === "light" ? "light" : "dark");

@@ -3,7 +3,7 @@
 Machinery group (no app, no Windows): :func:`git_bash_installed_at` is a pure
 function of its path list, so both the present and absent cases are asserted on
 any host against real temp files. This mirrors the backend's
-``GIT_BASH_PATHS.iter().any(...)`` probe in ``core/src/session/shell.rs`` so the
+``GIT_BASH_PATHS.iter().any(...)`` probe in ``crates/core/src/session/shell.rs`` so the
 Python gate and the backend agree on what counts as an installed Git Bash.
 """
 

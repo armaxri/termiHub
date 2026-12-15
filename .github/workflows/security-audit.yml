@@ -19,7 +19,7 @@ name: Security Audit
 # develop stayed green (#2547), so such findings surface post-merge instead.
 # The rdp-sidecar crate is workspace-excluded with its OWN Cargo.lock, so it has
 # its own job here ("Security Audit (RDP sidecar)": cargo audit + cargo deny over
-# rdp-sidecar/Cargo.lock) on the same push/daily/PR triggers (#4357).
+# crates/rdp-sidecar/Cargo.lock) on the same push/daily/PR triggers (#4357).
 # code-quality.yml's "RDP Sidecar Quality" job also runs its cargo-deny gate,
 # but that workflow has no schedule.
 
@@ -38,20 +38,20 @@ on:
       - 'docs/supply-chain.md'
       - '.github/workflows/security-audit.yml'
       # Third-party notices gate: the generator, its config and inputs.
-      - 'rdp-sidecar/Cargo.lock'
-      - 'rdp-sidecar/deny.toml'
-      - 'rdp-sidecar/.cargo/audit.toml'
+      - 'crates/rdp-sidecar/Cargo.lock'
+      - 'crates/rdp-sidecar/deny.toml'
+      - 'crates/rdp-sidecar/.cargo/audit.toml'
       - '.cargo/about.toml'
       - 'licenses/**'
       # Bundled fonts: notices:check fails on a font with no license entry (#4357).
-      - 'src/**/*.woff2'
-      - 'src/**/*.woff'
-      - 'src/**/*.ttf'
-      - 'src/**/*.otf'
-      - 'public/**/*.woff2'
-      - 'public/**/*.woff'
-      - 'public/**/*.ttf'
-      - 'public/**/*.otf'
+      - 'app/src/**/*.woff2'
+      - 'app/src/**/*.woff'
+      - 'app/src/**/*.ttf'
+      - 'app/src/**/*.otf'
+      - 'app/public/**/*.woff2'
+      - 'app/public/**/*.woff'
+      - 'app/public/**/*.ttf'
+      - 'app/public/**/*.otf'
       - 'scripts/internal/third-party-notices*.mjs'
       - '.github/actions/setup-pnpm/**'
   push:
@@ -188,19 +188,19 @@ jobs:
         run: cargo tree --duplicates --workspace --edges normal || true
 
   # The RDP sidecar (termihub-rdp-helper) ships in every release but is
-  # workspace-EXCLUDED with its own lockfile (rdp-sidecar/Cargo.lock), which the
+  # workspace-EXCLUDED with its own lockfile (crates/rdp-sidecar/Cargo.lock), which the
   # job above never reads (#4357). Same triggers and the same daily
   # develop (dispatched) + main (cron) cadence, so a RUSTSEC advisory or yank
   # against the sidecar lockfile surfaces within a day on both branches,
   # without a full build.
-  # Configs: rdp-sidecar/.cargo/audit.toml and rdp-sidecar/deny.toml — both are
-  # picked up because every step runs in rdp-sidecar/.
+  # Configs: crates/rdp-sidecar/.cargo/audit.toml and crates/rdp-sidecar/deny.toml — both are
+  # picked up because every step runs in crates/rdp-sidecar/.
   security-audit-sidecar:
     name: Security Audit (RDP sidecar)
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: rdp-sidecar
+        working-directory: crates/rdp-sidecar
 
     steps:
       - name: Checkout code
@@ -216,9 +216,9 @@ jobs:
         with:
           tool: cargo-audit@0.22.2
 
-      # Equivalent to `cargo audit -f rdp-sidecar/Cargo.lock`, but run from
-      # rdp-sidecar/ so its .cargo/audit.toml (the sidecar's ignore list) applies.
-      - name: Cargo Audit (rdp-sidecar/Cargo.lock)
+      # Equivalent to `cargo audit -f crates/rdp-sidecar/Cargo.lock`, but run from
+      # crates/rdp-sidecar/ so its .cargo/audit.toml (the sidecar's ignore list) applies.
+      - name: Cargo Audit (crates/rdp-sidecar/Cargo.lock)
         run: cargo audit
 
       - name: Install cargo-deny
@@ -227,7 +227,7 @@ jobs:
           tool: cargo-deny@0.20.2
 
       # Same four gates as the workspace step above, against the sidecar's own
-      # lockfile and rdp-sidecar/deny.toml.
+      # lockfile and crates/rdp-sidecar/deny.toml.
       - name: Cargo Deny (rdp-sidecar supply-chain gate)
         run: cargo deny check advisories bans licenses sources
 
@@ -237,7 +237,7 @@ jobs:
   #   - `notices:check`: about.toml's accepted list equals deny.toml's allowlist
   #     (cargo-deny above is what rejects an unapproved Rust license), every
   #     npm production dependency resolves to an allowlisted license, and every
-  #     bundled font file under src/ or public/ has a license entry (#4357);
+  #     bundled font file under app/src/ or app/public/ has a license entry (#4357);
   #   - `notices:generate`: the pinned cargo-about finds a license text for
   #     every crate of the desktop app, agent and RDP sidecar (`--fail`), and
   #     every npm package gets one — a gap cargo-deny does not see.

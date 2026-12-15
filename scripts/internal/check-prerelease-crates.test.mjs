@@ -109,11 +109,13 @@ describe("findProblems", () => {
   it("checks every lockfile", () => {
     const sidecar = '[[package]]\nname = "picky"\nversion = "7.0.0-rc.25"\n';
     const problems = findProblems(
-      { "Cargo.lock": LOCK, "rdp-sidecar/Cargo.lock": sidecar },
+      { "Cargo.lock": LOCK, "crates/rdp-sidecar/Cargo.lock": sidecar },
       { crates: [entry("rsa", "0.10.0-rc.18")] }
     );
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^rdp-sidecar\/Cargo\.lock: pre-release picky@7\.0\.0-rc\.25/);
+    expect(problems[0]).toMatch(
+      /^crates\/rdp-sidecar\/Cargo\.lock: pre-release picky@7\.0\.0-rc\.25/
+    );
   });
 
   it("rejects malformed entries", () => {

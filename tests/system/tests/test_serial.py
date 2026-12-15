@@ -59,12 +59,12 @@ SERIAL_NON_DEFAULTS = [
 VIRTUAL_PORT = "/tmp/termihub-serial-a"
 
 #: Projection region holding per-tab session lifecycle (twin of the frontend
-#: ``SESSION_LIFECYCLE_REGION`` in ``src/store/sessionBridge.ts``); its view is
+#: ``SESSION_LIFECYCLE_REGION`` in ``app/src/store/sessionBridge.ts``); its view is
 #: ``{"sessions": {<tabId>: {status, exit, …}}}``.
 SESSION_LIFECYCLE_REGION = "session-lifecycle"
 
 #: Session statuses that mean the terminal has ended (twin of the frontend
-#: ``regionExited`` in ``src/store/sessionBridge.ts``).
+#: ``regionExited`` in ``app/src/store/sessionBridge.ts``).
 EXITED_STATUSES = frozenset({"disconnected", "failed", "sessionLost"})
 
 

@@ -92,7 +92,7 @@ jobs:
   # Also carries the Rustdoc intra-doc link gate (#3812), here rather than in its
   # own job to save a runner slot. The job therefore runs on three areas:
   #   - rust: the full lint set (clippy, feature isolation, generated files, ...).
-  #   - sidecar: the same full set (cargo-machete below scans rdp-sidecar/ too).
+  #   - sidecar: the same full set (cargo-machete below scans crates/rdp-sidecar/ too).
   #   - rustdoc: workspace Rust changed at all, code or comment-only (#3903). A
   #     comment-only Rust PR (every changed .rs line a whole-line `//` comment)
   #     skips clippy and every Rust test/build lane, so it gets only the cheap
@@ -166,7 +166,7 @@ jobs:
       - name: Check real-shell tests run in a scratch HOME
         run: node scripts/internal/check-shell-test-isolation.mjs
 
-      # Fails if Cargo.lock or rdp-sidecar/Cargo.lock locks a pre-release crate
+      # Fails if Cargo.lock or crates/rdp-sidecar/Cargo.lock locks a pre-release crate
       # version (e.g. `-rc.N`) that is not in the reviewed set
       # .github/prerelease-allowlist.json, or the list has a stale entry
       # (accepted-risk register in docs/supply-chain.md).
@@ -243,14 +243,14 @@ jobs:
       # *in isolation*, which the --all-features jobs above cannot do because
       # feature unification always compiles everything together.
       #
-      # #868: the Docker-dependent integration tests in core/tests/ are
+      # #868: the Docker-dependent integration tests in crates/core/tests/ are
       # feature-gated (#![cfg(feature = "ssh")], etc.) so a plain
       # `cargo test -p termihub-core` compiles to a no-op instead of erroring; a
       # newly-added un-gated test file would be hidden under --all-features but
       # caught here. The per-feature builds also verify the gates resolve
       # correctly (telnet.rs needs both ssh and telnet).
       #
-      # #1499: opt-in feature code (e.g. `ftp`, which gates core/src/backends/ftp/)
+      # #1499: opt-in feature code (e.g. `ftp`, which gates crates/core/src/backends/ftp/)
       # must compile on the offending PR. This isolation build additionally catches
       # gate bugs that --all-features masks — code reachable under `ftp` that
       # accidentally leans on a symbol only present when another feature is on.
@@ -263,7 +263,7 @@ jobs:
       # `--all-targets` still compiles the (feature-gated) test targets, so the
       # #868 guard is preserved; those tests need Docker fixtures and run in the
       # integration lane. Every opt-in core feature is linted on its own, plus the
-      # bare no-feature build. The feature list is read from core/Cargo.toml via
+      # bare no-feature build. The feature list is read from crates/core/Cargo.toml via
       # `cargo metadata`, so a newly added feature is linted without editing this.
       - name: Core clippy with each opt-in feature in isolation (guards #868, #1499, #3318)
         if: env.AREA_RUST_LINT == 'true'
@@ -284,7 +284,7 @@ jobs:
           done
 
       # ts-rs codegen staleness gate. The TypeScript DTOs in
-      # src/types/generated/ are generated from their Rust source of truth by the
+      # app/src/types/generated/ are generated from their Rust source of truth by the
       # ts-rs `export_bindings_*` tests. Regenerate them, then fail if the tree
       # changed — i.e. a Rust struct was edited without committing the refreshed
       # binding, which would let the TS↔Rust contract drift silently. Regenerating
@@ -301,10 +301,10 @@ jobs:
         run: cargo test -p termihub-core --lib --features ssh,docker,embedded-servers,plugin,http-monitor export_bindings
       - name: Fail if generated TypeScript is stale
         if: env.AREA_RUST_LINT == 'true'
-        run: git diff --exit-code -- src/types/generated
+        run: git diff --exit-code -- app/src/types/generated
 
       # IPC wire-contract fixture staleness gate (#3837). The
-      # golden JSON in src/test/fixtures/wire/ is what the Rust IPC DTOs really
+      # golden JSON in app/src/test/fixtures/wire/ is what the Rust IPC DTOs really
       # serialize; the frontend wire-contract suite feeds it to the api wrappers.
       # Regenerate it, then fail if it changed (or a new fixture is untracked):
       # a serde-only backend change must land with its refreshed fixture, which
@@ -315,13 +315,13 @@ jobs:
         if: env.AREA_RUST_LINT == 'true'
         run: |
           cargo test -p termihub --lib ipc_wire_fixtures
-          stale=$(git status --porcelain -- src/test/fixtures/wire \
+          stale=$(git status --porcelain -- app/src/test/fixtures/wire \
             tests/visual/harness/builtinConnectionTypes.json)
           if [ -n "$stale" ]; then
             echo "::error::IPC wire fixtures are stale; run" \
               "'cargo test -p termihub --lib ipc_wire_fixtures' and commit:"
             echo "$stale"
-            git --no-pager diff -- src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json
+            git --no-pager diff -- app/src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json
             exit 1
           fi
 
@@ -332,7 +332,7 @@ jobs:
       # lib crate name, which the name-scan cannot match) are ignore-listed
       # per-crate via `[package.metadata.cargo-machete]`. Run from the repo root
       # it walks the whole tree, so it also covers the workspace-EXCLUDED
-      # `rdp-sidecar/` and the vendored crates the workspace jobs don't build.
+      # `crates/rdp-sidecar/` and the vendored crates the workspace jobs don't build.
       # Prebuilt binary download (~seconds) instead of compiling from source.
       - name: Install cargo-machete
         if: env.AREA_RUST_LINT == 'true'
@@ -482,11 +482,11 @@ jobs:
   # closes that gap: it gates the sidecar's own lockfile with the same checks the
   # workspace gets — fmt, clippy (`-D warnings`), tests, rustdoc (`-D warnings`,
   # #5140), and the cargo-deny supply-chain gate (advisories/bans/licenses/sources
-  # against rdp-sidecar's own Cargo.lock + rdp-sidecar/deny.toml). All steps run
-  # in rdp-sidecar/.
+  # against rdp-sidecar's own Cargo.lock + crates/rdp-sidecar/deny.toml). All steps run
+  # in crates/rdp-sidecar/.
   #
-  # PR lane: when rdp-sidecar/** changes (#3325), or what the sidecar compiles
-  # from outside it — core/**, win-security/** and the root Cargo.toml (#4357).
+  # PR lane: when crates/rdp-sidecar/** changes (#3325), or what the sidecar compiles
+  # from outside it — crates/core/**, crates/win-security/** and the root Cargo.toml (#4357).
   # Post-merge: always. The daily time-based RUSTSEC/yank scan of the sidecar
   # lockfile (cargo audit + cargo deny) lives in security-audit.yml (#4357).
   rdp-sidecar-quality:
@@ -497,7 +497,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.sidecar != 'false' }}
     defaults:
       run:
-        working-directory: rdp-sidecar
+        working-directory: crates/rdp-sidecar
 
     steps:
       - name: Checkout code
@@ -506,7 +506,7 @@ jobs:
           persist-credentials: false
 
       # The version check for PRs that touch only the
-      # sidecar area (#4777): rdp-sidecar/Cargo.toml and rdp-sidecar/Cargo.lock
+      # sidecar area (#4777): crates/rdp-sidecar/Cargo.toml and crates/rdp-sidecar/Cargo.lock
       # are in no area that runs frontend-quality, so without this step a
       # sidecar-only version bump would first fail at the tag-time
       # verify-version gate. Plain bash + Node, no pnpm install: without
@@ -550,7 +550,7 @@ jobs:
       - name: Check formatting
         run: cargo fmt --check
 
-      # `--locked` fails the job if rdp-sidecar/Cargo.lock is stale instead of
+      # `--locked` fails the job if crates/rdp-sidecar/Cargo.lock is stale instead of
       # silently re-locking it in CI (#3334: a stale ringbuf pin went unnoticed
       # because every build quietly re-resolved it).
       - name: Run Clippy (linter)
@@ -575,7 +575,7 @@ jobs:
           tool: cargo-deny@0.20.2
 
       # Supply-chain gate over the sidecar's OWN lockfile. Config:
-      # rdp-sidecar/deny.toml. Covers the license allowlist for the shipped
+      # crates/rdp-sidecar/deny.toml. Covers the license allowlist for the shipped
       # binary, the bans and the crates.io-only source gate: deterministic
       # checks a sidecar PR can break, so they gate the PR.
       - name: Cargo Deny (bans, licenses, sources)
@@ -583,9 +583,9 @@ jobs:
 
       # RUSTSEC vulnerability + yanked-crate advisories (equivalent to
       # cargo-audit, both use the RustSec DB). Accepted advisories are documented
-      # in rdp-sidecar/deny.toml. Post-merge only: an
+      # in crates/rdp-sidecar/deny.toml. Post-merge only: an
       # advisory or yank is time-based, not caused by the PR, and would red
-      # every open sidecar PR at once. A PR that changes rdp-sidecar/Cargo.lock
+      # every open sidecar PR at once. A PR that changes crates/rdp-sidecar/Cargo.lock
       # or .cargo/deny.toml still gets the advisory check from security-audit.yml's
       # "Security Audit (RDP sidecar)" (path filter), which also runs on every
       # push and daily on develop and main.
@@ -596,7 +596,7 @@ jobs:
   # Frontend Quality Checks
   # Also on docs-only PRs: Prettier + markdownlint over docs/**/*.md live here.
   # Also on Rust-only PRs: the IPC invoke-contract step below cross-checks the
-  # #[tauri::command] parameter names in src-tauri against src/ (#3488), so a
+  # #[tauri::command] parameter names in src-tauri against app/src/ (#3488), so a
   # renamed Rust parameter must re-run it too.
   # Also on harness-only PRs, for the Test-ID drift guard step only (here rather
   # than in its own job to save a runner slot). FE_LINT / TESTID_DRIFT gate the steps; both
@@ -649,9 +649,9 @@ jobs:
 
       - name: Check TypeScript types
         if: env.FE_LINT == 'true'
-        run: pnpm exec tsc --noEmit
+        run: pnpm exec tsc -p app/tsconfig.json --noEmit
 
-      # The root tsconfig covers only src/; the visual specs and their harness
+      # The root tsconfig covers only app/src/; the visual specs and their harness
       # get their own config (#7116).
       - name: Check TypeScript types (visual checks)
         if: env.FE_LINT == 'true'
@@ -705,7 +705,7 @@ jobs:
       # packages must match their Rust crates on major/minor. The same check
       # gates release.yml (verify-version), so drift is caught on the PR that
       # introduces it instead of when a tag is pushed. Every version source but
-      # rdp-sidecar/Cargo.toml is in the frontend or rust area, both of which run
+      # crates/rdp-sidecar/Cargo.toml is in the frontend or rust area, both of which run
       # this job; the sidecar area runs the same check in rdp-sidecar-quality
       # (#4777). release-version-gate.test.mjs pins that every compared file
       # (and both Cargo lockfiles) triggers one of the two.
@@ -716,7 +716,7 @@ jobs:
 
       # Advisory unused-code report for the JS/TS side.
       # knip statically finds unused files, exports, and dependencies; .config/knip.ts
-      # declares the real entrypoints (src/main.tsx, the vite/vitest configs, test
+      # declares the real entrypoints (app/src/main.tsx, the vite/vitest configs, test
       # setup + test files, the dynamically-loaded testbridge) so the report is
       # useful-not-noisy. It is REPORT-ONLY: `continue-on-error` plus `|| true`
       # guarantee it can never fail the build (knip exits non-zero when it finds
@@ -744,18 +744,18 @@ jobs:
 
       # Static data-testid drift guard. The Python bridge harness
       # (tests/system/) drives the app by data-testid selectors; when a
-      # component's testid is renamed or removed in src/** but the harness still
+      # component's testid is renamed or removed in app/src/** but the harness still
       # references it, the harness silently breaks and only the slow nightly
       # integration lane catches it, late. This purely static check (stdlib
       # only, no app build, no Docker, no uv) fails the PR the moment a
-      # harness-referenced testid is absent from src/**. It reuses the
+      # harness-referenced testid is absent from app/src/**. It reuses the
       # testid-catalog source scan, so it can never disagree with the catalog.
       # See scripts/internal/check-testid-drift.py. Runs when either side of the contract
-      # changes: src/** (frontend) or the harness. `!cancelled()` so it reports
+      # changes: app/src/** (frontend) or the harness. `!cancelled()` so it reports
       # even when a lint step above failed, as it did as a separate job.
       # The same script binds two more kinds of harness literal (#7310): UI copy
       # the harness compares with rendered text must be renderable by the app
-      # (src/** or a backend message, hence the Rust trigger), and every
+      # (app/src/** or a backend message, hence the Rust trigger), and every
       # get_state() path must name a field of the app store. See
       # scripts/internal/harness_binding.py.
       - name: Check harness testid, UI-copy and store-key references against the app
@@ -954,7 +954,7 @@ jobs:
       - name: Check bundle size against budget
         run: pnpm size >> "$GITHUB_STEP_SUMMARY"
 
-  # The plugin-runner IPC fuzz crate (#4257). plugin-runner/fuzz is excluded from
+  # The plugin-runner IPC fuzz crate (#4257). crates/plugin-runner/fuzz is excluded from
   # the workspace (libfuzzer-sys, its own lockfile), so no workspace job compiles
   # it, and its only other consumer is the scheduled plugin-sandbox-nightly.yml,
   # which runs main's copy. Its structured message generator constructs every
@@ -964,7 +964,7 @@ jobs:
   # STABLE toolchain: only `cargo fuzz build`/`run` need nightly (for
   # -Zsanitizer=address); a plain clippy check of libfuzzer-sys and the
   # `fuzz_target!` bodies builds on stable. Its target dir is the fuzz crate's
-  # own (plugin-runner/fuzz/target, a separate workspace root), cached under this
+  # own (crates/plugin-runner/fuzz/target, a separate workspace root), cached under this
   # job's own key, so it never touches the workspace cache.
   plugin-fuzz-check:
     name: Plugin IPC Fuzz Crate (stable check)
@@ -989,22 +989,22 @@ jobs:
       # the deps it shares with plugin-runner resolve to the reviewed workspace
       # versions; cargo prunes the rest and adds only the fuzz-only crates.
       - name: Seed the fuzz lockfile from the workspace
-        run: cp Cargo.lock plugin-runner/fuzz/Cargo.lock
+        run: cp Cargo.lock crates/plugin-runner/fuzz/Cargo.lock
 
       - name: Cache the fuzz crate build
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: plugin-runner/fuzz
+          workspaces: crates/plugin-runner/fuzz
           # Reader/writer split, same as rust-quality: PRs restore, pushes save.
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
 
       # `cargo fmt --all` at the root does not reach an excluded crate.
       - name: Check fuzz crate formatting
-        working-directory: plugin-runner/fuzz
+        working-directory: crates/plugin-runner/fuzz
         run: cargo fmt -- --check
 
       - name: Clippy the fuzz crate (lib, gen-seeds, fuzz targets)
-        working-directory: plugin-runner/fuzz
+        working-directory: crates/plugin-runner/fuzz
         run: cargo clippy --all-targets -- -D warnings
 
   # Shell-script quality: static analysis + cross-platform parity + headless
@@ -1015,7 +1015,7 @@ jobs:
   # scripts (catching the runtime set -u/expansion faults static checks miss).
   #
   # This job gates every PR on shellcheck
-  # over the repo's shell scripts (scripts/**, tests/**, examples/**, agent/**,
+  # over the repo's shell scripts (scripts/**, tests/**, examples/**, crates/agent/**,
   # plus the executable scripts/hooks/* discovered by shebang). It runs on a
   # bare checkout (no pnpm/cargo install), so only tracked scripts are scanned.
   #
@@ -1363,7 +1363,7 @@ jobs:
           set -euo pipefail
           dir="$(cygpath -u "$RUNNER_TEMP")/stub-cargo"
           mkdir -p "$dir"
-          # Mimics `cargo build --manifest-path rdp-sidecar\Cargo.toml [--release]
+          # Mimics `cargo build --manifest-path crates\rdp-sidecar\Cargo.toml [--release]
           # [--target <triple>]`: writes the helper where cargo's layout puts it.
           # STUB_CARGO_FAIL makes it fail like a broken build.
           printf '%s\r\n' \
@@ -1379,8 +1379,8 @@ jobs:
             'shift' \
             'goto a' \
             ':b' \
-            'set "D=rdp-sidecar\target\%P%"' \
-            'if defined T set "D=rdp-sidecar\target\%T%\%P%"' \
+            'set "D=crates\rdp-sidecar\target\%P%"' \
+            'if defined T set "D=crates\rdp-sidecar\target\%T%\%P%"' \
             'if not exist "%D%" mkdir "%D%"' \
             '>"%D%\termihub-rdp-helper.exe" echo stub rdp helper %P% %T%' \
             'exit /b 0' >"$dir/cargo.cmd"
@@ -1412,11 +1412,11 @@ jobs:
         run: |
           set -euo pipefail
           triple="$(rustc -vV | sed -n 's/^host: //p' | tr -d '\r')"
-          staged="src-tauri/binaries/termihub-rdp-helper-${triple}.exe"
+          staged="app/src-tauri/binaries/termihub-rdp-helper-${triple}.exe"
           test -s "$staged" || { echo "::error::not staged: $staged"; exit 1; }
           # --tauri-externalbin resolves the host triple and passes --target (as the .sh
           # does), so cargo output lands in the per-target dir.
-          built="rdp-sidecar/target/${triple}/release/termihub-rdp-helper.exe"
+          built="crates/rdp-sidecar/target/${triple}/release/termihub-rdp-helper.exe"
           cmp "$built" "$staged"
           # The .sha256 must be "<hex>  <name>" + LF, byte-identical to what the .sh
           # (sha256sum text mode) writes -- never empty (#3475).
@@ -1426,11 +1426,11 @@ jobs:
             od -c "$staged.sha256"
             exit 1
           fi
-          (cd src-tauri/binaries && sha256sum -c "termihub-rdp-helper-${triple}.exe.sha256")
+          (cd app/src-tauri/binaries && sha256sum -c "termihub-rdp-helper-${triple}.exe.sha256")
           out="$(cygpath -u "$RUNNER_TEMP")/rdp-out/termihub-rdp-helper.exe"
           cmp "$built" "$out"
-          test -s rdp-sidecar/target/aarch64-pc-windows-msvc/debug/termihub-rdp-helper.exe
-          bad="src-tauri/binaries/termihub-rdp-helper-bad'triple-pc-windows-msvc.exe"
+          test -s crates/rdp-sidecar/target/aarch64-pc-windows-msvc/debug/termihub-rdp-helper.exe
+          bad="app/src-tauri/binaries/termihub-rdp-helper-bad'triple-pc-windows-msvc.exe"
           test -f "$bad" || { echo "::error::failure scenario never reached staging"; exit 1; }
           if [ -e "$bad.sha256" ]; then
             echo "::error::a failed digest left a .sha256 behind"
@@ -1507,7 +1507,7 @@ jobs:
         run: |
           set -euo pipefail
           triple="$(rustc -vV | sed -n 's/^host: //p' | tr -d '\r')"
-          staged="src-tauri/binaries/termihub-plugin-runner-${triple}.exe"
+          staged="app/src-tauri/binaries/termihub-plugin-runner-${triple}.exe"
           test -s "$staged" || { echo "::error::not staged: $staged"; exit 1; }
           built="target/${triple}/release/termihub-plugin-runner.exe"
           cmp "$built" "$staged"
@@ -1517,7 +1517,7 @@ jobs:
             od -c "$staged.sha256"
             exit 1
           fi
-          (cd src-tauri/binaries && sha256sum -c "termihub-plugin-runner-${triple}.exe.sha256")
+          (cd app/src-tauri/binaries && sha256sum -c "termihub-plugin-runner-${triple}.exe.sha256")
           out="$(cygpath -u "$RUNNER_TEMP")/runner-out/termihub-plugin-runner.exe"
           cmp "$built" "$out"
           test -s target/aarch64-pc-windows-msvc/debug/termihub-plugin-runner.exe
@@ -1557,7 +1557,7 @@ jobs:
           tmp="$(cygpath -u "$RUNNER_TEMP")"
           bin="$tmp/cil-stubs" extra="$tmp/cil-stubs-extra" fake="$tmp/cil-repo"
           mkdir -p "$bin" "$extra" "$fake/scripts/internal" "$fake/node_modules" \
-            "$fake/target/plugin-dist" "$fake/rdp-sidecar" "$fake/plugin-runner/fuzz"
+            "$fake/target/plugin-dist" "$fake/crates/rdp-sidecar" "$fake/crates/plugin-runner/fuzz"
           cp scripts/ci-local.cmd "$fake/scripts/"
           cp scripts/internal/ci-local.mjs scripts/internal/is-main-module.mjs "$fake/scripts/internal/"
           cp Cargo.lock "$fake/"
@@ -1711,7 +1711,7 @@ jobs:
       # fetch-conpty.cmd (#4121): the flag parser, then REAL fetches of the
       # pinned Microsoft.Windows.Console.ConPTY package through the PowerShell
       # twin, from cmd AND from pwsh (#4029), each checked against the pins in
-      # src-tauri/packaging/windows/conpty.env. A run with a tampered package
+      # app/src-tauri/packaging/windows/conpty.env. A run with a tampered package
       # pin must fail and stage nothing.
       - name: fetch-conpty.cmd --help and fail-fast paths
         shell: cmd
@@ -1745,7 +1745,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pins=src-tauri/packaging/windows/conpty.env
+          pins=app/src-tauri/packaging/windows/conpty.env
           pin() { sed -n "s/^$1=//p" "$pins" | tr -d '\r'; }
           tmp="$(cygpath -u "$RUNNER_TEMP")"
           check() { echo "$(pin "$2")  $1" | sha256sum -c -; }
@@ -1912,9 +1912,9 @@ jobs:
             dbus \
             gnome-keyring
 
-      # Stage the sideloaded ConPTY host (#4121) for core/tests/sideloaded_conpty.rs
+      # Stage the sideloaded ConPTY host (#4121) for crates/core/tests/sideloaded_conpty.rs
       # (#4130): the pinned conpty.dll + OpenConsole.exe, SHA-256-verified against
-      # src-tauri/packaging/windows/conpty.env (~1.7 MB). The test preloads them from
+      # app/src-tauri/packaging/windows/conpty.env (~1.7 MB). The test preloads them from
       # TERMIHUB_TEST_CONPTY_DIR and runs a real PTY session on that host; on a
       # GitHub runner it fails, never skips, when the variable is missing.
       - name: Stage the sideloaded ConPTY host for the Rust tests (Windows)
@@ -2039,7 +2039,7 @@ jobs:
   # ~16-21 min on one runner, after the Rust tests in the same Linux leg, and was
   # the PR gate's long pole. Each shard runs `--shard=k/N` of the files with
   # coverage on and writes a blob report; Frontend Tests (coverage) merges them
-  # and checks the coverage floors from vitest.config.ts once, against the
+  # and checks the coverage floors from app/vitest.config.ts once, against the
   # whole suite (a shard covers only its slice, so it checks none:
   # TERMIHUB_VITEST_COVERAGE_SHARD). Coverage is computed from the
   # platform-independent TS sources, so it gates on Linux only (#2066); the
@@ -2094,7 +2094,8 @@ jobs:
           BLOB: .vitest-reports/blob-${{ matrix.shard }}.json
           COVERAGE: ${{ github.event_name != 'pull_request' }}
         run: >-
-          pnpm exec vitest run --coverage.enabled="$COVERAGE" --shard="$SHARD"
+          pnpm exec vitest run --config app/vitest.config.ts
+          --coverage.enabled="$COVERAGE" --shard="$SHARD"
           --reporter=default --reporter=github-actions --reporter=blob
           --outputFile.blob="$BLOB"
 
@@ -2111,7 +2112,7 @@ jobs:
           retention-days: 1
 
   # Merges the Frontend Tests shards (#5465): every shard's results and coverage
-  # are combined, the coverage floors from vitest.config.ts are checked once
+  # are combined, the coverage floors from app/vitest.config.ts are checked once
   # over the whole suite, and the report is published. Runs only when
   # every shard passed.
   #
@@ -2172,11 +2173,11 @@ jobs:
       # Enforces the vitest coverage floors (#2066): the merge checks the
       # thresholds against the combined coverage of every shard.
       - name: Merge the shards and check the coverage floors
-        run: pnpm exec vitest --merge-reports --coverage --reporter=default
+        run: pnpm exec vitest --config app/vitest.config.ts --merge-reports --coverage --reporter=default
 
       # Publish the vitest coverage report (html + lcov + text) as a downloadable
       # CI artifact. The merge writes it to coverage/ (see
-      # vitest.config.ts). `if: always()` uploads it even when a threshold
+      # app/vitest.config.ts). `if: always()` uploads it even when a threshold
       # failed, so a coverage drop can be inspected from the failed run. This is
       # a plain artifact upload, advisory only, no gate.
       - name: Upload coverage report artifact
@@ -2189,7 +2190,7 @@ jobs:
 
   # Windows live-agent-TCP tests, serial + isolated (#2495, #3615). BLOCKING.
   #
-  # The `live_agent_tcp_*` tests (agent/tests/local_agent_integration.rs,
+  # The `live_agent_tcp_*` tests (crates/agent/tests/local_agent_integration.rs,
   # tcp_listener_readiness.rs and deferred_update_hook_integration.rs; 26 run
   # on Windows, see SERIAL_MIN_TESTS_DEFAULT in the script) each cold-start a
   # real `termihub-agent --listen`

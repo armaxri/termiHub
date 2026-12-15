@@ -314,7 +314,7 @@ def test_an_app_on_another_drive_is_not_under_this_target(target, monkeypatch):
 
 
 def test_the_target_dir_is_this_checkouts():
-    assert (app_leaks.TARGET_DIR.parent / "src-tauri" / "Cargo.toml").is_file()
+    assert (app_leaks.TARGET_DIR.parent / "app" / "src-tauri" / "Cargo.toml").is_file()
 
 
 def test_the_end_of_the_session_reaps_an_app_an_instance_still_tracks(monkeypatch):

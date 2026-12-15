@@ -170,7 +170,7 @@ def test_every_platform_names_the_kind_its_app_logs():
     from pathlib import Path
 
     source = (
-        Path(__file__).resolve().parents[3] / "src-tauri/src/window/web_content.rs"
+        Path(__file__).resolve().parents[3] / "app/src-tauri/src/window/web_content.rs"
     ).read_text(encoding="utf-8")
     for platform, kind in EXPECTED_KIND.items():
         assert re.search(rf'"{re.escape(kind)}"', source), (platform, kind)

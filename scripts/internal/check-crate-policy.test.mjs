@@ -14,8 +14,8 @@ import {
 const ROOT_MANIFEST = [
   "[workspace]",
   "members = [",
-  '    "core",',
-  '    "vendor/vnc-rs",',
+  '    "crates/core",',
+  '    "crates/vendor/vnc-rs",',
   '    "examples/plugins/echo",',
   '    "tests/probe",',
   "]",
@@ -53,10 +53,10 @@ const HEADER = [
 function repo(overrides = {}) {
   return {
     rootManifest: ROOT_MANIFEST,
-    standaloneManifests: { "rdp-sidecar": SIDECAR },
+    standaloneManifests: { "crates/rdp-sidecar": SIDECAR },
     crateRoots: {
-      core: { "src/lib.rs": HEADER, "src/bin/tool.rs": HEADER },
-      "rdp-sidecar": { "src/main.rs": HEADER },
+      "crates/core": { "src/lib.rs": HEADER, "src/bin/tool.rs": HEADER },
+      "crates/rdp-sidecar": { "src/main.rs": HEADER },
     },
     ...overrides,
   };
@@ -108,7 +108,7 @@ describe("binPaths / policyCrates", () => {
   });
 
   it("covers first-party members plus the excluded crates, not vendor/examples/tests", () => {
-    expect(policyCrates(ROOT_MANIFEST)).toEqual(["core", "rdp-sidecar"]);
+    expect(policyCrates(ROOT_MANIFEST)).toEqual(["crates/core", "crates/rdp-sidecar"]);
   });
 });
 
@@ -125,16 +125,16 @@ describe("findProblems", () => {
 
   it("fails when the sidecar release profile omits overflow-checks", () => {
     const sidecar = SIDECAR.replace("overflow-checks = true\n", "");
-    const problems = findProblems(repo({ standaloneManifests: { "rdp-sidecar": sidecar } }));
+    const problems = findProblems(repo({ standaloneManifests: { "crates/rdp-sidecar": sidecar } }));
     expect(problems).toEqual([
-      'rdp-sidecar/Cargo.toml [profile.release] overflow-checks is null, expected "true" ' +
+      'crates/rdp-sidecar/Cargo.toml [profile.release] overflow-checks is null, expected "true" ' +
         "(the root profile does not apply to a workspace-excluded crate)",
     ]);
   });
 
   it("fails when the sidecar strip setting drifts from the root", () => {
     const sidecar = SIDECAR.replace('strip = "debuginfo"', "strip = true");
-    const problems = findProblems(repo({ standaloneManifests: { "rdp-sidecar": sidecar } }));
+    const problems = findProblems(repo({ standaloneManifests: { "crates/rdp-sidecar": sidecar } }));
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("strip");
   });
@@ -143,26 +143,30 @@ describe("findProblems", () => {
     const problems = findProblems(
       repo({
         crateRoots: {
-          core: { "src/lib.rs": HEADER, "src/bin/tool.rs": "fn main() {}\n" },
-          "rdp-sidecar": { "src/main.rs": HEADER },
+          "crates/core": { "src/lib.rs": HEADER, "src/bin/tool.rs": "fn main() {}\n" },
+          "crates/rdp-sidecar": { "src/main.rs": HEADER },
         },
       })
     );
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^core\/src\/bin\/tool\.rs: missing the TOOL-010 header/);
+    expect(problems[0]).toMatch(/^crates\/core\/src\/bin\/tool\.rs: missing the TOOL-010 header/);
   });
 
   it("fails on a missing manifest, a missing bin path and a crate with no root", () => {
     const problems = findProblems(
       repo({
-        standaloneManifests: { "rdp-sidecar": null },
-        crateRoots: { core: { "src/bin/gone.rs": null }, "plugin-runner": {}, x: null },
+        standaloneManifests: { "crates/rdp-sidecar": null },
+        crateRoots: {
+          "crates/core": { "src/bin/gone.rs": null },
+          "crates/plugin-runner": {},
+          x: null,
+        },
       })
     );
     expect(problems).toEqual([
-      "rdp-sidecar/Cargo.toml not found",
-      "core/src/bin/gone.rs: [[bin]] path does not exist",
-      "plugin-runner: no crate root found (src/lib.rs, src/main.rs or a [[bin]] path)",
+      "crates/rdp-sidecar/Cargo.toml not found",
+      "crates/core/src/bin/gone.rs: [[bin]] path does not exist",
+      "crates/plugin-runner: no crate root found (src/lib.rs, src/main.rs or a [[bin]] path)",
       "x/Cargo.toml not found",
     ]);
   });
@@ -231,10 +235,12 @@ describe("runnerFeatureLeaks (ADR-19, #4373)", () => {
 
   it("is reported per crate by findProblems", () => {
     const problems = findProblems(
-      repo({ memberManifests: { core: CORE.replace(", default-features = false", "") } })
+      repo({ memberManifests: { "crates/core": CORE.replace(", default-features = false", "") } })
     );
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^core\/Cargo\.toml \[dependencies\] termihub-plugin-runner:/);
+    expect(problems[0]).toMatch(
+      /^crates\/core\/Cargo\.toml \[dependencies\] termihub-plugin-runner:/
+    );
   });
 });
 
@@ -325,13 +331,16 @@ describe("the real repository", () => {
     expect(findProblems(loaded)).toEqual([]);
     // The crates #4343 brought under the policy are actually scanned.
     expect(Object.keys(loaded.crateRoots)).toEqual(
-      expect.arrayContaining(["plugin-runner", "rdp-sidecar", "win-security"])
+      expect.arrayContaining(["crates/plugin-runner", "crates/rdp-sidecar", "crates/win-security"])
     );
-    expect(Object.keys(loaded.crateRoots["plugin-runner"])).toEqual(["src/lib.rs", "src/main.rs"]);
+    expect(Object.keys(loaded.crateRoots["crates/plugin-runner"])).toEqual([
+      "src/lib.rs",
+      "src/main.rs",
+    ]);
     // Rule 4 scans the desktop and core, but never the runner itself (#4373).
     expect(Object.keys(loaded.memberManifests)).toEqual(
-      expect.arrayContaining(["core", "src-tauri"])
+      expect.arrayContaining(["crates/core", "app/src-tauri"])
     );
-    expect(loaded.memberManifests).not.toHaveProperty("plugin-runner");
+    expect(loaded.memberManifests).not.toHaveProperty("crates/plugin-runner");
   });
 });

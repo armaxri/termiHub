@@ -13,7 +13,7 @@ fixture's second sshd (``--jump-host``) and the target is its first one;
 login shell is Git Bash there, so the typed ``echo`` works as on Linux.
 
 The pooling and eviction rules underneath are also covered headlessly against the
-same fixture by ``core/tests/ssh_advanced.rs`` (SSH-JUMP-03 and SSH-JUMP-07).
+same fixture by ``crates/core/tests/ssh_advanced.rs`` (SSH-JUMP-03 and SSH-JUMP-07).
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ from termihub_harness import (
 pytestmark = pytest.mark.integration
 
 #: Projection region of the session lifecycle (twin of ``SESSION_LIFECYCLE_REGION``
-#: in ``src/store/sessionBridge.ts``); its view is ``{"sessions": {<tabId>: …}}``.
+#: in ``app/src/store/sessionBridge.ts``); its view is ``{"sessions": {<tabId>: …}}``.
 SESSION_LIFECYCLE_REGION = "session-lifecycle"
 #: Budget for a jump-host tab to connect through a fresh app's host-key prompts.
 CONNECT_TIMEOUT = 90.0

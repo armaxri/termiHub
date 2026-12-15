@@ -14,12 +14,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 
 describe("isTestFile", () => {
   it("recognizes test files and test directories", () => {
-    expect(isTestFile("src-tauri/src/backup/tests.rs")).toBe(true);
-    expect(isTestFile("src-tauri/src/backup/tests_deferred_import.rs")).toBe(false);
-    expect(isTestFile("src-tauri/src/connection/manager_credential_scope_tests.rs")).toBe(true);
-    expect(isTestFile("core/tests/ssh.rs")).toBe(true);
-    expect(isTestFile("src-tauri/src/x/test_support/mod.rs")).toBe(true);
-    expect(isTestFile("src-tauri/src/credential/os_keychain.rs")).toBe(false);
+    expect(isTestFile("app/src-tauri/src/backup/tests.rs")).toBe(true);
+    expect(isTestFile("app/src-tauri/src/backup/tests_deferred_import.rs")).toBe(false);
+    expect(isTestFile("app/src-tauri/src/connection/manager_credential_scope_tests.rs")).toBe(true);
+    expect(isTestFile("crates/core/tests/ssh.rs")).toBe(true);
+    expect(isTestFile("app/src-tauri/src/x/test_support/mod.rs")).toBe(true);
+    expect(isTestFile("app/src-tauri/src/credential/os_keychain.rs")).toBe(false);
   });
 });
 

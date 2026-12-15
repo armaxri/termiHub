@@ -2,7 +2,7 @@
 
 "Copy to clipboard" in a remote desktop's clipboard panel puts the files the
 remote copied on the host clipboard with **delayed rendering**
-(``src-tauri/src/linux_clipboard``): the app owns the X11 ``CLIPBOARD``
+(``app/src-tauri/src/linux_clipboard``): the app owns the X11 ``CLIPBOARD``
 selection and, on a Wayland session, a ``wlr-data-control`` source. No byte
 moves on copy; a paste fetches the files and answers with their ``file://``
 URIs. A wrong target or payload hands the pasting file manager an empty or wrong

@@ -4,7 +4,7 @@
 // A path / [patch.crates-io] fork is invisible to `cargo update`, Dependabot,
 // cargo-audit and cargo-deny: none of them will ever tell us that upstream fixed
 // a decoder bug or that a RustSec advisory names the crate we forked. This
-// script closes that gap for every entry in vendor/vendored-forks.json by asking:
+// script closes that gap for every entry in crates/vendor/vendored-forks.json by asking:
 //
 //   1. crates.io  — is there a stable upstream release newer than the version we
 //                   last reviewed (`reviewed_version`)?
@@ -21,7 +21,7 @@
 // says when upstream lands a client-path fix on master or releases a breaking
 // minor. For them the script asks (1) and (2) only, and reports them in their
 // own section; OSV is skipped because cargo-audit / cargo-deny already see
-// non-forked crates in rdp-sidecar/Cargo.lock.
+// non-forked crates in crates/rdp-sidecar/Cargo.lock.
 //
 // It needs no build and no Cargo toolchain, only node_modules (`pnpm install`)
 // for the semver package (#7565). It writes a Markdown report and, on
@@ -41,7 +41,7 @@ import path from "path";
 import { isMainModule } from "./is-main-module.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const MANIFEST = "vendor/vendored-forks.json";
+const MANIFEST = "crates/vendor/vendored-forks.json";
 const USER_AGENT = "termiHub-vendored-fork-drift (https://github.com/armaxri/termiHub)";
 
 /** Commits listed per fork in the report; the count is always complete. */
@@ -217,7 +217,7 @@ export function renderReport(
   out.push(
     "Forks are consumed by path / `[patch.crates-io]`, so `cargo update`, cargo-audit and " +
       "cargo-deny never see upstream fixes or advisories for them. Register: " +
-      `[\`vendor/vendored-forks.json\`](${repoUrl}/blob/develop/vendor/vendored-forks.json); process: ` +
+      `[\`crates/vendor/vendored-forks.json\`](${repoUrl}/blob/develop/vendor/vendored-forks.json); process: ` +
       `[docs/supply-chain.md → Vendored forks](${repoUrl}/blob/develop/docs/supply-chain.md#vendored-forks).`
   );
   out.push("");
@@ -278,7 +278,7 @@ export function renderReport(
         "`base_*` in the register and the fork README)."
     );
     out.push(
-      "2. Bump `reviewed_version` / `reviewed_commit` in `vendor/vendored-forks.json` to the " +
+      "2. Bump `reviewed_version` / `reviewed_commit` in `crates/vendor/vendored-forks.json` to the " +
         "upstream state you reviewed."
     );
     out.push(
@@ -292,12 +292,12 @@ export function renderReport(
     out.push("");
     out.push(
       "1. Read the listed releases and commits. A fix that matters is adopted by bumping the " +
-        "crate in `rdp-sidecar/Cargo.toml` (a new 0.y minor is a breaking release: port the " +
+        "crate in `crates/rdp-sidecar/Cargo.toml` (a new 0.y minor is a breaking release: port the " +
         "sidecar code), or by a fork if it cannot wait for a release."
     );
     out.push(
       "2. Bump `reviewed_version` / `reviewed_commit` of the `watched` entry in " +
-        "`vendor/vendored-forks.json` to the upstream state you reviewed, and drop a `pending` " +
+        "`crates/vendor/vendored-forks.json` to the upstream state you reviewed, and drop a `pending` " +
         "fix once a release you adopted contains it."
     );
   }

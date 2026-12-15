@@ -21,7 +21,7 @@ per-run keychain namespace (``termiHub-dev-ci-<hex>``):
 No step may log an OS keychain read failure. The leftover-item variant of the
 bug (an item an earlier, differently signed build wrote, which this build may
 not read) cannot be staged here without an OS access prompt; the Rust
-real-keychain tests cover it (``src-tauri/src/commands/
+real-keychain tests cover it (``app/src-tauri/src/commands/
 credential_real_keychain_tests.rs``).
 """
 

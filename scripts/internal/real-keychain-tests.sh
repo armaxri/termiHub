@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Run the opt-in real-keychain tests of the deferred backup-restore credential
-# import (#4659, src-tauri/src/backup/tests_real_keychain.rs) against a
+# import (#4659, app/src-tauri/src/backup/tests_real_keychain.rs) against a
 # throwaway OS credential store, and fail unless every one of them ran.
 #
 #   macOS    a temporary keychain becomes the default (and joins the search

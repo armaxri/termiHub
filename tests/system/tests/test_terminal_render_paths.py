@@ -1,6 +1,6 @@
 """Browser-only xterm render paths: fit, cell size, painting, scrollbar (#2988).
 
-``src/components/Terminal/Terminal.xterm-integration.test.ts`` runs the real
+``app/src/components/Terminal/Terminal.xterm-integration.test.ts`` runs the real
 xterm under jsdom, which has no layout engine and no canvas. There
 ``FitAddon.proposeDimensions()`` returns ``undefined``, the renderer's cell is
 ``0`` wide, nothing paints and the gutter scrollbar has a 0-px track. This suite

@@ -87,7 +87,7 @@ def progress(**overrides) -> dict:
     """A ``transfer-progress`` payload, keyed as the backend serializes it.
 
     ``TransferProgress`` is ``#[serde(rename_all = "camelCase")]``
-    (``src-tauri/src/files/transfer/mod.rs``), so every key here is camelCase —
+    (``app/src-tauri/src/files/transfer/mod.rs``), so every key here is camelCase —
     copied from the emitter, as ``docs/testing/test-bridge.md`` requires for ``emitEvent``.
     """
     payload = {

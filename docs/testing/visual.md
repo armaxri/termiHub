@@ -13,7 +13,7 @@ pnpm typecheck:visual                   # type-check the specs and harness
 ```
 
 The specs and harness have their own `tests/visual/tsconfig.json`, since the root
-one covers only `src/`. Frontend Code Quality and `scripts/ci-local.sh --quick` run
+one covers only `app/src/`. Frontend Code Quality and `scripts/ci-local.sh --quick` run
 `pnpm typecheck:visual` next to the root `tsc`.
 
 For a usability review of the Automations surfaces, `automationGallery.spec.ts` takes one named
@@ -43,9 +43,9 @@ screenshots and `index.json` land in `tests/visual/test-results/screens/remote-d
 ## How it works
 
 - **Harness.** `tests/visual/harness/index.html` boots the unmodified
-  `src/main.tsx` after `boot.ts` installs `mockIPC` from
+  `app/src/main.tsx` after `boot.ts` installs `mockIPC` from
   `@tauri-apps/api/mocks`. `mockBackend.ts` answers the IPC commands, seeded
-  from the golden wire fixtures in `src/test/fixtures/wire/`. A per-test
+  from the golden wire fixtures in `app/src/test/fixtures/wire/`. A per-test
   `window.__VISUAL_SCENARIO__` switches the few responses a surface depends on,
   for example a locked credential store for the unlock dialog. Commands the mock
   does not know resolve to `null`, or to `[]` for list-shaped names. Each test
@@ -138,17 +138,17 @@ screenshots and `index.json` land in `tests/visual/test-results/screens/remote-d
 
 - **Assertions** (`layoutAudit.ts`, run inside the page):
 
-  | Kind              | Fails when                                                                                                                |
-  | ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
-  | `overflow`        | an element sticks out of the surface horizontally (horizontal scrollers excepted)                                         |
-  | `clipped-control` | a button/input/switch/tab is cut off by an `overflow: hidden` ancestor or the window edge, or is squeezed to nothing      |
-  | `truncated-text`  | ellipsis truncation leaves less than about 4 characters visible                                                           |
-  | `text-overlap`    | a visible text line overlaps a control's box (including its focus ring) or another element's text                         |
-  | `unstyled-class`  | a class a `src/components/ui/` primitive emits is styled somewhere in `src/**/*.css`, but no loaded stylesheet defines it |
-  | `console-error`   | the app logs a console error (React warnings included) while the surface renders                                          |
-  | `expectation`     | a surface-specific check fails, for example the shortcuts overlay showing more than one shortcut column                   |
-  | `expectation`     | an `expectations.ts` layout rule fails: dialog blocks keep a gap, Settings rows keep their layout                         |
-  | `expectation`     | a sidebar row check fails: a cut name without its full text, or a row action hidden or clipped on hover or focus          |
+  | Kind              | Fails when                                                                                                                        |
+  | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+  | `overflow`        | an element sticks out of the surface horizontally (horizontal scrollers excepted)                                                 |
+  | `clipped-control` | a button/input/switch/tab is cut off by an `overflow: hidden` ancestor or the window edge, or is squeezed to nothing              |
+  | `truncated-text`  | ellipsis truncation leaves less than about 4 characters visible                                                                   |
+  | `text-overlap`    | a visible text line overlaps a control's box (including its focus ring) or another element's text                                 |
+  | `unstyled-class`  | a class a `app/src/components/ui/` primitive emits is styled somewhere in `app/src/**/*.css`, but no loaded stylesheet defines it |
+  | `console-error`   | the app logs a console error (React warnings included) while the surface renders                                                  |
+  | `expectation`     | a surface-specific check fails, for example the shortcuts overlay showing more than one shortcut column                           |
+  | `expectation`     | an `expectations.ts` layout rule fails: dialog blocks keep a gap, Settings rows keep their layout                                 |
+  | `expectation`     | a sidebar row check fails: a cut name without its full text, or a row action hidden or clipped on hover or focus                  |
 
   Every surface is a separate soft assertion, so a failure names the surface
   and the window size, and one broken surface never hides the others.

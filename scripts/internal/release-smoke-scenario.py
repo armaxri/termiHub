@@ -113,7 +113,7 @@ def primary_modifier(platform: str = sys.platform) -> str:
 
 
 def shortcut(action: str, platform: str = sys.platform) -> str:
-    """The default key combo of a keybinding action (src/services/keybindings.ts)."""
+    """The default key combo of a keybinding action (app/src/services/keybindings.ts)."""
     mod = primary_modifier(platform)
     combos = {"new-terminal": f"{mod}+shift+`", "open-settings": f"{mod}+,"}
     return combos[action]

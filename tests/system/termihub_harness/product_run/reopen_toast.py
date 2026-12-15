@@ -3,7 +3,7 @@
 The UI review of run ``20261123T215628Z`` saw three identical
 "Closed “Terminal” · Reopen" toasts stacked over the connection editor: nobody
 could tell which Reopen restored which tab, and they covered the form. Closes
-within a short window now share one toast (``src/utils/reopenTab.ts``): a
+within a short window now share one toast (``app/src/utils/reopenTab.ts``): a
 single close names the tab, several read "Closed N tabs", and its
 "Reopen all" restores every tab in the order it was closed.
 

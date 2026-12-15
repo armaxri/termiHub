@@ -88,7 +88,7 @@ describe("checkLinks", () => {
 
 describe("checkAboutLink", () => {
   const about = (url) => ({
-    "src/components/Settings/AboutSettings.tsx": `const PRIVACY_URL = "${url}";`,
+    "app/src/components/Settings/AboutSettings.tsx": `const PRIVACY_URL = "${url}";`,
   });
   it("accepts a URL naming an existing repo file", () => {
     const root = repo({
@@ -130,13 +130,13 @@ describe("endpoints", () => {
 describe("checkHttpClients", () => {
   it("flags a new reqwest user and ignores test files", () => {
     const root = repo({
-      "src-tauri/src/new_feed.rs": "use reqwest::Client;",
-      "src-tauri/src/new_feed_tests.rs": "use reqwest::Client;",
-      "src-tauri/src/commands/update.rs": "use reqwest::Client;",
+      "app/src-tauri/src/new_feed.rs": "use reqwest::Client;",
+      "app/src-tauri/src/new_feed_tests.rs": "use reqwest::Client;",
+      "app/src-tauri/src/commands/update.rs": "use reqwest::Client;",
     });
     const problems = checkHttpClients(root);
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^src-tauri\/src\/new_feed\.rs uses reqwest/);
+    expect(problems[0]).toMatch(/^app\/src-tauri\/src\/new_feed\.rs uses reqwest/);
   });
 });
 
@@ -183,11 +183,11 @@ describe("phonesHomeParagraph", () => {
 
 describe("checkControlLabels", () => {
   const src = {
-    "src/Settings.tsx": `<h2>Add a plugin</h2><Button>{loaded ? "Refresh" : "Browse…"}</Button>
+    "app/src/Settings.tsx": `<h2>Add a plugin</h2><Button>{loaded ? "Refresh" : "Browse…"}</Button>
 const c = ["Settings", "Plugins", "Updates", "Check for updates automatically"];`,
-    "src/Settings.test.tsx": `const stale = "Load plugin index";`,
+    "app/src/Settings.test.tsx": `const stale = "Load plugin index";`,
   };
-  it("accepts labels that exist in src/", () => {
+  it("accepts labels that exist in app/src/", () => {
     const root = repo({
       ...src,
       "docs/privacy.md": "Click **Settings → Plugins → Add a plugin → Browse…** or **Refresh**.",

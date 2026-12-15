@@ -4,7 +4,7 @@ Machinery group (no app, no Windows): :func:`parse_wsl_distros` is a pure
 function of its input bytes, so both the happy path and the messy real-world
 output (UTF-16LE, BOM, trailing nulls, blank lines) are asserted on any host.
 This mirrors the Rust ``parse_wsl_output`` tests in
-``core/src/session/shell.rs`` so the Python gate and the backend agree on what
+``crates/core/src/session/shell.rs`` so the Python gate and the backend agree on what
 counts as an installed distribution.
 """
 

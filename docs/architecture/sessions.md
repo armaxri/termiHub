@@ -1,7 +1,7 @@
 # Sessions
 
 A session is one live connection: a terminal, a file-only (FTP) session or a remote desktop. The
-desktop `SessionManager` (`src-tauri/src/session/manager.rs`) owns local sessions; agent-hosted
+desktop `SessionManager` (`app/src-tauri/src/session/manager.rs`) owns local sessions; agent-hosted
 sessions are proxied through `session/remote_proxy.rs` (see [Remote agent](agent.md)). Lifecycle
 state lives in the `session-lifecycle` region (see [Projection model](projection.md)); the full
 state machine is in [Session lifecycle state machine](session-lifecycle.md).
@@ -30,7 +30,7 @@ sequenceDiagram
 - Connect progress is reported step by step (see [Connect progress](#connect-progress)) and a
   connect can be cancelled (`cancel_connecting`).
 - One connect timeout key, `connectTimeoutSecs`, serves SSH, telnet and FTP
-  (`core/src/connection/connect_timeout.rs`). `normalize_connection_settings` accepts the FTP
+  (`crates/core/src/connection/connect_timeout.rs`). `normalize_connection_settings` accepts the FTP
   backend's older `timeoutSecs` key on read, for the `ftp` type only (a plugin may use
   `timeoutSecs` for its own setting).
 - The desktop allows 50 concurrent sessions (`MAX_SESSIONS`), an agent 20.
@@ -40,9 +40,9 @@ sequenceDiagram
 ### Connect progress
 
 A backend's `connect()` reports the stage it has reached (`ConnectStage` in
-`core/src/connection/connect_progress.rs`) through a task-scoped reporter. Outside a scope
+`crates/core/src/connection/connect_progress.rs`) through a task-scoped reporter. Outside a scope
 (agent-side connects, tests, the connection probe) a report does nothing, so the `ConnectionType`
-trait is unchanged. `src-tauri/src/session/connect_progress.rs` scopes the reporter around a
+trait is unchanged. `app/src-tauri/src/session/connect_progress.rs` scopes the reporter around a
 direct connect and emits `connect-progress {connectId, stage, status}`, where `connectId` is
 `<tabId>:<retryCount>`.
 
@@ -56,9 +56,9 @@ direct connect and emits `connect-progress {connectId, stage, status}`, where `c
 | RDP / VNC                 | (SSH tunnel ·) Connect · Authenticate · First frame | the graphical session state            |
 | Other local types         | Start session                                       | frontend                               |
 
-The frontend keeps the latest stage per tab (`src/store/connectProgressBridge.ts`) and derives the
-step list and labels (`src/utils/connectStages.ts`). One component, `ConnectProgress`
-(`src/components/ui/`), draws the connect overlay for terminal, file-browser and remote-desktop
+The frontend keeps the latest stage per tab (`app/src/store/connectProgressBridge.ts`) and derives the
+step list and labels (`app/src/utils/connectStages.ts`). One component, `ConnectProgress`
+(`app/src/components/ui/`), draws the connect overlay for terminal, file-browser and remote-desktop
 tabs: a ring, the stepper, a status line (for example "Trying public key ~/.ssh/id_ed25519") and
 the elapsed time. It appears only after 250 ms, so instant local spawns never flash it, and after
 20 s it adds "Taking longer than usual — the host may be slow to respond or unreachable".
@@ -67,11 +67,11 @@ the elapsed time. It appears only after 250 ms, so instant local spawns never fl
 
 ### Git Bash on Windows
 
-`resolve_git_bash` (`core/src/session/shell.rs`) looks for `bash.exe` in this order, first hit
+`resolve_git_bash` (`crates/core/src/session/shell.rs`) looks for `bash.exe` in this order, first hit
 wins: the Git for Windows registry `InstallPath` (HKCU, then HKLM and its 32-bit view), the
 user-scope install under `%LOCALAPPDATA%\Programs\Git`, the sibling of `git.exe` on `PATH`
 (winget, Chocolatey, custom installs), a scoop install, then the two `Program Files` locations.
-When no Unix shell is detected (`hasUnixShell`, `src/utils/gitBashSetup.ts`; a WSL distribution
+When no Unix shell is detected (`hasUnixShell`, `app/src/utils/gitBashSetup.ts`; a WSL distribution
 counts), the shell picker in Settings and the connection editor offers `GitBashSetupDialog`. It
 installs nothing itself: **Install in terminal** opens a local tab with
 `winget install --id Git.Git -e` typed in (`guideTerminalInstall`), and the second button opens
@@ -128,7 +128,7 @@ sequenceDiagram
     D->>T: chunks, skipping what lies before endOffset
 ```
 
-- `OutputCapture` (`src-tauri/src/session/output_capture.rs`) numbers every byte a session emits
+- `OutputCapture` (`app/src-tauri/src/session/output_capture.rs`) numbers every byte a session emits
   and keeps the last 1 MiB; offsets are taken under its lock.
 - `epoch` grows with every new stream, so a session re-created under the same id never mixes
   positions with its predecessor. `terminal-exit` names its epoch too, so a late exit of an older
@@ -137,7 +137,7 @@ sequenceDiagram
   the same stream.
 - Every attach of a daemon-backed agent session replays the agent's buffer; its first chunk
   carries a `replay_id` (see [`connection.output`](../remote-protocol.md#connectionoutput)), and the
-  capture starts the session's history there (`src-tauri/src/terminal/output_route.rs`).
+  capture starts the session's history there (`app/src-tauri/src/terminal/output_route.rs`).
 - `session.getBuffer` says where the agent's buffer ends; the repaint waits (at most 2 s) until the
   capture is that far, so it never stops in the middle of a replay.
 
@@ -149,7 +149,7 @@ agent host and survive closing termiHub and restarting this computer (see
 [Remote agent](agent.md)).
 
 - **Lifecycle.** `start_persistent_session`, `attach_persistent_tab`, `detach_persistent_tab`,
-  `stop_persistent_session` and `adopt_persistent_session` (`src-tauri/src/commands/session.rs`)
+  `stop_persistent_session` and `adopt_persistent_session` (`app/src-tauri/src/commands/session.rs`)
   drive the states stopped, starting, running, attached, stopping and error. Agent sessions are
   keyed `<agentId>:<definitionId>`. Every change is broadcast as `persistent-session-state-changed`.
 - **Attach** opens a tab on the running session and replays its scrollback (see
@@ -166,7 +166,7 @@ agent host and survive closing termiHub and restarting this computer (see
 ### Policy
 
 Every automatic reconnect loop uses one retry policy, `RECONNECT_POLICY` in
-`core/src/reconnect_backoff.rs` (mirrored in `src/utils/reconnectBackoff.ts`). All loops drive the
+`crates/core/src/reconnect_backoff.rs` (mirrored in `app/src/utils/reconnectBackoff.ts`). All loops drive the
 same pure engine (`reconnect_reducer`) and read their policy from `policy_for(ReconnectKind)`.
 
 | Setting        | Value                    | Meaning                                                     |
@@ -180,20 +180,20 @@ same pure engine (`reconnect_reducer`) and read their policy from `policy_for(Re
 
 Jitter only ever shortens a wait, so the nominal schedule is the worst case and clients dropped by
 one outage do not re-dial in lockstep. The random source is injectable; golden vectors under
-`core/tests/fixtures/golden/reconnect_backoff/` are replayed by both the Rust and TypeScript
+`crates/core/tests/fixtures/golden/reconnect_backoff/` are replayed by both the Rust and TypeScript
 engines. Each attempt is itself bounded by its transport's timeout, so every loop ends in bounded
 time.
 
-| Loop (`ReconnectKind`)     | Where                                                 | Policy                              |
-| -------------------------- | ----------------------------------------------------- | ----------------------------------- |
-| Terminal tabs              | `src-tauri/src/session_projection/` (store + redrive) | shared                              |
-| Agent transport            | `src-tauri/src/terminal/agent_manager.rs` (in-task)   | shared                              |
-| SSH tunnels                | `src-tauri/src/tunnel/tunnel_manager.rs`              | shared                              |
-| Graphical (VNC/RDP)        | `src-tauri/src/session/graphical_supervisor.rs`       | shared                              |
-| Monitoring (desktop/agent) | `core/src/monitoring/status.rs`                       | shared                              |
-| Agent tab first connect    | `src/components/Terminal/Terminal.tsx` (create loop)  | shared                              |
-| Agent-hosted serial port   | `agent/src/daemon/serial_reopen.rs`                   | shared                              |
-| FTP file operation         | `core/src/backends/ftp/reconnect.rs`                  | override: 3 retries, 100 ms → 1.6 s |
+| Loop (`ReconnectKind`)     | Where                                                     | Policy                              |
+| -------------------------- | --------------------------------------------------------- | ----------------------------------- |
+| Terminal tabs              | `app/src-tauri/src/session_projection/` (store + redrive) | shared                              |
+| Agent transport            | `app/src-tauri/src/terminal/agent_manager.rs` (in-task)   | shared                              |
+| SSH tunnels                | `app/src-tauri/src/tunnel/tunnel_manager.rs`              | shared                              |
+| Graphical (VNC/RDP)        | `app/src-tauri/src/session/graphical_supervisor.rs`       | shared                              |
+| Monitoring (desktop/agent) | `crates/core/src/monitoring/status.rs`                    | shared                              |
+| Agent tab first connect    | `app/src/components/Terminal/Terminal.tsx` (create loop)  | shared                              |
+| Agent-hosted serial port   | `crates/agent/src/daemon/serial_reopen.rs`                | shared                              |
+| FTP file operation         | `crates/core/src/backends/ftp/reconnect.rs`               | override: 3 retries, 100 ms → 1.6 s |
 
 The FTP override retries the one file operation the user waits on after re-opening the control
 connection; it must resolve in about a second, not minutes.
@@ -201,7 +201,7 @@ connection; it must resolve in about a second, not minutes.
 ### Auto-Reconnect setting
 
 Every type that can recover a dropped connection exposes it as one settings key, `autoReconnect`
-(`core/src/connection/auto_reconnect.rs`, mirrored in `src/utils/autoReconnect.ts`). An absent
+(`crates/core/src/connection/auto_reconnect.rs`, mirrored in `app/src/utils/autoReconnect.ts`). An absent
 key means the per-type default (`auto_reconnect_default_for`): on for SSH, serial and the graphical
 types, off for telnet. The older `resilientReconnect` key is accepted on read and rewritten as
 `autoReconnect`. Agent-hosted terminal tabs are always reconnect-eligible through agent session
@@ -285,7 +285,7 @@ VNC close are ordinary drops. A user's Stop moves the session to `Closed`, which
 ### Dead-peer detection
 
 A peer that vanishes without FIN or RST (cable pull, NAT timeout, VPN drop, sleep) leaves a socket
-that never errors. One policy, `TcpKeepalivePolicy` in `core/src/net.rs`, bounds it: **15 s idle,
+that never errors. One policy, `TcpKeepalivePolicy` in `crates/core/src/net.rs`, bounds it: **15 s idle,
 then a probe every 5 s, dead after 6 unanswered probes**, so a silent peer fails within 45 s
 (`dead_peer_bound`) while up to 30 s of probe loss (a Wi-Fi roam, a VPN rekey) is tolerated.
 
@@ -302,8 +302,8 @@ then a probe every 5 s, dead after 6 unanswered probes**, so a silent peer fails
 ### One wording on every surface
 
 Terminal and graphical tabs show "Connection lost — reconnecting…" with "Attempt n of 10"
-(`src/utils/reconnectStatus.ts`). A terminal tab names what dropped
-(`src/components/Terminal/dropCopy.ts`: "Device disconnected" for serial, "Connection closed" for
+(`app/src/utils/reconnectStatus.ts`). A terminal tab names what dropped
+(`app/src/components/Terminal/dropCopy.ts`: "Device disconnected" for serial, "Connection closed" for
 telnet) and writes timed "— connection lost —" and "— reconnected hh:mm:ss —" lines into the
 scrollback. The monitoring status bar shows one badge by precedence: Offline over Reconnecting
 over Stale over Paused.
@@ -316,7 +316,7 @@ writes `last-session.json` and the others report their layout slice. The backend
 window asks through `is_session_saver` on boot and on every `windows-changed` event.
 
 **What a quit does.** A confirmed quit (and on Windows and Linux, closing the last window) runs
-`run_app_teardown` (`src-tauri/src/lib.rs`) once:
+`run_app_teardown` (`app/src-tauri/src/lib.rs`) once:
 
 | Step                                                           | Where            |
 | -------------------------------------------------------------- | ---------------- |

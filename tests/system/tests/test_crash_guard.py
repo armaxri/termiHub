@@ -161,8 +161,8 @@ def test_renderer_gone_lines_find_the_apps_marker_on_every_platform():
 
 
 def test_the_renderer_gone_marker_matches_the_app():
-    # The app writes it in src-tauri/src/window/web_content.rs; keep both in step.
-    source = Path(__file__).resolve().parents[3] / "src-tauri/src/window/web_content.rs"
+    # The app writes it in app/src-tauri/src/window/web_content.rs; keep both in step.
+    source = Path(__file__).resolve().parents[3] / "app/src-tauri/src/window/web_content.rs"
     assert f'RENDERER_GONE_MARKER: &str = "{RENDERER_GONE_MARKER}";' in source.read_text(
         encoding="utf-8"
     )
@@ -250,10 +250,10 @@ def test_panics_in_the_app_log_are_recorded_once(tmp_path):
     watch = _watch(tmp_path, system="Linux")
     _, log = _launch(watch, tmp_path)
     watch.begin(NODE, 1)
-    log.write_text("ok\nthread 'tokio-1' panicked at core/src/x.rs:1:1:\nhalf a li", "utf-8")
+    log.write_text("ok\nthread 'tokio-1' panicked at crates/core/src/x.rs:1:1:\nhalf a li", "utf-8")
     first = watch.end(NODE, 1)
     assert [(c.kind, c.detail) for c in first] == [
-        ("panic", "thread 'tokio-1' panicked at core/src/x.rs:1:1:")
+        ("panic", "thread 'tokio-1' panicked at crates/core/src/x.rs:1:1:")
     ]
     with open(log, "a", encoding="utf-8") as fh:
         fh.write("ne panicked at src/y.rs\n")

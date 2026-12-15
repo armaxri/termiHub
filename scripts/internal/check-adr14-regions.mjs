@@ -13,7 +13,7 @@
 // The code side is extracted, not hard-coded:
 //
 //   - shared regions: every `*_REGION` constant (or string literal) passed to
-//     `register_region` / `publish_with` in non-test `src-tauri/src` code, a
+//     `register_region` / `publish_with` in non-test `app/src-tauri/src` code, a
 //     constant resolved through its `const NAME: &str = "value";` definition;
 //   - client-scoped regions: every `fn *_region(client_id: &str) -> String`
 //     whose body is `format!("<domain>@{client_id}")`.
@@ -39,7 +39,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 export const ARCHITECTURE_DOC = "docs/architecture.md";
 
 /** The Rust source tree the regions are registered in. */
-export const SOURCE_DIR = "src-tauri/src";
+export const SOURCE_DIR = "app/src-tauri/src";
 
 /** Regions that exist only in test builds and are not part of the ADR list. */
 export const TEST_ONLY_REGIONS = ["diag.counter"];

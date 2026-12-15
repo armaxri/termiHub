@@ -1,6 +1,6 @@
 """An SFTP transfer survives an app crash: kill mid-transfer, relaunch, resume (#5204).
 
-The Rust unit tests from #5161 (``src-tauri/src/files/transfer/relaunch_session_tests.rs``)
+The Rust unit tests from #5161 (``app/src-tauri/src/files/transfer/relaunch_session_tests.rs``)
 cover how a rehydrated session transfer resolves its session and credentials.
 This suite is the harness half: it drives the real app end to end.
 
@@ -56,7 +56,7 @@ from termihub_harness import (
 )
 from termihub_harness.throttle_proxy import ThrottleProxy
 
-#: Mirrors ``CHECKPOINT_BYTES`` in ``src-tauri/src/files/transfer/persist_manager.rs``:
+#: Mirrors ``CHECKPOINT_BYTES`` in ``app/src-tauri/src/files/transfer/persist_manager.rs``:
 #: the app persists an in-flight transfer's offset every this-many bytes.
 CHECKPOINT_BYTES = 8 * 1024 * 1024
 #: Three checkpoints' worth, so the kill always lands mid-transfer.

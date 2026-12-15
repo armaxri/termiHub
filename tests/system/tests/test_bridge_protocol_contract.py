@@ -3,8 +3,8 @@
 The test-bridge command vocabulary is declared in five places that nothing
 else ties together:
 
-1. the TypeScript ``BridgeCommand`` union (``src/testbridge/protocol.ts``);
-2. the in-app dispatcher's ``switch (command.action)`` (``src/testbridge/dispatcher.ts``);
+1. the TypeScript ``BridgeCommand`` union (``app/src/testbridge/protocol.ts``);
+2. the in-app dispatcher's ``switch (command.action)`` (``app/src/testbridge/dispatcher.ts``);
 3. the Python mirror ``BRIDGE_ACTIONS`` (``termihub_harness/protocol.py``);
 4. the Driver verbs that send commands (``termihub_harness/bridge.py``);
 5. the fake app's handler (``tests/fake_app.py``) — every action is either
@@ -16,7 +16,7 @@ A command added on one side only (a new TS command with no Driver verb, a
 Driver verb the app does not know, a fake that silently answers ``unhandled``)
 used to surface only in the slow nightly integration lane. This purely static
 test fails the per-PR machinery lane instead, in either direction. The
-``harness`` CI area includes ``src/testbridge/`` so a TS-only change runs it too.
+``harness`` CI area includes ``app/src/testbridge/`` so a TS-only change runs it too.
 """
 
 from __future__ import annotations
@@ -31,8 +31,8 @@ from termihub_harness.protocol import BRIDGE_ACTIONS
 
 SYSTEM_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SYSTEM_DIR.parents[1]
-TS_PROTOCOL = REPO_ROOT / "src" / "testbridge" / "protocol.ts"
-TS_DISPATCHER = REPO_ROOT / "src" / "testbridge" / "dispatcher.ts"
+TS_PROTOCOL = REPO_ROOT / "app" / "src" / "testbridge" / "protocol.ts"
+TS_DISPATCHER = REPO_ROOT / "app" / "src" / "testbridge" / "dispatcher.ts"
 PY_DRIVER = SYSTEM_DIR / "termihub_harness" / "bridge.py"
 PY_FAKE_APP = SYSTEM_DIR / "tests" / "fake_app.py"
 DOC_TEST_BRIDGE = REPO_ROOT / "docs" / "testing" / "test-bridge.md"

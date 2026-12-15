@@ -120,9 +120,9 @@ skip_gate() {
 
 # --- gate bodies (compound steps wrapped so run_gate sees one exit code) ------
 
-# The root tsconfig covers only src/; the visual specs and harness have their
+# The root tsconfig covers only app/src/; the visual specs and harness have their
 # own (#7116), checked in the same gate so the gate list stays as CI maps it.
-gate_tsc() { pnpm exec tsc --noEmit && pnpm run typecheck:visual; }
+gate_tsc() { pnpm exec tsc -p app/tsconfig.json --noEmit && pnpm run typecheck:visual; }
 gate_markdownlint() { pnpm run markdownlint; }
 
 # rust-quality: clippy termihub-core with each opt-in feature in isolation
@@ -148,12 +148,12 @@ gate_tsrs_stale() {
   cargo test -p termihub --lib export_bindings &&
     cargo test -p termihub-core --lib --features ssh,docker,embedded-servers,plugin,http-monitor \
       export_bindings &&
-    git diff --exit-code -- src/types/generated
+    git diff --exit-code -- app/src/types/generated
 }
 gate_wire_fixtures_stale() {
   local stale
   cargo test -p termihub --lib ipc_wire_fixtures || return 1
-  stale="$(git status --porcelain -- src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json)"
+  stale="$(git status --porcelain -- app/src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json)"
   if [ -n "$stale" ]; then
     echo "IPC wire fixtures are stale; commit the regenerated files:"
     echo "$stale"
@@ -165,14 +165,14 @@ gate_cargo_machete() { cargo machete; }
 
 # rdp-sidecar-quality: the workspace-excluded sidecar has its own lockfile.
 gate_rdp_sidecar() {
-  (cd rdp-sidecar && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings &&
+  (cd crates/rdp-sidecar && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings &&
     cargo test --locked)
 }
 # The sidecar's intra-doc link gate (#5140): workspace-excluded, so `gate_rustdoc` misses it.
 gate_rdp_sidecar_rustdoc() {
-  (cd rdp-sidecar && RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --document-private-items)
+  (cd crates/rdp-sidecar && RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --document-private-items)
 }
-gate_rdp_sidecar_deny() { (cd rdp-sidecar && cargo deny check advisories bans licenses sources); }
+gate_rdp_sidecar_deny() { (cd crates/rdp-sidecar && cargo deny check advisories bans licenses sources); }
 
 gate_versions() { ./scripts/release-check.sh --versions-only; }
 gate_bundle_size() { pnpm build && pnpm size; }
@@ -196,8 +196,8 @@ gate_rustdoc() {
 # plugin-fuzz-check: the workspace-excluded fuzz crate, seeded from the
 # workspace lockfile like CI (its own Cargo.lock is gitignored).
 gate_plugin_fuzz() {
-  cp Cargo.lock plugin-runner/fuzz/Cargo.lock &&
-    (cd plugin-runner/fuzz && cargo fmt -- --check && cargo clippy --all-targets -- -D warnings)
+  cp Cargo.lock crates/plugin-runner/fuzz/Cargo.lock &&
+    (cd crates/plugin-runner/fuzz && cargo fmt -- --check && cargo clippy --all-targets -- -D warnings)
 }
 
 gate_shellcheck() { node scripts/internal/ci-local.mjs shellcheck; }

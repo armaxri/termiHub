@@ -79,7 +79,7 @@ jobs:
             file_ext: .msi
             bundle_path: msi
             # Sideloaded ConPTY host next to termihub.exe (#4121).
-            extra_config: '--config src-tauri/tauri.conpty.conf.json'
+            extra_config: '--config app/src-tauri/tauri.conpty.conf.json'
 
           # Linux x64 — ubuntu-22.04, like release.yml (#7226): the binaries need
           # the build runner's glibc, and 22.04's 2.35 keeps Ubuntu 22.04, Debian 12
@@ -175,7 +175,7 @@ jobs:
       # The RDP sidecar (#1747) is a workspace-excluded crate with its own
       # Cargo.lock. It ships next to the desktop binary via Tauri `externalBin`
       # (#1754), so it must be cross-built for this matrix target and staged into
-      # src-tauri/binaries/ BEFORE tauri-action runs — tauri-build rejects a
+      # app/src-tauri/binaries/ BEFORE tauri-action runs — tauri-build rejects a
       # missing externalBin. `externalBin` lives in the bundle-only config
       # fragment tauri.sidecar.conf.json (merged via --config below), so per-PR
       # compile/test jobs stay sidecar-free. Run through Git Bash on all runners.
@@ -185,7 +185,7 @@ jobs:
 
       # The plugin runner (#4182) is the second externalBin in
       # tauri.sidecar.conf.json (#4202). Stage it before tauri-action too:
-      # core/build.rs embeds the staged runner's SHA-256, which the app checks
+      # crates/core/build.rs embeds the staged runner's SHA-256, which the app checks
       # before spawning the bundled runner. Windows MSVC links the static VC
       # runtime (#4172); macOS ad-hoc signs it under its installed name so the
       # re-sign below leaves its bytes, and so the digest, unchanged.
@@ -196,7 +196,7 @@ jobs:
       # Windows local shells need the sideloaded ConPTY host (#4121): the inbox
       # ConPTY strips SIXEL/inline-image sequences. Fetch Microsoft's
       # conpty.dll + OpenConsole.exe at the pinned version, SHA-256-verified
-      # against src-tauri/packaging/windows/conpty.env (a mismatch fails the job),
+      # against app/src-tauri/packaging/windows/conpty.env (a mismatch fails the job),
       # and stage them for the bundle-only fragment tauri.conpty.conf.json, which
       # the Windows matrix entry merges via extra_config below. tauri-build
       # rejects a missing resource, so this must run first.
@@ -225,7 +225,7 @@ jobs:
           releaseBody: ''
           releaseDraft: false
           prerelease: false
-          args: --config src-tauri/tauri.sidecar.conf.json --target ${{ matrix.rust_target }} ${{ matrix.extra_config }} ${{ matrix.extra_args }}
+          args: --config app/src-tauri/tauri.sidecar.conf.json --target ${{ matrix.rust_target }} ${{ matrix.extra_config }} ${{ matrix.extra_args }}
 
       # Fail the build, not the user, if the sideloaded ConPTY host (#4121) is
       # missing from the installer, misplaced (it must sit next to termihub.exe,
@@ -535,7 +535,7 @@ jobs:
       # which times out non-deterministically (#2056). cross-rs pulls its stock
       # target images from GHCR, which is reliable, so we let it use the default
       # images directly. The custom localhost/termihub-cross:* images (Cross.toml
-      # + agent/docker/) only add an lld linker + a chmod entrypoint needed for
+      # + crates/agent/docker/) only add an lld linker + a chmod entrypoint needed for
       # local Windows/Podman dev (DrvFs strips execute bits); neither is required
       # on a Linux runner, so dropping CROSS_CONFIG here changes nothing but the
       # image source. Local dev still uses Cross.toml via the build-agents scripts.
@@ -610,8 +610,8 @@ jobs:
   # desktops deploy these to Windows hosts, and the release gate relies on Dev
   # Build to compile every agent target (incl. aarch64-pc-windows-msvc with the
   # static CRT) before tag time. Asset names follow the shared scheme in
-  # core/src/agent_release_asset.rs (Windows assets carry .exe), pinned by
-  # core/tests/agent_release_asset_contract.rs.
+  # crates/core/src/agent_release_asset.rs (Windows assets carry .exe), pinned by
+  # crates/core/tests/agent_release_asset_contract.rs.
   build-agents-windows:
     name: Agent Binary (${{ matrix.target }})
     needs: prepare-release
@@ -804,8 +804,8 @@ jobs:
           files=(
             target/debug/termihub
             target/debug/termihub-agent
-            rdp-sidecar/target/debug/termihub-rdp-helper
-            rdp-sidecar/target/debug/examples/rdp_test_server
+            crates/rdp-sidecar/target/debug/termihub-rdp-helper
+            crates/rdp-sidecar/target/debug/examples/rdp_test_server
           )
           for f in "${files[@]}"; do
             [ -x "$f" ] || { echo "::error::test app file missing: $f"; exit 1; }

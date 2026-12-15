@@ -122,7 +122,7 @@ describe("kindOf / findProblems", () => {
     expect(kindOf(".github/workflows/ci.yml")).toBe("workflow");
     expect(kindOf(".github/actions/x/action.yml")).toBe("action");
     expect(kindOf("tests/docker/a/Dockerfile")).toBe("dockerfile");
-    expect(kindOf("agent/docker/Dockerfile.x86_64-unknown-linux-musl")).toBe("dockerfile");
+    expect(kindOf("crates/agent/docker/Dockerfile.x86_64-unknown-linux-musl")).toBe("dockerfile");
     expect(kindOf("scripts/x.sh")).toBe("shell");
     expect(kindOf("docs/contributing.md")).toBeNull();
   });

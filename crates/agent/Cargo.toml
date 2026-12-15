@@ -1,0 +1,169 @@
+[package]
+name = "termihub-agent"
+version = "0.1.0"
+description = "Remote agent for termiHub — manages persistent terminal sessions on Raspberry Pi"
+authors = ["Arne Maximilian Richter <armaxri@gmail.com>"]
+edition = "2021"
+rust-version.workspace = true
+# First-party workspace crate — never published to crates.io (the repo is MIT,
+# see /LICENSE). Marks it private so cargo-deny's `[licenses] private.ignore`
+# skips its missing per-crate license field (#2096).
+publish = false
+
+[[bin]]
+name = "termihub-agent"
+path = "src/main.rs"
+
+# A dependency-light library slice exposing the authoritative JSON-RPC wire
+# types (`protocol`) so other workspace crates can round-trip against them in
+# per-PR contract tests. See src/lib.rs.
+[lib]
+name = "termihub_agent"
+path = "src/lib.rs"
+
+[features]
+# FTP / FTPS connection type on the agent. Enabled by default so
+# the agent — like the desktop — can construct and connect FTP connections over
+# its transport, but kept as a toggle so the registry registration is gated
+# (`#[cfg(feature = "ftp")]`) and a build without it still compiles. Mirrors the
+# desktop's `ftp` feature (`app/src-tauri/Cargo.toml`); pulls the core `ftp` backend.
+default = ["ftp"]
+ftp = ["termihub-core/ftp"]
+# Compiles the env-gated self-update **test hook** (`src/update/test_hook.rs`,
+# #1546) into the binary. OFF by default so a shipping `cargo build --release`
+# never contains it: the hook lets whoever can set `TERMIHUB_AGENT_TEST_PENDING_UPDATE`
+# on the agent host point the self-updater at an arbitrary binary, which must not
+# be reachable in a released ventilator-grade agent.
+#
+# The hook is ALSO compiled in for any `debug_assertions` build (so every
+# `cargo test` / dev build keeps the #1546 unit and live-agent integration tests
+# working with no wiring — see `src/update/mod.rs`). This feature is the knob for
+# the one case `debug_assertions` cannot cover: a **release-profile** agent built
+# for the system tests (`scripts/build-agents.sh --features test-hooks`, staged
+# into the armed Docker container), which needs the hook present in an optimized
+# binary. It stays OFF for every real release build path.
+#
+# The same gate governs the `TERMIHUB_AGENT_SKIP_DOCKER_PROBE` test hatch
+# (`src/handler/dispatch.rs`): a default release agent ignores it.
+test-hooks = []
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { version = "1", features = ["v4", "serde"] }
+anyhow = "1"
+# The host's network addresses for `host.addresses` (#6086), as the desktop lists its own.
+if-addrs = "0.6"
+thiserror = { workspace = true }
+termihub-core = { path = "../core", features = [
+    "local-shell",
+    "serial",
+    "ssh",
+    "telnet",
+    "docker",
+    "wsl",
+    # Host the embedded HTTP/FTP/TFTP servers on the agent (#2192).
+    "embedded-servers",
+    # Host the periodic HTTP monitor on the agent (#2592).
+    "http-monitor",
+    # Ed25519 verification of self-update signatures (#3213), shared
+    # with the desktop (#3330). The public key is compiled in from
+    # `keys/update-signing.pub.pem`.
+    "agent-update-signing",
+    # The shared rotating log-file writer and russh clamp (#4319).
+    "file-log",
+] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+chrono = { version = "0.4", features = ["serde"] }
+base64 = "0.22"
+async-trait = { workspace = true }
+tokio-util = { version = "0.7", features = ["rt"] }
+jsonrpsee = { version = "0.24", default-features = false, features = ["server"] }
+russh = { workspace = true }
+dirs = "6"
+# Agent-side GitHub self-update (#1355): outbound HTTP to the Releases API and
+# asset download, semver comparison, and SHA-256 integrity verification of the
+# downloaded binary. rustls-tls avoids an OpenSSL dependency for musl
+# cross-compilation of the agent.
+reqwest = { version = "0.12", default-features = false, features = [
+    "rustls-tls",
+    "json",
+] }
+semver = "1"
+# Constant-time comparison of the `--listen` auth-token digest
+# (#4363). Already in the workspace tree via termihub-core.
+subtle = "2"
+sha2 = "0.10"
+hex = "0.4"
+# Atomic config-file writes (temp file in the same dir → rename). Used by the
+# state/connection persistence stores so a torn write can never lose data
+# (#2366).
+tempfile = "3"
+# Wipe keyboard-interactive (OTP / 2FA) answers relayed from the desktop once
+# they are handed to the SSH layer (#3375). Already in the tree via
+# termihub-core's `ssh` feature.
+zeroize = "1"
+# The set of agent requests in flight, polled by the transport loop (#7343).
+# Already in the tree via jsonrpsee and termihub-core.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", features = ["signal", "process", "term", "poll", "fs", "user"] }
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Named-pipe liveness probe (WaitNamedPipeW) for the session daemon's endpoint
+# and detached-process creation flags. The per-user DACL construction moved to
+# termihub-core's shared IPC transport (`ipc::ListenerSecurity::CurrentUserOnly`).
+# The shared protected-DACL helper (#4322): the update staging dir's
+# current-user-and-SYSTEM ACL (#4494), the Windows analog of its Unix 0700; its
+# tests also read the ssh-agent relay pipe's DACL back.
+termihub-win-security = { path = "../win-security" }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+
+
+[dev-dependencies]
+serde_json = { workspace = true }
+# Deterministic test signing helpers for the self-update tests (#3330).
+# The in-process keyboard-interactive SSH server for the relayed OTP end-to-end
+# suite (#3436, tests/ki_prompt_integration.rs).
+termihub-core = { path = "../core", features = [
+    "agent-update-signing-test-support",
+    "ssh-test-support",
+    "fixture-test-support",
+    "shell-test-support",
+    # The ranged transfer executor the desktop drives agent uploads with, run
+    # against the real agent binary (#7361, tests/file_replace_integration.rs).
+    "local-transfer",
+] }
+# `start_paused` for the coordinated-update ack/timeout tests (#1351): the 10 s
+# window is asserted on virtual time, so the tests are instant and immune to
+# host load rather than sleeping and hoping.
+tokio = { version = "1", features = ["test-util"] }
+base64 = "0.22"
+# Mock GitHub Releases HTTP endpoints in self-update tests without real network.
+wiremock = "0.6"
+# Compute the SHA-256 the mock release advertises for the staged agent binary
+# in the live self-update integration test.
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dev-dependencies]
+# Kill-on-close Job Object the test harnesses put spawned agents into, so a
+# killed test run cannot leak them (#3641, crates/agent/tests/common/parent_death.rs).
+# ToolHelp: the process-tree snapshot the Windows ConPTY shell-session tests use
+# to find (and orphan-check) the shell a session spawned (#3685).
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+

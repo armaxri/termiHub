@@ -33,7 +33,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-AGENT_SRC="$REPO_ROOT/agent/src"
+AGENT_SRC="$REPO_ROOT/crates/agent/src"
 
 if [ "$#" -eq 0 ]; then
     echo "usage: $0 <binary>..." >&2
@@ -47,7 +47,7 @@ add_name() {
     local name
     name="$(sed -n "$2" "$AGENT_SRC/$1" | head -n 1)"
     if [ -z "$name" ]; then
-        echo "assert-no-agent-test-hooks: test-hook env name not found in agent/src/$1" >&2
+        echo "assert-no-agent-test-hooks: test-hook env name not found in crates/agent/src/$1" >&2
         exit 2
     fi
     names+=("$name")

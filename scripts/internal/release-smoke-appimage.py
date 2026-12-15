@@ -7,7 +7,7 @@ An AppImage runs with a private environment: its runtime exports ``APPDIR``,
 ``GIO_MODULE_DIR`` and more, all pointing into the image. termiHub needs them
 for its own WebKitGTK; a shell it starts must not inherit them, or ``python3``
 cannot start and host programs load the image's libraries (#7305). The fix is
-unit-tested over a synthetic environment (core/src/util/host_env.rs); this
+unit-tested over a synthetic environment (crates/core/src/util/host_env.rs); this
 proves it on the shipped ``.AppImage`` file:
 
   1. start the ``.AppImage`` FILE (not an extracted ``AppRun``) with a scratch
@@ -70,7 +70,7 @@ scenario = _load_scenario()
 # What the AppImage runtime exports about itself (never a host variable).
 RUNTIME_VARS = ("APPDIR", "APPIMAGE", "ARGV0", "OWD")
 # What AppRun and its GTK hook point into the image. `GTK_*` is matched by its
-# prefix. The list follows core/src/util/host_env.rs's module docs.
+# prefix. The list follows crates/core/src/util/host_env.rs's module docs.
 IMAGE_VARS = (
     "LD_LIBRARY_PATH",
     "PYTHONHOME",

@@ -114,8 +114,8 @@ describe("findProblems", () => {
     "tests/system/skip-allowlist.d/4110-windows-bridge-pointer-drag.json": FRAGMENT_4110,
     "tests/system/tests/test_transfer_view_live.py": SKIPIF_4110,
     "tests/system/tests/test_workspace_restore_ui.py": XFAIL_3780,
-    "core/tests/tls.rs": '#[ignore = "needs a public host (#4818)"]\nfn t() {}\n',
-    "src/App.tsx": 'skip("#1")',
+    "crates/core/tests/tls.rs": '#[ignore = "needs a public host (#4818)"]\nfn t() {}\n',
+    "app/src/App.tsx": 'skip("#1")',
     "docs/notes.py": 'pytest.skip("#2")',
   };
   const cited = collectCitations(files);

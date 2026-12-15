@@ -34,7 +34,7 @@ test("canvas text widths match the page's for the UI font (#6584)", async ({ pag
   const result = await page.evaluate(async (names) => {
     await document.fonts.ready;
     const measure =
-      (await import("/src/utils/textMeasure.ts")) as typeof import("../../src/utils/textMeasure");
+      (await import("/app/src/utils/textMeasure.ts")) as typeof import("../../app/src/utils/textMeasure");
     const styles = [
       "font-size: var(--font-size-md)",
       "font-size: var(--font-size-sm); font-weight: 500",

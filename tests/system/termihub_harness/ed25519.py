@@ -1,7 +1,7 @@
 """Pure-Python Ed25519 signing (RFC 8032), for the TEST-ONLY update key (#5444).
 
 The real-swap suite stages a copy of the agent signed with the committed
-TEST-ONLY key (``agent/keys/test-only/update-signing-TEST-ONLY.key.pem``),
+TEST-ONLY key (``crates/agent/keys/test-only/update-signing-TEST-ONLY.key.pem``),
 which only a ``test-hooks`` agent trusts. The container image signs it with
 OpenSSL 3; the macOS runner's ``openssl`` is LibreSSL, and the harness venv has
 no crypto package, so the native target signs here instead. This is the RFC 8032
@@ -107,7 +107,7 @@ def seed_from_pem(pem: str) -> bytes:
 
 
 #: Domain prefix of the agent update signature (``SIGNING_DOMAIN`` in
-#: ``core/src/agent_update_signature.rs``).
+#: ``crates/core/src/agent_update_signature.rs``).
 UPDATE_SIGNING_DOMAIN = b"termihub-agent-update-v1\0"
 
 

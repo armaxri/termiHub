@@ -84,7 +84,7 @@ redistribution obligation. termiHub's own MIT terms are unaffected.
 - [ ] The full license text for each such component exists under `licenses/`.
 - [ ] The winget install command in `licenses/THIRD_PARTY_LICENSES.md` matches
       `WINGET_INSTALL_VCXSRV_COMMAND` in
-      `src-tauri/src/terminal/xserver/types.rs`.
+      `app/src-tauri/src/terminal/xserver/types.rs`.
 - [ ] The in-app **About → Third-party licenses** viewer shows the bundled
       `THIRD_PARTY_NOTICES.txt` (it includes this attribution index).
 - [ ] The process-boundary rationale (this document) is current.
@@ -144,7 +144,7 @@ that with one generated, plain-text `THIRD_PARTY_NOTICES.txt`:
 
 ```mermaid
 flowchart LR
-    CL["Cargo.lock<br/>rdp-sidecar/Cargo.lock"] --> CA["cargo-about 0.9.2<br/>(.cargo/about.toml)"]
+    CL["Cargo.lock<br/>crates/rdp-sidecar/Cargo.lock"] --> CA["cargo-about 0.9.2<br/>(.cargo/about.toml)"]
     PL["pnpm-lock.yaml"] --> PN["pnpm licenses list --prod"]
     TP["licenses/THIRD_PARTY_LICENSES.md<br/>licenses/*.txt"] --> GEN
     CA --> GEN["scripts/internal/<br/>third-party-notices.mjs"]
@@ -176,7 +176,7 @@ function of the lockfiles and the pinned cargo-about version (about 1.1 MB).
 **Why it is generated, not committed.** The file changes with every dependency bump, so
 a committed copy would either drift or need a regeneration on every dependency-update
 PR. The app does not need it to compile: it is bundled only by the
-`src-tauri/tauri.notices.conf.json` config fragment, which just the bundling builds merge
+`app/src-tauri/tauri.notices.conf.json` config fragment, which just the bundling builds merge
 in (`release.yml`, and `scripts/build.sh` / `build.cmd` when cargo-about is installed).
 Builds without it — `./scripts/dev.sh`, CI dev builds — show "not bundled in this build"
 with a link to the online attribution instead.
@@ -185,7 +185,7 @@ with a link to the online attribution instead.
 
 ```bash
 cargo install cargo-about --locked --version 0.9.2   # once
-pnpm notices:generate            # -> src-tauri/resources/THIRD_PARTY_NOTICES.txt (gitignored)
+pnpm notices:generate            # -> app/src-tauri/resources/THIRD_PARTY_NOTICES.txt (gitignored)
 pnpm notices:generate --out /tmp/THIRD_PARTY_NOTICES.txt
 pnpm notices:check               # config + npm license gate only (no cargo-about)
 ```
@@ -198,7 +198,7 @@ pnpm notices:check               # config + npm license gate only (no cargo-abou
 - `security-audit.yml` → **Third-Party Notices** runs on dependency PRs and on pushes to
   `develop`/`main`: `pnpm notices:check` (about.toml equals deny.toml's allowlist, every
   npm production license is allowlisted, the cargo-about pin matches in every workflow,
-  every font file under `src/` and `public/` has a license entry)
+  every font file under `app/src/` and `app/public/` has a license entry)
   and a dry-run `pnpm notices:generate`, which fails if any crate has no license text.
   An unapproved Rust license is rejected by the `cargo deny check licenses` step.
 

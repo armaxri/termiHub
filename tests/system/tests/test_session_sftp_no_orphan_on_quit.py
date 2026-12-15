@@ -7,13 +7,13 @@ path; both were removed in #2314. SSH file browsing now resolves its core
 [``SftpFileBrowser``] from the ``ConnectionType`` / session path, and a session's
 connections are torn down with their owning session by **``SessionManager``** rather
 than by a standalone SFTP registry (see the app-quit teardown note in
-``src-tauri/src/lib.rs`` and ``src-tauri/src/session/manager.rs`` / ``file_ops.rs``).
+``app/src-tauri/src/lib.rs`` and ``app/src-tauri/src/session/manager.rs`` / ``file_ops.rs``).
 This test re-proves the same server-side no-leak invariant on that session path.
 
 Why the invariant still holds on the session path
 --------------------------------------------------
 The session-path SFTP browser is the core ``SftpFileBrowser``
-(``core/src/backends/ssh/file_browser.rs``), which opens its **own dedicated** SSH
+(``crates/core/src/backends/ssh/file_browser.rs``), which opens its **own dedicated** SSH
 session for SFTP — lazily on first use, separate from the terminal's SSH connection —
 and holds it inside the session's ``ConnectionType`` **in the app process** (not a
 separate daemon/agent process). So when the app quits, the OS closes every socket the

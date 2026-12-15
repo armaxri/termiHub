@@ -295,7 +295,7 @@ class TestCredentialStore(
     def test_auto_lock_timeout_setting_persists(self):
         # The auto-lock options start at 5 minutes, so the lock firing is not
         # awaited here; it is covered by the fake-clock unit tests in
-        # src-tauri/src/credential/auto_lock.rs (#3690). This verifies the
+        # app/src-tauri/src/credential/auto_lock.rs (#3690). This verifies the
         # selected timeout round-trips into the store, then resets it to Never.
         self.setup_master_password_store(MASTER_PASSWORD)
         self.set_auto_lock_timeout(5)

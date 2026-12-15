@@ -3,7 +3,7 @@
 //
 // Every installed termiHub reads
 // https://github.com/armaxri/termiHub/releases/latest/download/latest.json
-// (`plugins.updater.endpoints` in src-tauri/tauri.updater.conf.json) to find
+// (`plugins.updater.endpoints` in app/src-tauri/tauri.updater.conf.json) to find
 // its update. A wrong manifest breaks updating for every installed copy until
 // the next release, so release.yml writes it from the signed bundles and checks
 // it before anything is uploaded:
@@ -57,7 +57,7 @@ import { parseCliArgs } from "./cli-args.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
 export const PLATFORMS_FILE = path.join(HERE, "updater-platforms.json");
-export const DEFAULT_CONFIG = path.join(ROOT, "src-tauri", "tauri.updater.conf.json");
+export const DEFAULT_CONFIG = path.join(ROOT, "app", "src-tauri", "tauri.updater.conf.json");
 
 const VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
 // DER prefix of an Ed25519 SubjectPublicKeyInfo; the raw 32-byte key follows.

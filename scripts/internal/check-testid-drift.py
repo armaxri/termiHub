@@ -2,14 +2,14 @@
 """Static ``data-testid`` drift guard for the Python system-test harness.
 
 The Python bridge harness (``tests/system/``) drives the app by ``data-testid``
-selectors. When a component's testid is renamed or removed in ``src/**`` but the
+selectors. When a component's testid is renamed or removed in ``app/src/**`` but the
 harness still references the old id, the harness breaks — historically caught
 only by a coverage check and the slow nightly integration lane, i.e. late.
 
 This guard closes that gap with a **purely static** per-PR check (no app build,
 no Docker, stdlib only):
 
-1. **Source side** — reuse ``scripts/internal/build-testid-catalog.py`` to scan ``src/**``
+1. **Source side** — reuse ``scripts/internal/build-testid-catalog.py`` to scan ``app/src/**``
    for every rendered ``data-testid`` (literals, ``*``-glob dynamic patterns, and
    indirect call-site expressions). This is the exact same scan that produces the
    testid catalog, so the guard and the catalog can never disagree.
@@ -93,7 +93,7 @@ _SELECTOR_METHODS = _SELECTOR_METHODS_ARG0 | _SELECTOR_METHODS_TWO
 
 # Harness files that are unit tests of the harness itself: they fabricate testids
 # (scanner snippets, StubDriver fixtures) that intentionally need not exist in
-# ``src/**``. They contain no live selector calls, but skip them explicitly so a
+# ``app/src/**``. They contain no live selector calls, but skip them explicitly so a
 # future stub selector cannot leak a false reference into the guard.
 _SKIP_FILES = {
     "tests/test_testid_catalog.py",
@@ -148,7 +148,7 @@ def classify_globs(dynamic_globs: "list[str]", config: "dict | None" = None) -> 
 
 
 def source_testids() -> "tuple[set[str], list[str], list[str]]":
-    """Return ``(literals, dynamic_globs, static_prefixes)`` scanned from src/**.
+    """Return ``(literals, dynamic_globs, static_prefixes)`` scanned from app/src/**.
 
     ``literals`` are exact ids; ``dynamic_globs`` are ``*``-glob patterns
     (``file-row-*``); ``static_prefixes`` are the leading static segment of every
@@ -183,7 +183,7 @@ def iter_harness_files():
 
     Skips harness self-tests (explicit list) and any file that drives the
     ``FakeApp`` plumbing double — those fabricate testids (``theme-select``,
-    ``connection-item-abc``) that intentionally need not exist in ``src/**``.
+    ``connection-item-abc``) that intentionally need not exist in ``app/src/**``.
     ``FakeApp`` importers are detected statically so the skip stays accurate as
     plumbing suites are added.
     """
@@ -468,7 +468,7 @@ def find_drift():
 
 def _print_drift(literal_drift, prefix_drift, registry_misses=None, cls=None) -> None:
     registry_misses = registry_misses or {}
-    print("testid drift detected — the harness references ids absent from src/**:")
+    print("testid drift detected — the harness references ids absent from app/src/**:")
     if literal_drift:
         print("\n  Missing literal test IDs:")
         for tid, files in literal_drift:
@@ -486,7 +486,7 @@ def _print_drift(literal_drift, prefix_drift, registry_misses=None, cls=None) ->
             for f in files:
                 print(f"        referenced in {f}")
     print(
-        "\nRename or restore the id in src/**, or update the harness reference. "
+        "\nRename or restore the id in app/src/**, or update the harness reference. "
         "Regenerate the catalog with `python scripts/internal/build-testid-catalog.py`."
     )
 
@@ -511,7 +511,7 @@ def analyze_binding() -> "harness_binding.Report":
         path.relative_to(REPO_ROOT).as_posix(): path.read_text(encoding="utf-8")
         for path in iter_harness_files()
     }
-    keys, unresolved = harness_binding.load_store_keys(REPO_ROOT / "src")
+    keys, unresolved = harness_binding.load_store_keys(REPO_ROOT / "app" / "src")
     return harness_binding.evaluate(
         harness_binding.scan_harness(files),
         harness_binding.load_app_copy(REPO_ROOT),
@@ -555,7 +555,7 @@ def main(argv: "list[str] | None" = None) -> int:
         expanded = len(result["classification"]["members"])
         print(
             f"OK — {len(literal_refs)} literal + {len(prefix_refs)} builder-prefix "
-            f"harness testid references all present in src/** "
+            f"harness testid references all present in app/src/** "
             f"({expanded} registry-backed templates expanded)."
         )
 

@@ -156,7 +156,7 @@ const ON_EDGE = { kind: "agent", agentId: "agent-edge" };
 const ON_LAB = { kind: "agent", agentId: "agent-lab" };
 const STATS = { bytesSent: 2048, bytesReceived: 8192, activeConnections: 1, totalConnections: 3 };
 
-/** The sentences the backend writes (src-tauri/src/agent_service.rs). */
+/** The sentences the backend writes (app/src-tauri/src/agent_service.rs). */
 const WHY = {
   agent: "Starts when its agent connects. Waits until 14:32; after that, start it yourself.",
   store:

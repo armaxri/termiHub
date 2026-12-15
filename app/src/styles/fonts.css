@@ -1,0 +1,53 @@
+/* UI font: Geist for premium, developer-tool typography.
+   Self-hosted from a vendored OFL-1.1 woff2 (app/src/assets/fonts/Geist-Variable.woff2,
+   license alongside it) so it loads under the app's shipped CSP (style-src 'self')
+   with no external request. The variable font covers the full wght@100..900 range
+   the app uses. See #2673. */
+@font-face {
+  font-family: "Geist";
+  src: url("../assets/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Default terminal face: DejaVu Sans Mono with the Nerd Font glyph sets
+   (Powerline, icons), Nerd Fonts 3.5.1 build, converted to woff2 (#6380).
+   It is the design Menlo and Meslo derive from, with the original hyphen:
+   Menlo's hyphen spans 86% of the advance and, on a 1x/1.5x display, fills
+   the whole floored cell, so `2026-12-04` read `2026–12–04`. */
+
+@font-face {
+  font-family: "DejaVuSansM Nerd Font Mono";
+  src: url("/fonts/DejaVuSansMNerdFontMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "DejaVuSansM Nerd Font Mono";
+  src: url("/fonts/DejaVuSansMNerdFontMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* MesloLGS Nerd Font Mono: the previous default, kept bundled so a font
+   family setting that names it still works. */
+
+@font-face {
+  font-family: "MesloLGS Nerd Font Mono";
+  src: url("/fonts/MesloLGSNerdFontMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "MesloLGS Nerd Font Mono";
+  src: url("/fonts/MesloLGSNerdFontMono-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}

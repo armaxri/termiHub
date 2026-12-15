@@ -4,7 +4,7 @@ name: Plugin Packaging
 # `echo-backend` example with the real packer (`--target host`, i.e. the
 # multi-platform format), installs the package through PluginManager and loads
 # it with the real PluginHost in its sandboxed plugin runner
-# (core/tests/plugin_package_load.rs). A merge job then combines the
+# (crates/core/tests/plugin_package_load.rs). A merge job then combines the
 # per-OS packages into one fat package, verifies every platform entry's hash
 # against the library each OS built, and loads the fat package on Linux. Each
 # Unix OS also runs the OS-sandbox escape probe (#4186).
@@ -285,7 +285,7 @@ jobs:
       # First-party signing (#3980). The fat package is the shippable artifact,
       # so it is the one signed (merging rebuilds the archive, so per-OS
       # signatures would not survive). A no-op with a notice while
-      # plugins/keys/first-party-publisher.pub.pem is the placeholder or the
+      # crates/core/keys/first-party-publisher.pub.pem is the placeholder or the
       # FIRST_PARTY_PLUGIN_SIGNING_KEY secret is unavailable (fork PR / not set
       # yet); the load below then runs on the unsigned package as before. Once
       # both exist, the secret's key must be the compiled-in one, so the signed
@@ -297,7 +297,7 @@ jobs:
           FIRST_PARTY_PLUGIN_SIGNING_KEY: ${{ secrets.FIRST_PARTY_PLUGIN_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          pub=plugins/keys/first-party-publisher.pub.pem
+          pub=crates/core/keys/first-party-publisher.pub.pem
           if ! grep -q -- '-----BEGIN PUBLIC KEY-----' "$pub"; then
             echo "::notice title=First-party plugin signing not configured::$pub is still the placeholder, so first-party plugins ship unsigned and desktops have no bundled publisher. Maintainer: run scripts/internal/setup-plugin-publisher-key.sh (docs/contributing.md -> 'First-party plugin publisher key')."
             exit 0

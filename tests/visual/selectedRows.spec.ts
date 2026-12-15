@@ -20,9 +20,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
-import { darkTheme } from "../../src/themes/dark";
-import { lightTheme } from "../../src/themes/light";
-import { solarizedLightTheme } from "../../src/themes/solarized-light";
+import { darkTheme } from "../../app/src/themes/dark";
+import { lightTheme } from "../../app/src/themes/light";
+import { solarizedLightTheme } from "../../app/src/themes/solarized-light";
 
 declare global {
   interface Window {

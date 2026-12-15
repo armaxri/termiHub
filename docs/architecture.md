@@ -103,8 +103,8 @@ agent runs on the remote host.
 graph TB
     subgraph DESKTOP["Desktop machine"]
         subgraph APP["termihub (Tauri app)"]
-            UI["WebView<br/>React UI (src/)"]
-            BE["Rust backend (src-tauri/)<br/>projection regions · SessionManager<br/>agent manager · tunnels · servers"]
+            UI["WebView<br/>React UI (app/src/)"]
+            BE["Rust backend (app/src-tauri/)<br/>projection regions · SessionManager<br/>agent manager · tunnels · servers"]
             CORE1["termihub-core<br/>connection backends · files<br/>tunnels · servers · plugin host"]
             UI <-->|"commands · events<br/>projection diffs · intents"| BE
             BE --> CORE1
@@ -139,40 +139,40 @@ graph TB
 
 ## Crates and repository layout
 
-| Path                | Crate / package          | What it is                                                                                                                         |
-| ------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `src/`              | frontend (pnpm)          | React 18 + TypeScript UI, Zustand store, projection client                                                                         |
-| `src-tauri/`        | `termihub`               | The desktop app: Tauri commands, projection regions, session/agent/tunnel/server managers                                          |
-| `core/`             | `termihub-core`          | Shared library: `ConnectionType` backends, files and transfers, tunnels, embedded servers, network tools, plugin host, persistence |
-| `agent/`            | `termihub-agent`         | Remote agent binary (worker, session daemon and registry daemon roles)                                                             |
-| `plugin-api/`       | `termihub-plugin-api`    | The frozen `#[repr(C)]` native plugin ABI (internal, `publish = false`)                                                            |
-| `plugin-runner/`    | `termihub-plugin-runner` | Sandboxed native-plugin host process, plus the loader/IPC library core shares with it                                              |
-| `rdp-sidecar/`      | `termihub-rdp-helper`    | IronRDP sidecar; outside the workspace with its own `Cargo.lock` (IronRDP and russh pin incompatible crypto pre-releases)          |
-| `win-security/`     | `win-security`           | Windows current-user SID and protected-DACL helper shared by core and the runner                                                   |
-| `vendor/`           | `vnc-rs`, `serial2`      | In-tree forks of third-party crates, registered in `vendor/vendored-forks.json` (see [Supply chain](supply-chain.md))              |
-| `examples/plugins/` | example plugins          | Native echo backend and JavaScript theme/widget examples; built in CI against the ABI                                              |
-| `tests/`            | system tests             | Python bridge harness (`tests/system/`), Docker fixtures (`tests/docker/`), visual tests                                           |
-| `scripts/`          | dev scripts              | Setup, dev, build, test and check scripts (`.sh` + `.cmd`); `scripts/internal/` holds CI checks                                    |
+| Path                    | Crate / package          | What it is                                                                                                                         |
+| ----------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `app/src/`              | frontend (pnpm)          | React 18 + TypeScript UI, Zustand store, projection client                                                                         |
+| `app/src-tauri/`        | `termihub`               | The desktop app: Tauri commands, projection regions, session/agent/tunnel/server managers                                          |
+| `crates/core/`          | `termihub-core`          | Shared library: `ConnectionType` backends, files and transfers, tunnels, embedded servers, network tools, plugin host, persistence |
+| `crates/agent/`         | `termihub-agent`         | Remote agent binary (worker, session daemon and registry daemon roles)                                                             |
+| `crates/plugin-api/`    | `termihub-plugin-api`    | The frozen `#[repr(C)]` native plugin ABI (internal, `publish = false`)                                                            |
+| `crates/plugin-runner/` | `termihub-plugin-runner` | Sandboxed native-plugin host process, plus the loader/IPC library core shares with it                                              |
+| `crates/rdp-sidecar/`   | `termihub-rdp-helper`    | IronRDP sidecar; outside the workspace with its own `Cargo.lock` (IronRDP and russh pin incompatible crypto pre-releases)          |
+| `crates/win-security/`  | `win-security`           | Windows current-user SID and protected-DACL helper shared by core and the runner                                                   |
+| `crates/vendor/`        | `vnc-rs`, `serial2`      | In-tree forks of third-party crates, registered in `crates/vendor/vendored-forks.json` (see [Supply chain](supply-chain.md))       |
+| `examples/plugins/`     | example plugins          | Native echo backend and JavaScript theme/widget examples; built in CI against the ABI                                              |
+| `tests/`                | system tests             | Python bridge harness (`tests/system/`), Docker fixtures (`tests/docker/`), visual tests                                           |
+| `scripts/`              | dev scripts              | Setup, dev, build, test and check scripts (`.sh` + `.cmd`); `scripts/internal/` holds CI checks                                    |
 
 ## Subsystems
 
-| Document                                                      | Covers                                                                                                        |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| [Frontend](architecture/frontend.md)                          | `src/` structure, design system, layout and tabs, terminal rendering, themes, settings, experimental features |
-| [Desktop backend](architecture/desktop-backend.md)            | `src-tauri/` modules, boot sequence, IPC channels, flow control, "Open in termiHub"                           |
-| [Projection model](architecture/projection.md)                | Backend-owned UI state: regions, intents, the projection client, window identity, incremental publish         |
-| [Core and connection types](architecture/core.md)             | `termihub-core` modules, the `ConnectionType` trait and registry, schema-driven settings                      |
-| [Sessions](architecture/sessions.md)                          | Session creation, output and input, reconnection, timeouts, keepalive, scrollback, shutdown                   |
-| [Remote agent](architecture/agent.md)                         | Agent processes and modules, session daemons, deployment and update, diagnostics                              |
-| [Files and transfers](architecture/files.md)                  | File browsing, SFTP and FTP clients, the transfer queue                                                       |
-| [Services and tools](architecture/services.md)                | SSH tunnels, embedded servers, the services model, network tools, HTTP and system monitoring                  |
-| [Remote desktop and X11](architecture/remote-desktop.md)      | VNC and RDP sessions, X server provisioning                                                                   |
-| [Credentials](architecture/credentials.md)                    | Credential store modes, named credentials, vault export, OS verification and biometric unlock                 |
-| [Automations](architecture/automations.md)                    | Automation model, store, runs and schedules                                                                   |
-| [Workspaces, settings and backup](architecture/workspaces.md) | Per-workspace settings and unified backup and restore                                                         |
-| [Plugins](architecture/plugins.md)                            | Native plugins in the sandboxed runner, JavaScript plugins, discovery and trust                               |
-| [Security](architecture/security.md)                          | Content-Security-Policy and Tauri capability scoping                                                          |
-| [Build, packaging and CI](architecture/build-and-ci.md)       | Artifacts per platform, bundled sidecars, CI lanes                                                            |
+| Document                                                      | Covers                                                                                                            |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| [Frontend](architecture/frontend.md)                          | `app/src/` structure, design system, layout and tabs, terminal rendering, themes, settings, experimental features |
+| [Desktop backend](architecture/desktop-backend.md)            | `app/src-tauri/` modules, boot sequence, IPC channels, flow control, "Open in termiHub"                           |
+| [Projection model](architecture/projection.md)                | Backend-owned UI state: regions, intents, the projection client, window identity, incremental publish             |
+| [Core and connection types](architecture/core.md)             | `termihub-core` modules, the `ConnectionType` trait and registry, schema-driven settings                          |
+| [Sessions](architecture/sessions.md)                          | Session creation, output and input, reconnection, timeouts, keepalive, scrollback, shutdown                       |
+| [Remote agent](architecture/agent.md)                         | Agent processes and modules, session daemons, deployment and update, diagnostics                                  |
+| [Files and transfers](architecture/files.md)                  | File browsing, SFTP and FTP clients, the transfer queue                                                           |
+| [Services and tools](architecture/services.md)                | SSH tunnels, embedded servers, the services model, network tools, HTTP and system monitoring                      |
+| [Remote desktop and X11](architecture/remote-desktop.md)      | VNC and RDP sessions, X server provisioning                                                                       |
+| [Credentials](architecture/credentials.md)                    | Credential store modes, named credentials, vault export, OS verification and biometric unlock                     |
+| [Automations](architecture/automations.md)                    | Automation model, store, runs and schedules                                                                       |
+| [Workspaces, settings and backup](architecture/workspaces.md) | Per-workspace settings and unified backup and restore                                                             |
+| [Plugins](architecture/plugins.md)                            | Native plugins in the sandboxed runner, JavaScript plugins, discovery and trust                                   |
+| [Security](architecture/security.md)                          | Content-Security-Policy and Tauri capability scoping                                                              |
+| [Build, packaging and CI](architecture/build-and-ci.md)       | Artifacts per platform, bundled sidecars, CI lanes                                                                |
 
 Related references: [Remote protocol](remote-protocol.md) (desktop–agent JSON-RPC),
 [Session lifecycle state machine](architecture/session-lifecycle.md),
@@ -221,7 +221,7 @@ WKWebView.
 
 ### ADR-4: Zustand as the frontend store
 
-**Decision:** one Zustand store, composed from domain slices (`src/store/slices/`).
+**Decision:** one Zustand store, composed from domain slices (`app/src/store/slices/`).
 
 **Why:** minimal boilerplate, no providers, strong TypeScript support. Since
 [ADR-14](#adr-14-backend-projection-regions-are-the-single-source-of-ui-state) the store holds
@@ -234,7 +234,7 @@ WKWebView driver ([tauri-apps/tauri#7068](https://github.com/tauri-apps/tauri/is
 
 **Decision:** system and E2E tests use the host-native Python bridge harness (`tests/system/`,
 `./scripts/test-system-py.sh`). It drives the real per-platform build over a WebSocket test bridge
-(`src/testbridge/`, see [Test bridge](testing/test-bridge.md)) on macOS, Linux and Windows. The nightly
+(`app/src/testbridge/`, see [Test bridge](testing/test-bridge.md)) on macOS, Linux and Windows. The nightly
 lane ([`system-integration.yml`](../.github/workflows/system-integration.yml)) runs it on all
 three.
 
@@ -268,7 +268,7 @@ Details: [Credentials](architecture/credentials.md).
 ### ADR-7: ConnectionType trait and registry
 
 **Decision:** every connection backend implements the async `ConnectionType` trait in
-`termihub-core` (`core/src/connection/`). A `ConnectionTypeRegistry` creates fresh instances via
+`termihub-core` (`crates/core/src/connection/`). A `ConnectionTypeRegistry` creates fresh instances via
 factory functions; each type declares its settings schema and `Capabilities`. The desktop and the
 agent register the same core backends at startup (`register_core_backends`), each adding what only
 it hosts (the desktop: VNC, RDP; plugin types at runtime).
@@ -319,7 +319,7 @@ always has one, macOS needs XQuartz (not shipped by Apple, not embeddable), Wind
 Silently downloading software is a trust violation.
 
 **Decision:** provision per platform behind one `XServerProvisioner` seam in core, implemented in
-`src-tauri/src/terminal/xserver/`:
+`app/src-tauri/src/terminal/xserver/`:
 
 - **Windows:** install VcXsrv on first use via winget (`marha.VcXsrv`), or adopt a user-installed
   one, and run it as a managed process.
@@ -349,9 +349,9 @@ including those with no sessions.
 **Decision:**
 
 - Each worker records its client in a per-process `ConnectionRegistry`
-  (`agent/src/client_registry.rs`), filled from `initialize` and cleared on disconnect.
+  (`crates/agent/src/client_registry.rs`), filled from `initialize` and cleared on disconnect.
 - Cross-worker visibility comes from a third role on the same daemon substrate:
-  `termihub-agent --registry-daemon` (`agent/src/registry_daemon/`). It reuses `DaemonListener`,
+  `termihub-agent --registry-daemon` (`crates/agent/src/registry_daemon/`). It reuses `DaemonListener`,
   the binary frame protocol, the per-user `0o700` socket directory (named pipe on Windows) and
   `termihub_core::ipc`. Every worker registers its client keyed to `initialize`, never to
   sessions, so a session-less desktop is visible.
@@ -370,13 +370,13 @@ Details: [Remote agent](architecture/agent.md).
 
 ### ADR-12: Connection-type-agnostic transfer queue
 
-**Decision:** one transfer queue for every protocol, in `core/src/files/transfer/`: queue states
+**Decision:** one transfer queue for every protocol, in `crates/core/src/files/transfer/`: queue states
 (queued, active, paused, completed, failed with retry), a concurrency gate, ranged resume and
 exponential-backoff retry. Each protocol plugs in as a producer (`sftp.rs`, `ftp.rs`, `docker.rs`,
 `local.rs`, `remote_copy.rs`). The generic `transfer_pause` / `transfer_resume` /
 `transfer_cancel` / `transfer_retry` commands and one `transfer-progress` event stream drive it;
 the backend folds progress into the `transfers` region, which the protocol-agnostic panel
-(`src/components/TransferQueue/`) renders.
+(`app/src/components/TransferQueue/`) renders.
 
 **Why:** progress, pause, resume and retry are written once; the shared `TransferRegistry` and
 `tokio_util` `CancellationToken` plumbing is extended, never forked.
@@ -392,7 +392,7 @@ would clobber each other's stores.
 **Decision:**
 
 - An installed release build is single-instance per user (`tauri-plugin-single-instance`,
-  `src-tauri/src/utils/single_instance.rs`): a second launch focuses the running app, forwards a
+  `app/src-tauri/src/utils/single_instance.rs`): a second launch focuses the running app, forwards a
   requested workspace, and exits. More windows are windows of that one process.
 - Portable mode is not single-instance, because copies in different folders use different `data/`
   directories; the same portable folder launched twice is refused by an OS lock on
@@ -417,14 +417,14 @@ several windows could not share one truth, and a WebView reload would lose state
 
 **Decision:** backend per-region projections are the only authority for shared UI state. The
 frontend renders from them and routes every mutation back as an intent
-(`src-tauri/src/projection/`):
+(`app/src-tauri/src/projection/`):
 
 - A domain implements `ProjectedStore` (`projection/region.rs`), a pure `snapshot()` of the
   render-ready view. The backend applies an intent once, bumps the region version once, computes
   one RFC 6902 diff and fans it out to every subscriber. Each region has its own lock.
 - Regions are **shared** (`<domain>`) or **client-scoped** (`<domain>@<clientId>`, one per
   window).
-- The frontend's `ProjectionClient` (`src/services/transport/ProjectionClient.ts`) caches
+- The frontend's `ProjectionClient` (`app/src/services/transport/ProjectionClient.ts`) caches
   `{ version, view }` per region, applies ordered diffs, detects gaps and resyncs. An optimistic
   overlay lets the dispatching client show its own intent at once; it is dropped when the
   authoritative diff for that version arrives.
@@ -437,7 +437,7 @@ frontend renders from them and routes every mutation back as an intent
   [Services → Where a service runs](architecture/services.md#where-a-service-runs)).
 
 **Status:** every UI domain renders from and mutates through its region. Shared regions are seeded
-at boot (`seed_projection_regions` in `src-tauri/src/boot/mod.rs`, plus the plugin-sandbox seed):
+at boot (`seed_projection_regions` in `app/src-tauri/src/boot/mod.rs`, plus the plugin-sandbox seed):
 `tunnels`, `services`, `session-lifecycle`, `system-monitors`, `agents`, `connections`,
 `settings`, `transfers` and the read-only `plugin-sandbox`. Client-scoped regions are created on
 first subscribe: `layout@<clientId>`, `restore-cohort@<clientId>`, `file-browser@<clientId>`,
@@ -468,7 +468,7 @@ orphan every installed plugin on each ABI change.
 - Minors are **append-only**: host-owned tables and host-allocated structs grow by appending; new
   plugin behaviour arrives as optional exported symbols resolved only when the plugin's minor
   supports them; new enum variants are downgraded for older plugins (`PluginStatus::for_peer`).
-  `plugin-api/tests/abi_layout.rs` pins the layout.
+  `crates/plugin-api/tests/abi_layout.rs` pins the layout.
 - **One authoritative version**: the packed `u32` (`major << 16 | minor`) the library exports. The
   manifest `apiVersion` must equal it (`ManifestAbiMismatch`), and `PluginInfo` must repeat it
   (`InconsistentAbi`).
@@ -481,7 +481,7 @@ orphan every installed plugin on each ABI change.
   so it loads only when the user's hash-bound trust acknowledgement records
   `unverifiedToolchainAccepted`, and then behaves as 1.0 (no context, no data directory).
 - **Capability ceiling: plugin backends are terminal-only.** `PluginConnectionType::capabilities()`
-  (`core/src/plugin/connection.rs`) hard-codes terminal + resize; no file browser, monitoring,
+  (`crates/core/src/plugin/connection.rs`) hard-codes terminal + resize; no file browser, monitoring,
   graphical surface, reconnect, background sessions, tunnels or agent hosting. A later minor can
   add a surface as an optional host-owned vtable without breaking existing plugins.
 - The SDK crate is internal (`publish = false`).
@@ -493,7 +493,7 @@ which is exercised end to end, is frozen now.
 
 **Coverage:** the plugin-packaging workflow builds `examples/plugins/echo-backend` on each OS,
 installs and loads it through the real host and runner, and asserts the terminal-only
-capabilities (`core/tests/plugin_package_load.rs`); `core/tests/plugin_abi_1_1.rs` covers the
+capabilities (`crates/core/tests/plugin_package_load.rs`); `crates/core/tests/plugin_abi_1_1.rs` covers the
 toolchain gate, the host context and 1.0 compatibility. Details: [Plugins](architecture/plugins.md).
 
 ### ADR-16: Local-only diagnosability, no telemetry
@@ -508,8 +508,8 @@ diagnosable.
   update check is the only network call made unprompted, and it can be turned off (see
   [Privacy](privacy.md)). Plugin
   discovery fetches its index only when the user asks.
-- **Offline crash reports.** The desktop and agent panic hooks (`src-tauri/src/utils/panic_hook.rs`,
-  `agent/src/panic_hook.rs`) write one small text report per crash into `crash-reports/` next to
+- **Offline crash reports.** The desktop and agent panic hooks (`app/src-tauri/src/utils/panic_hook.rs`,
+  `crates/agent/src/panic_hook.rs`) write one small text report per crash into `crash-reports/` next to
   the log (desktop: the platform log dir or `$TERMIHUB_LOG_DIR`; agent:
   `<config-dir>/logs/crash-reports/`), bounded to 10 reports and 30 days. A report holds the
   version, platform, time, thread, location, the message (≤ 4 KiB) and a backtrace (≤ 64 KiB);
@@ -530,17 +530,17 @@ diagnosable.
   the connect path) whether it crashed since last seen and raises one dismissible notice.
 
 **Trade-offs:** there is no fleet-wide crash signal; redaction is pattern-based and can mask
-harmless text (pinned by `core/src/diagnostics/redact_tests.rs`).
+harmless text (pinned by `crates/core/src/diagnostics/redact_tests.rs`).
 
 ### ADR-17: Plugin discovery via a curated, signed index
 
 **Decision:**
 
-- **A curated index, not a store.** `plugins/index.json` in this repository lists plugins (id,
+- **A curated index, not a store.** `docs/plugin-index/index.json` in this repository lists plugins (id,
   version, `minHostAbi`, toolchain record, packages with platform triples, HTTPS URL and
   SHA-256). The default URL is that file on `main`, so a listing changes only through a reviewed
   PR. A different index URL (`pluginIndexUrl`, HTTPS only) is a user setting.
-- **Backend-only, bounded fetching.** `src-tauri/src/commands/plugin_fetch.rs` is the single
+- **Backend-only, bounded fetching.** `app/src-tauri/src/commands/plugin_fetch.rs` is the single
   client for plugin network calls: HTTPS only, ≤ 3 HTTPS redirects, no credentials or cookies,
   timeouts, size caps (index 1 MiB, package 50 MB). Nothing is fetched until the user clicks
   **Browse…**.
@@ -549,11 +549,11 @@ harmless text (pinned by `core/src/diagnostics/redact_tests.rs`).
   checksum always come from a fresh backend fetch, never from the WebView.
 - **Signed index.** `index.json.sig` is a detached Ed25519 signature over
   `b"termihub-plugin-index-v1\0" || SHA-256(index)` with a dedicated key compiled in from
-  `plugins/keys/index-signing.pub.pem` (`core/src/plugin/index_signature.rs`). It is checked over
+  `crates/core/keys/index-signing.pub.pem` (`crates/core/src/plugin/index_signature.rs`). It is checked over
   the exact bytes before parsing. The default index in a release build must verify; a custom
   index may be unsigned (shown as "Unsigned index"), but a present signature that does not verify
   is always rejected. The **Plugin Index Signature** workflow verifies the committed signature on
-  every change under `plugins/` and produces a fresh one with the `PLUGIN_INDEX_SIGNING_KEY` secret
+  every change under `docs/plugin-index/` and produces a fresh one with the `PLUGIN_INDEX_SIGNING_KEY` secret
   when it is stale.
 - **The install pipeline decides.** A downloaded package goes through the same dialog as
   **Install from file…**: package signature and publisher trust, the native trust
@@ -570,9 +570,9 @@ display text, the package signature identifies the publisher.
 (`plugin-state.json`) are app-data files; an attacker who can write them could pin their own key.
 Only a key compiled into the binary is a root such an attacker cannot forge.
 
-**Decision:** the first-party publisher key, `plugins/keys/first-party-publisher.pub.pem`
+**Decision:** the first-party publisher key, `crates/core/keys/first-party-publisher.pub.pem`
 (Ed25519, PEM, a key separate from the agent-update and index keys), is compiled in as
-`BUNDLED_PUBLISHERS` (`core/src/plugin/trust_store.rs`). It is seeded on every load as a bundled
+`BUNDLED_PUBLISHERS` (`crates/core/src/plugin/trust_store.rs`). It is seeded on every load as a bundled
 publisher whose `keyId` is the key's `sha256:` fingerprint, cannot be revoked, overrides any
 `trust-store.json` entry with its id, and refuses a different key under its id
 (`BundledKeyConflict`). Several key blocks are accepted for rotation. The private key exists only
@@ -590,7 +590,7 @@ trust-on-first-use pins; losing the private key needs a new key and new desktop 
 **Decision:**
 
 - **One sandboxed helper per plugin, and no other way to load one.** `termihub-plugin-runner`
-  (`plugin-runner/`) loads the unchanged plugin library and serves the 1.x ABI over a framed IPC
+  (`crates/plugin-runner/`) loads the unchanged plugin library and serves the 1.x ABI over a framed IPC
   channel (an inherited socket pair on Unix, a private named pipe on Windows). There is no
   "run unsandboxed" switch.
 - **Enforced by the build.** Everything that maps a library or confines the process compiles only
@@ -643,18 +643,18 @@ The sandbox raises the cost of an attack; it does not stop kernel or OS escapes.
 
 ## Risks and technical debt
 
-| Risk                            | Description                                                          | Mitigation                                                                                                                                       |
-| ------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Untyped connection settings** | `ConnectionConfig` settings are JSON, not compile-time typed         | Schema validation at connect time; each backend deserializes into a typed config                                                                 |
-| **Canvas terminal testing**     | xterm.js renders to a canvas, invisible to DOM queries               | The test bridge reads the terminal buffer; rendering checks are guided manual tests                                                              |
-| **WebView differences**         | WebView2, WebKitGTK and WKWebView differ in CSS and behaviour        | CI builds and visual tests on all three OSes                                                                                                     |
-| **Main-thread IPC**             | Synchronous Tauri commands run on the main thread                    | Heavy work is `async`; local file commands run on the blocking pool with timeouts (`files/off_main.rs`), enforced by `check-invoke-contract.mjs` |
-| **Session limits**              | 50 concurrent sessions on the desktop (`MAX_SESSIONS`), 20 per agent | Sufficient for the target use; can be raised                                                                                                     |
-| **Serial hardware**             | Serial behaviour needs real devices                                  | Virtual serial ports (socat) in `examples/` and the Docker fixtures; serial first-bytes tracing for field diagnosis                              |
-| **macOS fixture coverage**      | Docker fixtures need a Linux daemon; WKWebView has no WebDriver      | The bridge suite runs natively on macOS; fixture suites self-skip there (see ADR-5)                                                              |
-| **Agent `state.json`**          | Agent session state is plain JSON                                    | Session daemons are discovered independently of it, so a lost file does not lose sessions                                                        |
-| **Plain FTP**                   | Plain FTP sends credentials in cleartext                             | An insecure-connection warning before connecting, with FTPS offered (`src/utils/ftpSecurity.ts`)                                                 |
-| **Vendored forks**              | `vendor/` forks are invisible to `cargo update` and advisories       | `vendor/vendored-forks.json` plus the weekly Vendored Forks drift job (see [Supply chain](supply-chain.md))                                      |
+| Risk                            | Description                                                           | Mitigation                                                                                                                                       |
+| ------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Untyped connection settings** | `ConnectionConfig` settings are JSON, not compile-time typed          | Schema validation at connect time; each backend deserializes into a typed config                                                                 |
+| **Canvas terminal testing**     | xterm.js renders to a canvas, invisible to DOM queries                | The test bridge reads the terminal buffer; rendering checks are guided manual tests                                                              |
+| **WebView differences**         | WebView2, WebKitGTK and WKWebView differ in CSS and behaviour         | CI builds and visual tests on all three OSes                                                                                                     |
+| **Main-thread IPC**             | Synchronous Tauri commands run on the main thread                     | Heavy work is `async`; local file commands run on the blocking pool with timeouts (`files/off_main.rs`), enforced by `check-invoke-contract.mjs` |
+| **Session limits**              | 50 concurrent sessions on the desktop (`MAX_SESSIONS`), 20 per agent  | Sufficient for the target use; can be raised                                                                                                     |
+| **Serial hardware**             | Serial behaviour needs real devices                                   | Virtual serial ports (socat) in `examples/` and the Docker fixtures; serial first-bytes tracing for field diagnosis                              |
+| **macOS fixture coverage**      | Docker fixtures need a Linux daemon; WKWebView has no WebDriver       | The bridge suite runs natively on macOS; fixture suites self-skip there (see ADR-5)                                                              |
+| **Agent `state.json`**          | Agent session state is plain JSON                                     | Session daemons are discovered independently of it, so a lost file does not lose sessions                                                        |
+| **Plain FTP**                   | Plain FTP sends credentials in cleartext                              | An insecure-connection warning before connecting, with FTPS offered (`app/src/utils/ftpSecurity.ts`)                                             |
+| **Vendored forks**              | `crates/vendor/` forks are invisible to `cargo update` and advisories | `crates/vendor/vendored-forks.json` plus the weekly Vendored Forks drift job (see [Supply chain](supply-chain.md))                               |
 
 ## Glossary
 

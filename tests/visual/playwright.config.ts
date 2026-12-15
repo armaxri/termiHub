@@ -38,7 +38,7 @@ export default defineConfig({
     contextOptions: { reducedMotion: "reduce" },
   },
   webServer: {
-    command: `pnpm exec vite --port ${port} --strictPort`,
+    command: `pnpm exec vite --config tests/visual/vite.config.ts --port ${port} --strictPort`,
     cwd: "../..",
     url: `http://localhost:${port}/tests/visual/harness/index.html`,
     reuseExistingServer: !process.env.CI,

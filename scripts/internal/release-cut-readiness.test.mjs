@@ -53,7 +53,7 @@ describe("DRY_RUN_PATHS", () => {
     expect(DRY_RUN_PATHS).toEqual(
       expect.arrayContaining([
         ".github/workflows/release*.yml",
-        "src-tauri/tauri*.conf.json",
+        "app/src-tauri/tauri*.conf.json",
         "scripts/internal/release-*",
         "scripts/internal/updater-*",
       ])

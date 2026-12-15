@@ -17,4 +17,4 @@ name = "termihub-crash-probe"
 path = "src/main.rs"
 
 [dependencies]
-termihub-core = { path = "../../core", default-features = false }
+termihub-core = { path = "../../crates/core", default-features = false }

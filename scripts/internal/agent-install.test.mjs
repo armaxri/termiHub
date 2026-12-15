@@ -1,10 +1,10 @@
-// Runs agent/install.sh against a throwaway copy of the repo layout, with stub
+// Runs crates/agent/install.sh against a throwaway copy of the repo layout, with stub
 // cargo/systemctl/id commands on PATH, so its binary lookup is graded without
 // installing anything (#7582).
 //
 // The agent is a cargo workspace member, so `cargo build --release -p
 // termihub-agent` writes to the repo-root target/, but the old installer only
-// looked at agent/target/release and failed after a normal build. The installer
+// looked at crates/agent/target/release and failed after a normal build. The installer
 // must take the target directory from `cargo metadata`, fall back to the
 // repo-root target/ (a symlink in the dev checkouts), and accept a path argument.
 
@@ -58,7 +58,7 @@ function fakeBinary(dir, content = "fake-agent") {
 }
 
 function run(...args) {
-  const result = spawnSync("bash", [path.join(repo, "agent", "install.sh"), ...args], {
+  const result = spawnSync("bash", [path.join(repo, "crates", "agent", "install.sh"), ...args], {
     encoding: "utf8",
     // Run from an unrelated cwd: the installer must not depend on `cd agent`.
     cwd: work,
@@ -76,14 +76,20 @@ beforeEach(() => {
   work = mkdtempSync(path.join(tmpdir(), "agent-install-"));
   repo = path.join(work, "repo");
   bin = path.join(work, "bin");
-  mkdirSync(path.join(repo, "agent", "systemd"), { recursive: true });
+  mkdirSync(path.join(repo, "crates", "agent", "systemd"), { recursive: true });
   mkdirSync(bin);
-  copyFileSync(path.join(ROOT, "agent", "install.sh"), path.join(repo, "agent", "install.sh"));
   copyFileSync(
-    path.join(ROOT, "agent", "systemd", SERVICE),
-    path.join(repo, "agent", "systemd", SERVICE)
+    path.join(ROOT, "crates", "agent", "install.sh"),
+    path.join(repo, "crates", "agent", "install.sh")
   );
-  writeFileSync(path.join(repo, "agent", "Cargo.toml"), '[package]\nname = "termihub-agent"\n');
+  copyFileSync(
+    path.join(ROOT, "crates", "agent", "systemd", SERVICE),
+    path.join(repo, "crates", "agent", "systemd", SERVICE)
+  );
+  writeFileSync(
+    path.join(repo, "crates", "agent", "Cargo.toml"),
+    '[package]\nname = "termihub-agent"\n'
+  );
   // Default: no usable cargo (as under sudo on a Pi). Tests override as needed.
   stub("cargo", "exit 127");
   stub("systemctl", 'echo "systemctl $*" >>"$STUB_LOG"');
@@ -98,7 +104,7 @@ afterEach(() => {
 
 // The installer is a Linux/systemd bash script, and the stubs need a POSIX PATH
 // and bash, so Windows skips it. Linux and macOS grade it.
-describe.skipIf(process.platform === "win32")("agent/install.sh binary lookup (#7582)", () => {
+describe.skipIf(process.platform === "win32")("agent install.sh binary lookup (#7582)", () => {
   it("installs the binary from the workspace target dir reported by cargo metadata", () => {
     const custom = path.join(work, "custom-target");
     fakeBinary(custom, "from-metadata");
@@ -131,8 +137,8 @@ describe.skipIf(process.platform === "win32")("agent/install.sh binary lookup (#
     );
   });
 
-  it("still accepts a legacy agent/target build", () => {
-    fakeBinary(path.join(repo, "agent", "target"), "from-agent-target");
+  it("still accepts a legacy crates/agent/target build", () => {
+    fakeBinary(path.join(repo, "crates", "agent", "target"), "from-agent-target");
     const dest = path.join(work, "stage");
 
     const { out, status } = run("--destdir", dest);
@@ -170,7 +176,9 @@ describe.skipIf(process.platform === "win32")("agent/install.sh binary lookup (#
     const { out, status } = run("--dry-run");
     expect(status).toBe(1);
     expect(out).toContain(path.join(repo, "target", "release", "termihub-agent"));
-    expect(out).toContain(path.join(repo, "agent", "target", "release", "termihub-agent"));
+    expect(out).toContain(
+      path.join(repo, "crates", "agent", "target", "release", "termihub-agent")
+    );
     expect(out).toContain("cargo build --release -p termihub-agent");
   });
 

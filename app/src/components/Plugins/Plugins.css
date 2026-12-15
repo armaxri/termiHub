@@ -1,0 +1,820 @@
+/**
+ * Plugin Manager UI styles (#1997).
+ *
+ * Covers the sidebar installed list, the main-area detail panel,
+ * and the install dialog. Every value references a design token from
+ * variables.css; no raw colours/radii. Classes are namespaced `plugin-*` to stay
+ * clear of the global app stylesheet.
+ */
+
+/* ── Sidebar: search + installed list ─────────────────────────────────── */
+.plugin-manager {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.plugin-manager__search {
+  padding: var(--spacing-sm);
+  border-bottom: 1px solid var(--border-secondary);
+}
+
+.plugin-manager__list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+  padding: var(--spacing-xs) 0;
+}
+
+.plugin-manager__sep {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin: 0;
+  padding: var(--spacing-sm) var(--spacing-md) var(--spacing-xs);
+}
+
+.plugin-manager__sep::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-secondary);
+}
+
+/* Nothing installed (#6476): what plugins are, plus both install routes. */
+.plugin-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  width: 100%;
+  padding: var(--spacing-xs-sm) var(--spacing-md);
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.plugin-row:hover {
+  /* #5249: secondary text here sits on --bg-hover / --bg-active. */
+  --text-secondary: var(--text-secondary-on-selection);
+  background: var(--bg-hover);
+}
+
+/* #5591: the shared selected-row surfaces, as in the connection tree. */
+.plugin-row--selected {
+  /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected
+     (or a theme's opaque --selected-row-bg). */
+  --text-secondary: var(--text-secondary-on-selection);
+  --text-muted: var(--text-muted-on-selection);
+  background: var(--selected-row-bg);
+  box-shadow: var(--selected-row-shadow);
+}
+
+.plugin-row--selected:hover {
+  background: var(--selected-row-hover-bg);
+}
+
+.plugin-row:focus-visible {
+  outline: 2px solid var(--focus-border);
+  outline-offset: -2px;
+}
+
+.plugin-row--disabled {
+  color: var(--text-secondary);
+}
+
+.plugin-row__icon {
+  display: inline-flex;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.plugin-row__icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Name with the plugin's own short description muted under it (#5789);
+   version, author and id are in the row's tooltip. */
+.plugin-row__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.plugin-row__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two lines before it is cut (#6342, rows-7); the whole is in the row's tooltip. */
+.plugin-row__description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  /* A URL or id in it wraps at its joints (BreakableToken, #6392). */
+  overflow-wrap: break-word;
+}
+
+.plugin-row__description,
+.plugin-row__marker {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.plugin-row__marker {
+  flex: 0 0 auto;
+}
+
+.plugin-row__marker--error {
+  color: var(--color-error);
+}
+
+/* #5200: muted hints switch to the row-state muted token on hover/selection,
+   where --text-muted falls below AA on --bg-hover / --bg-active. */
+.plugin-row:hover .plugin-row__description,
+.plugin-row--selected .plugin-row__description,
+.plugin-row:hover .plugin-row__marker:not(.plugin-row__marker--error),
+.plugin-row--selected .plugin-row__marker:not(.plugin-row__marker--error) {
+  color: var(--text-muted-on-selection);
+}
+
+.plugin-row__tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
+
+.plugin-row__tooltip-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.plugin-manager__footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-sm);
+  border-top: 1px solid var(--border-secondary);
+}
+
+/* The plugin state dot renders via the shared StatusDot primitive
+   (app/src/components/ui/StatusDot.tsx); see pluginDotTone. */
+
+/* ── Detail panel (main area) ─────────────────────────────────────────── */
+.plugin-detail {
+  flex: 1 1 auto;
+  overflow: auto;
+  height: 100%;
+  padding: var(--spacing-lg);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.plugin-detail__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-md);
+  padding-bottom: var(--spacing-md);
+  border-bottom: 1px solid var(--border-secondary);
+}
+
+.plugin-detail__icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  color: var(--text-accent);
+  flex: 0 0 auto;
+}
+
+.plugin-detail__icon--error {
+  color: var(--color-error);
+}
+
+.plugin-detail__name {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  flex-wrap: wrap;
+}
+
+.plugin-detail__meta {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  margin-top: var(--spacing-xxs);
+}
+
+.plugin-detail__meta code {
+  font-family: var(--font-mono);
+}
+
+.plugin-detail__desc {
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+  margin: var(--spacing-md) 0 var(--spacing-lg);
+  max-width: 560px;
+}
+
+.plugin-detail__section-title {
+  margin: 0 0 var(--spacing-sm);
+}
+
+.plugin-detail__block {
+  margin-bottom: var(--spacing-lg);
+}
+
+.plugin-detail__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs-sm);
+  margin: 0;
+  padding: 0;
+  max-width: 560px;
+}
+
+.plugin-detail__item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-sm-md);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.plugin-detail__item-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: 0 0 auto;
+  color: var(--text-accent);
+}
+
+/* A permission with a folder list under it keeps its icon on the first line. */
+.plugin-detail__item--top {
+  align-items: flex-start;
+}
+
+.plugin-detail__item--top .plugin-detail__item-icon {
+  margin-top: var(--spacing-xxs);
+}
+
+.plugin-detail__item-icon--perm {
+  color: var(--color-warning);
+}
+
+.plugin-detail__item code {
+  font-family: var(--font-mono);
+}
+
+.plugin-detail__item-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.plugin-detail__item-desc {
+  color: var(--text-secondary);
+}
+
+.plugin-detail__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  padding: var(--spacing-xxs) var(--spacing-sm);
+  border-radius: var(--radius-full);
+}
+
+.plugin-detail__status--enabled {
+  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
+     the status cue, the label uses --text-primary. */
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--state-connected) 16%, transparent);
+}
+
+.plugin-detail__status--disabled,
+.plugin-detail__status--waiting {
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+}
+
+.plugin-detail__status--error {
+  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
+     the status cue, the label uses --text-primary. */
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--color-error) 16%, transparent);
+}
+
+.plugin-detail__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm-md) var(--spacing-md);
+  margin: var(--spacing-md) 0 var(--spacing-lg);
+  border: 1px solid color-mix(in srgb, var(--color-error) 40%, var(--border-secondary));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  max-width: 560px;
+}
+
+.plugin-detail__error-icon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--color-error);
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+/* Why the host disabled the plugin (#6515): a warning, not the error block. */
+.plugin-detail__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm-md) var(--spacing-md);
+  margin: 0 0 var(--spacing-md);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, var(--border-secondary));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  max-width: 560px;
+}
+
+.plugin-detail__notice-icon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--color-warning);
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+/* A plugin that waits for a switch or trust step (#6922): neutral, not a warning. */
+.plugin-detail__notice--info {
+  border-color: color-mix(in srgb, var(--color-info) 40%, var(--border-secondary));
+  background: color-mix(in srgb, var(--color-info) 10%, transparent);
+}
+
+.plugin-detail__notice--info .plugin-detail__notice-icon {
+  color: var(--color-info);
+}
+
+.plugin-detail__actions {
+  display: flex;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-xs-sm);
+  flex-wrap: wrap;
+}
+
+/* ── Install dialog — provenance banner (four trust states) ───────────── */
+.plugin-install__banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm-md) var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+  border: 1px solid var(--banner-tone);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--banner-tone) 12%, transparent);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+/* Tone drives icon colour, border and background via one custom property. */
+.plugin-install__banner--verified {
+  --banner-tone: var(--color-success);
+}
+.plugin-install__banner--warning {
+  --banner-tone: var(--color-warning);
+}
+.plugin-install__banner--danger {
+  --banner-tone: var(--color-error);
+}
+
+/* The call-out that changes the risk — an update asking for more access —
+   is the strongest one in the dialog (#6475): thicker edge, deeper tint. */
+.plugin-install__banner--emphasis {
+  border-left-width: 5px;
+  background: color-mix(in srgb, var(--banner-tone) 16%, transparent);
+}
+
+/* --text-secondary misses AA on a warning tint (#5744); this banner's prose
+   is the risk itself, so it reads in --text-primary. */
+.plugin-install__banner--emphasis .plugin-install__banner-desc {
+  color: var(--text-primary);
+}
+
+.plugin-install__banner-icon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--banner-tone);
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.plugin-install__banner-title {
+  font-weight: var(--font-weight-semibold);
+  color: var(--banner-tone);
+}
+
+/* Fixed prose about trust. `anywhere` is the deliberate last resort (#6392):
+   the text sits in a flex item without `min-width: 0`, so a long plugin name
+   in it must never set the dialog's minimum width. */
+.plugin-install__banner-desc {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* "Trust this publisher" checkbox row inside the signed banner. */
+.plugin-install__trust-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-sm-md);
+  cursor: pointer;
+}
+
+.plugin-install__trust-check-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Native-code note — shown when the package ships a native terminal backend
+   (Rust dynamic library). A neutral note (#6475): it explains the sandbox and
+   does not change the risk, so it sits below the trust and access call-outs
+   and must not look as loud as them. */
+.plugin-install__native {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm-md) var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+.plugin-install__native-icon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--text-secondary);
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.plugin-install__native-title {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.plugin-install__native-desc {
+  color: var(--text-secondary);
+  /* Static prose: kept as the last resort, like the banner text above (#6392). */
+  overflow-wrap: anywhere;
+}
+
+/* What else the plugin needs before it runs (#6922). */
+.plugin-install__gate-note {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.plugin-install__native-desc + .plugin-install__gate-note,
+.plugin-install__banner-desc + .plugin-install__gate-note {
+  margin-top: var(--spacing-xs-sm);
+}
+
+/* Identity header (#6475): which plugin this is, before any trust question. */
+.plugin-install__identity {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm-md);
+  padding-bottom: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+  border-bottom: 1px solid var(--border-secondary);
+}
+
+.plugin-install__identity-icon {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  color: var(--text-secondary);
+  flex: 0 0 auto;
+  margin-top: var(--spacing-xxs);
+}
+
+.plugin-install__identity-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  min-width: 0;
+}
+
+.plugin-install__identity-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-sm);
+}
+
+/* The plugin's own name: a long one wraps rather than widening the dialog. */
+.plugin-install__identity-name {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.plugin-install__identity-version {
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.plugin-install__identity-sub {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Row label, used by the signer-change dialog's key rows. */
+.plugin-install__label {
+  color: var(--text-secondary);
+  min-width: 64px;
+  flex: 0 0 auto;
+}
+
+/* The call-outs as one block in priority order: added access, provenance,
+   sandbox note (#6475). */
+.plugin-install__callouts > :last-child {
+  margin-bottom: var(--spacing-md);
+}
+
+.plugin-install__file {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  /* The package name wraps at its joints (BreakableToken, #6392). */
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.plugin-install__perm-title {
+  margin: 0 0 var(--spacing-sm);
+}
+
+.plugin-install__perm-empty {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.plugin-install__perm {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs-sm) 0;
+  font-size: var(--font-size-sm);
+}
+
+.plugin-install__perm-icon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--color-warning);
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.plugin-install__perm-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.plugin-install__perm-desc {
+  color: var(--text-secondary);
+}
+
+.plugin-install__perm-paths {
+  margin: var(--spacing-xs) 0 0;
+  padding-left: var(--spacing-md);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+/* A folder wraps at its separators (BreakableToken), and its later lines hang
+   under its first, so where one folder ends and the next starts stays clear
+   (#6392). */
+.plugin-install__perm-paths > li {
+  padding-left: 2ch;
+  text-indent: -2ch;
+}
+
+/* ── Install dialog — access diff against the installed copy (#4418) ───── */
+.plugin-access-diff__list {
+  list-style: none;
+  margin: var(--spacing-xs-sm) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
+
+.plugin-access-diff__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-xs-sm);
+}
+
+.plugin-access-diff__icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--banner-tone, var(--text-secondary));
+}
+
+.plugin-access-diff__name {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+/* Prose and a folder: the folder wraps at its separators (BreakableToken,
+   #6392). `anywhere` stays as the last resort for the prose, which sits in a
+   flex item without `min-width: 0`. */
+.plugin-access-diff__detail {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.plugin-access-diff__path {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+/* Removed access is secondary: muted, no banner. */
+.plugin-access-diff__removed {
+  margin-bottom: var(--spacing-md);
+  font-size: var(--font-size-sm);
+}
+
+.plugin-access-diff__removed .plugin-access-diff__name {
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+}
+
+/* ── Signer-change (publisher key changed) confirmation (#3489) ────────── */
+.plugin-signer-change__message {
+  margin: 0 0 var(--spacing-md);
+  line-height: 1.45;
+}
+
+.plugin-signer-change__keys {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--spacing-xs) var(--spacing-md);
+  align-items: baseline;
+  padding: var(--spacing-sm-md) var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+  border: 1px solid var(--color-error);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+  font-size: var(--font-size-sm);
+}
+
+/* A key id is hex with no joints to wrap at: breaking it anywhere is the only
+   way it fits, and each half still reads as part of the one key (#6392). */
+.plugin-signer-change__keys code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.plugin-signer-change__version {
+  padding: var(--spacing-sm-md) var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+  border: 1px solid var(--color-warning);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+.plugin-signer-change__version-title {
+  font-weight: var(--font-weight-semibold);
+  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
+     the status cue, the label uses --text-primary. */
+  color: var(--text-primary);
+}
+
+/* ── Detail panel — update check ──────────────────────────────────────── */
+.plugin-update__line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  margin: 0 0 var(--spacing-sm);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.plugin-update__line--muted {
+  color: var(--text-secondary);
+}
+
+.plugin-update__line--error {
+  color: var(--color-error);
+}
+
+.plugin-update__icon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.plugin-update__icon--ok {
+  color: var(--color-success);
+}
+
+.plugin-update__icon--accent {
+  color: var(--text-accent);
+}
+
+.plugin-update__actions {
+  display: flex;
+  gap: var(--spacing-sm);
+  flex-wrap: wrap;
+}
+
+/* List-row badge: a newer version of this plugin is available. */
+.plugin-row__update {
+  flex: 0 0 auto;
+}
+
+/* ── Supported platforms (multi-platform native packages, #3507) ── */
+
+.plugin-platforms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: 0 0 var(--spacing-md);
+  padding: 0;
+  list-style: none;
+  max-width: 560px;
+}
+
+.plugin-platforms__item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm-md);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.plugin-platforms__item--current {
+  border-color: var(--color-success);
+}
+
+.plugin-platforms__icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.plugin-platforms__item--current .plugin-platforms__icon {
+  color: var(--color-success);
+}
+
+.plugin-platforms__label {
+  font-weight: var(--font-weight-semibold);
+}
+
+.plugin-platforms__triple {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.plugin-platforms__current {
+  margin-left: auto;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-success);
+}

@@ -12,13 +12,13 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/RemoteDesktop/RemoteDesktopTab.css";
-import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
-import { RemoteDesktopToolbar } from "../../../src/components/RemoteDesktop/RemoteDesktopToolbar";
-import { KeyboardSettings } from "../../../src/components/Settings/KeyboardSettings";
-import type { CommandKeyMode } from "../../../src/components/RemoteDesktop/keyboardInput";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/RemoteDesktop/RemoteDesktopTab.css";
+import { applyTheme } from "../../../app/src/themes/engine";
+import { TooltipProvider } from "../../../app/src/components/ui";
+import { RemoteDesktopToolbar } from "../../../app/src/components/RemoteDesktop/RemoteDesktopToolbar";
+import { KeyboardSettings } from "../../../app/src/components/Settings/KeyboardSettings";
+import type { CommandKeyMode } from "../../../app/src/components/RemoteDesktop/keyboardInput";
 
 mockWindows("main");
 mockIPC(() => null);

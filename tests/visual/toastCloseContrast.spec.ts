@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { contrastRatio } from "../../src/themes/contrast";
+import { contrastRatio } from "../../app/src/themes/contrast";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 
@@ -50,7 +50,7 @@ test("the toast close button reaches 3:1 contrast in every built-in theme", asyn
   await settle(page);
 
   await page.evaluate(async () => {
-    const { toast } = await import("/src/components/ui/Toast/toast.ts");
+    const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
     toast.error("Connection failed", { description: "Close button contrast sample" });
   });
 

@@ -6,7 +6,7 @@ REM Produces ONE repo-wide coverage number spanning the React/TypeScript
 REM frontend and the Rust backend/agent/core crates, plus a merged lcov file.
 REM Flagship tooling: a full-coverage (frontend + backend, unified) picture.
 REM It gives one unified number, includes .tsx files (the glob lives in
-REM vitest.config.ts) and covers Rust via llvm-cov.
+REM app/vitest.config.ts) and covers Rust via llvm-cov.
 REM
 REM Run from the repo root: scripts\coverage.cmd  [--dry-run] [--update-baseline]
 REM                         [--no-ratchet] [--split]
@@ -117,13 +117,13 @@ REM so a second pass measures it; the filter keeps only its own sources (the
 REM pass also reports core and the vendored IronRDP forks). Mirrors coverage.sh.
 echo === RDP sidecar coverage (cargo llvm-cov --manifest-path rdp-sidecar) ===
 if "%DRY_RUN%"=="1" (
-    echo   [dry-run] skipping: cargo llvm-cov --manifest-path rdp-sidecar/Cargo.toml --no-report
+    echo   [dry-run] skipping: cargo llvm-cov --manifest-path crates/rdp-sidecar/Cargo.toml --no-report
 ) else (
-    cargo llvm-cov --manifest-path rdp-sidecar\Cargo.toml --locked --no-report
+    cargo llvm-cov --manifest-path crates\rdp-sidecar\Cargo.toml --locked --no-report
     if errorlevel 1 exit /b 1
-    node scripts\internal\llvm-cov-report.mjs "%SIDECAR_RAW_LCOV%" 4 -- --manifest-path rdp-sidecar\Cargo.toml
+    node scripts\internal\llvm-cov-report.mjs "%SIDECAR_RAW_LCOV%" 4 -- --manifest-path crates\rdp-sidecar\Cargo.toml
     if errorlevel 1 exit /b 1
-    node scripts\internal\lcov-filter.mjs --in "%SIDECAR_RAW_LCOV%" --out "%SIDECAR_LCOV%" --root "%CD%" --keep rdp-sidecar/ --drop rdp-sidecar/vendor/
+    node scripts\internal\lcov-filter.mjs --in "%SIDECAR_RAW_LCOV%" --out "%SIDECAR_LCOV%" --root "%CD%" --keep crates/rdp-sidecar/ --drop crates/rdp-sidecar/vendor/
     if errorlevel 1 exit /b 1
 )
 

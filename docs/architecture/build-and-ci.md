@@ -46,16 +46,16 @@ Agent binaries are built for `linux-x64`, `linux-arm64`, `linux-armv7`, `macos-x
 `macos-arm64`, `windows-x64` and `windows-arm64` (`termihub-agent-<platform>[.exe]`).
 
 **Package metadata.** The installers carry the project's metadata, not
-Tauri's template values. `bundle` in `src-tauri/tauri.conf.json` sets the
+Tauri's template values. `bundle` in `app/src-tauri/tauri.conf.json` sets the
 publisher (`termiHub`: the MSI Manufacturer and the Apps & features Publisher),
 copyright, homepage, license, category and the short and long descriptions (the
 `.deb` Description, the rpm Summary and Description, the launcher Comment). The
-`.deb` Maintainer comes from `authors` in `src-tauri/Cargo.toml`: the project
+`.deb` Maintainer comes from `authors` in `app/src-tauri/Cargo.toml`: the project
 and its URL, never a person or an e-mail address. Tauri names the Linux package
-after the kebab-cased productName, so `src-tauri/tauri.linux.conf.json` sets
+after the kebab-cased productName, so `app/src-tauri/tauri.linux.conf.json` sets
 productName to `termihub` on Linux only (`apt remove termihub`); the `.deb`
 conflicts with and replaces, and the rpm obsoletes, a `termi-hub` package. The
-launcher entry comes from `src-tauri/packaging/linux/termihub.desktop.hbs`,
+launcher entry comes from `app/src-tauri/packaging/linux/termihub.desktop.hbs`,
 which keeps the menu name `termiHub` and sets
 `Categories=System;TerminalEmulator;Network;`. `dev-build.yml` and `release.yml`
 run `scripts/internal/verify-package-metadata.sh` on every built `.deb`, `.rpm`
@@ -71,20 +71,20 @@ inbox host re-renders the child's output and drops DCS strings such as SIXEL;
 the packaged host forwards the child's VT verbatim, so inline images work in
 local terminals. The files are never committed: `scripts/internal/fetch-conpty.sh`
 (`.cmd`/`.ps1` twin) downloads the version pinned in
-`src-tauri/packaging/windows/conpty.env`, refuses it unless the package and both
+`app/src-tauri/packaging/windows/conpty.env`, refuses it unless the package and both
 files match their SHA-256 pins, and stages them for the bundle-only config
-fragment `src-tauri/tauri.conpty.conf.json`, which maps them to the install root.
+fragment `app/src-tauri/tauri.conpty.conf.json`, which maps them to the install root.
 `release.yml` / `dev-build.yml` then fail unless the built MSI (and dev NSIS)
 carries both files next to `termihub.exe`, pinned and Microsoft-signed
 (`scripts/internal/verify-conpty-bundle.ps1`). Builds without the fragment — `cargo`
 test binaries, `scripts/dev.cmd` before a fetch, a portable copy that leaves the
 files behind — fall back to the inbox host, so the PTY code
-(`core/src/backends/local_shell.rs`, `conpty_cursor.rs`) supports both.
+(`crates/core/src/backends/local_shell.rs`, `conpty_cursor.rs`) supports both.
 
 **Windows Visual C++ runtime.** Release builds link the Visual C++ runtime
 statically, so the installers need no VC++ Redistributable; only the Universal CRT
 (`ucrtbase.dll`, part of Windows 10+) stays dynamic. `termihub.exe` gets it from
-tauri-build's static mode, enabled in `src-tauri/build.rs` for the release profile
+tauri-build's static mode, enabled in `app/src-tauri/build.rs` for the release profile
 only: that mode writes a stub `msvcrt.lib` into the crate's `OUT_DIR` and adds it
 to the link search path, which cargo also hands to rustdoc for the doc tests of the
 other workspace crates, where the stub breaks linking. Debug and test builds
@@ -99,12 +99,12 @@ therefore keep the dynamic runtime. The RDP helper and the plugin runner build w
 **Plugin runner sidecar.** The out-of-process plugin host
 `termihub-plugin-runner` ships like the RDP helper: the second Tauri
 `externalBin` in `tauri.sidecar.conf.json`, staged as
-`src-tauri/binaries/termihub-plugin-runner-<triple>[.exe]` by
+`app/src-tauri/binaries/termihub-plugin-runner-<triple>[.exe]` by
 `scripts/build-plugin-runner.* --tauri-externalbin` and installed next to the app
-binary. `core/build.rs` embeds the staged file's SHA-256 (release profile only) as
+binary. `crates/core/build.rs` embeds the staged file's SHA-256 (release profile only) as
 `TERMIHUB_PLUGIN_RUNNER_SHA256`; before spawning the **bundled** runner the host
 hashes it through a retained handle, spawns through that handle and re-hashes it
-after the spawn (`core/src/plugin/sandbox/locate.rs`, reusing the runner loader's
+after the spawn (`crates/core/src/plugin/sandbox/locate.rs`, reusing the runner loader's
 `PinnedLibrary`), and refuses a missing or tampered one with "Plugin runner is
 missing — reinstall termiHub". A runner picked explicitly (the debug-build and test override
 `TERMIHUB_PLUGIN_RUNNER`) and debug builds, which resolve the cargo-built

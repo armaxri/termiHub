@@ -1,6 +1,6 @@
 @echo off
 REM Run the opt-in real-keychain tests of the deferred backup-restore
-REM credential import (#4659, src-tauri\src\backup\tests_real_keychain.rs)
+REM credential import (#4659, app\src-tauri\src\backup\tests_real_keychain.rs)
 REM against the Windows Credential Manager, and fail unless every one of them
 REM ran. Windows twin of scripts/internal/real-keychain-tests.sh (whose
 REM macOS and Linux branches use a throwaway keychain / Secret Service).

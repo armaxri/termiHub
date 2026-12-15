@@ -164,7 +164,7 @@ def setup_output_problems(buffer: str, *, expect_success: bool = True) -> list[s
         problems.append("no 'Agent setup failed: <reason>' summary line")
     return problems
 
-#: ``--form-max-width`` in ``src/styles/variables.css`` (#5641).
+#: ``--form-max-width`` in ``app/src/styles/variables.css`` (#5641).
 FORM_MAX_WIDTH = 560.0
 #: ``--form-input-narrow-width``: ports and other short numbers (#5641).
 NARROW_INPUT_WIDTH = 160.0

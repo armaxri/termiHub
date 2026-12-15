@@ -6,7 +6,7 @@
  * scrollbar. This renders a real overflowing box with the app's own scrollbar
  * CSS in Dark and Light, reads the painted pixels, and needs the thumb at 3:1
  * against the track beside it (WCAG 2.2 SC 1.4.11). The token values for all
- * four themes are graded without a browser in `src/themes/tokenContrast.test.ts`.
+ * four themes are graded without a browser in `app/src/themes/tokenContrast.test.ts`.
  */
 
 import { expect, test, type Page } from "@playwright/test";

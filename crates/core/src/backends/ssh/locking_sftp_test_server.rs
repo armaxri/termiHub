@@ -1,0 +1,549 @@
+//! In-process SFTP server for tests of when a remote file is closed (#6040).
+//!
+//! It keeps its files in memory, and opens them as Win32-OpenSSH does: while a
+//! handle is open for writing, no other handle of any session opens the file,
+//! and a file with an open handle is not removed. Both answer a bare `Failure`.
+//! A close can be slow, or fail.
+//!
+//! It can also offer `posix-rename@openssh.com` and report links and modes,
+//! for the tests of how an upload replaces a file (#7299).
+//!
+//! [`serve_tcp`] listens on a loopback TCP port, so the SSH client can live in
+//! **another process**: the agent's session daemon in the staged-upload agent
+//! suite (`crates/agent/tests/ssh_staged_upload_integration.rs`, #7370). Like an
+//! OpenSSH host with `ForceCommand internal-sftp` it refuses a shell, so the
+//! session an agent opens to it is files-only. The host key is the
+//! keyboard-interactive test server's fixed key.
+//!
+//! Compiled for this crate's tests and, behind the `ssh-test-support` feature,
+//! for other crates' tests. Never part of a shipping build.
+
+// Test-support code: a poisoned lock is a bug in the test, and panicking is the
+// right way to report it.
+#![allow(clippy::expect_used)]
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use russh::server::{Auth, Msg, Session};
+use russh::{Channel, ChannelId};
+use russh_sftp::protocol::{
+    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Packet, Status, StatusCode, Version,
+};
+
+use super::ki_test_server::server_config;
+
+/// What the server holds and how it behaves.
+#[derive(Default)]
+pub struct Disk {
+    pub files: HashMap<String, Vec<u8>>,
+    /// Open handles per path: `(readers, writers)`.
+    open: HashMap<String, (usize, usize)>,
+    /// How long a close takes.
+    pub close_lag: Duration,
+    /// How many closes of a written file fail (the handle is closed then, as
+    /// POSIX `close` does, but the data may not have landed).
+    pub failing_closes: usize,
+    /// How many writes fail.
+    pub failing_writes: usize,
+    /// Writes wait while this is set.
+    pub hold_writes: bool,
+    /// Writes that arrived.
+    pub writes: usize,
+    /// Advertise and serve `posix-rename@openssh.com`.
+    pub posix_rename: bool,
+    /// Paths that are symbolic links (to a file of the same contents).
+    pub symlinks: std::collections::HashSet<String>,
+    /// Link counts the folder listing reports (default 1).
+    pub links: HashMap<String, u64>,
+    /// Permission bits per path (default `0o644`).
+    pub modes: HashMap<String, u32>,
+    /// `posix-rename@openssh.com` requests served: `(from, to)`.
+    pub renames: Vec<(String, String)>,
+}
+
+impl Disk {
+    /// Open handles of `path`, `(readers, writers)`.
+    pub fn open(&self, path: &str) -> (usize, usize) {
+        self.open.get(path).copied().unwrap_or_default()
+    }
+
+    fn release(&mut self, handle: &Open) {
+        let (readers, writers) = self.open.entry(handle.path.clone()).or_default();
+        if handle.writes {
+            *writers -= 1;
+        } else {
+            *readers -= 1;
+        }
+    }
+}
+
+/// A [`Disk`] shared between the server and the test that inspects it.
+pub type SharedDisk = Arc<Mutex<Disk>>;
+
+struct Open {
+    path: String,
+    writes: bool,
+}
+
+/// One `sftp` subsystem.
+struct Subsystem {
+    disk: SharedDisk,
+    handles: HashMap<String, Open>,
+    /// Folder handles: the folder until it has been listed.
+    dirs: HashMap<String, Option<String>>,
+    next: u64,
+}
+
+/// Split an SSH `string` off the front of `data`.
+fn ssh_string(data: &[u8]) -> Option<(String, &[u8])> {
+    let len = u32::from_be_bytes(data.get(..4)?.try_into().ok()?) as usize;
+    let bytes = data.get(4..4 + len)?;
+    Some((String::from_utf8(bytes.to_vec()).ok()?, &data[4 + len..]))
+}
+
+fn status(id: u32) -> Status {
+    Status {
+        id,
+        status_code: StatusCode::Ok,
+        error_message: "Ok".to_string(),
+        language_tag: "en-US".to_string(),
+    }
+}
+
+impl Drop for Subsystem {
+    /// The session's server process ends: its handles close.
+    fn drop(&mut self) {
+        // A failed test may have poisoned it.
+        let mut disk = self
+            .disk
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for handle in self.handles.values() {
+            disk.release(handle);
+        }
+    }
+}
+
+impl russh_sftp::server::Handler for Subsystem {
+    type Error = StatusCode;
+
+    fn unimplemented(&self) -> Self::Error {
+        StatusCode::OpUnsupported
+    }
+
+    async fn init(
+        &mut self,
+        _version: u32,
+        _extensions: HashMap<String, String>,
+    ) -> Result<Version, Self::Error> {
+        let mut version = Version::new();
+        if self.disk.lock().expect("disk").posix_rename {
+            version
+                .extensions
+                .insert(super::POSIX_RENAME.to_string(), "1".to_string());
+        }
+        Ok(version)
+    }
+
+    async fn extended(
+        &mut self,
+        id: u32,
+        request: String,
+        data: Vec<u8>,
+    ) -> Result<Packet, Self::Error> {
+        let mut disk = self.disk.lock().expect("disk");
+        if request != super::POSIX_RENAME || !disk.posix_rename {
+            return Err(StatusCode::OpUnsupported);
+        }
+        let (from, rest) = ssh_string(&data).ok_or(StatusCode::BadMessage)?;
+        let (to, _) = ssh_string(rest).ok_or(StatusCode::BadMessage)?;
+        if disk.open(&from) != (0, 0) {
+            return Err(StatusCode::Failure);
+        }
+        let file = disk.files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
+        disk.files.insert(to.clone(), file);
+        let mode = disk.modes.remove(&from);
+        match mode {
+            Some(mode) => disk.modes.insert(to.clone(), mode),
+            None => disk.modes.remove(&to),
+        };
+        disk.symlinks.remove(&to);
+        disk.links.remove(&to);
+        disk.renames.push((from, to));
+        Ok(Packet::Status(status(id)))
+    }
+
+    async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, Self::Error> {
+        self.next += 1;
+        let handle = format!("d{}", self.next);
+        self.dirs.insert(handle.clone(), Some(path));
+        Ok(Handle { id, handle })
+    }
+
+    async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
+        let dir = self
+            .dirs
+            .get_mut(&handle)
+            .ok_or(StatusCode::Failure)?
+            .take()
+            .ok_or(StatusCode::Eof)?;
+        let prefix = if dir.ends_with('/') {
+            dir
+        } else {
+            format!("{dir}/")
+        };
+        let disk = self.disk.lock().expect("disk");
+        let files = disk
+            .files
+            .keys()
+            .filter_map(|p| p.strip_prefix(&prefix).map(|name| (p, name)))
+            .filter(|(_, name)| !name.contains('/'))
+            .map(|(path, name)| {
+                let links = disk.links.get(path).copied().unwrap_or(1);
+                File {
+                    filename: name.to_string(),
+                    longname: format!("-rw-r--r-- {links} u g 0 Jan 01 2025 {name}"),
+                    attrs: FileAttributes::default(),
+                }
+            })
+            .collect();
+        Ok(Name { id, files })
+    }
+
+    async fn open(
+        &mut self,
+        id: u32,
+        path: String,
+        flags: OpenFlags,
+        _attrs: FileAttributes,
+    ) -> Result<Handle, Self::Error> {
+        let writes = flags.contains(OpenFlags::WRITE);
+        let mut disk = self.disk.lock().expect("disk");
+        let (readers, writers) = disk.open(&path);
+        if writers > 0 || (writes && readers > 0) {
+            return Err(StatusCode::Failure);
+        }
+        match disk.files.get_mut(&path) {
+            Some(data) if flags.contains(OpenFlags::TRUNCATE) => data.clear(),
+            Some(_) => {}
+            None if flags.contains(OpenFlags::CREATE) => {
+                disk.files.insert(path.clone(), Vec::new());
+            }
+            None => return Err(StatusCode::NoSuchFile),
+        }
+        let entry = disk.open.entry(path.clone()).or_default();
+        if writes {
+            entry.1 += 1;
+        } else {
+            entry.0 += 1;
+        }
+        self.next += 1;
+        let handle = format!("h{}", self.next);
+        self.handles.insert(handle.clone(), Open { path, writes });
+        Ok(Handle { id, handle })
+    }
+
+    async fn close(&mut self, id: u32, handle: String) -> Result<Status, Self::Error> {
+        if self.dirs.remove(&handle).is_some() {
+            return Ok(status(id));
+        }
+        let lag = self.disk.lock().expect("disk").close_lag;
+        tokio::time::sleep(lag).await;
+        let open = self.handles.remove(&handle).ok_or(StatusCode::Failure)?;
+        let mut disk = self.disk.lock().expect("disk");
+        disk.release(&open);
+        if open.writes && disk.failing_closes > 0 {
+            disk.failing_closes -= 1;
+            return Err(StatusCode::Failure);
+        }
+        Ok(status(id))
+    }
+
+    async fn write(
+        &mut self,
+        id: u32,
+        handle: String,
+        offset: u64,
+        bytes: Vec<u8>,
+    ) -> Result<Status, Self::Error> {
+        self.disk.lock().expect("disk").writes += 1;
+        while self.disk.lock().expect("disk").hold_writes {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let path = &self.handles.get(&handle).ok_or(StatusCode::Failure)?.path;
+        let mut disk = self.disk.lock().expect("disk");
+        if disk.failing_writes > 0 {
+            disk.failing_writes -= 1;
+            return Err(StatusCode::Failure);
+        }
+        let file = disk.files.entry(path.clone()).or_default();
+        let start = usize::try_from(offset).map_err(|_| StatusCode::Failure)?;
+        if file.len() < start + bytes.len() {
+            file.resize(start + bytes.len(), 0);
+        }
+        file[start..start + bytes.len()].copy_from_slice(&bytes);
+        Ok(status(id))
+    }
+
+    async fn read(
+        &mut self,
+        id: u32,
+        handle: String,
+        offset: u64,
+        len: u32,
+    ) -> Result<Data, Self::Error> {
+        let path = &self.handles.get(&handle).ok_or(StatusCode::Failure)?.path;
+        let disk = self.disk.lock().expect("disk");
+        let file = disk.files.get(path).ok_or(StatusCode::NoSuchFile)?;
+        let start = usize::try_from(offset).map_err(|_| StatusCode::Failure)?;
+        if start >= file.len() {
+            return Err(StatusCode::Eof);
+        }
+        let end = file.len().min(start + len as usize);
+        Ok(Data {
+            id,
+            data: file[start..end].to_vec(),
+        })
+    }
+
+    async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+        let disk = self.disk.lock().expect("disk");
+        let file = disk.files.get(&path).ok_or(StatusCode::NoSuchFile)?;
+        let mode = disk.modes.get(&path).copied().unwrap_or(0o644);
+        Ok(Attrs {
+            id,
+            attrs: FileAttributes {
+                size: Some(file.len() as u64),
+                permissions: Some(0o100_000 | mode),
+                mtime: Some(1_762_862_400),
+                atime: Some(1_762_862_400),
+                ..FileAttributes::default()
+            },
+        })
+    }
+
+    async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+        let link = self.disk.lock().expect("disk").symlinks.contains(&path);
+        let mut attrs = self.stat(id, path).await?;
+        if link {
+            attrs.attrs.permissions = Some(0o120_777);
+        }
+        Ok(attrs)
+    }
+
+    async fn setstat(
+        &mut self,
+        id: u32,
+        path: String,
+        attrs: FileAttributes,
+    ) -> Result<Status, Self::Error> {
+        let mut disk = self.disk.lock().expect("disk");
+        if disk.open(&path).1 > 0 {
+            return Err(StatusCode::Failure);
+        }
+        let file = disk.files.get_mut(&path).ok_or(StatusCode::NoSuchFile)?;
+        if let Some(size) = attrs.size {
+            file.resize(usize::try_from(size).map_err(|_| StatusCode::Failure)?, 0);
+        }
+        if let Some(mode) = attrs.permissions {
+            disk.modes.insert(path, mode & 0o7777);
+        }
+        Ok(status(id))
+    }
+
+    async fn remove(&mut self, id: u32, path: String) -> Result<Status, Self::Error> {
+        let mut disk = self.disk.lock().expect("disk");
+        if disk.open(&path) != (0, 0) {
+            return Err(StatusCode::Failure);
+        }
+        disk.files
+            .remove(&path)
+            .map(|_| status(id))
+            .ok_or(StatusCode::NoSuchFile)
+    }
+
+    async fn realpath(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
+        Ok(Name {
+            id,
+            files: vec![File::dummy(path)],
+        })
+    }
+}
+
+struct Server {
+    disk: SharedDisk,
+    channels: HashMap<ChannelId, Channel<Msg>>,
+}
+
+impl Server {
+    /// Refuse a shell or exec request the way `ForceCommand internal-sftp`
+    /// does: a failure reply, then the channel closes.
+    fn refuse(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), russh::Error> {
+        self.channels.remove(&channel);
+        session.channel_failure(channel)?;
+        session.close(channel)?;
+        Ok(())
+    }
+}
+
+impl russh::server::Handler for Server {
+    type Error = russh::Error;
+
+    async fn auth_password(&mut self, _user: &str, _password: &str) -> Result<Auth, Self::Error> {
+        Ok(Auth::Accept)
+    }
+
+    async fn channel_open_session(
+        &mut self,
+        channel: Channel<Msg>,
+        reply: russh::server::ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.channels.insert(channel.id(), channel);
+        reply.accept().await;
+        Ok(())
+    }
+
+    async fn pty_request(
+        &mut self,
+        channel: ChannelId,
+        _term: &str,
+        _col_width: u32,
+        _row_height: u32,
+        _pix_width: u32,
+        _pix_height: u32,
+        _modes: &[(russh::Pty, u32)],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_success(channel)?;
+        Ok(())
+    }
+
+    async fn shell_request(
+        &mut self,
+        channel: ChannelId,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.refuse(channel, session)
+    }
+
+    async fn exec_request(
+        &mut self,
+        channel: ChannelId,
+        _data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.refuse(channel, session)
+    }
+
+    async fn subsystem_request(
+        &mut self,
+        channel: ChannelId,
+        _name: &str,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let Some(stream) = self.channels.remove(&channel) else {
+            return session.channel_failure(channel);
+        };
+        session.channel_success(channel)?;
+        let subsystem = Subsystem {
+            disk: self.disk.clone(),
+            handles: HashMap::new(),
+            dirs: HashMap::new(),
+            next: 0,
+        };
+        russh_sftp::server::run(stream.into_stream(), subsystem).await;
+        Ok(())
+    }
+}
+
+/// The server listening on a loopback TCP port. Stops accepting when dropped.
+pub struct TcpServer {
+    /// The bound address (`127.0.0.1:<ephemeral port>`).
+    pub addr: std::net::SocketAddr,
+    accept_task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for TcpServer {
+    fn drop(&mut self) {
+        self.accept_task.abort();
+    }
+}
+
+/// Serve `disk` on `127.0.0.1:0`, to any user and password. Must be called
+/// inside a Tokio runtime, which then drives the server.
+pub async fn serve_tcp(disk: &SharedDisk) -> std::io::Result<TcpServer> {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+    let addr = listener.local_addr()?;
+    let config = server_config();
+    let disk = disk.clone();
+    let accept_task = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let handler = Server {
+                disk: disk.clone(),
+                channels: HashMap::new(),
+            };
+            let config = config.clone();
+            tokio::spawn(async move {
+                if let Ok(running) = russh::server::run_stream(config, stream, handler).await {
+                    let _ = running.await;
+                }
+            });
+        }
+    });
+    Ok(TcpServer { addr, accept_task })
+}
+
+/// Serve one connection to `disk` over an in-memory stream.
+#[cfg(test)]
+pub(crate) fn serve(disk: &SharedDisk) -> tokio::io::DuplexStream {
+    let handler = Server {
+        disk: disk.clone(),
+        channels: HashMap::new(),
+    };
+    let (client, server) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(async move {
+        if let Ok(running) = russh::server::run_stream(server_config(), server, handler).await {
+            let _ = running.await;
+        }
+    });
+    client
+}
+
+/// Trusts the test server's key without consulting any trust store.
+#[cfg(test)]
+struct TrustAll;
+
+#[cfg(test)]
+#[async_trait::async_trait]
+impl super::host_key::HostKeyVerifier for TrustAll {
+    async fn verify(&self, _info: &super::host_key::HostKeyInfo) -> bool {
+        true
+    }
+}
+
+/// A file browser on its own connection to `disk`.
+#[cfg(test)]
+pub(crate) async fn browser(disk: &SharedDisk) -> Arc<super::SftpFileBrowser> {
+    let config = crate::config::SshConfig {
+        host: "locking".to_string(),
+        port: 22,
+        username: "tester".to_string(),
+        auth_method: "password".to_string(),
+        password: Some("any".to_string()),
+        ..crate::config::SshConfig::default()
+    };
+    let (session, _registry, _liveness) = super::auth::handshake_and_authenticate_with(
+        &config,
+        serve(disk),
+        Some(Arc::new(TrustAll)),
+    )
+    .await
+    .expect("login");
+    let browser = super::SftpFileBrowser::from_session(Arc::new(session))
+        .await
+        .expect("sftp");
+    Arc::new(browser)
+}

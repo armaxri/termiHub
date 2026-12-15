@@ -3,7 +3,7 @@
 ``termihub_harness.stress_repeat`` repeats pytest system tests by default.
 Some rare flakes live in Rust integration tests instead, for example the macOS
 plugin sandbox probe of #6122
-(``core/tests/plugin_runner_sandbox.rs::escape_attempts_fail_and_positive_controls_work``).
+(``crates/core/tests/plugin_runner_sandbox.rs::escape_attempts_fail_and_positive_controls_work``).
 For those the driver builds the test binary ONCE (``cargo test --no-run``) and
 then runs that binary N times, each repeat a fresh process, with no retries.
 

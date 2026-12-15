@@ -47,8 +47,8 @@ describe("master SVG", () => {
 });
 
 describe("committed icons", () => {
-  // The drift gate: fails when src-tauri/icons/ no longer matches what the
-  // generator makes from public/termihub.svg. Fix by regenerating:
+  // The drift gate: fails when app/src-tauri/icons/ no longer matches what the
+  // generator makes from app/public/termihub.svg. Fix by regenerating:
   //   node scripts/internal/generate-app-icons.mjs
   it("match the generator output", () => {
     expect(findDrift(generateIcons(master), readCommitted)).toEqual([]);

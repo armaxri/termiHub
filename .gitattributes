@@ -64,7 +64,7 @@ docker-compose.yml text eol=lf
 # ts-rs-generated TypeScript DTOs. `cargo test` rewrites these on every platform
 # (incl. the Windows matrix leg), so pin LF explicitly to keep the checked-in
 # output byte-stable and the staleness gate deterministic.
-src/types/generated/** text eol=lf
+app/src/types/generated/** text eol=lf
 
 # Lock files (preserve exactly as-is)
 pnpm-lock.yaml -text

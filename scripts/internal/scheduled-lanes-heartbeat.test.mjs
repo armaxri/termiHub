@@ -395,7 +395,7 @@ describe("dispatchPaths (#7308)", () => {
   const lane = daily({
     file: "release.yml",
     cadence: "weekly",
-    dispatchPaths: ["src-tauri/tauri*.conf.json"],
+    dispatchPaths: ["app/src-tauri/tauri*.conf.json"],
   });
   const done = { ...run("workflow_dispatch", "develop", 30), head_sha: "abc" };
   const busy = { ...run("workflow_dispatch", "develop", 1, null), head_sha: "def" };
@@ -412,10 +412,10 @@ describe("dispatchPaths (#7308)", () => {
   });
 
   it("lists the matching changed files, or all of a possibly truncated compare", () => {
-    expect(pathHits(lane, ["src-tauri/tauri.conf.json", "src/App.tsx"])).toEqual([
-      "src-tauri/tauri.conf.json",
+    expect(pathHits(lane, ["app/src-tauri/tauri.conf.json", "app/src/App.tsx"])).toEqual([
+      "app/src-tauri/tauri.conf.json",
     ]);
-    expect(pathHits(lane, ["src/App.tsx"])).toEqual([]);
+    expect(pathHits(lane, ["app/src/App.tsx"])).toEqual([]);
     expect(pathHits(lane, [])).toEqual([]);
     const many = Array.from({ length: 300 }, (_, i) => `src/f${i}.ts`);
     expect(pathHits(lane, many)).toEqual(["300+ changed files"]);

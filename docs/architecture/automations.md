@@ -3,13 +3,13 @@
 An **automation** is a named list of steps: typed keystrokes, commands, waits, conditions, loops,
 local processes and calls to other automations. Automations run on terminals manually, from
 triggers (on connect, on disconnect, on output match, hotkeys) or on a schedule. The library and the
-run history live in the backend (`src-tauri/src/automations/`); the steps execute in the window
+run history live in the backend (`app/src-tauri/src/automations/`); the steps execute in the window
 that owns the terminals.
 
 ```mermaid
 graph LR
     SB[Automations sidebar,<br/>palette, hotkeys, triggers] --> ST[automationsSlice<br/>runAutomation]
-    SCH[ScheduleManager<br/>src-tauri/src/schedules/] -->|schedule-fire| W[scheduledRuns.ts]
+    SCH[ScheduleManager<br/>app/src-tauri/src/schedules/] -->|schedule-fire| W[scheduledRuns.ts]
     W --> ST
     ST -->|typing only| MP[playMacro]
     ST -->|any other| WR[runWorkflow<br/>workflowRunner.ts]
@@ -21,7 +21,7 @@ graph LR
 
 ## Model
 
-An `Automation` (`src-tauri/src/automations/config.rs`, stored in `automations.json`) has a name,
+An `Automation` (`app/src-tauri/src/automations/config.rs`, stored in `automations.json`) has a name,
 description and tags, ordered `steps`, `triggers` (on connect, on disconnect, on output match,
 hotkey; empty means it runs only by hand), `parameters` substituted as `${name}`, and
 `triggersEnabled`, the Armed switch (default on). A typed-keys recording is one `type-keys` step
@@ -29,7 +29,7 @@ whose chunks keep their delays; its typing speed is a property of the step.
 
 ## Automation runs
 
-Automations run on the workflow engine, `src/services/workflowRunner.ts`; there is no
+Automations run on the workflow engine, `app/src/services/workflowRunner.ts`; there is no
 second scheduler. The runner executes the two automation-only step kinds next to every workflow
 step:
 
@@ -47,7 +47,7 @@ step:
   (`reachesWaitForUser`): scheduled ones as skipped, triggered ones as a failed run in the History.
   Whether it asks for a secret is `isSecretPrompt`: the prompt's words, or the session's
   own answer to `session_input_hidden`. A local shell on Unix reads its PTY master
-  (`hidden_input_reading`, `core/src/backends/pty_unix_io.rs`): canonical mode without `ECHO` is a
+  (`hidden_input_reading`, `crates/core/src/backends/pty_unix_io.rs`): canonical mode without `ECHO` is a
   program reading a hidden line (`read -s`, `getpass`, `stty -echo`); a line editor at the prompt
   reads raw and never counts. It is asked only when the recorder or a Continue reads the prompt,
   never polled. Remote sessions (SSH, telnet, serial, agent) and Windows ConPTY answer `null`: the
@@ -56,7 +56,7 @@ step:
   what runs in the foreground when a local shell sends no OSC 133 marks:
   `session_foreground_program` answers whether the foreground process group is the shell's own
   (idle) or another program's, by name (`classify_foreground`,
-  `core/src/connection/foreground_program.rs`). The close flows decide synchronously, so
+  `crates/core/src/connection/foreground_program.rs`). The close flows decide synchronously, so
   `withProbedActivity` (`utils/foregroundProbe.ts`) runs the decision at once when no tab needs the
   probe, and otherwise after it answers (bounded by `FOREGROUND_PROBE_TIMEOUT_MS`); a probe that
   cannot tell, fails or times out leaves the tab `unknown`, which still asks. Windows ConPTY has no
@@ -87,7 +87,7 @@ typed; the user's own typing never goes through the seam and is never marked. Th
 the line through scrolling and reflow, and go with it when the scrollback drops it; a terminal that
 repaints its scrollback in a new xterm (moved to another window, re-attached) does not rebuild them.
 
-`src/services/automationRunner.ts` adds two things. `runAutomation` checks for cycles before any
+`app/src/services/automationRunner.ts` adds two things. `runAutomation` checks for cycles before any
 step runs, so a cyclic automation types nothing. `runAutomationOnTargets` runs one automation on
 several terminals as independent runs, at most 8 at once or one after another. Every run goes
 through them (see below).
@@ -95,11 +95,11 @@ through them (see below).
 ## Automation store
 
 The frontend keeps one library and one run history
-(`src/store/slices/automationsSlice.ts`), backed by the `*_automation*` commands
-(`src/services/automationApi.ts`, `src-tauri/src/commands/automations.rs`). It is the only writer
+(`app/src/store/slices/automationsSlice.ts`), backed by the `*_automation*` commands
+(`app/src/services/automationApi.ts`, `app/src-tauri/src/commands/automations.rs`). It is the only writer
 of `automations.json` and `automation-runs.json`. Everything that shows, edits, imports or starts an
 automation reads `automations` and starts it through the store's `runAutomation`. Behind it are two
-run paths, which take the two views `src/store/slices/automationViews.ts` derives:
+run paths, which take the two views `app/src/store/slices/automationViews.ts` derives:
 
 - An automation with only `type-keys` steps, no triggers and no parameters is typed by `playMacro`
   (`macrosSlice.ts`, `macroKeysPlayback.ts`), with each step's saved typing speed. Every other one is
@@ -110,7 +110,7 @@ run paths, which take the two views `src/store/slices/automationViews.ts` derive
   (show it running, make its seams, or say why it does not run), hooks and settle (record it, say
   it); a queued target can be stopped too. What is in flight is `workflowRunRegistry.ts`.
 
-The **Automations sidebar** (`src/components/AutomationSidebar/`) reads the store directly:
+The **Automations sidebar** (`app/src/components/AutomationSidebar/`) reads the store directly:
 one list of every automation, run through `runAutomation`, which sends an automation that only
 types keystrokes to `playMacro` and every other one to `runWorkflow`. Its running markers come from
 the `workflow-run` region and `macroPlayback`, "Waiting for you" from `automationWaits`, its Failed
@@ -154,7 +154,7 @@ re-point the automations' trigger ids (`AutomationManager::follow_connection_id_
 
 ## Scheduled automations
 
-Scheduled runs (`src-tauri/src/schedules/`) are **backend-timed, frontend-executed**.
+Scheduled runs (`app/src-tauri/src/schedules/`) are **backend-timed, frontend-executed**.
 The backend owns the clock and every safety rule; each window owns its tabs and runs the workflow
 runner, so it decides where a fired run can go. Schedules stay separate entries (they carry the
 targets, the confirmation and the attempt history), each naming one automation.
@@ -197,7 +197,7 @@ sequenceDiagram
   frontend registered as listening (a due run is held while none has, e.g. during boot); a window
   that does not acknowledge a run within 60 s is dropped from it, and a run no window settles
   within 6 hours is closed as failed.
-- **Execution** (`src/store/scheduledRuns.ts`) — unattended: only connected tabs opened from a
+- **Execution** (`app/src/store/scheduledRuns.ts`) — unattended: only connected tabs opened from a
   target connection, no prompts (a required parameter without a default or an un-allowlisted
   local program makes it skip/fail), and never while another run or macro playback is active in
   that window. The window resolves the automation (`fetchAutomationForRun`); a typing-only one
@@ -210,7 +210,7 @@ sequenceDiagram
   starts that can reach the step (its own, in a conditional or loop, or through `run-automation`),
   whatever started it: sidebar, palette, hotkey, "Run on…", the on-connect / on-disconnect /
   on-output-match triggers or a schedule. The entry points refuse up front with the reason
-  (`src/utils/localProcessGate.ts`, `src/store/localProcessRefusal.ts`), `runWorkflowOnTarget` (the
+  (`app/src/utils/localProcessGate.ts`, `app/src/store/localProcessRefusal.ts`), `runWorkflowOnTarget` (the
   only supplier of the spawn seam) refuses the whole run again, the spawn authorization catches a
   change during a run, and `run_local_process` checks the persisted settings whatever the frontend
   says (`authorize_spawn`). The `workflowLocalProcessEnabled` opt-in and the per-program allowlist
@@ -242,7 +242,7 @@ sequenceDiagram
   that runs whatever it is told to (`local_process_interpreters.rs`) is asked about twice. Settings ▸
   Security lists the confirmed commands per automation, with revoke one, all of an automation and all,
   and warns at an allowed program of that kind.
-- **Schedules in the UI** (`src/components/Schedules/`) — a row says its state with the next
+- **Schedules in the UI** (`app/src/components/Schedules/`) — a row says its state with the next
   run, the rule, the automation, the connections, why it will not run and how the last run ended
   with the whole reason (`scheduleStatus.ts`). The editor asks the scheduler for the next run before
   saving (`preview_schedule_next_run`), so its clock and daylight-saving rules decide, and says
@@ -250,13 +250,13 @@ sequenceDiagram
   A missed run records `missedDueAt` apart from its reason. The one History also lists the scheduled
   times at which nothing ran, read from the schedules' attempts (`historyEntries.ts`); clearing the
   History clears them (`clear_schedule_history`) and keeps each `lastResult`. What an automation
-  cannot do when nobody is there is `src/utils/unattended.ts`.
+  cannot do when nobody is there is `app/src/utils/unattended.ts`.
 - **If a connection is closed: connect it or skip it** (per schedule, `connectIfNeeded`; a new
   schedule must choose, absent means skip) — the
   fire names one `connectWindow` (the main window, else the first listening one). That window
   connects each target with no connected terminal there through the shared saved-connection flow
-  (`src/utils/connectSavedConnection.ts`) in its **unattended** mode, runs on those tabs too, and
-  closes exactly the tabs it opened when the run ends (`src/store/scheduledConnect.ts`). The
+  (`app/src/utils/connectSavedConnection.ts`) in its **unattended** mode, runs on those tabs too, and
+  closes exactly the tabs it opened when the run ends (`app/src/store/scheduledConnect.ts`). The
   unattended connect never prompts: a missing password or key passphrase, a locked credential
   store or a rejected stored credential is refused in the frontend; the backend connect runs in
   core's `run_unattended` scope (`create_connection` with `unattended: true`), where an untrusted
@@ -273,21 +273,21 @@ sequenceDiagram
   window acknowledges the fire with the target connections it runs on itself, and the connect
   window asks `schedule_run_coverage` (waiting briefly until every other window acknowledged)
   and skips those, so each target runs once per fire, in the window that holds it.
-- **Files** (`src/services/automationFileIo.ts`) — an export is `{ version, automations }`;
+- **Files** (`app/src/services/automationFileIo.ts`) — an export is `{ version, automations }`;
   an import also reads `macros` / `workflows` lists. A file is not trusted:
   every entry is validated (`workflowSchema.ts`) and its unknown keys are left out, which the import
   dialog says by name; an entry with a step or trigger kind this build does not know is refused by
   name. An import gets fresh ids, arrives with its triggers and hotkeys switched off, and loses any
   script file reference. `run-automation` steps are pointed at
   the imported copies by id, never by name; what the file does not hold is reported.
-- **Recording** (`src/store/slices/recordingSlice.ts`, `src/services/inputRecorder.ts`) — one terminal of a window at a time. It taps what that tab sends on behalf of the user:
+- **Recording** (`app/src/store/slices/recordingSlice.ts`, `app/src/services/inputRecorder.ts`) — one terminal of a window at a time. It taps what that tab sends on behalf of the user:
   xterm's user input (`xtermUserInput.ts` drops the focus reports and query replies that share
   `onData`), pastes (a slot is reserved when the paste is asked for, so it keeps its place while
   the clipboard is read) and dropped paths. The recording lives in frontend memory only, and only a
   save or a discard ends it; `prepareWindowClose` and `prepareAppQuit` ask while one exists. Input
   typed while the text before the cursor is a password prompt, and not echoed, is kept apart and
   stored only on request.
-- **Run history** (`src-tauri/src/automations/history*.rs`) — every run on a terminal is
+- **Run history** (`app/src-tauri/src/automations/history*.rs`) — every run on a terminal is
   recorded fire-and-forget in `automation-runs.json`: automation id + name, start/end, outcome,
   steps, terminal, origin. Metadata only, never what was typed or printed. Capped at the newest 200
   records and 90 days; shown in the Automations sidebar's History section.

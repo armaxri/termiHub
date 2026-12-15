@@ -115,7 +115,7 @@ describe("fetchIntegrationCoverage", () => {
           },
         ],
         ["git fetch", ""],
-        ["git diff --name-only", "core/src/a.rs\ncore/src/b.rs\n"],
+        ["git diff --name-only", "crates/core/src/a.rs\ncrates/core/src/b.rs\n"],
       ],
       calls
     );
@@ -124,7 +124,9 @@ describe("fetchIntegrationCoverage", () => {
     );
     expect(res.run.id).toBe(1);
     expect(res.lcov).toBe(path.join(outDir, LCOV_NAME));
-    expect(readFileSync(res.staleList, "utf8")).toBe("core/src/a.rs\ncore/src/b.rs\n");
+    expect(readFileSync(res.staleList, "utf8")).toBe(
+      "crates/core/src/a.rs\ncrates/core/src/b.rs\n"
+    );
     expect(calls[0]).toContain("-f branch=develop");
     expect(calls).toContain(`git diff --name-only ${run(1).head_sha} HEAD`);
     expect(logs.at(-1)).toMatch(/run 1 .*2 file\(s\) changed since/);

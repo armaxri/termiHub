@@ -16,7 +16,7 @@ Linux      the XDG launcher (``applications/termihub-*.desktop``), Nautilus
 
 This module reads those artifacts back so a system test can assert them, and
 computes the command line each one must carry (mirroring
-``spawn_command_line`` in ``src-tauri/src/spawn/registry.rs``). It never writes
+``spawn_command_line`` in ``app/src-tauri/src/spawn/registry.rs``). It never writes
 OS state itself, apart from the foreign fixtures a test asks it to seed.
 
 **Sandboxing.** Linux and macOS registration follows the profile env vars, so

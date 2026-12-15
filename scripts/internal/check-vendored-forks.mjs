@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Keep the vendored-fork register and the untrusted-input parser watchlist honest.
 // Offline and dependency-free; runs in the Vendored Forks
-// workflow whenever vendor/**, a lockfile or docs/supply-chain.md changes.
+// workflow whenever crates/vendor/**, a lockfile or docs/supply-chain.md changes.
 //
-// Vendored forks (vendor/vendored-forks.json). Fails if:
+// Vendored forks (crates/vendor/vendored-forks.json). Fails if:
 //
-//   1. a directory under a vendor root (vendor/, rdp-sidecar/vendor/) has no
+//   1. a directory under a vendor root (crates/vendor/, crates/rdp-sidecar/vendor/) has no
 //      register entry, or an entry points at a directory that does not exist;
 //   2. an entry is missing a required field (upstream repo, base version/commit,
 //      reviewed version/commit, at least one delta with a link, crates.io name);
@@ -34,7 +34,7 @@
 //   9. its `reviewed_version` is not on the semver-compatible line its lockfile
 //      locks (a manifest bump must re-review the crate and move the entry);
 //  10. a crate of a watched family (every `ironrdp-*` crate in
-//      rdp-sidecar/Cargo.lock) is neither forked nor watched.
+//      crates/rdp-sidecar/Cargo.lock) is neither forked nor watched.
 //
 // Usage: node scripts/internal/check-vendored-forks.mjs [--root <repo-dir>]
 // The pure helpers are exported for unit testing (check-vendored-forks.test.mjs).
@@ -49,10 +49,10 @@ import { lockPackages, parseToml, tableAt } from "./toml-doc.mjs";
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** The fork register, relative to the repo root. */
-export const MANIFEST = "vendor/vendored-forks.json";
+export const MANIFEST = "crates/vendor/vendored-forks.json";
 
 /** Directories whose immediate subdirectories are vendored crates. */
-export const VENDOR_ROOTS = ["vendor", "rdp-sidecar/vendor"];
+export const VENDOR_ROOTS = ["crates/vendor", "crates/rdp-sidecar/vendor"];
 
 /** The doc holding the watchlist, relative to the repo root. */
 export const WATCHLIST_DOC = "docs/supply-chain.md";
@@ -61,13 +61,13 @@ export const WATCHLIST_DOC = "docs/supply-chain.md";
 export const WATCHLIST_HEADING = "## Untrusted-input parser watchlist";
 
 /** Lockfiles a watchlist row may name. */
-export const LOCKFILES = ["Cargo.lock", "rdp-sidecar/Cargo.lock"];
+export const LOCKFILES = ["Cargo.lock", "crates/rdp-sidecar/Cargo.lock"];
 
 /**
  * Crate families whose every locked crate must be forked or watched: the
  * IronRDP crates the RDP sidecar consumes (#7511).
  */
-export const WATCHED_FAMILIES = [{ lockfile: "rdp-sidecar/Cargo.lock", prefix: "ironrdp-" }];
+export const WATCHED_FAMILIES = [{ lockfile: "crates/rdp-sidecar/Cargo.lock", prefix: "ironrdp-" }];
 
 const WATCHED_REQUIRED_FIELDS = [
   "crate",

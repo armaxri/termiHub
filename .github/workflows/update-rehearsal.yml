@@ -35,7 +35,7 @@ name: Update Rehearsal
 #             Windows Installer restarts the app after N+1's MSI. The installer
 #             does not pass the app's environment on, so the test build carries
 #             its TERMIHUB_* variables as --termihub-env= arguments in
-#             LAUNCHAPPARGS (src-tauri/src/utils/installer_identity.rs, compiled
+#             LAUNCHAPPARGS (app/src-tauri/src/utils/installer_identity.rs, compiled
 #             into test-bridge builds only); the harness follows the restarted
 #             process by them. Release builds keep refusing the in-place update
 #             to an isolated instance (ReleasePageReason::IsolatedInstance).
@@ -48,14 +48,14 @@ on:
   push:
     branches: [develop]
     paths:
-      - "src-tauri/src/commands/update_install.rs"
-      - "src-tauri/src/commands/update.rs"
-      - "src-tauri/src/utils/relaunch.rs"
-      - "src-tauri/src/utils/installer_identity.rs"
-      - "src-tauri/tauri.updater.conf.json"
-      - "src/components/UpdateNotification/**"
-      - "src/components/Settings/UpdateSettings.tsx"
-      - "src/store/slices/updateCheckerSlice.ts"
+      - "app/src-tauri/src/commands/update_install.rs"
+      - "app/src-tauri/src/commands/update.rs"
+      - "app/src-tauri/src/utils/relaunch.rs"
+      - "app/src-tauri/src/utils/installer_identity.rs"
+      - "app/src-tauri/tauri.updater.conf.json"
+      - "app/src/components/UpdateNotification/**"
+      - "app/src/components/Settings/UpdateSettings.tsx"
+      - "app/src/store/slices/updateCheckerSlice.ts"
       - "scripts/internal/updater-*"
       - "scripts/internal/update-rehearsal.*"
       - "tests/system/tests/test_update_rehearsal.py"

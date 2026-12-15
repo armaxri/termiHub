@@ -1,7 +1,7 @@
 # Headless polkit fixture for the Linux OS re-auth verifier (#3553).
 #
 # A system D-Bus + polkitd with no desktop session, so termiHub's real polkit
-# transport (src-tauri/src/credential/os_auth/polkit/dbus.rs, compiled into the
+# transport (app/src-tauri/src/credential/os_auth/polkit/dbus.rs, compiled into the
 # `polkit-probe` binary) can be driven end to end. `run.sh` mounts the probe and
 # the shipped policy file; `scenarios.sh` starts the bus + polkitd itself and
 # asserts every outcome. Test user: tester / tester-password (created by

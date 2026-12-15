@@ -9,14 +9,14 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/Sidebar/FileBrowser.css";
-import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
-import { FileBrowserActions } from "../../../src/components/Sidebar/FileBrowserActions";
-import { FileBrowserDndProvider } from "../../../src/components/Sidebar/FileBrowserDndProvider";
-import { FileBrowserPathBar } from "../../../src/components/Sidebar/FileBrowserPathBar";
-import { buildFileBrowserActions } from "../../../src/components/Sidebar/fileBrowserHeaderActions";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/Sidebar/FileBrowser.css";
+import { applyTheme } from "../../../app/src/themes/engine";
+import { TooltipProvider } from "../../../app/src/components/ui";
+import { FileBrowserActions } from "../../../app/src/components/Sidebar/FileBrowserActions";
+import { FileBrowserDndProvider } from "../../../app/src/components/Sidebar/FileBrowserDndProvider";
+import { FileBrowserPathBar } from "../../../app/src/components/Sidebar/FileBrowserPathBar";
+import { buildFileBrowserActions } from "../../../app/src/components/Sidebar/fileBrowserHeaderActions";
 
 const THEMES = ["dark", "light", "solarized-dark", "solarized-light"];
 const requested = new URLSearchParams(location.search).get("theme") ?? "dark";

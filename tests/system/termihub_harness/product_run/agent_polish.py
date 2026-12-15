@@ -35,7 +35,7 @@ from .agent_update_notice import apply_label
 
 #: The strip's secondary button (#5980).
 LATER_LABEL = "Later"
-#: Twin of ``--tab-max-width`` in ``src/styles/variables.css``.
+#: Twin of ``--tab-max-width`` in ``app/src/styles/variables.css``.
 TAB_MAX_WIDTH = 360.0
 #: The finished setup tab's status dot.
 FINISHED_DOT_CLASS = "tab__state-dot--finished"

@@ -15,7 +15,7 @@ files:
 * termiHub connections JSON: :func:`connections_export` builds an export file.
   Importing the second file after the first adds one connection and skips the
   two that already exist (:func:`expected_json_summary`, the twin of
-  ``importSummary`` in ``src/components/ExportImport/ImportDialog.tsx`` for
+  ``importSummary`` in ``app/src/components/ExportImport/ImportDialog.tsx`` for
   files that hold only connections).
 * MobaXterm: the committed synthetic fixture ``tests/fixtures/mobaxterm/``. The
   row expectations are those of ``tests/test_mobaxterm_import.py``.

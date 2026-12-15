@@ -20,12 +20,12 @@
 // Root cause (#3742): agent-test harness guards SIGKILLed session daemons that
 // were already exiting (the test had just closed the session), which cut off
 // the daemon's atexit profile write. Those guards now wait for an exiting
-// daemon (agent/tests/common/daemon_reaper.rs). This retry stays as defense in
+// daemon (crates/agent/tests/common/daemon_reaper.rs). This retry stays as defense in
 // depth: any other process killed mid-exit would still truncate its profile.
 //
 // Usage: node scripts/internal/llvm-cov-report.mjs <output.lcov> [max-attempts] [-- <report args>]
 //   Anything after `--` is passed to `cargo llvm-cov report` (e.g.
-//   `--manifest-path rdp-sidecar/Cargo.toml` for the workspace-excluded RDP
+//   `--manifest-path crates/rdp-sidecar/Cargo.toml` for the workspace-excluded RDP
 //   sidecar, #4341).
 import { spawnSync } from "node:child_process";
 import { rmSync, existsSync } from "node:fs";

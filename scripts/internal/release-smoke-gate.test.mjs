@@ -233,7 +233,7 @@ describe("release.yml dry run runs every install smoke on its own artifacts (#62
     const body = jobBody(RELEASE, "verify-version");
     expect(body).toContain("app_version: ${{ steps.app_version.outputs.version }}");
     expect(body).toMatch(
-      /id: app_version\n\s+run: .*require\('\.\/src-tauri\/tauri\.conf\.json'\)\.version/
+      /id: app_version\n\s+run: .*require\('\.\/app\/src-tauri\/tauri\.conf\.json'\)\.version/
     );
   });
 });

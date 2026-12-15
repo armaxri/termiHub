@@ -428,7 +428,7 @@ failures:
 
 ---- probe stdout ----
 probe output
-thread 'probe' panicked at core/tests/plugin_runner_sandbox.rs:900:5:
+thread 'probe' panicked at crates/core/tests/plugin_runner_sandbox.rs:900:5:
 NETECHO_IO: read 2/4 hit end of stream
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -447,7 +447,7 @@ def test_libtest_output_folds_into_the_plugin_report_shape() -> None:
     probe = tests[f"{PREFIX}::probe"]
     assert probe["outcome"] == "failed"
     assert probe["message"] == (
-        "panicked at core/tests/plugin_runner_sandbox.rs:900:5: "
+        "panicked at crates/core/tests/plugin_runner_sandbox.rs:900:5: "
         "NETECHO_IO: read 2/4 hit end of stream"
     )
 
@@ -473,13 +473,13 @@ def test_a_panic_line_with_a_thread_id_is_parsed() -> None:
     # "no panic message" because the pattern did not allow for it.
     text = (
         "test escape ... FAILED\n\nfailures:\n\n---- escape stdout ----\n\n"
-        "thread 'escape' (35526) panicked at core/tests/plugin_fixture/mod.rs:142:13:\n"
+        "thread 'escape' (35526) panicked at crates/core/tests/plugin_fixture/mod.rs:142:13:\n"
         "building the fixture plugin failed (variant Escape)\n"
         "stack backtrace:\n"
     )
     entry = sc.parse_libtest_output(text, "p::t")["tests"]["p::t::escape"]
     assert entry["message"] == (
-        "panicked at core/tests/plugin_fixture/mod.rs:142:13: "
+        "panicked at crates/core/tests/plugin_fixture/mod.rs:142:13: "
         "building the fixture plugin failed (variant Escape)"
     )
 
@@ -570,7 +570,7 @@ if n % 2:
     print("failures:")
     print()
     print("---- escape stdout ----")
-    print(f"thread 'escape' panicked at core/tests/x.rs:1:1:")
+    print(f"thread 'escape' panicked at crates/core/tests/x.rs:1:1:")
     print(f"NETECHO_IO in round {n}")
     print()
     print("failures:")

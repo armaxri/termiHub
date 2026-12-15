@@ -6,7 +6,7 @@ glob ``settings-nav-*``. Matching harness ids against that glob lets a typo
 ``tests/system/testid-templates.json`` and puts each glob into one bucket:
 
 * **registry** — the interpolated value comes from a literal union or a const
-  array in ``src/**``. The concrete members are read from that TypeScript source,
+  array in ``app/src/**``. The concrete members are read from that TypeScript source,
   so only ``settings-nav-<member>`` ids are valid.
 * **dynamic** — declared as runtime data (file names, indexes, generated ids):
   any suffix is valid. Listed with a reason so the choice is visible.
@@ -263,7 +263,7 @@ def classify(globs: "list[str]", config: dict, repo_root: Path) -> dict:
 
     for glob, why in config.get("dynamic", {}).items():
         if glob not in known:
-            problems.append(f"dynamic glob {glob!r} is not rendered by src/** (stale config)")
+            problems.append(f"dynamic glob {glob!r} is not rendered by app/src/** (stale config)")
             continue
         kind[glob] = DYNAMIC
         reason[glob] = why
@@ -283,7 +283,7 @@ def classify(globs: "list[str]", config: dict, repo_root: Path) -> dict:
             problems.append(f"registry {label} for {entry.get('globs')}: {err}")
         for glob in entry.get("globs", []):
             if glob not in known:
-                problems.append(f"registry glob {glob!r} is not rendered by src/** (stale config)")
+                problems.append(f"registry glob {glob!r} is not rendered by app/src/** (stale config)")
                 continue
             kind[glob] = REGISTRY
             source[glob] = label

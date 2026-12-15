@@ -12,16 +12,16 @@ References in this document are **symbol-based** (file + item name), not
 `file:line`, so they do not drift as the code moves; `scripts/internal/check-doc-symbols.mjs`
 verifies that every cited symbol still exists in its cited file.
 
-| Layer                             | Carrier                                                          | Location (file → item)                                                                                            |
-| --------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Coarse per-session status (enum)  | `SessionStatus`                                                  | `core/src/connection/lifecycle.rs` → `SessionStatus` (re-exported by `src-tauri/src/session_projection/store.rs`) |
-| Composed auto-reconnect sub-state | `ReconnectState { phase, attempt, delay_ms }`                    | `core/src/reconnect_backoff.rs` → `ReconnectState`                                                                |
-| Authoritative store               | `SessionLifecycleStore` (`HashMap<sessionId, SessionLifecycle>`) | `src-tauri/src/session_projection/store.rs` → `SessionLifecycleStore`                                             |
-| Full lifecycle record             | `SessionLifecycle`                                               | `src-tauri/src/session_projection/store.rs` → `SessionLifecycle`                                                  |
-| Intent routing (`session.*`)      | `register_session_intents`                                       | `src-tauri/src/session_projection/projection.rs` → `register_session_intents`                                     |
-| Backend reconnect timer driver    | `ReconnectTimerDriver`                                           | `src-tauri/src/session_projection/timer.rs` → `ReconnectTimerDriver`                                              |
-| Backend reconnect redrive         | `AppReconnectRedrive`                                            | `src-tauri/src/session_projection/redrive.rs` → `AppReconnectRedrive`                                             |
-| Pure backoff reducer              | `reconnect_reducer`                                              | `core/src/reconnect_backoff.rs` → `reconnect_reducer`                                                             |
+| Layer                             | Carrier                                                          | Location (file → item)                                                                                                       |
+| --------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Coarse per-session status (enum)  | `SessionStatus`                                                  | `crates/core/src/connection/lifecycle.rs` → `SessionStatus` (re-exported by `app/src-tauri/src/session_projection/store.rs`) |
+| Composed auto-reconnect sub-state | `ReconnectState { phase, attempt, delay_ms }`                    | `crates/core/src/reconnect_backoff.rs` → `ReconnectState`                                                                    |
+| Authoritative store               | `SessionLifecycleStore` (`HashMap<sessionId, SessionLifecycle>`) | `app/src-tauri/src/session_projection/store.rs` → `SessionLifecycleStore`                                                    |
+| Full lifecycle record             | `SessionLifecycle`                                               | `app/src-tauri/src/session_projection/store.rs` → `SessionLifecycle`                                                         |
+| Intent routing (`session.*`)      | `register_session_intents`                                       | `app/src-tauri/src/session_projection/projection.rs` → `register_session_intents`                                            |
+| Backend reconnect timer driver    | `ReconnectTimerDriver`                                           | `app/src-tauri/src/session_projection/timer.rs` → `ReconnectTimerDriver`                                                     |
+| Backend reconnect redrive         | `AppReconnectRedrive`                                            | `app/src-tauri/src/session_projection/redrive.rs` → `AppReconnectRedrive`                                                    |
+| Pure backoff reducer              | `reconnect_reducer`                                              | `crates/core/src/reconnect_backoff.rs` → `reconnect_reducer`                                                                 |
 
 The store is keyed by the frontend **tab id** (stable across a reconnect), which
 carries the current **backend** session id (`sessionId` field) the client should
@@ -188,7 +188,7 @@ drops the record entirely.
 ## 5. The auto-reconnect / backoff sub-machine
 
 `SessionLifecycle.reconnect` composes a pure, timer-free backoff engine
-(`core/src/reconnect_backoff.rs`, a faithful port of the frontend
+(`crates/core/src/reconnect_backoff.rs`, a faithful port of the frontend
 `reconnectBackoff.ts`). The store folds coarse status from its phase;
 the backend `ReconnectTimerDriver` (`timer.rs`) supplies the wall clock.
 

@@ -10,7 +10,7 @@
 # directory as termihub-rdp-helper[.exe] (Tauri `externalBin`; --helper names it
 # elsewhere), and:
 #   1. be an executable file;
-#   2. hash to a SHA-256 embedded in <app-binary>. core/build.rs embeds the
+#   2. hash to a SHA-256 embedded in <app-binary>. crates/core/build.rs embeds the
 #      staged helper's digest (#1762) and the RDP adapter refuses a helper that
 #      does not match it, so this catches a bundling or signing step (the macOS
 #      ad-hoc re-sign, the AppImage patchelf, #4243) that rewrote the

@@ -7,13 +7,13 @@
 // coverage of each gated component, and compares it with
 // scripts/internal/coverage-baseline.json:
 //
-//   frontend       src/**            (vitest/v8)
-//   core           core/**           (cargo-llvm-cov)
-//   agent          agent/**
-//   src-tauri      src-tauri/**
-//   plugin-runner  plugin-runner/**  (the plugin sandbox, IPC and loader; #4341)
-//   plugin-api     plugin-api/**     (the frozen plugin ABI; #4341)
-//   rdp-sidecar    rdp-sidecar/**    (outside the workspace: its own llvm-cov
+//   frontend       app/src/**            (vitest/v8)
+//   core           crates/core/**           (cargo-llvm-cov)
+//   agent          crates/agent/**
+//   src-tauri      app/src-tauri/**
+//   plugin-runner  crates/plugin-runner/**  (the plugin sandbox, IPC and loader; #4341)
+//   plugin-api     crates/plugin-api/**     (the frozen plugin ABI; #4341)
+//   rdp-sidecar    crates/rdp-sidecar/**    (outside the workspace: its own llvm-cov
 //                                     pass in coverage.sh; #4341)
 //   unified        every record in the unit lcovs (incl. vendor, examples, ...)
 //
@@ -58,14 +58,15 @@ export const COMPONENTS = [
   "rdp-sidecar",
   "unified",
 ];
+/** Repo-relative folder -> gated component (#7645: app/ and crates/ layout). */
 const DIR_TO_COMPONENT = {
-  src: "frontend",
-  core: "core",
-  agent: "agent",
-  "src-tauri": "src-tauri",
-  "plugin-runner": "plugin-runner",
-  "plugin-api": "plugin-api",
-  "rdp-sidecar": "rdp-sidecar",
+  "app/src": "frontend",
+  "crates/core": "core",
+  "crates/agent": "agent",
+  "app/src-tauri": "src-tauri",
+  "crates/plugin-runner": "plugin-runner",
+  "crates/plugin-api": "plugin-api",
+  "crates/rdp-sidecar": "rdp-sidecar",
 };
 export const DEFAULT_TOLERANCE = 0.25;
 /** What scripts/coverage.sh / coverage.cmd write: frontend, workspace Rust, RDP sidecar. */
@@ -84,8 +85,8 @@ export function componentFor(sfPath, root) {
     p = p.slice(r.length + 1);
   }
   if (p.startsWith("/") || /^[A-Za-z]:\//.test(p)) return null; // outside the repo
-  const first = p.split("/")[0];
-  return DIR_TO_COMPONENT[first] ?? null;
+  const [top, second] = p.split("/");
+  return DIR_TO_COMPONENT[`${top}/${second}`] ?? null;
 }
 
 /** Sum LF/LH per component across lcov texts. Returns { comp: {found, hit} }. */

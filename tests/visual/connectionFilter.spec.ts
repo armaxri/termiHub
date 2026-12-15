@@ -24,7 +24,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
-import { MIN_HEAD_READ_CHARS } from "../../src/utils/middleTruncation";
+import { MIN_HEAD_READ_CHARS } from "../../app/src/utils/middleTruncation";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { setSidebarWidth, sidebarMinWidth } from "./sidebarSize";
 import { SCREENS } from "./surfaces";
@@ -135,7 +135,7 @@ function visibleMatchText(testId: string): string {
 /**
  * How many pixels the label of `testId`'s row lacks to draw `tail` after the
  * narrowest head the cut allows (#6471, #6861): its first `headChars`
- * characters and "…", as `minCutHead` in src/utils/middleTruncation.ts. It is
+ * characters and "…", as `minCutHead` in app/src/utils/middleTruncation.ts. It is
  * measured in the label's own font: the room a match tail needs depends on the
  * platform's text metrics, so it is read from the page rather than guessed.
  * Negative when it already fits.

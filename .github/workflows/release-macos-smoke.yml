@@ -135,7 +135,7 @@ jobs:
           sparse-checkout: |
             .github
             scripts/internal
-            src-tauri/icons
+            app/src-tauri/icons
             tests/system
           persist-credentials: false
 
@@ -320,7 +320,7 @@ jobs:
       - name: Verify the bundled app icon
         env:
           APP: ${{ steps.app.outputs.app }}
-        run: scripts/internal/release-smoke-bundle-icon.sh --icons src-tauri/icons --macos-app "$APP"
+        run: scripts/internal/release-smoke-bundle-icon.sh --icons app/src-tauri/icons --macos-app "$APP"
 
       - name: Run termihub --version
         env:

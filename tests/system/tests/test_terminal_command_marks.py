@@ -12,8 +12,8 @@ reconstructed terminal text, so these tests read it through the
 - a plain ``sh`` gets no integration, so it records no marks at all.
 
 The lower layers are proven locally: the Rust real-PTY test
-``core/src/backends/local_shell_osc133_tests.rs`` (the shells emit the marks)
-and the vitest replay ``src/services/commandMarks.real-shell.test.ts`` (the
+``crates/core/src/backends/local_shell_osc133_tests.rs`` (the shells emit the marks)
+and the vitest replay ``app/src/services/commandMarks.real-shell.test.ts`` (the
 tracker reads those real byte streams). This suite proves the whole app path.
 
 The commands are the behaviour under test, so they are typed into the shell.

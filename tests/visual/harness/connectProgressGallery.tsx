@@ -10,15 +10,15 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { Ban, Cable, Monitor, Network, RefreshCw, SquareTerminal, X, Zap } from "lucide-react";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/Terminal/TerminalConnectionOverlay.css";
-import { applyTheme } from "../../../src/themes/engine";
-import { Button } from "../../../src/components/ui/Button";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/Terminal/TerminalConnectionOverlay.css";
+import { applyTheme } from "../../../app/src/themes/engine";
+import { Button } from "../../../app/src/components/ui/Button";
 import {
   ConnectProgress,
   type ConnectProgressProps,
   type ConnectStage,
-} from "../../../src/components/ui/ConnectProgress";
+} from "../../../app/src/components/ui/ConnectProgress";
 
 const T0 = 1_700_000_000_000;
 const theme = new URLSearchParams(location.search).get("theme") === "light" ? "light" : "dark";

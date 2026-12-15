@@ -3,7 +3,7 @@
 //
 // An `#[ignore]` is a claim that someone runs the test somewhere. Nothing
 // checked that claim, so ignored tests sat for months in no lane. This check
-// scans every `.rs` file of the repo (the workspace and rdp-sidecar/, skipping
+// scans every `.rs` file of the repo (the workspace and crates/rdp-sidecar/, skipping
 // `target/`, `node_modules/` and dot directories) for `#[ignore]` and
 // `#[cfg_attr(..., ignore = "...")]` and requires the reason string to carry
 // at least one binding:

@@ -81,7 +81,7 @@ copies it to your server over the SSH connection you opened.
 - **Browsing plugins:** only when you click
   **Settings → Plugins → Add a plugin → Browse…** (or **Refresh** once the list is shown),
   termiHub downloads the plugin index and its signature. By default that is
-  `raw.githubusercontent.com/armaxri/termiHub/main/plugins/index.json`; you can enter another
+  `raw.githubusercontent.com/armaxri/termiHub/main/docs/plugin-index/index.json`; you can enter another
   index address there. Installing a listed plugin downloads its package from the address the
   index names, which can be any HTTPS server chosen by the plugin's author.
 - **Plugin update checks:** off by default. If you turn on **Check for plugin updates

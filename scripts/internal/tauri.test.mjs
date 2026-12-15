@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { applyDevPort } from "./tauri.mjs";
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+import { applyDevPort, TAURI_APP_DIR } from "./tauri.mjs";
 
 const configFor = (port) => JSON.stringify({ build: { devUrl: `http://localhost:${port}` } });
 
@@ -63,5 +66,12 @@ describe("applyDevPort", () => {
     const args = ["dev"];
     applyDevPort(args, 1450);
     expect(args).toEqual(["dev"]);
+  });
+});
+
+describe("TAURI_APP_DIR", () => {
+  it("names the Tauri project in app/src-tauri (#7645)", () => {
+    expect(TAURI_APP_DIR.split(path.sep).slice(-2)).toEqual(["app", "src-tauri"]);
+    expect(existsSync(path.join(TAURI_APP_DIR, "tauri.conf.json"))).toBe(true);
   });
 });

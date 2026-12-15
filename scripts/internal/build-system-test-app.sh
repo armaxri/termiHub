@@ -21,7 +21,7 @@
 #   --print-agent-tag  Print the agent download tag this build would bake in,
 #               then exit without building.
 #
-# Which remote agent the test app deploys (#7447): src-tauri/build.rs bakes in
+# Which remote agent the test app deploys (#7447): app/src-tauri/build.rs bakes in
 #   TERMIHUB_BUILD_BRANCH, and a dev build downloads its remote agent from
 #   `dev-develop-latest` only when that branch is `develop`. Any other branch
 #   gets `dev-latest`, which is built from main and can be weeks old. A local
@@ -56,7 +56,7 @@
 #       fails this script, so the RDP suites cannot skip to a false green
 #       (#4315). TERMIHUB_SKIP_RDP_HELPER=1 skips it.
 #   The sidecar's SHA-256, embedded into the app: the app is built with
-#       TERMIHUB_RDP_HELPER_SHA256 set to the built helper's digest (core/build.rs
+#       TERMIHUB_RDP_HELPER_SHA256 set to the built helper's digest (crates/core/build.rs
 #       embeds it), as a release build embeds the staged externalBin's. So the
 #       app's pre-spawn integrity check (#1762, #5098) is live in the test app:
 #       a helper resolved without the $TERMIHUB_RDP_HELPER override must match
@@ -103,7 +103,7 @@ done
 cd "$(git rev-parse --show-toplevel)"
 
 # --- the remote agent's download tag (#7447) ------------------------------------
-# Mirrors src-tauri/build.rs (branch) and agent_binary::download_tag (tag).
+# Mirrors app/src-tauri/build.rs (branch) and agent_binary::download_tag (tag).
 if [ -z "${TERMIHUB_BUILD_BRANCH:-}" ] && [ -z "${CI:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
     export TERMIHUB_BUILD_BRANCH=develop
 fi
@@ -112,7 +112,7 @@ if [ -z "$BUILD_BRANCH" ]; then
     BUILD_BRANCH="$(git branch --show-current 2>/dev/null || true)"
     BUILD_BRANCH="${BUILD_BRANCH:-unknown}"
 fi
-APP_VERSION="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' src-tauri/tauri.conf.json | head -1)"
+APP_VERSION="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' app/src-tauri/tauri.conf.json | head -1)"
 IS_DEV=0
 [ "$PROFILE" = debug ] && IS_DEV=1
 case "${TERMIHUB_DEV_BUILD:-}" in 1 | true | True | TRUE) IS_DEV=1 ;; esac
@@ -143,11 +143,11 @@ else
     # a false green (#4315). TERMIHUB_SKIP_RDP_HELPER=1 opts out on a host
     # that does not need the RDP suites.
     if ! ./scripts/build-rdp-sidecar.sh ||
-        ! cargo build --manifest-path rdp-sidecar/Cargo.toml --example rdp_test_server; then
+        ! cargo build --manifest-path crates/rdp-sidecar/Cargo.toml --example rdp_test_server; then
         echo "::error::RDP sidecar build failed; set TERMIHUB_SKIP_RDP_HELPER=1 to skip it"
         exit 1
     fi
-    RDP_HELPER="rdp-sidecar/target/debug/termihub-rdp-helper"
+    RDP_HELPER="crates/rdp-sidecar/target/debug/termihub-rdp-helper"
     [ -f "$RDP_HELPER" ] || RDP_HELPER="$RDP_HELPER.exe"
     if command -v sha256sum >/dev/null 2>&1; then
         RDP_HELPER_SHA256="$(sha256sum "$RDP_HELPER" | cut -d' ' -f1)"
@@ -159,10 +159,10 @@ CONFIG_FLAGS=()
 case "$(uname -s)" in
 MINGW* | MSYS* | CYGWIN*)
     ./scripts/internal/fetch-conpty.sh
-    CONFIG_FLAGS=(--config src-tauri/tauri.conpty.conf.json)
+    CONFIG_FLAGS=(--config app/src-tauri/tauri.conpty.conf.json)
     ;;
 esac
-# An empty digest (no sidecar built) embeds none: core/build.rs ignores it.
+# An empty digest (no sidecar built) embeds none: crates/core/build.rs ignores it.
 TERMIHUB_RDP_HELPER_SHA256="$RDP_HELPER_SHA256" VITE_TEST_BRIDGE=1 pnpm tauri build ${PROFILE_FLAGS[@]+"${PROFILE_FLAGS[@]}"} \
     ${BUNDLE_FLAGS[@]+"${BUNDLE_FLAGS[@]}"} ${CONFIG_FLAGS[@]+"${CONFIG_FLAGS[@]}"} --features "mock-remote-desktop test-bridge"
 set +x

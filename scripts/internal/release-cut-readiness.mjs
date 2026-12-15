@@ -41,7 +41,7 @@ import { isMainModule } from "./is-main-module.mjs";
  */
 export const DRY_RUN_PATHS = [
   ".github/workflows/release*.yml",
-  "src-tauri/tauri*.conf.json",
+  "app/src-tauri/tauri*.conf.json",
   "scripts/internal/release-*",
   "scripts/internal/updater-*",
   ":(exclude)scripts/internal/release-cut*",

@@ -6,7 +6,7 @@
 # relaxed CSP, and test-only commands such as test_allow_dialog_path (the fs
 # grant for stubbed native dialogs, #4122) and test_exit_app. All of it is
 # compiled in only with `--features test-bridge`, and so is the byte marker
-# TEST_BRIDGE_BUILD_MARKER (src-tauri/src/utils/test_bridge.rs), which the bridge
+# TEST_BRIDGE_BUILD_MARKER (app/src-tauri/src/utils/test_bridge.rs), which the bridge
 # logs when it activates and which therefore stays in the binary's read-only
 # data. The marker appearing in a binary means the build enabled test-bridge,
 # and that binary must never ship. The guard also fails a binary that carries
@@ -34,7 +34,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-MARKER_SOURCE="$REPO_ROOT/src-tauri/src/utils/test_bridge.rs"
+MARKER_SOURCE="$REPO_ROOT/app/src-tauri/src/utils/test_bridge.rs"
 
 if [ "$#" -eq 0 ]; then
     echo "usage: $0 <binary>..." >&2

@@ -22,20 +22,20 @@
 // Identical license texts are printed once and referenced by number.
 //
 // The file is generated at release time (release.yml) and bundled into the
-// desktop app via the src-tauri/tauri.notices.conf.json fragment; it is not
+// desktop app via the app/src-tauri/tauri.notices.conf.json fragment; it is not
 // committed (it is ~1.3 MB and changes with every dependency bump).
 //
 // Usage:
 //   node scripts/internal/third-party-notices.mjs generate [--out <file>]
 //   node scripts/internal/third-party-notices.mjs check
 //
-//   generate  Write the notices file (default: src-tauri/resources/THIRD_PARTY_NOTICES.txt).
+//   generate  Write the notices file (default: app/src-tauri/resources/THIRD_PARTY_NOTICES.txt).
 //             Requires cargo-about CARGO_ABOUT_VERSION on PATH (override the binary
 //             with the CARGO_ABOUT env var).
 //   check     Cheap config gate (no cargo-about, no network): about.toml's accepted
 //             list matches deny.toml's allowlist, every npm production dependency
 //             has an allowlisted license, the external-program inputs exist, and
-//             every font file under src/ and public/ has an EXTERNAL_TEXTS entry
+//             every font file under app/src/ and app/public/ has an EXTERNAL_TEXTS entry
 //             (#4357).
 //             Rust crate licenses are gated by cargo-deny's `licenses` check.
 //
@@ -55,23 +55,23 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 /** The cargo-about version the output is pinned to (keep in sync with release.yml). */
 export const CARGO_ABOUT_VERSION = "0.9.2";
 
-/** Default output path; bundled by src-tauri/tauri.notices.conf.json. */
-export const DEFAULT_OUT = "src-tauri/resources/THIRD_PARTY_NOTICES.txt";
+/** Default output path; bundled by app/src-tauri/tauri.notices.conf.json. */
+export const DEFAULT_OUT = "app/src-tauri/resources/THIRD_PARTY_NOTICES.txt";
 
 /** Shipped Rust components, each scanned with its own manifest. */
 export const RUST_COMPONENTS = [
-  { id: "desktop", manifest: "src-tauri/Cargo.toml" },
-  { id: "agent", manifest: "agent/Cargo.toml" },
-  { id: "rdp-sidecar", manifest: "rdp-sidecar/Cargo.toml" },
+  { id: "desktop", manifest: "app/src-tauri/Cargo.toml" },
+  { id: "agent", manifest: "crates/agent/Cargo.toml" },
+  { id: "rdp-sidecar", manifest: "crates/rdp-sidecar/Cargo.toml" },
 ];
 
 /** Lockfile roots that must be fetched before running cargo-about `--frozen`. */
-const CARGO_FETCH_MANIFESTS = ["Cargo.toml", "rdp-sidecar/Cargo.toml"];
+const CARGO_FETCH_MANIFESTS = ["Cargo.toml", "crates/rdp-sidecar/Cargo.toml"];
 
 /** The MesloLGS Nerd Font Mono files (Meslo LG base font + Nerd Fonts 3.3.0 glyph sets). */
 const MESLO_FONTS = [
-  "public/fonts/MesloLGSNerdFontMono-Regular.ttf",
-  "public/fonts/MesloLGSNerdFontMono-Bold.ttf",
+  "app/public/fonts/MesloLGSNerdFontMono-Regular.ttf",
+  "app/public/fonts/MesloLGSNerdFontMono-Bold.ttf",
 ];
 
 /**
@@ -79,8 +79,8 @@ const MESLO_FONTS = [
  * DejaVu Sans Mono base font + Nerd Fonts 3.5.1 glyph sets (the same sets).
  */
 const DEJAVU_FONTS = [
-  "public/fonts/DejaVuSansMNerdFontMono-Regular.woff2",
-  "public/fonts/DejaVuSansMNerdFontMono-Bold.woff2",
+  "app/public/fonts/DejaVuSansMNerdFontMono-Regular.woff2",
+  "app/public/fonts/DejaVuSansMNerdFontMono-Bold.woff2",
 ];
 
 /**
@@ -106,7 +106,7 @@ export const EXTERNAL_TEXTS = [
     file: "licenses/OFL-1.1-geist.txt",
     id: "OFL-1.1",
     users: ["Geist font (Vercel) - UI typeface, Geist-Variable.woff2"],
-    fonts: ["src/assets/fonts/Geist-Variable.woff2"],
+    fonts: ["app/src/assets/fonts/Geist-Variable.woff2"],
   },
   ...nerdFontTexts(),
 ];
@@ -156,8 +156,8 @@ function nerdFontTexts() {
   ];
 }
 
-/** Directories whose font files ship in the frontend bundle (Vite src/ + public/). */
-export const FONT_ROOTS = ["src", "public"];
+/** Directories whose font files ship in the frontend bundle (Vite app/src/ + app/public/). */
+export const FONT_ROOTS = ["app/src", "app/public"];
 
 /** Font file extensions the notices gate tracks. */
 const FONT_FILE_RE = /\.(woff2?|ttf|otf)$/i;
@@ -316,7 +316,7 @@ export function configProblems({ about, deny, sidecarDeny }) {
     const a = new Set(accepted);
     for (const id of sidecar)
       if (!a.has(id))
-        problems.push(`about.toml accepted is missing "${id}" (in rdp-sidecar/deny.toml)`);
+        problems.push(`about.toml accepted is missing "${id}" (in crates/rdp-sidecar/deny.toml)`);
   }
   return problems;
 }
@@ -342,7 +342,7 @@ function readText(root, rel) {
 
 /** The `check` subcommand. Returns the list of problems. */
 export function runCheck(root) {
-  const sidecarDenyPath = path.join(root, "rdp-sidecar", "deny.toml");
+  const sidecarDenyPath = path.join(root, "crates", "rdp-sidecar", "deny.toml");
   const problems = configProblems({
     about: readText(root, ".cargo/about.toml"),
     deny: readText(root, ".cargo/deny.toml"),
@@ -364,7 +364,9 @@ export function runCheck(root) {
     problems.push(...cargoAboutPinProblems(workflows));
   }
 
-  const allowed = new Set(tomlStringArray(readText(root, ".cargo/deny.toml"), "allow", "licenses") ?? []);
+  const allowed = new Set(
+    tomlStringArray(readText(root, ".cargo/deny.toml"), "allow", "licenses") ?? []
+  );
   const packages = loadPnpmLicenses(root);
   for (const pkg of packages) {
     if (!spdxAllowed(pkg.license, allowed)) {

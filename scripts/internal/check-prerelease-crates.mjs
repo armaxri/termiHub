@@ -7,7 +7,7 @@
 // stopped a new `-rc`/`-pre` crate, or a bump to a different pre-release,
 // from landing in a lockfile unreviewed. This check does.
 //
-// It parses `Cargo.lock` and `rdp-sidecar/Cargo.lock` and fails if:
+// It parses `Cargo.lock` and `crates/rdp-sidecar/Cargo.lock` and fails if:
 //
 //   1. a locked crate version carries a semver pre-release part (a `-` before
 //      any `+build` metadata, e.g. `0.10.0-rc.18`) and that exact
@@ -36,7 +36,7 @@ import { lockPackages } from "./toml-doc.mjs";
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Lockfiles checked, repo-relative. */
-export const LOCKFILES = ["Cargo.lock", "rdp-sidecar/Cargo.lock"];
+export const LOCKFILES = ["Cargo.lock", "crates/rdp-sidecar/Cargo.lock"];
 
 /** The committed reviewed set, repo-relative. */
 export const ALLOWLIST_PATH = ".github/prerelease-allowlist.json";

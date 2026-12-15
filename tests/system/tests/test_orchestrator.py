@@ -364,7 +364,7 @@ def test_bridge_marker_matches_rust_constant():
     """The Python marker must equal the Rust one the app build embeds."""
     source = (
         Path(orchestrator.__file__).resolve().parents[3]
-        / "src-tauri/src/utils/test_bridge.rs"
+        / "app/src-tauri/src/utils/test_bridge.rs"
     ).read_text(encoding="utf-8")
     needle = 'pub const TEST_BRIDGE_BUILD_MARKER: &str = "'
     start = source.index(needle) + len(needle)

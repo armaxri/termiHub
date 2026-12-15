@@ -1,7 +1,7 @@
 """Unit tests for the store-version reader (#5048).
 
 Machinery group (no app): parses ``VersionedStore`` impls from synthetic Rust
-source and from the real ``src-tauri/src`` tree. Runs anywhere.
+source and from the real ``app/src-tauri/src`` tree. Runs anywhere.
 """
 
 import pytest

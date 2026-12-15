@@ -48,8 +48,8 @@ REM OpenConsole.exe next to target\debug\termihub.exe and local terminals get
 REM the same host (and inline images) as the installer. Not staged: the app
 REM falls back to the inbox ConPTY, as before.
 set "CONPTY_CONFIG="
-if exist "src-tauri\binaries\conpty\conpty.dll" if exist "src-tauri\binaries\conpty\OpenConsole.exe" (
-    set "CONPTY_CONFIG=--config src-tauri/tauri.conpty.conf.json"
+if exist "app\src-tauri\binaries\conpty\conpty.dll" if exist "app\src-tauri\binaries\conpty\OpenConsole.exe" (
+    set "CONPTY_CONFIG=--config app/src-tauri/tauri.conpty.conf.json"
 )
 
 REM Per-checkout OS keychain namespace (#5478): a dev build stores its secrets

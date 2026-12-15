@@ -12,7 +12,7 @@
 //              version, the throw-away public key and the loopback
 //              `latest.json` endpoint (`dangerousInsecureTransportProtocol`
 //              only here, for 127.0.0.1). It is merged into test builds only;
-//              release.yml merges src-tauri/tauri.updater.conf.json instead.
+//              release.yml merges app/src-tauri/tauri.updater.conf.json instead.
 //   platforms  An updater-platforms.json for the rehearsed target(s) only, with
 //              a loopback `downloadBase`, so the real updater-manifest.mjs and
 //              updater-signing.sh write and sign the rehearsal's latest.json.
@@ -50,7 +50,7 @@ export function feedOrigin(port) {
  * The Tauri config fragment of one rehearsal build.
  *
  * `requireSignedVersion` and the `passive` Windows install mode mirror
- * src-tauri/tauri.updater.conf.json, so the rehearsal verifies exactly what a
+ * app/src-tauri/tauri.updater.conf.json, so the rehearsal verifies exactly what a
  * release build verifies; only the key and the endpoint differ.
  */
 export function rehearsalConfig({ version, pubkey, port }) {

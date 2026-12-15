@@ -23,9 +23,9 @@ const FORWARDED_ONLY = `
   />`;
 
 describe("shouldRegenerate", () => {
-  it("triggers for an app source .tsx under src/ containing a data-testid", () => {
-    expect(shouldRegenerate("src/components/Settings/AboutSettings.tsx", WITH_ID)).toBe(true);
-    expect(shouldRegenerate("src/hooks/useThing.ts", WITH_ID)).toBe(true);
+  it("triggers for an app source .tsx under app/src/ containing a data-testid", () => {
+    expect(shouldRegenerate("app/src/components/Settings/AboutSettings.tsx", WITH_ID)).toBe(true);
+    expect(shouldRegenerate("app/src/hooks/useThing.ts", WITH_ID)).toBe(true);
   });
 
   it("triggers regardless of absolute vs relative path or backslashes", () => {
@@ -34,13 +34,13 @@ describe("shouldRegenerate", () => {
   });
 
   it("does not trigger when the file has no testid at all", () => {
-    expect(shouldRegenerate("src/components/Foo.tsx", WITHOUT_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/components/Foo.tsx", WITHOUT_ID)).toBe(false);
   });
 
   it("triggers for ids forwarded through the sidebar shell's props (#1431)", () => {
     // These render as real testids and the Python scanner catalogs them, so an
     // edit here must refresh the catalog even with no raw `data-testid` present.
-    expect(shouldRegenerate("src/components/Foo/FooItem.tsx", FORWARDED_ONLY)).toBe(true);
+    expect(shouldRegenerate("app/src/components/Foo/FooItem.tsx", FORWARDED_ONLY)).toBe(true);
   });
 
   it("triggers for every sink form the generator scans (#3044)", () => {
@@ -55,7 +55,7 @@ describe("shouldRegenerate", () => {
       "const myTestId = `foo-${id}`;",
     ];
     for (const form of forms) {
-      expect(shouldRegenerate("src/components/Foo.tsx", form), form).toBe(true);
+      expect(shouldRegenerate("app/src/components/Foo.tsx", form), form).toBe(true);
     }
   });
 });
@@ -79,34 +79,34 @@ describe("TESTID_TRIGGER", () => {
 });
 
 describe("shouldRegenerate path filtering", () => {
-  it("does not trigger for files outside src/", () => {
+  it("does not trigger for files outside app/src/", () => {
     expect(shouldRegenerate("scripts/internal/foo.ts", WITH_ID)).toBe(false);
     expect(shouldRegenerate("tests/system/thing.tsx", WITH_ID)).toBe(false);
   });
 
   it("does not trigger for non ts/tsx files", () => {
-    expect(shouldRegenerate("src/components/Foo.css", WITH_ID)).toBe(false);
-    expect(shouldRegenerate("src/components/Foo.js", WITH_ID)).toBe(false);
-    expect(shouldRegenerate("src/data/thing.json", WITH_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/components/Foo.css", WITH_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/components/Foo.js", WITH_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/data/thing.json", WITH_ID)).toBe(false);
   });
 
   it("skips test / spec / declaration files (mirrors the Python scanner)", () => {
-    expect(shouldRegenerate("src/components/Foo.test.tsx", WITH_ID)).toBe(false);
-    expect(shouldRegenerate("src/components/Foo.test.ts", WITH_ID)).toBe(false);
-    expect(shouldRegenerate("src/components/Foo.spec.tsx", WITH_ID)).toBe(false);
-    expect(shouldRegenerate("src/types/foo.d.ts", WITH_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/components/Foo.test.tsx", WITH_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/components/Foo.test.ts", WITH_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/components/Foo.spec.tsx", WITH_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/types/foo.d.ts", WITH_ID)).toBe(false);
   });
 
   it("skips test/mock/testbridge directories", () => {
-    expect(shouldRegenerate("src/components/__tests__/Foo.tsx", WITH_ID)).toBe(false);
-    expect(shouldRegenerate("src/test/helpers.tsx", WITH_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/components/__tests__/Foo.tsx", WITH_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/test/helpers.tsx", WITH_ID)).toBe(false);
     expect(shouldRegenerate("src/__mocks__/Foo.tsx", WITH_ID)).toBe(false);
-    expect(shouldRegenerate("src/testbridge/selectors.tsx", WITH_ID)).toBe(false);
+    expect(shouldRegenerate("app/src/testbridge/selectors.tsx", WITH_ID)).toBe(false);
   });
 
   it("returns false for non-string inputs", () => {
     expect(shouldRegenerate(null, WITH_ID)).toBe(false);
-    expect(shouldRegenerate("src/components/Foo.tsx", null)).toBe(false);
+    expect(shouldRegenerate("app/src/components/Foo.tsx", null)).toBe(false);
     expect(shouldRegenerate(undefined, undefined)).toBe(false);
   });
 });

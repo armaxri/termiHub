@@ -4,7 +4,7 @@ On Linux termiHub never installs an X server: it adopts the running one. The
 one case where forwarding genuinely needs a package is a Wayland session
 without XWayland — the app must say "install XWayland", not a generic "no X
 server". The classification is unit-tested from fixtures
-(``src-tauri/src/terminal/xserver/linux_gap.rs``); this suite grades it on a
+(``app/src-tauri/src/terminal/xserver/linux_gap.rs``); this suite grades it on a
 real Wayland-only session.
 
 The suite starts its own headless ``weston`` (no ``--xwayland``) and launches

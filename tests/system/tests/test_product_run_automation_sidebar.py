@@ -53,7 +53,7 @@ from termihub_harness.product_run.ssh_steps import SshPhaseUi
 #: The minimum supported window, and the product run's normal one.
 NARROW_WINDOW = (800, 600)
 NORMAL_WINDOW = (1280, 800)
-#: ``SIDEBAR_MIN_WIDTH`` in ``src/hooks/useSidebarResize.ts``.
+#: ``SIDEBAR_MIN_WIDTH`` in ``app/src/hooks/useSidebarResize.ts``.
 SIDEBAR_MIN_WIDTH = 200
 SIDEBAR_HANDLE = "sidebar-resize-handle"
 #: How long the run that is stopped would otherwise wait.

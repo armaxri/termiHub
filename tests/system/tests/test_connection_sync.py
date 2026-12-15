@@ -2,7 +2,7 @@
 
 Two termiHub instances pointed at the same config directory share one
 ``connections.json``. The backend polls that file's mtime every second
-(``boot::finalize`` in ``src-tauri/src/boot/mod.rs``) and emits
+(``boot::finalize`` in ``app/src-tauri/src/boot/mod.rs``) and emits
 ``connections-changed`` when it moves; ``App.tsx`` answers with
 ``reloadConnectionsFromBackend``, whose ``load_connections_and_folders`` command
 re-reads the file (``ConnectionManager::get_all`` → ``sync_from_disk``) and

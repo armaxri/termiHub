@@ -1,6 +1,6 @@
 name: WSL Live (Windows)
 
-# Runs the live WSL tests (core/src/backends/wsl_live_tests.rs, #4008) against
+# Runs the live WSL tests (crates/core/src/backends/wsl_live_tests.rs, #4008) against
 # a REAL distribution on a GitHub-hosted Windows runner. The regular Windows
 # "Run Tests" leg has no distro installed, so every WSL test there self-skips:
 # the real wsl.exe spawn, the ConPTY session, the `\\wsl$` share, the distro-side
@@ -51,28 +51,28 @@ on:
     # Every source the live suite exercises (#4618); kept in sync by the drift
     # test in scripts/internal/ci-changes.test.mjs ("live lane path filters").
     paths:
-      - "core/src/backends/wsl.rs"
-      - "core/src/backends/wsl_*.rs"
-      - "core/src/backends/conpty_cursor.rs"
-      - "core/src/session/shell.rs"
-      - "core/src/files/browser.rs"
-      - "core/src/files/copy.rs"
-      - "core/src/files/local.rs"
-      - "core/src/files/ranged.rs"
-      - "core/src/files/utils.rs"
-      - "core/src/files/transfer/attempt.rs"
-      - "core/src/files/transfer/local.rs"
-      - "core/src/files/transfer/local_folder.rs"
-      - "core/src/files/transfer/mod.rs"
-      - "core/src/files/transfer/progress.rs"
-      - "core/src/files/transfer/registry.rs"
-      - "core/src/files/transfer/retry.rs"
-      - "core/src/files/transfer/scheduler.rs"
-      - "core/src/files/transfer/state.rs"
+      - "crates/core/src/backends/wsl.rs"
+      - "crates/core/src/backends/wsl_*.rs"
+      - "crates/core/src/backends/conpty_cursor.rs"
+      - "crates/core/src/session/shell.rs"
+      - "crates/core/src/files/browser.rs"
+      - "crates/core/src/files/copy.rs"
+      - "crates/core/src/files/local.rs"
+      - "crates/core/src/files/ranged.rs"
+      - "crates/core/src/files/utils.rs"
+      - "crates/core/src/files/transfer/attempt.rs"
+      - "crates/core/src/files/transfer/local.rs"
+      - "crates/core/src/files/transfer/local_folder.rs"
+      - "crates/core/src/files/transfer/mod.rs"
+      - "crates/core/src/files/transfer/progress.rs"
+      - "crates/core/src/files/transfer/registry.rs"
+      - "crates/core/src/files/transfer/retry.rs"
+      - "crates/core/src/files/transfer/scheduler.rs"
+      - "crates/core/src/files/transfer/state.rs"
       # The spawn path the wsl-spawn-grades job drives (#4962).
-      - "src-tauri/src/commands/spawn.rs"
-      - "src-tauri/src/spawn/**"
-      - "src/components/Spawn/**"
+      - "app/src-tauri/src/commands/spawn.rs"
+      - "app/src-tauri/src/spawn/**"
+      - "app/src/components/Spawn/**"
       - "tests/system/tests/test_external_spawn.py"
       # The WSL install itself (#5317).
       - ".github/actions/setup-wsl-debian/**"

@@ -1,0 +1,381 @@
+/*
+ * Toast hub styling — a token-driven skin over
+ * sonner's <Toaster/>. Every value references a token from
+ * app/src/styles/variables.css: no raw hex, no rgba() overlays, no pixel radii.
+ *
+ * sonner is mounted with `unstyled: true`, so these rules fully own the toast
+ * surface. Scrollbars are global; nothing here re-styles them. Motion uses
+ * --transition-* and is disabled under reduced-motion.
+ */
+
+/* sonner sets these vars on its container; pin them to our z-layer + width. */
+[data-sonner-toaster] {
+  z-index: var(--z-toast);
+  --width: 340px;
+  font-family: var(--font-family);
+}
+
+/*
+ * The stack is laid out in normal flow, not by sonner's absolute offsets
+ * (#6693). sonner places each toast at the summed heights it measured when the
+ * toasts mounted, and does not measure again when the layout changes (the
+ * stack undocks from a dialog, the column narrows or widens, a compact
+ * one-line toast grows back to its full form). A toast that grew then ran
+ * into the next one: their texts showed through each other and a Retry was
+ * half covered. In a flex column every toast takes its real height, with the
+ * gap between, so the stack can never overlap at any window size.
+ * The newest toast sits nearest the anchoring edge, as before: sonner lists it
+ * first, so a bottom-anchored stack runs in reverse.
+ */
+[data-sonner-toaster] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm); /* matches the Toaster `gap={8}` prop */
+}
+[data-sonner-toaster][data-y-position="bottom"] {
+  flex-direction: column-reverse;
+}
+[data-sonner-toaster] [data-sonner-toast] {
+  position: relative;
+  flex: none;
+}
+/* `:root` outranks sonner's own offset rules, whatever order they load in. */
+:root [data-sonner-toaster] [data-sonner-toast][data-mounted="true"][data-expanded="true"],
+:root [data-sonner-toaster] [data-sonner-toast][data-removed="true"][data-expanded="true"] {
+  --y: translateY(0);
+}
+/* Toasts past `visibleToasts` wait off screen without taking a slot. */
+[data-sonner-toaster] [data-sonner-toast][data-visible="false"] {
+  display: none;
+}
+
+/*
+ * Beside a tall open dialog the column narrows to fit next to it (#5686);
+ * `useToastAvoidInset` sets the class and width on <html>. `!important`
+ * because sonner writes its own `--width` inline on the toaster. The default
+ * here is overridden inline on <html> while narrowed.
+ */
+:root {
+  --app-toast-width: 340px;
+  /* Docked toast width (#6797); overridden inline on <html> while the docked
+     stack is moved into a gap in a dialog head. Defaults to the top-centre width. */
+  --app-toast-docked-width: min(340px, calc(100vw - var(--spacing-xl) * 2));
+}
+:root.th-toast-narrow [data-sonner-toaster] {
+  --width: var(--app-toast-width) !important;
+}
+
+/*
+ * Docked over a tall dialog (#5715): no room above the dialog nor beside it,
+ * so the stack sits top-centre (over the dialog head, clear of its title, hints
+ * and close button: `useToastAvoidInset` moves it aside or below when the
+ * centre would hide them, #6797) and each toast collapses to one line — icon, ellipsized title,
+ * action, close. The description follows the title on that line (#6693).
+ * Pinned top-right above an editor's form (#5830) uses the same compact form,
+ * so the toast fits the editor's title strip instead of covering its fields.
+ */
+:root.th-toast-docked [data-sonner-toaster],
+:root.th-toast-pinned [data-sonner-toaster] {
+  --width: min(340px, calc(100vw - var(--spacing-xl) * 2)) !important;
+}
+/* Moved off a dialog head's text and buttons (#6797): the gap's width. Keyed
+   on a class, never on [style*=…]: a style-attribute selector makes WebKit
+   re-serialize inline styles on every write and slowed screenshots ~16x (#6984). */
+:root.th-toast-docked.th-toast-docked-gap [data-sonner-toaster] {
+  --width: var(--app-toast-docked-width) !important;
+}
+:root.th-toast-pinned.th-toast-narrow [data-sonner-toaster] {
+  --width: var(--app-toast-width) !important;
+}
+:root.th-toast-docked .th-toast,
+:root.th-toast-pinned .th-toast {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  padding: var(--spacing-xs) var(--spacing-sm);
+}
+:root.th-toast-docked .th-toast [data-icon],
+:root.th-toast-pinned .th-toast [data-icon] {
+  margin-top: 0;
+}
+:root.th-toast-docked .th-toast [data-title],
+:root.th-toast-pinned .th-toast [data-title] {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/*
+ * The description follows the title on the same line (#6693), so a compact
+ * toast says what a full one says: "Closed 3 tabs  zsh, bash, top" reads the
+ * same here as in the bottom-right stack. The title keeps its room; the
+ * description takes what is left and is ellipsized.
+ */
+:root.th-toast-docked .th-toast [data-content],
+:root.th-toast-pinned .th-toast [data-content] {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+}
+:root.th-toast-docked .th-toast [data-title],
+:root.th-toast-pinned .th-toast [data-title] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+:root.th-toast-docked .th-toast [data-description],
+:root.th-toast-pinned .th-toast [data-description] {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:root.th-toast-docked .th-toast [data-button],
+:root.th-toast-pinned .th-toast [data-button] {
+  grid-column: 3;
+  grid-row: 1;
+}
+:root.th-toast-docked .th-toast [data-close-button],
+:root.th-toast-pinned .th-toast [data-close-button] {
+  grid-column: 4;
+}
+
+/*
+ * Grid, not flex: icon | message | close on the first row, and the optional
+ * action button on its own row under the message (#5079). Inline, a long
+ * action label ("Install XWayland…") squeezed the message and wrapped the
+ * label one syllable per line.
+ */
+.th-toast {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--spacing-sm);
+  width: 100%;
+  padding: var(--spacing-md);
+  background: var(--bg-dropdown);
+  color: var(--text-primary);
+  border: 1px solid var(--border-primary);
+  border-left: 3px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-dropdown);
+  font-size: var(--font-size-md);
+  letter-spacing: var(--letter-spacing-ui);
+}
+
+.th-toast [data-icon] {
+  /* sonner centers its loading icon in the nearest positioned box: the icon's, not
+     the toast, where it lay on the text. */
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--text-secondary);
+}
+
+.th-toast__icon-svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.th-toast [data-content] {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.th-toast [data-title] {
+  font-weight: var(--font-weight-medium);
+  color: var(--text-primary);
+}
+
+.th-toast [data-description] {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+/*
+ * A list too long for the description line (#7197): every item behind a
+ * native "Details" disclosure, one per line, scrolling when it is long.
+ */
+.th-toast__details {
+  margin-top: var(--spacing-xs);
+}
+.th-toast__details summary {
+  cursor: pointer;
+  color: var(--text-primary);
+}
+.th-toast__details ul {
+  margin: var(--spacing-xs) 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: var(--menu-list-max-height);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.th-toast__details li + li {
+  margin-top: var(--spacing-xs);
+}
+/* The one-line compact toast keeps the summary; the list waits for the full stack. */
+:root.th-toast-docked .th-toast__details,
+:root.th-toast-pinned .th-toast__details {
+  display: none;
+}
+
+/*
+ * sonner renders the close button as the toast's first child; the grid places
+ * it in the last column of the first row — the top-right corner, clear of the
+ * icon, message, and action button. Sizing/hover/focus mirror the shared modal
+ * close button (.ui-modal__close).
+ */
+.th-toast [data-close-button] {
+  grid-column: 3;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  /* --text-primary, not --text-secondary: secondary falls below 3:1 on the
+     toast surface (--bg-dropdown) in both Solarized themes (#5091). Guarded by
+     toastCloseContrast.test.ts. */
+  color: var(--text-primary);
+  opacity: 1;
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+.th-toast [data-close-button]:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.th-toast [data-close-button]:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+.th-toast__close-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+/*
+ * The inline action (ToastAction): a compact secondary button under the
+ * message, its label on one line. Mirrors .ui-btn--secondary at the `xs` size.
+ */
+.th-toast [data-button] {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-height-sm);
+  padding: 0 var(--spacing-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+.th-toast [data-button]:hover {
+  background: var(--bg-hover);
+}
+.th-toast [data-button]:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+/*
+ * An offer toast (#5753) has two buttons side by side at the right of the row
+ * under the message, like a dialog footer (#5845): the quieter cancel ("Not
+ * now") as a ghost button, then the action ("Add to Finder") as the primary.
+ * The cancel ends column 2; the action takes column 3, under the close button,
+ * which stays at the right edge however wide the action is.
+ */
+.th-toast [data-cancel] {
+  justify-self: end;
+  background: transparent;
+  border-color: transparent;
+}
+.th-toast [data-cancel]:hover {
+  background: var(--bg-hover);
+}
+.th-toast [data-cancel] ~ [data-action] {
+  grid-column: 3;
+  justify-self: end;
+  background: var(--accent-color);
+  color: var(--text-on-accent);
+  border-color: var(--accent-color);
+}
+.th-toast [data-cancel] ~ [data-action]:hover {
+  background: var(--accent-hover);
+}
+.th-toast:has([data-cancel]) [data-close-button] {
+  justify-self: end;
+}
+/* Docked over a dialog the toast is one line: the close button declines. */
+:root.th-toast-docked .th-toast [data-cancel],
+:root.th-toast-pinned .th-toast [data-cancel] {
+  display: none;
+}
+
+/* ── Intent accents ─────────────────────────────────────────────────── */
+.th-toast[data-type="success"] {
+  border-left-color: var(--color-success);
+}
+.th-toast[data-type="success"] [data-icon] {
+  color: var(--color-success);
+}
+
+.th-toast[data-type="error"] {
+  border-left-color: var(--color-error);
+}
+.th-toast[data-type="error"] [data-icon] {
+  color: var(--color-error);
+}
+
+.th-toast[data-type="info"] {
+  border-left-color: var(--color-info);
+}
+.th-toast[data-type="info"] [data-icon] {
+  color: var(--color-info);
+}
+
+.th-toast[data-type="loading"] {
+  border-left-color: var(--accent-color);
+}
+.th-toast[data-type="loading"] [data-icon] {
+  min-width: var(--icon-md);
+  min-height: var(--icon-md);
+  color: var(--text-accent);
+}
+
+/* ── Spinner (loading icon) ─────────────────────────────────────────── */
+.th-toast__icon-svg--spin {
+  animation: th-spin 0.7s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .th-toast {
+    transition: none;
+  }
+  .th-toast [data-close-button] {
+    transition: none;
+  }
+  /* The loading toast's spinner is an essential progress cue — it carries
+     `.motion-essential-spinner`, so it renders static here beside the toast's
+     steady message text (see animations.css, #4039). */
+}

@@ -102,11 +102,11 @@ describe("jobBlock / laneSelects", () => {
   });
 
   it("matches a test by name or by its test binary", () => {
-    expect(laneSelects("cargo test my_test -- --ignored", "core/src/a.rs", "my_test")).toBe(true);
-    expect(laneSelects("--test docker_it -- --ignored", "agent/tests/docker_it.rs", "t")).toBe(
+    expect(laneSelects("cargo test my_test -- --ignored", "crates/core/src/a.rs", "my_test")).toBe(true);
+    expect(laneSelects("--test docker_it -- --ignored", "crates/agent/tests/docker_it.rs", "t")).toBe(
       true
     );
-    expect(laneSelects("--test other -- --ignored", "agent/tests/docker_it.rs", "t")).toBe(false);
+    expect(laneSelects("--test other -- --ignored", "crates/agent/tests/docker_it.rs", "t")).toBe(false);
   });
 });
 

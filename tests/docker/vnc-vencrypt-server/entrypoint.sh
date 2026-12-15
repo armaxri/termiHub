@@ -52,7 +52,7 @@ done
 # Keep the container alive on the X server.
 # Own a known non-Latin-1 X selection so Xvnc offers it through the RFB
 # Extended Clipboard (UTF-8) — the lossless path asserted by VNC-13 (#3472). This
-# string MUST match VNC_UTF8_CLIPBOARD in core/tests/vnc.rs. It alternates with
+# string MUST match VNC_UTF8_CLIPBOARD in crates/core/tests/vnc.rs. It alternates with
 # a priming value so every cycle is a genuine change a newly attached client is
 # notified of (same approach as the x11vnc fixture).
 CLIPBOARD_TEXT="termiHub 日本語 🎉 4711"

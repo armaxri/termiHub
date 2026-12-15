@@ -39,7 +39,7 @@ from typing import Callable, Iterable, Optional, Sequence
 from .process_sampler import attribute_webkit_services, responsible_pid
 
 #: The renderer-gone ``kind`` the app logs when its renderer is killed, per
-#: platform (``src-tauri/src/window/web_content.rs``). A SIGKILLed WebKitGTK web
+#: platform (``app/src-tauri/src/window/web_content.rs``). A SIGKILLed WebKitGTK web
 #: process is reported as crashed; a terminated WebView2 renderer as exited.
 EXPECTED_KIND = {
     "darwin": "wkwebview-web-content-terminated",

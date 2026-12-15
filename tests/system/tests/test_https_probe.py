@@ -15,7 +15,7 @@ from termihub_harness.https_probe import (
     probe,
 )
 
-URL = "https://raw.githubusercontent.com/armaxri/termiHub/main/plugins/index.json"
+URL = "https://raw.githubusercontent.com/armaxri/termiHub/main/docs/plugin-index/index.json"
 
 
 @pytest.mark.parametrize("status", [None, 429, 500, 502, 503, 504, 520])

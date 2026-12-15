@@ -9,7 +9,7 @@
 #   message   = "termihub-agent-update-v1" || 0x00 || SHA-256(binary)   (raw bytes)
 #   <bin>.sig = base64(Ed25519-sign(private_key, message))              (one line)
 #
-# This MUST stay byte-identical to core/src/agent_update_signature.rs (its
+# This MUST stay byte-identical to crates/core/src/agent_update_signature.rs (its
 # `openssl_produced_signature_verifies` test pins this exact pipeline).
 #
 # Subcommands:
@@ -34,7 +34,7 @@
 #
 # Common option:
 #   --pub <file>              Trusted public-key file (default:
-#                             agent/keys/update-signing.pub.pem)
+#                             crates/agent/keys/update-signing.pub.pem)
 #
 # Requires OpenSSL 3.x (Ed25519 `pkeyutl -rawin`). Used by release.yml and
 # dev-build.yml; see docs/contributing.md -> "Agent update signing key".
@@ -46,7 +46,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 DOMAIN="termihub-agent-update-v1"
 PLACEHOLDER_MARKER="TERMIHUB-AGENT-UPDATE-KEY-PLACEHOLDER"
-PUB_FILE="$REPO_ROOT/agent/keys/update-signing.pub.pem"
+PUB_FILE="$REPO_ROOT/crates/agent/keys/update-signing.pub.pem"
 
 usage() {
     sed -n '3,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'

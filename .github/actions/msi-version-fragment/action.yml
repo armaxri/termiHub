@@ -19,7 +19,7 @@ inputs:
   fragment:
     description: 'Path of the generated fragment, relative to the workspace'
     required: false
-    default: 'src-tauri/tauri.wix-version.conf.json'
+    default: 'app/src-tauri/tauri.wix-version.conf.json'
 
 outputs:
   config:

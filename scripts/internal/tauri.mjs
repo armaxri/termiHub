@@ -5,7 +5,7 @@
  * Why this exists (#1588): the dev-server port lives in the gitignored
  * `dev.local.json`, but two separate places have to agree on it — Vite (which
  * binds the port) and Tauri's `build.devUrl` (which loads it). `devUrl` is a
- * static `http://localhost:1420` in `src-tauri/tauri.conf.json`, so a bare
+ * static `http://localhost:1420` in `app/src-tauri/tauri.conf.json`, so a bare
  * `pnpm tauri dev` used to bind **1420 in every checkout** regardless of
  * `dev.local.json` — silently squatting on checkout 0's dev server and dev
  * agent, and producing cross-checkout flakiness that looks like a real bug.
@@ -21,6 +21,7 @@
 import { createRequire } from "node:module";
 import { argv, env, exit } from "node:process";
 import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 import { resolveDevPort } from "./dev-local.mjs";
 
@@ -46,6 +47,16 @@ export function applyDevPort(args, devPort) {
   return [args[0], "--config", config, ...args.slice(1)];
 }
 
+/**
+ * The Tauri project folder (#7645): app/src-tauri. The CLI would also find it
+ * by walking at most 3 levels down from the cwd, but naming it keeps every
+ * call independent of that search depth. A caller's own TAURI_APP_PATH wins.
+ */
+export const TAURI_APP_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../app/src-tauri"
+);
+
 /** Run the real Tauri CLI, isolating `dev` to this checkout's port. */
 function main() {
   const require = createRequire(import.meta.url);
@@ -53,10 +64,11 @@ function main() {
 
   const args = argv.slice(2);
   let effective = args;
+  env.TAURI_APP_PATH ??= TAURI_APP_DIR;
 
   if (args[0] === "dev") {
     const devPort = resolveDevPort();
-    // Exported for the `beforeDevCommand` (`pnpm dev` → vite.config.ts). Vite
+    // Exported for the `beforeDevCommand` (`pnpm dev` → app/vite.config.ts). Vite
     // resolves the port itself through the same resolver, so this only pins the
     // value both sides already agree on — and keeps `TERMIHUB_DEV_PORT` visible
     // to child processes, exactly as scripts/dev.sh sets it.

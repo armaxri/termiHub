@@ -4,7 +4,7 @@
 //
 // The unified report is a plain concatenation of the frontend and
 // Rust lcov files — valid because the two never share a source file. The
-// integration lcov DOES share files with the Rust unit report (core/src/**), so
+// integration lcov DOES share files with the Rust unit report (crates/core/src/**), so
 // concatenating it would count every core line twice. This script merges
 // per source file instead: hit counts are summed line-by-line (DA), per
 // function (FNDA) and per branch (BRDA). Each file keeps the base report's own

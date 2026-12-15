@@ -198,7 +198,7 @@ class TestPodmanMachineSmoke:
         root = Path(__file__).resolve().parents[3]
         module, _, name = PODMAN_MACHINE_SMOKE_TEST.rpartition("::")
         assert module == "backends::docker::tests"
-        source = (root / "core/src/backends/docker/mod.rs").read_text(encoding="utf-8")
+        source = (root / "crates/core/src/backends/docker/mod.rs").read_text(encoding="utf-8")
         assert f"async fn {name}()" in source
         assert "manual: MT-RUST-01" in source
         docs = (root / "docs/testing/rust.md").read_text(encoding="utf-8")
@@ -263,9 +263,9 @@ class TestSerialUsbIdentity:
         root = Path(__file__).resolve().parents[3]
         module, _, name = SERIAL_USB_IDENTITY_TEST.rpartition("::")
         assert module == "session::serial_reconnect::tests"
-        parent = (root / "core/src/session/serial_reconnect.rs").read_text(encoding="utf-8")
+        parent = (root / "crates/core/src/session/serial_reconnect.rs").read_text(encoding="utf-8")
         assert '#[path = "serial_reconnect_tests.rs"]' in parent
-        source = (root / "core/src/session/serial_reconnect_tests.rs").read_text(
+        source = (root / "crates/core/src/session/serial_reconnect_tests.rs").read_text(
             encoding="utf-8"
         )
         assert f"fn {name}()" in source

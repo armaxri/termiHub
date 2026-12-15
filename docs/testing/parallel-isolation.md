@@ -110,7 +110,7 @@ a stale `dev_port`, and takes a one-off port override (`./scripts/dev.sh 1499`).
 `scripts/internal/tauri.mjs`, which resolves `dev_port` and merges a matching
 `build.devUrl` over the static `http://localhost:1420` in `tauri.conf.json`.
 Both halves have to agree — Vite binds the port, Tauri loads the URL — so the
-wrapper and `vite.config.ts` read the same resolver.
+wrapper and `app/vite.config.ts` read the same resolver.
 
 ## What is isolated, and how
 
@@ -128,10 +128,10 @@ every entry point honours. The resolver lives in three mirrored forms:
 - **Python:** `termihub_harness.dev_local` — read by the bridge-harness Docker
   fixtures so the harness publishes/looks up the same offset ports and runs
   `compose` under the same project name.
-- **Node:** `scripts/internal/dev-local.mjs` — read by `vite.config.ts` and the
+- **Node:** `scripts/internal/dev-local.mjs` — read by `app/vite.config.ts` and the
   `pnpm tauri` wrapper to resolve `dev_port`.
-- **Rust:** `termihub_core::test_fixtures` (`core/src/test_fixtures.rs`) — read
-  by every crate's integration tests (`core/tests/common` includes the file;
+- **Rust:** `termihub_core::test_fixtures` (`crates/core/src/test_fixtures.rs`) — read
+  by every crate's integration tests (`crates/core/tests/common` includes the file;
   the agent and desktop tests enable the `fixture-test-support` feature), so a
   plain `cargo test` in any checkout targets that checkout's fixture ports and
   containers. Ports and container names come from one resolved value,

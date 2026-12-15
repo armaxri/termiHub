@@ -20,12 +20,12 @@ from pathlib import Path
 from typing import Iterable, Mapping, Optional
 
 #: Where the app installs the agent on a POSIX host when ``agentPath`` is unset
-#: (``POSIX_DEFAULT_INSTALL_PATH`` in ``src-tauri/src/terminal/agent_install.rs``,
+#: (``POSIX_DEFAULT_INSTALL_PATH`` in ``app/src-tauri/src/terminal/agent_install.rs``,
 #: relative to the SSH login's home).
 POSIX_DEFAULT_AGENT_PATH = "~/.local/bin/termihub-agent"
 
 #: ELF ``e_machine`` of each architecture the app ships a Linux agent for
-#: (``agent_asset_suffix`` in ``core/src/agent_release_asset.rs``).
+#: (``agent_asset_suffix`` in ``crates/core/src/agent_release_asset.rs``).
 ELF_MACHINES = {"x86_64": 62, "aarch64": 183, "armv7": 40}
 
 #: ``uname -m`` (and Windows ``PROCESSOR_ARCHITECTURE``) spellings, by canonical arch.
@@ -178,7 +178,7 @@ def parse_agent_version(output: str) -> Optional[str]:
     """The version in ``termihub-agent --version`` output, or ``None``.
 
     The binary prints ``termihub-agent <version>`` and, for a branch build,
-    `` (branch: <name>)`` after it (``agent/src/main.rs``).
+    `` (branch: <name>)`` after it (``crates/agent/src/main.rs``).
     """
     match = _VERSION_LINE.search(" ".join((output or "").split()))
     return match.group("version") if match else None
@@ -202,8 +202,8 @@ def agent_version_problem(output: str, expected: str, reported: Optional[str] = 
 
 
 def workspace_agent_version(repo_root: Path) -> str:
-    """The ``version`` of the agent crate (``agent/Cargo.toml``) in ``repo_root``."""
-    text = (repo_root / "agent" / "Cargo.toml").read_text(encoding="utf-8")
+    """The ``version`` of the agent crate (``crates/agent/Cargo.toml``) in ``repo_root``."""
+    text = (repo_root / "crates" / "agent" / "Cargo.toml").read_text(encoding="utf-8")
     in_package = False
     for line in text.splitlines():
         stripped = line.strip()
@@ -213,7 +213,7 @@ def workspace_agent_version(repo_root: Path) -> str:
         match = re.match(r'version\s*=\s*"([^"]+)"', stripped)
         if in_package and match:
             return match.group(1)
-    raise ValueError(f"no [package] version in {repo_root / 'agent' / 'Cargo.toml'}")
+    raise ValueError(f"no [package] version in {repo_root / 'crates' / 'agent' / 'Cargo.toml'}")
 
 
 def _number(stats: Mapping[str, object], key: str) -> Optional[float]:

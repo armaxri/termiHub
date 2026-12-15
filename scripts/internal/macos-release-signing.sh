@@ -10,7 +10,7 @@
 #                           scripts), no identity;
 #   2. sign-macos-helpers   `sign-helpers`: signs them with the identity;
 #   3. build-app (macOS)    `stage-helpers`: stages exactly the signed bytes as
-#                           Tauri externalBin, so core/build.rs embeds their
+#                           Tauri externalBin, so crates/core/build.rs embeds their
 #                           SHA-256; compiles and bundles the app, no identity;
 #   4. sign-macos-app       `sign-app`: signs the app around the helpers, checks
 #                           it and rewrites the DMG and the updater bundle.
@@ -32,7 +32,7 @@
 #   scripts/internal/macos-release-signing.sh stage-helpers <sums> <signed-dir>
 #                                             <target> <stage-dir>
 #       Copy <target>'s two signed helpers from <signed-dir> into <stage-dir>
-#       (src-tauri/binaries) as executables, with their .sha256 transparency
+#       (app/src-tauri/binaries) as executables, with their .sha256 transparency
 #       files, after checking each against <sums> (sign-macos-helpers' job
 #       output, not the artifact). Fails on any mismatch.
 #   scripts/internal/macos-release-signing.sh sign-app --sums <sums>

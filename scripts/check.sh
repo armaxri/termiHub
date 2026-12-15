@@ -63,8 +63,8 @@ else
 fi
 
 echo ""
-echo "=== App icons match public/termihub.svg ==="
-# Every file in src-tauri/icons/ is generated from the master SVG (#7576).
+echo "=== App icons match app/public/termihub.svg ==="
+# Every file in app/src-tauri/icons/ is generated from the master SVG (#7576).
 if node scripts/internal/generate-app-icons.mjs --check; then
     echo "PASS"
 else
@@ -111,7 +111,7 @@ fi
 
 echo ""
 echo "=== Typed IPC command map ==="
-# src/types/commands.generated.ts follows every production invoke() call, so the
+# app/src/types/commands.generated.ts follows every production invoke() call, so the
 # tests' typed fake backend breaks when a command is renamed or retyped (#6151).
 if node scripts/internal/gen-command-types.mjs --check; then
     echo "PASS"

@@ -13,7 +13,7 @@
 //      `overflow-checks` or `strip` that differs from the root's — the root
 //      profile does NOT apply to it;
 //   3. a first-party crate root — `src/lib.rs`, `src/main.rs` and every
-//      `[[bin]] path` of each workspace member outside `vendor/`, `examples/`
+//      `[[bin]] path` of each workspace member outside `crates/vendor/`, `examples/`
 //      and `tests/`, plus the excluded crates — does not carry the
 //      no-panic header
 //        #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
@@ -52,7 +52,7 @@ export const MIRRORED_RELEASE_KEYS = ["overflow-checks", "strip", "debug"];
  * forks keep upstream's lint policy, example plugins and test probes are not
  * shipped.
  */
-export const NON_POLICY_PREFIXES = ["vendor/", "examples/", "tests/"];
+export const NON_POLICY_PREFIXES = ["crates/vendor/", "examples/", "tests/"];
 
 /**
  * Render a parsed TOML value the way the gate reports it: strings quoted
@@ -395,7 +395,7 @@ export function loadRepo(root) {
   // the runner itself, whose binary is the one thing that may load a plugin.
   const memberManifests = Object.fromEntries(
     [...workspaceMembers(rootManifest), ...STANDALONE_CRATES]
-      .filter((c) => c !== "plugin-runner")
+      .filter((c) => c !== "crates/plugin-runner")
       .map((c) => [c, readOrNull(path.join(root, c, "Cargo.toml"))])
   );
   return { rootManifest, standaloneManifests, crateRoots, memberManifests };

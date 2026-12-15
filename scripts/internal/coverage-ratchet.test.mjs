@@ -24,44 +24,48 @@ const lcov = (...records) => records.flat().join("\n") + "\n";
 
 describe("componentFor", () => {
   it("maps repo-relative and absolute paths to their component", () => {
-    expect(componentFor("src/App.tsx", ROOT)).toBe("frontend");
-    expect(componentFor(`${ROOT}/core/src/lib.rs`, ROOT)).toBe("core");
-    expect(componentFor(`${ROOT}/agent/src/main.rs`, ROOT)).toBe("agent");
-    expect(componentFor(`${ROOT}/src-tauri/src/lib.rs`, ROOT)).toBe("src-tauri");
+    expect(componentFor("app/src/App.tsx", ROOT)).toBe("frontend");
+    expect(componentFor(`${ROOT}/crates/core/src/lib.rs`, ROOT)).toBe("core");
+    expect(componentFor(`${ROOT}/crates/agent/src/main.rs`, ROOT)).toBe("agent");
+    expect(componentFor(`${ROOT}/app/src-tauri/src/lib.rs`, ROOT)).toBe("src-tauri");
   });
 
   it("does not misfile nested dirs that share a component name", () => {
-    expect(componentFor(`${ROOT}/core/src/agent/mod.rs`, ROOT)).toBe("core");
-    expect(componentFor(`${ROOT}/src-tauri/src/core/x.rs`, ROOT)).toBe("src-tauri");
+    expect(componentFor(`${ROOT}/crates/core/src/agent/mod.rs`, ROOT)).toBe("core");
+    expect(componentFor(`${ROOT}/app/src-tauri/src/core/x.rs`, ROOT)).toBe("src-tauri");
   });
 
   it("gates the plugin crates and the RDP sidecar as their own components (#4341)", () => {
-    expect(componentFor(`${ROOT}/plugin-runner/src/runner/mod.rs`, ROOT)).toBe("plugin-runner");
-    expect(componentFor(`${ROOT}/plugin-api/src/lib.rs`, ROOT)).toBe("plugin-api");
-    expect(componentFor(`${ROOT}/rdp-sidecar/src/main.rs`, ROOT)).toBe("rdp-sidecar");
+    expect(componentFor(`${ROOT}/crates/plugin-runner/src/runner/mod.rs`, ROOT)).toBe(
+      "plugin-runner"
+    );
+    expect(componentFor(`${ROOT}/crates/plugin-api/src/lib.rs`, ROOT)).toBe("plugin-api");
+    expect(componentFor(`${ROOT}/crates/rdp-sidecar/src/main.rs`, ROOT)).toBe("rdp-sidecar");
     expect(COMPONENTS).toEqual(
       expect.arrayContaining(["plugin-runner", "plugin-api", "rdp-sidecar", "unified"])
     );
   });
 
   it("returns null for ungated workspace members and paths outside the root", () => {
-    expect(componentFor(`${ROOT}/vendor/vnc-rs/src/lib.rs`, ROOT)).toBeNull();
+    expect(componentFor(`${ROOT}/crates/vendor/vnc-rs/src/lib.rs`, ROOT)).toBeNull();
     expect(componentFor(`${ROOT}/examples/echo-backend/src/lib.rs`, ROOT)).toBeNull();
     expect(componentFor("/elsewhere/core/src/lib.rs", ROOT)).toBeNull();
   });
 
   it("handles Windows paths", () => {
-    expect(componentFor("C:\\w\\termiHub\\core\\src\\lib.rs", "C:\\w\\termiHub")).toBe("core");
+    expect(componentFor("C:\\w\\termiHub\\crates\\core\\src\\lib.rs", "C:\\w\\termiHub")).toBe(
+      "core"
+    );
   });
 });
 
 describe("tallyLcov / percentages", () => {
   it("sums per component and counts ungated files in unified only", () => {
-    const fe = lcov(record("src/a.ts", 10, 5));
+    const fe = lcov(record("app/src/a.ts", 10, 5));
     const rust = lcov(
-      record(`${ROOT}/core/src/a.rs`, 100, 90),
-      record(`${ROOT}/vendor/vnc-rs/src/lib.rs`, 10, 10),
-      record(`${ROOT}/plugin-runner/src/loader/mod.rs`, 40, 30)
+      record(`${ROOT}/crates/core/src/a.rs`, 100, 90),
+      record(`${ROOT}/crates/vendor/vnc-rs/src/lib.rs`, 10, 10),
+      record(`${ROOT}/crates/plugin-runner/src/loader/mod.rs`, 40, 30)
     );
     const pct = percentages(tallyLcov([fe, rust], ROOT));
     expect(pct.frontend).toBe(50);
@@ -128,8 +132,8 @@ describe("parseArgs", () => {
 describe("CLI", () => {
   function setup() {
     const dir = mkdtempSync(path.join(tmpdir(), "ratchet-"));
-    writeFileSync(path.join(dir, "fe.lcov"), lcov(record("src/a.ts", 100, 80)));
-    writeFileSync(path.join(dir, "rs.lcov"), lcov(record(`${dir}/core/src/a.rs`, 100, 90)));
+    writeFileSync(path.join(dir, "fe.lcov"), lcov(record("app/src/a.ts", 100, 80)));
+    writeFileSync(path.join(dir, "rs.lcov"), lcov(record(`${dir}/crates/core/src/a.rs`, 100, 90)));
     const run = (...args) =>
       execFileSync(
         "node",
@@ -166,8 +170,8 @@ describe("CLI", () => {
     // A big core keeps `unified` within the tolerance when plugin-runner collapses.
     const rust = (runnerHit) =>
       lcov(
-        record(`${dir}/core/src/a.rs`, 10000, 9000),
-        record(`${dir}/plugin-runner/src/runner/mod.rs`, 100, runnerHit)
+        record(`${dir}/crates/core/src/a.rs`, 10000, 9000),
+        record(`${dir}/crates/plugin-runner/src/runner/mod.rs`, 100, runnerHit)
       );
     writeFileSync(path.join(dir, "rs.lcov"), rust(80));
     run("--update");
@@ -185,20 +189,20 @@ describe("CLI", () => {
   it("exits non-zero on a drop beyond the tolerance", () => {
     const { dir, run } = setup();
     run("--update");
-    writeFileSync(path.join(dir, "fe.lcov"), lcov(record("src/a.ts", 100, 79)));
+    writeFileSync(path.join(dir, "fe.lcov"), lcov(record("app/src/a.ts", 100, 79)));
     expect(() => run("--check")).toThrow(/FAIL/);
   });
 });
 
 describe("a deliberate 1 pp drop (#5159)", () => {
   const DIRS = {
-    frontend: "src",
-    core: "core",
-    agent: "agent",
-    "src-tauri": "src-tauri",
-    "plugin-runner": "plugin-runner",
-    "plugin-api": "plugin-api",
-    "rdp-sidecar": "rdp-sidecar",
+    frontend: "app/src",
+    core: "crates/core",
+    agent: "crates/agent",
+    "src-tauri": "app/src-tauri",
+    "plugin-runner": "crates/plugin-runner",
+    "plugin-api": "crates/plugin-api",
+    "rdp-sidecar": "crates/rdp-sidecar",
   };
   const gated = COMPONENTS.filter((c) => c !== "unified");
 
@@ -277,18 +281,18 @@ describe("llvm-cov-report arguments", () => {
       "4",
       "--",
       "--manifest-path",
-      "rdp-sidecar/Cargo.toml",
+      "crates/rdp-sidecar/Cargo.toml",
     ]);
     expect(parsed).toEqual({
       output: "out.lcov",
       attempts: "4",
-      extra: ["--manifest-path", "rdp-sidecar/Cargo.toml"],
+      extra: ["--manifest-path", "crates/rdp-sidecar/Cargo.toml"],
     });
     expect(reportCommand(parsed.output, parsed.extra)).toEqual([
       "llvm-cov",
       "report",
       "--manifest-path",
-      "rdp-sidecar/Cargo.toml",
+      "crates/rdp-sidecar/Cargo.toml",
       "--lcov",
       "--output-path",
       "out.lcov",

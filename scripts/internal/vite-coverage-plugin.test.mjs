@@ -38,17 +38,17 @@ describe("coverageEnabled / coveragePlugins", () => {
 
 describe("shouldInstrument", () => {
   it("takes exactly the files vitest measures", () => {
-    expect(shouldInstrument(at("src/App.tsx"), ROOT)).toBe(true);
-    expect(shouldInstrument(at("src/utils/x.ts"), ROOT)).toBe(true);
-    expect(shouldInstrument(at("src/utils/x.test.ts"), ROOT)).toBe(false);
-    expect(shouldInstrument(at("src/App.test.tsx"), ROOT)).toBe(false);
-    expect(shouldInstrument(at("src/test/setup.ts"), ROOT)).toBe(false);
-    expect(shouldInstrument(at("src/types/x.d.ts"), ROOT)).toBe(false);
-    expect(shouldInstrument(at("src/main.tsx"), ROOT)).toBe(false);
-    expect(shouldInstrument(at("src/styles/a.css"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/App.tsx"), ROOT)).toBe(true);
+    expect(shouldInstrument(at("app/src/utils/x.ts"), ROOT)).toBe(true);
+    expect(shouldInstrument(at("app/src/utils/x.test.ts"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/App.test.tsx"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/test/setup.ts"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/types/x.d.ts"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/main.tsx"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/styles/a.css"), ROOT)).toBe(false);
     expect(shouldInstrument(at("node_modules/x/src/a.ts"), ROOT)).toBe(false);
     expect(shouldInstrument(path.resolve("/elsewhere/src/a.ts"), ROOT)).toBe(false);
-    expect(shouldInstrument(`${at("src/a.ts")}?worker`, ROOT)).toBe(false);
+    expect(shouldInstrument(`${at("app/src/a.ts")}?worker`, ROOT)).toBe(false);
     expect(shouldInstrument("\0virtual:src/a.ts", ROOT)).toBe(false);
   });
 
@@ -62,31 +62,34 @@ describe("istanbulPlugin", () => {
   const plugin = istanbulPlugin(instrumentLib, ROOT);
 
   it("leaves files outside the measured set untouched", () => {
-    expect(plugin.transform("export const a = 1;", at("src/a.test.ts"))).toBeNull();
+    expect(plugin.transform("export const a = 1;", at("app/src/a.test.ts"))).toBeNull();
   });
 
   it("leaves modules with nothing to measure uninstrumented", () => {
     const typesOnly = "export type A = { n: number };\nexport interface B { a: A }\n";
-    expect(plugin.transform(typesOnly, at("src/types/a.ts"))).toBeNull();
-    expect(plugin.transform("export const a = 1;\n", at("src/a.ts"))).not.toBeNull();
+    expect(plugin.transform(typesOnly, at("app/src/types/a.ts"))).toBeNull();
+    expect(plugin.transform("export const a = 1;\n", at("app/src/a.ts"))).not.toBeNull();
   });
 
   it("embeds the coverage map as JSON.parse, not an object literal (#7223)", () => {
-    const out = plugin.transform("export const f = (a: number) => (a ? 1 : 2);\n", at("src/f.ts"));
+    const out = plugin.transform(
+      "export const f = (a: number) => (a ? 1 : 2);\n",
+      at("app/src/f.ts")
+    );
     expect(out.code).toMatch(/var coverageData = JSON\.parse\("/);
     expect(out.code).not.toContain("statementMap: {");
   });
 
   it("instruments TSX without needing eval (CSP)", () => {
     const src = "export function A(p: { n: number }) {\n  return <b>{p.n}</b>;\n}\n";
-    const out = plugin.transform(src, at("src/A.tsx"));
+    const out = plugin.transform(src, at("app/src/A.tsx"));
     expect(out.code).toContain("__coverage__");
     expect(out.code).not.toContain("new Function");
     expect(out.map).toBeTruthy();
   });
 
   it("records original-source lines through the esbuild type strip", async () => {
-    const id = at("src/math.ts");
+    const id = at("app/src/math.ts");
     const src = [
       "type N = number;", // 1
       "export function pick(a: N, b: N): N {", // 2
@@ -105,7 +108,7 @@ describe("istanbulPlugin", () => {
 
     const { files } = mergeCoverageMaps([scope.__coverage__], ROOT);
     const lcov = toLcov(files);
-    expect(lcov).toContain("SF:src/math.ts");
+    expect(lcov).toContain("SF:app/src/math.ts");
     expect(lcov).toContain("DA:3,1");
     expect(lcov).toContain("DA:4,0");
     expect(lcov).toContain("DA:6,1");
@@ -148,15 +151,15 @@ describe("hasMeasurableCode", () => {
   });
 
   it("is false for a type-only module and a re-export-only module", () => {
-    const types = instrumentRaw("export type A = number;\n", at("src/t.ts"));
+    const types = instrumentRaw("export type A = number;\n", at("app/src/t.ts"));
     expect(hasMeasurableCode(types.fileCoverage)).toBe(false);
-    const barrel = instrumentRaw('export { a } from "./a";\n', at("src/index.ts"));
+    const barrel = instrumentRaw('export { a } from "./a";\n', at("app/src/index.ts"));
     expect(hasMeasurableCode(barrel.fileCoverage)).toBe(false);
   });
 });
 
 describe("compactCoverageData", () => {
-  const id = at("src/branchy.tsx");
+  const id = at("app/src/branchy.tsx");
   const src = [
     "export function pick(a: number, b?: string) {",
     "  const s = b ?? 'x';",
@@ -217,7 +220,7 @@ describe("compactCoverageData", () => {
   });
 
   it("still yields the same lcov through the harness converter", async () => {
-    const tsId = at("src/plain.ts");
+    const tsId = at("app/src/plain.ts");
     const plain = instrumentRaw("export const f = (n: number) => (n > 0 ? n : -n);\nf(1);\n", tsId);
     const lcov = async (code) =>
       toLcov(mergeCoverageMaps([await runCoverage(code, tsId)], ROOT).files);

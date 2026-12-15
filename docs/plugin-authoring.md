@@ -8,7 +8,7 @@ caveat), and how to produce a validated package with the `package-plugin` script
 > **Status.** The plugin _package format_, _manifest validation_ and the
 > _packaging tooling_ described here are implemented, and so are the runtime
 > **host/loader** (installing, enabling, and executing plugins — wired in
-> `src-tauri/src/lib.rs`) and the plugin **management UI**. This document is the
+> `app/src-tauri/src/lib.rs`) and the plugin **management UI**. This document is the
 > authoring contract for the shipped host.
 
 The worked examples referenced throughout live under
@@ -17,7 +17,7 @@ The worked examples referenced throughout live under
 - [`solarized-night-theme/`](../examples/plugins/solarized-night-theme) — a
   JSON-only theme plugin (no native code).
 - [`echo-backend/`](../examples/plugins/echo-backend) — a native terminal-backend
-  plugin built against [`termihub-plugin-api`](../plugin-api).
+  plugin built against [`termihub-plugin-api`](../crates/plugin-api).
 - [`log-highlighter/`](../examples/plugins/log-highlighter) — a JavaScript
   protocol parser that colors `ERROR` / `WARN` in terminal output.
 - [`clock-widget/`](../examples/plugins/clock-widget) — a JavaScript status-bar
@@ -412,7 +412,7 @@ theme tokens. The theme's id and display name come from the manifest entry, not
 from the file.
 
 Unlike a theme a user imports, a plugin theme is **complete**: it must set every
-color token in `src/themes/colorTokens.ts` to a non-empty string. There is no
+color token in `app/src/themes/colorTokens.ts` to a non-empty string. There is no
 inheritance from a base theme. Only these tokens may be left out:
 
 - `borderInput`, `colorNotice`, `broadcastAccent`, `macroAccent` take the value
@@ -447,7 +447,7 @@ JavaScript extension points (`protocolParser` transforms terminal output;
 `statusBarWidget` renders a widget into the status bar). Each names a JS
 `entryPoint` inside the package's `frontend/` directory. These are validated for
 presence and executed by the shipped frontend plugin host — `protocolParser` and
-`statusBarWidget` run in the plugin sandbox (`src/plugins/sandbox/`) and render
+`statusBarWidget` run in the plugin sandbox (`app/src/plugins/sandbox/`) and render
 into the app (e.g. the status bar via `PluginStatusBarWidgets`).
 
 Both run in a sandboxed Web Worker (no DOM, no `window`, no Tauri IPC). The
@@ -474,7 +474,7 @@ A widget updates by registering again under the same `id`; `dispose()` runs when
 the plugin is disabled or uninstalled. The two samples,
 [`log-highlighter`](../examples/plugins/log-highlighter) and
 [`clock-widget`](../examples/plugins/clock-widget), are complete, commented
-references; `src/plugins/examplePlugins.test.ts` loads both through the sandbox
+references; `app/src/plugins/examplePlugins.test.ts` loads both through the sandbox
 runtime exactly as the app does.
 
 > **Experimental, default-off gate.** Frontend (JavaScript) plugins are only
@@ -491,7 +491,7 @@ runtime exactly as the app does.
 ## Native backends and the ABI
 
 A native terminal backend is a Rust `cdylib` that depends on the
-[`termihub-plugin-api`](../plugin-api) crate — the **stable ABI contract**
+[`termihub-plugin-api`](../crates/plugin-api) crate — the **stable ABI contract**
 compiled into both the host and every plugin. Implement the
 `PluginTerminalBackend` trait for your session type and export four
 `extern "C"` symbols:
@@ -602,7 +602,7 @@ rebuilt): reordering, removing, retyping or resizing an existing field, variant
 or symbol; changing its meaning; or growing a struct that is passed **by value**
 or owned by the plugin (`PluginBackend`, `PluginBackendVTable`,
 `PluginOutputSender`, `PluginHostBridge`, `PluginTcpStream`, `PluginFileMetadata`,
-the `Ffi*` carriers). `plugin-api/tests/abi_layout.rs` pins the 1.0 layout so an
+the `Ffi*` carriers). `crates/plugin-api/tests/abi_layout.rs` pins the 1.0 layout so an
 accidental break fails CI.
 
 ### The toolchain rule (ABI 1.1)
@@ -1048,7 +1048,7 @@ pipeline) is packaged as-is with `--no-build`.
 
 Only the manifest and the well-known parts of the layout are included:
 `manifest.json`, `README.md`, and the `backend/`, `frontend/` and `themes/`
-subtrees if present. Crate scaffolding (`Cargo.toml`, `src/`, `target/`) and
+subtrees if present. Crate scaffolding (`Cargo.toml`, `app/src/`, `target/`) and
 editor dotfiles are ignored, so you can package a backend crate directory
 directly without staging a clean tree by hand.
 
@@ -1265,7 +1265,7 @@ update the JSON document. Keep `updateUrl` stable across versions.
 
 termiHub's plugin browser (**Settings → Plugins → Add a plugin → Browse…**)
 reads a curated JSON index. The default index
-is [`plugins/index.json`](../plugins/index.json) in this repository, served from
+is [`docs/plugin-index/index.json`](plugin-index/index.json) in this repository, served from
 the stable `main` branch; it starts empty. To get a plugin listed, open a pull
 request against `develop` that adds one entry to `plugins`:
 
@@ -1314,7 +1314,7 @@ triples. Native plugins must list concrete triples, not `any`. The index is
 validated strictly: unknown fields, a malformed value, a non-`https://` URL or
 a duplicate `id` reject the **whole index**, so run the tests before opening the
 PR (`cargo test -p termihub-core --features plugin plugin_index`, which parses
-the shipped `plugins/index.json`).
+the shipped `docs/plugin-index/index.json`).
 
 What users see and what termiHub guarantees:
 
@@ -1330,12 +1330,12 @@ What users see and what termiHub guarantees:
   version/signer-change confirmations all apply. Native plugins stay off
   until the user enables native plugins and trusts yours.
 - The default index is **signed** with the termiHub plugin-index key
-  (`plugins/index.json.sig`, see ADR-17 in `docs/architecture.md`): release
+  (`docs/plugin-index/index.json.sig`, see ADR-17 in `docs/architecture.md`): release
   builds only accept it when the signature verifies over the exact bytes, and
   Browse shows **Signature verified**. Index signing does not replace package
   signing — **sign your package** so users see who built it.
 
-Changing `plugins/index.json` invalidates `plugins/index.json.sig`. You do not
+Changing `docs/plugin-index/index.json` invalidates `docs/plugin-index/index.json.sig`. You do not
 need the signing key: the **Plugin Index Signature** check on your PR fails,
 and a maintainer commits the fresh signature it produces (job summary or the
 `plugin-index-signature` artifact) to your PR before merging.
@@ -1374,7 +1374,7 @@ plugin-side migration callback in 0.1.
   invalid or the produced archive would not validate, so a successful run is your
   first check.
 - **JavaScript extensions:** load your `frontend/index.js` through the sandbox
-  runtime the way `src/plugins/examplePlugins.test.ts` does for the samples,
+  runtime the way `app/src/plugins/examplePlugins.test.ts` does for the samples,
   then assert on `applyParsers` output or the emitted widget nodes.
 - **Native backend logic:** give your `cdylib` crate a `crate-type` of
   `["cdylib", "rlib"]` and unit-test the backend through the safe host-side
@@ -1384,7 +1384,7 @@ plugin-side migration callback in 0.1.
 - **The full packaged path:** termiHub's own CI packages the echo example on
   Linux, Windows and macOS, installs the `.termihub-plugin`, loads it through the
   real plugin host and runs a session (connect, echo, disconnect, unload) —
-  see [`core/tests/plugin_package_load.rs`](../core/tests/plugin_package_load.rs).
+  see [`crates/core/tests/plugin_package_load.rs`](../crates/core/tests/plugin_package_load.rs).
   Mirror it for your own plugin to catch packaging and trust-gate problems before
   your users do.
 - **Through the sandbox:** termiHub always runs your backend in a sandboxed
@@ -1392,7 +1392,7 @@ plugin-side migration callback in 0.1.
   so test it that way. A debug build of termiHub finds the cargo-built runner by
   itself once you build it with `cargo build -p termihub-plugin-runner`; to use
   another runner binary, point `TERMIHUB_PLUGIN_RUNNER` at it (debug builds and
-  tests only). [`core/tests/plugin_runner_e2e.rs`](../core/tests/plugin_runner_e2e.rs)
+  tests only). [`crates/core/tests/plugin_runner_e2e.rs`](../crates/core/tests/plugin_runner_e2e.rs)
   drives the echo example through the runner, and
-  [`core/tests/plugin_runner_bridge.rs`](../core/tests/plugin_runner_bridge.rs)
+  [`crates/core/tests/plugin_runner_bridge.rs`](../crates/core/tests/plugin_runner_bridge.rs)
   the capability bridge.

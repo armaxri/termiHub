@@ -6,7 +6,7 @@
 // unless HOME, ZDOTDIR, XDG_* and HISTFILE point somewhere else. On 2026-11-10
 // a test run wrote 52 lines into a real PowerShell history. The one helper that
 // builds the scratch environment is `ScratchShellEnv`
-// (core/src/backends/local_shell_scratch_env.rs); this check fails when Rust
+// (crates/core/src/backends/local_shell_scratch_env.rs); this check fails when Rust
 // test code starts a real shell without it.
 //
 // Test code is a test file (`tests.rs`, `*_tests.rs`, `*_test.rs`, anything
@@ -115,7 +115,7 @@ const POSIX_C_SHELLS = new Set(["sh", "bash", "dash", "ksh", "mksh"]);
  */
 export const ALLOWED = [
   {
-    file: "core/src/backends/docker/transfer.rs",
+    file: "crates/core/src/backends/docker/transfer.rs",
     fn: "truncate_script_shortens_the_file_with_truncate_or_dd",
     rule: "R3",
     reason:
@@ -123,7 +123,7 @@ export const ALLOWED = [
       "temporary HOME; the docker feature builds without the local-shell helper",
   },
   {
-    file: "core/tests/resize_input_repro.rs",
+    file: "crates/core/tests/resize_input_repro.rs",
     fn: "measure",
     rule: "R2",
     reason:
@@ -132,19 +132,19 @@ export const ALLOWED = [
       "SaveNothing history, its own scratch HOME/XDG_*/HISTFILE in `setup`",
   },
   {
-    file: "core/tests/sideloaded_conpty.rs",
+    file: "crates/core/tests/sideloaded_conpty.rs",
     fn: "sideloaded_conpty_passes_sixel_and_answers_startup_queries",
     rule: "R2",
     reason: "runs this test binary itself on the ConPTY, not a shell",
   },
   {
-    file: "core/tests/local_shell_ctrl_c.rs",
+    file: "crates/core/tests/local_shell_ctrl_c.rs",
     fn: "ctrl_c_interrupts_a_conpty_child_when_the_app_ignores_ctrl_c",
     rule: "R2",
     reason: "runs ping.exe on the ConPTY, not a shell",
   },
   {
-    file: "core/tests/local_shell_hidden_input.rs",
+    file: "crates/core/tests/local_shell_hidden_input.rs",
     fn: "a_program_reading_with_echo_off_is_seen_on_the_pty",
     rule: "R2",
     reason: "runs a `/bin/sh -c` script, which reads no rc file and keeps no history",

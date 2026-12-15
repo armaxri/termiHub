@@ -5,7 +5,7 @@
 # The Docker SSH fixtures (tests/docker) only run on Linux: the GitHub-hosted
 # macOS runners have no container runtime and the Windows runners only run
 # Windows containers. This script stands up the platform's OWN OpenSSH server
-# instead, so the sshd-only journeys (core/tests/ssh_native.rs and the agent
+# instead, so the sshd-only journeys (crates/core/tests/ssh_native.rs and the agent
 # reconnect UI grade) run on macOS and Windows as well as Linux.
 #
 # macOS / Linux: runs the system /usr/sbin/sshd UNPRIVILEGED as the current

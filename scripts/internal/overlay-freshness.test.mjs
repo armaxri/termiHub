@@ -53,20 +53,24 @@ describe("ageDays", () => {
 describe("lcovFiles / staleShare", () => {
   it("counts the overlay's files that changed since, root-relative", () => {
     const text = [
-      "SF:/w/repo/core/src/a.rs",
+      "SF:/w/repo/crates/core/src/a.rs",
       "DA:1,1",
       "end_of_record",
-      "SF:/w/repo/core/src/b.rs",
+      "SF:/w/repo/crates/core/src/b.rs",
       "end_of_record",
-      "SF:/w/repo/core/src/a.rs",
+      "SF:/w/repo/crates/core/src/a.rs",
       "end_of_record",
-      "SF:src/c.ts",
+      "SF:app/src/c.ts",
       "end_of_record",
     ].join("\n");
     const files = lcovFiles(text, "/w/repo");
-    expect([...files].sort()).toEqual(["core/src/a.rs", "core/src/b.rs", "src/c.ts"]);
+    expect([...files].sort()).toEqual([
+      "app/src/c.ts",
+      "crates/core/src/a.rs",
+      "crates/core/src/b.rs",
+    ]);
     // A changed file the overlay never covered does not count.
-    const stale = new Set(["core/src/a.rs", "docs/x.md"]);
+    const stale = new Set(["crates/core/src/a.rs", "docs/x.md"]);
     expect(staleShare(files, stale)).toEqual({ stale: 1, total: 3, share: 1 / 3 });
   });
 

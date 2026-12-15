@@ -13,7 +13,7 @@ removal: ``appStore`` no longer holds a ``connections`` / ``folders`` slice, so 
 The data now lives in the ``connections`` projection region, whose cache is the
 ``ConnectionsView`` twin — a single region holding both lists,
 ``{"folders": [...], "connections": [...]}`` (``ConnectionsStore::snapshot`` /
-``src/store/connectionsBridge.ts``). These lookups read that region cache instead,
+``app/src/store/connectionsBridge.ts``). These lookups read that region cache instead,
 the same way :meth:`HarnessMixin.projection_region_cache` does for the ``settings``
 / ``agents`` domains.
 """
@@ -25,7 +25,7 @@ from typing import Any, Optional
 from ..bridge import BridgeError, Driver
 
 #: Projection region id for the connections-tree domain (twin of the frontend
-#: ``CONNECTIONS_REGION`` const in ``src/store/connectionsBridge.ts``). Its cache
+#: ``CONNECTIONS_REGION`` const in ``app/src/store/connectionsBridge.ts``). Its cache
 #: is the ``ConnectionsView``: both the folder list and the saved-connection list
 #: live in this one region, keyed ``"folders"`` / ``"connections"``.
 CONNECTIONS_REGION = "connections"

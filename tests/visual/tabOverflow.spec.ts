@@ -25,12 +25,12 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { darkTheme } from "../../src/themes/dark";
-import { highContrastDarkTheme } from "../../src/themes/high-contrast-dark";
-import { highContrastLightTheme } from "../../src/themes/high-contrast-light";
-import { lightTheme } from "../../src/themes/light";
-import { solarizedDarkTheme } from "../../src/themes/solarized-dark";
-import { solarizedLightTheme } from "../../src/themes/solarized-light";
+import { darkTheme } from "../../app/src/themes/dark";
+import { highContrastDarkTheme } from "../../app/src/themes/high-contrast-dark";
+import { highContrastLightTheme } from "../../app/src/themes/high-contrast-light";
+import { lightTheme } from "../../app/src/themes/light";
+import { solarizedDarkTheme } from "../../app/src/themes/solarized-dark";
+import { solarizedLightTheme } from "../../app/src/themes/solarized-light";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";

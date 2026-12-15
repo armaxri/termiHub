@@ -33,10 +33,11 @@ const TSCONFIG = JSON.stringify({
 
 const INVOKE_DTS = `export declare function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;`;
 
-/** A tiny repository with the given `src/` files. */
+/** A tiny repository with the given `app/src/` files. */
 function fixture(files) {
   const root = mkdtempSync(path.join(os.tmpdir(), "gen-command-types-"));
-  writeFileSync(path.join(root, "tsconfig.json"), TSCONFIG);
+  mkdirSync(path.join(root, "app"), { recursive: true });
+  writeFileSync(path.join(root, "app/tsconfig.json"), TSCONFIG);
   const shim = path.join(root, "node_modules", "@tauri-apps", "api");
   mkdirSync(shim, { recursive: true });
   writeFileSync(path.join(shim, "core.d.ts"), INVOKE_DTS);
@@ -66,8 +67,8 @@ function commandsOf(files) {
 describe("gen-command-types (#6151)", () => {
   it("records each command's argument and result types, importing named types", () => {
     const { text } = commandsOf({
-      "src/types/file.ts": "export interface FileEntry { name: string; size: number }",
-      "src/services/api.ts": `
+      "app/src/types/file.ts": "export interface FileEntry { name: string; size: number }",
+      "app/src/services/api.ts": `
         import { invoke } from "@tauri-apps/api/core";
         import type { FileEntry } from "@/types/file";
         export const stat = (path: string) => invoke<FileEntry>("local_stat", { path });
@@ -85,7 +86,7 @@ describe("gen-command-types (#6151)", () => {
 
   it("turns a type its module does not export into unknown", () => {
     const { text } = commandsOf({
-      "src/services/api.ts": `
+      "app/src/services/api.ts": `
         import { invoke } from "@tauri-apps/api/core";
         interface Hidden { secret: string }
         export const peek = () => invoke<Hidden>("peek_hidden");
@@ -96,9 +97,9 @@ describe("gen-command-types (#6151)", () => {
 
   it("joins the types of a command invoked from two places", () => {
     const { text } = commandsOf({
-      "src/a.ts": `import { invoke } from "@tauri-apps/api/core";
+      "app/src/a.ts": `import { invoke } from "@tauri-apps/api/core";
         export const a = () => invoke<string>("shared_cmd", { id: "x" });`,
-      "src/b.ts": `import { invoke } from "@tauri-apps/api/core";
+      "app/src/b.ts": `import { invoke } from "@tauri-apps/api/core";
         export const b = () => invoke<number>("shared_cmd", { id: "y", n: 2 });`,
     });
     expect(text).toMatch(
@@ -108,8 +109,8 @@ describe("gen-command-types (#6151)", () => {
 
   it("skips test files", () => {
     const root = fixture({
-      "src/a.ts": `import { invoke } from "@tauri-apps/api/core"; export const a = () => invoke<string>("real_cmd");`,
-      "src/a.test.ts": `import { invoke } from "@tauri-apps/api/core"; void invoke<string>("test_only_cmd");`,
+      "app/src/a.ts": `import { invoke } from "@tauri-apps/api/core"; export const a = () => invoke<string>("real_cmd");`,
+      "app/src/a.test.ts": `import { invoke } from "@tauri-apps/api/core"; void invoke<string>("test_only_cmd");`,
     });
     roots.push(root);
     expect(invokeFiles(root).map((f) => path.basename(f))).toEqual(["a.ts"]);
@@ -118,8 +119,8 @@ describe("gen-command-types (#6151)", () => {
 
   // Windows (develop red at 60e556957): the TypeScript program names files with
   // forward slashes while `path.join` gives back-slashes, so no type was ever
-  // named in src/ and every one became `unknown`.
-  it("names a module under src/ whatever separator either path uses", () => {
+  // named in app/src/ and every one became `unknown`.
+  it("names a module under app/src/ whatever separator either path uses", () => {
     const win = "C:\\repo\\src";
     expect(moduleSpecifierFor("C:/repo/src/types/file.ts", win)).toBe("@/types/file");
     expect(moduleSpecifierFor("C:\\repo\\src\\types\\file.ts", win)).toBe("@/types/file");

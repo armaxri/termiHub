@@ -299,7 +299,7 @@ class FilesUi(FileBrowserPathReads):
 
         Without OSC 7 (a PowerShell without Command Marks, for one) the browser
         falls back to the app's home: ``USERPROFILE`` on Windows, ``HOME``
-        elsewhere (``home_directory`` in ``core/src/config``), read from the
+        elsewhere (``home_directory`` in ``crates/core/src/config``), read from the
         environment the app was launched with.
         """
         env = self.app.launch_env()
@@ -394,7 +394,7 @@ class FilesUi(FileBrowserPathReads):
         """Narrow the listing to entries whose name contains ``query``.
 
         Matching is case-insensitive and substring-based (``filterEntries`` in
-        ``src/utils/fileBrowserNav.ts``). Passing ``""`` clears the filter.
+        ``app/src/utils/fileBrowserNav.ts``). Passing ``""`` clears the filter.
         """
         self.driver.type(self.FILTER, query)
 

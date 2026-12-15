@@ -7,7 +7,7 @@
     calls this script. Same pins, same checks, same staging:
 
       * reads the version and SHA-256 pins from
-        src-tauri/packaging/windows/conpty.env;
+        app/src-tauri/packaging/windows/conpty.env;
       * keeps conpty.dll + OpenConsole.exe already in -Dest when both match
         their pins (no download);
       * otherwise downloads Microsoft.Windows.Console.ConPTY <version>.nupkg
@@ -26,7 +26,7 @@
     x64 (default) or arm64.
 
 .PARAMETER Dest
-    Staging directory (default: src-tauri/binaries/conpty, gitignored).
+    Staging directory (default: app/src-tauri/binaries/conpty, gitignored).
 #>
 param(
     [ValidateSet('x64', 'arm64')]
@@ -38,8 +38,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
-$pinFile = Join-Path $repoRoot 'src-tauri/packaging/windows/conpty.env'
-if ([string]::IsNullOrEmpty($Dest)) { $Dest = Join-Path $repoRoot 'src-tauri/binaries/conpty' }
+$pinFile = Join-Path $repoRoot 'app/src-tauri/packaging/windows/conpty.env'
+if ([string]::IsNullOrEmpty($Dest)) { $Dest = Join-Path $repoRoot 'app/src-tauri/binaries/conpty' }
 
 $pins = @{}
 foreach ($line in [System.IO.File]::ReadAllLines($pinFile)) {

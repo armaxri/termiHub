@@ -5,7 +5,7 @@
 #
 # Modes (default: initial setup):
 #   (none)         Initial setup. Generates an Ed25519 keypair with OpenSSL, writes
-#                  the PUBLIC key into agent/keys/update-signing.pub.pem (commit it)
+#                  the PUBLIC key into crates/agent/keys/update-signing.pub.pem (commit it)
 #                  and stores the PRIVATE key as the AGENT_UPDATE_SIGNING_KEY secret.
 #   --rotate       Rotation step 1 (overlap). Generates the NEXT keypair, APPENDS its
 #                  public key after the current one and stages the private key in the
@@ -34,7 +34,7 @@
 #                      --switch-over start from a copy of the repo key file), so a
 #                      dry run never touches the tree.
 #   --pub-file <path>  Public-key file to write
-#                      (default: agent/keys/update-signing.pub.pem).
+#                      (default: crates/agent/keys/update-signing.pub.pem).
 #   --repo <o/n>       Repository for the secret (default: armaxri/termiHub).
 #   --secret <name>    Secret slot to store the private key in: AGENT_UPDATE_SIGNING_KEY
 #                      or AGENT_UPDATE_SIGNING_KEY_NEXT (initial default: the former;
@@ -59,7 +59,7 @@ HELPER="$SCRIPT_DIR/agent-update-signing.sh"
 PRIMARY_SECRET="AGENT_UPDATE_SIGNING_KEY"
 NEXT_SECRET="AGENT_UPDATE_SIGNING_KEY_NEXT"
 REPO="armaxri/termiHub"
-DEFAULT_PUB_FILE="$REPO_ROOT/agent/keys/update-signing.pub.pem"
+DEFAULT_PUB_FILE="$REPO_ROOT/crates/agent/keys/update-signing.pub.pem"
 PUB_FILE=""
 SECRET_NAME=""
 MODE="setup"
@@ -223,7 +223,7 @@ exactly 2 (the current key, then the one staged by --rotate)"
         echo "Next steps:"
         echo "  1. Commit the key file on a branch and open a PR into develop, e.g."
         echo "       git checkout -b build/agent-signing-key-switch-over origin/develop"
-        echo "       git add agent/keys/update-signing.pub.pem"
+        echo "       git add crates/agent/keys/update-signing.pub.pem"
         echo "       git commit -m 'build(agent): switch agent update signing to the rotated key'"
         echo "     From the first release built after it lands, CI signs with the staged key"
         echo "     (the sign job logs 'Selected signing key: ...')."
@@ -289,7 +289,7 @@ else
         echo "# termiHub agent self-update signing key (#3213)."
         echo "#"
         echo "# Ed25519 public key(s) (PEM SubjectPublicKeyInfo) compiled into every agent and"
-        echo "# desktop via include_str! (core/src/agent_update_signature.rs). Release CI signs"
+        echo "# desktop via include_str! (crates/core/src/agent_update_signature.rs). Release CI signs"
         echo "# each agent binary with the private half of the FIRST key below, which exists"
         echo "# ONLY as a GitHub Actions secret (AGENT_UPDATE_SIGNING_KEY or _NEXT). Generated"
         echo "# $(date -u +%Y-%m-%d) by scripts/internal/setup-agent-signing-key.sh. Rotation:"
@@ -325,14 +325,14 @@ elif [ "$MODE" = "rotate" ]; then
     echo "Next steps (overlap; CI keeps signing with the current key meanwhile):"
     echo "  1. Commit the key file on a branch and open a PR into develop, e.g."
     echo "       git checkout -b build/agent-signing-key-rotation origin/develop"
-    echo "       git add agent/keys/update-signing.pub.pem"
+    echo "       git add crates/agent/keys/update-signing.pub.pem"
     echo "       git commit -m 'build(agent): add the next agent update signing public key'"
     echo "  2. Ship at least one release carrying both keys and let agents update to it."
     echo "  3. Then run: scripts/internal/setup-agent-signing-key.sh --switch-over"
 else
     echo "Next step: commit the public key on a branch and open a PR into develop, e.g."
     echo "  git checkout -b chore/agent-update-signing-key origin/develop"
-    echo "  git add agent/keys/update-signing.pub.pem"
+    echo "  git add crates/agent/keys/update-signing.pub.pem"
     echo "  git commit -m 'build(agent): add the agent update signing public key'"
     echo "Until that lands, release.yml refuses to publish (placeholder key)."
 fi

@@ -344,12 +344,12 @@ describe("findMismatches", () => {
 
 describe("isProductionTsFile", () => {
   it("excludes tests, test setup and declaration files", () => {
-    expect(isProductionTsFile("src/services/api.ts")).toBe(true);
-    expect(isProductionTsFile("src/components/X.tsx")).toBe(true);
-    expect(isProductionTsFile("src/services/api.test.ts")).toBe(false);
-    expect(isProductionTsFile("src/components/X.test.tsx")).toBe(false);
-    expect(isProductionTsFile("src/test/setup.ts")).toBe(false);
-    expect(isProductionTsFile("src/vite-env.d.ts")).toBe(false);
+    expect(isProductionTsFile("app/src/services/api.ts")).toBe(true);
+    expect(isProductionTsFile("app/src/components/X.tsx")).toBe(true);
+    expect(isProductionTsFile("app/src/services/api.test.ts")).toBe(false);
+    expect(isProductionTsFile("app/src/components/X.test.tsx")).toBe(false);
+    expect(isProductionTsFile("app/src/test/setup.ts")).toBe(false);
+    expect(isProductionTsFile("app/src/vite-env.d.ts")).toBe(false);
     expect(isProductionTsFile("src/styles.css")).toBe(false);
   });
 });
@@ -389,7 +389,7 @@ export async function allowedCmd() { return invoke("allowed_cmd"); }
 void invoke("top_level_cmd");`;
   const consumer = `import { usedCmd } from "./api";
 export function Widget() { void usedCmd(); }`;
-  const calls = collectInvokeCalls(wrappers, "src/services/api.ts");
+  const calls = collectInvokeCalls(wrappers, "app/src/services/api.ts");
   const counts = countIdentifiers(wrappers, "api.ts");
   countIdentifiers(consumer, "Widget.tsx", counts);
 
@@ -398,7 +398,7 @@ export function Widget() { void usedCmd(); }`;
     expect(problems).toHaveLength(2);
     expect(problems[0]).toContain("'never_invoked': registered but never invoked");
     expect(problems[1]).toContain("'orphan_cmd'");
-    expect(problems[1]).toContain("orphanCmd (src/services/api.ts:3)");
+    expect(problems[1]).toContain("orphanCmd (app/src/services/api.ts:3)");
   });
 
   it("reports stale allowlist entries", () => {
@@ -424,17 +424,17 @@ describe("checkRepo on a fixture repository", () => {
         writeFileSync(path.join(root, rel), text);
       };
       write(
-        "src-tauri/src/commands/plugin.rs",
+        "app/src-tauri/src/commands/plugin.rs",
         `#[tauri::command]\npub fn enable_plugin(id: String, app: AppHandle) {}\n` +
           `#[tauri::command]\npub fn list_plugins(state: State<'_, Foo>) {}\n`
       );
       write(
-        "src-tauri/src/lib.rs",
+        "app/src-tauri/src/lib.rs",
         `tauri::generate_handler![commands::plugin::enable_plugin, commands::plugin::list_plugins];`
       );
-      write("src/services/api.ts", apiTs);
+      write("app/src/services/api.ts", apiTs);
       write(
-        "src/app.ts",
+        "app/src/app.ts",
         `import { enablePlugin, listPlugins } from "./services/api";\n` +
           `export const run = () => { enablePlugin("x"); listPlugins(); };\n`
       );
@@ -467,8 +467,8 @@ describe("checkRepo on a fixture repository", () => {
         LIST_WRAPPER
     );
     expect(problems).toEqual([
-      `src/services/api.ts:4: invoke("enable_plugin") passes unknown arg 'pluginId' (expects: id)`,
-      `src/services/api.ts:4: invoke("enable_plugin") is missing required arg 'id' (Rust 'id')`,
+      `app/src/services/api.ts:4: invoke("enable_plugin") passes unknown arg 'pluginId' (expects: id)`,
+      `app/src/services/api.ts:4: invoke("enable_plugin") is missing required arg 'id' (Rust 'id')`,
     ]);
   });
 
@@ -480,7 +480,7 @@ describe("checkRepo on a fixture repository", () => {
         LIST_WRAPPER
     );
     expect(problems).toContain(
-      `src/services/api.ts:2: invoke("enable_plugin") passes unknown arg 'pluginId' (expects: id)`
+      `app/src/services/api.ts:2: invoke("enable_plugin") passes unknown arg 'pluginId' (expects: id)`
     );
   });
 
@@ -492,7 +492,7 @@ describe("checkRepo on a fixture repository", () => {
     );
     expect(problems).toEqual([
       "orphan command 'list_plugins': its only invoke wrapper(s) unusedList " +
-        "(src/services/api.ts:3) have no production caller",
+        "(app/src/services/api.ts:3) have no production caller",
     ]);
   });
 });
@@ -512,7 +512,7 @@ describe("parseTsSource", () => {
 });
 
 describe("whole repository", () => {
-  it("every invoke call in src/ matches its registered Tauri command", () => {
+  it("every invoke call in app/src/ matches its registered Tauri command", () => {
     const { contract, calls, problems } = checkRepo(REPO_ROOT);
     expect(problems).toEqual([]);
     // Sanity: the scan actually found the app's IPC surface.

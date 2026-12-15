@@ -38,11 +38,11 @@ reconciled against the automated lanes:
 - MT-AGENT-21 Windows agent in the release assets:
   ``release-windows-smoke.yml``.
 - MT-AGENT-22/23 PowerShell and cmd.exe ConPTY sessions through the agent:
-  ``agent/tests/local_agent_integration.rs``
+  ``crates/agent/tests/local_agent_integration.rs``
   (``live_agent_tcp_windows_powershell_session_echo_resize_close_reaps_shell``)
-  and ``core/src/backends/local_shell.rs``
+  and ``crates/core/src/backends/local_shell.rs``
   (``windows_cmd_spawn_echo_resize_teardown``) on the Windows CI leg.
-- MT-AGENT-25 file browser on a Windows agent: ``core/src/files/local.rs``
+- MT-AGENT-25 file browser on a Windows agent: ``crates/core/src/files/local.rs``
   tilde list/stat and read/write tests on the Windows CI leg.
 - MT-AGENT-26/27 SSH session and default-key / ssh-agent auth from a Windows
   agent, and the engine half of MT-AGENT-28: ``native_sshd_agent_backends.rs``
@@ -159,7 +159,7 @@ _REAL_CONNECT_TIMEOUT = 300.0
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 #: Projection region of the monitoring domain (``SYSTEM_MONITORS_REGION`` in
-#: ``src/store/systemMonitorBridge.ts``): ``statsCache[<session key>]`` holds the
+#: ``app/src/store/systemMonitorBridge.ts``): ``statsCache[<session key>]`` holds the
 #: latest ``SystemStats`` sample of each monitored terminal session.
 _SYSTEM_MONITORS_REGION = "system-monitors"
 
@@ -174,7 +174,7 @@ _SERIAL_RTS = "terminal-view-serial-rts"
 _SERIAL_PULSE_DTR = "terminal-view-serial-pulse-dtr"
 
 #: The text of each line action's scrollback marker ("— break sent 12:04:31 —",
-#: ``serialLine.marker.*`` in ``src/i18n/catalog.ts``), without the time.
+#: ``serialLine.marker.*`` in ``app/src/i18n/catalog.ts``), without the time.
 _SERIAL_MARKER = {
     "break": "break sent",
     "dtr_on": "DTR on",

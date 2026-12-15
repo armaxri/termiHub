@@ -28,12 +28,12 @@ NEW_TERMINAL = "terminal-view-new-terminal"
 WINDOWS_POSIX_SHELL = "gitbash"
 
 #: Projection region of the session-lifecycle domain (twin of the frontend
-#: ``SESSION_LIFECYCLE_REGION`` in ``src/store/sessionBridge.ts``). Its view is
+#: ``SESSION_LIFECYCLE_REGION`` in ``app/src/store/sessionBridge.ts``). Its view is
 #: ``{"sessions": {<tabId>: {status, exit, …}}}``.
 SESSION_LIFECYCLE_REGION = "session-lifecycle"
 
 #: Session statuses that mean the terminal has ended (twin of the frontend
-#: ``regionExited`` in ``src/store/sessionBridge.ts``).
+#: ``regionExited`` in ``app/src/store/sessionBridge.ts``).
 _EXITED_STATUSES = frozenset({"disconnected", "failed", "sessionLost"})
 
 

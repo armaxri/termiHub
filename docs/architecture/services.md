@@ -2,16 +2,16 @@
 
 A **service** is something long-lived that listens for or forwards traffic: an SSH tunnel or an
 embedded HTTP, FTP or TFTP file server. Services can run on this computer or on a remote agent and
-share one model and one sidebar (`src/components/ServicesSidebar/`). **Tools** are network
+share one model and one sidebar (`app/src/components/ServicesSidebar/`). **Tools** are network
 diagnostics and HTTP monitors. System monitoring of SSH and agent hosts is described at the end.
 
 ```mermaid
 graph TB
     subgraph Desktop
         SS[Services sidebar / editors]
-        TUN[TunnelManager<br/>src-tauri/src/tunnel/]
-        ESM[EmbeddedServerManager<br/>src-tauri/src/embedded_servers/]
-        HS[HostedServices<br/>src-tauri/src/agent_service/]
+        TUN[TunnelManager<br/>app/src-tauri/src/tunnel/]
+        ESM[EmbeddedServerManager<br/>app/src-tauri/src/embedded_servers/]
+        HS[HostedServices<br/>app/src-tauri/src/agent_service/]
         RT["tunnels region"]
         RS["services region"]
     end
@@ -79,7 +79,7 @@ sequenceDiagram
 - **Chained tunnels.** A companion tunnel follows its parent and is never started directly.
 - **Missing connection.** Deleting an SSH connection stops its tunnels and leaves them in the
   derived `missingConnection` status until they point at an existing connection again
-  (`src-tauri/src/tunnel/connection_refs.rs`).
+  (`app/src-tauri/src/tunnel/connection_refs.rs`).
 - **Reconnect** follows the shared policy (see [Sessions](sessions.md#policy)).
 
 ### Tunnel lifecycle
@@ -126,7 +126,7 @@ An agent-hosted local or dynamic forward bound to loopback is reachable only fro
 allowed, and the bind is never widened by itself. The tunnel editor shows a non-blocking note with
 two fixes: widen the bind, or chain a hop to this computer.
 
-**Chained hop.** Chaining (`src/utils/tunnelChain.ts`) creates a **companion**: a tunnel on this
+**Chained hop.** Chaining (`app/src/utils/tunnelChain.ts`) creates a **companion**: a tunnel on this
 computer, always a local forward, whose SSH connection is the one that reaches the agent and whose
 target is the parent's loopback port on the agent. It listens on this computer's `127.0.0.1` at
 the parent's port, so `localhost:<port>` works here and nothing is exposed on the agent's network.
@@ -141,9 +141,9 @@ the parent's port, so `localhost:<port>` works here and nothing is exposed on th
 
 ## Embedded servers
 
-`core/src/embedded_servers/` provides HTTP (axum + tower-http), FTP (libunftp behind a front
+`crates/core/src/embedded_servers/` provides HTTP (axum + tower-http), FTP (libunftp behind a front
 relay) and TFTP file servers on the core `Service` trait. The desktop hosts them through
-`EmbeddedServerManager`; an agent through `agent/src/service/`. Saved servers are published
+`EmbeddedServerManager`; an agent through `crates/agent/src/service/`. Saved servers are published
 (without passwords) in the `services` region, which commands write; while a server runs, its
 traffic is published once a second.
 
@@ -160,7 +160,7 @@ traffic is published once a second.
 ### FTP server front relay
 
 libunftp buffers a control line without bound and accepts only a concrete `TcpStream`, so it never
-faces the network. The front relay (`core/src/embedded_servers/ftp_relay.rs`) owns the public
+faces the network. The front relay (`crates/core/src/embedded_servers/ftp_relay.rs`) owns the public
 sockets and runs one libunftp server per session on loopback in PROXY-protocol mode.
 
 ```mermaid
@@ -200,7 +200,7 @@ flowchart LR
 ## Where a service runs
 
 A tunnel, embedded server or HTTP monitor stores its machine in its own entry (`host`,
-`core/src/util/service_host.rs`): absent or `thisComputer` is the desktop, `agent` names an agent
+`crates/core/src/util/service_host.rs`): absent or `thisComputer` is the desktop, `agent` names an agent
 by id. The rule is **the right machine or not at all**:
 
 - Only a host that reads as this computer gets a local listener. Servers check it at the start of
@@ -210,16 +210,16 @@ by id. The rule is **the right machine or not at all**:
   start nothing; the reason stays on the row until a stop, save or successful start. Unreadable
   values are kept verbatim through save, backup and restore.
 - Moving a running service stops it where it ran; it does not start on the new machine by itself.
-- Services and network tools share one resolver (`src-tauri/src/run_location.rs`): this computer
+- Services and network tools share one resolver (`app/src-tauri/src/run_location.rs`): this computer
   uses the local service or tool registry, an agent the `service.*` / `tool.*` RPCs. A capability
   marked desktop-only (credentials and the keychain, for example) is never offered an
   agent.
 
 ### Services on agents
 
-`HostedServices` (`src-tauri/src/agent_service/hosted.rs`) is the desktop's one record of its
+`HostedServices` (`app/src-tauri/src/agent_service/hosted.rs`) is the desktop's one record of its
 services on agents, for tunnels, file servers and HTTP monitors
-(`src-tauri/src/network/agent_monitors.rs`). Only the agent can say a service runs, so the record
+(`app/src-tauri/src/network/agent_monitors.rs`). Only the agent can say a service runs, so the record
 keeps the states apart:
 
 ```mermaid
@@ -255,7 +255,7 @@ stateDiagram-v2
 
 ### One model per service row
 
-`src/utils/serviceModel.ts` turns a config, its state and the surrounding machines into one pure
+`app/src/utils/serviceModel.ts` turns a config, its state and the surrounding machines into one pure
 `ServiceModel`; components only render it:
 
 - **States**: both kinds map onto the same nine states, words, dots and run buttons
@@ -264,27 +264,27 @@ stateDiagram-v2
 - **Address** (`serviceAddress.ts`): shown only while running and only as something a person can
   type; a wildcard bind becomes the listening machine's address.
 - **Next steps** follow the typed cause the backend sends (`ServiceCause` in
-  `core/src/util/service_cause.rs`: port in use, agent offline, store locked, connection), never
+  `crates/core/src/util/service_cause.rs`: port in use, agent offline, store locked, connection), never
   its wording: "Check again" (`poll_now`), "Use another port", "Connect agent". A tunnel keeps its
   typed connect failure (sign-in refused, host key not trusted, timeout, remote port refused), and
   forwarders count refused targets.
-- **Editing** is a tab (`src/components/ServiceEditor/`); **Activity** is its second sub-tab
-  (`src/components/ServiceActivity/`): counters, a ring of 200 state-change events per service
-  (`src-tauri/src/agent_service/events.rs`, in memory) and a file server's access log.
+- **Editing** is a tab (`app/src/components/ServiceEditor/`); **Activity** is its second sub-tab
+  (`app/src/components/ServiceActivity/`): counters, a ring of 200 state-change events per service
+  (`app/src-tauri/src/agent_service/events.rs`, in memory) and a file server's access log.
 
 ## Network tools
 
-`core/src/network/` implements ping, ping sweep, port scan, open ports, traceroute, DNS lookup and
-Wake-on-LAN on the core `Tool` trait. The desktop runs them through `src-tauri/src/network/`
+`crates/core/src/network/` implements ping, ping sweep, port scan, open ports, traceroute, DNS lookup and
+Wake-on-LAN on the core `Tool` trait. The desktop runs them through `app/src-tauri/src/network/`
 (`tool_runner.rs`, per-tool history, Wake-on-LAN targets); an agent runs them via streaming
-`tool.start` (`agent/src/network/`) so a scan originates from the agent's network. The UI is
-`src/components/NetworkTools/`. `core::network::address_guard` is the shared blocked-address check
+`tool.start` (`crates/agent/src/network/`) so a scan originates from the agent's network. The UI is
+`app/src/components/NetworkTools/`. `core::network::address_guard` is the shared blocked-address check
 (also used by HTTP monitors against SSRF and by the plugin capability bridge).
 
 ## HTTP monitors
 
-An HTTP monitor (`core/src/monitoring/http_monitor.rs`) polls a URL and records up/down history
-(`src-tauri/src/network/monitor_history*.rs`); app-wide toasts report changes.
+An HTTP monitor (`crates/core/src/monitoring/http_monitor.rs`) polls a URL and records up/down history
+(`app/src-tauri/src/network/monitor_history*.rs`); app-wide toasts report changes.
 
 - **Observer gate.** A tick checks only when not paused and at least one subscriber holds the
   monitor's event channel. The desktop bridge stays subscribed for the monitor's lifetime, so a
@@ -300,7 +300,7 @@ An HTTP monitor (`core/src/monitoring/http_monitor.rs`) polls a URL and records 
 ## System monitoring
 
 Status-bar monitoring of SSH, Docker and agent hosts uses the core collectors
-(`core/src/monitoring/`), driven by `src-tauri/src/session/monitoring_controller.rs` and published
+(`crates/core/src/monitoring/`), driven by `app/src-tauri/src/session/monitoring_controller.rs` and published
 in the shared `system-monitors` region.
 
 - The region keeps a bounded ring of recent samples per live monitor (`history`), so a new window
@@ -314,7 +314,7 @@ in the shared `system-monitors` region.
 - Each monitor is keyed by its terminal session id and has its own collector loop and state, so
   several hosts are monitored at once. The status bar shows the active tab's monitor; Open
   Connections lists all of them, each with its own close, pause and retry.
-- The collector (`core/src/monitoring/status.rs`) runs one collect at a time, each bounded by a
+- The collector (`crates/core/src/monitoring/status.rs`) runs one collect at a time, each bounded by a
   10 s timeout. Its states: `connecting`, `live`, `stale` (two failed collects in a row; the last
   stats stay but are dimmed), `reconnecting`, `offline` (attempts used up, or the host answers
   with output that cannot be parsed; waits for a manual retry) and `paused` (collection stops,

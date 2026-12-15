@@ -1,0 +1,571 @@
+[package]
+name = "termihub-core"
+version = "0.1.0"
+description = "Shared core library for termiHub desktop and agent"
+edition = "2021"
+rust-version.workspace = true
+# First-party workspace crate — never published to crates.io (the repo is MIT,
+# see /LICENSE). Marks it private so cargo-deny's `[licenses] private.ignore`
+# skips its missing per-crate license field (#2096).
+publish = false
+build = "build.rs"
+
+# cargo-machete cannot see this dependency's usage because its package name
+# (`vnc-rs`) differs from its library crate name (`[lib] name = "vnc"`): the code
+# imports it as `vnc::VncConnector` / `vnc::VncClient` (crates/core/src/backends/vnc/),
+# which machete's `vnc_rs` name-scan never matches. It is genuinely used behind
+# the `vnc` feature, so ignore-list it rather than remove it.
+[package.metadata.cargo-machete]
+ignored = ["vnc-rs"]
+
+# Hashing the staged `termihub-rdp-helper` externalBin to embed its SHA-256 at
+# build time for the adapter's pre-spawn integrity check (#1762). Always compiled
+# (build-deps cannot be feature-gated), but tiny and pure-Rust.
+[build-dependencies]
+sha2 = "0.10"
+hex = "0.4"
+
+[dependencies]
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# Unique same-directory temp files for `util::persist::write_atomic` (#4334).
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "sync", "net", "time", "macros", "io-util"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+surge-ping = "0.8"
+hickory-resolver = { version = "0.26", features = ["tokio", "system-config"] }
+socket2 = { version = "0.5", features = ["all"] }
+ipnet = "2.10"
+pnet_packet = "0.35"
+rand = "0.8"
+serial2 = { workspace = true, optional = true }
+serial2-tokio = { workspace = true, optional = true }
+# Natural ("COM3 < COM10") ordering of enumerated serial port names (#5066).
+alphanumeric-sort = { version = "1.5", optional = true }
+portable-pty = { version = "0.9", optional = true }
+# Cross-platform local-host stats (CPU/mem/swap/disk/network) for the local
+# monitoring collector + provider. Same crate/version the agent
+# used before the collector moved into core.
+sysinfo = { version = "0.38", optional = true }
+# Encodes the path in the OSC 7 `file://` URI the cwd follower reports (#5009).
+percent-encoding = "2.3"
+tracing = { version = "0.1", optional = true }
+# The shared rotating log-file writer (`diagnostics::file_log`, #4319) is a
+# `tracing_subscriber::fmt::MakeWriter` and builds the file sink's `EnvFilter`.
+# Already in the workspace tree via the desktop and the agent.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter"], optional = true }
+# The shared version parser and agent-compatibility rule (`util::version`,
+# #4363), plus plugin install/update downgrade detection. Always on:
+# the desktop and the agent both parse versions through it.
+semver = "1"
+# The single RFC 3339 timestamp formatter (`util::time`, #4363). Always on, but
+# only `std` — `clock` (`Utc::now`) and `serde` come with `embedded-servers`.
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+russh = { workspace = true, optional = true }
+russh-sftp = { workspace = true, optional = true }
+# Privilege-elevated SFTP writes (sftp_ops): generate the tool-owned
+# `/tmp/termihub-<uuid>` temp upload path. (The remote paths are quoted by the
+# shared `util::shell_quote::posix_quote`, #7567.)
+uuid = { version = "1", features = ["v4"], optional = true }
+# Wipe SSH keyboard-interactive prompt responses (OTP / password answers) from
+# memory once they have been sent (#3371). Already in the tree via russh.
+zeroize = { version = "1", optional = true }
+# Loading legacy PKCS#5-encrypted PEM EC keys that russh can't parse (still
+# true on russh 0.65.1, #5500; see backends/ssh/legacy_pem.rs). Versions mirror
+# russh's own crypto stack, so none of these adds a second copy to the tree.
+aes = { version = "0.9", optional = true }
+cbc = { version = "0.2", optional = true }
+md5 = { version = "0.8", optional = true }
+sec1 = { version = "0.8", features = ["der"], optional = true }
+data-encoding = { version = "2", optional = true }
+p256 = { version = "0.14", optional = true }
+p384 = { version = "0.14", optional = true }
+p521 = { version = "0.14", optional = true }
+bollard = { workspace = true, optional = true }
+futures-util = { version = "0.3", optional = true }
+# The single streaming SHA-256 primitive (`util::sha256`, #4365) behind the
+# agent release-asset checksum gate, the RDP sidecar integrity check and plugin
+# digests, plus the Docker CLI context id (`backends/docker/runtime.rs`). Always
+# on: the desktop and the agent both verify `.sha256` sidecars through it.
+sha2 = "0.10"
+hex = "0.4"
+# FTP / FTPS client. The `tokio` + `tokio-rustls-aws-lc-rs` features run the
+# client on termiHub's native tokio runtime (suppaftp 6 pulled the now-
+# unmaintained `async-std` executor — RUSTSEC-2025-0052 — which suppaftp itself
+# dropped in v9). The v11 bump also closes RUSTSEC-2026-0271 (FTP CRLF command
+# injection), fixed upstream in >=10.0.2. `deprecated` is required for implicit
+# FTPS (`connect_secure_implicit`).
+suppaftp = { version = "11", default-features = false, features = [
+    "tokio",
+    "tokio-rustls-aws-lc-rs",
+    "deprecated",
+], optional = true }
+# rustls async TLS connector for FTPS — version pinned to suppaftp's own
+# `tokio-rustls` so the `rustls` / `rustls-pki-types` types unify. Already in the
+# workspace tree (reqwest / libunftp / vnc-rs), so this adds no new crate.
+tokio-rustls = { version = "0.26", default-features = false, features = [
+    "aws-lc-rs",
+    "logging",
+    "tls12",
+], optional = true }
+# Mozilla root CA bundle for the FTPS (rustls) client-config trust store.
+webpki-roots = { version = "1", optional = true }
+# VNC / RFB client: async, tokio-based framebuffer decode (Raw / Zrle / CopyRect)
+# plus cursor + clipboard, decoding on the wire into the shared, protocol-agnostic
+# graphical frame stream (#1681). Library-first per the repo rules — the RFB
+# state machine is not hand-rolled.
+#
+# Vendored fork at `crates/vendor/vnc-rs` (#1714): upstream 0.5.3 hard-errors on any RFB
+# security type other than None/VncAuth and keeps `VncClient::new` `pub(super)`,
+# so a VeNCrypt+TLS handshake cannot be driven. The fork adds VeNCrypt (security
+# type 19) over TLS behind its `vencrypt` feature, reusing the in-tree rustls
+# stack (via russh) — no new/duplicate crypto dependency.
+vnc-rs = { path = "../vendor/vnc-rs", features = ["vencrypt"], optional = true }
+# Pure-Rust JPEG decoder for the VNC Tight encoding's JPEG sub-rects (#1715).
+# `vnc-rs` emits raw JPEG bytes via `VncEvent::JpegImage`; this decodes them to
+# RGBA to fold into the shared shadow framebuffer. Chosen for a tiny, pure-Rust
+# dep tree (only `zune-core`) that cannot collide with the SSH RustCrypto pins.
+zune-jpeg = { version = "0.4", optional = true }
+# MessagePack codec for the RDP sidecar IPC (#1747). Compact self-describing
+# binary: keeps frame `Vec<u8>` packed (unlike JSON) while still round-tripping
+# the internally-tagged `InputEvent` enum (which `bincode` cannot). Pulls no
+# crypto, so it cannot collide with the SSH RustCrypto pins.
+rmp-serde = { version = "1", optional = true }
+# PATH lookup for the RDP sidecar's bare-name fallback: resolve the
+# helper to the ABSOLUTE path `Command::new` would execute, so the pre-spawn
+# integrity check hashes the exact file that is spawned instead of a CWD-relative
+# name. The de-facto cross-platform `which` implementation (already in the tree,
+# used windows-only for shell detection) — library-first over hand-rolled PATH
+# scanning. Behind the optional `rdp-sidecar` feature.
+which = { version = "7", optional = true }
+ringbuf = "0.5.2"
+# Local crash-report / diagnostics redaction: pattern-based masking of
+# credentials, tokens, IPs, hostnames and home paths. Already in the workspace
+# tree (via tracing-subscriber's env-filter), so this adds no new crate.
+regex = "1"
+# The local machine's host name, masked from crash reports and exported logs.
+# Already in the workspace tree, so this adds no new crate.
+gethostname = "1"
+shellexpand = "3.1"
+# ZIP reader for the `.termihub-plugin` package format (#1989). Used instead of
+# hand-rolled archive parsing to open a package and read its `manifest.json`.
+# Behind the optional `plugin` feature so it is only compiled when the plugin
+# system is built.
+zip = { workspace = true, optional = true }
+# The stable ABI contract shared by the host and every plugin (#1990): the ABI
+# and toolchain types the host's load gates check. Behind `plugin`.
+termihub-plugin-api = { path = "../plugin-api", optional = true }
+# The library half of the out-of-process plugin runner (#4182): the pure load
+# gates (digest pin, ABI gate, toolchain rule — shared so the host and the runner
+# enforce the identical sequence), the sandbox policy types and the host<->runner
+# IPC protocol. Pulls no tokio/Tauri; only the binary target is the sidecar.
+# Behind `plugin`. `default-features = false` keeps the runner-only `runner`
+# feature (dlopen + self-confinement) OFF: termiHub never loads a plugin
+# in-process (ADR-19, #4373), and that is a compile-time fact, not a convention.
+# scripts/internal/check-crate-policy.mjs fails CI if this ever enables it.
+termihub-plugin-runner = { path = "../plugin-runner", optional = true, default-features = false }
+# Embedded HTTP/FTP/TFTP file servers (#2192), so the same server implementations
+# run on the desktop or a remote agent. Behind the optional `embedded-servers`
+# feature so non-hosting core consumers do not pull the web-server stack.
+# `axum` + `tower-http` serve the HTTP file server; `libunftp` + `unftp-sbe-fs`
+# power the FTP server; `chrono` timestamps `started_at`. The TFTP server is
+# hand-rolled over std UDP (RFC 1350) — no crate.
+axum = { version = "0.7", optional = true }
+tower-http = { version = "0.5", features = ["fs"], optional = true }
+# The HTTP server runs its own accept loop (#4399) so it can refuse connections
+# beyond `max_concurrent_sessions` before serving them, which `axum::serve` 0.7
+# cannot: `hyper` serves each admitted connection (HTTP/1 with a header-read
+# timeout), `hyper-util` adapts the tokio socket and the axum router, and
+# `tower` attaches the peer address to each request. All three are already in
+# the tree via axum with these features, so this adds no new crate.
+hyper = { version = "1", features = ["http1", "server"], optional = true }
+hyper-util = { version = "0.1", features = [
+    "tokio",
+    "server",
+    "service",
+    "http1",
+], optional = true }
+tower = { version = "0.5", features = ["util"], optional = true }
+# The embedded server implementations use `anyhow` for their internal
+# error plumbing (`Context`, `anyhow!`); gated behind `embedded-servers` so the
+# rest of core keeps its `thiserror`-only error surface.
+anyhow = { version = "1", optional = true }
+libunftp = { version = "0.27.1", optional = true }
+# The auth/storage traits `libunftp` builds on moved into `unftp-core` in 0.23.
+unftp-core = { version = "0.1.2", optional = true }
+unftp-sbe-fs = { version = "0.4.2", optional = true }
+# Ed25519 plugin package signing / verification (#2036). Mature, misuse-resistant
+# Ed25519 implementation (library-first over hand-rolled curve code). The keygen
+# tool draws its 32-byte seed from `rand`'s `OsRng` (already a core dependency),
+# so no `rand_core` feature is needed. Behind `plugin`. 3.x pulls
+# curve25519-dalek >= 5.1 (RUSTSEC-2026-0620 fixed; 2.x is stuck on 4.1.3).
+ed25519-dalek = { version = "3", optional = true }
+# Base64 codec used by the `plugin` feature for the 32-byte public key and
+# 64-byte signature in `signature.json` (#2036), and by the `docker` feature to
+# move file content across the `docker exec` boundary.
+base64 = { version = "0.22", optional = true }
+# Constant-time equality for the embedded HTTP server's Basic-auth credential
+# check, so credential verification cannot leak via timing. Already
+# in the workspace tree (a transitive dependency of `argon2`), so this adds no
+# new supply-chain surface. Behind the optional `embedded-servers` feature.
+subtle = { version = "2", optional = true }
+# `http_body::Body` trait, implemented by the embedded HTTP server's access-log
+# body wrapper to count streamed bytes and time a download to its
+# last byte. Already in the tree via axum/hyper — adds no new crate. Behind the
+# optional `embedded-servers` feature.
+http-body = { version = "1", optional = true }
+# HTTP client for the periodic HTTP monitor service (#2592), hostable on the
+# desktop or a remote agent. `rustls-tls` avoids an OpenSSL dependency for the
+# agent's musl cross-compilation; `blocking` backs the offline unit test that
+# obtains a real `reqwest::Error`. Already in the workspace tree (the desktop
+# and agent both depend on `reqwest`), so this adds no new crate. Behind the
+# optional `http-monitor` feature.
+reqwest = { version = "0.12", default-features = false, features = [
+    "rustls-tls",
+    "blocking",
+], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+# Read the real uid (`getuid`) to verify a local-IPC directory is owned by the
+# current user before binding into it, rather than trusting a squattable
+# `/tmp/termihub` — see `ipc::ensure_private_dir`.
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The user's preferred locale (CoreFoundation), used to give local shells a
+# UTF-8 LANG when the app is launched from Finder/Dock without one (#4336).
+sys-locale = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+# The shared current-user SID / protected-DACL helper (#4322): the per-user DACL
+# of a security-hardened local-IPC listener (the security analog of the Unix
+# socket's 0o700 permissions, `ipc::ListenerSecurity::CurrentUserOnly`) and the
+# accept-time peer-SID check.
+termihub-win-security = { path = "../win-security" }
+# Win32 FFI for the rest of core's Windows code (open-ports listing, console
+# probe, plugin-runner watchdog, socket duplication).
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    # Spawn-free open-ports listing (#3814): socket owner tables + process
+    # snapshot, and the console probe of `util::no_window`'s Windows test.
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Console",
+    # The plugin-runner watchdog reads a runner's commit charge
+    # (`K32GetProcessMemoryInfo`) to tell a hang near its job memory limit
+    # from a plain hang (#4240).
+    "Win32_System_ProcessStatus",
+    # The plugin bridge checks a socket's provider hands out kernel (IFS)
+    # handles before duplicating it into a runner (#4219).
+    "Win32_Networking_WinSock",
+    # The plugin filesystem bridge opens with `FILE_FLAG_OPEN_REPARSE_POINT` and
+    # re-verifies the handle's final path (`GetFinalPathNameByHandleW`) is under
+    # the canonical root (#4391).
+    "Win32_Storage_FileSystem",
+    # Crash reports list every loaded module (#4795): `GetModuleHandleExW` pins
+    # a module while its PE headers are read for the PDB id.
+    "Win32_System_LibraryLoader",
+    # The TLS root snapshot of a sandboxed plugin (#4811): the host reads the
+    # system `ROOT` / `AuthRoot` / `Disallowed` certificate stores.
+    "Win32_Security_Cryptography",
+    # The USB identity of a COM port for serial auto-reconnect (#5394): find the
+    # port's devnode (SetupAPI + its `PortName` registry value) and walk the
+    # device tree (CfgMgr) up to the USB device.
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_System_Registry",
+] }
+# Read Git for Windows' `InstallPath` from HKLM/HKCU\SOFTWARE\GitForWindows so
+# Git Bash is discoverable regardless of install location — see
+# `session::shell::git_bash_candidates`.
+winreg = "0.55"
+# Locate `git.exe` on PATH (winget/scoop/choco/custom installs) to derive the
+# sibling `bin\bash.exe` — see `session::shell::git_bash_candidates`.
+which = "7"
+
+# CLI for the plugin packaging tooling (#1994). Gated behind `plugin` so it (and
+# its use of `termihub_core::plugin`) is only built when that feature is on;
+# without the gate, a default-feature `cargo build` would try to compile it and
+# fail. Driven by `scripts/package-plugin.{sh,cmd}`.
+[[bin]]
+name = "termihub-plugin-pack"
+path = "src/bin/plugin_pack.rs"
+required-features = ["plugin"]
+
+# Plugin code-signing tools (#2036), gated behind `plugin` like the packer:
+# `plugin-keygen` mints an Ed25519 publisher keypair; `plugin-sign` writes a
+# `signature.json` into a built package. Driven from `scripts/package-plugin.*`.
+[[bin]]
+name = "termihub-plugin-keygen"
+path = "src/bin/plugin_keygen.rs"
+required-features = ["plugin"]
+
+[[bin]]
+name = "termihub-plugin-sign"
+path = "src/bin/plugin_sign.rs"
+required-features = ["plugin"]
+
+[dev-dependencies]
+async-trait = { workspace = true }
+# `ServiceExt::oneshot` for driving the embedded HTTP router in unit tests
+# (#2192) without binding a real socket.
+tower = { version = "0.5", features = ["util"] }
+temp-env = "0.3"
+# Split built shell commands back into words in tests (sftp_ops), to prove each
+# quoted path stays one argument.
+shlex = "1"
+tokio = { version = "1", features = ["rt", "macros", "time", "sync", "net", "test-util", "process"] }
+serde_json = { workspace = true }
+russh = { workspace = true }
+# Property-based testing for the panel-tree algebra (#2143) — its pure-function
+# tree operations have a clean invariant shape ideal for proptest.
+proptest = "1"
+# Serializes integration tests that mutate shared single-instance container
+# state (e.g. the network-fault-proxy's `tc` qdisc) so the suite is parallel-safe
+# regardless of `--test-threads` (#864).
+serial_test = "3"
+# A full terminal-screen emulator for the setup-echo tests (#7562): they check
+# what the user would see after the filter, so the model must understand every
+# redraw sequence readline/ZLE/fish emit (CSI G/H/P/@, scroll regions, ...).
+# MIT, on alacritty's `vte`. Test-only — never in a shipping build.
+vt100 = "0.18"
+# Generate the TypeScript connection-config DTOs from their Rust source of truth, so the TS↔Rust
+# interfaces are never hand-duplicated (ts-rs, part of #3088). The `#[derive(TS)]` and `#[ts(...)]`
+# attrs are gated behind `#[cfg_attr(test, …)]`, so ts-rs is compiled ONLY under `cargo test` and is
+# entirely absent from the release binary (`cargo build`). Generation = running the emitted
+# `export_bindings_*` tests; a CI gate then fails on stale output. Matches the version wired for
+# `src-tauri`.
+ts-rs = "12"
+# The socket type surge-ping's `Icmpv4Packet::decode` takes, so the ping tests can
+# decode a real raw echo reply and assert its TTL is reported (#4337). Same 0.6 line
+# surge-ping already pulls in — no new crate in the lockfile.
+socket2-surge = { package = "socket2", version = "0.6" }
+# Test-only: the in-process loader baseline (plugin_host_roundtrip, plugin_abi_1_1,
+# plugin_runner_perf) and the Linux namespace probe need the runner half of the
+# library (#4373). A dev-dependency never reaches a shipping build.
+termihub-plugin-runner = { path = "../plugin-runner", features = ["runner"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+# `tests/sideloaded_conpty.rs` (#4130): preload the staged `conpty.dll` by full
+# path (`LoadLibraryW`) and turn on VT output in its PTY child (console APIs).
+# `tests/plugin_runner_sandbox.rs` (#4187): a canary named pipe the sandboxed
+# plugin must not open.
+# `tests/common/raw_conpty.rs` (#6078): a bare pseudoconsole with chosen flags
+# and host (CreatePseudoConsole by GetProcAddress, CreateProcessW).
+# `backends::local_shell_scratch_env` (#6766): the Documents known folder for
+# the PSReadLine shim's `PSModulePath` (SHGetKnownFolderPath, CoTaskMemFree).
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+
+[features]
+default = []
+# Structured logging for the always-compiled core modules that emit diagnostics
+# (currently the transfer registry's illegal-transition warning). An
+# explicit feature — rather than the implicit one, which is suppressed because
+# other features reference `dep:tracing` — so a consumer that wants those logs
+# (the desktop) can opt in, while `cargo test -p termihub-core` (default) compiles
+# them out and stays tracing-free.
+tracing = ["dep:tracing"]
+# The shared rotating log-file writer and russh clamp (`diagnostics::file_log`,
+# #4319), used by both the desktop and the agent.
+file-log = ["dep:tracing-subscriber", "dep:tracing"]
+# Ed25519 verification of agent update binaries (#3213 / #3330): the
+# trusted release key(s) compiled in from `crates/agent/keys/update-signing.pub.pem`,
+# the domain-separated signed message, and the release/dev signature policy.
+# Shared by the agent (self-update apply gate) and the desktop (verify before
+# every deploy path) so the two can never drift apart.
+agent-update-signing = [
+    "dep:ed25519-dalek",
+    "dep:base64",
+    "dep:tracing",
+]
+# Deterministic test signing helpers (`agent_update_signature::test_support`)
+# for the agent's and desktop's own tests. Enabled only from `[dev-dependencies]`
+# — never in a shipping build.
+agent-update-signing-test-support = ["agent-update-signing"]
+# Deterministic test signing helpers for the curated plugin-index signature
+# (`plugin::index_signature::test_support`, #3716). Enabled only from
+# `[dev-dependencies]` — never in a shipping build.
+plugin-index-signing-test-support = ["plugin"]
+# In-process keyboard-interactive SSH server (`backends::ssh::ki_test_server`)
+# for other crates' tests — the agent's relayed OTP end-to-end suite (#3436).
+# Enabled only from `[dev-dependencies]` — never in a shipping build.
+ssh-test-support = ["ssh"]
+# The scratch HOME/ZDOTDIR/XDG_*/HISTFILE for tests that start a real shell
+# (`backends::local_shell_scratch_env`, #6759), for other crates' tests.
+# On Windows it reads the Documents known folder for the PSReadLine shim's
+# `PSModulePath` (#6766), hence the two windows-sys features.
+# Enabled only from `[dev-dependencies]` — never in a shipping build.
+shell-test-support = [
+    "local-shell",
+    "windows-sys/Win32_UI_Shell",
+    "windows-sys/Win32_System_Com",
+]
+# Fixture addressing (`test_fixtures`: ports/containers from dev.local.json) and
+# the skip-or-fail gate shared by every crate's integration tests (#4338).
+# Enabled only from `[dev-dependencies]` — never in a shipping build.
+fixture-test-support = []
+# Embedded HTTP/FTP/TFTP file servers (#2192). Pulls the web-server stack
+# (`axum`/`tower-http` for HTTP, `libunftp`/`unftp-sbe-fs` for FTP) plus `chrono`
+# for status timestamps and `tracing` for lifecycle logs. Enabled by the desktop
+# (`src-tauri`) and the agent so both can host the servers.
+embedded-servers = [
+    "dep:axum",
+    "dep:tower-http",
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:tower",
+    "dep:libunftp",
+    "dep:unftp-core",
+    "dep:unftp-sbe-fs",
+    "chrono/clock",
+    "chrono/serde",
+    "dep:tracing",
+    "dep:anyhow",
+    "tokio/fs",
+    # Optional HTTP Basic auth for the HTTP server: `base64` decodes
+    # the `Authorization: Basic` header, (always-on) `sha2` reduces credentials
+    # to a fixed-length digest, and `subtle` compares those digests in constant
+    # time.
+    "dep:base64",
+    "dep:subtle",
+    # Access-log body wrapper for the HTTP server.
+    "dep:http-body",
+]
+# Plugin package format + manifest schema/validation (#1989), plus the native
+# plugin host (#1995), which runs every native plugin in an out-of-process
+# sandboxed runner and never opens a plugin library itself (ADR-19). Pulls `zip`
+# to read `.termihub-plugin` archives, `termihub-plugin-api` for the stable ABI
+# contract, and the runner library's shared gates and IPC protocol.
+plugin = [
+    "dep:zip",
+    "dep:termihub-plugin-api",
+    "dep:termihub-plugin-runner",
+    # Package code-signing substrate (#2036): Ed25519 signatures over a per-entry
+    # SHA-256 digest map, base64-encoded in `signature.json` (the always-on
+    # `sha2`/`hex` do the digest and key-fingerprint rendering, #4365).
+    "dep:ed25519-dalek",
+    "dep:base64",
+    # A log line for each confirmed install/update downgrade; the
+    # semver precedence compare itself uses the always-on `semver` dependency.
+    "dep:tracing",
+]
+# Periodic HTTP monitor service (#2592), hostable on the desktop or a remote
+# agent. Pulls `reqwest` for the checks, `uuid` for monitor ids, `tracing` for
+# lifecycle logs, and `tokio/rt` for the per-monitor poll runtime. Enabled by the
+# desktop (`src-tauri`) and the agent so both can host the monitor.
+http-monitor = ["dep:reqwest", "dep:uuid", "dep:tracing", "tokio/rt"]
+serial = ["dep:serial2", "dep:serial2-tokio", "dep:tracing", "dep:alphanumeric-sort"]
+local-shell = ["dep:portable-pty", "dep:tracing", "dep:sysinfo"]
+telnet = ["dep:tracing"]
+# The outbound SOCKS/HTTP proxy dialer (`backends::proxy_dial`, #4867/#4897),
+# shared by the SSH backend and a direct VNC connection. Internal: the `ssh`
+# and `vnc` features enable it.
+proxy-dial = ["dep:zeroize", "dep:data-encoding", "dep:tracing"]
+ssh = [
+    "proxy-dial",
+    "dep:russh",
+    "dep:zeroize",
+    "dep:russh-sftp",
+    "dep:uuid",
+    "dep:tracing",
+    "dep:aes",
+    "dep:cbc",
+    "dep:md5",
+    "dep:sec1",
+    "dep:data-encoding",
+    "dep:p256",
+    "dep:p384",
+    "dep:p521",
+    # Constant-time comparison of the X11 forwarding cookie (x11_req.rs, #7566).
+    "dep:subtle",
+    # Local-file streaming for the SFTP transfer path (files/transfer/sftp.rs:
+    # local read/append/create/metadata/remove). Without it a `--features ssh`
+    # isolation build fails with `cannot find fs in tokio` (mirrors the `ftp`
+    # feature, which enables it for files/transfer/ftp.rs).
+    "tokio/fs",
+]
+docker = [
+    "dep:bollard",
+    "dep:futures-util",
+    "dep:tracing",
+    # base64 codec for moving file content across the `docker exec` boundary
+    # — replaces a hand-rolled encoder/decoder with the battle-tested
+    # crate. Already compiled into every shipping build (src-tauri + agent both
+    # depend on it non-optionally), so this adds no new supply-chain surface.
+    "dep:base64",
+    # Local-file streaming for the Docker transfer executor
+    # (files/transfer/docker.rs: local read/append/create/metadata/remove).
+    "tokio/fs",
+    # `StreamReader` adapts the `docker exec` stdout stream into an `AsyncRead`.
+    "tokio-util/io",
+]
+wsl = ["dep:portable-pty", "dep:tracing", "dep:uuid"]
+# Queued local-disk file copies (files/transfer/local.rs #3567):
+# the chunked, pausable/resumable copy behind local and local <-> WSL (UNC)
+# copies. Needs `tokio/fs` for the streaming and `tracing` for the shared
+# attempt orchestration's logs.
+local-transfer = ["dep:tracing", "tokio/fs"]
+ftp = [
+    "dep:suppaftp",
+    "dep:tokio-rustls",
+    "dep:webpki-roots",
+    "dep:tracing",
+    # Local-file streaming for FTP transfers (RETR → local, local → STOR).
+    "tokio/fs",
+]
+# Test-only FTPS trust anchors (`backends::ftp::test_support`, #4006): lets the
+# FTPS fixture test trust the fixture's test CA. Only adds roots, never skips
+# verification. Enabled by `--all-features` test runs and dev-dependencies —
+# never in a shipping build.
+ftp-test-support = ["ftp"]
+# Mock graphical remote-desktop backend: a protocol-less moving test pattern so
+# the shared remote-desktop layer (#1680) merges and is E2E-testable with no
+# real VNC/RDP server. Pulls no extra deps (tokio + tokio-util are core deps).
+mock-remote-desktop = []
+# VNC (RFB) graphical remote-desktop backend (#1681). Decodes framebuffer
+# updates in Rust into the shared frame stream and translates the shared input /
+# clipboard events to RFB. Depends on `ssh` because the connection editor's
+# optional SSH-tunnel group reaches the VNC server through the existing SSH
+# tunnel infrastructure.
+# A direct (untunnelled) VNC connection can go through an outbound proxy via the
+# shared `proxy-dial` dialer (#4897).
+vnc = ["dep:vnc-rs", "dep:zune-jpeg", "dep:tracing", "ssh", "proxy-dial"]
+# RDP graphical remote-desktop backend via a separately-built IronRDP sidecar
+# (#1747). This crate holds only the thin `SidecarRdp` adapter — it spawns the
+# `termihub-rdp-helper` binary and bridges its IPC into the shared #1680 layer —
+# and links NO RDP crate, so unlike a same-crate IronRDP backend it does not
+# conflict with `ssh`/russh (the #1725 blocker). The IronRDP code lives in the
+# workspace-excluded `crates/rdp-sidecar/` crate (own Cargo.lock); this feature only
+# compiles the adapter + IPC protocol + config. `tokio/process` is needed to
+# spawn/supervise the child. The sidecar binary is built separately
+# (scripts/build-rdp-sidecar.sh) and bundled next to the app binary.
+rdp-sidecar = [
+    "dep:rmp-serde",
+    "dep:tracing",
+    "tokio/process",
+    # Pre-spawn SHA-256 integrity verification of the bundled sidecar (#1762)
+    # uses the always-on `util::sha256` (sha2/hex are no longer optional, #4365).
+    # Resolve the bare-name helper fallback to an absolute PATH entry so the
+    # integrity check hashes the exact file that is spawned.
+    "dep:which",
+]
+
+# `cfg(coverage)` is set by cargo-llvm-cov only (#4693): coverage-only code
+# (the runner's LLVM profile output) compiles in nowhere else.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }

@@ -157,8 +157,8 @@ class TestVersion:
         assert parse_agent_version(f"termihub-agent {version}") == version
 
     def test_workspace_version_skips_dependency_versions(self, tmp_path):
-        (tmp_path / "agent").mkdir()
-        (tmp_path / "agent" / "Cargo.toml").write_text(
+        (tmp_path / "crates" / "agent").mkdir(parents=True)
+        (tmp_path / "crates" / "agent" / "Cargo.toml").write_text(
             '[dependencies]\nversion = "9.9.9"\n[package]\nname = "a"\nversion = "1.2.3"\n'
         )
         assert workspace_agent_version(tmp_path) == "1.2.3"

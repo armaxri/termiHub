@@ -124,7 +124,7 @@ def test_a_suite_can_override_the_history(tmp_path, monkeypatch):
 
 
 def test_shell_env_keep_name_matches_the_rust_constant():
-    rust = Path(psreadline.__file__).resolve().parents[3] / "src-tauri/src/utils/test_bridge.rs"
+    rust = Path(psreadline.__file__).resolve().parents[3] / "app/src-tauri/src/utils/test_bridge.rs"
     assert (
         f'pub const TEST_SHELL_ENV_KEEP_ENV: &str = "{SHELL_ENV_KEEP_ENV}";'
         in rust.read_text(encoding="utf-8")

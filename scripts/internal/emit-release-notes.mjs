@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Emit the desktop app's self-update *security marker* into a release body.
 //
-// The in-app self-update check (src-tauri/src/commands/update.rs) decides a
+// The in-app self-update check (app/src-tauri/src/commands/update.rs) decides a
 // GitHub release is a *security* update by testing whether the release body
 // carries an anchored "<!-- security -->" marker — at the start of the body or
 // alone on its own line, never quoted inline in prose (#4389); when it does, the
@@ -23,7 +23,7 @@
 import { readFileSync } from "node:fs";
 import { isMainModule } from "./is-main-module.mjs";
 
-/** The exact string src-tauri/src/commands/update.rs looks for. Keep in sync. */
+/** The exact string app/src-tauri/src/commands/update.rs looks for. Keep in sync. */
 export const SECURITY_MARKER = "<!-- security -->";
 
 /**
@@ -35,7 +35,7 @@ export const SECURITY_MARKER = "<!-- security -->";
  * prose (e.g. the CHANGELOG entry describing the update checker) does not count
  * (#4389). CRLF line endings are tolerated.
  *
- * Mirrors `is_security_release` in src-tauri/src/commands/update.rs; both are
+ * Mirrors `is_security_release` in app/src-tauri/src/commands/update.rs; both are
  * pinned by the shared cases in security-marker-cases.json.
  *
  * @param {unknown} notes - Release notes / release body.

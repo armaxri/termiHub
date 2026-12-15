@@ -1,0 +1,102 @@
+/* === Dialog Entry Animations === */
+@keyframes dialog-overlay-show {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-content-show {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -47%) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* === Generic utility animations === */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* === Shared rotation spinner ===
+   The single 0deg→360deg rotation shared by every loading spinner in the app.
+   Consolidated from ~16 identical per-component `@keyframes *-spin` blocks
+   (#2605). Each spinner references this one keyframe from its own `animation`
+   shorthand, which still carries that site's own duration/timing. Pair with
+   `.motion-essential-spinner` where the spinner is the sole progress cue, so it
+   renders as a static icon (never a frozen mid-frame or a blinking pulse) under
+   reduced motion, alongside a steady text label (see the backstop below). */
+@keyframes th-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* === Essential loading motion ===
+   A loading spinner is often the *sole* "work in progress" cue (the connection
+   overlay, agent setup, file loads). Spinners tagged `.motion-essential-spinner`
+   spin normally with full motion. Under reduced motion they render as a
+   **static** icon — no rotation and no opacity pulse (an earlier pulse read as
+   blinking, #4039) — and every such spinner sits next to a steady text label
+   ("Connecting…", "Working…", "Updating…") that carries the progress signal
+   instead. Components that would otherwise rely on the rotation alone add that
+   label via `usePrefersReducedMotion()` (app/src/hooks/usePrefersReducedMotion.ts).
+   Add the class alongside a component's own spin class; it only changes the
+   reduced-motion behaviour. */
+
+/* === Reduced-motion backstop ===
+   Global safety net for users who ask the OS to minimize non-essential motion
+   (`prefers-reduced-motion: reduce`). Per-component guards still take precedence
+   where they exist; this block guarantees that any animation or transition that
+   was NOT individually guarded is neutralized rather than played. Animation
+   durations collapse to a single frame (kept non-zero so `animationend`
+   listeners, e.g. a dialog's exit, still fire), iteration counts drop to one,
+   and smooth scrolling is disabled.
+
+   Transitions are switched off outright rather than shortened (#6450). The
+   default `transition-property` is `all`, so a shortened duration on `*` gave
+   every element, also one that never declared a transition, a one-frame
+   transition of every property: code that restyles and measures right away
+   (the middle cut, the fitters, tab sizing) then read the old width. With no
+   transition at all a style change is visible in the same frame, and nothing
+   moves. No code waits for `transitionend`. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Essential progress spinners render as a still icon in their resting pose —
+     no rotation, no pulse, and no collapsed single frame (which could strand
+     the icon at an arbitrary angle). The adjacent text label carries the
+     progress signal (#4039). */
+  .motion-essential-spinner {
+    animation: none !important;
+  }
+}

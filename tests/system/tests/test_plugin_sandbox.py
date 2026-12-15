@@ -18,7 +18,7 @@ renders with zero CSP violations and the parser rewrites terminal output.
 Runs on the integration legs only (real built app; not per-PR CI), like
 ``test_csp.py`` — the CSP is only enforced in a production WebView build. The
 test build re-adds only the loopback ``ws://`` bridge allowance to
-``connect-src`` at startup (``src-tauri/src/utils/test_bridge.rs``);
+``connect-src`` at startup (``app/src-tauri/src/utils/test_bridge.rs``);
 ``script-src`` still carries the production policy.
 """
 
@@ -28,7 +28,7 @@ from termihub_harness import PluginsUi, SettingsUi, SystemTest, TerminalUi
 
 pytestmark = pytest.mark.integration
 
-# Must match CSP_VIOLATION_SINK_TESTID in src/security/cspViolationReporter.ts.
+# Must match CSP_VIOLATION_SINK_TESTID in app/src/security/cspViolationReporter.ts.
 CSP_SINK = "csp-violations"
 
 

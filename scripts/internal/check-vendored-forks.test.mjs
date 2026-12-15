@@ -16,7 +16,7 @@ import {
 const SHA = "f8ac0ee4915e8e1e1adb8880a0716761b91281f6";
 
 const FORK = {
-  path: "vendor/vnc-rs",
+  path: "crates/vendor/vnc-rs",
   crate: "vnc-rs",
   upstream_repo: "https://github.com/HsuJv/vnc-rs",
   upstream_branch: "main",
@@ -50,7 +50,7 @@ const DOC = [
   "| --- | --- | --- | --- | --- | --- | --- |",
   "| `vnc-rs` | 0.5.3 | `Cargo.lock` | RFB | no | fork | fuzz |",
   "| `russh` | 0.61 | `Cargo.lock` | SSH | no | caps | fixtures |",
-  "| `suppaftp` | 11 | `Cargo.lock`, `rdp-sidecar/Cargo.lock` | FTP | yes | v11 | fixture |",
+  "| `suppaftp` | 11 | `Cargo.lock`, `crates/rdp-sidecar/Cargo.lock` | FTP | yes | v11 | fixture |",
   "",
   "## Next section",
   "| `ignored` | 1 | `Cargo.lock` | x | yes | x | x |",
@@ -88,8 +88,8 @@ const WATCHED_SHA = "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f";
 
 const WATCHED = {
   crate: "ironrdp-connector",
-  consumed_by: "rdp-sidecar/Cargo.toml dependency (crates.io)",
-  lockfile: "rdp-sidecar/Cargo.lock",
+  consumed_by: "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+  lockfile: "crates/rdp-sidecar/Cargo.lock",
   reason: "connector fixes pending a release (#5139)",
   upstream_repo: "https://github.com/Devolutions/IronRDP",
   upstream_branch: "master",
@@ -108,12 +108,12 @@ const WATCHED = {
 function repo(overrides = {}) {
   return {
     manifest: { forks: [FORK], watched: [WATCHED] },
-    vendorDirs: ["vendor/vnc-rs"],
-    forkFiles: new Map([["vendor/vnc-rs", { cargoToml: CARGO_TOML, readme: README }]]),
+    vendorDirs: ["crates/vendor/vnc-rs"],
+    forkFiles: new Map([["crates/vendor/vnc-rs", { cargoToml: CARGO_TOML, readme: README }]]),
     doc: DOC,
     locks: new Map([
       ["Cargo.lock", lockedVersions(LOCK)],
-      ["rdp-sidecar/Cargo.lock", lockedVersions(SIDECAR_LOCK)],
+      ["crates/rdp-sidecar/Cargo.lock", lockedVersions(SIDECAR_LOCK)],
     ]),
     ...overrides,
   };
@@ -189,7 +189,7 @@ describe("watchedProblems", () => {
     const entry = { ...WATCHED, reviewed_version: "0.11.0" };
     expect(watchedProblems([entry], [FORK], locks)).toEqual([
       expect.stringContaining(
-        "reviewed_version 0.11.0 (line 0.11), but rdp-sidecar/Cargo.lock locks 0.12.0"
+        "reviewed_version 0.11.0 (line 0.11), but crates/rdp-sidecar/Cargo.lock locks 0.12.0"
       ),
     ]);
   });
@@ -199,7 +199,7 @@ describe("watchedProblems", () => {
     const entry = {
       ...rest,
       reviewed_commit: "0db28d5",
-      path: "rdp-sidecar/vendor/ironrdp-connector",
+      path: "crates/rdp-sidecar/vendor/ironrdp-connector",
       deltas: [],
       pending: [{ summary: "x", refs: [] }],
     };
@@ -228,13 +228,13 @@ describe("watchedProblems", () => {
       expect.arrayContaining([expect.stringContaining('unknown lockfile "nope.lock"')])
     );
     expect(watchedProblems([{ ...WATCHED, crate: "ironrdp-gone" }], [], locks)).toEqual(
-      expect.arrayContaining([expect.stringContaining("not in rdp-sidecar/Cargo.lock")])
+      expect.arrayContaining([expect.stringContaining("not in crates/rdp-sidecar/Cargo.lock")])
     );
   });
 
   it("flags an ironrdp crate in the sidecar lock that is neither forked nor watched", () => {
     expect(watchedProblems([], [FORK], locks)).toEqual([
-      expect.stringContaining("`ironrdp-connector` is locked in rdp-sidecar/Cargo.lock"),
+      expect.stringContaining("`ironrdp-connector` is locked in crates/rdp-sidecar/Cargo.lock"),
     ]);
     const forked = { ...FORK, crate: "ironrdp-connector" };
     expect(watchedProblems([], [forked], locks)).toEqual([]);
@@ -248,7 +248,7 @@ describe("watchlistRows", () => {
     expect(rows[2]).toEqual({
       crate: "suppaftp",
       line: "11",
-      lockfiles: ["Cargo.lock", "rdp-sidecar/Cargo.lock"],
+      lockfiles: ["Cargo.lock", "crates/rdp-sidecar/Cargo.lock"],
       stable: "yes",
     });
   });
@@ -264,13 +264,15 @@ describe("findProblems", () => {
   });
 
   it("flags an unregistered vendored directory", () => {
-    const problems = findProblems(repo({ vendorDirs: ["vendor/vnc-rs", "vendor/new-fork"] }));
+    const problems = findProblems(
+      repo({ vendorDirs: ["crates/vendor/vnc-rs", "vendor/new-fork"] })
+    );
     expect(problems).toEqual([expect.stringContaining("vendor/new-fork: vendored directory")]);
   });
 
   it("flags a registered fork whose directory is gone", () => {
     const problems = findProblems(
-      repo({ forkFiles: new Map([["vendor/vnc-rs", { cargoToml: null, readme: null }]]) })
+      repo({ forkFiles: new Map([["crates/vendor/vnc-rs", { cargoToml: null, readme: null }]]) })
     );
     expect(problems).toEqual([expect.stringContaining("directory does not exist")]);
   });
@@ -278,7 +280,7 @@ describe("findProblems", () => {
   it("flags a re-based Cargo.toml the register does not know about", () => {
     const toml = CARGO_TOML.replace('version = "0.5.3"', 'version = "0.6.0"');
     const problems = findProblems(
-      repo({ forkFiles: new Map([["vendor/vnc-rs", { cargoToml: toml, readme: README }]]) })
+      repo({ forkFiles: new Map([["crates/vendor/vnc-rs", { cargoToml: toml, readme: README }]]) })
     );
     expect(problems).toEqual([expect.stringContaining('Cargo.toml version is "0.6.0"')]);
   });
@@ -287,7 +289,7 @@ describe("findProblems", () => {
     const problems = findProblems(
       repo({
         forkFiles: new Map([
-          ["vendor/vnc-rs", { cargoToml: CARGO_TOML, readme: "A fork of vnc-rs 0.5.3." }],
+          ["crates/vendor/vnc-rs", { cargoToml: CARGO_TOML, readme: "A fork of vnc-rs 0.5.3." }],
         ]),
       })
     );
@@ -324,10 +326,10 @@ describe("findProblems", () => {
   it("flags a watchlisted crate missing from a named lockfile", () => {
     const doc = DOC.replace(
       "| `russh` | 0.61 | `Cargo.lock` |",
-      "| `russh` | 0.61 | `rdp-sidecar/Cargo.lock` |"
+      "| `russh` | 0.61 | `crates/rdp-sidecar/Cargo.lock` |"
     );
     expect(findProblems(repo({ doc }))).toEqual([
-      expect.stringContaining("not in rdp-sidecar/Cargo.lock"),
+      expect.stringContaining("not in crates/rdp-sidecar/Cargo.lock"),
     ]);
   });
 

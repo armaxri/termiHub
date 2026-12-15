@@ -18,7 +18,7 @@ crate-type = ["cdylib", "rlib"]
 # The stable ABI contract, compiled into BOTH the host and this plugin. A plugin
 # MUST be built against the same major ABI version the target host ships (see the
 # ABI caveat in docs/plugin-authoring.md); the host refuses to load a mismatch.
-termihub-plugin-api = { path = "../../../plugin-api" }
+termihub-plugin-api = { path = "../../../crates/plugin-api" }
 # Parse the session `configSchema` JSON the host hands to create_backend.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

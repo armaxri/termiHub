@@ -379,7 +379,7 @@ def test_the_real_harness_is_bound_to_the_real_app():
 
 
 def test_the_real_store_shape_resolves_and_has_the_composed_layout():
-    keys, unresolved = hb.load_store_keys(REPO_ROOT / "src")
+    keys, unresolved = hb.load_store_keys(REPO_ROOT / "app" / "src")
     assert unresolved == []
     assert {"rootPanel", "tabGroups", "sidebarWidth", "layoutConfig"} <= keys
 
@@ -395,6 +395,6 @@ def test_the_guard_would_have_failed_the_copy_change_of_7100():
             self.driver.get_state("agentUpdatesWaitingForNothing")
         """
     )
-    keys, _ = hb.load_store_keys(REPO_ROOT / "src")
+    keys, _ = hb.load_store_keys(REPO_ROOT / "app" / "src")
     report = hb.evaluate({"tests/test_x.py": scan}, app, keys)
     assert len(report.unbound_copy) == 1 and len(report.unbound_state) == 1

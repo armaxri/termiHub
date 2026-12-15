@@ -2,7 +2,7 @@
 
 termiHub is a cross-platform terminal hub built with Tauri 2 (Rust backend) + React 18 (TypeScript frontend). It supports local shells, SSH, serial, and telnet connections with VS Code-inspired UI, split views, drag-and-drop tabs, and SFTP file browsing. See [docs/architecture.md](../docs/architecture.md) for the full architecture documentation.
 
-> **Connection monitoring**: The **Open Connections panel** (`src/components/OpenConnections/OpenConnectionsModal.tsx`) is the primary place to inspect and kill all open connections across every subsystem. It is accessible from the Settings wheel menu in the Activity Bar and covers local sessions, agent connections, sessions on agents, SSH tunnels, SFTP, and monitoring. When investigating connection leaks or resource cleanup issues, start here.
+> **Connection monitoring**: The **Open Connections panel** (`app/src/components/OpenConnections/OpenConnectionsModal.tsx`) is the primary place to inspect and kill all open connections across every subsystem. It is accessible from the Settings wheel menu in the Activity Bar and covers local sessions, agent connections, sessions on agents, SSH tunnels, SFTP, and monitoring. When investigating connection leaks or resource cleanup issues, start here.
 
 ---
 
@@ -46,7 +46,7 @@ Once the design is settled, the implementing PR documents the built result in th
 ## Project Structure
 
 ```
-src/                    # React frontend (TypeScript)
+app/src/                    # React frontend (TypeScript)
   components/           # One folder per UI area (Sidebar/, Terminal/, SplitView/, Settings/,
                         # ConnectionEditor/, DynamicForm/, NetworkTools/, RemoteDesktop/, ...)
   hooks/ services/      # React hooks; Tauri command/event wrappers (api.ts, events.ts)
@@ -54,19 +54,19 @@ src/                    # React frontend (TypeScript)
   testbridge/           # In-app WebSocket test bridge (test builds only)
   types/                # Shared TS types; types/generated/ comes from ts-rs
   i18n/ themes/ styles/ utils/ plugins/ security/ assets/ data/ test/
-src-tauri/              # Tauri desktop app
+app/src-tauri/              # Tauri desktop app
   src/                  # Rust backend: commands/ (IPC), connection/, session/, terminal/,
                         # files/, tunnel/, credential/, workspace/, *_projection/ regions, ...
   packaging/            # Per-platform bundle config (linux/, windows/, macos/entitlements/)
-core/                   # Shared Rust core (termihub-core): backends/, protocol/, session/,
+crates/core/                   # Shared Rust core (termihub-core): backends/, protocol/, session/,
                         # files/, monitoring/, network/, plugin/, ...
-agent/                  # Remote agent (termihub-agent, JSON-RPC over SSH/TCP); keys/, Cross.toml
-plugin-api/             # Plugin ABI crate
-plugin-runner/          # Out-of-process plugin host (+ fake-runner, fuzz)
-rdp-sidecar/            # RDP helper sidecar; outside the workspace, own lockfile and vendor/
-win-security/           # Windows-only security helpers shared by the Rust crates
-vendor/                 # In-tree crate forks + vendored-forks.json register
-plugins/                # Signed plugin index + trusted keys (path compiled into the app)
+crates/agent/                  # Remote agent (termihub-agent, JSON-RPC over SSH/TCP); keys/, Cross.toml
+crates/plugin-api/             # Plugin ABI crate
+crates/plugin-runner/          # Out-of-process plugin host (+ fake-runner, fuzz)
+crates/rdp-sidecar/            # RDP helper sidecar; outside the workspace, own lockfile and crates/vendor/
+crates/win-security/           # Windows-only security helpers shared by the Rust crates
+crates/vendor/                 # In-tree crate forks + vendored-forks.json register
+docs/plugin-index/                # Signed plugin index + trusted keys (path compiled into the app)
 examples/               # Example plugins (plugins/) + virtual serial loopback (serial/)
 tests/
   system/               # Python bridge system/E2E harness (WebSocket-driven)
@@ -120,10 +120,10 @@ termiHub has a shared design system (the source of truth: [`docs/design-system.m
 
 These rules hold in every session (the `ui-design` agent enforces them in depth):
 
-1. **Compose from primitives.** Build UI from the shared primitives in `src/components/ui/` (Button, Input, Field, Select, Modal, Toggle, Toast) — never a new `__btn`, bespoke input, or one-off dialog shell. If a primitive is missing or doesn't exist yet, create/extend it there rather than adding another one-off.
+1. **Compose from primitives.** Build UI from the shared primitives in `app/src/components/ui/` (Button, Input, Field, Select, Modal, Toggle, Toast) — never a new `__btn`, bespoke input, or one-off dialog shell. If a primitive is missing or doesn't exist yet, create/extend it there rather than adding another one-off.
 2. **Build on installed libraries.** Primitives are thin token'd skins over deps already in `package.json` — Modal/Select/Tabs → Radix, Field → `react-hook-form` + `zod`, toasts → `sonner`. Propose a dependency before a custom implementation (see [Prefer Libraries Over Custom Code](#dependencies--prefer-libraries-over-custom-code)).
-3. **Tokens only — no magic values.** Every color/spacing/radius/shadow/font-size/z-index/transition references a token from `src/styles/variables.css`. No raw hex, no `rgba(0,0,0,…)` overlays, no pixel radii. Add a token (with per-theme values) if one is missing; primary-button text uses `--text-on-accent`, never `#fff`.
-4. **Feedback is visible in place; toast only when it isn't** (#5859). No mutating/async action resolves silently, but the feedback is the changed screen itself: the saved row, the opened tab's green dot, the flipped toggle, the terminal output, the async Button's success flash, an `InlineStatus` line beside the button. A toast is only for failures (always), background events (transfers, scheduled or automatic runs, reconnects, things finishing off-screen) and undo offers; while a dialog is open, success/info lands in its inline status line. Long-running work uses `toast.loading()` (dismissed when the result shows in place); field errors are inline; blocking connects use the connection-overlay pattern. Every `toast.success`/`toast.info`/`toast.promise` call carries a `// toast-policy: <reason>` tag, enforced by `src/components/ui/Toast/toastPolicy.test.ts`.
+3. **Tokens only — no magic values.** Every color/spacing/radius/shadow/font-size/z-index/transition references a token from `app/src/styles/variables.css`. No raw hex, no `rgba(0,0,0,…)` overlays, no pixel radii. Add a token (with per-theme values) if one is missing; primary-button text uses `--text-on-accent`, never `#fff`.
+4. **Feedback is visible in place; toast only when it isn't** (#5859). No mutating/async action resolves silently, but the feedback is the changed screen itself: the saved row, the opened tab's green dot, the flipped toggle, the terminal output, the async Button's success flash, an `InlineStatus` line beside the button. A toast is only for failures (always), background events (transfers, scheduled or automatic runs, reconnects, things finishing off-screen) and undo offers; while a dialog is open, success/info lands in its inline status line. Long-running work uses `toast.loading()` (dismissed when the result shows in place); field errors are inline; blocking connects use the connection-overlay pattern. Every `toast.success`/`toast.info`/`toast.promise` call carries a `// toast-policy: <reason>` tag, enforced by `app/src/components/ui/Toast/toastPolicy.test.ts`.
 5. **One scrollbar, one motion language.** Scrollbars are styled globally (`global.css`) — never re-style per component. Use `--transition-*` tokens and wrap motion in `@media (prefers-reduced-motion: reduce)`.
 
 ### Rust
@@ -178,7 +178,7 @@ feat(scope): implement <feature name> (Closes #N)
 ### Debugging / Logging
 
 - **Always use the internal LogViewer** for frontend debug logging — never use `console.log`/`console.warn`/`console.error` for debug output. The LogViewer is accessible to the user; the browser DevTools console is not.
-- Use `frontendLog` from `src/utils/frontendLog.ts` to emit debug messages into the LogViewer:
+- Use `frontendLog` from `app/src/utils/frontendLog.ts` to emit debug messages into the LogViewer:
 
   ```typescript
   import { frontendLog } from "@/utils/frontendLog";
@@ -196,7 +196,7 @@ feat(scope): implement <feature name> (Closes #N)
 - Clear, descriptive naming
 - **Prefer Mermaid.js diagrams** in documentation wherever they aid understanding (flowcharts, sequence diagrams, state diagrams, etc.)
 - **Schema-driven connection forms**: connection types declare config as JSON schemas; `DynamicForm` renders them automatically — never hardcode connection UI fields
-- **Portable mode**: when `termiHub.exe` runs from a directory containing a `data/` folder, all config/data is stored there instead of the system profile path; controlled via `src-tauri/src/utils/portable.rs`
+- **Portable mode**: when `termiHub.exe` runs from a directory containing a `data/` folder, all config/data is stored there instead of the system profile path; controlled via `app/src-tauri/src/utils/portable.rs`
 
 ---
 
@@ -325,9 +325,9 @@ with another parallel checkout. Only `./scripts/dev.sh` starts the `dev_agent_po
 
 See [Contributing → Adding a New Connection Type](../docs/contributing.md#adding-a-new-connection-type). In short:
 
-1. Implement the `ConnectionType` trait (`core/src/connection/mod.rs`) in `core/src/backends/` (follow existing patterns like `local_shell.rs`, `telnet.rs`)
-2. Gate it behind a cargo feature in `core/Cargo.toml` and enable it in `src-tauri/Cargo.toml` / `agent/Cargo.toml`
-3. Register the factory — `register_core_backends()` in `core/src/connection/registry.rs` (shared), or `src-tauri/src/session/registry.rs` / `agent/src/registry.rs`
+1. Implement the `ConnectionType` trait (`crates/core/src/connection/mod.rs`) in `crates/core/src/backends/` (follow existing patterns like `local_shell.rs`, `telnet.rs`)
+2. Gate it behind a cargo feature in `crates/core/Cargo.toml` and enable it in `app/src-tauri/Cargo.toml` / `crates/agent/Cargo.toml`
+3. Register the factory — `register_core_backends()` in `crates/core/src/connection/registry.rs` (shared), or `app/src-tauri/src/session/registry.rs` / `crates/agent/src/registry.rs`
 4. No frontend changes — the settings form is rendered from the backend's `SettingsSchema`
 5. Test on target platform, run `./scripts/check.sh`
 

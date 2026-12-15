@@ -3,7 +3,7 @@
 // (#3656). Used by the Coverage workflow (coverage.yml) before it runs
 // scripts/coverage.sh, which then merges the lcov into the unified report.
 //
-// The integration-fixtures lane runs `core/tests` against live Docker fixtures
+// The integration-fixtures lane runs `crates/core/tests` against live Docker fixtures
 // under cargo-llvm-cov on its scheduled / manually dispatched runs and uploads
 // an `integration-coverage` artifact. This script:
 //

@@ -1,7 +1,7 @@
 /**
  * Node-side helper for the `unstyled-class` assertion (#4712): the class names
- * the shared `src/components/ui/` primitives emit AND that some stylesheet under
- * `src/` styles. A class on screen from this set whose rule is not in any LOADED
+ * the shared `app/src/components/ui/` primitives emit AND that some stylesheet under
+ * `app/src/` styles. A class on screen from this set whose rule is not in any LOADED
  * stylesheet means the CSS lives in a chunk that has not been loaded yet (#4708).
  * Pure hook classes no stylesheet mentions are left out on purpose.
  */
@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const SRC = join(import.meta.dirname, "..", "..", "src");
+const SRC = join(import.meta.dirname, "..", "..", "app", "src");
 const UI_DIR = join(SRC, "components", "ui");
 
 function walk(dir: string, keep: (file: string) => boolean): string[] {
@@ -38,7 +38,7 @@ function primitiveClassTokens(): Set<string> {
   return tokens;
 }
 
-/** The ui/ primitive classes that at least one `src/**\/*.css` file styles. */
+/** The ui/ primitive classes that at least one `app/src/**\/*.css` file styles. */
 export function styledPrimitiveClasses(): string[] {
   const css = walk(SRC, (f) => f.endsWith(".css"))
     .map((f) => readFileSync(f, "utf8"))

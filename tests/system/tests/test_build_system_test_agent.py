@@ -59,8 +59,8 @@ def fake_repo(tmp_path: Path) -> Path:
     for rel in (
         "scripts/internal/build-system-test-agent.sh",
         "scripts/internal/assert-no-test-signing-key.sh",
-        "agent/keys/update-signing.pub.pem",
-        "agent/keys/test-only/update-signing-TEST-ONLY.pub.pem",
+        "crates/agent/keys/update-signing.pub.pem",
+        "crates/agent/keys/test-only/update-signing-TEST-ONLY.pub.pem",
     ):
         dest = root / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -105,7 +105,7 @@ def test_builds_into_the_dedicated_target_dir(
     assert (fake_repo / expected).is_file()
     assert f"CARGO_TARGET_DIR={fx.SYSTEM_TEST_AGENT_TARGET_DIR.as_posix()}" in log
     assert "--features test-hooks" in log
-    assert ("CROSS_CONFIG=agent/Cross.toml" in log) is local_image
+    assert ("CROSS_CONFIG=crates/agent/Cross.toml" in log) is local_image
     assert not (fake_repo / "target" / TARGET).exists(), (
         "the test-key agent must never land in the release-agent output path"
     )

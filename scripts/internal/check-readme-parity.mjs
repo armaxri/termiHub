@@ -7,12 +7,12 @@
 // a message naming the mismatch when:
 //
 //   1. the "Activity Bar" bullet's view lists differ from the ActivityBar items
-//      in src/components/ActivityBar/activityBarItems.ts — the views always shown
+//      in app/src/components/ActivityBar/activityBarItems.ts — the views always shown
 //      and the ones behind the `experimental` flag;
 //   2. the "Authentication Methods" bullets differ from the SSH `authMethod`
-//      select options in core/src/backends/ssh/mod.rs, or mark another default;
+//      select options in crates/core/src/backends/ssh/mod.rs, or mark another default;
 //   3. a row of the "Keyboard Shortcuts" table differs from the defaults in
-//      src/services/keybindings.ts (macOS and Windows/Linux columns).
+//      app/src/services/keybindings.ts (macOS and Windows/Linux columns).
 //
 // check-readme-parity.test.mjs also cross-checks the keybinding parser against
 // the real DEFAULT_BINDINGS export, so a source-layout change that the regexes
@@ -31,9 +31,9 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 /** The docs that restate the facts: the user guide and the SSH guide. */
 export const USER_GUIDE = "docs/user-guide.md";
 export const SSH_GUIDE = "docs/ssh.md";
-export const ACTIVITY_BAR = "src/components/ActivityBar/activityBarItems.ts";
-export const SSH_BACKEND = "core/src/backends/ssh/mod.rs";
-export const KEYBINDINGS = "src/services/keybindings.ts";
+export const ACTIVITY_BAR = "app/src/components/ActivityBar/activityBarItems.ts";
+export const SSH_BACKEND = "crates/core/src/backends/ssh/mod.rs";
+export const KEYBINDINGS = "app/src/services/keybindings.ts";
 
 /**
  * User-guide shortcut-table rows → the binding actions they describe, in column
@@ -178,7 +178,7 @@ export function checkActivityBar(readme, source) {
 /**
  * Parse the SSH `authMethod` select options and default.
  *
- * @param {string} source - core/src/backends/ssh/mod.rs.
+ * @param {string} source - crates/core/src/backends/ssh/mod.rs.
  * @returns {{ options: { value: string, label: string }[], defaultLabel: string | null } | null}
  */
 export function parseAuthMethods(source) {
@@ -202,7 +202,7 @@ export function parseAuthMethods(source) {
  * Check the docs' "Authentication Methods" bullets.
  *
  * @param {string} readme - the doc's Markdown.
- * @param {string} source - core/src/backends/ssh/mod.rs.
+ * @param {string} source - crates/core/src/backends/ssh/mod.rs.
  * @returns {string[]} problems.
  */
 export function checkAuthMethods(readme, source) {
@@ -300,7 +300,7 @@ function parseField(chunk, name) {
 /**
  * Parse DEFAULT_BINDINGS from keybindings.ts.
  *
- * @param {string} source - src/services/keybindings.ts.
+ * @param {string} source - app/src/services/keybindings.ts.
  * @returns {Map<string, { macDefault, winLinuxDefault, macAlternates, winLinuxAlternates }>}
  */
 export function parseBindings(source) {
@@ -378,7 +378,7 @@ export function parseShortcutCell(cell) {
  * Check the docs' "Keyboard Shortcuts" table.
  *
  * @param {string} readme - the doc's Markdown.
- * @param {string} source - src/services/keybindings.ts.
+ * @param {string} source - app/src/services/keybindings.ts.
  * @returns {string[]} problems.
  */
 export function checkShortcuts(readme, source) {

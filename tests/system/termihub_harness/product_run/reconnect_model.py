@@ -25,7 +25,7 @@ from typing import Mapping, Optional, Sequence
 from .session_end_strip import LINK_HEADING, strip_layout_problems
 
 #: The one cause line per cause (``data-cause`` on the notice). Twin of the
-#: ``drop.cause.*`` entries in ``src/i18n/catalog.ts``.
+#: ``drop.cause.*`` entries in ``app/src/i18n/catalog.ts``.
 CAUSE_LINES: dict[str, str] = {
     "user": "You disconnected this session.",
     # #7077: a local shell the user ended was ended, not disconnected.

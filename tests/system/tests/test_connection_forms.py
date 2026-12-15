@@ -3,7 +3,7 @@ on the Python bridge harness (#838).
 
 The editor renders its type-specific fields from the backend
 ``DynamicForm`` schema, so a field's testid is ``field-<schemaKey>`` — the key
-the Rust schema declares (``core/src/backends/*``), not the visible label.
+the Rust schema declares (``crates/core/src/backends/*``), not the visible label.
 
 By design:
 
@@ -17,13 +17,13 @@ By design:
   shown for ``agent`` auth. The editor now shows an "SSH agent" section with the
   "Set up SSH agent" helper instead (``ssh-agent-setup-section``), so the check
   asserts that section appears for ``agent`` auth and only for it. ``agent`` is
-  a selectable ``authMethod`` in the SSH schema (``core/src/backends/ssh/mod.rs``);
+  a selectable ``authMethod`` in the SSH schema (``crates/core/src/backends/ssh/mod.rs``);
   the connect-time error with no agent running is ``test_ssh_agent_error.py``.
 * **X11 default** (``MT-SSH-19``) is asserted by saving an SSH connection and
   reading ``enableX11Forwarding`` back from the store (the bridge reads an
   ``<input>``'s ``value`` — ``"on"`` for a checkbox — not its live ``checked``
   state, whereas the persisted config captures the real value). The default is
-  **off** since #5555 (``core/src/backends/ssh/mod.rs`` and the app setting
+  **off** since #5555 (``crates/core/src/backends/ssh/mod.rs`` and the app setting
   ``defaultX11Forwarding``, like OpenSSH's ``ForwardX11 no``), and the SSH
   settings persist nested under ``config.config``.
 """

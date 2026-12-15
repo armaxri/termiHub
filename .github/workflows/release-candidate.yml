@@ -11,7 +11,7 @@ name: "Release Candidate: Full Integration"
 #   * system-integration.yml  — bridge integration lane (Linux/macOS/Windows, plus
 #                                linux-arm64 on every candidate, #4934), the
 #                                display-critical grades, the agent Docker suites
-#   * integration-fixtures.yml — core/tests against the live Docker fixtures and the
+#   * integration-fixtures.yml — crates/core/tests against the live Docker fixtures and the
 #                                polkit D-Bus verifier
 #   * release-linux-arm64-smoke.yml — the linux-arm64 install smoke (#4934, #5178)
 #                                against the Dev Build pre-release built from this

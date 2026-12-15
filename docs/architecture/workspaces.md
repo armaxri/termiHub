@@ -1,7 +1,7 @@
 # Workspaces, Settings and Backup
 
-A **workspace** is a saved layout of tabs and splits (`src-tauri/src/workspace/`,
-`src/components/WorkspaceSidebar/`). Launching one opens its tabs; the last session is restored the
+A **workspace** is a saved layout of tabs and splits (`app/src-tauri/src/workspace/`,
+`app/src/components/WorkspaceSidebar/`). Launching one opens its tabs; the last session is restored the
 same way from `last-session.json` according to the restore mode (`always`, `ask`, `never`). Settings
 are one backend-owned document in the shared `settings` region (see
 [Projection](projection.md)); the frontend never writes them as a whole except through the
@@ -9,7 +9,7 @@ settings intents.
 
 ## Workspace model
 
-A `WorkspaceDefinition` (`src-tauri/src/workspace/config.rs`, stored in `workspaces.json`) holds:
+A `WorkspaceDefinition` (`app/src-tauri/src/workspace/config.rs`, stored in `workspaces.json`) holds:
 
 - **`tabGroups`** (at least one): each a name, an optional accent colour, a layout tree of split
   and leaf nodes (leaves hold tabs, the tab that was showing and optional split sizes), the
@@ -19,37 +19,37 @@ A `WorkspaceDefinition` (`src-tauri/src/workspace/config.rs`, stored in `workspa
   restores into the main window.
 - **Tabs** (`WorkspaceTabDef`) reference a saved connection, an agent definition or carry an inline
   connection config, plus an optional title and initial command. An imported command waits for
-  confirmation on this machine before it runs (`src-tauri/src/workspace/import_trust.rs`).
+  confirmation on this machine before it runs (`app/src-tauri/src/workspace/import_trust.rs`).
 - **`settings`**: the per-workspace overrides below.
 
 **Launching from the command line.** `termihub --workspace <name>` (`-w`) opens a saved
 workspace at startup (`get_cli_workspace`). `--workspace-file <path>` imports a definition from a
 JSON file first, with its commands and inline configs held until confirmed; a name wins over a
 file. A second launch forwards the same flags to the running instance
-(`src-tauri/src/utils/single_instance.rs`), resolving a relative file path against its own working
+(`app/src-tauri/src/utils/single_instance.rs`), resolving a relative file path against its own working
 directory. `--list-workspaces` prints the saved workspaces and exits.
 
 ## Last session and session history
 
 - **Last session.** The open layout (tab groups, panel trees, active tabs, windows) is saved to
   `last-session.json` on every layout change, debounced by 500 ms
-  (`LAST_SESSION_SAVE_DEBOUNCE_MS`, `src/store/restoreHelpers.ts`); closing a window flushes a
+  (`LAST_SESSION_SAVE_DEBOUNCE_MS`, `app/src/store/restoreHelpers.ts`); closing a window flushes a
   pending save. A crash therefore loses at most the last half second. It reuses the workspace tab
-  group shape (`src-tauri/src/workspace/last_session.rs`). Scrollback, shell state and running
+  group shape (`app/src-tauri/src/workspace/last_session.rs`). Scrollback, shell state and running
   processes are not saved: restored tabs connect again with a fresh shell, and only background
   sessions on an agent reattach.
 - **Restore mode** `restoreLastSessionMode`: `always`, `never` or `ask`. With `ask`,
   `SessionRestoreDialog` lists the tabs with a checkbox each; tabs whose target is unreachable
   start unchecked and carry a warning. "Remember my choice" stores `always` (Reopen) or `never`
   (Start fresh).
-- **Session history** (`src-tauri/src/session_history/`, `session-history.json`) records every
+- **Session history** (`app/src-tauri/src/session_history/`, `session-history.json`) records every
   opened terminal session (`sessionHistoryEnabled`, on by default) for the Recent sessions view.
   Entries collapse on a key derived from the connection (`compute_dedup_key`), for example
   `ssh:<user>@<host>:<port>`, `serial:<device>:<baud>` or `wsl:<distribution>`; a repeat updates the
   last-used time and use count. At most `sessionHistoryLimit` entries (default 50) are kept, the
   least recently used unpinned one is evicted first. Entries hold connection settings only, never
   secrets, and are not part of connection export. The quick-connect bar parses
-  `[user@]host[:port]` into an SSH connection (`src/utils/quickConnect.ts`); **Save as Connection**
+  `[user@]host[:port]` into an SSH connection (`app/src/utils/quickConnect.ts`); **Save as Connection**
   turns an entry into a saved connection and keeps the entry.
 
 ## Per-workspace settings
@@ -61,7 +61,7 @@ directory** and extra **environment variables** for new local shells. Precedence
 the same name, or a per-connection terminal font always wins.
 
 - **Storage.** The overrides live in the workspace record (`settings` on
-  `WorkspaceDefinition`, `src-tauri/src/workspace/settings.rs`) inside `workspaces.json`,
+  `WorkspaceDefinition`, `app/src-tauri/src/workspace/settings.rs`) inside `workspaces.json`,
   so export/import, duplicate and the unified backup carry them. Unknown override keys round-trip verbatim.
 - **Active workspace.** Launching a workspace (or saving the current layout as one)
   marks it active on the backend (`set_active_workspace`). The backend broadcasts
@@ -80,7 +80,7 @@ the same name, or a per-connection terminal font always wins.
   (`apply_session_defaults`). Running sessions, agent sessions and other connection
   types are never changed.
 - **Display settings.** The frontend never writes overrides into the global settings
-  document. `src/services/workspaceSettings.ts` layers them over it
+  document. `app/src/services/workspaceSettings.ts` layers them over it
   (`useEffectiveSettings`), re-applies the theme live on a switch, and Settings shows an
   "Overridden in workspace X" notice with a per-key **Reset to global**.
 
@@ -99,7 +99,7 @@ sequenceDiagram
 
 ## Unified backup and restore
 
-Settings → **Backup & restore** backs up all app data to one file and restores it (`src-tauri/src/backup/`). Each persisted store is one **section** carrying the store's own schema
+Settings → **Backup & restore** backs up all app data to one file and restores it (`app/src-tauri/src/backup/`). Each persisted store is one **section** carrying the store's own schema
 version; the registry in `backup/sections.rs` lists them — connections (with agents; passwords are
 stripped as defence in depth), settings (including custom themes and keyboard shortcuts),
 workspaces, automations, schedules, tunnels, embedded servers, Wake-on-LAN devices, HTTP
@@ -225,13 +225,13 @@ them (the preview says so) when credential storage is off.
   preview lists those hosts; only **replace** adopts the backup's keys.
 - **SSH key details** — the display-only `ssh_known_hosts.meta.json` (each key's type and
   trusted-on date) rides **best-effort** in the SSH section's optional `details` field
-  (`src-tauri/src/backup/key_details.rs`). A missing or unreadable file is backed up as no details;
+  (`app/src-tauri/src/backup/key_details.rs`). A missing or unreadable file is backed up as no details;
   unusable or missing details in a backup are ignored. On
   restore the details file is staged with the trust store and keeps only details of keys the
   restored store trusts (replace prefers the backup's details, merge this machine's), so it can
   never add or change a trusted key.
 - **Trust-store versioning** — the files keep a flat on-disk format, so the format version lives
-  in a **sidecar**, `<file>.version` (`src-tauri/src/session/trust_store_file.rs`); no sidecar means v1. On load, a newer or unreadable
+  in a **sidecar**, `<file>.version` (`app/src-tauri/src/session/trust_store_file.rs`); no sidecar means v1. On load, a newer or unreadable
   version is never interpreted (its entries are not trusted) and the file is never written — the
   guard re-reads the sidecar on every write. A corrupt file is copied to a non-clobbering backup
   (`<file>.bak`, `<file>.bak.1`, …) before anything may overwrite it, then salvaged per host and per

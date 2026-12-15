@@ -140,7 +140,7 @@ def missing_sideloaded_conpty_message() -> Optional[str]:
 
 #: Marker bytes present in an app binary only when it was built with the
 #: ``test-bridge`` feature. Mirrors ``TEST_BRIDGE_BUILD_MARKER`` in
-#: ``src-tauri/src/utils/test_bridge.rs`` (``test_orchestrator.py`` checks the
+#: ``app/src-tauri/src/utils/test_bridge.rs`` (``test_orchestrator.py`` checks the
 #: two match).
 TEST_BRIDGE_BUILD_MARKER = b"termihub-test-bridge-build-marker:v1"
 

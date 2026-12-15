@@ -149,7 +149,7 @@ jobs:
       # `pnpm build`) and compiles the release binary, but skips installer
       # packaging. This is the compile-verification the PR needs; dev-build.yml
       # produces the actual installers on push to develop/main.
-      # Stage the plugin runner (#4202) first: core/build.rs embeds the staged
+      # Stage the plugin runner (#4202) first: crates/core/build.rs embeds the staged
       # runner's SHA-256 into the release binary, which the bundled-runner check
       # below then finds. No installer is built, so it is not bundled here.
       - name: Build and stage the plugin runner
@@ -168,7 +168,7 @@ jobs:
           set -euo pipefail
           T="${{ matrix.rust_target }}"
           scripts/internal/verify-plugin-runner-bundle.sh \
-            --runner "src-tauri/binaries/termihub-plugin-runner-$T" "target/$T/release/termihub"
+            --runner "app/src-tauri/binaries/termihub-plugin-runner-$T" "target/$T/release/termihub"
 
       # The release binary must carry no test-bridge code, e.g. the
       # native-dialog fs grant of #4122. Same guard as release.yml, so a

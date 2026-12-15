@@ -8,12 +8,12 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/Sidebar/FileBrowser.css";
-import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
-import { PermissionsDialog } from "../../../src/components/Sidebar/PermissionsDialog";
-import type { FileEntry } from "../../../src/types/connection";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/Sidebar/FileBrowser.css";
+import { applyTheme } from "../../../app/src/themes/engine";
+import { TooltipProvider } from "../../../app/src/components/ui";
+import { PermissionsDialog } from "../../../app/src/components/Sidebar/PermissionsDialog";
+import type { FileEntry } from "../../../app/src/types/connection";
 
 const THEMES = ["dark", "light", "solarized-dark", "solarized-light"];
 const params = new URLSearchParams(location.search);

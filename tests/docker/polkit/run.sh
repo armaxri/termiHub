@@ -8,7 +8,7 @@
 #    so it runs the same way from macOS, Windows or Linux.
 # 2. Builds the tests/docker/polkit image (system bus + polkitd + pkttyagent).
 # 3. Runs scenarios.sh in it with the probe and the shipped policy file
-#    (src-tauri/packaging/linux/com.termihub.app.policy) mounted read-only.
+#    (app/src-tauri/packaging/linux/com.termihub.app.policy) mounted read-only.
 #
 # Usage: tests/docker/polkit/run.sh [--clean]
 #   --clean   also remove the image and the cargo cache volumes afterwards
@@ -74,7 +74,7 @@ echo "== building the polkit fixture image"
 echo "== running the polkit scenarios"
 "$docker" run --rm --name "$container" \
     -v "$target_volume":/target:ro \
-    -v "$root/src-tauri/packaging/linux/com.termihub.app.policy":/fixture/policy/com.termihub.app.policy:ro \
+    -v "$root/app/src-tauri/packaging/linux/com.termihub.app.policy":/fixture/policy/com.termihub.app.policy:ro \
     -e POLKIT_PROBE=/target/debug/polkit-probe \
     -e POLKIT_POLICY=/fixture/policy/com.termihub.app.policy \
     "$fixture_image"

@@ -1,11 +1,11 @@
 # Frontend tests (Vitest)
 
 Component and unit tests for the React frontend run under
-[Vitest](https://vitest.dev/) in jsdom (`vitest.config.ts`, setup file
-`src/test/setup.ts`). Tests sit next to the code as `*.test.ts` / `*.test.tsx`.
+[Vitest](https://vitest.dev/) in jsdom (`app/vitest.config.ts`, setup file
+`app/src/test/setup.ts`). Tests sit next to the code as `*.test.ts` / `*.test.tsx`.
 
 ```bash
-pnpm exec vitest run --maxWorkers=2 src/components/TransferQueue  # one area
+pnpm vitest run --maxWorkers=2 app/src/components/TransferQueue  # one area
 pnpm test                 # the whole suite (slow and memory-hungry locally)
 pnpm test:watch           # watch mode while you work
 pnpm test:coverage        # whole suite with coverage and the vitest floors
@@ -23,9 +23,9 @@ Component tests render with React directly: `createRoot` from
 (`vi.mock("@/services/api", …)`) or, for stateful flows, with the typed fake
 backend described in [Mock external dependencies](best-practices.md#5-mock-external-dependencies).
 Shared harnesses for the bigger surfaces (connections, file browser, transfers,
-layout and settings regions, xterm) live in `src/test/`; reuse one before
+layout and settings regions, xterm) live in `app/src/test/`; reuse one before
 writing a new mock. See any `*.test.tsx` next to a component, for example
-`src/components/TransferQueue/revealDownload.test.tsx`, for the pattern.
+`app/src/components/TransferQueue/revealDownload.test.tsx`, for the pattern.
 
 ## Accessibility (a11y) regression net
 
@@ -33,7 +33,7 @@ Component tests double as an **automated accessibility net**: `jest-axe` + `axe-
 run the [axe](https://github.com/dequelabs/axe-core) rule set against a rendered
 component under jsdom and fail when a role, accessible name, `aria-*`, or invalid-attribute
 regression appears. The matcher (`toHaveNoViolations`) is registered globally in
-`src/test/setup.ts`; the shared helper lives in `src/test/axe.ts`.
+`app/src/test/setup.ts`; the shared helper lives in `app/src/test/axe.ts`.
 
 Add an a11y test alongside a component's other tests — render it, then assert zero
 violations:
@@ -64,7 +64,7 @@ coverage report of the lazily imported module. V8 reports the half-loaded module
 with `startOffset` 0, and when `@vitest/coverage-v8` reads that entry last, every
 range in the file shifts by the module-wrapper length.
 
-`src/test/lazyImportGuard.ts` (installed from the setup file, which wraps
+`app/src/test/lazyImportGuard.ts` (installed from the setup file, which wraps
 `React.lazy` through `vi.mock("react")`) prevents this. After each test and each
 test file, it waits for any lazy import still in flight and then **fails** the
 test, naming the module. To fix a flagged test, stub the lazy surface with
@@ -74,11 +74,11 @@ renders when it does.
 ## Console output guard and `act()`
 
 Component tests drive React directly (`createRoot` + `act` from `"react"`).
-`src/test/setup.ts` sets `IS_REACT_ACT_ENVIRONMENT = true` once for the whole suite;
+`app/src/test/setup.ts` sets `IS_REACT_ACT_ENVIRONMENT = true` once for the whole suite;
 do not toggle it per file. Without it every test logs a "not configured to
 support act(...)" warning, enough to grow the CI log by gigabytes.
 
-`src/test/consoleGuard.ts` (installed from the setup file) keeps the log from
+`app/src/test/consoleGuard.ts` (installed from the setup file) keeps the log from
 regrowing:
 
 - a test **fails** if it logs an environment-misconfiguration warning (the
@@ -91,7 +91,7 @@ regrowing:
 The suite prints no "not wrapped in act(...)" warnings. When checking
 for them, run vitest with `--reporter=default`: when vitest detects a coding
 agent (for example `AI_AGENT` or `CLAUDECODE` is set) it picks a reporter that
-hides console output from passing tests, so a plain `pnpm exec vitest run <file>`
+hides console output from passing tests, so a plain `pnpm vitest run <file>`
 can show zero warnings for a file that does emit them.
 
 Output a test silences on purpose (`vi.spyOn(console, "error").mockImplementation(…)`)
@@ -102,7 +102,7 @@ promise, timer, or subscription that updated state after `act()` returned. The
 usual fixes are:
 
 - mount inside `await act(async () => root.render(…))` followed by `await flushAsync()`
-  (from `src/test/flushAsync.ts`) so mount-time async work (region subscriptions,
+  (from `app/src/test/flushAsync.ts`) so mount-time async work (region subscriptions,
   fetches) settles inside `act`;
 - resolve a test-controlled deferred promise inside `act`, not after the last assertion;
 - wrap store updates (`useAppStore.setState`) and dispatched DOM events that

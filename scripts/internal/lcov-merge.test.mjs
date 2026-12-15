@@ -20,7 +20,7 @@ const ROOT = "/home/runner/work/termiHub/termiHub";
 
 const UNIT = [
   "TN:",
-  `SF:${ROOT}/core/src/backends/ssh.rs`,
+  `SF:${ROOT}/crates/core/src/backends/ssh.rs`,
   "FN:10,connect",
   "FN:20,reconnect",
   "FNDA:3,connect",
@@ -39,7 +39,7 @@ const UNIT = [
   "LH:2",
   "end_of_record",
   "TN:",
-  "SF:src/App.tsx",
+  "SF:app/src/App.tsx",
   "DA:1,1",
   "DA:2,0",
   "LF:2",
@@ -48,7 +48,7 @@ const UNIT = [
 ].join("\n");
 
 const INTEGRATION = [
-  `SF:${ROOT}/core/src/backends/ssh.rs`,
+  `SF:${ROOT}/crates/core/src/backends/ssh.rs`,
   "FN:20,reconnect",
   "FNDA:5,reconnect",
   "BRDA:11,0,1,4",
@@ -57,10 +57,10 @@ const INTEGRATION = [
   "DA:21,5",
   "DA:99,7",
   "end_of_record",
-  `SF:${ROOT}/core/tests/ssh.rs`,
+  `SF:${ROOT}/crates/core/tests/ssh.rs`,
   "DA:1,1",
   "end_of_record",
-  `SF:${ROOT}/core/src/backends/telnet.rs`,
+  `SF:${ROOT}/crates/core/src/backends/telnet.rs`,
   "DA:1,1",
   "end_of_record",
 ].join("\n");
@@ -76,9 +76,11 @@ function totals(lcov) {
 
 describe("normalizePath", () => {
   it("strips the root prefix and backslashes", () => {
-    expect(normalizePath(`${ROOT}/core/src/a.rs`, ROOT)).toBe("core/src/a.rs");
-    expect(normalizePath("D:\\a\\t\\core\\src\\a.rs", "D:\\a\\t")).toBe("core/src/a.rs");
-    expect(normalizePath("./src/App.tsx", ROOT)).toBe("src/App.tsx");
+    expect(normalizePath(`${ROOT}/crates/core/src/a.rs`, ROOT)).toBe("crates/core/src/a.rs");
+    expect(normalizePath("D:\\a\\t\\crates\\core\\src\\a.rs", "D:\\a\\t")).toBe(
+      "crates/core/src/a.rs"
+    );
+    expect(normalizePath("./app/src/App.tsx", ROOT)).toBe("app/src/App.tsx");
   });
 
   it("leaves paths outside the root absolute", () => {
@@ -89,8 +91,8 @@ describe("normalizePath", () => {
 describe("parseLcov", () => {
   it("keys records by normalized path and keeps detail lines", () => {
     const files = parseLcov(UNIT, ROOT);
-    expect([...files.keys()]).toEqual(["core/src/backends/ssh.rs", "src/App.tsx"]);
-    const ssh = files.get("core/src/backends/ssh.rs");
+    expect([...files.keys()]).toEqual(["crates/core/src/backends/ssh.rs", "app/src/App.tsx"]);
+    const ssh = files.get("crates/core/src/backends/ssh.rs");
     expect(ssh.lines.get("10")).toBe(3);
     expect(ssh.fnHits.get("reconnect")).toBe(0);
     expect(ssh.branches.get("11,0,1")).toBe(0);
@@ -125,20 +127,20 @@ describe("mergeCoverage", () => {
 
   it("sums hits so integration-only lines/functions/branches become covered", () => {
     const { merged, stats } = mergeCoverage(base, overlay);
-    const ssh = merged.get("core/src/backends/ssh.rs");
+    const ssh = merged.get("crates/core/src/backends/ssh.rs");
     expect(ssh.lines.get("10")).toBe(4);
     expect(ssh.lines.get("20")).toBe(5);
     expect(ssh.fnHits.get("reconnect")).toBe(5);
     expect(ssh.branches.get("11,0,1")).toBe(4);
     expect(stats.newlyCoveredLines).toBe(2);
-    expect(stats.perFile.get("core/src/backends/ssh.rs")).toBe(2);
+    expect(stats.perFile.get("crates/core/src/backends/ssh.rs")).toBe(2);
   });
 
   it("keeps the base denominator: no new lines, no new files", () => {
     const { merged, stats } = mergeCoverage(base, overlay);
-    expect(merged.get("core/src/backends/ssh.rs").lines.has("99")).toBe(false);
-    expect(merged.has("core/tests/ssh.rs")).toBe(false);
-    expect(merged.has("core/src/backends/telnet.rs")).toBe(false);
+    expect(merged.get("crates/core/src/backends/ssh.rs").lines.has("99")).toBe(false);
+    expect(merged.has("crates/core/tests/ssh.rs")).toBe(false);
+    expect(merged.has("crates/core/src/backends/telnet.rs")).toBe(false);
     expect(stats.notInBase).toBe(2);
     const t = totals(formatLcov(merged));
     expect(t.LF).toBe(6);
@@ -146,15 +148,19 @@ describe("mergeCoverage", () => {
   });
 
   it("skips stale files entirely", () => {
-    const { merged, stats } = mergeCoverage(base, overlay, new Set(["core/src/backends/ssh.rs"]));
-    expect(merged.get("core/src/backends/ssh.rs").lines.get("20")).toBe(0);
-    expect(stats.staleSkipped).toEqual(["core/src/backends/ssh.rs"]);
+    const { merged, stats } = mergeCoverage(
+      base,
+      overlay,
+      new Set(["crates/core/src/backends/ssh.rs"])
+    );
+    expect(merged.get("crates/core/src/backends/ssh.rs").lines.get("20")).toBe(0);
+    expect(stats.staleSkipped).toEqual(["crates/core/src/backends/ssh.rs"]);
     expect(stats.newlyCoveredLines).toBe(0);
   });
 
   it("does not mutate the base map", () => {
     mergeCoverage(base, overlay);
-    expect(base.get("core/src/backends/ssh.rs").lines.get("20")).toBe(0);
+    expect(base.get("crates/core/src/backends/ssh.rs").lines.get("20")).toBe(0);
   });
 });
 
@@ -183,7 +189,7 @@ describe("recordTotals", () => {
   // cargo-llvm-cov style: LF counts more lines than the DA detail, FNF counts
   // one function per source function although FN lists two crate-hash names.
   const LLVM = [
-    "SF:core/src/a.rs",
+    "SF:crates/core/src/a.rs",
     "FN:1,_RNvCsAAA_4core1f",
     "FN:1,_RNvCsBBB_4core1f",
     "FN:9,_RNvCsAAA_4core1g",
@@ -201,16 +207,16 @@ describe("recordTotals", () => {
   ].join("\n");
 
   it("keeps the source report's own totals when nothing is merged", () => {
-    const rec = parseLcov(LLVM).get("core/src/a.rs");
+    const rec = parseLcov(LLVM).get("crates/core/src/a.rs");
     expect(recordTotals(rec)).toEqual({ LF: 5, LH: 1, FNF: 2, FNH: 1, BRF: 0, BRH: 0 });
   });
 
   it("raises hits by what the overlay newly covered, per deduplicated function", () => {
     const overlay = parseLcov(
-      "SF:core/src/a.rs\nFNDA:3,_RNvCsZZZ_4core1f\nFNDA:2,_RNvCsZZZ_4core1g\nDA:1,3\nDA:9,2\nend_of_record\n"
+      "SF:crates/core/src/a.rs\nFNDA:3,_RNvCsZZZ_4core1f\nFNDA:2,_RNvCsZZZ_4core1g\nDA:1,3\nDA:9,2\nend_of_record\n"
     );
     const { merged } = mergeCoverage(parseLcov(LLVM), overlay);
-    expect(recordTotals(merged.get("core/src/a.rs"))).toEqual({
+    expect(recordTotals(merged.get("crates/core/src/a.rs"))).toEqual({
       LF: 5,
       LH: 2,
       FNF: 2,
@@ -231,7 +237,7 @@ describe("formatLcov", () => {
   it("round-trips unit coverage with identical totals", () => {
     const out = formatLcov(parseLcov(UNIT, ROOT));
     expect(totals(out)).toEqual(totals(UNIT));
-    expect(out).toContain("SF:core/src/backends/ssh.rs");
+    expect(out).toContain("SF:crates/core/src/backends/ssh.rs");
     expect(out.trim().endsWith("end_of_record")).toBe(true);
   });
 });
@@ -241,14 +247,14 @@ describe("formatReport", () => {
     const { stats } = mergeCoverage(
       parseLcov(UNIT, ROOT),
       parseLcov(INTEGRATION, ROOT),
-      new Set(["src/App.tsx"])
+      new Set(["app/src/App.tsx"])
     );
     stats.staleSkipped.push("x.rs");
     const md = formatReport(stats);
     expect(md).toContain("covered ONLY by the integration lane: **2**");
     expect(md).toContain("skipped as stale");
     expect(md).toContain("not in the unit report): 2");
-    expect(md).toContain("| `core/src/backends/ssh.rs` | 2 |");
+    expect(md).toContain("| `crates/core/src/backends/ssh.rs` | 2 |");
   });
 
   it("truncates the per-file table", () => {
@@ -310,7 +316,7 @@ describe("CLI", () => {
         "--overlay",
         f("int.lcov", INTEGRATION),
         "--skip-list",
-        f("stale.txt", "src/App.tsx\n"),
+        f("stale.txt", "app/src/App.tsx\n"),
         "--root",
         ROOT,
         "--out",

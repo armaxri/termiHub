@@ -1,0 +1,2107 @@
+/**
+ * User-facing message catalog.
+ *
+ * UI copy that is selected by a structured signal (e.g. the connection-failure
+ * hints chosen from a backend error kind) is referenced by a stable message id
+ * and resolved here, rather than inlined at the render site. Keeping the copy
+ * keyed by id is what lets a locale be added by supplying another table, and
+ * it keeps the *selection* of a message (by id) independent of its wording.
+ *
+ * Only English exists today; {@link t} resolves against it. A new locale adds a
+ * `Record<MessageId, string>` table — the type forces it to cover every id.
+ */
+
+const en = {
+  // ── Connection-failure hints (TerminalConnectionOverlay) ────────────────
+  // Timeout guidance is per backend and never mentions the remote agent
+  // binary: a timeout means the transport never connected (#2088).
+  "connection.hint.timeout.ssh":
+    "The connection timed out before the SSH session was established. Check that the host is reachable, the address and port are correct, and that no firewall is blocking the connection.",
+  "connection.hint.timeout.telnet":
+    "The connection timed out. Check that the host is reachable, the address and port are correct, and that no firewall is blocking the connection.",
+  "connection.hint.timeout.serial":
+    "The serial port did not respond in time. Check that the device is connected and that the baud rate matches the device.",
+  "connection.hint.timeout.docker":
+    "The connection timed out. Check that Docker is running and that the container is reachable.",
+  "connection.hint.timeout.local":
+    "Starting the local shell timed out. Check that the configured shell exists and is executable.",
+  // A remote desktop that never finished: it hung while connecting (address,
+  // port, firewall) or while signing in (the server's security settings, #6481).
+  "connection.hint.timeout.rdp":
+    "Check that the host and port are correct and reachable. If it stops while signing in, check the server's Network Level Authentication (NLA) and security layer settings.",
+  "connection.hint.timeout.vnc":
+    "Check that the host and port are correct and reachable, and that the VNC server is running.",
+  "connection.hint.timeout.unknown":
+    "The connection timed out. Check that the host is reachable, the address and port are correct, and that no firewall is blocking the connection.",
+  // A rejected sign-in names only what that protocol signs in with (#6481,
+  // #6485): SSH may use a key, Telnet and FTP never do.
+  "connection.hint.auth.remote":
+    "The server rejected the sign-in. Check the user name, password or key.",
+  // A rejected key-auth sign-in names the likely cause (#7075): a new key is
+  // not in the server's authorized_keys yet.
+  "connection.hint.auth.sshKey":
+    "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user.",
+  "connection.hint.auth.telnet":
+    "The server rejected the sign-in. Check the user name and password.",
+  "connection.hint.auth.ftp": "The server rejected the sign-in. Check the user name and password.",
+  // Remote desktops sign in with a password, never a key (#6481).
+  "connection.hint.auth.rdp":
+    "The server rejected the sign-in. Check the user name, domain and password.",
+  "connection.hint.auth.vnc":
+    "The server rejected the sign-in. Check the password, and the user name if the server asks for one.",
+  "connection.hint.agentAuth.title": "SSH agent not ready",
+  "connection.hint.agentAuth.ssh":
+    'Open the connection editor and use the "Set up SSH agent" button, or run:',
+  // A missing serial port or container names itself in the heading; the hint
+  // says what to check, and the raw text stays behind Details (#6631).
+  "connection.heading.notFound.serial": "Serial port not found",
+  "connection.hint.notFound.serial":
+    "Check that the device is plugged in and the port name is correct.",
+  "connection.heading.notFound.docker": "Container not found",
+  "connection.hint.notFound.docker":
+    "No container with this name exists. Check the name, or start its Compose project (for example with docker compose up -d).",
+  "connection.hint.notFound.dockerNamed":
+    "No container named '{name}' exists. Check the name, or start its Compose project (for example with docker compose up -d).",
+  // A WSL distribution that was unregistered or renamed (#6991).
+  "connection.heading.notFound.wsl": "WSL distribution not found",
+  "connection.hint.notFound.wsl":
+    "This WSL distribution is not installed on this computer. Choose an installed one in the connection's Distribution setting, or install it.",
+  "connection.hint.notFound.wslNamed":
+    "'{name}' is not installed on this computer. Choose an installed distribution in the connection's Distribution setting, or install it with:",
+  "connection.hint.permission.title": "Permission denied",
+  "connection.hint.permission.serial.linux":
+    "On Linux, add your user to the dialout group and re-login:",
+  // Only Linux gates serial ports behind a group (#1831). On Windows a port
+  // held by another program is reported as "busy" by the backend (#4368), so a
+  // permission error there is a genuine access-rights problem.
+  "connection.hint.permission.serial.windows":
+    "You do not have permission to access this port. Check the port's access rights or ask an administrator.",
+  "connection.hint.permission.serial.macos":
+    "You may not have permission to access this port, or another application may be using it. Close any program using the port and try again.",
+  // A serial port another program or tab holds (#7109). The error detail
+  // below the hint names the program where the platform can tell.
+  "connection.heading.busy.serial": "Serial port in use",
+  "connection.heading.busy.serialNamed": "{port} is in use",
+  "connection.hint.busy.serial":
+    "Another program is using this port. Close it, then select “Retry”.",
+  "connection.heading.busy.serialTab": "Port already open in “{title}”",
+  "connection.hint.busy.serialTab":
+    "A serial port serves one session at a time. Switch to that tab, or close it and select “Retry”.",
+  "connection.action.switchToTab": "Switch to tab",
+  // TCP connect categories (#5183): the host / port is usually what is wrong.
+  "connection.heading.refused": "Connection refused",
+  "connection.heading.unreachable": "Host unreachable",
+  "connection.heading.dns": "Host not found",
+  "connection.hint.refused":
+    "The host answered, but nothing is accepting connections on this port. Check the port number and that the service is running on the host.",
+  "connection.hint.unreachable":
+    "The host could not be reached. Check your network or VPN connection, and that the host is online and not blocked by a firewall.",
+  "connection.hint.dns":
+    "The host name could not be resolved. Check its spelling, and your DNS or VPN settings.",
+  "connection.action.edit": "Edit connection",
+  // A rejected key sign-in copies the key's authorized_keys line (#7075).
+  "connection.action.copyPublicKey": "Copy public key",
+  "connection.publicKey.copied":
+    "Public key copied. Add it to the server's ~/.ssh/authorized_keys.",
+  "connection.action.openSettings": "Open Settings",
+  // The user rejected the server's host key in the trust prompt (#5185).
+  "connection.heading.hostKeyRejected": "You rejected the host key",
+  "connection.hint.hostKeyRejected":
+    "Review the key again once its fingerprint is confirmed with the server's administrator, or edit the connection if the host or port is wrong.",
+  "connection.action.reviewKey": "Review key",
+  // The user rejected an RDP server's certificate in the trust prompt (#6590).
+  "connection.heading.certificateRejected": "You rejected the certificate",
+  "connection.hint.certificateRejected":
+    "Review the certificate again once its fingerprint is confirmed with the server's administrator, or edit the connection if the host or port is wrong.",
+  "connection.action.reviewCertificate": "Review certificate",
+  // A failed TLS handshake, a missing or damaged RDP helper and a server
+  // offering no usable security type (#6590).
+  "connection.heading.tlsFailed": "The secure connection could not be set up",
+  "connection.hint.tlsFailed":
+    "The TLS handshake with the server failed. Check the connection's security setting, and that the server allows TLS connections.",
+  "connection.hint.tlsFailed.vnc":
+    "The server's certificate was not accepted, or the TLS handshake failed. Check the connection's TLS verification and CA bundle: the CA must have issued the server's certificate, and the TLS server name must match it.",
+  "connection.heading.helperUnavailable": "termiHub's RDP component is missing or damaged",
+  "connection.hint.helperUnavailable":
+    "termiHub can't start its RDP component, so it can't open remote desktops. Reinstall termiHub.",
+  "connection.heading.securityUnsupported": "The server's security type isn't supported",
+  "connection.hint.securityUnsupported":
+    "The server only offers sign-in or encryption methods termiHub doesn't support. Ask its administrator to enable a supported one.",
+  // An RDP server that refused the protocols the Security setting offered
+  // (#7108): what to set instead, by the setting that was refused.
+  "connection.hint.securityUnsupported.rdpNla":
+    "The server doesn't accept Network Level Authentication (NLA). Set Security to Auto or TLS, or turn on NLA on the server.",
+  "connection.hint.securityUnsupported.rdpTls":
+    "The server requires Network Level Authentication (NLA). Set Security to Auto or NLA.",
+  "connection.hint.securityUnsupported.rdp":
+    "The server accepts neither TLS nor NLA, only older or other security termiHub doesn't support. Ask its administrator to allow TLS or NLA. Details shows what the server asked for.",
+  "connection.hint.securityUnsupported.vnc":
+    "The VNC server only offers sign-in or encryption methods termiHub doesn't support. Enable VNC password authentication or VeNCrypt with TLS or X.509 on the server.",
+  // Docker attach to a stopped container, and Docker / Podman not running
+  // (#6588).
+  "connection.heading.notRunning": "Container not running",
+  "connection.hint.notRunning.docker":
+    "The container exists but is stopped. termiHub can start it and connect.",
+  "connection.hint.notRunning.dockerNamed":
+    "The container {name} exists but is stopped. termiHub can start it and connect.",
+  "connection.heading.runtimeUnavailable": "Docker is not running",
+  "connection.hint.runtimeUnavailable": "Docker (or Podman) is not running. Start it and retry.",
+  // The failure screen names the runtime the connection uses (#6993).
+  "connection.heading.runtimeUnavailable.podman": "Podman is not running",
+  "connection.heading.runtimeUnavailable.auto": "Docker or Podman is not running",
+  "connection.hint.runtimeUnavailable.docker":
+    "termiHub can't reach Docker. Start Docker, then retry.",
+  "connection.hint.runtimeUnavailable.podman":
+    "termiHub can't reach Podman. Start Podman, then retry.",
+  "connection.hint.runtimeUnavailable.podmanMachine":
+    "termiHub can't reach Podman. On this computer Podman runs in a virtual machine; start it, then retry:",
+  "connection.hint.runtimeUnavailable.auto":
+    "termiHub can reach neither Docker nor Podman. Start the one you use, then retry.",
+  "connection.hint.runtimeUnavailable.autoMachine":
+    "termiHub can reach neither Docker nor Podman. Start the one you use, then retry. To start Podman's virtual machine:",
+  // Start container and connect, and a start the engine refused (#6993).
+  "connection.action.startContainer": "Start container and connect",
+  "connection.heading.startFailed": "Couldn't start the container",
+  "connection.hint.startFailed.docker":
+    "The container engine refused to start the container. Its reply is below.",
+  // The container picker when the engine can't be reached (#6993).
+  "connection.containerList.unavailable": "{heading}. You can still type {fallback}.",
+  // An unusable SSH key, no shared SSH algorithm, a refusing proxy and a
+  // refused shell (#6589).
+  "connection.heading.keyUnusable": "The SSH key file can't be read",
+  "connection.hint.keyUnusable":
+    "The key file is missing, unreadable or in a format termiHub can't load. Check the key path in the connection. If the key uses an old encryption, re-encrypt it in the current format:",
+  "connection.heading.noCommonAlgorithm": "termiHub and the server share no SSH algorithm",
+  "connection.hint.noCommonAlgorithm":
+    "The server only offers key-exchange, cipher or host-key algorithms termiHub doesn't support. It is likely too old or locked down; ask its administrator to enable a current algorithm, or update its firmware.",
+  "connection.heading.proxyFailed": "The proxy refused the connection",
+  "connection.hint.proxyFailed":
+    "The SOCKS or HTTP proxy turned the connection down or rejected its sign-in. Check the proxy's host, port, user name and password, and that it allows connections to this server.",
+  "connection.heading.shellRefused": "Signed in, but the server did not start a shell",
+  "connection.hint.shellRefused":
+    "The server accepted the sign-in but refused a terminal for this account, for example because of a restricted account, a forced command or a session limit. Ask the server's administrator; the server's reply is under Details.",
+  // A local shell that cannot start (#6749): "start" / "shell" wording, not
+  // "connection". The hint says what is wrong, then where to fix it.
+  "connection.heading.shellStart": "Couldn't start the shell",
+  "connection.hint.notFound.local": "termiHub could not find {program}.",
+  "connection.hint.permission.local":
+    "termiHub can't run {program}: it is not an executable program.",
+  "connection.hint.shellProgram.default": "the default shell",
+  "connection.hint.shellFix.connection": "Check the Shell setting of this connection.",
+  "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
+  "connection.hint.shellFix.named": "Check the path, or choose another shell.",
+  // A session another termiHub took over (#7168): the tab's status
+  // mark and the overlay over the terminal. "another termiHub", never
+  // "another desktop" (#7127).
+  "terminal.evicted.status": "Taken over by another termiHub",
+  "terminal.evicted.heading": "Taken over by another termiHub",
+  "terminal.evicted.detail":
+    "This session is still running, but another termiHub now controls it. Input is paused here until you take it back.",
+  // A local shell that started in home because its starting directory is
+  // missing (#6757): the strip above the terminal.
+  "terminal.directoryFallback.heading": "Starting directory not found",
+  "terminal.directoryFallback.detail":
+    "{missing} does not exist, so the shell started in {startedIn}.",
+  "terminal.directoryFallback.defaultDirectory": "the default directory",
+  "terminal.directoryFallback.editConnection": "Edit connection",
+  "terminal.directoryFallback.editWorkspace": "Edit workspace",
+  "terminal.directoryFallback.dismiss": "Dismiss starting directory notice",
+  // SSH agent forwarding on, but no local agent runs (#6966): the strip above
+  // the terminal.
+  "terminal.agentForwarding.heading": "Agent forwarding is on, but no SSH agent is running",
+  "terminal.agentForwarding.detail":
+    "Your keys were not forwarded, so onward SSH from this host cannot use them.",
+  "terminal.agentForwarding.setUp": "Set up SSH agent",
+  "terminal.agentForwarding.dismiss": "Dismiss agent forwarding notice",
+  // ModemManager may open a serial port right after it (re)connects and take
+  // the first bytes (#7497): the note above the terminal.
+  "terminal.serialAdvisory.heading": "ModemManager may swallow input right after connecting",
+  "terminal.serialAdvisory.detail":
+    "ModemManager runs on {host} and probes {port} each time it connects or reconnects. What you type in the first seconds may get no answer. A udev rule tells it to leave the port alone.",
+  "terminal.serialAdvisory.hostLocal": "this computer",
+  "terminal.serialAdvisory.hostAgent": "the agent's host",
+  "terminal.serialAdvisory.showFix": "Show how to fix",
+  "terminal.serialAdvisory.dismiss": "Dismiss ModemManager notice",
+  "connection.details.show": "Details",
+  "connection.details.copy": "Copy error",
+  "connection.details.copied": "Error copied to clipboard",
+
+  // ── Credential re-entry on an auth failure (terminal overlays, #3089) ───
+  "credentialReentry.open": "Update credentials",
+  "credentialReentry.target": "New credentials for {target}",
+  "credentialReentry.password.label": "Password",
+  // RDP only (#6933): a rejected sign-in may be a wrong user name or domain.
+  "credentialReentry.username.label": "User name",
+  "credentialReentry.domain.label": "Domain",
+  "credentialReentry.domain.hint": "Leave empty for a local account or a user@domain name.",
+  "credentialReentry.domain.hintSaved":
+    "Leave empty for a local account or a user@domain name. A changed user name or domain is saved to the connection once sign-in succeeds.",
+  "credentialReentry.passphrase.label": "Key passphrase",
+  "credentialReentry.passphrase.hint": "Leave empty if the key has no passphrase.",
+  "credentialReentry.keyPath.label": "Private key file",
+  "credentialReentry.keyPath.agentHint": "A path on the agent host.",
+  "credentialReentry.save.password": "Save password",
+  "credentialReentry.save.passphrase": "Save passphrase",
+  "credentialReentry.submit": "Reconnect",
+  "credentialReentry.cancel": "Cancel",
+  "credentialReentry.saveFailed":
+    "Couldn't save the credential — it is used for this connection attempt only",
+  "credentialReentry.saveFailed.locked":
+    "The credential store stayed locked. Unlock it, or choose another store in Settings ▸ Passwords.",
+
+  // ── Credential store read / save failures (#6964) ─────────────────────
+  // Shown as the password prompt's notice when the store could not be read,
+  // in the slot of "The saved password was rejected".
+  "credentialRead.notice.accessDenied":
+    "termiHub couldn't read the saved {secret} from {store}: access was denied. Allow access when the system asks, or enter the {secret} to connect — ticking Save replaces the saved item.",
+  "credentialRead.notice.unavailable":
+    "termiHub couldn't reach {store}, so the saved {secret} couldn't be read. Enter the {secret} to connect, or choose Master password in Settings ▸ Passwords.",
+  "credentialRead.notice.locked":
+    "The saved {secret} couldn't be read: {store} is locked. Enter the {secret} to connect, or unlock the store and connect again.",
+  "credentialRead.notice.failed":
+    "termiHub couldn't read the saved {secret} from {store}. Enter the {secret} to connect — ticking Save replaces the saved item.",
+  // Settings ▸ Passwords, when the OS keychain cannot be reached. {store} is
+  // this platform's store ("Windows Credential Manager", #7183) and {hint} its
+  // next step.
+  "credentialStore.osKeychain.unavailable":
+    "termiHub can't reach {store}, so saved passwords can't be read or saved. {hint}",
+  "credentialStore.osKeychain.useMasterPassword": "Use Master password instead",
+  // Settings ▸ Passwords on a portable copy whose store is the system store
+  // (#7200): those passwords stay on the host computer. {store} as above.
+  "credentialStore.osKeychain.portable":
+    "termiHub is running as a portable copy, but its passwords are in {store}, so they stay on this computer and don't travel with it.",
+  // Title of the error toast when a secret could not be saved after its connect.
+  "credentialSave.failed.title": "Couldn't save the {secret} for “{name}”",
+  "credentialSave.failed.action": "Open Passwords settings",
+
+  // ── Automation triggers (TriggerCard, #3791) ───────────────────
+  "workflow.trigger.connections.empty": "No saved connections.",
+  "workflow.trigger.onDisconnect.label": "On disconnect",
+  "workflow.trigger.onDisconnect.connections": "Fire when a session ends for:",
+  "workflow.trigger.onDisconnect.when": "Fire on",
+  "workflow.trigger.onDisconnect.when.drop": "Unexpected drops only",
+  "workflow.trigger.onDisconnect.when.userClose": "User closes only",
+  "workflow.trigger.onDisconnect.when.any": "Any disconnect",
+  "workflow.trigger.onDisconnect.hint":
+    "Runs after the session has ended, so there is no terminal to type into: steps that send to the session fail. Use Run local process and Wait steps.",
+  "workflow.trigger.onOutputMatch.label": "On output match",
+  "workflow.trigger.onOutputMatch.connections": "Watch the output of:",
+  "workflow.trigger.onOutputMatch.pattern": "Pattern",
+  "workflow.trigger.onOutputMatch.patternPlaceholder": "e.g. Connection refused",
+  "workflow.trigger.onOutputMatch.isRegex": "Regular expression",
+  "workflow.trigger.onOutputMatch.cooldown": "Wait before it may start again (seconds)",
+  "workflow.trigger.onOutputMatch.cooldownHint": "1 to 86400. Empty means 10.",
+  "workflow.trigger.onOutputMatch.cooldownError": "Enter a cooldown from 1 to 86400 seconds.",
+  "workflow.trigger.onOutputMatch.maxFires": "Runs at most",
+  "workflow.trigger.onOutputMatch.maxFiresHint":
+    "At most {count} times until the terminal disconnects. 1 to 100.",
+  "workflow.trigger.onOutputMatch.maxFiresError": "Enter a whole number from 1 to 100.",
+  "workflow.trigger.onOutputMatch.hint":
+    "Matches the visible text (colors and other escape codes removed). Runs in the matching terminal, never while another automation is running.",
+  "workflow.trigger.pattern.error.empty": "Enter the text to match.",
+  "workflow.trigger.pattern.error.tooLong": "A pattern can be at most 256 characters long.",
+  "workflow.trigger.pattern.error.invalidRegex": "This is not a valid regular expression.",
+  "workflow.trigger.pattern.error.unsafeRegex":
+    "Nested quantifiers such as (a+)+ and backreferences are not allowed, because they can make matching very slow.",
+
+  // ── Scheduled runs: what to do with a closed connection (#3527, #6024) ──
+  "schedule.closed.label": "If a connection is closed",
+  "schedule.closed.connect": "Connect it",
+  "schedule.closed.connectHint":
+    "With saved credentials, without asking. Its tab closes afterwards.",
+  "schedule.closed.skip": "Skip it",
+  "schedule.closed.skipHint": "Runs only where a terminal is already open.",
+  "schedule.closed.error": "Choose what to do with a closed connection.",
+  "schedule.connect.help":
+    "Connecting uses saved passwords, key files and the SSH agent, and only hosts whose key is already trusted. A connection that would need input (a password, a key passphrase, a one-time code, a new host key, or unlocking the credential store) is skipped, and the list says why. Tabs opened for the run close when it ends; tabs that were already open stay open.",
+  "schedule.details.title": "How connecting works",
+
+  // ── Schedules: what will run, when, where, and what happened (#6024) ────
+  "connection.deleted": "Deleted connection",
+  "connection.deletedNamed": "Deleted connection “{name}”",
+  "connection.deletedRemove": "Remove",
+  "connection.deletedRemoveLabel": "Remove {name}",
+  "schedule.group.label": "Group “{name}”",
+  "schedule.group.deleted": "Deleted broadcast group",
+  "schedule.gone.connections": "its connections were deleted",
+  "schedule.gone.group": "its broadcast group was deleted",
+  "schedule.gone.groupMembers": "its broadcast group has no connection left",
+  "schedule.gone.automation": "its automation was deleted",
+  "schedule.gone.pick": "All chosen connections were deleted. Pick another one.",
+  "schedule.blocked": "Will not run: {reason}.",
+  "schedule.unattended.missing":
+    "Will not run on a schedule: it asks for “{name}”, which has no default value. Give it one in the automation.",
+  "schedule.unattended.defaults": "Does not ask, it uses the default values: {list}.",
+  "schedule.unattended.emptyValue": "(empty)",
+  "schedule.unattended.password":
+    "It types “{command}”. If that asks for a password, nobody is there to enter it and the run cannot finish. Run it by hand instead.",
+  "schedule.unattended.passwordWait":
+    "It waits for a password question. Nobody is there to answer it, so the run cannot finish.",
+  "schedule.unattended.waits":
+    "Will not run on a schedule: step {step} waits for you. Choose another automation, or remove that step.",
+  "schedule.skip.waits":
+    "It stops to let you type in the terminal, and nobody is there on a schedule",
+  "schedule.skip.noneOpen": "None of its connections was open",
+  "schedule.skip.noneOpenSkip":
+    "None of its connections was open, and the schedule is set to skip closed ones",
+  "schedule.skip.missingValue":
+    "It asks for “{name}”, which has no default value. Nobody is there to enter one",
+  "schedule.onlyWhileOpen": "Runs only while termiHub is open and this computer is awake.",
+  "schedule.missed.skip":
+    "A run that is due while termiHub is closed or the computer sleeps is skipped.",
+  "schedule.missed.once":
+    "A run that is due while termiHub is closed or the computer sleeps is made up once, when both are back.",
+  "schedule.state.off": "Off",
+  "schedule.state.neverOn": "Off until you switch it on",
+  "schedule.state.on": "On",
+  "schedule.state.running": "Running now",
+  "schedule.state.paused": "Paused",
+  "schedule.state.next": "Next run {when}",
+  "schedule.state.none": "No next run",
+  "schedule.row.what": "{action} on {targets}",
+  "schedule.row.whatPrefix": "{action} on",
+  "schedule.action.deleted": "Deleted automation",
+  "schedule.last.completed": "Last run completed ({when})",
+  "schedule.last.partly": "Last run left some out: {reason} ({when})",
+  "schedule.last.failed": "Last run failed: {reason} ({when})",
+  "schedule.last.canceled": "Last run was stopped ({when})",
+  "schedule.last.skipped": "Last run skipped: {reason} ({when})",
+  "schedule.last.missed": "Last run missed: {reason} (due {when})",
+  "schedule.last.unknownReason": "no reason recorded",
+  "schedule.outcome.completed": "Completed",
+  "schedule.outcome.partly": "Completed, some left out",
+  "schedule.outcome.failed": "Failed",
+  "schedule.outcome.canceled": "Stopped",
+  "schedule.outcome.skipped": "Skipped",
+  "schedule.outcome.missed": "Missed",
+  "schedule.marker.attention": "A schedule did not run as planned",
+  "schedule.menu.label": "More actions for {name}",
+  "schedule.menu.history": "Show in History",
+  "schedule.toggle.on": "Switch on {name}",
+  "schedule.toggle.off": "Switch off {name}",
+  "schedule.summary.next": "Next run: {when} on {targets}.",
+  "schedule.summary.nextAfter": "Next run: {when}, on {targets}.",
+  "schedule.summary.afterMinute": "1 minute after you switch it on",
+  "schedule.summary.afterMinutes": "{count} minutes after you switch it on",
+  "schedule.summary.whenOn": "When switched on: next run {when} on {targets}.",
+  "schedule.summary.onNext": "On. Next run: {when} on {targets}.",
+  "schedule.summary.cannot": "Will not run on a schedule.",
+  "schedule.summary.repair": "Choose a connection, or remove the schedule.",
+  "schedule.summary.toSave": "To save: {list}.",
+  "schedule.missing.name": "give it a name",
+  "schedule.missing.automationId": "choose an automation",
+  "schedule.missing.connectionIds": "choose a connection",
+  "schedule.missing.groupId": "choose a broadcast group",
+  "schedule.missing.ifClosed": "choose what happens if a connection is closed",
+  "schedule.missing.days": "choose a day",
+  "schedule.missing.when": "correct when it runs",
+  "schedule.missing.description": "shorten the description",
+  "schedule.missing.targets": "choose a connection that still exists",
+  "schedule.missing.pick": "choose an automation that may run here",
+  "schedule.save.andSwitchOn": "Save and switch on…",
+  "schedule.switchOn": "Switch on…",
+  "schedule.repair": "Choose a connection",
+  "schedule.editAutomation": "Edit the automation",
+  "schedule.confirm.does": "What it types there ({steps}):",
+  "schedule.short.localProcess": "it needs experimental features",
+  "schedule.short.localPrograms": "local programs are off in Security",
+  "schedule.short.waits": "a step waits for you",
+  "schedule.short.missing": "it asks for a value",
+  "schedule.next.missed":
+    "Keep termiHub open and the computer awake at that time, or set “If a run is missed” to run it later.",
+  "schedule.next.closed":
+    "Open the connection before that time, or set “If a connection is closed” to connect it.",
+  "schedule.summary.off": "Off until you switch it on in the list.",
+  "schedule.summary.switchesOff":
+    "Saving switches it off, because what it may do changes. Switch it on again in the list.",
+  "schedule.summary.paused": "All schedules are paused.",
+  "schedule.summary.skips": "Skipped where the connection is closed.",
+  "schedule.saved.off": "Saved “{name}”, switched off",
+  "schedule.saved.offHint": "Switch it on in the Schedules list.",
+  "schedule.confirm.title": "Switch on “{name}”?",
+  "schedule.confirm.message":
+    "{rule}, termiHub runs “{action}” and types into every connected terminal of these connections, without asking:",
+  "schedule.confirm.next": "First run: {when}.",
+  "schedule.confirm.skips": "A connection that is closed at that time is skipped.",
+  "schedule.confirm.gone": "Nothing will run: {reason}.",
+  "schedule.confirm.foot": "You can switch it off, or pause all schedules, at any time.",
+  "schedule.confirm.accept": "Switch on",
+  "schedule.connect.confirm":
+    "A connection that is closed is connected first, with saved credentials only and never asking. The tabs opened for the run close when it ends.",
+  "schedule.connect.skip.target": "{target}: {reason}",
+  "schedule.connect.skip.needsPassword": "needs a password",
+  "schedule.connect.skip.needsPassphrase": "needs a key passphrase",
+  "schedule.connect.skip.hostKey": "host key not trusted",
+  "schedule.connect.skip.interactive": "needs interactive input (e.g. a one-time code)",
+  "schedule.connect.skip.storeLocked": "credential store locked",
+  "schedule.connect.skip.storeUnreadable":
+    "the saved credential couldn't be read from {store}{reason}",
+  "schedule.connect.skip.credentialRejected": "the saved credential was rejected",
+  "schedule.connect.skip.agentTooOld": "agent too old for unattended connect",
+  "schedule.connect.skip.agentDisconnected": "agent not connected",
+  "schedule.connect.skip.notTerminal": "not a terminal connection",
+  "schedule.connect.skip.unconfirmed":
+    "changed elsewhere (a restore, an import or a synced file) and not confirmed here: open it once yourself",
+  "schedule.connect.skip.missing": "the saved connection no longer exists",
+  "schedule.connect.skip.cancelled": "the connect was cancelled",
+  "schedule.connect.skip.failed": "could not connect: {error}",
+  "schedule.connect.skip.notReady": "the terminal did not open in time",
+
+  // ── The question before a local program runs (#1857, #6019) ─────────────
+  "localProcess.title": "Run a local program?",
+  "localProcess.imported.title": "Run a local program of an imported automation?",
+  "localProcess.imported.lead":
+    "“{name}” came from a file or a backup, or was changed outside termiHub. It wants to run this command on this computer. Allow it only if you know what it does.",
+  "localProcess.imported.leadOther":
+    "“{name}” wants to run this command on this computer. {imported} is part of it and came from a file or a backup, or was changed outside termiHub. Allow it only if you know what it does.",
+  "localProcess.imported.leadOthers":
+    "“{name}” wants to run this command on this computer. {imported} are part of it and came from a file or a backup, or were changed outside termiHub. Allow it only if you know what it does.",
+  "localProcess.emptyArg": "(empty)",
+  "localProcess.once": "Allow once",
+  "localProcess.always": "Always allow",
+  "localProcess.alwaysCommand": "Allow this command",
+  "localProcess.alwaysAnyway": "Always allow anyway",
+  "localProcess.back": "Back",
+  "localProcess.note.program":
+    "“Always allow” remembers this file, with any arguments, for every automation you made here; manage or revoke it later under Settings ▸ Local programs.",
+  "localProcess.note.command":
+    "“Allow this command” remembers exactly this command for this automation. It asks again when the program, its file or an argument changes.",
+  "localProcess.note.nothing":
+    "This command belongs to no saved automation, so it can only be allowed this time.",
+  "localProcess.interpreter.title": "“{program}” runs whatever it is told to.",
+  "localProcess.interpreter.text":
+    "If you always allow {path}, every automation you made here may run any command on this computer through it, without asking. “Allow once” allows only this command, now.",
+
+  // ── Connect-time password prompt (PasswordPrompt, #5617) ────────────────
+  // Titled after the connection's real transport: a telnet password is not
+  // an SSH one. Sentence case; the connection name sits on its own line.
+  "passwordPrompt.title.password": "{transport} password",
+  "passwordPrompt.title.keyPassphrase": "SSH key passphrase",
+  // An inline jump host's password (#5656); schema field secrets use their
+  // own field label instead.
+  "passwordPrompt.title.jumpHost": "Jump host password",
+  "passwordPrompt.connection": "Connection: {name}",
+  "passwordPrompt.description.password": "Enter password for {target}",
+  "passwordPrompt.description.keyPassphrase":
+    "Enter the passphrase for the SSH key used by {target}",
+  // The key's file name; the full path is the line's tooltip (#5838).
+  "passwordPrompt.description.keyPassphraseWithPath":
+    "Enter the passphrase for key {keyName}, used by {target}",
+  // A telnet login (#5838): termiHub answers the server's login prompt, so the
+  // user does not type the password again in the terminal.
+  "passwordPrompt.description.telnet":
+    "Enter the password for {target}. termiHub answers the server's login prompt for you.",
+  "passwordPrompt.input.password": "{transport} password",
+  "passwordPrompt.input.keyPassphrase": "SSH key passphrase",
+  // A telnet password travels in clear text (#5749).
+  "passwordPrompt.unencrypted": "Telnet sends this password unencrypted.",
+
+  // ── Unencrypted session marker (#5749) ───────────────────────────────────
+  // A state badge on telnet tabs and in the status-bar telnet chip.
+  "session.unencrypted.badge": "Unencrypted",
+  "session.unencrypted.tooltip": "Telnet sends everything unencrypted, passwords included.",
+  // The background-session chip (#1882): its words in the bar, and its tooltip
+  // and accessible name (#7473, #7498).
+  // "Background session", not "in background" (#7498): the session may be the
+  // front tab; it is one because it outlives its tab.
+  "statusBar.background.text.one": "1 background session",
+  "statusBar.background.text.other": "{count} background sessions",
+  "statusBar.background.label.one": "1 background session running — click to open Connections",
+  "statusBar.background.label.other":
+    "{count} background sessions running — click to open Connections",
+  "statusBar.telnet.label": "Telnet: {endpoint}",
+  "statusBar.telnet.labelNoHost": "Telnet",
+
+  // ── Status-bar SSH, local-shell and lock chips (#5839) ───────────────────
+  // The SSH chip names its trust and encryption and opens a details popover.
+  "statusBar.ssh.trust.trusted": "host key trusted",
+  "statusBar.ssh.trust.once": "host key trusted once",
+  "statusBar.ssh.trust.pending": "host key not checked yet",
+  "statusBar.ssh.ariaLabel": "SSH: {label}, encrypted, {trust}. Show connection security",
+  "statusBar.ssh.encrypted": "Encrypted (SSH)",
+  "statusBar.ssh.agentForwarded": "Agent forwarded",
+  "statusBar.ssh.down": "Not connected",
+  "statusBar.ssh.hostKey.pending": "Not checked yet (still connecting)",
+  "statusBar.ssh.row.endpoint": "Host",
+  "statusBar.ssh.row.encryption": "Encryption",
+  "statusBar.ssh.row.integrity": "Integrity",
+  "statusBar.ssh.row.keyExchange": "Key exchange",
+  "statusBar.ssh.row.hostKeyAlgorithm": "Host key algorithm",
+  "statusBar.ssh.row.auth": "Signed in with",
+  "statusBar.ssh.row.hostKey": "Host key",
+  "statusBar.ssh.title": "Connection security",
+  "statusBar.ssh.manageTrust": "Manage trusted host keys",
+  "statusBar.local.tooltip": "Local shell: {shell}",
+  "statusBar.local.startDir": "Starts in {dir}",
+  "statusBar.local.unknownShell": "Local shell",
+  "statusBar.lock.locked": "Locked",
+  "statusBar.lock.unlocked": "Unlocked",
+  "statusBar.lock.lockNow": "Unlocked, lock the credential store now",
+  "statusBar.lock.unlock": "Locked, unlock the credential store",
+  // OS keychain indicator (#7074): working, and unreachable (needs attention, #6901).
+  // {name} is the store's short name ("Keychain", "Credential Manager",
+  // "Keyring") and {store} its name in a sentence (#7183).
+  "statusBar.keychain.label": "{name}",
+  "statusBar.keychain.title": "Passwords are saved in {store}",
+  "statusBar.keychain.unavailable": "{name} unavailable",
+  "statusBar.keychain.unavailableTitle":
+    "termiHub can't reach {store}, so saved passwords can't be read or saved. Click to open Settings ▸ Passwords.",
+
+  // ── Unlock dialog raised by a connect (UnlockDialog, #5684) ──────────────
+  // Names the connection waiting on the unlock; several waiting connects
+  // name the first and count the rest. {target} is "prod-db (SSH)".
+  "unlockDialog.waiting.target": "{name} ({transport})",
+  "unlockDialog.waiting.password": "Unlock to connect to {target} with its saved password.",
+  "unlockDialog.waiting.passphrase": "Unlock to connect to {target} with its saved passphrase.",
+  "unlockDialog.waiting.many.one":
+    "Unlock to connect to {target} and {count} more connection with their saved credentials.",
+  "unlockDialog.waiting.many.other":
+    "Unlock to connect to {target} and {count} more connections with their saved credentials.",
+
+  // ── Biometric unlock protection note (Settings ▸ Passwords, #5752) ──────
+  // Shown only while unlock with Touch ID / Windows Hello is on. {method} is
+  // the OS method label ("Touch ID").
+  "biometricUnlock.note.appProtected":
+    "Less secure: other apps running as you could read the unlock key.",
+  "biometricUnlock.note.upgradePending":
+    "It gets stronger protection the next time you unlock with {method}.",
+  "biometricUnlock.note.osEnforced":
+    "Protected by the operating system: the unlock key needs {method} every time.",
+  // The conditions moved out of the toggle's hint into the note (#5876).
+  "biometricUnlock.note.conditions":
+    "Your master password keeps working. You need it again after you change it or your " +
+    "{method} enrollment changes.",
+
+  // ── Tunnels whose SSH connection was deleted (#2850) ────────────────────
+  "tunnel.editor.missingConnection":
+    "The SSH connection this tunnel used was deleted. Choose another SSH connection.",
+  "tunnel.editor.type": "What it is for",
+  "tunnel.editor.target.local": "What to reach",
+  "tunnel.editor.target.remote": "What runs here",
+  "tunnel.editor.target.remote.there": "What runs there",
+  "tunnel.editor.target.port": "Its port",
+  "tunnel.editor.target.port.placeholder": "e.g. 5432",
+  "tunnel.editor.target.missing": "Enter what to reach, for example db.internal.",
+  "tunnel.sentence.local.open": "It reaches what you enter above, through {server}.",
+  "tunnel.name.remote": "Port {port} for {server}",
+  "tunnel.name.dynamic": "Browse through {server}",
+  "tunnel.editor.name.placeholder.remote": "e.g. My web app",
+  "tunnel.editor.name.placeholder.dynamic": "e.g. Office network",
+  "tunnel.editor.server": "Through",
+  "tunnel.editor.noServer": "No SSH connections available",
+  "tunnel.editor.runOn": "Run on",
+  "tunnel.editor.runsOn": "Runs on",
+  "tunnel.editor.port.here": "Open it here on port",
+  "tunnel.editor.port.there": "Open it there on port",
+  "tunnel.editor.port.server": "Open it on the server on port",
+  "tunnel.editor.name.placeholder": "e.g. Dev database",
+  "tunnel.editor.description.placeholder": "One short line for the sidebar",
+  "tunnel.editor.who.server": "Only {server} itself",
+  "tunnel.editor.who.anyoneServer": "Anyone who reaches {server}",
+  "tunnel.editor.who.oneServer": "Anyone who reaches one address of {server}",
+  "tunnel.editor.letOthers": "Let others reach it",
+  "tunnel.editor.bringHere": "Bring it to this computer",
+  "tunnel.editor.broughtHere": "Its part on this computer",
+  "tunnel.editor.bringHere.offline": "Agent {agent} is not connected. Connect it first.",
+  "tunnel.editor.showPath": "Show path",
+  "tunnel.editor.hidePath": "Hide path",
+  "tunnel.editor.autoStart": "Start when termiHub starts",
+  "tunnel.editor.startWithConnection": "Start when a session to {server} opens",
+  "tunnel.editor.reconnect": "Reconnect when the connection drops",
+  "tunnel.editor.start": "Start",
+  "tunnel.editor.missing.host": "a host",
+  "tunnel.editor.missing.server": "an SSH connection",
+  "tunnel.warn.local": "{whom} can reach {target} with it. Nobody is asked for a password.",
+  "tunnel.warn.remote":
+    "{whom} can reach {target} from {machine}, if the SSH server allows it (OpenSSH: GatewayPorts).",
+  "tunnel.warn.dynamic":
+    "{whom} can browse through {server} with it. Nobody is asked for a password.",
+  "tunnel.sentence.local": "It reaches {target} through {server}.",
+  "tunnel.sentence.remote": "It reaches {target} from {machine}.",
+  "tunnel.sentence.dynamic":
+    "Set your browser's or system's proxy to SOCKS5, host {host}, port {port}. It then browses through {server}.",
+  "tunnel.reach.serverOnly": "reachable only from the SSH server itself",
+  "tunnel.reach.serverDecides":
+    "the SSH server decides who reaches it (OpenSSH needs GatewayPorts for others)",
+  "tunnel.editor.chooseSshConnection": "Choose an SSH connection",
+
+  // ── SSH tunnel types in plain words (#6027) ─────────────────────────────
+  // Read through `app/src/utils/tunnelTypeHelp.ts`. `{machine}` is the machine that
+  // hosts the tunnel ("this computer" or "agent build-box"), the same name the
+  // editor's endpoint lines use; the `.agent` variants replace "here".
+  "tunnel.type.local.label": "Local",
+  "tunnel.type.local.summary": "Reach something on the SSH server's side",
+  "tunnel.type.local.lead": "Use something on the SSH server's side as if it ran here.",
+  "tunnel.type.local.lead.agent":
+    "Use something on the SSH server's side as if it ran on {machine}.",
+  "tunnel.type.local.how":
+    "Opens a port on {machine} and sends its traffic through SSH to a host and port the SSH server can reach.",
+  "tunnel.type.local.example":
+    "Example: a database only the SSH server can reach, at localhost:5432 on {machine}.",
+  "tunnel.type.remote.label": "Remote",
+  "tunnel.type.remote.summary": "Let the SSH server reach something here",
+  "tunnel.type.remote.summary.agent": "Let the SSH server reach something on the agent's side",
+  "tunnel.type.remote.lead": "Let the SSH server use something here.",
+  "tunnel.type.remote.lead.agent": "Let the SSH server use something on {machine}'s side.",
+  "tunnel.type.remote.how":
+    "Opens a port on the SSH server and sends its traffic back through SSH to a host and port {machine} can reach.",
+  "tunnel.type.remote.example":
+    "Example: show a web app running on {machine} to someone logged in on the SSH server.",
+  "tunnel.type.dynamic.label": "Dynamic",
+  "tunnel.type.dynamic.summary": "SOCKS5 proxy through the SSH server",
+  "tunnel.type.dynamic.lead": "Use the SSH server as a proxy for many destinations.",
+  "tunnel.type.dynamic.how":
+    "Opens a SOCKS5 proxy on {machine}. Programs set to use it connect from the SSH server.",
+  "tunnel.type.dynamic.example": "Example: browse an internal network through the SSH server.",
+  "tunnel.type.dynamic.example.agent":
+    "Example: programs on {machine} reach an internal network through the SSH server.",
+
+  // ── Credential store switch (Settings ▸ Passwords, #2839 / #3323 / #5629 / #5837) ──
+  // Plain words and the option cards' names, never the internal mode names:
+  // "saved passwords", "the macOS Keychain", "your master-password vault".
+  // {store} is this platform's store in a sentence ("Windows Credential
+  // Manager", "the Secret Service keyring") and {storeLabel} its card name
+  // (#7183).
+  "credentialSwitch.passwords.one": "{count} saved password",
+  "credentialSwitch.passwords.other": "{count} saved passwords",
+  "credentialSwitch.place.vault": "your master-password vault",
+
+  // Result shown in place under the option cards. {passwords} is
+  // "2 saved passwords"; {target} and {previous} are places ("the macOS Keychain").
+  "credentialSwitch.result.moved.toKeychain":
+    "Moved {passwords} to {store}. Your master-password vault is kept.",
+  "credentialSwitch.result.moved.toVault":
+    "Moved {passwords} to your master-password vault. The copies in {store} are kept.",
+  "credentialSwitch.result.using.keychain": "Passwords are now saved in {store}.",
+  "credentialSwitch.result.using.vault": "Passwords are now saved in your master-password vault.",
+  "credentialSwitch.result.moved.partial":
+    "Moved {moved} of {total} saved passwords to {target}. {failed} could not be moved and stay in {previous}.",
+  "credentialSwitch.result.moved.failed":
+    "Nothing changed: none of your {passwords} could be moved to {target}. They stay in {previous}.",
+  "credentialSwitch.result.stopped": "Stopped saving passwords.",
+  "credentialSwitch.result.stopped.removed": "Stopped saving passwords. {passwords} removed.",
+  "credentialSwitch.result.stopped.partial":
+    "Stopped saving passwords. {removed} of {total} saved passwords removed; {failed} could not be removed from {previous}.",
+  "credentialSwitch.result.stopped.failed":
+    "Nothing changed: none of your {passwords} could be removed from {previous}, so termiHub keeps saving passwords there.",
+  "credentialSwitch.result.remaining.title": "Still saved in {previous}:",
+
+  // Progress shown on the confirm button and beside the cards while a switch
+  // runs. {passwords} is "2 passwords".
+  "credentialSwitch.progress.move": "Moving {passwords}…",
+  "credentialSwitch.progress.moveUncounted": "Moving saved passwords…",
+  "credentialSwitch.progress.delete": "Deleting {passwords}…",
+  "credentialSwitch.progress.deleteUncounted": "Deleting saved passwords…",
+  "credentialSwitch.progress.switch": "Switching…",
+  "credentialSwitch.progress.count.one": "{count} password",
+  "credentialSwitch.progress.count.other": "{count} passwords",
+
+  // Confirmation before a switch that moves or deletes saved passwords. A
+  // counted variant names how many; the uncounted one is used when the count
+  // is unknown (a locked vault, or an OS keychain item older than termiHub's
+  // key index). A switch with nothing saved needs no confirmation (#5837).
+  "credentialSwitch.confirm.toKeychain.move.title": "Move {passwords} to {store}?",
+  "credentialSwitch.confirm.toKeychain.moveUncounted.title": "Move saved passwords to {store}?",
+  "credentialSwitch.confirm.toKeychain.move.text":
+    "termiHub copies them from your master-password vault into {store} and reads them from there. Your vault stays on this computer, locked and unchanged. Switching back to Master password opens it again with the same password.",
+  "credentialSwitch.confirm.toKeychain.move.action": "Move to {storeLabel}",
+  "credentialSwitch.confirm.toKeychain.fresh.title": "Use {storeLabel}?",
+  "credentialSwitch.confirm.toKeychain.fresh.text":
+    "Passwords you save from now on are stored in {store}. Nothing is saved yet, so nothing is moved.",
+  "credentialSwitch.confirm.toKeychain.fresh.action": "Use {storeLabel}",
+  "credentialSwitch.confirm.toNone.title": "Stop saving passwords?",
+  "credentialSwitch.confirm.toNone.text":
+    "This permanently deletes the {passwords} in {source} and cannot be undone. You'll be asked for passwords each time you connect.",
+  "credentialSwitch.confirm.toNone.textUncounted":
+    "This permanently deletes every password termiHub saved in {source} and cannot be undone. You'll be asked for passwords each time you connect.",
+  "credentialSwitch.confirm.toNone.action": "Delete saved passwords",
+  "credentialSwitch.confirm.toMaster.move.title": "Move {passwords} to a master-password vault",
+  "credentialSwitch.confirm.toMaster.moveUncounted.title":
+    "Move saved passwords to a master-password vault",
+  "credentialSwitch.confirm.toMaster.move.text":
+    "Choose a strong password. termiHub copies your saved passwords from {store} into a vault encrypted with it. The copies in {store} are left in place.",
+  "credentialSwitch.confirm.toMaster.move.action": "Move to Master password",
+  "credentialSwitch.confirm.toMaster.fresh.title": "Set master password",
+  "credentialSwitch.confirm.toMaster.fresh.text":
+    "Choose a strong password to encrypt your credentials.",
+  "credentialSwitch.confirm.toMaster.fresh.action": "Turn on master password",
+
+  // ── Process kill signal menu (ProcessTablePanel, #3209) ─────────────────
+  "process.signal.term": "SIGTERM — terminate (graceful)",
+  "process.signal.kill": "SIGKILL — kill (force)",
+  "process.signal.int": "SIGINT — interrupt",
+  "process.signal.hup": "SIGHUP — hang up / reload",
+  "process.signal.quit": "SIGQUIT — quit",
+  "process.signal.stop": "SIGSTOP — pause",
+  "process.signal.cont": "SIGCONT — resume",
+  "process.signal.usr1": "SIGUSR1 — user-defined 1",
+  "process.signal.usr2": "SIGUSR2 — user-defined 2",
+  "process.kill.title": "Send signal to process?",
+  "process.kill.message": "Send {signal} to “{name}” (pid {pid})?",
+  "process.kill.signalLabel": "Signal",
+  "process.kill.confirm": "Send {signal}",
+  "process.kill.destructive.kill":
+    "SIGKILL ends the process at once. It cannot clean up or save its work, and this cannot be undone.",
+  "process.kill.destructive.stop":
+    "SIGSTOP pauses the process until it receives SIGCONT. It cannot catch or ignore the signal.",
+  "process.kill.windowsOnly":
+    "Windows has no POSIX signals, so a local process can only be terminated. SIGTERM and SIGKILL both end it; the other signals are not available.",
+  "process.kill.sent": "Sent {signal} to {name} (pid {pid})",
+  // ── File manager integration (ShellIntegrationSettings, #5616, #5845) ──
+  // One name for the feature everywhere: "Open in termiHub", the entry the user
+  // sees in the right-click menu. `{place}` is the platform's file manager
+  // (`fileManagerPlace`: Finder, File Explorer, your file manager), so the
+  // status and its button say the same thing ("Not added to Finder" / "Add to
+  // Finder"). The actions follow the registration state: nothing to update or
+  // remove until the entry is added.
+  "fileManagerIntegration.title": "Open in termiHub",
+  "fileManagerIntegration.description":
+    "Adds “Open in termiHub” to the right-click menu in {place}.",
+  "fileManagerIntegration.status.registered": "Added to {place}",
+  "fileManagerIntegration.status.notRegistered": "Not added to {place}",
+  "fileManagerIntegration.action.install": "Add to {place}",
+  "fileManagerIntegration.action.reinstall": "Update",
+  "fileManagerIntegration.action.uninstall": "Remove from {place}",
+  "fileManagerIntegration.toast.adding": "Adding “Open in termiHub” to {place}…",
+  "fileManagerIntegration.toast.added": "Added “Open in termiHub” to {place}",
+  "fileManagerIntegration.toast.addFailed": "Could not add it to {place}: {error}",
+  "fileManagerIntegration.toast.removing": "Removing “Open in termiHub” from {place}…",
+  "fileManagerIntegration.toast.removed": "Removed “Open in termiHub” from {place}",
+  "fileManagerIntegration.toast.removeFailed": "Could not remove it from {place}: {error}",
+  // The one-time offer (FileManagerOffer, #5753): the primary "Add to {place}"
+  // sits next to "Not now"; after "Not now" a short note says where it lives.
+  "fileManagerIntegration.offer.title": "Add “Open in termiHub” to {place}?",
+  "fileManagerIntegration.offer.description":
+    "Right-click any folder in {place} to open it in termiHub. You can also add it later in Settings ▸ Open in termiHub.",
+  "fileManagerIntegration.offer.notNow": "Not now",
+  "fileManagerIntegration.offer.later": "You can add it any time in Settings ▸ Open in termiHub.",
+  "fileManagerIntegration.fallback.label": "When opening a folder",
+  "fileManagerIntegration.fallback.hint": "Used when no quick-access entry matches the folder.",
+  "fileManagerIntegration.fallback.picker": "Ask which session",
+  "fileManagerIntegration.fallback.systemDefaultShell": "Open a new terminal",
+
+  // ── Connection states: one word per state, everywhere (#6159) ──────────
+  // The sidebar, tabs, the status bar, overlays and toasts all take these
+  // (through app/src/utils/connectionStateCopy.ts); docs/copy-style.md has the spec.
+  // A state word names the state (dots, tooltips, accessible names); a heading
+  // is what an overlay, banner or toast says while it lasts.
+  "connection.state.connecting": "Connecting",
+  "connection.state.connected": "Connected",
+  "connection.state.reconnecting": "Reconnecting",
+  "connection.state.failed": "Connection failed",
+  "connection.state.ended": "Session ended",
+  "connection.state.notConnected": "Not connected",
+  "connection.heading.connecting": "Connecting…",
+  "connection.heading.reconnecting": "Reconnecting…",
+  // A reconnect whose cause is known names it first (#7125).
+  "connection.heading.reconnectingCause": "{cause} — reconnecting…",
+  "connection.heading.failed": "Connection failed",
+  "connection.heading.ended": "Session ended",
+  // The verbs, one per state: Abort a connect, Retry a failed one, Stop
+  // reconnecting, Reconnect an ended session, Connect what is not connected.
+  "connection.verb.connect": "Connect",
+  "connection.verb.abort": "Abort",
+  "connection.verb.retry": "Retry",
+  "connection.verb.reconnect": "Reconnect",
+  "connection.verb.stopReconnecting": "Stop reconnecting",
+
+  // ── Dropped-session wording per transport (#5619, #5660, #5666) ─────────
+  // A serial port has no shell or agent, and a network drop is not a process
+  // exit: each transport says what actually happened.
+  "drop.heading.serial": "Device disconnected — reconnecting…",
+  "drop.heading.telnet": "Connection closed — reconnecting…",
+  "drop.status.serial": "Device disconnected. Waiting for it to come back.",
+  "drop.status.network": "The connection was lost. Reconnecting automatically.",
+  "drop.detail.serial": "Scrollback is kept. Waiting for {port} to come back.",
+  "drop.detail.serialUnknownPort": "Scrollback is kept. Waiting for the device to come back.",
+  "drop.detail.ssh": "Scrollback is kept. Your remote shell restarts; running programs are lost.",
+  "drop.detail.telnet":
+    "Scrollback is kept. A new telnet session starts; the remote state is not restored.",
+  "drop.detail.agent":
+    "Scrollback is kept. The termiHub remote agent reattaches the session if it is still running.",
+  "drop.detail.other": "Scrollback is kept. A new session starts; running programs are lost.",
+  "drop.separator.serial": "— device disconnected {time} —",
+  "drop.separator.network": "— connection lost {time} —",
+  // The user ended the link: a tab or agent Disconnect (#5959).
+  "drop.separator.user": "— disconnected by you {time} —",
+  // The user ended a local process (local, WSL, Docker shell): "End session" (#7077).
+  "drop.separator.userLocal": "— ended by you {time} —",
+  "drop.separator.remoteClosed": "— connection closed by server {time} —",
+  "drop.separator.reconnected": "— reconnected {time} —",
+  // After a reconnect the marker says what the new session lost (#5831).
+  "drop.separator.reconnectedShell":
+    "— reconnected {time} — new remote shell; running programs were lost",
+  "drop.separator.reconnectedSession":
+    "— reconnected {time} — new session; running programs were lost",
+  // An agent tab that re-attached its own, still-running session (#5953).
+  "drop.separator.resumed": "— reconnected {time} — session resumed —",
+  // A local process is started again, not reconnected (#5955).
+  "drop.separator.restarted": "— restarted {time} —",
+  // A reconnect after the user ended the session (exit, Disconnect): nothing was lost (#7077).
+  "drop.separator.newSession": "— new session {time} —",
+  "drop.separator.reconnectedTelnet":
+    "— reconnected {time} — new telnet session; the remote state was not restored",
+  // ── Serial line control (#6753): menu rows and scrollback markers ──────
+  "serialLine.sendBreak": "Send break",
+  "serialLine.dtr": "DTR",
+  "serialLine.rts": "RTS",
+  "serialLine.pulseDtr": "Pulse DTR (reset board)",
+  "serialLine.rtsFlowControlled": "Hardware flow control drives RTS",
+  "serialLine.marker.break": "— break sent {time} —",
+  "serialLine.marker.dtrOn": "— DTR on {time} —",
+  "serialLine.marker.dtrOff": "— DTR off {time} —",
+  "serialLine.marker.rtsOn": "— RTS on {time} —",
+  "serialLine.marker.rtsOff": "— RTS off {time} —",
+  "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
+  "serialLine.failed": "Couldn't change the serial line",
+  // ── Serial baud rate (#6931): picker, live switch and save ─────────────
+  "baudRate.custom": "Custom…",
+  "baudRate.customLabel": "Custom baud rate",
+  "baudRate.customPlaceholder": "e.g. 1843200",
+  "baudRate.invalid": "Enter a positive whole number",
+  "serialLine.baudRate": "Baud rate",
+  "statusBar.serial.ariaLabel": "Serial {label} — change baud rate",
+  "serialLine.baudRate.current": "Baud rate: {rate}",
+  "serialLine.baudRate.custom": "Custom rate…",
+  "serialLine.baudRate.save": "Save {rate} baud to the connection",
+  "serialLine.baudRate.saved": "Saved {rate} baud to the connection",
+  "serialLine.baudRate.saveFailed": "Couldn't save {rate} baud to the connection",
+  "serialLine.baudRate.dialogTitle": "Custom baud rate",
+  "serialLine.baudRate.dialogConfirm": "Switch",
+  "serialLine.marker.baudRate": "— baud rate {rate} {time} —",
+  // ── Serial local echo and line ending (#7110) ─────────────────────────
+  "serialLine.localEcho": "Local echo",
+  "serialLine.localEcho.hint": "Show what you type; leave off if the device echoes",
+  "serialLine.lineEnding.current": "Line ending: {ending}",
+  "serialLine.lineEnding.cr": "CR",
+  "serialLine.lineEnding.lf": "LF",
+  "serialLine.lineEnding.crlf": "CR+LF",
+  "serialLine.lineEnding.save": "Save the {ending} line ending to the connection",
+  "serialLine.lineEnding.saved": "Saved the {ending} line ending to the connection",
+  "serialLine.lineEnding.saveFailed": "Couldn't save the {ending} line ending to the connection",
+  "serialLine.marker.lineEnding": "— line ending {ending} {time} —",
+  // ── Serial port list and "port not found" picks (#6932) ──────────────────
+  "serialPort.found.none": "No serial ports found — plug in a device",
+  "serialPort.found.one": "1 port found",
+  "serialPort.found.many": "{count} ports found",
+  "serialPort.showList": "Show detected serial ports",
+  "serialPort.pick.heading": "Ports found now",
+  "serialPort.pick.use": "Use {port}",
+  "serialPort.pick.sameDevice": "Same device",
+  "serialPort.pick.save": "Save the chosen port to the connection",
+  "serialPort.pick.saved": "Saved {port} to the connection",
+  "serialPort.pick.saveFailed": "Couldn't save {port} to the connection",
+  "drop.overlay.scrollbackKept": "Scrollback is kept.",
+  // ── The agent setup tab's end strip (#7326) ──────────────────────────────
+  // The retry of a setup that failed, was cancelled or has an unknown outcome.
+  "agentSetup.strip.setUpAgain": "Set up again",
+  // An installed agent on its way up: {state} is a connection.state.* word.
+  "agentSetup.strip.agentState": '"{agent}": {state}.',
+  // The heading of an installed agent that is not up (#7622): {state} is the
+  // agent row's word, so the heading never reads as plain success.
+  "agentSetup.strip.installedState": "Agent installed · {state}",
+  // ── Why a session ended: one cause line everywhere (#5831) ──────────────
+  "drop.cause.user": "You disconnected this session.",
+  "drop.cause.userLocal": "You ended this session.",
+  // The tab menu item that ends a session (#7077): a local process is ended, a link disconnected.
+  "drop.menu.endSession": "End session",
+  "drop.menu.disconnect": "Disconnect",
+  "drop.cause.ended": "The session ended normally.",
+  "drop.cause.endedCode": "The session ended normally (exit code {code}).",
+  // Its server sent no status that is the shell's (#5995): no "normally".
+  "drop.cause.shellEnded": "The session ended.",
+  "drop.cause.exited": "The process exited with code {code}.",
+  "drop.cause.server": "The server closed the connection.",
+  "drop.cause.timeout": "The connection timed out.",
+  "drop.cause.network": "The network connection was lost.",
+  "drop.cause.device": "The device {device} was disconnected.",
+  "drop.cause.deviceUnknown": "The device was disconnected.",
+  "drop.cause.lost": "The connection was lost.",
+  // ── Session-end notice headings and actions (#5910) ────────────────────
+  // A process that exits is not a lost connection, and a local process is
+  // restarted, not reconnected. An ended session's heading and its Reconnect
+  // are the connection-state words (connection.heading.ended, #6159).
+  "drop.end.exited": "Process exited (code {code})",
+  "drop.end.exitedNoCode": "Process exited",
+  "drop.end.device": "Device disconnected",
+  "drop.end.restart": "Restart",
+  // One Enter hint for the strip and the view-mode banner (#5955).
+  "drop.end.enterReconnect": "Press Enter to reconnect.",
+  "drop.end.enterRestart": "Press Enter to restart.",
+  "drop.heading.server": "Server closed the connection — reconnecting…",
+  "drop.heading.timeout": "Connection timed out — reconnecting…",
+  "drop.autoReconnectOff":
+    "Auto-reconnect is off for this connection. Turn it on with “Auto-reconnect” in the connection's settings.",
+  "drop.autoReconnectOffTelnet":
+    "Auto-reconnect is off for this connection: telnet connections start with it off. Turn it on with “Auto-reconnect” in the connection's settings.",
+  // With a saved connection, the note is followed by a link that opens its
+  // editor on the Auto-reconnect switch (#7545).
+  "drop.autoReconnectOffShort": "Auto-reconnect is off for this connection.",
+  "drop.autoReconnectOffTelnetShort":
+    "Auto-reconnect is off for this connection: telnet connections start with it off.",
+  "drop.turnOnAutoReconnect": "Turn on auto-reconnect…",
+  "drop.retryNow": "Retry now",
+  "drop.afterLastAttempt": "After attempt {max}, retrying stops and the tab offers Reconnect.",
+  // Waiting for an unplugged serial device (#7111, #7454): the reason leads,
+  // in two lines, with no agent-reattach wording (the agent link is fine).
+  "drop.deviceWait.heading": "Waiting for {device}",
+  "drop.deviceWait.missingLocal": "It is not present on this computer.",
+  "drop.deviceWait.missingOnAgent": 'It is not present on "{agent}".',
+  "drop.deviceWait.missingOnUnknownAgent": "It is not present on the remote agent.",
+  "drop.deviceWait.reopens": "termiHub reopens it when you plug it back in.",
+  "drop.deviceWait.typingPaused": "Typing is paused.",
+  // ── Serial port scan prefixes (Settings ▸ Serial, #5712) ───────────────
+  // The /dev prefix scan only runs on Linux; elsewhere the list is folded.
+  "serialPrefixes.offLinux.note":
+    "Prefix scanning only runs on Linux. This computer lists serial ports from the system.",
+  // Where users looking for serial defaults should go instead (#5844).
+  "serialPrefixes.offLinux.connectionSettings":
+    "Baud rate, data bits, parity and flow control are set on each serial connection.",
+  "serialPrefixes.offLinux.show": "Show Linux prefixes ({count})",
+  "serialPrefixes.offLinux.hide": "Hide Linux prefixes",
+
+  // ── Automation rows and run history (#5680, #5818) ──────────────────────
+  // Sentence case; one empty-state wording for the run history.
+  "automation.run.target": "Run in {target} ({keys})",
+  "automation.run.noTarget": "Run… (no active terminal: choose where)",
+  "automation.run.label": "Run {name}",
+  "automation.run.labelPick": "Run {name} on…",
+  "automation.stop.label": "Stop {name}",
+  "automation.stop.allLabel": "Stop {name} on every terminal",
+  "automation.stop.all": "Stop all ({count})",
+  "automation.stop.target": "Stop on {target}",
+  "automation.triggers.on": "Triggers on · {triggers}",
+  "automation.triggers.off": "Triggers off · {triggers}",
+  "automation.triggers.blocked": "Triggers are on but cannot start it · {triggers}",
+  "automation.triggers.blockedHint":
+    "It cannot run, so its triggers cannot start it now. You can still switch them.",
+  "automation.triggers.switchHint":
+    "Switches its triggers on or off. You can still run it yourself.",
+  "automation.triggers.onState": "Triggers on",
+  "automation.triggers.offState": "Triggers off",
+  "automation.triggers.editorOn":
+    "Lets the triggers below, hotkeys included, start it. You can always run it yourself; schedules have their own switch.",
+  "automation.triggers.editorOff":
+    "Nothing below starts it. You can still run it, and schedules have their own switch.",
+  "automation.triggers.toggleOff": "Turn off the triggers of {name}",
+  "automation.triggers.toggleOn": "Turn on the triggers of {name}",
+  "automation.triggers.toggleFailed": "Couldn't change the triggers of “{name}”",
+  "automation.importedInPart": "Imported in part: left out {parts}.",
+  "automation.importedCheck": "Check it",
+  "automation.missingCallee": "Step {step} runs an automation that is not in your library.",
+  "automation.missingCalleeChoose": "Choose one",
+  "automation.importedNote": "Imported in part, without {parts}. Check what it does, then save it.",
+  "automation.blockedShort.unknown": "needs a newer termiHub",
+  "automation.blockedShort.missingCallee": "runs a deleted automation",
+  "automation.notice.missingSkipped":
+    "Step {step} runs a deleted automation and will be skipped. The other steps run.",
+  "automation.notice.missingMayStop":
+    "Step {step} runs a deleted automation. The run stops there if it reaches that step.",
+  "automation.noticeShort.missingSkipped": "step {step} will be skipped",
+  "automation.noticeShort.missingMayStop": "step {step} may stop the run",
+  "automation.blockedShort.local": "needs experimental features",
+  "automation.blockedShort.localPrograms": "local programs are off in Security",
+  "automation.replace.title": "Run “{name}”?",
+  "automation.replace.message": "{running}. Running this stops that there; it is not resumed.",
+  "automation.replace.one": "“{name}” is running in {where}, {progress}",
+  "automation.replace.accept": "Stop it and run",
+  "automation.triggerHint.hotkey": "When you press keys in a terminal",
+  "automation.triggerHint.onConnect": "When a connection opens",
+  "automation.triggerHint.onDisconnect": "When a connection closes",
+  "automation.triggerHint.onOutputMatch": "When a terminal shows a text",
+  "automation.triggerHint.schedule": "At a time, again and again",
+  "automation.deletedConnection": "a deleted connection",
+  "automation.program.refused": "You did not allow “{program}”. Nothing of it was started.",
+  "automation.program.stops": "Don't allow: the step fails and the run stops.",
+  "automation.program.goesOn": "Don't allow: the step fails and the run goes on.",
+  "automation.startBlocked.waits": "step {step} waits for you",
+  "automation.startBlocked.missing": "it asks for “{name}”, which has no default value",
+  "automation.startBlocked.gone": "its connection was deleted",
+  "automation.startBlocked.goneAll": "its connections were deleted",
+  "automation.startBlocked.menu": "Cannot start this: {reason}",
+  "automation.startBlocked.card": "Will not start it: {reason}.",
+  "automation.startBlocked.one": "The trigger {trigger} will not work: {reason}.",
+  "automation.startBlocked.row": "{trigger} will not start it: {reason}.",
+  "automation.triggers.none": "No trigger can start it: {reason}.",
+  "automation.triggers.noneState": "No trigger can start it",
+  "automation.trigger.hotkey": "hotkey {keys}",
+  "automation.trigger.onConnect": "connecting to {connections}",
+  "automation.trigger.onDisconnect": "disconnecting from {connections}",
+  "automation.trigger.onOutputMatch": "matching output in {connections}",
+  "automation.schedule.next": "Next run {when}",
+  "automation.schedule.nextOf": "Next run {when} ({count} schedules)",
+  "automation.schedule.still": "Schedule still on: next run {when}",
+  "automation.schedule.blocked": "Schedule will not run: {reason}",
+  "automation.schedule.paused": "Schedules paused",
+  "automation.schedule.on": "Schedule on",
+  "automation.blocked.unknownStep":
+    "Step {step} ({kind}) is from a newer termiHub. Update termiHub or delete the step.",
+  "automation.blocked.unknownStepIn":
+    "Step {step} runs “{name}”, which has a step ({kind}) from a newer termiHub. Update termiHub or delete the step.",
+  "automation.blocked.missingCallee":
+    "Step {step} runs an automation that was deleted, so the run would stop there. Choose another one in the step.",
+  "automation.blocked.missingCalleeIn":
+    "Step {step} runs “{name}”, which runs an automation that was deleted, so the run would stop there. Choose another one in that step.",
+  "automation.blocked.localProcess":
+    "It starts a program on this computer, which is experimental. Turn on {path}.",
+  "automation.blocked.localPrograms": "It starts a program on this computer, and {path} is off.",
+  "automation.blocked.turnOn": "Turn it on.",
+  "automation.blocked.turnOnLabel": "Turn on {setting} in Settings ▸ Local programs",
+  "automation.blocked.label": "Cannot run. Edit {name}",
+  "automation.marker.blocked": "Cannot run",
+  "automation.marker.waiting": "Waiting for you",
+  "automation.running.step": "in {tab}, step {step} of {total}",
+  "automation.running.typed": "in {tab}, {percent} % typed",
+  "automation.running.waiting": "in {tab}, step {step} of {total} waits for you",
+  "automation.running.show": "Show {tab}",
+  "automation.running.onTerminals": "On {count} terminals",
+  "automation.marker.running": "Running",
+  "automation.marker.runningCount": "Running {count}",
+  "automation.marker.failed": "Failed",
+  "automation.marker.failedLabel": "Last run failed. Show recent runs of {name}",
+  "automation.tooltip.lastRun": "Last run: {when}",
+  "automation.tooltip.moreSteps": "{line} (+{count} more)",
+  "automation.more.label": "More actions for {name}",
+  "automation.empty.title": "No automations yet",
+  "automation.list.title": "All automations",
+  "automation.empty.description":
+    "Record what you type in a terminal, or create one step by step. Run it with one click, on a trigger or on a schedule.",
+  "automation.noResults": "No automations match “{query}”.",
+  "runHistory.empty": "No runs yet.",
+
+  // ── Automation history: one panel, unified origin labels (#5818) ────────
+  "automationHistory.empty.filtered": "No runs of this automation yet.",
+  "automationHistory.last": "Last: {outcome} · {time}",
+  "automationHistory.lastFailed.one": "1 new failure",
+  "automationHistory.lastFailed.many": "{count} new failures",
+  "automationHistory.lastFailed.hint": "Failed since you last opened History",
+  "automationHistory.outcome.tolerated.one": "Completed, 1 step failed",
+  "automationHistory.outcome.tolerated.many": "Completed, {count} steps failed",
+  "automationHistory.origin.you": "You",
+  "automationHistory.origin.hotkey": "Hotkey",
+  "automationHistory.origin.trigger": "Trigger",
+  "automationHistory.origin.schedule": "Schedule",
+  "automationHistory.origin.scheduleNamed": "Schedule “{name}”",
+  "automationHistory.schedule": "Schedule",
+  "automationHistory.due": "Due",
+  "automationHistory.reason": "Why",
+  "automationHistory.origin.automation": "Another automation",
+  "automationHistory.deleted": "The automation was deleted.",
+  "automationHistory.next.continue":
+    "Run it again and press Continue once you have typed what the terminal asks for.",
+  "automationHistory.next.attended":
+    "Run it yourself, or take the Wait for you step out to let it start by itself.",
+  "automationHistory.next.reconnect": "Connect the terminal again, then run it again.",
+  "automationHistory.next.pattern":
+    "Look in the terminal at what was printed. If it was only slow, run it again; otherwise correct the text or give the step more time.",
+  "automationHistory.next.allow":
+    "Allow the program under Settings ▸ Local programs, or run the automation yourself and allow it when asked.",
+  "automationHistory.next.program":
+    "The program itself failed. Run it by hand to see why, then run the automation again.",
+
+  // ── Why a run failed, by its kind (#7158) ──────────────────────────────
+  "runFailure.outputTimeout": "Waited {time} for “{pattern}”, but it never appeared.",
+  "runFailure.outputTimeoutRegex":
+    "Waited {time} for text matching “{pattern}”, but none appeared.",
+  "runFailure.outputEnded": "Stopped waiting for “{pattern}” before it appeared.",
+  "runFailure.outputEnded.next":
+    "Run it again. If it stops again, look in the terminal at what was printed.",
+  "runFailure.invalidPattern": "“{pattern}” is not a valid regular expression.",
+  "runFailure.invalidPattern.next": "Correct the pattern in the Wait for output step.",
+  "runFailure.disconnected": "The terminal stopped accepting input.",
+  "runFailure.disconnectedTyped":
+    "The terminal stopped accepting input after {typed} of {total} parts were typed.",
+  "runFailure.waitTimedOut":
+    "Nobody pressed Continue within {minutes} minutes, so nothing more was typed.",
+  "runFailure.waitGone": "The terminal was closed or disconnected while the run waited for you.",
+  "runFailure.programRefused": "“{program}” was not allowed to run.",
+  "runFailure.programExit": "“{program}” ended with exit code {code}.",
+  "runFailure.programExitUnknown": "“{program}” ended with an error.",
+  "runFailure.programTimeout": "“{program}” ran too long and was stopped.",
+  "runFailure.programTimeout.next":
+    "Run it by hand to see why it takes so long, then run the automation again.",
+  "runFailure.programError": "“{program}” could not be run: {detail}",
+  "runFailure.programError.next":
+    "Check that the program is on this computer, then run the automation again.",
+  "runFailure.scriptUnconfirmed": "The script file “{path}” was not confirmed on this computer.",
+  "runFailure.scriptUnconfirmed.next": "Confirm it, or choose it again, in the Run script step.",
+  "runFailure.scriptUnreadable": "The script file “{path}” could not be read.",
+  "runFailure.scriptUnreadable.next":
+    "Check that the file is still there, or choose it again in the Run script step.",
+  "runFailure.missingAutomation": "The automation this step runs was deleted.",
+  "runFailure.missingAutomation.next": "Choose another one in the step.",
+  "runFailure.automationCycle": "Automations call each other in a circle: {chain}.",
+  "runFailure.automationCycle.next": "Take out one of the Run automation steps.",
+  "runFailure.tooDeep": "Automations call each other more than {limit} levels deep.",
+  "runFailure.tooDeep.next": "Call fewer automations from inside each other.",
+  "runFailure.loopLimit": "A loop ran {limit} times and its condition still held.",
+  "runFailure.loopLimit.next": "Check the loop's condition: it must stop holding at some point.",
+  "runFailure.nestingLimit": "Conditions and loops are nested more than {limit} levels deep.",
+  "runFailure.nestingLimit.next": "Put fewer steps inside each other.",
+  "runFailure.unknownStep": "A step ({kind}) is from a newer termiHub.",
+  "runFailure.unknownStep.next": "Update termiHub, or delete the step.",
+  "runFailure.unsupported": "A {step} step cannot run here: this run has no terminal.",
+  "runFailure.unsupported.next": "Take the step out, or run the automation in a terminal.",
+  "runFailure.nested": "In “{automation}”, step {step}: {reason}",
+  "runFailure.attempts": "It was tried {count} times.",
+  "automationHistory.via.palette": "From the command palette",
+  "automationHistory.via.onConnect": "When the connection opened",
+  "automationHistory.via.onDisconnect": "When the connection closed",
+  "automationHistory.via.onOutputMatch": "When the terminal output matched",
+  "automationHistory.filter.all": "All automations",
+  // How a run was started, after its time on every row, filtered or not (#6259, #6318).
+  "automationHistory.tag.you": "by you",
+  "automationHistory.tag.palette": "from palette",
+  "automationHistory.tag.hotkey": "by hotkey",
+  "automationHistory.tag.schedule": "by a schedule",
+  "automationHistory.tag.scheduleNamed": "by schedule “{name}”",
+  "automationHistory.tag.onConnect": "on connect",
+  "automationHistory.tag.onDisconnect": "on disconnect",
+  "automationHistory.tag.onOutputMatch": "on output match",
+  "automationHistory.tag.automation": "by another automation",
+  "automationHistory.tag.automationNamed": "by {name}",
+  // The terminal a run typed into, on its row, so runs on two terminals read apart (#7246).
+  "automationHistory.target.one": "on {name}",
+  "automationHistory.target.many": "on {name} +{more}",
+  "automationHistory.clear.filtered": "Clear runs…",
+  "automationHistory.clear.all": "Clear all…",
+  // One wording from the header action to the dialog's button, with the count (#6318).
+  "automationHistory.clear.runOne": "1 run",
+  "automationHistory.clear.runMany": "{count} runs",
+  "automationHistory.clear.filteredAction": "Clear the {runs} of “{name}”…",
+  "automationHistory.clear.filteredTitle": "Clear {runs} of “{name}”?",
+  "automationHistory.clear.filteredMessage": "Other automations’ runs stay. This cannot be undone.",
+  "automationHistory.clear.filteredConfirm": "Clear {runs}",
+  "automationHistory.clear.allAction": "Clear all {runs}…",
+  "automationHistory.clear.allTitle": "Clear all {runs}?",
+  "automationHistory.clear.allMessage": "Every automation’s runs go. This cannot be undone.",
+  "automationHistory.clear.allConfirm": "Clear all {runs}",
+  // The mark of a line an automation typed into a terminal (#6021).
+  "automation.mark.title":
+    "Typed by the automation “{name}”, {how}, at {time}. Click to see its runs in History.",
+  "automation.mark.how.manual": "when you ran it",
+  "automation.mark.how.palette": "from the command palette",
+  "automation.mark.how.hotkey": "by its hotkey",
+  "automation.mark.how.onConnect": "when the connection opened",
+  "automation.mark.how.onDisconnect": "when the connection closed",
+  "automation.mark.how.onOutputMatch": "when the terminal output matched",
+  "automation.mark.how.scheduled": "on its schedule",
+  "automation.mark.how.byAutomation": "from another automation",
+
+  // ── List rows: names on the row, settings in the tooltip (#5757) ────────
+  "row.tooltip.tags": "Tags: {tags}",
+  "macro.tooltip.types": "Types:",
+  "macro.tooltip.lastRun": "Last run: {when} on {target}",
+  "schedule.marker.lastFailed": "Last run failed",
+  // Tunnels, services, workspaces, agents and recent sessions (#5770).
+  "tunnel.tooltip.forward": "{type} ({flag}) · {mapping}",
+  "tunnel.tooltip.via": "Via {connection}",
+  "tunnel.tooltip.hostLocal": "Runs on this computer",
+  "tunnel.tooltip.hostAgent": "Runs on agent {agent}",
+  "tunnel.tooltip.socks":
+    "Set your browser's or system's proxy to SOCKS5, host {host}, port {port}.",
+  "service.tooltip.traffic": "{active} now, {total} in all · sent {up} · received {down}",
+  "service.tooltip.connection": "1 connection",
+  "service.tooltip.connections": "{count} connections",
+  "tunnel.tooltip.bound": "Bound {address}: {reach}",
+  "server.tooltip.listen": "{protocol} · {url}",
+  "server.tooltip.root": "Serves {path}",
+  "server.tooltip.readOnly": "Download only",
+  "server.tooltip.here": "Runs on this computer",
+  "server.tooltip.agent": "Runs on agent {agent}",
+  "server.tooltip.agentRemoved": "Runs on an agent that was removed",
+  // The states of a service (#6028), tunnels and file servers alike.
+  "service.state.stopped": "Stopped",
+  "service.state.waiting": "Waiting",
+  "service.state.starting": "Starting",
+  "service.state.running": "Running",
+  "service.state.reconnecting": "Reconnecting",
+  "service.state.stopping": "Stopping",
+  "service.state.error": "Error",
+  "service.state.needsConnection": "Needs a connection",
+  "service.state.notReachable": "Not reachable",
+  // A waiting row under its offline agent's line (#6888): "Waiting for agent · until 14:32".
+  "service.state.waitingForAgent": "Waiting for agent",
+  "service.reason.waitingUntil": "until {time}",
+  // What a file server is for (#6028, #6036), in the same words everywhere.
+  "share.type.label": "What it is for",
+  "share.type.http.label": "Web server",
+  "share.type.http.summary": "Open a folder in a browser",
+  "share.type.http.fact": "Anyone with a browser; nothing to install",
+  "share.type.http.lead": "Share a folder that others open in a web browser.",
+  "share.type.http.how":
+    "Runs a web server on {machine}. Others can list and download files, not upload. A sign-in is optional.",
+  "share.type.http.example": "Example: hand a build to a colleague on the same network.",
+  "share.type.ftp.label": "FTP server",
+  "share.type.ftp.summary": "Upload and download files",
+  "share.type.ftp.fact": "Needs an FTP program; others can upload if you allow it",
+  "share.type.ftp.lead": "Share a folder with programs and devices that speak FTP.",
+  "share.type.ftp.how":
+    "Runs an FTP server on {machine}. Others get files, and put files unless it is only for download. They sign in, or not when you allow it.",
+  "share.type.ftp.example": "Example: a scanner or a camera that stores its files by FTP.",
+  "share.type.tftp.label": "TFTP server",
+  "share.type.tftp.summary": "Give files to a device",
+  "share.type.tftp.fact": "For switches, routers, phones; no password",
+  "share.type.tftp.lead": "Give files to devices that only speak TFTP.",
+  "share.type.tftp.how":
+    "Runs a TFTP server on {machine}. There is no sign-in: whoever reaches it gets files, and puts files unless it is only for download.",
+  "share.type.tftp.example": "Example: firmware or network boot for a router or a phone.",
+  // What a service row says and offers (#6028).
+  "service.what.local": "Reach {target} through {server}",
+  // Leads with the port, the part that tells two tunnels to one server apart (#6342).
+  "service.what.local.server": "Reach port {port} on {server}",
+  "service.what.local.serverNoPort": "Reach something on {server}",
+  "service.what.remote": "Let {server} reach this computer",
+  "service.what.remote.target": "Let {server} reach {target}",
+  "service.what.remote.there": "Let {server} reach that machine",
+  "service.what.dynamic": "Browse through {server} (SOCKS5)",
+  "service.what.unknownServer": "the SSH server",
+  "service.what.http": "Open a folder in a browser",
+  "service.what.ftp.readOnly": "Download only",
+  "service.what.ftp.write": "Download and upload",
+  "service.what.tftp.readOnly": "Give files to a device",
+  "service.what.tftp.write": "Give and receive files",
+  "service.risk.upload.here": "Anyone on your network can upload",
+  "service.risk.upload.there": "Anyone who reaches that machine can upload",
+  // Who reaches a running service, beside its address (#6063).
+  "service.reach.here": "only this computer",
+  "service.reach.noDevice": "Only this computer, no device can reach it.",
+  "service.reach.noDeviceThere": "Only that machine, no device can reach it.",
+  "service.reach.network": "anyone on your network",
+  "service.reach.network.password": "anyone on your network with the password",
+  "service.reach.networkUnknown":
+    "Open to your network. This computer has no network address now; it appears here once you are connected. Port {port}.",
+  "service.reach.anyoneThere": "anyone who reaches that machine",
+  "service.reach.anyoneThere.password": "anyone who reaches that machine, with the password",
+  "service.reach.thereUnknown":
+    "Open to that machine's network. Its address is not known. Port {port}.",
+  "service.reach.onlyOn": "only on {machine}",
+  "service.reach.anyoneOn.ifAllowed": "anyone who reaches {machine}, if its SSH server allows it",
+  "service.reach.anyoneOn": "anyone who reaches {machine}",
+  "service.reach.onUnknown": "Open to {machine}'s network. Its address is not known. Port {port}.",
+  // The part of a chained tunnel that runs on this computer.
+  "service.chain.hopName": "On this computer",
+  "service.chain.hopWhat": "Brings it to this computer",
+  "service.chain.notHere": "Does not work on this computer, see below.",
+  // How many of a list run.
+  "service.counts.running": "{running} of {total} running",
+  "service.counts.error": "{count} errors",
+  "service.counts.error.one": "1 error",
+  "service.counts.needsConnection": "{count} need a connection",
+  "service.counts.needsConnection.one": "1 needs a connection",
+  "service.counts.notKnown": "{count} not reachable",
+  "service.counts.reconnecting": "{count} reconnecting",
+  "service.counts.waiting": "{count} waiting",
+  "service.counts.label": "Show only",
+  "service.counts.shown": "{shown} of {total} shown",
+  "service.only.running": "Only running services.",
+  "service.only.error": "Only errors.",
+  "service.only.notKnown": "Only what is not reachable.",
+  "service.only.reconnecting": "Only what reconnects.",
+  "service.only.waiting": "Only what waits.",
+  "service.only.all": "Show all",
+  "service.where.here": "this computer",
+  "service.where.agent": "agent {agent}",
+  "service.where.agentRemoved": "a removed agent",
+  "service.where.agentUnknown": "an agent",
+  "service.where.unknown": "an unknown machine",
+  "service.addressCopied": "Copied the address",
+  "service.addressCopied.onlyOn": "Copied. Works only on {machine}",
+  "service.more": "More",
+  "service.menu": "Service actions",
+  "service.moreActions": "More actions for {name}",
+  "service.next.chooseConnection": "Choose connection",
+  "service.next.usePort": "Use {port}",
+  "service.next.edit": "Edit",
+  "service.next.connectAgent": "Connect agent",
+  "monitor.next.setUpAgain": "Set it up again",
+  "monitor.state.up": "Up",
+  "monitor.alert.down": "{name} is down: {detail}",
+  "monitor.alert.recovered": "{name} is up again: {detail}",
+  "monitor.alert.noResponse": "no response",
+  "monitor.alert.open": "Open",
+  "monitor.alert.badge.one": "{count} monitor down",
+  "monitor.alert.badge.other": "{count} monitors down",
+  "monitor.state.checking": "Checking",
+  "monitor.state.agentOffline": "Agent offline",
+  "monitor.state.notStarted": "Not started",
+  "monitor.state.lastCheckFailed": "Stopped, last check failed",
+  "monitor.last.status": "last check HTTP {status}, {age}",
+  "monitor.last.unexpected": "last check HTTP {status}, expected {expected}, {age}",
+  "monitor.last.error": "last check failed: {error}, {age}",
+  "monitor.where.here": "This computer",
+  "monitor.row.here": "on this computer",
+  "monitor.row.onAgent": "on {machine}",
+  "monitor.row.whereUnknown": "where it runs is unknown",
+  "monitor.where.unknown": "Location unknown",
+  "monitor.repair.title": "Set up {name} again",
+  "monitor.repair.chooseWhere": "Choose where it runs",
+  "monitor.repair.choose": "Choose…",
+  "monitor.repair.saveAndStart": "Save and start",
+  "monitor.form.title": "New monitor",
+  "monitor.form.saveAndStart": "Save and start",
+  "monitor.form.saved": "Saved and started “{name}”.",
+  "monitor.form.savedDetail": "It is listed under Monitors, where it is started and stopped.",
+  "monitor.form.repairKeeps": "{name} keeps its recorded checks.",
+  "monitor.checks.title": "Checks of {name}",
+  "monitor.form.editTitle": "Edit {name}",
+  "monitor.form.save": "Save",
+  "monitor.form.saveAndRestart": "Save and restart",
+  "monitor.form.savedChanges": "Saved “{name}”.",
+  "monitor.form.savedStarted": "Saved and started “{name}”.",
+  "monitor.form.savedRestarted": "Saved and restarted “{name}”.",
+  "monitor.form.savedNowStopped": "Saved “{name}”. It has stopped since.",
+  "monitor.action.edit": "Edit",
+  "monitor.action.open": "Open",
+  "monitor.action.delete": "Delete",
+  "monitor.deleted": "Deleted monitor “{name}”.",
+  "monitor.deleted.checks.one": "Deleted monitor “{name}” and its {count} recorded check.",
+  "monitor.deleted.checks.other": "Deleted monitor “{name}” and its {count} recorded checks.",
+  "monitor.deleted.already": "Monitor “{name}” was already deleted",
+  "wol.deleted": "Deleted device “{name}”.",
+  "monitor.menu": "Monitor {name}",
+  "service.next.keepRunning": "Keep running",
+  "service.next.letReach": "Let devices reach it",
+  "service.next.letOthersReach": "Let others reach it",
+  "service.next.checkAgain": "Check again",
+  "service.next.chooseMachine": "Choose machine",
+  "service.next.unlock": "Unlock",
+  "service.next.editConnection": "Edit connection",
+  "service.next.retryNow": "Retry now",
+  "service.next.openTerminal": "Open a terminal on {via}",
+  "service.next.reviewKey": "Review key",
+  "tunnel.diagram.fails": "Fails here",
+  "service.next.chooseFolder": "Choose folder",
+  // Saved changes of a running service wait for a restart (#6774).
+  "service.next.restart": "Restart",
+  "service.reason.restartToApply": "Restart to apply your changes.",
+  "service.reason.targetRefused": "{target} refused the connection. Last: {last}, {times}.",
+  "service.reason.siteRefused": "A site refused the connection. Last: {last}, {times}.",
+  "service.refused.once": "once",
+  "service.refused.times": "{count} times",
+  "service.reason.portHeld": 'Port {port} is used by "{name}".',
+  // As the backend says it of an offline agent (#6778).
+  "service.reason.agentOffline":
+    "Its agent is not connected. It may still run there; termiHub cannot tell.",
+  "service.reason.agentRemoved": "Its agent was removed from termiHub. It may still run there.",
+  "service.reason.needsConnection": "Its SSH connection was deleted.",
+  "service.action.start": "Start",
+  "service.action.stop": "Stop",
+  // Stop on a row whose agent is offline queues the stop (#6888).
+  "service.action.stop.whenAgentBack": "Stops it when the agent connects",
+  // The same stop, in words on the state line (services-1, #7524).
+  "service.action.stop.whenBack": "Stop when back",
+  "service.action.cancelStart": "Cancel start",
+  "service.action.cancel": "Cancel",
+  "service.action.stopWaiting": "Don't start",
+  "service.action.retry": "Retry",
+  "service.action.copyAddress": "Copy address",
+  "service.action.copyAddress.onlyOn": "Copy address (works only on {machine})",
+  "service.action.openInBrowser": "Open in browser",
+  "service.action.activity": "Activity",
+  "service.action.edit": "Edit",
+  "service.action.restart": "Restart",
+  "service.action.duplicate": "Duplicate",
+  "service.action.delete": "Delete",
+  // Where a service runs (#6028): a stored host this build does not know.
+  "service.host.unreadable": "termiHub cannot read where it runs",
+  "service.host.moveHint":
+    "It is running. Saving stops it; start it again to run it on the machine you chose.",
+  // Stop, restart and delete, for both kinds (#6068).
+  "service.confirm.stop.title": 'Stop "{name}"?',
+  "service.confirm.restart.title": 'Restart "{name}"?',
+  "service.confirm.stopAll.title": "Stop all services?",
+  "service.stopAll": "Stop all services",
+  "service.openConnections": "Open connections",
+  "service.stopAll.failed": "Not every service could be stopped",
+  // Who a stop cuts off (#6117): "connected", never "connections", which
+  // names the saved SSH connections everywhere else.
+  "service.confirm.inUse.stop.one": "Someone is connected to it now. Stopping cuts them off.",
+  "service.confirm.inUse.stop": "{count} are connected to it now. Stopping cuts them all off.",
+  "service.confirm.inUse.restart.one":
+    "Someone is connected to it now. Restarting cuts them off; they can connect again.",
+  "service.confirm.inUse.restart":
+    "{count} are connected to it now. Restarting cuts them all off; they can connect again.",
+  "service.confirm.inUse.stopAll.one": "{list} is in use. Stopping cuts off who is connected.",
+  "service.confirm.inUse.stopAll": "{list} are in use. Stopping cuts off everyone connected.",
+  "service.confirm.inUse.item": "{name} ({count} connected)",
+  "service.delete.title": 'Delete "{name}"?',
+  "service.delete.running": "It is running. Deleting stops it.",
+  "service.delete.running.one":
+    "It is running and someone is connected. Deleting stops it and cuts them off.",
+  "service.delete.running.more":
+    "It is running and {count} are connected. Deleting stops it and cuts them all off.",
+  "service.delete.idle": "It is not running.",
+  "service.delete.notReachable":
+    "It may still run on its agent, which is not connected. It will be stopped when the agent is back.",
+  "service.delete.hop":
+    "It is the part of a chained tunnel on this computer. Without it localhost no longer reaches the port; the part on the agent stays.",
+  "service.delete.parent": 'Its part on this computer, "{name}", is deleted, too.',
+  "service.delete.folder": "The folder and its files stay.",
+  "service.delete.undo": "You can undo it right after.",
+  // The Services sidebar (#6028).
+  "service.palette.show": "Show services",
+  "service.palette.start": "Start service: {name}",
+  "service.palette.stop": "Stop service: {name}",
+  "service.palette.stop.open": "Stop service: {name} ({count} connected)",
+  "service.palette.new": "New service: {what} · {technical}",
+  "service.new": "New service",
+  "service.actions": "Service actions",
+  "service.list": "Services",
+  "service.unnamed": "this service",
+  "service.search": "Search services",
+  "service.search.clear": "Clear search",
+  "service.search.none":
+    'No service matches "{query}". Search finds names, types, machines, folders and ports.',
+  "service.group.tunnels": "SSH tunnels",
+  "service.group.fileServers": "File servers",
+  // The line of an offline agent: a group header like the others, its name, its
+  // state and how many services it has, and one short line under it (#6888).
+  "service.agent.offline": "Offline",
+  "service.agent.count.one": "1 service",
+  "service.agent.count": "{count} services",
+  "service.agent.note.unknown":
+    "Services on this agent may still be running; termiHub cannot check until it connects.",
+  "service.agent.note.waiting": "Its services start when it connects.",
+  // In one reading (#6117).
+  "service.agent.note.stopping": "Its services stop when it connects.",
+  // The tooltip of the line: which ones, by kind (#6888).
+  "service.agent.tip.waiting": "Start when it connects: {services}",
+  "service.agent.tip.unknown": "May still run there: {services}",
+  "service.agent.tip.stopping": "Stop when it connects: {services}",
+  "service.agent.keepAll": "Keep all running",
+  "service.agent.keepFailed": "Couldn't keep them running",
+  "service.agent.tunnel": "1 tunnel",
+  "service.agent.tunnels": "{count} tunnels",
+  "service.agent.server": "1 file server",
+  "service.agent.servers": "{count} file servers",
+  "service.agent.both": "{tunnels} and {servers}",
+  "service.empty.title": "No services yet",
+  "service.empty.text":
+    "A service lets you use something through an SSH server, or gives a folder to others.",
+  "service.empty.noConnection": "Connecting through SSH needs a saved SSH connection.",
+  "service.empty.newConnection": "New connection",
+  "service.new.group.ssh": "Connect through SSH",
+  "service.new.local": "Reach something through a server",
+  "service.new.local.technical": "SSH tunnel, local (ssh -L)",
+  "service.new.local.example": "Such as a database.",
+  "service.new.remote": "Let a server reach something here",
+  "service.new.remote.technical": "SSH tunnel, remote (ssh -R)",
+  "service.new.remote.example": "Such as a web app.",
+  "service.new.dynamic": "Browse through a server",
+  "service.new.dynamic.technical": "SOCKS5 proxy, dynamic (ssh -D)",
+  "service.new.dynamic.example": "As if you were there.",
+  "service.new.group.share": "Share a folder",
+  "service.new.http": "Open it in a browser",
+  "service.new.http.technical": "Web server (HTTP)",
+  "service.new.ftp": "Upload and download files",
+  "service.new.ftp.technical": "FTP server",
+  "service.new.tftp": "Give files to a device",
+  "service.new.tftp.technical": "TFTP server, firmware and network boot",
+  // The tunnels of an SSH connection, in its editor (#6028, slice 13).
+  "connection.tunnels.hint":
+    "The tunnels through this connection. They are the same as in Services; changes apply at once.",
+  "connection.tunnels.showServices": "Show in Services",
+  "connection.tunnels.none": "No tunnels go through this connection yet.",
+  "connection.tunnels.new": "New tunnel",
+  "connection.tunnels.unsaved": "Save this connection first, then add tunnels through it:",
+  "connection.tunnels.followsParent": "Follows its chained parent",
+  "connection.tunnels.startWithShort": "Start when a session opens",
+  "connection.tunnels.startWith": "Start {name} when a session to this connection opens",
+  // The Activity of a service, both kinds (#6028, slice 9).
+  "service.activity.label": "Activity of {name}",
+  "service.activity.since": "Since {time}",
+  "service.activity.now": "Connected now",
+  "service.activity.total": "Connections in all",
+  "service.activity.sent": "Sent",
+  "service.activity.received": "Received",
+  "service.activity.reach": "Who reaches it: {reach}.",
+  "service.activity.reachOn": "It opens on {machine}. Who reaches it: {reach}.",
+  "service.activity.events": "What happened",
+  "service.activity.events.none": "Nothing happened to it since termiHub started.",
+  // One sentence for every service, naming what 200 counts (#6259).
+  "service.activity.events.note":
+    "The last 200 events this computer saw since termiHub started, not saved to disk.",
+  "service.activity.events.agent": "The agent may know more.",
+  "service.activity.requests": "Requests",
+  "service.activity.use.local":
+    "Point your program at this address instead of the target. termiHub carries it through the SSH server.",
+  "service.activity.use.remote":
+    "Programs on the server use this address and reach what you chose here.",
+  "service.activity.use.dynamic":
+    "Set this address as the SOCKS5 proxy of your browser or program.",
+  "service.activity.use.http":
+    "Open this address in a browser, here or on a device that reaches it.",
+  // The how-to follows where it can be reached (#6117).
+  "service.activity.use.http.here": "Open it in a browser on this computer.",
+  "service.activity.use.http.network": "Open it in a browser on any device on your network.",
+  "service.activity.use.http.there":
+    "It works only on {machine}: open it in a browser there, not here.",
+  "service.activity.use.ftp.here": "Connect an FTP program on this computer to this address.",
+  "service.activity.use.ftp.network":
+    "Connect an FTP program on any device on your network to this address.",
+  "service.activity.use.ftp.there":
+    "It works only on {machine}: connect an FTP program there, not here.",
+  "service.activity.use.local.there":
+    "It works only on {machine}: programs there use this address instead of the target, not programs here.",
+  "service.activity.use.dynamic.there":
+    "It works only on {machine}: set it as the SOCKS5 proxy of a browser or program there, not here.",
+  "service.activity.use.ftp": "Connect an FTP program to this address.",
+  "service.activity.use.tftp": "Point the TFTP client of the device at this address.",
+  "service.editor.settings": "Settings",
+  "service.editor.views": "Settings or activity",
+  // A file server's Activity panel (#6063).
+  "server.activity.nobody": "Nobody has connected yet.",
+  "server.activity.nobody.hint": "Requests and connected devices appear here.",
+  "server.activity.now": "Now",
+  "server.activity.transfer": "{client} · {amount} so far",
+  "server.activity.someone": "Unknown device",
+  "server.activity.copy": "Copy",
+  "server.activity.copy.label": "Copy requests",
+  "server.activity.clear": "Clear",
+  "server.activity.clear.label": "Clear requests",
+  "server.activity.unavailable": "Activity is not available.",
+  "server.activity.noAnswer": "The server runs. Its activity could not be read.",
+  "server.activity.oldAgent": "Update agent {agent} to see who uses the server.",
+  "server.activity.notYet": "Nothing yet.",
+  "server.activity.appearsWhenRun":
+    "Requests and connected devices appear here once the server runs.",
+  "server.editor.copyHint":
+    "A copy does not get the password. Enter it here, or the copy cannot start.",
+  "server.editor.runOn": "Run on",
+  "server.editor.address.offline":
+    "{agent} is not connected, so termiHub cannot list its addresses. Type one, or connect it.",
+  "server.editor.address.old":
+    "Update agent {agent} to choose from its addresses. Type one meanwhile.",
+  "server.editor.address.failed": "{agent} did not say its addresses. Type one.",
+  // The file server dialog (#6063).
+  "service.editor.new": "New service · {technical}",
+  "service.editor.changeType": "Change what it is for",
+  "service.editor.afterRestart": "Changes apply when it restarts.",
+  "service.editor.portTaken": 'Port {port} is used by "{name}".',
+  "service.editor.save": "Save",
+  // While it runs, Save keeps it running as it is (#6117).
+  "service.editor.saveLater": "Save, apply later",
+  "service.editor.unsavedRunning": "It keeps running unchanged.",
+  // The start mode beside Save, so one saved at once is not a surprise (#6221).
+  "service.editor.startsWithTermiHub": "Starts when termiHub starts.",
+  "service.editor.startsWithSession": "Starts when a session to {server} opens.",
+  "service.editor.startsWithBoth": "Starts when termiHub starts or a session to {server} opens.",
+  "service.editor.startsByHand": "Starts only when you start it.",
+  // How a service starts, on its row (#6776).
+  "service.start.byHand": "Starts only when you start it.",
+  "service.start.termiHub": "Starts when termiHub starts.",
+  "service.start.session": "Starts with sessions to {server}; keeps running after they close.",
+  "service.start.both":
+    "Starts when termiHub starts and with sessions to {server}; keeps running after they close.",
+  "service.start.suffix.termiHub": "starts with termiHub",
+  "service.start.suffix.session": "starts with sessions to {server}",
+  "service.start.suffix.both": "starts with termiHub or sessions to {server}",
+  "tunnel.editor.startWithConnection.hint": "It keeps running after the session closes.",
+  "service.editor.running": "{technical} · Running",
+  // Only while saved changes wait (#6774).
+  "service.editor.runningPending": "{technical} · Running. Restart to apply your changes.",
+
+  "service.editor.saveAndStart": "Save and start",
+  "service.editor.saveAndRestart": "Save and restart",
+  "server.editor.folder": "Folder to share",
+  "server.editor.folder.there": "A folder on that machine, as a full path.",
+  "server.editor.folder.choose": "Choose…",
+  "server.editor.name.placeholder": "The folder's name",
+  "server.editor.who": "Who can open it",
+  "server.editor.listing": "Show the list of files",
+  "server.editor.askPassword": "Ask for a password",
+  "server.editor.who.here": "Only this computer",
+  "server.editor.who.network": "Anyone on your network",
+  "server.editor.who.there": "Only that machine",
+  "server.editor.who.anyoneThere": "Anyone who reaches that machine",
+  "server.editor.missing": "Still needed: {fields}",
+  "server.editor.copyName": "Copy of {name}",
+  "server.editor.saveFailed": "Failed to save the file server",
+  "server.editor.port": "Port",
+  "server.editor.tftp.other":
+    "Devices usually ask on port 69. Set the device to port {port}, or use 69 here.",
+  "server.editor.tftp.69.free": "Devices ask on this port by default.",
+  "server.editor.tftp.69.linux":
+    "Devices ask on this port by default. On Linux, only an administrator may open it: start termiHub so, or allow it (CAP_NET_BIND_SERVICE).",
+  "server.editor.tftp.69.agent":
+    "Devices ask on this port by default. On Linux, the agent may open it only as an administrator or with CAP_NET_BIND_SERVICE.",
+  "server.editor.who.devices": "Devices and anyone else on your network",
+  "server.editor.who.one.here": "Anyone who reaches one address of this computer",
+  "server.editor.who.one.there": "Anyone who reaches one address of that machine",
+  "server.editor.who.address": "Address",
+  "server.editor.who.address.placeholder": "10.0.0.5",
+  "server.editor.address": "Address:",
+  "server.editor.can": "What they can do",
+  "server.editor.can.download": "Download only",
+  "server.editor.can.upload": "Download and upload",
+  "server.editor.username": "User name",
+  "server.editor.password": "Password",
+  "server.editor.password.saved": "Saved, leave blank to keep",
+  "server.editor.name": "Name",
+  "server.editor.description": "Description (optional)",
+  "server.editor.description.placeholder": "One short line for the sidebar",
+  "server.editor.autoStart": "Start when termiHub starts",
+  "server.editor.temporary": "Only until termiHub closes",
+  "server.editor.share.title": "Share {name} for now",
+  "server.temporary": "Until termiHub closes",
+  "server.editor.error.folder": "Choose the folder to share.",
+  "server.editor.error.name": "Name is required.",
+  "server.editor.error.who": "Choose who can open it.",
+  "server.editor.error.port": "Port is required.",
+  "server.editor.error.username": "User name is required.",
+  "server.editor.error.password": "Password is required.",
+  "server.editor.missing.username": "a user name",
+  "server.editor.missing.password": "a password",
+  "server.warn.whom.network": "Anyone on your network",
+  "server.warn.whom.there": "Anyone who reaches that machine",
+  "server.warn.whom.address": "Anyone who reaches {addr}",
+  "server.warn.download": "{whom} can get these files.",
+  "server.warn.upload": "{whom} can get these files, change them and put files there.",
+  "server.warn.password": "They need the password. Nothing is encrypted, the password neither.",
+  "server.warn.noPassword": "Nobody is asked for a password, and nothing is encrypted.",
+  "server.warn.tftp": "TFTP has no password, and nothing is encrypted.",
+  "server.editor.missing.folder": "the folder",
+  "server.editor.missing.who": "who can open it",
+  "server.editor.missing.name": "a name",
+  "server.editor.missing.port": "the port",
+  "workspace.tooltip.tab": "Opens {count} tab",
+  "workspace.tooltip.tabs": "Opens {count} tabs",
+  "workspace.tooltip.tabsInGroups": "Opens {count} tabs in {groups} groups",
+  // The active workspace (#6523).
+  "workspace.tooltip.active": "Active: the open tabs come from this workspace",
+  "workspace.activeMarker": "Active",
+  "agent.tooltip.address": "{user}@{host}:{port}",
+  "agent.tooltip.version": "Agent version {version}",
+  // An agent lost while the Connections view did not show it (#7128).
+  "agent.lost.title": "Lost the connection to “{name}”",
+  "agent.lost.show": "Show agent",
+  "recent.marker.pinned": "Pinned",
+  "recent.tooltip.lastUsed": "Last used {when}",
+  "recent.tooltip.uses": "Used {count} times",
+  "recent.tooltip.saved": "Saved as a connection",
+  // HTTP monitors and plugins (#5789).
+  "monitor.tooltip.check": "{method} every {interval} · expects {status}",
+  "monitor.tooltip.lastOk": "Last check: {status} in {latency} ms, {age}",
+  "monitor.tooltip.lastDown": "Last check failed {age}",
+  "monitor.tooltip.lastDownError": "Last check failed {age}: {error}",
+  "monitor.tooltip.stopped": "Stopped. It checks again once you start it.",
+  "monitor.marker.down": "Down",
+  "monitor.tooltip.runsOn": "Checks from {machine}",
+  "monitor.marker.overdue": "Overdue",
+  "monitor.marker.paused": "Paused",
+  "monitor.marker.stopped": "Stopped",
+  "plugin.tooltip.version": "Version {version}",
+  "plugin.tooltip.author": "By {author}",
+  "plugin.tooltip.id": "ID {id}",
+
+  // ── Latest-output pill (#6752) ──────────────────────────────────────────
+  // Shown while the user is scrolled up and new output arrived below.
+  "terminal.latestOutput.label": "Latest output",
+  "terminal.latestOutput.oneNewLine": "1 new line",
+  "terminal.latestOutput.newLines": "{count} new lines",
+  "terminal.latestOutput.ariaLabel": "Scroll to latest output, {lines} below",
+  "terminal.latestOutput.announce": "New output below",
+
+  // ── Terminal toolbar (#5756) ────────────────────────────────────────────
+  // Layout icons stay visible; session and automation actions live in the "…"
+  // menu, and an active one shows as a chip beside the icons.
+  "terminalToolbar.newTerminal": "New terminal",
+  "terminalToolbar.splitRight": "Split terminal right",
+  "terminalToolbar.splitDown": "Split terminal down",
+  "terminalToolbar.closePanel": "Close panel",
+  "terminalToolbar.closePanel.named": "Close panel {pane}",
+  "terminalToolbar.newTerminal.named": "New terminal in panel {pane}",
+  "terminalToolbar.splitRight.named": "Split panel {pane} right",
+  "terminalToolbar.splitDown.named": "Split panel {pane} down",
+  "terminalToolbar.mergePanel": "Merge panels",
+  "terminalToolbar.evenOutPanels": "Even out panels",
+  "terminalToolbar.toggleSidebar": "Toggle sidebar",
+  "terminalToolbar.more": "More terminal actions",
+  "terminalToolbar.broadcast.start": "Broadcast input…",
+  "automation.wait.message": "Type what the terminal asks for",
+  "automation.wait.password": "Type your password",
+  "automation.wait.stepNote":
+    "The run pauses here until you press Continue above the terminal. It ends if you do not press it within 5 minutes. Cannot be started by a schedule, by a closing connection or by matching output.",
+  "automation.wait.whenNote":
+    "Step {step} waits for you. Started on connect, it ends after 5 minutes without Continue. It cannot be started by a schedule, on disconnect or on output match.",
+  "automation.wait.title": "“{name}” waits for you in {tab}.",
+  "automation.wait.then": "{message}, then Continue.",
+  "automation.wait.passwordThen":
+    "Type your password and press Enter in the terminal, then Continue.",
+  "automation.wait.messageThen":
+    "Type what the terminal asks for and press Enter there, then Continue.",
+  "automation.wait.passwordHidden": "Show it, type your password and press Enter.",
+  "automation.wait.messageHidden": "Show it and type what it asks for.",
+  "automation.wait.hidden": "Show it first: {message}.",
+  "automation.wait.show": "Show {tab}",
+  "automation.wait.answered": "No password prompt any more. Press Continue to go on.",
+  "automation.wait.until": "Stops at {time} if you do nothing.",
+  "automation.wait.stillAsking":
+    "The terminal still asks for a password. Type it and press Enter first, or the next keys go into the prompt.",
+  "automation.wait.askedAgain":
+    "The terminal asks for a password again, or it changed since. Type it and press Enter first. While it keeps changing, Continue cannot go on; Stop ends the run.",
+  "automation.wait.checking": "Looking at what the terminal prints…",
+  "automation.wait.unchecked":
+    "It cannot be told yet whether the terminal asks for a password: it still prints. Look at it first, or the next keys may go into a prompt.",
+  "automation.wait.elsewhere":
+    "Another window or computer controls this terminal. Take it back first, then press Continue.",
+  "automation.wait.note": "Waiting for you",
+  "localProcess.terminal": "Terminal",
+  "localProcess.terminals": "Terminals",
+  "localProcess.terminalsShared": "{terminals} (one answer for all of them)",
+  // Why a run stopped, in its History (#6042).
+  "automation.stoppedBy": "“{name}” was started",
+  "automation.stoppedHere": "“{name}” was started in this terminal",
+  // A target stopped while it waited for its turn (#6133).
+  "automation.notRunBecause": "Not run: {why}",
+  "automation.notRun": "Not run: it was stopped before its turn",
+  "automation.wait.unattended":
+    "It stops to let you type in the terminal, and nobody is there when it starts by itself. Nothing was typed.",
+  "terminalToolbar.broadcast.stop": "Stop broadcast",
+  "terminalToolbar.logging.start": "Log session output",
+  "terminalToolbar.logging.stop": "Stop logging output",
+  "terminalToolbar.record.start": "Record automation",
+  "terminalToolbar.record.stop": "Stop recording",
+  "terminalToolbar.play.start": "Run automation…",
+  "terminalToolbar.play.stop": "Stop automation ({percent} % typed)",
+  "terminalToolbar.chip.broadcast": "Broadcasting",
+  "terminalToolbar.chip.logging": "Logging",
+  "terminalToolbar.chip.recording": "Stop recording",
+  "terminalToolbar.chip.recordingIn": "Stop recording in {tab}",
+  "recording.leaveOut":
+    "Leave it out. The run pauses here until you typed it and pressed Continue. Cannot be started by a schedule, by a closing connection or by matching output.",
+  "recording.noEnter": "It ends without Enter: the last line is typed but not sent.",
+  "recording.secretUnknown":
+    "Some of what you typed may be a password: the terminal was still printing.",
+  "recording.secretAt": "You typed at a password prompt ({prompts}).",
+  "recording.secretStored": "An automation stores what it types unencrypted.",
+  "recording.promptNote":
+    "Password prompt: what you type now is kept out of the recording. When saving you decide whether to store it.",
+  "terminalToolbar.chip.recordingPaused": "Stop recording (not connected)",
+  "terminalToolbar.chip.recordingStopping": "Stopping…",
+  "terminalToolbar.chip.playback": "Stop “{name}” ({percent} % typed)",
+  "terminalToolbar.chip.playbackSeveral": "Stop “{name}” in {count} terminals",
+  // ── What a bare-word choice means (choiceHelp.ts, #6036) ────────────────
+  // Same shape as the tunnel types: a summary for the line under the choice,
+  // then what it is, how it works and when to pick it.
+  "choice.parity.none.summary": "Must match the device; most devices use None",
+  "choice.parity.none.lead": "Each character is sent without an extra check bit.",
+  "choice.parity.none.how":
+    "If it does not match the device, characters arrive garbled or not at all.",
+  "choice.parity.none.example": "Most devices use 8 data bits, no parity and 1 stop bit (8N1).",
+  "choice.parity.odd.summary":
+    "Must match the device. Odd: one extra bit per character makes the count of 1s odd",
+  "choice.parity.odd.lead": "Each character gets one extra bit, so the number of 1 bits is odd.",
+  "choice.parity.odd.how":
+    "If it does not match the device, characters arrive garbled or not at all.",
+  "choice.parity.odd.example": "Only when the device's manual says odd parity, such as 7O1.",
+  "choice.parity.even.summary":
+    "Must match the device. Even: one extra bit per character makes the count of 1s even",
+  "choice.parity.even.lead": "Each character gets one extra bit, so the number of 1 bits is even.",
+  "choice.parity.even.how":
+    "If it does not match the device, characters arrive garbled or not at all.",
+  "choice.parity.even.example": "Only when the device's manual says even parity, such as 7E1.",
+  "choice.flowControl.none.summary": "Nothing pauses the data; the usual choice",
+  "choice.flowControl.none.lead": "Data is sent as fast as the baud rate allows.",
+  "choice.flowControl.none.how":
+    "Right for consoles and most devices; a device too slow to keep up loses characters.",
+  "choice.flowControl.none.example": "The console port of a router or a development board.",
+  "choice.flowControl.hardware.summary":
+    "RTS/CTS wires pause the sender. Pick it if the device's manual says RTS/CTS",
+  "choice.flowControl.hardware.lead":
+    "Each side tells the other to wait on its own wire: termiHub on RTS, the device on CTS.",
+  "choice.flowControl.hardware.how":
+    "The cable must connect RTS and CTS; with a three-wire cable nothing may be sent at all.",
+  "choice.flowControl.hardware.example": "Modems, and devices whose manual says RTS/CTS.",
+  "choice.flowControl.software.summary":
+    "XON/XOFF characters pause the sender. Pick it if the manual says XON/XOFF; text only",
+  "choice.flowControl.software.lead":
+    "The receiving side sends XOFF (Ctrl+S) to pause and XON (Ctrl+Q) to go on.",
+  "choice.flowControl.software.how":
+    "Works over three wires, but those two characters can no longer be sent as data, so not for binary transfers.",
+  "choice.flowControl.software.example": "Older terminals, and devices whose manual says XON/XOFF.",
+  "choice.preferredEncoding.zrle.summary": "Compressed; the usual choice",
+  "choice.preferredEncoding.zrle.lead":
+    "ZRLE compresses the picture and is the usual choice: it stays quick over a network.",
+  "choice.preferredEncoding.zrle.how": "It costs a little processor time on both sides.",
+  "choice.preferredEncoding.zrle.example": "Any server you reach over a network.",
+  "choice.preferredEncoding.raw.summary":
+    "Uncompressed; only for a very fast link. Slow? Choose ZRLE",
+  "choice.preferredEncoding.raw.lead": "Every pixel is sent as it is, without compression.",
+  "choice.preferredEncoding.raw.how":
+    "A full HD screen is about 8 MB each time all of it changes, so a slow link stutters.",
+  "choice.preferredEncoding.raw.example":
+    "A server on this computer or a fast local network, or one whose ZRLE shows errors.",
+  "choice.securityMode.auto.summary":
+    "Recommended: termiHub and the server agree on the best both have. Start here",
+  "choice.securityMode.auto.lead":
+    "termiHub and the server settle on the strongest security they both support.",
+  "choice.securityMode.auto.how": "That is usually NLA; an older server may settle on TLS.",
+  "choice.securityMode.auto.example": "Will not connect? Try Auto, then TLS.",
+  "choice.securityMode.nla.summary":
+    "Your password is checked before the remote desktop opens. A server without NLA is refused",
+  "choice.securityMode.nla.lead":
+    "Network Level Authentication: the server checks who you are before it starts a session.",
+  "choice.securityMode.nla.how":
+    "The connection is encrypted, a stranger never gets a sign-in screen, and termiHub never falls back to a server without NLA.",
+  "choice.securityMode.nla.example": "Current Windows and Windows Server use this by default.",
+  "choice.securityMode.tls.summary":
+    "Encrypted; you sign in on the remote login screen. Try this if NLA is refused",
+  "choice.securityMode.tls.lead": "The connection is encrypted with TLS, without NLA.",
+  "choice.securityMode.tls.how":
+    "The server starts a session and shows its own login screen before it knows who you are.",
+  "choice.securityMode.tls.example": "A server that has NLA turned off, or refuses it.",
+  "choice.jumpHostSource.saved.summary": "An SSH connection you saved",
+  "choice.jumpHostSource.saved.lead":
+    "Saved connection: the hop reuses a saved SSH connection, with its host, user and sign-in.",
+  "choice.jumpHostSource.saved.how":
+    "If you change that connection, every connection going through it changes too.",
+  "choice.jumpHostSource.saved.example": "Pick this when several connections share one gateway.",
+  "choice.jumpHostSource.inline.summary": "Type this hop's details here",
+  "choice.jumpHostSource.inline.lead":
+    "Inline configuration: only this connection uses these details; saved connections are not affected.",
+  "choice.jumpHostSource.inline.how": "You type the hop's host, user and sign-in below.",
+  "choice.jumpHostSource.inline.example": "Pick this for a gateway only this connection needs.",
+  "choice.jumpHostSource.saved.chosen":
+    "This hop reuses the saved connection below. If you change it, every connection going through it changes too.",
+  "choice.jumpHostSource.inline.chosen":
+    "Only this connection uses these details. Saved connections are not affected.",
+  "choice.agentBinarySource.github.summary": "The released agent; the usual choice",
+  "choice.agentBinarySource.github.lead":
+    "termiHub downloads the agent released with this version of termiHub.",
+  "choice.agentBinarySource.github.how":
+    "It is the build for the system and processor chosen above.",
+  "choice.agentBinarySource.github.example": "Pick this unless you were asked to test a build.",
+  "choice.agentBinarySource.branch.summary": "A test build of a branch",
+  "choice.agentBinarySource.branch.lead":
+    "termiHub downloads the agent built from a branch of the termiHub project.",
+  "choice.agentBinarySource.branch.how":
+    "Type the branch name; a branch that has no build yet cannot be downloaded.",
+  "choice.agentBinarySource.branch.example": "Trying a fix before it is released.",
+  "choice.agentBinarySource.local.summary": "An agent file on this computer",
+  "choice.agentBinarySource.local.lead":
+    "termiHub copies an agent file you already have to the machine.",
+  "choice.agentBinarySource.local.how":
+    "It must be built for the system and processor chosen above, or it will not start.",
+  "choice.agentBinarySource.local.example": "No internet here, or an agent you built yourself.",
+  // ── Reopening tabs at startup (#7078) ──────────────────────────────────
+  // "Session" is one live shell or connection (the quit dialog's word); what
+  // comes back at startup is the tabs. Reopened tabs connect again: shells and
+  // programs start fresh, only background sessions on a remote agent reattach.
+  // ── Backup restore preview (BackupSectionRow) ───────────────────────────
+  // Settings is replace-only. Unticked, the row says the backup holds them and
+  // what ticking does: "Not included" read as "this backup has none" (#7248).
+  "backupRestore.settings.selected": "Replaces your current settings",
+  // What ticking does is said once, in the line below (#7622).
+  "backupRestore.settings.unselected": "In this backup",
+  "restore.prompt.title": "Reopen your last tabs?",
+  "restore.prompt.description": "Choose which tabs to reopen.",
+  "restore.prompt.message.one": "termiHub closed with 1 tab open:",
+  "restore.prompt.message.other": "termiHub closed with {count} tabs open:",
+  "restore.prompt.note":
+    "Shells, remote desktops and other connections start fresh: programs that were running are not restarted. Background sessions on a remote agent reattach.",
+  "restore.prompt.reattachesHint":
+    "A background session on a remote agent. It kept running, and the tab reattaches to it.",
+  "restore.prompt.confirm": "Reopen",
+  "restore.prompt.confirmSelected": "Reopen {count} selected",
+  "restore.prompt.cancel": "Start fresh",
+  "restore.prompt.tabCheckbox": "Reopen {title}",
+  "restore.setting.label": "Reopen last tabs on startup",
+  "restore.setting.hint":
+    "What happens to the tabs and layout from last time when termiHub starts.",
+  "restore.setting.help":
+    "Never starts with no tabs; Ask each time lets you choose which tabs to reopen; Always reopens them without asking. Shells start fresh; background sessions on a remote agent reattach. Tabs that can no longer connect show as disconnected.",
+  "restore.setting.description":
+    "Never, ask, or always reopen the tabs and layout from last time when termiHub starts. Shells start fresh; background sessions reattach",
+  // ── Copying network tool results (#7087) ───────────────────────────────
+  // Copy sits beside Export: plain text, the summary first, then the table
+  // tab-separated so it pastes as a table into a sheet.
+  "network.copy.button": "Copy",
+  "network.copy.tooltip": "Copy the results as text",
+  "network.copy.results.done": "Copied the results",
+  "network.copy.results.failed": "Couldn't copy the results",
+  "network.copy.address": "Copy address",
+  "network.copy.address.done": "Copied the address",
+  "network.copy.value": "Copy value",
+  "network.copy.value.done": "Copied the value",
+  "network.copy.row": "Copy row",
+  "network.copy.row.done": "Copied the row",
+  "network.copy.failed": "Couldn't copy",
+  // The "Run on" control of a network tool tab (#7090). The select is named
+  // after the tool's display name, never its id; the scope and the agent's
+  // state are separate statements, the state worded as on the Services rows.
+  "networkTool.runOn.label": "Run on",
+  "networkTool.runOn.selectName": "Run {tool} on",
+  "networkTool.runOn.tabOnly": "This tab only",
+  "networkTool.runOn.agentOffline": "{agent} is offline.",
+  "networkTool.runOn.agentConnecting": "Connecting to {agent}…",
+  // Disconnect and Shut down agent (#7123). Shutting the agent down ends its
+  // tabs and stops its tunnels and services, but background sessions are
+  // detached, not stopped: they keep running and reattach on the next connect.
+  "agent.disconnect.label": "Disconnect",
+  "agent.disconnect.description": "Background sessions keep running.",
+  "agent.shutdown.label": "Shut down agent…",
+  "agent.shutdown.confirm.title": "Shut down the agent on “{agent}”?",
+  "agent.shutdown.confirm.label": "Shut down",
+  "agent.shutdown.ariaLabel": "Shut down the agent on “{agent}”",
+  "agent.shutdown.tabs.one": "{tabs} on it ends.",
+  "agent.shutdown.tabs.other": "{tabs} on it end.",
+  "agent.shutdown.stops.one": "Its {what} stops.",
+  "agent.shutdown.stops.other": "Its {what} stop.",
+  "agent.shutdown.background.one":
+    "1 background session keeps running and reattaches when you connect again.",
+  "agent.shutdown.background.other":
+    "{count} background sessions keep running and reattach when you connect again.",
+  "agent.shutdown.nothing": "No tabs, tunnels, services or background sessions run on it.",
+  "agent.shutdown.toast.title": "Shut down the agent on “{agent}”",
+  "agent.shutdown.toast.background.one": "1 background session keeps running.",
+  "agent.shutdown.toast.background.other": "{count} background sessions keep running.",
+  "agent.shutdown.failed": "Couldn't shut down the agent on “{agent}”",
+  // Stopping background sessions from the agent's lists (#7124).
+  "agent.session.open": "Open in a tab",
+  // The marker on an Active sessions row an open tab shows (#5960).
+  "agent.session.inTab": "Open in a tab",
+  // The tab's status mark on a session row (#7498): its state, then where it is.
+  "agent.session.inTabState": "{state}, open in a tab",
+  // The heading over an agent's live sessions; sessions whose tab ended list
+  // under the shared "Session ended" word instead (#7484).
+  "agent.sessions.active": "Active sessions",
+  "agent.session.stop": "Stop session…",
+  "agent.session.stopFailed": "Couldn't stop “{name}”",
+  "agent.sessions.stopFailed.one": "Couldn't stop 1 session on “{agent}”",
+  "agent.sessions.stopFailed.other": "Couldn't stop {count} sessions on “{agent}”",
+  "runningSessions.listFailed": "Couldn't list running sessions",
+  "runningSessions.retry": "Retry",
+  "runningSessions.stop": "Stop",
+  "runningSessions.stopAll": "Stop all…",
+  "runningSessions.stopOther.title": "Stop a session another termiHub uses?",
+  "runningSessions.stopOther.message":
+    "Another termiHub is using “{name}”. Stopping it ends it there too.",
+  "runningSessions.stopAll.title": "Stop all sessions on “{agent}”?",
+  "runningSessions.stopAll.message": "{count} sessions running on “{agent}” will end.",
+  "runningSessions.stopAll.others.one": "1 of them is used by another termiHub and ends there too.",
+  "runningSessions.stopAll.others.other":
+    "{count} of them are used by another termiHub and end there too.",
+  // Who holds a running session (#7127): "another termiHub", never "another
+  // desktop" or "another host" ("host" is the agent's machine).
+  "runningSessions.holder.self": "Open in this termiHub",
+  "runningSessions.holder.other": "Open in another termiHub",
+  "runningSessions.holder.none": "Unattached",
+  "runningSessions.takeOver.message":
+    "Another termiHub is using this session. Taking it over moves control here; the other termiHub can take it back.",
+  // Other termiHubs connected to the same agent during an update (#7127).
+  "agent.update.othersTold.one": "1 other termiHub was told. The agent reconnects on its own.",
+  "agent.update.othersTold.other":
+    "{count} other termiHubs were told. The agent reconnects on its own.",
+  "agent.update.othersConnected.one": "1 other termiHub is connected to this agent:",
+  "agent.update.othersConnected.other": "{count} other termiHubs are connected to this agent:",
+  "agent.update.othersNone": "No other termiHub is connected. The update starts right away.",
+  "agent.update.othersJoined.one":
+    "1 other termiHub connected since this opened. Check the list and confirm again.",
+  "agent.update.othersJoined.other":
+    "{count} other termiHubs connected since this opened. Check the list and confirm again.",
+  "agent.update.notifyOthers": "Tell other termiHubs and update",
+  "agent.update.byOther": "{agent} is being updated by another termiHub…",
+  "runningSessions.stopAll.confirm": "Stop all",
+  // Deleting an agent leaves what it runs on its host (#7124).
+  "agent.delete.title": "Delete agent “{agent}”?",
+  "agent.delete.connected": "Deleting it also disconnects it.",
+  "agent.delete.keeps":
+    "{what} keep running on {host}, and termiHub can no longer reach them. The agent stays installed there.",
+  "agent.delete.keeps.one":
+    "{what} keeps running on {host}, and termiHub can no longer reach it. The agent stays installed there.",
+  "agent.delete.keeps.unknown":
+    "Whatever it runs on {host} keeps running there, and the agent stays installed there.",
+  "agent.delete.keeps.nothing": "The agent stays installed on {host}.",
+  "agent.delete.stopFirst": "Stop and delete ends them first.",
+  "agent.delete.undo": "This cannot be undone.",
+  "agent.delete.confirm": "Delete",
+  "agent.delete.stopAndDelete": "Stop and delete",
+  "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
+  "settings.save.failed": "Couldn't save settings",
+  "settings.save.failed.named": "Couldn't save “{setting}”",
+  // ── An agent that is reconnecting (#7346) ────────────────────────────────
+  // Why a change action (delete, rename, new folder, kill, edit…) is disabled
+  // on every surface of the agent: menu note, tooltip, status line, notice.
+  "agent.reconnecting.changesUnavailable":
+    "The agent is reconnecting. Changes are available again once it is connected.",
+  // The reason line of a change the backend refused because the link was down.
+  "agent.reconnecting.requestNotSent":
+    "The agent is reconnecting, so this was not done. Try again once it is connected.",
+  // The reason clause of a failed file operation ("Couldn't delete "a": …").
+  "agent.reconnecting.fileOpReason": "the agent is reconnecting",
+  "agent.reconnecting.retryHint": "Try again once the agent is connected.",
+  // ── Terminal input a live session did not take (#7317, #7345) ────────────
+  // The toast's description is the reason the backend or the agent gave.
+  "terminal.inputNotSent.title": "Input wasn't sent",
+  // ── Failure toasts that list what failed (#7197) ─────────────────────────
+  // The disclosure under the description that lists each item and its reason.
+  "toast.details": "Details",
+  // The names shown in the description before the rest go behind Details.
+  "failureList.more": "{names} and {count} more",
+  // A connection import where some connections were saved and some were not:
+  // the title says what did happen, because its Show and Undo act on that.
+  "import.connections.partial.title": "Imported {saved} of {total} connections into {destination}",
+  "import.connections.partial.reason": "{count} couldn't be saved: {list}",
+  "import.connections.failed.title": "Couldn't import {count} connections",
+  "import.connections.failed.title.one": "Couldn't import “{name}”",
+  // Trusting the SSH host keys of a PuTTY or MobaXterm import (#4852, #6583).
+  "import.hostKeys.trusted": "Trusted {count} SSH host keys from {source}.",
+  "import.hostKeys.trusted.one": "Trusted 1 SSH host key from {source}.",
+  "import.hostKeys.skipped": "Couldn't import {count} host keys",
+  "import.hostKeys.skipped.one": "Couldn't import 1 host key",
+  "import.hostKeys.failed": "Couldn't import the {source} host keys",
+  // A transfer whose server cannot replace the remote file in one step writes
+  // it in place (#7299): the Cancel control says what a cancel leaves behind.
+  "transfer.cancel.inPlace.tooltip":
+    "Cancel. This server can't replace the file in one step, so the remote file may be left partly written.",
+  "transfer.cancel.inPlace.label": "Cancel transfer (the remote file may be left partly written)",
+  // Remote entries whose name is not one safe path component (#7293): a copy
+  // skips them instead of writing outside the chosen folder.
+  "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",
+  "transfer.unsafeName.skipped.title": "Couldn't copy {count} items",
+  "transfer.unsafeName.skipped.reason.one":
+    "It was skipped because {problem}, so it could land outside the folder or under another name.",
+  "transfer.unsafeName.skipped.reason":
+    "They were skipped because their names could land outside the folder or under another name.",
+  "transfer.unsafeName.sourceKept": "The source folder was kept.",
+  "transfer.unsafeName.detail": "{path}: {problem}",
+  "transfer.unsafeName.refused": "“{name}” can't be copied here because {problem}.",
+  "transfer.unsafeName.problem.empty": "the name is empty",
+  "transfer.unsafeName.problem.dotName": "the name is “.” or “..”",
+  "transfer.unsafeName.problem.separator": "the name contains a path separator",
+  "transfer.unsafeName.problem.controlCharacter": "the name contains a control character",
+  "transfer.unsafeName.problem.drivePrefix": "the name starts with a drive letter",
+  "transfer.unsafeName.problem.windowsInvalidCharacter":
+    "the name contains a character Windows does not allow",
+  "transfer.unsafeName.problem.windowsReservedName": "the name is reserved on Windows",
+  "transfer.unsafeName.problem.trailingDotOrSpace": "the name ends with a dot or a space",
+} as const;
+
+/** A stable id naming one catalog message. */
+export type MessageId = keyof typeof en;
+
+/** Supported UI locales. */
+export type Locale = "en";
+
+const CATALOGS: Record<Locale, Record<MessageId, string>> = { en };
+
+/** Resolve a message id to its text in `locale` (English by default). */
+export function t(id: MessageId, locale: Locale = "en"): string {
+  return CATALOGS[locale][id];
+}
+
+/**
+ * Resolve a message id and substitute its `{name}` placeholders from `params`.
+ * Unknown placeholders are left as-is so a missing parameter is visible.
+ */
+export function tf(
+  id: MessageId,
+  params: Record<string, string | number>,
+  locale: Locale = "en"
+): string {
+  return t(id, locale).replace(/\{(\w+)\}/g, (match, name: string) =>
+    Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match
+  );
+}

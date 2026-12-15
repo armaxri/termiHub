@@ -155,7 +155,7 @@ if ($RealBundle) {
     # node_modules, "skip"): proof it ran rather than exiting 0 silently.
     $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
     Assert-Result 'versions-only' (Invoke-Raw '--versions-only') 0 `
-        -Expect @("PASS: All 7 files agree on version $version", 'INFO: plugin-api\Cargo.toml is at', '  tauri (', 'RESULT: version checks passed') `
+        -Expect @("PASS: All 7 files agree on version $version", 'INFO: crates\plugin-api\Cargo.toml is at', '  tauri (', 'RESULT: version checks passed') `
         -Reject @('FAIL:')
     Assert-Result 'versions-only --expect-version v<ver>' (Invoke-Raw "--versions-only --expect-version v$version") 0 `
         -Expect @("matches the expected version $version", 'RESULT: version checks passed') -Reject @('FAIL:')
@@ -163,13 +163,13 @@ if ($RealBundle) {
         -Expect @("does not match the expected version '0.0.0-harness'", 'RESULT: version checks FAILED')
 
     # A shipped sidecar crate left behind on a bump must fail the gate.
-    $sidecarManifest = Join-Path $RepoRoot 'rdp-sidecar\Cargo.toml'
+    $sidecarManifest = Join-Path $RepoRoot 'crates\rdp-sidecar\Cargo.toml'
     $sidecarOriginal = [IO.File]::ReadAllText($sidecarManifest)
     try {
         $bumped = ([regex]'(?m)^version = "[^"]*"').Replace($sidecarOriginal, 'version = "0.0.0-harness"', 1)
         [IO.File]::WriteAllText($sidecarManifest, $bumped)
         Assert-Result 'versions-only: rdp-sidecar version drift' (Invoke-Raw '--versions-only') 1 `
-            -Expect @("rdp-sidecar\Cargo.toml has version '0.0.0-harness'", 'RESULT: version checks FAILED') `
+            -Expect @("crates\rdp-sidecar\Cargo.toml has version '0.0.0-harness'", 'RESULT: version checks FAILED') `
             -Reject @('PASS: All 7 files agree')
     } finally {
         [IO.File]::WriteAllText($sidecarManifest, $sidecarOriginal)
@@ -252,7 +252,7 @@ if ($RealBundle) {
 
     # A stand-in plugin runner (#4202): like the real one it exits 64 (usage)
     # on `--protocol 0`. Compiled with the .NET Framework csc.exe every Windows
-    # image ships; the stub app embeds its SHA-256 the way core/build.rs does.
+    # image ships; the stub app embeds its SHA-256 the way crates/core/build.rs does.
     $stubDir = Join-Path ([System.IO.Path]::GetTempPath()) ('stub-runner-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stubDir | Out-Null
     $stubRunner = Join-Path $stubDir 'termihub-plugin-runner.exe'

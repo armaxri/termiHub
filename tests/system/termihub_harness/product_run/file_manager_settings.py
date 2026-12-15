@@ -4,7 +4,7 @@ One plain vocabulary everywhere: the nav item, the page title and the offer call
 the feature "Open in termiHub" (the entry the user sees in the right-click
 menu), and the status, its button and the offer name the same place — Finder,
 File Explorer or "your file manager" (``fileManagerPlace`` in
-``src/utils/platform.ts``): "Not added to Finder" beside "Add to Finder". The
+``app/src/utils/platform.ts``): "Not added to Finder" beside "Add to Finder". The
 reorder hint waits for two entries, the no-match setting reads "When opening a
 folder" (not "Fallback…"), and the nav icon keeps its size instead of shrinking
 to a dot. The offer toast puts its primary "Add to …" right next to "Not now",

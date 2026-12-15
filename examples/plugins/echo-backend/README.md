@@ -3,7 +3,7 @@
 A minimal termiHub **native terminal-backend** plugin. Every byte written to the
 session is echoed back to the host's output channel, optionally with a
 configurable prefix. It is the reference for the stable-ABI entry points defined
-by the [`termihub-plugin-api`](../../../plugin-api) crate — not a production
+by the [`termihub-plugin-api`](../../../crates/plugin-api) crate — not a production
 backend.
 
 ## Layout

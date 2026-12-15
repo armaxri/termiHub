@@ -13,7 +13,7 @@ from typing import Any, Optional
 from .base import HarnessMixin
 from .lookups import iter_tabs
 
-#: The "Closed … · Reopen" undo toast (``src/utils/reopenTab.ts``).
+#: The "Closed … · Reopen" undo toast (``app/src/utils/reopenTab.ts``).
 REOPEN_TOAST = "reopen-tab-toast"
 
 

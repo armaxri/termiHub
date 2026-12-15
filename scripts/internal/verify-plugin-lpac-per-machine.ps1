@@ -14,7 +14,7 @@
       1. logs the ACL of the installed runner and its folder and requires an
          "ALL RESTRICTED APPLICATION PACKAGES" (S-1-15-2-2) read + execute
          entry on both;
-      2. stages the harness (the ignored test core/tests/plugin_runner_installed.rs,
+      2. stages the harness (the ignored test crates/core/tests/plugin_runner_installed.rs,
          built with `cargo test --no-run`) and a prebuilt echo_backend.dll in a
          folder the test user can read;
       3. creates a throw-away local user that is a member of Users only;

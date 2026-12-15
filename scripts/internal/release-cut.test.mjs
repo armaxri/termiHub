@@ -463,8 +463,8 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       it.each([
         ["a release workflow", ".github/workflows/release.yml"],
         ["a release smoke workflow", ".github/workflows/release-linux-smoke.yml"],
-        ["the updater public key", "src-tauri/tauri.updater.conf.json"],
-        ["a Tauri bundle config", "src-tauri/tauri.conf.json"],
+        ["the updater public key", "app/src-tauri/tauri.updater.conf.json"],
+        ["a Tauri bundle config", "app/src-tauri/tauri.conf.json"],
         ["the stable-channel rule", "scripts/internal/release-channel.sh"],
         ["an updater script", "scripts/internal/updater-signing.sh"],
       ])("refuses a green dry run that predates a change to %s", (_what, rel) => {
@@ -480,7 +480,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       it.each([
         ["the cut driver", "scripts/internal/release-cut.sh"],
         ["a unit test", "scripts/internal/release-channel.test.mjs"],
-        ["application code", "src/App.tsx"],
+        ["application code", "app/src/App.tsx"],
       ])("keeps the dry run fresh after a change to %s", (_what, rel) => {
         landOnDevelop(rel, "# not graded by the dry run\n");
         const r = run(["prepare", "1.2.3", "--dry-run"]);

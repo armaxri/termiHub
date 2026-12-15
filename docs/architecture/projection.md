@@ -8,9 +8,9 @@ window re-subscribes and sees the same truth. Decision record:
 ```mermaid
 sequenceDiagram
     participant UI as Component
-    participant Bridge as Region bridge<br/>(src/store/*Bridge.ts)
+    participant Bridge as Region bridge<br/>(app/src/store/*Bridge.ts)
     participant PC as ProjectionClient
-    participant Proj as Projector<br/>(src-tauri/src/projection)
+    participant Proj as Projector<br/>(app/src-tauri/src/projection)
     participant Store as Domain store<br/>(ProjectedStore)
 
     UI->>Bridge: subscribe
@@ -31,26 +31,26 @@ sequenceDiagram
 
 ## Substrate
 
-- **Backend** (`src-tauri/src/projection/`): transport-neutral, no Tauri dependency. A domain
+- **Backend** (`app/src-tauri/src/projection/`): transport-neutral, no Tauri dependency. A domain
   implements `ProjectedStore` (`region.rs`), a pure `snapshot()` of its render-ready view. The
   projector applies an intent once under the region's own lock, bumps the region version once,
   computes one RFC 6902 diff (`json_patch`) and fans it out to every subscriber. Intents are
   routed through a `HandlerRegistry` built at boot (`register_all_projection_intents`).
-- **Commands** (`src-tauri/src/commands/projection.rs`): `projection_subscribe` (returns a
+- **Commands** (`app/src-tauri/src/commands/projection.rs`): `projection_subscribe` (returns a
   snapshot), `projection_unsubscribe`, `projection_resync`, `intent_dispatch` (returns an
   `IntentAck`). Diffs arrive as events.
-- **Frontend** (`src/services/transport/`): `ProjectionClient` keeps `{ version, view }` per
+- **Frontend** (`app/src/services/transport/`): `ProjectionClient` keeps `{ version, view }` per
   region, applies diffs in order, detects a gap (`baseVersion !== version`) and resyncs. Its
   transport is Tauri IPC (`TauriTransport`), a WebSocket (`WebSocketTransport`, for the test
   bridge) or in memory (tests).
-- **Bridges** (`src/store/*Bridge.ts`, `useProjected*.ts`): one per domain; they hold the region
+- **Bridges** (`app/src/store/*Bridge.ts`, `useProjected*.ts`): one per domain; they hold the region
   cache, expose it to components, and turn store actions into intents. An optimistic overlay lets
   the dispatching client show its own change at once; the fold is version-gated and dropped when
   the authoritative diff arrives, so nothing is applied twice.
 
 ### Intents, frames and versions
 
-The envelopes are in `src-tauri/src/projection/frame.rs` and do not depend on the transport.
+The envelopes are in `app/src-tauri/src/projection/frame.rs` and do not depend on the transport.
 
 - **Intent**: `{ intentId, kind, payload, clientId }`. `kind` is a dotted `<domain>.<action>`
   (`tunnel.start`, `layout.moveTab`); the backend validates `payload`.
@@ -82,24 +82,24 @@ stateDiagram-v2
 
 ## Regions
 
-| Region                      | Scope             | Owner                                          | Written by                                                         |
-| --------------------------- | ----------------- | ---------------------------------------------- | ------------------------------------------------------------------ |
-| `session-lifecycle`         | shared            | `src-tauri/src/session_projection/`            | `session.*` intents and backend events; owns the reconnect redrive |
-| `agents`                    | shared            | `src-tauri/src/agents_projection/`             | `agents.*` intents and agent-manager events                        |
-| `connections`               | shared            | `src-tauri/src/connections_projection/`        | The connection persist commands only (no intents), see below       |
-| `settings`                  | shared            | `src-tauri/src/settings_projection/`           | `settings.*` intents                                               |
-| `system-monitors`           | shared            | `src-tauri/src/system_monitor_projection/`     | The monitoring controller (stats and history)                      |
-| `transfers`                 | shared            | `src-tauri/src/transfers_projection/`          | Transfer progress events folded by the backend                     |
-| `tunnels`                   | shared            | `src-tauri/src/tunnel/projection.rs`           | Tunnel intents, status changes and the 1 Hz stats tick             |
-| `services`                  | shared            | `src-tauri/src/embedded_servers/projection.rs` | Embedded-server commands (see [Services](services.md))             |
-| `plugin-sandbox`            | shared, read-only | `src-tauri/src/plugin_sandbox_projection/`     | A publisher that re-snapshots the plugin host every second         |
-| `layout@<clientId>`         | per window        | `src-tauri/src/layout/` (`LayoutStore`)        | `layout.*` intents; the only writer of the panel tree              |
-| `restore-cohort@<clientId>` | per window        | `src-tauri/src/restore_cohort_projection/`     | Session-restore intents                                            |
-| `file-browser@<clientId>`   | per window        | `src-tauri/src/file_browser_projection/`       | File-browser intents                                               |
-| `broadcast@<clientId>`      | per window        | `src-tauri/src/broadcast_projection/`          | Broadcast-input intents                                            |
-| `workflow-run@<clientId>`   | per window        | `src-tauri/src/workflow_projection/`           | Automation-run intents and run events                              |
+| Region                      | Scope             | Owner                                              | Written by                                                         |
+| --------------------------- | ----------------- | -------------------------------------------------- | ------------------------------------------------------------------ |
+| `session-lifecycle`         | shared            | `app/src-tauri/src/session_projection/`            | `session.*` intents and backend events; owns the reconnect redrive |
+| `agents`                    | shared            | `app/src-tauri/src/agents_projection/`             | `agents.*` intents and agent-manager events                        |
+| `connections`               | shared            | `app/src-tauri/src/connections_projection/`        | The connection persist commands only (no intents), see below       |
+| `settings`                  | shared            | `app/src-tauri/src/settings_projection/`           | `settings.*` intents                                               |
+| `system-monitors`           | shared            | `app/src-tauri/src/system_monitor_projection/`     | The monitoring controller (stats and history)                      |
+| `transfers`                 | shared            | `app/src-tauri/src/transfers_projection/`          | Transfer progress events folded by the backend                     |
+| `tunnels`                   | shared            | `app/src-tauri/src/tunnel/projection.rs`           | Tunnel intents, status changes and the 1 Hz stats tick             |
+| `services`                  | shared            | `app/src-tauri/src/embedded_servers/projection.rs` | Embedded-server commands (see [Services](services.md))             |
+| `plugin-sandbox`            | shared, read-only | `app/src-tauri/src/plugin_sandbox_projection/`     | A publisher that re-snapshots the plugin host every second         |
+| `layout@<clientId>`         | per window        | `app/src-tauri/src/layout/` (`LayoutStore`)        | `layout.*` intents; the only writer of the panel tree              |
+| `restore-cohort@<clientId>` | per window        | `app/src-tauri/src/restore_cohort_projection/`     | Session-restore intents                                            |
+| `file-browser@<clientId>`   | per window        | `app/src-tauri/src/file_browser_projection/`       | File-browser intents                                               |
+| `broadcast@<clientId>`      | per window        | `app/src-tauri/src/broadcast_projection/`          | Broadcast-input intents                                            |
+| `workflow-run@<clientId>`   | per window        | `app/src-tauri/src/workflow_projection/`           | Automation-run intents and run events                              |
 
-Shared regions are seeded at boot (`seed_projection_regions` in `src-tauri/src/boot/mod.rs`);
+Shared regions are seeded at boot (`seed_projection_regions` in `app/src-tauri/src/boot/mod.rs`);
 client-scoped regions are created on first subscribe. Test builds also seed a `diag.counter`
 region. `scripts/internal/check-adr14-regions.mjs` checks the list in ADR-14 against the code.
 
@@ -114,8 +114,8 @@ first.
 
 ## Frontend store
 
-`src/store/appStore.ts` is the composition root: it spreads the domain slices from
-`src/store/slices/` into one Zustand store and re-exports shared helpers (`layoutHelpers.ts`,
+`app/src/store/appStore.ts` is the composition root: it spreads the domain slices from
+`app/src/store/slices/` into one Zustand store and re-exports shared helpers (`layoutHelpers.ts`,
 `tabQueries.ts`, `windowHelpers.ts`, `restoreHelpers.ts`, `reconnectHelpers.ts`). Startup
 subscriptions live in `storeSubscriptions.ts`. No slice imports `appStore.ts` at runtime
 (`sliceImportCycle.test.ts`); a helper that needs the live store reads it through
@@ -128,7 +128,7 @@ caches. Anything another window or a reload must see belongs in a region.
 
 Every intent and subscription carries a `clientId`: the fan-out and audit identity, and the key of
 client-scoped regions. It is asserted by the WebView, so the backend binds each `clientId` to the
-calling principal in `ClientIdentities` (`src-tauri/src/projection/identity.rs`). On the desktop
+calling principal in `ClientIdentities` (`app/src-tauri/src/projection/identity.rs`). On the desktop
 the principal is the invoking `WebviewWindow` label (`main`, `win-N`), supplied by Tauri and not
 forgeable by page script.
 

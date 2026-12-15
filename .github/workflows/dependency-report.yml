@@ -9,7 +9,7 @@ name: Dependency Report
 #
 # What it reports, all in the job summary:
 #   * pending compatible Cargo updates — `cargo update --dry-run --verbose` for
-#     the workspace Cargo.lock and rdp-sidecar/Cargo.lock (the sidecar is
+#     the workspace Cargo.lock and crates/rdp-sidecar/Cargo.lock (the sidecar is
 #     workspace-excluded with its own lockfile, #4357). `--dry-run` never writes
 #     the lockfile; nothing is committed or pushed;
 #   * `cargo deny check` (advisories incl. yanked, bans, licenses, sources) for
@@ -107,7 +107,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           }
           report workspace
-          report rdp-sidecar --manifest-path rdp-sidecar/Cargo.toml
+          report rdp-sidecar --manifest-path crates/rdp-sidecar/Cargo.toml
 
       # The same four checks Security Audit gates on, run for both lockfiles
       # even when the first fails. The verdict is recorded; the last step fails
@@ -151,7 +151,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           }
           deny workspace .
-          # Run from rdp-sidecar/ so its own deny.toml applies (#4357).
+          # Run from crates/rdp-sidecar/ so its own deny.toml applies (#4357).
           deny rdp-sidecar rdp-sidecar
           echo "failed=${failed[*]}" >> "$GITHUB_OUTPUT"
 

@@ -215,7 +215,7 @@ call scripts\check.cmd
 exit /b %errorlevel%
 
 :g_tsc
-call pnpm exec tsc --noEmit
+call pnpm exec tsc -p app\tsconfig.json --noEmit
 if errorlevel 1 exit /b 1
 REM The visual specs and harness have their own tsconfig (#7116).
 call pnpm run typecheck:visual
@@ -243,16 +243,16 @@ rem Regenerating rewrites the bindings in place; like CI this fails when they
 rem differ from the index (the regenerated files are then ready to commit).
 call cargo test -p termihub --lib export_bindings || exit /b 1
 call cargo test -p termihub-core --lib --features ssh,docker,embedded-servers,plugin,http-monitor export_bindings || exit /b 1
-git diff --exit-code -- src/types/generated
+git diff --exit-code -- app/src/types/generated
 exit /b %errorlevel%
 
 :g_wire_fixtures_stale
 call cargo test -p termihub --lib ipc_wire_fixtures || exit /b 1
 set "STALE="
-for /f "delims=" %%S in ('git status --porcelain -- src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json') do set "STALE=1"
+for /f "delims=" %%S in ('git status --porcelain -- app/src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json') do set "STALE=1"
 if not defined STALE exit /b 0
 echo IPC wire fixtures are stale; commit the regenerated files:
-git status --porcelain -- src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json
+git status --porcelain -- app/src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json
 exit /b 1
 
 :g_machete
@@ -272,7 +272,7 @@ exit /b 0
 
 :g_rdp_sidecar
 rem The workspace-excluded sidecar has its own lockfile.
-pushd rdp-sidecar
+pushd crates/rdp-sidecar
 call cargo fmt --check && call cargo clippy --locked --all-targets -- -D warnings && call cargo test --locked
 set "RC=!errorlevel!"
 popd
@@ -280,7 +280,7 @@ exit /b !RC!
 
 :g_rdp_sidecar_rustdoc
 rem The sidecar's intra-doc link gate (#5140): workspace-excluded, so g_rustdoc misses it.
-pushd rdp-sidecar
+pushd crates/rdp-sidecar
 set "RUSTDOCFLAGS=-D warnings"
 call cargo doc --locked --no-deps --document-private-items
 set "RC=!errorlevel!"
@@ -336,8 +336,8 @@ exit /b 0
 :g_plugin_fuzz
 rem The workspace-excluded fuzz crate, seeded from the workspace lockfile like
 rem CI (its own Cargo.lock is gitignored).
-copy /y Cargo.lock plugin-runner\fuzz\Cargo.lock >nul || exit /b 1
-pushd plugin-runner\fuzz
+copy /y Cargo.lock crates\plugin-runner\fuzz\Cargo.lock >nul || exit /b 1
+pushd crates\plugin-runner\fuzz
 call cargo fmt -- --check && call cargo clippy --all-targets -- -D warnings
 set "RC=!errorlevel!"
 popd
@@ -388,7 +388,7 @@ call cargo deny check advisories bans licenses sources
 exit /b %errorlevel%
 
 :g_rdp_sidecar_deny
-pushd rdp-sidecar
+pushd crates/rdp-sidecar
 call cargo deny check advisories bans licenses sources
 set "RC=!errorlevel!"
 popd

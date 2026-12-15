@@ -9,7 +9,7 @@ import {
   buildReleaseNotes,
 } from "./emit-release-notes.mjs";
 
-// Shared with src-tauri/src/commands/update.rs (`is_security_release`), which
+// Shared with app/src-tauri/src/commands/update.rs (`is_security_release`), which
 // loads the same file via include_str!, so both detectors stay in sync (#4389).
 const SHARED_CASES = JSON.parse(
   readFileSync(
@@ -89,7 +89,7 @@ describe("buildReleaseNotes", () => {
   it("prepends the marker the app updater looks for when there is a Security section", () => {
     const out = buildReleaseNotes("### Security\n\n- fixed a CVE");
     expect(out.startsWith(`${SECURITY_MARKER}\n\n`)).toBe(true);
-    // The exact string src-tauri/src/commands/update.rs greps for.
+    // The exact string app/src-tauri/src/commands/update.rs greps for.
     expect(out).toContain("<!-- security -->");
     expect(out).toContain("### Security");
   });

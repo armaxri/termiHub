@@ -4,7 +4,7 @@ name: Vendored Forks
 # the untrusted-input parser watchlist. See docs/supply-chain.md ->
 # "Vendored forks" / "Untrusted-input parser watchlist".
 #
-#   * consistency   — offline, seconds. vendor/vendored-forks.json lists every
+#   * consistency   — offline, seconds. crates/vendor/vendored-forks.json lists every
 #                     vendored dir, each fork README records its base, and the
 #                     watchlist versions match the lockfiles. Runs on PRs/pushes
 #                     that touch those files only (#3326 lane policy).
@@ -22,10 +22,10 @@ on:
   pull_request:
     branches: [ main, develop ]
     paths:
-      - 'vendor/**'
-      - 'rdp-sidecar/vendor/**'
+      - 'crates/vendor/**'
+      - 'crates/rdp-sidecar/vendor/**'
       - 'Cargo.lock'
-      - 'rdp-sidecar/Cargo.lock'
+      - 'crates/rdp-sidecar/Cargo.lock'
       - 'docs/supply-chain.md'
       - 'scripts/internal/check-vendored-forks.mjs'
       - 'scripts/internal/vendored-fork-drift.mjs'
@@ -34,10 +34,10 @@ on:
   push:
     branches: [ main, develop ]
     paths:
-      - 'vendor/**'
-      - 'rdp-sidecar/vendor/**'
+      - 'crates/vendor/**'
+      - 'crates/rdp-sidecar/vendor/**'
       - 'Cargo.lock'
-      - 'rdp-sidecar/Cargo.lock'
+      - 'crates/rdp-sidecar/Cargo.lock'
       - 'docs/supply-chain.md'
       - 'scripts/internal/check-vendored-forks.mjs'
       - 'scripts/internal/vendored-fork-drift.mjs'

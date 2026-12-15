@@ -1,7 +1,7 @@
 """Moved installed binary: stale banner, and Reinstall clears it (#3691).
 
 The staleness rule is unit-tested (``commands/shell_integration.rs``), and the
-headless twin ``src-tauri/tests/shell_integration_moved_binary.rs`` proves on
+headless twin ``app/src-tauri/tests/shell_integration_moved_binary.rs`` proves on
 every PR that reinstalling from a moved binary repoints every OS surface. This
 suite walks the UI half that used to be manual:
 

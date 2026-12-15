@@ -1,0 +1,101 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "termiHub",
+  "version": "0.1.0",
+  "identifier": "com.termihub.app",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "termiHub",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 600,
+        "backgroundColor": "#1e1e1e",
+        "acceptFirstMouse": true
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": ["'self'"],
+        "script-src": ["'self'", "plugin://localhost", "'wasm-unsafe-eval'"],
+        "style-src": ["'self'"],
+        "style-src-attr": ["'unsafe-inline'"],
+        "img-src": ["'self'", "data:", "blob:"],
+        "font-src": ["'self'"],
+        "connect-src": ["'self'", "ipc:"],
+        "worker-src": ["'self'"],
+        "child-src": ["'self'"],
+        "object-src": ["'none'"],
+        "frame-src": ["'none'"],
+        "base-uri": ["'self'"],
+        "form-action": ["'none'"]
+      }
+    }
+  },
+  "plugins": {
+    "cli": {
+      "description": "termiHub — cross-platform terminal hub",
+      "args": [
+        {
+          "name": "workspace",
+          "short": "w",
+          "takesValue": true,
+          "description": "Launch a workspace by name"
+        },
+        {
+          "name": "workspace-file",
+          "takesValue": true,
+          "description": "Launch a workspace from a JSON definition file"
+        },
+        {
+          "name": "list-workspaces",
+          "takesValue": false,
+          "description": "List all saved workspaces and exit"
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "termiHub",
+    "copyright": "Copyright (c) 2026 the termiHub authors",
+    "homepage": "https://github.com/armaxri/termiHub",
+    "license": "MIT",
+    "category": "DeveloperTool",
+    "shortDescription": "Terminal hub for local shells, SSH, serial, WSL, Docker and remote desktops",
+    "longDescription": "termiHub manages many terminal connections in one window: local shells, SSH,\nserial ports, telnet, Docker containers, WSL distributions and remote desktops,\nwith split views, tabs, SSH tunnels and organized connection folders.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "section": "devel",
+        "desktopTemplate": "packaging/linux/termihub.desktop.hbs",
+        "conflicts": ["termi-hub"],
+        "replaces": ["termi-hub"],
+        "files": {
+          "/usr/share/polkit-1/actions/com.termihub.app.policy": "packaging/linux/com.termihub.app.policy"
+        }
+      },
+      "rpm": {
+        "desktopTemplate": "packaging/linux/termihub.desktop.hbs",
+        "obsoletes": ["termi-hub"],
+        "files": {
+          "/usr/share/polkit-1/actions/com.termihub.app.policy": "packaging/linux/com.termihub.app.policy"
+        }
+      }
+    }
+  }
+}

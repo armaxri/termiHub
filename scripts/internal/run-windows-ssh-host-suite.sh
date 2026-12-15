@@ -6,15 +6,15 @@
 #    Win32-OpenSSH host through a cmd.exe or PowerShell DefaultShell
 #    (MT-AGENT-18/19), connects to it over SSH exec `--stdio` (MT-AGENT-20) and
 #    re-attaches a named-pipe daemon session after a disconnect (MT-AGENT-24) --
-#    src-tauri/src/terminal/agent_manager/windows_ssh_host_tests.rs.
+#    app/src-tauri/src/terminal/agent_manager/windows_ssh_host_tests.rs.
 # 2. Windows agent -> targets: an SSH session opened through a Windows-hosted
 #    agent (MT-AGENT-26), with the default key and with the Windows ssh-agent
 #    service (MT-AGENT-27), and the Docker engine over its named pipe
-#    (MT-AGENT-28) -- agent/tests/native_sshd_agent_backends.rs.
+#    (MT-AGENT-28) -- crates/agent/tests/native_sshd_agent_backends.rs.
 # 3. `bash` instead (#5015): with Git Bash as the DefaultShell, the core SSH
 #    backend's shell probe must classify the host as a POSIX shell on Windows,
 #    and a terminal session's first command and configured env var must work
-#    with shell integration on -- native_05b/05c/05d of core/tests/ssh_native.rs
+#    with shell integration on -- native_05b/05c/05d of crates/core/tests/ssh_native.rs
 #    (TERMIHUB_NATIVE_SSHD_LOGIN_SHELL=gitbash). Then (#5523) step 1's desktop
 #    test through Git Bash: the deploy runs each step as an encoded
 #    powershell.exe command (#5449), the forward-slash install path is stored
@@ -22,7 +22,7 @@
 #    Git Bash. No spaced-path step, rollback, daemon-update or agent-side suite
 #    there (the cmd / powershell legs cover those).
 # 4. `powershell` also runs native_05b/05c/05d/05h/05j of
-#    core/tests/ssh_native.rs first (#5044): with the opt-in hook on, the login
+#    crates/core/tests/ssh_native.rs first (#5044): with the opt-in hook on, the login
 #    banner stays and no setup text is left on screen, and a session loads the
 #    user's profile exactly once (#5147) -- under Windows PowerShell 5.1, then
 #    under PowerShell 7 (DefaultShell switched to pwsh.exe and back).
@@ -39,7 +39,7 @@
 #    windows_ssh_host_tests/setup_outcome.rs (#5992): the setup tab's lines are
 #    typed into a real PTY shell, and a failed setup is reported failed although
 #    the server sends exit code 0 for it, with the OLD agent still running (#5996).
-# 6. `cmd` also runs native_05b/05i of core/tests/ssh_native.rs first
+# 6. `cmd` also runs native_05b/05i of crates/core/tests/ssh_native.rs first
 #    (#5109): with the opt-in hook on, a cd is reported, no setup text is
 #    left on screen and nothing of it is in the console's command history --
 #    and with the hook off an env var's setup leaves neither (#5131).
@@ -60,7 +60,7 @@
 #
 # 7. Repro-only mode (#6364 stress dispatch): with
 #    TERMIHUB_WINDOWS_SSH_RESIZE_REPRO_ONLY=1 the `bash` leg runs nothing but
-#    the SSH resize-then-type leg of core/tests/resize_input_repro.rs (control
+#    the SSH resize-then-type leg of crates/core/tests/resize_input_repro.rs (control
 #    without the nudge and production with it), with the knobs the workflow
 #    passes through: TERMIHUB_RESIZE_INPUT_ROUNDS, TERMIHUB_RESIZE_INPUT_SSH_WAITS_MS
 #    and TERMIHUB_RESIZE_INPUT_SSH_LOAD=sftp-transfer. No agent build, no
@@ -379,7 +379,7 @@ fi
 
 # ---- #6078: resize, then type, in bash: is a first byte lost? ----
 # Measures Git Bash and MSYS2 UCRT64 bash in a local ConPTY and the Git Bash
-# DefaultShell over SSH (core/tests/resize_input_repro.rs): every round, which
+# DefaultShell over SSH (crates/core/tests/resize_input_repro.rs): every round, which
 # bytes arrived and the timing between our resize, our write and the output.
 # Reported, not gating: the lane keeps grading the deploy while #6078 is open;
 # a loss shows as a warning with its conclusion. Every kind and wait also runs

@@ -216,7 +216,7 @@ jobs:
           # equivalent to `dpkg -i` followed by `apt-get -f install`.
           sudo apt-get install -y "$DEB"
           # The Debian bundle installs the Cargo bin name `termihub`
-          # (src-tauri/Cargo.toml [[bin]] name), matching release-linux-smoke.yml.
+          # (app/src-tauri/Cargo.toml [[bin]] name), matching release-linux-smoke.yml.
           BIN="$(command -v termihub || true)"
           [ -n "$BIN" ] || { echo "::error::termihub not on PATH after .deb install"; exit 1; }
           echo "Installed binary: $BIN"

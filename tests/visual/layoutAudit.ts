@@ -140,7 +140,7 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
   const all = Array.from(rootEl.querySelectorAll<HTMLElement>("*")).filter(isRendered);
 
   // A name's middle-cut head keeps its first word whole (`the…staging
-  // network`, minHeadEnd in src/utils/ellipsisGap.ts, #6413): a short word
+  // network`, minHeadEnd in app/src/utils/ellipsisGap.ts, #6413): a short word
   // shown whole is readable, however few characters it has (#6469).
   const showsFirstWord = (el: HTMLElement): boolean => {
     if (!el.matches(".ui-truncate__head")) return false;

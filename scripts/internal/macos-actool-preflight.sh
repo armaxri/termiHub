@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compile the layered macOS icon (src-tauri/icons/icon.icon, #7576) with actool
+# Compile the layered macOS icon (app/src-tauri/icons/icon.icon, #7576) with actool
 # before `tauri build`, so a broken toolchain or icon fails with actool's own
 # message instead of the bundler's bare "failed to run actool" (#7609).
 #
@@ -13,7 +13,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-ICON="${1:-$ROOT/src-tauri/icons/icon.icon}"
+ICON="${1:-$ROOT/app/src-tauri/icons/icon.icon}"
 
 if [ "$(uname -s)" != "Darwin" ]; then
   echo "macos-actool-preflight: macOS only, skipping" >&2
