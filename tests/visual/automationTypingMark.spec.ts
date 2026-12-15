@@ -62,7 +62,7 @@ async function automationStartsLine(page: Page): Promise<void> {
       .getAttribute("data-testid")!
       .replace("tab-close-", "");
     const marks = (await import(
-      /* @vite-ignore */ "/src/services/automationTypingMarks.ts"
+      /* @vite-ignore */ "/app/src/services/automationTypingMarks.ts"
     )) as typeof import("../../src/services/automationTypingMarks");
     const send = marks.markAutomationInput(() => true, {
       automationId: "nightly",

@@ -59,9 +59,9 @@ async function boot(page: Page): Promise<string> {
   // Hold the text size chip up: it hides itself 1.2 s after the last press, and
   // the screenshots must not race that timer.
   await page.evaluate(async () => {
-    const { installClock } = await import("/src/utils/clock.ts");
+    const { installClock } = await import("/app/src/utils/clock.ts");
     const { TERMINAL_TEXT_SIZE_INDICATOR_MS } =
-      await import("/src/components/Terminal/TerminalTextSizeIndicator.tsx");
+      await import("/app/src/components/Terminal/TerminalTextSizeIndicator.tsx");
     installClock({
       setTimeout: (callback, ms) =>
         ms === TERMINAL_TEXT_SIZE_INDICATOR_MS

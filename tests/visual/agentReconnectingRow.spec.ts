@@ -55,7 +55,7 @@ async function boot(page: Page, theme: string): Promise<void> {
   await page.locator(id(`agent-stop-reconnecting-${AGENT}`)).waitFor();
   // The backend's reconnecting event carries the cause of the drop.
   await page.evaluate(async (agent) => {
-    const path = "/src/store/agentReconnectCause.ts";
+    const path = "/app/src/store/agentReconnectCause.ts";
     const causes = (await import(/* @vite-ignore */ path)) as {
       recordAgentReconnectCause(id: string, state: string, error?: string): void;
     };

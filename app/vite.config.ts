@@ -2,9 +2,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "url";
 
-import { resolveDevPort } from "./scripts/internal/dev-local.mjs";
-import { coveragePlugins } from "./scripts/internal/vite-coverage-plugin.mjs";
-import { reducedMotionOverride } from "./scripts/internal/reduced-motion-override-postcss.mjs";
+import { resolveDevPort } from "../scripts/internal/dev-local.mjs";
+import { coveragePlugins } from "../scripts/internal/vite-coverage-plugin.mjs";
+import { reducedMotionOverride } from "../scripts/internal/reduced-motion-override-postcss.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
 // Per-checkout dev port: TERMIHUB_DEV_PORT > dev.local.json's dev_port > 1420.
@@ -49,6 +49,13 @@ function vendorChunk(id: string): string | undefined {
 
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
+  // The app lives in app/ (#7645) while the CLI runs from the repo root
+  // (`vite --config app/vite.config.ts`): index.html, public/ and dist/ resolve
+  // against this folder, not the cwd.
+  root: fileURLToPath(new URL(".", import.meta.url)),
+  // Named, not left to default to `<root>/public`: the visual-check server
+  // (tests/visual/vite.config.ts) reuses this config with the repo root as root.
+  publicDir: fileURLToPath(new URL("./public", import.meta.url)),
   // Istanbul instrumentation for the system-test harness's coverage (#3657):
   // an empty list unless TERMIHUB_FRONTEND_COVERAGE=1, so dev and release builds
   // are unchanged. It must precede react() so it sees the TypeScript source.

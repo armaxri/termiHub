@@ -1,7 +1,11 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "url";
 
+// The config lives in app/ (#7645), but vitest runs from the repo root and also
+// collects the script tests under scripts/ and the example plugins: the root is
+// the repo root, so every path below is repo-root-relative.
 const config = defineConfig({
+  root: fileURLToPath(new URL("..", import.meta.url)),
   resolve: {
     alias: [
       { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
@@ -17,7 +21,7 @@ const config = defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
-    setupFiles: ["./src/test/setup.ts"],
+    setupFiles: ["./app/src/test/setup.ts"],
     // tests/visual is the Playwright rendered visual check (#4712), not vitest.
     exclude: ["tests/visual/**", "node_modules/**"],
     // The default 5000ms testTimeout is too tight for the React-DOM `createRoot`
@@ -28,13 +32,13 @@ const config = defineConfig({
     testTimeout: 15000,
     coverage: {
       provider: "v8",
-      // Include BOTH .ts and .tsx: the old `src/**/*.ts` glob silently excluded
+      // Include BOTH .ts and .tsx: the old `app/src/**/*.ts` glob silently excluded
       // every React component (.tsx) from the denominator, so untested components
       // could not lower the percentage and the gate under-counted the whole UI.
-      // `src/main.tsx` stays excluded as the entry point — that
+      // `app/src/main.tsx` stays excluded as the entry point — that
       // exclude was previously inert because .tsx was never included at all.
-      include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/test/**", "src/**/*.d.ts", "src/main.tsx"],
+      include: ["app/src/**/*.{ts,tsx}"],
+      exclude: ["app/src/test/**", "app/src/**/*.d.ts", "app/src/main.tsx"],
       // Emit lcov (for the unified whole-app merge in scripts/coverage.sh)
       // alongside the human-readable text + html reports.
       reporter: ["text", "html", "lcov"],
@@ -93,7 +97,7 @@ const config = defineConfig({
       //     the lazy surface in that test.
       //   src/components/WorkflowSidebar/** 81.71 / 71.74 / 81.20 / 83.41 (2026-11-11,
       //     #5348; floored ~3 points below)
-      // (src/plugins is intentionally NOT floored: its direct files are 100% but
+      // (app/src/plugins is intentionally NOT floored: its direct files are 100% but
       // recursively the subtree is only ~85%, so it is not uniformly covered.)
       // Raise a floor (never lower) as its directory's coverage climbs.
       thresholds: {
@@ -101,73 +105,73 @@ const config = defineConfig({
         statements: 90.5,
         functions: 89,
         branches: 85.3,
-        "src/themes/**": {
+        "app/src/themes/**": {
           statements: 95,
           branches: 88,
           functions: 97,
           lines: 97,
         },
-        "src/components/ui/**": {
+        "app/src/components/ui/**": {
           statements: 90,
           branches: 86,
           functions: 86,
           lines: 92,
         },
-        "src/utils/**": {
+        "app/src/utils/**": {
           statements: 88,
           branches: 85,
           functions: 90,
           lines: 90,
         },
-        "src/store/slices/**": {
+        "app/src/store/slices/**": {
           statements: 97,
           branches: 93,
           functions: 97,
           lines: 98,
         },
-        "src/store/**": {
+        "app/src/store/**": {
           statements: 95.5,
           branches: 90.5,
           functions: 95.5,
           lines: 96.5,
         },
-        "src/components/SplitView/**": {
+        "app/src/components/SplitView/**": {
           statements: 93,
           branches: 89,
           functions: 89,
           lines: 93,
         },
-        "src/components/Sidebar/**": {
+        "app/src/components/Sidebar/**": {
           statements: 84,
           branches: 77,
           functions: 83.5,
           lines: 85,
         },
-        "src/components/FileEditor/**": {
+        "app/src/components/FileEditor/**": {
           statements: 77,
           branches: 75,
           functions: 77.5,
           lines: 82,
         },
-        "src/components/WorkflowSidebar/**": {
+        "app/src/components/WorkflowSidebar/**": {
           statements: 78.5,
           branches: 68.5,
           functions: 78,
           lines: 80,
         },
-        "src/components/OpenConnections/**": {
+        "app/src/components/OpenConnections/**": {
           statements: 89,
           branches: 78.5,
           functions: 88.5,
           lines: 90,
         },
-        "src/components/Settings/**": {
+        "app/src/components/Settings/**": {
           statements: 84,
           branches: 81,
           functions: 81,
           lines: 85.5,
         },
-        "src/store/*Bridge.ts": {
+        "app/src/store/*Bridge.ts": {
           statements: 93.5,
           branches: 89.5,
           functions: 92,

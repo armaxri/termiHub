@@ -555,7 +555,7 @@ for (const theme of THEMES) {
       await shoot(page.locator(overlay), "connect-failed", theme.id, testInfo);
 
       await page.evaluate(async () => {
-        const { toast } = await import("/src/components/ui/Toast/toast.ts");
+        const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
         toast.error("Connection failed", {
           description: "fail.example: Permission denied (publickey,password).",
         });

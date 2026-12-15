@@ -121,7 +121,7 @@ async function boot(page: Page, theme: string, scenario: VisualScenario = {}): P
 /** The error a failed connect raises: it stays until dismissed and offers Retry. */
 async function raiseConnectFailed(page: Page): Promise<void> {
   await page.evaluate(async () => {
-    const { toast } = await import("/src/components/ui/Toast/toast.ts");
+    const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
     toast.error("Could not connect to “prod-db”", {
       description: "Connection refused by 10.0.4.12:22. Is the SSH server running?",
       duration: Infinity,
@@ -137,7 +137,7 @@ async function raiseConnectFailed(page: Page): Promise<void> {
  */
 async function raiseClosedTabs(page: Page): Promise<void> {
   await page.evaluate(async () => {
-    const { toast } = await import("/src/components/ui/Toast/toast.ts");
+    const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
     toast.info("Closed 3 tabs", {
       description: "zsh, bash, top",
       duration: Infinity,
@@ -150,7 +150,7 @@ async function raiseClosedTabs(page: Page): Promise<void> {
 /** A plain confirmation. */
 async function raiseSaved(page: Page): Promise<void> {
   await page.evaluate(async () => {
-    const { toast } = await import("/src/components/ui/Toast/toast.ts");
+    const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
     toast.info("Saved “deploy.log”", {
       description: "to ~/Downloads",
       duration: Infinity,
@@ -333,7 +333,7 @@ for (const viewport of WINDOWS) {
       test("the bell and the recent notifications panel (#6904)", async ({ page }) => {
         await boot(page, theme);
         await page.evaluate(async () => {
-          const { toast } = await import("/src/components/ui/Toast/toast.ts");
+          const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
           // The window is in the background while they come.
           const hasFocus = document.hasFocus.bind(document);
           document.hasFocus = () => false;
