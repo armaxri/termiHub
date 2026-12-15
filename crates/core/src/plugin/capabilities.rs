@@ -722,6 +722,61 @@ mod tests {
     }
 
     #[test]
+    fn a_hanging_name_lookup_is_bounded_by_the_dial_deadline() {
+        // #7680: `getaddrinfo` has no timeout of its own. A lookup that never
+        // returns must not keep the bridge request (and the watchdog's
+        // deferral) in flight past the overall dial deadline.
+        fn never_resolves(_: &str, _: u16) -> std::io::Result<Vec<SocketAddr>> {
+            std::thread::sleep(Duration::from_secs(3600));
+            Ok(Vec::new())
+        }
+        let policy = ConnectionPolicy::new(1, Duration::from_secs(5));
+        let deadline = Duration::from_millis(300);
+        let start = std::time::Instant::now();
+        let err = connect_vetted_within(
+            "slow.invalid",
+            9,
+            &policy,
+            deadline,
+            never_resolves,
+        )
+        .unwrap_err();
+        let elapsed = start.elapsed();
+        assert!(matches!(err, DialError::Io), "{err:?}");
+        assert!(
+            elapsed < deadline + Duration::from_secs(2),
+            "lookup should give up at the deadline, took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn many_unanswered_addresses_share_one_dial_deadline() {
+        // #7680: each address used to get the full connect timeout, so a name
+        // resolving to many black holes took addresses x timeout. Loopback
+        // sockets that never listen stand in for black holes (macOS drops the
+        // SYN; Linux and Windows refuse at once, which only makes it faster).
+        let (_held, addr) = crate::util::test_net::unconnectable_tcp_addr();
+        let resolve = move |_: &str, _: u16| Ok(vec![addr; 16]);
+        let policy = ConnectionPolicy::new(1, Duration::from_secs(2)).with_local_network(true);
+        let deadline = Duration::from_millis(500);
+        let start = std::time::Instant::now();
+        let err = connect_vetted_within("blackhole.invalid", addr.port(), &policy, deadline, resolve)
+            .unwrap_err();
+        let elapsed = start.elapsed();
+        assert!(matches!(err, DialError::Io), "{err:?}");
+        assert!(
+            elapsed < deadline + Duration::from_secs(2),
+            "all attempts should share the deadline, took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn the_dial_deadline_covers_resolution_and_several_attempts() {
+        let policy = ConnectionPolicy::new(1, Duration::from_secs(5));
+        assert!(policy.dial_deadline() > policy.connect_timeout() * 2);
+    }
+
+    #[test]
     fn connection_policy_from_manifest_overrides_only_declared_fields() {
         use crate::plugin::ConnectionPolicyManifest;
 

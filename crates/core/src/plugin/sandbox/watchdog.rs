@@ -404,6 +404,72 @@ mod tests {
         assert_eq!(heartbeat(&shared, t0 + hang * 3, t0, hang), Beat::Ping(2));
     }
 
+    /// A runner for watchdog tests: no process behind it.
+    fn probe() -> Shared {
+        Shared::new(
+            "probe".to_owned(),
+            None,
+            std::sync::Arc::new(crate::plugin::log_rate_limit::PluginLogLimiter::default()),
+        )
+    }
+
+    #[test]
+    fn a_wedged_call_with_a_chatty_bridge_caller_is_still_a_hang() {
+        // #7680: the runner's request thread is stuck (no pong), while a
+        // background plugin thread keeps one short bridge request in flight at
+        // every tick. That traffic must not hold the verdict off for ever.
+        let shared = probe();
+        let hang = Duration::from_secs(10);
+        let step = Duration::from_millis(500);
+        let t0 = Instant::now();
+        assert_eq!(heartbeat(&shared, t0, t0, hang), Beat::Ping(1));
+        let mut verdict = None;
+        for tick in 1..=2_000u32 {
+            let now = t0 + step * tick;
+            // The previous request finished; the next one starts now.
+            shared.bridge.untrack_for_test(u64::from(tick - 1));
+            shared
+                .bridge
+                .track_for_test(u64::from(tick), now, now + FS_DEADLINE_FOR_TEST);
+            if heartbeat(&shared, now, t0, hang) == Beat::Hang {
+                verdict = Some(now - t0);
+                break;
+            }
+        }
+        let verdict = verdict.expect("a wedged runner is reaped despite bridge traffic");
+        assert!(
+            verdict <= hang * 2 + step,
+            "reaped only after {verdict:?}"
+        );
+    }
+
+    #[test]
+    fn a_bridge_request_defers_the_verdict_only_within_its_own_deadline() {
+        let shared = probe();
+        let hang = Duration::from_secs(10);
+        let s = Duration::from_secs;
+        let t0 = Instant::now();
+        assert_eq!(heartbeat(&shared, t0, t0, hang), Beat::Ping(1));
+        // A connect made by the blocked plugin call, allowed 100 s.
+        shared.bridge.track_for_test(1, t0 + s(1), t0 + s(101));
+        assert_eq!(heartbeat(&shared, t0 + s(50), t0, hang), Beat::Wait);
+        // It completes: the runner gets one more hang timeout to answer.
+        shared.bridge.untrack_for_test(1);
+        assert_eq!(heartbeat(&shared, t0 + s(55), t0, hang), Beat::Wait);
+        assert_eq!(heartbeat(&shared, t0 + s(60), t0, hang), Beat::Hang);
+
+        // A request that outlives its deadline no longer defers anything.
+        let shared = probe();
+        assert_eq!(heartbeat(&shared, t0, t0, hang), Beat::Ping(1));
+        shared.bridge.track_for_test(1, t0 + s(1), t0 + s(101));
+        assert_eq!(heartbeat(&shared, t0 + s(100), t0, hang), Beat::Wait);
+        assert_eq!(heartbeat(&shared, t0 + s(105), t0, hang), Beat::Wait);
+        assert_eq!(heartbeat(&shared, t0 + s(111), t0, hang), Beat::Hang);
+    }
+
+    /// The deadline a filesystem bridge request gets.
+    const FS_DEADLINE_FOR_TEST: Duration = super::super::bridge::FS_REQUEST_DEADLINE;
+
     #[test]
     fn a_stalled_runner_near_its_memory_limit_is_out_of_memory() {
         assert!(near(86, 100));
