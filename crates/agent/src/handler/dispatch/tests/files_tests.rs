@@ -1486,3 +1486,27 @@ async fn a_listing_of_ordinary_size_is_unchanged() {
     // The 5,000 files plus the backend's own marker entry.
     assert_eq!(listed.entries.len(), 5_001);
 }
+
+/// Any reply too large for one desktop line becomes an error reply to the
+/// same request (#7724): one oversized reply must not drop the agent link.
+#[test]
+fn an_oversized_reply_becomes_an_error_for_its_request() {
+    let cap = termihub_core::ipc::ndjson::MAX_LINE_LEN;
+    let request = r#"{"jsonrpc":"2.0","method":"x","id":42}"#;
+    let huge = format!(
+        r#"{{"jsonrpc":"2.0","result":"{}","id":42}}"#,
+        "x".repeat(cap)
+    );
+    let bounded = super::super::bound_response_line(request, huge);
+    assert!(bounded.len() < 1024, "the error reply is small");
+    let reply: Value = serde_json::from_str(&bounded).unwrap();
+    assert_eq!(reply["id"], 42);
+    assert_eq!(reply["error"]["code"], errors::INTERNAL_ERROR);
+    assert_eq!(reply["error"]["data"]["file_failure"], "too_large");
+
+    let small = r#"{"jsonrpc":"2.0","result":1,"id":42}"#.to_string();
+    assert_eq!(
+        super::super::bound_response_line(request, small.clone()),
+        small
+    );
+}

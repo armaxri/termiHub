@@ -20,9 +20,12 @@
 //! writability probe, the transfer queue) stay in `src-tauri`; they are layered
 //! *on top of* these shared primitives rather than forking them.
 
+use futures_util::stream::{self, StreamExt};
 use russh_sftp::client::error::Error as RusshSftpError;
 use russh_sftp::client::SftpSession as RusshSftp;
 use russh_sftp::protocol::FileAttributes;
+
+use crate::errors::FileError;
 
 use crate::files::utils::{chrono_from_epoch, format_permissions, writable_from_permissions};
 use crate::files::FileEntry;
@@ -107,36 +110,73 @@ fn attrs_to_file_entry(
     }
 }
 
+/// How many symlink targets a listing resolves at once (#7724). The lookups
+/// are pipelined on the one SFTP channel instead of one round-trip after
+/// another.
+const READLINK_CONCURRENCY: usize = 16;
+
+/// Why [`list_dir`] failed.
+#[derive(Debug)]
+pub enum ListDirError {
+    /// The server refused or failed the `readdir`.
+    Sftp(RusshSftpError),
+    /// The folder has more entries than one listing carries
+    /// ([`crate::files::listing`], #7724).
+    TooLarge(FileError),
+}
+
+impl ListDirError {
+    /// The [`FileError`] for this failure: a too-large folder as itself, a
+    /// server failure through `sftp_error`, each caller's own wording.
+    pub fn into_file_error(
+        self,
+        sftp_error: impl FnOnce(RusshSftpError) -> FileError,
+    ) -> FileError {
+        match self {
+            Self::Sftp(e) => sftp_error(e),
+            Self::TooLarge(e) => e,
+        }
+    }
+}
+
 /// List a remote directory, mapping each row into a [`FileEntry`].
 ///
 /// Filters out `.`, `..` and names that are not one path component
-/// ([`crate::files::entry_name::is_listable_name`]). `read_dir` returns lstat-style attributes, so
-/// `is_symlink` flags the link itself; for link rows only, the target is
-/// resolved with a best-effort `read_link` (a plain file never triggers the
-/// extra round-trip, and a failed `read_link` yields `None` rather than an
-/// error). Errors from `read_dir` propagate as the native russh-sftp error so
-/// each caller can wrap it in its own error type.
-pub async fn list_dir(sftp: &RusshSftp, path: &str) -> Result<Vec<FileEntry>, RusshSftpError> {
-    let entries = sftp.read_dir(path).await?;
-
-    let mut result = Vec::new();
-    for entry in entries {
-        let name = entry.file_name();
+/// ([`crate::files::entry_name::is_listable_name`]). A folder over the
+/// listing bound ([`crate::files::listing`], #7724) is refused before any
+/// per-entry work. `read_dir` returns lstat-style attributes, so `is_symlink`
+/// flags the link itself; for link rows only, the target is resolved with a
+/// best-effort `read_link`, several at a time (a plain file
+/// never triggers the extra round-trip, and a failed `read_link` yields
+/// `None` rather than an error).
+pub async fn list_dir(sftp: &RusshSftp, path: &str) -> Result<Vec<FileEntry>, ListDirError> {
+    let rows: Vec<(String, FileAttributes)> = sftp
+        .read_dir(path)
+        .await
+        .map_err(ListDirError::Sftp)?
+        .map(|entry| (entry.file_name(), entry.metadata()))
         // `.`, `..` and any name that is not one path component (`../../x`, a
         // NUL) name no real entry; a hostile server could send them (#7293).
-        if !crate::files::entry_name::is_listable_name(&name) {
-            continue;
-        }
-        let meta = entry.metadata();
-        let full_path = format!("{}/{}", path.trim_end_matches('/'), name);
-        let symlink_target = if meta.is_symlink() {
-            sftp.read_link(full_path.clone()).await.ok()
-        } else {
-            None
-        };
-        result.push(attrs_to_file_entry(name, full_path, &meta, symlink_target));
-    }
-    Ok(result)
+        .filter(|(name, _)| crate::files::entry_name::is_listable_name(name))
+        .collect();
+    crate::files::listing::check_listing_count(rows.len()).map_err(ListDirError::TooLarge)?;
+
+    let parent = path.trim_end_matches('/');
+    let entries: Vec<FileEntry> = stream::iter(rows)
+        .map(|(name, meta)| async move {
+            let full_path = format!("{parent}/{name}");
+            let symlink_target = if meta.is_symlink() {
+                sftp.read_link(full_path.clone()).await.ok()
+            } else {
+                None
+            };
+            attrs_to_file_entry(name, full_path, &meta, symlink_target)
+        })
+        .buffered(READLINK_CONCURRENCY)
+        .collect()
+        .await;
+    crate::files::listing::check_listing(&entries).map_err(ListDirError::TooLarge)?;
+    Ok(entries)
 }
 
 /// Stat a single remote path, mapping the result into a [`FileEntry`].

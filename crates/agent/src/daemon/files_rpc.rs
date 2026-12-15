@@ -469,9 +469,16 @@ pub async fn serve(
     }
     let done = |()| FileOutcome::Done;
     match op {
-        FileOp::List { path } => run!(browser.list_dir(&path), |entries| FileOutcome::Listed {
-            entries
-        }),
+        // One frame carries the listing, capped like the agent's reply line
+        // (#7724): a folder over the listing bound is refused as too large.
+        FileOp::List { path } => run!(
+            async {
+                let entries = browser.list_dir(&path).await?;
+                termihub_core::files::check_listing(&entries)?;
+                Ok::<_, FileError>(entries)
+            },
+            |entries| FileOutcome::Listed { entries }
+        ),
         FileOp::Stat { path } => run!(browser.stat(&path), |entry| FileOutcome::Stat { entry }),
         FileOp::Read { path } => {
             match tokio::time::timeout(limit, browser.read_file(&path)).await {

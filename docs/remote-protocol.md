@@ -2392,11 +2392,22 @@ Otherwise a saved local/shell connection id browses the agent host, and any othe
 | `entries[].modified`    | `string`      | ISO 8601 last-modified timestamp                                                                                   |
 | `entries[].permissions` | `string?`     | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`), or `null` when unavailable |
 
+**Size limit.** The listing goes back in one reply line, and the desktop drops the whole agent
+connection on a line over 16 MiB. A listing therefore carries at most **50,000** entries and at
+most **12 MiB** of serialized entries (`MAX_LISTING_ENTRIES` / `MAX_LISTING_BYTES` in
+`termihub_core::files::listing`). The agent refuses a larger folder with `-32012` and
+`data.file_failure` `"too_large"`. The session daemon's `FileOp::List` applies the same limit,
+and so does a direct SFTP listing.
+
+Any reply line the agent would write over the desktop's 16 MiB cap, for any method, is replaced by
+a `-32603` error to the same request id, with `data.file_failure` `"too_large"`. A single
+oversized reply never drops the connection.
+
 **Errors:**
 
 - `-32010` File not found (path does not exist)
 - `-32011` Permission denied
-- `-32012` File operation failed
+- `-32012` File operation failed (`data.file_failure` `"too_large"` for a folder over the limit)
 - `-32013` File browsing not supported (e.g., serial connections, or an agent-hosted session whose
   backend or session daemon cannot browse)
 - `-32006` Session not running (`connection_id` is a session of this client that has exited)
@@ -5217,18 +5228,18 @@ The error of a `connection.files.*` method carries the failure's cause in `data`
 }
 ```
 
-| `file_failure`      | Meaning                                                    |
-| ------------------- | ---------------------------------------------------------- |
-| `not_found`         | The file or folder does not exist (any more)               |
-| `permission_denied` | The account lacks the permission for the operation         |
-| `already_exists`    | The target name is already taken                           |
-| `is_directory`      | A file was expected but the path is a folder               |
-| `too_large`         | The file is larger than a single read may load             |
-| `disk_full`         | The target file system is full or the quota is used up     |
-| `connection_lost`   | The connection carrying the operation was lost or not open |
-| `timeout`           | The operation did not complete in time                     |
-| `not_supported`     | The connection type cannot do this operation at all        |
-| `failed`            | Any other failure; the message says what happened          |
+| `file_failure`      | Meaning                                                             |
+| ------------------- | ------------------------------------------------------------------- |
+| `not_found`         | The file or folder does not exist (any more)                        |
+| `permission_denied` | The account lacks the permission for the operation                  |
+| `already_exists`    | The target name is already taken                                    |
+| `is_directory`      | A file was expected but the path is a folder                        |
+| `too_large`         | The file, or a folder's listing, is larger than one reply may carry |
+| `disk_full`         | The target file system is full or the quota is used up              |
+| `connection_lost`   | The connection carrying the operation was lost or not open          |
+| `timeout`           | The operation did not complete in time                              |
+| `not_supported`     | The connection type cannot do this operation at all                 |
+| `failed`            | Any other failure; the message says what happened                   |
 
 A desktop reads an absent member, or a slug it does not know, by the error code alone.
 
