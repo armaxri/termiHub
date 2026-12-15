@@ -63,6 +63,15 @@ else
 fi
 
 echo ""
+echo "=== App icons match public/termihub.svg ==="
+# Every file in src-tauri/icons/ is generated from the master SVG (#7576).
+if node scripts/internal/generate-app-icons.mjs --check; then
+    echo "PASS"
+else
+    FAILED=1
+fi
+
+echo ""
 echo "=== Rust toolchain pin / rust-version consistency ==="
 # .github/rust-version vs workspace + rdp-sidecar rust-version (CI-005, SUP-011).
 if node scripts/internal/check-rust-version.mjs; then
