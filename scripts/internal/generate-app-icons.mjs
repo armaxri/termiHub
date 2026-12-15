@@ -176,7 +176,11 @@ function extractElement(svg, re, what) {
 export function iconComposerLayers(master) {
   const defs = extractElement(master, /<defs>[\s\S]*?<\/defs>/, "<defs>");
   const frame = extractElement(master, /<g id="frame">[\s\S]*?<\/g>/, '<g id="frame">');
-  const background = extractElement(master, /<rect id="background"[^>]*\/>/, '<rect id="background">');
+  const background = extractElement(
+    master,
+    /<rect id="background"[^>]*\/>/,
+    '<rect id="background">'
+  );
   const face = extractElement(master, /<g id="face"[\s\S]*?<\/g>/, '<g id="face">');
   const outer = extractElement(frame, /<rect\b[^>]*>/, "frame rectangle");
   const attr = (name) => {
@@ -214,7 +218,11 @@ export function iconComposerColor(hex) {
  * appearance and with glass in the clear one.
  */
 export function iconComposerJson(master) {
-  const background = extractElement(master, /<rect id="background"[^>]*\/>/, '<rect id="background">');
+  const background = extractElement(
+    master,
+    /<rect id="background"[^>]*\/>/,
+    '<rect id="background">'
+  );
   const fill = background.match(/\bfill="(#[0-9a-fA-F]{6})"/);
   if (!fill) throw new Error('<rect id="background"> has no #rrggbb fill');
   const doc = {
