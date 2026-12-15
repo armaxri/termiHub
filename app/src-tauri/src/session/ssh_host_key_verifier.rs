@@ -67,6 +67,15 @@ pub struct SshHostKeyPromptEvent {
     pub fingerprint: String,
     pub changed: bool,
     pub previous_keys: Option<Vec<PreviousHostKey>>,
+    /// `true` when the user's `~/.ssh/known_hosts` records this host only
+    /// under other key types than the presented one (#7768), as OpenSSH's
+    /// "keys of a different type are already known for this host". The
+    /// changed-key dialog then says so instead of a generic changed key.
+    /// Absent when `false`, so the wire shape of every other prompt is
+    /// unchanged.
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub other_key_type: bool,
     /// The `connect_id` of the connect that raised this prompt (for a terminal
     /// tab `${tabId}:${retryCount}`), when known (#5243). The frontend pauses
     /// that tab's own connect deadline while the prompt is open. `null` for a
@@ -382,6 +391,7 @@ impl SshHostKeyVerifier {
             fingerprint: info.fingerprint.clone(),
             changed,
             previous_keys,
+            other_key_type: info.known_hosts == KnownHostsStatus::KnownOtherAlgorithm,
             owner: current_prompt_owner(),
             connection_name: current_prompt_connection_name(),
             role: info.role.map(SshHostKeyRole::from),
@@ -671,7 +681,10 @@ mod tests {
             prompt.previous_keys.is_none(),
             "first contact has no previously-trusted fingerprint to show"
         );
-        assert!(!prompt.other_key_type, "first contact has no other key type");
+        assert!(
+            !prompt.other_key_type,
+            "first contact has no other key type"
+        );
         // Remembered: a second verify is silent.
         assert_eq!(store.lookup("h:22", "SHA256:BB"), TrustLookup::Trusted);
         assert!(verifier.verify(&info("h", 22, "SHA256:BB")).await);

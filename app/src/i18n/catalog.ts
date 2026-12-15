@@ -496,6 +496,17 @@ const en = {
   // A telnet password travels in clear text (#5749).
   "passwordPrompt.unencrypted": "Telnet sends this password unencrypted.",
 
+  // ── SSH host-key prompt: a host known under another key type (#7768) ─────
+  // OpenSSH's "keys of a different type are already known for this host":
+  // the changed-key dialog names the recorded type(s) and the presented one.
+  "sshHostKey.otherType.lead":
+    "Keys of a different type are already known for this host. The SSH server presented a key of a new type for:",
+  "sshHostKey.otherType.recorded":
+    "Keys of a different type are already known for this host: {types}.",
+  "sshHostKey.otherType.recordedUnnamed":
+    "Keys of a different type are already known for this host.",
+  "sshHostKey.otherType.presented":
+    "The server now presents an {type} key, which is not on record.",
   // ── Unencrypted session marker (#5749) ───────────────────────────────────
   // A state badge on telnet tabs and in the status-bar telnet chip.
   "session.unencrypted.badge": "Unencrypted",

@@ -8,6 +8,7 @@ import { collectLiveTabs } from "@/store/layoutHelpers";
 import { promptConnectionName } from "@/utils/promptOwner";
 import { hostKeyChanges } from "@/utils/hostKeyChanges";
 import { hostKeyRoleText } from "@/utils/hostKeyRole";
+import { t } from "@/i18n/catalog";
 
 /**
  * Global interactive SSH host-key trust dialog (#1959) — the terminal analogue
@@ -43,6 +44,11 @@ import { hostKeyRoleText } from "@/utils/hostKeyRole";
  * four-character pieces, each with a block glyph drawn from it, and the dialog
  * says in words what changed (#5862). First contact shows the glyph
  * too (#6699). Every fingerprint is shown in full, wrapped, never cut.
+ *
+ * A host that `~/.ssh/known_hosts` records only under other key types
+ * (`other_key_type`, #7768) gets the same changed-key dialog and warning, but
+ * says, as OpenSSH does, that keys of a different type are already known,
+ * naming the recorded type(s) and the presented one.
  *
  * On a jump-host connect the backend says where the host sits on the path
  * (`role`, #6968); a "Via" row then reads "Jump host 1 of 2", so a bastion that
@@ -160,7 +166,11 @@ export function SshHostKeyPrompt() {
       unknownTitle="Unknown host key"
       changedTitle="Host key changed"
       unknownLead="The SSH server presented a host key that is not yet trusted for:"
-      changedLead="The SSH server presented a different host key than the one you trusted for:"
+      changedLead={
+        current?.other_key_type
+          ? t("sshHostKey.otherType.lead")
+          : "The SSH server presented a different host key than the one you trusted for:"
+      }
       changedWarningSubject="host key for this server"
       facts={facts}
       changes={current ? hostKeyChanges(current) : []}
