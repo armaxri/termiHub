@@ -117,3 +117,28 @@ async fn unattended_key_with_second_factor_is_interaction_required() {
     );
     assert!(observed.lock().unwrap().responses.is_empty());
 }
+
+/// Only a saved *account* password may answer keyboard-interactive. The key
+/// passphrase (`key`) and a stray saved value next to the agent (`agent`) stay
+/// local; jump hops build their config the same way, so the rule covers them.
+#[test]
+fn saved_secret_answers_keyboard_interactive_only_as_account_password() {
+    let with = |method: &str| SshConfig {
+        auth_method: method.to_string(),
+        password: Some("secret".to_string()),
+        ..SshConfig::default()
+    };
+    assert_eq!(ki_saved_password(&with("password")), Some("secret"));
+    assert_eq!(
+        ki_saved_password(&with(AUTH_METHOD_KEYBOARD_INTERACTIVE)),
+        Some("secret")
+    );
+    assert_eq!(ki_saved_password(&with("key")), None);
+    assert_eq!(ki_saved_password(&with("agent")), None);
+    let empty = SshConfig {
+        auth_method: "password".to_string(),
+        password: Some(String::new()),
+        ..SshConfig::default()
+    };
+    assert_eq!(ki_saved_password(&empty), None);
+}
