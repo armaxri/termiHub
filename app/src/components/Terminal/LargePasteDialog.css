@@ -27,5 +27,5 @@
 /* A control character in the preview, shown as ␛ / ^C (#7758). */
 .large-paste__control {
   color: var(--color-warning);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
