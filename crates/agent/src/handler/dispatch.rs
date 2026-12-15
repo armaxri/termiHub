@@ -5843,6 +5843,69 @@ mod tests {
         assert_eq!(result["result"]["size"], 13);
     }
 
+    /// The editor's save through an agent replaces the file in one step
+    /// (#7725): a new file takes the old one's place by rename, so a save cut
+    /// off halfway never leaves it truncated. The mode is kept and no
+    /// partial is left behind.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn files_write_replaces_the_file_in_one_step_and_keeps_its_mode() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let handler = make_handler();
+        init_handler(&handler).await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = dir.path().join("sshd_config");
+        std::fs::write(&file_path, "PermitRootLogin no\n").unwrap();
+        std::fs::set_permissions(&file_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let before = std::fs::metadata(&file_path).unwrap().ino();
+
+        let data_b64 =
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b"Port 2222\n");
+        let result = dispatch(
+            &handler,
+            "connection.files.write",
+            json!({"path": file_path.to_str().unwrap(), "data": data_b64}),
+            2,
+        )
+        .await;
+        assert!(result.get("result").is_some(), "{result}");
+
+        let after = std::fs::metadata(&file_path).unwrap();
+        assert_eq!(std::fs::read(&file_path).unwrap(), b"Port 2222\n");
+        assert_eq!(after.permissions().mode() & 0o7777, 0o600);
+        assert_ne!(after.ino(), before, "replaced by rename, not rewritten");
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name())
+            .filter(|n| n != "sshd_config")
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
+
+    /// A save the agent cannot finish (the file's folder is gone by the time
+    /// the write lands) fails without creating anything.
+    #[tokio::test]
+    async fn files_write_into_a_missing_folder_fails_and_creates_nothing() {
+        let handler = make_handler();
+        init_handler(&handler).await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = dir.path().join("gone").join("a.conf");
+        let data_b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b"x");
+        let result = dispatch(
+            &handler,
+            "connection.files.write",
+            json!({"path": file_path.to_str().unwrap(), "data": data_b64}),
+            2,
+        )
+        .await;
+        assert!(result.get("error").is_some(), "{result}");
+        assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
+    }
+
     #[tokio::test]
     async fn files_stat() {
         let handler = make_handler();
