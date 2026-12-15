@@ -520,6 +520,9 @@ mod macos {
     use super::{file_contains_marker, sanitize_display_name, spawn_command_line, ShellEntry};
     use crate::connection::shell_integration::ShowForTargets;
     use anyhow::{Context, Result};
+    // The five XML predefined entities, so arbitrary names / paths embed
+    // safely into the plist templates (#7567).
+    use quick_xml::escape::escape;
     use std::path::{Path, PathBuf};
 
     /// Custom `Info.plist` key stamped into every generated bundle so uninstall
@@ -662,20 +665,10 @@ mod macos {
         spawn_command_line(exe_path, &entry.id, entry.spawn_kind, r#""$@""#)
     }
 
-    /// Escape the five XML predefined entities so arbitrary names / paths embed
-    /// safely into the plist templates.
-    fn xml_escape(s: &str) -> String {
-        s.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&quot;")
-            .replace('\'', "&apos;")
-    }
-
     /// Render the bundle's `Info.plist`: an `NSServices` declaration plus the
     /// termiHub owner marker.
     fn info_plist_xml(entry: &ShellEntry) -> String {
-        let name = xml_escape(&entry.name);
+        let name = escape(entry.name.as_str());
         let types = send_file_types(&entry.show_for)
             .iter()
             .map(|t| format!("\t\t\t\t<string>{t}</string>"))
@@ -714,7 +707,7 @@ mod macos {
     /// Script" action wired as a Finder services-menu workflow, receiving the
     /// selected file-system objects as arguments.
     fn workflow_xml(entry: &ShellEntry, exe_path: &str) -> String {
-        let command = xml_escape(&shell_command(entry, exe_path));
+        let command = escape(shell_command(entry, exe_path));
         format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -996,6 +989,19 @@ mod macos {
 
             let plist = services.read("Open & Run.workflow/Contents/Info.plist");
             assert!(plist.contains("<string>Open &amp; Run</string>"));
+        }
+
+        #[test]
+        fn all_five_xml_entities_in_name_are_escaped() {
+            let services = TempServices::new("escaping-all");
+            let entries = vec![entry("all", "a&b<c>d\"e'f", folders_only())];
+            services.registrar().install(&entries, EXE).unwrap();
+
+            let plist = services.read("a&b<c>d\"e'f.workflow/Contents/Info.plist");
+            assert!(
+                plist.contains("<string>a&amp;b&lt;c&gt;d&quot;e&apos;f</string>"),
+                "{plist}"
+            );
         }
 
         #[test]
