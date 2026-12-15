@@ -32,6 +32,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 import { loadPlatforms } from "./updater-manifest.mjs";
 
 const VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
@@ -114,20 +115,23 @@ export function parseArgs(argv) {
     throw new Error("command must be config, platforms or tamper");
   }
   const keys = {
-    "--version": "version",
-    "--pubkey-file": "pubkeyFile",
-    "--port": "port",
-    "--out": "out",
-    "--manifest": "manifest",
-    "--signature-file": "signatureFile",
+    version: "version",
+    "pubkey-file": "pubkeyFile",
+    port: "port",
+    out: "out",
+    manifest: "manifest",
+    "signature-file": "signatureFile",
   };
-  const opts = { command, targets: [] };
-  for (let i = 0; i < rest.length; i += 2) {
-    const [flag, value] = [rest[i], rest[i + 1]];
-    if (value === undefined) throw new Error(`${flag} needs a value`);
-    if (flag === "--target") opts.targets.push(value);
-    else if (flag in keys) opts[keys[flag]] = value;
-    else throw new Error(`unknown option ${flag}`);
+  const options = { target: { type: "string", multiple: true } };
+  for (const name of Object.keys(keys)) options[name] = { type: "string" };
+  const { values } = parseCliArgs(rest, {
+    options,
+    unknown: (arg) => `unknown option ${arg}`,
+    missingValue: (flag) => `${flag} needs a value`,
+  });
+  const opts = { command, targets: values.target ?? [] };
+  for (const [name, key] of Object.entries(keys)) {
+    if (values[name] !== undefined) opts[key] = values[name];
   }
   const need = {
     config: ["version", "pubkeyFile", "port", "out"],

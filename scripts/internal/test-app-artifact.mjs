@@ -37,6 +37,7 @@ import { execFileSync } from "child_process";
 import { appendFileSync } from "fs";
 import { classify } from "./ci-changes.mjs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 export const DEFAULT_REPO = "armaxri/termiHub";
 
@@ -176,17 +177,22 @@ const USAGE = `usage:
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
   if (command !== "changed" && command !== "resolve") return null;
-  const valued = new Set(["--repo", "--before", "--head", "--run-id", "--branch"]);
+  const valued = ["repo", "before", "head", "run-id", "branch"];
+  let values;
+  try {
+    ({ values } = parseCliArgs(rest, {
+      options: {
+        "allow-missing": { type: "boolean" },
+        ...Object.fromEntries(valued.map((name) => [name, { type: "string" }])),
+      },
+      unknown: (arg) => `unknown argument: ${arg}`,
+    }));
+  } catch {
+    return null;
+  }
   const options = {};
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i];
-    if (arg === "--allow-missing") {
-      options.allowMissing = true;
-    } else if (valued.has(arg) && i + 1 < rest.length) {
-      options[arg.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = rest[++i];
-    } else {
-      return null;
-    }
+  for (const [name, value] of Object.entries(values)) {
+    options[name.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = value;
   }
   return { command, options };
 }

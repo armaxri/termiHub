@@ -29,6 +29,7 @@
 import { appendFileSync, existsSync, readFileSync } from "fs";
 import path from "path";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 const VERDICT_TEXT = { pass: "pass", fail: "**FAIL**", info: "reported" };
 const OP_TEXT = { "<=": "≤", ">=": "≥", "<": "<", ">": ">", "==": "=" };
@@ -163,18 +164,19 @@ export function loadReport(file) {
 
 /** Parse argv; throws on a usage error. */
 export function parseArgs(argv) {
-  const opts = { files: [] };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === "--commit" || arg === "--label" || arg === "--out") {
-      const value = argv[++i];
-      if (value === undefined) throw new Error(`${arg} needs a value`);
-      opts[arg.slice(2)] = value;
-    } else if (arg.startsWith("--")) {
-      throw new Error(`unknown option ${arg}`);
-    } else {
-      opts.files.push(arg);
-    }
+  const { values, positionals } = parseCliArgs(argv, {
+    options: {
+      commit: { type: "string" },
+      label: { type: "string" },
+      out: { type: "string" },
+    },
+    allowPositionals: true,
+    unknown: (arg) => `unknown option ${arg}`,
+    missingValue: (flag) => `${flag} needs a value`,
+  });
+  const opts = { files: positionals };
+  for (const key of ["commit", "label", "out"]) {
+    if (values[key] !== undefined) opts[key] = values[key];
   }
   if (opts.files.length === 0) throw new Error("no report file given");
   return opts;
