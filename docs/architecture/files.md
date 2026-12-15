@@ -67,6 +67,15 @@ flowchart LR
   (`app/src/hooks/sessionFolderPaste.ts`) record a folder-paste manifest in `transfers.json` until the
   whole folder lands. A manifest left over at launch becomes a notice whose Retry resumes the
   paste, skipping files the destination already holds with the same size.
+- **Symbolic links to folders are never followed** by a folder copy between this computer and a
+  session (upload, download, pane copy, folder paste; `app/src/services/folderWalkGuard.ts`).
+  Following one would copy what it points at, which can lie outside the chosen folder, and a
+  `loop -> .` link would never end. An upload recreates the link on a session that can hold
+  links (SFTP, an agent); otherwise, and always on a download, the link is skipped and listed in
+  one failure toast, and a move keeps its source. A file link is still copied as its file. As a
+  backstop for a backend that cannot tell a link from a folder (FTP `MLSD`), the walk stops with
+  an error past 32 folder levels or 100,000 entries. Drag-out staging and the server-side SFTP
+  copy follow the same rule.
 
 ### Transfer state machine
 
@@ -156,9 +165,49 @@ A transfer never destroys the user's file before the new one is complete:
   will not rename over a file, an agent without `fileReplace`), the transfer writes in place, its
   row is flagged `inPlace`, and its Cancel says the remote file may be left partly written. A
   cancel removes only what the transfer created.
+- **Editor saves** (the whole-file `write_file` behind the editor, "New file" and the VS Code
+  flow) do the same, so an interrupted save leaves the old file whole: the local host and an agent
+  host through `write_replacing` (`crates/core/src/files/replace.rs`), SFTP through
+  `save_replacing` (`sftp_replace.rs`), Docker through one `sh` script that decodes into the partial
+  and swaps it (`write_file_script` in `replace_sh.rs`). The partial gets a random tag and takes the
+  replaced file's mode and, where allowed, its owner. A symlink, a file with another hard link, a
+  file we may not write, a folder that refuses the partial, or a server without posix-rename is
+  written in place, as is a file whose final rename fails (it is still unchanged then). **FTP saves
+  write in place** (`STOR`): FTP cannot carry the mode over or tell a symlink apart, so a rename
+  there could drop an executable bit or replace a link.
 - The embedded TFTP server receives uploads the same way, and the HTTP and TFTP servers serve a
   path only when it lies inside the shared folder after following every symlink
   (`crates/core/src/embedded_servers/confine.rs`).
+- **Names that one folder treats as one.** macOS and Windows folders compare names without case
+  (and macOS without Unicode normalization), so `Readme.md` would replace `README.md`. The
+  conflict prompts compare names that way for a local destination on those systems
+  (`app/src/utils/fileDragMove.ts`), and a confirmed replacement is written under the existing
+  spelling. The final rename of a download refuses a destination that exists only under another
+  spelling, so a path that skipped the prompt cannot replace it either. In a folder copy onto
+  such a folder, a sibling that differs from an earlier one only in case (`Makefile`, `makefile`)
+  is skipped and listed in the failure toast instead of overwriting it
+  (`app/src/services/remoteNameGuard.ts`).
+- **Nothing is replaced without a confirmed Replace.** `session_upload` / `session_download` and
+  their byte-based fallbacks take an `overwrite` flag that only the file browser's or the transfer
+  view's confirmed Replace (or a Save dialog, which asks itself) sets. Without it the command
+  refuses a destination that exists — as the destination's own lookup sees it, so also a name in
+  another case on a case-insensitive folder or server — with an `already_exists` error, which
+  re-opens the prompt. A queued transfer keeps the decision on its handle and in `transfers.json`:
+  the final move of a download (a hard link, which the filesystem refuses over an existing name)
+  and of a staged upload refuse a destination that appeared meanwhile, an in-place upload writes
+  nothing over one, and the refusal fails the row at once, also after a Retry or a relaunch.
+  Local copies (`local_copy_start`: a drop onto the local pane, a local paste) and
+  session-to-session copies (`session_copy_remote` and the `session_write_file` byte fallback) take
+  the same flag. A local copy refuses an existing destination file or folder before it writes
+  anything; its direct copy goes through a partial moved in with a hard link, and its queued files
+  carry the decision like a download. A session-to-session copy refuses before an in-place write
+  and checks again before a staged copy's final move. An editor saving the file it opened writes
+  with `overwrite` set.
+- **Names that are not valid UTF-8.** A listing decodes them lossily (the bytes become U+FFFD),
+  so the name and path it reports do not address the file. A folder copy skips and reports such a
+  name in either direction, a picked entry is refused, and the local file operations refuse a
+  path whose name has such a twin in its folder (`ensure_addressable` in
+  `crates/core/src/files/local.rs`) instead of acting on another file.
 
 ## Persistence and relaunch
 

@@ -197,6 +197,24 @@ describe("nativePluginSandbox helpers", () => {
     expect(accessChips(plugin()).map((c) => c.id)).toEqual(["data", "files", "programs"]);
   });
 
+  it("marks read-only declared folders in the declared-folders rule (#7698)", () => {
+    const chips = accessChips(
+      plugin({
+        permissions: ["terminal", "filesystem"],
+        filesystemPaths: ["/Users/someone/captures"],
+        filesystemReadPaths: ["/var/log/app"],
+      })
+    );
+    const declared = chips.find((c) => c.id === "declared-files");
+    expect(declared?.rule).toBe(
+      "Through termiHub only:\n/Users/someone/captures\n/var/log/app (read-only)"
+    );
+    const onlyRead = accessChips(
+      plugin({ permissions: ["terminal", "filesystem"], filesystemReadPaths: ["/var/log/app"] })
+    );
+    expect(onlyRead.map((c) => c.id)).toContain("declared-files");
+  });
+
   it("shows the local-network opt-in as a trust chip", () => {
     const denied = accessChips(plugin({ permissions: ["terminal", "network"] })).find(
       (c) => c.id === "local-network"

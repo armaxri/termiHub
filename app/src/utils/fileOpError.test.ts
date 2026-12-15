@@ -122,6 +122,17 @@ describe("fileOpError (#6592)", () => {
     expect(listingFailureMessage(new Error("denied"))).toBe("Couldn't open this folder: denied");
   });
 
+  it("words a folder too large to list by its entries, not as a file (#7724)", () => {
+    const message = listingFailureMessage(
+      envelope("too_large", "folder too large to list: 120000 entries")
+    );
+    expect(message).toBe(
+      "Couldn't open this folder: it has too many entries to list here. " +
+        "folder too large to list: 120000 entries"
+    );
+    expect(message).not.toContain("file is too large");
+  });
+
   it("hands a typed already-exists refusal to the conflict prompt", () => {
     expect(isAlreadyExistsError(envelope("already_exists", "/srv/a.txt"))).toBe(true);
     expect(isAlreadyExistsError(envelope("permission_denied", "/srv/a.txt"))).toBe(false);

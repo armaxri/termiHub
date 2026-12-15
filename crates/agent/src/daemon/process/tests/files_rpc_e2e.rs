@@ -394,6 +394,49 @@ async fn a_daemon_session_browses_through_its_own_backend() {
     ));
 }
 
+/// A folder of 120,000 entries lists completely over the real daemon link,
+/// page by page through the client's paged listing (#7736), while a
+/// whole-folder listing of it is still refused as too large.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_of_120k_entries_pages_across_the_daemon_link() {
+    use termihub_core::errors::FileErrorKind;
+    use termihub_core::files::listing::{list_page, PageRequest};
+
+    let endpoint = unique_endpoint("paged");
+    let files = Arc::new(FakeFiles::default());
+    {
+        let mut map = files.files.lock().unwrap();
+        for i in 0..120_000 {
+            map.insert(format!("/huge/f{i:06}"), Vec::new());
+        }
+    }
+    let _out = spawn_daemon(&endpoint, Some(files.clone())).await;
+    let client = DaemonClient::connect("s".into(), endpoint, notification_tx())
+        .await
+        .expect("worker attaches");
+    let browser = client.file_browser().expect("file capability");
+    assert!(browser.paged_listing().is_some());
+
+    let whole = browser.list_dir("/huge").await.unwrap_err();
+    assert_eq!(whole.kind(), FileErrorKind::TooLarge);
+
+    let mut listed = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let request = PageRequest::parse(cursor.as_deref(), None).unwrap();
+        let page = list_page(&*browser, "/huge", request).await.unwrap();
+        termihub_core::files::check_listing(&page.entries).unwrap();
+        listed.extend(page.entries.into_iter().map(|e| e.path));
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+        assert!(listed.len() <= 120_000, "the cursor never ends");
+    }
+    let expected: Vec<String> = (0..120_000).map(|i| format!("/huge/f{i:06}")).collect();
+    assert_eq!(listed, expected);
+}
+
 /// Files many chunks long cross the daemon link intact in both directions.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn large_files_cross_the_link_in_chunks() {

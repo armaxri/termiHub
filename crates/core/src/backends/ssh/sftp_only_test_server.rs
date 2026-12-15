@@ -10,9 +10,13 @@
 //! ├── etc/
 //! │   ├── hostname
 //! │   └── hosts
+//! ├── big/            (BIG_ENTRIES generated empty files, #7736)
 //! └── hostile/        (also lists the forged HOSTILE_NAMES, #7293)
 //!     └── ok.txt
 //! ```
+//!
+//! A `readdir` answers at most [`READDIR_BATCH`] rows, as a real server pages
+//! a large folder.
 //!
 //! [`serve_tcp`] listens on a loopback TCP port, so the SSH client can live in
 //! **another process** — the agent's session daemon in the files-only agent
@@ -53,6 +57,7 @@ const TREE: &[(&str, Option<&str>)] = &[
     ("/etc", None),
     ("/etc/hostname", Some("sftp-only\n")),
     ("/etc/hosts", Some("127.0.0.1 localhost\n")),
+    ("/big", None),
     ("/hostile", None),
     ("/hostile/ok.txt", Some("ok\n")),
 ];
@@ -72,7 +77,23 @@ pub struct Observed {
     pub sftp_sessions: usize,
 }
 
+/// The generated empty files in `/big`: more than one listing carries
+/// (#7736).
+pub const BIG_ENTRIES: usize = 120_000;
+
+/// The most rows one `readdir` answer carries.
+pub const READDIR_BATCH: usize = 2_000;
+
+/// The name of the `i`-th generated file in `/big`.
+pub fn big_name(i: usize) -> String {
+    format!("f{i:06}")
+}
+
 fn entry(path: &str) -> Option<Option<&'static str>> {
+    if let Some(name) = path.strip_prefix("/big/") {
+        let index = name.strip_prefix('f')?.parse::<usize>().ok()?;
+        return (name == big_name(index) && index < BIG_ENTRIES).then_some(Some(""));
+    }
     TREE.iter().find(|(p, _)| *p == path).map(|(_, c)| *c)
 }
 
@@ -114,6 +135,17 @@ fn normalize(path: &str) -> String {
     format!("/{}", parts.join("/"))
 }
 
+/// The direct children of directory `dir` from row `from`, at most `count`
+/// of them.
+fn children_from(dir: &str, from: usize, count: usize) -> Vec<File> {
+    if dir == "/big" {
+        return (from..BIG_ENTRIES.min(from.saturating_add(count)))
+            .map(|i| File::new(big_name(i), attrs(Some(""))))
+            .collect();
+    }
+    children(dir).into_iter().skip(from).take(count).collect()
+}
+
 /// The direct children of directory `dir`.
 fn children(dir: &str) -> Vec<File> {
     let prefix = if dir == "/" {
@@ -141,8 +173,8 @@ fn children(dir: &str) -> Vec<File> {
 /// The `sftp` subsystem: read-only access to [`TREE`].
 #[derive(Default)]
 struct SftpHandler {
-    /// Directory handles already listed (the next `readdir` answers EOF).
-    listed: HashMap<String, bool>,
+    /// Each open directory handle: the rows already sent.
+    listed: HashMap<String, usize>,
     next_handle: u64,
 }
 
@@ -206,21 +238,19 @@ impl russh_sftp::server::Handler for SftpHandler {
         }
         self.next_handle += 1;
         let handle = format!("{}:{path}", self.next_handle);
-        self.listed.insert(handle.clone(), false);
+        self.listed.insert(handle.clone(), 0);
         Ok(Handle { id, handle })
     }
 
     async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
-        let done = self.listed.get_mut(&handle).ok_or(StatusCode::Failure)?;
-        if *done {
+        let sent = self.listed.get_mut(&handle).ok_or(StatusCode::Failure)?;
+        let dir = handle.split_once(':').map_or("/", |(_, d)| d);
+        let files = children_from(dir, *sent, READDIR_BATCH);
+        if files.is_empty() {
             return Err(StatusCode::Eof);
         }
-        *done = true;
-        let dir = handle.split_once(':').map_or("/", |(_, d)| d);
-        Ok(Name {
-            id,
-            files: children(dir),
-        })
+        *sent += files.len();
+        Ok(Name { id, files })
     }
 
     async fn close(&mut self, id: u32, handle: String) -> Result<Status, Self::Error> {
@@ -407,7 +437,7 @@ mod tests {
                 .map(|f| f.filename)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names("/"), vec!["etc", "hostile"]);
+        assert_eq!(names("/"), vec!["etc", "big", "hostile"]);
         assert_eq!(names("/etc"), vec!["hostname", "hosts"]);
     }
 

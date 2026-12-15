@@ -17,6 +17,17 @@ vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
 }));
 
+const dialogSave = vi.fn();
+vi.mock("@/services/nativeDialog", () => ({
+  save: (...args: unknown[]) => dialogSave(...args),
+  open: vi.fn(),
+}));
+
+const fsWriteTextFile = vi.fn();
+vi.mock("@tauri-apps/plugin-fs", () => ({
+  writeTextFile: (...args: unknown[]) => fsWriteTextFile(...args),
+}));
+
 const mockedInvoke = vi.mocked(invoke);
 
 setupSettingsRegion();
@@ -101,6 +112,58 @@ describe("ExternalFilesSettings", () => {
       buttonByText("Cancel")?.click();
     });
     expect(container.querySelector(".settings-panel__create-prompt")).toBeNull();
+  });
+
+  /** Open the create prompt and press its Save button. */
+  async function createFile() {
+    act(() => {
+      buttonByText("Create file")?.click();
+    });
+    await act(async () => {
+      buttonByText("Save")?.click();
+    });
+  }
+
+  // #7687: the new file is saved atomically by the backend, never truncated
+  // in place by the webview's writeTextFile.
+  it("saves a new file through the atomic backend save, not writeTextFile", async () => {
+    seedSettings({ externalConnectionFiles: [] });
+    dialogSave.mockResolvedValueOnce("/shared/team.json");
+    render();
+
+    await createFile();
+
+    const call = mockedInvoke.mock.calls.find(([cmd]) => cmd === "save_export_file");
+    expect(call).toBeDefined();
+    const args = call?.[1] as { path: string; text: string; privateFile: boolean };
+    expect(args.path).toBe("/shared/team.json");
+    expect(args.privateFile).toBe(false);
+    expect(JSON.parse(args.text)).toEqual({
+      name: "Shared Connections",
+      version: "1",
+      folders: [],
+      connections: [],
+    });
+    expect(fsWriteTextFile).not.toHaveBeenCalled();
+    expect(container.querySelector(".settings-panel__create-prompt")).toBeNull();
+  });
+
+  it("shows a failed save in place and does not add the file (#7687)", async () => {
+    seedSettings({ externalConnectionFiles: [] });
+    dialogSave.mockResolvedValueOnce("/shared/team.json");
+    mockedInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "save_export_file") {
+        throw "Could not save team.json: disk full. The file that was there is left unchanged.";
+      }
+      return undefined;
+    });
+    render();
+
+    await createFile();
+
+    expect(query("external-files-create-error")?.textContent).toContain("disk full");
+    expect(container.querySelector(".settings-panel__create-prompt")).not.toBeNull();
+    expect(container.textContent).toContain("No external connection files configured.");
   });
 
   it("shows the empty state when no external files are configured", () => {

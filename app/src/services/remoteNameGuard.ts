@@ -4,16 +4,33 @@
  * guard about every name a remote listing gave them before they join it onto a
  * destination folder. A rejected entry is never written and never renamed: it
  * is skipped, and the copy ends with one failure toast that lists them all.
+ *
+ * Two more names are skipped the same way (#7728): one that was not valid
+ * UTF-8 on its system, which a listing decodes lossily (its bytes become
+ * U+FFFD, so the name and its path no longer address the file), and, in a
+ * folder copy, one that lands on a sibling already copied because the
+ * destination compares names without case.
  */
 
 import { toast } from "@/components/ui";
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { FileEntry } from "@/types/connection";
-import { isWindows } from "@/utils/platform";
+import { foldFileName } from "@/utils/fileDragMove";
+import { isMac, isWindows } from "@/utils/platform";
 import { entryNameProblem, type EntryNameProblem } from "@/utils/remoteEntryName";
 
+/**
+ * Why a copy skips a name: one of the path-component problems (#7293), a
+ * name that was not valid UTF-8 on its system, or a sibling that lands on an
+ * earlier one on a case-insensitive destination (#7728).
+ */
+export type GuardProblem = EntryNameProblem | "undecodable" | "case_collision";
+
+/** What a lossy decode puts in place of bytes that are not valid UTF-8. */
+const REPLACEMENT_CHARACTER = "\uFFFD";
+
 /** The catalog id of each problem's wording. */
-const PROBLEM_TEXT: Record<EntryNameProblem, MessageId> = {
+const PROBLEM_TEXT: Record<GuardProblem, MessageId> = {
   empty: "transfer.unsafeName.problem.empty",
   dot_name: "transfer.unsafeName.problem.dotName",
   separator: "transfer.unsafeName.problem.separator",
@@ -22,10 +39,12 @@ const PROBLEM_TEXT: Record<EntryNameProblem, MessageId> = {
   windows_invalid_character: "transfer.unsafeName.problem.windowsInvalidCharacter",
   windows_reserved_name: "transfer.unsafeName.problem.windowsReservedName",
   trailing_dot_or_space: "transfer.unsafeName.problem.trailingDotOrSpace",
+  undecodable: "transfer.unsafeName.problem.undecodable",
+  case_collision: "transfer.unsafeName.problem.caseCollision",
 };
 
 /** The plain wording of a problem ("the name contains a path separator"). */
-export function describeEntryNameProblem(problem: EntryNameProblem): string {
+export function describeEntryNameProblem(problem: GuardProblem): string {
   return t(PROBLEM_TEXT[problem]);
 }
 
@@ -38,24 +57,35 @@ function printable(name: string): string {
 export interface RejectedEntry {
   path: string;
   name: string;
-  problem: EntryNameProblem;
+  problem: GuardProblem;
+}
+
+/** How a {@link RemoteNameGuard} checks names. */
+interface NameRules {
+  /** Apply the path-component rules (a remote name joined onto a folder). */
+  pathComponent: boolean;
+  /** Apply the Windows rules too, for a copy onto this computer on Windows. */
+  windows: boolean;
+  /** The destination compares names without case (macOS, Windows). */
+  ignoreCase: boolean;
 }
 
 /**
  * Collects the entries one copy skipped. `windows` selects the Windows rules,
- * for a copy onto this computer when it runs Windows.
+ * for a copy onto this computer when it runs Windows; `ignoreCase` says the
+ * destination treats names that differ only in case as one (#7728).
  */
 export class RemoteNameGuard {
   readonly rejected: RejectedEntry[] = [];
-  private readonly windows: boolean;
+  private readonly rules: NameRules;
 
-  constructor(windows: boolean) {
-    this.windows = windows;
+  constructor(windows: boolean, ignoreCase = false, pathComponent = true) {
+    this.rules = { pathComponent, windows, ignoreCase };
   }
 
   /** A guard for a copy onto this computer. */
   static forLocalDestination(): RemoteNameGuard {
-    return new RemoteNameGuard(isWindows());
+    return new RemoteNameGuard(isWindows(), isWindows() || isMac());
   }
 
   /** A guard for a copy onto a remote session (the base rules only). */
@@ -63,20 +93,48 @@ export class RemoteNameGuard {
     return new RemoteNameGuard(false);
   }
 
-  /** Whether `entry` may be copied; a rejected entry is recorded. */
-  accept(entry: FileEntry): boolean {
-    const problem = entryNameProblem(entry.name, this.windows);
+  /**
+   * A guard for names this computer listed (an upload): only a name that was
+   * not valid UTF-8 is skipped (#7728), as its lossy path names no file here.
+   */
+  static forLocalSource(): RemoteNameGuard {
+    return new RemoteNameGuard(false, false, false);
+  }
+
+  /** Why `name` may not be copied on its own, or `null` when it may. */
+  private problemOf(name: string): GuardProblem | null {
+    if (this.rules.pathComponent) {
+      const problem = entryNameProblem(name, this.rules.windows);
+      if (problem !== null) return problem;
+    }
+    return name.includes(REPLACEMENT_CHARACTER) ? "undecodable" : null;
+  }
+
+  /**
+   * Whether `entry` may be copied; a rejected entry is recorded. `siblings`,
+   * one set per folder, holds the names already accepted from the same
+   * listing: an entry that lands on one of them at the destination is
+   * rejected, so it never overwrites it (#7728).
+   */
+  accept(entry: FileEntry, siblings?: Set<string>): boolean {
+    let problem = this.problemOf(entry.name);
+    if (problem === null && siblings) {
+      const key = this.rules.ignoreCase ? foldFileName(entry.name) : entry.name;
+      if (siblings.has(key)) problem = "case_collision";
+      else siblings.add(key);
+    }
     if (problem === null) return true;
     this.rejected.push({ path: entry.path, name: entry.name, problem });
     return false;
   }
 
   /**
-   * Throw when a top-level entry the user picked has an unsafe name, so its
-   * copy fails (and a move keeps its source) instead of writing it.
+   * Throw when a top-level entry the user picked has a name that may not be
+   * copied, so its copy fails (and a move keeps its source) instead of
+   * writing it.
    */
   require(entry: FileEntry): void {
-    const problem = entryNameProblem(entry.name, this.windows);
+    const problem = this.problemOf(entry.name);
     if (problem === null) return;
     throw new Error(
       tf("transfer.unsafeName.refused", {

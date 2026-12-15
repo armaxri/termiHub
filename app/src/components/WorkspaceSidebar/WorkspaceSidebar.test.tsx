@@ -23,11 +23,15 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   open: (...args: unknown[]) => dialogOpen(...args),
 }));
 
-const fsWriteTextFile = vi.fn();
 const fsReadTextFile = vi.fn();
 vi.mock("@tauri-apps/plugin-fs", () => ({
-  writeTextFile: (...args: unknown[]) => fsWriteTextFile(...args),
   readTextFile: (...args: unknown[]) => fsReadTextFile(...args),
+}));
+
+const apiSaveExportFile = vi.fn();
+vi.mock("@/services/api", async (orig) => ({
+  ...(await orig<typeof import("@/services/api")>()),
+  saveExportFile: (...args: unknown[]) => apiSaveExportFile(...args),
 }));
 
 const apiExportWorkspaces = vi.fn();
@@ -483,7 +487,7 @@ describe("WorkspaceSidebar", () => {
     useAppStore.setState({ workspaces: [] });
     apiExportWorkspaces.mockResolvedValue({ json: "{}", warnings: [], untrustedTabs: [] });
     dialogSave.mockResolvedValue("/tmp/out.json");
-    fsWriteTextFile.mockResolvedValue(undefined);
+    apiSaveExportFile.mockResolvedValue(undefined);
 
     act(() => {
       root.render(withTooltip(<WorkspaceSidebar />));
@@ -492,7 +496,7 @@ describe("WorkspaceSidebar", () => {
     act(() => (query("workspace-export-btn") as HTMLButtonElement).click());
     await flush();
 
-    expect(fsWriteTextFile).toHaveBeenCalledWith("/tmp/out.json", "{}");
+    expect(apiSaveExportFile).toHaveBeenCalledWith("/tmp/out.json", "{}", { private: false });
     expect(toastSuccess).toHaveBeenCalledTimes(1);
     expect(toastError).not.toHaveBeenCalled();
   });
@@ -504,7 +508,7 @@ describe("WorkspaceSidebar", () => {
       warnings: ['Workspace "Team": connection "Web" exists in two files'],
     });
     dialogSave.mockResolvedValue("/tmp/out.json");
-    fsWriteTextFile.mockResolvedValue(undefined);
+    apiSaveExportFile.mockResolvedValue(undefined);
 
     act(() => {
       root.render(withTooltip(<WorkspaceSidebar />));
@@ -513,7 +517,7 @@ describe("WorkspaceSidebar", () => {
     act(() => (query("workspace-export-btn") as HTMLButtonElement).click());
     await flush();
 
-    expect(fsWriteTextFile).toHaveBeenCalledWith("/tmp/out.json", "{}");
+    expect(apiSaveExportFile).toHaveBeenCalledWith("/tmp/out.json", "{}", { private: false });
     expect(toastSuccess).toHaveBeenCalledTimes(1);
     expect(toastError).toHaveBeenCalledWith("Exported workspace needs attention", {
       description: 'Workspace "Team": connection "Web" exists in two files',
@@ -539,7 +543,7 @@ describe("WorkspaceSidebar", () => {
     useAppStore.setState({ workspaces: [] });
     apiExportWorkspaces.mockResolvedValue({ json: "{}", warnings: [], untrustedTabs: [] });
     dialogSave.mockResolvedValue("/tmp/out.json");
-    fsWriteTextFile.mockRejectedValue(new Error("permission denied"));
+    apiSaveExportFile.mockRejectedValue(new Error("permission denied"));
 
     act(() => {
       root.render(withTooltip(<WorkspaceSidebar />));
@@ -564,7 +568,7 @@ describe("WorkspaceSidebar", () => {
     act(() => (query("workspace-export-btn") as HTMLButtonElement).click());
     await flush();
 
-    expect(fsWriteTextFile).not.toHaveBeenCalled();
+    expect(apiSaveExportFile).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
   });

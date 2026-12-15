@@ -331,3 +331,11 @@ fn in_app_quit_reaches_the_quit_coordinator() {
     // Not the restart code, which would skip the decision (#5647).
     assert_ne!(code, tauri::RESTART_EXIT_CODE);
 }
+
+/// #7759: every webview built by `build_app_window` refuses `window.open`.
+#[test]
+fn new_window_requests_are_denied() {
+    let url: tauri::Url = "https://evil.example/x".parse().expect("valid url");
+    let response = super::deny_new_window::<tauri::test::MockRuntime>(&url);
+    assert!(matches!(response, tauri::webview::NewWindowResponse::Deny));
+}

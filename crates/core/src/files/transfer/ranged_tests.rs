@@ -941,3 +941,7 @@ async fn a_paused_replacing_download_keeps_the_original_and_resumes() {
 /// A staged upload through an agent that renames over a file (#7361).
 #[path = "ranged_replace_tests.rs"]
 mod replace_tests;
+
+/// No-clobber uploads and downloads unless Replace was confirmed (#7734).
+#[path = "ranged_no_clobber_tests.rs"]
+mod no_clobber_tests;

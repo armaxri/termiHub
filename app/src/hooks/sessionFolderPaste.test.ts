@@ -19,6 +19,7 @@ vi.mock("@/services/api", () => ({
   sessionSupportsRemoteCopy: vi.fn(() => Promise.resolve(false)),
   sessionSupportsTransferQueue: vi.fn(() => Promise.resolve(false)),
   sessionUpload: vi.fn(() => Promise.resolve(0)),
+  sessionUploadLocalFile: vi.fn(() => Promise.resolve()),
   sessionWriteFile: vi.fn(() => Promise.resolve()),
 }));
 
@@ -32,7 +33,7 @@ vi.mock("./transferFeedback", () => ({
 
 const ui = vi.hoisted(() => ({ toast: { failure: vi.fn() } }));
 vi.mock("@/components/ui", () => ui);
-vi.mock("@/utils/platform", () => ({ isWindows: () => false }));
+vi.mock("@/utils/platform", () => ({ isWindows: () => false, isMac: () => false }));
 
 import {
   folderPasteBegin,
@@ -115,6 +116,7 @@ describe("pasteFileLeg — session-to-session copies (#3586)", () => {
       "/src/a.bin",
       "sftp-dst",
       "/dst/a.bin",
+      false,
       expect.any(Function)
     );
     expect(vi.mocked(sessionReadFile)).not.toHaveBeenCalled();
@@ -148,8 +150,38 @@ describe("pasteFileLeg — session-to-session copies (#3586)", () => {
     expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledWith(
       "ftp-dst",
       "/dst/a.bin",
-      expect.any(Uint8Array)
+      expect.any(Uint8Array),
+      false
     );
+  });
+
+  // Only a confirmed Replace writes over a file (#7743).
+  it("passes a confirmed Replace to a streamed copy", async () => {
+    await pasteFileLeg({ ...streamable, overwrite: true }, "/src/a.bin", "/dst/a.bin", false);
+
+    expect(vi.mocked(sessionCopyRemote).mock.calls[0][4]).toBe(true);
+  });
+
+  it("passes a confirmed Replace to the byte-based fallback", async () => {
+    await pasteFileLeg(
+      { ...streamable, destRemoteCopy: false, overwrite: true },
+      "/src/a.bin",
+      "/dst/a.bin",
+      false
+    );
+
+    expect(vi.mocked(sessionWriteFile).mock.calls[0][3]).toBe(true);
+  });
+
+  it("refuses an existing file without a confirmed Replace", async () => {
+    vi.mocked(sessionCopyRemote).mockRejectedValueOnce(
+      new Error("/dst/a.bin: already exists; it was not replaced")
+    );
+
+    await expect(pasteFileLeg(streamable, "/src/a.bin", "/dst/a.bin", false)).rejects.toThrow(
+      /already exists/
+    );
+    expect(vi.mocked(sessionCopyRemote).mock.calls[0][4]).toBe(false);
   });
 });
 
@@ -235,7 +267,7 @@ describe("pasteFolderRecorded — linking files to the manifest (#3643)", () => 
       entry("b.txt", "/src/f/b.txt", 5),
     ]);
     let n = 0;
-    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, onRegistered) => {
+    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, _o, onRegistered) => {
       onRegistered?.(`t-${++n}`);
       return 5;
     });
@@ -253,7 +285,7 @@ describe("pasteFolderRecorded — linking files to the manifest (#3643)", () => 
     vi.mocked(sessionListFiles).mockImplementation(async (id) =>
       id === "sftp-src" ? [entry("a.txt", "/src/f/a.txt", 5)] : []
     );
-    vi.mocked(sessionCopyRemote).mockImplementation(async (_s, _p, _d, _dp, onRegistered) => {
+    vi.mocked(sessionCopyRemote).mockImplementation(async (_s, _p, _d, _dp, _o, onRegistered) => {
       onRegistered?.("remote-1");
       return 5;
     });
@@ -270,7 +302,7 @@ describe("pasteFolderRecorded — linking files to the manifest (#3643)", () => 
   it("links nothing when the paste could not be recorded", async () => {
     vi.mocked(folderPasteBegin).mockRejectedValueOnce(new Error("no persistence"));
     vi.mocked(localListDir).mockResolvedValue([entry("a.txt", "/src/f/a.txt", 5)]);
-    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, onRegistered) => {
+    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, _o, onRegistered) => {
       onRegistered?.("t-1");
       return 5;
     });
@@ -284,7 +316,7 @@ describe("pasteFolderRecorded — linking files to the manifest (#3643)", () => 
   it("never fails the paste when linking fails", async () => {
     vi.mocked(folderPasteLinkTransfer).mockRejectedValueOnce(new Error("ipc down"));
     vi.mocked(localListDir).mockResolvedValue([entry("a.txt", "/src/f/a.txt", 5)]);
-    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, onRegistered) => {
+    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, _o, onRegistered) => {
       onRegistered?.("t-1");
       return 5;
     });
@@ -350,6 +382,7 @@ describe("retryInterruptedFolderPaste (#3630)", () => {
       "web-2",
       "/home/u/proj/b.txt",
       "/srv/proj/b.txt",
+      true,
       expect.any(Function)
     );
     expect(vi.mocked(folderPasteEnd)).toHaveBeenCalledWith("paste-2");
@@ -377,6 +410,7 @@ describe("retryInterruptedFolderPaste (#3630)", () => {
       "/data/a.bin",
       "web-2",
       "/srv/proj/a.bin",
+      true,
       expect.any(Function)
     );
     expect(vi.mocked(sessionReadFile)).not.toHaveBeenCalled();
@@ -398,7 +432,7 @@ describe("retryInterruptedFolderPaste (#3630)", () => {
     ]);
     const { sessionSupportsTransferQueue } = await import("@/services/api");
     vi.mocked(sessionSupportsTransferQueue).mockResolvedValue(true);
-    vi.mocked(sessionUpload).mockImplementation(async (_s, local, _r, onRegistered) => {
+    vi.mocked(sessionUpload).mockImplementation(async (_s, local, _r, _o, onRegistered) => {
       onRegistered?.(`t:${local}`);
       return 50;
     });
@@ -448,7 +482,7 @@ describe("retryInterruptedFolderPaste — remote → local (#3912)", () => {
 
   it("downloads only the missing files over the reconnected session, recorded afresh", async () => {
     vi.mocked(getAllTabsAcrossGroupTrees).mockReturnValue([tab("web-2", "conn-web")]);
-    vi.mocked(sessionDownload).mockImplementationOnce(async (_s, _r, _l, onRegistered) => {
+    vi.mocked(sessionDownload).mockImplementationOnce(async (_s, _r, _l, _o, onRegistered) => {
       onRegistered?.("xfer-b");
       return 5;
     });
@@ -465,6 +499,7 @@ describe("retryInterruptedFolderPaste — remote → local (#3912)", () => {
       "web-2",
       "/srv/logs/b.log",
       "/home/u/logs/b.log",
+      true,
       expect.any(Function)
     );
     // The local folder is already there: it is merged into, not recreated.
@@ -681,5 +716,61 @@ describe("remote names that are not one safe path component (#7293)", () => {
     );
     expect(vi.mocked(sessionDeleteFile)).toHaveBeenCalledWith("web", "/src/proj");
     expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+});
+
+describe("symbolic links to folders in a folder paste (#7723)", () => {
+  function folderLink(name: string, path: string, target: string): FileEntry {
+    return { ...entry(name, path, 0, true), isSymlink: true, symlinkTarget: target };
+  }
+
+  it("a local → session paste does not descend into a linked folder", async () => {
+    vi.mocked(localListDir).mockImplementation(async (path) =>
+      path === "/home/u/proj"
+        ? [
+            folderLink("home", "/home/u/proj/home", "/home/u"),
+            entry("a.txt", "/home/u/proj/a.txt", 1),
+          ]
+        : [entry("id_ed25519", `${path}/id_ed25519`, 1)]
+    );
+    await pasteFolderTree(
+      {
+        operation: "copy",
+        sourceMode: "local",
+        srcSession: null,
+        destSession: "agent-dst",
+        srcRemoteCopy: false,
+        destRemoteCopy: false,
+        destSftp: false,
+        destQueueCapable: false,
+      },
+      "/home/u/proj",
+      "/dst/proj"
+    );
+
+    expect(vi.mocked(localListDir).mock.calls.map((c) => c[0])).toEqual(["/home/u/proj"]);
+    expect(vi.mocked(sessionMkdir).mock.calls.map((c) => c[1])).toEqual(["/dst/proj"]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    expect(ui.toast.failure.mock.calls[0][0].details).toEqual(["/home/u/proj/home → /home/u"]);
+  });
+
+  it("a session → local move keeps its source when a linked folder was skipped", async () => {
+    vi.mocked(sessionListFiles).mockImplementation(async (_s, path) =>
+      path === "/src/proj"
+        ? [folderLink("root", "/src/proj/root", "/"), entry("ok.txt", "/src/proj/ok.txt", 1)]
+        : []
+    );
+    await pasteRemoteFolderToLocal(
+      "cut",
+      { sessionId: "web", queueCapable: true },
+      "/src/proj",
+      "/home/u/proj"
+    );
+
+    expect(vi.mocked(sessionListFiles).mock.calls.map((c) => c[1])).toEqual(["/src/proj"]);
+    expect(vi.mocked(sessionDownload).mock.calls.map((c) => c[2])).toEqual(["/home/u/proj/ok.txt"]);
+    expect(vi.mocked(sessionDeleteFile)).not.toHaveBeenCalled();
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    expect(ui.toast.failure.mock.calls[0][0].next).toBe("The source folder was kept.");
   });
 });

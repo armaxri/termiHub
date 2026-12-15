@@ -185,6 +185,12 @@ pub struct ApprovedAccess {
     /// [`normalize_declared_path`], sorted and without duplicates.
     #[serde(default)]
     pub filesystem_paths: Vec<String>,
+    /// The declared `filesystemReadPaths` (#7698), normalised the same way,
+    /// sorted and without duplicates. Omitted when empty, so the canonical
+    /// form of a plugin without read-only folders is unchanged and existing
+    /// acknowledgments keep matching.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filesystem_read_paths: Vec<String>,
     /// The declared `connectionPolicy`, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection_policy: Option<ConnectionPolicyManifest>,
@@ -213,26 +219,29 @@ impl ApprovedAccess {
         let mut permissions = manifest.permissions.clone();
         permissions.sort();
         permissions.dedup();
-        let mut filesystem_paths: Vec<String> = manifest
-            .filesystem_paths
-            .iter()
-            .map(|p| match super::path_placeholders::resolve(p, bases) {
-                Ok(resolved) => normalize_declared_path(&resolved.path),
-                Err(_) => p.clone(),
-            })
-            .collect();
-        filesystem_paths.sort();
-        filesystem_paths.dedup();
+        let canonical = |paths: &[String]| {
+            let mut out: Vec<String> = paths
+                .iter()
+                .map(|p| match super::path_placeholders::resolve(p, bases) {
+                    Ok(resolved) => normalize_declared_path(&resolved.path),
+                    Err(_) => p.clone(),
+                })
+                .collect();
+            out.sort();
+            out.dedup();
+            out
+        };
         Self {
             permissions,
-            filesystem_paths,
+            filesystem_paths: canonical(&manifest.filesystem_paths),
+            filesystem_read_paths: canonical(&manifest.filesystem_read_paths),
             connection_policy: manifest.connection_policy.clone(),
         }
     }
 
     /// What `self` requests that `approved` did not, as short labels for the
-    /// trust surface: permission names, folder paths, and `connection policy`
-    /// when that changed. `approved = None` (an acknowledgment that predates
+    /// trust surface: permission names, folder paths (a read-only one as
+    /// `<folder> (read-only)`), and `connection policy` when that changed. `approved = None` (an acknowledgment that predates
     /// access binding) lists everything requested.
     #[must_use]
     pub fn added_since(&self, approved: Option<&Self>) -> Vec<String> {
@@ -249,6 +258,16 @@ impl ApprovedAccess {
                 .iter()
                 .filter(|p| !approved.filesystem_paths.contains(p))
                 .cloned(),
+        );
+        // A folder already approved read-write covers reading it too.
+        added.extend(
+            self.filesystem_read_paths
+                .iter()
+                .filter(|p| {
+                    !approved.filesystem_read_paths.contains(p)
+                        && !approved.filesystem_paths.contains(p)
+                })
+                .map(|p| format!("{p} (read-only)")),
         );
         if self.connection_policy.is_some() && self.connection_policy != approved.connection_policy
         {
@@ -344,6 +363,13 @@ struct AccessDigestInput<'a> {
     /// The `${home}`/`${config}` entries with the folder each resolves to on
     /// this computer (#4533), as the trust surface shows them.
     resolved_filesystem_paths: &'a [ResolvedFilesystemPath],
+    /// The `filesystemReadPaths` exactly as declared (#7698); omitted when
+    /// empty so existing digests stay valid.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    declared_filesystem_read_paths: &'a [String],
+    /// Their placeholder entries with the folder each resolves to.
+    #[serde(skip_serializing_if = "<[ResolvedFilesystemPath]>::is_empty")]
+    resolved_filesystem_read_paths: &'a [ResolvedFilesystemPath],
 }
 
 /// The trust binding a native plugin's trust surface rendered (#4419): the
@@ -384,10 +410,13 @@ impl NativeTrustSnapshot {
     ) -> Self {
         let access = ApprovedAccess::from_manifest_with_bases(manifest, bases);
         let resolved = resolve_filesystem_paths(&manifest.filesystem_paths, bases);
+        let resolved_read = resolve_filesystem_paths(&manifest.filesystem_read_paths, bases);
         let input = AccessDigestInput {
             access: &access,
             declared_filesystem_paths: &manifest.filesystem_paths,
             resolved_filesystem_paths: &resolved,
+            declared_filesystem_read_paths: &manifest.filesystem_read_paths,
+            resolved_filesystem_read_paths: &resolved_read,
         };
         // Serialising plain structs, strings and vectors cannot fail; an empty
         // document would still be tagged and so never match a real digest.

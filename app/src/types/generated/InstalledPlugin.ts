@@ -33,7 +33,8 @@ errorMessage?: string,
  */
 invalidManifest?: boolean, 
 /**
- * The manifest's `filesystemPaths` entries that start with a
+ * The manifest's `filesystemPaths` and `filesystemReadPaths` entries
+ * that start with a
  * `${home}`/`${config}` placeholder, each with the folder it resolves to
  * on this computer (#4533), so the access summary can show both forms.
  * Derived on every listing, never persisted; omitted when empty.

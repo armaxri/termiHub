@@ -18,6 +18,13 @@ vi.mock("@/utils/frontendLog", () => ({
   frontendDurableInfo: (...args: unknown[]) => durableInfo(...args),
 }));
 
+const platform = vi.hoisted(() => ({ mac: false }));
+vi.mock("@/utils/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/platform")>()),
+  isMac: () => platform.mac,
+  isWindows: () => false,
+}));
+
 let mockClipboard: FileClipboard | null = null;
 vi.mock("@/store/fileBrowsersBridge", () => ({
   currentFileBrowsersView: () => ({ clipboard: mockClipboard }),
@@ -167,6 +174,56 @@ describe("useFileMoveTransfer", () => {
     expect(api.pendingConflict).toBeNull();
   });
 
+  it("only a confirmed Replace lets the transfer replace a file (#7734)", async () => {
+    vi.mocked(localListDir).mockResolvedValueOnce([]);
+    await mount();
+    await act(async () => {
+      await api.requestTransfer([entry("/home/u/b.txt")], "/home/u/docs", "copy");
+    });
+    expect(pasteEntry.mock.calls[0][0]).not.toHaveProperty("overwrite");
+
+    vi.mocked(localListDir).mockResolvedValueOnce([entry("/home/u/docs/a.txt")]);
+    await act(async () => {
+      await api.requestTransfer([entry("/home/u/a.txt")], "/home/u/docs", "copy");
+    });
+    await act(async () => {
+      await api.confirmConflict();
+    });
+    expect(pasteEntry.mock.calls[1][0]).toMatchObject({ overwrite: true });
+  });
+
+  it("asks before a name that differs only in case replaces a local file (#7728)", async () => {
+    platform.mac = true;
+    try {
+      vi.mocked(localListDir).mockResolvedValueOnce([entry("/home/u/docs/README.md")]);
+      await mount();
+      await act(async () => {
+        await api.requestTransfer([entry("/home/u/Readme.md")], "/home/u/docs", "copy");
+      });
+      expect(pasteEntry).not.toHaveBeenCalled();
+      expect(api.pendingConflict).toMatchObject({ conflicts: ["Readme.md"] });
+      await act(async () => {
+        await api.confirmConflict();
+      });
+      // The confirmed copy replaces the file that is there, under its own name.
+      expect(pasteEntry).toHaveBeenCalledWith(
+        expect.objectContaining({ destNames: { "/home/u/Readme.md": "README.md" } })
+      );
+    } finally {
+      platform.mac = false;
+    }
+  });
+
+  it("keeps names that differ only in case apart in a session pane", async () => {
+    vi.mocked(sessionListFiles).mockResolvedValueOnce([entry("/srv/docs/README.md")]);
+    await mount({ mode: "session", sessionId: "s1" });
+    await act(async () => {
+      await api.requestTransfer([entry("/srv/Readme.md")], "/srv/docs", "copy");
+    });
+    expect(api.pendingConflict).toBeNull();
+    expect(pasteEntry).toHaveBeenCalledTimes(1);
+  });
+
   it("drops the request when the conflict prompt is cancelled", async () => {
     vi.mocked(localListDir).mockResolvedValueOnce([entry("/home/u/docs/a.txt")]);
     await mount();
@@ -252,7 +309,8 @@ describe("useFileMoveTransfer", () => {
       await act(async () => {
         await api.confirmConflict();
       });
-      expect(pasteEntry).toHaveBeenCalledWith({ destDir: "/srv" });
+      // The confirmed Replace reaches the transfer legs (#7734).
+      expect(pasteEntry).toHaveBeenCalledWith({ destDir: "/srv", overwrite: true });
     });
 
     it("cancelling the conflict prompt pastes nothing", async () => {

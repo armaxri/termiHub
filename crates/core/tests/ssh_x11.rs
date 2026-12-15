@@ -71,8 +71,8 @@ async fn x11_forwarding_delivers_channel_to_local_server() {
     };
 
     let alive = Arc::new(AtomicBool::new(true));
-    let (_forwarder, remote_display, _cookie) =
-        X11Forwarder::start(&config, &mut session, registry, alive, Some(resolved), None)
+    let (_forwarder, remote_display, fake_cookie) =
+        X11Forwarder::start(&mut session, registry, alive, Some(resolved), None)
             .await
             .expect("start X11 forwarder");
 
@@ -89,8 +89,12 @@ async fn x11_forwarding_delivers_channel_to_local_server() {
     // Run a real X client on the remote with the allocated display. It connects
     // to localhost:<remote_display> → sshd's forwarded listener → forwarded-tcpip
     // channel → our forwarder → the fake local X server.
-    let cmd =
-        format!("DISPLAY=localhost:{remote_display} timeout 5 xdpyinfo >/dev/null 2>&1; echo DONE");
+    // The forwarder lets through only connections with its fake cookie
+    // (#7752), so install that one, as the typed setup does.
+    let cmd = format!(
+        "xauth add localhost:{remote_display} MIT-MAGIC-COOKIE-1 {fake_cookie}; \
+         DISPLAY=localhost:{remote_display} timeout 5 xdpyinfo >/dev/null 2>&1; echo DONE"
+    );
     let _ = ssh_exec(&session, &cmd).await;
 
     // Give the proxy a moment to accept the inbound connection.

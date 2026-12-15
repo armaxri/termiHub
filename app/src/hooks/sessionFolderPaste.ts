@@ -54,6 +54,7 @@ import {
   uploadLocalFile,
   type PaneRemote,
 } from "@/services/paneTransfer";
+import { FolderWalkGuard, isLinkedFolder } from "@/services/folderWalkGuard";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { seedTransferQueueRow } from "./transferFeedback";
 import { withLoggedFallback } from "@/utils/loggedFallback";
@@ -73,16 +74,17 @@ function linkToFolderPaste(pasteId: string | undefined, transferId: string): voi
 /**
  * Stream a file between two sessions (SFTP or Docker at either end) as ONE
  * tracked transfer, seeding a single queue row keyed on the destination
- * (#3586).
+ * (#3586). `overwrite`: the user confirmed replacing the file there (#7743).
  */
 function startSessionRemoteCopy(
   srcSession: string,
   srcPath: string,
   dstSession: string,
   dstPath: string,
+  overwrite: boolean,
   pasteId?: string
 ): Promise<number> {
-  return sessionCopyRemote(srcSession, srcPath, dstSession, dstPath, (transferId) => {
+  return sessionCopyRemote(srcSession, srcPath, dstSession, dstPath, overwrite, (transferId) => {
     seedTransferQueueRow({
       transferId,
       sessionId: dstSession,
@@ -116,6 +118,12 @@ export interface PasteTransport {
    */
   continueExisting?: boolean;
   /**
+   * The user confirmed replacing what the destination already holds
+   * (#7734, #7743). Without it an upload or a session-to-session copy
+   * refuses to write over an existing file.
+   */
+  overwrite?: boolean;
+  /**
    * The manifest id of the recorded folder paste this copy runs for (#3643).
    * Each tracked file transfer is linked to it, so the file in flight at a
    * quit comes back with the folder's notice, not as an orphan paused row.
@@ -148,6 +156,9 @@ export async function pasteFileLeg(
     // (one agent host, one server): a file pasted onto itself is refused
     // before anything is written, so a cut never deletes its only copy (#5355).
     if (deleteSourceOnCut && src !== t.destSession) await checkSessionPaste(t, srcPath, destPath);
+    // Only a confirmed Replace writes over a file; a continued paste rewrites
+    // the files it left partly copied (#7743).
+    const overwrite = !!(t.overwrite || t.continueExisting);
     // Cross-session or copy. When BOTH endpoints can stream (SFTP or Docker),
     // copy directly source→destination through the desktop as ONE tracked
     // transfer — no local temp file, no whole-file round trip
@@ -155,13 +166,13 @@ export async function pasteFileLeg(
     // remote copy, so it keeps the read/write fallback below.
     let tracked: boolean;
     if (t.srcRemoteCopy && t.destRemoteCopy) {
-      await startSessionRemoteCopy(src, srcPath, t.destSession, destPath, t.pasteId);
+      await startSessionRemoteCopy(src, srcPath, t.destSession, destPath, overwrite, t.pasteId);
       tracked = true;
     } else {
       // Byte-based fallback: blocking read/write round-trip, which registers no
       // tracked transfer.
       const data = await sessionReadFile(src, srcPath);
-      await sessionWriteFile(t.destSession, destPath, data);
+      await sessionWriteFile(t.destSession, destPath, data, overwrite);
       tracked = false;
     }
     if (t.operation === "cut" && deleteSourceOnCut) {
@@ -172,10 +183,12 @@ export async function pasteFileLeg(
   // local→session: the same per-leg upload as the dual-pane transfer view
   // (#3563) — a queued transfer on a queue-capable (SFTP/FTP/Docker/agent with
   // ranged slices) session, a blocking byte round-trip otherwise.
+  // A continued paste rewrites the files it left partly copied (#7734).
   return uploadLocalFile(
     { sessionId: t.destSession, queueCapable: t.destQueueCapable },
     srcPath,
     destPath,
+    !!(t.overwrite || t.continueExisting),
     (transferId) => linkToFolderPaste(t.pasteId, transferId)
   );
 }
@@ -239,6 +252,11 @@ function isSameSession(t: PasteTransport): boolean {
   return t.sourceMode === "session" && (t.srcSession ?? t.destSession) === t.destSession;
 }
 
+/** Whether a copy skipped any entry, so a move must keep its source. */
+function skippedAny(nameGuard: RemoteNameGuard, walk: FolderWalkGuard): boolean {
+  return nameGuard.rejected.length > 0 || walk.skippedLinks.length > 0;
+}
+
 /**
  * List the whole source folder before anything is created (#5330). A folder
  * pasted into its own subtree through a path the backend cannot resolve (a
@@ -248,20 +266,28 @@ function isSameSession(t: PasteTransport): boolean {
 async function snapshotSource(
   t: PasteTransport,
   dir: string,
-  nameGuard: RemoteNameGuard
+  guards: { nameGuard: RemoteNameGuard; walk: FolderWalkGuard },
+  depth = 0
 ): Promise<SourceNode[]> {
+  guards.walk.enter(dir, depth);
   const entries =
     t.sourceMode === "local"
       ? await localListDir(dir)
       : await sessionListFiles(t.srcSession ?? t.destSession, dir);
+  guards.walk.count(entries.length);
   const nodes: SourceNode[] = [];
   for (const entry of entries) {
     // A session's names are remote: one that is not a safe path component is
     // skipped (and reported) rather than joined onto the destination (#7293).
-    if (t.sourceMode === "session" && !nameGuard.accept(entry)) continue;
+    if (t.sourceMode === "session" && !guards.nameGuard.accept(entry)) continue;
+    // A link to a folder is never followed (#7723): it is skipped and reported.
+    if (isLinkedFolder(entry)) {
+      guards.walk.skipLink(entry);
+      continue;
+    }
     nodes.push({
       entry,
-      children: entry.isDirectory ? await snapshotSource(t, entry.path, nameGuard) : [],
+      children: entry.isDirectory ? await snapshotSource(t, entry.path, guards, depth + 1) : [],
     });
   }
   return nodes;
@@ -328,12 +354,15 @@ export async function pasteFolderTree(
   // destination, then copy each child — recursing into subdirectories.
   await checkSessionPaste(t, srcDir, destPath);
   const nameGuard = RemoteNameGuard.forRemoteDestination();
-  const nodes = await snapshotSource(t, srcDir, nameGuard);
-  const sourceKept = t.operation === "cut" && nameGuard.rejected.length > 0;
+  const walk = new FolderWalkGuard();
+  let sourceKept = false;
   try {
+    const nodes = await snapshotSource(t, srcDir, { nameGuard, walk });
+    sourceKept = t.operation === "cut" && skippedAny(nameGuard, walk);
     return await copySnapshot(t, srcDir, nodes, destPath, sourceKept);
   } finally {
     nameGuard.report(sourceKept);
+    walk.report(sourceKept);
   }
 }
 
@@ -418,33 +447,39 @@ export async function pasteFolderRecorded(
  * manifest as a paste into a session: each tracked download is linked to it
  * (#3643), and a move removes the remote source only once the whole folder
  * landed. `continueExisting` continues an interrupted paste, skipping the
- * files the local folder already holds with the same size. Resolves to
- * whether any leg is tracked by the transfer queue.
+ * files the local folder already holds with the same size. `overwrite`: the
+ * user confirmed replacing what the local folder already holds (#7734).
+ * Resolves to whether any leg is tracked by the transfer queue.
  */
 export async function pasteRemoteFolderToLocal(
   operation: FolderPasteOperation,
   remote: PaneRemote,
   srcDir: string,
   destPath: string,
-  continueExisting = false
+  continueExisting = false,
+  overwrite = false
 ): Promise<boolean> {
   const source = sessionEndpoint(remote.sessionId, srcDir);
   return recordFolderPaste(operation, source, localEndpoint(destPath), async (pasteId) => {
     // Entries with unsafe names are skipped (#7293); a move then keeps its
     // source, so nothing that was not copied is deleted.
     const nameGuard = RemoteNameGuard.forLocalDestination();
+    const walk = new FolderWalkGuard();
     let sourceKept = false;
     try {
       const tracked = await copyPaneFolder("remote", srcDir, destPath, remote, {
         continueExisting,
+        overwrite,
         onRegistered: (transferId) => linkToFolderPaste(pasteId, transferId),
         nameGuard,
+        walk,
       });
-      sourceKept = operation === "cut" && nameGuard.rejected.length > 0;
+      sourceKept = operation === "cut" && skippedAny(nameGuard, walk);
       if (operation === "cut" && !sourceKept) await sessionDeleteFile(remote.sessionId, srcDir);
       return tracked;
     } finally {
       nameGuard.report(sourceKept);
+      walk.report(sourceKept);
     }
   });
 }
@@ -456,16 +491,19 @@ export async function pasteRemoteFolderToLocal(
  * upload is linked to it (#3643), and the manifest ends only once the whole
  * folder landed. An interrupted upload continues through
  * {@link retryInterruptedFolderPaste} like any local → session paste.
- * Resolves to whether any leg is tracked by the transfer queue.
+ * `overwrite`: the user confirmed replacing what the session folder already
+ * holds (#7734). Resolves to whether any leg is tracked by the transfer queue.
  */
 export async function uploadLocalFolderToSession(
   remote: PaneRemote,
   srcDir: string,
-  destPath: string
+  destPath: string,
+  overwrite = false
 ): Promise<boolean> {
   const destination = sessionEndpoint(remote.sessionId, destPath);
   return recordFolderPaste("copy", localEndpoint(srcDir), destination, (pasteId) =>
     copyPaneFolder("local", srcDir, destPath, remote, {
+      overwrite,
       onRegistered: (transferId) => linkToFolderPaste(pasteId, transferId),
     })
   );

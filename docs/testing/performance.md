@@ -40,6 +40,22 @@ so it runs develop's copy of the workflow; main weekly on its own cron):
   scripts/internal/plugin-ipc-fuzz.sh --seconds 60
   ```
 
+- **Agent wire fuzzing** — the same recipe over the app ↔ agent parsers, in
+  `crates/agent/fuzz/` (its own workspace and pinned nightly too):
+  - `ndjson_split`: `LineSplitter` and `read_line_resumable` give the same lines
+    however the input is chunked, and never allocate past their cap.
+  - `desktop_parse_message`: the desktop's JSON-RPC line parser.
+  - `log_frame`: the `@termihub-log/1` stderr side-band; every frame round-trips.
+  - `agent_peek_consistency`: the transport loop's request pre-parsers
+    (`is_secret_bearing_request`, `carries_update_auth_token`, `Peeked`,
+    `RequestScope`) read each line by the method and params jsonrpsee dispatches
+    on. The same check runs as a property test in the agent's unit tests.
+  - `daemon_frame`: the session-daemon frame reader.
+
+  The seeds come from the JSON examples in [`remote-protocol.md`](../remote-protocol.md)
+  and the pre-parser unit tests. Run locally with
+  `scripts/internal/plugin-ipc-fuzz.sh --crate agent --seconds 60`.
+
 - **Performance gate** — `crates/core/tests/plugin_runner_perf.rs` (ignored, release
   build, Linux, macOS and Windows) measures the sandboxed `echo-backend` against
   the [budget table](#plugin-sandbox-performance-budget) and fails on any breach.

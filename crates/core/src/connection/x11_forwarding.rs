@@ -2,7 +2,8 @@
 //!
 //! An SSH session with X11 forwarding on asks the server with `x11-req`
 //! first, and falls back to a `tcpip-forward` listener plus typed `DISPLAY`
-//! setup when the server does not accept it (#5570). This records which of
+//! setup when the server does not accept it and the connection opted in to
+//! that fallback (#5570, #7752). This records which of
 //! those the session ended up with, so the UI can say so after the connect.
 
 use serde::{Deserialize, Serialize};
@@ -22,8 +23,9 @@ pub enum X11ForwardingMode {
     /// The server did not answer `x11-req` in time, so `DISPLAY` is set by
     /// the typed fallback.
     FallbackNoReply,
-    /// X11 forwarding is on but could not be set up (no local X server, or
-    /// the fallback failed). The session runs without it.
+    /// X11 forwarding is on but could not be set up (no local X server, the
+    /// server refused it with the fallback off, or the fallback failed). The
+    /// session runs without it.
     Failed,
 }
 
@@ -52,4 +54,7 @@ pub enum X11ForwardingReason {
     /// The server did not accept `x11-req` and the typed fallback could not
     /// start either: no X11.
     FallbackFailed,
+    /// The server did not accept `x11-req`, and the connection has not opted
+    /// in to the `tcpip-forward` fallback (#7752): no X11.
+    FallbackOff,
 }

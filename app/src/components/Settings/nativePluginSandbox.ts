@@ -248,7 +248,7 @@ function filesChip(hasDeclared: boolean, status: PluginSandboxStatus | undefined
  * what it cannot do (struck through).
  */
 export function accessChips(plugin: InstalledPlugin, status?: PluginSandboxStatus): AccessChip[] {
-  const { permissions, filesystemPaths, connectionPolicy } = plugin.manifest;
+  const { permissions, filesystemPaths, filesystemReadPaths, connectionPolicy } = plugin.manifest;
   const chips: AccessChip[] = [];
   if (permissions.includes("network")) {
     const max = connectionPolicy?.maxConnections ?? DEFAULT_MAX_CONNECTIONS;
@@ -282,19 +282,21 @@ export function accessChips(plugin: InstalledPlugin, status?: PluginSandboxStatu
     rule: "Read and write in its private data folder",
     denied: false,
   });
-  const declared =
-    permissions.includes("filesystem") && filesystemPaths && filesystemPaths.length > 0
-      ? filesystemPaths
-      : [];
+  const hasFilesystem = permissions.includes("filesystem");
+  const describe = (path: string) => describeFilesystemPath(path, plugin.resolvedFilesystemPaths);
+  // A read-only folder (#7698) is marked as such in the rule.
+  const declared = [
+    ...(hasFilesystem ? (filesystemPaths ?? []) : []).map(describe),
+    ...(hasFilesystem ? (filesystemReadPaths ?? []) : []).map(
+      (path) => `${describe(path)} (read-only)`
+    ),
+  ];
   if (declared.length > 0) {
     chips.push({
       id: "declared-files",
       label: "Declared folders",
       // One folder per line, so every granted path is visible as declared.
-      rule: [
-        "Through termiHub only:",
-        ...declared.map((path) => describeFilesystemPath(path, plugin.resolvedFilesystemPaths)),
-      ].join("\n"),
+      rule: ["Through termiHub only:", ...declared].join("\n"),
       denied: false,
     });
   }

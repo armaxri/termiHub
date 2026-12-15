@@ -748,6 +748,7 @@ impl AgentHandler {
                 .to_string()
             }
         };
+        let response = bound_response_line(request, response);
         let is_shutdown = self.shutdown_flag.load(Ordering::Acquire);
         debug!("Response: {}", response);
         (response, is_shutdown)
@@ -781,6 +782,39 @@ impl crate::io::transport::RequestHandler for AgentHandler {
             self.service_registry.cancel_start(instance_id).await;
         }
     }
+}
+
+/// `response`, or an error reply in its place when it would not fit one
+/// desktop line (#7724). A reply line over
+/// [`MAX_LINE_LEN`](termihub_core::ipc::ndjson::MAX_LINE_LEN) is a protocol
+/// error on the desktop, which drops the whole agent connection with every
+/// terminal and tunnel on it; one oversized reply must fail only its request.
+/// The error answers the request's id, as `too_large`.
+fn bound_response_line(request: &str, response: String) -> String {
+    let len = response.len();
+    if len < termihub_core::ipc::ndjson::MAX_LINE_LEN {
+        return response;
+    }
+    warn!("Response of {len} bytes exceeds the desktop's line cap; answering an error instead");
+    let id = serde_json::from_str::<Value>(request)
+        .ok()
+        .and_then(|v| v.get("id").cloned())
+        .unwrap_or(Value::Null);
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "error": {
+            "code": errors::INTERNAL_ERROR,
+            "message": format!(
+                "response too large: {len} bytes exceed the {} byte line limit",
+                termihub_core::ipc::ndjson::MAX_LINE_LEN
+            ),
+            "data": termihub_core::protocol::errors::FileErrorData::for_kind(
+                termihub_core::errors::FileErrorKind::TooLarge
+            ),
+        },
+        "id": id
+    })
+    .to_string()
 }
 
 // ── Error helpers ──────────────────────────────────────────────────
@@ -2312,15 +2346,42 @@ fn register_files_list(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
         let p: FilesListParams = params
             .parse()
             .map_err(|e| invalid_params("connection.files.list", e))?;
+        let paged = p.is_paged();
 
         let browser =
             resolve_file_browser(&session_manager, &connection_store, p.connection_id).await?;
 
+        // A paged request gets one page and the cursor of the next (#7736),
+        // each page within the listing bound.
+        if paged {
+            let request = termihub_core::files::PageRequest::parse(p.cursor.as_deref(), p.limit)
+                .map_err(map_file_error)?;
+            let page = termihub_core::files::list_page(&*browser, &p.path, request)
+                .await
+                .map_err(map_file_error)?;
+            return to_result_value(&FilesListResult {
+                entries: page.entries,
+                next_cursor: page.next_cursor,
+            });
+        }
+
+        // A whole-folder request goes back in one reply line, which the
+        // desktop caps (#7724): a folder over the listing bound is refused as
+        // too large.
         browser
             .list_dir(&p.path)
             .await
+            .and_then(|entries| {
+                termihub_core::files::check_listing(&entries)?;
+                Ok(entries)
+            })
             .map_err(map_file_error)
-            .and_then(|entries| to_result_value(&FilesListResult { entries }))
+            .and_then(|entries| {
+                to_result_value(&FilesListResult {
+                    entries,
+                    next_cursor: None,
+                })
+            })
     })?;
     Ok(())
 }
@@ -5780,6 +5841,69 @@ mod tests {
         .await;
         assert_eq!(result["result"]["data"], data_b64);
         assert_eq!(result["result"]["size"], 13);
+    }
+
+    /// The editor's save through an agent replaces the file in one step
+    /// (#7725): a new file takes the old one's place by rename, so a save cut
+    /// off halfway never leaves it truncated. The mode is kept and no
+    /// partial is left behind.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn files_write_replaces_the_file_in_one_step_and_keeps_its_mode() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let handler = make_handler();
+        init_handler(&handler).await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = dir.path().join("sshd_config");
+        std::fs::write(&file_path, "PermitRootLogin no\n").unwrap();
+        std::fs::set_permissions(&file_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let before = std::fs::metadata(&file_path).unwrap().ino();
+
+        let data_b64 =
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b"Port 2222\n");
+        let result = dispatch(
+            &handler,
+            "connection.files.write",
+            json!({"path": file_path.to_str().unwrap(), "data": data_b64}),
+            2,
+        )
+        .await;
+        assert!(result.get("result").is_some(), "{result}");
+
+        let after = std::fs::metadata(&file_path).unwrap();
+        assert_eq!(std::fs::read(&file_path).unwrap(), b"Port 2222\n");
+        assert_eq!(after.permissions().mode() & 0o7777, 0o600);
+        assert_ne!(after.ino(), before, "replaced by rename, not rewritten");
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name())
+            .filter(|n| n != "sshd_config")
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
+
+    /// A save the agent cannot finish (the file's folder is gone by the time
+    /// the write lands) fails without creating anything.
+    #[tokio::test]
+    async fn files_write_into_a_missing_folder_fails_and_creates_nothing() {
+        let handler = make_handler();
+        init_handler(&handler).await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = dir.path().join("gone").join("a.conf");
+        let data_b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b"x");
+        let result = dispatch(
+            &handler,
+            "connection.files.write",
+            json!({"path": file_path.to_str().unwrap(), "data": data_b64}),
+            2,
+        )
+        .await;
+        assert!(result.get("error").is_some(), "{result}");
+        assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
     }
 
     #[tokio::test]

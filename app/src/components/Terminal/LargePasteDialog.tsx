@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ui";
 import { resolveUiLocale } from "@/utils/locale";
 import {
   canPasteAsOneLine,
+  controlCharSegments,
   countPasteLines,
+  hasControlChars,
   pastePreview,
+  pastePreviewRawLines,
   type PasteConfirmDetails,
   type PasteConfirmKind,
 } from "./pasteSafety";
@@ -26,6 +29,11 @@ interface LargePasteDialogProps {
   /** Paste with line breaks replaced by spaces; offered when set and the text allows it. */
   onConfirmOneLine?: () => void;
   /**
+   * Paste with the control characters removed ("Paste without control
+   * characters", #7758); offered when set and the text holds any.
+   */
+  onConfirmWithoutControlChars?: () => void;
+  /**
    * Turn the multi-line paste warning off. Offered as "Don't ask again" on a
    * multi-line confirmation and called when the user pastes with it ticked.
    */
@@ -46,6 +54,17 @@ function dialogText(
   target: string,
   broadcastTargetCount: number | undefined
 ): { title: string; message: string; confirmLabel: string } {
+  if (kind === "control-chars") {
+    const many = broadcastTargetCount !== undefined && broadcastTargetCount > 1;
+    return {
+      title: many
+        ? `Paste control characters to ${broadcastTargetCount} terminals?`
+        : `Paste control characters into ${target}?`,
+      message:
+        "This paste holds control characters, shown below as ␛, ^C and so on. The program may act on them instead of treating them as text: an ESC sequence can end a bracketed paste early and run the rest as commands.",
+      confirmLabel: many ? `Paste to ${broadcastTargetCount} terminals` : "Paste",
+    };
+  }
   if (kind === "broadcast" || (broadcastTargetCount !== undefined && broadcastTargetCount > 1)) {
     const size = lines ? `${lines}, ${chars} characters` : `${chars} characters`;
     return {
@@ -74,8 +93,10 @@ function dialogText(
  * Confirmation dialog shown before a risky paste: a multi-line paste into a
  * terminal with bracketed paste off (each line runs as it arrives, #6748), text
  * larger than the threshold, or a multi-line paste that broadcast input would
- * fan out to several terminals (#3443). It names the line count and the
- * receiving terminal, previews the first lines, and offers "Paste as one line".
+ * fan out to several terminals (#3443), or a paste holding control characters
+ * (#7758). It names the line count and the receiving terminal, previews the
+ * first lines with control characters shown visibly, and offers "Paste as one
+ * line" and "Paste without control characters".
  * Composes the shared {@link ConfirmDialog} primitive so it inherits the
  * safe-default focus/Enter wiring (Cancel focused on open) and standard footer.
  */
@@ -86,6 +107,7 @@ export function LargePasteDialog({
   details,
   onConfirm,
   onConfirmOneLine,
+  onConfirmWithoutControlChars,
   onDisableMultiLineWarning,
   onCancel,
 }: LargePasteDialogProps) {
@@ -110,7 +132,14 @@ export function LargePasteDialog({
     broadcastTargetCount
   );
   const preview =
-    details && lineCount !== undefined && lineCount > 1 ? pastePreview(details.text) : null;
+    details && lineCount !== undefined && (lineCount > 1 || kind === "control-chars")
+      ? pastePreview(details.text)
+      : null;
+  // The preview lines again, split so each control character renders as its
+  // own marked span (#7758); `preview.lines` holds the same text flattened.
+  const previewSegments = preview
+    ? pastePreviewRawLines(details!.text).map(controlCharSegments)
+    : null;
   const offerOptOut = kind === "multi-line" && onDisableMultiLineWarning !== undefined;
   const optOutIfTicked = () => {
     if (offerOptOut && dontAskAgain) onDisableMultiLineWarning?.();
@@ -127,18 +156,31 @@ export function LargePasteDialog({
           },
         }
       : null;
+  const stripAction =
+    details && onConfirmWithoutControlChars && hasControlChars(details.text)
+      ? {
+          label: "Paste without control characters",
+          testIdSuffix: "strip-control",
+          onClick: onConfirmWithoutControlChars,
+        }
+      : null;
+  const secondaryActions = [stripAction, oneLineAction].filter(
+    (a): a is NonNullable<typeof a> => a !== null
+  );
 
   return (
     <ConfirmDialog
       open={open}
       title={title}
-      variant={isBroadcast || kind === "multi-line" ? "warn" : "default"}
+      variant={
+        isBroadcast || kind === "multi-line" || kind === "control-chars" ? "warn" : "default"
+      }
       message={<p className="large-paste__message">{message}</p>}
       confirmLabel={confirmLabel}
       confirmVariant={isBroadcast ? "danger" : "primary"}
       testIdBase="large-paste"
       data-testid="large-paste-dialog"
-      secondaryActions={oneLineAction ? [oneLineAction] : undefined}
+      secondaryActions={secondaryActions.length > 0 ? secondaryActions : undefined}
       dontAskAgain={
         offerOptOut
           ? {
@@ -161,7 +203,20 @@ export function LargePasteDialog({
             aria-label="Paste preview"
             data-testid="large-paste-preview"
           >
-            {preview.lines.join("\n")}
+            {previewSegments!.map((segments, i) => (
+              <Fragment key={i}>
+                {i > 0 && "\n"}
+                {segments.map((seg, j) =>
+                  seg.control ? (
+                    <span key={j} className="large-paste__control">
+                      {seg.text}
+                    </span>
+                  ) : (
+                    seg.text
+                  )
+                )}
+              </Fragment>
+            ))}
           </pre>
           {preview.more > 0 && (
             <p className="large-paste__more" data-testid="large-paste-more">

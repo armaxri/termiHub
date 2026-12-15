@@ -12,13 +12,14 @@ use std::sync::Arc;
 use std::io::SeekFrom;
 
 use russh_sftp::client::fs::File;
-use russh_sftp::client::SftpSession;
+use russh_sftp::client::{RawSftpSession, SftpSession};
 use russh_sftp::protocol::{OpenFlags, StatusCode};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::Mutex;
 
 use crate::config::SshConfig;
 use crate::errors::FileError;
+use crate::files::listing::{ListPage, PageRequest, PagedListing};
 use crate::files::transfer::SourceFingerprint;
 use crate::files::utils::{
     expand_home_relative, is_home_relative, is_msys_drive_path, windows_sftp_path,
@@ -60,7 +61,27 @@ struct SftpState {
     /// Pooled gateway hold for a jump-host connection (`None` when direct); kept
     /// alive so the bastion session carrying this SFTP session stays open (#939).
     _gateway: Option<GatewayHold>,
-    sftp: SftpSession,
+    /// Shared (`Arc`) so a listing can run on the channel without holding
+    /// the browser lock (#7724).
+    sftp: Arc<SftpSession>,
+    /// A second SFTP channel for folder listings, read one `readdir` batch at
+    /// a time so a listing stops at its page (#7736). `None` when the server
+    /// refused another channel: listings then read the whole folder on
+    /// [`sftp`](Self::sftp), and one over the listing bound is refused.
+    lister: Option<Arc<RawSftpSession>>,
+}
+
+/// The listing channel of `session`, or `None` when the server refuses it
+/// (#7736): browsing still works, only a folder over the listing bound
+/// cannot be paged.
+async fn open_lister(session: &SshSession) -> Option<Arc<RawSftpSession>> {
+    match sftp::open_listing_channel(session).await {
+        Ok(raw) => Some(Arc::new(raw)),
+        Err(e) => {
+            tracing::warn!("SFTP listing channel unavailable, listings are not paged: {e}");
+            None
+        }
+    }
 }
 
 /// SFTP-backed file browser for SSH connections.
@@ -150,12 +171,14 @@ impl SftpFileBrowser {
         let sftp = sftp::open_sftp_subsystem(&session)
             .await
             .map_err(|e| FileError::OperationFailed(e.to_string()))?;
+        let lister = open_lister(&session).await;
         Ok(Self {
             config: SshConfig::default(),
             state: Arc::new(Mutex::new(Some(SftpState {
                 session,
                 _gateway: None,
-                sftp,
+                sftp: Arc::new(sftp),
+                lister,
             }))),
             identity: Some(identity.unwrap_or_default()),
             // A riding browser never dials, so it never raises a prompt.
@@ -209,6 +232,18 @@ impl SftpFileBrowser {
             .await
             .map_err(|e| FileError::OperationFailed(e.to_string()))?;
         Ok(SftpTransferChannel { sftp })
+    }
+
+    /// The channels a listing runs on, connecting first: taken out of the
+    /// browser lock, so a large folder never stalls the session's other file
+    /// operations (#7724).
+    async fn listing_channels(
+        &self,
+    ) -> Result<(Arc<SftpSession>, Option<Arc<RawSftpSession>>), FileError> {
+        self.ensure_connected().await?;
+        let guard = self.state.lock().await;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
+        Ok((state.sftp.clone(), state.lister.clone()))
     }
 
     /// The authenticated SSH session this browser rides, connecting first.
@@ -283,11 +318,13 @@ impl SftpFileBrowser {
         let sftp = sftp::open_sftp_subsystem(&session)
             .await
             .map_err(|e| FileError::OperationFailed(e.to_string()))?;
+        let lister = open_lister(&session).await;
 
         *guard = Some(SftpState {
             session: Arc::new(session),
             _gateway: gateway,
-            sftp,
+            sftp: Arc::new(sftp),
+            lister,
         });
 
         Ok(())
@@ -515,13 +552,14 @@ impl SftpTransferChannel {
 impl FileBrowser for SftpFileBrowser {
     async fn list_dir(&self, path: &str) -> Result<Vec<FileEntry>, FileError> {
         let path = &self.resolve_home(path).await?;
-        self.ensure_connected().await?;
-        let guard = self.state.lock().await;
-        let state = guard.as_ref().ok_or_else(not_connected)?;
-
-        sftp::list_dir(&state.sftp, path)
-            .await
-            .map_err(|e| op_error("readdir", path, e))
+        let (channel, lister) = self.listing_channels().await?;
+        // On the listing channel a folder over the bound is refused after
+        // reading no more than the bound (#7736).
+        let listed = match lister {
+            Some(raw) => sftp::list_dir_raw(&raw, path).await,
+            None => sftp::list_dir(&channel, path).await,
+        };
+        listed.map_err(|e| e.into_file_error(|e| op_error("readdir", path, e)))
     }
 
     async fn read_file(&self, path: &str) -> Result<Vec<u8>, FileError> {
@@ -564,28 +602,11 @@ impl FileBrowser for SftpFileBrowser {
         Ok(data)
     }
 
+    /// Saves through a partial moved over the file, so an interrupted save
+    /// leaves the old file whole (#7725); see [`SftpFileBrowser::save_replacing`].
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
         let path = &self.resolve_home(path).await?;
-        self.ensure_connected().await?;
-        let guard = self.state.lock().await;
-        let state = guard.as_ref().ok_or_else(not_connected)?;
-
-        let mut file = match state.sftp.create(path).await {
-            Ok(file) => file,
-            Err(e) => return Err(open_failed(&state.sftp, path, "create failed", e).await),
-        };
-
-        file.write_all(data)
-            .await
-            .map_err(|e| handle_io_error("write", path, e))?;
-        // `write_all` only queues the SFTP writes. Wait for every ack and close
-        // the handle, so a save reports success only once the server has the
-        // bytes, and a rejected write surfaces as an error.
-        file.shutdown()
-            .await
-            .map_err(|e| handle_io_error("write", path, e))?;
-
-        Ok(())
+        self.save_replacing(path, data).await
     }
 
     async fn delete(&self, path: &str) -> Result<(), FileError> {
@@ -750,7 +771,7 @@ impl FileBrowser for SftpFileBrowser {
             .map(|meta| meta.is_dir())
             .unwrap_or(false);
         ensure_copy_allowed(&state.sftp, src, dest, src_is_dir).await?;
-        sftp_copy_path(&state.sftp, src, dest).await
+        sftp_copy_path(&state.sftp, state.lister.as_deref(), src, dest).await
     }
 
     /// Expose the concrete browser so a session-scoped caller holding only a
@@ -763,6 +784,10 @@ impl FileBrowser for SftpFileBrowser {
     }
 
     fn ranged(&self) -> Option<&dyn RangedFileAccess> {
+        Some(self)
+    }
+
+    fn paged_listing(&self) -> Option<&dyn PagedListing> {
         Some(self)
     }
 
@@ -788,6 +813,26 @@ impl FileBrowser for SftpFileBrowser {
     /// SFTP `setstat` / `symlink` back chmod, chown and symlink creation.
     fn attribute_ops(&self) -> crate::files::FileAttributeOps {
         crate::files::FileAttributeOps::ALL
+    }
+}
+
+/// Paged listings on the listing channel (#7736): a page reads the folder
+/// only up to its end. Without the channel the folder is read whole and must
+/// fit one listing, as before.
+#[async_trait::async_trait]
+impl PagedListing for SftpFileBrowser {
+    async fn list_dir_page(&self, path: &str, page: PageRequest) -> Result<ListPage, FileError> {
+        let path = &self.resolve_home(path).await?;
+        let (channel, lister) = self.listing_channels().await?;
+        let listed = match lister {
+            Some(raw) => sftp::list_dir_page(&raw, path, page).await,
+            None => match sftp::list_dir(&channel, path).await {
+                Ok(all) => crate::files::listing::page_of_listing(all, page)
+                    .map_err(sftp::ListDirError::TooLarge),
+                Err(e) => Err(e),
+            },
+        };
+        listed.map_err(|e| e.into_file_error(|e| op_error("readdir", path, e)))
     }
 }
 
@@ -947,6 +992,7 @@ fn join_remote(dir: &str, name: &str) -> String {
 /// a link is followed, matching `std::fs::copy`.
 fn sftp_copy_path<'a>(
     sftp: &'a SftpSession,
+    lister: Option<&'a RawSftpSession>,
     src: &'a str,
     dest: &'a str,
 ) -> Pin<Box<dyn Future<Output = Result<(), FileError>> + Send + 'a>> {
@@ -961,25 +1007,41 @@ fn sftp_copy_path<'a>(
                 .await
                 .map_err(|e| FileError::OperationFailed(format!("mkdir failed: {e}")))?;
 
-            let entries = super::sftp::list_dir(sftp, src)
-                .await
-                .map_err(|e| FileError::OperationFailed(format!("readdir failed: {e}")))?;
-
-            for entry in entries {
-                let child_src = join_remote(src, &entry.name);
-                let child_dest = join_remote(dest, &entry.name);
-                if entry.is_symlink {
-                    // Recreate the link verbatim (do not follow it): a link with an
-                    // unreadable target is skipped rather than aborting the copy.
-                    if let Some(target) = entry.symlink_target {
-                        // Target first: OpenSSH's reversed SYMLINK order, as in
-                        // `create_symlink`.
-                        sftp.symlink(target, child_dest).await.map_err(|e| {
-                            FileError::OperationFailed(format!("symlink failed: {e}"))
-                        })?;
+            let readdir_failed = |e: sftp::ListDirError| {
+                e.into_file_error(|e| FileError::OperationFailed(format!("readdir failed: {e}")))
+            };
+            // A folder of any size is copied a page at a time on the
+            // listing channel (#7736); without one it must fit one listing.
+            let mut cursor = Some(PageRequest::first());
+            while let Some(request) = cursor.take() {
+                let page = match lister {
+                    Some(raw) => sftp::list_dir_page(raw, src, request)
+                        .await
+                        .map_err(readdir_failed)?,
+                    None => ListPage {
+                        entries: sftp::list_dir(sftp, src).await.map_err(readdir_failed)?,
+                        next_cursor: None,
+                    },
+                };
+                if let Some(next) = page.next_cursor.as_deref() {
+                    cursor = Some(PageRequest::parse(Some(next), None)?);
+                }
+                for entry in page.entries {
+                    let child_src = join_remote(src, &entry.name);
+                    let child_dest = join_remote(dest, &entry.name);
+                    if entry.is_symlink {
+                        // Recreate the link verbatim (do not follow it): a link with an
+                        // unreadable target is skipped rather than aborting the copy.
+                        if let Some(target) = entry.symlink_target {
+                            // Target first: OpenSSH's reversed SYMLINK order, as in
+                            // `create_symlink`.
+                            sftp.symlink(target, child_dest).await.map_err(|e| {
+                                FileError::OperationFailed(format!("symlink failed: {e}"))
+                            })?;
+                        }
+                    } else {
+                        sftp_copy_path(sftp, lister, &child_src, &child_dest).await?;
                     }
-                } else {
-                    sftp_copy_path(sftp, &child_src, &child_dest).await?;
                 }
             }
         } else {

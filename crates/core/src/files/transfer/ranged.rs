@@ -416,11 +416,15 @@ async fn run_one(
                 .await?;
                 // Only a completed download replaces the destination.
                 local
-                    .finish(outcome)
+                    .finish(outcome, handle)
                     .await
                     .map_err(|e| RangedTransferError::remote("move the download into place", e))
             }
             TransferDirection::Upload => {
+                // A file the user did not confirm replacing (#7734).
+                if let Some(refusal) = remote.refuse_in_place(handle, offset) {
+                    return Err(RangedTransferError::Remote(refusal));
+                }
                 let outcome = upload_attempt(
                     target,
                     local.path(),
@@ -434,6 +438,23 @@ async fn run_one(
                 if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
                     (outcome, remote.rename())
                 {
+                    if handle.no_clobber() {
+                        match target.stat(dest).await {
+                            Err(FileError::NotFound(_)) => {}
+                            Ok(_) => {
+                                return Err(RangedTransferError::Remote(
+                                    handle.refuse_existing(dest),
+                                ));
+                            }
+                            // Not knowing what is there, move nothing over it.
+                            Err(e) => {
+                                return Err(RangedTransferError::remote(
+                                    "check the upload's destination",
+                                    e,
+                                ));
+                            }
+                        }
+                    }
                     target.replace(work, dest).await.map_err(|e| {
                         RangedTransferError::remote("move the upload into place", e)
                     })?;

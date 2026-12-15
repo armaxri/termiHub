@@ -579,7 +579,7 @@ export interface Commands {
   load_last_session: { args: undefined; result: null | LastSession };
   load_workspace: { args: { workspaceId: string }; result: WorkspaceDefinition };
   local_copy_start: {
-    args: { srcPath: string; destPath: string };
+    args: { srcPath: string; destPath: string; overwrite: boolean };
     result: null | LocalCopyStarted;
   };
   local_create_symlink: { args: { target: string; linkPath: string }; result: unknown };
@@ -966,6 +966,7 @@ export interface Commands {
     result: SavedConnection;
   };
   save_embedded_server: { args: { config: EmbeddedServerConfig }; result: unknown };
+  save_export_file: { args: { path: string; text: string; privateFile: boolean }; result: void };
   save_folder: { args: { folder: ConnectionFolder }; result: unknown };
   save_last_session: { args: { session: LastSession }; result: unknown };
   save_remote_agent: { args: { agent: SavedRemoteAgent }; result: unknown };
@@ -994,7 +995,13 @@ export interface Commands {
   session_check_writable: { args: { sessionId: string; remotePath: string }; result: Writability };
   session_copy: { args: { sessionId: string; src: string; dest: string }; result: unknown };
   session_copy_remote: {
-    args: { srcSession: string; srcPath: string; dstSession: string; dstPath: string };
+    args: {
+      srcSession: string;
+      srcPath: string;
+      dstSession: string;
+      dstPath: string;
+      overwrite: boolean;
+    };
     result: string;
   };
   session_create_symlink: {
@@ -1003,11 +1010,11 @@ export interface Commands {
   };
   session_delete_file: { args: { sessionId: string; path: string }; result: unknown };
   session_download: {
-    args: { sessionId: string; remotePath: string; localPath: string };
+    args: { sessionId: string; remotePath: string; localPath: string; overwrite: boolean };
     result: string;
   };
   session_download_to_local_file: {
-    args: { sessionId: string; remotePath: string; localPath: string };
+    args: { sessionId: string; remotePath: string; localPath: string; overwrite: boolean };
     result: unknown;
   };
   session_file_capabilities: { args: { sessionId: string }; result: FileAttributeOps };
@@ -1060,15 +1067,18 @@ export interface Commands {
   session_supports_remote_copy: { args: { sessionId: string }; result: boolean };
   session_supports_transfer_queue: { args: { sessionId: string }; result: boolean };
   session_upload: {
-    args: { sessionId: string; localPath: string; remotePath: string };
+    args: { sessionId: string; localPath: string; remotePath: string; overwrite: boolean };
     result: string;
   };
   session_upload_local_file: {
-    args: { sessionId: string; localPath: string; remotePath: string };
+    args: { sessionId: string; localPath: string; remotePath: string; overwrite: boolean };
     result: unknown;
   };
   session_vscode_open_remote: { args: { sessionId: string; remotePath: string }; result: unknown };
-  session_write_file: { args: { sessionId: string; path: string; data: string }; result: unknown };
+  session_write_file: {
+    args: { sessionId: string; path: string; data: string; overwrite: boolean };
+    result: unknown;
+  };
   session_write_file_elevated: {
     args: { sessionId: string; remotePath: string; content: string; sudoPassword: string };
     result: ElevatedWriteResult;

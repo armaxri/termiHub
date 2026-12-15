@@ -64,7 +64,8 @@ pub struct PluginPackagePreview {
     pub host_platform: String,
     /// Whether the package can be installed on this host's platform.
     pub platform_supported: bool,
-    /// The manifest's `${home}`/`${config}` `filesystemPaths` entries with the
+    /// The manifest's `${home}`/`${config}` `filesystemPaths` and
+    /// `filesystemReadPaths` entries with the
     /// folder each resolves to on this computer (#4533), so the install dialog
     /// shows the real folder next to the declared form. Omitted when none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -119,7 +120,8 @@ fn package_preview(
     refused_filesystem_paths: Vec<RefusedFilesystemPath>,
 ) -> PluginPackagePreview {
     let platform_supported = check_host_platform(&manifest).is_ok();
-    let resolved_filesystem_paths = resolve_filesystem_paths_for_host(&manifest.filesystem_paths);
+    let resolved_filesystem_paths =
+        resolve_filesystem_paths_for_host(&manifest.all_filesystem_paths());
     PluginPackagePreview {
         refused_filesystem_paths,
         installed_version: installed.map(|i| i.version.clone()),
@@ -320,6 +322,17 @@ fn install_outcome(
     }
 }
 
+/// [`install_plugin`] against an explicit manager. The local file, update and
+/// catalog flows all end here; the manager refuses a package that declares a
+/// protected folder with the reason the install preview shows (#7715).
+fn install_package(
+    manager: &PluginManager,
+    path: &std::path::Path,
+    options: InstallOptions,
+) -> Result<InstallPluginResult, String> {
+    install_outcome(manager.install_with(path, options))
+}
+
 /// Install a plugin from the `.termihub-plugin` package at `path`. Emits
 /// [`EVENT_PLUGINS_CHANGED`] on success.
 ///
@@ -338,6 +351,10 @@ fn install_outcome(
 /// package signed by another, or with an unsigned package, returns
 /// [`InstallPluginResult::SignerConfirmationRequired`] (nothing changed) unless
 /// `confirm_signer_change` is `true`.
+///
+/// A package whose `filesystemPaths` name a protected folder (termiHub's own
+/// or install folder, the home folder, or a location whose files run as code
+/// outside the sandbox) is refused with an error and nothing changed (#7715).
 #[tauri::command]
 pub fn install_plugin(
     path: String,
@@ -348,7 +365,8 @@ pub fn install_plugin(
     app: AppHandle,
     manager: State<'_, PluginManager>,
 ) -> Result<InstallPluginResult, String> {
-    let result = install_outcome(manager.install_with(
+    let result = install_package(
+        &manager,
         std::path::Path::new(&path),
         InstallOptions {
             accept_untrusted,
@@ -356,7 +374,7 @@ pub fn install_plugin(
             confirm_version_change: confirm_version_change.unwrap_or(false),
             confirm_signer_change: confirm_signer_change.unwrap_or(false),
         },
-    ))?;
+    )?;
     if matches!(result, InstallPluginResult::Installed { .. }) {
         emit_changed(&app);
     }
@@ -1312,6 +1330,105 @@ mod tests {
             ..InstallOptions::default()
         };
         mgr.install_with(&pkg, opts).unwrap();
+        assert_eq!(mgr.get("acme-tool").unwrap().manifest.version, "1.0.0");
+    }
+
+    /// A manager in `tmp` whose install gate checks protected folders against
+    /// the fake home `tmp/home/alice`, with the plugins in `tmp/config/plugins`
+    /// (#7715).
+    fn manager_with_fake_home(tmp: &std::path::Path) -> (PluginManager, std::path::PathBuf) {
+        use termihub_core::plugin::ProtectedLocations;
+        let home = tmp.join("home").join("alice");
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        let mgr = PluginManager::new(tmp.join("config").join("plugins")).with_protected_locations(
+            Some(home.clone()),
+            ProtectedLocations::new(Some(&home), None),
+        );
+        (mgr, home)
+    }
+
+    fn accept_unsigned() -> InstallOptions {
+        InstallOptions {
+            accept_untrusted: true,
+            ..InstallOptions::default()
+        }
+    }
+
+    /// #7715: calling the install command directly with a package that
+    /// declares a protected folder (`~/.ssh` in a fake home) installs nothing
+    /// and returns the same refusal the install preview shows.
+    #[test]
+    fn install_command_refuses_a_protected_root() {
+        use serde_json::json;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let (mgr, home) = manager_with_fake_home(tmp.path());
+        let ssh = home.join(".ssh").to_string_lossy().into_owned();
+        let pkg = pack_access(tmp.path(), "1.0.0", json!(["filesystem"]), json!([ssh]));
+
+        let preview = preview_package_with(
+            &pkg,
+            &mgr,
+            Some(&home),
+            &termihub_core::plugin::ProtectedLocations::new(Some(&home), None),
+        )
+        .unwrap();
+        let reason = &preview.refused_filesystem_paths[0].reason;
+
+        let err = install_package(&mgr, &pkg, accept_unsigned()).unwrap_err();
+        assert!(err.contains(&ssh), "{err}");
+        assert!(err.contains(reason.as_str()), "{err}");
+        assert!(err.contains("outside the sandbox"), "{err}");
+        assert!(mgr.get("acme-tool").is_err());
+        assert!(!mgr.root().join("acme-tool").exists());
+    }
+
+    /// #7715: an update (the update and catalog flows both end in the install
+    /// command) that adds a protected root is refused and leaves the installed
+    /// copy as it was.
+    #[test]
+    fn install_command_refuses_an_update_that_adds_a_protected_root() {
+        use serde_json::json;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let (mgr, home) = manager_with_fake_home(tmp.path());
+        let captures = home.join("captures").to_string_lossy().into_owned();
+        let ssh = home.join(".ssh").to_string_lossy().into_owned();
+        let v1 = pack_access(
+            tmp.path(),
+            "1.0.0",
+            json!(["filesystem"]),
+            json!([captures]),
+        );
+        install_package(&mgr, &v1, accept_unsigned()).unwrap();
+
+        let v2 = pack_access(
+            tmp.path(),
+            "2.0.0",
+            json!(["filesystem"]),
+            json!([captures, ssh]),
+        );
+        let err = install_package(&mgr, &v2, accept_unsigned()).unwrap_err();
+        assert!(err.contains(&ssh), "{err}");
+        let installed = mgr.get("acme-tool").unwrap().manifest;
+        assert_eq!(installed.version, "1.0.0");
+        assert_eq!(installed.filesystem_paths, vec![captures]);
+    }
+
+    /// #7715: a package with a safe root still installs through the command.
+    #[test]
+    fn install_command_installs_a_safe_root() {
+        use serde_json::json;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let (mgr, home) = manager_with_fake_home(tmp.path());
+        let captures = home.join("captures").to_string_lossy().into_owned();
+        let pkg = pack_access(
+            tmp.path(),
+            "1.0.0",
+            json!(["filesystem"]),
+            json!([captures]),
+        );
+
+        let result = install_package(&mgr, &pkg, accept_unsigned()).unwrap();
+        assert!(matches!(result, InstallPluginResult::Installed { .. }));
         assert_eq!(mgr.get("acme-tool").unwrap().manifest.version, "1.0.0");
     }
 }

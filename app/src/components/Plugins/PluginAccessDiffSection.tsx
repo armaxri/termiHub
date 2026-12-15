@@ -83,6 +83,17 @@ function DiffList({
           testId={`${prefix}-path`}
         />
       ))}
+      {(delta.filesystemReadPaths ?? []).map((path) => (
+        <DiffRow
+          key={`ro:${path.folder}`}
+          side={side}
+          name="Read-only folder"
+          detail={
+            <BreakableToken className="plugin-access-diff__path" text={describeDiffPath(path)} />
+          }
+          testId={`${prefix}-read-path`}
+        />
+      ))}
       {policy && (
         <DiffRow
           side={side}
@@ -121,6 +132,7 @@ export function PluginAccessDiffSection({
   const removes =
     diff.removed.permissions.length > 0 ||
     diff.removed.filesystemPaths.length > 0 ||
+    (diff.removed.filesystemReadPaths?.length ?? 0) > 0 ||
     policyRemoved !== null;
   const what = installedVersion === incomingVersion ? "This reinstall" : "This update";
 

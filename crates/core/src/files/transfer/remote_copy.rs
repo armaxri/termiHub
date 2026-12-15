@@ -493,6 +493,9 @@ struct Ends<'a> {
     dst_path: &'a str,
     /// A staged copy's `(partial, destination)`, moved on completion (#7299).
     rename: Option<(&'a str, &'a str)>,
+    /// How the destination is written, for the no-clobber refusal of an
+    /// in-place write (#7743).
+    planned: &'a RemoteDest,
 }
 
 /// Open both ends for one attempt.
@@ -530,7 +533,12 @@ async fn run_one(
     );
     let stop_handle = handle.clone();
     let rejected_by = AtomicU8::new(REJECTED_NONE);
+    let offset = cursor.offset;
     let attempt_fut = async {
+        // A file the user did not confirm replacing (#7743).
+        if let Some(refusal) = ends.planned.refuse_in_place(handle, offset) {
+            return Err(RemoteCopyError::at(ends.dst.error_prefix(), refusal));
+        }
         let outcome = copy_attempt(
             AttemptEnds {
                 src,
@@ -549,6 +557,14 @@ async fn run_one(
         // Only a completed copy replaces the destination (#7299). A failed
         // move is retried: the partial is still complete.
         if let (AttemptOutcome::Completed { .. }, Some((work, dest))) = (outcome, ends.rename) {
+            // A destination that appeared — or was there all along — is not
+            // replaced without a confirmed Replace (#7743).
+            if handle.no_clobber() && dst.file_size(dest).await.is_some() {
+                return Err(RemoteCopyError::at(
+                    ends.dst.error_prefix(),
+                    handle.refuse_existing(dest),
+                ));
+            }
             ends.dst.replace(work, dest).await.map_err(|e| {
                 RemoteCopyError::at(
                     ends.dst.error_prefix(),
@@ -756,6 +772,7 @@ pub(crate) async fn run_copy(
         src_path: &src_path,
         dst_path: dest.path(),
         rename: dest.rename(),
+        planned: &dest,
     };
     let removable = dest.removable();
     let (handle, sink) = (&handle, &sink);

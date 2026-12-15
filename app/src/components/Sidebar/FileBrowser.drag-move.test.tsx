@@ -225,7 +225,7 @@ describe("FileBrowser — drag-to-move", () => {
     await renderLocal();
     await drop("/home/a.txt", "dir:/home/docs", true);
     expect(calls("local_copy_start")).toEqual([
-      { srcPath: "/home/a.txt", destPath: "/home/docs/a.txt" },
+      { srcPath: "/home/a.txt", destPath: "/home/docs/a.txt", overwrite: false },
     ]);
     expect(calls("local_rename")).toEqual([]);
   });

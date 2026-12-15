@@ -258,6 +258,7 @@ fn the_session_reason_serializes_for_the_ui() {
         (R::UntrustedXauthMissing, "untrustedXauthMissing"),
         (R::UntrustedXauthFailed, "untrustedXauthFailed"),
         (R::FallbackFailed, "fallbackFailed"),
+        (R::FallbackOff, "fallbackOff"),
     ] {
         assert_eq!(serde_json::to_value(reason).unwrap(), wire);
     }

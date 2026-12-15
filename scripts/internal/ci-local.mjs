@@ -93,6 +93,7 @@ export const CI_LOCAL_JOBS = {
   },
   "bundle-size": { gates: ["Frontend: bundle size budget"] },
   "plugin-fuzz-check": { gates: ["Plugin IPC fuzz crate (fmt + clippy)"] },
+  "agent-fuzz-check": { gates: ["Agent wire fuzz crate (fmt + clippy)"] },
   shellcheck: {
     gates: [
       "Shell: ShellCheck",

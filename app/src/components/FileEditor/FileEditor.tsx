@@ -162,7 +162,8 @@ async function sessionWriteFileContent(
   path: string,
   content: string
 ): Promise<void> {
-  await sessionWriteFile(sessionId, path, new TextEncoder().encode(content));
+  // Saving the opened file replaces it by design (#7743).
+  await sessionWriteFile(sessionId, path, new TextEncoder().encode(content), true);
 }
 
 /**
@@ -484,7 +485,9 @@ export function FileEditor({
         writeElevated: (path, fileContent, password) =>
           sessionWriteFileElevated(sessionId, path, fileContent, password),
         writeContent: (path, fileContent) => sessionWriteFileContent(sessionId, path, fileContent),
-        download: (remotePath, localPath) => sessionDownload(sessionId, remotePath, localPath),
+        // The Save dialog already asked before an existing file is replaced.
+        download: (remotePath, localPath) =>
+          sessionDownload(sessionId, remotePath, localPath, true),
       };
     }
     return null;
