@@ -192,7 +192,7 @@ def _load(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
     defaults would silently steal checkout 0's ports and containers. In
     that case we raise instead of colliding. A present, well-formed file is also
     checked for ``dev_name`` ↔ offset/project consistency.
-"""
+    """
     path = repo_root / "dev.local.json"
     try:
         text = path.read_text(encoding="utf-8")

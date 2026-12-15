@@ -98,7 +98,7 @@ class HarnessMixin:
         with ``data-invalid`` (the automation editor): clicking one reveals
         the errors instead of saving. :meth:`is_disabled` alone would read such
         a button as enabled.
-"""
+        """
         if self.is_disabled(test_id):
             return True
         return any(

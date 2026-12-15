@@ -1294,7 +1294,7 @@ def remote_agent_update_swap_fixtures():
     ``state.json``); on the macOS native target it is the ``swap`` variant,
     reset the same way per attempt (#5444). Skips cleanly on the same contract as
     :func:`remote_agent_fixtures`.
-"""
+    """
     if NATIVE_SSH_TARGET is not None and native_ssh.serves_agent_variants():
         # macOS native target (#5444): the swap variant, reset per attempt.
         try:

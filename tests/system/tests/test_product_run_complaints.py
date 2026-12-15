@@ -173,7 +173,7 @@ class TestProductRunComplaints(
         are joined. A palette row starts with the verb "Run" and its target
         line says what Enter does, a step count included ("types into zsh,
         3 steps"); there only the name must carry no count.
-"""
+        """
         measured = self.driver.measure_element(testid, "text")
         texts = [i["text"] for i in measured["items"] if _shown(i)]
         self.evidence(f"{where}: visible texts {texts[:5]}")

@@ -335,7 +335,7 @@ def not_installed_steps_problems(*, has_error_step: bool, setup_opens_wizard: bo
     reason line offers Set up agent and no "Show error" leading to an error
     dialog. ``has_error_step`` is whether the line offers Show
     error; ``setup_opens_wizard`` whether its Set up agent opened the wizard.
-"""
+    """
     problems: list[str] = []
     if has_error_step:
         problems.append("the not-installed row offers 'Show error', as for a failure (#6692)")

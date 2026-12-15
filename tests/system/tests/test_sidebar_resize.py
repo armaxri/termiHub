@@ -3,7 +3,7 @@
 Runs on the Python bridge harness (#499, #808). This suite exercises the two bridge verbs added for #808:
 
 * ``drag`` — performs a pointer drag, driving ``useSidebarResize``'s
-* ``mousedown``/``mousemove``/``mouseup`` handlers.
+  * ``mousedown``/``mousemove``/``mouseup`` handlers.
 * ``get_computed_style`` — reads the effective ``cursor`` (``col-resize``), which
   ``get_attribute`` cannot see because it comes from a stylesheet, not markup.
 

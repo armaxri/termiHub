@@ -50,7 +50,7 @@ class SettingsUi(HarnessMixin):
         after the menu click raced the mount on every OS (#5167).
         ``settings-nav-general`` is the probe because the connection editor
         reuses ``SettingsNav`` but has no ``general`` category.
-"""
+        """
         self.driver.click("activity-bar-settings")
         self.wait(
             lambda: self.driver.exists("settings-menu-open"), what="the settings menu"

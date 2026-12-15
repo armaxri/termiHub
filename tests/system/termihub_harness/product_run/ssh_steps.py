@@ -195,7 +195,7 @@ class SshPhaseUi(HarnessMixin):
 
         Every prompt must name ``connection``; a changed-key prompt must
         also carry the comparison aid.
-"""
+        """
         exists = self.driver.exists
         shown = self.driver.get_text(HOSTKEY_CONNECTION) if exists(HOSTKEY_CONNECTION) else None
         problems = connection_problems(shown, connection)

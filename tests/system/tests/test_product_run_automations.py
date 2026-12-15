@@ -606,7 +606,7 @@ class TestProductRunAutomations(
         macro types and where it last ran are in the row's
         tooltip, not on the row (#5757). The toolbar names its
         actions in text.
-"""
+        """
         data = self.macro(mid) or {}
         joined = "".join(s.get("data", "") for s in data.get("steps", []))
         lines = [ln for ln in re.split(r"\r\n|\r|\n", joined) if ln.strip()]

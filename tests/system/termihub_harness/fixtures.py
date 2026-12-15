@@ -437,7 +437,7 @@ def _fixture_timeout(detail: str) -> RuntimeError:
     which the suites' skip handlers let through, so the test errors instead of
     silently skipping (#4315). Off CI it still degrades to a
     :class:`ContainerRuntimeUnavailable` skip.
-"""
+    """
     if _strict_fixtures():
         return ComposeFixtureFailed(
             f"{detail}\n(a fixture timed out on a host with a working container "
@@ -573,7 +573,7 @@ def stale_app_containers(runtime: str, project: str) -> list[str]:
     ``termihub-<ts>-<pid>`` name glob, which would also match a sibling
     checkout's app containers on the shared machine (that is exactly what makes a
     name-glob reap unsafe here — follow-up, #3049).
-"""
+    """
     return _containers_with_label(runtime, f"{_APP_CHECKOUT_LABEL}={project}")
 
 
@@ -820,8 +820,8 @@ class ComposeFixture:
 
     Before the *first* bring-up of a run it reaps any of **this checkout's**
     stale fixture containers left over from a crashed/killed prior run;
-see :func:`reap_stale_fixtures`.
-"""
+    see :func:`reap_stale_fixtures`.
+    """
 
     def __init__(self, compose_file: Path = COMPOSE_FILE) -> None:
         self._compose_file = compose_file
@@ -1039,7 +1039,7 @@ def embeds_test_signing_key(binary: Path) -> bool:
     A musl agent built without the feature (or before #4083) does not trust the
     key the real-swap container signs its staged update with, so the apply fails
     at the signature check; it also lacks the pending-update hook the armed containers drive.
-"""
+    """
     needles = _test_only_key_lines()
     data = binary.read_bytes()
     return all(needle in data for needle in needles)
@@ -1316,7 +1316,7 @@ def native_swap_host(target: "native_ssh.NativeSshTarget") -> AgentSwapHost:
     binary's path and digest, the agent reinstalled, and the signed update
     staged in the agent's own ``<config>/updates`` (confinement), as
     the ``update-swap`` image does.
-"""
+    """
     binary = build_host_test_agent()
     try:
         return _stage_native_swap_host(target, binary)
@@ -1724,7 +1724,7 @@ class ContainerControl:
     Scoped to exactly one container of *this* checkout's compose project
     (``<project>-<suffix>``, mirroring ``container_name`` in the compose file), so
     a sibling checkout's fixtures are never touched.
-"""
+    """
 
     def __init__(self, container_suffix: str) -> None:
         #: The container name compose publishes under this checkout's project.

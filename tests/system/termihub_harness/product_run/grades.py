@@ -144,7 +144,7 @@ def setup_output_problems(buffer: str, *, expect_success: bool = True) -> list[s
     plain summary line: ``Agent v<x> installed at <path>. You can close
     this tab.`` on success, ``Agent setup failed: <reason>`` on failure.
     Empty when it is right.
-"""
+    """
     problems: list[str] = []
     escape = OCTAL_ESCAPE.search(buffer)
     if escape:
@@ -374,7 +374,7 @@ def leading_name(texts: "list[str]", name: str, *, verbs: "tuple[str, ...]" = ()
     trims each piece). A leading piece listed in ``verbs`` (the palette's
     "Run") is skipped first. The caller compares the result with
     :func:`same_text`.
-"""
+    """
     pieces = list(texts)
     if pieces and pieces[0].strip() in verbs:
         pieces = pieces[1:]

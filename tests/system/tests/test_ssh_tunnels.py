@@ -581,7 +581,7 @@ class TestSshTunnels(
         Stopping a *connected* tunnel asks for confirmation first, since it drops
         every forwarded connection (9ce781584); a still-connecting one
         stops without a prompt. Either way the stop has been requested on return.
-"""
+        """
         stop = f"tunnel-stop-{tunnel_id}"
         self.wait(lambda: self.driver.exists(stop), what="the stop control")
         self.driver.click(stop)

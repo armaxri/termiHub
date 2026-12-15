@@ -206,12 +206,12 @@ def require_test_bridge_build(path: Path) -> None:
     """Fail fast if the app at ``path`` was built without the test bridge.
 
     The bridge (``--features test-bridge``) is compiled out of normal builds.
-An app built without it boots fine but never dials the bridge,
+    An app built without it boots fine but never dials the bridge,
     so every suite used to burn its full 30s connect budget and error with
     "no app connected to the bridge". That hid a broken nightly build for two
     weeks (#3664). Scanning the binary once per path makes the cause explicit
     and costs well under a second.
-"""
+    """
     resolved = path.resolve()
     ok = _bridge_build_checked.get(resolved)
     if ok is None:
@@ -414,7 +414,7 @@ class AppInstance:
         :meth:`run_cli`. On Linux that keeps per-user OS writes such as the
         shell-integration XDG launchers out of the real ``~/.local/share``
         (#3691). It is a no-op on macOS and Windows.
-"""
+        """
         binary = app_launch_path()
         self._unset_env = tuple(unset_env)
         self._extra_env = dict(extra_env or {})

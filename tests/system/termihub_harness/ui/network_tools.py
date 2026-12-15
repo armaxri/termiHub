@@ -156,7 +156,7 @@ class NetworkToolsUi(HarnessMixin):
         suite monitoring its local fixture server must pass ``True`` (#4017).
         ``name`` and ``description`` fill the optional row name and one-line
         description the sidebar shows (#5789).
-"""
+        """
         self.open_http_monitor()
         self.driver.type("http-monitor-url", url)
         if name is not None:

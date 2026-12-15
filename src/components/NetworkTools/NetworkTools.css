@@ -547,7 +547,7 @@
 /* Monitor rows are SidebarListItem rows (#5193); only the second line — the
    state marker that needs attention (#5789; the reading and its age are in the
    tooltip) — is styled here. Muted, not disabled: it has to stay readable.
-*/
+   */
 .network-sidebar__monitor-meta {
   display: flex;
   flex-wrap: wrap;

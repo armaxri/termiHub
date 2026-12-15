@@ -205,5 +205,5 @@ class WorkflowUi(AutomationSidebarUi):
         """Whether Save refuses to save (no name / no steps).
 
         Save stays clickable while blocked (``data-invalid``, #5917).
-"""
+        """
         return self.is_blocked(EDITOR_SAVE)

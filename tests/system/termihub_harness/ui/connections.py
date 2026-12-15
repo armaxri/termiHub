@@ -420,14 +420,14 @@ class ConnectionsUi(HarnessMixin):
         for a connection that never connects. A password typed into the connect
         prompt is saved only once the connect succeeds (#5156, #5262).
         ``auto_reconnect=False`` flips the default-on "Auto-Reconnect" toggle off,
-for a test that exercises the manual disconnect overlay
+        for a test that exercises the manual disconnect overlay
         rather than the automatic reconnect loop.
         ``before_save`` runs after the SSH fields are filled and before the save
         click — the hook :class:`~termihub_harness.ui.JumpHostUi` uses to fill the
         Jump Host section of the same form.
         ``x11_forwarding=True`` turns the default-off X11 forwarding toggle on
         (#5555), for a test against the ``ssh-x11`` fixture.
-"""
+        """
         self.fill_ssh_connection_form(
             name,
             host=host,
