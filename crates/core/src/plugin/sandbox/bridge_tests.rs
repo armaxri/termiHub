@@ -1025,7 +1025,11 @@ impl PassingRunner {
             }
             other => panic!("expected a BridgeReply, got {other:?}"),
         };
-        (result, self.fds.pop().map(TcpStream::from))
+        let sock = self.fds.pop().map(TcpStream::from);
+        if let Some(sock) = &sock {
+            read_within_seconds(sock);
+        }
+        (result, sock)
     }
 }
 
@@ -1038,6 +1042,7 @@ fn holding_server() -> (u16, std::sync::mpsc::Receiver<TcpStream>) {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for sock in listener.incoming().flatten() {
+            read_within_seconds(&sock);
             if tx.send(sock).is_err() {
                 break;
             }
@@ -1046,11 +1051,17 @@ fn holding_server() -> (u16, std::sync::mpsc::Receiver<TcpStream>) {
     (port, rx)
 }
 
-/// Unix: `sock` sees its connection end (EOF or a reset) within a few
-/// seconds, rather than staying open.
+/// Unix: bound reads on `sock` to a few seconds. Set while the socket is
+/// open: macOS refuses socket options (`EINVAL`) once it was shut down.
+#[cfg(unix)]
+fn read_within_seconds(sock: &TcpStream) {
+    sock.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+}
+
+/// Unix: `sock` (see [`read_within_seconds`]) sees its connection end (EOF
+/// or a reset), rather than staying open.
 #[cfg(unix)]
 fn assert_ended(sock: &mut TcpStream, what: &str) {
-    sock.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let mut buf = [0u8; 8];
     match sock.read(&mut buf) {
         Ok(0) => {}
