@@ -12,3 +12,5 @@
   stops once it has enough entries, instead of loading the whole folder first. A folder over the
   listing limit is refused sooner, and copying a folder on an SFTP server walks it page by page,
   so folders of any size copy in full.
+
+<!-- system-test-gap: #7747 the desktop file browser does not page yet; agent, daemon and SFTP paging are covered by ssh_files_only_integration end to end -->
