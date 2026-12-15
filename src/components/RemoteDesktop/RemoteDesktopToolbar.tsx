@@ -294,8 +294,10 @@ export function RemoteDesktopToolbar({
           />
         </Tooltip>
         {showFiles && (
-          // The span anchors the tooltip, so a disabled button still says why
-          // (rd-tab-1, #7524); its name carries the reason for screen readers.
+          // The span anchors the tooltip (rd-tab-1, #7524). A Files button
+          // without a file route is aria-disabled, not disabled, so it stays
+          // in the tab order and its reason shows on keyboard focus too, and
+          // screen readers hear the reason as its description (#7622).
           <Tooltip content={filesTitle} side="bottom">
             <span className="rd-toolbar__files">
               <Button
@@ -304,10 +306,11 @@ export function RemoteDesktopToolbar({
                 size="sm"
                 iconOnly
                 icon={<FolderOpen size={ICON_SIZE.sm} />}
-                aria-label={filesButton === "disabled" ? `Files: ${filesTitle}` : "Files"}
+                aria-label="Files"
+                aria-description={filesButton === "disabled" ? filesTitle : undefined}
                 aria-pressed={filesOpen}
-                disabled={filesButton === "disabled"}
-                onClick={onToggleFiles}
+                aria-disabled={filesButton === "disabled" || undefined}
+                onClick={filesButton === "disabled" ? undefined : onToggleFiles}
                 data-testid="remote-desktop-files-btn"
                 data-state={filesButton}
               />
