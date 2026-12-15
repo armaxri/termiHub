@@ -496,6 +496,33 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
     expect(text("ssh-hostkey-fingerprint")).toBe(next);
   });
 
+  it("says keys of a different type are known, naming both, and keeps the warning (#7768)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire({
+      ...changedPrompt,
+      key_type: "ssh-ed25519",
+      previous_keys: [{ key_type: "ssh-rsa", fingerprint: "SHA256:AABBCCDD" }],
+      other_key_type: true,
+    });
+    const dialog = q("ssh-hostkey-prompt")?.textContent ?? "";
+    expect(dialog).toContain("Keys of a different type are already known for this host");
+    expect(dialog).not.toContain("a different host key than the one you trusted");
+    const changes = q("ssh-hostkey-changes")?.textContent ?? "";
+    expect(changes).toContain("already known for this host: ssh-rsa.");
+    expect(changes).toContain("now presents an ssh-ed25519 key");
+    expect(changes).not.toContain("The fingerprint is different");
+    expect(q("ssh-hostkey-mitm-warning")).not.toBeNull();
+    expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Replace trusted key");
+  });
+
+  it("keeps the changed-key copy for a same-type key change (#7768)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire(changedWithPriorPrompt);
+    const dialog = q("ssh-hostkey-prompt")?.textContent ?? "";
+    expect(dialog).toContain("a different host key than the one you trusted");
+    expect(dialog).not.toContain("Keys of a different type");
+  });
+
   it("shows the glyph but no change list on first contact (#6699)", async () => {
     render(<SshHostKeyPrompt />);
     await fire(unknownPrompt);

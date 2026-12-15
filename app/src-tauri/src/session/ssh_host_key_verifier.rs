@@ -671,6 +671,7 @@ mod tests {
             prompt.previous_keys.is_none(),
             "first contact has no previously-trusted fingerprint to show"
         );
+        assert!(!prompt.other_key_type, "first contact has no other key type");
         // Remembered: a second verify is silent.
         assert_eq!(store.lookup("h:22", "SHA256:BB"), TrustLookup::Trusted);
         assert!(verifier.verify(&info("h", 22, "SHA256:BB")).await);
@@ -1003,6 +1004,10 @@ mod tests {
             "a key changed in ~/.ssh/known_hosts must flag the MITM warning"
         );
         assert!(
+            !prompt.other_key_type,
+            "a key of the same type that changed is not an other-type key (#7768)"
+        );
+        assert!(
             prompt.previous_keys.is_none(),
             "no recorded key was passed in, so there is no prior to show"
         );
@@ -1023,7 +1028,12 @@ mod tests {
         resolve_when_ready(&verifier, &sink, false, false).await;
 
         assert!(!handle.await.unwrap(), "rejecting the key aborts");
-        assert!(sink.prompts.lock().unwrap()[0].changed);
+        let prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(prompt.changed);
+        assert!(
+            prompt.other_key_type,
+            "the prompt says keys of a different type are on record (#7768)"
+        );
 
         store.remember("h:22", "SHA256:NEW");
         assert!(!verifier.verify_unattended(&other()).await);
@@ -1110,6 +1120,30 @@ mod tests {
             Some(vec![prev(None, "SHA256:AA"), prev(None, "SHA256:BB")]),
             "all remembered fingerprints must be shown for a rotated host"
         );
+    }
+
+    /// The other-key-type flag is on the wire only when set, so every other
+    /// prompt keeps its wire shape (#7768).
+    #[test]
+    fn other_key_type_is_serialized_only_when_set() {
+        let mut event = SshHostKeyPromptEvent {
+            prompt_id: "p".to_string(),
+            host: "h".to_string(),
+            port: 22,
+            key_type: "ssh-ed25519".to_string(),
+            fingerprint: "SHA256:NEW".to_string(),
+            changed: true,
+            previous_keys: None,
+            other_key_type: false,
+            owner: None,
+            connection_name: None,
+            role: None,
+        };
+        let json = serde_json::to_value(&event).unwrap();
+        assert!(json.get("other_key_type").is_none());
+        event.other_key_type = true;
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["other_key_type"], serde_json::json!(true));
     }
 
     /// A stale/duplicate decision for an unknown prompt id is a no-op.
