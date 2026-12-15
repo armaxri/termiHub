@@ -83,6 +83,79 @@ pub struct UpdateState {
     /// A downloaded-and-verified binary awaiting application, or `None`.
     #[serde(default)]
     pub pending_update: Option<PendingUpdate>,
+    /// Releases whose binary did not start on this host and were rolled back
+    /// (#7702), newest last. The self-update poll and the idle apply skip a
+    /// release with one of these digests; an explicit update by the user
+    /// clears its record. At most [`MAX_ROLLED_BACK`] entries.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rolled_back: Vec<RolledBackUpdate>,
+}
+
+/// How many rolled-back releases [`UpdateState`] remembers.
+pub const MAX_ROLLED_BACK: usize = 8;
+
+/// A release whose binary did not start on this host (#7702).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RolledBackUpdate {
+    /// Lowercase-hex SHA-256 of the binary that did not start.
+    pub sha256: String,
+    /// Its version, when known (empty otherwise).
+    #[serde(default)]
+    pub version: String,
+    /// RFC 3339 time of the rollback.
+    pub rolled_back_at: String,
+}
+
+/// `sha256` in the form [`RolledBackUpdate::sha256`] stores.
+fn normalize_digest(sha256: &str) -> String {
+    sha256.trim().to_ascii_lowercase()
+}
+
+impl UpdateState {
+    /// Whether the release with digest `sha256` was rolled back on this host.
+    pub fn is_rolled_back(&self, sha256: &str) -> bool {
+        let sha256 = normalize_digest(sha256);
+        self.rolled_back.iter().any(|r| r.sha256 == sha256)
+    }
+
+    /// Remember that the release with digest `sha256` did not start. Keeps
+    /// one record per digest and drops the oldest beyond [`MAX_ROLLED_BACK`].
+    pub fn record_rolled_back(&mut self, sha256: &str, version: &str, rolled_back_at: String) {
+        let sha256 = normalize_digest(sha256);
+        self.rolled_back.retain(|r| r.sha256 != sha256);
+        self.rolled_back.push(RolledBackUpdate {
+            sha256,
+            version: version.to_string(),
+            rolled_back_at,
+        });
+        let excess = self.rolled_back.len().saturating_sub(MAX_ROLLED_BACK);
+        self.rolled_back.drain(..excess);
+    }
+
+    /// Remember the release with digest `sha256` as one that did not start,
+    /// and drop it when it is the staged update, so neither the next idle nor
+    /// the self-update poll applies it again (#7702).
+    pub fn reject_failed_update(&mut self, sha256: &str, rolled_back_at: String) {
+        let digest = normalize_digest(sha256);
+        let staged = self.pending_update.as_ref().filter(|p| {
+            p.expected_sha256
+                .as_deref()
+                .is_some_and(|d| normalize_digest(d) == digest)
+        });
+        let version = staged.map(|p| p.version.clone()).unwrap_or_default();
+        if staged.is_some() {
+            self.pending_update = None;
+        }
+        self.record_rolled_back(&digest, &version, rolled_back_at);
+    }
+
+    /// Forget the record for `sha256`; `true` when there was one.
+    pub fn forget_rolled_back(&mut self, sha256: &str) -> bool {
+        let sha256 = normalize_digest(sha256);
+        let before = self.rolled_back.len();
+        self.rolled_back.retain(|r| r.sha256 != sha256);
+        self.rolled_back.len() != before
+    }
 }
 
 /// An agent binary that has been staged (downloaded + SHA-256-verified, or

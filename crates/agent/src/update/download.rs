@@ -55,6 +55,27 @@ async fn download_to_file(client: &reqwest::Client, url: &str, dest: &Path) -> R
     Ok(())
 }
 
+/// Fetch the published `.sha256` sidecar at `checksum_url` and return the
+/// digest it names, without downloading the binary. Lets the poll recognise a
+/// release that was rolled back on this host before it downloads it (#7702).
+pub async fn fetch_published_sha256(
+    client: &reqwest::Client,
+    checksum_url: &str,
+) -> Result<String> {
+    let content = client
+        .get(checksum_url)
+        .send()
+        .await
+        .with_context(|| format!("failed to download {checksum_url}"))?
+        .error_for_status()
+        .with_context(|| format!("download of {checksum_url} returned an error status"))?
+        .text()
+        .await
+        .with_context(|| format!("failed to read response body for {checksum_url}"))?;
+    parse_sha256_sidecar(&content)
+        .ok_or_else(|| anyhow::anyhow!("Malformed checksum sidecar from {checksum_url}"))
+}
+
 /// Download the agent binary described by `urls` into `dest` and verify it
 /// against its published `.sha256` sidecar and `.sig` signature.
 ///
@@ -99,11 +120,16 @@ pub async fn download_and_verify(
         Err(e) => Err(e),
     };
     if result.is_err() {
-        let _ = tokio::fs::remove_file(dest).await;
-        let _ = tokio::fs::remove_file(&sidecar).await;
-        let _ = tokio::fs::remove_file(&sig_sidecar).await;
+        discard(dest).await;
     }
     result
+}
+
+/// Remove a downloaded binary at `dest` and its sidecars. Best effort.
+pub async fn discard(dest: &Path) {
+    let _ = tokio::fs::remove_file(dest).await;
+    let _ = tokio::fs::remove_file(checksum_sidecar_path(dest)).await;
+    let _ = tokio::fs::remove_file(signature_sidecar_path(dest)).await;
 }
 
 /// Fetch the `.sig` sidecar (when published) and verify it over `sha256`

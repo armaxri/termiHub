@@ -1971,6 +1971,9 @@ impl SessionManager {
                 info!("Staged agent update is on hold: not applying it on last disconnect");
                 return;
             }
+            if self.drop_rolled_back_pending_update().await {
+                return;
+            }
             if let Err(e) = self.apply_pending_update().await {
                 warn!("Deferred agent update failed to apply on last disconnect: {e:#}");
             }
@@ -2696,7 +2699,12 @@ impl SessionManager {
                 pinned_version,
                 held: false,
             };
+            // An explicit update installs even a release that was rolled back
+            // here before (#7702).
             self.persist_state_delta(move |s| {
+                if let Some(digest) = pending.expected_sha256.as_deref() {
+                    s.update.forget_rolled_back(digest);
+                }
                 s.update.pending_update = Some(pending);
             })
             .await;
@@ -2750,6 +2758,50 @@ impl SessionManager {
             info!("Deferred agent update put on hold at the user's request");
         }
         cancelled
+    }
+
+    /// Whether the release with digest `sha256` did not start on this host
+    /// and was rolled back (#7702). Read from the shared `state.json`, so a
+    /// rollback recorded by another worker or a restarted agent counts.
+    pub async fn is_rolled_back_update(&self, sha256: &str) -> bool {
+        AgentState::load_from(&self.state_path)
+            .update
+            .is_rolled_back(sha256)
+    }
+
+    /// Whether any release was rolled back on this host (#7702).
+    pub async fn has_rolled_back_updates(&self) -> bool {
+        !AgentState::load_from(&self.state_path)
+            .update
+            .rolled_back
+            .is_empty()
+    }
+
+    /// Drop a staged update whose release was rolled back here (#7702), so
+    /// the idle apply does not install it again. `true` when one was dropped.
+    async fn drop_rolled_back_pending_update(&self) -> bool {
+        if self.state.lock().await.update.pending_update.is_none() {
+            return false;
+        }
+        let mut dropped = None;
+        self.persist_state_delta(|s| {
+            let rolled_back = s.update.pending_update.as_ref().is_some_and(|p| {
+                p.expected_sha256
+                    .as_deref()
+                    .is_some_and(|d| s.update.is_rolled_back(d))
+            });
+            if rolled_back {
+                dropped = s.update.pending_update.take();
+            }
+        })
+        .await;
+        if let Some(pending) = &dropped {
+            warn!(
+                "Not applying agent update {:?}: it did not start on this host before",
+                pending.version
+            );
+        }
+        dropped.is_some()
     }
 
     /// Record the timestamp of the most recent self-update poll (#1401).
@@ -2835,7 +2887,27 @@ impl SessionManager {
             "Applying deferred agent update (version {:?}) from {}",
             pending.version, pending.binary_path
         );
-        self.update_applier.apply(&pending)?;
+        if let Err(e) = self.update_applier.apply(&pending) {
+            // A binary that does not start here is not retried (#7702).
+            if let Some(digest) = pending.expected_sha256.as_deref() {
+                if e.downcast_ref::<crate::update::UpdateDidNotStart>()
+                    .is_some()
+                {
+                    let digest = digest.to_string();
+                    self.persist_state_delta(|s| {
+                        s.update
+                            .reject_failed_update(&digest, Utc::now().to_rfc3339());
+                    })
+                    .await;
+                    warn!(
+                        "Agent update {:?} did not start; it is not applied again unless \
+                         requested",
+                        pending.version
+                    );
+                }
+            }
+            return Err(e);
+        }
         // Success (test / non-unix path): consume the pending update.
         self.persist_state_delta(|s| {
             s.update.pending_update = None;
