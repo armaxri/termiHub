@@ -52,7 +52,8 @@ function makeRepo(version) {
     path.join(ROOT, "scripts/release-check.sh"),
     path.join(dir, "scripts/release-check.sh")
   );
-  for (const f of ["check-tauri-version-drift.mjs", "is-main-module.mjs"]) {
+  // The drift checker and its local imports (keep in sync with its imports).
+  for (const f of ["check-tauri-version-drift.mjs", "is-main-module.mjs", "toml-doc.mjs"]) {
     copyFileSync(path.join(ROOT, "scripts/internal", f), path.join(dir, "scripts/internal", f));
   }
   spawnSync("git", ["init", "-q"], { cwd: dir });

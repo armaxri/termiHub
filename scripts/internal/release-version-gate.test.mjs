@@ -257,17 +257,15 @@ describe("per-PR version drift check", () => {
 
   // The drift guard (#4777): a PR that edits any compared version file, or a
   // lockfile the check reads versions from, must start a job that runs it.
-  it.each([
-    ...comparedVersionFiles(),
-    "Cargo.lock",
-    "rdp-sidecar/Cargo.lock",
-    "pnpm-lock.yaml",
-  ])("a PR changing only %s runs the version check", (file) => {
-    const areas = versionCheckAreas();
-    const flags = classify([file]);
-    const hit = [...areas].filter((a) => flags[a]);
-    expect(hit, `${file} sets none of ${[...areas].join(", ")}`).not.toEqual([]);
-  });
+  it.each([...comparedVersionFiles(), "Cargo.lock", "rdp-sidecar/Cargo.lock", "pnpm-lock.yaml"])(
+    "a PR changing only %s runs the version check",
+    (file) => {
+      const areas = versionCheckAreas();
+      const flags = classify([file]);
+      const hit = [...areas].filter((a) => flags[a]);
+      expect(hit, `${file} sets none of ${[...areas].join(", ")}`).not.toEqual([]);
+    }
+  );
 
   it("an rdp-sidecar-only version bump is caught per PR (#4777)", () => {
     const flags = classify(["rdp-sidecar/Cargo.toml", "rdp-sidecar/Cargo.lock"]);

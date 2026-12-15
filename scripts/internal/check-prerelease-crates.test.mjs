@@ -62,6 +62,11 @@ describe("parseLockfile", () => {
     ]);
   });
 
+  it("reads a [[package]] whose keys are reordered or inline-commented (#7560)", () => {
+    const lock = '[[package]]\nversion = "1.0.0-rc.1" # pinned\nsource = "x"\nname = "late"\n';
+    expect(parseLockfile(lock)).toEqual([{ name: "late", version: "1.0.0-rc.1" }]);
+  });
+
   it("handles CRLF line endings", () => {
     expect(parseLockfile(LOCK.replace(/\n/g, "\r\n"))).toHaveLength(3);
   });

@@ -129,17 +129,33 @@ jobs:
         with:
           persist-credentials: false
 
+      # The rust-version, crate-policy and pre-release gates below parse
+      # Cargo.toml / Cargo.lock with smol-toml (#7560), so they need
+      # node_modules. Cached store, --ignore-scripts: a few seconds.
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+
+      - name: Install dependencies for the policy gates
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
       # Fails if `.github/rust-version` (the CI toolchain pin), the workspace
       # `rust-version`, and rdp-sidecar's `rust-version` disagree, or if any
       # workflow installs a toolchain without ./.github/actions/setup-rust
-      # (CI-005, SUP-011, WA-CI-016). Plain Node, preinstalled on the runner.
+      # (CI-005, SUP-011, WA-CI-016).
       - name: Check Rust toolchain pin consistency
         run: node scripts/internal/check-rust-version.mjs
 
       # Fails if rdp-sidecar's own `[profile.release]` overflow-checks/strip
       # drift from the root profile (which does not apply to a
       # workspace-excluded crate), or if a first-party crate root drops the
-      # TOOL-010 no-panic lint header (ERR-010, TOOL-010, #4343). Plain Node.
+      # TOOL-010 no-panic lint header (ERR-010, TOOL-010, #4343).
       - name: Check first-party crate policy
         run: node scripts/internal/check-crate-policy.mjs
 
@@ -160,8 +176,7 @@ jobs:
       # Fails if Cargo.lock or rdp-sidecar/Cargo.lock locks a pre-release crate
       # version (e.g. `-rc.N`) that is not in the reviewed set
       # .github/prerelease-allowlist.json, or the list has a stale entry
-      # (SUP-002; accepted-risk register in docs/supply-chain.md). Plain Node,
-      # preinstalled on the runner.
+      # (SUP-002; accepted-risk register in docs/supply-chain.md).
       - name: Check pre-release crates are reviewed
         run: node scripts/internal/check-prerelease-crates.mjs
 

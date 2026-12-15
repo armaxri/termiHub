@@ -48,6 +48,7 @@ import { fileURLToPath } from "url";
 import path from "path";
 import { NoticesBuilder, compareStrings, spdxAllowed } from "./third-party-notices-model.mjs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseToml, stringArray, tableAt } from "./toml-doc.mjs";
 
 /** Repository root, derived from this file's location (scripts/internal/). */
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -218,40 +219,18 @@ export function fontNoticeProblems(fontFiles, texts) {
 const LICENSE_FILE_RE = /^(licen[cs]e|copying|notice)([.\-_].*)?$/i;
 
 /**
- * Extract the quoted strings of a top-level TOML array (`key = [ ... ]`),
- * ignoring `#` comments. Optionally restricted to one `[table]`.
+ * Read a TOML array of strings (`key = [ ... ]`), either top-level or from
+ * one `[table]`. Non-string entries are dropped.
  *
  * @param {string} toml - TOML text.
  * @param {string} key - array key, e.g. "allow".
- * @param {string | null} [table] - table name without brackets, or null for the whole file.
+ * @param {string | null} [table] - table name without brackets, or null for a top-level key.
  * @returns {string[] | null} the array's strings, or null if the key is absent.
  */
 export function tomlStringArray(toml, key, table = null) {
-  const lines = toml.split(/\r?\n/).map((line) => line.replace(/#.*$/, ""));
-  let inTable = table === null;
-  let collecting = false;
-  let body = "";
-  for (const line of lines) {
-    const header = line.trim().match(/^\[([^\]]+)\]$/);
-    if (!collecting && header) {
-      inTable = table === null || header[1].trim() === table;
-      continue;
-    }
-    if (!collecting) {
-      if (!inTable) continue;
-      const m = line.match(new RegExp(`^\\s*${key.replace(/[-]/g, "\\-")}\\s*=\\s*\\[(.*)$`));
-      if (!m) continue;
-      collecting = true;
-      body = m[1];
-    } else {
-      body += `\n${line}`;
-    }
-    if (body.includes("]")) {
-      const inner = body.slice(0, body.indexOf("]"));
-      return [...inner.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
-    }
-  }
-  return null;
+  const doc = parseToml(toml);
+  const scope = table === null ? doc : tableAt(doc, table);
+  return scope === null ? null : stringArray(scope[key]);
 }
 
 /**
