@@ -9,7 +9,7 @@ name: Release Linux arm64 Smoke
 # 2.36, #7226) and on ubuntu-24.04-arm (the current LTS):
 #
 #   * .deb: installed with apt; the bundled sidecars match the app's digests;
-#     `--version` works headless (no display, #2655); and, since #4934, the
+#     `--version` works headless (no display, #2655); and (#4934) the
 #     same GUI launch smoke as x64 under xvfb-run + dbus-run-session
 #     (scripts/smoke-test.sh) plus the app-log / single-instance lifecycle
 #     (scripts/internal/release-smoke-app-lifecycle.sh, #4011).

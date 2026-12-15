@@ -1,8 +1,7 @@
 name: Security Audit
 
 # Dependency security + supply-chain gate (pnpm audit, cargo-audit, cargo-deny)
-# for the workspace lockfiles, plus the third-party notices gate.
-# Moved out of code-quality.yml (#3325):
+# for the workspace lockfiles, plus the third-party notices gate (#3325):
 #
 #   * push to develop/main — every merge is audited post-merge; watch develop.
 #   * daily, both branches — RUSTSEC advisories and yanks are TIME-based (the tree
@@ -16,9 +15,8 @@ name: Security Audit
 #                            gate's own config) changes, i.e. when the PR itself
 #                            can introduce a finding.
 #
-# Why not every PR: a new advisory/yank used to red EVERY open PR at once while
-# develop stayed green (#2547, #2584, #2585, #2636, #2641). The maintainer
-# accepted (2026-09-25) that such findings surface post-merge instead.
+# Why not every PR: a new advisory or yank would red EVERY open PR at once while
+# develop stayed green (#2547), so such findings surface post-merge instead.
 # The rdp-sidecar crate is workspace-excluded with its OWN Cargo.lock, so it has
 # its own job here ("Security Audit (RDP sidecar)": cargo audit + cargo deny over
 # rdp-sidecar/Cargo.lock) on the same push/daily/PR triggers (#4357).

@@ -89,9 +89,8 @@ jobs:
 
   # Rust Backend Quality Checks
   #
-  # Also carries the Rustdoc intra-doc link gate (#3812), which was its own
-  # "Rustdoc (-D warnings)" job until the lean PR lane (2026-12-09) folded it in
-  # here to save a runner slot. The job therefore runs on three areas:
+  # Also carries the Rustdoc intra-doc link gate (#3812), here rather than in its
+  # own job to save a runner slot. The job therefore runs on three areas:
   #   - rust: the full lint set (clippy, feature isolation, generated files, ...).
   #   - sidecar: the same full set (cargo-machete below scans rdp-sidecar/ too).
   #   - rustdoc: workspace Rust changed at all, code or comment-only (#3903). A
@@ -176,8 +175,8 @@ jobs:
 
       # Pinned toolchain (#2549): a floating `@stable` lets any new Rust
       # release introduce clippy lints that fire under the `-D warnings` gate
-      # below, reddening every PR with no code change (this blocked all PRs on
-      # 2026-08-24, #2547). Every CI Rust job now installs the one version in
+      # below, reddening every PR with no code change (#2547). Every CI Rust job
+      # installs the one version in
       # `.github/rust-version` via this action, so lints, tests and shipped
       # binaries all use the same rustc. Bump it deliberately as a "bump
       # toolchain" chore — docs/contributing.md -> "Rust toolchain version".
@@ -401,7 +400,7 @@ jobs:
       # format, per-OS package-then-load and the fat-package merge are covered
       # by plugin-packaging.yml. The packer round-trip-validates each
       # archive; a broken package fails the job.
-      # Post-merge only (lean PR lane, 2026-12-09): packaging is an integration
+      # Post-merge only: packaging is an integration
       # grade, not a lint, and Plugin Packaging is post-merge too. Every push to
       # develop/main and workflow_dispatch run it.
       - name: Package example plugins (guards #1994)
@@ -467,7 +466,6 @@ jobs:
       # #3319: the workspace lint above runs with --all-features, so feature
       # unification masks gate bugs in core's Windows-only `wsl` feature — core
       # can compile only because src-tauri turns on another feature for it.
-      # Before #3314, `wsl` alone failed with E0433 (`backends` not compiled).
       # Lint core with just `wsl` so such a gap fails here. It mirrors the
       # per-feature isolation step in `rust-quality` (#1499, #3318). That step
       # runs on Linux, where `wsl` code is `cfg(windows)`-gated out.
@@ -586,7 +584,7 @@ jobs:
 
       # RUSTSEC vulnerability + yanked-crate advisories (equivalent to
       # cargo-audit, both use the RustSec DB). Accepted advisories are documented
-      # in rdp-sidecar/deny.toml. Post-merge only (lean PR lane, 2026-12-09): an
+      # in rdp-sidecar/deny.toml. Post-merge only: an
       # advisory or yank is time-based, not caused by the PR, and would red
       # every open sidecar PR at once. A PR that changes rdp-sidecar/Cargo.lock
       # or deny.toml still gets the advisory check from security-audit.yml's
@@ -601,9 +599,8 @@ jobs:
   # Also on Rust-only PRs: the IPC invoke-contract step below cross-checks the
   # #[tauri::command] parameter names in src-tauri against src/ (#3488), so a
   # renamed Rust parameter must re-run it too.
-  # Also on harness-only PRs, for the Test-ID drift guard step only (it was its
-  # own "Test-ID Drift Guard" job until the lean PR lane, 2026-12-09, folded it
-  # in here to save a runner slot). FE_LINT / TESTID_DRIFT gate the steps; both
+  # Also on harness-only PRs, for the Test-ID drift guard step only (here rather
+  # than in its own job to save a runner slot). FE_LINT / TESTID_DRIFT gate the steps; both
   # are fail-open ('' != 'false').
   frontend-quality:
     name: Frontend Code Quality
@@ -777,18 +774,16 @@ jobs:
   # three window sizes with baseline-free layout assertions. The screenshots are
   # uploaded for human review on every run, pass or fail.
   #
-  # POST-MERGE ONLY (lean PR lane, 2026-12-09), not a PR gate (pr-gate.mjs
-  # GATE_EXCLUDED). It is a rendered UI grade, not a build/lint/unit check: even
-  # sharded four ways it was 4 of a PR's ~14 jobs and ~45% of PR runner minutes
-  # (13 min per shard, 36 min queue p50), and its PR reds were almost all
-  # develop drift. Every push to develop/main and workflow_dispatch run it as
+  # POST-MERGE ONLY, not a PR gate (pr-gate.mjs GATE_EXCLUDED). It is a
+  # rendered UI grade, not a build/lint/unit check, and it would be a large
+  # share of every PR's jobs and runner minutes. Every push to develop/main and workflow_dispatch run it as
   # one complete job with the `visual-check-screenshots` artifact and the
   # stale-allowlist warning (globalTeardown.ts); a red develop run is the alarm
   # (docs/contributing.md, "Post-merge lane"). Locally: `pnpm test:visual`.
   #
-  # Time bounds (#7475). Green runs take 56-83 min (1821 tests, ~5 s each). On a
-  # degraded runner every test took ~26 s, so the run would have needed ~6.5 h and
-  # held develop's Code Quality group for hours. Three nested bounds stop that:
+  # Time bounds (#7475). A green run takes about an hour. On a degraded runner
+  # every test can take several times longer, and an unbounded run would hold
+  # develop's Code Quality group for hours. Three nested bounds stop that:
   # Playwright's globalTimeout (100 min on CI, playwright.config.ts) ends the run
   # with a report, the step's 105 min stops a Playwright that never exits, and
   # the job's 120 min is the backstop. A step timeout fails the step without
@@ -847,10 +842,9 @@ jobs:
   # WebView2 / WKWebView grade (incl. 1.5x / 2x WebGL) is the display-critical
   # lane's test_terminal_glyph_geometry.py.
   #
-  # POST-MERGE ONLY (CI strategy 2026-12-08), not a PR gate (pr-gate.mjs
-  # GATE_EXCLUDED): it ran a Windows and a macOS leg on every frontend PR (9% of
-  # PR minutes) and its macOS leg sat in GitHub's capacity-constrained macOS
-  # arm64 pool, where ~1 in 5 PR runs it was never placed on a runner (#6449).
+  # POST-MERGE ONLY, not a PR gate (pr-gate.mjs GATE_EXCLUDED): it runs a
+  # Windows and a macOS leg, and the macOS leg waits on GitHub's
+  # capacity-constrained macOS arm64 pool (#6449).
   # Every push to develop/main and workflow_dispatch grade it; a red develop run
   # is the alarm (docs/contributing.md, "Post-merge lane"). The Linux glyph rows
   # run in Rendered Visual Checks, also post-merge.
@@ -1230,7 +1224,7 @@ jobs:
   # which broke cmdlet autoload in the old Get-FileHash line, #4029). It also runs
   # build-rdp-sidecar.cmd end to end against a stub cargo (#3475), and runs
   # ci-local.cmd's --help and every verdict path against stub tools (#4584).
-  # POST-MERGE ONLY (lean PR lane, 2026-12-09; pr-gate.mjs GATE_EXCLUDED): it
+  # POST-MERGE ONLY (pr-gate.mjs GATE_EXCLUDED): it
   # runs scripts on a Windows runner (a smoke, not a lint), so a PR never waits
   # on a Windows slot for it. Shell Script Quality still lints the .cmd flags on
   # the PR. Every push to develop/main and workflow_dispatch run it.
@@ -1860,10 +1854,9 @@ jobs:
           # over GitHub's 10 GB limit, causing LRU eviction churn (cold caches).
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
           # Save even when a test fails (#5465): the deps build is still good.
-          # rust-cache saves only after a successful job otherwise, and the
-          # develop Linux leg rarely finished green (a red test, or a newer push
-          # cancelling it), so on 2026-11-11 no Linux `rust-tests` cache existed
-          # for develop and every PR leg compiled the workspace cold. The shards
+          # rust-cache saves only after a successful job otherwise, so a red
+          # develop leg would leave no Linux `rust-tests` cache and every PR leg
+          # would compile the workspace cold. The shards
           # share one key (no matrix in it); the first to finish saves it.
           cache-on-failure: true
           # The key is spelled out (v0-rust-tests-<os>-<arch>-<env>-<lock>), not
@@ -2045,11 +2038,9 @@ jobs:
   # platform-independent TS sources, so it gates on Linux only (#2066); the
   # Windows/macOS Run Tests legs run the plain suite post-merge.
   #
-  # Two shards (lean PR lane, 2026-12-09; was three): on a PR each of the three
-  # ran ~7.5 min of tests (7.3/7.6/7.6 min, 31-32 PR runs each, 2026-12-08), so
-  # two cost one runner slot less for ~+4 min wall time. vitest splits by a
-  # sha1 hash of the file path; replaying that split over a develop run's
-  # per-file times gives 905/904 files and a 53/47 time split.
+  # Two shards: a third would save a few minutes of wall time for one more
+  # runner slot per PR. vitest splits by a sha1 hash of the file path, which
+  # gives the two shards about the same number of files and test time.
   frontend-tests:
     name: Frontend Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
@@ -2087,8 +2078,8 @@ jobs:
       # `--reporter=github-actions` keeps the failure annotations that vitest's
       # default CI reporters add; naming any reporter replaces the defaults.
       # Coverage is collected only off a PR: Frontend Tests (coverage), the one
-      # consumer of the blob reports, is post-merge only (CI strategy
-      # 2026-12-08), and the instrumentation slows every shard.
+      # consumer of the blob reports, is post-merge only, and the
+      # instrumentation slows every shard.
       - name: Run frontend tests (shard)
         env:
           TERMIHUB_VITEST_COVERAGE_SHARD: '1'
@@ -2117,11 +2108,10 @@ jobs:
   # over the whole suite, and the report is published. Runs only when
   # every shard passed.
   #
-  # POST-MERGE ONLY (CI strategy 2026-12-08), not a PR gate (pr-gate.mjs
-  # GATE_EXCLUDED): the PR keeps the two test shards, which run without
-  # coverage. Every push to develop/main and workflow_dispatch check the floors;
-  # a red develop run is the alarm, and the nightly Coverage ratchet is
-  # unchanged.
+  # POST-MERGE ONLY, not a PR gate (pr-gate.mjs GATE_EXCLUDED): the PR keeps
+  # the two test shards, which run without coverage. Every push to develop/main
+  # and workflow_dispatch check the floors; a red develop run is the alarm. The
+  # nightly Coverage ratchet runs separately.
   frontend-coverage:
     name: Frontend Tests (coverage)
     runs-on: ubuntu-latest
@@ -2353,10 +2343,10 @@ jobs:
           python3 scripts/build-test-inventory.py --stdout >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/build-test-inventory.py --check-baseline
 
-  # Dependency Security Audit moved to its own workflow, security-audit.yml
-  # (#3325): it runs on push to develop/main + daily, and on PRs only when a
-  # dependency manifest/lockfile changes — so a time-based RUSTSEC/yank no longer
-  # reds every unrelated PR at once.
+  # The dependency security audit lives in security-audit.yml (#3325): it runs
+  # on push to develop/main + daily, and on PRs only when a dependency
+  # manifest/lockfile changes, so a time-based RUSTSEC/yank does not red every
+  # unrelated PR at once.
 
   # Check conventional commits (PR only)
   commit-lint:

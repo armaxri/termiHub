@@ -1,15 +1,13 @@
 name: Post-merge Smoke (Linux)
 
-# A small real-app smoke after each merge (#7310,
-# maintainer decision 2026-12-11).
+# A small real-app smoke after each merge (#7310).
 #
-# Deliberate app changes kept breaking the real-app lanes, and each break was
-# found by a later nightly, never close to the change (#6691, #7036, ef6f6bb8a).
+# Deliberate app changes break the real-app lanes, and a nightly finds each
+# break far from the change.
 # This lane runs the tests marked `smoke` (one or two per major surface, see
 # docs/testing/ci.md -> "Post-merge smoke") against the app Dev Build already built
 # for the merged commit, so a drift shows within the hour with a short commit
-# range. It is not a per-PR check: that would need an app build on every PR
-# (lean PR lane).
+# range. It is not a per-PR check: that would need an app build on every PR.
 #
 # It builds nothing. dev-build.yml's `test-app-build` job stages the debug app
 # with the test bridge as the workflow artifact `test-app-linux-x64`, and its
@@ -48,7 +46,7 @@ on:
       - "scripts/internal/test-app-artifact.mjs"
 
 # Never cancelled: a newer dispatch replaces only a pending run, so every smoke
-# that started finishes and names its commit (CI strategy 2026-12-08).
+# that started finishes and names its commit.
 concurrency:
   group: post-merge-smoke-${{ github.ref }}
   cancel-in-progress: false

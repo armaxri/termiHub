@@ -1,11 +1,9 @@
 name: Rust Cache Warm
 
-# Keeps develop's Linux Rust test cache saved (#5469). Code Quality cancels a
-# superseded develop push run (#4119), and under steady merging almost every
-# run is superseded: on 2026-11-11, 23 of 25 develop push runs were cancelled.
-# rust-cache saves only in its post step at the end of a job, so the Linux
-# `Run Tests` shards never saved, no develop cache existed, and every PR
-# compiled the workspace cold (5-7 min per shard).
+# Keeps develop's Linux Rust test cache saved (#5469). rust-cache saves only in
+# its post step at the end of a job, so a develop run that does not finish
+# saves nothing, and without a develop cache every PR compiles the workspace
+# cold.
 #
 # This workflow does the compile only, in its own concurrency group that never
 # cancels. A newer push replaces a still-PENDING run but never kills a running

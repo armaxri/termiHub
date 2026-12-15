@@ -33,7 +33,7 @@ name: Release macOS Smoke
 # log holds no CSP violation (MT-APP-02); and the Gatekeeper path of the
 # unsigned beta (scripts/internal/release-smoke-gatekeeper.sh): a quarantined
 # DMG's app is rejected by spctl, the README's `xattr -dr` clears it, and it
-# then starts through LaunchServices. Since #6152 a short real-input scenario
+# then starts through LaunchServices. A short real-input scenario (#6152)
 # (scripts/internal/release-smoke-scenario.py) drives the installed app with
 # keys posted to its PID: terminal, read-back, Settings, Quit, and no CSP
 # violation or unhandled frontend error in its log.

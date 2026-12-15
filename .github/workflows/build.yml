@@ -1,11 +1,9 @@
 name: Build
 
-# POST-MERGE on develop (lean PR lane, 2026-12-09). A PR into develop no longer
-# runs this workflow: the release compile caught nothing the PR lane does not
-# already catch (its one failure in ~90 PR runs on 2026-12-08 was a tsc error that
-# Frontend Code Quality reports too; 0 failures in 318 runs before that), and it
-# cost two jobs and ~11 runner-minutes on every Rust or frontend PR. The cheap
-# compile signals stay on the PR: tsc/eslint (Frontend Code Quality), clippy
+# POST-MERGE on develop. A PR into develop does not run this workflow: the
+# release compile catches nothing the PR lane does not already catch, and it
+# costs two jobs on every Rust or frontend PR. The cheap compile signals run on
+# the PR: tsc/eslint (Frontend Code Quality), clippy
 # --all-targets (Rust Code Quality) and the Linux test build (Run Tests). Every
 # push to develop/main runs it, so its release-binary guards (plugin runner
 # digest, no test-bridge code, shell-integration CLI smoke) still grade every

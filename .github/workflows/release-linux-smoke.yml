@@ -11,8 +11,8 @@ name: Release Linux Smoke
 # scripts/internal/release-smoke-app-lifecycle.sh (#4011): the durable app log's
 # banner (version + pid), no ANSI, "termiHub exited cleanly" after a real window
 # close, append across relaunch, single-instance forwarding of --workspace /
-# --workspace-file, and no clean-exit line after kill -9. Since #4933 it also
-# grades, on the shipped binaries, what used to be guided-manual checks: a bare
+# --workspace-file, and no clean-exit line after kill -9. It also grades
+# (#4933), on the shipped binaries, what would otherwise be manual checks: a bare
 # relaunch keeps the first instance (MT-APP-04), a portable copy of the AppImage
 # launched twice is refused with its "already running" dialog (MT-APP-04), the
 # app window carries an icon and the packages ship the repository icons
@@ -325,9 +325,9 @@ jobs:
           # dbus-run-session. The log path is file_log.rs's Linux location.
           # The portable copy is the .AppImage FILE with portable.marker beside
           # it (#7348): its data/ must land beside the file, and the same-folder
-          # double launch is refused (#3100, #4933). The marker used to sit in
-          # an extracted image's usr/bin, which is not where an AppImage looks
-          # (#7316); that executable's-folder rule is graded by the Windows and
+          # double launch is refused (#3100, #4933). An extracted image's
+          # usr/bin is not where an AppImage looks for the marker (#7316); that
+          # executable's-folder rule is graded by the Windows and
           # macOS smokes and by utils/portable.rs's tests. No FUSE on a hosted
           # runner, so the image's runtime extracts itself and runs
           # (APPIMAGE_EXTRACT_AND_RUN; it sets APPIMAGE and APPDIR as a mount
@@ -422,8 +422,8 @@ jobs:
             2>&1 | tee deb-uninstall.log
 
       - name: Enforce smoke results
-        # The two headless GUI-launch smoke steps are load-bearing (#2646 fixed,
-        # enforced since #2669): the app is launched under xvfb, its --version and
+        # The two headless GUI-launch smoke steps are load-bearing (#2646,
+        # #2669): the app is launched under xvfb, its --version and
         # scripts/smoke-test.sh must pass, and any non-success fails the release.
         # The download/extract/install steps above already hard-fail on malformed or
         # non-installable artifacts.

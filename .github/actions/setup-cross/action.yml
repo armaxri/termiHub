@@ -37,7 +37,7 @@ runs:
         echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
     # Cache the verified tarball (#5105) so most runs skip the release-host
-    # download that 504'd three PR legs on 2026-11-09. Keyed on the pinned
+    # download, which can fail with a 504. Keyed on the pinned
     # version + sha256 from .github/cross-version, so a bump misses the cache.
     # The tarball is re-verified against the pin below even on a cache hit.
     # Restore everywhere; the save below runs only on develop/main (#5328).
@@ -54,7 +54,7 @@ runs:
         CROSS_VERSION: ${{ steps.pin.outputs.version }}
         CROSS_SHA256: ${{ steps.pin.outputs.sha256 }}
         # Authenticate the release download (#5105): an anonymous one shares
-        # GitHub's anonymous pool, which 504'd for hours on 2026-11-09.
+        # GitHub's anonymous pool, which can 504 for hours.
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail

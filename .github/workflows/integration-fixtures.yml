@@ -7,8 +7,7 @@ name: Integration (Docker fixtures)
 # "unhealthy" container) can rot unnoticed (#858). This lane brings the fixtures
 # up and runs that suite against them, so a broken fixture fails CI.
 #
-# Never on a PR (#5461, maintainer decision 2026-11-11: a PR gates on Build +
-# Code Quality only). It runs nightly, by hand, and post-merge on a path-filtered
+# Never on a PR (#5461: a PR gates on Build + Code Quality only). It runs nightly, by hand, and post-merge on a path-filtered
 # push to develop; a develop failure is fixed forward. Trigger it by hand from
 # the Actions tab ("Run workflow") on a PR branch when touching tests/docker or
 # core/tests. A release is never cut on the path-filtered push subset: the
@@ -45,7 +44,6 @@ on:
   # nightly run. The `require_docker!`-gated tests in core/tests self-skip in
   # Code Quality (which runs with no containers up), so a backend change would
   # otherwise sit on `develop` with its integration path unexercised (#2050).
-  # Before #5461 this was a pull_request trigger with the same paths.
   push:
     branches: [develop]
     paths:
@@ -242,7 +240,7 @@ jobs:
 
       - name: Build the Docker fixture images
         # Bounded retry (#2768): the image builds fetch from Ubuntu/Debian apt
-        # mirrors, and a transient mirror outage used to red unrelated PRs. The
+        # mirrors, and a transient mirror outage would red an unrelated run. The
         # Dockerfiles already retry apt itself; this retries the whole build up to
         # 3 times (cached layers make a retry cheap) before failing the job.
         run: |
@@ -582,7 +580,7 @@ jobs:
     # the fixture) turns a missing fixture into a hard failure, never a skip.
     #
     # Nightly / manual / release gate only -- not on the path-filtered develop
-    # pushes (a pull_request trigger before #5461): it costs a macOS and a
+    # pushes: it costs a macOS and a
     # Windows runner. Dispatch this workflow on a branch to try it. The whole recipe (fixture up -> suite -> sshd log on failure ->
     # teardown) is scripts/internal/run-native-sshd-suites.sh in the checked-out
     # tree, so the graded tree's recipe runs whatever copy of this file fired.

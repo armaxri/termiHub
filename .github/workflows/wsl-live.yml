@@ -13,14 +13,13 @@ name: WSL Live (Windows)
 # image lacks it (windows-2025 ships without WSL) and imports the distro. The
 # Debian file itself is fetched by scripts/internal/fetch-wsl-distro.sh
 # (resumable, retried, SHA-256 pinned) and cached in the Actions cache, because
-# setup-wsl's own non-resuming download was cut by salsa.debian.org on every
-# develop run once the cache entry was evicted (#5317). WSL 2 (the action's
+# setup-wsl's own download does not resume and salsa.debian.org cuts it once the
+# cache entry is evicted (#5317). WSL 2 (the action's
 # default and what users run) — the hosted Windows runners support the nested
 # virtualization it needs. Debian is the smallest mainstream distro, keeping the
 # cache footprint low; nothing under test is distro-specific.
 #
-# Never on a PR (#5461, maintainer decision 2026-11-11: a PR gates on Build +
-# Code Quality only; installing WSL plus a Windows build of the core crate costs
+# Never on a PR (#5461: a PR gates on Build + Code Quality only; installing WSL plus a Windows build of the core crate costs
 # several minutes): nightly + manual + post-merge pushes to develop that touch
 # the WSL code paths. A develop failure is fixed forward.
 # `TERMIHUB_REQUIRE_WSL=1` turns a missing distro from a skip into a failure, so

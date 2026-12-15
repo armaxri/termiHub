@@ -6,8 +6,7 @@ name: Windows SSH Host
 # and the Windows SSH host it deploys to. Covers MT-AGENT-18/19 (deploy +
 # install through a cmd.exe / PowerShell DefaultShell), MT-AGENT-20 (connect
 # over SSH exec `--stdio`) and MT-AGENT-24 (a named-pipe daemon session
-# survives a disconnect and is re-attached), which used to be manual because
-# there was no Windows SSH-host fixture, plus the `--version` probe and `--stdio`
+# survives a disconnect and is re-attached), plus the `--version` probe and `--stdio`
 # launch from an install path containing a space (#4067; backend.rs builds them).
 # A second phase runs agent/tests/native_sshd_agent_backends.rs against the same
 # host: what a Windows-hosted agent opens from there -- an SSH session with I/O,
@@ -41,13 +40,12 @@ name: Windows SSH Host
 # Stress dispatch (#6364): `-f mode=resize-repro` runs only the `bash` leg,
 # and in it only the SSH resize-then-type repro (control without and
 # production with the resize nudge), with `resize_rounds`, `resize_waits_ms`
-# (e.g. 250, where nightly 47037918720 typed) and `resize_load=sftp-transfer`
+# (e.g. 250) and `resize_load=sftp-transfer`
 # (a large SFTP upload to the same sshd during both sessions). Such a run is
 # its own concurrency group, so it never cancels the nightly or another
 # dispatch. docs/testing/ci.md -> "Stress repeat".
 #
-# Never on a PR (#5461, maintainer decision 2026-11-11: a PR gates on Build +
-# Code Quality only; a Windows build of the desktop crate costs several
+# Never on a PR (#5461: a PR gates on Build + Code Quality only; a Windows build of the desktop crate costs several
 # minutes): nightly + manual + post-merge pushes to develop that touch the
 # deploy/connect paths under test. A develop failure is fixed forward.
 

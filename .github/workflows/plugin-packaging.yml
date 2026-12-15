@@ -9,9 +9,9 @@ name: Plugin Packaging
 # against the library each OS built, and loads the fat package on Linux. Each
 # Unix OS also runs the OS-sandbox escape probe (#4186).
 #
-# Lane policy: POST-MERGE only (lean PR lane, 2026-12-09). Package-then-load
-# and the sandbox escape probe are integration grades, not build/lint/unit
-# checks, and a plugin-surface PR spent ~6 jobs (one on Windows) here. Every
+# Lane policy: POST-MERGE only. Package-then-load and the sandbox escape probe
+# are integration grades, not build/lint/unit checks, and would cost a
+# plugin-surface PR ~6 jobs (one on Windows). Every
 # push to develop/main runs it on all three platforms; a red develop run is
 # the alarm. The PR lane still clippies and unit-tests the plugin crates (Rust
 # Code Quality, Run Tests). To grade a PR branch before merging, dispatch it.

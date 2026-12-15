@@ -212,9 +212,8 @@ jobs:
     # The lane builds the app (debug) and launches it once per suite against live
     # Docker fixtures; a generous ceiling keeps a slow image build or a hung app
     # from being read as success, while still bounding a wedged run.
-    # 180 (was 120, #4017): the serial Linux leg took 116 of 120 min on
-    # 2026-10-06 while ~150 Docker suites were still failing fast on a
-    # compose-name conflict; with those running for real it no longer fits.
+    # 180 (#4017): the serial Linux leg with every Docker suite running for real
+    # does not fit in 120 min.
     # A hang is bounded per test phase by the harness' hang guard
     # (tests/system/termihub_harness/hang_guard.py), not by this ceiling. It
     # arms on xdist workers, so every lane runs under xdist — the Linux leg
@@ -473,8 +472,8 @@ jobs:
         run: brew install socat
 
       - name: Keep the macOS crash dialog off the test desktop (#6367)
-        # A test app that crashes (run 47240681658: a WebKit segfault while the
-        # multi-window grade closed a window) leaves the "quit unexpectedly"
+        # A test app that crashes (e.g. a WebKit segfault while the multi-window
+        # grade closes a window) leaves the "quit unexpectedly"
         # alert on screen for the rest of the job. It floats above the pinned
         # test window, so every later real click there lands on the alert: the
         # OS-input grades' double-click selected nothing (the copy grades read
@@ -495,9 +494,8 @@ jobs:
       - name: Build the deployed-agent test binary (Linux, static musl)
         # The deployed-agent suites (remote-agent*, incl. the real-swap update
         # e2e, #4083) bake a static-musl `--features test-hooks` agent into their
-        # containers. Before #4092 the runner had no cross-rs, so the harness'
-        # build failed and every one of those suites SKIPPED on every night.
-        # The recipe lives in the checked-out tree (#3664): it installs the
+        # containers. Without cross-rs on the runner the harness' build fails
+        # and every one of those suites SKIPS (#4092). The recipe lives in the checked-out tree (#3664): it installs the
         # pinned cross-rs and builds with its stock image, like agent.yml. The
         # harness runs the same script itself on CI (a no-op once this step has
         # built), so the develop leg is covered even before this step reaches
@@ -692,13 +690,12 @@ jobs:
       - name: Warm up the WebView2 runtime (Windows)
         # #6437: the bulk lane's first launch on each xdist worker meets the
         # same cold WebView2 runtime as the display grades (#6427, see the
-        # `display-grades` job). In 18 nightlies (45209577885..47395913234)
-        # the lane's slowest app-connect was its first launch, 5.6-29.5 s
-        # against a p50 of ~2 s and the 35 s limit; 46019773647 reached
-        # 29.5 s. Warming the runtime here keeps that first launch off the
+        # `display-grades` job): the lane's slowest app-connect is its first
+        # launch, which can come close to the 35 s limit while a warm launch
+        # takes ~2 s. Warming the runtime here keeps that first launch off the
         # 35 s limit, so a cold start never surfaces as a rerun charged to
         # whichever suite launched first. The OS-input step after the bulk
-        # step already starts warm (its launches: 2.3-3.5 s max).
+        # step already starts warm.
         id: webview_warmup
         if: runner.os == 'Windows'
         shell: bash
@@ -729,11 +726,10 @@ jobs:
         # Worker count is a FIXED per-OS cap, not `-n auto` (#2660). Each worker
         # launches a full Tauri app, so `-n auto` (one worker per core) over-
         # subscribed the ~3-core macos-latest runner: 3–4 concurrent apps thrashed
-        # CPU/memory and the 30s per-op UI waits timed out under load — run
-        # 33999534618 lost 9 previously-passing tests to `timed out waiting for …`
-        # while still taking ~110 of the 120 min.
+        # CPU/memory and the 30s per-op UI waits timed out under load
+        # (`timed out waiting for …`).
         #
-        # Both parallel runners now cap at 2 workers (#2690). The original cap
+        # Both parallel runners cap at 2 workers (#2690). The original cap
         # followed a "cores − 1" rule (macOS ~3 cores → 2; Windows ~4 → 3), but
         # that counted one worker as ~one core of load. It is not: each worker
         # runs a full webview app, and on Windows that app is WebView2 — a
@@ -805,9 +801,9 @@ jobs:
         # test_renderer_recovery.py (#6374) runs here too: it SIGKILLs the app's
         # WebKit WebContent process, which macOS attributes only by responsible
         # process, shared by every test app the runner starts. In the bulk step
-        # it killed the other worker's renderer and crashed that worker's test
-        # (nightly 2026-12-10, a serial test); the harness now refuses an
-        # ambiguous renderer, and here no other test app is running.
+        # it could kill the other worker's renderer and crash that worker's test;
+        # the harness refuses an ambiguous renderer, and here no other test app
+        # is running.
         #
         # !cancelled(): runs even when the bulk step failed, so a bulk red never
         # hides these grades. --reruns 0 (#6148): a grade is honest on its first
@@ -1195,7 +1191,7 @@ jobs:
         # scale to 1.5 (devicePixelRatio 1.5), which TERMIHUB_EXPECT_DEVICE_PIXEL_RATIO
         # makes the grade check. WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS with
         # --force-device-scale-factor does NOT work: WebView2 keeps the page at
-        # the monitor's scale (nightly 47353353809 graded at 1.0). Runs even
+        # the monitor's scale (the grade then reads 1.0). Runs even
         # when the step above failed.
         if: (success() || failure()) && runner.os == 'Windows'
         shell: bash
@@ -1341,8 +1337,8 @@ jobs:
   #
   # Plain `cargo test`, the same selection as code-quality.yml's "Agent Live
   # Tests (Windows, serial)" build (`--all-features`, core's test-support
-  # features included). Linux-only: Windows-on-ARM tests are out of scope for now
-  # (maintainer decision on #5178, 2026-11-11).
+  # features included). Linux-only: Windows-on-ARM tests are out of scope
+  # (#5178).
   arm64-core-agent-tests:
     needs: setup
     if: github.event.inputs.arm64 != 'never'
