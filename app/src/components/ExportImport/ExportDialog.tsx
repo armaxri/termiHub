@@ -1,7 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { save } from "@/services/nativeDialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { exportConnectionsEncrypted } from "@/services/api";
+import { exportConnectionsEncrypted, saveExportFile } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -93,7 +92,9 @@ export function ExportDialog() {
         return;
       }
 
-      await writeTextFile(filePath, json);
+      // Atomic and verified (#7687): a failed save keeps the file that was
+      // there. The export may carry credentials, so it is private.
+      await saveExportFile(filePath, json, { private: true });
       setOpen(false);
     } catch (err) {
       setError(errorMessage(err));

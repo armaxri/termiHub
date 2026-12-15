@@ -19,6 +19,7 @@ pub(crate) mod docker_fixture_gate;
 pub mod download;
 pub mod errors;
 pub mod expand;
+pub mod export_save;
 pub mod file_log;
 /// Rotating, size-capped application log file written to the platform's
 /// conventional log directory (#1570).

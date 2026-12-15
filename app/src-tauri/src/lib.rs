@@ -1130,6 +1130,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::backup::list_backup_sections,
             commands::backup::export_backup,
             commands::backup::save_backup_file,
+            commands::export_file::save_export_file,
             commands::backup::read_backup_header,
             commands::backup::preview_backup_restore,
             commands::backup::apply_backup_restore,

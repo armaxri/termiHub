@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { saveExportFile } from "@/services/api";
 import { AppSettings } from "@/types/connection";
 import type { ThemeDefinition } from "@/themes/types";
 import { AppearanceSettings } from "./AppearanceSettings";
@@ -15,6 +16,10 @@ const toastError = vi.fn();
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn(), open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn(), readTextFile: vi.fn() }));
+vi.mock("@/services/api", async (orig) => ({
+  ...(await orig<typeof import("@/services/api")>()),
+  saveExportFile: vi.fn(),
+}));
 
 // Keep the real theme helpers (createCustomTheme, resolve, encode, IO) but stub
 // the applyTheme/previewTheme side effects so the tests don't mutate global CSS.
@@ -40,6 +45,7 @@ const mockedSave = vi.mocked(save);
 const mockedOpen = vi.mocked(open);
 const mockedWriteTextFile = vi.mocked(writeTextFile);
 const mockedReadTextFile = vi.mocked(readTextFile);
+const mockedSaveExportFile = vi.mocked(saveExportFile);
 
 /** Flush pending microtasks so async dialog handlers settle. */
 async function flush() {
@@ -321,6 +327,7 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     mockedOpen.mockReset();
     mockedWriteTextFile.mockReset();
     mockedReadTextFile.mockReset();
+    mockedSaveExportFile.mockReset();
   });
 
   afterEach(() => {
@@ -344,17 +351,20 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     expect((byId("appearance-theme-export") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("serializes the selected theme and writes it to the chosen file", async () => {
+  it("serializes the selected theme and saves it atomically to the chosen file", async () => {
     mockedSave.mockResolvedValue("/tmp/ocean.json");
-    mockedWriteTextFile.mockResolvedValue(undefined);
+    mockedSaveExportFile.mockResolvedValue(undefined);
     renderWith(withOcean);
 
     act(() => (byId("appearance-theme-export") as HTMLButtonElement).click());
     await flush();
 
-    expect(mockedWriteTextFile).toHaveBeenCalledTimes(1);
-    const [path, contents] = mockedWriteTextFile.mock.calls[0] as [string, string];
+    // #7687: the backend saves it atomically; the webview never truncates it.
+    expect(mockedWriteTextFile).not.toHaveBeenCalled();
+    expect(mockedSaveExportFile).toHaveBeenCalledTimes(1);
+    const [path, contents, options] = mockedSaveExportFile.mock.calls[0];
     expect(path).toBe("/tmp/ocean.json");
+    expect(options).toEqual({ private: false });
     const parsed = JSON.parse(contents) as Record<string, unknown>;
     expect(parsed.$schema).toBe("termihub-theme-v1");
     expect(parsed.name).toBe("Ocean");
@@ -368,7 +378,7 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     act(() => (byId("appearance-theme-export") as HTMLButtonElement).click());
     await flush();
 
-    expect(mockedWriteTextFile).not.toHaveBeenCalled();
+    expect(mockedSaveExportFile).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 

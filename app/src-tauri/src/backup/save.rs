@@ -17,20 +17,17 @@
 //! An encrypted backup is always private to the user (`0600` on Unix); an
 //! unencrypted one keeps the mode of the file it replaces, and a new file
 //! starts private.
+//!
+//! The atomic, verified write is the shared [`crate::utils::export_save`].
 
 use std::path::Path;
 
-use termihub_core::util::persist::write_atomic_verified;
-
 use super::restore;
 use crate::credential::vault::VaultError;
+use crate::utils::export_save::{self, file_name, SaveFailure, SaveMode};
 
 fn other(message: String) -> VaultError {
     VaultError::Other { message }
-}
-
-fn file_name(path: &Path) -> String {
-    crate::utils::fs::file_name_of(&path.to_string_lossy())
 }
 
 /// Refuse a path the save dialog did not hand out: the command writes only
@@ -43,13 +40,7 @@ fn file_name(path: &Path) -> String {
 ///
 /// [`VaultError::Other`] when `path` is relative or was not granted.
 pub fn ensure_dialog_path(path: &Path, granted: bool) -> Result<(), VaultError> {
-    if !path.is_absolute() || !granted {
-        return Err(other(format!(
-            "termiHub can only save the backup where you chose in the save dialog, not to {}.",
-            path.display()
-        )));
-    }
-    Ok(())
+    export_save::ensure_dialog_path(path, granted).map_err(other)
 }
 
 /// Check that the file at `path` holds exactly `expected` and is a readable
@@ -60,18 +51,8 @@ pub fn ensure_dialog_path(path: &Path, granted: bool) -> Result<(), VaultError> 
 /// [`VaultError::Other`] when the file cannot be read, differs from
 /// `expected`, or does not parse as a backup.
 pub fn verify_written(path: &Path, expected: &str) -> Result<(), VaultError> {
-    let written = std::fs::read(path)
-        .map_err(|e| other(format!("the saved file could not be read back: {e}")))?;
-    if written != expected.as_bytes() {
-        return Err(other(format!(
-            "the saved file did not read back the same ({} of {} bytes)",
-            written.len(),
-            expected.len()
-        )));
-    }
-    let text = std::str::from_utf8(&written)
-        .map_err(|_| other("the saved file is not valid text".to_string()))?;
-    restore::header(text)
+    export_save::read_back(path, expected).map_err(other)?;
+    restore::header(expected)
         .map_err(|e| other(format!("the saved file is not a readable backup: {e}")))?;
     Ok(())
 }
@@ -96,25 +77,22 @@ pub(super) fn save_backup_file_with(
 ) -> Result<(), VaultError> {
     let header = restore::header(json)?;
     let name = file_name(path);
-    let mut verify_error = None;
-    let written = write_atomic_verified(path, json, !header.encrypted, |tmp| {
-        verify(tmp, json).map_err(|e| {
-            let message = e.to_string();
-            verify_error = Some(e);
-            std::io::Error::other(message)
-        })
-    });
-    if let Err(e) = written {
-        let reason = verify_error.map_or_else(|| e.to_string(), |v| v.to_string());
-        return Err(other(format!(
+    let mode = if header.encrypted {
+        SaveMode::Private
+    } else {
+        SaveMode::KeepElsePrivate
+    };
+    export_save::save_verified(path, json, mode, |tmp, expected| {
+        verify(tmp, expected).map_err(|e| e.to_string())
+    })
+    .map_err(|failure| match failure {
+        SaveFailure::NotSaved(reason) => other(format!(
             "Could not save the backup to {name}: {reason}. The file that was there is left \
              unchanged."
-        )));
-    }
-    verify_written(path, json).map_err(|e| {
-        other(format!(
-            "The backup was saved to {name}, but reading it back failed: {e}. Save it again, or \
-             to another place."
-        ))
+        )),
+        SaveFailure::ReadBackFailed(reason) => other(format!(
+            "The backup was saved to {name}, but reading it back failed: {reason}. Save it again, \
+             or to another place."
+        )),
     })
 }
