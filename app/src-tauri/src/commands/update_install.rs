@@ -25,11 +25,12 @@
 //! tested without a Tauri runtime.
 
 use std::sync::Mutex;
+use std::time::Duration;
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::{Update, UpdaterBuilder, UpdaterExt};
 use tracing::{info, warn};
 
 use super::update_develop::UpdateChannel;
@@ -97,6 +98,9 @@ pub enum AppUpdateErrorKind {
     Unavailable,
     /// The update server could not be reached, or the download stopped.
     Network,
+    /// The update server stopped answering: no data arrived within the stall
+    /// bound while reading the manifest or downloading the bundle (#7670).
+    Timeout,
     /// The update manifest (`latest.json`) is missing, unreadable or has no
     /// build for this install.
     Manifest,
@@ -135,6 +139,58 @@ impl AppUpdateError {
     }
 }
 
+/// Network bounds of the in-app update requests (#7670).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UpdaterTimeouts {
+    /// Bound on opening a connection.
+    pub connect: Duration,
+    /// Bound on each wait for data: a manifest or download that receives
+    /// nothing for this long fails.
+    pub stall: Duration,
+}
+
+impl UpdaterTimeouts {
+    /// The bounds the app uses.
+    pub const DEFAULT: Self = Self {
+        connect: Duration::from_secs(15),
+        stall: Duration::from_secs(60),
+    };
+}
+
+/// Apply `timeouts` to every request of the updater built from `builder`: the
+/// manifest fetch and the bundle download.
+///
+/// The stall bound is the HTTP client's read timeout, which applies to each
+/// read and resets whenever data arrives. A silent server fails, while a slow
+/// download that keeps moving is never cut off by wall-clock time (the plugin's
+/// own `timeout` would bound the whole download).
+pub fn bounded_updater(builder: UpdaterBuilder, timeouts: UpdaterTimeouts) -> UpdaterBuilder {
+    builder.configure_client(move |client| {
+        client
+            .connect_timeout(timeouts.connect)
+            .read_timeout(timeouts.stall)
+    })
+}
+
+/// Whether an updater error is a connect or read timeout.
+fn is_timeout(err: &tauri_plugin_updater::Error) -> bool {
+    if let tauri_plugin_updater::Error::Reqwest(e) = err {
+        if e.is_timeout() {
+            return true;
+        }
+    }
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(err);
+    while let Some(e) = source {
+        if e.downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::TimedOut)
+        {
+            return true;
+        }
+        source = e.source();
+    }
+    false
+}
+
 /// The step of the in-app update an updater error came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateStage {
@@ -149,7 +205,8 @@ pub enum UpdateStage {
 /// Classify an updater plugin error from `stage`.
 ///
 /// A signature or signed-version failure is [`AppUpdateErrorKind::Signature`]
-/// at every stage (`install` re-verifies the bytes). Transport errors are
+/// at every stage (`install` re-verifies the bytes). A connect or stall
+/// timeout is [`AppUpdateErrorKind::Timeout`]. Other transport errors are
 /// [`AppUpdateErrorKind::Network`]; anything else reading the manifest is
 /// [`AppUpdateErrorKind::Manifest`], while downloading it is a network error,
 /// and while installing an install error.
@@ -165,6 +222,7 @@ pub fn classify_updater_error(
         | E::SignedVersionMismatch { .. }
         | E::MissingSignedVersion => AppUpdateErrorKind::Signature,
         _ if stage == UpdateStage::Install => AppUpdateErrorKind::Install,
+        _ if is_timeout(err) => AppUpdateErrorKind::Timeout,
         E::Reqwest(_) | E::Network(_) | E::Io(_) | E::Http(_) => AppUpdateErrorKind::Network,
         _ if stage == UpdateStage::Download => AppUpdateErrorKind::Network,
         _ => AppUpdateErrorKind::Manifest,
@@ -479,7 +537,10 @@ pub async fn download_app_update(
     let running = app.package_info().version.to_string();
     info!(%target, %expected_version, %running, "Downloading in-app update");
 
-    let mut builder = app.updater_builder().target(target);
+    let mut builder = bounded_updater(
+        app.updater_builder().target(target),
+        UpdaterTimeouts::DEFAULT,
+    );
     if let Some(properties) = installer_restart_properties(&ctx) {
         // Our own AUTOLAUNCHAPP/LAUNCHAPPARGS; the plugin's would drop the identity.
         info!("The installer restart carries this instance's identity (test build)");

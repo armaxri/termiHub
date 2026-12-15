@@ -7,4 +7,4 @@
  * `Signature` failure is a security event: the file was rejected and nothing
  * was installed, and the app never offers to install it anyway.
  */
-export type AppUpdateErrorKind = "unavailable" | "network" | "manifest" | "signature" | "versionMismatch" | "install" | "restart";
+export type AppUpdateErrorKind = "unavailable" | "network" | "timeout" | "manifest" | "signature" | "versionMismatch" | "install" | "restart";

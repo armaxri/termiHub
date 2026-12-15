@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use anyhow::Context;
 use chrono::{DateTime, Utc};
 use semver::Version;
@@ -237,6 +239,37 @@ fn parse_tag(tag: &str) -> anyhow::Result<Version> {
     Version::parse(stripped).with_context(|| format!("Invalid version tag: {tag}"))
 }
 
+/// Network bounds of the update check (#7670).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CheckTimeouts {
+    /// Bound on opening the connection.
+    connect: Duration,
+    /// Bound on the whole request, body included. The feed is a small JSON.
+    total: Duration,
+}
+
+impl CheckTimeouts {
+    /// The bounds the app uses.
+    const DEFAULT: Self = Self {
+        connect: Duration::from_secs(15),
+        total: Duration::from_secs(30),
+    };
+}
+
+/// The reason a timed-out update check reports (#7670).
+const CHECK_TIMEOUT_REASON: &str = "The update server did not respond in time";
+
+/// The HTTP client of the update check, bounded by `timeouts`: a silent server
+/// fails the check instead of leaving it pending until the app quits (#7670).
+fn check_client(running_version: &str, timeouts: CheckTimeouts) -> anyhow::Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent(format!("termiHub/{running_version}"))
+        .connect_timeout(timeouts.connect)
+        .timeout(timeouts.total)
+        .build()
+        .context("Failed to build HTTP client")
+}
+
 /// GET a GitHub API URL and decode the JSON body.
 ///
 /// Returns `Err` on network / HTTP / parse failures so callers can handle them
@@ -252,16 +285,30 @@ async fn fetch_github_json<T: serde::de::DeserializeOwned>(
     #[cfg(feature = "test-bridge")]
     let url = rebased.as_deref().unwrap_or(url);
 
-    let client = reqwest::Client::builder()
-        .user_agent(format!("termiHub/{running_version}"))
-        .build()
-        .context("Failed to build HTTP client")?;
+    let client = check_client(running_version, CheckTimeouts::DEFAULT)?;
+    get_json(&client, url).await
+}
 
+/// `err` with `context`, or with [`CHECK_TIMEOUT_REASON`] when it timed out.
+fn check_error(err: reqwest::Error, context: &'static str) -> anyhow::Error {
+    let context = if err.is_timeout() {
+        CHECK_TIMEOUT_REASON
+    } else {
+        context
+    };
+    anyhow::Error::new(err).context(context)
+}
+
+/// GET `url` with `client` and decode the JSON body.
+async fn get_json<T: serde::de::DeserializeOwned>(
+    client: &reqwest::Client,
+    url: &str,
+) -> anyhow::Result<T> {
     let response = client
         .get(url)
         .send()
         .await
-        .context("Failed to reach GitHub API")?;
+        .map_err(|e| check_error(e, "Failed to reach GitHub API"))?;
 
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(anyhow::Error::new(ReleaseNotFound));
@@ -274,7 +321,7 @@ async fn fetch_github_json<T: serde::de::DeserializeOwned>(
     response
         .json()
         .await
-        .context("Failed to parse GitHub API response")
+        .map_err(|e| check_error(e, "Failed to parse GitHub API response"))
 }
 
 /// Compare a stable-channel release against `running_version` by semver.
@@ -1139,5 +1186,70 @@ mod tests {
         let json = serde_json::to_value(&skipped).unwrap();
         assert_eq!(json["outcome"], "skippedRateLimited");
         assert!(json.get("failureReason").is_none());
+    }
+
+    // ── network bounds (#7670) ───────────────────────────────────────────────
+
+    /// Short bounds so the stall tests settle in about a second.
+    const TEST_TIMEOUTS: CheckTimeouts = CheckTimeouts {
+        connect: Duration::from_secs(2),
+        total: Duration::from_millis(800),
+    };
+
+    /// A guard far past the test bounds: the check must settle well within it.
+    const GUARD: Duration = Duration::from_secs(10);
+
+    #[tokio::test]
+    async fn check_times_out_on_a_server_that_accepts_and_goes_silent() {
+        use crate::commands::test_http_server::{Route, TestServer};
+        let server = TestServer::start(vec![("/releases/latest", Route::Stall)]).await;
+        let client = check_client("0.1.0", TEST_TIMEOUTS).unwrap();
+        let started = std::time::Instant::now();
+        let result = tokio::time::timeout(
+            GUARD,
+            get_json::<GitHubRelease>(&client, &server.url("/releases/latest")),
+        )
+        .await
+        .expect("the update check must not hang on a silent server");
+        let err = result.expect_err("a silent server is a failed check");
+        assert!(started.elapsed() < Duration::from_secs(5));
+        let text = format!("{err:#}");
+        assert!(
+            text.contains("did not respond in time"),
+            "the reason names the timeout: {text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn check_times_out_when_the_body_stalls() {
+        use crate::commands::test_http_server::{Route, TestServer};
+        let body = br#"{"tag_name":"v9.9.9","prerelease":false,"body":"","html_url":"x"}"#;
+        let server = TestServer::start(vec![(
+            "/releases/latest",
+            Route::Dribble {
+                body: body.to_vec(),
+                interval: Duration::from_millis(1),
+                stall_after: Some(5),
+            },
+        )])
+        .await;
+        let client = check_client("0.1.0", TEST_TIMEOUTS).unwrap();
+        let result = tokio::time::timeout(
+            GUARD,
+            get_json::<GitHubRelease>(&client, &server.url("/releases/latest")),
+        )
+        .await
+        .expect("the update check must not hang on a stalled body");
+        let text = format!(
+            "{:#}",
+            result.expect_err("a stalled body is a failed check")
+        );
+        assert!(text.contains("did not respond in time"), "{text}");
+    }
+
+    #[test]
+    fn default_check_bounds_match_the_small_feed() {
+        assert_eq!(CheckTimeouts::DEFAULT.connect, Duration::from_secs(15));
+        assert_eq!(CheckTimeouts::DEFAULT.total, Duration::from_secs(30));
     }
 }

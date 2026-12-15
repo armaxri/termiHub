@@ -6,6 +6,7 @@ import { describeAppUpdateError, toAppUpdateError } from "./appUpdateError";
 const ALL_KINDS: AppUpdateErrorKind[] = [
   "unavailable",
   "network",
+  "timeout",
   "manifest",
   "signature",
   "versionMismatch",
@@ -45,8 +46,25 @@ describe("describeAppUpdateError (#6898)", () => {
     expect(`${copy.summary} ${copy.nextStep}`).not.toMatch(/download failed/i);
   });
 
-  it("offers Retry only for a dropped download", () => {
-    expect(ALL_KINDS.filter((k) => describeAppUpdateError(k).retryable)).toEqual(["network"]);
+  it("offers Retry only for a dropped or stalled download", () => {
+    expect(ALL_KINDS.filter((k) => describeAppUpdateError(k).retryable)).toEqual([
+      "network",
+      "timeout",
+    ]);
+  });
+
+  it("says a stalled update stopped, installed nothing, and can be retried (#7670)", () => {
+    const copy = describeAppUpdateError("timeout");
+    expect(copy.summary).toBe(
+      "The update server stopped responding, so the download was stopped. Nothing was installed."
+    );
+    expect(copy.retryable).toBe(true);
+  });
+
+  it("reads a backend timeout rejection as a timeout (#7670)", () => {
+    expect(
+      toAppUpdateError({ kind: "timeout", message: "operation timed out" }, "network")
+    ).toEqual({ kind: "timeout", message: "operation timed out" });
   });
 
   it("says plainly that a refused signature installed nothing and points to the downloads page", () => {
