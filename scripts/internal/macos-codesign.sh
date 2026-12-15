@@ -182,7 +182,7 @@ preflight_one() {
         echo "::error::preflight: $path carries entitlements $got, expected $want (${ent:-none})" >&2
         return 1
     fi
-    echo "ok    preflight: $path (runtime$([ "$want_ts" -eq 1 ] && echo ', timestamp'), entitlements ${ent:+$(basename "$ent")}${ent:-none})"
+    echo "ok    preflight: $path (runtime$([ "$want_ts" -eq 1 ] && echo ', timestamp'), entitlements $(basename "${ent:-none}"))"
 }
 
 # preflight [--timestamp] <path>...: offline notarization preflight.

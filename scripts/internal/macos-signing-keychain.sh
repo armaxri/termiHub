@@ -30,7 +30,8 @@
 #           (and, for a teamId pin, TERMIHUB_MACOS_SIGNING_TEAM_ID) to
 #           $GITHUB_ENV (read by the signing steps) and enabled=true (and
 #           developer_id=true|false) to $GITHUB_OUTPUT.
-#       MACOS_SIGNING_PIN_FILE overrides the pin file (local testing only).
+#       MACOS_SIGNING_PIN_FILE overrides the pin file and
+#       MACOS_SIGNING_KEYCHAIN_NAME the keychain's file name (local testing only).
 #   --help, -h  Show this help.
 #
 # The keychain password is random, never printed, and only lives in this
@@ -45,7 +46,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PIN_FILE="${MACOS_SIGNING_PIN_FILE:-$SCRIPT_DIR/macos-signing-identity.json}"
 
 usage() {
-    sed -n '3,39p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -146,10 +147,17 @@ developer_id_cert() {
 }
 
 ci_import() {
-    local pinned team sha1 have_p12 have_pw
+    local pinned team sha1 have_p12 have_pw kc
     : "${GITHUB_ENV:?ci-import runs in GitHub Actions (GITHUB_ENV unset)}"
     : "${GITHUB_OUTPUT:?ci-import runs in GitHub Actions (GITHUB_OUTPUT unset)}"
     : "${RUNNER_TEMP:?ci-import runs in GitHub Actions (RUNNER_TEMP unset)}"
+    kc="${MACOS_SIGNING_KEYCHAIN_NAME:-termihub-signing.keychain-db}"
+    case "$kc" in
+    */*) die "MACOS_SIGNING_KEYCHAIN_NAME must be a file name, not a path" ;;
+    *.keychain-db) ;;
+    *) die "MACOS_SIGNING_KEYCHAIN_NAME must end in .keychain-db" ;;
+    esac
+    kc="$RUNNER_TEMP/$kc"
     pinned="$(node "$SCRIPT_DIR/macos-signing.mjs" pinned --file "$PIN_FILE")"
     team="$(node "$SCRIPT_DIR/macos-signing.mjs" pinned-team --file "$PIN_FILE")"
     # All or none: one secret without the other is a half-done setup.
@@ -182,22 +190,22 @@ ci_import() {
         printf '%s' "$MACOS_SIGNING_P12_BASE64" | base64 --decode >"$CI_WORK/identity.p12"
         printf '%s' "$MACOS_SIGNING_P12_PASSWORD" >"$CI_WORK/password"
     )
-    sha1="$(create_keychain "$RUNNER_TEMP/termihub-signing.keychain-db" \
+    sha1="$(create_keychain "$kc" \
         "$CI_WORK/identity.p12" "$CI_WORK/password")"
     if [ -n "$team" ]; then
-        if ! developer_id_cert "$RUNNER_TEMP/termihub-signing.keychain-db" "$sha1" "$team"; then
-            delete_keychain "$RUNNER_TEMP/termihub-signing.keychain-db"
+        if ! developer_id_cert "$kc" "$sha1" "$team"; then
+            delete_keychain "$kc"
             echo "::error::The MACOS_SIGNING_P12_BASE64 secret holds certificate $sha1, which is not a Developer ID Application certificate of the pinned team $team (scripts/internal/macos-signing-identity.json). Signing with another team would make every installed copy lose its keychain access, and notarization would fail."
             return 1
         fi
     elif [ "$sha1" != "$pinned" ]; then
-        delete_keychain "$RUNNER_TEMP/termihub-signing.keychain-db"
+        delete_keychain "$kc"
         echo "::error::The MACOS_SIGNING_P12_BASE64 secret holds certificate $sha1, but scripts/internal/macos-signing-identity.json pins $pinned. Signing with another certificate would make every installed copy lose its keychain access."
         return 1
     fi
     {
         echo "TERMIHUB_MACOS_SIGNING_IDENTITY=$sha1"
-        echo "TERMIHUB_MACOS_SIGNING_KEYCHAIN=$RUNNER_TEMP/termihub-signing.keychain-db"
+        echo "TERMIHUB_MACOS_SIGNING_KEYCHAIN=$kc"
         [ -z "$team" ] || echo "TERMIHUB_MACOS_SIGNING_TEAM_ID=$team"
     } >>"$GITHUB_ENV"
     {
