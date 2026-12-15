@@ -1038,6 +1038,30 @@ mod tests {
     }
 
     #[test]
+    fn rolled_back_releases_are_matched_by_digest_and_bounded() {
+        let mut update = UpdateState::default();
+        update.record_rolled_back("AB", "0.3.0", "t".to_string());
+        update.record_rolled_back("ab", "0.3.0", "t".to_string());
+        assert_eq!(update.rolled_back.len(), 1, "one record per digest");
+        assert!(update.is_rolled_back(" Ab "));
+        assert!(!update.is_rolled_back("cd"));
+        for i in 0..20 {
+            update.record_rolled_back(&format!("{i:02x}"), "0.4.0", "t".to_string());
+        }
+        assert!(update.rolled_back.len() <= MAX_ROLLED_BACK);
+        assert!(update.is_rolled_back("13"), "the newest record is kept");
+        assert!(update.forget_rolled_back("13"));
+        assert!(!update.is_rolled_back("13"));
+    }
+
+    #[test]
+    fn state_without_rolled_back_loads_empty() {
+        let state: AgentState =
+            serde_json::from_str(r#"{"version":1,"sessions":{},"update":{}}"#).unwrap();
+        assert!(state.update.rolled_back.is_empty());
+    }
+
+    #[test]
     fn pending_update_without_expected_sha256_loads_as_none() {
         // A `pending_update` written by an agent that predates the
         // digest field must still load — the missing field defaults to `None`

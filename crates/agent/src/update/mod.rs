@@ -1038,6 +1038,103 @@ mod tests {
             .is_some());
     }
 
+    /// Record `sha256` as a release that was rolled back on this host (#7702).
+    fn mark_rolled_back(state_path: &std::path::Path, sha256: &str, version: &str) {
+        AgentState::mutate_locked(state_path, |s| {
+            s.update
+                .record_rolled_back(sha256, version, "2026-12-15T00:00:00Z".to_string());
+        });
+    }
+
+    #[tokio::test]
+    async fn a_rolled_back_release_is_not_restaged_by_the_poll() {
+        let server = MockServer::start().await;
+        mount_update_release(&server).await;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let state_path = tmp.path().join("state.json");
+        let staging_dir = tmp.path().join("updates");
+        mark_rolled_back(&state_path, SHA256_OF_ABC, "0.3.0");
+        let config = test_config(
+            format!("{}/releases/latest", server.uri()),
+            staging_dir.clone(),
+            UpdateStrategy::Deferred,
+        );
+        let (mgr, applied) = recording_manager(state_path.clone());
+        let (tx, mut rx) = mpsc::unbounded_channel();
+
+        run_check_once(&config, &reqwest::Client::new(), &mgr, &tx)
+            .await
+            .unwrap();
+
+        assert!(
+            applied.lock().unwrap().is_empty(),
+            "a release that was rolled back is not applied again"
+        );
+        assert!(mgr.pending_update_for_test().await.is_none());
+        assert!(
+            !staging_dir.join("termihub-agent-linux-x64").exists(),
+            "the rolled-back binary is not downloaded again"
+        );
+        assert!(
+            try_recv(&mut rx).is_none(),
+            "agent.update_available is not re-sent for a rolled-back release"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_rolled_back_release_is_not_announced_while_busy() {
+        let server = MockServer::start().await;
+        mount_update_release(&server).await;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let state_path = tmp.path().join("state.json");
+        mark_rolled_back(&state_path, SHA256_OF_ABC, "0.3.0");
+        let config = test_config(
+            format!("{}/releases/latest", server.uri()),
+            tmp.path().join("updates"),
+            UpdateStrategy::Immediate,
+        );
+        let (mgr, _applied) = recording_manager(state_path);
+        mgr.create_stub_session("stub", "A".to_string(), serde_json::json!({}))
+            .await
+            .unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+
+        run_check_once(&config, &reqwest::Client::new(), &mgr, &tx)
+            .await
+            .unwrap();
+
+        assert!(try_recv(&mut rx).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_newer_release_is_staged_after_a_rollback() {
+        // An older release (another digest) was rolled back; v0.3.0 is new.
+        let server = MockServer::start().await;
+        mount_update_release(&server).await;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let state_path = tmp.path().join("state.json");
+        mark_rolled_back(&state_path, &"0".repeat(64), "0.2.9");
+        let config = test_config(
+            format!("{}/releases/latest", server.uri()),
+            tmp.path().join("updates"),
+            UpdateStrategy::Deferred,
+        );
+        let (mgr, applied) = recording_manager(state_path);
+        let (tx, mut rx) = mpsc::unbounded_channel();
+
+        run_check_once(&config, &reqwest::Client::new(), &mgr, &tx)
+            .await
+            .unwrap();
+
+        assert!(try_recv(&mut rx).is_some(), "the new release is announced");
+        let log = applied.lock().unwrap();
+        assert_eq!(log.len(), 1, "the new release is applied");
+        assert_eq!(log[0].expected_sha256.as_deref(), Some(SHA256_OF_ABC));
+    }
+
     #[test]
     fn spawn_is_noop_when_disabled() {
         // With the gate off, spawn returns without creating a task or client.
