@@ -5,8 +5,8 @@
 //!   version it reports, and whether it's compatible with the desktop.
 //! - **Deploy** the agent: resolve the correct binary (via `agent_binary`),
 //!   upload it to the remote host via SFTP, and verify it runs.
-//! - **Update** the agent: shut down the running agent, then deploy a new
-//!   version.
+//! - **Update** the agent: resolve and verify the new version, shut down the
+//!   running agent, then install the new version.
 
 use std::path::PathBuf;
 
@@ -168,7 +168,8 @@ pub struct ConnectedHost {
 ///
 /// `Deployed` is the normal outcome (of both deploy and a proceeding update);
 /// `RolledBack` means the new binary failed to start and the previous one was
-/// restored (#5207); `OtherHostsConnected` is returned only by the update path when the
+/// restored (#5207); `VersionMismatch` means an update installed a binary that
+/// reports another version than expected (#7668); `OtherHostsConnected` is returned only by the update path when the
 /// connected-host guard blocks an unforced update because other hosts are
 /// connected. The desktop then shows the Update dialog's warning and may retry
 /// via `update_agent_force`.
@@ -210,6 +211,20 @@ pub enum AgentDeployResult {
         #[cfg_attr(test, ts(optional))]
         installed_path: Option<String>,
     },
+    /// The update installed a binary that runs but reports a version other
+    /// than this desktop's (#7668). The update did **not** reach the expected
+    /// version, so it is reported as a failure.
+    #[serde(rename_all = "camelCase")]
+    VersionMismatch {
+        /// The version the update was meant to install (this desktop's).
+        expected_version: String,
+        /// What the installed binary reported.
+        installed_version: String,
+        /// Absolute path of the installed agent on the remote host.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        installed_path: Option<String>,
+    },
     /// The update was blocked by the connected-host guard: other hosts are
     /// connected to the agent. The update would not cut them off — each runs its
     /// own worker, which keeps running until that host reconnects (#4037) — but
@@ -244,8 +259,9 @@ pub enum AgentDeployResult {
 
 impl AgentDeployResult {
     /// The install path to store as the agent's `agentPath` (#5522): the path
-    /// of a verified install, or of the previous binary a rollback restored —
-    /// in both cases the binary the next connect must launch. `None` for an
+    /// of a verified install, of the previous binary a rollback restored, or
+    /// of an installed binary that runs but reports another version — in each
+    /// case the binary the next connect must launch. `None` for an
     /// install whose `--version` verify failed, a blocked update, and a
     /// coordinated update (the agent swaps itself in place).
     pub fn launchable_install_path(&self) -> Option<&str> {
@@ -255,7 +271,10 @@ impl AgentDeployResult {
                 installed_path,
                 ..
             }
-            | AgentDeployResult::RolledBack { installed_path, .. } => installed_path.as_deref(),
+            | AgentDeployResult::RolledBack { installed_path, .. }
+            | AgentDeployResult::VersionMismatch { installed_path, .. } => {
+                installed_path.as_deref()
+            }
             _ => None,
         }
     }
@@ -314,36 +333,20 @@ pub fn connected_host_guard(other_hosts: Vec<ConnectedHost>) -> Option<AgentDepl
     }
 }
 
-/// Deploy the agent binary to a remote host.
+/// Deploy the agent binary to a remote host, with the binary resolution passed
+/// in as `resolve` (see [`app_resolver`]): [`prepare_deploy_with`], then
+/// [`PreparedDeploy::install`].
 ///
 /// 1. SSH connect and detect remote architecture
 /// 2. Resolve the binary locally (cache → bundled → download)
-/// 3. Validate ELF architecture matches the remote host
+/// 3. Validate the architecture and verify the signature
 /// 4. Upload via SFTP to temp path, then move into place
 /// 5. Verify the installed binary runs
 ///
-/// `cancel` is checked before each network step (#1242); firing it aborts
-/// the deploy before the next step and rolls back a partial upload. Pass `None`
-/// to run without cancellation (e.g. the `update_agent` re-deploy path).
-pub fn deploy_agent(
-    agent_id: &str,
-    config: &RemoteAgentConfig,
-    deploy_config: &AgentDeployConfig,
-    app_handle: &AppHandle,
-    cancel: Option<&CancellationToken>,
-) -> Result<AgentDeployResult, TerminalError> {
-    deploy_agent_with(
-        agent_id,
-        config,
-        deploy_config,
-        cancel,
-        app_resolver(app_handle),
-    )
-}
-
-/// [`deploy_agent`] with the binary resolution passed in as `resolve` (see
-/// [`app_resolver`]), so the host tests (#5208) can run the whole deploy,
-/// connect and detect included, without a Tauri `AppHandle`.
+/// The host tests (#5208) run the whole deploy, connect and detect included,
+/// without a Tauri `AppHandle`. In production [`update_agent`] runs the same
+/// two halves with the running agent stopped between them (#7668).
+#[cfg(test)]
 fn deploy_agent_with<R>(
     agent_id: &str,
     config: &RemoteAgentConfig,
@@ -351,6 +354,61 @@ fn deploy_agent_with<R>(
     cancel: Option<&CancellationToken>,
     resolve: R,
 ) -> Result<AgentDeployResult, TerminalError>
+where
+    R: FnOnce(&str, &str, &dyn Fn(u64, u64)) -> anyhow::Result<PathBuf>,
+{
+    prepare_deploy_with(agent_id, config, deploy_config, cancel, resolve)?.install()
+}
+
+/// A deploy whose binary is resolved and verified but not yet on the host:
+/// everything a deploy does before the upload (#7668).
+///
+/// An update prepares first and stops the running agent only once this is in
+/// hand, so a failed download, a refused signature or a wrong architecture
+/// never leaves the host without its agent.
+struct PreparedDeploy<'a> {
+    agent_id: &'a str,
+    session: SshSession,
+    remote_os: String,
+    remote_path: &'a str,
+    /// The verified bytes [`PreparedDeploy::install`] uploads, exactly as
+    /// verified.
+    binary_bytes: Vec<u8>,
+    cancel: Option<&'a CancellationToken>,
+}
+
+impl PreparedDeploy<'_> {
+    /// Upload and install the verified bytes ([`install_agent_bytes`]).
+    fn install(self) -> Result<AgentDeployResult, TerminalError> {
+        bail_if_cancelled(self.cancel)?;
+        let agent_id = self.agent_id;
+        let progress = |step: &str, message: &str, pct: f64| {
+            log_progress(agent_id, step, message, pct);
+        };
+        install_agent_bytes(
+            &self.session,
+            &self.remote_os,
+            self.remote_path,
+            &self.binary_bytes,
+            &progress,
+            self.cancel,
+        )
+    }
+}
+
+/// Deploy steps 1–5 (connect, detect, resolve, check the architecture, read
+/// and verify the signature) with the binary resolution passed in as
+/// `resolve`. Nothing on the host changes.
+///
+/// `cancel` is checked before each network step (#1242); firing it aborts the
+/// deploy before the next step.
+fn prepare_deploy_with<'a, R>(
+    agent_id: &'a str,
+    config: &'a RemoteAgentConfig,
+    deploy_config: &'a AgentDeployConfig,
+    cancel: Option<&'a CancellationToken>,
+    resolve: R,
+) -> Result<PreparedDeploy<'a>, TerminalError>
 where
     R: FnOnce(&str, &str, &dyn Fn(u64, u64)) -> anyhow::Result<PathBuf>,
 {
@@ -364,20 +422,17 @@ where
     let binary_path =
         resolve_binary_for_host(agent_id, &remote_os, &remote_arch, version, cancel, resolve)?;
 
-    // 5–9. Read + re-verify, upload, install, verify, resolve the install path.
+    // 5. Read + re-verify the bytes to upload.
     bail_if_cancelled(cancel)?;
-    let progress = |step: &str, message: &str, pct: f64| {
-        log_progress(agent_id, step, message, pct);
-    };
-    verify_and_install(
-        &session,
-        &remote_os,
+    let binary_bytes = read_verified_binary(&binary_path, version)?;
+    Ok(PreparedDeploy {
+        agent_id,
+        session,
+        remote_os,
         remote_path,
-        &binary_path,
-        version,
-        &progress,
+        binary_bytes,
         cancel,
-    )
+    })
 }
 
 /// Where a POSIX deploy/update installs the agent (#5532): an explicit
@@ -525,13 +580,13 @@ fn check_windows_binary_arch(
 }
 
 /// Read the resolved binary, re-verify its release signature over exactly the
-/// bytes to upload, then [`install_agent_bytes`] them — [`deploy_agent`] after
-/// binary resolution.
+/// bytes to upload, then [`install_agent_bytes`] them — a deploy after
+/// binary resolution, for the in-process host tests (#5162).
 ///
 /// The re-verification (#3330) runs before anything touches the host:
 /// resolution already verified the file, this closes the swap window, and a
-/// refused binary leaves the host unchanged. Split out so the in-process host
-/// tests (#5162) can drive it without a Tauri `AppHandle`.
+/// refused binary leaves the host unchanged.
+#[cfg(test)]
 fn verify_and_install(
     session: &termihub_core::backends::ssh::handler::SshSession,
     remote_os: &str,
@@ -541,10 +596,7 @@ fn verify_and_install(
     progress: &dyn Fn(&str, &str, f64),
     cancel: Option<&CancellationToken>,
 ) -> Result<AgentDeployResult, TerminalError> {
-    let binary_bytes = std::fs::read(binary_path)
-        .map_err(|e| TerminalError::RemoteError(format!("Failed to read binary: {e}")))?;
-    agent_binary::verify_deploy_bytes(binary_path, &binary_bytes, version)
-        .map_err(|e| TerminalError::update_refused(UpdateRefusal::SignatureRejected, e))?;
+    let binary_bytes = read_verified_binary(binary_path, version)?;
     install_agent_bytes(
         session,
         remote_os,
@@ -555,8 +607,21 @@ fn verify_and_install(
     )
 }
 
+/// Read the resolved binary and verify its release signature over exactly the
+/// bytes returned, which are the bytes to upload (#3330).
+fn read_verified_binary(
+    binary_path: &std::path::Path,
+    version: &str,
+) -> Result<Vec<u8>, TerminalError> {
+    let binary_bytes = std::fs::read(binary_path)
+        .map_err(|e| TerminalError::RemoteError(format!("Failed to read binary: {e}")))?;
+    agent_binary::verify_deploy_bytes(binary_path, &binary_bytes, version)
+        .map_err(|e| TerminalError::update_refused(UpdateRefusal::SignatureRejected, e))?;
+    Ok(binary_bytes)
+}
+
 /// Upload already-resolved agent bytes over an authenticated `session` and
-/// install them — the host-side half of [`deploy_agent`] (steps after binary
+/// install them — the host-side half of a deploy (steps after binary
 /// resolution).
 ///
 /// Picks the platform-specific [`InstallPlan`] (Windows hosts get `cmd.exe` or
@@ -570,7 +635,7 @@ fn verify_and_install(
 /// [`AgentDeployResult::RolledBack`] (#5207). A leftover backup from an
 /// interrupted deploy is restored first when the installed binary does not run.
 ///
-/// Split out of [`deploy_agent`] (which needs a Tauri `AppHandle` to resolve the
+/// Split out of [`update_agent`] (which needs a Tauri `AppHandle` to resolve the
 /// binary and emit events) so the live Windows SSH-host lane can drive the real
 /// install against a real OpenSSH server (#3684).
 pub fn install_agent_bytes(
@@ -928,7 +993,8 @@ fn restore_previous_binary(
 
 // ── Update ─────────────────────────────────────────────────────────────
 
-/// Update the agent: shut down the running instance, then deploy a new binary.
+/// Update the agent: resolve and verify the new binary, shut down the running
+/// instance, then install the new binary.
 ///
 /// Unless `force` is set, a connected-host guard runs first (#1349):
 /// `list_other_hosts_fn` reports the hosts — other than the initiating desktop
@@ -937,9 +1003,16 @@ fn restore_previous_binary(
 /// before updating under them. `force` (from `update_agent_force`)
 /// bypasses the guard after the user confirms.
 ///
-/// `shutdown_fn` is called to send `agent.shutdown` to the running agent
-/// before deploying. Both are closures so we don't need a direct dependency
-/// on `AgentConnectionManager` here.
+/// The new binary is resolved (cache, bundle or download), checked against the
+/// host's architecture and signature-verified **before** the running agent is
+/// stopped (#7668): a failure there, or a cancel, leaves the agent running.
+/// `shutdown_fn` then sends `agent.shutdown` to the running agent, and only
+/// after that is the binary uploaded and swapped in. Both callbacks are
+/// closures so we don't need a direct dependency on `AgentConnectionManager`
+/// here.
+///
+/// An install that reports a version other than this desktop's is
+/// [`AgentDeployResult::VersionMismatch`], never a success.
 // The deploy context (id/config/app handle/cancel), the guard toggle, and the
 // two injected closures are all distinct inputs; bundling them into a struct
 // would only obscure the call site.
@@ -958,25 +1031,40 @@ where
     L: FnOnce() -> Result<Vec<ConnectedHost>, TerminalError>,
     F: FnOnce() -> Result<u32, TerminalError>,
 {
-    update_agent_with(agent_id, force, list_other_hosts_fn, shutdown_fn, || {
-        deploy_agent(agent_id, config, deploy_config, app_handle, cancel)
-    })
+    update_agent_with(
+        agent_id,
+        force,
+        env!("CARGO_PKG_VERSION"),
+        list_other_hosts_fn,
+        shutdown_fn,
+        || {
+            prepare_deploy_with(
+                agent_id,
+                config,
+                deploy_config,
+                cancel,
+                app_resolver(app_handle),
+            )
+        },
+    )
 }
 
-/// [`update_agent`] with the re-deploy passed in as `deploy_fn` — production
-/// passes [`deploy_agent`], the host tests (#5208) [`deploy_agent_with`] and a
-/// local binary.
-fn update_agent_with<L, F, D>(
+/// [`update_agent`] with the version the install must report as
+/// `expected_version` and the deploy preparation passed in as `prepare_fn` —
+/// production passes [`prepare_deploy_with`] and the app resolver, the host
+/// tests (#5208) a local binary.
+fn update_agent_with<'a, L, F, P>(
     agent_id: &str,
     force: bool,
+    expected_version: &str,
     list_other_hosts_fn: L,
     shutdown_fn: F,
-    deploy_fn: D,
+    prepare_fn: P,
 ) -> Result<AgentDeployResult, TerminalError>
 where
     L: FnOnce() -> Result<Vec<ConnectedHost>, TerminalError>,
     F: FnOnce() -> Result<u32, TerminalError>,
-    D: FnOnce() -> Result<AgentDeployResult, TerminalError>,
+    P: FnOnce() -> Result<PreparedDeploy<'a>, TerminalError>,
 {
     // 0. Connected-host guard: refuse an unforced update while other hosts are
     // connected to the agent. Runs before shutdown so
@@ -989,7 +1077,11 @@ where
         }
     }
 
-    // 1. Shut down the running agent
+    // 1. Resolve and verify the new binary while the agent still runs (#7668).
+    let prepared = prepare_fn()?;
+    bail_if_cancelled(prepared.cancel)?;
+
+    // 2. Shut down the running agent
     log_progress(agent_id, "shutdown", "Shutting down running agent…", -1.0);
     match shutdown_fn() {
         Ok(detached) => {
@@ -1003,8 +1095,34 @@ where
     // Brief pause for the remote process to exit
     std::thread::sleep(std::time::Duration::from_millis(500));
 
-    // 2. Deploy the new binary
-    deploy_fn()
+    // 3. Upload and swap in the verified binary, then hold the result to the
+    // version this desktop expects.
+    Ok(check_installed_version(
+        prepared.install()?,
+        expected_version,
+    ))
+}
+
+/// Turn a successful install that reports a version other than
+/// `expected_version` into [`AgentDeployResult::VersionMismatch`] (#7668).
+/// Annotations after the version (`0.1.0 (branch: main)`) are ignored; every
+/// other result passes through.
+fn check_installed_version(result: AgentDeployResult, expected_version: &str) -> AgentDeployResult {
+    match result {
+        AgentDeployResult::Deployed {
+            success: true,
+            installed_version: Some(installed),
+            installed_path,
+        } if installed.split_whitespace().next() != Some(expected_version) => {
+            warn!("Agent update installed v{installed}, expected v{expected_version}");
+            AgentDeployResult::VersionMismatch {
+                expected_version: expected_version.to_string(),
+                installed_version: installed,
+                installed_path,
+            }
+        }
+        other => other,
+    }
 }
 
 // ── Coordinated staging (#1616) ──────────────────────────────────────────
@@ -1039,7 +1157,7 @@ pub fn stage_agent_binary(
 }
 
 /// [`stage_agent_binary`] with the binary resolution passed in as `resolve`
-/// (see [`deploy_agent_with`]).
+/// (see [`prepare_deploy_with`]).
 fn stage_agent_binary_with<R>(
     agent_id: &str,
     config: &RemoteAgentConfig,

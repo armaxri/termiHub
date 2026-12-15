@@ -604,7 +604,7 @@ pub(super) fn resolved_binary(dir: &tempfile::TempDir, bytes: &[u8], sig: Option
 
 /// A `.sig` sidecar that does not verify (even a dev build refuses it; only
 /// a *missing* signature is tolerated there).
-const BAD_SIGNATURE: &str = "bm90LWEtcmVhbC1zaWduYXR1cmU=";
+pub(super) const BAD_SIGNATURE: &str = "bm90LWEtcmVhbC1zaWduYXR1cmU=";
 
 pub(super) const VERSION: &str = env!("CARGO_PKG_VERSION");
 

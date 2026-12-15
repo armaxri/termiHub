@@ -1,12 +1,13 @@
 //! The deploy / stage / update prologues against the in-process host (#5208).
 //!
-//! [`deploy_agent`], [`stage_agent_binary`] and [`update_agent`] open their own
+//! A deploy, [`stage_agent_binary`] and [`update_agent`] open their own
 //! SSH session, detect the remote system and resolve the binary through the
 //! Tauri `AppHandle` before the install half that [`super::host_tests`] covers.
 //! These tests run that prologue for real: the fake host listens on a loopback
 //! TCP port, the production `connect_and_authenticate` dials it, and a local
 //! file stands in for the `AppHandle`-bound binary resolution (the
-//! `*_with` variants take the resolver, or the re-deploy, as an argument).
+//! `*_with` variants take the resolver, or the deploy preparation, as an
+//! argument).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -14,7 +15,9 @@ use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
 use super::fake_host::{self, fake_binary, HostState, DEFAULT_INSTALLED};
-use super::host_tests::{installed, on_blocking, resolved_binary, BINARY_SIZE, VERSION};
+use super::host_tests::{
+    installed, on_blocking, resolved_binary, BAD_SIGNATURE, BINARY_SIZE, VERSION,
+};
 use super::*;
 
 /// A password-auth agent config for the fake host on `port`.
@@ -292,44 +295,95 @@ async fn staging_to_an_unsupported_platform_fails_before_resolving() {
     assert!(requested(&requests).is_empty());
 }
 
-/// Run [`update_agent_with`] against the fake host on `port`.
-async fn update(
+/// The version the update helpers expect the host to report afterwards: the
+/// version [`fake_binary`] writes into the new binaries below.
+const NEW_VERSION: &str = "0.9.0";
+
+/// What the host looked like when the shutdown closure ran.
+#[derive(Debug, Clone, Default)]
+struct AtShutdown {
+    /// Whether the shutdown closure ran at all.
+    called: bool,
+    /// Resolver requests made before the shutdown.
+    resolved: usize,
+    /// Upload-dir files present at the shutdown.
+    staged: usize,
+    /// Commands the host had run by then.
+    commands: Vec<String>,
+    /// The installed binary at the shutdown.
+    installed: Option<Vec<u8>>,
+}
+
+/// Run [`update_agent_with`] against the fake host on `port`, resolving
+/// through `resolve`, and record what the host looked like at the shutdown.
+// Each input is one knob a test turns; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
+async fn update_with(
     port: u16,
+    state: Arc<Mutex<HostState>>,
     force: bool,
     other_hosts: Vec<ConnectedHost>,
     shutdown: Result<u32, TerminalError>,
-    binary: PathBuf,
-) -> (Result<AgentDeployResult, TerminalError>, bool, bool) {
+    cancel: Option<CancellationToken>,
+    resolve: impl FnOnce(&str, &str, &dyn Fn(u64, u64)) -> anyhow::Result<PathBuf> + Send + 'static,
+    requests: Requests,
+) -> (Result<AgentDeployResult, TerminalError>, bool, AtShutdown) {
     let listed = Arc::new(Mutex::new(false));
-    let shut_down = Arc::new(Mutex::new(false));
-    let (l, s) = (listed.clone(), shut_down.clone());
+    let at_shutdown = Arc::new(Mutex::new(AtShutdown::default()));
+    let (l, s) = (listed.clone(), at_shutdown.clone());
     let result = on_blocking(move || {
+        let config = config(port);
+        let deploy_config = AgentDeployConfig { remote_path: None };
         update_agent_with(
             "agent-1",
             force,
+            NEW_VERSION,
             move || {
                 *l.lock().expect("listed") = true;
                 Ok(other_hosts)
             },
             move || {
-                *s.lock().expect("shut down") = true;
+                let host = state.lock().expect("host");
+                *s.lock().expect("at shutdown") = AtShutdown {
+                    called: true,
+                    resolved: requests.lock().expect("requests").len(),
+                    staged: host.staged_files().len(),
+                    commands: host.commands.clone(),
+                    installed: host.files.get(DEFAULT_INSTALLED).cloned(),
+                };
                 shutdown
             },
-            || {
-                deploy_agent_with(
-                    "agent-1",
-                    &config(port),
-                    &AgentDeployConfig { remote_path: None },
-                    None,
-                    local_resolver(binary, Requests::default()),
-                )
-            },
+            || prepare_deploy_with("agent-1", &config, &deploy_config, cancel.as_ref(), resolve),
         )
     })
     .await;
     let listed = *listed.lock().expect("listed");
-    let shut_down = *shut_down.lock().expect("shut down");
-    (result, listed, shut_down)
+    let at_shutdown = at_shutdown.lock().expect("at shutdown").clone();
+    (result, listed, at_shutdown)
+}
+
+/// [`update_with`] resolving the local `binary`.
+async fn update(
+    port: u16,
+    state: Arc<Mutex<HostState>>,
+    force: bool,
+    other_hosts: Vec<ConnectedHost>,
+    shutdown: Result<u32, TerminalError>,
+    binary: PathBuf,
+) -> (Result<AgentDeployResult, TerminalError>, bool, bool) {
+    let requests = Requests::default();
+    let (result, listed, at_shutdown) = update_with(
+        port,
+        state,
+        force,
+        other_hosts,
+        shutdown,
+        None,
+        local_resolver(binary, requests.clone()),
+        requests,
+    )
+    .await;
+    (result, listed, at_shutdown.called)
 }
 
 fn other_host() -> ConnectedHost {
@@ -348,7 +402,15 @@ async fn update_with_other_hosts_connected_is_refused_before_the_shutdown() {
     let old = fake_binary("0.8.0", 1024);
     let (port, state) = fake_host::listen(&[(DEFAULT_INSTALLED, old.clone())]).await;
 
-    let (result, listed, shut_down) = update(port, false, vec![other_host()], Ok(0), binary).await;
+    let (result, listed, shut_down) = update(
+        port,
+        state.clone(),
+        false,
+        vec![other_host()],
+        Ok(0),
+        binary,
+    )
+    .await;
 
     assert!(
         matches!(
@@ -370,7 +432,8 @@ async fn update_shuts_the_agent_down_then_deploys() {
     let binary = resolved_binary(&dir, &bytes, None);
     let (port, state) = fake_host::listen(&[(DEFAULT_INSTALLED, fake_binary("0.8.0", 1024))]).await;
 
-    let (result, listed, shut_down) = update(port, false, vec![], Ok(2), binary).await;
+    let (result, listed, shut_down) =
+        update(port, state.clone(), false, vec![], Ok(2), binary).await;
 
     assert!(
         matches!(
@@ -392,6 +455,7 @@ async fn forced_update_skips_the_guard_and_survives_a_failed_shutdown() {
 
     let (result, listed, shut_down) = update(
         port,
+        state.clone(),
         true,
         vec![other_host()],
         Err(TerminalError::RemoteError(
@@ -411,6 +475,218 @@ async fn forced_update_skips_the_guard_and_survives_a_failed_shutdown() {
     assert!(!listed, "force bypasses the connected-host guard");
     assert!(shut_down, "the shutdown is still attempted");
     assert_eq!(installed(&state), Some(bytes));
+}
+
+// ── Verify before stopping the running agent (#7668) ────────────────────
+
+/// The running agent was never stopped and its binary is untouched.
+fn assert_agent_left_running(at_shutdown: &AtShutdown, state: &Arc<Mutex<HostState>>, old: &[u8]) {
+    assert!(
+        !at_shutdown.called,
+        "a failed update must never stop the running agent"
+    );
+    assert_eq!(
+        installed(state).as_deref(),
+        Some(old),
+        "the old agent is kept"
+    );
+    assert!(
+        state.lock().expect("host").staged_files().is_empty(),
+        "nothing is uploaded"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn update_whose_download_fails_never_stops_the_agent() {
+    let old = fake_binary("0.8.0", 1024);
+    let (port, state) = fake_host::listen(&[(DEFAULT_INSTALLED, old.clone())]).await;
+
+    let (result, _, at_shutdown) = update_with(
+        port,
+        state.clone(),
+        false,
+        vec![],
+        Ok(0),
+        None,
+        |_, _, _| anyhow::bail!("offline"),
+        Requests::default(),
+    )
+    .await;
+
+    let err = result.expect_err("an unresolvable binary fails the update");
+    assert!(
+        err.to_string().contains("Failed to resolve binary"),
+        "{err}"
+    );
+    assert_agent_left_running(&at_shutdown, &state, &old);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn update_with_a_refused_signature_never_stops_the_agent() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let binary = resolved_binary(&dir, &fake_binary(NEW_VERSION, 4096), Some(BAD_SIGNATURE));
+    let old = fake_binary("0.8.0", 1024);
+    let (port, state) = fake_host::listen(&[(DEFAULT_INSTALLED, old.clone())]).await;
+    let requests = Requests::default();
+
+    let (result, _, at_shutdown) = update_with(
+        port,
+        state.clone(),
+        false,
+        vec![],
+        Ok(0),
+        None,
+        local_resolver(binary, requests.clone()),
+        requests,
+    )
+    .await;
+
+    let err = result.expect_err("a binary whose signature does not verify is refused");
+    assert!(
+        err.to_string().to_lowercase().contains("signature"),
+        "{err}"
+    );
+    assert_agent_left_running(&at_shutdown, &state, &old);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn update_for_an_unsupported_architecture_never_stops_the_agent() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let aarch64 = elf_binary(&dir, 0xB7);
+    let old = fake_binary("0.8.0", 1024);
+    let (port, state) = fake_host::listen(&[(DEFAULT_INSTALLED, old.clone())]).await;
+    let requests = Requests::default();
+
+    let (result, _, at_shutdown) = update_with(
+        port,
+        state.clone(),
+        false,
+        vec![],
+        Ok(0),
+        None,
+        local_resolver(aarch64, requests.clone()),
+        requests,
+    )
+    .await;
+
+    let err = result.expect_err("an aarch64 binary must not reach an x86_64 host");
+    assert!(err.to_string().contains("Architecture mismatch"), "{err}");
+    assert_agent_left_running(&at_shutdown, &state, &old);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn update_cancelled_during_the_download_never_stops_the_agent() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let binary = resolved_binary(&dir, &fake_binary(NEW_VERSION, 4096), None);
+    let old = fake_binary("0.8.0", 1024);
+    let (port, state) = fake_host::listen(&[(DEFAULT_INSTALLED, old.clone())]).await;
+    let cancel = CancellationToken::new();
+    let fire = cancel.clone();
+
+    let (result, _, at_shutdown) = update_with(
+        port,
+        state.clone(),
+        false,
+        vec![],
+        Ok(0),
+        Some(cancel),
+        move |_, _, _| {
+            // The user presses Cancel as the download finishes.
+            fire.cancel();
+            Ok(binary)
+        },
+        Requests::default(),
+    )
+    .await;
+
+    let err = result.expect_err("a cancelled update does not proceed");
+    assert!(matches!(err, TerminalError::Cancelled), "{err:?}");
+    assert_agent_left_running(&at_shutdown, &state, &old);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn update_verifies_then_stops_the_agent_then_swaps() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let bytes = fake_binary(NEW_VERSION, BINARY_SIZE);
+    let binary = resolved_binary(&dir, &bytes, None);
+    let old = fake_binary("0.8.0", 1024);
+    let (port, state) = fake_host::listen(&[(DEFAULT_INSTALLED, old.clone())]).await;
+    let requests = Requests::default();
+
+    let (result, _, at_shutdown) = update_with(
+        port,
+        state.clone(),
+        false,
+        vec![],
+        Ok(1),
+        None,
+        local_resolver(binary, requests.clone()),
+        requests,
+    )
+    .await;
+
+    assert!(
+        matches!(
+            result,
+            Ok(AgentDeployResult::Deployed { success: true, .. })
+        ),
+        "{result:?}"
+    );
+    // Verify: the binary was resolved (and its bytes verified) before the stop.
+    assert!(at_shutdown.called, "the running agent is stopped");
+    assert_eq!(at_shutdown.resolved, 1, "resolved before the stop");
+    assert_eq!(
+        at_shutdown.commands,
+        ["uname -s", "uname -m"],
+        "only the detection ran before the stop"
+    );
+    // Stop: nothing on the host changed yet.
+    assert_eq!(at_shutdown.staged, 0, "nothing uploaded before the stop");
+    assert_eq!(
+        at_shutdown.installed,
+        Some(old),
+        "the old agent ran until the stop"
+    );
+    // Swap: the new binary is installed after the stop.
+    assert_eq!(installed(&state), Some(bytes));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn update_that_leaves_another_version_installed_is_a_failure() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // The release resolved for this desktop reports another version.
+    let bytes = fake_binary("0.8.5", BINARY_SIZE);
+    let binary = resolved_binary(&dir, &bytes, None);
+    let (port, state) = fake_host::listen(&[(DEFAULT_INSTALLED, fake_binary("0.8.0", 1024))]).await;
+
+    let (result, _, _) = update(port, state, false, vec![], Ok(0), binary).await;
+
+    assert_eq!(
+        result.expect("the install itself finished"),
+        AgentDeployResult::VersionMismatch {
+            expected_version: NEW_VERSION.to_string(),
+            installed_version: "0.8.5".to_string(),
+            installed_path: Some(DEFAULT_REMOTE_PATH.to_string()),
+        }
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn installed_version_annotations_are_not_a_mismatch() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let bytes = fake_binary(&format!("{NEW_VERSION} (branch: main)"), BINARY_SIZE);
+    let binary = resolved_binary(&dir, &bytes, None);
+    let (port, state) = fake_host::listen(&[]).await;
+
+    let (result, _, _) = update(port, state, true, vec![], Ok(0), binary).await;
+
+    assert!(
+        matches!(
+            result,
+            Ok(AgentDeployResult::Deployed { success: true, .. })
+        ),
+        "{result:?}"
+    );
 }
 
 async fn probe(port: u16) -> Result<AgentProbeResult, TerminalError> {
