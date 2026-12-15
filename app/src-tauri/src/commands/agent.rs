@@ -920,7 +920,7 @@ pub async fn setup_remote_agent(
 /// Cancel an in-flight agent deploy/setup.
 ///
 /// Fires the per-agent cancellation token registered by [`setup_remote_agent`] /
-/// [`deploy_agent`] / [`update_agent`] so the background SFTP upload + script
+/// [`update_agent`] so the background SFTP upload + script
 /// injection aborts between steps and rolls back the partial upload, instead of
 /// running to completion. Returns whether a run was in flight (#1242).
 #[tauri::command]

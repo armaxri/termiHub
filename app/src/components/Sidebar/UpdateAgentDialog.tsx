@@ -23,6 +23,14 @@ import {
 import { t, tf } from "@/i18n/catalog";
 import "./UpdateAgentDialog.css";
 
+/**
+ * Whether `reported` (an agent's `--version`, which may carry an annotation
+ * such as `0.3.0 (branch: main)`) is `expected`.
+ */
+function isVersion(reported: string | null, expected: string): boolean {
+  return reported?.trim().split(/\s+/)[0] === expected;
+}
+
 /** Props for {@link UpdateAgentDialog}. */
 export interface UpdateAgentDialogProps {
   /** Whether the dialog is open (controlled). */
@@ -169,9 +177,29 @@ export function UpdateAgentDialog({
 
     // The binary was installed but does not run, and there was no working
     // previous agent to restore.
-    if (!result.success) {
+    if (result.kind === "deployed" && !result.success) {
       onUpdated?.(result);
       reportAgentUpdateFailure("notStarting", { agentName }, { testId: failureTestId });
+      throw keepOpen();
+    }
+
+    // Success only when the host now runs the version the update installs
+    // (#7668); the backend reports a mismatch as `versionMismatch`, and this
+    // holds the plain result to the same rule.
+    if (
+      result.kind === "versionMismatch" ||
+      !isVersion(result.installedVersion, availableVersion)
+    ) {
+      onUpdated?.(result);
+      reportAgentUpdateFailure(
+        "versionMismatch",
+        {
+          agentName,
+          installedVersion: result.installedVersion ?? undefined,
+          expectedVersion: availableVersion,
+        },
+        { testId: failureTestId }
+      );
       throw keepOpen();
     }
 

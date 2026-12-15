@@ -4,9 +4,9 @@ import { backendErrorMessage, parseBackendError } from "@/utils/backendErrorCode
 
 /**
  * Why an agent update did not happen (#7126). The first three are the agent's
- * own refusals, carried as typed IPC error codes; `rolledBack` and
- * `notStarting` are the outcomes the Update agent dialog reads from the deploy
- * result; `failed` is everything else.
+ * own refusals, carried as typed IPC error codes; `rolledBack`, `notStarting`
+ * and `versionMismatch` (#7668) are the outcomes the Update agent dialog reads
+ * from the deploy result; `failed` is everything else.
  */
 export type AgentUpdateFailureKind =
   | "signature"
@@ -14,6 +14,7 @@ export type AgentUpdateFailureKind =
   | "unauthorized"
   | "rolledBack"
   | "notStarting"
+  | "versionMismatch"
   | "failed";
 
 /** Every kind, for the copy-table tests. */
@@ -23,6 +24,7 @@ export const AGENT_UPDATE_FAILURE_KINDS: readonly AgentUpdateFailureKind[] = [
   "unauthorized",
   "rolledBack",
   "notStarting",
+  "versionMismatch",
   "failed",
 ];
 
@@ -66,12 +68,22 @@ export interface AgentUpdateFailureContext {
   restoredVersion?: string;
   /** The underlying reason, for the generic `failed` kind. */
   reason?: string;
+  /** The version the agent reports after the update (`versionMismatch`). */
+  installedVersion?: string;
+  /** The version the update was meant to install (`versionMismatch`). */
+  expectedVersion?: string;
 }
 
 /** The copy for each kind of agent update failure (#7126). */
 export function describeAgentUpdateFailure(
   kind: AgentUpdateFailureKind,
-  { agentName, restoredVersion, reason }: AgentUpdateFailureContext
+  {
+    agentName,
+    restoredVersion,
+    reason,
+    installedVersion,
+    expectedVersion,
+  }: AgentUpdateFailureContext
 ): AgentUpdateFailureCopy {
   const title = `Couldn't update the agent on ${agentName}`;
   switch (kind) {
@@ -109,6 +121,16 @@ export function describeAgentUpdateFailure(
       return {
         title,
         summary: "The new version was installed but does not start.",
+        nextStep: "Check the agent's log, or set the agent up again.",
+        retryable: false,
+      };
+    case "versionMismatch":
+      return {
+        title,
+        summary:
+          installedVersion && expectedVersion
+            ? `The agent now reports v${installedVersion} instead of v${expectedVersion}.`
+            : "The agent now reports a different version than the update installs.",
         nextStep: "Check the agent's log, or set the agent up again.",
         retryable: false,
       };

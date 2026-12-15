@@ -1,12 +1,13 @@
 //! The deploy / stage / update prologues against the in-process host (#5208).
 //!
-//! [`deploy_agent`], [`stage_agent_binary`] and [`update_agent`] open their own
+//! A deploy, [`stage_agent_binary`] and [`update_agent`] open their own
 //! SSH session, detect the remote system and resolve the binary through the
 //! Tauri `AppHandle` before the install half that [`super::host_tests`] covers.
 //! These tests run that prologue for real: the fake host listens on a loopback
 //! TCP port, the production `connect_and_authenticate` dials it, and a local
 //! file stands in for the `AppHandle`-bound binary resolution (the
-//! `*_with` variants take the resolver, or the re-deploy, as an argument).
+//! `*_with` variants take the resolver, or the deploy preparation, as an
+//! argument).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -315,6 +316,8 @@ struct AtShutdown {
 
 /// Run [`update_agent_with`] against the fake host on `port`, resolving
 /// through `resolve`, and record what the host looked like at the shutdown.
+// Each input is one knob a test turns; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 async fn update_with(
     port: u16,
     state: Arc<Mutex<HostState>>,
