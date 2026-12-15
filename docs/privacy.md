@@ -178,9 +178,9 @@ are stored where the system keeps them.
 When you install the remote agent, termiHub copies the agent program to the server
 (`~/.local/bin/termihub-agent` by default; `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe` on
 Windows). The agent keeps its state, logs (at most about 20 MB) and crash reports in its config
-folder on that server (`~/.config/termihub-agent` on Linux). If you chose to install it as a
-service, the setup adds `/etc/systemd/system/termihub-agent.service`. To remove it, stop the
-agent and delete these files on the server.
+folder on that server (`~/.config/termihub-agent` on Linux). It installs no service; the setup
+and agent updates remove the `/etc/systemd/system/termihub-agent.service` that earlier versions
+could add. To remove the agent, stop it and delete these files on the server.
 
 ## Deleting it all
 

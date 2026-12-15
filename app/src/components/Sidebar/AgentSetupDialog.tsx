@@ -27,7 +27,6 @@ import {
   Button,
   Input,
   Spinner,
-  Checkbox,
   RadioGroup,
   RadioGroupItem,
   Select,
@@ -142,11 +141,6 @@ function isWindowsOsName(os: string): boolean {
   return /^(mingw|msys|cygwin|windows)/i.test(os);
 }
 
-/** Returns true if a detected `uname -s` names a Linux host. */
-function isLinuxOsName(os: string): boolean {
-  return /^linux$/i.test(os.trim());
-}
-
 /** Returns true if the given arch suffix targets a Windows host. */
 function isWindowsSuffix(s: ArchSuffix): boolean {
   return ARCH_OPTIONS.find((o) => o.suffix === s)?.os === "Windows_NT";
@@ -181,7 +175,6 @@ export function AgentSetupDialog({
   const [allowMismatch, setAllowMismatch] = useState(false);
   const posixInstallPath = initialPosixInstallPath(agent.config.agentPath);
   const [remotePath, setRemotePath] = useState(posixInstallPath);
-  const [installService, setInstallService] = useState(false);
   const [binarySource, setBinarySource] = useState<"github" | "branch" | "local">("github");
   const [branchName, setBranchName] = useState("");
   const [localBinaryPath, setLocalBinaryPath] = useState("");
@@ -228,12 +221,6 @@ export function AgentSetupDialog({
     selectedArch !== null
       ? isWindowsSuffix(selectedArch)
       : detectedInfo !== null && isWindowsOsName(detectedInfo.os);
-  // A systemd service only exists on Linux: a macOS or Windows target is not
-  // offered one (#6692).
-  const isLinux =
-    selectedArch !== null
-      ? ARCH_OPTIONS.find((o) => o.suffix === selectedArch)?.os === "Linux"
-      : detectedInfo !== null && isLinuxOsName(detectedInfo.os);
   // The running setup's clock: elapsed time, and a stall note once it is quiet.
   const setupElapsed = useAgentSetupElapsed(agent.id);
 
@@ -285,7 +272,6 @@ export function AgentSetupDialog({
         }
         if (previous.branchName) setBranchName(previous.branchName);
         setLocalBinaryPath(previous.localBinaryPath);
-        setInstallService(previous.installService && isLinuxOsName(archInfo.os));
       }
     } catch (err) {
       setPhase({
@@ -308,11 +294,6 @@ export function AgentSetupDialog({
     setFocusLocalPath(false);
   }, [focusLocalPath, phase.kind, binarySource]);
 
-  // Only a Linux target can keep a systemd service ticked (#6692).
-  useEffect(() => {
-    if (!isLinux) setInstallService(false);
-  }, [isLinux]);
-
   useEffect(() => {
     if (!isOpen) {
       // Leaving the dialog: drop any live progress subscription. A setup still
@@ -323,7 +304,6 @@ export function AgentSetupDialog({
       return;
     }
     setRemotePath(posixInstallPath);
-    setInstallService(false);
     setBinarySource("github");
     setBranchName("");
     setLocalBinaryPath("");
@@ -367,7 +347,6 @@ export function AgentSetupDialog({
       binarySource,
       branchName: branchName.trim(),
       localBinaryPath,
-      installService: isLinux && installService,
     });
 
     const archOption =
@@ -451,7 +430,6 @@ export function AgentSetupDialog({
         remoteOs,
         remoteArch,
         remotePath,
-        installService: isLinux && installService,
         detectedOs: phase.archInfo.os,
         detectedArch: phase.archInfo.arch,
         allowArchMismatch: mismatchedBuild !== null && allowMismatch,
@@ -511,12 +489,10 @@ export function AgentSetupDialog({
     mismatchedBuild,
     allowMismatch,
     isWindows,
-    isLinux,
     binarySource,
     branchName,
     localBinaryPath,
     remotePath,
-    installService,
     agent,
     addTab,
     updating,
@@ -795,18 +771,6 @@ export function AgentSetupDialog({
                 </span>
               )}
             </div>
-
-            {isLinux && (
-              <div className="agent-setup-dialog__checkbox-row">
-                <Checkbox
-                  id="install-service"
-                  checked={installService}
-                  onCheckedChange={setInstallService}
-                  data-testid="agent-setup-install-service"
-                />
-                <label htmlFor="install-service">Install systemd service</label>
-              </div>
-            )}
           </>
         )}
 

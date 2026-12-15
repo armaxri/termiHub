@@ -56,7 +56,6 @@ export type AgentSetupTabNotice =
  */
 const SCRIPT_EXIT_REASONS: Record<number, string> = {
   10: "The new agent was not installed. The previous agent is still in place and starts.",
-  11: "The new agent is installed and starts, but its service could not be set up.",
 };
 
 /**

@@ -174,8 +174,9 @@ each step. When it finishes, termiHub says "Agent installed on …" and the agen
   and windows-arm64.
 - **Where it goes:** `~/.local/bin/termihub-agent` by default; on Windows always
   `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe`.
-- **Install systemd service** (Linux only) also registers the agent as a systemd service that
-  starts with the server.
+- **No service:** termiHub starts the agent over SSH when it connects, so it installs no
+  service. If an earlier version installed the root `termihub-agent` systemd service, the setup
+  and the next agent update remove it. The setup may ask for your `sudo` password for that.
 
 What the agent stores on the server, and how to remove it, is in
 [Privacy](privacy.md#on-servers-running-the-agent).
