@@ -105,6 +105,7 @@ cleanup() {
 trap cleanup EXIT
 
 ok() { echo "ok    macOS release signing: $1"; }
+skip() { echo "skip  macOS release signing: $1"; }
 fail() {
     echo "::error::macOS release signing: $1"
     failures=$((failures + 1))
@@ -604,7 +605,7 @@ fi
 
 # --- CI only: the keychain joins the search list while signing, then leaves ---
 # A stand-in `security` keeps the search list in a file (every other command
-# goes to the real one), so this checks macos-codesign.sh's GitHub Actions
+# goes to the real one) and a stand-in codesign records it, so this checks macos-codesign.sh's GitHub Actions
 # path without touching anyone's real search list: the keychain is listed
 # first while codesign runs, and the exact list comes back afterwards, also
 # when signing fails.
@@ -625,7 +626,17 @@ if [ "$1 $2 $3" = "list-keychains -d user" ]; then
 fi
 exec /usr/bin/security "$@"
 EOF
-    chmod 755 "$W/sl/bin/security"
+    # A stand-in codesign too: the real one would look for the identity on the
+    # real search list, which the stand-in security never changes. It records
+    # the first search-list entry at the moment it is called.
+    cat >"$W/sl/bin/codesign" <<'EOF'
+#!/usr/bin/env bash
+first="$(sed -n '1s/^ *"\(.*\)"$/\1/p' "$SL_FILE")"
+echo "codesign (first on list: $first)" >>"$SL_LOG"
+for last in "$@"; do :; done
+[ -e "$last" ]
+EOF
+    chmod 755 "$W/sl/bin/security" "$W/sl/bin/codesign"
     printf '    "/Users/ci/Library/Keychains/login.keychain-db"\n    "/Library/Keychains/System.keychain"\n' \
         >"$W/sl/list"
     cp "$W/sl/list" "$W/sl/list.before"
@@ -636,6 +647,7 @@ EOF
         env "${SL_ENV[@]}" "${ID_ENV[@]}" bash "$CODESIGN_TOOL" sign "$W/sl/probe"
     if [ "$(sed -n 1p "$W/sl/log")" = \
         "set $KEYCHAIN /Users/ci/Library/Keychains/login.keychain-db /Library/Keychains/System.keychain" ] &&
+        [ "$(sed -n 2p "$W/sl/log")" = "codesign (first on list: $KEYCHAIN)" ] &&
         cmp -s "$W/sl/list" "$W/sl/list.before"; then
         ok "CI: the keychain was listed first while signing, and the exact list came back"
     else
@@ -645,7 +657,7 @@ EOF
     : >"$W/sl/log"
     refuse "CI: signing a file that does not exist" \
         env "${SL_ENV[@]}" "${ID_ENV[@]}" bash "$CODESIGN_TOOL" sign "$W/sl/missing"
-    if [ "$(wc -l <"$W/sl/log" | tr -d ' ')" = 2 ] && cmp -s "$W/sl/list" "$W/sl/list.before"; then
+    if [ "$(grep -c '^set ' "$W/sl/log")" = 2 ] && cmp -s "$W/sl/list" "$W/sl/list.before"; then
         ok "CI: the search list is restored after a failed signature too"
     else
         fail "CI: the search list was not restored after a failed signature"
@@ -654,7 +666,7 @@ EOF
     : >"$W/sl/log"
     step "outside CI: signing leaves the search list alone" \
         env "${SL_ENV[@]}" GITHUB_ACTIONS= "${ID_ENV[@]}" bash "$CODESIGN_TOOL" sign "$W/sl/probe"
-    if [ -s "$W/sl/log" ]; then
+    if grep -q '^set ' "$W/sl/log"; then
         fail "outside CI the search list was edited"
     else
         ok "outside CI the search list is never edited"
@@ -686,6 +698,26 @@ entitlement_keys() {
         node -e 'process.stdout.write(Object.keys(JSON.parse(require("fs").readFileSync(0, "utf8"))).sort().join(" "))'
 }
 HARD_ENV=("${ID_ENV[@]}" TERMIHUB_MACOS_HARDENED_RUNTIME=1)
+# Library validation is only enforced where AMFI and SIP are. GitHub's macOS
+# images relax it (a dylib of no team loads into a hardened binary there), so
+# the two checks that need a refusal are skipped, and logged, where it is
+# relaxed: SIP off, AMFI switched off in boot-args, or a GitHub Actions runner.
+# On a normal Mac they always run.
+LV_ENFORCED=1
+LV_WHY=""
+boot_args="$(nvram boot-args 2>/dev/null || true)"
+sip="$(csrutil status 2>/dev/null || true)"
+echo "library validation: SIP: ${sip:-unknown}; boot-args: ${boot_args:-none}"
+if grep -q 'amfi_get_out_of_my_way' <<<"$boot_args"; then
+    LV_ENFORCED=0
+    LV_WHY="AMFI is off in boot-args"
+elif grep -qi 'status: disabled' <<<"$sip"; then
+    LV_ENFORCED=0
+    LV_WHY="SIP is disabled"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    LV_ENFORCED=0
+    LV_WHY="GitHub Actions runner: its macOS image does not enforce library validation"
+fi
 if [ -n "$IDENTITY" ]; then
     run_phases hardened "${HARD_ENV[@]}"
     app="$W/hardened/check/termiHub.app"
@@ -713,7 +745,11 @@ if [ -n "$IDENTITY" ]; then
         # ID signs the app and its framework with one team, and the real app
         # bundles no framework at all.
         if out="$("$m/termihub" 2>&1)"; then
-            fail "hardened: the app loaded a framework without a shared Team ID"
+            if [ "$LV_ENFORCED" -eq 0 ]; then
+                skip "hardened: library validation refusing a framework of no team ($LV_WHY)"
+            else
+                fail "hardened: the app loaded a framework without a shared Team ID"
+            fi
         elif grep -q 'different Team IDs' <<<"$out"; then
             ok "hardened: library validation is on for the app (refuses a framework of no team)"
         else
@@ -733,8 +769,12 @@ if [ -n "$IDENTITY" ]; then
         # the plugin, so the entitlement is what keeps plugins working.
         cp "$W/hardened/bin/termihub-plugin-runner" "$W/plugin/runner-without-entitlements"
         env "${HARD_ENV[@]}" bash "$CODESIGN_TOOL" sign "$W/plugin/runner-without-entitlements"
-        exits_with "hardened: without the entitlement library validation refuses the plugin" 3 \
-            "$W/plugin/runner-without-entitlements" "$W/plugin/libplugin.dylib"
+        if [ "$LV_ENFORCED" -eq 1 ]; then
+            exits_with "hardened: without the entitlement library validation refuses the plugin" 3 \
+                "$W/plugin/runner-without-entitlements" "$W/plugin/libplugin.dylib"
+        else
+            skip "hardened: library validation refusing the plugin without the entitlement ($LV_WHY)"
+        fi
     fi
 fi
 
