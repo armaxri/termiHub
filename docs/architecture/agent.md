@@ -1,0 +1,224 @@
+# Remote Agent
+
+`termihub-agent` (`agent/`) runs on a remote Linux, macOS or Windows host. The desktop starts it
+over SSH and talks JSON-RPC 2.0 over NDJSON on the exec channel's stdio. It hosts sessions that
+survive desktop disconnects and agent restarts, plus file browsing, monitoring, tunnels, embedded
+servers and network tools next to the target. The wire protocol is specified in
+[Remote protocol](../remote-protocol.md); the design concept is
+[`agent.html`](../concepts/implemented/agent.html). The agent is an experimental feature in the
+UI (see [Frontend](frontend.md#experimental-features)).
+
+## Processes
+
+One binary runs in four roles:
+
+| Role                    | Command                            | Lifetime                              | Job                                                                                                                                      |
+| ----------------------- | ---------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Worker**              | `termihub-agent --stdio`           | One per desktop connection            | Serves one desktop: JSON-RPC dispatch, file browsing, monitoring, tunnels, servers, tools                                                |
+| **Session daemon**      | `termihub-agent --daemon <id>`     | One per persistent session, detached  | Owns the PTY (or serial port), a 1 MiB ring buffer and a local IPC endpoint                                                              |
+| **Registry daemon**     | `termihub-agent --registry-daemon` | On demand, host-wide, exits when idle | Records which desktops are connected (see [ADR-11](../architecture.md#adr-11-per-process-agent-workers-and-a-host-wide-registry-daemon)) |
+| **Listener** (dev/test) | `termihub-agent --listen <addr>`   | Long-lived                            | TCP transport for development and tests; not used by the desktop in production                                                           |
+
+```mermaid
+graph LR
+    subgraph "Worker (--stdio)"
+        IO[io/stdio.rs<br/>NDJSON transport]
+        DISPATCH[handler/dispatch.rs<br/>jsonrpsee RpcModule]
+        SESSIONS[session/<br/>SessionManager]
+        STATE[state/<br/>state.json]
+        IO <--> DISPATCH <--> SESSIONS <--> STATE
+    end
+
+    subgraph "Session daemon (per session)"
+        EP[Unix socket / named pipe]
+        PTY[PTY or serial port]
+        RING[Ring buffer · 1 MiB]
+        CHILD["shell / docker exec / ssh"]
+        EP <--> PTY
+        PTY <--> RING
+        PTY <--> CHILD
+    end
+
+    SESSIONS <-->|binary frames| EP
+    SESSIONS <-->|binary frames| REG[Registry daemon]
+```
+
+- **Daemon IPC.** Frames are `[type: 1 B][length: 4 B BE][payload]`
+  (`agent/src/daemon/protocol.rs`) over a Unix domain socket (`0o700` directory) or a Windows
+  named pipe with a per-user DACL (`agent/src/daemon/transport.rs`). No TCP port is opened.
+- **Detached on every platform.** `daemon/spawn.rs` starts a daemon as an orphaned child on Unix
+  and with `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW` on Windows; shells use
+  portable-pty (ConPTY on Windows). Persistent sessions therefore work on Windows too.
+- **Single attach.** A daemon serves one worker at a time; a new attach takes over the I/O. A
+  restarted worker re-attaches and receives the ring-buffer replay.
+- **State.** `state.json` (`agent/src/state/`) records sessions for recovery after a worker
+  restart; daemons are also found by probing their endpoints, so a lost file does not lose
+  sessions.
+
+## Modules
+
+| Module              | Location                       | Responsibility                                                                                                                                                                   |
+| ------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **IO**              | `agent/src/io/`                | stdio and TCP transports, request lanes, in-flight cancellation, notification queue, update auth                                                                                 |
+| **Handler**         | `agent/src/handler/`           | The JSON-RPC dispatcher (`jsonrpsee` `RpcModule`); `connection.*` methods route generically through the registry                                                                 |
+| **Session**         | `agent/src/session/`           | `SessionManager` (create, attach, detach, close, recover), connection definitions, agent forwarding, output budget                                                               |
+| **Daemon**          | `agent/src/daemon/`            | Frame protocol, IPC transport, daemon process, client, serial reopen, file/monitoring/process RPCs over the daemon                                                               |
+| **Registry**        | `agent/src/registry.rs`        | Agent `ConnectionTypeRegistry`: the core backends plus FTP; no graphical types                                                                                                   |
+| **Transport**       | `agent/src/transport.rs`       | Adapters from core traits (`OutputSink`, `ProcessSpawner`) to the daemon infrastructure                                                                                          |
+| **Client registry** | `agent/src/client_registry.rs` | The worker's record of its connected desktop                                                                                                                                     |
+| **Registry daemon** | `agent/src/registry_daemon/`   | The host-wide registry role                                                                                                                                                      |
+| **Files**           | `agent/src/files/`             | Connection-scoped file browsing (local, SFTP relay for SSH targets, Docker)                                                                                                      |
+| **Monitoring**      | `agent/src/monitoring/`        | Stats of the agent host and of SSH targets, over the core collectors                                                                                                             |
+| **Tunnel**          | `agent/src/tunnel/`            | Agent-hosted SSH tunnels over the core tunnel substrate                                                                                                                          |
+| **Service**         | `agent/src/service/`           | Agent-hosted embedded HTTP/FTP/TFTP servers                                                                                                                                      |
+| **Network**         | `agent/src/network/`           | Streaming tool runs (`tool.start`) over the core tool registry                                                                                                                   |
+| **KI prompt**       | `agent/src/ki_prompt/`         | Relays SSH keyboard-interactive (OTP, 2FA, PAM) prompts to the desktop                                                                                                           |
+| **Update**          | `agent/src/update/`            | Staging, signature check and apply of agent updates; optional self-update from GitHub (off by default)                                                                           |
+| **Store version**   | `agent/src/store_version.rs`   | Schema versioning and downgrade safety for the agent's JSON stores (the shared `core::util::persist` layer)                                                                      |
+| **File log**        | `agent/src/file_log.rs`        | Size-bounded rotating log per process, `<config-dir>/logs/termihub-agent-<role>-<pid>.log`, one budget for the folder                                                            |
+| **Log framing**     | `agent/src/log_frame.rs`       | Each `--stdio` log record goes to stderr as one framed JSON line that the desktop re-emits at its level (see [Stderr log side-band](../remote-protocol.md#stderr-log-side-band)) |
+| **Panic hook**      | `agent/src/panic_hook.rs`      | Redacted crash reports in `<config-dir>/logs/crash-reports/` (see [ADR-16](../architecture.md#adr-16-local-only-diagnosability-no-telemetry))                                    |
+
+On the desktop side the agent is driven by `src-tauri/src/terminal/agent_manager.rs` (connection,
+I/O task, reconnect, recovery) and proxied per session by `src-tauri/src/session/remote_proxy.rs`.
+
+## Creating an agent session
+
+```mermaid
+sequenceDiagram
+    participant UI as React UI
+    participant Desktop as Desktop backend
+    participant Worker as termihub-agent --stdio
+    participant SD as Session daemon
+
+    Desktop->>Worker: SSH exec termihub-agent --stdio
+    Desktop->>Worker: initialize {client, version}
+    Worker-->>Desktop: {agent version, protocol version, capabilities, types}
+    UI->>Desktop: create_connection (agent-hosted)
+    Desktop->>Worker: connection.create {type, settings}
+    Worker->>SD: spawn termihub-agent --daemon <id>
+    SD->>SD: open PTY / port, start shell
+    Worker-->>Desktop: {session_id}
+    Desktop->>Worker: connection.attach {session_id}
+    SD-->>Worker: ring-buffer replay, then live frames
+    Worker-->>Desktop: connection.output (base64)
+```
+
+Session lifecycle methods share the `connection.*` namespace (`create`, `attach`, `detach`,
+`input`, `resize`, `close`, `list`, `output_flow`). Reconnection and re-attach are described in
+[Sessions](sessions.md#agent-tabs).
+
+## Deployment
+
+When an agent connects and the binary is missing or incompatible, the desktop installs it
+(`src-tauri/src/terminal/agent_deploy.rs`, `agent_install.rs`, `agent_setup.rs`):
+
+1. Detect the remote OS and architecture (`uname -s`/`uname -m`, or the Windows probes when the
+   OpenSSH shell is cmd.exe or PowerShell).
+2. Resolve the binary: a release asset downloaded from GitHub, or a local build. Check that its
+   architecture matches the host, and verify its Ed25519 signature
+   (`core/src/agent_update_signature.rs`; key compiled in from `agent/keys/update-signing.pub.pem`).
+3. Upload it via SFTP and install it: `~/.local/bin/termihub-agent` on Linux and macOS (or the
+   saved custom agent path; a path with shell characters or a file there that is not a termiHub
+   agent is refused), `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe` on Windows, with
+   shell-appropriate commands and no POSIX commands sent to Windows.
+4. Verify the installed binary's `--version`; on failure the previous binary is restored.
+
+| Detected host | Release asset suffix |
+| ------------- | -------------------- |
+| x86_64 Linux  | `linux-x64`          |
+| aarch64 Linux | `linux-arm64`        |
+| armv7 Linux   | `linux-armv7`        |
+| x86_64 macOS  | `macos-x64`          |
+| arm64 macOS   | `macos-arm64`        |
+| x64 Windows   | `windows-x64`        |
+| ARM64 Windows | `windows-arm64`      |
+
+The mapping is `core/src/agent_release_asset.rs`. Linux agents are static musl binaries
+cross-compiled with `cross-rs`; macOS and Windows agents are built natively
+(`scripts/build-agents.sh`).
+
+## Updating an agent
+
+```mermaid
+sequenceDiagram
+    participant Desktop as Desktop
+    participant Worker as Agent (old)
+    participant Reg as Registry daemon
+    participant Other as Other desktops
+    participant SD as Session daemons
+
+    Desktop->>Worker: initialize
+    Worker-->>Desktop: version (older than the desktop expects)
+    Desktop->>Worker: upload signed binary to the staging dir
+    Desktop->>Worker: agent.request_update {binaryPath, expectedSha256, signature, authToken}
+    Worker->>Reg: broadcast agent.update_pending
+    Reg-->>Other: agent.update_pending
+    Other-->>Reg: disconnect (the ack), or the 10 s window ends
+    Worker->>Worker: re-verify hash + signature, swap binary
+    Note over SD: daemons keep running
+    Desktop->>Worker: reconnect, initialize (new version)
+    Desktop->>Worker: connection.list / attach
+```
+
+- `agent.request_update` (coordinated) and `agent.request_deferred_update` (applied only when the
+  agent has no active sessions) share one apply path. Active sessions are never interrupted:
+  their daemons outlive the swap and are re-attached by the new worker.
+- An update needs the auth token from the agent's `updateAuthTokenPath`, a SHA-256 re-checked just
+  before the swap, and, for release-built agents, the Ed25519 signature.
+- The optional self-update (`agent/src/update/github.rs`) stages a release itself and emits
+  `agent.update_available`, which drives the desktop's update strip.
+
+See [Remote protocol → `agent.request_update`](../remote-protocol.md#agentrequest_update).
+
+## Serial first-bytes trace
+
+To find where the first bytes of a serial session get lost (desktop or agent-hosted), each hop can
+log what it saw at the start of the session: `core::session::serial_trace`. It is off unless asked
+for.
+
+- **What is logged.** Per serial session and trace point: the first 128 bytes, in at most 16
+  records, during the first 3 s after the hop opened the session. Each record is one `debug` event
+  on the target `serial_trace` with `point`, `dir` (`in` towards the port, `out` from it),
+  `session`, `t_ms` (since the hop opened the session), `offset`, `len`, `shown` and `bytes`.
+  Printable ASCII is logged as is; everything else is escaped (`\r`, `\n`, `\xNN`).
+- **Points.** `core.port_write` / `core.port_read` (the port's file descriptor; `session` is the
+  port path). `daemon.input`, `daemon.output` (pushed to the ring buffer), `daemon.live`
+  (forwarded to the attached worker), `daemon.replay`. `worker.input`, `worker.output`,
+  `worker.replay`. `desktop.input`, `desktop.input_dropped` (the agent transport was
+  reconnecting), `desktop.output`, `desktop.output_unrouted` (no route for the session yet),
+  `desktop.pump`. Output in `daemon.output` but not in `daemon.live` came while no worker was
+  attached. The agent and desktop records use the agent's session id.
+- **Port steps.** The core backend also logs `serial port step` events on the same target:
+  `core.port_open` (with the tty's queue depths right after the open), `core.reader_start` (the
+  reader is up on the new descriptor) and, after each traced `core.port_write`,
+  `core.queues_after_write` at 20 ms, 250 ms and 1 s with `unread` (`FIONREAD`: received, not read
+  yet) and `unsent` (`TIOCOUTQ`: written, not sent yet), on Linux and macOS. For a lost echo with
+  no `core.port_read`: `unsent` staying up means the bytes never left the host; `unread` staying
+  up means they reached the tty and the reader did not read them; both at 0 mean they left the
+  host and nothing came back to the tty, so the loss is below termiHub (adapter, USB).
+- **In-place reopen.** A serial port reopened in place after a replug starts its
+  first bytes over at every hop: the core backend traces each open afresh, and the daemon, the
+  worker and the desktop restart their trace on the `reconnected` step.
+- **Passwords.** Serial input can carry passwords (a console login typed right after the port
+  opens). So the trace runs only when a filter names the target at `debug` on top of a quieter
+  default, e.g. `info,serial_trace=debug`. A blanket `debug` (the Settings log level,
+  `TERMIHUB_FILE_LOG=debug`) does not turn it on. Turn it on only for a diagnostic run, and treat
+  those logs as holding up to 128 bytes of what was typed per session.
+- **Switching it on.** Desktop: start the app with `TERMIHUB_FILE_LOG=info,serial_trace=debug`;
+  records land in `termihub.log` in the app's log dir (`$TERMIHUB_LOG_DIR` when set). Agent: the
+  desktop starts it over SSH exec without an environment, so the agent's file sink also reads its
+  filter from `<config-dir>/log-filter` (first line that is not blank or a `#` comment) when
+  `TERMIHUB_AGENT_FILE_LOG` is unset. Write `info,serial_trace=debug` to
+  `~/.config/termihub-agent/log-filter` before the agent connects; the worker and each session
+  daemon started after that log to their own `~/.config/termihub-agent/logs/` files
+  (`termihub-agent-stdio-<pid>.log`, `termihub-agent-daemon-<pid>.log`). Remove the file afterwards.
+- **Cost when off.** No trace is allocated; the per-session registry the worker and the desktop
+  use stays empty and answers from one atomic load.
+- **Checking it is on.** Each process logs the filter its file keeps at startup: the desktop's
+  `application log file filter filter=…` line, the agent's `agent log file at … filter=…` line.
+  The desktop's global filter caps every sink, so a by-name request in `TERMIHUB_FILE_LOG` also
+  lets `serial_trace` through it (and so into the in-app Log Viewer). The agent installs only the
+  layers a role uses: an empty `Option` layer makes `tracing::enabled!` answer yes for every
+  target, which reads as a blanket `debug` and keeps the trace off. Tests over the real init of
+  each process guard both (`boot::logging` tests, `termihub-agent`'s `real_init_…` tests).

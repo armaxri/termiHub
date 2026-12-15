@@ -54,7 +54,7 @@ const DEFAULT_BUFFER_SIZE: usize = DEFAULT_BUFFER_CAPACITY;
 /// Unset (the production default) means *unbounded*: a persistent session
 /// survives a desktop crash, an agent binary swap or an SSH drop for as long as
 /// its shell lives, and is recovered by the next worker (see
-/// `docs/architecture.md` → Agent Update Flow). That is the whole point of the
+/// `docs/architecture/agent.md` → Updating an agent). That is the whole point of the
 /// daemon, so it is never bounded implicitly.
 ///
 /// Set to a positive number of seconds, it turns an abandoned daemon into a

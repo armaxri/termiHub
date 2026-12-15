@@ -18,7 +18,7 @@ import {
  * integration lane (`tests/system/tests/test_csp.py`).
  *
  * The allow-list below is the reviewed sign-off for every source the shipped
- * policy carries (WA-CI-035, recorded in docs/architecture.md → "The policy").
+ * policy carries (WA-CI-035, recorded in docs/architecture/security.md → "The policy").
  * A new directive or source anywhere in the effective policy of any platform
  * fails this test until it is added here **with a reason** and documented.
  */
@@ -112,7 +112,7 @@ describe.each(CSP_PLATFORMS)("production CSP on %s", (platform) => {
     expect(
       unexpected,
       "unreviewed CSP relaxation — add it to ALLOW_LIST with a reason and document it in " +
-        "docs/architecture.md, or remove it"
+        "docs/architecture/security.md, or remove it"
     ).toEqual([]);
   });
 

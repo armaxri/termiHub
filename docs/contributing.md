@@ -1058,7 +1058,7 @@ See [Architecture Documentation](architecture.md) for detailed diagrams and patt
 
 ## Adding a New Connection Type
 
-To add a new connection type (e.g., a new protocol), follow the four steps described in [Architecture → Adding a New Connection Type](architecture.md#5-building-block-view). Every connection backend implements the unified `ConnectionType` trait from `termihub-core`; the desktop and the agent share the same implementations.
+To add a new connection type (e.g., a new protocol), follow the four steps described in [Architecture → Adding a connection type](architecture/core.md#adding-a-connection-type). Every connection backend implements the unified `ConnectionType` trait from `termihub-core`; the desktop and the agent share the same implementations.
 
 ### 1. Implement `ConnectionType` (Rust, core)
 
@@ -1203,7 +1203,7 @@ cd agent && cargo clippy --all-targets --all-features -- -D warnings
 cd agent && cargo fmt --check
 ```
 
-See [Architecture Documentation](architecture.md#level-2-agent-modules) for the module breakdown and [Remote Protocol](remote-protocol.md) for the JSON-RPC protocol specification.
+See [Architecture → Remote Agent](architecture/agent.md#modules) for the module breakdown and [Remote Protocol](remote-protocol.md) for the JSON-RPC protocol specification.
 
 ---
 
@@ -1344,7 +1344,7 @@ pnpm tauri build
 Release builds link the Visual C++ runtime statically, so the installers run on
 machines without the VC++ Redistributable; debug builds (`scripts/dev.cmd`,
 `cargo test`) link it dynamically, which the Visual Studio Build Tools provide. See
-[Architecture → Windows Visual C++ runtime](architecture.md#desktop-application) for why.
+[Architecture → Build, Packaging and CI](architecture/build-and-ci.md#artifacts) for why.
 
 ### Raspberry Pi / ARM64 Linux
 

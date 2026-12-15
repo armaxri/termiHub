@@ -4652,7 +4652,7 @@ Dark | Light or WebGL | DOM contact sheet instead of a DOM screenshot.
 
 SSH X11 forwarding renders a remote GUI app as a native window on the machine
 running termiHub; the local X server is provisioned per platform (epic #1047,
-[X Server Provisioning](architecture.md#x-server-provisioning-ssh-x11-forwarding),
+[X Server Provisioning](architecture/remote-desktop.md#x-server-provisioning-ssh-x11-forwarding),
 [ADR-10](architecture.md#adr-10-per-platform-x-server-provisioning)).
 
 | Layer                                                                                                                                    | Coverage                                                                                                                            |

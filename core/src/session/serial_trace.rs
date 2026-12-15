@@ -26,7 +26,7 @@
 //! returns `None` and every hop holds no trace at all; [`TraceRegistry`] stays
 //! empty and answers from one atomic load.
 //!
-//! See `docs/architecture` → "Serial first-bytes trace" for the switch per
+//! See `docs/architecture/agent.md` → "Serial first-bytes trace" for the switch per
 //! process and where each record lands.
 
 use std::collections::VecDeque;

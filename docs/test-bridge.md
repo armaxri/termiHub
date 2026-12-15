@@ -1011,7 +1011,7 @@ per-region Tauri IPC channel, so the DOM/state verbs cannot see them. The six
 `projection_unsubscribe`, and `ProjectionHarness`
 (`tests/system/termihub_harness/projection.py`) wraps them into assertions. See
 [testing.md → Projection-assertion harness](testing.md#projection-assertion-harness-2164)
-and the [ADR-14 substrate](architecture.md#adr-14-backend-projection-regions-as-the-single-source-of-ui-state-strangler-migration).
+and the [ADR-14 substrate](architecture.md#adr-14-backend-projection-regions-are-the-single-source-of-ui-state).
 
 ## Programmatic use
 

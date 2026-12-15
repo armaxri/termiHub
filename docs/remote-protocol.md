@@ -99,7 +99,7 @@ The remote session management protocol enables the termiHub desktop app to manag
 
 The desktop opens **one SSH exec channel per connection** and runs `termihub-agent --stdio`, so there is **one agent process per desktop→agent channel**, and that process serves **exactly one client**. Two desktops connecting to the same host do **not** share a running agent process — they run independent `--stdio` workers and share only the deployed binary on disk and the layer of detached **session daemons** (`termihub-agent --daemon <id>`) that outlive each worker. (The alternative `--listen` TCP mode shares a `SessionManager` and its hosted services across connections but still serves one client at a time; the desktop does not use it.)
 
-Because a process knows exactly one client, each agent process keeps a **per-process `ConnectionRegistry`** (`agent/src/client_registry.rs`) that records the connected client from the `initialize` request — its `client`, `client_version`, an agent-assigned `client_id`, and `connected_since`. The entry is added on `initialize` and removed when the transport connection drops. This is the in-process foundation for the coordinated remote-agent update strategy (epic #1345); cross-client coordination is built on the shared daemon layer rather than a single all-knowing process (see [ADR-11](architecture.md#adr-11-per-process-agent-connection-tracking-multi-host-model)).
+Because a process knows exactly one client, each agent process keeps a **per-process `ConnectionRegistry`** (`agent/src/client_registry.rs`) that records the connected client from the `initialize` request — its `client`, `client_version`, an agent-assigned `client_id`, and `connected_since`. The entry is added on `initialize` and removed when the transport connection drops. This is the in-process foundation for the coordinated remote-agent update strategy (epic #1345); cross-client coordination is built on the shared daemon layer rather than a single all-knowing process (see [ADR-11](architecture.md#adr-11-per-process-agent-workers-and-a-host-wide-registry-daemon)).
 
 This topology and the tracking model are identical across the **3-platform agent matrix (Linux · macOS · Windows)**; only the daemon's internal transport differs (unix domain socket vs Windows named pipe, see [Platform Notes](#platform-notes-windows)).
 
@@ -206,7 +206,7 @@ The desktop auto-deploys the agent to a Windows host over the same SSH/SFTP path
    - Under the encoded step the stored agent path is the resolved install path with forward slashes (`C:/Users/<u>/AppData/Local/termiHub/agent/termihub-agent.exe`), which a POSIX login shell runs unquoted; a path with a space or a shell metacharacter is refused before the upload.
    - The binary must be a PE image for the host's architecture (x64 / ARM64), or the deploy is refused before the upload.
 
-For the current phase the agent launches on demand via `--stdio` over an SSH exec channel; no Windows service is installed. See [Deployment View](architecture.md#7-deployment-view) for the binary-target table and the full deploy flow.
+For the current phase the agent launches on demand via `--stdio` over an SSH exec channel; no Windows service is installed. See [Remote Agent → Deployment](architecture/agent.md#deployment) for the binary-target table and the full deploy flow.
 
 ### Session-Daemon Transport (Named Pipe vs Unix Socket)
 

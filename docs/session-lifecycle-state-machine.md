@@ -235,7 +235,7 @@ never re-animates a stopped tab.
 ### Backoff schedule (`RECONNECT_POLICY`, `reconnect_backoff.rs`)
 
 The store runs the shared reconnect policy (SM-020, #3730) — the same one every
-other reconnect loop follows; see [Reconnect Policy](architecture.md#reconnect-policy-sm-020).
+other reconnect loop follows; see [Reconnect Policy](architecture/sessions.md#policy).
 `DEFAULT_BACKOFF` is kept as an alias.
 
 | Tunable         | Default | Meaning                                                                                     |

@@ -11,7 +11,7 @@
 //! even though the `--stdio` path only ever holds one: the TCP `--listen` mode
 //! (`agent/src/io/tcp.rs`) serves clients sequentially over a shared
 //! [`crate::session::manager::SessionManager`], and any future coordination
-//! layer (see the multi-host topology ADR in `docs/architecture.md`) builds on
+//! layer (see ADR-11 in `docs/architecture.md`) builds on
 //! the same generic API.
 //!
 //! Concurrency follows the agent's existing state-sharing pattern
