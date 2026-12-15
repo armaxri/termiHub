@@ -8,7 +8,7 @@ description: >-
   Docker Hub inside the daemon. Needs no secret. Linux runners only; every step
   is a no-op elsewhere. Run it right after checkout, before any container is
   started: it restarts the Docker daemon. The recipe lives in
-  scripts/internal/registry-mirror.sh; docs/testing.md -> "Docker Hub
+  scripts/internal/registry-mirror.sh; docs/testing/ci.md -> "Docker Hub
   resilience in CI" explains it, including the optional authenticated-pull
   step a maintainer can add.
 

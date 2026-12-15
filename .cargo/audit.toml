@@ -7,4 +7,27 @@
 # key format parsing). We only extract raw RSA key components and rebuild
 # them via OpenSSL — we never perform RSA encryption/decryption through
 # this crate, so the timing sidechannel does not apply.
-ignore = ["RUSTSEC-2023-0071"]
+# MAIN-ONLY accepted advisories. Each needs a semver-major bump with code
+# changes that develop already made (ed25519-dalek 3 / curve25519-dalek 5.1,
+# russh 0.65, zip 9). They clear on main when develop is next promoted; remove
+# these entries then (cargo-deny reports them as advisory-not-detected).
+# - RUSTSEC-2026-0620 curve25519-dalek: bug only in the AVX-512 backend, which
+#   is not compiled on stable Rust builds.
+# - RUSTSEC-2026-0492 russh: a malicious server can drive client Handler
+#   callbacks for unopened channels; no memory-safety or auth impact.
+# - RUSTSEC-2026-0495 russh: agent *server* only; termiHub is an agent client.
+# - RUSTSEC-2026-0367/0368/0369/0429/0548 zip: extract()/ZipStreamReader
+#   only; plugin packages are read entry-by-entry via ZipArchive::by_name.
+# - RUSTSEC-2026-0545 zip: AES decryption; termiHub never decrypts entries.
+ignore = [
+    "RUSTSEC-2023-0071",
+    "RUSTSEC-2026-0620",
+    "RUSTSEC-2026-0492",
+    "RUSTSEC-2026-0495",
+    "RUSTSEC-2026-0367",
+    "RUSTSEC-2026-0368",
+    "RUSTSEC-2026-0369",
+    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0545",
+    "RUSTSEC-2026-0548",
+]

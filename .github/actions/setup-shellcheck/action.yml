@@ -3,7 +3,7 @@ description: >-
   Install the ONE shellcheck release CI lints with: the Shell Script Quality job
   and actionlint's embedded shellcheck both use it, so the two never disagree.
   The version and the SHA256 of its x86_64 Linux tarball are pinned below and
-  the download is verified before it is extracted (CI-004). The download goes
+  the download is verified before it is extracted. The download goes
   through scripts/internal/fetch-github-release-asset.sh with the job token, so
   it does not depend on GitHub's anonymous download pool (#5105). Needs a
   checkout of this repo and an x86_64 Linux runner. Bump version and sha256
