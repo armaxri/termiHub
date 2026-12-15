@@ -3022,8 +3022,8 @@ impl SessionManager {
     /// Mirror emitted output into a session's scrollback capture buffer (#1900).
     ///
     /// The write is bounded by the capture's 1 MiB capacity, so long
-    /// histories are truncated to the most recent bytes — matching the concept's
-    /// stated scrollback-fidelity limit.
+    /// histories are truncated to the most recent bytes — the stated
+    /// scrollback-fidelity limit.
     /// Returns where `data` starts in the session's stream (#5990).
     pub(super) fn capture_bytes(capture: &StdMutex<OutputCapture>, data: &[u8]) -> StreamPosition {
         capture

@@ -324,9 +324,7 @@ pub(crate) fn init_plugin_host(
     app.manage(plugin_host);
 
     // Security: if a host upgrade made any installed plugin's API version
-    // incompatible, auto-disable it so it never loads, and notify the UI
-    // (concept §13, "App update changes the plugin API version →
-    // incompatible plugins are auto-disabled with a notification").
+    // incompatible, auto-disable it so it never loads, and notify the UI.
     if let Some(plugin_mgr) = app.try_state::<termihub_core::plugin::PluginManager>() {
         match plugin_mgr.reconcile_compatibility() {
             Ok(disabled) if !disabled.is_empty() => {

@@ -33,24 +33,26 @@ pub struct ExternalAgentFile {
 ///
 /// `Immediate` (hard shutdown + redeploy) and `Coordinated` (stage the binary,
 /// then broadcast a notice and let other hosts disconnect cleanly before the
-/// agent self-applies, #1616) both have dispatch paths. `Deferred` (SI-6) is
-/// still configuration-only and resolves back to `Immediate` at update time
+/// agent self-applies, #1616) both have dispatch paths. `Deferred` is honoured by
+/// the agent's own self-update (applied once no session is open); a desktop-pushed
+/// update has no deferred path and resolves back to `Immediate`
 /// (see [`RemoteAgentConfig::effective_update_strategy`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(rename_all = "lowercase")]
 pub enum UpdateStrategy {
-    /// Shut the running agent down and redeploy immediately (the only path
-    /// implemented today). Active sessions on other hosts are cut over hard.
+    /// Shut the running agent down and redeploy immediately. Active sessions
+    /// on other hosts are cut over hard.
     #[default]
     Immediate,
     /// Broadcast an update notice to connected hosts and wait for a clean
     /// disconnect before applying. Dispatched via a staged `agent.request_update`
     /// on Unix hosts; Windows falls back to `Immediate` (#1616).
     Coordinated,
-    /// Defer the update until the last session disconnects. Not yet
-    /// implemented (SI-6).
+    /// Defer the update until the last session disconnects. The agent applies a
+    /// self-downloaded update this way; a desktop-pushed update falls back to
+    /// `Immediate` (see [`RemoteAgentConfig::effective_update_strategy`]).
     Deferred,
 }
 

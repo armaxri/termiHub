@@ -31,9 +31,8 @@ use tracing::info;
 /// Populated from the `initialize` request: `client` and `client_version` are
 /// the values the client reported, `client_id` is an agent-assigned identifier
 /// for this connection, and `connected_since` is stamped when `initialize`
-/// completed. Uses [`chrono::DateTime<Utc>`] to match both the concept's
-/// `ConnectedClient` shape (source of truth) and the wire format the future
-/// `agent.list_connections` RPC will serialize — the same time type the agent's
+/// completed. Uses [`chrono::DateTime<Utc>`] to match the wire format the
+/// `agent.list_connections` RPC serializes — the same time type the agent's
 /// session snapshots already use (`created_at`).
 ///
 #[derive(Debug, Clone)]

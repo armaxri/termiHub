@@ -1,10 +1,9 @@
 """Per-tab horizontal-scroll toggle and its default.
 
-Ported from ``tests/e2e/tab-horizontal-scroll.test.js`` onto the Python bridge
-harness (#808). The feature's state is asserted through ``settings`` and
+The feature's state is asserted through ``settings`` and
 ``tabHorizontalScrolling`` rather than the xterm canvas.
 
-Not ported (kept as manual tests in docs/testing.md): the drag-to-select,
+Out of scope for the bridge: the drag-to-select,
 mouse-wheel horizontal scroll, and window-resize scroll-area checks operate on
 the xterm GPU canvas / OS window, which the in-webview bridge cannot drive.
 """

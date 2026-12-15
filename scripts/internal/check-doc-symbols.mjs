@@ -2,7 +2,7 @@
 // Verify the symbol-based code references in opted-in docs (DOC2-008, #4369).
 //
 // Some docs ("current, authoritative reference" docs such as
-// docs/session-lifecycle-state-machine.md) cite code as `file` → `Symbol`
+// docs/architecture/session-lifecycle.md) cite code as `file` → `Symbol`
 // instead of `file:line`, so the reference survives code moving inside the
 // file. This check keeps that promise honest. For every opted-in doc it fails
 // when:
@@ -29,7 +29,7 @@ import { isMainModule } from "./is-main-module.mjs";
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Docs whose code references must be symbol-based and resolvable. */
-export const CHECKED_DOCS = ["docs/session-lifecycle-state-machine.md"];
+export const CHECKED_DOCS = ["docs/architecture/session-lifecycle.md"];
 
 /** Source extensions a reference may point at. */
 const SOURCE_EXT = "(?:rs|ts|tsx|mjs|js|py)";

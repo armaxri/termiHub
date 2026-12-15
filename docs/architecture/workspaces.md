@@ -7,6 +7,51 @@ are one backend-owned document in the shared `settings` region (see
 [Projection](projection.md)); the frontend never writes them as a whole except through the
 settings intents.
 
+## Workspace model
+
+A `WorkspaceDefinition` (`src-tauri/src/workspace/config.rs`, stored in `workspaces.json`) holds:
+
+- **`tabGroups`** (at least one): each a name, an optional accent colour, a layout tree of split
+  and leaf nodes (leaves hold tabs, the tab that was showing and optional split sizes), the
+  window it belongs to, whether it was the group shown and which panel had focus.
+- **`windows`**: the windows the layout spans, in restore order, with their last position and
+  size; restore clamps a window onto a monitor that is still connected. Without it everything
+  restores into the main window.
+- **Tabs** (`WorkspaceTabDef`) reference a saved connection, an agent definition or carry an inline
+  connection config, plus an optional title and initial command. An imported command waits for
+  confirmation on this machine before it runs (`src-tauri/src/workspace/import_trust.rs`).
+- **`settings`**: the per-workspace overrides below.
+
+**Launching from the command line.** `termiHub --workspace <name>` (`-w`) opens a saved
+workspace at startup (`get_cli_workspace`). `--workspace-file <path>` imports a definition from a
+JSON file first, with its commands and inline configs held until confirmed; a name wins over a
+file. A second launch forwards the same flags to the running instance
+(`src-tauri/src/utils/single_instance.rs`), resolving a relative file path against its own working
+directory. `--list-workspaces` prints the saved workspaces and exits.
+
+## Last session and session history
+
+- **Last session.** The open layout (tab groups, panel trees, active tabs, windows) is saved to
+  `last-session.json` on every layout change, debounced by 500 ms
+  (`LAST_SESSION_SAVE_DEBOUNCE_MS`, `src/store/restoreHelpers.ts`); closing a window flushes a
+  pending save. A crash therefore loses at most the last half second. It reuses the workspace tab
+  group shape (`src-tauri/src/workspace/last_session.rs`). Scrollback, shell state and running
+  processes are not saved: restored tabs connect again with a fresh shell, and only background
+  sessions on an agent reattach.
+- **Restore mode** `restoreLastSessionMode`: `always`, `never` or `ask`. With `ask`,
+  `SessionRestoreDialog` lists the tabs with a checkbox each; tabs whose target is unreachable
+  start unchecked and carry a warning. "Remember my choice" stores `always` (Reopen) or `never`
+  (Start fresh).
+- **Session history** (`src-tauri/src/session_history/`, `session-history.json`) records every
+  opened terminal session (`sessionHistoryEnabled`, on by default) for the Recent sessions view.
+  Entries collapse on a key derived from the connection (`compute_dedup_key`), for example
+  `ssh:<user>@<host>:<port>`, `serial:<device>:<baud>` or `wsl:<distribution>`; a repeat updates the
+  last-used time and use count. At most `sessionHistoryLimit` entries (default 50) are kept, the
+  least recently used unpinned one is evicted first. Entries hold connection settings only, never
+  secrets, and are not part of connection export. The quick-connect bar parses
+  `[user@]host[:port]` into an SSH connection (`src/utils/quickConnect.ts`); **Save as Connection**
+  turns an entry into a saved connection and keeps the entry.
+
 ## Per-workspace settings
 
 A saved workspace may override a curated subset of the global settings while it is

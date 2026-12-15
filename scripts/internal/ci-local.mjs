@@ -236,7 +236,7 @@ export function recordDeps(root) {
 
 const SHELL_EXTENSIONS = /\.(sh|bash|ksh)$/;
 const SHELL_SHEBANG = /^#!\s*\S*\/(env\s+)?(ba|k|da)?sh(\s|$)/;
-const SHELLCHECK_SKIP_ROOTS = ["node_modules/", "target/", "graft/"];
+const SHELLCHECK_SKIP_ROOTS = ["node_modules/", "target/"];
 
 /**
  * Whether a tracked path is a shell script ShellCheck should scan: a shell

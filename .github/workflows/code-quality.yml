@@ -686,20 +686,15 @@ jobs:
         if: env.FE_LINT == 'true'
         run: pnpm run format:check
 
-      # Docs consistency (#4924): every concept is linked from
-      # docs/concepts/README.md (MKT2-008); the user guide's Activity Bar views and
-      # default-shortcut table and the SSH guide's auth methods match the code (MKT2-002/-004/
-      # -005); every docs/marketing draft carries one "Last verified" stamp
-      # (MKT2-003); PRIVACY.md / docs/privacy.md links resolve and the notice
-      # names every endpoint the app contacts on its own (#5759). Their vitest
-      # suites run the same checks, but this job also
-      # runs on docs-only PRs, where the test lane skips.
-      - name: Check docs consistency (concept index, README parity, marketing stamps, privacy notice)
+      # Docs consistency: the user guide's Activity Bar views and default-shortcut
+      # table and the SSH guide's auth methods match the code; PRIVACY.md /
+      # docs/privacy.md links resolve and the notice names every endpoint the app
+      # contacts on its own. Their vitest suites run the same checks, but this job
+      # also runs on docs-only PRs, where the test lane skips.
+      - name: Check docs consistency (user docs parity, privacy notice)
         if: env.FE_LINT == 'true'
         run: |
-          node scripts/internal/check-concept-index.mjs
           node scripts/internal/check-readme-parity.mjs
-          node scripts/internal/check-marketing-drafts.mjs
           node scripts/internal/check-privacy-notice.mjs
 
       - name: Lint Markdown
@@ -1024,11 +1019,7 @@ jobs:
   # .sh<->.cmd parity check, and a headless --help smoke that actually EXECUTES
   # scripts (catching the runtime set -u/expansion faults static checks miss).
   #
-  # No CI lane ran shellcheck over the repo's shell scripts, so shell bugs
-  # shipped silently — including the SC2257-class defect that broke
-  # verify-agent-reconnect.sh on its first real run (an unquoted heredoc
-  # arithmetic expansion that shellcheck flagged but was suppressed as a false
-  # positive, with no CI to re-check it). This job gates every PR on shellcheck
+  # This job gates every PR on shellcheck
   # over the repo's shell scripts (scripts/**, tests/**, examples/**, agent/**,
   # plus the executable scripts/hooks/* discovered by shebang). It runs on a
   # bare checkout (no pnpm/cargo install), so only tracked scripts are scanned.
@@ -1063,14 +1054,14 @@ jobs:
         uses: ./.github/actions/setup-shellcheck
 
       # The same file set ludeeus/action-shellcheck 2.0.0 scanned (scandir ".",
-      # ignore_paths node_modules target graft): shell files by name, plus
+      # ignore_paths node_modules target): shell files by name, plus
       # extension-less executables with an sh/bash/ksh shebang. Each file is
       # checked separately at severity warning, gcc format; any finding fails.
       - name: Run ShellCheck
         run: |
           set -euo pipefail
           excludes=(! -path '*./.git/*' ! -path '*.go' ! -path '*/mvnw')
-          for p in node_modules target graft; do
+          for p in node_modules target; do
             excludes+=(! -path "*./$p/*" ! -path "*/$p/*" ! -path "$p")
           done
           names=(-name '*.bash' -o -name '.bashrc' -o -name 'bashrc' -o -name '.bash_aliases'
@@ -1103,10 +1094,10 @@ jobs:
       - name: Check script cross-platform parity (.sh <-> .cmd)
         run: ./scripts/internal/check-script-parity.sh
 
-      # Headless smoke of shell scripts (TOOL-012 / WA-CI-029). ShellCheck and
-      # `bash -n` are static and never RUN a script, so they miss runtime
-      # `set -u` / expansion faults on first execution — the class that broke
-      # verify-agent-reconnect.sh (#2545). This step actually executes each
+      # Headless smoke of shell scripts. ShellCheck and `bash -n` are static and
+      # never RUN a script, so they miss runtime `set -u` / expansion faults on
+      # first execution: a script must run headlessly to its first prompt. This
+      # step actually executes each
       # script's non-destructive `--help` fast path (real shebang + set flags +
       # top-of-file sourcing + arg parser) and asserts a clean exit 0. Scoped to
       # the safe --help path so it needs no Docker/network/app-build and is

@@ -1784,7 +1784,7 @@ mod tests {
     #[test]
     fn schema_wsl_fields_advertise_no_expansion() {
         // Regression guard for the literal-path contract: no WSL field may
-        // claim host-side expansion (see wsl-path-expansion-semantics concept).
+        // claim host-side expansion (see `docs/architecture/core.md#wsl-settings-are-literal`).
         let wsl = Wsl::new();
         let schema = wsl.settings_schema();
         let fields = &schema.groups[0].fields;

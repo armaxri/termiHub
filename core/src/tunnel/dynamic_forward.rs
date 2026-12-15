@@ -11,7 +11,7 @@
 //! the identical engine runs on the desktop **or** on a remote agent — only the
 //! machine that hosts the SOCKS listen socket moves (S3, part of #2139); the
 //! per-connection target is always resolved from the SSH server's network. See
-//! `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+//! `docs/architecture/services.md#tunnel-endpoints`.
 
 use std::sync::Arc;
 use std::time::Duration;

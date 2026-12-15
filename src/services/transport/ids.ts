@@ -2,7 +2,7 @@
  * Client-generated identifiers for the projection substrate (#2149).
  *
  * Intent ids are ULIDs — lexicographically sortable, time-ordered, and
- * collision-resistant — per the design concept. Backed by the maintained
+ * collision-resistant. Backed by the maintained
  * `ulid` package rather than a hand-rolled generator.
  */
 

@@ -2,7 +2,7 @@
 //!
 //! Every `.termihub-plugin` package carries a `manifest.json` at its root. This
 //! module defines the strongly-typed [`PluginManifest`] that mirrors that file
-//! (see the plugin-system concept, impl §2 and §6), together with strict
+//! (see `docs/plugin-authoring.md#the-manifest`), together with strict
 //! (de)serialization and semantic validation.
 //!
 //! Two layers of checking apply:
@@ -331,7 +331,7 @@ pub struct PluginSettingSchema {
 /// The parsed and (once [`validate`](PluginManifest::validate)d) trusted
 /// contents of a plugin's `manifest.json`.
 ///
-/// Field names mirror the concept's manifest (impl §2/§6); JSON keys are
+/// Field names mirror `docs/plugin-authoring.md#the-manifest`; JSON keys are
 /// `camelCase`. Unknown keys are rejected.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -368,8 +368,8 @@ pub struct PluginManifest {
     pub permissions: Vec<PluginPermission>,
     /// Filesystem paths the plugin is scoped to. Only meaningful together with
     /// the [`Filesystem`](PluginPermission::Filesystem) permission: the host
-    /// confines the plugin's filesystem access to these roots (concept §13, "must
-    /// declare which paths they need"). Absent/empty for plugins that request no
+    /// confines the plugin's filesystem access to these roots (a plugin
+    /// must declare which paths it needs). Absent/empty for plugins that request no
     /// filesystem access. Each entry must be an absolute, normalised path below
     /// a filesystem root ([`validate`](Self::validate), #4293), or start with a
     /// host-expanded `${home}`/`${config}` placeholder (#4533, see

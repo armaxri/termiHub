@@ -2,7 +2,7 @@
 //! out-of-process counterpart of `termihub_plugin_api::LoadedBackend`, with the
 //! same operations (`write_input`, `resize`, `close`, `is_alive`).
 //!
-//! **Semantics delta (host side only, concept "IPC surface"):** `write_input`
+//! **Semantics delta (host side only):** `write_input`
 //! and `resize` are queued to the runner without a round trip, so a plugin's
 //! error for them arrives later as a session error (logged under the plugin
 //! target, and a `NotAlive` / `ChannelClosed` one flips liveness). `is_alive` is

@@ -1,5 +1,5 @@
 /**
- * Dwell-to-switch timing (tab-groups concept, #6201): hovering a dragged tab
+ * Dwell-to-switch timing: hovering a dragged tab
  * over another group's chip for 500 ms switches to that group.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -9,7 +9,7 @@ describe("createDwellTimer", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("is 500 ms, as the concept says", () => {
+  it("is 500 ms", () => {
     expect(GROUP_DWELL_MS).toBe(500);
   });
 

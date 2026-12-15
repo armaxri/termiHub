@@ -15,8 +15,7 @@
  *
  * The decision surface (`CloseWindowDecisionDialog`) appears only when something
  * would actually be lost — i.e. at least one `terminate`. See
- * `docs/concepts/implemented/multi-window.html` → "Closing a window that owns live
- * tabs".
+ * `docs/architecture/frontend.md#multiple-windows`.
  */
 
 import type { CommandActivity } from "@/services/commandMarks";

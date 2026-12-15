@@ -8,7 +8,7 @@
  * `kind` through **injectable seams** so it is fully unit-testable with mocks and
  * no live terminal — exactly the `inject` seam macro playback uses.
  *
- * Run lifecycle (per the concept's state machine): a run is created in an
+ * Run lifecycle: a run is created in an
  * implicit *pending* state, transitions to *running* as it walks the steps, and
  * ends in exactly one terminal state — **completed** (last step done),
  * **cancelled** (the caller cancelled between steps, or a multi-line step

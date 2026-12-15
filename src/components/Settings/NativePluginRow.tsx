@@ -70,8 +70,7 @@ export interface NativePluginRowProps {
 }
 
 /**
- * One row of Settings → Plugins → Native plugins (concept
- * `plugin-os-sandbox.html`, "UI Interface"): name and the plugin's own short
+ * One row of Settings → Plugins → Native plugins: name and the plugin's own short
  * description, a trust marker only when the plugin is not trusted (#5789; its
  * version, author and id are in the name's tooltip), the sandbox
  * status (isolation badge, process status, access chips) and the actions the

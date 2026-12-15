@@ -224,7 +224,7 @@ in the Frontend Tests matrix; `ci-changes.test.mjs` fails if the workflow copies
 A skipped check reports as **skipped**, which is a pass. The classifier is
 **fail-open**: an unrecognised path, any `.github/` change, or a failure of the
 detection job itself runs every per-PR job. A PR that touches only editor and agent
-config (`.claude/`, `.agents/`, `.vscode/`, `graft/`) runs only commit-lint; a
+config (`.claude/`, `.vscode/`) runs only commit-lint; a
 docs-only PR runs commit-lint plus the Markdown checks.
 
 **Comment-only Rust changes.** A workspace `.rs` file whose changed lines (added and
@@ -809,7 +809,8 @@ All work is tracked in **GitHub Issues**.
 Issues use these workflow labels:
 
 - **`Ready2Implement`** — Ready for implementation work
-- **`Concept`** — Design-only: produce a concept document, no code
+- **`Concept`** — Design-only: the design is written in the issue itself (body or a
+  comment; Mermaid diagrams are fine), no code and no separate design file
 
 ### Finding Work
 
@@ -1584,11 +1585,6 @@ Before creating a release, run the quality scripts and verify:
       release is ad-hoc signed (macOS keychain access then does not survive the update; the
       Release run logs a notice). Once it is pinned, release.yml fails if the secret is missing
 - [ ] All `docs/changes/*.md` fragments have been consolidated into `CHANGELOG.md` and deleted (see [Finalize Changelog](#finalize-changelog))
-- [ ] Every `docs/marketing/*.md` draft you fold into `README.md` / `CHANGELOG.md` was
-      re-verified against the app on the release commit first, and its
-      "Last verified against `<branch>` at `<sha>` (YYYY-MM-DD)" stamp updated.
-      `release-check` warns while a draft's stamp is behind `HEAD`
-      (`scripts/internal/check-marketing-drafts.mjs --release`)
 - [ ] The README screenshots show the release: run `scripts/internal/readme-screenshots.sh`
       (needs Python with Pillow), look at each PNG and GIF in `docs/images/readme/`, and commit them
       if the UI changed. They are taken in the visual harness from fixture data only
@@ -1623,7 +1619,6 @@ a warning:
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Versions                      | All seven version files agree and the Tauri npm packages match their Rust crates (`--versions-only` runs just this)                                                                                                                                                                                                            |
 | Changelog                     | A dated `## [X.Y.Z] - YYYY-MM-DD` section; stale `[Unreleased]` items and leftover `docs/changes/` fragments are warnings                                                                                                                                                                                                      |
-| Marketing drafts              | A warning when a `docs/marketing/*.md` draft's "Last verified" commit is behind `HEAD` (commits that touch only `docs/marketing/` do not count): re-verify it before folding it into `README.md` / `CHANGELOG.md`                                                                                                              |
 | Unit tests, coverage, quality | `pnpm test`, `cargo test --workspace`, the [coverage ratchet](testing/coverage.md#coverage-ratchet) and `scripts/check.sh`                                                                                                                                                                                                     |
 | Git state                     | A clean tree on `main` or `release/*` that contains `origin/main` (`scripts/internal/release-main-ancestry.mjs`; otherwise the release PR into `main` conflicts, so merge `main` back into `develop` first)                                                                                                                    |
 | Integration / system tests    | The [release integration gate](#release-integration-gate), run locally: green Release Candidate, Update Rehearsal, Code Quality, Build, Dev Build and Security Audit runs on `HEAD`. Needs `gh`, logged in, and `HEAD` pushed. On failure it prints the exact `gh workflow run … --ref …` commands                             |

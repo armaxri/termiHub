@@ -6,7 +6,7 @@
  * The listen socket binds on the tunnel host (`local_host:local_port`); each
  * accepted connection is forwarded to `remote_host:remote_port` resolved from
  * the SSH server's network. On an agent-hosted tunnel the "local" side is the
- * agent — see `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+ * agent — see `docs/architecture/services.md#tunnel-endpoints`.
  *
  * The TypeScript DTO is generated via ts-rs (audit DUP-030). Its ports widen to
  * `number | ""`: the frontend shares this shape with the tunnel editor, where a

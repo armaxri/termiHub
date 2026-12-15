@@ -24,7 +24,7 @@ export interface TerminalPluginExitOverlayProps {
   isActive?: boolean;
 }
 
-/** The overlay heading per failure kind (concept "Failure modes"). */
+/** The overlay heading per failure kind. */
 const HEADINGS: Record<PluginSessionExit["kind"], string> = {
   crashed: "The plugin stopped unexpectedly",
   notResponding: "The plugin stopped responding",
@@ -37,7 +37,7 @@ function capitalize(text: string): string {
 }
 
 /**
- * The crash overlay of a plugin tab (#4188, concept `plugin-os-sandbox.html`):
+ * The crash overlay of a plugin tab:
  * shown when the session ended because its sandboxed plugin process crashed,
  * stopped responding, used too much memory or sent invalid data. Names the
  * plugin, says termiHub and the other sessions are unaffected, reports the

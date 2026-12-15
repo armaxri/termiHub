@@ -1,6 +1,5 @@
 /**
- * Rate limiting and copy for the plugin-denial toasts (#4188, concept
- * `plugin-os-sandbox.html`, "Copy and placement rules"): when the host refuses
+ * Rate limiting and copy for the plugin-denial toasts: when the host refuses
  * a plugin request, the user sees **at most one toast per plugin per 30 s**;
  * later denials in the window fold into "and N more". Every denial is already
  * logged by the host under the `plugin` log target (the Log Viewer entry).
@@ -27,8 +26,8 @@ function weight(denial: PluginDenial): number {
 
 /**
  * Whether a denial raises a toast. Only **bridge** denials do: kernel-level
- * (`syscall`) denials are logged only (concept "Copy and placement rules",
- * #4247) and stay visible in the Settings → Plugins details list.
+ * (`syscall`) denials are logged only (#4247) and stay visible in the
+ * Settings → Plugins details list.
  */
 export function isToastable(denial: PluginDenial): boolean {
   return denial.reason !== "syscall";

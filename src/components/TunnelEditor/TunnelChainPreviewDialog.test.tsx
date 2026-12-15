@@ -1,7 +1,7 @@
 /**
  * Preview / confirm dialog for "Chain a hop to this computer" (#2597). It must
  * spell out all three companion endpoints, the derived SSH-via, and the explicit
- * "second linked tunnel" note before anything is created — the concept's core
+ * "second linked tunnel" note before anything is created — the core
  * "never silent" requirement — and block Create & link when no SSH connection can
  * reach the agent.
  */

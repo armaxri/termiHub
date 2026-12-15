@@ -3,7 +3,8 @@
 //!
 //! [`pack_plugin`] takes a plugin *source directory* (a manifest plus the
 //! optional `backend/`, `frontend/`, `themes/` subtrees and a `README.md`) and
-//! emits a `<id>-<version>.termihub-plugin` ZIP with the concept §1 layout. It is
+//! emits a `<id>-<version>.termihub-plugin` ZIP in the documented package layout
+//! (`docs/plugin-authoring.md#the-package-format`). It is
 //! deliberately the mirror image of [`validate_package`]: after writing the
 //! archive it runs the very same validator over it, so the packaging tool can
 //! never produce an artifact the host would reject. This is what makes the
@@ -37,7 +38,7 @@ use super::signature::{
 };
 
 /// Subtrees copied verbatim from the source directory into the package, matching
-/// the concept §1 layout. Everything else in the source directory is ignored.
+/// the package layout. Everything else in the source directory is ignored.
 const PACKAGED_DIRS: &[&str] = &["backend", "frontend", "themes"];
 
 /// Optional top-level files copied into the package alongside the manifest.
@@ -197,8 +198,8 @@ pub fn pack_plugin_with_report(
 }
 
 /// Package the plugin source tree at `source_dir` and, when `signing_key` is
-/// supplied, sign the produced archive in place (concept "signing is a distinct
-/// step from packing" — `termihub-plugin-pack --sign`). With `None` this is
+/// supplied, sign the produced archive in place (signing is a distinct
+/// step from packing — `termihub-plugin-pack --sign`). With `None` this is
 /// exactly [`pack_plugin`]; with a key it additionally writes `signature.json`
 /// after the unsigned round-trip validate.
 pub fn pack_plugin_signed(

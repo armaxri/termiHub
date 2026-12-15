@@ -225,7 +225,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       reconcileFrontendPlugins(plugins, gate);
       // Re-apply the active theme: a just-registered plugin theme now takes
       // effect, and a theme whose plugin was disabled/uninstalled falls back
-      // to the default (concept edge case).
+      // to the default.
       applyEffectiveTheme(currentSettingsView());
     } catch (err) {
       // Read-only refresh: log rather than toast, matching loadAutomations.

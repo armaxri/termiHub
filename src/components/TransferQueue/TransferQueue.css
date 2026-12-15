@@ -1,6 +1,6 @@
 /*
  * Transfer Queue panel (issue 1337) — docks above the status bar. Structural chrome
- * mirroring the concept mockup (docs/concepts/backlog/ftp-client.html); all
+ * only; all
  * colours/spacing/radii/motion come from design tokens. Buttons and the
  * progress bar compose the shared ui/ primitives, so only layout lives here.
  */

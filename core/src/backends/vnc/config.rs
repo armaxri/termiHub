@@ -196,7 +196,7 @@ impl VncConfig {
     /// The effective TCP port to reach the VNC server on.
     ///
     /// The display number wins when present (`5900 + display`), realizing the
-    /// concept's display↔port interplay on the connect side; otherwise the
+    /// display↔port interplay on the connect side; otherwise the
     /// explicit port is used.
     pub fn effective_port(&self) -> u16 {
         match self.display {

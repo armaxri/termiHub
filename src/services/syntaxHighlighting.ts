@@ -15,7 +15,7 @@
  * The matching logic (`compileRules`, `findMatches`) is exported as pure
  * functions so it can be tested without a terminal instance.
  *
- * See `docs/concepts/partial/terminal-syntax-highlighting.html`.
+ * See `docs/architecture/frontend.md#terminal-syntax-highlighting`.
  */
 
 import type { IBufferCell, IBufferLine, IDisposable, IMarker, Terminal } from "@xterm/xterm";
@@ -107,8 +107,8 @@ function hasTextStyle(style: TextStyle): boolean {
  * cell, which is how the color path works — but it cannot express weight, slant
  * or underline. The decoration's `onRender` element is a separate, empty,
  * exactly-sized (`width` cells × cell height, correct `line-height`) overlay
- * `div.xterm-decoration`. Styling that *empty* div (the buggy approach shown in
- * the concept doc) has no glyph to act on, so nothing renders.
+ * `div.xterm-decoration`. Styling that *empty* div (an earlier, buggy approach)
+ * has no glyph to act on, so nothing renders.
  *
  * Giving the overlay the matched text — in the rule color, with the terminal's
  * own font metrics so the monospace glyphs land exactly over the recolored

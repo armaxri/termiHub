@@ -1,8 +1,7 @@
 /**
  * Plugin Manager UI styles (#1997).
  *
- * Mirrors the plugin-system concept mockup (docs/concepts/future/
- * plugin-system.html) — the sidebar installed list, the main-area detail panel,
+ * Covers the sidebar installed list, the main-area detail panel,
  * and the install dialog. Every value references a design token from
  * variables.css; no raw colours/radii. Classes are namespaced `plugin-*` to stay
  * clear of the global app stylesheet.

@@ -3,8 +3,8 @@
 //! Server-authoritative, per-region **versioned diff channels** with
 //! multi-subscriber fan-out. The backend is the single authoritative writer:
 //! it applies an intent once, bumps the region version once, computes the diff
-//! once, and fans that one diff out to every current subscriber. See the design
-//! concept `docs/concepts/future/stateless-ui-projection-substrate.html`.
+//! once, and fans that one diff out to every current subscriber. See
+//! `docs/architecture/projection.md#substrate`.
 //!
 //! This module is the transport-neutral core — it does not depend on Tauri, so
 //! the whole loop (subscribe → snapshot, intent → diff fan-out, gap → resync)
@@ -178,8 +178,8 @@ impl RegionState {
 /// own lock, not a single global lock over all regions. Per region, the bump
 /// and the fan-out stay atomic under one lock, so a subscriber can neither miss
 /// a diff that lands during attach nor receive one out of version order — the
-/// concept's "snapshot capture and subscriber insertion under one region lock"
-/// guarantee, now literally per region.
+/// "snapshot capture and subscriber insertion under one region lock"
+/// guarantee, per region.
 ///
 /// Lock order is fixed and non-overlapping: every method takes the map lock
 /// first (briefly, to obtain the region handle), **releases it**, then takes
@@ -313,8 +313,8 @@ impl Projector {
     /// delivering `V + 1`). Publishers to *other* regions are not blocked.
     ///
     /// Because the diff is computed against the *last emitted* view, many
-    /// mutations collapsed into one `publish` call produce one diff — the
-    /// concept's burst-coalescing, for free.
+    /// mutations collapsed into one `publish` call produce one diff — burst
+    /// coalescing, for free.
     ///
     /// **Publishing a store snapshot?** Use [`Self::publish_with`] instead. A view
     /// computed *before* the call is not ordered with the region lock, so a

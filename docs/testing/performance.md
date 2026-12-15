@@ -21,7 +21,7 @@ For detailed profiling instructions, baseline metrics, and memory leak detection
 
 ## Plugin sandbox hardening (nightly)
 
-The out-of-process plugin host (plugin OS-sandbox phase 8) has its own
+The out-of-process plugin host has its own
 nightly lane, [`plugin-sandbox-nightly.yml`](../../.github/workflows/plugin-sandbox-nightly.yml)
 (develop daily, dispatched by [`scheduled-dispatch.yml`](../../.github/workflows/scheduled-dispatch.yml)
 so it runs develop's copy of the workflow; main weekly on its own cron):
@@ -41,18 +41,39 @@ so it runs develop's copy of the workflow; main weekly on its own cron):
   ```
 
 - **Performance gate** — `core/tests/plugin_runner_perf.rs` (ignored, release
-  build, Linux and macOS) measures the sandboxed `echo-backend` against the
-  concept's budget table and fails on any breach: p99 echo latency added ≤ 0.5 ms,
-  single-session throughput ≥ 100 MB/s, 40 concurrent sessions with no starvation
-  and a fairness spread ≤ 2× (asserted on every OS, including the 3-vCPU macOS
-  runner), helper cold start ≤ 150 ms p95 and idle RSS ≤ 15 MiB.
-  "Latency added" is measured against a test-only in-process baseline: the test
-  opens the same plugin with the runner's own loader and calls it directly
-  (termiHub itself has no in-process path since ADR-19). The relative throughput
-  ("% of in-process") is reported only, because the in-process echo is a memory
-  copy. Run locally:
+  build, Linux, macOS and Windows) measures the sandboxed `echo-backend` against
+  the [budget table](#plugin-sandbox-performance-budget) and fails on any breach.
+  All breaches of one run are reported together. With `TERMIHUB_REPORT_DIR` set,
+  it also writes `plugin-sandbox-perf.json` (one row per budget with its verdict),
+  which the lane uploads and summarises. Run locally:
 
   ```bash
   cargo test -p termihub-core --features plugin --release \
     --test plugin_runner_perf -- --ignored --nocapture
   ```
+
+### Plugin sandbox performance budget
+
+The budgets are absolute ceilings, not "within N % of the last run": hosted CI runners vary too
+much between runs for a stored baseline. They are the constants `BUDGET_*` in
+`core/tests/plugin_runner_perf.rs`; change the code and this table together.
+
+| Metric                         | Budget                                 | Measured over                        |
+| ------------------------------ | -------------------------------------- | ------------------------------------ |
+| Keystroke-to-echo latency      | p99 **added** ≤ 0.5 ms                 | 10 000 samples                       |
+| Output throughput, one session | ≥ 100 MB/s                             | 256 MiB in 64 KiB chunks             |
+| 40 concurrent sessions         | every session completes (60 s timeout) | 8 MiB each in 16 KiB chunks          |
+| Fairness across those sessions | fastest / slowest ≤ 2×                 | the same 40 sessions                 |
+| Runner cold start              | ≤ 150 ms p95                           | 40 starts (spawn + handshake + init) |
+| Idle runner memory             | ≤ 15 MiB RSS (working set on Windows)  | one idle runner                      |
+
+- **"Added" latency** is the runner's p99 minus the p99 of the same plugin called directly in the
+  test process. termiHub has no in-process plugin path ([ADR-19](../architecture.md#adr-19-native-plugins-run-out-of-process-in-an-os-sandbox)),
+  so the test builds that baseline itself: it opens the plugin with the runner's own loader and a
+  deny-all bridge.
+- **Throughput relative to in-process** ("% of in-process") is reported only. The in-process echo
+  is a memory copy that no cross-process transport can approach.
+- Fairness and starvation are asserted on every OS, including the 3-vCPU macOS runner.
+- A debug build prints the numbers but asserts nothing.
+- The first start of a new runner binary pays a one-off OS check (Gatekeeper on macOS, about
+  300 ms) that is excluded from the cold-start figure; a user meets it once per install.

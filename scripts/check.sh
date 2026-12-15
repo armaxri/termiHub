@@ -196,28 +196,10 @@ else
 fi
 
 echo ""
-echo "=== Concept index ==="
-# Every docs/concepts/<status>/*.html is linked from docs/concepts/README.md (#4924).
-if node scripts/internal/check-concept-index.mjs; then
-    echo "PASS"
-else
-    FAILED=1
-fi
-
-echo ""
 echo "=== User docs / app parity ==="
 # docs/user-guide.md's Activity Bar views and shortcut table and docs/ssh.md's auth methods
 # match the code (#4924).
 if node scripts/internal/check-readme-parity.mjs; then
-    echo "PASS"
-else
-    FAILED=1
-fi
-
-echo ""
-echo "=== Marketing draft stamps ==="
-# Every docs/marketing draft carries one "Last verified" stamp (#4924).
-if node scripts/internal/check-marketing-drafts.mjs; then
     echo "PASS"
 else
     FAILED=1

@@ -40,7 +40,7 @@ export type RestoreReachability = NonNullable<RestoreTabInfo["reachability"]>;
  *
  * - explicit {@link AppSettings.restoreLastSessionMode} wins when valid;
  * - otherwise the legacy boolean `=== false` maps to `"never"`;
- * - otherwise the default is `"ask"` (the concept default).
+ * - otherwise the default is `"ask"`.
  *
  * The decision logic lives in `core::restore_mode` (Rust); this delegates to the
  * `restore_resolve_mode` command so there is a single source of truth (#2200).

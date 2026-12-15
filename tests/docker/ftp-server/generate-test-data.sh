@@ -3,8 +3,7 @@
 #
 # Runs at container build time to pre-populate /srv/ftp, which is the shared
 # root for BOTH the anonymous user and the local `ftpuser` account. The tree
-# mirrors the `/pub` layout described in the FTP-client concept
-# (docs/concepts/backlog/ftp-client.html): 3 folders and 14 files under /pub.
+# holds 3 folders and 14 files under /pub.
 #
 # Determinism matters: listing/transfer assertions in the FTP backend sub-issues
 # (#1334/#1335/#1336/#1339) compare against KNOWN sizes and, where useful, known

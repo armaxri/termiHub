@@ -12,7 +12,7 @@
 //! and its [`ConnectionPolicy`]. These are the one enforcement path: there is no
 //! second, per-connection permission seam.
 //! So `network`/`filesystem` are enforced **at runtime**, not merely validated at
-//! load (concept §13; the runtime half of the primitives added in #2001).
+//! load.
 //!
 //! # Enforcement boundary
 //!

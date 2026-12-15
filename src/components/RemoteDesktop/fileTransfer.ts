@@ -3,7 +3,7 @@
  * the copy every surface shows (drop overlay, Files popover, toasts) and the
  * upload flow behind a drop or "Upload files…".
  *
- * Wording rule from the concept: the destination always names the host the
+ * Wording rule: the destination always names the host the
  * bytes actually land on (`channel.host`) — never the desktop host when the two
  * differ.
  */

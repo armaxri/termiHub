@@ -3,9 +3,8 @@
 //! Backend authority for multi-window state. Separate native windows are
 //! separate JavaScript contexts with no shared store, so the backend — which
 //! already owns session state keyed by `session_id` — is the natural home for
-//! the cross-window coordination the frontend cannot do itself (concept:
-//! `docs/concepts/implemented/multi-window.html` → "State Ownership & Event
-//! Retargeting").
+//! the cross-window coordination the frontend cannot do itself (see
+//! `docs/architecture/frontend.md#multiple-windows`).
 //!
 //! [`WindowManager`] coordinates three things:
 //!
@@ -24,9 +23,8 @@
 //!
 //! # Windows vs tab groups (maintainer decision, #1900 / #1899)
 //!
-//! The concept flags "do windows map onto tab groups?" as an open product
-//! question. This foundation proceeds on the concept's **recommended** model: a
-//! **window owns sessions** (via this `session_id → window` map), orthogonal to
+//! "Do windows map onto tab groups?" was an open product question. The chosen
+//! model: a **window owns sessions** (via this `session_id → window` map), orthogonal to
 //! tab groups — a window's frontend store still holds its own `tabGroups[]`, and
 //! the backend neither knows nor cares about groups. The ownership map is kept
 //! deliberately session-keyed (not group-keyed) so that if the product later
@@ -150,8 +148,8 @@ fn recover<T>(result: Result<T, PoisonError<T>>) -> T {
 //
 // With one window, "window closed" ≈ "app quit". Multi-window breaks that
 // identity, so the last-window-close behaviour must follow platform convention
-// (concept: `docs/concepts/implemented/multi-window.html` → "Per-Platform
-// Constraints"). These are pure, `#[cfg]`-gated decisions so the branches are
+// (see `docs/architecture/frontend.md#multiple-windows`). These are pure,
+// `#[cfg]`-gated decisions so the branches are
 // unit-testable without a running event loop; `lib.rs` calls them from the
 // `RunEvent` handler.
 
@@ -375,8 +373,7 @@ impl WindowManager {
     /// `true` when the session is **unclaimed** (legacy single-window: any
     /// window may size it) or owned by exactly this window. This is the guard
     /// that keeps a PTY's single size driven by exactly one window so two
-    /// windows never race the backend resize (concept: "Resize is a real
-    /// subtlety").
+    /// windows never race the backend resize.
     pub fn may_resize(&self, session_id: &str, window_label: &str) -> bool {
         self.may_control(session_id, window_label)
     }

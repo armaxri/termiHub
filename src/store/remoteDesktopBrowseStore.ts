@@ -1,6 +1,6 @@
 /**
  * The File Browser sources opened by "Browse remote files" on remote-desktop
- * tabs (#4193, concept `vnc-clipboard-file-transfer` phase 3).
+ * tabs (see `docs/architecture/remote-desktop.md#vnc-file-transfer`).
  *
  * A VNC tab has no file browser of its own; "Browse remote files" registers
  * the session's file side channel with the backend (under the graphical

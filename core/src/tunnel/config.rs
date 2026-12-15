@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 /// The listen socket binds on the tunnel host (`local_host:local_port`); each
 /// accepted connection is forwarded to `remote_host:remote_port` resolved from
 /// the SSH server's network. On an agent-hosted tunnel the "local" side is the
-/// agent — see `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+/// agent — see `docs/architecture/services.md#tunnel-endpoints`.
 ///
 /// The TypeScript DTO is generated via ts-rs (audit DUP-030). Its ports widen to
 /// `number | ""`: the frontend shares this shape with the tunnel editor, where a
@@ -41,7 +41,7 @@ pub struct LocalForwardConfig {
 /// each incoming connection is forwarded to `local_host:local_port` resolved
 /// from the tunnel host's network. On an agent-hosted tunnel the "local" side is
 /// the agent — the target is reached from the agent, not the desktop. See
-/// `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+/// `docs/architecture/services.md#tunnel-endpoints`.
 ///
 /// The TypeScript DTO is generated via ts-rs (audit DUP-030). Its ports widen to
 /// `number | ""`: the frontend shares this shape with the tunnel editor, where a
@@ -71,7 +71,7 @@ pub struct RemoteForwardConfig {
 /// SOCKS client per-connection and reached from the SSH server's network. On an
 /// agent-hosted tunnel the "local" side is the agent — the SOCKS proxy listens
 /// on the agent (loopback by default) and targets are resolved from the SSH
-/// server. See `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+/// server. See `docs/architecture/services.md#tunnel-endpoints`.
 ///
 /// The TypeScript DTO is generated via ts-rs (audit DUP-030). Its ports widen to
 /// `number | ""`: the frontend shares this shape with the tunnel editor, where a

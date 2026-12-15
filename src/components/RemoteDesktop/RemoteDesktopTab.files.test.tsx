@@ -1,6 +1,6 @@
 /**
- * Drop-to-upload and the Files button on a graphical tab (#4192, concept
- * `vnc-clipboard-file-transfer`): OS files dragged over the surface show the
+ * Drop-to-upload and the Files button on a graphical tab: OS files dragged
+ * over the surface show the
  * drop overlay for the resolved route, a drop uploads through
  * `remote_desktop_upload` only when the route is ready, and the route is
  * re-resolved when the session becomes Active again.

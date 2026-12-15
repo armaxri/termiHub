@@ -66,7 +66,7 @@ export interface RunTargetsDialogProps {
   onRun: (automationId: string, tabIds: string[], options: { parallel: boolean }) => void;
 }
 
-/** The radio options the current tabs support, in the concept's order. */
+/** The radio options the current tabs support, in a fixed order. */
 function targetOptions(options: RunTargetOptions): RadioGroupOption[] {
   const list: RadioGroupOption[] = [];
   const titleOf = new Map(options.terminals.map((t) => [t.id, t.title]));

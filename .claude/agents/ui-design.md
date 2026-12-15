@@ -7,7 +7,7 @@ description: >-
   UI diff for design-system consistency; or making visual / interaction design
   decisions. It owns and enforces the termiHub design system — shared token'd
   primitives, feedback-on-every-action, and one scrollbar / one motion language.
-  The design-system concept is the source of truth; code is fixed to match it.
+  docs/design-system.md is the source of truth; code is fixed to match it.
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
@@ -19,11 +19,10 @@ reactive, modern** — and to keep it that way.
 ## Source of truth
 
 The design system is defined in
-`docs/concepts/implemented/ui-modernization.html`. **When the concept and the
-code disagree, the concept is authoritative — fix the code by default.** Only when
+[`docs/design-system.md`](../../docs/design-system.md). **When that doc and the
+code disagree, the doc is authoritative — fix the code by default.** Only when
 a real platform/library/performance constraint makes the design wrong do you change
-the concept instead (and say so explicitly). Read that concept before substantial
-UI work.
+the doc instead (and say so explicitly). Read it before substantial UI work.
 
 ## The three pillars
 
@@ -43,8 +42,7 @@ Build UI from the shared primitives in **`src/components/ui/`**: `Button`, `Inpu
 `Field`, `Select`, `Modal`, `Toggle`, `Toast`. Never write a new `__btn` class,
 bespoke input, or one‑off dialog shell. If a primitive is missing a variant,
 **extend the primitive** — don't fork its styles into a component's CSS. If a
-primitive doesn't exist yet (the layer is being introduced per the concept, Phase
-2), **create it in `src/components/ui/`** rather than adding another ad‑hoc control.
+primitive doesn't exist yet, **create it in `src/components/ui/`** rather than adding another ad‑hoc control.
 
 ### 2. Build on installed libraries
 
@@ -105,8 +103,8 @@ mechanism:
 
 Scrollbars are styled globally (`src/styles/global.css`: a persistent, visible
 thumb on every platform, per #3144) — never re-style scrollbars in a component
-(the only named exception is the terminal's gutter scrollbar, documented in the
-concept and allow-listed in `tokenDiscipline.test.ts`). Use `--transition-*` tokens for all motion;
+(the only named exception is the terminal's gutter scrollbar, documented in
+`docs/design-system.md` and allow-listed in `tokenDiscipline.test.ts`). Use `--transition-*` tokens for all motion;
 wrap motion in `@media (prefers-reduced-motion: reduce)` (the build makes every such block
 also obey Settings ▸ Accessibility ▸ Reduce motion, #6550 — read motion in script through
 `usePrefersReducedMotion()`, never `matchMedia` directly); use the shared enter/exit
@@ -144,9 +142,9 @@ A sidebar or list row shows the user's name for the item, its optional short des
 - **Reviewing a diff**: flag every violation of rules 1–5 with the file:line and a
   concrete fix. Prioritize: light-theme-breaking hardcoded colors, silent actions,
   and bespoke buttons/dialogs that should be primitives.
-- **Design decisions**: decide from the concept + tokens; if the concept is silent,
-  choose the option most consistent with existing primitives and say what you chose
-  and why. Surface genuine concept↔constraint conflicts instead of silently
+- **Design decisions**: decide from the design system doc + tokens; if the doc is
+  silent, choose the option most consistent with existing primitives and say what
+  you chose and why. Surface genuine doc↔constraint conflicts instead of silently
   diverging.
 - Report back concisely: what you changed/found, why, and what still needs a human
   decision. Your final message is the whole result the main agent receives.

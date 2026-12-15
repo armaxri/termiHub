@@ -1,8 +1,8 @@
 //! Local X server provisioning for SSH X11 forwarding (epic #1047).
 //!
 //! Makes a usable local X server available and manages its lifecycle so remote
-//! GUI apps can render as native windows. See the concept document
-//! `docs/concepts/implemented/x-server-provisioning.html`.
+//! GUI apps can render as native windows. See
+//! `docs/architecture/remote-desktop.md#x-server-provisioning-ssh-x11-forwarding`.
 //!
 //! - [`windows`] (#1318, Windows) detects VcXsrv and installs it via `winget`
 //!   (the analog of the macOS Homebrew path), replacing the retired

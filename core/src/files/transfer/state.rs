@@ -3,8 +3,8 @@
 //! This module holds *only* the state/transition logic for a queued transfer —
 //! no I/O, no async, no Tauri. That keeps every transition (valid and invalid)
 //! unit-testable without a live FTP/SFTP server, which is the high-value,
-//! macOS-runnable coverage called for by the concept
-//! (`docs/concepts/implemented/ftp-client.html`, "Transfer Queue State Machine").
+//! macOS-runnable coverage this machine needs (see
+//! `docs/architecture/files.md#transfer-state-machine`).
 //!
 //! ```text
 //! [*] --> Queued
@@ -29,7 +29,7 @@
 use serde::Serialize;
 
 /// Maximum number of automatic retry attempts before a transfer is surfaced as
-/// permanently failed (concept: "retry up to 3 times automatically").
+/// permanently failed.
 pub const MAX_RETRIES: u32 = 3;
 
 /// Lifecycle state of a single queued transfer.

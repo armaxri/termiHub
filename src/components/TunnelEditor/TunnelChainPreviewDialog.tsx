@@ -39,7 +39,7 @@ export interface TunnelChainPreviewDialogProps {
 /**
  * Preview / confirm dialog for "Chain a hop to this computer" (#2597).
  *
- * The concept's core requirement is that the second moving part is **never
+ * The core requirement is that the second moving part is **never
  * silent**: before anything is created the user sees all three companion
  * endpoints, the derived SSH-via, and an explicit note that this is a second,
  * linked tunnel with a cascading lifecycle. Composed entirely from the shared

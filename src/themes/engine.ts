@@ -173,13 +173,13 @@ export function resolveTheme(
   if (isPluginThemeSetting(setting)) {
     // Plugin themes carry a complete, pre-validated palette, so no base
     // fallback is needed. A theme whose plugin is disabled/uninstalled is no
-    // longer registered and falls back to dark (concept edge case).
+    // longer registered and falls back to dark.
     return findRegisteredPluginTheme(setting) ?? darkTheme;
   }
   if (isCustomThemeSetting(setting)) {
     const id = customThemeId(setting);
     const custom = id ? findCustomTheme(customThemes, id) : undefined;
-    // A deleted or missing custom theme falls back to dark (concept edge case).
+    // A deleted or missing custom theme falls back to dark.
     return custom ? resolveCustomTheme(custom) : darkTheme;
   }
   return darkTheme;

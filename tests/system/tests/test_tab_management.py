@@ -1,12 +1,11 @@
 """Tab create / activate / close / rename / color / reorder.
 
-Ported from ``tests/e2e/tab-management.test.js`` onto the Python bridge harness
-(#808). Uses the ``contextMenu`` (Radix context menus), ``pressKey`` (dismiss),
+Uses the ``contextMenu`` (Radix context menus), ``pressKey`` (dismiss),
 and ``dragTo`` (@dnd-kit reorder) verbs; tab identity/order/color are asserted
 from ``rootPanel`` and ``tabColors`` state rather than DOM scraping.
 
-Not ported (kept as manual tests in docs/testing.md): the context-menu item
-Y-coordinate ordering checks, which assert pixel geometry.
+Out of scope for the bridge: the context-menu item Y-coordinate ordering,
+which is pixel geometry.
 """
 
 import pytest

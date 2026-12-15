@@ -1,9 +1,9 @@
 //! Plugin package format and manifest contract.
 //!
 //! This module is the *foundation* of termiHub's plugin system (see
-//! `docs/concepts/future/plugin-system.html`): it defines the on-disk package
-//! format, the `manifest.json` data model and validator (§1–2), and the
-//! [`PluginManager`] management layer (§4/§12) that installs, scans, and tracks
+//! `docs/architecture/plugins.md`): it defines the on-disk package
+//! format, the `manifest.json` data model and validator, and the
+//! [`PluginManager`] management layer that installs, scans, and tracks
 //! installed plugins.
 //!
 //! It also provides the **native host loader** (#1995): [`PluginHost`] runs a

@@ -119,7 +119,7 @@ export const LARGE_FILE_THRESHOLD_BYTES = 10 * 1024 * 1024;
 /**
  * FTP editing limits (PROD-015), shown as the FTP badge tooltip and — while the
  * server has not told us whether the file is writable — as a dismissible note.
- * Mirrored in the user docs (`docs/marketing/quickstart.md`, "Editing files over FTP").
+ * Mirrored in the user docs (`docs/user-guide.md`, "Built-in Editor").
  */
 const FTP_EDIT_LIMITS =
   "FTP saves re-upload the whole file and are not atomic — an interrupted save can leave a truncated file on the server. There is no elevated (sudo) save over FTP.";

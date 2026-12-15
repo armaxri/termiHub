@@ -2185,7 +2185,7 @@ pub struct UpdateAvailableNotification {
 //
 // An agent-hosted tunnel runs its SSH client and listen socket on the agent;
 // the desktop keeps only control (start/stop/status over this RPC). Endpoint
-// semantics: `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+// semantics: `docs/architecture/services.md#tunnel-endpoints`.
 
 /// Which forwarding mode an agent-hosted tunnel runs.
 ///

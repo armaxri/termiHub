@@ -4,7 +4,7 @@ import { ThemeDefinition } from "./types";
  * Built-in dark theme — the canonical MODERN design-system palette (UI-001,
  * maintainer-approved). Every core surface/accent/text/border/state token here
  * mirrors the modern dark `:root` values in `src/styles/variables.css`, which is
- * the source of truth (the ui-modernization concept). The theme engine writes
+ * the source of truth (see `docs/design-system.md#tokens`). The theme engine writes
  * these over `:root` via COLOR_TO_CSS_VAR, so what renders now equals the design
  * system. Terminal-specific tokens with no `variables.css` counterpart (the 16
  * ANSI colors) keep the terminal-standard hues but sit coherently on the modern

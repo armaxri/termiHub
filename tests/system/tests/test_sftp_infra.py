@@ -1,20 +1,15 @@
 """SFTP file-browser & remote-editor infrastructure system tests.
 
-Ports the portable scenarios from three WebdriverIO infrastructure specs onto
-the Python bridge harness (issue #814, part of #803 / epic #799):
-
-- ``infrastructure/sftp-extended.test.js``     (MT-FB-01/02/03/13/19)
-- ``infrastructure/file-browser-infra.test.js`` (SFTP connect/browse, edit-keeps
-  -parent-dir, new file, download menu, double-click open)
-- ``infrastructure/editor-infra.test.js``      ([Remote] badge on SFTP edit)
+Covers SFTP connect/browse (MT-FB-01/02/03/13/19), edit-keeps-parent-dir, new
+file, the download menu, double-click open and the [Remote] badge on SFTP edit.
 
 The Docker SSH container stays as a **fixture** (``ssh-password`` on port 2201,
 via ``ssh_fixtures``); only the driver changes. Each ``data-testid`` interaction
 maps to a bridge step and each assertion to a check, reusing the existing
 ``SftpUi`` / ``FilesUi`` / ``EditorUi`` mixins.
 
-Scenarios that the in-webview bridge cannot drive faithfully stay as manual
-tests (see ``docs/testing.md``):
+Scenarios that the in-webview bridge cannot drive faithfully are covered
+elsewhere or not at all:
 
 - **File Browser placeholder** (MT-FB-06) — with no tab open it reads "Open a
   terminal or connection to browse its files" and offers New Terminal; an

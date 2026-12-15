@@ -3503,7 +3503,7 @@ flowchart LR
 | Remote (`-R`)          | the SSH server   | the agent's network                                   |
 | Dynamic / SOCKS (`-D`) | the agent        | the SSH server's network, chosen per SOCKS connection |
 
-So an agent-hosted local forward bound to `127.0.0.1:5432` listens on the agent's loopback, not on the user's computer, and only processes on the agent can reach it. That is valid (for example for another agent-hosted service) and is never refused. The tunnel editor says so in a non-blocking note; neither side widens the bind by itself.
+So an agent-hosted local forward bound to `127.0.0.1:5432` listens on the agent's loopback, not on the user's computer, and only processes on the agent can reach it. That is valid (for example for another agent-hosted service) and is never refused. The tunnel editor says so in a non-blocking note; neither side widens the bind by itself. To reach such a port as `localhost` on the desktop, the desktop can chain a companion tunnel of its own (see [Services → Tunnel endpoints](architecture/services.md#tunnel-endpoints)).
 
 The bind is **loopback-safe** — it is never silently widened, so the result reports where the socket actually ended up rather than assuming loopback. Each `tunnel.start` (and a running `tunnel.status`) returns a `reachableFrom` classification:
 

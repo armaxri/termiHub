@@ -73,7 +73,7 @@ const NATIVE_TRUST_VERSION: u32 = 1;
 
 /// The plain-language informed-consent disclosure the trust-acknowledgment
 /// surface shows when native plugins run **out of process in the OS sandbox**
-/// (plugin OS-sandbox concept, phase 6, #4188).
+/// (see `docs/architecture/plugins.md#native-plugins`).
 ///
 /// It is honest about both halves: the sandbox limits what a plugin can
 /// *reach* (its own data folder plus the access its manifest lists, every
@@ -125,8 +125,7 @@ pub struct NativeAck {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unverified_toolchain_accepted: bool,
     /// Whether the user **explicitly accepted** that this system cannot apply
-    /// every OS sandbox layer to this plugin (plugin OS-sandbox concept,
-    /// "Trust after the sandbox", #4188) — for example Linux without landlock,
+    /// every OS sandbox layer to this plugin — for example Linux without landlock,
     /// where file access cannot be restricted. Without it the host refuses a
     /// plugin whose runner reports reduced isolation. Same fail-closed rules as
     /// [`unverified_toolchain_accepted`](Self::unverified_toolchain_accepted):
@@ -913,7 +912,7 @@ mod tests {
         assert!(!store.accepts_reduced_isolation("p", &b("hash-B")));
         assert!(!store.accepts_reduced_isolation("other", &b("hash-A")));
 
-        // Survives a reload, and serialises under the concept's field name.
+        // Survives a reload, and serialises under its documented field name.
         let reloaded = NativeTrustStore::load(tmp.path());
         assert!(reloaded.accepts_reduced_isolation("p", &b("hash-A")));
         let raw = std::fs::read_to_string(tmp.path().join(NATIVE_TRUST_FILE_NAME)).unwrap();

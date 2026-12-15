@@ -3,8 +3,8 @@
 //! These `serde` structs are the twin of the TypeScript envelopes in
 //! `src/services/transport/types.ts`. They are transport-neutral: identical
 //! whether they ride Tauri IPC (desktop) or JSON-RPC over WebSocket
-//! (remote-client mode). See the design concept
-//! `docs/concepts/future/stateless-ui-projection-substrate.html`.
+//! (remote-client mode). See
+//! `docs/architecture/projection.md#intents-frames-and-versions`.
 //!
 //! The substrate carries two new generic channels:
 //!

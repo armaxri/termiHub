@@ -19,7 +19,7 @@ use super::manifest::{
 /// The required manifest entry at the root of every package.
 pub const MANIFEST_FILE_NAME: &str = "manifest.json";
 
-/// Maximum accepted `.termihub-plugin` file size: 50 MB (concept "Edge Cases").
+/// Maximum accepted `.termihub-plugin` file size: 50 MB.
 /// Enforced against the on-disk file length *before* the archive is opened, so
 /// an oversize package is rejected without any decompression.
 pub const MAX_PACKAGE_SIZE_BYTES: u64 = 50 * 1024 * 1024;

@@ -1,14 +1,10 @@
-# Session Lifecycle State Machine — Reference
+# Session lifecycle state machine
 
-> **Current, authoritative reference.** This document describes the session
-> connect / reconnect / disconnect state machine **as it is implemented today**.
-> It is derived directly from the backend source and kept alongside
-> [`architecture.md`](./architecture.md).
->
-> The authority is the backend projection store — the stateless-UI / reducer
-> inversion (#2283) made the `session-lifecycle` region authoritative and removed
-> the former frontend `appStore` lifecycle reducers. Prefer this document (and
-> the cited code) for session lifecycle behavior.
+This page describes the session connect / reconnect / disconnect state machine.
+The backend owns it: the `session-lifecycle` projection region (see
+[Projection](projection.md)) is the single source of truth, and the frontend
+renders that region and sends `session.*` intents. The page is derived from the
+backend source; the cited code is authoritative.
 
 ## 1. Where the state lives
 
@@ -37,28 +33,28 @@ lifecycle is a property of the session, not of a viewing client).
 
 Serialized `lowercase` on the wire, except the two `#[serde(rename)]` cases noted.
 
-| State          | Wire value     | Meaning                                                                                                                                                                                                  | Terminal?       |
-| -------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `Connecting`   | `connecting`   | An initial connect attempt is in flight (the "Connecting…" overlay).                                                                                                                                     | no              |
-| `Connected`    | `connected`    | A live session.                                                                                                                                                                                          | no              |
-| `Disconnected` | `disconnected` | Ended and idle, no retry loop running. `end_reason` says why (`user` / `unexpected` / `normal`).                                                                                                         | terminal (idle) |
-| `Reconnecting` | `reconnecting` | An auto-reconnect loop is active (or an agent's in-task transport re-establish is in flight).                                                                                                            | no              |
-| `Failed`       | `failed`       | Terminal failure: the initial connect errored, or the reconnect loop exhausted its attempts. `error` carries the message; the user may manually reconnect.                                               | terminal        |
-| `AuthFailed`   | `authFailed`   | Terminal, **non-retryable** failure (SM-005): the connect was rejected by authentication. The loop is never armed / is stopped immediately. The user must fix credentials and reconnect.                 | terminal        |
-| `SessionLost`  | `sessionLost`  | Terminal (#2512): a resilient **agent** tab re-established its transport, but the live agent session could not be recovered. The frontend shows a "session lost" notice with a manual "start new shell". | terminal        |
-| `Evicted`      | `evicted`      | Sticky (SM-003, single-attach): the session is **alive**, but another desktop/window took control of it. No input is sent; nothing auto-reconnects. Left only by an explicit Reclaim or a user action.   | until user      |
+| State          | Wire value     | Meaning                                                                                                                                                                                          | Terminal?       |
+| -------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
+| `Connecting`   | `connecting`   | An initial connect attempt is in flight (the "Connecting…" overlay).                                                                                                                             | no              |
+| `Connected`    | `connected`    | A live session.                                                                                                                                                                                  | no              |
+| `Disconnected` | `disconnected` | Ended and idle, no retry loop running. `end_reason` says why (`user` / `unexpected` / `normal`).                                                                                                 | terminal (idle) |
+| `Reconnecting` | `reconnecting` | An auto-reconnect loop is active (or an agent's in-task transport re-establish is in flight).                                                                                                    | no              |
+| `Failed`       | `failed`       | Terminal failure: the initial connect errored, or the reconnect loop exhausted its attempts. `error` carries the message; the user may manually reconnect.                                       | terminal        |
+| `AuthFailed`   | `authFailed`   | Terminal, **non-retryable** failure: the connect was rejected by authentication. The loop is never armed / is stopped immediately. The user must fix credentials and reconnect.                  | terminal        |
+| `SessionLost`  | `sessionLost`  | Terminal: a resilient **agent** tab re-established its transport, but the live agent session could not be recovered. The frontend shows a "session lost" notice with a manual "start new shell". | terminal        |
+| `Evicted`      | `evicted`      | Sticky (single-attach): the session is **alive**, but another desktop/window took control of it. No input is sent; nothing auto-reconnects. Left only by an explicit Reclaim or a user action.   | until user      |
 
 `SessionLifecycle` additionally carries: `reconnect` (the composed
 `ReconnectState`), `end_reason`, `error`, `reconnect_error` (the "why we are
-reconnecting" note, #2442), `sessionId` (the live backend session id, #2457),
-`exit` (the classified exit cause + code, #2615) and `filesOnly` (the host refused
+reconnecting" note), `sessionId` (the live backend session id),
+`exit` (the classified exit cause + code) and `filesOnly` (the host refused
 the shell but SFTP works, so the session stays `Connected` for the Files sidebar
-and editor, #4078; for an agent-hosted session the agent reports it with
-`connection.filesOnly`, #4081).
+and editor; for an agent-hosted session the agent reports it with
+`connection.filesOnly`).
 
 `EndReason` (`store.rs` → `EndReason`): `User` (graceful user teardown), `Unexpected`
 (a drop, a candidate for reconnect), `Error` (a connect/reconnect attempt
-errored), `Normal` (a clean process exit / `exit 0`, #2637).
+errored), `Normal` (a clean process exit / `exit 0`).
 
 ## 3. The `session.*` intents (triggers)
 
@@ -66,26 +62,26 @@ Every transition is a `session.*` intent (or a backend-source fold, see §6),
 routed in `projection.rs` → `register_session_intents`; each calls the matching `SessionLifecycleStore`
 method, publishes the region diff, and reconciles the backend timer.
 
-| Intent                     | Store method            | Effect                                                                                           |
-| -------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| `session.connect`          | `connect`               | Insert a fresh `Connecting` record, clearing any prior state.                                    |
-| `session.connected`        | `connected`             | Settle `Connected`; feed the loop `Success` if a reconnect was in flight.                        |
-| `session.connectFailed`    | `connect_failed`        | Terminal `Failed` with the message; loop reset to idle.                                          |
-| `session.disconnect`       | `disconnect`            | Graceful user disconnect → idle `Disconnected` (`user`).                                         |
-| `session.dropped`          | `dropped`               | Unexpected link drop → idle `Disconnected` (`unexpected`). Does **not** arm the loop.            |
-| `session.reconnect`        | `reconnect`             | Arm/restart the auto-reconnect loop (engine `Drop` → `Waiting`); status `Reconnecting`.          |
-| `session.reconnectAttempt` | `reconnect_attempt`     | The backoff timer fired: engine `Attempt` (`Waiting → Connecting`, attempt++).                   |
-| `session.reconnectFailed`  | `reconnect_failed`      | The in-flight attempt failed: engine `Failure` → back off (`Waiting`) or give up (`Failed`).     |
-| `session.cancelReconnect`  | `cancel_reconnect`      | User stopped the loop: engine `Cancel` (`Gaveup`) → idle `Disconnected` (`user`).                |
-| `session.reconnectTrigger` | `set_reconnect_trigger` | Metadata-only: record/clear the reconnect-trigger cause (#2442).                                 |
-| `session.exited`           | `set_exit`              | Record the exit cause/code; a **clean** exit additionally folds `Disconnected`/`normal` (#2637). |
-| `session.remove`           | `remove`                | The tab/session is gone; drop it from the region.                                                |
+| Intent                     | Store method            | Effect                                                                                       |
+| -------------------------- | ----------------------- | -------------------------------------------------------------------------------------------- |
+| `session.connect`          | `connect`               | Insert a fresh `Connecting` record, clearing any prior state.                                |
+| `session.connected`        | `connected`             | Settle `Connected`; feed the loop `Success` if a reconnect was in flight.                    |
+| `session.connectFailed`    | `connect_failed`        | Terminal `Failed` with the message; loop reset to idle.                                      |
+| `session.disconnect`       | `disconnect`            | Graceful user disconnect → idle `Disconnected` (`user`).                                     |
+| `session.dropped`          | `dropped`               | Unexpected link drop → idle `Disconnected` (`unexpected`). Does **not** arm the loop.        |
+| `session.reconnect`        | `reconnect`             | Arm/restart the auto-reconnect loop (engine `Drop` → `Waiting`); status `Reconnecting`.      |
+| `session.reconnectAttempt` | `reconnect_attempt`     | The backoff timer fired: engine `Attempt` (`Waiting → Connecting`, attempt++).               |
+| `session.reconnectFailed`  | `reconnect_failed`      | The in-flight attempt failed: engine `Failure` → back off (`Waiting`) or give up (`Failed`). |
+| `session.cancelReconnect`  | `cancel_reconnect`      | User stopped the loop: engine `Cancel` (`Gaveup`) → idle `Disconnected` (`user`).            |
+| `session.reconnectTrigger` | `set_reconnect_trigger` | Metadata-only: record/clear the reconnect-trigger cause.                                     |
+| `session.exited`           | `set_exit`              | Record the exit cause/code; a **clean** exit additionally folds `Disconnected`/`normal`.     |
+| `session.remove`           | `remove`                | The tab/session is gone; drop it from the region.                                            |
 
 There is no `session.*` intent for the two auth-rejection folds
-(`connect_auth_failed` / `reconnect_auth_failed`, SM-005) or for the transient
+(`connect_auth_failed` / `reconnect_auth_failed`) or for the transient
 agent-transport-break fold — those are applied at the backend source (§6).
 
-**Phantom-entry guard (SM-006).** Only `connect`, `agent_transport_reconnecting`,
+**Phantom-entry guard.** Only `connect`, `agent_transport_reconnecting`,
 and `set_exit` create a record (the latter two lazily). Every other method is a
 **no-op for an unknown/removed session**, so a late `connected` / `dropped` /
 `disconnect` / `sessionLost` arriving after the user already closed a tab can
@@ -99,19 +95,19 @@ stateDiagram-v2
 
     Connecting --> Connected : session.connected
     Connecting --> Failed : session.connectFailed
-    Connecting --> AuthFailed : connect_auth_failed<br/>(SM-005, backend source)
+    Connecting --> AuthFailed : connect_auth_failed<br/>(backend source)
 
     Connected --> Disconnected : session.disconnect<br/>[end_reason=user]
     Connected --> Disconnected : session.dropped<br/>[end_reason=unexpected]
-    Connected --> Disconnected : session.exited (clean)<br/>[end_reason=normal, #2637]
+    Connected --> Disconnected : session.exited (clean)<br/>[end_reason=normal]
     Connected --> Reconnecting : session.reconnect<br/>(arm backoff loop)
     Connected --> Reconnecting : agent transport break<br/>(backend fold, loop idle)
 
     Reconnecting --> Connected : session.connected
     Reconnecting --> Reconnecting : session.reconnectAttempt / reconnectFailed<br/>(back off, attempt < budget)
     Reconnecting --> Failed : session.reconnectFailed<br/>(give up: attempt >= max_attempts)
-    Reconnecting --> AuthFailed : reconnect_auth_failed<br/>(SM-005, non-retryable)
-    Reconnecting --> SessionLost : agent session gone /<br/>unconfirmed (#2512/#2564)
+    Reconnecting --> AuthFailed : reconnect_auth_failed<br/>(non-retryable)
+    Reconnecting --> SessionLost : agent session gone /<br/>unconfirmed
     Reconnecting --> Disconnected : session.cancelReconnect<br/>[end_reason=user]
 
     Disconnected --> Connecting : session.connect (manual reconnect)
@@ -126,7 +122,7 @@ stateDiagram-v2
     SessionLost --> [*] : session.remove
     Connected --> [*] : session.remove
 
-    Connected --> Evicted : connection.evicted<br/>(SM-003, backend source)
+    Connected --> Evicted : connection.evicted<br/>(backend source)
     Reconnecting --> Evicted : connection.evicted<br/>(heldByPeer at recovery)
     Evicted --> Connected : Reclaim<br/>(reclaim_session, takeover attach)
     Evicted --> Disconnected : session.disconnect / cancelReconnect
@@ -134,7 +130,7 @@ stateDiagram-v2
     Evicted --> [*] : session.remove
 ```
 
-**Single-attach / `Evicted` (SM-003).** The region is keyed per desktop tab, so
+**Single-attach / `Evicted`.** The region is keyed per desktop tab, so
 two desktops attached to the same daemon session do **not** converge on one
 status — the maintainer decision (2026-09-26) is single-attach: the daemon evicts
 the previous owner when another desktop attaches, and the evicted desktop folds
@@ -144,17 +140,17 @@ the sticky `Evicted` state. Every **automatic** fold is a no-op from `Evicted`
 takeover) and ping-pong control. Only the explicit Reclaim (`reclaimed`), a fresh
 `connect`, a user `disconnect` / `cancelReconnect`, or `remove` leave it.
 
-**Window takeover (#3368).** The same rule holds between windows of one desktop,
+**Window takeover.** The same rule holds between windows of one desktop,
 but window eviction is **window-local**, not a region status: the region is shared
 by every window of the desktop. The backend `session → window` ownership map
-(`WindowManager`, SM-026 / #1900) is the single source of truth — a
+(`WindowManager`) is the single source of truth — a
 `claim_session` atomically supersedes the previous owner, and `send_input` /
 `resize_terminal` from any other window are dropped (`may_send_input` /
 `may_resize`). A window whose session is owned elsewhere shows "Taken over by
 another window" with Reclaim; Reclaim is `claim_session` from that window.
 Re-binding the same session id never claims it back automatically.
 
-**Graphical tabs (#3388).** VNC/RDP sessions follow the same ownership map. The
+**Graphical tabs.** VNC/RDP sessions follow the same ownership map. The
 `remote_desktop_send_input` / `_resize` / `_send_clipboard` commands are gated in
 the command layer, and so are the remote-clipboard reads (`_get_clipboard`,
 `_remote_clipboard_files`, `_bind_clipboard_files`) — a non-owning window can
@@ -166,7 +162,7 @@ window" overlay, which supersedes the reconnect overlay, cert prompt and toolbar
 (their actions would drive a session this window does not control). On regaining
 control the tab re-sends its last requested size and requests a full frame.
 
-**Held input (#3402).** The backend keeps the authoritative set of keys and
+**Held input.** The backend keeps the authoritative set of keys and
 pointer buttons held on each graphical session's remote, tagged with the window
 that pressed them, and synthesises the matching key-ups / button-up so nothing
 stays stuck: on takeover (`claim_session` releases the previous controller's
@@ -175,7 +171,7 @@ window, on the fresh connection after an auto-reconnect re-dial, and on the
 owner-gated `remote_desktop_release_input`, which the canvas sends on canvas
 blur, window blur and when the document is hidden. Releases are idempotent.
 
-**Closing an evicted tab (#3401).** An evicted window or desktop owns nothing, so
+**Closing an evicted tab.** An evicted window or desktop owns nothing, so
 closing its tab only drops its view — the session the controller uses stays
 alive. The backend enforces it: `close_terminal` (a tab close, not an intentional
 kill) and `remote_desktop_disconnect` are no-ops from a window that may not
@@ -193,7 +189,7 @@ drops the record entirely.
 
 `SessionLifecycle.reconnect` composes a pure, timer-free backoff engine
 (`core/src/reconnect_backoff.rs`, a faithful port of the frontend
-`reconnectBackoff.ts`, #1962/#2144). The store folds coarse status from its phase;
+`reconnectBackoff.ts`). The store folds coarse status from its phase;
 the backend `ReconnectTimerDriver` (`timer.rs`) supplies the wall clock.
 
 ### Phases (`ReconnectPhase`, `reconnect_backoff.rs`)
@@ -231,8 +227,8 @@ never re-animates a stopped tab.
 
 ### Backoff schedule (`RECONNECT_POLICY`, `reconnect_backoff.rs`)
 
-The store runs the shared reconnect policy (SM-020, #3730) — the same one every
-other reconnect loop follows; see [Reconnect Policy](architecture/sessions.md#policy).
+The store runs the shared reconnect policy — the same one every
+other reconnect loop follows; see [Reconnect Policy](sessions.md#policy).
 `DEFAULT_BACKOFF` is kept as an alias.
 
 | Tunable         | Default | Meaning                                                                                     |
@@ -258,11 +254,11 @@ current phase:
 - **`Waiting`** → arm (replacing any prior) a one-shot for `delay_ms`. On elapse,
   `fire` (`timer.rs` → `ReconnectTimerDriver::fire`) advances the store (`reconnect_attempt`:
   `Waiting → Connecting`, attempt++), publishes the diff, then invokes the
-  optional backend redrive (#2454). The attempt's **outcome** (`session.connected`
+  optional backend redrive. The attempt's **outcome** (`session.connected`
   or `session.reconnectFailed`) comes from whoever owns the transport.
 - **anything else** (`Connecting`, `Idle`, `Gaveup`, connected, disconnected,
   removed) → cancel any pending timer.
-- **`Waiting` for a serial device** (#7111) → a direct serial tab whose attempt found no device
+- **`Waiting` for a serial device** → a direct serial tab whose attempt found no device
   (`reconnect_waiting_for_device`: the attempt is not counted, `delay_ms` is `0` and
   `waitingForDevice` names the port) arms a presence check every second instead of a backoff
   window. Each check asks the redrive's `device_ready` (the port list, never an open) and runs the
@@ -280,18 +276,18 @@ Some transitions are folded server-side, at the source, rather than mirrored by 
 client `session.*` intent (`projection.rs` → `fold_session_transition` and the other `fold_*` functions). They must only drive
 transitions that **converge** with the client's same-event dispatch.
 
-| Fold                                | Store method → status                     | Trigger                                                                                                                                                                                                                |
-| ----------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connect_auth_failed`               | `AuthFailed` (loop idle)                  | Initial connect rejected by auth (SM-005, `store.rs` → `connect_auth_failed`).                                                                                                                                         |
-| `reconnect_auth_failed`             | `AuthFailed` (engine `Cancel` → `Gaveup`) | A reconnect attempt rejected by auth: stop the loop immediately (`store.rs` → `reconnect_auth_failed`).                                                                                                                |
-| `fold_agent_transport_reconnecting` | `Reconnecting` (loop **stays idle**)      | An agent tab's transport hit a _transient_ break the agent I/O task is re-establishing in place (#2555/#2556). Keeps the `sessionId` (the live session survives).                                                      |
-| `fold_agent_session_recovered`      | `Connected`                               | The agent recovered its live session in place after the transient break.                                                                                                                                               |
-| `fold_agent_session_lost`           | `SessionLost`                             | Transport back, but the hosted session is confirmed gone (#2564).                                                                                                                                                      |
-| `fold_agent_session_unconfirmed`    | `SessionLost`                             | Transport back, but `connection.list` never answered (SM-001) — session cannot be confirmed.                                                                                                                           |
-| `fold_agent_reconnect_failed`       | `Failed`                                  | The agent's own in-task reconnect loop exhausted its budget (#2612/#2564).                                                                                                                                             |
-| `fold_agent_session_evicted`        | `Evicted` (loop idle, `sessionId` kept)   | The agent reported `connection.evicted`: another desktop took the session over (SM-003).                                                                                                                               |
-| `fold_agent_session_reclaimed`      | `Evicted` → `Connected`                   | The user's explicit Reclaim (`reclaim_session`) takeover attach succeeded (SM-003).                                                                                                                                    |
-| `fold_files_only`                   | status unchanged, `filesOnly` set         | The SSH backend (or, for an agent tab, the agent's `connection.filesOnly`, #4081) saw the host refuse the shell while SFTP works (#4078). Pure metadata: no reconnect loop starts; the tab shows the "no shell" panel. |
+| Fold                                | Store method → status                     | Trigger                                                                                                                                                                                                 |
+| ----------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connect_auth_failed`               | `AuthFailed` (loop idle)                  | Initial connect rejected by auth (`store.rs` → `connect_auth_failed`).                                                                                                                                  |
+| `reconnect_auth_failed`             | `AuthFailed` (engine `Cancel` → `Gaveup`) | A reconnect attempt rejected by auth: stop the loop immediately (`store.rs` → `reconnect_auth_failed`).                                                                                                 |
+| `fold_agent_transport_reconnecting` | `Reconnecting` (loop **stays idle**)      | An agent tab's transport hit a _transient_ break the agent I/O task is re-establishing in place. Keeps the `sessionId` (the live session survives).                                                     |
+| `fold_agent_session_recovered`      | `Connected`                               | The agent recovered its live session in place after the transient break.                                                                                                                                |
+| `fold_agent_session_lost`           | `SessionLost`                             | Transport back, but the hosted session is confirmed gone.                                                                                                                                               |
+| `fold_agent_session_unconfirmed`    | `SessionLost`                             | Transport back, but `connection.list` never answered — session cannot be confirmed.                                                                                                                     |
+| `fold_agent_reconnect_failed`       | `Failed`                                  | The agent's own in-task reconnect loop exhausted its budget.                                                                                                                                            |
+| `fold_agent_session_evicted`        | `Evicted` (loop idle, `sessionId` kept)   | The agent reported `connection.evicted`: another desktop took the session over.                                                                                                                         |
+| `fold_agent_session_reclaimed`      | `Evicted` → `Connected`                   | The user's explicit Reclaim (`reclaim_session`) takeover attach succeeded.                                                                                                                              |
+| `fold_files_only`                   | status unchanged, `filesOnly` set         | The SSH backend (or, for an agent tab, the agent's `connection.filesOnly`) saw the host refuse the shell while SFTP works. Pure metadata: no reconnect loop starts; the tab shows the "no shell" panel. |
 
 Because the transient-break fold leaves the engine **idle**, the timer reconcile
 cancels rather than arms — the agent I/O task is the single owner of that reconnect,
@@ -299,5 +295,5 @@ so the backend redrive never double-drives a transport already being re-establis
 
 ## 7. Related documents
 
-- [`architecture.md`](./architecture.md) — full arc42 architecture.
-- [`remote-protocol.md`](./remote-protocol.md) — desktop↔agent JSON-RPC (agent session semantics).
+- [Architecture overview](../architecture.md) and [Sessions](sessions.md).
+- [`remote-protocol.md`](../remote-protocol.md) — desktop↔agent JSON-RPC (agent session semantics).

@@ -86,12 +86,12 @@ graph TB
     CLIENTS[LAN clients] -->|HTTP / FTP / TFTP| APP
 ```
 
-| Partner          | Description                                                                                                                                                                                              |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Remote agent** | `termihub-agent`, started by the desktop over SSH; hosts persistent sessions, file browsing, tunnels, servers and tools                                                                                  |
-| **X server**     | XQuartz (macOS), VcXsrv (Windows, installed via winget with consent) or the native server (Linux), see [ADR-10](#adr-10-per-platform-x-server-provisioning)                                              |
-| **GitHub**       | App and agent update checks and downloads, and the curated plugin index (see [ADR-16](#adr-16-local-only-diagnosability-no-telemetry) and [ADR-17](#adr-17-plugin-discovery-via-a-curated-signed-index)) |
-| **LAN clients**  | Devices pulling files from the embedded HTTP/FTP/TFTP servers                                                                                                                                            |
+| Partner          | Description                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Remote agent** | `termihub-agent`, started by the desktop over SSH; hosts persistent sessions, file browsing, tunnels, servers and tools                                                                                                                                                                                                          |
+| **X server**     | XQuartz (macOS), VcXsrv (Windows, installed via winget with consent) or the native server (Linux), see [ADR-10](#adr-10-per-platform-x-server-provisioning)                                                                                                                                                                      |
+| **GitHub**       | App and agent update checks and downloads, the signed in-app updater manifest `latest.json` (see [Contributing → In-App Updater](contributing.md#in-app-updater)), and the curated plugin index (see [ADR-16](#adr-16-local-only-diagnosability-no-telemetry) and [ADR-17](#adr-17-plugin-discovery-via-a-curated-signed-index)) |
+| **LAN clients**  | Devices pulling files from the embedded HTTP/FTP/TFTP servers                                                                                                                                                                                                                                                                    |
 
 ## System overview
 
@@ -175,7 +175,7 @@ graph TB
 | [Build, packaging and CI](architecture/build-and-ci.md)       | Artifacts per platform, bundled sidecars, CI lanes                                                            |
 
 Related references: [Remote protocol](remote-protocol.md) (desktop–agent JSON-RPC),
-[Session lifecycle state machine](session-lifecycle-state-machine.md),
+[Session lifecycle state machine](architecture/session-lifecycle.md),
 [Testing](testing.md), [Test bridge](test-bridge.md), [Plugin authoring](plugin-authoring.md),
 [Supply chain](supply-chain.md), [Contributing](contributing.md).
 
@@ -296,7 +296,7 @@ frontend code; the schema is JSON, so it crosses the agent protocol and the plug
 
 **Exception:** WSL fields advertise no `~`/`${VAR}` expansion, because host-side expansion would
 resolve against Windows and corrupt a Linux path; the guest resolves them (see
-[`wsl-path-expansion-semantics.html`](concepts/backlog/wsl-path-expansion-semantics.html)).
+[WSL settings are literal](architecture/core.md#wsl-settings-are-literal)).
 
 **Trade-off:** a schema form cannot express a highly specialised UI without new extension points.
 
@@ -430,6 +430,11 @@ frontend renders from them and routes every mutation back as an intent
   authoritative diff for that version arrives.
 - A few regions are written by commands instead of intents (`connections`, `services`), or are
   read-only (`plugin-sandbox`).
+- The terminal byte stream is not projected: session output keeps its own per-session channel.
+- The backend that owns a domain decides where it runs. Services and network tools run on this
+  computer or on an agent behind the core `Service` / `Tool` traits, and their region shows them
+  the same way in both cases (see
+  [Services → Where a service runs](architecture/services.md#where-a-service-runs)).
 
 **Status:** every UI domain renders from and mutates through its region. Shared regions are seeded
 at boot (`seed_projection_regions` in `src-tauri/src/boot/mod.rs`, plus the plugin-sandbox seed):
@@ -579,8 +584,8 @@ trust-on-first-use pins; losing the private key needs a new key and new desktop 
 ### ADR-19: Native plugins run out of process in an OS sandbox
 
 **Context:** a native plugin loaded into the app process could read decrypted credentials, use
-`SSH_AUTH_SOCK`, read `~/.ssh`, open any socket and tamper with every session. Concept:
-[`plugin-os-sandbox.html`](concepts/implemented/plugin-os-sandbox.html).
+`SSH_AUTH_SOCK`, read `~/.ssh`, open any socket and tamper with every session. Details:
+[Plugins → Native plugins](architecture/plugins.md#native-plugins).
 
 **Decision:**
 

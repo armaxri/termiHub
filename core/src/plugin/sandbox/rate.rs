@@ -1,4 +1,4 @@
-//! The per-runner output rate cap (#4203, concept "Untrusted peer").
+//! The per-runner output rate cap: the runner is an untrusted peer.
 //!
 //! A runner may push `Output` frames as fast as the channel carries them (PR
 //! #4200 measured ~3.5 GB/s); when no subscriber is attached the host drops

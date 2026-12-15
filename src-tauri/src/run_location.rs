@@ -21,7 +21,7 @@
 //! # The desktop-only boundary
 //!
 //! Some capabilities are permanently desktop-host and must never be offered an
-//! agent (concept Open Design Decision #4): credentials / keychain, spawn
+//! agent: credentials / keychain, spawn
 //! rendezvous, local file watch, and OS-window management. The resolver refuses
 //! an agent run-location for anything marked [`Locality::DesktopOnly`], and
 //! [`available_locations`](RunLocationResolver::available_locations) omits the

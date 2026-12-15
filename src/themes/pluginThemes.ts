@@ -10,9 +10,8 @@
  *
  * This module is deliberately free of any Tauri/IPC import: file reading is
  * injected (the store passes `readPluginFile`), which keeps the parse/validate/
- * register logic pure and unit-testable, mirroring `themeIO.ts`. Concept:
- * `docs/concepts/future/plugin-system.html` (impl §9; "Second PR — Theme
- * plugins"; Edge Cases → core themes win on a name clash).
+ * register logic pure and unit-testable, mirroring `themeIO.ts`. Core themes
+ * win on a name clash. See `docs/plugin-authoring.md#theme`.
  */
 
 import type { ThemeColors, ThemeDefinition } from "./types";
@@ -31,8 +30,7 @@ const PLUGIN_THEME_PREFIX = "plugin:";
 
 /**
  * Display names of the built-in themes. A plugin theme whose name collides with
- * one of these is prefixed on registration — core themes always win the name
- * (concept "Edge Cases").
+ * one of these is prefixed on registration — core themes always win the name.
  */
 const CORE_THEME_NAMES: ReadonlySet<string> = new Set(BASE_THEME_ORDER.map((t) => t.name));
 
@@ -181,7 +179,7 @@ export interface LoadPluginThemesOptions {
  * the injected {@link PluginFileReader} (the `read_plugin_file` command in the
  * app), decoded as UTF-8, and parsed by {@link parsePluginTheme}. A theme whose
  * name clashes with a built-in has its display name prefixed with the plugin
- * name — core themes always win (concept "Edge Cases"). Individual failures are
+ * name — core themes always win. Individual failures are
  * collected rather than thrown, so one bad theme never blocks the rest.
  */
 export async function loadPluginThemes(

@@ -67,7 +67,7 @@ pub fn settings_schema(distros: &[String]) -> SettingsSchema {
                     // and resolved by the Linux guest, so host-side `~` /
                     // `${VAR}` expansion (which resolves against the Windows
                     // host) would corrupt a valid Linux path. See
-                    // docs/concepts/backlog/wsl-path-expansion-semantics.html.
+                    // `docs/architecture/core.md#wsl-settings-are-literal`.
                     supports_env_expansion: false,
                     supports_tilde_expansion: false,
                     visible_when: None,

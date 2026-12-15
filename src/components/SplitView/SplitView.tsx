@@ -343,7 +343,7 @@ export function SplitView() {
   // context keeps its handlers and its overlay until the drop.
   const [dragGroupId, setDragGroupId] = useState<string | null>(null);
   // Holding a dragged tab over another group's chip for 500 ms shows that group
-  // (tab-groups concept). The timer lives as long as the view.
+  // The timer lives as long as the view.
   const switchGroupRef = useRef(setActiveTabGroup);
   switchGroupRef.current = setActiveTabGroup;
   const [dwell] = useState(() =>

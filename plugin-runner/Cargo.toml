@@ -48,7 +48,7 @@ termihub-plugin-api = { path = "../plugin-api" }
 # Cross-platform `dlopen` / `LoadLibrary` wrapper (moved here from core's host
 # loader so the runner reuses it unchanged). Runner-only (`runner` feature).
 libloading = { version = "0.8", optional = true }
-# MessagePack for the control frames (the concept's choice: compact,
+# MessagePack for the control frames (compact,
 # self-describing, already in the tree for the RDP sidecar IPC).
 rmp-serde = "1"
 serde = { workspace = true }

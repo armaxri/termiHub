@@ -38,8 +38,8 @@ import { errorMessage } from "@/utils/errorMessage";
  */
 export interface TransfersSlice {
   /**
-   * Live in-flight SFTP transfers keyed by `transferId` (concept "SFTP session
-   * tracking + transfers", issue #1247). Fed purely by `transfer-progress`
+   * Live in-flight SFTP transfers keyed by `transferId` (see
+   * `docs/architecture/files.md#sftp-sessions`). Fed purely by `transfer-progress`
    * events (#1245) through {@link applyTransferProgress}; a terminal phase
    * clears the row. Rendered as the Open Connections "Transfers" section, the
    * file-browser footer, and the status-bar aggregate.

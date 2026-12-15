@@ -5,7 +5,7 @@
 //! bytes bidirectionally. Lifted from the desktop `tunnel` module into core so
 //! the identical engine runs on the desktop **or** on a remote agent — only the
 //! machine that hosts the listen socket moves (S3, part of #2139). See
-//! `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+//! `docs/architecture/services.md#tunnel-endpoints`.
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;

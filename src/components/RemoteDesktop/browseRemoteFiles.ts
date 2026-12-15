@@ -1,6 +1,5 @@
 /**
- * "Browse remote files" of a remote-desktop tab (#4193, concept
- * `vnc-clipboard-file-transfer` phase 3): open the existing File Browser
+ * "Browse remote files" of a remote-desktop tab: open the existing File Browser
  * sidebar on the session's file side channel, at a folder. Downloads, uploads,
  * progress and cancel are the File Browser's and the Transfers queue's own.
  */

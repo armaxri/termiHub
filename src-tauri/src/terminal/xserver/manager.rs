@@ -72,7 +72,7 @@ pub fn port_for_display(display: u32) -> u16 {
 
 /// Build the `vcxsrv.exe` command-line arguments for a managed launch.
 ///
-/// Mirrors the concept: `vcxsrv.exe :N -multiwindow -clipboard [-auth <file> | -ac]`.
+/// The launch line: `vcxsrv.exe :N -multiwindow -clipboard [-auth <file> | -ac]`.
 /// When no auth file is supplied (cookie auth lands in #1050) access control is
 /// disabled with `-ac` so forwarded clients can connect.
 pub fn build_launch_args(display: u32, auth_file: Option<&Path>) -> Vec<String> {
@@ -437,7 +437,7 @@ impl XServerManager {
         // 2. Adopt an external server already listening on :0.
         //
         // A bare TCP probe cannot distinguish an X server from an unrelated
-        // service on 6000; per the concept we treat a reachable port as an X
+        // service on 6000; we treat a reachable port as an X
         // server to adopt. Disambiguating a non-X listener (and then allocating
         // the next display) would require a real X11 handshake and is left to a
         // follow-up.

@@ -13,7 +13,7 @@
 //!   one `write_range` slice at a time.
 //!
 //! Either way the bytes stream in the queue's chunk size with progress, pause,
-//! cancel and retry. The rules the concept sets are enforced here, not only in
+//! cancel and retry. The upload rules are enforced here, not only in
 //! the UI: a name clash keeps both (`name (1).ext`, never an overwrite),
 //! folders upload recursively, and symbolic links are never followed (a
 //! dropped link, or one inside a dropped folder, is skipped and reported).
@@ -855,7 +855,7 @@ pub(crate) fn start_uploads(
 }
 
 /// Cancel every unfinished transfer of a graphical session — closing the
-/// session cancels its queued uploads (the concept's "session closed" rule).
+/// session cancels its queued uploads (the "session closed" rule).
 /// Returns how many were signalled.
 pub(crate) fn cancel_session_transfers(registry: &TransferRegistry, session_id: &str) -> usize {
     // `list` holds only live entries; one dropped between the list and the

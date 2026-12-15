@@ -15,7 +15,7 @@ interface RemoteDesktopDropOverlayProps {
 
 /**
  * The dashed drop target shown while OS files are dragged over a graphical
- * session (#4192, concept `vnc-clipboard-file-transfer`). It names the exact
+ * session. It names the exact
  * destination — folder, the host the bytes land on, and the carrier — before
  * anything moves; without a usable route it explains why and how to enable
  * file transfer, and the drop is ignored.

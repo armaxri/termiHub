@@ -1,6 +1,6 @@
 /**
  * Moving a dragged tab from the group it was dragged out of into a panel of the
- * group a dwell switched to (tab-groups concept, #6201).
+ * group a dwell switched to.
  */
 import { describe, it, expect } from "vitest";
 import type { LeafPanel, PanelNode, TabGroup, TerminalTab } from "@/types/terminal";

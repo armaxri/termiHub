@@ -1,6 +1,6 @@
 //! Plugin **security hardening**: permission enforcement, filesystem
 //! path-scoping, untrusted-source assessment, and the error-recovery state
-//! machine (concept impl §13, "Seventh PR — Security and polish").
+//! machine.
 //!
 //! This module is the pure, host-agnostic core of the security layer; the
 //! [`super::host::PluginHost`] wires it into the load/execute path. Nothing here
@@ -39,7 +39,7 @@
 //!
 //! Signing proves **provenance and integrity**; containment is the sandbox's
 //! job. What the sandbox does not cover is what a trusted plugin *shows*: it
-//! still draws its own terminal (concept "Non-Goals").
+//! still draws its own terminal.
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
@@ -50,7 +50,7 @@ use super::signature::{self, PackageVerification, SignatureError};
 use super::trust_store::TrustStore;
 
 /// A plugin may auto-restart at most this many times after a crash before it is
-/// auto-disabled (concept "Error recovery": "up to 3 times, then auto-disabled").
+/// auto-disabled.
 pub const MAX_RESTART_ATTEMPTS: u32 = 3;
 
 /// A permission or path-scope enforcement failure.
@@ -480,9 +480,9 @@ pub(crate) fn check_windows_segment(segment: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// The filesystem paths a plugin is confined to (concept §13: "Plugins
-/// requesting `filesystem` permission must declare which paths they need. The
-/// Plugin Manager enforces path restrictions.").
+/// The filesystem paths a plugin is confined to. A plugin requesting the
+/// `filesystem` permission must declare which paths it needs; the Plugin
+/// Manager enforces those restrictions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilesystemScope {
     /// Whether the plugin holds the `filesystem` permission at all.
@@ -715,7 +715,8 @@ fn normalize_lexical(path: &Path) -> PathBuf {
 }
 
 /// How much a plugin package is trusted at install time, keyed on its embedded
-/// signature and the host trust store (concept "States & Sequences").
+/// signature and the host trust store (see
+/// `docs/architecture/plugins.md#signing-and-the-trust-store`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrustLevel {
     /// No signature present — origin cannot be verified. The user must accept the
@@ -872,8 +873,7 @@ fn untrusted() -> TrustAssessment {
     }
 }
 
-/// The lifecycle state in the plugin error-recovery machine (concept "Error
-/// recovery state machine").
+/// The lifecycle state in the plugin error-recovery machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecoveryState {
     /// Running normally.
@@ -899,7 +899,7 @@ pub enum RecoveryAction {
 
 /// Bounded restart-then-disable counter for one plugin.
 ///
-/// Implements the concept's recovery policy: a crashing plugin is auto-restarted
+/// Implements the recovery policy: a crashing plugin is auto-restarted
 /// up to [`MAX_RESTART_ATTEMPTS`] times; the failure that would exceed the budget
 /// auto-disables it instead. A successful run resets the counter.
 #[derive(Debug, Clone)]

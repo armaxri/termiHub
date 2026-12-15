@@ -127,21 +127,9 @@ node scripts\internal\check-doc-symbols.mjs
 if errorlevel 1 set FAILED=1
 
 echo.
-echo === Concept index ===
-REM Every concept HTML under docs\concepts is linked from docs\concepts\README.md (#4924).
-node scripts\internal\check-concept-index.mjs
-if errorlevel 1 set FAILED=1
-
-echo.
 echo === User docs / app parity ===
 REM docs\user-guide.md and docs\ssh.md match the Activity Bar, SSH auth methods and shortcuts (#4924).
 node scripts\internal\check-readme-parity.mjs
-if errorlevel 1 set FAILED=1
-
-echo.
-echo === Marketing draft stamps ===
-REM Every docs\marketing draft carries one "Last verified" stamp (#4924).
-node scripts\internal\check-marketing-drafts.mjs
 if errorlevel 1 set FAILED=1
 
 echo.

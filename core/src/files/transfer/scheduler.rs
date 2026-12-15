@@ -6,7 +6,7 @@
 //! executor drives a real [`SessionScheduler`] behind a `Mutex` and turns its
 //! [`Admission`] / promotion decisions into task wake-ups.
 //!
-//! Default `max_concurrent` is 2 (concept default); it is configurable.
+//! Default `max_concurrent` is 2; it is configurable.
 
 use std::collections::VecDeque;
 

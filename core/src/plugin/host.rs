@@ -15,7 +15,7 @@
 //!
 //! # ABI soundness
 //!
-//! The original plugin-system concept sketched returning
+//! An early plugin-system design sketched returning
 //! `*mut dyn PluginTerminalBackend` across `extern "C"`. A Rust `dyn Trait` fat
 //! pointer has **no stable ABI** across separately-compiled dynamic libraries, so
 //! that sketch is undefined behavior. The runner instead speaks only the
@@ -727,7 +727,7 @@ struct HostEntry {
 }
 
 /// The result of driving [`PluginHost::note_failure`]: what the host decided to
-/// do with a plugin after a runtime failure, following the concept's recovery
+/// do with a plugin after a runtime failure, following the recovery
 /// policy (auto-restart up to [`MAX_RESTART_ATTEMPTS`], then auto-disable).
 ///
 /// [`MAX_RESTART_ATTEMPTS`]: super::security::MAX_RESTART_ATTEMPTS
@@ -759,8 +759,7 @@ pub struct PluginHost {
     /// [`load`](Self::load) succeeds even though it registers no connection type,
     /// so it is tracked here but not in `loaded`.
     active: Mutex<HashSet<String>>,
-    /// Per-plugin error-recovery counters (concept "Error recovery state
-    /// machine"). Keyed by plugin id; created lazily on first failure.
+    /// Per-plugin error-recovery counters. Keyed by plugin id; created lazily on first failure.
     recovery: Mutex<HashMap<String, RestartTracker>>,
     /// The application version handed to ABI 1.1 plugins in their host
     /// context (PLG-014). Defaults to this crate's version; the desktop sets the
@@ -1254,7 +1253,7 @@ impl PluginHost {
             .remove(id);
         if let Some(entry) = entry {
             // The teardown is bounded and complete: cancel, close every
-            // session (2 s), `Shutdown` (2 s), kill (concept "Lifecycle"). The
+            // session (2 s), `Shutdown` (2 s), kill. The
             // plugin's sessions end with it.
             entry.handle.stop();
             self.registry
@@ -1264,8 +1263,7 @@ impl PluginHost {
         }
     }
 
-    /// Record a runtime failure of a loaded plugin and apply the recovery policy
-    /// (concept "Error recovery state machine").
+    /// Record a runtime failure of a loaded plugin and apply the recovery policy.
     ///
     /// The plugin's restart counter is advanced. While the restart budget
     /// ([`MAX_RESTART_ATTEMPTS`]) is not exhausted this returns

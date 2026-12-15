@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 #
-# Headless shell-script smoke gate (audit finding TOOL-012 / WA-CI-029).
+# Headless shell-script smoke gate: a script must run headlessly to its first prompt.
 #
 # Static analysis (`bash -n` and the ShellCheck linter) only PARSES a script; it
-# never runs it, so it cannot see a runtime `set -u` / expansion fault -- exactly the class that
-# broke verify-agent-reconnect.sh on its first real run (a `set -u` script whose
-# heredoc arithmetic-expanded an unbound variable; shellcheck flagged it SC2257
-# and it was suppressed as a false positive, with no CI ever executing it).
+# never runs it, so it cannot see a runtime `set -u` / expansion fault (for example a
+# heredoc that arithmetic-expands an unbound variable, which ShellCheck reports as
+# SC2257 and which must never be suppressed as a false positive).
 #
 # This gate actually EXECUTES each script's `--help` path. That runs the real
 # thing -- shebang, `set -euo pipefail`, any top-of-file sourcing (the four

@@ -28,8 +28,8 @@ use crate::reconnect_backoff::{
 /// See [`FTP_OPERATION_RETRY_POLICY`].
 const FTP_RETRY_POLICY: BackoffConfig = policy_for(ReconnectKind::FtpOperation);
 
-/// Maximum number of reconnect attempts before giving up (concept: "up to 3
-/// retries"). The initial attempt is not counted, so an operation is tried at
+/// Maximum number of reconnect attempts before giving up (up to 3
+/// retries). The initial attempt is not counted, so an operation is tried at
 /// most `1 + MAX_RECONNECT_RETRIES` times.
 pub(crate) const MAX_RECONNECT_RETRIES: usize = FTP_RETRY_POLICY.max_attempts as usize;
 

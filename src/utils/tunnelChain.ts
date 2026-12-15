@@ -11,8 +11,8 @@
  * the parent↔companion link, and fold the two live statuses into the single
  * status the UI renders — so the components stay thin and the logic
  * unit-tests directly, mirroring the style of {@link import("./tunnelHost")}.
- * The combined status is derived in the frontend per the concept's Open Design
- * Decision #3 (no region schema change).
+ * The combined status is derived in the frontend (no region schema change).
+ * See `docs/architecture/services.md#tunnel-endpoints`.
  */
 
 import type { PortValue, TunnelConfig, TunnelStatus } from "@/types/tunnel";
@@ -163,7 +163,7 @@ export interface SshViaCandidate {
 
 /**
  * Pick the saved SSH connection that best reaches an agent, for the companion's
- * derived SSH-via (concept Open Design Decision #2).
+ * derived SSH-via.
  *
  * An agent's SSH transport is inline in its `RemoteAgentConfig` and is **not**
  * backed by a saved SSH connection id, so the companion — a normal desktop-hosted
@@ -193,9 +193,9 @@ export function bestSshViaForAgent(
 
 /**
  * Whether a chained companion has become **redundant** because its parent no
- * longer sits in the reachability trap the companion remediates (concept edge
- * cases "User widens the parent bind later" / "Parent host changed to This
- * computer"). A companion is redundant when its parent is either:
+ * longer sits in the reachability trap the companion remediates (the user
+ * widened the parent bind, or moved the parent to This computer). A companion
+ * is redundant when its parent is either:
  *
  * - **hosted on this computer** — a desktop-hosted parent already gives
  *   `localhost:PORT`, so the desktop hop adds nothing; or
@@ -221,7 +221,7 @@ export interface TunnelRow {
 
 /**
  * Order tunnels for display so each chained **companion renders directly beneath
- * its parent** (the nested-pair layout from the concept), leaving every other
+ * its parent** (a nested-pair layout), leaving every other
  * tunnel in its original position.
  *
  * Parents (and unchained tunnels) keep their input order; a companion is spliced

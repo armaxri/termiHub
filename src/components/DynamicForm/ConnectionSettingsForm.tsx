@@ -269,7 +269,7 @@ export function ConnectionSettingsForm({
 
   // VNC display↔port interplay (#1716): a VNC server listens on `5900 + display`,
   // so editing the display number auto-fills the port, and editing the port
-  // directly clears the display (the concept's rule — the explicit port then
+  // directly clears the display (the explicit port then
   // wins). Wired into the field `onChange` rather than a `watch` effect so it
   // fires only on genuine user edits: `setValue` below updates the sibling
   // field's value without re-invoking its `onChange`, so there is no feedback

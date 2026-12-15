@@ -71,7 +71,7 @@ pub struct PluginRunnerConfig {
 }
 
 impl PluginRunnerConfig {
-    /// Run plugins through `runner_path` with the concept's defaults: 5 min
+    /// Run plugins through `runner_path` with the default limits: 5 min
     /// idle reap, 512 MiB / 256 descriptors / no child processes, ping every
     /// 5 s with a 10 s timeout, a 1 GiB resident-size poll on macOS, a
     /// 10-minute crash window, a 512 MiB/s output cap (1 GiB burst), and the

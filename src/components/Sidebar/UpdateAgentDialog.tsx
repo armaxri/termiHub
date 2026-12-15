@@ -52,8 +52,8 @@ export interface UpdateAgentDialogProps {
 }
 
 /**
- * Update Prompt dialog (concept `remote-agent-update-strategy`, dialogs mockup
- * state 1). Shows installed vs. available versions and — when other hosts are
+ * Update Prompt dialog (see `docs/user-guide.md#remote-agents`). Shows
+ * installed vs. available versions and — when other hosts are
  * connected to the agent — an amber warning listing them. Updating does not cut
  * those hosts off: each runs its own agent worker, which keeps running until
  * that host reconnects, and their sessions survive either way (#4037). With

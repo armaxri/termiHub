@@ -1,10 +1,10 @@
 //! Why a plugin runner ended, and the crash budget that decides what happens
-//! next (#4184, concept "Crash isolation and restart policy").
+//! next.
 //!
 //! * [`RunnerExitCause`] — the cause the host records for every runner exit:
 //!   a host-initiated stop, or one of the failure kinds the UI phase turns into
 //!   the matching overlay (crash, not responding, out of memory, invalid data).
-//! * [`CrashBudget`] — the existing [`RestartTracker`] plus the concept's
+//! * [`CrashBudget`] — the existing [`RestartTracker`] plus a
 //!   10-minute reset window: three crashes are restarted, the fourth within the
 //!   window auto-disables the plugin.
 

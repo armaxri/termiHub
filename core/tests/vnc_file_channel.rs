@@ -1,6 +1,6 @@
 #![cfg(feature = "vnc")]
-//! VNC file-transfer side channel over a live SSH tunnel (#4191, concept
-//! `vnc-clipboard-file-transfer`).
+//! VNC file-transfer side channel over a live SSH tunnel (see
+//! `docs/architecture/remote-desktop.md#vnc-file-transfer`).
 //!
 //! Connects the `vnc` backend to the `vnc-server` fixture **through** the
 //! `ssh-password` fixture's SSH tunnel (the VNC target is the compose service

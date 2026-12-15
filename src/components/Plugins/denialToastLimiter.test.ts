@@ -32,7 +32,7 @@ describe("DenialToastLimiter", () => {
     expect(limiter.observe(view([denial(1)]), 0, nameOf)).toEqual([]);
   });
 
-  it("toasts a new denial with the concept's copy", () => {
+  it("toasts a new denial with the documented copy", () => {
     const limiter = new DenialToastLimiter();
     limiter.observe(view([]), 0, nameOf);
     const [toast] = limiter.observe(view([denial(10)]), 10, nameOf);

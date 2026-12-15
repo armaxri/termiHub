@@ -26,7 +26,7 @@ import type { WidgetPosition } from "@/types/plugin";
 
 /**
  * A protocol parser a frontend plugin registers via
- * {@link TermiHubPluginAPI.registerProtocolParser} (concept §8). Runs entirely
+ * {@link TermiHubPluginAPI.registerProtocolParser}. Runs entirely
  * inside the sandbox worker.
  */
 export interface ProtocolParser {
@@ -47,7 +47,7 @@ export interface ProtocolParser {
 
 /**
  * A status-bar widget a frontend plugin registers via
- * {@link TermiHubPluginAPI.registerStatusBarWidget} (concept §8).
+ * {@link TermiHubPluginAPI.registerStatusBarWidget}.
  *
  * `render()` runs inside the sandbox worker, which has no DOM — so, unlike the
  * pre-sandbox API, it returns a serialisable {@link WidgetNode} descriptor
@@ -67,16 +67,17 @@ export interface StatusBarWidget {
 }
 
 /**
- * The API surface exposed to frontend plugins (concept §8), installed inside the
+ * The API surface exposed to frontend plugins (see
+ * `docs/plugin-authoring.md#protocolparser-and-statusbarwidget`), installed inside the
  * sandbox worker. Each plugin receives its **own** instance, whose register
  * calls are permanently attributed to that plugin's id — so a registration made
  * from a timer/promise/event callback lands under the right plugin regardless of
  * when it fires, and is cleanly removed on unload (#2020).
  */
 export interface TermiHubPluginAPI {
-  /** Register a protocol parser (concept §8). */
+  /** Register a protocol parser. */
   registerProtocolParser(parser: ProtocolParser): void;
-  /** Register a status-bar widget (concept §8). */
+  /** Register a status-bar widget. */
   registerStatusBarWidget(widget: StatusBarWidget): void;
 }
 

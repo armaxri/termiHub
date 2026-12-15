@@ -4,8 +4,7 @@
 over SSH and talks JSON-RPC 2.0 over NDJSON on the exec channel's stdio. It hosts sessions that
 survive desktop disconnects and agent restarts, plus file browsing, monitoring, tunnels, embedded
 servers and network tools next to the target. The wire protocol is specified in
-[Remote protocol](../remote-protocol.md); the design concept is
-[`agent.html`](../concepts/implemented/agent.html). The agent is an experimental feature in the
+[Remote protocol](../remote-protocol.md). The agent is an experimental feature in the
 UI (see [Frontend](frontend.md#experimental-features)).
 
 ## Processes
@@ -78,6 +77,67 @@ graph LR
 | **File log**        | `agent/src/file_log.rs`        | Size-bounded rotating log per process, `<config-dir>/logs/termihub-agent-<role>-<pid>.log`, one budget for the folder                                                            |
 | **Log framing**     | `agent/src/log_frame.rs`       | Each `--stdio` log record goes to stderr as one framed JSON line that the desktop re-emits at its level (see [Stderr log side-band](../remote-protocol.md#stderr-log-side-band)) |
 | **Panic hook**      | `agent/src/panic_hook.rs`      | Redacted crash reports in `<config-dir>/logs/crash-reports/` (see [ADR-16](../architecture.md#adr-16-local-only-diagnosability-no-telemetry))                                    |
+
+## State on the host
+
+Each SSH user runs their own agent processes under their own account, so users on a shared host
+never see each other's sessions, saved connections or files.
+
+| Data                          | Where                                                                                                                                                                       | Survives        |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| Saved connections and folders | `connections.json` in the config dir (`$XDG_CONFIG_HOME/termihub-agent/`, `~/Library/Application Support/termihub-agent/` on macOS, `%APPDATA%\termihub-agent\` on Windows) | Everything      |
+| Running sessions              | `state.json` in the config dir, owner-only (`0o600`); a corrupt file is backed up, never overwritten                                                                        | Worker restarts |
+| Daemon sockets                | `$HOME/.cache/termihub/<host>/`, or `/tmp/termihub-<uid>/` when the home is not a safe base; owned by the user, `0o700`, not a symlink                                      | Worker restarts |
+| Logs and crash reports        | `<config-dir>/logs/`                                                                                                                                                        | Everything      |
+
+A session survives a desktop disconnect (its daemon keeps the shell and buffers output) and a
+worker restart (the new worker finds the daemon again). A host reboot ends every session; the
+saved connections remain. Both JSON stores carry a schema version, and a file written by a newer
+agent is refused rather than overwritten (`store_version.rs`).
+
+## Agent settings
+
+An agent's saved config has two parts, edited on two tabs of the connection editor:
+
+- **Transport** (**Connection** tab): host, port, credentials and the agent path. These are
+  needed to reach the agent; a change takes effect on the next connect.
+- **Runtime** (**Agent** tab, `src/components/ConnectionEditor/AgentSettingsForm.tsx`):
+  `AgentSettings` (`src-tauri/src/connection/config.rs`), that is monitoring, file browser and
+  Docker on or off, default shell, starting directory, log level, verbose tracing and the
+  background-session buffer size. They are stored with the agent in `connections.json`, sent in
+  `initialize`, and, while connected, pushed live with `agent.settingsUpdate`
+  (`apply_agent_settings`). The shell list is filled from the connected agent's capabilities.
+
+## Connection lifecycle
+
+The desktop backend is the only writer of an agent's connection state; it publishes it in the
+`agents` region (see [Projection model](projection.md)), together with the last error.
+
+```mermaid
+stateDiagram-v2
+    [*] --> disconnected
+    disconnected --> connecting: Connect
+    connecting --> connected: handshake done
+    connecting --> disconnected: error (lastError) or Cancel
+    connected --> reconnecting: transport dropped
+    reconnecting --> connected: reconnected, sessions re-attached
+    reconnecting --> disconnected: attempts used up (lastError), or Disconnect
+    connected --> disconnected: Disconnect or Shutdown
+    disconnected --> connecting: Reconnect
+```
+
+- **Cancel while connecting** (`cancel_connect_agent`) fires the connect's cancellation token,
+  which aborts the SSH and `initialize` handshake at once.
+- **Disconnect** (`disconnect_agent`) drops the transport; the daemon-backed sessions keep
+  running on the host and are listed again on the next connect. **Shutdown** (`shutdown_agent`)
+  sends `agent.shutdown`, which also leaves the sessions running in their daemons, then
+  disconnects.
+- **Reconnect** runs in the agent manager's I/O task under the shared policy (see
+  [Sessions → Agent tabs](sessions.md#agent-tabs)). When it gives up, the task removes its own
+  entry from the manager; **Prune dead agents** in Open Connections (`prune_dead_agents`) sweeps
+  any entry left behind. After a reconnect, output routes of sessions that did not come back are
+  dropped.
+- Connecting and reconnecting agents are listed in Open Connections, where they can be cancelled.
 
 On the desktop side the agent is driven by `src-tauri/src/terminal/agent_manager.rs` (connection,
 I/O task, reconnect, recovery) and proxied per session by `src-tauri/src/session/remote_proxy.rs`.
@@ -166,8 +226,21 @@ sequenceDiagram
   their daemons outlive the swap and are re-attached by the new worker.
 - An update needs the auth token from the agent's `updateAuthTokenPath`, a SHA-256 re-checked just
   before the swap, and, for release-built agents, the Ed25519 signature.
-- The optional self-update (`agent/src/update/github.rs`) stages a release itself and emits
-  `agent.update_available`, which drives the desktop's update strip.
+- **Compatibility** (`core/src/util/version.rs`): an agent serves a desktop when both have the
+  same major version and the agent's minor is at least the desktop's. Patch and pre-release are
+  ignored. A newer agent therefore never breaks an older desktop; an older minor is
+  `AgentTooOld`, another major `MajorMismatch`.
+- **Binary resolution** (`src-tauri/src/terminal/agent_binary.rs`): the local cache
+  (`~/.cache/termihub/agent-binaries/<version>/`), then the binary bundled with the app, then a
+  GitHub release download. Every result is checked against its `.sha256` and `.sig` sidecars
+  before any deploy; release builds fail closed when a sidecar is missing.
+- **Deferred update**: the pending update is recorded in `state.json` and applied when the last
+  session closes; the swap re-execs the agent (Unix) while the session daemons keep running.
+- The optional self-update (`agent/src/update/github.rs`, off unless the agent's
+  `allowSelfUpdate` is on) checks GitHub every 24 hours, stages and verifies a newer release while
+  no session is active, and emits `agent.update_available`, which drives the desktop's update
+  strip. With the `immediate` or `deferred` update strategy a staged update is applied when the
+  agent is idle; with `coordinated` it waits for a coordinated apply.
 
 See [Remote protocol → `agent.request_update`](../remote-protocol.md#agentrequest_update).
 

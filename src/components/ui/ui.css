@@ -2,9 +2,8 @@
  * Shared primitive styles for the UI Modernization design system (Phase 2).
  *
  * Every value references a token from src/styles/variables.css — no raw hex,
- * no rgba() overlays, no pixel radii. Class names mirror the concept's proposed
- * `.ui-*` naming (docs/concepts/implemented/ui-modernization.html) so later phases
- * can migrate mechanically.
+ * no rgba() overlays, no pixel radii. Class names use the `.ui-*`
+ * prefix (see docs/design-system.md#primitives).
  *
  * Scrollbars are styled globally (global.css); nothing here re-styles them.
  * All motion uses --transition-* tokens and is disabled under reduced-motion.

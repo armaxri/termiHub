@@ -9,7 +9,7 @@
  * register two kinds of extension:
  *
  * - **Protocol parsers** — `transform(data, sessionId)` runs over each chunk of
- *   terminal output (concept §8). Applied by {@link applyParsers}.
+ *   terminal output. Applied by {@link applyParsers}.
  * - **Status-bar widgets** — `render()` returns a serialisable {@link WidgetNode}
  *   (the worker has no DOM); the host materialises it. `dispose()` tears it down.
  *
@@ -17,11 +17,11 @@
  * register/transform/dispose logic stays pure and unit-testable, and so it can
  * load in a Worker realm. Every call *into* plugin code — `transform`,
  * `onSessionStart`/`onSessionEnd`, `render`, `dispose` — is wrapped so a throw
- * from one bad plugin can never break the pipeline (concept "Error Handling").
+ * from one bad plugin can never break the pipeline.
  * Errors go through {@link @/utils/frontendLog}; inside the worker those entries
  * are bridged back to the host's LogViewer.
  *
- * Concept: `docs/concepts/implemented/plugin-system.html` (§8, §13).
+ * See `docs/architecture/plugins.md#javascript-plugins`.
  */
 
 import { frontendLog } from "@/utils/frontendLog";
@@ -148,7 +148,7 @@ function registerStatusBarWidgetFor(pluginId: string, widget: StatusBarWidget): 
 
   // Build the declarative snapshot inside the sandbox and emit it for the host
   // to materialise. A throwing render() is logged and the widget skipped, so a
-  // bad widget never breaks the status bar (concept "Error Handling").
+  // bad widget never breaks the status bar.
   let node: WidgetNode;
   try {
     node = widget.render();
@@ -195,7 +195,7 @@ type TermiHubGlobals = {
 
 /**
  * Install the frontend-plugin globals on the given target (the worker's `self`):
- * the concept-mandated `termihub` (a shared fallback instance) and the internal
+ * the documented `termihub` global (a shared fallback instance) and the internal
  * `__termihubMakePluginApi` bridge the loader wrapper uses to hand each plugin
  * its own instance. Idempotent: the same objects are reused across calls so a
  * previously-captured reference stays valid. Returns the shared `termihub`

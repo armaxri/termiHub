@@ -51,9 +51,10 @@ impl LocalXServerInfo {
 
 /// A termiHub-managed local X server (one that termiHub itself started).
 ///
-/// See epic #1047 / concept #1044 (X server provisioning). It carries everything
-/// the forwarder needs, so the connect path can forward to it without any
-/// filesystem/`xauth` probing — which are no-ops on Windows anyway.
+/// It carries everything the forwarder needs, so the connect path can forward
+/// to it without any filesystem/`xauth` probing — which are no-ops on Windows
+/// anyway. See
+/// `docs/architecture/remote-desktop.md#x-server-provisioning-ssh-x11-forwarding`.
 #[derive(Debug, Clone)]
 pub struct ManagedXServer {
     /// Display number the managed server listens on (TCP `127.0.0.1:6000+n`).
@@ -127,7 +128,7 @@ pub struct XServerLease {
 ///
 /// Core cannot provision servers itself — VcXsrv acquisition, process lifecycle,
 /// and the per-platform install flows all live in the desktop app layer
-/// (`src-tauri`, epic #1047 / concept #1044). This trait is the seam: the app
+/// (`src-tauri`). This trait is the seam: the app
 /// registers an implementation via [`set_x_server_provisioner`] at startup, and
 /// [`connect_shell`](super::connector::SshConnector) consults it whenever
 /// `enable_x11_forwarding` is set. When no provisioner is registered (core used
@@ -489,8 +490,7 @@ fn info_from_parsed(host: Option<String>, display_number: u32) -> LocalXServerIn
 ///
 /// A termiHub-**managed** server is resolved upstream by the desktop provisioner
 /// (which hands the forwarder a [`ResolvedXServer`]); this covers only the
-/// no-provisioner fallback. Resolution order (see the "Detection decision flow"
-/// diagram in concept #1044):
+/// no-provisioner fallback. Resolution order:
 /// 1. The `DISPLAY` environment variable, when set.
 /// 2. Platform fallback: on Unix, scan `/tmp/.X11-unix/` for live sockets; on
 ///    Windows, probe `127.0.0.1:6000`.

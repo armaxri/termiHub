@@ -52,7 +52,7 @@
 //! native plugins run: there is no in-process load path and no user switch to
 //! run a plugin unsandboxed. A debug build may point the host at a different
 //! runner binary ([`debug_runner_config_from_env`]). See ADR-19 and
-//! `docs/concepts/implemented/plugin-os-sandbox.html`.
+//! `docs/architecture/plugins.md#native-plugins`.
 
 #[cfg(windows)]
 mod appcontainer;

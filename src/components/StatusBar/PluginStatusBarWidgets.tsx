@@ -9,7 +9,8 @@ import type { WidgetPosition } from "@/types/plugin";
 
 /**
  * Renders the status-bar widgets registered by active frontend plugins into one
- * side of the status bar (#1998, concept §8), now sandboxed (#2136).
+ * side of the status bar, sandboxed (see
+ * `docs/plugin-authoring.md#protocolparser-and-statusbarwidget`).
  *
  * Widget `render()` runs inside the sandbox worker, which posts a declarative
  * {@link StatusBarWidgetEntry.node} descriptor. This component subscribes to the

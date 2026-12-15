@@ -7,7 +7,7 @@
  * each incoming connection is forwarded to `local_host:local_port` resolved
  * from the tunnel host's network. On an agent-hosted tunnel the "local" side is
  * the agent — the target is reached from the agent, not the desktop. See
- * `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+ * `docs/architecture/services.md#tunnel-endpoints`.
  *
  * The TypeScript DTO is generated via ts-rs (audit DUP-030). Its ports widen to
  * `number | ""`: the frontend shares this shape with the tunnel editor, where a

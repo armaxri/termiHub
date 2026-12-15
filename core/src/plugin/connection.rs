@@ -61,7 +61,7 @@ pub struct PluginConnectionType {
     settings_schema: SettingsSchema,
     /// The permissions this plugin was granted, carried so host-mediated
     /// capabilities (filesystem path resolution, network, …) can enforce them
-    /// per session (concept §13).
+    /// per session.
     permissions: PermissionSet,
     /// The host-side connection policy (concurrent-connection ceiling + connect
     /// timeout) the host enforces on this session's capability-bridge requests

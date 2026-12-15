@@ -20,8 +20,7 @@
 //! Between the handshake and the `dlopen` the runner confines itself with the
 //! OS sandbox the host requests in `Configure` (Seatbelt on macOS, #4186;
 //! no_new_privs + landlock + seccomp on Linux, #4185; LPAC follows in #4187).
-//! See
-//! `docs/concepts/implemented/plugin-os-sandbox.html`.
+//! See `docs/architecture/plugins.md#native-plugins`.
 
 // TOOL-010: enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
 // policy (see `.claude/CLAUDE.md` -> Rust). Denied for non-test builds; test code

@@ -75,8 +75,8 @@ Every screen composes from the shared design system in `src/components/ui/`:
   `--spacing-xxs` 2 · `xs` 4 · `xs-sm` 6 · `sm` 8 · `sm-md` 10 · `md` 12 · `lg` 16 · `xl` 24 ·
   `2xl` 32 px, enforced by `src/styles/tokenDiscipline.test.ts`.
 
-The concept [`ui-modernization.html`](../concepts/implemented/ui-modernization.html) is the source
-of truth; the rules are summarised in `.claude/CLAUDE.md` (UI / Design System).
+[Design system](../design-system.md) is the source of truth; the rules are summarised in
+`.claude/CLAUDE.md` (UI / Design System).
 
 ## Tab drag-and-drop between panels
 
@@ -97,6 +97,77 @@ sequenceDiagram
     Store-->>DnD: re-render panel tree
 ```
 
+## Tab groups and layout
+
+- **Tab groups.** A window holds an ordered set of named tab groups (`{ id, name, color, root,
+activePanelId }`), each with its own panel tree, plus the active group. `LayoutStore`
+  (`src-tauri/src/layout/store.rs`) is authoritative for all of them; `layout.*` intents take an
+  optional group id that defaults to the active group. Sessions in inactive groups keep running,
+  only hidden. Group chips sit in the terminal toolbar and are hidden while there is one group.
+- **App chrome.** `LayoutConfig` in `AppSettings` (`src-tauri/src/connection/settings.rs`) holds
+  the activity bar position (`left`, `right`, `top`, `hidden`), the sidebar side and visibility,
+  status-bar visibility and the activity-bar views the user hid. `LAYOUT_PRESETS`
+  (`src/types/connection.ts`) are Default, Focus (no sidebar) and Zen (no activity bar, sidebar or
+  status bar); a preset shows as active only when every value matches.
+
+## Multiple windows
+
+termiHub can open several native windows and move a live tab between them without touching the
+backend session. Each window is a separate JavaScript context with its own store, so the backend
+coordinates them (`WindowManager`, `src-tauri/src/window/mod.rs`):
+
+- **Labels.** The first window is `main`; new ones are `win-1`, `win-2`, …. Windows are built only
+  from async commands (`open_window`), because building one in a sync IPC callback deadlocks
+  WebView2; a build-time guard test enforces it.
+- **Ownership map.** One `session_id → window` entry per session is the only record of which
+  window shows it, so two owners are impossible. Windows `claim_session` and `release_session`;
+  a session without an entry is unclaimed. The map is keyed by session, not by tab group.
+- **Hand-off.** Moving a tab queues a hand-off record (`src/types/window.ts`) for the destination
+  (`send_handoff_to_window`); a new window drains its queue on boot (`take_pending_handoffs`).
+  The destination builds a fresh terminal, subscribes to the session's output and repaints with
+  `replay_session_scrollback` (see [Scrollback replay](sessions.md#scrollback-replay-and-live-output));
+  the source then drops its view. A remote-desktop tab asks for a full frame so it repaints at
+  once. Connection, remote-desktop and file-browser tabs and every session-less tab a record can
+  describe can move (`canMoveTabToWindow`).
+- **Gestures.** Tab ▸ **Move to window** and **Move to new window**, and dragging a tab out of the
+  window: `window_at_drop_point` / `move_window_to_drop_point` (`commands/window_drop.rs`) drop it
+  into the termiHub window under the pointer or open one there, clamped onto a visible monitor.
+- **Closing a window** with live tabs (`src/utils/windowClose.ts`): background and agent sessions
+  detach and keep running; every other live session, including one still connecting, would end,
+  so `CloseWindowDecisionDialog` asks first. It appears only when something would end.
+- **Quit policy.** On Windows and Linux closing the last window quits and runs the app teardown;
+  on macOS the app stays in the Dock and the teardown waits for a real quit.
+- **Persistence.** Workspaces and the last session record which window each tab group belongs to
+  and each window's geometry (`src/utils/windowPersistence.ts`); see
+  [Workspaces](workspaces.md#workspace-model). One window, elected by the backend, writes the last
+  session (see [Sessions](sessions.md#shutdown-and-the-last-session)).
+- With more than one window the status bar names the window (for example "Window 2"); an empty
+  window shows a call to action (`EmptyWindowState.tsx`).
+
+## Keyboard shortcuts
+
+Every application shortcut is dispatched by one window `keydown` handler
+(`src/hooks/useKeyboardShortcuts.ts`), which asks the keybinding service
+(`src/services/keybindings.ts`) which action the key maps to. Each action declares a
+`ShortcutScope` (`src/types/keybindings.ts`), and the handler checks it against the active context
+before it acts (`isScopeCompatible`, `src/utils/activeContext.ts`):
+
+| Scope                | Fires                                                                                               |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `global`             | Everywhere (new terminal, split, switch tab)                                                        |
+| `terminal`           | Only when a terminal tab is active and the key does not come from another text input                |
+| `editor-delegated`   | Except while an editor or form tab is active or a text input, `contenteditable` or Monaco has focus |
+| `yields-to-terminal` | Everywhere except a focused terminal, which keeps the key for its program (F6, Shift+F6)            |
+| `file-browser`       | Only inside the focused file browser or transfer pane, which handles it itself                      |
+| `remote-desktop`     | Never globally; the remote-desktop canvas handles it                                                |
+
+The active context (`terminal`, `editor`, `form`, `other`) is derived from the active tab's content
+type through an exhaustive map, so a new tab type does not compile until it is placed. When an
+action does not fit, the handler steps aside without `preventDefault`, so the focused widget (for
+example Monaco's Find on Cmd+F / Ctrl+F) gets the key. Settings ▸ Keyboard ▸ **Let editor tabs
+handle their own editing shortcuts** (`editorShortcutDelegation`, on by default) turns the check
+off. Zoom panel is handled in the capture phase, before any widget.
+
 ## Terminal rendering
 
 - xterm.js 6 renders through the WebGL addon while a terminal is visible. Engines cap live WebGL
@@ -107,6 +178,26 @@ sequenceDiagram
   is written in `requestAnimationFrame` batches.
 - Canvas rendering hides cell contents from the DOM, so tests read the buffer through the test
   bridge instead (see [Test bridge](../test-bridge.md)).
+
+## Terminal syntax highlighting
+
+`SyntaxHighlightingEngine` (`src/services/syntaxHighlighting.ts`) colours plain terminal output.
+It is off by default; a status-bar indicator shows its state.
+
+- **Rules.** `BUILTIN_RULES` (`src/services/syntaxHighlightingRules.ts`) are regexes with a
+  priority. Error, warning and success keywords, URLs, file paths, IP addresses and numbers are on
+  by default; quoted strings, e-mail and MAC addresses, dates, UUIDs and hex values are off. Users
+  add custom rules (`CustomRuleEditor.tsx`). Built-in colours resolve against the active theme.
+- **Configuration.** A global `SyntaxHighlightingConfig` in the settings plus an optional
+  per-connection override; `resolveHighlightingConfig` (`syntaxHighlightingConfig.ts`) merges them
+  and `resolveActiveRules` gives the engine its rule list.
+- **Never overrides the server.** The engine marks matches with xterm.js `foregroundColor`
+  decorations and recolours only cells whose foreground is the default (`isFgDefault()`), so ANSI
+  colours from the remote stay. On the alternate screen (vim, less, htop) it does nothing.
+- **Bounded cost.** Overlapping matches resolve by priority, then rule order. Lines longer than
+  10,000 characters are skipped, a scan stops after 200 lines or 50 ms per frame and continues in
+  the next, and above 50 writes per second (an output flood) scanning waits until the flood ends.
+  Rows are tracked across scrollback trimming, so decorations stay on their lines.
 
 ## Theme system
 
@@ -126,6 +217,14 @@ flowchart LR
 
 - The engine (`src/themes/engine.ts`) writes CSS custom properties to `:root`; there are no
   per-theme stylesheets. With System selected, a `matchMedia` listener switches live.
+- **Live re-theming.** `getXtermTheme()` builds the xterm.js theme from the active theme; every
+  open terminal applies it on creation and again on each `onThemeChange`, and the file editor
+  switches its Monaco theme the same way. A theme change never touches a running session. Per-tab
+  colours are the user's and do not follow the theme.
+- **Custom themes** (`customThemes.ts`) name a base theme and override only the colours they
+  change; the rest is inherited. Import and export (`themeIO.ts`) use JSON marked
+  `"$schema": "termihub-theme-v1"` and suffix a clashing name; a deleted active theme falls back
+  to Dark.
 - The high-contrast themes also set `data-contrast="high"` (stronger chrome from
   `src/styles/high-contrast.css`) and raise the terminal's `minimumContrastRatio` floor from 3:1 to
   7:1, the same floor the Accessibility ▸ Stronger terminal contrast setting applies

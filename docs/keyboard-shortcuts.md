@@ -738,10 +738,19 @@ The shortcuts overlay (<kbd>Ctrl</kbd>+<kbd>F1</kbd> / <kbd>Cmd</kbd>+<kbd>K</kb
 one **Shortcut** column with the bindings of the platform you are running on,
 including your own overrides. To change a binding, use its **Edit shortcuts…**
 button, which opens **Settings → Keyboard shortcuts** — the panel with the
-interactive editor.
+interactive editor. A row that does not work everywhere says where it works:
+**Terminal tabs**, **Except in text fields and editors**, **Not inside a
+terminal**, **Focused remote desktop** or **Focused file browser**.
 
-**Save HTML cheat sheet** in that panel exports a printable sheet for this
-platform. Check **All platforms** first to list the Win / Linux and macOS
+Shortcuts are dispatched by where focus is. Copy, paste and select-all step
+aside when a text field or an editor (such as the built-in file editor) has
+focus, so that field handles the key itself; terminal-only actions such as find
+and clear fire only in a terminal tab, so the editor's own find
+(<kbd>Cmd</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>F</kbd>) keeps working.
+
+**Save HTML cheat sheet** in that panel saves a self-contained, printable
+HTML page (`termihub-shortcuts.html` by default) for this platform, with your
+own bindings marked †; open it in a browser to print it or save it as PDF. Check **All platforms** first to list the Win / Linux and macOS
 bindings side by side, for example to share with someone on another OS.
 
 In that editor, each row shows its binding with a **Change** label. Click it —

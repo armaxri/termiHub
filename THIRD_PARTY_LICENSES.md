@@ -24,7 +24,7 @@ termiHub's third-party attribution has two parts:
 
 > **Scope note.** The external programs are the X servers used for SSH X11
 > forwarding (see the
-> [X server provisioning concept](docs/concepts/implemented/x-server-provisioning.html)
+> [X server provisioning](docs/architecture/remote-desktop.md#x-server-provisioning-ssh-x11-forwarding)
 > and Epic #1047). termiHub installs these via a package manager (winget /
 > Homebrew) or the user installs them, and runs them as separate processes;
 > termiHub ships no X-server binary of its own (#1318).
