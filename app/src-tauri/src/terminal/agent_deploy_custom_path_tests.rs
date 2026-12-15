@@ -2,7 +2,7 @@
 //!
 //! The next connect launches the stored `agentPath`, so an update that ignored
 //! a custom path and installed to `~/.local/bin` left the old binary in use.
-//! These tests run [`update_agent_with`] + [`deploy_agent_with`] against the
+//! These tests run [`update_agent_with`] + [`prepare_deploy_with`] against the
 //! in-process host with a custom path, the default path, a custom path that
 //! holds someone else's file (refused), and a broken new binary (rolled back
 //! at the custom path).
@@ -34,16 +34,18 @@ async fn update(
 ) -> Result<AgentDeployResult, TerminalError> {
     let config = agent_config(port, agent_path);
     on_blocking(move || {
+        let deploy_config = AgentDeployConfig { remote_path: None };
         update_agent_with(
             "agent-1",
             true,
+            "0.9.0",
             || Ok(vec![]),
             || Ok(0),
             || {
-                deploy_agent_with(
+                prepare_deploy_with(
                     "agent-1",
                     &config,
-                    &AgentDeployConfig { remote_path: None },
+                    &deploy_config,
                     None,
                     local_resolver(binary, Requests::default()),
                 )
