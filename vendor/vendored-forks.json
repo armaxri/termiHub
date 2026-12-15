@@ -112,7 +112,7 @@
       "base_commit": "e16c983308897170cb5f70053d9afa5122499753",
       "base_commit_note": "upstream tag ironrdp-rdpdr-v0.9.1 (re-based from 0.9.0 for #5139; from 0.7.0 for #5117)",
       "reviewed_version": "0.9.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit": "8eb753d4aa5e9fa9a8dbcca35707e92777788373",
       "deltas": [
         {
           "summary": "Device I/O Requests with a MajorFunction the crate does not know are completed with a header-only STATUS_UNSUCCESSFUL (MS-RDPEFS 3.1.5.2) for an announced, unrejected device, and ignored otherwise, instead of a decode error that ends the RDP session. The earlier forks' other deltas are released: for_drive, unsupported-IRP (0f9154d2) and flush/security MajorFunction (d1c63ecd7b) in 0.9.0, the 8-bit/UTF-8 drive DeviceData (4cd9d4506, 16866d127) in 0.9.1 (#5139)",
@@ -121,7 +121,7 @@
             "https://github.com/armaxri/termiHub/issues/5117",
             "https://github.com/armaxri/termiHub/issues/5139"
           ],
-          "upstream_status": "Fork-only: 0.9.1 and upstream master (0db28d5d, 2026-12-11) still fail to decode an unknown MajorFunction; not submitted. Re-check before retiring the fork (UPSTREAM.md)"
+          "upstream_status": "Fork-only: 0.9.1 and upstream master (8eb753d4, 2026-12-15, #7596) still fail to decode an unknown MajorFunction; not submitted. Re-check before retiring the fork (UPSTREAM.md)"
         }
       ],
       "watch": {
