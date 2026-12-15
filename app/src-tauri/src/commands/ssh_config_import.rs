@@ -91,6 +91,42 @@ pub struct ImportableConnection {
     /// See [`ImportableHost::proxy_jump`] for the `import()` type override.
     #[cfg_attr(test, ts(type = "Array<import(\"./JumpHostConfig\").JumpHostConfig>"))]
     pub proxy_jump: Vec<JumpHostConfig>,
+    /// The host's `ProxyCommand`, which termiHub cannot run (#7756). Imported,
+    /// the connection dials the host directly, so the preview leaves such a
+    /// host unselected. Omitted when absent or `none`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub proxy_command: Option<String>,
+    /// One entry per directive this host uses that the imported connection
+    /// cannot carry (#7756), shown on the host's row in the preview. Omitted
+    /// when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<ImportWarning>>", optional))]
+    pub warnings: Vec<ImportWarning>,
+}
+
+/// A directive from a `~/.ssh/config` host that the imported connection does
+/// not carry (#7756): `ProxyCommand`, `HostKeyAlias`, `UserKnownHostsFile`,
+/// `GlobalKnownHostsFile`, or `IdentityFile`s past the first. Covers the target
+/// stanza and the stanzas of its `ProxyJump` hops.
+///
+/// Generated to TypeScript as `SshConfigImportWarning` via ts-rs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(
+    test,
+    ts(
+        export,
+        export_to = "../../src/types/generated/",
+        rename = "SshConfigImportWarning"
+    )
+)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportWarning {
+    /// The OpenSSH directive name in its usual spelling (`ProxyCommand`).
+    pub directive: String,
+    /// A sentence for the preview saying what is lost and what happens instead.
+    pub message: String,
 }
 
 /// The concrete target params resolved from a single `Host` stanza's own
@@ -225,19 +261,12 @@ fn resolve_target(config: &SshConfig, alias: &str) -> ResolvedTarget {
 /// `Hostname`/`User`/`Port`/`IdentityFile`. Inline `user@`/`:port` in the spec
 /// take precedence over the stanza, matching OpenSSH.
 fn resolve_hop(config: &SshConfig, spec: &str) -> JumpHostConfig {
-    let (inline_user, host_port) = match spec.split_once('@') {
-        Some((user, rest)) => (Some(user.to_string()), rest),
-        None => (None, spec),
-    };
-    // Split a trailing `:port` only when it parses as a port — leaves bare hosts
-    // and (best-effort) bracketed IPv6 literals intact.
-    let (alias, inline_port) = match host_port.rsplit_once(':') {
-        Some((h, p)) => match p.parse::<u16>() {
-            Ok(port) => (h, Some(port)),
-            Err(_) => (host_port, None),
-        },
-        None => (host_port, None),
-    };
+    let inline_user = spec.split_once('@').map(|(user, _)| user.to_string());
+    let alias = hop_alias(spec);
+    let host_port = spec.split_once('@').map_or(spec, |(_, rest)| rest);
+    let inline_port = host_port
+        .rsplit_once(':')
+        .and_then(|(_, p)| p.parse::<u16>().ok());
 
     let target = resolve_target(config, alias);
     // Inline `user@`/`:port` from the spec win over the stanza, matching OpenSSH.
@@ -263,14 +292,110 @@ fn resolve_target_proxy_jump(
     config: &SshConfig,
     params: &ssh2_config::HostParams,
 ) -> Vec<JumpHostConfig> {
-    let proxy = match params.proxy_jump.as_ref() {
-        Some(p) if !p.is_empty() => p,
-        _ => return Vec::new(),
-    };
-    if proxy.len() == 1 && proxy[0].eq_ignore_ascii_case("none") {
-        return Vec::new();
+    jump_specs(params)
+        .iter()
+        .map(|spec| resolve_hop(config, spec))
+        .collect()
+}
+
+/// A stanza's `ProxyJump` specs, or none when absent, empty or `none`.
+fn jump_specs(params: &ssh2_config::HostParams) -> &[String] {
+    match params.proxy_jump.as_deref() {
+        Some([only]) if only.eq_ignore_ascii_case("none") => &[],
+        Some(specs) => specs,
+        None => &[],
     }
-    proxy.iter().map(|spec| resolve_hop(config, spec)).collect()
+}
+
+/// The config alias a `ProxyJump` spec (`[user@]host[:port]`) names, without
+/// the inline `user@` and `:port`.
+fn hop_alias(spec: &str) -> &str {
+    let host_port = spec.split_once('@').map_or(spec, |(_, rest)| rest);
+    // Split a trailing `:port` only when it parses as a port — leaves bare hosts
+    // and (best-effort) bracketed IPv6 literals intact.
+    match host_port.rsplit_once(':') {
+        Some((h, p)) if p.parse::<u16>().is_ok() => h,
+        _ => host_port,
+    }
+}
+
+/// The value of a directive ssh2-config parsed but does not model, from its
+/// `unsupported_fields` map (keys are lower-case directive names).
+fn unsupported_value(params: &ssh2_config::HostParams, key: &str) -> Option<String> {
+    params
+        .unsupported_fields
+        .get(key)
+        .filter(|args| !args.is_empty())
+        .map(|args| args.join(" "))
+}
+
+/// The stanza's `ProxyCommand`, or `None` when absent or `none`.
+fn proxy_command(params: &ssh2_config::HostParams) -> Option<String> {
+    unsupported_value(params, "proxycommand").filter(|cmd| !cmd.eq_ignore_ascii_case("none"))
+}
+
+/// Warnings for the directives in `params` that an imported connection cannot
+/// carry (#7756). `hop` names the jump host the params belong to, or `None` for
+/// the target itself.
+fn unsupported_directives(
+    params: &ssh2_config::HostParams,
+    hop: Option<&str>,
+) -> Vec<ImportWarning> {
+    let prefix = hop.map_or_else(String::new, |alias| format!("Jump host {alias}: "));
+    let mut warnings = Vec::new();
+    let mut warn = |directive: &str, message: String| {
+        warnings.push(ImportWarning {
+            directive: directive.to_string(),
+            message: format!("{prefix}{message}"),
+        });
+    };
+
+    if let Some(cmd) = proxy_command(params) {
+        warn(
+            "ProxyCommand",
+            format!(
+                "ProxyCommand isn't supported ({cmd}). Imported, this host connects \
+                 directly, not through that command."
+            ),
+        );
+    }
+    if let Some(alias) = unsupported_value(params, "hostkeyalias") {
+        warn(
+            "HostKeyAlias",
+            format!(
+                "HostKeyAlias {alias} isn't used. termiHub looks up the host key under \
+                 the host name, so you may be asked to trust it again."
+            ),
+        );
+    }
+    for (key, directive) in [
+        ("userknownhostsfile", "UserKnownHostsFile"),
+        ("globalknownhostsfile", "GlobalKnownHostsFile"),
+    ] {
+        if let Some(files) = unsupported_value(params, key) {
+            warn(
+                directive,
+                format!(
+                    "{directive} {files} isn't used. termiHub checks ~/.ssh/known_hosts, \
+                     so you may be asked to trust the host key again."
+                ),
+            );
+        }
+    }
+    if let Some([_, extra @ ..]) = params.identity_file.as_deref() {
+        if !extra.is_empty() {
+            let extra = extra
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(", ");
+            warn(
+                "IdentityFile",
+                format!("Only the first IdentityFile is used. Not offered: {extra}."),
+            );
+        }
+    }
+    warnings
 }
 
 /// Walk the parsed config's `Host` stanzas and turn each concrete alias into a
@@ -286,6 +411,13 @@ fn extract_importable_connections(config: &SshConfig) -> Vec<ImportableConnectio
                 continue;
             }
             let target = resolve_target(config, &clause.pattern);
+            let params = config.query(&clause.pattern);
+            let proxy_command = proxy_command(&params);
+            let mut warnings = unsupported_directives(&params, None);
+            for spec in jump_specs(&host.params) {
+                let alias = hop_alias(spec);
+                warnings.extend(unsupported_directives(&config.query(alias), Some(alias)));
+            }
             out.push(ImportableConnection {
                 name: clause.pattern.clone(),
                 host: target.host,
@@ -294,6 +426,8 @@ fn extract_importable_connections(config: &SshConfig) -> Vec<ImportableConnectio
                 auth_method: target.auth_method,
                 key_path: target.key_path,
                 proxy_jump: proxy_jump.clone(),
+                proxy_command,
+                warnings,
             });
         }
     }
