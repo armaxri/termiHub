@@ -30,11 +30,11 @@ const on = (flags) => Object.keys(flags).filter((k) => flags[k]);
 
 describe("classify", () => {
   it("runs nothing for an editor and agent config only PR", () => {
-    expect(on(classify([".vscode/settings.json", "graft/index.json"]))).toEqual([]);
+    expect(on(classify([".vscode/settings.json", ".claude/settings.json"]))).toEqual([]);
   });
 
   it("runs only the markdown checks for a docs-only PR", () => {
-    expect(on(classify(["docs/contributing.md", "README.md", "docs/concepts/x.html"]))).toEqual([
+    expect(on(classify(["docs/contributing.md", "README.md", "docs/features.md"]))).toEqual([
       "markdown",
     ]);
   });
