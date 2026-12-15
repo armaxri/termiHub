@@ -113,6 +113,7 @@ import {
 import { createShellRedrawWait } from "./shellRedrawWait";
 import { getRenderedCellWidth, remeasureCharSize } from "./xtermDimensions";
 import { trackUserInput } from "./xtermUserInput";
+import { fanOutBroadcastInput, looksLikeTerminalReply } from "./broadcastInput";
 import { attachTerminalMouseClipboard } from "./terminalMouseClipboard";
 import {
   copyTerminalSelection,
@@ -1552,22 +1553,23 @@ export function Terminal({
           // Broadcast fan-out (#1955): when this terminal is the active
           // broadcast source, mirror typed input to every connected target
           // session instead of only this one. The source tab is included in the
-          // target set, so the loop is uniform (no separate self-send).
+          // target set. The terminal's own replies and focus reports go to the
+          // source session only (#7760).
           // Non-source terminals and the inactive state fall through to the
           // normal single-session path below. Context-menu/native paste flows
           // through onData and is broadcast here; keyboard-shortcut paste is
           // preventDefault'd and broadcast in pasteToTerminal instead (#1981).
           const bcView = currentBroadcastView();
           if (bcView.active && bcView.sourceTabId === tabId) {
-            for (const targetTabId of store.getBroadcastTargetTabIds()) {
-              const targetSessionId = getSessionId(targetTabId);
-              // Fire-and-forget, dispatched in parallel; line-ending
-              // translation happens in the backend send_input choke point.
-              if (!targetSessionId) continue;
-              void sendInputDetached(targetSessionId, data, "broadcast input");
-              // Each serial target with local echo shows what it was sent (#7110).
-              if (fromUser) echoLocalInput(targetTabId, data);
-            }
+            const targets = store
+              .getBroadcastTargetTabIds()
+              .map((targetTabId) => ({ tabId: targetTabId, sessionId: getSessionId(targetTabId) }));
+            // Fire-and-forget, dispatched in parallel; line-ending translation
+            // happens in the backend send_input choke point.
+            fanOutBroadcastInput(data, fromUser, sessionIdRef.current, targets, {
+              send: (sessionId, input, label) => void sendInputDetached(sessionId, input, label),
+              echo: echoLocalInput,
+            });
             // Tap the input stream for recording (#1674) once, for the source's
             // keystrokes only. No-op unless this terminal is recorded.
             if (fromUser) store.recordInput(tabId, data, readPrompt);
@@ -1592,7 +1594,10 @@ export function Terminal({
         const offLocalEcho = isSerialConfig(config)
           ? registerLocalEchoTarget(tabId, (text) => xterm.write(text))
           : null;
-        const onDataDisposable = xterm.onData((data) => sendTyped(data, userInput.take()));
+        // Without xterm's user-input event, tell replies by their shape (#7760).
+        const onDataDisposable = xterm.onData((data) =>
+          sendTyped(data, userInput.known ? userInput.take() : !looksLikeTerminalReply(data))
+        );
         takeTyped().forEach((data) => sendTyped(data));
 
         // Send resize events after fit — deduplicated to avoid SIGWINCH storms.
