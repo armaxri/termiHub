@@ -458,6 +458,8 @@ describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
     expect(invoke).toHaveBeenCalledWith("local_copy_start", {
       srcPath: "/home/report.pdf",
       destPath: "/downloads/report.pdf",
+      // The Save dialog already asked before replacing a file (#7743).
+      overwrite: true,
     });
     expect(toastSuccess).toHaveBeenCalledTimes(1);
     expect(String(toastSuccess.mock.calls[0][0])).toContain("report.pdf");

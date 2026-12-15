@@ -1564,6 +1564,7 @@ describe("useSessionFileSystem — recursive directory paste", () => {
       "/remote/src/folder/a.txt",
       "ssh-1",
       "/remote/dir/folder/a.txt",
+      false,
       expect.any(Function)
     );
     expect(vi.mocked(sessionCopyRemote)).toHaveBeenCalledWith(
@@ -1571,6 +1572,7 @@ describe("useSessionFileSystem — recursive directory paste", () => {
       "/remote/src/folder/sub/b.txt",
       "ssh-1",
       "/remote/dir/folder/sub/b.txt",
+      false,
       expect.any(Function)
     );
     // The file-by-file paste is recorded before its first file and cleared
@@ -1647,7 +1649,8 @@ describe("useSessionFileSystem — recursive directory paste", () => {
     expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledWith(
       "docker-1",
       "/remote/dir/folder/a.txt",
-      expect.any(Uint8Array)
+      expect.any(Uint8Array),
+      false
     );
   });
 
