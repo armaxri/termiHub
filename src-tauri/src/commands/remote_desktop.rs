@@ -334,8 +334,8 @@ pub fn remote_desktop_cancel_connect(
     found
 }
 
-/// Resolve a graphical session's file-transfer side channel (#4191, concept
-/// `vnc-clipboard-file-transfer`): the route (SFTP on the VNC SSH tunnel, or
+/// Resolve a graphical session's file-transfer side channel: the route (SFTP
+/// on the VNC SSH tunnel, or
 /// the hosting agent's `connection.files.*`), `user@host`, and the default
 /// folder — or a typed reason there is none. Backend-enforced: an opted-out
 /// connection answers `unavailable`/`disabled`, a view-only one
@@ -382,7 +382,7 @@ pub async fn remote_desktop_file_channel(
 }
 
 /// Upload local files and folders to a graphical session's file side channel
-/// (#4192, concept `vnc-clipboard-file-transfer` phase 2) — the drop overlay's
+/// — the drop overlay's
 /// and the Files popover's action.
 ///
 /// Resolves the route like [`remote_desktop_file_channel`] and refuses unless

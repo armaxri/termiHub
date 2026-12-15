@@ -7,7 +7,8 @@ import { blendRate, etaFromRate } from "@/utils/byteRate";
 
 /**
  * The connection-type-agnostic state space of a queued file transfer, as shown
- * in the Transfer Queue panel (concept `ftp-client.html`, Epic #1331, #1337).
+ * in the Transfer Queue panel (see
+ * `docs/architecture/files.md#transfer-state-machine`).
  *
  * Re-exported from the API layer (#1336) so the queue UI has a single source of
  * truth for the six states: `queued`, `active`, `paused`, `completed`,

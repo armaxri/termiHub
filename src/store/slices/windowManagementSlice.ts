@@ -573,8 +573,7 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
     }
     if (!windowCloseWouldLoseData(sessions)) {
       // Every owned session detaches cleanly — no data is lost, so close with
-      // just a toast instead of a dialog (concept: "All-persistent → no
-      // dialog").
+      // just a toast instead of a dialog.
       await get().endWindowSessions();
       // toast-policy: explains-outcome — the window closes, the sessions keep running elsewhere
       toast.success(

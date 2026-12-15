@@ -40,8 +40,8 @@ export function windowDisplayName(label: string): string {
 }
 
 /**
- * The short hint shown next to a window in the picker, matching the concept's
- * `move-menu` mockup: `null` (unknown, no hint yet) → `null`; `0` → "empty";
+ * The short hint shown next to a window in the picker: `null` (unknown, no
+ * hint yet) → `null`; `0` → "empty";
  * `1` → "1 tab"; `n` → "n tabs".
  */
 export function tabCountHint(tabCount: number | null): string | null {

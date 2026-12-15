@@ -120,7 +120,7 @@ function RouteStatus({
 }
 
 /**
- * The toolbar's Files popover (#4192, concept `vnc-clipboard-file-transfer`):
+ * The toolbar's Files popover:
  * the route line (folder · file host · carrier — the trust statement),
  * **Upload files…**, **Upload to folder…**, **Browse remote files** (the File
  * Browser on the same side channel, #4193) and this session's transfers,

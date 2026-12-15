@@ -142,7 +142,7 @@ fn paths_are_parameters_never_profile_text() {
         .any(|(n, v)| n == PARAM_INSTALL_DIR && *v == hostile));
 }
 
-/// The profile closes every escape route the concept lists.
+/// The profile closes every escape route: network, child processes and IOKit.
 #[test]
 fn profile_denies_network_processes_and_iokit() {
     let sbpl = seatbelt_profile(&policy()).unwrap().sbpl;

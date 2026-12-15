@@ -43,8 +43,8 @@ function chipIcon(chip: AccessChip): ReactNode {
 }
 
 /**
- * The sandbox part of a native plugin's Settings row (#4188, concept callouts
- * B–F): the isolation badge, the runner's process status, the access summary
+ * The sandbox part of a native plugin's Settings row: the isolation badge,
+ * the runner's process status, the access summary
  * and — for reduced or unavailable isolation — the plain-language note naming
  * the missing layer. Renders nothing when there is nothing to show.
  */

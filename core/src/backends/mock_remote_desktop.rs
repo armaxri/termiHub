@@ -33,7 +33,7 @@ use crate::monitoring::MonitoringProvider;
 const DEFAULT_WIDTH: u16 = 320;
 /// Default mock framebuffer height.
 const DEFAULT_HEIGHT: u16 = 240;
-/// Upper bound on either dimension — mirrors the concept's framebuffer cap.
+/// Upper bound on either dimension of the mock framebuffer.
 ///
 /// A mock-local clamp that keeps synthetic test payloads small. It is *not* the
 /// safety bound: the shared, all-backend cap is

@@ -1,6 +1,6 @@
 //! `termihub-plugin-keygen` — generate an Ed25519 publisher keypair for signing
-//! `.termihub-plugin` packages (concept
-//! `docs/concepts/backlog/plugin-code-signing.html`).
+//! `.termihub-plugin` packages (see
+//! `docs/plugin-authoring.md#signing-your-plugin`).
 //!
 //! Run once per publisher. The private key is written to `--out` (guard it — it
 //! is what proves publisher identity); the public key and its `sha256:`

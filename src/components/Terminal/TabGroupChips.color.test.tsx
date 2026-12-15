@@ -1,7 +1,7 @@
 /**
- * A tab group's accent colour from its chip menu (tab-groups concept, #6164).
+ * A tab group's accent colour from its chip menu.
  *
- * The concept's chip menu offers Set Color; the store had `setTabGroupColor`
+ * The chip menu offers Set Color; the store had `setTabGroupColor`
  * and the chip draws the dot, but nothing let the user pick a colour.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";

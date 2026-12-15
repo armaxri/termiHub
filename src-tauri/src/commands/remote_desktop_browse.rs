@@ -1,5 +1,5 @@
-//! "Browse remote files" of a graphical session (#4193, concept
-//! `vnc-clipboard-file-transfer` phase 3).
+//! "Browse remote files" of a graphical session (see
+//! `docs/architecture/remote-desktop.md#vnc-file-transfer`).
 //!
 //! Opening registers the session's file side channel (SFTP on the VNC SSH
 //! tunnel, or the hosting agent's host-level file service) with the session

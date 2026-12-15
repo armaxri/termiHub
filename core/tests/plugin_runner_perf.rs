@@ -1,6 +1,6 @@
 //! Performance gate of the out-of-process plugin host (#4182, #4190), measured
-//! with the real `echo-backend` example plugin against the concept's budget
-//! ("Performance budget" in `docs/concepts/implemented/plugin-os-sandbox.html`):
+//! with the real `echo-backend` example plugin against the budget in
+//! `docs/testing/performance.md#plugin-sandbox-performance-budget`:
 //!
 //! | Metric                          | Budget                                  |
 //! | ------------------------------- | --------------------------------------- |
@@ -34,8 +34,7 @@
 //!
 //! Throughput has no relative budget: the in-process baseline of the echo
 //! plugin is a plain memory copy (tens of GB/s) that no cross-process transport
-//! can approach, so the old "≥ 80 % of in-process" figure is reported only
-//! (concept re-baselined in #4190).
+//! can approach, so the old "≥ 80 % of in-process" figure is reported only.
 //!
 //! Ignored by default (timing-sensitive, and only meaningful optimised); the
 //! nightly `plugin-sandbox-nightly.yml` lane runs it on Linux, macOS and
@@ -270,8 +269,8 @@ async fn pump(
 /// unloading the plugin out of process; sorted.
 ///
 /// One unmeasured start goes first: the very first exec of a freshly built
-/// binary pays a one-off OS assessment (Gatekeeper on macOS, ~300 ms, see the
-/// concept's spike results) that a user meets once per install, not per start.
+/// binary pays a one-off OS assessment (Gatekeeper on macOS, ~300 ms) that a
+/// user meets once per install, not per start.
 fn cold_starts(host: &PluginHost, plugin: &InstalledPlugin, n: usize) -> Vec<Duration> {
     let first = Instant::now();
     host.load(plugin).expect("load out of process");

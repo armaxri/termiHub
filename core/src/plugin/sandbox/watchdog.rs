@@ -354,7 +354,7 @@ mod tests {
     }
 
     #[test]
-    fn the_defaults_match_the_concept() {
+    fn the_defaults_match_the_documented_policy() {
         let config = WatchdogConfig::default();
         assert_eq!(config.ping_interval, Duration::from_secs(5));
         assert_eq!(config.hang_timeout, Duration::from_secs(10));

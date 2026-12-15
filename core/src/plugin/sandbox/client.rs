@@ -55,7 +55,7 @@ const DEADLINES: Deadlines = Deadlines {
     hello: HELLO_TIMEOUT,
     load: LOAD_TIMEOUT,
 };
-/// Deadline for a `Close` reply (the concept's 2 s close budget).
+/// Deadline for a `Close` reply (the 2 s close budget).
 pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
 /// Deadline for a `CreateSession` reply. Generous: a plugin's
 /// `create_backend` may legitimately connect to a device or a server first.

@@ -5,7 +5,7 @@
 //! **or** on a remote agent — per the settled endpoint semantics, only the
 //! machine that hosts the tunnel (the "tunnel host") moves; SSH's own
 //! local/remote/dynamic meanings are invariant. See
-//! `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+//! `docs/architecture/services.md#tunnel-endpoints`.
 //!
 //! Currently lifted: the **local** (`ssh -L`), **remote** (`ssh -R`), and
 //! **dynamic** (`ssh -D`, SOCKS4/4a/5) engines plus the shared channel-opener seam
@@ -54,7 +54,7 @@ pub(crate) const MAX_CONCURRENT_FORWARDED_CONNECTIONS: usize = 256;
 
 /// Who can reach an agent-hosted tunnel's listen socket.
 ///
-/// Per the endpoint-semantics concept, the listen socket's home depends on the
+/// The listen socket's home depends on the
 /// mode. An agent-hosted **local** or **dynamic** forward binds on the agent: a
 /// loopback bind is reachable only from the agent itself; a widened bind (the
 /// agent's LAN address or `0.0.0.0`) is reachable from the agent's network. An

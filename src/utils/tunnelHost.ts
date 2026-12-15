@@ -104,8 +104,9 @@ function serverReach(bindHost: string): string {
 
 /**
  * The named endpoint lines for a tunnel, naming the concrete machine + address
- * on each side (never a bare "local"/"remote" adjective) per the endpoint
- * semantics sub-concept. `sshLabel` is the SSH connection's display name.
+ * on each side (never a bare "local"/"remote" adjective) (see
+ * `docs/architecture/services.md#tunnel-endpoints`). `sshLabel` is the SSH
+ * connection's display name.
  */
 export function tunnelEndpointLines(
   tunnelType: TunnelType,

@@ -22,7 +22,7 @@ use super::SpawnRequest;
 pub const DEFAULT_CONTAINER_IMAGE: &str = "ubuntu:22.04";
 
 /// Default mount target inside the container when the request does not override
-/// it. Matches the concept's `/workspace` convention.
+/// it. Follows the `/workspace` convention.
 pub const DEFAULT_MOUNT_TARGET: &str = "/workspace";
 
 /// A resolved container spawn: the Docker settings JSON to hand to

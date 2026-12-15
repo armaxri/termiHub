@@ -7,7 +7,7 @@
 //! negotiates TLS (explicit / implicit), authenticates (user/pass or
 //! anonymous), selects the data-channel mode and transfer type, and changes to
 //! the initial directory. File listing and transfers are layered on later
-//! (see the FTP client concept); `write`/`resize` are no-ops because FTP has no
+//! (see `docs/architecture/files.md#ftp-client`); `write`/`resize` are no-ops because FTP has no
 //! terminal channel.
 
 mod file_browser;
@@ -136,7 +136,7 @@ impl Drop for Ftp {
 ///
 /// A bare "timed out" is unhelpful; this names the endpoint and suggests the
 /// common causes (wrong host/port, server down, firewall) so the user has
-/// something to check (concept: "surface a clear error with suggestions").
+/// something to check.
 /// Parse an FTP settings bag into an [`FtpConfig`].
 ///
 /// The bag is normalized first

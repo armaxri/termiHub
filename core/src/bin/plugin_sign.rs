@@ -1,6 +1,6 @@
 //! `termihub-plugin-sign` — sign a built `.termihub-plugin` package with a
-//! publisher key from `termihub-plugin-keygen` (concept
-//! `docs/concepts/backlog/plugin-code-signing.html`).
+//! publisher key from `termihub-plugin-keygen` (see
+//! `docs/plugin-authoring.md#signing-your-plugin`).
 //!
 //! Computes a per-entry SHA-256 digest map over the package, signs its canonical
 //! form with the Ed25519 private key, and writes `signature.json` into the

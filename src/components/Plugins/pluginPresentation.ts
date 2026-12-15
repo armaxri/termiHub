@@ -410,8 +410,7 @@ export const PERMISSION_LABELS: Record<PluginPermission, string> = {
 
 /**
  * Plain-language explanation of what each permission grants, shown beside the
- * permission name in the detail panel and the install prompt (concept
- * "Plugin Permissions").
+ * permission name in the detail panel and the install prompt.
  */
 export const PERMISSION_DESCRIPTIONS: Record<PluginPermission, string> = {
   terminal: "create and manage terminal sessions",
@@ -467,7 +466,7 @@ export interface TrustBanner {
 
 /**
  * Map a package's {@link PluginTrustInfo} to its provenance-banner presentation
- * (concept "Install gate, provenance banner states"): a green shield for a
+ * at the install gate: a green shield for a
  * verified publisher, an amber key for a signed-but-unknown one, an amber shield
  * for an unsigned package, and a red shield-x for a tampered one.
  */

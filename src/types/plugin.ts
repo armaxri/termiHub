@@ -2,10 +2,10 @@
  * TypeScript types for the plugin system's frontend foundation.
  *
  * These mirror the Rust manifest model in `core/src/plugin/manifest.rs`
- * (serialized as camelCase JSON) and the plugin-system concept
- * (`docs/concepts/future/plugin-system.html`, impl §6). The `InstalledPlugin`
+ * (serialized as camelCase JSON; see
+ * `docs/plugin-authoring.md#the-manifest`). The `InstalledPlugin`
  * and `PluginState` types describe a plugin's install-time/runtime status as
- * surfaced by the `PluginManager` Tauri commands (concept §7); they have no
+ * surfaced by the `PluginManager` Tauri commands; they have no
  * direct manifest analog.
  *
  * The DTOs below are generated from the Rust model, so they cannot drift.
@@ -96,7 +96,7 @@ export interface PluginInstallConfirmations {
 /**
  * A terminal-backend connection type contributed by an active plugin, projected
  * from installed plugins' `terminalBackend` extensions for the connection-type
- * selector. Mirrors the store shape in concept §10.
+ * selector.
  */
 export interface PluginBackendType {
   /** ID of the plugin providing this backend. */

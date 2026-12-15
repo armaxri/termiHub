@@ -1,5 +1,5 @@
 /**
- * Dwell-to-switch (tab-groups concept, #6201): while a tab is dragged, holding
+ * Dwell-to-switch: while a tab is dragged, holding
  * the pointer over another group's chip for {@link GROUP_DWELL_MS} switches to
  * that group, so the tab can be dropped into a split of its layout.
  */

@@ -23,8 +23,8 @@ export const THEME_FILE_SCHEMA = "termihub-theme-v1";
 /**
  * The stable, explicit on-disk shape for an exported theme — deliberately NOT
  * the raw {@link ThemeDefinition} (no `id`, which is regenerated on import) so
- * the file format can evolve independently of the runtime type. Per the
- * concept, only overridden colors need to be present; missing ones inherit from
+ * the file format can evolve independently of the runtime type. Only
+ * overridden colors need to be present; missing ones inherit from
  * `baseTheme`.
  */
 export interface ThemeFile {
@@ -88,7 +88,7 @@ export function themeFileName(name: string): string {
  *
  * Hard errors (thrown, surfaced as an error toast): not valid JSON, not an
  * object, an unknown `$schema`, or a missing/blank `name`. Everything else is
- * tolerant per the concept — an unknown `baseTheme` defaults to Dark, unknown
+ * tolerant — an unknown `baseTheme` defaults to Dark, unknown
  * color keys are dropped, and missing/invalid color values fall back to the
  * base theme's defaults (with {@link ThemeImportResult.hadInvalidColors} flagged
  * only for values that were present but corrupt).

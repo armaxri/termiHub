@@ -2,7 +2,7 @@
 //! ruleset and a seccomp-bpf filter applied by the runner to itself before
 //! `dlopen` (#4185).
 //!
-//! Mechanisms chosen in the concept and proven in the phase-0 spike (#4181):
+//! Mechanisms chosen and proven in a spike (#4181):
 //! the official [`landlock`] crate (best-effort compatibility mode, so the
 //! report says what the running kernel actually enforced) and [`seccompiler`]
 //! (pure Rust, no libseccomp). `extrasafe` and `birdcage` were rejected: the

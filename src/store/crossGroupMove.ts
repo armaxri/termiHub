@@ -1,5 +1,5 @@
 /**
- * Move a dragged tab across tab groups (tab-groups concept, #6201).
+ * Move a dragged tab across tab groups.
  *
  * After a dwell on a chip switched the view, the tab is still in the group the
  * drag started in, which is now inactive (its tree is the saved

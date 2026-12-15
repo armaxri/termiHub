@@ -1401,8 +1401,8 @@ mod tests {
             keys,
             vec!["connection", "authentication", "display", "features"]
         );
-        // The shared base carries the credential + display + feature rows the
-        // concept lists; a protocol backend appends only its own group.
+        // The shared base carries the credential + display + feature rows every
+        // graphical protocol shares; a protocol backend appends only its own group.
         let all_field_keys: Vec<&str> = groups
             .iter()
             .flat_map(|g| g.fields.iter())

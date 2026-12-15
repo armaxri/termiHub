@@ -34,7 +34,7 @@ pub struct RawFrame {
 
 /// Encode one frame whose payload is the concatenation of `parts` into a
 /// single buffer, so the caller can hand it to the transport in **one** write
-/// (the concept's "one writev / WriteFile per send").
+/// (one writev / WriteFile per send).
 pub fn encode_frame(kind: u8, parts: &[&[u8]]) -> Result<Vec<u8>, ProtocolError> {
     let payload_len: usize = parts.iter().map(|p| p.len()).sum();
     if payload_len > MAX_PAYLOAD_LEN {

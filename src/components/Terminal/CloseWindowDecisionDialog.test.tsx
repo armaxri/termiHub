@@ -252,7 +252,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     expect(move.textContent).toContain("Move tabs to Window 1");
   });
 
-  it("starts on Move, the safe primary action (multi-window concept, #6164)", async () => {
+  it("starts on Move, the safe primary action", async () => {
     render();
     act(() => useAppStore.getState().setPendingWindowClose(request()));
     // Radix moves the focus on open in a later task.

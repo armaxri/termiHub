@@ -3000,7 +3000,7 @@ fn register_embedded_server_clear_activity(
 // The agent runs the SSH client and the listen socket; the desktop keeps only
 // control. `tunnel.start` opens the SSH session and binds the forwarder here;
 // `tunnel.stop` tears it down; `tunnel.status` reports live stats. Endpoint
-// semantics: `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+// semantics: `docs/architecture/services.md#tunnel-endpoints`.
 
 /// A failed `tunnel.start`, with what failed under the agent's own words
 /// ("agent SSH connect for tunnel failed: Authentication failed"), so the desktop

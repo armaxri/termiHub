@@ -85,8 +85,9 @@
 
 .terminal-container .xterm-viewport {
   background-color: var(--terminal-bg);
-  /* Named exception to the "one scrollbar" rule (ui-modernization concept,
-     #4585): the terminal's vertical scrollbar is the gutter scrollbar below
+  /* Named exception to the "one scrollbar" rule
+     (docs/design-system.md#scrollbars): the terminal's vertical scrollbar is
+     the gutter scrollbar below
      (.terminal-vscroll-*, terminalScrollbar.ts), not the native viewport bar.
      The gutter is required because in horizontal-scroll mode the .xterm
      element is widened and scrolled, so a bar attached to it would drift off

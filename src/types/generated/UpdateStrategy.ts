@@ -5,8 +5,9 @@
  *
  * `Immediate` (hard shutdown + redeploy) and `Coordinated` (stage the binary,
  * then broadcast a notice and let other hosts disconnect cleanly before the
- * agent self-applies, #1616) both have dispatch paths. `Deferred` (SI-6) is
- * still configuration-only and resolves back to `Immediate` at update time
+ * agent self-applies, #1616) both have dispatch paths. `Deferred` is honoured by
+ * the agent's own self-update (applied once no session is open); a desktop-pushed
+ * update has no deferred path and resolves back to `Immediate`
  * (see [`RemoteAgentConfig::effective_update_strategy`]).
  */
 export type UpdateStrategy = "immediate" | "coordinated" | "deferred";

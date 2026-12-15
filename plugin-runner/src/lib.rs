@@ -1,5 +1,5 @@
-//! Shared library half of `termihub-plugin-runner` (#4182, plugin OS-sandbox
-//! phase 1, concept `docs/concepts/implemented/plugin-os-sandbox.html`).
+//! Shared library half of `termihub-plugin-runner` (see
+//! `docs/architecture/plugins.md#native-plugins`).
 //!
 //! * [`loader`] — open, verify and gate a native plugin library: the runner
 //!   binary's load sequence (digest pin → ABI gate → manifest mirror →

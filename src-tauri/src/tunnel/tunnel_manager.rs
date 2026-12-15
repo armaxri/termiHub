@@ -1166,8 +1166,9 @@ impl<R: Runtime> TunnelManager<R> {
     /// tunnels on the agent — for `-L` the listen socket binds on the agent, for
     /// `-R` the SSH server binds it and the target is resolved from the agent,
     /// and for `-D` the SOCKS5 proxy listen socket binds on the agent while each
-    /// connection's target is resolved from the server (see the
-    /// endpoint-semantics concept). On success the agent-reported `bound_address`
+    /// connection's target is resolved from the server (see
+    /// `docs/architecture/services.md#tunnel-endpoints`). On success the
+    /// agent-reported `bound_address`
     /// / `reachable_from` are stored for the projection and the tunnel rests
     /// `Connected`.
     ///

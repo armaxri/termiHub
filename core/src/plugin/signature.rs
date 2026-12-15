@@ -1,5 +1,5 @@
-//! Plugin package **code-signing** primitives (concept
-//! `docs/concepts/backlog/plugin-code-signing.html`).
+//! Plugin package **code-signing** primitives (see
+//! `docs/architecture/plugins.md#signing-and-the-trust-store`).
 //!
 //! A signed `.termihub-plugin` carries one extra well-known root entry,
 //! [`SIGNATURE_FILE_NAME`] (`signature.json`), holding a per-entry SHA-256 digest
@@ -72,7 +72,7 @@ const DOMAIN_TAG: &str = "termihub-plugin-signature/v1";
 
 /// The `signature.json` document embedded in a signed package.
 ///
-/// Field order and names match the concept's on-disk format. The signature is
+/// Field order and names are the on-disk format. The signature is
 /// **not** over this JSON text but over the canonical [`signing_payload`]; the
 /// JSON is just the transport for the fields the verifier needs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

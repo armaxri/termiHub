@@ -354,7 +354,7 @@ export function prepareAutomationImport(
     }
     return { kind: "copy" as const, id };
   });
-  // The first entry with an id keeps it, as in the migration (concept 4.1).
+  // The first entry with an id keeps it, as in the migration.
   const copies = new Map<string, { id: string; skipped?: string }>();
   entries.forEach(({ automation: { id, name } }, i) => {
     if (id === "" || copies.has(id)) return;

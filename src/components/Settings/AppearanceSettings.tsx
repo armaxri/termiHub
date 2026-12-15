@@ -208,8 +208,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       return;
     }
 
-    // Regenerate id-free name collisions with a "(2)" suffix, matching the
-    // concept's import-rename behavior, then add and select the new theme.
+    // Regenerate id-free name collisions with a "(2)" suffix (the
+    // import-rename behavior), then add and select the new theme.
     const name = dedupeThemeName(result.theme.name, customThemes);
     const imported: ThemeDefinition = { ...result.theme, name };
     onChange({

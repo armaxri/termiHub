@@ -609,7 +609,7 @@ fn a_sandbox_report_without_failed_decodes_as_not_failed() {
 }
 
 #[test]
-fn the_default_limits_match_the_concept() {
+fn the_default_limits_match_the_documented_limits() {
     let limits = ResourceLimits::plugin_defaults();
     assert_eq!(limits.address_space_bytes, Some(512 * 1024 * 1024));
     assert_eq!(limits.max_open_files, Some(256));

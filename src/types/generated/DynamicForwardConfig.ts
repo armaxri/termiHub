@@ -8,7 +8,7 @@
  * SOCKS client per-connection and reached from the SSH server's network. On an
  * agent-hosted tunnel the "local" side is the agent — the SOCKS proxy listens
  * on the agent (loopback by default) and targets are resolved from the SSH
- * server. See `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+ * server. See `docs/architecture/services.md#tunnel-endpoints`.
  *
  * The TypeScript DTO is generated via ts-rs (audit DUP-030). Its ports widen to
  * `number | ""`: the frontend shares this shape with the tunnel editor, where a

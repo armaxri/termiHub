@@ -512,7 +512,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     // Ctrl+Shift+B is already the default for toggle-sidebar on Windows/Linux
     // (relocated there to dodge tmux's Ctrl+B prefix), so broadcast adopts the
     // Alt+Shift+<letter> pattern shared with split/focus rather than colliding.
-    // The macOS default matches the concept exactly (Cmd+Shift+B is free there,
+    // The macOS default is Cmd+Shift+B (free there,
     // since toggle-sidebar uses Cmd+B). See #1958.
     winLinuxDefault: { key: "B", alt: true, shift: true },
     configurable: true,

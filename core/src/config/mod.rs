@@ -1037,8 +1037,8 @@ impl ShellConfig {
 // NOTE: WslConfig intentionally has no `expand()`. WSL values are passed to the
 // guest literally: the connect path (`core/src/backends/wsl.rs`) never expands
 // them, and host-side expansion (`expand_config_value` resolves `~` / `${VAR}`
-// against the Windows host) would corrupt a Linux path. See the concept
-// `docs/concepts/backlog/wsl-path-expansion-semantics.html`.
+// against the Windows host) would corrupt a Linux path. See
+// `docs/architecture/core.md#wsl-settings-are-literal`.
 
 impl TelnetConfig {
     /// Return a copy with all `${VAR}` placeholders and `~` expanded.
@@ -2578,7 +2578,7 @@ mod tests {
         assert!(cfg.initial_directory.is_none());
         assert_eq!(cfg.connect_timeout_secs, 30);
         assert_eq!(cfg.connect_timeout(), Duration::from_secs(30));
-        // Keep-alive defaults to 60s (concept: periodic NOOP, default 60s).
+        // Keep-alive defaults to a periodic NOOP every 60s.
         assert_eq!(cfg.keep_alive_secs, 60);
         assert_eq!(cfg.keep_alive_interval(), Some(Duration::from_secs(60)));
     }

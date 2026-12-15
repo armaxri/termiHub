@@ -130,7 +130,7 @@ export function deriveEditorHostLabel(
  * Resolve the terminal tab ids that belong to a broadcast {@link BroadcastScope}
  * given the tab that owns input (the source). Only *terminal* tabs are eligible
  * — non-terminal tabs (editors, SFTP/file browsers, ...) are never broadcast
- * targets, matching the concept's "Non-terminal tabs never appear" rule.
+ * targets.
  *
  * - `"all"` — every terminal tab in the source tab's own group.
  * - `"panel"` — every terminal tab in the same split panel as the source.

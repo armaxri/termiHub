@@ -11,7 +11,7 @@
 //! There is no fallback: when no runner can be found or the bundled one fails
 //! its check, native plugins are refused, never loaded into termiHub.
 //!
-//! **Integrity** (concept failure mode "Helper binary missing or tampered").
+//! **Integrity** (the runner binary is missing or tampered with).
 //! Exactly like the RDP sidecar (#1762), the build embeds the SHA-256 of the
 //! staged runner (`core/build.rs`, `TERMIHUB_PLUGIN_RUNNER_SHA256`, release
 //! profile only). Before the host spawns the **bundled** runner it opens the

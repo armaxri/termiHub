@@ -2,7 +2,7 @@
  * Built-in syntax-highlighting rule set and theme-aware color resolution.
  *
  * The rules here are pure data. The engine (`syntaxHighlighting.ts`) compiles
- * the enabled ones into matchers. Priorities follow the concept doc:
+ * the enabled ones into matchers. Priorities:
  *   - P0/P1 (error/warning/success keywords, URLs, file paths, IPs, numbers)
  *     ship enabled by default.
  *   - P2/P3 (quoted strings, emails, MAC, dates, UUIDs, hex) ship disabled.

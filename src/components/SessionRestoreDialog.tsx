@@ -11,7 +11,7 @@ import { CutName } from "@/components/ui/TruncatedText";
 
 /**
  * Whether a tab is selected for restore. Defaults follow reachability — an
- * unreachable target starts unchecked (per the concept mockups) — but an
+ * unreachable target starts unchecked — but an
  * explicit user toggle in `overrides` always wins. Because reachability arrives
  * asynchronously, deriving the default this way lets tabs the user has not
  * touched flip to reflect a late "unreachable" result without an effect.

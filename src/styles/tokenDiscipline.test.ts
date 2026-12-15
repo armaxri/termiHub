@@ -216,7 +216,7 @@ describe("CSS token discipline (#1059)", () => {
 
 /**
  * Components that may hide or re-style a scrollbar, each a named exception
- * documented in the ui-modernization concept's "One scrollbar" rule (#4585).
+ * documented under the "one scrollbar" rule in `docs/design-system.md#scrollbars`.
  * Adding an entry here requires recording the exception and its reason there.
  *
  * - Terminal.css: the terminal draws its own gutter scrollbar
@@ -248,7 +248,7 @@ describe("one scrollbar (#4585)", () => {
     expect(
       offenders,
       `Scrollbars are styled globally in global.css; remove the override or document a ` +
-        `named exception in the ui-modernization concept and SCROLLBAR_OVERRIDE_ALLOWLIST: ` +
+        `named exception in docs/design-system.md#scrollbars and SCROLLBAR_OVERRIDE_ALLOWLIST: ` +
         offenders.join(", ")
     ).toEqual([]);
   });

@@ -8,8 +8,7 @@
 //! the one-shot [`Tool`](crate::tool::Tool) abstraction: where a tool is
 //! *invoked*, a service *runs*.
 //!
-//! Intended implementors (moved onto the trait in later phases, per the
-//! stateless-UI concept #2139): the embedded HTTP/FTP/TFTP servers, SSH
+//! Implementors: the embedded HTTP/FTP/TFTP servers, SSH
 //! tunnels, the HTTP monitor, and system monitors. This module lands the
 //! substrate — the trait, a [`ServiceRegistry`] (twin of
 //! [`ConnectionTypeRegistry`](crate::connection::ConnectionTypeRegistry)), and a
@@ -169,8 +168,7 @@ pub struct ServiceCapabilities {
     /// Whether this service is permanently desktop-only and must never be
     /// offered an agent run-location.
     ///
-    /// The permanent desktop-host set (per the stateless-UI concept's Open
-    /// Design Decision #4): credentials/keychain, spawn rendezvous, local file
+    /// The permanent desktop-host set: credentials/keychain, spawn rendezvous, local file
     /// watch, and OS-window management. The desktop run-location selector omits
     /// the "agent" option for any service that sets this.
     pub desktop_only: bool,

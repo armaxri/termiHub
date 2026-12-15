@@ -3898,8 +3898,8 @@ export async function setUpdateAutoCheck(enabled: boolean): Promise<void> {
 
 // ─── Plugin manager ────────────────────────────────────────────────────────
 //
-// Typed wrappers over the `PluginManager` Tauri commands (plugin-system
-// concept §7). The command surface is defined by the backend plugin manager;
+// Typed wrappers over the `PluginManager` Tauri commands. The command
+// surface is defined by the backend plugin manager;
 // these wrappers give the store a typed entry point independent of when that
 // backend lands.
 

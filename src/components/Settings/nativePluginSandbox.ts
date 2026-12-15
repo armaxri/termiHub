@@ -1,7 +1,7 @@
 /**
  * Pure presentation helpers for the native-plugin sandbox status in Settings →
- * Plugins (#4188, concept `docs/concepts/implemented/plugin-os-sandbox.html`,
- * "UI Interface" and "Failure modes"). They turn the `plugin-sandbox` region
+ * Plugins (see `docs/architecture/plugins.md#native-plugins`). They turn the
+ * `plugin-sandbox` region
  * row (plus the installed-plugin record) into the badge, process line, access
  * chips and warning copy the row renders, so every state is unit-testable
  * without rendering.
@@ -33,7 +33,7 @@ export interface IsolationBadge {
   detail?: string;
 }
 
-/** One access chip (concept callout D). */
+/** One access chip of the access summary. */
 export interface AccessChip {
   id: string;
   label: string;
@@ -92,7 +92,7 @@ function landlockMissingConsequence(enforced: string[]): string {
 }
 
 /**
- * The plain-language warning for reduced isolation (concept callout E): names
+ * The plain-language warning for reduced isolation: names
  * what this system cannot restrict and which layer is missing, and — for a
  * missing Landlock — what the plugin can then reach, which depends on whether
  * the namespace layer is among the `enforced` layers (#4605).
@@ -173,7 +173,7 @@ export function isolationBadge(
   }
 }
 
-/** The process line (concept callout C), or `undefined` when there is none. */
+/** The runner's process line, or `undefined` when there is none. */
 export function processLabel(status: PluginSandboxStatus | undefined): string | undefined {
   const process = status?.process;
   if (!process) return undefined;
@@ -242,7 +242,7 @@ function filesChip(hasDeclared: boolean, status: PluginSandboxStatus | undefined
 }
 
 /**
- * The access summary (concept callout D), derived from the manifest
+ * The access summary, derived from the manifest
  * permissions and — for what the OS sandbox actually enforces — the plugin's
  * `plugin-sandbox` status: what the plugin may reach through termiHub, and
  * what it cannot do (struck through).

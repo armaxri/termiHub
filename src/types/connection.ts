@@ -19,8 +19,8 @@ import type { Writability } from "./generated/Writability";
 
 /**
  * Live state of a single in-flight SFTP transfer, keyed by its `transferId` in
- * the store's `transfers` map (concept "SFTP session tracking + transfers",
- * issue #1247). Built purely from `transfer-progress` events (#1245): a
+ * the store's `transfers` map (see `docs/architecture/files.md#sftp-sessions`).
+ * Built purely from `transfer-progress` events (#1245): a
  * `transferring` phase upserts the row; a terminal phase
  * (`done`/`cancelled`/`error`) clears it.
  *

@@ -7,7 +7,7 @@
 //! `tunnel` module into core so the identical engine runs on the desktop **or**
 //! on a remote agent — SSH's own semantics are invariant, only the machine that
 //! hosts the tunnel (and thus resolves the forward target) moves (S3, part of
-//! #2139). See `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
+//! #2139). See `docs/architecture/services.md#tunnel-endpoints`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, MutexGuard, Weak};

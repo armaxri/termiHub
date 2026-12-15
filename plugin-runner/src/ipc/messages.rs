@@ -58,8 +58,7 @@ pub struct Configure {
     pub accept_reduced_isolation: bool,
 }
 
-/// Process resource limits for a runner (#4184, concept "Crash isolation and
-/// restart policy"). The runner applies them with `setrlimit` after the
+/// Process resource limits for a runner. The runner applies them with `setrlimit` after the
 /// handshake and before the plugin library is mapped, so they bind every byte
 /// of plugin code. Each limit only ever lowers the inherited one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,7 +89,7 @@ impl ResourceLimits {
     /// Default open-file cap.
     pub const DEFAULT_MAX_OPEN_FILES: u64 = 256;
 
-    /// The concept's defaults: 512 MiB of address space, 256 descriptors, no
+    /// The defaults: 512 MiB of address space, 256 descriptors, no
     /// child processes.
     #[must_use]
     pub const fn plugin_defaults() -> Self {

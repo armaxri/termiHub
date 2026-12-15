@@ -542,7 +542,7 @@ mock-remote-desktop = []
 # updates in Rust into the shared frame stream and translates the shared input /
 # clipboard events to RFB. Depends on `ssh` because the connection editor's
 # optional SSH-tunnel group reaches the VNC server through the existing SSH
-# tunnel infrastructure (as the VNC concept specifies).
+# tunnel infrastructure.
 # A direct (untunnelled) VNC connection can go through an outbound proxy via the
 # shared `proxy-dial` dialer (#4897).
 vnc = ["dep:vnc-rs", "dep:zune-jpeg", "dep:tracing", "ssh", "proxy-dial"]

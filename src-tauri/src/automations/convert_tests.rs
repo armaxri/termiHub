@@ -1,8 +1,8 @@
 //! Golden-file tests for the legacy → automation converters (#5818, slice 1).
 //!
 //! The inputs under `testdata/` are realistic `macros.json` / `workflows.json`
-//! files that exercise every macro and workflow feature the concept
-//! inventories. They are loaded through the real versioned-store gate, then
+//! files that exercise every macro and workflow feature the legacy
+//! formats support. They are loaded through the real versioned-store gate, then
 //! converted, and the result is compared with a checked-in `*.expected.json`.
 //! Re-bless after an intended change with
 //! `UPDATE_GOLDEN=1 cargo test -p termihub --lib automations`.

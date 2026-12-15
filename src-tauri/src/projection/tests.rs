@@ -1,7 +1,7 @@
 //! Worked in-memory harness for the projection substrate (#2149).
 //!
-//! Proves the full loop against a synthetic SSH-tunnels region (the parent
-//! concept's Phase-2 pilot domain) without any Tauri dependency:
+//! Proves the full loop against a synthetic SSH-tunnels region
+//! without any Tauri dependency:
 //!
 //! * subscribe → snapshot baseline, identical for every subscriber;
 //! * dispatch(intent) → a single diff fanned out to two subscribers, both

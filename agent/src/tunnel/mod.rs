@@ -3,7 +3,7 @@
 //! When a tunnel's run-location is an agent, the SSH client and the listen
 //! socket move onto the agent — only the *tunnel host* changes; SSH's own
 //! local/remote/dynamic semantics are invariant (see
-//! `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`). The
+//! `docs/architecture/services.md#tunnel-endpoints`). The
 //! desktop keeps ownership of *control* (start/stop/status over the agent RPC);
 //! the *data* path — listen socket, SSH channel, target connection — lives
 //! entirely here.
@@ -19,7 +19,7 @@
 //! the SOCKS5 proxy listen socket (loopback by default) and each proxied
 //! connection's target — chosen by the SOCKS client — is reached from the SSH
 //! server's network (see
-//! `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`).
+//! `docs/architecture/services.md#tunnel-endpoints`).
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -235,7 +235,7 @@ impl AgentTunnelRegistry {
     /// `forward.remote_host:remote_port`. Each incoming channel is relayed to
     /// `forward.local_host:local_port` resolved from **this agent's** network —
     /// the agent is the tunnel host, so `-R`'s target vantage moves onto it (see
-    /// the endpoint-semantics concept). The reported `reachable_from` is
+    /// `docs/architecture/services.md#tunnel-endpoints`). The reported `reachable_from` is
     /// [`ReachableFrom::SshServer`]: the listen socket lives on the server, not
     /// the agent. Fails if a tunnel with `tunnel_id` is already running here, if
     /// the SSH connect fails, or if the server refuses the forward.
@@ -271,9 +271,9 @@ impl AgentTunnelRegistry {
     /// by default). Each proxied connection's target is chosen by the SOCKS
     /// client per-connection and resolved from the SSH server's network — the
     /// agent is the tunnel host, so the listen socket moves onto it while the
-    /// per-connection target vantage stays on the server (see the
-    /// endpoint-semantics concept). The reported `reachable_from` is classified
-    /// from the bind host (loopback → [`ReachableFrom::AgentOnly`]), the same
+    /// per-connection target vantage stays on the server (see
+    /// `docs/architecture/services.md#tunnel-endpoints`). The reported `reachable_from` is
+    /// classified from the bind host (loopback → [`ReachableFrom::AgentOnly`]), the same
     /// loopback-safe default as `-L`. Fails if a tunnel with `tunnel_id` is
     /// already running here, if the SSH connect fails, or if the bind fails
     /// (e.g. address in use).

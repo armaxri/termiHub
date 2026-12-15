@@ -12,7 +12,7 @@ import {
   type ServiceState,
 } from "./serviceState";
 
-/** The table of docs/concepts/implemented/services.html, "States and actions". */
+/** Every state's word, tone, dot and run action, as `serviceState.ts` defines them. */
 const TABLE: [
   ServiceState,
   string,

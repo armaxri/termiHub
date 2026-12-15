@@ -20,7 +20,7 @@
  * `importScripts` failure inside the worker (reported back as a `loadError`),
  * rather than a read rejection here.
  *
- * Concept: `docs/concepts/implemented/plugin-system.html` (§8, §13).
+ * See `docs/architecture/plugins.md#javascript-plugins`.
  */
 
 import type { InstalledPlugin } from "@/types/plugin";

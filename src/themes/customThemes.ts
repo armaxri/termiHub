@@ -68,8 +68,8 @@ export function generateThemeId(): string {
 
 /**
  * Ensure `name` does not collide with any name already in `existing`. A
- * duplicate gets a `" (2)"`, `" (3)"`, … suffix, matching the concept's
- * import/rename behavior.
+ * duplicate gets a `" (2)"`, `" (3)"`, … suffix (the import/rename
+ * behavior).
  */
 export function dedupeThemeName(name: string, existing: ThemeDefinition[]): string {
   const taken = new Set(existing.map((t) => t.name));

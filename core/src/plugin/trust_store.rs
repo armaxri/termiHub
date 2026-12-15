@@ -1,6 +1,5 @@
-//! The publisher **trust store** (concept
-//! `docs/concepts/backlog/plugin-code-signing.html` → "Key Distribution & Trust
-//! Anchoring").
+//! The publisher **trust store** (see
+//! `docs/architecture/plugins.md#signing-and-the-trust-store`).
 //!
 //! A valid signature only proves "the holder of key *K* produced this package,
 //! unaltered" — it says nothing about whether *K* should be trusted. That is this

@@ -4,8 +4,8 @@
 //! Where [`super::package`] and [`super::manifest`] define the *format*
 //! contract, [`PluginManager`] owns what is actually installed on this machine:
 //! it scans `<app-data>/plugins/`, installs and uninstalls packages, and
-//! persists each plugin's enabled/disabled state and settings (concept impl
-//! §12, "Migration Path" step 1). It performs **no** code loading — no dynamic
+//! persists each plugin's enabled/disabled state and settings. It performs
+//! **no** code loading — no dynamic
 //! libraries, no theme/JS registration. Enabling or disabling a plugin flips
 //! persisted state and calls a [`PluginLifecycleHook`] seam that a later
 //! plugin-host issue implements; the default hook is a no-op, which is what lets
@@ -32,7 +32,7 @@
 //! Install and uninstall (and the state/settings mutations behind
 //! enable/disable) are serialized by an internal mutex so two concurrent
 //! operations cannot race on the same directory or clobber each other's
-//! read-modify-write of the state files (concept "Edge Cases").
+//! read-modify-write of the state files.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -69,7 +69,7 @@ const SETTINGS_FILE_NAME: &str = "plugin-settings.json";
 
 /// The lifecycle state of an installed plugin, as surfaced to the frontend.
 ///
-/// JSON values are the lowercase names from the plugin-system concept:
+/// JSON values are the lowercase state names:
 /// `installed` / `active` / `disabled` / `error` / `incompatible`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -235,12 +235,12 @@ pub enum PluginManagerError {
 
     /// The package is from an unverified (unsigned) source and the caller did not
     /// explicitly accept the risk, so installation was refused before extraction
-    /// (concept security gate). See [`PluginManager::assess_trust`].
+    /// (the install trust gate). See [`PluginManager::assess_trust`].
     #[error("plugin is from an untrusted source and the risk was not accepted")]
     UntrustedSourceNotAccepted,
 
     /// The package carries a signature that did not verify — treated as tampering.
-    /// Installation is refused with no override (concept: `Tampered` hard-block).
+    /// Installation is refused with no override (`Tampered` is a hard block).
     #[error("plugin signature is invalid; the package may have been tampered with")]
     SignatureTampered,
 
@@ -461,7 +461,8 @@ impl PluginManager {
 
     /// Assess how much a `.termihub-plugin` package can be trusted before
     /// installing it: open it, verify any embedded signature, and consult the
-    /// publisher trust store (concept "States & Sequences").
+    /// publisher trust store (see
+    /// `docs/architecture/plugins.md#signing-and-the-trust-store`).
     ///
     /// Reports [`TrustLevel::Verified`](super::TrustLevel::Verified) for a signed
     /// package whose key is trusted, [`TrustLevel::Signed`](super::TrustLevel::Signed)
@@ -515,8 +516,7 @@ impl PluginManager {
     /// as enabled, and runs the enable hook. Serialized against other
     /// install/uninstall operations.
     ///
-    /// The install is gated on the package's assessed trust (concept security
-    /// flowchart):
+    /// The install is gated on the package's assessed trust:
     ///
     /// * **Tampered** (invalid signature) → refused with
     ///   [`PluginManagerError::SignatureTampered`], no override;
@@ -586,7 +586,7 @@ impl PluginManager {
         // Per-entry decompression is separately bounded while reading.
         check_package_size(package_path)?;
 
-        // Trust gate (concept security flowchart): assessed before touching the
+        // Trust gate: assessed before touching the
         // package. A tampered signature is a hard block; an unsigned package needs
         // the risk accepted; signed/verified proceed.
         let assessment = self.assess_trust(package_path);
@@ -669,7 +669,7 @@ impl PluginManager {
 
         // Trust-on-first-use: pin the signing key when the user opted in on a
         // signed-but-unknown package, labelling it with the manifest's author
-        // (concept mockup — the pinned key is shown under the plugin's author).
+        // (the pinned key is shown under the plugin's author).
         // Done before extraction so a pin failure aborts before anything lands.
         if trust_publisher {
             if let TrustLevel::Signed { key_id } = &assessment.level {
@@ -848,8 +848,8 @@ impl PluginManager {
     /// the current host plugin-API version while it was still enabled, and return
     /// the ids that were disabled so the caller can notify the user.
     ///
-    /// This is the concept's "App update changes the plugin API version →
-    /// incompatible plugins are auto-disabled with a notification" behavior: run
+    /// When an app update changes the plugin API version, incompatible plugins
+    /// are auto-disabled with a notification: run
     /// it at startup after a host upgrade. An incompatible plugin is never loaded
     /// regardless (its derived state is [`PluginState::Incompatible`]); this also
     /// flips the *persisted* enabled flag off so the plugin does not silently

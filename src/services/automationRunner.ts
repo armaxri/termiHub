@@ -16,7 +16,7 @@
  * - **Independent per-target runs.** {@link runAutomationOnTargets} runs one
  *   automation on several terminals as independent runs, at most
  *   `WORKFLOW_FANOUT_CONCURRENCY` (8) at once, or one after another. This
- *   replaces the lock-step macro fan-out for automations (concept risk R3): a
+ *   replaces the lock-step macro fan-out for automations: a
  *   target that fails or drops ends only its own run.
  *
  * Input reaches terminals only through the `send` seam the caller binds to each

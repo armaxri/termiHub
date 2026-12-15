@@ -1,6 +1,5 @@
 /**
- * The File Browser on a remote-desktop session's file side channel (#4193,
- * concept `vnc-clipboard-file-transfer` phase 3): a VNC tab has no browser
+ * The File Browser on a remote-desktop session's file side channel: a VNC tab has no browser
  * until "Browse remote files" opens one; then the sidebar lists the side
  * channel through the session layer (keyed by the graphical session id), shows
  * the route line, and downloads through the Transfers queue to a folder the

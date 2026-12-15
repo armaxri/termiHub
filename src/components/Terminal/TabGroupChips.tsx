@@ -157,7 +157,7 @@ export function TabGroupChips() {
           {!showChips && <span className="tab-group-chips__add-text">{newTabGroupText}</span>}
         </button>
       </Tooltip>
-      {/* The group's accent dot, as the tab-groups concept's chip menu offers (#6164). */}
+      {/* The group's accent dot, set from the chip menu's Set Color. */}
       <ColorPickerDialog
         open={colorGroupId !== null}
         onOpenChange={(open) => {

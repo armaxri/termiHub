@@ -3,7 +3,7 @@
 /**
  * The lifecycle state of an installed plugin, as surfaced to the frontend.
  *
- * JSON values are the lowercase names from the plugin-system concept:
+ * JSON values are the lowercase state names:
  * `installed` / `active` / `disabled` / `error` / `incompatible`.
  */
 export type PluginState = "installed" | "active" | "disabled" | "error" | "incompatible";

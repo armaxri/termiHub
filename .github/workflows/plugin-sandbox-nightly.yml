@@ -1,7 +1,7 @@
 name: Plugin Sandbox Hardening (nightly)
 
-# Phase 8 of the plugin OS-sandbox rollout (#4190, concept
-# docs/concepts/implemented/plugin-os-sandbox.html -> "Testing"):
+# Nightly hardening of the plugin OS sandbox (budgets and lanes:
+# docs/testing/performance.md -> "Plugin sandbox hardening (nightly)"):
 #
 # * plugin-ipc-fuzz — the cargo-fuzz targets over the host <-> plugin-runner
 #   frame protocol (plugin-runner/fuzz/), 60 s each, on a corpus cached between
@@ -9,7 +9,7 @@ name: Plugin Sandbox Hardening (nightly)
 #   fuzzed in both directions plus a structured round trip.
 # * plugin-sandbox-perf — the performance gate (core/tests/plugin_runner_perf.rs,
 #   release build): echo latency, throughput, 40-session fairness, helper cold
-#   start and idle RSS against the concept's budget table. Any breach fails.
+#   start and idle RSS against the budget table in docs/testing/performance.md. Any breach fails.
 # * plugin-tls-handshake — Windows only (#4818): a plugin in its LPAC completes
 #   a certificate-verified TLS handshake with github.com through a bridged
 #   connection, its roots from the host's snapshot alone (#4811), and fails

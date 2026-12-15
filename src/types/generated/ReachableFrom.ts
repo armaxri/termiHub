@@ -3,7 +3,7 @@
 /**
  * Who can reach an agent-hosted tunnel's listen socket.
  *
- * Per the endpoint-semantics concept, the listen socket's home depends on the
+ * The listen socket's home depends on the
  * mode. An agent-hosted **local** or **dynamic** forward binds on the agent: a
  * loopback bind is reachable only from the agent itself; a widened bind (the
  * agent's LAN address or `0.0.0.0`) is reachable from the agent's network. An
