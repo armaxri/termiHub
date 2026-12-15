@@ -691,7 +691,6 @@ fn a_stream_frame_for_a_passed_socket_is_a_violation() {
             session_id: id,
             _slot: slots.try_reserve().unwrap(),
             proxy: None,
-            #[cfg(windows)]
             passed: None,
         },
     );
