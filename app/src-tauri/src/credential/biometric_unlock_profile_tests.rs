@@ -223,7 +223,10 @@ fn legacy_app_key_is_migrated_once_and_still_unlocks() {
         Some(legacy_value.as_str()),
         "the key moves to the per-profile name"
     );
-    assert!(!keychain.has(LEGACY_ACCOUNT), "the per-machine item is gone");
+    assert!(
+        !keychain.has(LEGACY_ACCOUNT),
+        "the per-machine item is gone"
+    );
 
     // Later unlocks use the per-profile item only.
     for _ in 0..2 {
@@ -285,7 +288,11 @@ fn legacy_key_of_another_profile_is_left_alone() {
     let keychain = FakeKeychain::default();
     let installed_dir = tempfile::tempdir().unwrap();
     let portable_dir = tempfile::tempdir().unwrap();
-    set_up_and_enroll(&old_build(installed_dir.path(), &keychain, unavailable_hw()));
+    set_up_and_enroll(&old_build(
+        installed_dir.path(),
+        &keychain,
+        unavailable_hw(),
+    ));
     set_up_and_enroll(&old_build(portable_dir.path(), &keychain, unavailable_hw()));
     let portable_key = keychain.value(LEGACY_ACCOUNT).unwrap();
 
@@ -333,7 +340,12 @@ fn turning_off_an_unmigrated_enrollment_deletes_only_its_own_legacy_key() {
     set_up_and_enroll(&old_build(other_dir.path(), &keychain, unavailable_hw()));
     let theirs = keychain.value(LEGACY_ACCOUNT).unwrap();
     let mine_dir = tempfile::tempdir().unwrap();
-    let mine = new_build(mine_dir.path(), &keychain, unavailable_hw(), unavailable_hw());
+    let mine = new_build(
+        mine_dir.path(),
+        &keychain,
+        unavailable_hw(),
+        unavailable_hw(),
+    );
     set_up_and_enroll(&mine);
     mine.disable_biometric_unlock().unwrap();
     assert_eq!(
