@@ -241,7 +241,7 @@ mod tests {
     /// The debug-build policy: the checksum-focused tests below serve no
     /// signature and rely on the dev allowance.
     fn dev_policy() -> SignaturePolicy {
-        SignaturePolicy::for_build()
+        SignaturePolicy::for_build_version("0.1.0")
     }
 
     fn strict_policy() -> SignaturePolicy {

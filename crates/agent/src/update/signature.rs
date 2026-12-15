@@ -34,11 +34,13 @@ const TEST_ONLY_PUBLIC_KEY_PEM: &str =
 
 /// The update-signature policy of this agent build.
 ///
-/// [`SignaturePolicy::for_build`] (the embedded release key; the unsigned
-/// allowance only under `debug_assertions`), plus — in a `test-hooks`
-/// system-test build only — the TEST-ONLY key (#4083).
+/// [`SignaturePolicy::for_build_version`] for this agent's own embedded build
+/// version (the release key only for a release agent; the dev key too for a
+/// debug or `-dev.N` agent, #7666; the unsigned allowance only under
+/// `debug_assertions`), plus — in a `test-hooks` system-test build only — the
+/// TEST-ONLY key (#4083).
 pub fn agent_policy() -> SignaturePolicy {
-    let policy = SignaturePolicy::for_build();
+    let policy = SignaturePolicy::for_build_version(super::build_version::own_version());
     #[cfg(feature = "test-hooks")]
     let policy = policy.with_extra_trusted_keys(
         termihub_core::agent_update_signature::parse_public_keys_pem(TEST_ONLY_PUBLIC_KEY_PEM),
@@ -82,7 +84,8 @@ mod tests {
     #[test]
     fn core_build_policy_rejects_test_only_signatures() {
         assert_eq!(
-            SignaturePolicy::for_build().verify(DIGEST, Some(&sign_with_test_only_key())),
+            SignaturePolicy::for_build_version(super::super::build_version::own_version())
+                .verify(DIGEST, Some(&sign_with_test_only_key())),
             Err(UpdateSignatureError::Invalid)
         );
     }

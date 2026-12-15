@@ -58,6 +58,26 @@ pub fn parse_version(raw: &str) -> Result<Version, VersionParseError> {
     })
 }
 
+/// The pre-release identifier that marks a dev (non-release) build (#7666).
+pub const DEV_PRE_RELEASE: &str = "dev";
+
+/// The version of a dev build of `base` from CI run `run`:
+/// `<base>-dev.<run>`. It sorts below `base`, so a dev build can never pass
+/// for the release it leads up to.
+#[must_use]
+pub fn dev_version(base: &str, run: u64) -> String {
+    format!("{base}-{DEV_PRE_RELEASE}.{run}")
+}
+
+/// Whether `raw` is a dev build version: its pre-release starts with the
+/// `dev` identifier (`0.1.0-dev.42`, the older plain `0.1.0-dev`). Release
+/// and other pre-release versions (`0.2.0-beta.1`) and unparsable strings are
+/// not dev versions.
+#[must_use]
+pub fn is_dev_version(raw: &str) -> bool {
+    parse_version(raw).is_ok_and(|v| v.pre.as_str().split('.').next() == Some(DEV_PRE_RELEASE))
+}
+
 /// Whether `candidate` is strictly newer than `current` by semver ordering
 /// (so `0.3.0-rc.1` is older than `0.3.0`). Parse errors on either side are
 /// surfaced so the caller can log and skip.
@@ -269,7 +289,14 @@ mod tests {
 
     #[test]
     fn release_and_other_pre_release_versions_are_not_dev() {
-        for v in ["0.1.0", "v0.1.0", "0.2.0-beta.1", "0.1.0-rc.1", "0.1.0-devil.1", "nonsense"] {
+        for v in [
+            "0.1.0",
+            "v0.1.0",
+            "0.2.0-beta.1",
+            "0.1.0-rc.1",
+            "0.1.0-devil.1",
+            "nonsense",
+        ] {
             assert!(!is_dev_version(v), "{v} must not read as a dev version");
         }
     }

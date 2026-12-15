@@ -3,15 +3,20 @@
 //! When the desktop needs to deploy the agent to a remote host, this module
 //! figures out where to get the binary from:
 //!
-//! 1. **Local cache** — `~/.cache/termihub/agent-binaries/<version>/<asset>`
+//! 1. **Local cache** — `~/.cache/termihub/agent-binaries/<channel>/<version>/<asset>`,
+//!    where `<channel>` is `release` for release builds and the dev download tag
+//!    (`dev-develop-latest` / `dev-latest`) for dev builds, so a dev and a
+//!    release desktop on one machine never share an entry (#7666)
 //! 2. **Bundled resource** — shipped inside the Tauri app bundle
 //! 3. **GitHub Releases download** — fetched on demand and cached locally
 //!
 //! Every resolution is verified before it is handed to a deploy path:
 //!
 //! - **SHA-256 checksum** against the `.sha256` sidecar;
-//! - **Ed25519 signature** against the `.sig` sidecar and the release key
-//!   compiled in from `crates/agent/keys/update-signing.pub.pem` (#3330), using
+//! - **Ed25519 signature** against the `.sig` sidecar and the keys this build's
+//!   channel trusts (#3330, #7666): a release desktop trusts only the release
+//!   key (`crates/agent/keys/update-signing.pub.pem`); a dev desktop also trusts
+//!   the dev key (`update-signing-dev.pub.pem`), using
 //!   the same `termihub_core::agent_update_signature` code the agent gates its
 //!   own self-updates on.
 //!
@@ -39,7 +44,7 @@ use termihub_core::agent_update_checksum::{
     CHECKSUM_EXT,
 };
 use termihub_core::agent_update_signature::{
-    signature_sidecar_path, SignaturePolicy, SignatureVerdict, SIGNATURE_EXT,
+    signature_sidecar_path, SignaturePolicy, SignatureVerdict, SigningChannel, SIGNATURE_EXT,
 };
 use tracing::{debug, info, warn};
 
@@ -76,9 +81,29 @@ pub fn cache_dir() -> PathBuf {
     crate::utils::app_dirs::agent_binary_cache_dir(&mode, dirs::cache_dir())
 }
 
-/// Return the expected path for a cached binary of a given version and arch.
+/// Return the expected path for a cached binary of a given version and arch,
+/// under this build's cache channel ([`cache_channel`]).
 pub fn cached_binary_path(version: &str, arch_suffix: &str) -> PathBuf {
-    cache_dir()
+    let channel = cache_channel(is_dev_build(version), env!("TERMIHUB_BUILD_BRANCH"));
+    channel_cache_path(&cache_dir(), &channel, version, arch_suffix)
+}
+
+/// The cache channel directory of a build (#7666): `release` for release
+/// builds, and the dev download tag (`dev-develop-latest` / `dev-latest`) for
+/// dev builds. Keying the cache by channel keeps a dev desktop's downloads from
+/// ever being a release desktop's cache hit on the same machine. Branch builds
+/// use their own `branch-<name>` keys ([`resolve_branch_build_binary`]).
+fn cache_channel(is_dev: bool, branch: &str) -> String {
+    if is_dev {
+        dev_download_tag(branch).to_string()
+    } else {
+        "release".to_string()
+    }
+}
+
+/// `<root>/<channel>/<version>/<asset>`.
+fn channel_cache_path(root: &Path, channel: &str, version: &str, arch_suffix: &str) -> PathBuf {
+    root.join(channel)
         .join(version)
         .join(agent_release_asset_name(arch_suffix))
 }
@@ -176,11 +201,17 @@ fn fetch_signature_sidecar(url: &str, dest: &Path) {
     }
 }
 
-/// The signature policy for a resolution: the embedded release key(s), with the
-/// unsigned allowance on only when `require_verified` is `false` (dev/branch
-/// builds — the same rule that relaxes the checksum requirement).
+/// The signature policy for a resolution, by the same rule that relaxes the
+/// checksum requirement: `require_verified` (release builds) trusts the release
+/// key only and refuses unsigned binaries; otherwise (dev/branch builds) the
+/// dev key is trusted too and a missing signature is tolerated (#7666).
 fn signature_policy(require_verified: bool) -> SignaturePolicy {
-    SignaturePolicy::embedded(!require_verified)
+    let channel = if require_verified {
+        SigningChannel::Release
+    } else {
+        SigningChannel::Dev
+    };
+    SignaturePolicy::for_channel(channel, !require_verified)
 }
 
 /// Verify the `.sig` sidecar next to `binary_path` over `digest_hex` — the
@@ -446,12 +477,14 @@ where
 /// Return `true` when the current build downloads agents from a dev/branch tag
 /// (`dev-latest` / `dev-develop-latest`) rather than a release `v{version}` tag.
 ///
-/// Dev builds are identified by debug mode, the CI dev-build flag, or a `-dev`
-/// version suffix. Release downloads are the negation, and only they are gated
+/// Dev builds are identified by debug mode, the CI dev-build flag, or a dev
+/// version (`-dev.N`, stamped by Dev Build CI, or the older `-dev`). Release downloads are the negation, and only they are gated
 /// on a mandatory checksum and release signature (see
 /// [`download_binary_with_checksum`]).
 pub(crate) fn is_dev_build(version: &str) -> bool {
-    cfg!(debug_assertions) || env!("TERMIHUB_IS_DEV_BUILD") == "1" || version.ends_with("-dev")
+    cfg!(debug_assertions)
+        || env!("TERMIHUB_IS_DEV_BUILD") == "1"
+        || termihub_core::util::version::is_dev_version(version)
 }
 
 /// Return the release tag the current build downloads agents from.
@@ -461,13 +494,18 @@ pub(crate) fn is_dev_build(version: &str) -> bool {
 /// else. Release builds use `v{version}`.
 fn download_tag(version: &str, is_dev: bool, branch: &str) -> String {
     if is_dev {
-        if branch == "develop" {
-            "dev-develop-latest".to_string()
-        } else {
-            "dev-latest".to_string()
-        }
+        dev_download_tag(branch).to_string()
     } else {
         format!("v{version}")
+    }
+}
+
+/// The dev release tag a dev build of `branch` downloads agents from.
+fn dev_download_tag(branch: &str) -> &'static str {
+    if branch == "develop" {
+        "dev-develop-latest"
+    } else {
+        "dev-latest"
     }
 }
 
@@ -516,7 +554,7 @@ pub(crate) fn compute_download_base_url_impl(
     is_debug_build: bool,
     branch: &str,
 ) -> String {
-    let is_dev = is_debug_build || version.ends_with("-dev");
+    let is_dev = is_debug_build || termihub_core::util::version::is_dev_version(version);
     format!(
         "{}{}-",
         download_dir_url(&download_tag(version, is_dev, branch)),
@@ -531,7 +569,7 @@ pub(crate) fn compute_download_url_impl(
     is_debug_build: bool,
     branch: &str,
 ) -> String {
-    let is_dev = is_debug_build || version.ends_with("-dev");
+    let is_dev = is_debug_build || termihub_core::util::version::is_dev_version(version);
     format!(
         "{}{}",
         download_dir_url(&download_tag(version, is_dev, branch)),
@@ -1981,7 +2019,8 @@ mod tests {
         assert_eq!(cache_channel(true, "main"), "dev-latest");
 
         let root = Path::new("/cache");
-        let release = channel_cache_path(root, &cache_channel(false, "develop"), "0.1.0", "linux-x64");
+        let release =
+            channel_cache_path(root, &cache_channel(false, "develop"), "0.1.0", "linux-x64");
         for dev_channel in [cache_channel(true, "develop"), cache_channel(true, "main")] {
             let dev = channel_cache_path(root, &dev_channel, "0.1.0", "linux-x64");
             assert_ne!(dev, release);
@@ -1997,7 +2036,11 @@ mod tests {
         let own = cached_binary_path("0.1.0", "linux-x64");
         let own_channel = cache_channel(is_dev_build("0.1.0"), env!("TERMIHUB_BUILD_BRANCH"));
         assert!(
-            own.parent().unwrap().parent().unwrap().ends_with(&own_channel),
+            own.parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .ends_with(&own_channel),
             "{} is not under the {own_channel} channel",
             own.display()
         );
@@ -2015,15 +2058,22 @@ mod tests {
             "linux-x64",
         );
         write_signed_abc(&dev_entry);
-        let release_entry =
-            channel_cache_path(tmp.path(), &cache_channel(false, "develop"), "0.1.0", "linux-x64");
+        let release_entry = channel_cache_path(
+            tmp.path(),
+            &cache_channel(false, "develop"),
+            "0.1.0",
+            "linux-x64",
+        );
 
         let err = resolve_from_sources(&release_entry, None, true, &release_policy(), || {
             bail!("downloaded instead")
         })
         .unwrap_err();
 
-        assert!(format!("{err:#}").contains("downloaded instead"), "got: {err:#}");
+        assert!(
+            format!("{err:#}").contains("downloaded instead"),
+            "got: {err:#}"
+        );
         assert!(dev_entry.exists(), "the dev entry is left alone");
         assert!(!release_entry.exists());
     }
