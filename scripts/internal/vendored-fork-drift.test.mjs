@@ -73,6 +73,20 @@ describe("compareVersions", () => {
     expect(compareVersions("1.0.0-rc.1", "1.0.0")).toBeLessThan(0);
     expect(compareVersions("0.5.3", "0.6.0")).toBeLessThan(0);
   });
+
+  it("orders numeric pre-release identifiers numerically (#7565)", () => {
+    expect(compareVersions("1.0.0-rc.10", "1.0.0-rc.9")).toBeGreaterThan(0);
+    expect(compareVersions("1.0.0-rc.9", "1.0.0-rc.10")).toBeLessThan(0);
+    expect(compareVersions("1.0.0-alpha.2", "1.0.0-alpha.10")).toBeLessThan(0);
+    expect(compareVersions("1.0.0-alpha", "1.0.0-alpha.1")).toBeLessThan(0);
+    expect(compareVersions("1.0.0-1", "1.0.0-alpha")).toBeLessThan(0);
+  });
+
+  it("ranks a release above its pre-releases and ignores build metadata (#7565)", () => {
+    expect(compareVersions("1.0.0", "1.0.0-rc.1")).toBeGreaterThan(0);
+    expect(compareVersions("1.0.0+build.5", "1.0.0")).toBe(0);
+    expect(compareVersions("1.0.0-rc.1+build.2", "1.0.0-rc.1+build.1")).toBe(0);
+  });
 });
 
 describe("githubSlug", () => {
