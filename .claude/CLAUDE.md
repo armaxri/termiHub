@@ -79,7 +79,10 @@ scripts/                # Developer entry points (.sh + .cmd pairs), hooks/
 docs/                   # Documentation; index in docs/README.md
   architecture/ testing/  # Per-area architecture pages; per-lane testing guides
   changes/              # Change fragments: <issue>-<slug>.md
-.config/                # nextest.toml + *.example templates for local config files
+.config/                # Tool configs (eslint, knip, commitlint, markdownlint, nextest; Prettier
+                        # is in package.json) + *.example templates for local config files
+.cargo/                 # cargo config, cargo-deny (deny.toml), cargo-about (about.toml), audit.toml
+licenses/               # THIRD_PARTY_LICENSES.md + the license texts it links
 ```
 
 ---
