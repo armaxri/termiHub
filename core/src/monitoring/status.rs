@@ -3,8 +3,8 @@
 //! A collector loop reports **stats** on one channel and its **status** on a
 //! second channel (see [`MonitorStatusReceiver`]). The status makes a
 //! mid-stream transport drop observable: instead of rendering frozen stats as
-//! if live, the UI can show an explicit [`MonitorStatus::Stale`] arm (#1229,
-//! audit gap G1).
+//! if live, the UI can show an explicit [`MonitorStatus::Stale`] arm
+//! (#1229).
 //!
 //! [`CollectLoopState`] owns the consecutive-failure counting and the
 //! `Live`/`Stale` transitions so the loop stays a thin driver and the
@@ -33,7 +33,7 @@ pub enum MonitorStatus {
     /// Collecting successfully; stats are fresh.
     Live,
     /// The transport dropped mid-stream; the last stats are frozen and must
-    /// not be shown as live (audit gap G1).
+    /// not be shown as live.
     Stale,
     /// Re-establishing the transport after it died (reserved for the reconnect
     /// stage; not yet driven by the collector loop).
@@ -170,7 +170,7 @@ pub const BACKOFF_CAP: Duration =
 ///
 /// With the default base/cap this spans at most 1+2+4+8+16+30+30+30+30+30 s of
 /// probing before giving up — long enough to ride out a transient drop, short
-/// enough to resolve to `Offline` in bounded time (audit gap G2). Before #3730
+/// enough to resolve to `Offline` in bounded time. Before #3730
 /// monitoring used its own budget of 8.
 pub const DEFAULT_MAX_RECONNECT_ATTEMPTS: u32 = MONITORING_RECONNECT_POLICY.max_attempts as u32;
 
@@ -385,7 +385,7 @@ impl Default for BackoffSchedule {
 /// [`begin_reconnect`](CollectLoopState::begin_reconnect) (→ `Reconnecting`),
 /// [`on_success`](CollectLoopState::on_success) (→ `Live` on recovery), and
 /// [`exhaust_reconnect`](CollectLoopState::exhaust_reconnect) (→ `Offline` when
-/// the backoff budget runs out) (audit gap G2).
+/// the backoff budget runs out).
 #[derive(Debug)]
 pub struct CollectLoopState {
     status: MonitorStatus,
@@ -662,7 +662,7 @@ impl CollectLoopState {
     ///
     /// True once the collect run has reached `Stale` — i.e. the transport has
     /// stayed down for `stale_threshold` consecutive collects and the loop must
-    /// re-dial rather than keep retrying the dead session (audit gap G2).
+    /// re-dial rather than keep retrying the dead session.
     pub fn should_begin_reconnect(&self) -> bool {
         self.status == MonitorStatus::Stale
     }
@@ -688,7 +688,7 @@ impl CollectLoopState {
     ///
     /// Transitions to [`MonitorStatus::Offline`] and returns it, unless already
     /// `Offline` (returns `None`). The loop calls this when the
-    /// [`BackoffSchedule`] yields no further delay (audit gap G2).
+    /// [`BackoffSchedule`] yields no further delay.
     pub fn exhaust_reconnect(&mut self) -> Option<MonitorStatus> {
         if self.status != MonitorStatus::Offline {
             // Every re-dial failed: whatever drove the drop, the loop gave up
@@ -1051,7 +1051,7 @@ mod tests {
         assert_eq!(state.status(), MonitorStatus::Live);
     }
 
-    // ── Reconnect transitions (audit gap G2) ───────────────────────────
+    // ── Reconnect transitions ───────────────────────────
 
     #[test]
     fn should_begin_reconnect_only_when_stale() {

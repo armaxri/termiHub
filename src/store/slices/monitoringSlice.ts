@@ -26,7 +26,7 @@ import { errorMessage } from "@/utils/errorMessage";
  * PR #2890 (transfers).
  *
  * The per-host/session monitoring state (the `monitors` map + stats cache) does
- * NOT live here (#2224, audit gap G6, #1231): it is owned by the backend
+ * NOT live here (#2224, #1231): it is owned by the backend
  * `SystemMonitorStore` and projected through the authoritative `system-monitors`
  * region. Readers source it from the region via
  * {@link import("../useProjectedMonitors").useProjectedMonitors} (components) or
@@ -61,7 +61,7 @@ export interface MonitoringSlice {
    * (the Open Connections per-row Kill, #5277).
    */
   disconnectMonitoring: (key?: string, options?: { throwOnFailure?: boolean }) => Promise<void>;
-  /** Clear a lingering error on one entry so a stale tooltip cannot persist (audit gap G9). */
+  /** Clear a lingering error on one entry so a stale tooltip cannot persist. */
   clearMonitoringError: (key: string) => void;
   /**
    * Pause or resume one monitor (#1233). Signals the backend session monitoring
@@ -102,7 +102,7 @@ export const createMonitoringSlice: StateCreator<AppState, [], [], MonitoringSli
   get
 ) => ({
   // Monitoring — state lives in the authoritative `system-monitors` region
-  // (#2224), not here (audit gap G6, #1231).
+  // (#2224), not here (#1231).
   sessionCapabilities: {},
   stoppedMonitorKeys: {},
 

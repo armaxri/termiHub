@@ -4,8 +4,7 @@ import { mirrorSessionIntent } from "./sessionBridge";
 import { currentBroadcastView } from "./broadcastBridge";
 
 /**
- * Shared per-tab / per-session teardown (#4313, audit-2026-10 FES2-002 /
- * FES2-007).
+ * Shared per-tab / per-session teardown (#4313).
  *
  * A tab leaves a window in three ways — it is closed (`closeTab`), closed with
  * its whole tab group (`closeTabGroup`, #4453), or handed off to another window

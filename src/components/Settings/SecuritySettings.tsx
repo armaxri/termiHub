@@ -332,7 +332,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
    * store, so when the store is locked this routes through the shared unlock flow first
    * (matching the connect-flow gate) and only opens the dialog once the unlock succeeds —
    * avoiding the dead-end where submitting yields a raw "Store is locked" error with no
-   * unlock affordance (audit GAP G4).
+   * unlock affordance.
    */
   const handleOpenChangePassword = useCallback(async () => {
     if (credentialStoreStatus?.status === "locked") {

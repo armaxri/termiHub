@@ -79,7 +79,7 @@ export interface MonitorSampleInput {
 
 /**
  * The tracked metric values for one sample (pure). CPU and the network rates
- * report a priming/zero first sample (no prior delta, audit gap G10), so sample
+ * report a priming/zero first sample (no prior delta), so sample
  * #1 is a gap (`null`) for those — matching the "CPU —" placeholder rather than a
  * misleading 0. Memory is correct from the first sample; swap is `null` when the
  * host has no swap so its window stays empty (chart omitted). A metric the sample

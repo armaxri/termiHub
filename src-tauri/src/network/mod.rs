@@ -646,7 +646,7 @@ impl NetworkManager {
 
     /// Stop a running HTTP monitor, keeping it **listed** (as `running: false`).
     ///
-    /// Audit Gap #6: Stop must suspend polling without destroying the monitor —
+    /// Stop must suspend polling without destroying the monitor —
     /// its handle stays listed and its persisted config is kept, so
     /// [`resume_http_monitor`](Self::resume_http_monitor) (or the next launch)
     /// can bring it back. Use [`remove_http_monitor`](Self::remove_http_monitor)
@@ -709,7 +709,7 @@ impl NetworkManager {
     }
 
     /// Pause a running HTTP monitor: the poll loop stays alive but its poll body
-    /// is suspended (audit Gap #5). Lists as `running: true, paused: true`.
+    /// is suspended. Lists as `running: true, paused: true`.
     pub fn pause_http_monitor(&self, monitor_id: &str) -> Result<(), TerminalError> {
         // Agent-hosted: paused IN PLACE over `service.pause` (#2607).
         if self.agent_monitors.has(monitor_id) {
@@ -1525,7 +1525,7 @@ mod tests {
         );
     }
 
-    // ── Stop vs. Remove (audit Gap #6) ────────────────────────────────────────
+    // ── Stop vs. Remove ────────────────────────────────────────
 
     #[test]
     fn stop_keeps_monitor_listed_as_not_running() {
@@ -1584,7 +1584,7 @@ mod tests {
         assert!(mgr.remove_http_monitor("does-not-exist").is_err());
     }
 
-    // ── Pause / Resume (audit Gap #5) ─────────────────────────────────────────
+    // ── Pause / Resume ─────────────────────────────────────────
 
     #[test]
     fn pause_suspends_and_keeps_monitor_running() {

@@ -1,5 +1,5 @@
 /**
- * Regression test for gap #10 from the HTTP monitor audit (#1147).
+ * Regression test from the HTTP monitor audit (#1147).
  *
  * Stopping a monitor previously updated component state but surfaced no
  * feedback — a successful stop was silent and a failed stop only set an inline

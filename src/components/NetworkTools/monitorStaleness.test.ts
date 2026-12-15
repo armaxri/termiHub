@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { isMonitorStale, formatCheckedAgo } from "./monitorStaleness";
 
-describe("isMonitorStale (audit gap #11)", () => {
+describe("isMonitorStale", () => {
   const NOW = 1_000_000_000_000;
   const INTERVAL = 30_000; // 30s
 
@@ -32,7 +32,7 @@ describe("isMonitorStale (audit gap #11)", () => {
   });
 });
 
-describe("formatCheckedAgo (audit gap #11)", () => {
+describe("formatCheckedAgo", () => {
   const NOW = 1_000_000_000_000;
 
   it("reads 'just now' for sub-2s ages", () => {

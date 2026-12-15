@@ -657,7 +657,7 @@ fn field(
 /// having to force `reqwest::Client::builder().build()` to fail: given a build
 /// `Result`, [`build_client_outcome`] either yields the ready client or the
 /// failure [`HttpCheckResult`] that must be emitted so the monitor is visibly
-/// down instead of a stuck "checking…" zombie (see audit gap #4).
+/// down instead of a stuck "checking…" zombie.
 enum ClientBuildOutcome {
     /// Client built successfully — proceed to the poll loop.
     Ready(Client),
@@ -895,7 +895,7 @@ impl MonitorCheck for HttpChecker {
 ///
 /// Builds the HTTP client, then drives [`poll_loop`]. Emitting the client-build
 /// failure keeps a broken monitor visibly errored rather than a stuck "checking…"
-/// zombie (audit gap #4).
+/// zombie.
 async fn run_monitor(
     config: HttpMonitorConfig,
     events: EventChannel,

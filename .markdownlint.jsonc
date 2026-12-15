@@ -16,8 +16,7 @@
 
   // Inline HTML: <kbd> key caps (keyboard-shortcuts.md, change fragments) and
   // the centered <p>/<img>/<a>/<h1> header in README.md are intentional, and
-  // some audit notes / fragments carry unescaped <placeholder> tokens (~55
-  // hits across 10 files if on).
+  // some change fragments carry unescaped <placeholder> tokens.
   "MD033": false,
 
   // First line must be an H1: per-branch change fragments under docs/changes/

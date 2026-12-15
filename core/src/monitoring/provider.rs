@@ -23,7 +23,7 @@ pub type MonitoringSender = tokio::sync::mpsc::Sender<SystemStats>;
 /// collector loop's observable lifecycle
 /// ([`MonitorStatus`](crate::monitoring::status::MonitorStatus)) so a
 /// mid-stream drop surfaces as `Stale` rather than silently freezing the last
-/// sample (#1229, audit gap G1).
+/// sample (#1229).
 pub struct MonitoringSubscription {
     /// Periodic system-stats samples.
     pub stats: MonitoringReceiver,

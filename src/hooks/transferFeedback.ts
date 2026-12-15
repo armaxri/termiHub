@@ -63,7 +63,7 @@ export function seedTransferQueueRow(seed: {
 
 /**
  * Run a file transfer with user feedback: a pending toast shown while the
- * transfer runs (audit gap D2 — transfers must never fail silently).
+ * transfer runs (transfers must never fail silently).
  *
  * The **terminal** success/error toast is owned exclusively by the
  * `transfer-progress` event path (`useTransferEvents`, #1286) so a single

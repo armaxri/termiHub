@@ -1,5 +1,5 @@
 /**
- * Tests for the CPU first-sample priming indicator (audit gap G10, issue #1148).
+ * Tests for the CPU first-sample priming indicator (issue #1148).
  *
  * The remote collectors return CPU 0% on the very first sample because there is
  * no prior delta to compute a rate from (documented in `session.rs` /
