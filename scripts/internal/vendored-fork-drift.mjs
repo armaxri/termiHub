@@ -23,7 +23,8 @@
 // own section; OSV is skipped because cargo-audit / cargo-deny already see
 // non-forked crates in rdp-sidecar/Cargo.lock.
 //
-// It needs no build and no Cargo toolchain. It writes a Markdown report and, on
+// It needs no build and no Cargo toolchain, only node_modules (`pnpm install`)
+// for the semver package (#7565). It writes a Markdown report and, on
 // GitHub Actions, the outputs `attention` (true/false) and `digest` (stable hash
 // of the findings, for idempotent issue updates) to $GITHUB_OUTPUT. The Vendored
 // Forks workflow turns that into one tracking issue.
@@ -52,27 +53,37 @@ const MAX_LISTED_COMMITS = 30;
  */
 const MAX_LISTED_WATCHED_COMMITS = 10;
 
+// semver is loaded lazily so a checkout without node_modules fails with a
+// clear instruction instead of ERR_MODULE_NOT_FOUND at import time (#7565).
+const semver = await import("semver").then(
+  (mod) => mod.default ?? mod,
+  (error) => {
+    if (error?.code === "ERR_MODULE_NOT_FOUND") return null;
+    throw error;
+  }
+);
+
 /**
- * Compare two semver versions by their numeric core; a pre-release sorts below
- * its release. Build metadata is ignored.
+ * Compare two versions by SemVer 2.0.0 precedence (the `semver` package):
+ * numeric pre-release identifiers compare numerically (`rc.10` > `rc.9`), a
+ * pre-release sorts below its release, and build metadata is ignored.
  *
+ * @param {string} a
+ * @param {string} b
  * @returns {number} negative if a < b, 0 if equal, positive if a > b.
+ * @throws {Error} when either is not a valid semver, or semver is not installed.
  */
 export function compareVersions(a, b) {
-  const split = (v) => {
-    const [core, pre] = v.split("+")[0].split(/-(.*)/s);
-    return { nums: core.split(".").map((n) => Number.parseInt(n, 10) || 0), pre: pre ?? null };
-  };
-  const x = split(a);
-  const y = split(b);
-  for (let i = 0; i < 3; i++) {
-    const diff = (x.nums[i] ?? 0) - (y.nums[i] ?? 0);
-    if (diff !== 0) return diff;
+  if (semver === null) {
+    throw new Error(
+      "semver is not installed: run `pnpm install --frozen-lockfile` first " +
+        "(vendored-fork-drift.mjs compares versions with it, #7565)"
+    );
   }
-  if (x.pre === y.pre) return 0;
-  if (x.pre === null) return 1;
-  if (y.pre === null) return -1;
-  return x.pre < y.pre ? -1 : 1;
+  for (const v of [a, b]) {
+    if (semver.valid(v) === null) throw new Error(`not a valid semver version: ${v}`);
+  }
+  return semver.compare(a, b);
 }
 
 /**
