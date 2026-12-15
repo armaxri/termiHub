@@ -1863,6 +1863,58 @@ mod tests {
         assert!(!host.is_loaded("host-sec"));
     }
 
+    /// The `host-sec` dummy backend library path under `root`.
+    fn dummy_backend_path(root: &Path) -> PathBuf {
+        root.join("host-sec")
+            .join("backend")
+            .join(super::super::platform::host_target_triple())
+            .join("lib.bin")
+    }
+
+    /// #7686: the digest an unsigned plugin with no install record is pinned
+    /// to at load, as the runner receives it. Must be the approved hash.
+    fn unsigned_unrecorded_load_digest(host: &PluginHost, root: &Path) -> String {
+        let plugin_dir = root.join("host-sec");
+        host.load_binding("host-sec", &plugin_dir, &dummy_backend_path(root))
+            .expect("an unsigned plugin without a record binds")
+            .expect("the approved hash is always passed to the runner")
+    }
+
+    #[test]
+    fn an_unsigned_plugin_without_a_record_loads_its_approved_bytes() {
+        let (host, tmp) = test_host();
+        let approved = write_dummy_backend(tmp.path(), "host-sec");
+        let expected = unsigned_unrecorded_load_digest(&host, tmp.path());
+        assert_eq!(expected, approved);
+        // The runner's pinned check accepts the unchanged library.
+        termihub_plugin_runner::loader::PinnedLibrary::open_verified(
+            &dummy_backend_path(tmp.path()),
+            &expected,
+        )
+        .expect("unchanged approved bytes load");
+    }
+
+    #[test]
+    fn an_unsigned_plugin_swapped_after_approval_is_refused_at_load() {
+        let (host, tmp) = test_host();
+        let approved = write_dummy_backend(tmp.path(), "host-sec");
+        let expected = unsigned_unrecorded_load_digest(&host, tmp.path());
+        assert_eq!(expected, approved);
+        // The library is replaced between the host's trust check and the
+        // runner's `dlopen`: the pinned check refuses the unapproved bytes.
+        let lib = dummy_backend_path(tmp.path());
+        std::fs::write(&lib, b"bytes the user never approved").unwrap();
+        let err = termihub_plugin_runner::loader::PinnedLibrary::open_verified(&lib, &expected)
+            .expect_err("swapped bytes must be refused");
+        assert!(
+            matches!(
+                HostError::from(err),
+                HostError::LibraryDigestMismatch { .. }
+            ),
+            "expected LibraryDigestMismatch"
+        );
+    }
+
     #[test]
     fn trust_ack_binds_to_the_selected_platform_library() {
         let (host, tmp) = test_host();
