@@ -33,7 +33,7 @@ vi.mock("./transferFeedback", () => ({
 
 const ui = vi.hoisted(() => ({ toast: { failure: vi.fn() } }));
 vi.mock("@/components/ui", () => ui);
-vi.mock("@/utils/platform", () => ({ isWindows: () => false }));
+vi.mock("@/utils/platform", () => ({ isWindows: () => false, isMac: () => false }));
 
 import {
   folderPasteBegin,

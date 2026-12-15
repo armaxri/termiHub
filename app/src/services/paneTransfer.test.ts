@@ -44,8 +44,11 @@ const feedback = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/transferFeedback", () => feedback);
 
-const platform = vi.hoisted(() => ({ windows: false }));
-vi.mock("@/utils/platform", () => ({ isWindows: () => platform.windows }));
+const platform = vi.hoisted(() => ({ windows: false, mac: false }));
+vi.mock("@/utils/platform", () => ({
+  isWindows: () => platform.windows,
+  isMac: () => platform.mac,
+}));
 
 const ui = vi.hoisted(() => ({ toast: { failure: vi.fn() } }));
 vi.mock("@/components/ui", () => ui);
@@ -475,5 +478,118 @@ describe("symbolic links to folders are never followed (#7723)", () => {
       /nested deeper than 32 folders/
     );
     expect(api.sessionListFiles.mock.calls.length).toBeLessThanOrEqual(33);
+  });
+});
+
+describe("names that collide on the destination (#7728)", () => {
+  beforeEach(() => {
+    platform.windows = false;
+    platform.mac = false;
+  });
+
+  const siblings = async (_s: string, path: string) =>
+    path === "/r/proj"
+      ? [named(path, "a.txt"), named(path, "A.TXT"), named(path, "Makefile"), named(path, "b")]
+      : [];
+
+  it("skips and reports a sibling that differs only in case on a Mac", async () => {
+    platform.mac = true;
+    api.sessionListFiles.mockImplementation(siblings);
+    const ok = await copyBetweenPanes({
+      from: "remote",
+      entries: [dir("/r/proj")],
+      destDir: "/l",
+      remote: queued,
+    });
+    expect(ok).toBe(true);
+    // A.TXT would land on a.txt: it is not written, so a.txt is not overwritten.
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual([
+      "/l/proj/a.txt",
+      "/l/proj/Makefile",
+      "/l/proj/b",
+    ]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    const report = ui.toast.failure.mock.calls[0][0];
+    expect(report.details).toEqual([
+      "/r/proj/A.TXT: another item in the folder has the same name apart from case",
+    ]);
+  });
+
+  it("folds names on Windows too", async () => {
+    platform.windows = true;
+    api.sessionListFiles.mockImplementation(siblings);
+    await copyPaneEntry("remote", dir("/r/proj"), "C:/l", queued);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual([
+      "C:/l/proj/a.txt",
+      "C:/l/proj/Makefile",
+      "C:/l/proj/b",
+    ]);
+  });
+
+  it("copies both siblings onto a case-sensitive (Linux) destination", async () => {
+    api.sessionListFiles.mockImplementation(siblings);
+    await copyPaneEntry("remote", dir("/r/proj"), "/l", queued);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual([
+      "/l/proj/a.txt",
+      "/l/proj/A.TXT",
+      "/l/proj/Makefile",
+      "/l/proj/b",
+    ]);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("writes a confirmed replacement onto the spelling that is already there", async () => {
+    platform.mac = true;
+    const ok = await copyBetweenPanes({
+      from: "remote",
+      entries: [file("/r/Readme.md")],
+      destDir: "/l",
+      remote: queued,
+      destNames: { "/r/Readme.md": "README.md" },
+    });
+    expect(ok).toBe(true);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual(["/l/README.md"]);
+  });
+});
+
+describe("names that are not valid UTF-8 on their host (#7728)", () => {
+  // A listing decodes such a name lossily: its bytes become U+FFFD, so the
+  // name and its path no longer address the file.
+  const LOSSY = "caf\uFFFD.txt";
+
+  beforeEach(() => {
+    platform.windows = false;
+    platform.mac = false;
+  });
+
+  it("skips and reports a remote one instead of writing a mangled name", async () => {
+    api.sessionListFiles.mockImplementation(async (_s: string, path: string) =>
+      path === "/r/proj" ? [named(path, LOSSY), named(path, "ok.txt")] : []
+    );
+    await copyPaneEntry("remote", dir("/r/proj"), "/l", queued);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual(["/l/proj/ok.txt"]);
+    expect(ui.toast.failure.mock.calls[0][0].details).toEqual([
+      `/r/proj/${LOSSY}: the name is not valid text (UTF-8) on its system`,
+    ]);
+  });
+
+  it("skips and reports a local one on an upload", async () => {
+    api.localListDir.mockImplementation(async (path: string) =>
+      path === "/l/up" ? [named(path, LOSSY), named(path, "ok.txt")] : []
+    );
+    await copyPaneEntry("local", dir("/l/up"), "/r", queued);
+    expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual(["/r/up/ok.txt"]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses one the user picked", async () => {
+    const ok = await copyBetweenPanes({
+      from: "remote",
+      entries: [named("/r", LOSSY)],
+      destDir: "/l",
+      remote: byteBased,
+    });
+    expect(ok).toBe(false);
+    expect(api.sessionDownloadToLocalFile).not.toHaveBeenCalled();
   });
 });

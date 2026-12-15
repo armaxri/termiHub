@@ -2077,6 +2077,9 @@ const en = {
     "the name contains a character Windows does not allow",
   "transfer.unsafeName.problem.windowsReservedName": "the name is reserved on Windows",
   "transfer.unsafeName.problem.trailingDotOrSpace": "the name ends with a dot or a space",
+  "transfer.unsafeName.problem.undecodable": "the name is not valid text (UTF-8) on its system",
+  "transfer.unsafeName.problem.caseCollision":
+    "another item in the folder has the same name apart from case",
   // A folder copy never follows a symbolic link to a folder (#7723): it
   // recreates the link where the destination can hold one, else skips it.
   "transfer.linkedFolder.skipped.title.one": "Didn't copy the linked folder “{name}”",

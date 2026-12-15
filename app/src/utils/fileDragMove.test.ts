@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { FileEntry } from "@/types/connection";
 import {
+  caseVariantNames,
   describeEntries,
   findNameConflicts,
   isAlreadyExistsError,
@@ -112,6 +113,24 @@ describe("findNameConflicts / describeEntries", () => {
     const b = entry("/x/b.txt");
     expect(findNameConflicts([a, b], ["b.txt", "c.txt"])).toEqual(["b.txt"]);
     expect(findNameConflicts([a], [])).toEqual([]);
+  });
+
+  it("matches a name that differs only in case on a case-insensitive destination (#7728)", () => {
+    const readme = entry("/r/Readme.md");
+    // Exact by default: a case-sensitive destination holds both.
+    expect(findNameConflicts([readme], ["README.md"])).toEqual([]);
+    // Folded where the destination is case-insensitive (macOS, Windows).
+    expect(findNameConflicts([readme], ["README.md"], true)).toEqual(["Readme.md"]);
+    // A name in another Unicode normalization form names the same file there too.
+    const cafe = entry("/r/caf\u00e9.txt");
+    expect(findNameConflicts([cafe], ["cafe\u0301.txt"], true)).toEqual(["caf\u00e9.txt"]);
+  });
+
+  it("maps each entry to the existing spelling it would replace (#7728)", () => {
+    const entries = [entry("/r/Readme.md"), entry("/r/a.txt"), entry("/r/new.txt")];
+    expect(caseVariantNames(entries, ["README.md", "a.txt"])).toEqual({
+      "/r/Readme.md": "README.md",
+    });
   });
 
   it("describes one entry by name and several by count", () => {

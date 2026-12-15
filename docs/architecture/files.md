@@ -168,6 +168,20 @@ A transfer never destroys the user's file before the new one is complete:
 - The embedded TFTP server receives uploads the same way, and the HTTP and TFTP servers serve a
   path only when it lies inside the shared folder after following every symlink
   (`crates/core/src/embedded_servers/confine.rs`).
+- **Names that one folder treats as one.** macOS and Windows folders compare names without case
+  (and macOS without Unicode normalization), so `Readme.md` would replace `README.md`. The
+  conflict prompts compare names that way for a local destination on those systems
+  (`app/src/utils/fileDragMove.ts`), and a confirmed replacement is written under the existing
+  spelling. The final rename of a download refuses a destination that exists only under another
+  spelling, so a path that skipped the prompt cannot replace it either. In a folder copy onto
+  such a folder, a sibling that differs from an earlier one only in case (`Makefile`, `makefile`)
+  is skipped and listed in the failure toast instead of overwriting it
+  (`app/src/services/remoteNameGuard.ts`).
+- **Names that are not valid UTF-8.** A listing decodes them lossily (the bytes become U+FFFD),
+  so the name and path it reports do not address the file. A folder copy skips and reports such a
+  name in either direction, a picked entry is refused, and the local file operations refuse a
+  path whose name has such a twin in its folder (`ensure_addressable` in
+  `crates/core/src/files/local.rs`) instead of acting on another file.
 
 ## Persistence and relaunch
 
