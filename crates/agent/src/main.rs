@@ -28,6 +28,8 @@ mod store_version;
 // system-test builds, never into a default `--release` agent.
 #[cfg(any(debug_assertions, feature = "test-hooks"))]
 mod test_parent_watchdog;
+#[cfg(any(debug_assertions, feature = "test-hooks"))]
+mod test_read_gate;
 mod transport;
 mod update;
 

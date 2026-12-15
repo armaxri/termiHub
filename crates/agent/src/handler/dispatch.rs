@@ -2336,6 +2336,10 @@ fn register_files_read(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
         let browser =
             resolve_file_browser(&session_manager, &connection_store, p.connection_id).await?;
 
+        // A read the lanes suite holds open; absent from a release agent.
+        #[cfg(any(debug_assertions, feature = "test-hooks"))]
+        crate::test_read_gate::hold(&p.path).await;
+
         // The whole file goes back in one reply line, which the desktop caps
         // (#7663): refuse a file over the whole-file limit before reading it,
         // and again by what was read, for a file that grew meanwhile. A

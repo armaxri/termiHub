@@ -10,6 +10,7 @@
 #     agent when a PID disappears (#3641)
 #   - TERMIHUB_TEST_STARTUP_DELAY_MS: the #1579 listener startup delay
 #   - TERMIHUB_AGENT_TEST_PENDING_UPDATE: the self-update test hook
+#   - TERMIHUB_AGENT_TEST_READ_GATE: a whole-file read held open (#7663)
 # The names are read from their Rust definitions, so the guard cannot drift
 # from the code. A name appearing in a binary means the hook was compiled in.
 #
@@ -27,7 +28,7 @@ set -euo pipefail
 export LC_ALL=C
 
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
-    sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit 0
 fi
 
@@ -55,6 +56,7 @@ add_name() {
 add_name test_parent_watchdog.rs 's/^pub const PARENT_PID_ENV: &str = "\(.*\)";$/\1/p'
 add_name io/tcp.rs 's/^ *if let Some(ms) = std::env::var("\(TERMIHUB_TEST_[A-Z_]*\)")$/\1/p'
 add_name update/test_hook.rs 's/^pub const TEST_PENDING_UPDATE_ENV: &str = "\(.*\)";$/\1/p'
+add_name test_read_gate.rs 's/^pub const TEST_READ_GATE_ENV: &str = "\(.*\)";$/\1/p'
 
 found=0
 for bin in "$@"; do
