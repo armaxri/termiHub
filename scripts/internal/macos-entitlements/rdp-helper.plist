@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime entitlements of termihub-rdp-helper (#7577). The helper is
+  a plain network client (no JIT, no third-party libraries loaded at run
+  time), so it needs no runtime exception. See app.plist.
+-->
+<plist version="1.0">
+<dict/>
+</plist>

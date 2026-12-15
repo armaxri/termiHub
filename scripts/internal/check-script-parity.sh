@@ -89,6 +89,7 @@ ALLOWLIST=(
   "scripts/internal/setup-macos-signing-identity.sh"  # one-time maintainer identity setup
   "scripts/internal/macos-signing-keychain.sh"  # temp keychain for the identity (release CI)
   "scripts/internal/macos-codesign.sh"          # sign/re-sign the .app (release CI, sidecar builds)
+  "scripts/internal/macos-notarize.sh"          # Developer ID notarization (release CI, #7577)
   # Isolated macOS signing phases (#5781): run by release.yml's macOS-only
   # sign-macos-* jobs and build-app's macOS legs, plus its local macOS dry run.
   "scripts/internal/macos-release-signing.sh"       # CI-only helper/app signing phases (macOS)

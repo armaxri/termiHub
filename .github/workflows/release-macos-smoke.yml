@@ -44,11 +44,12 @@ name: Release macOS Smoke
 # retired) and asserts `uname -m` is x86_64 so it cannot silently run under
 # Rosetta on an arm64 host.
 #
-# No Apple Developer account (maintainer decision): the bundle is self-signed (or
-# ad hoc), not Developer ID signed or notarized, so Gatekeeper (`spctl`) always
-# rejects it. The verify
-# step logs spctl's verdict; the Gatekeeper step asserts that rejection on a
-# quarantined copy, and that the README's workaround then lets the app start.
+# Without a Developer ID the bundle is self-signed (or ad hoc), not notarized,
+# so Gatekeeper (`spctl`) rejects it: the verify step logs spctl's verdict; the
+# Gatekeeper step asserts that rejection on a quarantined copy, and that the
+# README's workaround then lets the app start. A Developer ID signed bundle
+# (its signature names a team, #7577) was notarized: both steps then require
+# Gatekeeper to ACCEPT it and the ticket to be stapled.
 #
 # The GUI launch check does not use scripts/smoke-test.sh: its macOS path drives
 # the app through System Events (osascript), which needs Accessibility/Automation
@@ -302,9 +303,20 @@ jobs:
           fi
           codesign -dv "$APP" 2>&1
 
-          echo "=== Gatekeeper assessment (advisory: unsigned beta, no Developer ID) ==="
-          if ! spctl --assess --type exec --verbose=2 "$APP" 2>&1; then
-            echo "::notice::spctl rejected the bundle (expected without a Developer ID)"
+          # A Developer ID signature (#7577) names its team; then the build was
+          # notarized and Gatekeeper must accept it. Otherwise advisory.
+          TEAM="$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+          if [ -n "$TEAM" ] && [ "$TEAM" != "not set" ]; then
+            echo "=== Gatekeeper assessment (hard gate: Developer ID $TEAM, notarized) ==="
+            spctl --assess --type exec --verbose=2 "$APP" 2>&1 ||
+              { echo "::error::Gatekeeper rejects the Developer ID signed bundle"; exit 1; }
+            xcrun stapler validate "$APP" ||
+              { echo "::error::the notarization ticket is not stapled to $APP"; exit 1; }
+          else
+            echo "=== Gatekeeper assessment (advisory: unsigned beta, no Developer ID) ==="
+            if ! spctl --assess --type exec --verbose=2 "$APP" 2>&1; then
+              echo "::notice::spctl rejected the bundle (expected without a Developer ID)"
+            fi
           fi
 
           PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"

@@ -2615,19 +2615,21 @@ password exist as the GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and
 
 ### macOS Signing Identity
 
-There is no Apple Developer account,
-so there is no Developer ID and no notarization. Once the one-time setup below is done, release builds are signed with a **self-signed
+There is no Apple Developer account yet, so releases are not notarized. Once the one-time setup below is done, release builds are signed with a **self-signed
 code-signing certificate** that the project holds itself. It changes nothing for Gatekeeper (the
 "unverified developer" step on first install stays, see the release notes); what it fixes is
-the **keychain**.
+the **keychain**. A **Developer ID mode with notarization** is built into the same pipeline and
+stays off until the maintainer provides an Apple Developer ID
+([Developer ID signing and notarization](#developer-id-signing-and-notarization)).
 
 macOS ties a keychain item to the _designated requirement_ (DR) of the app that saved it, and
 only an app satisfying that DR reads it without a prompt:
 
-| Signature            | Designated requirement                                                 | After an update                                                                       |
-| -------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Ad hoc               | `cdhash H"<build hash>"`, new for every build                          | The new build is a stranger: access prompt or `errSecAuthFailed` for every saved item |
-| Self-signed identity | `identifier "com.termihub.app" and certificate root = H"<cert SHA-1>"` | Same DR as the build that saved the item: read silently                               |
+| Signature            | Designated requirement                                                                                      | After an update                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Ad hoc               | `cdhash H"<build hash>"`, new for every build                                                               | The new build is a stranger: access prompt or `errSecAuthFailed` for every saved item |
+| Self-signed identity | `identifier "com.termihub.app" and certificate root = H"<cert SHA-1>"`                                      | Same DR as the build that saved the item: read silently                               |
+| Developer ID         | `identifier "com.termihub.app" and anchor apple generic and … and certificate leaf[subject.OU] = <Team ID>` | Same DR for every build of the team, across certificate renewals: read silently       |
 
 (A self-signed certificate is its own root, so codesign writes `certificate root`; it is the
 same certificate as the leaf.)
@@ -2688,7 +2690,9 @@ pinned in
 - nothing pinned: ad-hoc signing, with a `::notice::`;
 - pinned, but the `MACOS_SIGNING_P12_BASE64` / `MACOS_SIGNING_P12_PASSWORD` secrets missing, or
   holding another certificate: the build fails, because an ad-hoc or differently signed release
-  would cost every user their keychain access.
+  would cost every user their keychain access;
+- only one of the two secrets set, or both `certificateSha1` and `teamId` pinned: the build fails;
+- `teamId` pinned instead of a SHA-1: the Developer ID mode below.
 
 **Environment (recommended, maintainer):** both `sign-macos-*` jobs run in the
 `macos-signing` GitHub environment (GitHub creates it on the first run if it does not exist), the
@@ -2706,11 +2710,11 @@ wrong digests); your login keychain, default keychain and search list are never 
 (`check-script-headless.sh` runs it on macOS). In CI, `gh workflow run release.yml --ref
 <branch> -f dry_run=true` runs the four phases for real (see [Release dry run](#release-dry-run)).
 
-Hardened runtime (`--options runtime`) is not enabled: it is only needed for notarization, it
-does not change the DR, and its library validation would stop the plugin runner from loading
-third-party plugin libraries (a self-signed identity has no Team ID to match). The standalone
-agent binaries are not signed with the identity: they are not in the app bundle and run on
-remote hosts, where no keychain item depends on them.
+The self-signed identity signs without the hardened runtime (`--options runtime`): only
+notarization needs it, and notarization needs a Developer ID. The Developer ID mode turns it on.
+The standalone agent binaries are not signed with the identity: they are not in the app bundle
+and run on remote hosts, where no keychain item depends on them and no browser download puts them
+in quarantine.
 
 - **One-time setup (maintainer, on a Mac):**
 
@@ -2739,6 +2743,88 @@ remote hosts, where no keychain item depends on them.
 - **The fallback for users stays:** if macOS asks for keychain access, **Always Allow** trusts the
   build that asked. People who never want OS keychain prompts can use the master-password
   credential store instead (Settings ▸ Passwords), which no code signature affects.
+
+#### Developer ID signing and notarization
+
+The pipeline can sign with an Apple **Developer ID Application** certificate and notarize the
+result, so Gatekeeper opens termiHub without the unsigned-beta workaround
+([#7577](https://github.com/armaxri/termiHub/issues/7577)). It stays off while
+`scripts/internal/macos-signing-identity.json` pins no `teamId` and none of the secrets below
+are set; releases are then signed exactly as described above.
+
+**What the mode does** (the same four phases, the same two `sign-macos-*` jobs):
+
+- [`macos-codesign.sh`](../scripts/internal/macos-codesign.sh) signs every binary with the
+  hardened runtime, Apple's secure timestamp (`--timestamp`) and its own entitlements from
+  [`scripts/internal/macos-entitlements/`](../scripts/internal/macos-entitlements/):
+  - `app.plist` (the app and its main executable): no exceptions;
+  - `rdp-helper.plist`: no exceptions;
+  - `plugin-runner.plist`: `com.apple.security.cs.disable-library-validation`, because the
+    runner loads third-party plugin libraries that are not signed by termiHub's team. termiHub's
+    own plugin trust checks and the runner's OS sandbox still apply.
+- After the re-sign, `preflight` checks every Mach-O file offline: `codesign --verify --strict`,
+  the hardened runtime flag, a secure timestamp, exactly the listed entitlements and no
+  `get-task-allow`.
+- [`macos-signing.mjs`](../scripts/internal/macos-signing.mjs) requires the app's and the
+  helpers' designated requirements to name the pinned Team ID.
+- [`macos-notarize.sh`](../scripts/internal/macos-notarize.sh) notarizes the app with
+  `notarytool` and an App Store Connect API key and staples it. After the DMG swap, it signs,
+  notarizes and staples the DMG. A rejected submission prints Apple's notary log and fails the
+  job. `spctl` must accept the app and the DMG. The updater `.app.tar.gz` is built from the
+  stapled app.
+- [`release-macos-smoke.yml`](../.github/workflows/release-macos-smoke.yml) and
+  `release-smoke-gatekeeper.sh` see the team in the signature and then require Gatekeeper to
+  **accept** the quarantined app, with the ticket stapled.
+
+**Fail closed.** The secrets are all or none. The build fails when only some of them are set,
+when the notarization secrets are set but no `teamId` is pinned, when a `teamId` is pinned but a
+secret is missing, and when the `.p12` is not a Developer ID Application certificate of the
+pinned team.
+
+**What the maintainer provides:**
+
+1. Membership in the Apple Developer Program.
+2. A **Developer ID Application** certificate, exported from Keychain Access with its private key
+   as a `.p12` with a password.
+3. An **App Store Connect API key** (Users and Access ▸ Integrations ▸ App Store Connect API,
+   role Developer): the `.p8` file, its key ID and the issuer ID.
+4. These secrets in **Settings ▸ Environments ▸ macos-signing**:
+
+   | Secret                       | Value                           |
+   | ---------------------------- | ------------------------------- |
+   | `MACOS_SIGNING_P12_BASE64`   | `base64 -i developer-id.p12`    |
+   | `MACOS_SIGNING_P12_PASSWORD` | the `.p12` password             |
+   | `APPLE_API_KEY_P8_BASE64`    | `base64 -i AuthKey_<KEY_ID>.p8` |
+   | `APPLE_API_KEY_ID`           | the key ID (10 characters)      |
+   | `APPLE_API_ISSUER`           | the issuer ID (a UUID)          |
+
+   The two `MACOS_SIGNING_P12_*` secrets replace the self-signed identity's.
+
+5. A PR that sets `"teamId": "<Team ID>"` and clears `certificateSha1` and `subject` in
+   `scripts/internal/macos-signing-identity.json`.
+
+**One-time release dry run.** Before merging that PR, dispatch a dry run on its branch
+(`gh workflow run release.yml --ref <branch> -f dry_run=true`; the `macos-signing` environment's
+deployment-branch rule must allow it, see [Release dry run](#release-dry-run)). It must show
+`Notarization: on`, two accepted submissions per architecture (the app and the DMG), and green
+`Install smoke - macOS (dry run)` jobs in which Gatekeeper accepts the app. A rejection prints the
+notary log in `Sign macOS App`. Only this run talks to Apple: the
+[`macos-signing-smoke.yml`](../.github/workflows/macos-signing-smoke.yml) workflow and
+`test-macos-release-signing.sh` cover everything else with a throwaway identity, including the
+hardened runtime, the plugin runner loading a library signed by someone else, the preflight and
+the all-or-none rules.
+
+**One keychain prompt per saved item when the identity switches.** The Developer ID's DR names
+the team, not the self-signed certificate (or the ad-hoc build hash), so the first notarized
+release is a new app to the keychain. macOS asks once per item the previous release saved
+(**Always Allow** answers it for good), the same cost as replacing a lost certificate. Say so in
+the release notes of that release. From then on the DR stays the same, also across renewals of
+the Developer ID certificate. With the switch, also update the Gatekeeper steps in
+[docs/installation.md](installation.md), which describe the unsigned beta.
+
+Not part of this mode: the `keychain-access-groups` entitlement for OS-enforced biometric unlock,
+which also needs an Apple provisioning profile
+([credentials.md](architecture/credentials.md)).
 
 ### Hotfix Process
 

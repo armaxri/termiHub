@@ -651,6 +651,25 @@ describe("the macOS signing identity never meets third-party build code (#5781)"
     expect(c).not.toMatch(/\bcodesign\b/);
   });
 
+  // #7577: the App Store Connect API key for notarization reaches only
+  // sign-macos-app, in one step that writes it to a file and is cleaned up.
+  it("only sign-macos-app receives the APPLE_API_* notarization secrets, in one step", () => {
+    const NOTARY = /\bAPPLE_API_[A-Z0-9_]+/;
+    expect(ids.filter((id) => NOTARY.test(code(id)))).toEqual(["sign-macos-app"]);
+    for (const [file, text] of workflowFiles()) {
+      if (file.endsWith("/release.yml")) continue;
+      expect(stripComments(text), file).not.toMatch(NOTARY);
+    }
+    const c = code("sign-macos-app");
+    for (const name of ["APPLE_API_KEY_P8_BASE64", "APPLE_API_KEY_ID", "APPLE_API_ISSUER"]) {
+      expect(c.match(new RegExp(`secrets\\.${name} \\}\\}`, "g")), name).toHaveLength(1);
+    }
+    expect(c).toContain("run: scripts/internal/macos-notarize.sh ci-setup");
+    expect(c).toMatch(
+      /if: always\(\) && steps\.notary\.outputs\.enabled == 'true'\n(?:[^\n]*\n)*?\s+run: scripts\/internal\/macos-notarize\.sh cleanup /
+    );
+  });
+
   it("the signing jobs execute nothing that was built", () => {
     const runnerChecks = PHASES.match(/verify-plugin-runner-bundle\.sh"[^\n]*/g) ?? [];
     expect(runnerChecks.length).toBeGreaterThan(0);

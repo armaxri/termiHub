@@ -100,6 +100,7 @@ SCRIPTS=(
   "scripts/internal/macos-codesign.sh"
   "scripts/internal/macos-dmg-layout.sh"
   "scripts/internal/macos-signing-keychain.sh"
+  "scripts/internal/macos-notarize.sh"
   "scripts/internal/macos-release-signing.sh"
   "scripts/internal/native-sshd-fixture.sh"
   "scripts/internal/readme-screenshots.sh"

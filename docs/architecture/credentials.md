@@ -467,6 +467,10 @@ password unlock.
 **Known limitations.** Release builds are self-signed, without a Developer ID, so on macOS every
 build uses the app-enforced path (Settings: "Less secure: …"). A build signed with a Developer ID
 and the `keychain-access-groups` entitlement would upgrade existing enrollments on their next
-unlock.
+unlock. The release pipeline's Developer ID mode (off until the maintainer provides the
+certificate, see [contributing.md](../contributing.md#developer-id-signing-and-notarization))
+does not add that entitlement: it needs an Apple provisioning profile as well. Switching
+the signing identity changes the app's designated requirement, so macOS asks once more for each
+keychain item the previous release saved.
 Windows uses the OS-enforced Hello key wherever Hello key credentials are set up. Windows cannot
 detect a newly enrolled finger. Linux has no biometric unlock (polkit verifies export only).

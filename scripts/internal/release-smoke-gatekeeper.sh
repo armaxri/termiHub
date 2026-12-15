@@ -21,8 +21,10 @@
 #      pid whose executable lies inside this copy; that pid, and only that pid,
 #      is then stopped.
 #
-# If Gatekeeper ever ACCEPTS the bundle (a Developer ID signed and notarized
-# build), step 4 fails on purpose: update this smoke and docs/installation.md together.
+# A Developer ID signed bundle (its signature names a team, #7577) was
+# notarized: step 4 then requires Gatekeeper to ACCEPT the quarantined copy and
+# the ticket to be stapled. If Gatekeeper accepts a bundle WITHOUT a team, step
+# 4 fails on purpose: update this smoke and docs/installation.md together.
 #
 # Usage:
 #   release-smoke-gatekeeper.sh --dmg <path> [--out <dir>] \
@@ -170,15 +172,34 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-section "4. Gatekeeper rejects the unsigned beta"
+TEAM="$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+[ "$TEAM" != "not set" ] || TEAM=""
 rc=0
-spctl --assess --type exec --verbose=2 "$APP" >"$OUT/spctl.log" 2>&1 || rc=$?
-sed 's/^/    | /' "$OUT/spctl.log"
-if [ "$rc" -ne 0 ]; then
-  pass "spctl rejected the quarantined bundle (exit $rc), as the install guide describes"
+if [ -n "$TEAM" ]; then
+  section "4. Gatekeeper accepts the notarized Developer ID build (team $TEAM)"
+  spctl --assess --type exec --verbose=2 "$APP" >"$OUT/spctl.log" 2>&1 || rc=$?
+  sed 's/^/    | /' "$OUT/spctl.log"
+  if [ "$rc" -eq 0 ]; then
+    pass "spctl accepted the quarantined Developer ID bundle"
+  else
+    fail "spctl rejected the Developer ID signed bundle (exit $rc): is it notarized?"
+  fi
+  if xcrun stapler validate "$APP" >"$OUT/stapler.log" 2>&1; then
+    pass "the notarization ticket is stapled to the app"
+  else
+    fail "no stapled notarization ticket on the app"
+    sed 's/^/    | /' "$OUT/stapler.log"
+  fi
 else
-  fail "spctl ACCEPTED the bundle: if it is now Developer ID signed and notarized," \
-    "update this smoke and the install steps in docs/installation.md"
+  section "4. Gatekeeper rejects the unsigned beta"
+  spctl --assess --type exec --verbose=2 "$APP" >"$OUT/spctl.log" 2>&1 || rc=$?
+  sed 's/^/    | /' "$OUT/spctl.log"
+  if [ "$rc" -ne 0 ]; then
+    pass "spctl rejected the quarantined bundle (exit $rc), as the install guide describes"
+  else
+    fail "spctl ACCEPTED a bundle without a Developer ID team:" \
+      "update this smoke and the install steps in docs/installation.md"
+  fi
 fi
 
 # ---------------------------------------------------------------------------

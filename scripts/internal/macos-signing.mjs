@@ -11,20 +11,28 @@
 //     root = H"<sha1>"` (a self-signed certificate is its own root; a chained
 //     one may read `certificate leaf`). Every build signed by the same
 //     certificate has the SAME DR, so saved passwords keep working.
+//   - Code signed with an Apple Developer ID gets `identifier "<id>" and
+//     anchor apple generic and ... and certificate leaf[subject.OU] = <TEAMID>`
+//     (#7577): the DR names the Apple Team ID, not one certificate, so it
+//     survives a renewed Developer ID certificate too.
 //
 // This module parses `codesign -d -r-` output and checks that a signature
 // carries the pinned identity, so release.yml and the one-time setup script
 // (setup-macos-signing-identity.sh) can prove the DR before anything ships.
-// The pinned certificate lives in macos-signing-identity.json (public data:
-// the SHA-1 the DR names, plus the subject for humans).
+// The pin lives in macos-signing-identity.json (public data): either the SHA-1
+// of the self-signed certificate the DR names, plus the subject for humans, or
+// the Team ID of a Developer ID (`teamId`, #7577). Never both.
 //
 // CLI (macOS: runs `codesign -d -r- <path>` itself):
 //   node scripts/internal/macos-signing.mjs pinned [--file <pin.json>]
 //       Print the pinned certificate SHA-1 ("" while none is set up).
-//   node scripts/internal/macos-signing.mjs check --cert-sha1 <hex>
+//   node scripts/internal/macos-signing.mjs pinned-team [--file <pin.json>]
+//       Print the pinned Developer ID Team ID ("" while none is set up).
+//   node scripts/internal/macos-signing.mjs check (--cert-sha1 <hex> | --team-id <id>)
 //       [--identifier <id>] <path>...
-//       Exit 1 unless every <path> is signed by that certificate (and, with
-//       --identifier, under that identifier).
+//       Exit 1 unless every <path> is signed by that certificate, or by a
+//       Developer ID of that team (and, with --identifier, under that
+//       identifier).
 //   node scripts/internal/macos-signing.mjs same <path> <path>...
 //       Exit 1 unless every <path> has the same certificate-based DR. Ad-hoc
 //       signatures fail: their DR is the build hash and never matches.
@@ -41,6 +49,37 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PIN_FILE = path.join(HERE, "macos-signing-identity.json");
 
 const SHA1_RE = /^[0-9a-f]{40}$/;
+/** An Apple Team ID: ten upper-case letters and digits. */
+const TEAM_ID_RE = /^[A-Z0-9]{10}$/;
+
+/**
+ * The Developer ID part of a designated requirement, as codesign writes it:
+ * anchored at Apple, issued by the Developer ID CA (the intermediate's marker
+ * OID), a Developer ID Application leaf (the leaf's marker OID), and the team.
+ */
+const DEVELOPER_ID_DR_RE = new RegExp(
+  '^(?:identifier\\s+(?:"([^"]+)"|([^\\s"]+))\\s+and\\s+)?' +
+    "anchor\\s+apple\\s+generic\\s+and\\s+" +
+    "certificate\\s+1\\[field\\.1\\.2\\.840\\.113635\\.100\\.6\\.2\\.6\\]\\s*/\\*\\s*exists\\s*\\*/\\s+and\\s+" +
+    "certificate\\s+leaf\\[field\\.1\\.2\\.840\\.113635\\.100\\.6\\.1\\.13\\]\\s*/\\*\\s*exists\\s*\\*/\\s+and\\s+" +
+    'certificate\\s+leaf\\[subject\\.OU\\]\\s*=\\s*(?:"([A-Z0-9]{10})"|([A-Z0-9]{10}))$'
+);
+
+/**
+ * Validate an Apple Team ID.
+ *
+ * @param {string} value
+ * @returns {string} the Team ID
+ */
+export function normalizeTeamId(value) {
+  const id = String(value ?? "").trim();
+  if (!TEAM_ID_RE.test(id)) {
+    throw new Error(
+      `not an Apple Team ID (10 upper-case letters/digits): ${JSON.stringify(value)}`
+    );
+  }
+  return id;
+}
 
 /**
  * Normalise a certificate SHA-1 as printed by openssl (`AB:CD:...`),
@@ -82,6 +121,7 @@ export function extractDesignatedRequirement(output) {
  *
  * @param {string} requirement e.g. `identifier "com.termihub.app" and certificate root = H"<sha1>"`
  * @returns {{kind: "certificate", identifier: string | null, slot: "leaf" | "root", certSha1: string}
+ *   | {kind: "developer-id", identifier: string | null, teamId: string}
  *   | {kind: "cdhash", cdhash: string}
  *   | {kind: "other", requirement: string}}
  */
@@ -107,20 +147,35 @@ export function parseRequirement(requirement) {
       certSha1: cert[4].toLowerCase(),
     };
   }
+  const devId = DEVELOPER_ID_DR_RE.exec(text);
+  if (devId) {
+    return {
+      kind: "developer-id",
+      identifier: devId[1] ?? devId[2] ?? null,
+      teamId: devId[3] ?? devId[4],
+    };
+  }
   return { kind: "other", requirement: text };
 }
 
 /**
- * Check one `codesign -d -r-` output against the pinned certificate.
+ * Check one `codesign -d -r-` output against the pin: a self-signed
+ * certificate (`certSha1`) or a Developer ID team (`teamId`), exactly one.
  *
  * @param {string} output codesign output
- * @param {{certSha1: string, identifier?: string, label?: string}} expected
+ * @param {{certSha1?: string, teamId?: string, identifier?: string, label?: string}} expected
  * @returns {string} the designated requirement (for logging)
- * @throws {Error} naming what is wrong (ad hoc, another certificate, wrong identifier)
+ * @throws {Error} naming what is wrong (ad hoc, another certificate or team, wrong identifier)
  */
 export function checkDesignatedRequirement(output, expected) {
   const label = expected.label ?? "binary";
-  const want = normalizeSha1(expected.certSha1);
+  const hasCert = expected.certSha1 !== undefined && expected.certSha1 !== "";
+  const hasTeam = expected.teamId !== undefined && expected.teamId !== "";
+  if (hasCert === hasTeam) {
+    throw new Error("expected exactly one of a certificate SHA-1 and a Team ID");
+  }
+  const wantCert = hasCert ? normalizeSha1(expected.certSha1) : null;
+  const wantTeam = hasTeam ? normalizeTeamId(expected.teamId) : null;
   const requirement = extractDesignatedRequirement(output);
   if (requirement === null) {
     throw new Error(`${label}: codesign printed no designated requirement (unsigned?)`);
@@ -132,11 +187,24 @@ export function checkDesignatedRequirement(output, expected) {
         "keychain access would not survive an update"
     );
   }
-  if (dr.kind !== "certificate") {
-    throw new Error(`${label}: unexpected designated requirement: ${dr.requirement}`);
-  }
-  if (dr.certSha1 !== want) {
-    throw new Error(`${label}: signed by certificate ${dr.certSha1}, expected the pinned ${want}`);
+  if (wantCert !== null) {
+    if (dr.kind !== "certificate") {
+      throw new Error(`${label}: unexpected designated requirement: ${requirement}`);
+    }
+    if (dr.certSha1 !== wantCert) {
+      throw new Error(
+        `${label}: signed by certificate ${dr.certSha1}, expected the pinned ${wantCert}`
+      );
+    }
+  } else {
+    if (dr.kind !== "developer-id") {
+      throw new Error(
+        `${label}: not a Developer ID designated requirement (expected team ${wantTeam}): ${requirement}`
+      );
+    }
+    if (dr.teamId !== wantTeam) {
+      throw new Error(`${label}: signed by team ${dr.teamId}, expected the pinned ${wantTeam}`);
+    }
   }
   if (expected.identifier !== undefined && dr.identifier !== expected.identifier) {
     throw new Error(
@@ -162,7 +230,7 @@ export function checkSameRequirement(signatures) {
     const requirement = extractDesignatedRequirement(output);
     if (requirement === null) throw new Error(`${label}: no designated requirement`);
     const dr = parseRequirement(requirement);
-    if (dr.kind !== "certificate") {
+    if (dr.kind !== "certificate" && dr.kind !== "developer-id") {
       throw new Error(`${label}: not certificate-based (${requirement})`);
     }
     if (first === null) {
@@ -186,6 +254,18 @@ export function readPinned(file = PIN_FILE) {
   const data = JSON.parse(readFileSync(file, "utf8"));
   const value = String(data.certificateSha1 ?? "");
   return value === "" ? "" : normalizeSha1(value);
+}
+
+/**
+ * Read the pinned Developer ID Team ID.
+ *
+ * @param {string} [file]
+ * @returns {string} the Team ID, or "" while no Developer ID is set up
+ */
+export function readPinnedTeam(file = PIN_FILE) {
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  const value = String(data.teamId ?? "");
+  return value === "" ? "" : normalizeTeamId(value);
 }
 
 function codesignRequirement(target) {
@@ -216,22 +296,32 @@ export function runCli(args, readRequirement = codesignRequirement) {
     if (rest.length > 0) throw new Error("usage: pinned [--file <pin.json>]");
     return `${readPinned()}\n`;
   }
+  if (command === "pinned-team") {
+    if (rest.length === 2 && rest[0] === "--file") return `${readPinnedTeam(rest[1])}\n`;
+    if (rest.length > 0) throw new Error("usage: pinned-team [--file <pin.json>]");
+    return `${readPinnedTeam()}\n`;
+  }
   if (command === "check") {
     let certSha1;
+    let teamId;
     let identifier;
     const targets = [];
     for (let i = 0; i < rest.length; i++) {
       if (rest[i] === "--cert-sha1") certSha1 = rest[++i];
+      else if (rest[i] === "--team-id") teamId = rest[++i];
       else if (rest[i] === "--identifier") identifier = rest[++i];
       else if (rest[i].startsWith("--")) throw new Error(`unknown option: ${rest[i]}`);
       else targets.push(rest[i]);
     }
-    if (!certSha1) throw new Error("check needs --cert-sha1 <hex>");
+    if (!certSha1 === !teamId) {
+      throw new Error("check needs exactly one of --cert-sha1 <hex> and --team-id <id>");
+    }
     if (targets.length === 0) throw new Error("check needs at least one path");
     return targets
       .map((target) => {
         const dr = checkDesignatedRequirement(readRequirement(target), {
           certSha1,
+          teamId,
           identifier,
           label: target,
         });
@@ -245,7 +335,9 @@ export function runCli(args, readRequirement = codesignRequirement) {
     );
     return `ok  ${rest.length} signatures share: ${requirement}\n`;
   }
-  throw new Error(`unknown command: ${command ?? "(none)"} (expected pinned, check or same)`);
+  throw new Error(
+    `unknown command: ${command ?? "(none)"} (expected pinned, pinned-team, check or same)`
+  );
 }
 
 if (isMainModule(import.meta.url)) {

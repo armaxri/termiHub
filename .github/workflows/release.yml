@@ -1431,7 +1431,9 @@ jobs:
   # swaps the app into Tauri's DMG (drag-to-install layout kept) and, when the
   # updater is set up, builds the .app.tar.gz from the app in that DMG. The
   # DMGs and updater bundles go on as release-app-macos, their digests as
-  # release-updater-digest-macos for sign-updater. Read-only; runs in a dry run.
+  # release-updater-digest-macos for sign-updater. With a Developer ID pinned
+  # (teamId, #7577) it also notarizes and staples the app and the DMG, with the
+  # APPLE_API_* secrets of the same environment. Read-only; runs in a dry run.
   sign-macos-app:
     name: Sign macOS App
     needs: [verify-version, verify-supply-chain, release-version, sign-macos-helpers, build-app-macos]
@@ -1484,6 +1486,19 @@ jobs:
           MACOS_SIGNING_P12_BASE64: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
           MACOS_SIGNING_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
         run: scripts/internal/macos-signing-keychain.sh ci-import
+
+      # Developer ID notarization (#7577): the App Store Connect API key reaches
+      # this one step only, which writes it to a 0600 file in RUNNER_TEMP. All
+      # three secrets or none; with a teamId pin all three are required. Without
+      # either nothing is notarized and the build signs exactly as before.
+      - name: Set up notarization
+        id: notary
+        shell: bash
+        env:
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: scripts/internal/macos-notarize.sh ci-setup
 
       - name: Sign the apps and rebuild the DMGs and updater bundles
         shell: bash
@@ -1538,6 +1553,11 @@ jobs:
         if: always() && steps.macsign.outputs.enabled == 'true'
         shell: bash
         run: scripts/internal/macos-signing-keychain.sh delete "$TERMIHUB_MACOS_SIGNING_KEYCHAIN"
+
+      - name: Remove the notarization key
+        if: always() && steps.notary.outputs.enabled == 'true'
+        shell: bash
+        run: scripts/internal/macos-notarize.sh cleanup "$TERMIHUB_MACOS_NOTARY_KEY"
 
   # Sign the in-app updater bundles (#5761), shaped like sign-agent-binaries:
   # the ONLY job that receives TAURI_SIGNING_PRIVATE_KEY, and it runs no

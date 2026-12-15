@@ -17,15 +17,21 @@
 #   scripts/internal/macos-signing-keychain.sh ci-import
 #       release.yml: decide how the macOS build is signed. Reads the secrets
 #       MACOS_SIGNING_P12_BASE64 / MACOS_SIGNING_P12_PASSWORD from the
-#       environment and the pin scripts/internal/macos-signing-identity.json:
+#       environment and the pin scripts/internal/macos-signing-identity.json
+#       (certificateSha1 for the self-signed identity, teamId for a Developer
+#       ID, #7577; never both):
+#         * only one of the two secrets set -> ::error:: (partly configured)
 #         * no pin              -> ad-hoc signing, with a ::notice::
 #         * pin, no secret      -> ::error:: (would silently ship ad hoc again)
-#         * pin, other cert     -> ::error::
+#         * pin, other cert     -> ::error:: (teamId: a certificate that is not
+#           a Developer ID Application certificate of that team)
 #         * pin, matching cert  -> keychain in $RUNNER_TEMP; exports
 #           TERMIHUB_MACOS_SIGNING_IDENTITY / TERMIHUB_MACOS_SIGNING_KEYCHAIN
-#           to $GITHUB_ENV (read by build-rdp-sidecar.sh, build-plugin-runner.sh
-#           and the re-sign step) and enabled=true to $GITHUB_OUTPUT.
-#       MACOS_SIGNING_PIN_FILE overrides the pin file (local testing only).
+#           (and, for a teamId pin, TERMIHUB_MACOS_SIGNING_TEAM_ID) to
+#           $GITHUB_ENV (read by the signing steps) and enabled=true (and
+#           developer_id=true|false) to $GITHUB_OUTPUT.
+#       MACOS_SIGNING_PIN_FILE overrides the pin file and
+#       MACOS_SIGNING_KEYCHAIN_NAME the keychain's file name (local testing only).
 #   --help, -h  Show this help.
 #
 # The keychain password is random, never printed, and only lives in this
@@ -40,7 +46,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PIN_FILE="${MACOS_SIGNING_PIN_FILE:-$SCRIPT_DIR/macos-signing-identity.json}"
 
 usage() {
-    sed -n '3,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -117,19 +123,63 @@ delete_keychain() {
     security delete-keychain "$kc"
 }
 
+# developer_id_cert <keychain> <sha1> <team-id>: the identity is an Apple
+# Developer ID Application certificate of <team-id> (subject OU and CN, issuer).
+# Apple's notarization and the Gatekeeper gate check the chain itself; this
+# catches the wrong certificate (another team, an Apple Development or a
+# self-signed one) before anything is signed.
+developer_id_cert() {
+    local kc="$1" sha1="$2" team="$3" pem subject issuer
+    pem="$(security find-certificate -a -Z -p "$kc" | awk -v want="$sha1" '
+        /^SHA-1 hash:/ { hit = (tolower($3) == want) }
+        hit && /-----BEGIN CERTIFICATE-----/ { on = 1 }
+        on { print }
+        hit && /-----END CERTIFICATE-----/ { exit }
+    ')"
+    [ -n "$pem" ] || return 1
+    subject="$(openssl x509 -noout -subject -nameopt RFC2253 <<<"$pem")" || return 1
+    issuer="$(openssl x509 -noout -issuer -nameopt RFC2253 <<<"$pem")" || return 1
+    echo "certificate: $subject"
+    echo "issued by:   $issuer"
+    grep -Eq "(^subject= ?|,)OU=$team(,|$)" <<<"$subject" || return 1
+    grep -Eq "(^subject= ?|,)CN=Developer ID Application: .*\($team\)" <<<"$subject" || return 1
+    grep -Eq "(^issuer= ?|,)CN=Developer ID Certification Authority(,|$)" <<<"$issuer" || return 1
+}
+
 ci_import() {
-    local pinned sha1
+    local pinned team sha1 have_p12 have_pw kc
     : "${GITHUB_ENV:?ci-import runs in GitHub Actions (GITHUB_ENV unset)}"
     : "${GITHUB_OUTPUT:?ci-import runs in GitHub Actions (GITHUB_OUTPUT unset)}"
     : "${RUNNER_TEMP:?ci-import runs in GitHub Actions (RUNNER_TEMP unset)}"
+    kc="${MACOS_SIGNING_KEYCHAIN_NAME:-termihub-signing.keychain-db}"
+    case "$kc" in
+    */*) die "MACOS_SIGNING_KEYCHAIN_NAME must be a file name, not a path" ;;
+    *.keychain-db) ;;
+    *) die "MACOS_SIGNING_KEYCHAIN_NAME must end in .keychain-db" ;;
+    esac
+    kc="$RUNNER_TEMP/$kc"
     pinned="$(node "$SCRIPT_DIR/macos-signing.mjs" pinned --file "$PIN_FILE")"
-    if [ -z "$pinned" ]; then
+    team="$(node "$SCRIPT_DIR/macos-signing.mjs" pinned-team --file "$PIN_FILE")"
+    # All or none: one secret without the other is a half-done setup.
+    have_p12=0
+    have_pw=0
+    [ -z "${MACOS_SIGNING_P12_BASE64:-}" ] || have_p12=1
+    [ -z "${MACOS_SIGNING_P12_PASSWORD:-}" ] || have_pw=1
+    if [ "$have_p12" != "$have_pw" ]; then
+        echo "::error::Only one of the MACOS_SIGNING_P12_BASE64 / MACOS_SIGNING_P12_PASSWORD secrets is set. Set both or neither (docs/contributing.md -> 'macOS Signing Identity')."
+        return 1
+    fi
+    if [ -n "$pinned" ] && [ -n "$team" ]; then
+        echo "::error::scripts/internal/macos-signing-identity.json pins both a certificate ($pinned) and a Developer ID team ($team). Pin one: teamId for a Developer ID, certificateSha1 for the self-signed identity."
+        return 1
+    fi
+    if [ -z "$pinned" ] && [ -z "$team" ]; then
         echo "::notice::No macOS signing identity pinned in scripts/internal/macos-signing-identity.json: this build is ad-hoc signed, so macOS keychain access does not survive updates. Set it up with scripts/internal/setup-macos-signing-identity.sh (maintainer, see docs/contributing.md -> 'macOS signing identity')."
         echo "enabled=false" >>"$GITHUB_OUTPUT"
         return 0
     fi
     if [ -z "${MACOS_SIGNING_P12_BASE64:-}" ] || [ -z "${MACOS_SIGNING_P12_PASSWORD:-}" ]; then
-        echo "::error::scripts/internal/macos-signing-identity.json pins certificate $pinned, but the MACOS_SIGNING_P12_BASE64 / MACOS_SIGNING_P12_PASSWORD secrets are missing. An ad-hoc build would make every installed copy lose its keychain access. Run scripts/internal/setup-macos-signing-identity.sh (maintainer) - see docs/contributing.md -> 'macOS signing identity'."
+        echo "::error::scripts/internal/macos-signing-identity.json pins ${pinned:+certificate $pinned}${team:+the Developer ID team $team}, but the MACOS_SIGNING_P12_BASE64 / MACOS_SIGNING_P12_PASSWORD secrets are missing. An ad-hoc build would make every installed copy lose its keychain access. Run scripts/internal/setup-macos-signing-identity.sh (maintainer) - see docs/contributing.md -> 'macOS signing identity'."
         return 1
     fi
     # The decoded .p12 and its password exist only until the import is done.
@@ -140,19 +190,33 @@ ci_import() {
         printf '%s' "$MACOS_SIGNING_P12_BASE64" | base64 --decode >"$CI_WORK/identity.p12"
         printf '%s' "$MACOS_SIGNING_P12_PASSWORD" >"$CI_WORK/password"
     )
-    sha1="$(create_keychain "$RUNNER_TEMP/termihub-signing.keychain-db" \
+    sha1="$(create_keychain "$kc" \
         "$CI_WORK/identity.p12" "$CI_WORK/password")"
-    if [ "$sha1" != "$pinned" ]; then
-        delete_keychain "$RUNNER_TEMP/termihub-signing.keychain-db"
+    if [ -n "$team" ]; then
+        if ! developer_id_cert "$kc" "$sha1" "$team"; then
+            delete_keychain "$kc"
+            echo "::error::The MACOS_SIGNING_P12_BASE64 secret holds certificate $sha1, which is not a Developer ID Application certificate of the pinned team $team (scripts/internal/macos-signing-identity.json). Signing with another team would make every installed copy lose its keychain access, and notarization would fail."
+            return 1
+        fi
+    elif [ "$sha1" != "$pinned" ]; then
+        delete_keychain "$kc"
         echo "::error::The MACOS_SIGNING_P12_BASE64 secret holds certificate $sha1, but scripts/internal/macos-signing-identity.json pins $pinned. Signing with another certificate would make every installed copy lose its keychain access."
         return 1
     fi
     {
         echo "TERMIHUB_MACOS_SIGNING_IDENTITY=$sha1"
-        echo "TERMIHUB_MACOS_SIGNING_KEYCHAIN=$RUNNER_TEMP/termihub-signing.keychain-db"
+        echo "TERMIHUB_MACOS_SIGNING_KEYCHAIN=$kc"
+        [ -z "$team" ] || echo "TERMIHUB_MACOS_SIGNING_TEAM_ID=$team"
     } >>"$GITHUB_ENV"
-    echo "enabled=true" >>"$GITHUB_OUTPUT"
-    echo "macOS signing identity imported: certificate $sha1 (pinned)."
+    {
+        echo "enabled=true"
+        echo "developer_id=$([ -n "$team" ] && echo true || echo false)"
+    } >>"$GITHUB_OUTPUT"
+    if [ -n "$team" ]; then
+        echo "macOS signing identity imported: Developer ID certificate $sha1 of team $team (pinned)."
+    else
+        echo "macOS signing identity imported: certificate $sha1 (pinned)."
+    fi
 }
 
 case "${1:-}" in
