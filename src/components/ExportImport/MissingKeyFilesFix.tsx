@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FolderSearch, KeyRound } from "lucide-react";
-import { Button, InlineStatus } from "@/components/ui";
+import { Button, InlineStatus, TruncatedText } from "@/components/ui";
+import { pathTailStart } from "@/components/Sidebar/agentSetupPathCut";
 import type { MobaxtermSession } from "@/types/connection";
 import { locateImportKeyFiles } from "@/services/api";
 import { open as openFileDialog } from "@/services/nativeDialog";
@@ -32,8 +33,8 @@ function describeError(err: unknown): string {
 
 /**
  * One fix above the import preview for key files that are not on this
- * computer (#7196): "N sessions use key files from C:\Users\me\.ssh, which
- * isn't on this computer. Look for them in…". The picked folder re-points every
+ * computer (#7196): "N sessions use key files from a folder that isn't on
+ * this computer:" over that folder, then "Look for them in…". The picked folder re-points every
  * missing key file whose file name exists there, in one go. Hidden when no
  * session misses a key file; importing stays possible either way.
  */
@@ -75,8 +76,11 @@ export function MissingKeyFilesFix({
   const count = sessionsMissingKeys(sessions);
   const folder = commonKeyFolder(paths);
   const subject = `${count} ${count === 1 ? "session uses" : "sessions use"}`;
+  // The folder goes on its own line, cut in its middle like the source path
+  // above it, with the full path in its tooltip (#7622): printed whole in the
+  // sentence it wrapped mid-word over several lines.
   const text = folder
-    ? `${subject} key files from ${folder}, which isn't on this computer.`
+    ? `${subject} key files from a folder that isn't on this computer:`
     : `${subject} key files that aren't on this computer.`;
 
   return (
@@ -84,7 +88,19 @@ export function MissingKeyFilesFix({
       {paths.length > 0 && (
         <div className="mobaxterm-import__missing-keys-row">
           <KeyRound size={ICON_SIZE.sm} aria-hidden className="mobaxterm-import__missing-icon" />
-          <span className="mobaxterm-import__missing-keys-text">{text}</span>
+          <span className="mobaxterm-import__missing-keys-text">
+            <span>{text}</span>
+            {folder && (
+              <span
+                className="mobaxterm-import__missing-keys-folder"
+                data-testid={`${testIdPrefix}-missing-keys-folder`}
+              >
+                <TruncatedText tailStart={pathTailStart(folder)} tooltip={folder}>
+                  {folder}
+                </TruncatedText>
+              </span>
+            )}
+          </span>
           <Button
             variant="secondary"
             size="sm"
