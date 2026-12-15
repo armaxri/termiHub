@@ -16,7 +16,8 @@
 //!   negation, or a hashed `|1|salt|hash` name (HMAC-SHA1);
 //! - `@revoked` keys are reported as [`KnownHostsStatus::Revoked`];
 //!   `@cert-authority` keys are not host keys (termiHub does not verify host
-//!   certificates) and are only logged;
+//!   certificates); a host such a line covers is flagged
+//!   ([`KnownHostsVerdict::cert_authority`]) so the prompt can say so (#7769);
 //! - a host recorded only with keys of other algorithms is
 //!   [`KnownHostsStatus::KnownOtherAlgorithm`], not unknown;
 //! - several files are read in order (the user's, then the system-wide one).
@@ -60,7 +61,10 @@ struct Fields<'a> {
 /// the same algorithm makes the key [`KnownHostsStatus::Changed`], a host known
 /// only under other algorithms is [`KnownHostsStatus::KnownOtherAlgorithm`].
 /// `previous` lists the recorded keys the presented one would replace. Missing
-/// files and an empty host give [`KnownHostsStatus::Unknown`].
+/// files and an empty host give [`KnownHostsStatus::Unknown`]. A verdict other
+/// than a match or a revocation is flagged
+/// [`cert_authority`](KnownHostsVerdict::cert_authority) when an
+/// `@cert-authority` line covers the host (#7769).
 pub(crate) fn lookup(
     host: &str,
     port: u16,
@@ -80,33 +84,36 @@ pub(crate) fn lookup(
     if recorded.iter().any(same_key) {
         return verdict(KnownHostsStatus::Match, Vec::new());
     }
+    let cert_authority = entries
+        .iter()
+        .any(|e| e.marker == Some(Marker::CertAuthority));
+    if cert_authority {
+        warn!(
+            host = %host,
+            port,
+            "known_hosts trusts a certificate authority for this host, but termiHub does not \
+             support SSH host certificates; the plain host key is checked instead"
+        );
+    }
     let algorithm = key.algorithm();
     let same_type: Vec<&Entry> = recorded
         .iter()
         .copied()
         .filter(|e| same_key_type(&e.key.algorithm(), &algorithm))
         .collect();
-    if !same_type.is_empty() {
-        return verdict(KnownHostsStatus::Changed, same_type);
-    }
-    if !recorded.is_empty() {
-        return verdict(KnownHostsStatus::KnownOtherAlgorithm, recorded);
-    }
-    if entries
-        .iter()
-        .any(|e| e.marker == Some(Marker::CertAuthority))
-    {
-        warn!(
-            host = %host,
-            port,
-            "known_hosts trusts a certificate authority for this host, but termiHub does not \
-             support SSH host certificates; the host key is checked as unknown"
-        );
-    }
-    verdict(KnownHostsStatus::Unknown, Vec::new())
+    let mut found = if !same_type.is_empty() {
+        verdict(KnownHostsStatus::Changed, same_type)
+    } else if !recorded.is_empty() {
+        verdict(KnownHostsStatus::KnownOtherAlgorithm, recorded)
+    } else {
+        verdict(KnownHostsStatus::Unknown, Vec::new())
+    };
+    found.cert_authority = cert_authority;
+    found
 }
 
-/// A verdict listing `previous` keys once each, in file order.
+/// A verdict listing `previous` keys once each, in file order, not flagged
+/// [`cert_authority`](KnownHostsVerdict::cert_authority).
 fn verdict(status: KnownHostsStatus, previous: Vec<&Entry>) -> KnownHostsVerdict {
     let mut keys: Vec<RecordedHostKey> = Vec::new();
     for entry in previous {
@@ -121,6 +128,7 @@ fn verdict(status: KnownHostsStatus, previous: Vec<&Entry>) -> KnownHostsVerdict
     KnownHostsVerdict {
         status,
         previous: keys,
+        cert_authority: false,
     }
 }
 

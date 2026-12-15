@@ -477,6 +477,8 @@ impl russh::client::Handler for TermiHubHandler {
             // On a changed key (or one of another type), what the file had
             // recorded, so the prompt can show what was trusted before (#5627).
             known_hosts_previous: verdict.previous,
+            // A CA trusted for the host is said in the prompt (#7769).
+            known_hosts_cert_authority: verdict.cert_authority,
             role: self.handshake.role,
         };
         if self.handshake.unattended {

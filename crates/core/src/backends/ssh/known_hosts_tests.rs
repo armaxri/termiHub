@@ -206,7 +206,10 @@ fn a_cert_authority_line_for_the_host_is_flagged() {
     let found = lookup("db.corp", 22, &key(IMPOSTOR_KEY), &files);
     assert_eq!(found.status, KnownHostsStatus::Unknown);
     assert!(found.cert_authority, "known_hosts trusts a CA for db.corp");
-    assert!(found.previous.is_empty(), "a CA key is not a previous host key");
+    assert!(
+        found.previous.is_empty(),
+        "a CA key is not a previous host key"
+    );
 }
 
 #[test]

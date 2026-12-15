@@ -507,6 +507,13 @@ const en = {
     "Keys of a different type are already known for this host.",
   "sshHostKey.otherType.presented":
     "The server now presents an {type} key, which is not on record.",
+  // ── SSH host-key prompt: known_hosts trusts a CA for the host (#7769) ──
+  // An @cert-authority line covers the host; termiHub does not verify host
+  // certificates, so the plain key is checked and the user compares it.
+  "sshHostKey.certAuthority.notice":
+    "Your known_hosts trusts a certificate authority for this host, so its administrator uses SSH host certificates.",
+  "sshHostKey.certAuthority.detail":
+    "termiHub does not check host certificates yet. Compare the fingerprint with the one your administrator reports.",
   // ── Unencrypted session marker (#5749) ───────────────────────────────────
   // A state badge on telnet tabs and in the status-bar telnet chip.
   "session.unencrypted.badge": "Unencrypted",

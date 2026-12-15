@@ -76,6 +76,14 @@ pub struct SshHostKeyPromptEvent {
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub other_key_type: bool,
+    /// `true` when the user's known_hosts trusts a certificate authority for
+    /// this host (an `@cert-authority` line, #7769): its admin uses SSH host
+    /// certificates, which termiHub does not verify yet. The dialog says so
+    /// and asks the user to compare the fingerprint. Absent when `false`, so
+    /// the wire shape of every other prompt is unchanged.
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cert_authority: bool,
     /// The `connect_id` of the connect that raised this prompt (for a terminal
     /// tab `${tabId}:${retryCount}`), when known (#5243). The frontend pauses
     /// that tab's own connect deadline while the prompt is open. `null` for a
@@ -392,6 +400,7 @@ impl SshHostKeyVerifier {
             changed,
             previous_keys,
             other_key_type: info.known_hosts == KnownHostsStatus::KnownOtherAlgorithm,
+            cert_authority: info.known_hosts_cert_authority,
             owner: current_prompt_owner(),
             connection_name: current_prompt_connection_name(),
             role: info.role.map(SshHostKeyRole::from),
@@ -557,6 +566,7 @@ mod tests {
             fingerprint: fp.to_string(),
             known_hosts,
             known_hosts_previous: Vec::new(),
+            known_hosts_cert_authority: false,
             role: None,
         }
     }
@@ -1072,7 +1082,10 @@ mod tests {
         assert!(!handle.await.unwrap(), "rejecting the key aborts");
         let prompt = sink.prompts.lock().unwrap()[0].clone();
         assert!(!prompt.changed, "a CA-covered host is still first contact");
-        assert!(prompt.cert_authority, "the prompt says a CA is trusted (#7769)");
+        assert!(
+            prompt.cert_authority,
+            "the prompt says a CA is trusted (#7769)"
+        );
         assert!(!prompt.other_key_type);
     }
 
