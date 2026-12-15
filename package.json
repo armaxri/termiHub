@@ -22,8 +22,8 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/visual/**/*.{ts,html}\" \"docs/**/*.md\" \"*.md\"",
     "markdownlint": "markdownlint-cli2 \"docs/**/*.md\" \"*.md\"",
     "markdownlint:fix": "markdownlint-cli2 --fix \"docs/**/*.md\" \"*.md\"",
-    "knip": "knip",
-    "knip:prod": "knip --production",
+    "knip": "knip -c .config/knip.ts",
+    "knip:prod": "knip -c .config/knip.ts --production",
     "size": "node scripts/internal/bundle-size.mjs",
     "notices:generate": "node scripts/internal/third-party-notices.mjs generate",
     "notices:check": "node scripts/internal/third-party-notices.mjs check"
