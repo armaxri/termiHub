@@ -257,6 +257,8 @@ pub enum InstallKind {
     Deb,
     /// Linux `.rpm`.
     Rpm,
+    /// Arch Linux pacman package (Tauri 2.13+ bundle type; we do not ship one).
+    Pacman,
 }
 
 impl InstallKind {
@@ -269,6 +271,7 @@ impl InstallKind {
             Self::Nsis => "nsis",
             Self::Deb => "deb",
             Self::Rpm => "rpm",
+            Self::Pacman => "pacman",
         }
     }
 
@@ -283,6 +286,7 @@ impl InstallKind {
             BundleType::Nsis => Self::Nsis,
             BundleType::Deb => Self::Deb,
             BundleType::Rpm => Self::Rpm,
+            BundleType::Pacman => Self::Pacman,
         }
     }
 }
@@ -343,7 +347,9 @@ pub fn install_route(ctx: &InstallContext) -> UpdateInstallRoute {
         return Err(ReleasePageReason::Portable);
     }
     let kind = match ctx.install_kind {
-        Some(InstallKind::Deb | InstallKind::Rpm) => return Err(ReleasePageReason::PackageManager),
+        Some(InstallKind::Deb | InstallKind::Rpm | InstallKind::Pacman) => {
+            return Err(ReleasePageReason::PackageManager)
+        }
         Some(kind) => kind,
         None => return Err(ReleasePageReason::UnsupportedInstall),
     };

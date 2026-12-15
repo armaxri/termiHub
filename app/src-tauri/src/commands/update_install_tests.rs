@@ -65,8 +65,8 @@ fn linux_appimage_updates_in_place() {
 }
 
 #[test]
-fn deb_and_rpm_keep_the_release_page() {
-    for kind in [InstallKind::Deb, InstallKind::Rpm] {
+fn package_manager_installs_keep_the_release_page() {
+    for kind in [InstallKind::Deb, InstallKind::Rpm, InstallKind::Pacman] {
         for arch in ["x86_64", "aarch64"] {
             let c = with(|c| {
                 c.os = "linux".into();
@@ -335,6 +335,10 @@ fn bundle_types_map_to_install_kinds() {
     assert_eq!(
         InstallKind::from_bundle_type(BundleType::Deb),
         InstallKind::Deb
+    );
+    assert_eq!(
+        InstallKind::from_bundle_type(BundleType::Pacman),
+        InstallKind::Pacman
     );
 }
 

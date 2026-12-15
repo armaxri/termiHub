@@ -5,7 +5,7 @@
 # docs/supply-chain.md -> "Accepted risks (Rust advisories and pre-release crates)".
 # Real vulnerabilities and yanked crates that are not listed here still fail the
 # Security Audit gate. Keep this list in sync with that section and with the
-# `[advisories] ignore` list in deny.toml. Last revisited 2026-11-09.
+# `[advisories] ignore` list in deny.toml. Last revisited 2026-12-16.
 #
 # Removing an entry: when the crate leaves Cargo.lock (or upstream ships a fix
 # and we take it), delete the ID here and its row in docs/supply-chain.md.
@@ -22,15 +22,6 @@ ignore = [
     # RSA decryption path, and a server sees one signature per connection, far
     # from the large timed sample the attack needs. No fixed rsa release exists.
     "RUSTSEC-2023-0071",
-    # proc-macro-error (RUSTSEC-2024-0370, unmaintained): a build-time proc-macro
-    # helper pulled by glib-macros 0.18 in Tauri's Linux GTK3 stack. It runs only
-    # at compile time on our own sources and ships no runtime code. Leaves the
-    # tree when Tauri/wry move off gtk-rs 0.18.
-    "RUSTSEC-2024-0370",
-    # glib (RUSTSEC-2024-0429, unsound VariantStrIter): glib 0.18 is pinned by
-    # Tauri/wry's Linux GTK3 stack; the fix is glib 0.20+. termiHub never calls
-    # the affected glib::VariantStrIter API, so the unsound path is not reached.
-    "RUSTSEC-2024-0429",
     # zvariant / zbus_names / zvariant_derive (RUSTSEC-2026-0370, -0371, -0372,
     # unmaintained; added 2026-11-09, #5098): the crates were folded into zbus
     # 6.0 as its `wire` module, so they get no further standalone releases. Both
