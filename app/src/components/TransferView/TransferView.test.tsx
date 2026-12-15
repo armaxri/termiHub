@@ -267,6 +267,12 @@ describe("TransferView", () => {
 
   it("confirms before Readme.md replaces README.md on a Mac (#7728)", async () => {
     platform.mac = true;
+    // The virtualized panes' known flushSync warning (#3897) would push this
+    // file over its console budget; anything else still reaches the console.
+    const error = console.error;
+    const quiet = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      if (!String(args[0]).includes("flushSync was called")) error(...args);
+    });
     try {
       api.sessionListFiles.mockImplementation(async () => [entry("/srv/app/Readme.md")]);
       api.localListDir.mockImplementation(async () => [entry("/home/me/README.md")]);
@@ -285,6 +291,7 @@ describe("TransferView", () => {
       );
     } finally {
       platform.mac = false;
+      quiet.mockRestore();
     }
   });
 

@@ -280,7 +280,10 @@ export function useLocalFileSystem() {
               // one before anything is written or moved (#7293).
               RemoteNameGuard.forLocalDestination().require(clipEntry);
             }
-            const destPath = joinPath(destDir, clipEntry.name);
+            // A confirmed replacement of an entry spelled differently writes
+            // over that entry, under its own name (#7728).
+            const destName = options?.destNames?.[clipEntry.path];
+            const destPath = joinPath(destDir, destName ?? clipEntry.name);
             if (remote) {
               // Session → local: queued download or byte round-trip. A folder
               // is recreated and copied file by file, recorded in the
@@ -296,7 +299,14 @@ export function useLocalFileSystem() {
                     destPath
                   )) || tracked;
               } else {
-                tracked = (await copyPaneEntry("remote", clipEntry, destDir, remote)) || tracked;
+                tracked =
+                  (await copyPaneEntry(
+                    "remote",
+                    clipEntry,
+                    destDir,
+                    remote,
+                    destName ? { destName } : {}
+                  )) || tracked;
                 if (clipboard.operation === "cut") {
                   await sessionDeleteFile(remote.sessionId, clipEntry.path);
                 }

@@ -3,6 +3,7 @@ import type { FileClipboard } from "@/store/appStore";
 import { normalizeDirPath, parentDir } from "@/utils/paths";
 import { errorMessage } from "@/utils/errorMessage";
 import { fileOpFailureKind } from "@/utils/fileOpError";
+import { isMac, isWindows } from "@/utils/platform";
 
 /**
  * Pure planning helpers for moving/copying file-browser entries into another
@@ -80,10 +81,59 @@ export function planFileDrop(
   return { kind: "ok", entries: effective };
 }
 
-/** Entries whose name already exists among `existingNames` in the destination. */
-export function findNameConflicts(entries: FileEntry[], existingNames: Iterable<string>): string[] {
-  const existing = new Set(existingNames);
-  return entries.filter((e) => existing.has(e.name)).map((e) => e.name);
+/**
+ * Whether this computer's own folders treat names that differ only in case as
+ * one name, as macOS and Windows do by default (#7728). A Linux folder (and
+ * a remote one, whose filesystem is unknown) is compared exactly.
+ */
+export function localNamesIgnoreCase(): boolean {
+  return isMac() || isWindows();
+}
+
+/**
+ * The form of `name` a case-insensitive folder compares (#7728): lower-cased,
+ * in one Unicode normalization form (macOS also treats `é` and `e` + accent
+ * as one name).
+ */
+export function foldFileName(name: string): string {
+  return name.normalize("NFC").toLowerCase();
+}
+
+/**
+ * Entries whose name already exists among `existingNames` in the destination.
+ * With `ignoreCase` (a case-insensitive destination) a name that differs only
+ * in case or normalization counts too: writing it would replace that entry.
+ */
+export function findNameConflicts(
+  entries: FileEntry[],
+  existingNames: Iterable<string>,
+  ignoreCase = false
+): string[] {
+  const key = ignoreCase ? foldFileName : (name: string) => name;
+  const existing = new Set(Array.from(existingNames, key));
+  return entries.filter((e) => existing.has(key(e.name))).map((e) => e.name);
+}
+
+/**
+ * For each entry that would replace an existing entry spelled differently on
+ * a case-insensitive destination, that existing spelling, by the entry's path
+ * (#7728). A confirmed replacement is written under the existing name, as the
+ * download's final rename refuses to replace a file under another spelling.
+ */
+export function caseVariantNames(
+  entries: FileEntry[],
+  existingNames: Iterable<string>
+): Record<string, string> {
+  const names = Array.from(existingNames);
+  const exact = new Set(names);
+  const folded = new Map(names.map((n) => [foldFileName(n), n]));
+  const variants: Record<string, string> = {};
+  for (const entry of entries) {
+    if (exact.has(entry.name)) continue;
+    const existing = folded.get(foldFileName(entry.name));
+    if (existing !== undefined) variants[entry.path] = existing;
+  }
+  return variants;
 }
 
 /**
@@ -148,6 +198,12 @@ export interface PasteOptions {
   clipboard?: FileClipboard;
   destDir?: string;
   verb?: "Paste" | "Move" | "Copy";
+  /**
+   * The name to write an entry under, by its path, where the user confirmed
+   * replacing an entry spelled differently on a case-insensitive destination
+   * (#7728). Every other entry keeps its own name.
+   */
+  destNames?: Record<string, string>;
 }
 
 /** Progress/success toast wording for a paste-like action. */

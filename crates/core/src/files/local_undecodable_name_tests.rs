@@ -43,8 +43,8 @@ fn a_name_that_is_not_utf8_is_reported_not_acted_on_lossily() {
         let err = rename_no_replace_sync(&entry.path, target.to_str().expect("utf-8"))
             .expect_err("refused");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
-        let err = copy_sync(&entry.path, target.to_str().expect("utf-8"), false)
-            .expect_err("refused");
+        let err =
+            copy_sync(&entry.path, target.to_str().expect("utf-8"), false).expect_err("refused");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
         assert!(read_regular_file(&entry.path, 1024).is_err());
     }
