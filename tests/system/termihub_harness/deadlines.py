@@ -7,7 +7,7 @@ is instead named per operation, with an explicit slow category only where the
 data shows one is needed.
 
 **Headroom rule.** A deadline is at least ``HEADROOM`` × the largest duration
-observed for that operation in CI (``scripts/system-test-timing.py`` summarises
+observed for that operation in CI (``scripts/internal/system-test-timing.py`` summarises
 the ``[termihub-test-timing]`` lines the harness prints; see :mod:`.timing`),
 rounded up to 5 s, and never below the serial-tuned base. Never size a deadline
 from a single fast run, and never below observed max × ``HEADROOM``.

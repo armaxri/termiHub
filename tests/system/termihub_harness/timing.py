@@ -12,7 +12,7 @@ so the harness records how long each operation actually took:
 Recording is always on and cheap (a list append per operation). The summary is
 printed when :func:`enabled` (always in CI, locally with ``TERMIHUB_TEST_TIMING=1``):
 one ``[termihub-test-timing] {json}`` line per operation at session end,
-which ``scripts/system-test-timing.py`` aggregates across runs. Under
+which ``scripts/internal/system-test-timing.py`` aggregates across runs. Under
 pytest-xdist each worker hands its samples to the controller (see ``conftest``),
 so the summary covers the whole run.
 """
@@ -63,7 +63,7 @@ def os_name(platform: Optional[str] = None) -> str:
 def wait_label(what: str) -> str:
     """Collapse the dynamic parts of a ``wait(what=…)`` label into an op name.
 
-    Mirrors ``normalize_label`` in ``scripts/system-test-timing.py`` so an op's
+    Mirrors ``normalize_label`` in ``scripts/internal/system-test-timing.py`` so an op's
     timing line and its timeout message group under the same name.
     """
     label = re.sub(r"'[^']*'", "'…'", what)

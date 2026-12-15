@@ -3,7 +3,7 @@
 //
 // A TODO / FIXME / HACK comment in shipped source is unfinished work. This scan
 // BLOCKS the release gate (scripts/release-check.sh / .cmd) on every such marker
-// that is not on the explicit allowlist in scripts/release-marker-allowlist.json.
+// that is not on the explicit allowlist in scripts/internal/release-marker-allowlist.json.
 // Before #3750 the TODO half was warn-only and FIXME/HACK had no allowlist, so a
 // marker that is meant to stay (e.g. a quoted upstream comment) could not pass
 // without deleting it, and a new TODO never blocked anything.
@@ -56,7 +56,7 @@ const SKIP_DIRS = new Set(["node_modules", "target", "vendor", "dist"]);
  */
 export const MARKER_RE = /(\/\/|\/\*|^\s*\*)[/!*]*\s*(TODO|FIXME|HACK)\b/;
 
-export const DEFAULT_ALLOWLIST = "scripts/release-marker-allowlist.json";
+export const DEFAULT_ALLOWLIST = "scripts/internal/release-marker-allowlist.json";
 
 /**
  * Find every comment marker in one file's text.

@@ -690,7 +690,7 @@ def format_report(report: Report) -> list:
         lines.append(
             "Cannot read the app store's shape: no `interface "
             + "`, `interface ".join(report.unresolved_interfaces)
-            + "` under src/store/. Update STATE_ROOTS in scripts/harness_binding.py."
+            + "` under src/store/. Update STATE_ROOTS in scripts/internal/harness_binding.py."
         )
     if report.unbound_copy:
         lines.append(

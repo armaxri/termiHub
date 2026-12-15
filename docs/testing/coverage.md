@@ -46,7 +46,7 @@ the Rust tool once with `cargo install cargo-llvm-cov` (it needs the
 
 `scripts/internal/coverage-ratchet.mjs` (called at the end of `coverage.sh`/`.cmd`) grades
 the **unit-test** line coverage of these components against
-[`scripts/coverage-baseline.json`](../../scripts/coverage-baseline.json):
+[`scripts/internal/coverage-baseline.json`](../../scripts/internal/coverage-baseline.json):
 
 | Component       | Source files                                              |
 | --------------- | --------------------------------------------------------- |
@@ -95,7 +95,7 @@ component starts gating once its baseline is recorded.
   ./scripts/coverage.sh --update-baseline      # scripts\coverage.cmd --update-baseline on Windows
   ```
 
-  and commit the updated `scripts/coverage-baseline.json`. It raises each value to the
+  and commit the updated `scripts/internal/coverage-baseline.json`. It raises each value to the
   measured one (rounded down to 2 decimals) and **never lowers** one, so a bump on a worse
   tree cannot loosen the gate. For the CI (`linux`, `win32`) values, take the numbers from
   the nightly `develop` Coverage run's job summaries. An intentional decrease is a deliberate, reviewed

@@ -372,11 +372,11 @@ call bash tests/system/pytest.sh -m "not integration" -q
 exit /b %errorlevel%
 
 :g_test_inventory
-call python scripts\build-test-inventory.py --check-baseline
+call python scripts\internal\build-test-inventory.py --check-baseline
 exit /b %errorlevel%
 
 :g_testid_drift
-call python scripts\check-testid-drift.py
+call python scripts\internal\check-testid-drift.py
 exit /b %errorlevel%
 
 :g_cargo_audit

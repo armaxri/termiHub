@@ -18,7 +18,7 @@ REM (#5160). That runner is bash on every OS, so this needs Git Bash on PATH.
 REM
 REM BLOCKING RATCHET (#3740): after reporting, the per-component unit line
 REM coverage (incl. plugin-runner, plugin-api and rdp-sidecar, #4341) is graded against the committed per-platform baseline in
-REM scripts\coverage-baseline.json (scripts\internal\coverage-ratchet.mjs); a
+REM scripts\internal\coverage-baseline.json (scripts\internal\coverage-ratchet.mjs); a
 REM drop beyond the tolerance fails the script. --update-baseline instead raises
 REM this platform's baseline to the measured values (never lowers). Mirrors
 REM coverage.sh.
@@ -214,7 +214,7 @@ echo HTML reports:   coverage\ (frontend) — run 'cargo llvm-cov --html' for Ru
 REM Ratchet: fail on a coverage decrease against the committed baseline, or
 REM (with --update-baseline) raise the baseline to the measured values.
 echo.
-echo === Coverage ratchet (scripts\coverage-baseline.json) ===
+echo === Coverage ratchet (scripts\internal\coverage-baseline.json) ===
 if "%NO_RATCHET%"=="1" (
     echo Skipped ^(--no-ratchet^). Run: node scripts\internal\coverage-ratchet.mjs --check
 ) else if "%UPDATE_BASELINE%"=="1" (

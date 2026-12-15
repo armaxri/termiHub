@@ -1,6 +1,6 @@
 """Unit tests for the test-inventory + coverage-gap generator (#1950).
 
-Loads ``scripts/build-test-inventory.py`` directly (it is a script, not a
+Loads ``scripts/internal/build-test-inventory.py`` directly (it is a script, not a
 package) and exercises its pure introspection/grouping/gap helpers, plus a
 generate-and-verify pass over the live ``tests/system/tests`` tree. Like the
 testid catalog (#1528) the report is not committed, so there is nothing to diff
@@ -16,7 +16,7 @@ import textwrap
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = REPO_ROOT / "scripts" / "build-test-inventory.py"
+SCRIPT = REPO_ROOT / "scripts" / "internal" / "build-test-inventory.py"
 
 
 def _load_module():

@@ -67,7 +67,7 @@ goto :parse_args
 :usage
 echo Usage: scripts\release-check.cmd [--versions-only] [--only SECTION] [--expect-version VER] [--help]
 echo   The full run also requires green CI integration lanes for HEAD ^(gh, logged in^), a
-echo   blocking TODO/FIXME/HACK scan ^(scripts\release-marker-allowlist.json^) and a real
+echo   blocking TODO/FIXME/HACK scan ^(scripts\internal\release-marker-allowlist.json^) and a real
 echo   bundle build + smoke test ^(needs a display^).
 echo   --versions-only         Run only the version checks and exit (no tests, no git checks).
 echo   --expect-version VER    Also require every version source to equal VER (a leading v is ignored).
@@ -280,7 +280,7 @@ echo.
 echo === Coverage Ratchet ===
 
 REM Whole-app coverage — frontend + Rust — graded against the committed
-REM per-platform baseline in scripts\coverage-baseline.json (#3740): a
+REM per-platform baseline in scripts\internal\coverage-baseline.json (#3740): a
 REM per-component drop beyond the tolerance FAILS the release gate, the same
 REM ratchet coverage.yml enforces. cargo-llvm-cov is required. Mirrors release-check.sh.
 cargo llvm-cov --version >nul 2>&1
@@ -290,7 +290,7 @@ if errorlevel 1 (
 ) else (
     call scripts\coverage.cmd
     if errorlevel 1 (
-        echo   FAIL: Coverage ratchet failed - coverage dropped below scripts\coverage-baseline.json ^(or the run failed^)
+        echo   FAIL: Coverage ratchet failed - coverage dropped below scripts\internal\coverage-baseline.json ^(or the run failed^)
         set FAILED=1
     ) else (
         echo   PASS: Coverage at or above the committed baseline ^(see coverage-unified\ratchet.md^)
@@ -435,12 +435,12 @@ echo.
 echo === TODO/FIXME/HACK Scan ===
 
 REM A TODO/FIXME/HACK comment in shipped source BLOCKS the release unless it is
-REM listed, with a reason, in scripts\release-marker-allowlist.json
+REM listed, with a reason, in scripts\internal\release-marker-allowlist.json
 REM (#3750). Only markers that open a comment count. The scan is one
 REM Node script, so this and release-check.sh run the identical check.
 node scripts\internal\release-marker-scan.mjs
 if errorlevel 1 (
-    echo   FAIL: TODO/FIXME/HACK markers block the release ^(allowlist: scripts\release-marker-allowlist.json^)
+    echo   FAIL: TODO/FIXME/HACK markers block the release ^(allowlist: scripts\internal\release-marker-allowlist.json^)
     set FAILED=1
 ) else (
     echo   PASS: No un-allowlisted TODO/FIXME/HACK markers

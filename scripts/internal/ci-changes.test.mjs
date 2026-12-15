@@ -195,16 +195,19 @@ describe("classify", () => {
     expect(on(classify(["scripts/hooks/pre-push"]))).toEqual(["frontend", "scripts"]);
     expect(on(classify(["scripts/internal/parse-issue-refs.mjs"]))).toEqual(["frontend"]);
     expect(on(classify(["scripts/internal/ci-changes.mjs"]))).toEqual(["frontend"]);
-    expect(on(classify(["scripts/check-testid-drift.py"]))).toEqual(["frontend", "harness"]);
+    expect(on(classify(["scripts/internal/check-testid-drift.py"]))).toEqual([
+      "frontend",
+      "harness",
+    ]);
     expect(classify(["scripts/package-plugin.sh"])).toMatchObject({ rust: true, scripts: true });
   });
 
   // #3942: the scripts/internal vitest suite (run by the `frontend` area) reads
   // files across scripts/**, e.g. regen-testid-catalog.test.mjs pins the hook's
-  // trigger list to scripts/build-testid-catalog.py. #3935 changed only that .py,
+  // trigger list to scripts/internal/build-testid-catalog.py. #3935 changed only that .py,
   // skipped vitest, and turned develop red after merge.
   it("runs the scripts/internal vitest suite for a PR touching only a pinned Python script", () => {
-    const flags = classify(["scripts/build-testid-catalog.py"]);
+    const flags = classify(["scripts/internal/build-testid-catalog.py"]);
     expect(flags).toMatchObject({ frontend: true, harness: true });
     // The vitest suite runs in the Frontend Tests jobs (gated on `frontend`),
     // not in a Run Tests leg (#5465).
@@ -213,9 +216,9 @@ describe("classify", () => {
 
   it("runs the scripts/internal vitest suite for every file under scripts/", () => {
     for (const path of [
-      "scripts/build-testid-catalog.py",
-      "scripts/coverage-baseline.json",
-      "scripts/release-marker-allowlist.json",
+      "scripts/internal/build-testid-catalog.py",
+      "scripts/internal/coverage-baseline.json",
+      "scripts/internal/release-marker-allowlist.json",
       "scripts/README.md",
       "scripts/package-plugin.sh",
       "scripts/pnpm-audit-prod-gate.sh",

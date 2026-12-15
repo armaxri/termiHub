@@ -204,8 +204,8 @@ gate_shellcheck() { node scripts/internal/ci-local.mjs shellcheck; }
 gate_script_parity() { ./scripts/internal/check-script-parity.sh; }
 gate_script_headless() { ./scripts/internal/check-script-headless.sh; }
 gate_actionlint() { actionlint; }
-gate_test_inventory() { python3 scripts/build-test-inventory.py --check-baseline; }
-gate_testid_drift() { python3 scripts/check-testid-drift.py; }
+gate_test_inventory() { python3 scripts/internal/build-test-inventory.py --check-baseline; }
+gate_testid_drift() { python3 scripts/internal/check-testid-drift.py; }
 
 gate_rust_tests() { cargo test --workspace --all-features; }
 gate_frontend_coverage() { pnpm test:coverage; }

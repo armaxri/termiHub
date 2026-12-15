@@ -165,7 +165,7 @@ WSL distribution.
 **Thresholds.** Every run records each measured value as a
 `measure:<test>:<name>` line in its `[termihub-test-timing]` summary (per OS,
 with the threshold as `deadline`), so they can be re-sized from CI evidence with
-`scripts/system-test-timing.py`. Current values, sized from the bulk integration
+`scripts/internal/system-test-timing.py`. Current values, sized from the bulk integration
 lane (2 xdist workers on macOS/Windows):
 
 | Measurement (MT-LOCAL-32 unless noted)              | Observed max (Linux / macOS / Windows) | Threshold (Linux / macOS / Windows) |

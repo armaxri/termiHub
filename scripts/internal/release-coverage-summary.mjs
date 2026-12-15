@@ -438,7 +438,9 @@ export function runSummary(
     integrationSource,
     harnessSource: harness.source,
     notes,
-    baseline: readBaseline(opts.baseline ?? path.join("scripts", "coverage-baseline.json")),
+    baseline: readBaseline(
+      opts.baseline ?? path.join("scripts", "internal", "coverage-baseline.json")
+    ),
   });
   writeFileSync(path.join(outDir, "release-coverage.md"), markdown);
   if (result.unifiedText) writeFileSync(path.join(outDir, "merged.lcov"), result.unifiedText);

@@ -33,8 +33,8 @@ def _slot(base, name):
 
 
 def _committed_dev_agent_port() -> int:
-    """`dev_agent_port` from the committed template (`default.dev.local.json`)."""
-    text = (dev_local.REPO_ROOT / "default.dev.local.json").read_text(encoding="utf-8")
+    """`dev_agent_port` from the committed template (`.config/dev.local.json.example`)."""
+    text = (dev_local.REPO_ROOT / ".config" / "dev.local.json.example").read_text(encoding="utf-8")
     return int(json.loads(text)["dev_agent_port"])
 
 
@@ -397,7 +397,7 @@ def test_dev0_named_config_offset_zero_is_consistent(tmp_path):
 
 def test_committed_config_is_self_consistent(tmp_path):
     """The shipped default config must pass the self-check (guards against over-strictness)."""
-    raw = json.loads((dev_local.REPO_ROOT / "default.dev.local.json").read_text(encoding="utf-8"))
+    raw = json.loads((dev_local.REPO_ROOT / ".config" / "dev.local.json.example").read_text(encoding="utf-8"))
     _write(tmp_path, {k: v for k, v in raw.items() if not k.startswith("_")})
     # Must not raise.
     dev_local.port_offset(tmp_path)

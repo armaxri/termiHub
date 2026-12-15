@@ -695,7 +695,7 @@ def pytest_testnodedown(node, error):
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     """Print one ``[termihub-test-timing]`` line per operation (CI, or opted in).
 
-    ``scripts/system-test-timing.py`` aggregates these across runs to size the
+    ``scripts/internal/system-test-timing.py`` aggregates these across runs to size the
     per-operation deadlines in ``termihub_harness/deadlines.py``.
     """
     if hasattr(config, "workerinput"):

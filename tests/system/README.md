@@ -125,7 +125,7 @@ autoformat hook refresh it after a `.ts`/`.tsx` edit.
 - **Dynamic** ids show a `*` glob for the interpolated part — a row keyed by name
   renders `file-row-*`, a prefixed action renders `*-download`. Build the real id
   from the static part (`file-row-${entry.name}` → `file-row-myfile.txt`).
-  The _values_ column says how the drift guard (`scripts/check-testid-drift.py`)
+  The _values_ column says how the drift guard (`scripts/internal/check-testid-drift.py`)
   matches the glob. A `registry` glob accepts only the listed members, read from
   a TypeScript union or const array: `settings-nav-apperance` fails per PR. A
   `dynamic` glob (file names, indexes) or a `caller stem` accepts any suffix.
@@ -139,8 +139,8 @@ Regenerate it whenever you want a fresh reference (the catalog is not committed,
 so a stale one never breaks CI):
 
 ```sh
-python scripts/build-testid-catalog.py            # rewrite the local catalog
-python scripts/build-testid-catalog.py --stdout    # print without writing
+python scripts/internal/build-testid-catalog.py            # rewrite the local catalog
+python scripts/internal/build-testid-catalog.py --stdout    # print without writing
 ```
 
 ## Test inventory & coverage gaps
@@ -149,7 +149,7 @@ The testid catalog answers _"does this selector exist?"_. It does **not** answer
 _"what do we verify for feature X (automated **and** manual), and which features
 have **zero** coverage?"_ — the harness is discoverable only by the
 `test_<feature>.py` filename convention plus `pytest --collect-only`, with just
-the `integration` / `manual` markers. `scripts/build-test-inventory.py` builds
+the `integration` / `manual` markers. `scripts/internal/build-test-inventory.py` builds
 that missing **test → feature** map (#1950).
 
 It **statically introspects** the test modules with the stdlib `ast` module (the
@@ -160,9 +160,9 @@ regenerated — never committed, for the same per-branch staleness reason as the
 testid catalog, #1528):
 
 ```sh
-python scripts/build-test-inventory.py            # rewrite the local .md + .json
-python scripts/build-test-inventory.py --stdout    # print markdown, no write
-python scripts/build-test-inventory.py --json      # print json, no write
+python scripts/internal/build-test-inventory.py            # rewrite the local .md + .json
+python scripts/internal/build-test-inventory.py --stdout    # print markdown, no write
+python scripts/internal/build-test-inventory.py --json      # print json, no write
 ```
 
 Each test is mapped to:
@@ -189,8 +189,8 @@ all), and the step fails when a **new** area joins either list. Existing gaps ar
 grandfathered, so only a regression fails:
 
 ```sh
-python scripts/build-test-inventory.py --check-baseline    # the CI gate
-python scripts/build-test-inventory.py --update-baseline   # drop gaps you closed
+python scripts/internal/build-test-inventory.py --check-baseline    # the CI gate
+python scripts/internal/build-test-inventory.py --update-baseline   # drop gaps you closed
 ```
 
 `--update-baseline` only removes gaps; it never adds one. If a new gap is

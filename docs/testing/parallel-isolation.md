@@ -54,7 +54,7 @@ Each checkout owns a gitignored `dev.local.json`. Create it from the committed
 template and edit the values:
 
 ```bash
-cp default.dev.local.json dev.local.json
+cp .config/dev.local.json.example dev.local.json
 ```
 
 | Key                | Default    | Purpose                                                                                                                                                       |

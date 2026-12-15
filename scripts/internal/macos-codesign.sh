@@ -17,8 +17,8 @@
 #   ad hoc        codesign -s -
 #   self-signed   --timestamp=none, no hardened runtime, no entitlements
 #   Developer ID  --options runtime, --timestamp (Apple's secure timestamp) and
-#                 the binary's entitlements from macos-entitlements/; the
-#                 designated requirements must name the pinned Team ID
+#                 the binary's entitlements from src-tauri/packaging/macos/entitlements/;
+#                 the designated requirements must name the pinned Team ID
 #   hardened      as Developer ID, but --timestamp=none and the certificate DR
 #                 (TERMIHUB_MACOS_HARDENED_RUNTIME=1 with a self-signed identity)
 #
@@ -40,7 +40,7 @@
 #       Notarization preflight, offline: every Mach-O file in each <path> (a
 #       file or a bundle) and each bundle passes `codesign --verify --strict`,
 #       has the hardened runtime flag, carries exactly the entitlements its
-#       macos-entitlements/ file lists (none for libraries) and never
+#       src-tauri/packaging/macos/entitlements/ file lists (none for libraries) and never
 #       get-task-allow; with --timestamp also a secure timestamp.
 #   --help, -h  Show this help.
 #
@@ -64,7 +64,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SIGNING_TOOL="$SCRIPT_DIR/macos-signing.mjs"
-ENTITLEMENTS_DIR="$SCRIPT_DIR/macos-entitlements"
+ENTITLEMENTS_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/src-tauri/packaging/macos/entitlements"
 PRESIGNED_HELPERS=(termihub-rdp-helper termihub-plugin-runner)
 
 usage() {

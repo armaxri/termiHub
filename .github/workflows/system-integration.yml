@@ -783,7 +783,7 @@ jobs:
         # webview-bound commands/poll loops on a macOS/Windows xdist worker —
         # which the harness detects itself (OS + PYTEST_XDIST_WORKER_COUNT > 1).
         # Every run prints `[termihub-test-timing]` lines; resize the deadlines
-        # from them with scripts/system-test-timing.py.
+        # from them with scripts/internal/system-test-timing.py.
         #
         # Skip guard (#4315): fails on a skip reason the allowlist does not
         # expect for `bulk-macos` / `bulk-windows` (the Docker-less runners'

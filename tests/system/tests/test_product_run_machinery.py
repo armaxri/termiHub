@@ -86,7 +86,7 @@ def test_bad_input_is_refused(doc, message):
 
 
 def test_the_committed_example_parses():
-    example = REPO_ROOT / "product-run.local.json.example"
+    example = REPO_ROOT / ".config" / "product-run.local.json.example"
     inputs = load_inputs(example)
     assert set(inputs.summary()["configured"]) == {"raspberry_pi", "serial", "rdp", "vnc"}
 

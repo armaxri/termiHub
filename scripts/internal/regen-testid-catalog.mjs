@@ -2,7 +2,7 @@
 // Refresh tests/system/testid-catalog.md when a source file's testid set may
 // have changed, so the local reference stays current as you edit (#1084).
 //
-// Background: `scripts/build-testid-catalog.py` generates the catalog (#899).
+// Background: `scripts/internal/build-testid-catalog.py` generates the catalog (#899).
 // This helper does NOT generate one — it is the "when to regenerate" glue,
 // invoked from the autoformat PostToolUse hook (`autoformat.sh`) for every
 // edited `.ts`/`.tsx`, and it shells out to that same Python script. The
@@ -41,7 +41,7 @@ const SKIP_DIR_PARTS = new Set(["__tests__", "test", "__mocks__", "testbridge"])
 /**
  * Pattern whose presence means the file may contribute a testid.
  *
- * Mirrors `_TRIGGER` in `scripts/build-testid-catalog.py`. Every sink form the
+ * Mirrors `_TRIGGER` in `scripts/internal/build-testid-catalog.py`. Every sink form the
  * generator scans contains it: the `data-testid` attribute (also as an object
  * key or via `setAttribute("data-testid", …)`), any `*TestId` prop/variable/key
  * (#1431, #3044), and `*TestIdPrefix` row-family stems. The generator skips any
@@ -188,7 +188,6 @@ if (isMainModule(import.meta.url)) {
         if (python) {
           const scriptPath = resolve(
             dirname(fileURLToPath(import.meta.url)),
-            "..",
             "build-testid-catalog.py"
           );
           runGenerator(python, scriptPath);

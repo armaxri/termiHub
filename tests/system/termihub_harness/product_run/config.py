@@ -3,7 +3,7 @@
 Everything the run can provision itself (Docker fixtures, a native sshd, a
 local agent, a fresh profile) needs no input. Only what lives outside this
 machine is configured, in a gitignored ``product-run.local.json`` at the repo
-root (template: ``product-run.local.json.example``):
+root (template: ``.config/product-run.local.json.example``):
 
 * ``raspberry_pi`` — an SSH host: ``host``, ``user``, optional ``port`` and
   ``key_path``; optional ``serial_device`` (a USB-serial adapter on the Pi with

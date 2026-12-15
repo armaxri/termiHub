@@ -1,4 +1,4 @@
-"""Unit tests for ``scripts/system-test-timing.py`` (#3660).
+"""Unit tests for ``scripts/internal/system-test-timing.py`` (#3660).
 
 Loads the script directly (it is a script, not a package) and feeds it synthetic
 GitHub Actions job logs — no network, no ``gh``.
@@ -14,7 +14,7 @@ from pathlib import Path
 from termihub_harness import timing
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = REPO_ROOT / "scripts" / "system-test-timing.py"
+SCRIPT = REPO_ROOT / "scripts" / "internal" / "system-test-timing.py"
 
 
 def _load_module():
