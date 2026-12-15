@@ -1,4 +1,4 @@
-"""External ``termiHub spawn`` into a running app — live CLI → tab coverage (#4010).
+"""External ``termiHub spawn`` into a running app — live CLI → tab coverage.
 
 Every suite here drives the **real CLI**: it runs the built app binary as a
 short-lived ``termiHub spawn …`` process, which forwards the request over the
@@ -11,7 +11,7 @@ Each app instance gets a private rendezvous (``AppInstance.spawn_endpoint``,
 ``TERMIHUB_SPAWN_ENDPOINT``), so a test spawn reaches exactly the instance under
 test and never a developer's own running termiHub.
 
-Covered (replacing the #4010 triage rows in ``docs/testing.md``):
+Covered:
 
 - **#1365** local spawn: folder, file (→ parent), missing path (→ home + info
   toast), and a cold start where the app itself is launched with ``spawn``.

@@ -1,8 +1,5 @@
 """Local file browser: browse, navigate, create, context menu, CWD-awareness.
 
-Ported from ``tests/e2e/file-browser-local.test.js`` and
-``file-browser-extended.test.js`` onto the Python bridge harness (#809).
-
 The browser is driven through its real toolbar/row testids and asserted against
 what the user sees — ``file-browser-current-path`` (the breadcrumb path bar,
 read via its ``title``) for the path and ``file-row-<name>`` for entries.
@@ -39,7 +36,7 @@ shortcut walk the folders the browser showed (#7101); they shipped on unit
 tests only (audit 2026-12, T-04). Graded here on the displayed path, with the
 buttons' enabled state at each end of the history.
 
-Not ported (kept as manual tests in docs/testing.md): three-dots row-menu vs
+Out of scope for the bridge: three-dots row-menu vs
 context-menu styling parity and other pure-visual checks; the rename inline-input
 flow (covered indirectly — delete exercises the same context-menu refresh path).
 """

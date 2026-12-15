@@ -1,10 +1,10 @@
-"""Guided-manual look-and-feel checks: theme, paint, layout at real sizes (#913).
+"""Guided-manual look-and-feel checks: theme, paint, layout at real sizes.
 
-Ported from the retired ``tests/manual/ui-layout.yaml``. These are visual
+These are visual
 judgements a DOM/store assertion cannot make: whether a colour reads well,
 whether a GPU canvas repainted, whether a toolbar clipped at the minimum
 width. The underlying rules are pinned by unit tests (named per item in
-``docs/testing.md``); here the harness puts the app in the exact state (theme,
+``docs/testing/manual.md``); here the harness puts the app in the exact state (theme,
 scrollback, zoom, split, a sample file in the editor, the Settings category)
 and the operator looks.
 

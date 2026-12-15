@@ -1,11 +1,10 @@
 """Sidebar section collapse/expand.
 
-Ported from ``tests/e2e/sidebar-sections.test.js`` (MT-UI-21..25) onto the
-Python bridge harness (#808). The behavioral assertion — a section folds when
+The behavioral assertion — a section folds when
 its header toggle is clicked — maps to the ``connection-list__group--expanded``
 class on the group element.
 
-Not ported (kept as manual tests in docs/testing.md): the pixel-geometry checks
+Out of scope for the bridge: the pixel-geometry checks
 MT-UI-22 (separator height), MT-UI-23 (space distribution), MT-UI-24 (resize
 cursor on hover), and MT-UI-25 (overflow scroll) assert computed sizes/cursor
 that are visual properties without a meaningful state equivalent.

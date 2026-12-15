@@ -1,12 +1,10 @@
 """Settings tab, gear menu, status bar, and activity-bar layout.
 
-Ported from ``tests/e2e/settings.test.js`` onto the Python bridge harness (#808).
-
-Also automates the legacy manual MT-UI-10 (#3693): the Settings tab is dragged
-onto another panel's centre drop zone and keeps its gear icon.
+Also covers MT-UI-10: the Settings tab is dragged onto another panel's centre
+drop zone and keeps its gear icon.
 
 Not ported here: the gear-vs-connections icon Y-position ordering check (pixel
-geometry — manual, see docs/testing.md); tab coloring and the monitoring entry
+geometry, which the bridge cannot observe); tab coloring and the monitoring entry
 point, which are covered by sibling suites (see the note at the end of the class).
 """
 

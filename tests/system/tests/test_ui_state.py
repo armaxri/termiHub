@@ -1,10 +1,9 @@
 """UI state persistence and theming.
 
-Ported from ``tests/e2e/ui-state.test.js`` (MT-UI-06/07/08) onto the Python
-bridge harness (#808). Assertions map to store state and computed theme
+Covers MT-UI-06/07/08. Assertions map to store state and computed theme
 variables rather than DOM geometry.
 
-Not ported (kept as manual tests in docs/testing.md): MT-UI-17 / MT-UI-18 resize
+Out of scope for the bridge: MT-UI-17 / MT-UI-18 resize
 the **OS window**, which the in-webview bridge cannot drive, and MT-UI-20 checks
 a dev-server favicon link — neither is observable through the bridge contract.
 """

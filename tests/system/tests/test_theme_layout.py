@@ -1,15 +1,12 @@
 """Theme switching and the Customize Layout dialog.
 
-Ported from ``tests/e2e/theme-layout.test.js`` (PR #190/#213/#220/#224/#242/#264)
-onto the Python bridge harness (#808). Theme changes are verified through both
+Theme changes are verified through both
 the persisted ``settings.theme`` and the resulting ``:root`` CSS variables; layout
 toggles are verified through ``layoutConfig`` plus the presence of the affected
 chrome (the status bar).
 
-Not ported (kept as manual tests in docs/testing.md): the activity-bar-position
-and tab-border-accent checks assert pixel geometry / element ordering, and the
-old activity-bar-position radios (``layout-ab-left`` etc.) are not present in the
-current dialog.
+Out of scope for the bridge: activity-bar position and tab-border accent, which
+are pixel geometry / element ordering.
 """
 
 import pytest
