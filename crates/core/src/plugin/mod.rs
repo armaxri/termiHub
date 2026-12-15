@@ -85,6 +85,8 @@ mod persist_tests;
 mod platform;
 mod plugin_index;
 mod plugin_state;
+#[cfg(test)]
+mod pseudo_fs_tests;
 pub mod sandbox;
 mod security;
 mod settings_migration;
