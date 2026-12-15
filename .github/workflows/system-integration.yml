@@ -947,22 +947,12 @@ jobs:
           retention-days: 14
 
       - name: Tear down the native sshd fixture (macOS/Windows)
-        # Prints the fixture's sshd logs first when the job failed. On macOS the
-        # sshd ran as root, so its logs are root-owned.
+        # Prints the fixture's sshd logs first when the job failed (the shared
+        # teardown, also used by product-run-windows.yml).
         if: always() && runner.os != 'Linux'
-        shell: bash
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          if [ "$JOB_STATUS" != "success" ] && [ -n "${TERMIHUB_NATIVE_SSHD_DIR:-}" ]; then
-            dir="$TERMIHUB_NATIVE_SSHD_DIR"
-            if [ "$RUNNER_OS" = Windows ]; then dir="$(cygpath -u "$dir")"; fi
-            for log in sshd.log jump_sshd.log; do
-              [ "$RUNNER_OS" = macOS ] && sudo -n tail -n 200 "$dir/$log" 2>/dev/null && continue
-              tail -n 200 "$dir/$log" 2>/dev/null || true
-            done
-          fi
-          scripts/internal/native-sshd-fixture.sh down
+        uses: ./.github/actions/native-sshd-fixture-down
+        with:
+          job-status: ${{ job.status }}
 
       - name: Tear down the fixtures
         # Linux only — nothing was brought up on the other legs.
@@ -1234,16 +1224,12 @@ jobs:
           -n 1 --dist loadscope --reruns 0 -r aR
 
       - name: Tear down the native sshd fixture (Windows)
-        # Prints the fixture's sshd log first when the job failed.
+        # Prints the fixture's sshd log first when the job failed (the shared
+        # teardown, also used by product-run-windows.yml).
         if: always() && runner.os == 'Windows'
-        shell: bash
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          if [ "$JOB_STATUS" != "success" ] && [ -n "${TERMIHUB_NATIVE_SSHD_DIR:-}" ]; then
-            tail -n 200 "$(cygpath -u "$TERMIHUB_NATIVE_SSHD_DIR")/sshd.log" || true
-          fi
-          scripts/internal/native-sshd-fixture.sh down
+        uses: ./.github/actions/native-sshd-fixture-down
+        with:
+          job-status: ${{ job.status }}
 
       - name: Upload failure artifacts
         if: always()

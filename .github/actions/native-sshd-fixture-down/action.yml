@@ -1,0 +1,33 @@
+name: "Tear down the native sshd fixture"
+description: >-
+  The one teardown every job that brought up the native sshd fixture
+  (scripts/internal/native-sshd-fixture.sh up --github-env) runs at its end,
+  with `if: always()`: when the job did not succeed it first prints the tail of
+  the fixture's sshd and jump-host sshd logs (root-owned on macOS, where the
+  --password-login sshd runs as root; a Windows path is converted for Git Bash),
+  then runs `down`, which stops both sshds and deletes the fixture's state,
+  test user included. Shared by the nightly (system-integration.yml) and the
+  Windows product run (product-run-windows.yml, #7651).
+
+inputs:
+  job-status:
+    description: "The calling job's status (pass job.status); logs are printed unless it is success"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Print the fixture's sshd logs and tear it down
+      shell: bash
+      env:
+        JOB_STATUS: ${{ inputs.job-status }}
+      run: |
+        if [ "$JOB_STATUS" != "success" ] && [ -n "${TERMIHUB_NATIVE_SSHD_DIR:-}" ]; then
+          dir="$TERMIHUB_NATIVE_SSHD_DIR"
+          if [ "$RUNNER_OS" = Windows ]; then dir="$(cygpath -u "$dir")"; fi
+          for log in sshd.log jump_sshd.log; do
+            [ "$RUNNER_OS" = macOS ] && sudo -n tail -n 200 "$dir/$log" 2>/dev/null && continue
+            tail -n 200 "$dir/$log" 2>/dev/null || true
+          done
+        fi
+        scripts/internal/native-sshd-fixture.sh down

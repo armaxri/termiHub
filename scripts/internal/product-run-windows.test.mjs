@@ -8,7 +8,10 @@
 //   - release-candidate.yml calls it on the candidate commit, neither skipped
 //     nor tolerated, so the release gate's product-run check covers Windows;
 //   - product-run.sh runs its Python helpers through uv, never a `python3` on
-//     PATH, which a Windows runner does not have.
+//     PATH, which a Windows runner does not have;
+//   - it provisions the native sshd fixture (with the jump host and the release
+//     agent build) before the run and tears it down with the shared teardown
+//     action, as the nightly does, so the SSH and agent phases run (#7651).
 // Text-based like the other workflow tests: the workflow layout is the contract.
 
 import { readFileSync } from "node:fs";
@@ -25,6 +28,8 @@ const read = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 const WINDOWS = read(".github/workflows/product-run-windows.yml");
 const CANDIDATE = read(".github/workflows/release-candidate.yml");
 const SCRIPT = read("scripts/internal/product-run.sh");
+const NIGHTLY = read(".github/workflows/system-integration.yml");
+const TEARDOWN = read(".github/actions/native-sshd-fixture-down/action.yml");
 
 /** The body of one top-level job in `text`, up to the next job. */
 function jobBody(text, id) {
@@ -70,6 +75,47 @@ describe("product-run-windows.yml", () => {
     expect(job).toMatch(
       /name: product-run-windows\n {10}path: tests\/system\/artifacts\/product-run\//
     );
+  });
+});
+
+describe("the native sshd fixture of the Windows product run (#7651)", () => {
+  const job = jobBody(WINDOWS, "product-run");
+  const at = (needle) => {
+    const i = job.indexOf(needle);
+    expect(i, needle).toBeGreaterThan(-1);
+    return i;
+  };
+
+  it("builds the release agent and provisions the fixture before the run", () => {
+    const run = at("run: scripts/internal/product-run.sh --unattended --no-open");
+    expect(at("run: cargo build --release -p termihub-agent")).toBeLessThan(run);
+    const up = at("scripts/internal/native-sshd-fixture.sh up --github-env --jump-host");
+    expect(up).toBeLessThan(run);
+    expect(job).toContain("--default-shell bash");
+    // The session home the SSH and agent phases work under, after `up`.
+    const home = at("TERMIHUB_NATIVE_SSHD_HOME=");
+    expect(home).toBeGreaterThan(up);
+    expect(home).toBeLessThan(run);
+  });
+
+  it("tears it down at the end, always, with the nightly's shared teardown", () => {
+    const step = job.slice(at("- name: Tear down the native sshd fixture"));
+    expect(step).toMatch(
+      /^ {8}if: always\(\)\n {8}uses: \.\/\.github\/actions\/native-sshd-fixture-down\n {8}with:\n {10}job-status: \$\{\{ job\.status \}\}/m
+    );
+    expect(at("- name: Tear down the native sshd fixture")).toBeGreaterThan(
+      at("run: scripts/internal/product-run.sh --unattended --no-open")
+    );
+    expect(withoutComments(job)).not.toContain("native-sshd-fixture.sh down");
+  });
+
+  it("is the teardown the nightly's native sshd legs use too", () => {
+    const uses = NIGHTLY.match(/uses: \.\/\.github\/actions\/native-sshd-fixture-down\n/g) ?? [];
+    expect(uses.length).toBe(2);
+    expect(withoutComments(NIGHTLY)).not.toContain("native-sshd-fixture.sh down");
+    expect(TEARDOWN).toContain("scripts/internal/native-sshd-fixture.sh down");
+    expect(TEARDOWN).toContain('if [ "$JOB_STATUS" != "success" ]');
+    expect(TEARDOWN).toMatch(/for log in sshd\.log jump_sshd\.log; do/);
   });
 });
 
