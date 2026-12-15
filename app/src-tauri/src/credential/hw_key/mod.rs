@@ -47,17 +47,51 @@ pub type WrappingKey = Zeroizing<[u8; WRAPPING_KEY_LEN]>;
 /// Base name of the OS-enforced key (keychain service / Hello key credential).
 const HW_KEY_BASE_NAME: &str = "termiHub-biometric-unlock-v2";
 
+/// macOS keychain account of the OS-enforced key before #7678 (one per
+/// machine); now the per-profile accounts' base name.
+const HW_KEY_ACCOUNT: &str = "master-password-store";
+
 /// Name of the OS-enforced key in this build's keychain namespace, so a dev or
 /// test-instance build never addresses the installed app's key (#5478).
 #[cfg_attr(
-    any(all(test, windows), not(any(target_os = "macos", windows))),
+    all(not(test), not(target_os = "macos")),
     expect(
         dead_code,
-        reason = "only the real macOS and Windows protectors name a key"
+        reason = "only the macOS protector names a keychain service"
     )
 )]
 pub fn hw_key_name() -> String {
     super::keychain_namespace::KeychainNamespace::current().name(HW_KEY_BASE_NAME)
+}
+
+/// macOS keychain account of the OS-enforced key of the profile tagged
+/// `profile` (see [`profile_tag`](super::biometric_slot::profile_tag),
+/// #7678); `None` is the per-machine account of builds before #7678.
+#[cfg_attr(
+    all(not(test), not(target_os = "macos")),
+    expect(dead_code, reason = "only the macOS protector uses an account")
+)]
+pub fn hw_key_account(profile: Option<&str>) -> String {
+    match profile {
+        Some(tag) => format!("{HW_KEY_ACCOUNT}-{tag}"),
+        None => HW_KEY_ACCOUNT.to_string(),
+    }
+}
+
+/// Windows Hello key-credential name of the profile tagged `profile`
+/// (#7678); `None` is the per-machine name of builds before #7678.
+#[cfg_attr(
+    all(not(test), not(windows)),
+    expect(dead_code, reason = "only the Windows Hello protector names a key")
+)]
+pub fn hello_key_name(profile: Option<&str>) -> String {
+    // Built here, not from `hw_key_name`, so each platform's naming is dead
+    // code only where that platform is absent.
+    let base = super::keychain_namespace::KeychainNamespace::current().name(HW_KEY_BASE_NAME);
+    match profile {
+        Some(tag) => format!("{base}-{tag}"),
+        None => base,
+    }
 }
 
 /// Why an OS-enforced key operation did not succeed.
@@ -240,27 +274,33 @@ pub fn derive_wrapping_key_checked(first: &[u8], second: &[u8]) -> Result<Wrappi
     derive_wrapping_key(first)
 }
 
-/// The OS-enforced protector for the platform this build runs on.
+/// The OS-enforced protector for the platform this build runs on, holding
+/// the key of the profile tagged `profile` (#7678); `None` addresses the
+/// per-machine key of builds before #7678.
 ///
 /// Unit tests always get [`NoHardwareKey`] so a test can never touch the real
 /// keychain / Windows Hello; they inject [`mock::MockHwKey`] instead.
-pub fn platform_hw_key() -> Box<dyn HardwareKeyProtector> {
+pub fn platform_hw_key(profile: Option<&str>) -> Box<dyn HardwareKeyProtector> {
     #[cfg(test)]
     {
+        let _ = profile;
         Box::new(NoHardwareKey::new(
             "OS-enforced key protection is disabled in unit tests",
         ))
     }
     #[cfg(all(not(test), target_os = "macos"))]
     {
-        Box::new(macos::MacKeychainKey)
+        Box::new(macos::MacKeychainKey::new(hw_key_account(profile)))
     }
     #[cfg(all(not(test), windows))]
     {
-        Box::new(windows_hello::HelloKeyCredential)
+        Box::new(windows_hello::HelloKeyCredential::new(hello_key_name(
+            profile,
+        )))
     }
     #[cfg(all(not(test), not(target_os = "macos"), not(windows)))]
     {
+        let _ = profile;
         Box::new(NoHardwareKey::new(
             "This operating system has no OS-enforced biometric key store.",
         ))

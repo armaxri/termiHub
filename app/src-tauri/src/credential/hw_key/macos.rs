@@ -38,7 +38,6 @@ use zeroize::Zeroizing;
 
 use super::{hw_key_name, HardwareKeyProtector, HwKeyError, WrappingKey, WRAPPING_KEY_LEN};
 
-const ACCOUNT: &str = "master-password-store";
 /// Account of the throwaway item [`MacKeychainKey::probe`] writes.
 const PROBE_ACCOUNT: &str = "entitlement-probe";
 
@@ -52,8 +51,18 @@ const ERR_SEC_MISSING_ENTITLEMENT: i32 = -34018;
 const ERR_SEC_NOT_AVAILABLE: i32 = -25291;
 const ERR_SEC_DUPLICATE_ITEM: i32 = -25299;
 
-/// The data-protection keychain protector.
-pub struct MacKeychainKey;
+/// The data-protection keychain protector for one keychain account (one
+/// termiHub profile, #7678).
+pub struct MacKeychainKey {
+    account: String,
+}
+
+impl MacKeychainKey {
+    /// The protector of the wrapping key stored under `account`.
+    pub fn new(account: String) -> Self {
+        Self { account }
+    }
+}
 
 /// Map an `OSStatus` from a keychain call to the protector taxonomy.
 fn map_status(status: i32) -> HwKeyError {
@@ -70,11 +79,6 @@ fn map_status(status: i32) -> HwKeyError {
         }
         other => HwKeyError::Other(format!("keychain error {other}")),
     }
-}
-
-/// The query for the wrapping-key item.
-fn base_query() -> Vec<(CFString, CFType)> {
-    item_query(ACCOUNT)
 }
 
 /// `(kSecClass, generic password) + service + account + data-protection`.
@@ -108,8 +112,8 @@ fn dictionary(pairs: &[(CFString, CFType)]) -> CFDictionary<CFString, CFType> {
 }
 
 /// Copy the item's data with `extra` query pairs. `Ok(bytes)` or the status.
-fn copy_matching(extra: Vec<(CFString, CFType)>) -> Result<Vec<u8>, i32> {
-    let mut pairs = base_query();
+fn copy_matching(account: &str, extra: Vec<(CFString, CFType)>) -> Result<Vec<u8>, i32> {
+    let mut pairs = item_query(account);
     // SAFETY: immutable framework constant.
     pairs.push(unsafe {
         (
@@ -133,10 +137,6 @@ fn copy_matching(extra: Vec<(CFString, CFType)>) -> Result<Vec<u8>, i32> {
     // result is a CFData returned under the create rule.
     let data = unsafe { CFData::wrap_under_create_rule(result as _) };
     Ok(data.bytes().to_vec())
-}
-
-fn delete_item() -> i32 {
-    delete_account(ACCOUNT)
 }
 
 fn delete_account(account: &str) -> i32 {
@@ -205,11 +205,11 @@ impl HardwareKeyProtector for MacKeychainKey {
         let mut key = Zeroizing::new([0u8; WRAPPING_KEY_LEN]);
         OsRng.fill_bytes(key.as_mut());
 
-        match delete_item() {
+        match delete_account(&self.account) {
             ERR_SEC_SUCCESS | ERR_SEC_ITEM_NOT_FOUND => {}
             status => return Err(map_status(status)),
         }
-        let mut pairs = base_query();
+        let mut pairs = item_query(&self.account);
         // SAFETY: immutable framework constants; the values are owned CF
         // objects retained by the dictionary.
         unsafe {
@@ -244,7 +244,8 @@ impl HardwareKeyProtector for MacKeychainKey {
                 CFType::wrap_under_get_rule(Retained::as_ptr(&context) as CFTypeRef),
             )
         };
-        let bytes = Zeroizing::new(copy_matching(vec![auth_context]).map_err(map_status)?);
+        let bytes =
+            Zeroizing::new(copy_matching(&self.account, vec![auth_context]).map_err(map_status)?);
         if bytes.len() != WRAPPING_KEY_LEN {
             return Err(HwKeyError::Missing);
         }
@@ -254,7 +255,7 @@ impl HardwareKeyProtector for MacKeychainKey {
     }
 
     fn delete(&self) -> Result<(), HwKeyError> {
-        match delete_item() {
+        match delete_account(&self.account) {
             ERR_SEC_SUCCESS | ERR_SEC_ITEM_NOT_FOUND | ERR_SEC_MISSING_ENTITLEMENT => Ok(()),
             status => Err(map_status(status)),
         }
@@ -288,10 +289,8 @@ mod tests {
     #[test]
     #[ignore = "talks to the real macOS keychain; lane: code-quality.yml#tests"]
     fn unsigned_binary_probe_reports_missing_entitlement() {
-        assert!(matches!(
-            MacKeychainKey.probe(),
-            Err(HwKeyError::Unavailable(_))
-        ));
-        assert_eq!(MacKeychainKey.delete(), Ok(()));
+        let key = MacKeychainKey::new(super::super::hw_key_account(None));
+        assert!(matches!(key.probe(), Err(HwKeyError::Unavailable(_))));
+        assert_eq!(key.delete(), Ok(()));
     }
 }

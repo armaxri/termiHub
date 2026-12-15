@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter};
 use tracing::{info, warn};
 
 use super::auto_lock::AutoLockTimer;
+use super::biometric_slot::profile_tag;
 use super::biometric_unlock::{
     BiometricUnlock, BiometricUnlockError, BiometricUnlockStatus, KeyProtection, NewKey, Released,
     SecretSlot, ENABLE_REASON, UNLOCK_REASON,
@@ -94,8 +95,13 @@ impl CredentialManager {
     /// for [`MasterPasswordStore`].
     pub fn new(mode: StorageMode, config_dir: PathBuf) -> Self {
         let backend = Self::create_backend(&mode, &config_dir);
-        let biometric =
-            BiometricUnlock::new(&config_dir, default_biometric_slot(), platform_hw_key());
+        let profile = profile_tag(&config_dir);
+        let biometric = BiometricUnlock::new(
+            &config_dir,
+            default_biometric_slot(&profile),
+            platform_hw_key(Some(&profile)),
+        )
+        .with_legacy(default_legacy_biometric_keys());
         Self {
             inner: RwLock::new(backend),
             config_dir,
@@ -147,6 +153,22 @@ impl CredentialManager {
         hw: Box<dyn super::hw_key::HardwareKeyProtector>,
     ) -> Self {
         self.biometric = BiometricUnlock::new(&self.config_dir, slot, hw);
+        self
+    }
+
+    /// Replace the biometric-unlock key stores and the per-machine stores of
+    /// builds before #7678 that they migrate from (tests).
+    #[cfg(test)]
+    pub fn with_biometric_profile_keys(
+        mut self,
+        slot: Box<dyn SecretSlot>,
+        hw: Box<dyn super::hw_key::HardwareKeyProtector>,
+        legacy_slot: Box<dyn SecretSlot>,
+        legacy_hw: Box<dyn super::hw_key::HardwareKeyProtector>,
+    ) -> Self {
+        self.biometric = BiometricUnlock::new(&self.config_dir, slot, hw).with_legacy(
+            super::biometric_legacy::LegacyKeys::new(legacy_slot, legacy_hw),
+        );
         self
     }
 
@@ -459,9 +481,9 @@ impl CredentialManager {
         })
         .unwrap_or_else(|| Err(not_master_password_mode()))?;
 
-        if protection == KeyProtection::App {
-            self.upgrade_biometric_key();
-        }
+        // App-enforced → OS-enforced, or a per-machine OS key of an older
+        // build → a per-profile one (#7678); a no-op otherwise.
+        self.upgrade_biometric_key();
         Ok(())
     }
 
@@ -581,16 +603,35 @@ fn not_master_password_mode() -> BiometricUnlockError {
     )
 }
 
-/// Where the biometric-unlock wrapping key lives: the OS credential store,
-/// or an in-memory slot in unit tests (never the real keychain).
-fn default_biometric_slot() -> Box<dyn SecretSlot> {
+/// Where the biometric-unlock wrapping key of the profile tagged `profile`
+/// lives: the OS credential store, or an in-memory slot in unit tests (never
+/// the real keychain).
+fn default_biometric_slot(profile: &str) -> Box<dyn SecretSlot> {
     #[cfg(test)]
     {
+        let _ = profile;
         Box::new(super::biometric_slot::MemorySlot::default())
     }
     #[cfg(not(test))]
     {
-        Box::new(super::biometric_slot::KeyringSlot::default())
+        Box::new(super::biometric_slot::KeyringSlot::for_profile(profile))
+    }
+}
+
+/// The per-machine biometric-unlock keys of builds before #7678, migrated to
+/// per-profile names. Unit tests get none (never the real keychain); they
+/// inject fakes through `with_biometric_profile_keys`.
+fn default_legacy_biometric_keys() -> super::biometric_legacy::LegacyKeys {
+    #[cfg(test)]
+    {
+        super::biometric_legacy::LegacyKeys::default()
+    }
+    #[cfg(not(test))]
+    {
+        super::biometric_legacy::LegacyKeys::new(
+            Box::new(super::biometric_slot::KeyringSlot::legacy()),
+            platform_hw_key(None),
+        )
     }
 }
 
