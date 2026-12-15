@@ -8,7 +8,7 @@ use super::*;
 
 #[test]
 fn the_uploaded_script_has_no_test_markers_or_placeholders() {
-    let script = generate_setup_script("~/.local/bin/termihub-agent", true, "/up/a");
+    let script = generate_setup_script("~/.local/bin/termihub-agent", "/up/a");
     assert!(SETUP_SCRIPT_TEMPLATE.lines().any(|l| l.trim() == "#@"));
     assert!(!script.lines().any(|l| l.trim() == "#@"));
     assert!(!script.contains("__"), "unfilled placeholder");
@@ -29,8 +29,9 @@ fn the_installed_agent_is_only_ever_replaced_by_a_rename() {
     let proven = at("VERSION_OUT=$(\"$NEW\" --version");
     let kept = at("rename \"$PREVIOUS.$$\" \"$PREVIOUS\"");
     let swapped = at("$SUDO mv -f \"$NEW\" \"$TARGET\"");
-    let service = at("systemctl restart termihub-agent ||");
-    assert!(proven < kept && kept < swapped && swapped < service);
+    let verified = at("DONE=true");
+    let legacy = at("remove_legacy_service || true");
+    assert!(proven < kept && kept < swapped && swapped < verified && verified < legacy);
 }
 
 /// Executes the script under each available POSIX shell.
@@ -162,16 +163,17 @@ mod executed {
             std::fs::write(self.upload_dir().join("termihub-agent"), body).unwrap();
         }
 
-        fn script(&self, install: &Path, service: bool) -> String {
+        fn script(&self, install: &Path) -> String {
             fill_setup_script(
                 install.to_str().unwrap(),
-                if service { "true" } else { "false" },
                 self.upload_dir().join("termihub-agent").to_str().unwrap(),
             )
-            .replace(
-                "UNIT_DIR=/etc/systemd/system",
-                &format!("UNIT_DIR={}", self.path("units").display()),
-            )
+            .replace(LEGACY_UNIT_DIR_LINE, &self.unit_dir_line())
+        }
+
+        /// The legacy unit dir of the scripts, moved into the scratch dir.
+        fn unit_dir_line(&self) -> String {
+            format!("LEGACY_UNIT_DIR={}", self.path("units").display())
         }
 
         fn run(&self, script: &str) -> (Option<i32>, String) {
@@ -203,7 +205,7 @@ mod executed {
         }
 
         fn setup(&self) -> (Option<i32>, String) {
-            self.run(&without_markers(&self.script(&self.target(), false)))
+            self.run(&without_markers(&self.script(&self.target())))
         }
 
         /// `body` is installed (or nothing is), with nothing next to it and no
@@ -355,7 +357,7 @@ mod executed {
             for fault in faults {
                 for at in 0..markers() {
                     let host = Host::update(shell, NEW);
-                    let script = faulty(&host.script(&host.target(), false), at, fault);
+                    let script = faulty(&host.script(&host.target()), at, fault);
                     let (status, out) = host.run(&script);
                     let what = format!("{fault} at {at}: {out}");
                     match status {
@@ -377,7 +379,7 @@ mod executed {
             for fault in ["exit 7", "kill -KILL $$"] {
                 for at in 0..markers() {
                     let host = Host::update(shell, OLD);
-                    let script = faulty(&host.script(&host.target(), false), at, fault);
+                    let script = faulty(&host.script(&host.target()), at, fault);
                     let (status, out) = host.run(&script);
                     let what = format!("{fault} at {at}: {out}");
                     if fault.contains("KILL") {
@@ -400,7 +402,7 @@ mod executed {
         for shell in shells() {
             for at in 0..markers() {
                 let host = Host::update(shell, NEW);
-                let script = faulty(&host.script(&host.target(), false), at, "kill -KILL $$");
+                let script = faulty(&host.script(&host.target()), at, "kill -KILL $$");
                 let (_, out) = host.run(&script);
                 let installed = std::fs::read_to_string(host.target()).unwrap();
                 let plan = posix_install_plan(host.target().to_str().unwrap(), "/unused");
@@ -425,7 +427,7 @@ mod executed {
             for at in 0..markers() {
                 let host = Host::new(shell);
                 host.stage(NEW);
-                let script = faulty(&host.script(&host.target(), false), at, "exit 7");
+                let script = faulty(&host.script(&host.target()), at, "exit 7");
                 let (status, out) = host.run(&script);
                 let what = format!("at {at}: {out}");
                 match status {
@@ -456,7 +458,7 @@ mod executed {
                 };
                 for next in nexts {
                     let host = Host::update(shell, NEW);
-                    let script = faulty(&host.script(&host.target(), false), at, "kill -KILL $$");
+                    let script = faulty(&host.script(&host.target()), at, "kill -KILL $$");
                     let (status, out) = host.run(&script);
                     let what = format!("{shell} killed at {at}: {out}");
                     // There is an agent at the install path at every moment.
@@ -485,7 +487,7 @@ mod executed {
         for shell in shells() {
             // The new binary does not fit.
             let host = Host::update(shell, &big(NEW));
-            let script = without_markers(&host.script(&host.target(), false));
+            let script = without_markers(&host.script(&host.target()));
             let (status, out) = host.run_as(&script, "ulimit -f 100; exec");
             assert_eq!(status, KEPT, "{shell}: {out}");
             assert!(last_line(&out).contains("could not be written"), "{out}");
@@ -495,7 +497,7 @@ mod executed {
             let host = Host::update(shell, NEW);
             write_exec(&host.target(), &big(OLD));
             host.tool("ln", "exit 1");
-            let script = without_markers(&host.script(&host.target(), false));
+            let script = without_markers(&host.script(&host.target()));
             let (status, out) = host.run_as(&script, "ulimit -f 100; exec");
             assert_eq!(status, KEPT, "{shell}: {out}");
             assert!(last_line(&out).contains("could not be kept"), "{out}");
@@ -619,7 +621,7 @@ mod executed {
                 std::fs::create_dir_all(host.path("link")).unwrap();
                 symlink("second", host.path("link/agent")).unwrap();
                 symlink("../opt/termihub-agent", host.path("link/second")).unwrap();
-                let script = without_markers(&host.script(&host.path("link/agent"), false));
+                let script = without_markers(&host.script(&host.path("link/agent")));
                 let (status, out) = host.run(&script);
                 assert_eq!(status, Some(code), "{shell}: {out}");
                 assert!(host.path("link/agent").is_symlink());
@@ -631,7 +633,7 @@ mod executed {
             host.stage(NEW);
             std::fs::create_dir_all(host.path("link")).unwrap();
             symlink(host.target(), host.path("link/agent")).unwrap();
-            let script = without_markers(&host.script(&host.path("link/agent"), false));
+            let script = without_markers(&host.script(&host.path("link/agent")));
             let (status, out) = host.run(&script);
             assert_eq!(status, Some(0), "{shell}: {out}");
             host.assert_only(Some(NEW), &out);
@@ -639,7 +641,7 @@ mod executed {
             let host = Host::update(shell, NEW);
             symlink("agent", host.path("loop")).unwrap();
             symlink("loop", host.path("agent")).unwrap();
-            let script = without_markers(&host.script(&host.path("agent"), false));
+            let script = without_markers(&host.script(&host.path("agent")));
             let (status, out) = host.run(&script);
             assert_eq!(status, Some(1), "{shell}: {out}");
             assert!(last_line(&out).contains("cannot be followed"), "{out}");
@@ -765,7 +767,7 @@ mod executed {
                 let own = host.path("home/.local/bin/termihub-agent");
                 std::fs::create_dir_all(own.parent().unwrap()).unwrap();
                 std::fs::write(&own, "half a binary").unwrap();
-                let script = host.script(Path::new("~/.local/bin/termihub-agent"), false);
+                let script = host.script(Path::new("~/.local/bin/termihub-agent"));
                 let (status, out) = host.run(&without_markers(&script));
                 assert_eq!(status, Some(code), "{shell}: {out}");
                 assert_eq!(std::fs::read_to_string(&own).unwrap(), want, "{out}");
@@ -785,18 +787,33 @@ mod executed {
                 newer.display(),
                 host.target().display()
             );
-            let script = faulty(&host.script(&host.target(), false), after_swap, &fault);
+            let script = faulty(&host.script(&host.target()), after_swap, &fault);
             let (status, out) = host.run(&script);
             assert_eq!(status, KEPT, "{shell}: {out}");
             host.assert_only(Some(OTHER), &out);
         }
     }
 
-    // ── The systemd service ──────────────────────────────────────────
+    // ── The root service of earlier setups (#7662) ──────────────────
+
+    /// The unit the removed "Install as service" option wrote, for an agent
+    /// at `path`: no `User=`, so systemd ran the agent as root.
+    fn legacy_unit_text(path: &Path) -> String {
+        format!(
+            "[Unit]\nDescription=termiHub Agent\nAfter=network.target\n\n[Service]\n\
+             ExecStart={} --listen 127.0.0.1:7685\nRestart=on-failure\n\n[Install]\n\
+             WantedBy=multi-user.target\n",
+            path.display()
+        )
+    }
+
+    /// The unit `crates/agent/install.sh` writes: another user, not ours.
+    const OTHER_UNIT: &str = "[Unit]\nDescription=termiHub Remote Agent\n\n[Service]\n\
+        User=pi\nExecStart=/usr/local/bin/termihub-agent --listen 127.0.0.1:7685\n";
 
     /// A fake `systemctl`: `active` and `enabled` are files, every call is
-    /// logged, and a `fail-<verb>` file fails that verb once.
-    fn fake_systemd(host: &Host, active: bool) {
+    /// logged. `unit` is written to the scratch unit dir when given.
+    fn fake_systemd(host: &Host, unit: Option<&str>) {
         let dir = host.path("systemd");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::create_dir_all(host.path("units")).unwrap();
@@ -804,7 +821,6 @@ mod executed {
             "systemctl",
             &format!(
                 "cd '{}'\necho \"$*\" >>log\n\
-                 if [ -f \"fail-$1\" ]; then rm -f \"fail-$1\" active; exit 1; fi\n\
                  case $1 in\n\
                  is-active) [ -f active ] ;;\nis-enabled) [ -f enabled ] ;;\n\
                  start | restart) : >active ;;\nstop) rm -f active ;;\n\
@@ -812,146 +828,196 @@ mod executed {
                 dir.display()
             ),
         );
-        if active {
+        if let Some(text) = unit {
             std::fs::write(dir.join("active"), "").unwrap();
             std::fs::write(dir.join("enabled"), "").unwrap();
-            std::fs::write(unit(host), "old unit\n").unwrap();
+            std::fs::write(unit_path(host), text).unwrap();
         }
     }
 
-    fn unit(host: &Host) -> PathBuf {
+    fn unit_path(host: &Host) -> PathBuf {
         host.path("units/termihub-agent.service")
     }
 
-    fn assert_service(host: &Host, unit_text: Option<&str>, running: bool, what: &str) {
-        let text = std::fs::read_to_string(unit(host)).ok();
-        match (unit_text, &text) {
-            (Some("new"), Some(t)) => assert!(t.contains("ExecStart="), "{what}"),
-            (want, got) => assert_eq!(want, got.as_deref(), "{what}"),
-        }
-        assert_eq!(host.path("systemd/active").exists(), running, "{what}");
-        assert_eq!(host.path("systemd/enabled").exists(), running, "{what}");
-        let units = std::fs::read_dir(host.path("units")).unwrap().count();
-        assert_eq!(units, usize::from(unit_text.is_some()), "{what}");
+    fn systemctl_log(host: &Host) -> String {
+        std::fs::read_to_string(host.path("systemd/log")).unwrap_or_default()
     }
 
-    fn setup_with_service(host: &Host) -> (Option<i32>, String) {
-        host.run(&without_markers(&host.script(&host.target(), true)))
+    /// The legacy unit is gone, stopped, disabled and systemd reloaded.
+    fn assert_legacy_service_removed(host: &Host, what: &str) {
+        assert!(!unit_path(host).exists(), "unit left: {what}");
+        assert!(!host.path("systemd/active").exists(), "still active: {what}");
+        assert!(!host.path("systemd/enabled").exists(), "still enabled: {what}");
+        let log = systemctl_log(host);
+        assert!(log.contains("daemon-reload"), "no reload: {log} {what}");
+        for verb in ["enable", "start", "restart"] {
+            assert!(
+                !log.lines().any(|l| l.split_whitespace().next() == Some(verb)),
+                "systemctl {verb} was run: {log} {what}"
+            );
+        }
     }
 
     #[test]
-    fn the_service_is_restarted_only_after_the_agent_is_proven() {
+    fn a_setup_removes_the_root_service_an_earlier_setup_installed() {
         for shell in shells() {
-            for active in [true, false] {
-                let host = Host::update(shell, NEW);
-                fake_systemd(&host, active);
-                let (status, out) = setup_with_service(&host);
-                assert_eq!(status, Some(0), "{shell}: {out}");
-                assert!(last_line(&out).contains("installed at"), "{out}");
-                host.assert_only(Some(NEW), &out);
-                assert_service(&host, Some("new"), true, &out);
+            for install in [true, false] {
+                let host = if install {
+                    Host::new(shell)
+                } else {
+                    Host::update(shell, NEW)
+                };
+                if install {
+                    host.stage(NEW);
+                }
+                fake_systemd(&host, Some(&legacy_unit_text(&host.target())));
+                let (status, out) = host.setup();
+                let what = format!("{shell} first install {install}: {out}");
+                assert_eq!(status, Some(0), "{what}");
+                assert!(last_line(&out).contains("installed at"), "{what}");
+                assert!(out.contains("[ok] Service removed"), "{what}");
+                host.assert_only(Some(NEW), &what);
+                assert_legacy_service_removed(&host, &what);
             }
+        }
+    }
+
+    #[test]
+    fn a_setup_without_a_legacy_service_never_runs_systemctl() {
+        for shell in shells() {
+            let host = Host::update(shell, NEW);
+            fake_systemd(&host, None);
+            let (status, out) = host.setup();
+            assert_eq!(status, Some(0), "{shell}: {out}");
+            assert!(systemctl_log(&host).is_empty(), "{shell}: {out}");
+            assert!(!out.contains("Service"), "{shell}: {out}");
+        }
+    }
+
+    #[test]
+    fn a_unit_termihubs_setup_did_not_write_is_left_alone() {
+        let ours_for_another_user = |host: &Host| {
+            legacy_unit_text(&host.target()).replace("[Service]\n", "[Service]\nUser=me\n")
+        };
+        for shell in shells() {
+            for unit in [OTHER_UNIT.to_string(), ours_for_another_user(&Host::new(shell))] {
+                let host = Host::update(shell, NEW);
+                fake_systemd(&host, Some(&unit));
+                let (status, out) = host.setup();
+                let what = format!("{shell}: {out}");
+                assert_eq!(status, Some(0), "{what}");
+                assert_eq!(std::fs::read_to_string(unit_path(&host)).unwrap(), unit);
+                assert!(host.path("systemd/active").exists(), "{what}");
+                assert!(systemctl_log(&host).is_empty(), "{what}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_legacy_service_that_cannot_be_removed_keeps_the_new_agent_and_says_how() {
+        if is_root() {
+            return;
+        }
+        for shell in shells() {
+            let host = Host::update(shell, NEW);
+            fake_systemd(&host, Some(&legacy_unit_text(&host.target())));
+            let units = host.path("units");
+            std::fs::set_permissions(&units, std::fs::Permissions::from_mode(0o555)).unwrap();
+            let (status, out) = host.setup();
+            std::fs::set_permissions(&units, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let what = format!("{shell}: {out}");
+            assert_eq!(status, Some(0), "{what}");
+            host.assert_only(Some(NEW), &what);
+            assert!(unit_path(&host).exists(), "{what}");
+            assert!(out.contains("[warn] The service could not be removed"), "{what}");
+            assert!(out.contains("systemctl disable --now termihub-agent"), "{what}");
+        }
+    }
+
+    #[test]
+    fn a_failed_update_leaves_the_legacy_service_to_the_next_setup() {
+        for shell in shells() {
             for upload in [BROKEN, FAILS_FINAL] {
                 let host = Host::update(shell, upload);
-                fake_systemd(&host, true);
-                let (status, out) = setup_with_service(&host);
+                let unit = legacy_unit_text(&host.target());
+                fake_systemd(&host, Some(&unit));
+                let (status, out) = host.setup();
                 assert_eq!(status, KEPT, "{shell}: {out}");
-                assert!(
-                    !host.path("systemd/log").exists(),
-                    "systemctl was used: {out}"
-                );
-                assert_service(&host, Some("old unit\n"), true, &out);
+                assert!(systemctl_log(&host).is_empty(), "{shell}: {out}");
+                assert_eq!(std::fs::read_to_string(unit_path(&host)).unwrap(), unit);
             }
         }
     }
 
+    /// The deploy/update path runs the same removal over a plain exec, where
+    /// sudo cannot ask for a password (`sudo -n`).
+    fn run_deploy_cleanup(host: &Host, sudo: &str) -> (Option<i32>, String) {
+        host.tool("sudo", sudo);
+        let command = legacy_service_cleanup_command()
+            .replace(LEGACY_UNIT_DIR_LINE, &host.unit_dir_line());
+        let out = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&command)
+            .env_clear()
+            .env("PATH", host.path("bin"))
+            .env("HOME", host.path("home"))
+            .env("LC_ALL", "C")
+            .current_dir(host.path("home"))
+            .output()
+            .unwrap();
+        let text = [out.stdout, out.stderr].concat();
+        (out.status.code(), String::from_utf8_lossy(&text).into_owned())
+    }
+
+    /// A `sudo -n` that runs the command (passwordless sudo).
+    const SUDO_OK: &str = "[ \"$1\" = -n ] || { echo 'sudo prompted' >&2; exit 9; }\nshift\nexec \"$@\"";
+    /// A `sudo -n` that needs a password.
+    const SUDO_NEEDS_PASSWORD: &str = "echo 'sudo: a password is required' >&2\nexit 1";
+
     #[test]
-    fn a_service_that_ran_before_runs_again_after_a_failure() {
-        for shell in shells() {
-            for verb in ["daemon-reload", "enable", "restart"] {
-                let host = Host::update(shell, NEW);
-                fake_systemd(&host, true);
-                std::fs::write(host.path(&format!("systemd/fail-{verb}")), "").unwrap();
-                let (status, out) = setup_with_service(&host);
-                let what = format!("{shell} {verb}: {out}");
-                assert_eq!(status, KEPT, "{what}");
-                assert!(
-                    last_line(&out).starts_with("Agent setup failed: The service"),
-                    "{what}"
-                );
-                host.assert_only(Some(OLD), &what);
-                assert_service(&host, Some("old unit\n"), true, &what);
-            }
-        }
+    fn a_deploy_removes_the_legacy_service_without_prompting() {
+        let host = Host::new("/bin/sh");
+        fake_systemd(&host, Some(&legacy_unit_text(&host.target())));
+        let (status, out) = run_deploy_cleanup(&host, SUDO_OK);
+        assert_eq!(status, Some(0), "{out}");
+        assert!(out.contains("[ok] Service removed"), "{out}");
+        assert_legacy_service_removed(&host, &out);
     }
 
     #[test]
-    fn a_new_service_that_fails_is_removed_and_the_new_agent_kept() {
-        for shell in shells() {
-            for verb in ["daemon-reload", "enable", "restart"] {
-                let host = Host::update(shell, NEW);
-                fake_systemd(&host, false);
-                std::fs::write(host.path(&format!("systemd/fail-{verb}")), "").unwrap();
-                let (status, out) = setup_with_service(&host);
-                let what = format!("{shell} {verb}: {out}");
-                assert_eq!(status, Some(EXIT_SERVICE_FAILED), "{what}");
-                assert!(
-                    out.contains("The new agent itself is installed and starts."),
-                    "{what}"
-                );
-                host.assert_only(Some(NEW), &what);
-                assert_service(&host, None, false, &what);
-            }
-        }
+    fn a_deploy_without_a_legacy_service_does_nothing() {
+        let host = Host::new("/bin/sh");
+        fake_systemd(&host, None);
+        let (status, out) = run_deploy_cleanup(&host, SUDO_OK);
+        assert_eq!(status, Some(0), "{out}");
+        assert!(out.trim().is_empty(), "{out}");
+        assert!(systemctl_log(&host).is_empty(), "{out}");
+
+        let host = Host::new("/bin/sh");
+        fake_systemd(&host, Some(OTHER_UNIT));
+        let (status, out) = run_deploy_cleanup(&host, SUDO_OK);
+        assert_eq!(status, Some(0), "{out}");
+        assert_eq!(std::fs::read_to_string(unit_path(&host)).unwrap(), OTHER_UNIT);
+        assert!(systemctl_log(&host).is_empty(), "{out}");
     }
 
     #[test]
-    fn a_new_service_is_stopped_and_removed_when_its_setup_is_cut_off() {
-        let first = marker_before("    SERVICE_CHANGING=true");
-        for shell in shells() {
-            for at in first..markers() {
-                let host = Host::update(shell, NEW);
-                fake_systemd(&host, false);
-                let script = faulty(&host.script(&host.target(), true), at, "kill -TERM $$");
-                let (status, out) = host.run(&script);
-                let what = format!("{shell} at {at}: {out}");
-                assert_eq!(status, Some(EXIT_SERVICE_FAILED), "{what}");
-                host.assert_only(Some(NEW), &what);
-                assert_service(&host, None, false, &what);
-            }
+    fn a_deploy_that_needs_a_password_keeps_the_unit_and_says_how() {
+        if is_root() {
+            return;
         }
+        let host = Host::new("/bin/sh");
+        fake_systemd(&host, Some(&legacy_unit_text(&host.target())));
+        let units = host.path("units");
+        std::fs::set_permissions(&units, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let (status, out) = run_deploy_cleanup(&host, SUDO_NEEDS_PASSWORD);
+        std::fs::set_permissions(&units, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_ne!(status, Some(0), "{out}");
+        assert!(unit_path(&host).exists(), "{out}");
+        assert!(out.contains("[warn] The service could not be removed"), "{out}");
+        assert!(!out.contains("sudo prompted"), "{out}");
     }
 
-    #[test]
-    fn a_failure_signal_or_kill_in_the_service_step_leaves_a_running_service() {
-        let first = marker_before("    SERVICE_CHANGING=true");
-        for shell in shells() {
-            for fault in ["exit 7", "kill -HUP $$", "kill -TERM $$", "kill -KILL $$"] {
-                for at in first..markers() {
-                    let host = Host::update(shell, NEW);
-                    fake_systemd(&host, true);
-                    let script = faulty(&host.script(&host.target(), true), at, fault);
-                    let (status, out) = host.run(&script);
-                    let what = format!("{shell} {fault} at {at}: {out}");
-                    if fault.contains("KILL") {
-                        assert!(
-                            host.starts() && host.path("systemd/active").exists(),
-                            "{what}"
-                        );
-                        host.stage(NEW);
-                        let (status, out) = setup_with_service(&host);
-                        assert_eq!(status, Some(0), "{what}\nthen {out}");
-                        host.assert_only(Some(NEW), &what);
-                        assert_service(&host, Some("new"), true, &what);
-                    } else {
-                        assert_eq!(status, KEPT, "{what}");
-                        host.assert_only(Some(OLD), &what);
-                        assert_service(&host, Some("old unit\n"), true, &what);
-                    }
-                }
-            }
-        }
-    }
     /// A `sync` that logs its arguments, answers `--version` as GNU coreutils
     /// when `gnu`, and otherwise blocks for `block` seconds, like a flush
     /// stuck on a slow disk.
@@ -1034,7 +1100,7 @@ mod executed {
             host.tool("uname", "echo Linux");
             host.tool("sleep", "exec /bin/sleep \"$@\"");
             blocking_sync(&host, true, 600);
-            let script = without_markers(&host.script(&host.target(), false))
+            let script = without_markers(&host.script(&host.target()))
                 .replace("FLUSH_SECONDS=20", "FLUSH_SECONDS=2");
             let started = std::time::Instant::now();
             let (status, out) = host.run(&script);

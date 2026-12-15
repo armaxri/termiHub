@@ -1394,7 +1394,6 @@ mod tests {
             remote_os: remote_os.to_string(),
             remote_arch: "aarch64".to_string(),
             remote_path: None,
-            install_service: false,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,
@@ -1433,7 +1432,7 @@ mod tests {
 
     #[test]
     fn setup_script_installs_from_the_private_upload_dir() {
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.contains(&format!("BINARY_SRC=\"{TEST_BINARY_SRC}\"")));
         assert!(
             !script.contains("/tmp/termihub-agent"),
@@ -1447,42 +1446,47 @@ mod tests {
         assert_eq!(cmd, format!("exec sh '{TEST_UPLOAD_DIR}/setup.sh'\n"));
         assert!(!cmd.contains("/tmp"));
         // The cleanup moved into the script's exit trap (#5822).
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.contains("trap finish EXIT"));
         assert!(script.contains(r#"rmdir "${0%/*}""#));
     }
 
     #[test]
     fn generate_setup_script_basic() {
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.starts_with("#!/bin/sh\n"));
         assert!(script.contains("set -e"));
         assert!(script.contains("INSTALL_PATH=\"/usr/local/bin/termihub-agent\""));
-        assert!(script.contains("INSTALL_SERVICE=false"));
         assert!(script.contains("--version"));
         assert!(script.contains("=== termiHub Agent Setup ==="));
         assert!(script
             .contains("Agent $VERSION_LABEL installed at $SHOWN_PATH. You can close this tab."));
         assert!(script.contains("Agent setup failed: ${REASON"));
-        assert!(script.contains("INSTALL_SERVICE=false"));
     }
 
     #[test]
-    fn generate_setup_script_with_service() {
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", true, TEST_BINARY_SRC);
-        assert!(script.contains("INSTALL_SERVICE=true"));
-        assert!(script.contains("systemd service"));
-        assert!(script.contains("UNIT=\"$UNIT_DIR/termihub-agent.service\""));
-        assert!(script.contains("UNIT_DIR=/etc/systemd/system\n"));
-        assert!(script.contains("$SERVICE_SUDO systemctl daemon-reload"));
-        assert!(script.contains("$SERVICE_SUDO systemctl enable --quiet termihub-agent"));
-        assert!(script.contains("$SERVICE_SUDO systemctl restart termihub-agent"));
-        assert!(script.contains("ExecStart=%s --listen 127.0.0.1:7685"));
+    fn the_setup_script_never_installs_a_service() {
+        // #7662: the "Install as service" option ran the agent as root from a
+        // path the login user can write. The setup no longer writes or starts
+        // any unit; it only removes the one earlier setups left.
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
+        for banned in [
+            "systemctl enable",
+            "systemctl restart",
+            "systemctl start",
+            "ExecStart=",
+            "--listen",
+            "WantedBy=",
+            "INSTALL_SERVICE",
+        ] {
+            assert!(!script.contains(banned), "the setup script contains {banned}");
+        }
+        assert!(script.contains("remove_legacy_service"));
     }
 
     #[test]
     fn generate_setup_script_custom_path() {
-        let script = generate_setup_script("/opt/termihub/agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("/opt/termihub/agent", TEST_BINARY_SRC);
         assert!(script.contains("INSTALL_PATH=\"/opt/termihub/agent\""));
         assert!(script.contains("$SUDO mv"));
         assert!(script.contains("$SUDO chmod +x"));
@@ -1490,7 +1494,7 @@ mod tests {
 
     #[test]
     fn generate_setup_script_sudo_detection() {
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.contains("id -u"));
         assert!(script.contains("command -v sudo"));
         assert!(script.contains("SUDO=\"sudo\""));
@@ -1500,14 +1504,14 @@ mod tests {
 
     #[test]
     fn generate_setup_script_tilde_expansion() {
-        let script = generate_setup_script("~/.local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("~/.local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.contains("INSTALL_PATH=\"~/.local/bin/termihub-agent\""));
         assert!(script.contains("$HOME/${INSTALL_PATH#\\~/}"));
     }
 
     #[test]
     fn generate_setup_script_walks_up_to_existing_ancestor() {
-        let script = generate_setup_script("~/.local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("~/.local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.contains("CHECK_DIR=$(dirname \"$CHECK_DIR\")"));
         assert!(script.contains("while"));
         assert!(!script.contains("PARENT_DIR=$(dirname \"$TARGET_DIR\")"));
@@ -1515,7 +1519,7 @@ mod tests {
 
     #[test]
     fn generate_setup_script_no_bashisms() {
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", true, TEST_BINARY_SRC);
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(!script.contains("[["));
         assert!(!script.contains("local "));
         assert!(!script.contains("declare "));
@@ -1553,7 +1557,6 @@ mod tests {
             remote_os: "Linux".to_string(),
             remote_arch: "aarch64".to_string(),
             remote_path: Some("/opt/agent".to_string()),
-            install_service: true,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,
@@ -1563,7 +1566,6 @@ mod tests {
         assert_eq!(back.remote_os, "Linux");
         assert_eq!(back.remote_arch, "aarch64");
         assert_eq!(back.remote_path, Some("/opt/agent".to_string()));
-        assert!(back.install_service);
         assert!(matches!(
             back.binary_source,
             AgentBinarySource::GithubDownload
@@ -1577,7 +1579,6 @@ mod tests {
             remote_os: "Darwin".to_string(),
             remote_arch: "arm64".to_string(),
             remote_path: None,
-            install_service: false,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,
@@ -1597,38 +1598,19 @@ mod tests {
         assert_eq!(back.remote_arch, "aarch64");
     }
 
-    fn service_config(
-        remote_os: &str,
-        detected_os: Option<&str>,
-        install: bool,
-    ) -> AgentSetupConfig {
-        AgentSetupConfig {
-            binary_source: AgentBinarySource::GithubDownload,
-            remote_os: remote_os.to_string(),
-            remote_arch: "x86_64".to_string(),
-            remote_path: None,
-            install_service: install,
-            detected_os: detected_os.map(str::to_string),
-            detected_arch: None,
-            allow_arch_mismatch: false,
+    #[test]
+    fn a_saved_install_service_choice_is_read_and_ignored() {
+        // #7662: payloads and saved choices from before the option was removed
+        // still carry `installService`; they load, and nothing keeps it.
+        for value in ["true", "false"] {
+            let json = format!(
+                r#"{{"binarySource":{{"type":"githubDownload"}},"remoteOs":"Linux","remoteArch":"x86_64","installService":{value}}}"#
+            );
+            let back: AgentSetupConfig = serde_json::from_str(&json).unwrap();
+            assert_eq!(back.remote_os, "Linux");
+            let again = serde_json::to_string(&back).unwrap();
+            assert!(!again.contains("installService"), "{again}");
         }
-    }
-
-    #[test]
-    fn a_linux_target_installs_the_requested_systemd_service() {
-        assert!(service_config("Linux", Some("Linux"), true).installs_systemd_service());
-        assert!(service_config("Linux", None, true).installs_systemd_service());
-        assert!(service_config("linux", Some(" Linux\n"), true).installs_systemd_service());
-        assert!(!service_config("Linux", Some("Linux"), false).installs_systemd_service());
-    }
-
-    #[test]
-    fn a_non_linux_target_never_installs_a_systemd_service() {
-        // #6721: the wizard hides the option; the backend ignores it too.
-        assert!(!service_config("Darwin", Some("Darwin"), true).installs_systemd_service());
-        assert!(!service_config("Windows_NT", None, true).installs_systemd_service());
-        // A Linux build forced onto a macOS host: no systemd there either.
-        assert!(!service_config("Linux", Some("Darwin"), true).installs_systemd_service());
     }
 
     #[test]
@@ -1654,7 +1636,6 @@ mod tests {
             remote_os: "Linux".to_string(),
             remote_arch: "x86_64".to_string(),
             remote_path: None,
-            install_service: false,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,
@@ -1767,7 +1748,6 @@ mod tests {
             remote_os: "Linux".to_string(),
             remote_arch: "x86_64".to_string(),
             remote_path: None,
-            install_service: false,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,
