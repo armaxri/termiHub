@@ -1,5 +1,6 @@
 import { Eye } from "lucide-react";
 import { BreakableToken, Chip } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { ResolvedFilesystemPath } from "@/types/plugin";
 import { describeFilesystemPath } from "./pluginPresentation";
 
@@ -38,7 +39,7 @@ export function PluginFilesystemPaths({
         <li key={`ro:${path}`} data-testid={`${testId}-read-only`}>
           <Chip
             label="Read-only"
-            icon={<Eye size={12} />}
+            icon={<Eye size={ICON_SIZE.xs} />}
             tooltip="The plugin can read files in this folder but not change, create or delete them."
           />{" "}
           <BreakableToken text={describeFilesystemPath(path, resolved)} />
