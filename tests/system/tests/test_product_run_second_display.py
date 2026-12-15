@@ -41,6 +41,7 @@ from termihub_harness.window_layout import WindowGeometry
 
 pytestmark = [
     pytest.mark.product_run,
+    pytest.mark.hands_on("mac"),  # #7639
     pytest.mark.integration,
     pytest.mark.skipif(sys.platform != "darwin", reason="MT-NIN-03 is graded on macOS here"),
 ]

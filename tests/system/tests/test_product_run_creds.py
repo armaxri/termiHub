@@ -65,6 +65,7 @@ from termihub_harness.product_run.ssh_steps import SshPhaseUi
 
 pytestmark = [
     pytest.mark.product_run,
+    pytest.mark.hands_on("mac"),  # #7639
     pytest.mark.integration,
     pytest.mark.skipif(sys.platform.startswith("win"), reason="the run's sshd is POSIX-only"),
 ]

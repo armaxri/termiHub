@@ -196,6 +196,7 @@ class TestProductRunChecklist(
         si = si if isinstance(si, dict) else {}
         self.write_settings_file(shellIntegration={**si, "firstLaunchBannerDismissed": False})
 
+    @pytest.mark.hands_on("mac")  # #7639
     def test_00_fresh_profile(self):
         with self.step(
             "checklist.profile",
@@ -454,6 +455,7 @@ class TestProductRunChecklist(
         finally:
             self._leave_editor()
 
+    @pytest.mark.hands_on("mac")  # #7639
     def test_02_credential_chooser(self):
         with self.step(
             "checklist.chooser.opens",

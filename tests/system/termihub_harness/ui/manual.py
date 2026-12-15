@@ -25,6 +25,33 @@ from ..manual import ManualPrompter, ManualRecord, ManualResult, ManualSession
 from .base import HarnessMixin
 
 
+def _session_prompter(nodeid: str):
+    """The progress-page prompter in a hands-on product-run session (#7639), else ``None``.
+
+    Imported lazily: a normal guided run never loads the product-run package.
+    """
+    from ..product_run.recorder import recorder_from_env, unattended
+    from ..product_run.session import PagePrompter, session_from_env
+
+    recorder = recorder_from_env()
+    if session_from_env() is None or recorder is None:
+        return None
+    from ..product_run.config import load_inputs
+    from ..product_run.ui import HUMAN_TIMEOUT, notify_operator
+
+    def start() -> None:
+        recorder.start(run_id=recorder.run_dir.name, inputs=load_inputs().summary(), profile={})
+
+    return PagePrompter(
+        recorder,
+        nodeid,
+        timeout=HUMAN_TIMEOUT,
+        unattended=unattended(),
+        notify=notify_operator,
+        start=start,
+    )
+
+
 class ManualUi(HarnessMixin):
     """Console prompts for the human step of a guided-manual test."""
 
@@ -42,7 +69,7 @@ class ManualUi(HarnessMixin):
         it is absent (e.g. an isolated unit test of the mixin) recording is a
         no-op.
         """
-        self._manual_prompter = ManualPrompter()
+        self._manual_prompter = _session_prompter(request.node.nodeid) or ManualPrompter()
         self._manual_session = getattr(request.config, "_manual_session", None)
         self._manual_nodeid = request.node.nodeid
         yield

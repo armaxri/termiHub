@@ -752,6 +752,7 @@ class TestRealHardware(
         self.close_all_tabs()
 
     # ── Physical serial adapter on an agent host (#5396) ──────────────────────
+    @pytest.mark.hands_on("pi")  # #7639
     def test_agent_hosted_serial_unplug_different_device_and_reopen_in_place(self):
         """A real USB-serial adapter (TX↔RX bridged) on the agent host: unplugging
         it makes the agent reopen the port in place (#5396). The strip shows the
@@ -902,6 +903,7 @@ class TestRealHardware(
         self.disconnect_agent(agent["name"])
 
     # ── Agent on a real host (#470/#473/#474/#477 residue) ───────────────────
+    @pytest.mark.hands_on("pi")  # #7639
     def test_real_host_agent_deploy_shell_and_persistent_reattach(self):
         """Deploy to a real Windows notebook or Pi, then assert what #470/#473 checked.
 
@@ -985,6 +987,7 @@ class TestRealHardware(
         self.disconnect_agent(agent["name"])
 
     # ── MT-AGENT-28: Docker container session from a Windows agent ───────────
+    @pytest.mark.hands_on("windows")  # #7639
     def test_windows_agent_docker_container_session(self):
         """MT-AGENT-28 (and the Docker half of MT-AGENT-26): a container session
         through a Windows-hosted agent."""

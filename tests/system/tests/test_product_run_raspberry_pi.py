@@ -94,6 +94,7 @@ from termihub_harness.ui.agent import SETUP_DEADLINE, setup_tab_end
 
 pytestmark = [
     pytest.mark.product_run,
+    pytest.mark.hands_on("pi"),  # #7639
     pytest.mark.integration,
     pytest.mark.skipif(sys.platform.startswith("win"), reason="the Pi leg runs from macOS/Linux"),
 ]
