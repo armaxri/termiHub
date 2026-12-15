@@ -148,6 +148,12 @@ pub(super) fn io_error(e: std::io::Error, path: &str) -> FileError {
 
 /// [`RangedFileAccess::read_range`] for a filesystem path (local disk, a WSL
 /// UNC share). `label` names the file in errors.
+///
+/// Only a regular file is read, with the same refusal as the whole-file read
+/// (#7663, #7691): a FIFO, device or socket is refused before opening, the
+/// open itself never blocks on a FIFO (`O_NONBLOCK` on Unix), and the
+/// **opened** handle is checked again, so a path swapped after the first
+/// check is still refused.
 pub async fn fs_read_range(
     path: PathBuf,
     label: String,
@@ -155,7 +161,11 @@ pub async fn fs_read_range(
     len: u32,
 ) -> Result<Vec<u8>, FileError> {
     tokio::task::spawn_blocking(move || {
-        let mut file = std::fs::File::open(&path).map_err(|e| io_error(e, &label))?;
+        let meta = std::fs::metadata(&path).map_err(|e| io_error(e, &label))?;
+        super::local::check_regular(&meta, &label)?;
+        let mut file = super::local::open_for_read(&path).map_err(|e| io_error(e, &label))?;
+        let opened = file.metadata().map_err(|e| io_error(e, &label))?;
+        super::local::check_regular(&opened, &label)?;
         file.seek(SeekFrom::Start(offset))
             .map_err(|e| io_error(e, &label))?;
         let mut buf = Vec::with_capacity(len as usize);
@@ -318,6 +328,53 @@ mod tests {
             fs_read_range(path, l, 0, 4).await,
             Err(FileError::NotFound(_))
         ));
+    }
+
+    /// A FIFO with no writer is refused promptly (#7691): the open never
+    /// waits for a writer that may never come.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn read_range_refuses_a_fifo_without_blocking() {
+        let (_dir, fifo) = temp("fifo");
+        let c = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+        // SAFETY: `c` is a valid NUL-terminated path.
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+        let err = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            fs_read_range(fifo.clone(), label(&fifo), 0, 16),
+        )
+        .await
+        .expect("read_range on a FIFO must not block")
+        .unwrap_err();
+        assert!(err.to_string().contains("not a regular file"), "{err}");
+    }
+
+    /// A character device that never ends is refused rather than read
+    /// slice after full slice (#7691).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn read_range_refuses_a_character_device() {
+        let dev = PathBuf::from("/dev/zero");
+        let err = fs_read_range(dev, "/dev/zero".into(), 0, 16)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("not a regular file"), "{err}");
+    }
+
+    /// A symlink to a regular file still reads its target's range.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn read_range_follows_a_symlink_to_a_regular_file() {
+        let (dir, target) = temp("target");
+        std::fs::write(&target, b"0123456789").unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert_eq!(
+            fs_read_range(link.clone(), label(&link), 3, 4)
+                .await
+                .unwrap(),
+            b"3456"
+        );
     }
 
     #[tokio::test]

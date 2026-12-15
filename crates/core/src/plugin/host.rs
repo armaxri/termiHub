@@ -45,7 +45,7 @@ use super::manager::InstalledPlugin;
 use super::manifest::TerminalBackendExtension;
 use super::native_trust::{NativeTrustStore, TrustBinding};
 use super::plugin_state::{self, PluginStateRecord};
-use super::protected_locations::ProtectedLocations;
+use super::protected_locations::{self, ProtectedLocations};
 use super::sandbox::{
     default_runner_path, AutoDisableHook, PluginHealth, PluginRunnerConfig, PluginSandboxStatus,
     SandboxOutcome, SandboxedPluginHandle, RUNNER_MISSING,
@@ -96,6 +96,18 @@ pub enum HostError {
         expected: String,
         /// The digest actually computed from the on-disk file.
         actual: String,
+    },
+
+    /// The load carried no expected digest, so the library could not be pinned
+    /// to the hash the user approved; it is refused before anything is mapped
+    /// (#7709).
+    #[error(
+        "backend library `{path}` has no expected digest; the runner loads only a library \
+         pinned to its approved hash"
+    )]
+    MissingExpectedDigest {
+        /// The library path that was refused.
+        path: PathBuf,
     },
 
     /// The backend library changed while it was being loaded: after the load,
@@ -332,6 +344,7 @@ impl From<LoadError> for HostError {
                 expected,
                 actual,
             },
+            LoadError::MissingExpectedDigest { path } => HostError::MissingExpectedDigest { path },
             LoadError::LibraryChangedDuringLoad { path, detail } => {
                 HostError::LibraryChangedDuringLoad { path, detail }
             }
@@ -475,7 +488,7 @@ fn signed_backend_digest(
     let sig_path = plugin_dir.join(super::signature::SIGNATURE_FILE_NAME);
     let raw = match std::fs::read(&sig_path) {
         Ok(bytes) => bytes,
-        // No signature entry → unsigned plugin, nothing to bind.
+        // No signature entry → unsigned plugin; the approved hash binds it.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(HostError::SignatureReverifyFailed(e.to_string())),
     };
@@ -515,8 +528,12 @@ fn signed_backend_digest(
 ///   carry exactly that signer (no stripped, added or changed signature).
 /// * **Digest binding.** When the install recorded a verified backend, the
 ///   selected library must be that same file and the signature (if any) must
-///   sign the recorded digest; the recorded digest is what the loader then
-///   re-checks. Without a record (pre-#2796 installs) the signed digest is used.
+///   sign the recorded digest. Without a record the signed digest is used.
+/// * **Consent binding (#7686).** The result is always `approved`: the
+///   `sha256:` hash of the library the user's trust acknowledgment covers. A
+///   recorded or signed digest must equal it. An unsigned plugin with no
+///   install record (copied into the plugins folder, or its record lost) is
+///   still bound, so the runner's pinned check refuses any other bytes.
 ///
 /// The trust store and `plugin-state.json` live beside, not inside, the plugin
 /// directory. They are written only by the manager, but they are ordinary
@@ -525,10 +542,11 @@ fn signed_backend_digest(
 fn resolve_load_binding(
     id: &str,
     lib_rel: &str,
+    approved: &str,
     signed: Option<&SignedBackend>,
     record: Option<&PluginStateRecord>,
     is_trusted: impl Fn(&str) -> bool,
-) -> Result<Option<String>, HostError> {
+) -> Result<String, HostError> {
     let verified = record.and_then(|r| r.verified_backend.as_ref());
     let recorded_signer = record.and_then(|r| r.signer.as_ref());
     let mismatch = |detail: String| HostError::InstallRecordMismatch {
@@ -559,7 +577,15 @@ fn resolve_load_binding(
     }
 
     let Some(verified) = verified else {
-        return Ok(signed.map(|s| s.digest.clone()));
+        if let Some(signed) = signed {
+            if signed.digest != approved {
+                return Err(HostError::SignatureReverifyFailed(format!(
+                    "backend `{lib_rel}` is signed as {}, but the trusted library is {approved}",
+                    signed.digest
+                )));
+            }
+        }
+        return Ok(approved.to_owned());
     };
     if verified.library != lib_rel {
         return Err(mismatch(format!(
@@ -575,7 +601,13 @@ fn resolve_load_binding(
             )));
         }
     }
-    Ok(Some(verified.sha256.clone()))
+    if verified.sha256 != approved {
+        return Err(mismatch(format!(
+            "backend `{lib_rel}` was installed as {}, but the trusted library is {approved}",
+            verified.sha256
+        )));
+    }
+    Ok(approved.to_owned())
 }
 
 /// Recursively digest every file under `plugin_dir` except the signature entry,
@@ -836,9 +868,7 @@ impl PluginHost {
         // whole, nor termiHub's own folders: the plugins root and the config
         // folder it lives in (`<config>/plugins`), which hold settings,
         // credentials, and every plugin's files and data (#4293).
-        let app_dirs: Vec<&Path> = std::iter::once(self.root.as_path())
-            .chain(self.root.parent().filter(|p| p.parent().is_some()))
-            .collect();
+        let app_dirs = protected_locations::app_dirs(&self.root);
         // Nor termiHub's install folder or a location whose files run as code
         // outside the sandbox, since every root is read-write (#7683).
         permissions.check_protected_folders_with(
@@ -912,11 +942,13 @@ impl PluginHost {
         // re-verify the extracted plugin against its co-located signature, anchor
         // that signature to the trust store and the install record persisted in
         // `plugin-state.json`, and have the runner re-check the library through
-        // a pinned handle across its `dlopen`. A legacy unsigned plugin with no install record
-        // yields `None` — nothing to bind — as before.
-        let expected_digest = self.load_binding(&id, &plugin_dir, &lib_path)?;
+        // a pinned handle across its `dlopen`. The digest is always the hash the
+        // user approved, so consent and the loaded bytes are bound on every
+        // path, including an unsigned plugin with no install record (#7686).
+        let expected_digest =
+            self.load_binding(&id, &plugin_dir, &lib_path, &binding.library_sha256)?;
         let options = BackendLoadOptions {
-            expected_digest: expected_digest.as_deref(),
+            expected_digest: Some(&expected_digest),
             manifest_api_version: Some(&plugin.manifest.api_version),
             accept_unverified_toolchain,
         };
@@ -1163,14 +1195,17 @@ impl PluginHost {
         )
     }
 
-    /// The digest `id`'s backend library at `lib_path` must match at load; see
-    /// [`resolve_load_binding`]. Fails closed on an unreadable install record.
+    /// The digest `id`'s backend library at `lib_path` must match at load: the
+    /// acknowledged `approved` hash, checked against the install record and the
+    /// signature; see [`resolve_load_binding`]. Fails closed on an unreadable
+    /// install record.
     fn load_binding(
         &self,
         id: &str,
         plugin_dir: &Path,
         lib_path: &Path,
-    ) -> Result<Option<String>, HostError> {
+        approved: &str,
+    ) -> Result<String, HostError> {
         let signed = signed_backend_digest(plugin_dir, lib_path)?;
         let record = plugin_state::read_record(&self.root, id).map_err(|e| {
             HostError::InstallRecordMismatch {
@@ -1186,9 +1221,14 @@ impl PluginHost {
         // key read *untrusted*, never trusted.
         let trust =
             TrustStore::load(&self.root).unwrap_or_else(|_| TrustStore::bundled_only(&self.root));
-        resolve_load_binding(id, &lib_rel, signed.as_ref(), record.as_ref(), |key_id| {
-            trust.is_trusted(key_id)
-        })
+        resolve_load_binding(
+            id,
+            &lib_rel,
+            approved,
+            signed.as_ref(),
+            record.as_ref(),
+            |key_id| trust.is_trusted(key_id),
+        )
     }
 
     /// Unload a plugin: stop its runner (ending every session) and unregister
@@ -1863,6 +1903,58 @@ mod tests {
         assert!(!host.is_loaded("host-sec"));
     }
 
+    /// The `host-sec` dummy backend library path under `root`.
+    fn dummy_backend_path(root: &Path) -> PathBuf {
+        root.join("host-sec")
+            .join("backend")
+            .join(super::super::platform::host_target_triple())
+            .join("lib.bin")
+    }
+
+    /// #7686: the digest an unsigned plugin with no install record is pinned
+    /// to at load, as the runner receives it. Must be the approved hash.
+    fn unsigned_unrecorded_load_digest(host: &PluginHost, root: &Path) -> String {
+        let lib = dummy_backend_path(root);
+        let approved = super::super::signature::sha256_file(&lib).unwrap();
+        host.load_binding("host-sec", &root.join("host-sec"), &lib, &approved)
+            .expect("an unsigned plugin without a record binds to the approved hash")
+    }
+
+    #[test]
+    fn an_unsigned_plugin_without_a_record_loads_its_approved_bytes() {
+        let (host, tmp) = test_host();
+        let approved = write_dummy_backend(tmp.path(), "host-sec");
+        let expected = unsigned_unrecorded_load_digest(&host, tmp.path());
+        assert_eq!(expected, approved);
+        // The runner's pinned check accepts the unchanged library.
+        termihub_plugin_runner::loader::PinnedLibrary::open_verified(
+            &dummy_backend_path(tmp.path()),
+            &expected,
+        )
+        .expect("unchanged approved bytes load");
+    }
+
+    #[test]
+    fn an_unsigned_plugin_swapped_after_approval_is_refused_at_load() {
+        let (host, tmp) = test_host();
+        let approved = write_dummy_backend(tmp.path(), "host-sec");
+        let expected = unsigned_unrecorded_load_digest(&host, tmp.path());
+        assert_eq!(expected, approved);
+        // The library is replaced between the host's trust check and the
+        // runner's `dlopen`: the pinned check refuses the unapproved bytes.
+        let lib = dummy_backend_path(tmp.path());
+        std::fs::write(&lib, b"bytes the user never approved").unwrap();
+        let err = termihub_plugin_runner::loader::PinnedLibrary::open_verified(&lib, &expected)
+            .expect_err("swapped bytes must be refused");
+        assert!(
+            matches!(
+                HostError::from(err),
+                HostError::LibraryDigestMismatch { .. }
+            ),
+            "expected LibraryDigestMismatch"
+        );
+    }
+
     #[test]
     fn trust_ack_binds_to_the_selected_platform_library() {
         let (host, tmp) = test_host();
@@ -2167,8 +2259,8 @@ mod tests {
 
     #[test]
     fn signed_backend_digest_none_for_unsigned_plugin() {
-        // No signature.json → unsigned → nothing to bind (Ok(None)), so the load
-        // path is unchanged for unsigned plugins.
+        // No signature.json → unsigned → no signed digest (Ok(None)); the load
+        // then binds the approved hash alone (#7686).
         let tmp = tempfile::TempDir::new().unwrap();
         let plugin_dir = tmp.path();
         let lib = plugin_dir.join("backend").join("libfoo.so");
@@ -2259,12 +2351,13 @@ mod tests {
             let got = resolve_load_binding(
                 "p",
                 LIB,
+                "d1",
                 Some(&signed("A", "d1")),
                 Some(&record(Some("A"), "d1", true)),
                 trusts(&["A"]),
             )
             .unwrap();
-            assert_eq!(got.as_deref(), Some("d1"));
+            assert_eq!(got, "d1");
         }
 
         #[test]
@@ -2272,6 +2365,7 @@ mod tests {
             let err = resolve_load_binding(
                 "p",
                 LIB,
+                "d1",
                 Some(&signed("EVIL", "d2")),
                 Some(&record(Some("A"), "d1", true)),
                 trusts(&["A"]),
@@ -2288,6 +2382,7 @@ mod tests {
             let err = resolve_load_binding(
                 "p",
                 LIB,
+                "d1",
                 Some(&signed("A", "d1")),
                 Some(&record(Some("A"), "d1", true)),
                 trusts(&[]),
@@ -2304,6 +2399,7 @@ mod tests {
             let err = resolve_load_binding(
                 "p",
                 LIB,
+                "d1",
                 Some(&signed("A", "d2")),
                 Some(&record(Some("A"), "d1", true)),
                 trusts(&["A"]),
@@ -2318,13 +2414,25 @@ mod tests {
         #[test]
         fn install_once_loads_only_with_its_recorded_key() {
             let rec = record(Some("B"), "d1", false);
-            let ok =
-                resolve_load_binding("p", LIB, Some(&signed("B", "d1")), Some(&rec), trusts(&[]));
-            assert_eq!(ok.unwrap().as_deref(), Some("d1"));
+            let ok = resolve_load_binding(
+                "p",
+                LIB,
+                "d1",
+                Some(&signed("B", "d1")),
+                Some(&rec),
+                trusts(&[]),
+            );
+            assert_eq!(ok.unwrap(), "d1");
 
-            let err =
-                resolve_load_binding("p", LIB, Some(&signed("C", "d1")), Some(&rec), trusts(&[]))
-                    .unwrap_err();
+            let err = resolve_load_binding(
+                "p",
+                LIB,
+                "d1",
+                Some(&signed("C", "d1")),
+                Some(&rec),
+                trusts(&[]),
+            )
+            .unwrap_err();
             assert!(
                 matches!(err, HostError::SigningKeyNotTrusted { .. }),
                 "{err:?}"
@@ -2333,8 +2441,9 @@ mod tests {
 
         #[test]
         fn an_untrusted_signer_without_an_install_record_is_refused() {
-            let err = resolve_load_binding("p", LIB, Some(&signed("B", "d1")), None, trusts(&[]))
-                .unwrap_err();
+            let err =
+                resolve_load_binding("p", LIB, "d1", Some(&signed("B", "d1")), None, trusts(&[]))
+                    .unwrap_err();
             assert!(
                 matches!(err, HostError::SigningKeyNotTrusted { .. }),
                 "{err:?}"
@@ -2343,10 +2452,16 @@ mod tests {
 
         #[test]
         fn a_trusted_signer_without_an_install_record_binds_the_signed_digest() {
-            let got =
-                resolve_load_binding("p", LIB, Some(&signed("A", "d1")), None, trusts(&["A"]))
-                    .unwrap();
-            assert_eq!(got.as_deref(), Some("d1"));
+            let got = resolve_load_binding(
+                "p",
+                LIB,
+                "d1",
+                Some(&signed("A", "d1")),
+                None,
+                trusts(&["A"]),
+            )
+            .unwrap();
+            assert_eq!(got, "d1");
         }
 
         #[test]
@@ -2354,6 +2469,7 @@ mod tests {
             let err = resolve_load_binding(
                 "p",
                 LIB,
+                "d1",
                 None,
                 Some(&record(Some("A"), "d1", true)),
                 trusts(&["A"]),
@@ -2367,6 +2483,7 @@ mod tests {
             let err = resolve_load_binding(
                 "p",
                 LIB,
+                "d1",
                 Some(&signed("A", "d1")),
                 Some(&record(None, "d1", false)),
                 trusts(&["A"]),
@@ -2383,19 +2500,54 @@ mod tests {
             let got = resolve_load_binding(
                 "p",
                 LIB,
+                "d1",
                 None,
                 Some(&record(None, "d1", false)),
                 trusts(&[]),
             )
             .unwrap();
-            assert_eq!(got.as_deref(), Some("d1"));
+            assert_eq!(got, "d1");
         }
 
         #[test]
-        fn a_legacy_unsigned_plugin_without_a_record_stays_unbound() {
+        fn an_unsigned_plugin_without_a_record_binds_the_approved_hash() {
             assert_eq!(
-                resolve_load_binding("p", LIB, None, None, trusts(&[])).unwrap(),
-                None
+                resolve_load_binding("p", LIB, "d1", None, None, trusts(&[])).unwrap(),
+                "d1"
+            );
+        }
+
+        #[test]
+        fn a_recorded_digest_other_than_the_approved_hash_is_refused() {
+            let err = resolve_load_binding(
+                "p",
+                LIB,
+                "d2",
+                None,
+                Some(&record(None, "d1", false)),
+                trusts(&[]),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err, HostError::InstallRecordMismatch { .. }),
+                "{err:?}"
+            );
+        }
+
+        #[test]
+        fn a_signed_digest_other_than_the_approved_hash_is_refused() {
+            let err = resolve_load_binding(
+                "p",
+                LIB,
+                "d2",
+                Some(&signed("A", "d1")),
+                None,
+                trusts(&["A"]),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err, HostError::SignatureReverifyFailed(_)),
+                "{err:?}"
             );
         }
 
@@ -2404,6 +2556,7 @@ mod tests {
             let err = resolve_load_binding(
                 "p",
                 "backend/other.so",
+                "d1",
                 None,
                 Some(&record(None, "d1", false)),
                 trusts(&[]),

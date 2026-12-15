@@ -81,11 +81,15 @@ impl FakeRunner {
     /// can briefly be "text file busy" on Linux while another test thread's
     /// fork still holds its write descriptor: retry that only.
     fn spawn(&self) -> Result<Arc<SandboxedPlugin>, HostError> {
+        self.spawn_with(&configure())
+    }
+
+    /// [`spawn`](Self::spawn) with the host's `configure`.
+    fn spawn_with(&self, configure: &Configure) -> Result<Arc<SandboxedPlugin>, HostError> {
         let config = PluginRunnerConfig::new(&self.exe);
-        let configure = configure();
         let mut attempts = 0;
         loop {
-            match SandboxedPlugin::spawn(&config, &configure, Arc::new(PluginLogLimiter::default()))
+            match SandboxedPlugin::spawn(&config, configure, Arc::new(PluginLogLimiter::default()))
             {
                 Err(HostError::RunnerUnavailable { detail, .. })
                     if attempts < 50 && detail.contains("busy") =>
@@ -104,7 +108,7 @@ impl FakeRunner {
 fn configure() -> Configure {
     Configure {
         library_path: "/plugins/probe/backend/libprobe.so".into(),
-        expected_digest: None,
+        expected_digest: Some(format!("sha256:{}", "0".repeat(64))),
         manifest_api_version: Some(format!(
             "{}.{}",
             CURRENT_PLUGIN_ABI_VERSION.major, CURRENT_PLUGIN_ABI_VERSION.minor
@@ -273,4 +277,25 @@ fn a_forged_handshake_ends_the_runner() {
     let fake = FakeRunner::forging_abi();
     assert!(matches!(fake.spawn(), Err(HostError::IncompatibleAbi(_))));
     assert!(!process_exists(fake.pid()));
+}
+
+/// Like the real runner, the fake refuses a `Configure` without an expected
+/// digest with `LoadFailed` (#7709); the host reports the loader's message.
+#[test]
+fn a_configure_without_a_digest_is_refused_by_the_runner() {
+    let fake = FakeRunner::honest();
+    let unpinned = Configure {
+        expected_digest: None,
+        ..configure()
+    };
+    match fake.spawn_with(&unpinned) {
+        Err(HostError::RunnerLoad {
+            incompatible,
+            message,
+        }) => {
+            assert!(!incompatible);
+            assert!(message.contains("no expected digest"), "{message}");
+        }
+        other => panic!("expected RunnerLoad, got {other:?}"),
+    }
 }

@@ -133,6 +133,15 @@ The webview holds **no opener permission** at all; see "External links" below.
   build the dialog is stubbed and the test-bridge-only `test_allow_dialog_path` command makes the
   same grant (`app/src-tauri/src/commands/test_dialog.rs`); a release build has no command that widens
   the fs scope.
+- **Saving a user-chosen file.** `writeTextFile` truncates the target before it writes, so a crash,
+  a full disk or a dropped share leaves a partial file over the user's previous one. Backups
+  (`save_backup_file`) and the JSON exports — connections, external connection files, themes,
+  keyboard shortcuts, workspaces and automations (`save_export_file`) — are therefore saved by the
+  backend (`app/src-tauri/src/utils/export_save.rs`): written to a temp file next to the target,
+  flushed, read back and checked, then renamed over it. These commands write only a path the save
+  dialog granted. Only trivially re-created files still use `writeTextFile`: log, network-tool
+  result and terminal-output exports and the cheat sheet. `app/src/services/writeTextFileGuard.test.ts`
+  keeps that list.
 - **App-owned paths (config, logs, data, the portable `data/` directory).** The webview gets
   **no** fs-plugin access to them at all — no `$APPCONFIG` / `$APPDATA` / `$APPLOG` scope and no
   portable-directory grant. The backend owns those files and the frontend reaches them only through

@@ -88,18 +88,23 @@ fn a_pseudo_filesystem_root_never_loads() {
     }
 }
 
-/// A `//proc/…` entry passes validation as a Windows network path, but on a
-/// Unix host it names `/proc/…`. The load-time check sees the real root.
+/// A `//proc/…` entry passes validation as a Windows network path. On a Unix
+/// host it is in another OS's form and grants nothing, so it never reaches
+/// `/proc/…` (#7688; before, it collapsed onto `/proc/…` and failed the load).
 #[cfg(unix)]
 #[test]
-fn a_network_form_entry_naming_a_pseudo_root_never_loads() {
-    for path in ["//proc/self/x", "//dev/fd/x", "//sys/kernel/x"] {
+fn a_network_form_entry_naming_a_pseudo_root_grants_nothing() {
+    for (entry, target) in [
+        ("//proc/self/x", "/proc/self/x"),
+        ("//dev/fd/x", "/dev/fd/x"),
+        ("//sys/kernel/x", "/sys/kernel/x"),
+    ] {
+        let permissions =
+            PermissionSet::from_parts([PluginPermission::Filesystem], &[entry.to_owned()]);
+        assert!(permissions.filesystem().roots().is_empty(), "{entry:?}");
         assert!(
-            matches!(
-                load_check(&[path]),
-                Err(PermissionError::OverBroadFilesystemPath { .. })
-            ),
-            "{path:?} must not load"
+            permissions.check_path(Path::new(target)).is_err(),
+            "{entry:?} must not grant {target:?}"
         );
     }
 }

@@ -60,7 +60,9 @@ struct SftpState {
     /// Pooled gateway hold for a jump-host connection (`None` when direct); kept
     /// alive so the bastion session carrying this SFTP session stays open (#939).
     _gateway: Option<GatewayHold>,
-    sftp: SftpSession,
+    /// Shared (`Arc`) so a listing can run on the channel without holding
+    /// the browser lock (#7724).
+    sftp: Arc<SftpSession>,
 }
 
 /// SFTP-backed file browser for SSH connections.
@@ -155,7 +157,7 @@ impl SftpFileBrowser {
             state: Arc::new(Mutex::new(Some(SftpState {
                 session,
                 _gateway: None,
-                sftp,
+                sftp: Arc::new(sftp),
             }))),
             identity: Some(identity.unwrap_or_default()),
             // A riding browser never dials, so it never raises a prompt.
@@ -287,7 +289,7 @@ impl SftpFileBrowser {
         *guard = Some(SftpState {
             session: Arc::new(session),
             _gateway: gateway,
-            sftp,
+            sftp: Arc::new(sftp),
         });
 
         Ok(())
@@ -516,12 +518,17 @@ impl FileBrowser for SftpFileBrowser {
     async fn list_dir(&self, path: &str) -> Result<Vec<FileEntry>, FileError> {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
-        let guard = self.state.lock().await;
-        let state = guard.as_ref().ok_or_else(not_connected)?;
+        // The listing runs on a handle to the SFTP channel, not under the
+        // browser lock: a large folder never stalls the session's other file
+        // operations (#7724).
+        let channel = {
+            let guard = self.state.lock().await;
+            guard.as_ref().ok_or_else(not_connected)?.sftp.clone()
+        };
 
-        sftp::list_dir(&state.sftp, path)
+        sftp::list_dir(&channel, path)
             .await
-            .map_err(|e| op_error("readdir", path, e))
+            .map_err(|e| e.into_file_error(|e| op_error("readdir", path, e)))
     }
 
     async fn read_file(&self, path: &str) -> Result<Vec<u8>, FileError> {
@@ -959,9 +966,9 @@ fn sftp_copy_path<'a>(
                 .await
                 .map_err(|e| FileError::OperationFailed(format!("mkdir failed: {e}")))?;
 
-            let entries = super::sftp::list_dir(sftp, src)
-                .await
-                .map_err(|e| FileError::OperationFailed(format!("readdir failed: {e}")))?;
+            let entries = super::sftp::list_dir(sftp, src).await.map_err(|e| {
+                e.into_file_error(|e| FileError::OperationFailed(format!("readdir failed: {e}")))
+            })?;
 
             for entry in entries {
                 let child_src = join_remote(src, &entry.name);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { open, save } from "@/services/nativeDialog";
-import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { readTextFile } from "@tauri-apps/plugin-fs";
+import { saveExportFile } from "@/services/api";
 import { AppSettings } from "@/types/connection";
 import { useAppStore } from "@/store/appStore";
 import { Button, Select, TooltipProvider, toast } from "@/components/ui";
@@ -171,7 +172,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if (!filePath) return; // dialog cancelled
-      await writeTextFile(filePath, serializeTheme(selectedCustom));
+      // Atomic and verified (#7687): a failed save keeps the file that was there.
+      await saveExportFile(filePath, serializeTheme(selectedCustom), { private: false });
       // toast-policy: no-in-place-surface — the export is a file on disk
       toast.success(`Theme "${selectedCustom.name}" exported`);
     } catch (err) {

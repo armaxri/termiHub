@@ -6,6 +6,7 @@ import { ExportDialog, exportScopeText } from "./ExportDialog";
 
 vi.mock("@/services/api", () => ({
   exportConnectionsEncrypted: vi.fn(),
+  saveExportFile: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({
@@ -16,13 +17,14 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   writeTextFile: vi.fn(),
 }));
 
-import { exportConnectionsEncrypted } from "@/services/api";
+import { exportConnectionsEncrypted, saveExportFile } from "@/services/api";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 
 const mockedExport = vi.mocked(exportConnectionsEncrypted);
 const mockedSave = vi.mocked(save);
-const mockedWrite = vi.mocked(writeTextFile);
+const mockedWrite = vi.mocked(saveExportFile);
+const mockedWebviewWrite = vi.mocked(writeTextFile);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -73,6 +75,43 @@ describe("ExportDialog", () => {
     });
 
     expect(mockedExport).toHaveBeenCalledWith(null, null, null);
+  });
+
+  // #7687: the export is saved atomically by the backend, never truncated in
+  // place by the webview's writeTextFile.
+  it("saves the export through the atomic backend save, not writeTextFile", async () => {
+    mockedExport.mockResolvedValueOnce('{"version":"1"}');
+    mockedSave.mockResolvedValueOnce("/tmp/out.json");
+    mockedWrite.mockResolvedValueOnce(undefined);
+    useAppStore.setState({ exportDialogOpen: true });
+    act(() => root.render(<ExportDialog />));
+
+    await act(async () => {
+      (query("export-submit") as HTMLButtonElement).click();
+    });
+
+    expect(mockedWrite).toHaveBeenCalledWith("/tmp/out.json", '{"version":"1"}', {
+      private: true,
+    });
+    expect(mockedWebviewWrite).not.toHaveBeenCalled();
+    expect(useAppStore.getState().exportDialogOpen).toBe(false);
+  });
+
+  it("shows a failed save in place and keeps the dialog open (#7687)", async () => {
+    mockedExport.mockResolvedValueOnce("{}");
+    mockedSave.mockResolvedValueOnce("/tmp/out.json");
+    mockedWrite.mockRejectedValueOnce(
+      "Could not save out.json: disk full. The file that was there is left unchanged."
+    );
+    useAppStore.setState({ exportDialogOpen: true });
+    act(() => root.render(<ExportDialog />));
+
+    await act(async () => {
+      (query("export-submit") as HTMLButtonElement).click();
+    });
+
+    expect(query("export-error")?.textContent).toContain("left unchanged");
+    expect(useAppStore.getState().exportDialogOpen).toBe(true);
   });
 
   it("explains that plain mode exports shared credentials by name only", () => {
@@ -195,7 +234,7 @@ describe("ExportDialog", () => {
       });
 
       expect(mockedExport).toHaveBeenCalledWith("export-pass", null, "master-pw");
-      expect(mockedWrite).toHaveBeenCalledWith("/tmp/out.json", "{}");
+      expect(mockedWrite).toHaveBeenCalledWith("/tmp/out.json", "{}", { private: true });
     });
 
     it("shows the backend error, writes nothing, and clears the master password", async () => {

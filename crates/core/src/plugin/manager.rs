@@ -54,6 +54,9 @@ use super::package::{
 };
 use super::path_placeholders::{resolve_filesystem_paths_for_host, ResolvedFilesystemPath};
 use super::plugin_state::{self, PluginStateRecord, StateError, StateStore, VerifiedBackend};
+use super::protected_locations::{
+    refused_filesystem_paths, ProtectedLocations, RefusedFilesystemPath,
+};
 use super::security::{assess_trust, TrustAssessment, TrustLevel};
 use super::settings_migration::migrate_settings;
 use super::signature::{self, PackageSignature, VerifiedArchive};
@@ -295,6 +298,36 @@ pub enum PluginManagerError {
         /// Why the manifest was rejected.
         reason: String,
     },
+
+    /// The package declares `filesystemPaths` entries termiHub refuses on this
+    /// computer: its home folder, its own folders, its install folder or a
+    /// location whose files run as code outside the sandbox (#7715). The
+    /// plugin would fail to load, so the install is refused before anything is
+    /// pinned or extracted, with the reasons the install preview shows (#7699).
+    #[error("{}", describe_refused(.0))]
+    ProtectedFilesystemPath(Vec<RefusedFilesystemPath>),
+}
+
+/// One sentence per refused entry, worded like the load-time refusal.
+fn describe_refused(refused: &[RefusedFilesystemPath]) -> String {
+    refused
+        .iter()
+        .map(|r| {
+            format!(
+                "plugin `filesystemPaths` entry `{}` is not allowed: it {}",
+                r.declared, r.reason
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The protected folders the install gate checks a package's
+/// `filesystemPaths` against, when not the host's own (tests use a fake home).
+#[derive(Debug, Clone)]
+struct ProtectedRoots {
+    home: Option<PathBuf>,
+    locations: ProtectedLocations,
 }
 
 /// The caller's consent flags for [`PluginManager::install_with`].
@@ -361,6 +394,9 @@ pub struct PluginManager {
     lock: Mutex<()>,
     /// The loading seam; a no-op until a host issue supplies a real one.
     hook: Arc<dyn PluginLifecycleHook>,
+    /// The protected folders the install gate checks against; `None` means
+    /// the host's own, the same ones the plugin host checks at load (#7715).
+    protected: Option<ProtectedRoots>,
 }
 
 impl PluginManager {
@@ -380,6 +416,39 @@ impl PluginManager {
             root: plugins_root.into(),
             lock: Mutex::new(()),
             hook,
+            protected: None,
+        }
+    }
+
+    /// Check installs against the home folder `home` and the protected
+    /// `locations` instead of the host's own (#7715). Tests use it with a fake
+    /// home; the app keeps the host's, which the plugin host checks at load.
+    #[must_use]
+    pub fn with_protected_locations(
+        mut self,
+        home: Option<PathBuf>,
+        locations: ProtectedLocations,
+    ) -> Self {
+        self.protected = Some(ProtectedRoots { home, locations });
+        self
+    }
+
+    /// The `filesystemPaths` entries of `manifest` the plugin host would refuse
+    /// to load, each with its reason (#7699). Empty when it would load.
+    pub fn refused_filesystem_paths(
+        &self,
+        manifest: &PluginManifest,
+    ) -> Vec<RefusedFilesystemPath> {
+        match &self.protected {
+            Some(p) => {
+                refused_filesystem_paths(manifest, &self.root, p.home.as_deref(), &p.locations)
+            }
+            None => refused_filesystem_paths(
+                manifest,
+                &self.root,
+                crate::config::home_directory().as_deref(),
+                &ProtectedLocations::for_host(),
+            ),
         }
     }
 
@@ -603,6 +672,18 @@ impl PluginManager {
         // A multi-platform package without this host's platform is refused
         // before anything is pinned or extracted.
         check_host_platform(&manifest)?;
+        // A package declaring a protected folder would fail to load (#7683), so
+        // no install path may put it on disk (#7715): refused here, under the
+        // lock and before anything is pinned or extracted, for every caller.
+        let refused = self.refused_filesystem_paths(&manifest);
+        if !refused.is_empty() {
+            tracing::warn!(
+                plugin_id = %manifest.id,
+                refused = ?refused.iter().map(|r| &r.declared).collect::<Vec<_>>(),
+                "plugin install refused: it declares a protected filesystem path"
+            );
+            return Err(PluginManagerError::ProtectedFilesystemPath(refused));
+        }
         let id = manifest.id.clone();
         let dest = self.plugin_dir(&id);
 

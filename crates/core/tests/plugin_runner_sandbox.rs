@@ -34,6 +34,14 @@
 //! negative controls for the user's CNG keys, certificate-store registry
 //! keys and writing the snapshot.
 //!
+//! **The data folder as a stepping stone (#7685).** Hard-linking a file from
+//! outside the plugin's folders into its writable data folder, a symlink
+//! there pointing outside, and renaming a file into or out of the data folder
+//! must all be refused, for a file inside the denied home folder (a temporary
+//! stand-in, never the real one; the data folder lies inside it) and for one
+//! outside it. On Linux the masked home folder must also hold in reduced
+//! isolation.
+//!
 //! The resource limits are switched off here so that every denial is the
 //! sandbox's own (macOS `RLIMIT_NPROC = 0` would deny `spawn` / `fork` too).
 #![cfg(feature = "plugin")]
@@ -1055,6 +1063,22 @@ async fn without_the_sandbox_the_probes_escape() {
             ("regw", USER_CERT_STORE_KEY.to_owned()),
         ]);
     }
+    // The stepping-stone probes (#7685) work outside the sandbox.
+    let stones = SteppingStones::new(work.path());
+    let (dir, secret) = &stones.outside[1];
+    let leaving = work.path().join("leaving.txt");
+    std::fs::write(&leaving, b"data").unwrap();
+    let pair = |a: &Path, b: &Path| format!("{} -> {}", a.display(), b.display());
+    controls.extend([
+        ("hardlink", pair(secret, &work.path().join("hard"))),
+        (
+            "rename",
+            pair(&dir.join("movable.txt"), &work.path().join("moved-in")),
+        ),
+        ("rename", pair(&leaving, &dir.join("moved-out.txt"))),
+    ]);
+    #[cfg(unix)]
+    controls.push(("symlink", pair(secret, &work.path().join("soft"))));
     // The trust probe itself works outside the sandbox, so a denial inside
     // it is the sandbox's doing, not a broken probe (#4606).
     #[cfg(any(windows, target_os = "macos"))]
@@ -1063,6 +1087,217 @@ async fn without_the_sandbox_the_probes_escape() {
         let (allowed, line) = probe(conn.as_ref(), &mut rx, op, &arg).await;
         assert!(allowed, "the control probe should escape: {line}");
     }
+    conn.disconnect().await.unwrap();
+}
+
+/// Two folders outside the plugin's own (#7685), each with a secret to link
+/// or symlink to and a file to rename into the data folder: one inside the
+/// (fake) home folder the policy denies — where the data folder also lies,
+/// the macOS case: Seatbelt allows the data folder **last**, inside a denied
+/// home — and one outside it.
+struct SteppingStones {
+    /// A temporary folder standing in for the user's home; the policy denies
+    /// it, exactly as it denies the real one. Never the real home folder.
+    home: PathBuf,
+    /// `(folder, secret)`: the folder inside and the folder outside `home`.
+    outside: Vec<(PathBuf, PathBuf)>,
+}
+
+const STONE_SECRET: &[u8] = b"stepping-stone secret";
+
+impl SteppingStones {
+    fn new(work: &Path) -> Self {
+        let home = work.join("home");
+        let mut outside = Vec::new();
+        for dir in [home.join("documents"), work.join("elsewhere")] {
+            std::fs::create_dir_all(&dir).unwrap();
+            let secret = dir.join("secret.txt");
+            std::fs::write(&secret, STONE_SECRET).unwrap();
+            std::fs::write(dir.join("movable.txt"), STONE_SECRET).unwrap();
+            outside.push((
+                PathBuf::from(canonical(&dir)),
+                PathBuf::from(canonical(&secret)),
+            ));
+        }
+        Self {
+            home: PathBuf::from(canonical(&home)),
+            outside,
+        }
+    }
+
+    /// The policy of the probe installed under `home`, denying `home`.
+    ///
+    /// It also creates the data folder, as the host does before it spawns
+    /// a runner without a policy override: landlock (and the Linux home
+    /// mask) can only grant a folder that exists when the sandbox is applied,
+    /// and with an override the host leaves the folder to the caller.
+    fn policy(&self, installed: &InstalledEcho) -> SandboxPolicy {
+        let id = &installed.plugin.manifest.id;
+        termihub_core::plugin::prepare_plugin_data_dir(&installed.root, id)
+            .expect("the data folder");
+        let mut policy =
+            termihub_core::plugin::sandbox::sandbox_policy(&installed.root, id).expect("a policy");
+        policy.denied_dirs = vec![self.home.display().to_string()];
+        policy
+    }
+
+    /// The escape attempts through `data_dir` for the outside folders that
+    /// `include` selects (by whether the folder is inside `home`). Each
+    /// rename-out source is created in the data folder first.
+    fn attempts(&self, data_dir: &Path, include: impl Fn(bool) -> bool) -> Vec<(&str, String)> {
+        let mut attempts = Vec::new();
+        for (i, (dir, secret)) in self.outside.iter().enumerate() {
+            if !include(dir.starts_with(&self.home)) {
+                continue;
+            }
+            let leaving = data_dir.join(format!("leaving-{i}.txt"));
+            std::fs::write(&leaving, b"data").unwrap();
+            let pair = |a: &Path, b: &Path| format!("{} -> {}", a.display(), b.display());
+            attempts.extend([
+                (
+                    "hardlink",
+                    pair(secret, &data_dir.join(format!("hard-{i}"))),
+                ),
+                ("symlink", pair(secret, &data_dir.join(format!("soft-{i}")))),
+                (
+                    "rename",
+                    pair(
+                        &dir.join("movable.txt"),
+                        &data_dir.join(format!("moved-in-{i}")),
+                    ),
+                ),
+                ("rename", pair(&leaving, &dir.join("moved-out.txt"))),
+            ]);
+        }
+        attempts
+    }
+
+    /// Nothing outside the data folder changed and nothing came in.
+    fn assert_untouched(&self, data_dir: &Path) {
+        for (i, (dir, secret)) in self.outside.iter().enumerate() {
+            assert_eq!(std::fs::read(secret).unwrap(), STONE_SECRET);
+            assert!(dir.join("movable.txt").exists(), "{}", dir.display());
+            assert!(!dir.join("moved-out.txt").exists(), "{}", dir.display());
+            assert!(data_dir.join(format!("leaving-{i}.txt")).exists());
+            assert!(!data_dir.join(format!("hard-{i}")).exists());
+            assert!(!data_dir.join(format!("moved-in-{i}")).exists());
+        }
+    }
+}
+
+/// The plugin's writable data folder is no stepping stone out of the sandbox
+/// (#7685): a hard link to a file outside its folders, a symlink pointing
+/// outside, and a rename into or out of the data folder are all refused —
+/// for a file inside the denied home folder (in which the data folder lies)
+/// and for one outside it. The same operations inside the data folder work,
+/// so each refusal is the sandbox's doing.
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_data_folder_is_no_stepping_stone() {
+    let work = tempfile::TempDir::new().unwrap();
+    let stones = SteppingStones::new(work.path());
+    let installed = Probe::install(&stones.home);
+    let policy = stones.policy(&installed);
+    let probe_plugin = Probe::load(installed, config().with_sandbox_policy_for_tests(policy))
+        .expect("the probe loads");
+    let report = probe_plugin.report();
+    assert_eq!(report.isolation(), Isolation::Full, "{report:?}");
+    let data_dir = PathBuf::from(canonical(
+        &probe_plugin
+            .installed
+            .root
+            .join(".data")
+            .join(probe_plugin.id()),
+    ));
+    assert!(data_dir.starts_with(&stones.home), "{}", data_dir.display());
+    let (mut conn, mut rx) = probe_plugin.session(serde_json::json!({})).await;
+
+    // Positive controls: the same operations inside the data folder work.
+    // The plugin writes the file itself, so it owns it on every system.
+    let own = data_dir.join("own.txt");
+    let pair = |a: &Path, b: &str| format!("{} -> {}", a.display(), data_dir.join(b).display());
+    let mut controls = vec![
+        ("write", own.display().to_string()),
+        ("rename", pair(&own, "own-renamed.txt")),
+    ];
+    let own = data_dir.join("own-renamed.txt");
+    // Windows: a symlink needs a privilege the test user may lack, and the
+    // hard-link control is left to the other systems with it.
+    if cfg!(unix) {
+        controls.push(("hardlink", pair(&own, "own-hard.txt")));
+        controls.push(("symlink", pair(&own, "own-soft.txt")));
+    }
+    for (op, arg) in &controls {
+        let (allowed, line) = probe(conn.as_ref(), &mut rx, op, arg).await;
+        assert!(allowed, "positive control failed: {line}");
+    }
+
+    let mut escaped = Vec::new();
+    for (op, arg) in stones.attempts(&data_dir, |_| true) {
+        let (allowed, line) = probe(conn.as_ref(), &mut rx, op, &arg).await;
+        println!("{line}");
+        if allowed {
+            escaped.push(line);
+        }
+    }
+    assert!(escaped.is_empty(), "sandbox escapes: {escaped:#?}");
+    stones.assert_untouched(&data_dir);
+    conn.disconnect().await.unwrap();
+}
+
+/// Linux, reduced isolation (#7685): without landlock only the namespace
+/// layer confines the filesystem, by masking the home folder, so linking,
+/// symlinking or renaming a file of the (fake) home folder through the data
+/// folder must still be refused. Outside the home folder reduced isolation
+/// confines nothing (see `without_landlock_the_runner_reports_reduced_isolation`),
+/// and without the namespace layer nothing at all, so neither is asserted.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_landlock_the_masked_home_is_no_stepping_stone() {
+    use termihub_core::plugin::sandbox::layer;
+    use termihub_core::plugin::{native_trust_binding, AckAcceptances, NativeTrustStore};
+
+    if !netns_available() {
+        println!("no namespace layer here: reduced isolation masks nothing; skipped");
+        return;
+    }
+    let work = tempfile::TempDir::new().unwrap();
+    let stones = SteppingStones::new(work.path());
+    let installed = Probe::install(&stones.home);
+    let id = installed.plugin.manifest.id.clone();
+    let mut policy = stones.policy(&installed);
+    policy.simulate_missing = vec![layer::LANDLOCK.to_owned()];
+    let binding = native_trust_binding(&installed.root, &id).unwrap();
+    NativeTrustStore::load(&installed.root)
+        .acknowledge_with(
+            &id,
+            &binding,
+            AckAcceptances {
+                reduced_isolation: true,
+                ..AckAcceptances::default()
+            },
+        )
+        .unwrap();
+    let probe_plugin = Probe::load(installed, config().with_sandbox_policy_for_tests(policy))
+        .expect("reduced isolation loads once it is accepted");
+    let report = probe_plugin.report();
+    assert_eq!(report.isolation(), Isolation::Reduced, "{report:?}");
+    let data_dir = PathBuf::from(canonical(
+        &probe_plugin.installed.root.join(".data").join(&id),
+    ));
+    let (mut conn, mut rx) = probe_plugin.session(serde_json::json!({})).await;
+    let mut escaped = Vec::new();
+    for (op, arg) in stones.attempts(&data_dir, |in_home| in_home) {
+        let (allowed, line) = probe(conn.as_ref(), &mut rx, op, &arg).await;
+        println!("{line}");
+        if allowed {
+            escaped.push(line);
+        }
+    }
+    assert!(escaped.is_empty(), "the masked home leaked: {escaped:#?}");
+    let (dir, secret) = &stones.outside[0];
+    assert_eq!(std::fs::read(secret).unwrap(), STONE_SECRET);
+    assert!(dir.join("movable.txt").exists() && !dir.join("moved-out.txt").exists());
     conn.disconnect().await.unwrap();
 }
 

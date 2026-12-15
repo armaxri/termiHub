@@ -550,6 +550,16 @@ pub(crate) fn check_windows_segment(segment: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Whether `path` is a Windows network path (`\\server\share\…` or
+/// `//server/share/…`) on a host that is not Windows.
+///
+/// Such an entry is in another OS's form and grants nothing here. Unix takes
+/// `//server/share/x` as absolute and would collapse it onto the POSIX folder
+/// `/server/share/x`, which is not what the consent screen showed (#7688).
+fn is_foreign_network_path(path: &str) -> bool {
+    !cfg!(windows) && (path.starts_with("//") || path.starts_with("\\\\"))
+}
+
 /// The filesystem paths a plugin is confined to. A plugin requesting the
 /// `filesystem` permission must declare which paths it needs; the Plugin
 /// Manager enforces those restrictions.
@@ -580,8 +590,8 @@ impl FilesystemScope {
     /// never becomes a root. A `${home}`/`${config}` placeholder is expanded
     /// against `bases` first, and the expanded path is validated the same way
     /// (#4533); one that cannot be expanded on this host is rejected. A valid
-    /// entry in another OS's form (`C:\…` on Unix, `/…` on Windows) grants
-    /// nothing on this host. Roots are lexically normalized so scope checks do
+    /// entry in another OS's form (`C:\…` or `//server/share/…` on Unix, `/…`
+    /// on Windows) grants nothing on this host. Roots are lexically normalized so scope checks do
     /// not depend on the filesystem's state.
     fn new(granted: bool, declared: &[String], bases: &PlaceholderBases) -> Self {
         let mut roots = Vec::new();
@@ -597,7 +607,7 @@ impl FilesystemScope {
                 }
             };
             let path = Path::new(&resolved.path);
-            if !path.is_absolute() {
+            if !path.is_absolute() || is_foreign_network_path(&resolved.path) {
                 continue;
             }
             let root = normalize_lexical(path);
@@ -1420,6 +1430,48 @@ mod tests {
             .is_ok());
         assert!(perms.filesystem().roots().is_empty());
         assert!(perms.check_path(&secret).is_err());
+    }
+
+    /// A network-path entry (`//server/share/x`, `\\server\share\x`) is in
+    /// Windows form, so on Unix it grants nothing. Unix treats `//srv/...` as
+    /// absolute and would otherwise collapse it onto the POSIX folder
+    /// `/srv/...` (#7688).
+    #[test]
+    #[cfg(unix)]
+    fn network_path_entry_grants_no_posix_folder_on_unix() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let folder = tmp.path().canonicalize().unwrap().join("share").join("x");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("f");
+        std::fs::write(&file, b"secret").unwrap();
+        let posix = folder.to_string_lossy().into_owned();
+        let forward = format!("/{posix}");
+        let backward = format!("\\{}", posix.replace('/', "\\"));
+        for entry in ["//srv/share/x", "\\\\srv\\share\\x", &forward, &backward] {
+            let perms =
+                PermissionSet::from_parts([PluginPermission::Filesystem], &[entry.to_owned()]);
+            assert!(
+                perms
+                    .check_consistency(&crate::plugin::PluginExtensions::default())
+                    .is_ok(),
+                "{entry:?} is a valid foreign-form entry"
+            );
+            assert!(
+                perms.filesystem().roots().is_empty(),
+                "{entry:?} must grant no root on Unix"
+            );
+            assert!(
+                perms.check_path(Path::new("/srv/share/x/f")).is_err(),
+                "{entry:?} must not grant /srv/share/x"
+            );
+            assert!(
+                perms.check_path(&file).is_err(),
+                "{entry:?} must not grant {posix}"
+            );
+        }
+        // The same folder in plain POSIX form is still granted.
+        let perms = PermissionSet::from_parts([PluginPermission::Filesystem], &[posix]);
+        assert!(perms.check_path(&file).is_ok());
     }
 
     #[test]

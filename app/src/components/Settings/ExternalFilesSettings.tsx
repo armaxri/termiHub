@@ -1,10 +1,10 @@
 import { useState, useCallback } from "react";
 import { open, save } from "@/services/nativeDialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { FilePlus2, Plus, Trash2, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { Button, Input, Toggle, Tooltip, EmptyState } from "@/components/ui";
+import { Button, Input, Toggle, Tooltip, EmptyState, InlineStatus } from "@/components/ui";
+import { saveExportFile } from "@/services/api";
 import { frontendLog } from "@/utils/frontendLog";
 import { isImeComposing } from "@/utils/imeComposition";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -28,10 +28,13 @@ export function ExternalFilesSettings() {
   const reducedMotion = usePrefersReducedMotion();
   const [showCreatePrompt, setShowCreatePrompt] = useState(false);
   const [createName, setCreateName] = useState("Shared Connections");
+  // Why the last "Create file" save failed, shown beside the prompt (#7687).
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const handleCreateFile = useCallback(async () => {
     const name = createName.trim();
     if (!name) return;
+    setCreateError(null);
 
     try {
       const emptyStore = { name, version: "1", folders: [], connections: [] };
@@ -43,7 +46,9 @@ export function ExternalFilesSettings() {
       });
       if (!filePath) return;
 
-      await writeTextFile(filePath, output);
+      // Atomic and verified (#7687): a failed save keeps the file that was
+      // there. The file is meant to be shared, so it is not made private.
+      await saveExportFile(filePath, output, { private: false });
       setShowCreatePrompt(false);
 
       // Auto-add the newly created file to the list
@@ -62,7 +67,7 @@ export function ExternalFilesSettings() {
         "external-files",
         `Failed to create external connection file: ${errorMessage(err)}`
       );
-      throw err;
+      setCreateError(errorMessage(err));
     }
   }, [createName, settings, updateSettingsWith, reloadExternalConnections]);
 
@@ -140,7 +145,10 @@ export function ExternalFilesSettings() {
               variant="secondary"
               size="sm"
               icon={<FilePlus2 size={ICON_SIZE.sm} />}
-              onClick={() => setShowCreatePrompt((v) => !v)}
+              onClick={() => {
+                setCreateError(null);
+                setShowCreatePrompt((v) => !v);
+              }}
               title="Create a new external connection file from your current connections"
             >
               Create file
@@ -191,6 +199,9 @@ export function ExternalFilesSettings() {
               Save
             </Button>
           </div>
+        )}
+        {showCreatePrompt && createError && (
+          <InlineStatus kind="error" message={createError} testId="external-files-create-error" />
         )}
         {settings.externalConnectionFiles.length === 0 ? (
           <EmptyState variant="panel" title="No external connection files configured." />

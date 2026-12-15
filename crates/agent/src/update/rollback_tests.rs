@@ -308,6 +308,12 @@ fn roll_back_restores_the_previous_binary_and_drops_the_failed_update() {
             .is_none(),
         "the update that failed to start is not re-applied on the next idle"
     );
+    assert!(
+        AgentState::load_from(&state_path)
+            .update
+            .is_rolled_back(&sha256_hex(new)),
+        "the digest is remembered so the self-update poll does not stage it again"
+    );
 }
 
 #[test]

@@ -1,4 +1,5 @@
 pub mod auto_lock;
+mod biometric_legacy;
 pub mod biometric_slot;
 pub mod biometric_types;
 pub mod biometric_unlock;

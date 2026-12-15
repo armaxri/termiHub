@@ -60,6 +60,7 @@ export type { InstalledPlugin } from "./generated/InstalledPlugin";
 export type { InstallPluginResult } from "./generated/InstallPluginResult";
 export type { PluginPackagePreview } from "./generated/PluginPackagePreview";
 export type { ResolvedFilesystemPath } from "./generated/ResolvedFilesystemPath";
+export type { RefusedFilesystemPath } from "./generated/RefusedFilesystemPath";
 export type { PluginAccessDiff } from "./generated/PluginAccessDiff";
 export type { ConnectionPolicyManifest } from "./generated/ConnectionPolicyManifest";
 export type { PluginAccessDelta } from "./generated/PluginAccessDelta";

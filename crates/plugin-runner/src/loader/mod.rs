@@ -67,6 +67,17 @@ pub enum LoadError {
         actual: String,
     },
 
+    /// The load carried no expected digest, so the library cannot be pinned
+    /// to the hash the user approved; the runner never maps it (#7709).
+    #[error(
+        "backend library `{path}` has no expected digest; the runner loads only a library \
+         pinned to its approved hash"
+    )]
+    MissingExpectedDigest {
+        /// The library path that was refused.
+        path: PathBuf,
+    },
+
     /// The library changed while it was being loaded (#2796).
     #[error("backend library `{path}` changed while it was being loaded: {detail}")]
     LibraryChangedDuringLoad {
@@ -191,13 +202,14 @@ impl LoadedPluginInfo {
     }
 }
 
-/// Options for `load_plugin_library`. The default is the strictest load: no
-/// digest binding, no manifest mirror check, and **no** acceptance of an
-/// unverifiable toolchain.
+/// Options for `load_plugin_library`. The default has no manifest mirror check
+/// and **no** acceptance of an unverifiable toolchain. It also has no digest,
+/// which the loader refuses: every load must set `expected_digest` (#7709).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct BackendLoadOptions<'a> {
-    /// Signed digest the library bytes must match immediately before `dlopen`;
-    /// `None` for an unsigned plugin.
+    /// The approved `sha256:` digest the library bytes must match immediately
+    /// before `dlopen`. Required: `None` is refused with
+    /// [`LoadError::MissingExpectedDigest`] before anything is mapped (#7709).
     pub expected_digest: Option<&'a str>,
     /// The manifest `apiVersion` the library's ABI must mirror.
     pub manifest_api_version: Option<&'a str>,
@@ -390,7 +402,8 @@ pub fn symbol_name(sym: &[u8]) -> String {
 
 /// Open a plugin backend library, gate it, and resolve its entry points.
 ///
-/// 1. Pin and verify the bytes when `expected_digest` is set.
+/// 1. Pin and verify the bytes against `expected_digest`; a load without one is
+///    refused.
 /// 2. `dlopen`, then call `termihub_plugin_abi_version` and apply the ABI gate
 ///    (+ manifest mirror).
 /// 3. Call `termihub_plugin_init`; the info must repeat the exported ABI; apply
@@ -417,13 +430,14 @@ pub fn load_plugin_library(
 #[derive(Debug)]
 pub struct PreparedLibrary {
     library_path: PathBuf,
-    pinned: Option<PinnedLibrary>,
+    pinned: PinnedLibrary,
     manifest_api_version: Option<String>,
     accept_unverified_toolchain: bool,
 }
 
-/// Pin and verify `library_path` against `options.expected_digest` (when set),
-/// without mapping it. Fails closed like [`load_plugin_library`].
+/// Pin and verify `library_path` against `options.expected_digest`, without
+/// mapping it. Fails closed like [`load_plugin_library`], and refuses a load
+/// without a digest with [`LoadError::MissingExpectedDigest`] (#7709).
 #[cfg(feature = "runner")]
 pub fn prepare_plugin_library(
     library_path: &Path,
@@ -435,10 +449,12 @@ pub fn prepare_plugin_library(
         accept_unverified_toolchain,
     } = *options;
     // Re-check the exact bytes about to be loaded against the digest they were
-    // verified with, through a handle held open across the load. Fails closed.
-    let pinned = expected_digest
-        .map(|expected| PinnedLibrary::open_verified(library_path, expected))
-        .transpose()?;
+    // verified with, through a handle held open across the load. Fails closed,
+    // and never falls back to mapping an unpinned path (#7709).
+    let expected = expected_digest.ok_or_else(|| LoadError::MissingExpectedDigest {
+        path: library_path.to_owned(),
+    })?;
+    let pinned = PinnedLibrary::open_verified(library_path, expected)?;
     Ok(PreparedLibrary {
         library_path: library_path.to_owned(),
         pinned,
@@ -469,14 +485,11 @@ impl PreparedLibrary {
 #[cfg(feature = "runner")]
 fn load_prepared(
     library_path: &Path,
-    pinned: Option<PinnedLibrary>,
+    pinned: PinnedLibrary,
     manifest_api_version: Option<&str>,
     accept_unverified_toolchain: bool,
 ) -> Result<PluginLibrary, LoadError> {
-    let open_path = match &pinned {
-        Some(pin) => pin.load_path()?,
-        None => library_path.to_owned(),
-    };
+    let open_path = pinned.load_path()?;
 
     // SAFETY: opening an arbitrary library runs its initializers; this is the
     // irreducible unsafety of a plugin host. Failures are returned, not panicked.
@@ -484,11 +497,10 @@ fn load_prepared(
         path: library_path.to_owned(),
         detail: source.to_string(),
     })?;
-    if let Some(pin) = pinned {
-        // On failure `library` is dropped here (unloaded) before anything in it
-        // is called.
-        pin.confirm_after_load()?;
-    }
+    // On failure `library` is dropped here (unloaded) before anything in it
+    // is called.
+    pinned.confirm_after_load()?;
+    drop(pinned);
 
     // --- 1. ABI version gate, before anything else is called. ---
     let found = {

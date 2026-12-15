@@ -18,6 +18,11 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   readTextFile: (...args: unknown[]) => fsReadTextFile(...args),
 }));
 
+const apiSaveExportFile = vi.fn();
+vi.mock("@/services/api", () => ({
+  saveExportFile: (...args: unknown[]) => apiSaveExportFile(...args),
+}));
+
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
 vi.mock("@/components/ui", () => ({
@@ -59,7 +64,7 @@ describe("useJsonFileExport / useJsonFileImport", () => {
   describe("export", () => {
     it("writes the content to the chosen file and toasts success", async () => {
       dialogSave.mockResolvedValue("/out/macros.json");
-      fsWriteTextFile.mockResolvedValue(undefined);
+      apiSaveExportFile.mockResolvedValue(undefined);
       await act(async () => {
         await exportFn({
           defaultPath: "termihub-macros.json",
@@ -67,14 +72,18 @@ describe("useJsonFileExport / useJsonFileImport", () => {
           successMessage: "Exported 2 macros",
         });
       });
-      expect(fsWriteTextFile).toHaveBeenCalledWith("/out/macros.json", "DATA");
+      expect(apiSaveExportFile).toHaveBeenCalledWith("/out/macros.json", "DATA", {
+        private: false,
+      });
+      // #7687: saved atomically by the backend, never via the webview write.
+      expect(fsWriteTextFile).not.toHaveBeenCalled();
       expect(toastSuccess).toHaveBeenCalledWith("Exported 2 macros");
       expect(toastError).not.toHaveBeenCalled();
     });
 
     it("resolves an async content factory before writing", async () => {
       dialogSave.mockResolvedValue("/out/macros.json");
-      fsWriteTextFile.mockResolvedValue(undefined);
+      apiSaveExportFile.mockResolvedValue(undefined);
       await act(async () => {
         await exportFn({
           defaultPath: "x.json",
@@ -82,13 +91,15 @@ describe("useJsonFileExport / useJsonFileImport", () => {
           successMessage: "ok",
         });
       });
-      expect(fsWriteTextFile).toHaveBeenCalledWith("/out/macros.json", "GENERATED");
+      expect(apiSaveExportFile).toHaveBeenCalledWith("/out/macros.json", "GENERATED", {
+        private: false,
+      });
     });
 
     it("calls onWritten only after the file is written", async () => {
       const onWritten = vi.fn();
       dialogSave.mockResolvedValueOnce("/out/macros.json").mockResolvedValueOnce(null);
-      fsWriteTextFile.mockResolvedValue(undefined);
+      apiSaveExportFile.mockResolvedValue(undefined);
       await act(async () => {
         await exportFn({ defaultPath: "x.json", content: "DATA", successMessage: "ok", onWritten });
       });
@@ -104,14 +115,14 @@ describe("useJsonFileExport / useJsonFileImport", () => {
       await act(async () => {
         await exportFn({ defaultPath: "x.json", content: "DATA", successMessage: "ok" });
       });
-      expect(fsWriteTextFile).not.toHaveBeenCalled();
+      expect(apiSaveExportFile).not.toHaveBeenCalled();
       expect(toastSuccess).not.toHaveBeenCalled();
       expect(toastError).not.toHaveBeenCalled();
     });
 
     it("surfaces a labelled error toast when the write fails", async () => {
       dialogSave.mockResolvedValue("/out/macros.json");
-      fsWriteTextFile.mockRejectedValue(new Error("disk full"));
+      apiSaveExportFile.mockRejectedValue(new Error("disk full"));
       await act(async () => {
         await exportFn({ defaultPath: "x.json", content: "DATA", successMessage: "ok" });
       });

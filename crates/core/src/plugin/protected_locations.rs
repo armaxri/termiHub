@@ -272,6 +272,73 @@ impl ProtectedLocations {
     }
 }
 
+/// A declared `filesystemPaths` entry termiHub refuses on this computer, with
+/// the reason (#7699). The install preview lists these so the dialog blocks
+/// the plugin before the user approves it, instead of the plugin failing to
+/// load afterwards.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct RefusedFilesystemPath {
+    /// The entry as declared in the manifest (e.g. `${home}/.ssh`).
+    pub declared: String,
+    /// Why it is refused, completing "it …" (e.g. "overlaps a location whose
+    /// files run as code outside the sandbox …").
+    pub reason: String,
+}
+
+/// termiHub's own folders a plugin root may not overlap, for the plugins root
+/// `plugins_root`: the root itself and the config folder it lives in
+/// (`<config>/plugins`), which hold settings, credentials, and every plugin's
+/// files and data (#4293).
+#[must_use]
+pub fn app_dirs(plugins_root: &Path) -> Vec<&Path> {
+    std::iter::once(plugins_root)
+        .chain(plugins_root.parent().filter(|p| p.parent().is_some()))
+        .collect()
+}
+
+/// The `filesystemPaths` entries of `manifest` that the load-time check
+/// ([`PermissionSet::check_protected_folders_with`]) refuses, each with its
+/// reason, for a host whose home is `home`, whose plugins live in
+/// `plugins_root` and whose protected locations are `protected`.
+///
+/// Each entry is checked on its own, so every refused entry is listed, not
+/// only the first. Empty when the plugin would load.
+///
+/// [`PermissionSet::check_protected_folders_with`]: super::PermissionSet::check_protected_folders_with
+#[must_use]
+pub fn refused_filesystem_paths(
+    manifest: &super::PluginManifest,
+    plugins_root: &Path,
+    home: Option<&Path>,
+    protected: &ProtectedLocations,
+) -> Vec<RefusedFilesystemPath> {
+    let app_dirs = app_dirs(plugins_root);
+    manifest
+        .filesystem_paths
+        .iter()
+        .filter_map(|declared| {
+            let single = super::PermissionSet::from_parts(
+                manifest.permissions.iter().copied(),
+                std::slice::from_ref(declared),
+            );
+            let err = single
+                .check_protected_folders_with(home, &app_dirs, protected)
+                .err()?;
+            let reason = match err {
+                super::PermissionError::OverBroadFilesystemPath { reason, .. } => reason.to_owned(),
+                other => other.to_string(),
+            };
+            Some(RefusedFilesystemPath {
+                declared: declared.clone(),
+                reason,
+            })
+        })
+        .collect()
+}
+
 /// `base` joined with the `/`-separated relative path `rel`.
 fn join(base: &Path, rel: &str) -> PathBuf {
     rel.split('/').fold(base.to_path_buf(), |p, s| p.join(s))

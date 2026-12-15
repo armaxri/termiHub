@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { save, open } from "@/services/nativeDialog";
-import { writeTextFile, readTextFile } from "@tauri-apps/plugin-fs";
+import { readTextFile } from "@tauri-apps/plugin-fs";
+import { saveExportFile } from "@/services/api";
 import { toast } from "@/components/ui";
 
 /** The single `*.json` filter every flat-sidebar file dialog uses. */
@@ -29,7 +30,7 @@ export interface JsonFileExportOptions {
 
 /**
  * The shared "export entities to a user-chosen JSON file" flow: open the native
- * save dialog, write the content, and toast success — or, on failure, a
+ * save dialog, save the content atomically (#7687), and toast success — or, on failure, a
  * `Failed to export <entityLabel>: <message>` error toast. A cancelled dialog
  * returns before any write and is a silent no-op (no toast), matching the
  * previous inline `writeMacrosToFile` / `writeWorkflowsToFile` /
@@ -51,7 +52,8 @@ export function useJsonFileExport(
         const text = typeof content === "function" ? await content() : content;
         const filePath = await save({ defaultPath, filters: JSON_FILTERS });
         if (!filePath) return;
-        await writeTextFile(filePath, text);
+        // Atomic and verified (#7687): a failed save keeps the file that was there.
+        await saveExportFile(filePath, text, { private: false });
         // toast-policy: no-in-place-surface — the export is a file on disk
         toast.success(successMessage);
         onWritten?.();

@@ -2077,6 +2077,18 @@ const en = {
     "the name contains a character Windows does not allow",
   "transfer.unsafeName.problem.windowsReservedName": "the name is reserved on Windows",
   "transfer.unsafeName.problem.trailingDotOrSpace": "the name ends with a dot or a space",
+  "transfer.unsafeName.problem.undecodable": "the name is not valid text (UTF-8) on its system",
+  "transfer.unsafeName.problem.caseCollision":
+    "another item in the folder has the same name apart from case",
+  // A folder copy never follows a symbolic link to a folder (#7723): it
+  // recreates the link where the destination can hold one, else skips it.
+  "transfer.linkedFolder.skipped.title.one": "Didn't copy the linked folder “{name}”",
+  "transfer.linkedFolder.skipped.title": "Didn't copy {count} linked folders",
+  "transfer.linkedFolder.skipped.reason":
+    "A link to a folder is never followed, so a copy stays inside the folder you chose. These links couldn't be recreated at the destination, so they were skipped.",
+  "transfer.folderWalk.tooDeep":
+    "The copy stopped at “{path}”: it is nested deeper than {max} folders. A folder that contains itself through a link can cause this.",
+  "transfer.folderWalk.tooMany": "The copy stopped: the folder holds more than {max} items.",
 } as const;
 
 /** A stable id naming one catalog message. */

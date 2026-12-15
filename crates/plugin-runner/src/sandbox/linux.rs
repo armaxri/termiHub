@@ -789,6 +789,8 @@ pub mod filters {
             libc::SYS_mkdir,
             libc::SYS_rmdir,
             libc::SYS_unlink,
+            libc::SYS_link,
+            libc::SYS_symlink,
             libc::SYS_rename,
             libc::SYS_poll,
             libc::SYS_select,

@@ -416,6 +416,16 @@ vault key or the wrapping key. The wrapping key is held in one of two ways, chos
 | **OS-enforced** (preferred) | Random key in the **data-protection keychain** with `SecAccessControl(.biometryCurrentSet)`, `WhenPasscodeSetThisDeviceOnly`. Reading it makes the Secure Enclave require Touch ID of a currently enrolled finger; an enrollment change makes the item unreadable. Needs a code-signed build with the `keychain-access-groups` entitlement | Windows Hello `KeyCredentialManager` key (`termiHub-biometric-unlock-v2`). Wrapping key = HKDF-SHA256 over the Hello signature of a fixed challenge, so it only exists after Hello verified the user. The key credential is created and signed **twice** on enable; differing signatures (a non-deterministic padding) fall back to app-enforced |
 | **App-enforced** (fallback) | Random key in the login Keychain (`termiHub-biometric-unlock`), read after termiHub's `LAContext` verification                                                                                                                                                                                                                             | Random key in Credential Manager (DPAPI), read after termiHub's `UserConsentVerifier` verification                                                                                                                                                                                                                                               |
 
+**One key per config folder.** Both keys are named per termiHub profile: the account (macOS
+keychain, Credential Manager) or key-credential name (Windows Hello) ends in a tag, the first 8
+bytes as hex of the SHA-256 of the canonical config folder path (`biometric_slot::profile_tag`).
+The installed app and a portable copy, or a second `TERMIHUB_CONFIG_DIR`, therefore never overwrite
+or delete each other's key. Moving a config folder changes its tag, so biometric unlock has to be
+turned on again there. A key still under the old per-machine name (`master-password-store`, or the
+bare `termiHub-biometric-unlock-v2` Hello key) is read as a fallback and moved to the per-profile
+name after it has opened this profile's vault; a per-machine key that does not open it may be
+another profile's and is never deleted (`credential/biometric_legacy.rs`).
+
 Runtime selection: on macOS the probe writes and removes a throwaway data-protection item without
 access control; `errSecMissingEntitlement` (every build without a Developer ID provisioning
 profile: ad hoc builds and the self-signed releases) selects app-enforced. The entitlement is deliberately **not** added to unsigned builds —

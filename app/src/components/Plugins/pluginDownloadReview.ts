@@ -3,6 +3,7 @@ import type {
   PluginAccessDiff,
   PluginManifest,
   PluginTrustInfo,
+  RefusedFilesystemPath,
   ResolvedFilesystemPath,
 } from "@/types/plugin";
 
@@ -21,6 +22,8 @@ export interface DownloadedPackageReview {
   platformSupported: boolean;
   /** `${home}`/`${config}` folders resolved on this computer (#4533). */
   resolvedFilesystemPaths?: ResolvedFilesystemPath[];
+  /** Declared folders termiHub refuses on this computer, with why (#7699). */
+  refusedFilesystemPaths?: RefusedFilesystemPath[];
   /** The installed copy's version on an update or re-install (#4418). */
   installedVersion?: string;
   /** The access diff against the installed copy on an update or re-install (#4418). */
@@ -42,6 +45,7 @@ export async function reviewDownloadedPackage(filePath: string): Promise<Downloa
     hostPlatform,
     platformSupported,
     resolvedFilesystemPaths,
+    refusedFilesystemPaths,
     installedVersion,
     accessDiff,
   } = preview;
@@ -52,6 +56,7 @@ export async function reviewDownloadedPackage(filePath: string): Promise<Downloa
     hostPlatform,
     platformSupported,
     resolvedFilesystemPaths,
+    refusedFilesystemPaths,
     installedVersion,
     accessDiff,
   };

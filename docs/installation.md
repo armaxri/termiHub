@@ -94,7 +94,7 @@ sudo dnf install ./termiHub-0.1.0-linux-arm64.rpm
 termiHub runs portably from a folder, for example on a USB drive. Put an empty file named `portable.marker`, or a folder named `data`, next to the program (on macOS next to `termiHub.app`, for the Linux AppImage next to the `.AppImage` file). termiHub then keeps its connections, settings, logs and caches in that `data/` folder instead of your user profile, and a status bar badge shows the data path. Portable and installed copies do not share anything and can run side by side.
 
 - **Moving your setup:** **Settings → Advanced → Portable mode** copies the configuration files between a portable `data/` folder and the installed location (**Export to directory** / **Import from directory**).
-- **Passwords:** use the master-password credential store (Settings → Passwords) so saved passwords travel with the folder; passwords kept in the system keychain stay on that computer, and termiHub warns about this in a portable copy.
+- **Passwords:** use the master-password credential store (Settings → Passwords) so saved passwords travel with the folder; passwords kept in the system keychain stay on that computer, and termiHub warns about this in a portable copy. Touch ID or Windows Hello unlock is set up separately in each copy and on each computer.
 - **Paths:** `{PORTABLE_DIR}` in a path setting, such as an SSH key path (`{PORTABLE_DIR}/data/keys/id_ed25519`), stands for the folder that holds `data/`, so the path still works when the drive gets a different letter or mount point.
 
 ## First steps

@@ -95,7 +95,7 @@ The remote session management protocol enables the termiHub desktop app to manag
 
 ### Connection Topology & Client Tracking
 
-The desktop opens **one SSH exec channel per connection** and runs `termihub-agent --stdio`, so there is **one agent process per desktop→agent channel**, and that process serves **exactly one client**. Two desktops connecting to the same host do **not** share a running agent process — they run independent `--stdio` workers and share only the deployed binary on disk and the layer of detached **session daemons** (`termihub-agent --daemon <id>`) that outlive each worker. (The alternative `--listen` TCP mode shares a `SessionManager` and its hosted services across connections but still serves one client at a time; the desktop does not use it.)
+The desktop opens **one SSH exec channel per connection** and runs `termihub-agent --stdio`, so there is **one agent process per desktop→agent channel**, and that process serves **exactly one client**. Two desktops connecting to the same host do **not** share a running agent process — they run independent `--stdio` workers and share only the deployed binary on disk and the layer of detached **session daemons** (`termihub-agent --daemon <id>`) that outlive each worker. (The alternative `--listen` TCP mode shares a `SessionManager` and its hosted services across connections but still serves one active client at a time, the last to authenticate; the desktop does not use it.)
 
 Because a process knows exactly one client, each agent process keeps a **per-process `ConnectionRegistry`** (`crates/agent/src/client_registry.rs`) that records the connected client from the `initialize` request — its `client`, `client_version`, an agent-assigned `client_id`, and `connected_since`. The entry is added on `initialize` and removed when the transport connection drops. This is the in-process foundation for the coordinated remote-agent update strategy; cross-client coordination is built on the shared daemon layer rather than a single all-knowing process (see [ADR-11](architecture.md#adr-11-per-process-agent-workers-and-a-host-wide-registry-daemon)).
 
@@ -1902,6 +1902,8 @@ The swap keeps the previous binary as `<exe>.previous`, the same name the deskto
 
 If neither runs (the new binary never executes any code), the desktop's next deploy or update finds `<exe>.previous` and restores it.
 
+Both checks record the SHA-256 of the binary that did not start in the agent's `state.json` (`update.rolled_back`, the last 8) and drop the staged update with that digest. The self-update poll reads the digest from a release's `.sha256` sidecar and skips a release it has recorded: it does not download or stage it, and it does not send `agent.update_available` for it. The last session closing does not apply a staged update with a recorded digest either. A release with another digest (a fixed re-release) is still taken. An explicit `agent.request_update` or `agent.request_deferred_update` for a recorded digest clears the record and installs the binary.
+
 **Request:**
 
 ```json
@@ -2392,11 +2394,22 @@ Otherwise a saved local/shell connection id browses the agent host, and any othe
 | `entries[].modified`    | `string`      | ISO 8601 last-modified timestamp                                                                                   |
 | `entries[].permissions` | `string?`     | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`), or `null` when unavailable |
 
+**Size limit.** The listing goes back in one reply line, and the desktop drops the whole agent
+connection on a line over 16 MiB. A listing therefore carries at most **50,000** entries and at
+most **12 MiB** of serialized entries (`MAX_LISTING_ENTRIES` / `MAX_LISTING_BYTES` in
+`termihub_core::files::listing`). The agent refuses a larger folder with `-32012` and
+`data.file_failure` `"too_large"`. The session daemon's `FileOp::List` applies the same limit,
+and so does a direct SFTP listing.
+
+Any reply line the agent would write over the desktop's 16 MiB cap, for any method, is replaced by
+a `-32603` error to the same request id, with `data.file_failure` `"too_large"`. A single
+oversized reply never drops the connection.
+
 **Errors:**
 
 - `-32010` File not found (path does not exist)
 - `-32011` Permission denied
-- `-32012` File operation failed
+- `-32012` File operation failed (`data.file_failure` `"too_large"` for a folder over the limit)
 - `-32013` File browsing not supported (e.g., serial connections, or an agent-hosted session whose
   backend or session daemon cannot browse)
 - `-32006` Session not running (`connection_id` is a session of this client that has exited)
@@ -5217,18 +5230,18 @@ The error of a `connection.files.*` method carries the failure's cause in `data`
 }
 ```
 
-| `file_failure`      | Meaning                                                    |
-| ------------------- | ---------------------------------------------------------- |
-| `not_found`         | The file or folder does not exist (any more)               |
-| `permission_denied` | The account lacks the permission for the operation         |
-| `already_exists`    | The target name is already taken                           |
-| `is_directory`      | A file was expected but the path is a folder               |
-| `too_large`         | The file is larger than a single read may load             |
-| `disk_full`         | The target file system is full or the quota is used up     |
-| `connection_lost`   | The connection carrying the operation was lost or not open |
-| `timeout`           | The operation did not complete in time                     |
-| `not_supported`     | The connection type cannot do this operation at all        |
-| `failed`            | Any other failure; the message says what happened          |
+| `file_failure`      | Meaning                                                             |
+| ------------------- | ------------------------------------------------------------------- |
+| `not_found`         | The file or folder does not exist (any more)                        |
+| `permission_denied` | The account lacks the permission for the operation                  |
+| `already_exists`    | The target name is already taken                                    |
+| `is_directory`      | A file was expected but the path is a folder                        |
+| `too_large`         | The file, or a folder's listing, is larger than one reply may carry |
+| `disk_full`         | The target file system is full or the quota is used up              |
+| `connection_lost`   | The connection carrying the operation was lost or not open          |
+| `timeout`           | The operation did not complete in time                              |
+| `not_supported`     | The connection type cannot do this operation at all                 |
+| `failed`            | Any other failure; the message says what happened                   |
 
 A desktop reads an absent member, or a slug it does not know, by the error code alone.
 
@@ -5350,8 +5363,28 @@ access without it.
   The agent verifies the token with a **constant-time** comparison. On a missing,
   malformed, or wrong token it writes a JSON-RPC error (code
   [`-32029` Listen auth rejected](#application-errors)) and **closes the
-  connection** — fail closed, no session or RPC access. Each sequential client
+  connection** — fail closed, no session or RPC access. Each client
   re-authenticates.
+
+- **Bind address**: the transport is plaintext, so the agent binds a loopback
+  address only (`127.0.0.0/8`, `::1`, `localhost`; default `127.0.0.1:7685`).
+  The address must be an IP literal or `localhost`. Any other address is
+  refused at start, unless `--listen-insecure-remote` is also given; the agent
+  then logs a loud warning that the token and all traffic can be read on the
+  network. Reach a remote `--listen` agent through an SSH tunnel to its
+  loopback port instead.
+- **Concurrent handshakes**: each accepted connection runs its handshake on its
+  own, at most 16 at a time (a 17th evicts the oldest pending one), with a 10 s
+  deadline each. A peer that connects and stays silent never delays another
+  client's handshake.
+- **One active client, last writer wins**: only a successful `auth` makes a
+  connection the active client. If another client is active, the new one
+  replaces it: the old connection is closed and its sessions detach, exactly as
+  on a disconnect, and the new client re-attaches them. A failed `auth` leaves
+  the active client alone.
+- **Keepalive**: accepted sockets use TCP keepalive (first probe after 30 s
+  idle, then every 10 s, 3 probes), so a client that vanished without a FIN
+  (sleep, network change) is dropped in about a minute.
 
 - **Not versioned**: the handshake runs before `initialize`, so no negotiated
   version gates it. A rejection is always an error response followed by a closed

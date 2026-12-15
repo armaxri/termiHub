@@ -19,12 +19,20 @@
  *   file (#3115).
  *
  * A folder is recreated at the destination (an existing one is merged into)
- * and its tree copied file by file.
+ * and its tree copied file by file. A symbolic link to a folder is never
+ * followed (#7723): an upload recreates it on a session that can hold links,
+ * and otherwise it is skipped and reported (see `folderWalkGuard`).
+ *
+ * Names are checked before they are written (#7293, #7728): a name that was
+ * not valid UTF-8 on its system is skipped and reported in either direction,
+ * and on a case-insensitive local destination a sibling that differs from an
+ * earlier one only in case is skipped and reported instead of overwriting it.
  */
 
 import {
   localListDir,
   localMkdir,
+  sessionCreateSymlink,
   sessionDownload,
   sessionDownloadToLocalFile,
   sessionListFiles,
@@ -34,8 +42,10 @@ import {
   sessionUploadLocalFile,
 } from "@/services/api";
 import { runMaybeTrackedTransfer, seedTransferQueueRow } from "@/hooks/transferFeedback";
+import { FolderWalkGuard, isLinkedFolder } from "@/services/folderWalkGuard";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import type { FileEntry } from "@/types/connection";
+import { fileOpFailureKind } from "@/utils/fileOpError";
 import { joinPath } from "@/utils/paths";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 
@@ -57,6 +67,12 @@ export interface PaneCopyRequest {
   /** The destination directory in the other pane. */
   destDir: string;
   remote: PaneRemote;
+  /**
+   * The name to write an entry under, by its path: the existing spelling of
+   * an entry the user confirmed replacing on a case-insensitive destination
+   * (#7728). Every other entry keeps its own name.
+   */
+  destNames?: Record<string, string>;
 }
 
 /**
@@ -174,30 +190,55 @@ interface PaneCopyOptions {
    */
   onRegistered?: (transferId: string) => void;
   /**
-   * Checks every remote name before it is joined onto a local folder (#7293).
-   * A copy from the remote side that passes none gets its own, reported when
-   * the copy ends; a caller passes one to report itself (a move keeps its
-   * source when any entry was skipped).
+   * Checks every listed name before it is joined onto a destination folder
+   * (#7293, #7728). A copy that passes none gets its own, reported when the
+   * copy ends; a caller passes one to report itself (a move keeps its source
+   * when any entry was skipped).
    */
   nameGuard?: RemoteNameGuard;
+  /**
+   * The name a single entry is written under (#7728): the existing spelling
+   * the user confirmed replacing. The entry's own name otherwise.
+   */
+  destName?: string;
+  /**
+   * Bounds the folder walk and collects the linked folders it skipped
+   * (#7723). A copy that passes none gets its own, reported when the copy
+   * ends; a caller passes one to report itself (a move keeps its source when
+   * a link was skipped).
+   */
+  walk?: FolderWalkGuard;
+}
+
+/** {@link PaneCopyOptions} once the copy's guards are in place. */
+type GuardedCopyOptions = PaneCopyOptions & { nameGuard: RemoteNameGuard; walk: FolderWalkGuard };
+
+/** The name guard of a copy from `from` (#7293, #7728). */
+function nameGuardFor(from: PaneSide): RemoteNameGuard {
+  return from === "remote"
+    ? RemoteNameGuard.forLocalDestination()
+    : RemoteNameGuard.forLocalSource();
 }
 
 /**
- * Run a copy from `from` with a name guard (#7293): only a remote source is
- * checked. Without a guard in `options`, one is made for the copy and its
- * skipped entries are reported when it ends.
+ * Run a folder copy from `from` with its guards: a name guard (#7293,
+ * #7728) and a walk guard (#7723). A guard `options` does not carry is made
+ * for the copy, and what it skipped is reported when it ends.
  */
-async function withNameGuard<T>(
+async function withCopyGuards<T>(
   from: PaneSide,
   options: PaneCopyOptions,
-  run: (options: PaneCopyOptions) => Promise<T>
+  run: (options: GuardedCopyOptions) => Promise<T>
 ): Promise<T> {
-  if (from !== "remote" || options.nameGuard) return run(options);
-  const nameGuard = RemoteNameGuard.forLocalDestination();
+  const ownNameGuard = options.nameGuard ? null : nameGuardFor(from);
+  const ownWalk = options.walk ? null : new FolderWalkGuard();
+  const nameGuard = options.nameGuard ?? ownNameGuard ?? nameGuardFor(from);
+  const walk = options.walk ?? ownWalk ?? new FolderWalkGuard();
   try {
-    return await run({ ...options, nameGuard });
+    return await run({ ...options, nameGuard, walk });
   } finally {
-    nameGuard.report();
+    ownNameGuard?.report();
+    ownWalk?.report();
   }
 }
 
@@ -247,7 +288,11 @@ async function prepareDestFolder(
   if (continueExisting) {
     try {
       return await listSide(to, dest, remote);
-    } catch {
+    } catch (err) {
+      // A folder too large to list exists, but its entries cannot be
+      // compared: fail with that cause instead of a misleading mkdir error
+      // (#7724).
+      if (fileOpFailureKind(err) === "too_large") throw err;
       // Control-flow probe: a failed list means "not there yet", so create it
       // below and treat it as empty. Any other cause (permissions, a dropped
       // session) makes the mkdir below fail, and that error is surfaced.
@@ -263,10 +308,37 @@ function alreadyCopied(child: FileEntry, existing: FileEntry[]): boolean {
 }
 
 /**
+ * Recreate the linked folder `link` at `dest` (#7723). Only an upload does:
+ * the session then holds the same link, as a server-side SFTP copy leaves it.
+ * A download never writes a link the remote side chose onto this computer.
+ * Resolves to whether the link is in place; a session that cannot hold links
+ * (FTP, Docker) refuses, and the link is then skipped.
+ */
+async function recreateLink(
+  from: PaneSide,
+  link: FileEntry,
+  dest: string,
+  remote: PaneRemote,
+  existing: FileEntry[]
+): Promise<boolean> {
+  if (from !== "local" || !link.symlinkTarget) return false;
+  if (existing.some((e) => e.name === link.name)) return true;
+  return withLoggedFallback(
+    sessionCreateSymlink(remote.sessionId, link.symlinkTarget, dest).then(() => true),
+    false,
+    "pane_transfer",
+    `recreate the link ${link.path} at ${dest}`,
+    "debug"
+  );
+}
+
+/**
  * Copy the folder `srcDir` to `destPath` on the other side, recursively and
  * file by file. Resolves to whether any leg is tracked by the transfer queue.
  * A remote entry whose name is not one safe path component is skipped and
- * reported, never written (#7293).
+ * reported, never written (#7293), as is a name that was not valid UTF-8 and
+ * a sibling that would land on an earlier one (#7728). A symbolic link to a
+ * folder is never followed, and the walk is bounded in depth and size (#7723).
  */
 export function copyPaneFolder(
   from: PaneSide,
@@ -275,8 +347,8 @@ export function copyPaneFolder(
   remote: PaneRemote,
   options: PaneCopyOptions = {}
 ): Promise<boolean> {
-  return withNameGuard(from, options, (guarded) =>
-    copyFolderTree(from, srcDir, destPath, remote, guarded)
+  return withCopyGuards(from, options, (guarded) =>
+    copyFolderTree(from, srcDir, destPath, remote, guarded, 0)
   );
 }
 
@@ -286,17 +358,27 @@ async function copyFolderTree(
   srcDir: string,
   destPath: string,
   remote: PaneRemote,
-  options: PaneCopyOptions
+  options: GuardedCopyOptions,
+  depth: number
 ): Promise<boolean> {
+  options.walk.enter(srcDir, depth);
   const to: PaneSide = from === "local" ? "remote" : "local";
   const existing = await prepareDestFolder(to, destPath, remote, !!options.continueExisting);
   const children = await listSide(from, srcDir, remote);
+  options.walk.count(children.length);
   let tracked = false;
+  // The names this folder's copy has written, as the destination compares them.
+  const siblings = new Set<string>();
   for (const child of children) {
-    if (options.nameGuard && !options.nameGuard.accept(child)) continue;
+    if (!options.nameGuard.accept(child, siblings)) continue;
     const childDest = joinPath(destPath, child.name);
-    if (child.isDirectory) {
-      tracked = (await copyFolderTree(from, child.path, childDest, remote, options)) || tracked;
+    if (isLinkedFolder(child)) {
+      if (!(await recreateLink(from, child, childDest, remote, existing))) {
+        options.walk.skipLink(child);
+      }
+    } else if (child.isDirectory) {
+      tracked =
+        (await copyFolderTree(from, child.path, childDest, remote, options, depth + 1)) || tracked;
     } else if (!(options.continueExisting && alreadyCopied(child, existing))) {
       tracked =
         (await copyFile(from, child.path, childDest, remote, options.onRegistered)) || tracked;
@@ -309,7 +391,8 @@ async function copyFolderTree(
  * Copy one entry into `destDir` of the other side (recursively for a folder),
  * with no feedback of its own. Resolves to whether any leg is tracked by the
  * transfer queue. A remote entry whose own name is not one safe path component
- * fails the copy (#7293).
+ * fails the copy (#7293), as does an entry whose name was not valid UTF-8 on
+ * its system (#7728).
  */
 export async function copyPaneEntry(
   from: PaneSide,
@@ -318,10 +401,8 @@ export async function copyPaneEntry(
   remote: PaneRemote,
   options: PaneCopyOptions = {}
 ): Promise<boolean> {
-  if (from === "remote") {
-    (options.nameGuard ?? RemoteNameGuard.forLocalDestination()).require(entry);
-  }
-  const dest = joinPath(destDir, entry.name);
+  (options.nameGuard ?? nameGuardFor(from)).require(entry);
+  const dest = joinPath(destDir, options.destName ?? entry.name);
   if (!entry.isDirectory) return copyFile(from, entry.path, dest, remote, options.onRegistered);
   return copyPaneFolder(from, entry.path, dest, remote, options);
 }
@@ -332,11 +413,12 @@ export async function copyPaneEntry(
  * first failure. Resolves to whether every entry was copied.
  */
 export async function copyBetweenPanes(request: PaneCopyRequest): Promise<boolean> {
-  const { from, entries, destDir, remote } = request;
+  const { from, entries, destDir, remote, destNames } = request;
   for (const entry of entries) {
+    const destName = destNames?.[entry.path];
     const ok = await runMaybeTrackedTransfer(
       "Copy",
-      () => copyPaneEntry(from, entry, destDir, remote),
+      () => copyPaneEntry(from, entry, destDir, remote, destName ? { destName } : {}),
       { loading: `Copying ${entry.name}…`, success: `Copied ${entry.name}` }
     );
     if (!ok) return false;

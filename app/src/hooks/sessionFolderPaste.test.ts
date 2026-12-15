@@ -19,6 +19,7 @@ vi.mock("@/services/api", () => ({
   sessionSupportsRemoteCopy: vi.fn(() => Promise.resolve(false)),
   sessionSupportsTransferQueue: vi.fn(() => Promise.resolve(false)),
   sessionUpload: vi.fn(() => Promise.resolve(0)),
+  sessionUploadLocalFile: vi.fn(() => Promise.resolve()),
   sessionWriteFile: vi.fn(() => Promise.resolve()),
 }));
 
@@ -32,7 +33,7 @@ vi.mock("./transferFeedback", () => ({
 
 const ui = vi.hoisted(() => ({ toast: { failure: vi.fn() } }));
 vi.mock("@/components/ui", () => ui);
-vi.mock("@/utils/platform", () => ({ isWindows: () => false }));
+vi.mock("@/utils/platform", () => ({ isWindows: () => false, isMac: () => false }));
 
 import {
   folderPasteBegin,
@@ -681,5 +682,61 @@ describe("remote names that are not one safe path component (#7293)", () => {
     );
     expect(vi.mocked(sessionDeleteFile)).toHaveBeenCalledWith("web", "/src/proj");
     expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+});
+
+describe("symbolic links to folders in a folder paste (#7723)", () => {
+  function folderLink(name: string, path: string, target: string): FileEntry {
+    return { ...entry(name, path, 0, true), isSymlink: true, symlinkTarget: target };
+  }
+
+  it("a local → session paste does not descend into a linked folder", async () => {
+    vi.mocked(localListDir).mockImplementation(async (path) =>
+      path === "/home/u/proj"
+        ? [
+            folderLink("home", "/home/u/proj/home", "/home/u"),
+            entry("a.txt", "/home/u/proj/a.txt", 1),
+          ]
+        : [entry("id_ed25519", `${path}/id_ed25519`, 1)]
+    );
+    await pasteFolderTree(
+      {
+        operation: "copy",
+        sourceMode: "local",
+        srcSession: null,
+        destSession: "agent-dst",
+        srcRemoteCopy: false,
+        destRemoteCopy: false,
+        destSftp: false,
+        destQueueCapable: false,
+      },
+      "/home/u/proj",
+      "/dst/proj"
+    );
+
+    expect(vi.mocked(localListDir).mock.calls.map((c) => c[0])).toEqual(["/home/u/proj"]);
+    expect(vi.mocked(sessionMkdir).mock.calls.map((c) => c[1])).toEqual(["/dst/proj"]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    expect(ui.toast.failure.mock.calls[0][0].details).toEqual(["/home/u/proj/home → /home/u"]);
+  });
+
+  it("a session → local move keeps its source when a linked folder was skipped", async () => {
+    vi.mocked(sessionListFiles).mockImplementation(async (_s, path) =>
+      path === "/src/proj"
+        ? [folderLink("root", "/src/proj/root", "/"), entry("ok.txt", "/src/proj/ok.txt", 1)]
+        : []
+    );
+    await pasteRemoteFolderToLocal(
+      "cut",
+      { sessionId: "web", queueCapable: true },
+      "/src/proj",
+      "/home/u/proj"
+    );
+
+    expect(vi.mocked(sessionListFiles).mock.calls.map((c) => c[1])).toEqual(["/src/proj"]);
+    expect(vi.mocked(sessionDownload).mock.calls.map((c) => c[2])).toEqual(["/home/u/proj/ok.txt"]);
+    expect(vi.mocked(sessionDeleteFile)).not.toHaveBeenCalled();
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    expect(ui.toast.failure.mock.calls[0][0].next).toBe("The source folder was kept.");
   });
 });

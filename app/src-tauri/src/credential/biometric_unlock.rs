@@ -33,6 +33,13 @@
 //! app-enforced key is deleted. A failed or cancelled upgrade keeps the old
 //! enrollment and is retried at most once per app run.
 //!
+//! ## Per-profile keys
+//!
+//! Both kinds of wrapping key are named per config folder (#7678), so the
+//! installed app and a portable copy on one machine never overwrite each
+//! other's key. A key under the per-machine name of older builds is migrated
+//! once it has opened this profile's vault (see [`LegacyKeys`]).
+//!
 //! ## Invalidation
 //!
 //! Any mismatch **deletes** the enrollment (both halves) and reports
@@ -57,6 +64,7 @@ use sha2::{Digest, Sha256};
 use tracing::{info, warn};
 use zeroize::Zeroizing;
 
+use super::biometric_legacy::LegacyKeys;
 #[cfg(test)]
 pub use super::biometric_slot::MemorySlot;
 pub use super::biometric_slot::SecretSlot;
@@ -140,6 +148,8 @@ pub struct BiometricUnlock {
     metadata_path: PathBuf,
     slot: Box<dyn SecretSlot>,
     hw: Box<dyn HardwareKeyProtector>,
+    /// The per-machine keys of builds before #7678, read only to migrate.
+    legacy: LegacyKeys,
     /// Set once an app→OS-enforced upgrade was attempted in this run.
     upgrade_attempted: AtomicBool,
 }
@@ -156,8 +166,15 @@ impl BiometricUnlock {
             metadata_path: config_dir.join(METADATA_FILE_NAME),
             slot,
             hw,
+            legacy: LegacyKeys::default(),
             upgrade_attempted: AtomicBool::new(false),
         }
+    }
+
+    /// Migrate keys from the per-machine stores of builds before #7678.
+    pub fn with_legacy(mut self, legacy: LegacyKeys) -> Self {
+        self.legacy = legacy;
+        self
     }
 
     /// Whether biometric unlock is turned on (an enrollment exists).
@@ -185,6 +202,8 @@ impl BiometricUnlock {
     /// wrapped vault key, and the next enrollment replaces it.
     pub fn disable(&self) -> anyhow::Result<()> {
         use anyhow::Context;
+        self.delete_legacy_app_key_if_ours();
+        self.legacy.forget_hw();
         let slot_result = self.slot.delete();
         if let Err(e) = self.hw.delete() {
             warn!(error = %e, "failed to delete the OS-enforced biometric unlock key");
@@ -277,6 +296,8 @@ impl BiometricUnlock {
         let (key, salt) = store.key_material().ok_or_else(|| {
             BiometricUnlockError::store_unavailable("Unlock the credential store first.")
         })?;
+        // The enrollment being replaced may still use the per-machine key.
+        self.delete_legacy_app_key_if_ours();
         let salt_fingerprint = hex_sha256(&salt);
         match new_key {
             NewKey::OsEnforced(wrapping_key) => {
@@ -293,6 +314,7 @@ impl BiometricUnlock {
                 if let Err(e) = self.slot.delete() {
                     warn!(error = %e, "failed to delete the superseded app-enforced key");
                 }
+                self.legacy.retire_hw();
                 info!("biometric unlock enabled (OS-enforced key)");
             }
             NewKey::App { verified } => {
@@ -334,6 +356,8 @@ impl BiometricUnlock {
     /// Delete the enrollment and build the [`BiometricUnlockError::Invalidated`]
     /// error explaining why.
     fn invalidate(&self, why: &str) -> BiometricUnlockError {
+        // A legacy key that did not open the vault may be another profile's:
+        // `disable` keeps it.
         warn!(reason = why, "biometric unlock invalidated");
         if let Err(e) = self.disable() {
             warn!(error = %e, "failed to delete an invalidated biometric unlock enrollment");
@@ -411,7 +435,14 @@ impl BiometricUnlock {
         reason: &str,
         owner_window: Option<isize>,
     ) -> Result<Released, BiometricUnlockError> {
-        match self.hw.release(reason, owner_window) {
+        let mut result = self.hw.release(reason, owner_window);
+        if matches!(result, Err(HwKeyError::Missing)) {
+            // Not migrated yet: the key may still have its per-machine name.
+            if let Some(legacy) = self.legacy.release_hw(reason, owner_window) {
+                result = legacy;
+            }
+        }
+        match result {
             Ok(key) => Ok(Released::OsEnforced(key)),
             Err(HwKeyError::Missing) => Err(self.invalidate(
                 "The biometric unlock key no longer exists (your fingerprints or face data may \
@@ -437,10 +468,13 @@ impl BiometricUnlock {
         let metadata = self.load_metadata()?;
         self.check_salt(store, &metadata)?;
 
+        let mut legacy_app_key = None;
         let wrapping_key = match (released, metadata.protection) {
             (Released::OsEnforced(key), KeyProtection::OsEnforced) => key,
             (Released::App(verified), KeyProtection::App) => {
-                self.read_app_key(&metadata, &verified)?
+                let (key, legacy) = self.read_app_key(&metadata, &verified)?;
+                legacy_app_key = legacy;
+                key
             }
             _ => {
                 return Err(BiometricUnlockError::other(
@@ -453,6 +487,10 @@ impl BiometricUnlock {
         match store.unlock_with_key(&key) {
             Ok(()) => {
                 info!("credential store unlocked with biometrics");
+                if let Some(encoded_key) = legacy_app_key {
+                    self.legacy
+                        .migrate_app_key(self.slot.as_ref(), &encoded_key);
+                }
                 Ok(())
             }
             Err(UnlockFailure::WrongPassword) => {
@@ -464,29 +502,49 @@ impl BiometricUnlock {
         }
     }
 
+    /// Read the app-enforced wrapping key: the profile's own, or else the
+    /// per-machine one of an older build, returned (encoded) as well so it
+    /// can be migrated once it has opened the vault.
     fn read_app_key(
         &self,
         metadata: &Metadata,
         verified: &OsAuthSuccess,
-    ) -> Result<WrappingKey, BiometricUnlockError> {
+    ) -> Result<(WrappingKey, Option<Zeroizing<String>>), BiometricUnlockError> {
         let presented = verified.enrollment_fingerprint.map(hex::encode);
         if presented != metadata.enrollment_fingerprint {
             return Err(self.invalidate("Your fingerprints or face data have changed."));
         }
-        let encoded_key = match self.slot.read() {
-            Ok(Some(value)) => value,
-            Ok(None) => return Err(self.invalidate("The biometric unlock key is missing.")),
+        let (encoded_key, legacy) = match self.slot.read() {
+            Ok(Some(value)) => (value, false),
+            Ok(None) => match self.legacy.read_app_key() {
+                Ok(Some(value)) => (value, true),
+                Ok(None) => return Err(self.invalidate("The biometric unlock key is missing.")),
+                Err(e) => return Err(BiometricUnlockError::other(format!("{e:#}"))),
+            },
             Err(e) => return Err(BiometricUnlockError::other(format!("{e:#}"))),
         };
-        match BASE64.decode(encoded_key.as_bytes()) {
-            Ok(bytes) if bytes.len() == KEY_LEN => {
-                let bytes = Zeroizing::new(bytes);
-                let mut key = Zeroizing::new([0u8; KEY_LEN]);
-                key.copy_from_slice(&bytes);
-                Ok(key)
-            }
-            _ => Err(self.invalidate("The biometric unlock key is invalid.")),
+        match decode_app_key(&encoded_key) {
+            Some(key) => Ok((key, legacy.then_some(encoded_key))),
+            None => Err(self.invalidate("The biometric unlock key is invalid.")),
         }
+    }
+
+    /// Delete the per-machine app-enforced key of an older build if it opens
+    /// the current enrollment (so it is this profile's, not another's).
+    /// Never prompts; reads the metadata without invalidating it.
+    fn delete_legacy_app_key_if_ours(&self) {
+        let Some(metadata) = fs::read_to_string(&self.metadata_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Metadata>(&raw).ok())
+            .filter(|metadata| metadata.protection == KeyProtection::App)
+        else {
+            return;
+        };
+        self.legacy.delete_app_key_if_ours(|encoded_key| {
+            decode_app_key(encoded_key)
+                .and_then(|key| open_wrapped(&metadata, &key))
+                .is_some()
+        });
     }
 
     fn unwrap_vault_key(
@@ -494,39 +552,30 @@ impl BiometricUnlock {
         metadata: &Metadata,
         wrapping_key: &WrappingKey,
     ) -> Result<Zeroizing<Vec<u8>>, BiometricUnlockError> {
-        let nonce = match BASE64.decode(&metadata.nonce) {
-            Ok(bytes) if bytes.len() == NONCE_LEN => bytes,
-            _ => return Err(self.invalidate("The biometric unlock data is unreadable.")),
-        };
-        let Ok(wrapped) = BASE64.decode(&metadata.wrapped_key) else {
+        let nonce_ok = matches!(BASE64.decode(&metadata.nonce), Ok(n) if n.len() == NONCE_LEN);
+        if !nonce_ok || BASE64.decode(&metadata.wrapped_key).is_err() {
             return Err(self.invalidate("The biometric unlock data is unreadable."));
-        };
-        let cipher = Aes256Gcm::new_from_slice(wrapping_key.as_ref())
-            .map_err(|e| BiometricUnlockError::other(format!("cipher init failed: {e}")))?;
-        cipher
-            .decrypt(
-                Nonce::from_slice(&nonce),
-                Payload {
-                    msg: &wrapped,
-                    aad: &aad(
-                        metadata.protection,
-                        &metadata.salt_fingerprint,
-                        metadata.enrollment_fingerprint.as_deref(),
-                    ),
-                },
-            )
-            .map(Zeroizing::new)
-            .map_err(|_| self.invalidate("The biometric unlock data does not match."))
+        }
+        open_wrapped(metadata, wrapping_key)
+            .ok_or_else(|| self.invalidate("The biometric unlock data does not match."))
     }
 
     /// Whether an app-enforced enrollment should be upgraded to OS-enforced
     /// now: it is app-enforced, OS-enforced protection is available, and no
     /// upgrade was attempted yet in this run (marks the attempt).
+    ///
+    /// An OS-enforced enrollment still opened with the per-machine key of an
+    /// older build (#7678) is likewise re-wrapped under a per-profile key.
     pub fn take_upgrade_opportunity(&self) -> bool {
-        self.protection() == Some(KeyProtection::App)
-            && !self.upgrade_attempted.load(Ordering::SeqCst)
-            && self.os_enforced_available()
-            && !self.upgrade_attempted.swap(true, Ordering::SeqCst)
+        if self.upgrade_attempted.load(Ordering::SeqCst) {
+            return false;
+        }
+        let wanted = match self.protection() {
+            Some(KeyProtection::App) => self.os_enforced_available(),
+            Some(KeyProtection::OsEnforced) => self.legacy.hw_in_use(),
+            None => false,
+        };
+        wanted && !self.upgrade_attempted.swap(true, Ordering::SeqCst)
     }
 
     /// Create a fresh OS-enforced key for an upgrade (may prompt; call
@@ -538,6 +587,42 @@ impl BiometricUnlock {
     ) -> Result<WrappingKey, HwKeyError> {
         self.hw.create(reason, owner_window)
     }
+}
+
+/// Decode a base64 app-enforced wrapping key; `None` when it is malformed.
+fn decode_app_key(encoded_key: &str) -> Option<WrappingKey> {
+    let bytes = Zeroizing::new(BASE64.decode(encoded_key.as_bytes()).ok()?);
+    if bytes.len() != KEY_LEN {
+        return None;
+    }
+    let mut key = Zeroizing::new([0u8; KEY_LEN]);
+    key.copy_from_slice(&bytes);
+    Some(key)
+}
+
+/// Open the vault key wrapped in `metadata` with `wrapping_key`; `None` when
+/// the data is malformed or the key does not match.
+fn open_wrapped(metadata: &Metadata, wrapping_key: &WrappingKey) -> Option<Zeroizing<Vec<u8>>> {
+    let nonce = BASE64.decode(&metadata.nonce).ok()?;
+    if nonce.len() != NONCE_LEN {
+        return None;
+    }
+    let wrapped = BASE64.decode(&metadata.wrapped_key).ok()?;
+    let cipher = Aes256Gcm::new_from_slice(wrapping_key.as_ref()).ok()?;
+    cipher
+        .decrypt(
+            Nonce::from_slice(&nonce),
+            Payload {
+                msg: &wrapped,
+                aad: &aad(
+                    metadata.protection,
+                    &metadata.salt_fingerprint,
+                    metadata.enrollment_fingerprint.as_deref(),
+                ),
+            },
+        )
+        .ok()
+        .map(Zeroizing::new)
 }
 
 /// Seal `vault_key` under `wrapping_key` and serialize the metadata.
@@ -590,3 +675,7 @@ mod tests;
 #[cfg(test)]
 #[path = "biometric_unlock_hw_tests.rs"]
 mod hw_tests;
+
+#[cfg(test)]
+#[path = "biometric_unlock_profile_tests.rs"]
+mod profile_tests;

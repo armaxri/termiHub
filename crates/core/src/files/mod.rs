@@ -3,6 +3,7 @@ pub mod copy;
 pub mod copy_guard;
 pub mod drives;
 pub mod entry_name;
+pub mod listing;
 pub mod local;
 pub mod partial;
 pub mod paste_guard;
@@ -16,6 +17,7 @@ pub mod utils;
 pub mod whole_file;
 
 pub use browser::FileBrowser;
+pub use listing::{check_listing, MAX_LISTING_BYTES, MAX_LISTING_ENTRIES};
 pub use local::LocalFileBrowser;
 pub use ranged::{RangedFileAccess, MAX_RANGE_BYTES};
 pub use replace::ReplacePlan;

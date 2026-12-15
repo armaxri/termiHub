@@ -174,8 +174,9 @@ pub(super) fn pid_is_alive(pid: u32) -> bool {
 }
 
 /// Restore the previous binary over the failed new one at `exe` and disarm
-/// the boot check. The staged update that failed (same digest) is dropped from
-/// the state at `state_path`, so the next idle does not apply it again.
+/// the boot check. The digest is remembered in the state at `state_path` and
+/// the staged update with it is dropped, so neither the next idle nor the
+/// self-update poll applies it again (#7702).
 pub(super) fn roll_back(exe: &Path, state_path: &Path) -> anyhow::Result<()> {
     let marker = read_boot_marker(&boot_marker_path_for(exe));
     restore_backup(&backup_path_for(exe), exe)?;
@@ -183,20 +184,15 @@ pub(super) fn roll_back(exe: &Path, state_path: &Path) -> anyhow::Result<()> {
     let Some(marker) = marker else {
         return Ok(());
     };
-    let is_failed = |s: &AgentState| {
-        s.update.pending_update.as_ref().is_some_and(|p| {
-            p.expected_sha256
-                .as_deref()
-                .is_some_and(|d| d.trim().eq_ignore_ascii_case(&marker.sha256))
-        })
-    };
-    if state_path.exists() && is_failed(&AgentState::load_from(state_path)) {
+    if state_path.exists() {
         AgentState::mutate_locked(state_path, |s| {
-            if is_failed(s) {
-                s.update.pending_update = None;
-            }
+            s.update
+                .reject_failed_update(&marker.sha256, chrono::Utc::now().to_rfc3339());
         });
-        warn!("Dropped the staged agent update that failed to start");
+        warn!(
+            "Agent update {} did not start; it is not applied again unless requested",
+            marker.sha256
+        );
     }
     Ok(())
 }
@@ -326,7 +322,7 @@ pub(super) fn swap_and_reexec(
     }
 
     let failure = match probe(current) {
-        Err(e) => e.context("the updated agent did not start"),
+        Err(e) => e.context(super::UpdateDidNotStart),
         Ok(()) => match arm_boot_check(current, sha256, std::process::id()) {
             Err(e) => e,
             Ok(()) => {
