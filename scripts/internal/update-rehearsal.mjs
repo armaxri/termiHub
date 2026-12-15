@@ -108,7 +108,7 @@ export function tamperedManifest(manifest, signature) {
   return { ...manifest, platforms: swapped };
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const [command, ...rest] = argv;
   if (!["config", "platforms", "tamper"].includes(command)) {
     throw new Error("command must be config, platforms or tamper");

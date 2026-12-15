@@ -91,3 +91,19 @@ describe("checkMainAncestry on a real repository", () => {
     expect(checkMainAncestry({ base: "main", head: "develop", git }).code).toBe(0);
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("accepts --flag=value and keeps the last repeated value", () => {
+    expect(parseArgs(["--base=main", "--head", "a", "--head", "b"])).toEqual({
+      base: "main",
+      head: "b",
+      fetch: false,
+    });
+  });
+
+  it("rejects positionals and empty values with the old wording", () => {
+    expect(() => parseArgs(["stray"])).toThrow("unknown argument 'stray'");
+    expect(() => parseArgs(["--base", ""])).toThrow("--base needs a value");
+    expect(() => parseArgs(["--fetch=1"])).toThrow("unknown argument '--fetch=1'");
+  });
+});

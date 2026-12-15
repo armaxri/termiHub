@@ -363,3 +363,17 @@ describe("product-run.yml", () => {
     expect(job).toMatch(/^ {12}zsh$/m);
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("accepts --flag=value and keeps the last repeated value", () => {
+    expect(parseArgs(["changed", "--before=a", "--head", "b", "--head", "c"])).toEqual({
+      command: "changed",
+      options: { before: "a", head: "c" },
+    });
+  });
+
+  it("returns null for a positional after the command or a valued --allow-missing", () => {
+    expect(parseArgs(["resolve", "stray"])).toBeNull();
+    expect(parseArgs(["resolve", "--allow-missing=1"])).toBeNull();
+  });
+});

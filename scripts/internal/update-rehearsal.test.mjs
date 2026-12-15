@@ -9,6 +9,7 @@ import {
   main,
   rehearsalConfig,
   rehearsalPlatforms,
+  parseArgs,
   tamperedManifest,
 } from "./update-rehearsal.mjs";
 import { loadPlatforms } from "./updater-manifest.mjs";
@@ -151,5 +152,28 @@ describe("CLI", () => {
     const args = ["platforms", "--port", "80", "--target", "linux-x86_64-appimage"];
     expect(main([...args, "--out", path.join(dir, "p.json")], out)).toBe(1);
     expect(out.lines.join("\n")).toMatch(/port/);
+  });
+});
+
+describe("parseArgs argv handling (#7563)", () => {
+  const cfg = ["config", "--version", "1.0.0", "--pubkey-file", "k", "--port", "1", "--out", "o"];
+  it("collects repeated --target and accepts --flag=value", () => {
+    expect(
+      parseArgs(["platforms", "--port=1", "--out", "o", "--target", "a", "--target=b"])
+    ).toEqual({
+      command: "platforms",
+      targets: ["a", "b"],
+      port: "1",
+      out: "o",
+    });
+    expect(parseArgs([...cfg, "--out", "o2"]).out).toBe("o2");
+  });
+
+  it("keeps its wording for commands, unknown flags and missing values", () => {
+    expect(() => parseArgs(["nope"])).toThrow("command must be config, platforms or tamper");
+    expect(() => parseArgs([...cfg, "--nope", "x"])).toThrow("unknown option --nope");
+    expect(() => parseArgs([...cfg, "stray"])).toThrow("unknown option stray");
+    expect(() => parseArgs([...cfg, "--target"])).toThrow("--target needs a value");
+    expect(() => parseArgs(["platforms", "--port", "1"])).toThrow("missing out for platforms");
   });
 });

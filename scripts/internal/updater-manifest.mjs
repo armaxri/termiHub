@@ -251,7 +251,7 @@ export function buildManifest({ version, dir, platforms, notes = "", pubDate }) 
   return { version, notes, pub_date: pubDate, platforms: entries };
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const [command, ...rest] = argv;
   const opts = { command, config: DEFAULT_CONFIG };
   for (let i = 0; i < rest.length; i += 1) {

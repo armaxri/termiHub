@@ -499,3 +499,19 @@ describe("runSummary", () => {
     expect(md).toContain("Release Candidate run 2's artifact has no integration.lcov");
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  const base = ["--repo", "o/r", "--sha", SHA, "--out-dir", "d"];
+  it("accepts --flag=value and keeps the last repeated value", () => {
+    expect(parseArgs([...base, "--ref=main", "--root", "a", "--root", "b"])).toMatchObject({
+      ref: "main",
+      root: "b",
+    });
+  });
+
+  it("keeps its wording for unknown flags, positionals and missing values", () => {
+    expect(() => parseArgs([...base, "--nope"])).toThrow("bad argument: --nope");
+    expect(() => parseArgs([...base, "stray"])).toThrow("bad argument: stray");
+    expect(() => parseArgs([...base, "--baseline"])).toThrow("bad argument: --baseline");
+  });
+});

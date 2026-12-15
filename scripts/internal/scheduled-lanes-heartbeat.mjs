@@ -401,7 +401,7 @@ export function ghApi(apiPath, jq = null) {
   }
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const a = {
     check: false,
     mode: null,

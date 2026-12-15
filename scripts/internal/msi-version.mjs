@@ -90,7 +90,7 @@ export function wixConfigFragment(version) {
   return { bundle: { windows: { wix: { version: msiVersion(version) } } } };
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = { check: false, configOut: undefined, version: undefined };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];

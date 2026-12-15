@@ -14,8 +14,10 @@ import {
   renderRedSections,
   renderTable,
   runCounts,
+  parseArgs,
   runQueries,
 } from "./scheduled-lanes-heartbeat.mjs";
+import { LANES } from "./scheduled-lanes.mjs";
 
 const NOW = new Date("2026-10-09T12:00:00Z");
 const hoursAgo = (h) => new Date(NOW.getTime() - h * 3600 * 1000).toISOString();
@@ -428,5 +430,36 @@ describe("dispatchPaths (#7308)", () => {
     expect(planDispatch({ mode: "stale" }, [{ ...hit, pathHits: [] }])).toEqual([]);
     // A cron run dispatches by cron only.
     expect(planDispatch({ mode: "cron", cron: "0 0 * * *" }, [hit])).toEqual([]);
+  });
+});
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("defaults to --check", () => {
+    expect(parseArgs([])).toMatchObject({ check: true, mode: null, dryRun: false });
+  });
+
+  it("keeps the last dispatch mode and supports =value and repeats", () => {
+    const cron = LANES.find((l) => l.cron).cron;
+    expect(parseArgs(["--dispatch-cron", cron, "--dispatch-stale"])).toMatchObject({
+      mode: "stale",
+      check: false,
+    });
+    expect(parseArgs(["--dispatch-stale", `--dispatch-cron=${cron}`])).toMatchObject({
+      mode: "cron",
+      cron,
+    });
+    expect(parseArgs(["--now", "a", "--now", "b", "--dry-run"])).toMatchObject({
+      now: "b",
+      dryRun: true,
+    });
+  });
+
+  it("keeps its wording for unknown flags, positionals, missing values and crons", () => {
+    expect(() => parseArgs(["--nope"])).toThrow("unknown argument: --nope");
+    expect(() => parseArgs(["stray"])).toThrow("unknown argument: stray");
+    expect(() => parseArgs(["--repo"])).toThrow("--repo needs a value");
+    expect(() => parseArgs(["--dispatch-cron", "1 2 3 4 5"])).toThrow(
+      'no lane uses the cron "1 2 3 4 5"'
+    );
   });
 });
