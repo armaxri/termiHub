@@ -83,6 +83,7 @@ cd "$REPO_ROOT"
 # with `--help` and must exit 0. Keep this in sync with the scripts that
 # actually implement a help branch (check with: grep -l -- '--help' scripts/*.sh).
 SCRIPTS=(
+  "agent/install.sh"
   "scripts/build-agents.sh"
   "scripts/internal/agent-update-signing.sh"
   "scripts/internal/apply-branch-protection.sh"

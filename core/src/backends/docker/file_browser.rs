@@ -11,6 +11,7 @@ use tokio::io::AsyncWriteExt;
 use crate::errors::FileError;
 use crate::files::utils::{chrono_from_epoch, format_permissions};
 use crate::files::{FileBrowser, FileEntry};
+use crate::util::shell_quote::posix_quote;
 
 /// File browser for Docker containers via `docker exec`.
 ///
@@ -315,7 +316,7 @@ impl FileBrowser for DockerFileBrowser {
 
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
         let encoded = base64::engine::general_purpose::STANDARD.encode(data);
-        let script = format!("base64 -d > '{}'", shell_escape(path));
+        let script = write_file_script(path)?;
         exec_command_stdin(
             &self.client,
             &self.container_id,
@@ -553,14 +554,15 @@ pub(super) fn check_exec_exit_code(exit_code: Option<i64>, stderr: &[u8]) -> Res
     }
 }
 
+/// The `sh -c` script that decodes stdin into `path`, quoted as one word.
+fn write_file_script(path: &str) -> Result<String, FileError> {
+    let quoted = posix_quote(path).map_err(|e| FileError::OperationFailed(e.to_string()))?;
+    Ok(format!("base64 -d > {quoted}"))
+}
+
 /// Map docker exec stderr to the matching typed `FileError` (#6592).
 fn map_docker_error(stderr: &str) -> FileError {
     FileError::from_command_output(stderr)
-}
-
-/// Simple shell escaping for single-quoted strings.
-fn shell_escape(s: &str) -> String {
-    s.replace('\'', "'\\''")
 }
 
 #[cfg(test)]
@@ -856,12 +858,13 @@ mod tests {
         assert!(result.is_err());
     }
 
-    // --- shell_escape tests ---
-
     #[test]
-    fn shell_escape_basic() {
-        assert_eq!(shell_escape("hello"), "hello");
-        assert_eq!(shell_escape("it's"), "it'\\''s");
+    fn write_file_script_quotes_the_path_as_one_word() {
+        assert_eq!(
+            write_file_script("/tmp/it's $(id)").as_deref().ok(),
+            Some("base64 -d > '/tmp/it'\\''s $(id)'")
+        );
+        assert!(write_file_script("/tmp/a\0b").is_err());
     }
 
     // --- map_docker_error tests ---

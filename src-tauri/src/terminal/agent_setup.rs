@@ -35,6 +35,7 @@ use crate::utils::remote_exec::{
 };
 use crate::utils::ssh_auth::connect_and_authenticate;
 use termihub_core::backends::ssh::handler::SshSession;
+use termihub_core::util::shell_quote::posix_quote;
 
 /// Default install path for the agent binary on the remote host.
 ///
@@ -1227,9 +1228,12 @@ fn setup_exec_command(upload_dir: &str) -> String {
 /// `Agent setup failed: <reason>` (#5822). Returned as a single-quoted
 /// `printf '%s\n'` argument list, safe to paste into a POSIX shell.
 fn failure_printf(message: &str) -> String {
-    let one_line = message.replace(['\r', '\n'], " ");
-    let safe = one_line.replace('\'', "'\\''");
-    format!("printf '%s\\n' '[error] {safe}' '' 'Agent setup failed: {safe}'\n")
+    // A NUL cannot travel in a shell word; a line break would split the line.
+    let one_line = message.replace(['\r', '\n', '\0'], " ");
+    let quote = |text: String| posix_quote(&text).unwrap_or_else(|_| "''".to_string());
+    let error = quote(format!("[error] {one_line}"));
+    let summary = quote(format!("Agent setup failed: {one_line}"));
+    format!("printf '%s\\n' {error} '' {summary}\n")
 }
 
 /// Inject the plain failure lines directly into the terminal (fallback).

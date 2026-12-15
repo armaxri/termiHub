@@ -96,6 +96,7 @@ use crate::errors::CoreError;
 use crate::output::prompt_mark::PromptMarkDetector;
 use crate::output::setup_echo::SETUP_DONE_PRINTF;
 use crate::session::shell::{fish_typed_setup_command, osc7_setup_command};
+use crate::util::shell_quote::{posix_quote, powershell_quote};
 
 /// Opening marker of the probe's output.
 pub const SHELL_PROBE_START: &str = "termihub_shell_probe";
@@ -805,32 +806,11 @@ fn is_typeable_value(value: &str) -> bool {
     !value.chars().any(char::is_control)
 }
 
-/// `value` as a POSIX single-quoted word: `'` becomes `'\''`.
-fn posix_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
-}
-
 /// `value` as a fish single-quoted word (#5016). Inside fish's `'...'` a
 /// backslash escapes `\` and `'` (unlike POSIX, where it is literal), so both
 /// get one: `it's` becomes `'it\'s'`, `a\b` becomes `'a\\b'`.
 fn fish_quote(value: &str) -> String {
     format!("'{}'", value.replace('\\', "\\\\").replace('\'', "\\'"))
-}
-
-/// `value` as a PowerShell single-quoted (verbatim) string. PowerShell also
-/// treats the typographic quotes U+2018..U+201B as single quotes, so every
-/// one of them is doubled too — a doubled quote is a literal quote.
-fn powershell_quote(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('\'');
-    for c in value.chars() {
-        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
-            out.push(c);
-        }
-        out.push(c);
-    }
-    out.push('\'');
-    out
 }
 
 /// `NAME=value` as a cmd.exe `set "NAME=value"`, or `None` when cmd.exe cannot
@@ -902,7 +882,8 @@ pub fn env_setup_line(shell: RemoteShell, env: &HashMap<String, String>) -> Opti
         }
         let statement = match shell {
             RemoteShell::Posix | RemoteShell::WindowsPosix => {
-                Some(format!("{name}={}", posix_quote(value)))
+                // `is_typeable_value` already refused NUL, so this never fails.
+                posix_quote(value).ok().map(|q| format!("{name}={q}"))
             }
             RemoteShell::Fish { .. } => Some(format!("set -gx {name} {}", fish_quote(value))),
             RemoteShell::PowerShell | RemoteShell::UnixPowerShell => {
@@ -2347,78 +2328,6 @@ mod tests {
             env_setup_line(RemoteShell::UnixPowerShell, &e).as_deref(),
             Some("$env:X='''; Remove-Item -Recurse ~; '''\r")
         );
-    }
-
-    /// Model PowerShell's verbatim-string scan: a quote character ends the
-    /// string unless the next one is a quote too, which makes it literal.
-    fn powershell_unquote(q: &str) -> Option<String> {
-        let is_q = |c: char| matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}');
-        let mut chars = q.chars().peekable();
-        if !is_q(chars.next()?) {
-            return None;
-        }
-        let mut out = String::new();
-        while let Some(c) = chars.next() {
-            if !is_q(c) {
-                out.push(c);
-                continue;
-            }
-            match chars.peek() {
-                Some(&n) if is_q(n) => {
-                    chars.next();
-                    out.push(n);
-                }
-                // The closing quote must be the very last character.
-                _ => return chars.next().is_none().then_some(out),
-            }
-        }
-        None
-    }
-
-    #[test]
-    fn powershell_quote_round_trips_through_the_tokenizer_rules() {
-        for v in [
-            "",
-            "plain",
-            "'",
-            "''",
-            "a'b",
-            "\u{2019}x\u{2018}",
-            "'; evil; '",
-            "x\u{201B}",
-        ] {
-            assert_eq!(
-                powershell_unquote(&powershell_quote(v)).as_deref(),
-                Some(v),
-                "{v:?}"
-            );
-        }
-    }
-
-    /// Model POSIX single-quote parsing of a sequence of '...' and \' parts.
-    fn posix_unquote(q: &str) -> Option<String> {
-        let mut out = String::new();
-        let mut chars = q.chars();
-        loop {
-            match chars.next() {
-                None => return Some(out),
-                Some('\'') => loop {
-                    match chars.next()? {
-                        '\'' => break,
-                        c => out.push(c),
-                    }
-                },
-                Some('\\') => out.push(chars.next()?),
-                Some(_) => return None,
-            }
-        }
-    }
-
-    #[test]
-    fn posix_quote_round_trips() {
-        for v in ["", "a b", "'", "it's", "'\\''", "$(id)`x`;|&"] {
-            assert_eq!(posix_unquote(&posix_quote(v)).as_deref(), Some(v), "{v:?}");
-        }
     }
 
     #[test]
