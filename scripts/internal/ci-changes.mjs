@@ -178,7 +178,7 @@ const INERT_FILES = new Set([
 // scripts below. Without `harness` a compose-only PR skipped all of that.
 const HARNESS_READ_ROOTS = ["tests/docker/"];
 const HARNESS_READ_FILES = new Set([
-  "default.dev.local.json",
+  ".config/dev.local.json.example",
   "scripts/internal/dev-local-env.sh",
   "scripts/internal/native-sshd-fixture.sh",
   "scripts/internal/native-sshd-fixture.ps1",

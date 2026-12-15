@@ -38,7 +38,7 @@ Helper scripts for common development tasks. Most scripts have a `.sh` (Unix/mac
 
 # Run a second instance in parallel (e.g. two checkouts side-by-side)
 ./scripts/dev.sh 1422            # explicit port argument
-cp default.dev.local.json dev.local.json   # per-checkout config (gitignored)
+cp .config/dev.local.json.example dev.local.json   # per-checkout config (gitignored)
 # Edit dev.local.json: distinct dev_port + compose_project + test_port_offset.
 # This also isolates the test environments (Docker, serial, E2E) so several
 # checkouts can run all tests at once — see docs/testing/parallel-isolation.md "Parallel test isolation".

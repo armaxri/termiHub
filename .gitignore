@@ -7,7 +7,7 @@ node_modules
 dist
 *.local
 dev.local.json
-# Product-run setup input; the template is product-run.local.json.example.
+# Product-run setup input; the template is .config/product-run.local.json.example.
 product-run.local.json
 .dev-agent/
 coverage

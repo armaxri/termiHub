@@ -4,7 +4,7 @@
 #
 # Usage: scripts/internal/product-run.sh [options] [-- extra pytest args]
 #   --config FILE   setup input (default: <repo>/product-run.local.json if present;
-#                   template: product-run.local.json.example). Missing inputs are
+#                   template: .config/product-run.local.json.example). Missing inputs are
 #                   reported as "not tested".
 #   --build         (re)build the test app first (scripts/internal/build-system-test-app.sh
 #                   --debug), the RDP sidecar with its rdp_test_server example included

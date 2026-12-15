@@ -225,7 +225,7 @@ jobs:
       # runner is a single checkout, so the committed template (checkout 0) is
       # the right one here.
       - name: Give the checkout its dev.local.json
-        run: cp default.dev.local.json dev.local.json
+        run: cp .config/dev.local.json.example dev.local.json
 
       # A session bus with an unlocked throwaway gnome-keyring, as the macOS
       # run has a keychain: without one the app shows "Keyring unavailable"
