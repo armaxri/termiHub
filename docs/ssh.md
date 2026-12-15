@@ -106,7 +106,7 @@ A tunnel's port is reachable only from the machine it opens on; **Let others rea
 
 ## Host Keys
 
-termiHub checks every SSH server's host key itself, including jump hosts and the SSH hops of tunnels and file browsing. A key already recorded in your `~/.ssh/known_hosts` is trusted. For any other server, the first connect opens **Unknown host key** with the key's fingerprint: **Accept for host** remembers it, **Accept once** trusts it for this connect only, and **Reject** cancels the connect. If a server later presents a different key, **Host key changed** shows the old and the new fingerprint and warns of a possible man-in-the-middle attack. **Settings → Trusted hosts → Remembered SSH host keys** lists the keys you accepted and lets you remove them.
+termiHub checks every SSH server's host key itself, including jump hosts and the SSH hops of tunnels and file browsing. A key already recorded in your `~/.ssh/known_hosts` is trusted. For any other server, the first connect opens **Unknown host key** with the key's fingerprint: **Accept for host** remembers it, **Accept once** trusts it for this connect only, and **Reject** cancels the connect. If a server later presents a different key, **Host key changed** shows the old and the new fingerprint and warns of a possible man-in-the-middle attack. It also opens when `~/.ssh/known_hosts` records a different key than one termiHub remembers, and then names both; termiHub never connects silently past a changed `known_hosts` entry. Several connects to the same new server ask one at a time, so only one key is ever remembered for it. **Settings → Trusted hosts → Remembered SSH host keys** lists the keys you accepted and lets you remove them.
 
 ## SSH Connection Settings
 
