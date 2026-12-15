@@ -23,7 +23,7 @@ termiHub uses a VS Code-inspired three-column layout:
 ## Managing Connections
 
 1. Click **Connections** in the Activity Bar, then **New** → **New connection**
-2. Fill in Name, Folder, Type (Local shell / SSH / Serial / Telnet / Docker / WSL / FTP / remote agent, plus RDP / VNC when experimental features are enabled), and type-specific settings
+2. Fill in Name, Folder, Type (Local shell / SSH / Serial / Telnet / Docker / WSL / FTP, plus RDP / VNC when experimental features are enabled), and type-specific settings
 3. Click **Save**
 
 **Right-click** a connection for: Connect, **Browse files** and **Open transfer view** (for a type that has a file system; see [Files](#files)), **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately.
@@ -75,7 +75,7 @@ The import lives under **Settings → Import & migration**. It always shows a pr
 - **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only).
 - **FTP / FTPS** — File-transfer connection with a managed transfer queue.
 - **Remote Desktop (RDP / VNC)** — Graphical remote-desktop session. Experimental; enable **Settings → General → Allow experimental features** to use it. VNC carries no audio (RFB has no standard audio channel); use RDP if you need the remote session's sound. Both can reach a server behind a bastion through their **SSH Tunnel** group (SSH host, port, username, and password, key file or ssh-agent authentication): termiHub opens an SSH local forward for the session, checks the SSH host key like any SSH connection's, keeps the SSH password in the credential store, and closes the tunnel with the session. The SSH connection can itself go through a SOCKS4, SOCKS5 or HTTP proxy (the group's Proxy rows); the proxy password is kept in the credential store too. Without the tunnel, a VNC or RDP connection can reach its server directly through a SOCKS4, SOCKS5 or HTTP proxy (its collapsed **Proxy** group, shown only with the tunnel off); the proxy password is kept in the credential store and asked for at connect time when a Proxy User is set. A proxy cannot be combined with connecting through an agent. For RDP, termiHub dials the tunnel or proxy itself and hands the RDP sidecar a local port: NLA and TLS still name the real server, and neither the SSH nor the proxy credentials ever reach the sidecar. An RDP server behind a connection broker or load balancer (a Windows RDS farm) works too: when the server redirects the connection, termiHub follows it to the server it names, up to three hops. The new server's certificate is checked before anything is sent to it, and you are asked about an unknown or changed one just as on a first connect. A redirect loop, a fourth redirect, or a redirect on a connection that runs through an SSH tunnel, proxy or agent ends the session with a message naming the server.
-- **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
+- **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. Experimental; enable **Settings → General → Allow experimental features** to use it. An agent is not a connection type: you add it in its own **Remote agents** section (see [Set up a remote agent](#set-up-a-remote-agent)), then create connections on it. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
 
 **FTP / FTPS details.** Choose the **TLS mode**: **None (plain FTP)**, **Explicit (STARTTLS)** or
 **Implicit** (the port switches to 990). **Use anonymous login** hides the username and password.
@@ -143,6 +143,42 @@ A connection you create **on a remote agent** runs on the agent's host, not on y
 - **Survives an agent restart:** most agent sessions run in a separate session process on the server, so they keep running if the agent itself restarts. Telnet and FTP sessions run inside the agent and end when it restarts.
 
 ## Remote Agents
+
+Remote agents are experimental. The **Remote agents** section of the Connections sidebar shows
+only while **Settings → General → Allow experimental features** is on.
+
+### Set up a remote agent
+
+termiHub installs the agent on the server for you over SSH. You need an SSH login on the server;
+the agent runs as that user.
+
+1. Turn on **Settings → General → Allow experimental features**.
+2. In the **Connections** sidebar, click **New remote agent** (the **+** in the **Remote agents**
+   section header).
+3. On the **Connection** tab, enter the server's SSH host, port, user and authentication, and
+   save.
+4. The new agent's row says the agent is not installed yet. Click **Set up agent** (also in the
+   agent's … menu as **Set up agent…**).
+5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
+   **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
+   **Use local file** sends a binary you already have) and the **Remote install path**, then
+   click **Start setup**.
+
+termiHub uploads the agent over SFTP and runs a setup script in a terminal tab, so you can follow
+each step. When it finishes, termiHub says "Agent installed on …" and the agent's row offers
+**Connect**. Once it is connected, add connections on it with the **+** on its row.
+
+- **Supported servers:** linux-x64, linux-arm64, linux-armv7, macos-x64, macos-arm64, windows-x64
+  and windows-arm64.
+- **Where it goes:** `~/.local/bin/termihub-agent` by default; on Windows always
+  `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe`.
+- **Install systemd service** (Linux only) also registers the agent as a systemd service that
+  starts with the server.
+
+What the agent stores on the server, and how to remove it, is in
+[Privacy](privacy.md#on-servers-running-the-agent).
+
+### Agent settings and updates
 
 **Agent settings.** The editor of a remote agent has two tabs. **Connection** holds how termiHub
 reaches the agent: host, port, user, authentication and the agent binary. **Agent** holds what

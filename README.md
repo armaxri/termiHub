@@ -74,7 +74,7 @@ The Services view lists local, remote and dynamic (SOCKS) SSH tunnels beside loc
 
 ### And more
 
-- **Sessions that outlive the connection:** a remote agent, installed on a server from termiHub, keeps shells running there while your computer is offline.
+- **Sessions that outlive the connection:** a remote agent, installed on a server from termiHub, keeps shells running there while your computer is offline. Experimental; turn on **Settings → General → Allow experimental features**.
 - **Automations:** record what you type or build steps by hand, then run them with one click, on many terminals, on a trigger or on a schedule.
 - **Network tools:** ping, traceroute, ping sweep, port check, DNS lookup, HTTP monitor and Wake-on-LAN.
 - **Host monitoring:** CPU, memory, disk and network figures of an SSH host in the status bar.
