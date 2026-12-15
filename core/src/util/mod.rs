@@ -10,6 +10,7 @@ pub mod program_dirs;
 pub mod service_cause;
 pub mod service_host;
 pub mod sha256;
+pub mod shell_quote;
 #[cfg(test)]
 pub(crate) mod test_net;
 pub mod time;
