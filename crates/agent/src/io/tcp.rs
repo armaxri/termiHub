@@ -1,12 +1,17 @@
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
-use tokio::io::BufReader;
 use tokio::net::TcpListener;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::sync::Mutex;
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use crate::handler::dispatch::AgentHandler;
-use crate::io::auth::{authenticate_connection, AuthOutcome, ListenAuthToken};
+use crate::io::auth::ListenAuthToken;
+use crate::io::tcp_accept::{enable_keepalive, AuthenticatedClient, Handshakes};
 use crate::io::transport::run_transport_loop_with_priority;
 use crate::io::update_auth::UpdateAuth;
 use crate::ki_prompt::KiPromptHub;
@@ -19,16 +24,21 @@ use crate::service::AgentServiceRegistry;
 use crate::session::definitions::{ConnectionStore, ConnectionStoreApi};
 use crate::session::manager::SessionManager;
 
-/// How long a freshly-accepted `--listen` client has to complete the auth
-/// handshake before it is dropped. Because the listener
-/// serves one client at a time, a silent peer that never authenticates would
-/// otherwise hold the accept slot open indefinitely; this bounds that.
-const AUTH_HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// How long a replaced or stopping client's transport loop gets to wind down
+/// after it is cancelled. A loop stuck writing to a dead peer (full send
+/// buffer, no ACKs) never reaches its cancellation point; past this grace it is
+/// dropped, which closes the socket.
+const CLIENT_STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Run the NDJSON transport loop over a TCP listener.
 ///
-/// Binds to `addr`, accepts one client at a time, and runs the
-/// JSON-RPC transport loop for each connection. The `SessionManager`, the
+/// Binds to `addr` (validated by [`crate::io::listen_addr`]) and serves one
+/// *active* client at a time (#7664). Every accepted socket gets TCP keepalive
+/// and runs its auth handshake concurrently with the others (bounded, see
+/// [`crate::io::tcp_accept`]); only a successful auth takes the active-client
+/// slot, so an unauthenticated peer cannot block anyone. A client that
+/// authenticates while another is active replaces it (last writer wins, as
+/// sessions do), so a stale half-open client can never lock the agent out. The `SessionManager`, the
 /// hosted-service registry and the notification channel are shared across
 /// connections, so sessions and agent-hosted services (#3910) persist when a
 /// client disconnects and reconnects. Monitoring subscriptions persist too,
@@ -37,16 +47,15 @@ const AUTH_HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_se
 ///
 /// The accept loop exits when the cancellation token is triggered.
 pub async fn run_tcp_listener(
-    addr: &str,
+    addr: SocketAddr,
     shutdown: CancellationToken,
     allow_self_update: bool,
     update_strategy: crate::update::UpdateStrategy,
 ) -> anyhow::Result<()> {
-    let (notification_tx, mut notification_rx) =
+    let (notification_tx, notification_rx) =
         tokio::sync::mpsc::unbounded_channel::<JsonRpcNotification>();
     // SSH keyboard-interactive prompts (#3375), drained even mid-request.
-    let (priority_tx, mut priority_rx) =
-        tokio::sync::mpsc::unbounded_channel::<JsonRpcNotification>();
+    let (priority_tx, priority_rx) = tokio::sync::mpsc::unbounded_channel::<JsonRpcNotification>();
     let registry = Arc::new(build_registry());
     let session_manager = SessionManager::new(notification_tx.clone(), registry).into_arc();
     let connection_store = Arc::new(ConnectionStore::new(ConnectionStore::default_path()));
@@ -138,6 +147,26 @@ pub async fn run_tcp_listener(
     let listener = TcpListener::bind(addr).await?;
     info!("Listening on {}", listener.local_addr()?);
 
+    let ctx = Arc::new(ClientContext {
+        session_manager: session_manager.clone(),
+        connection_store,
+        monitoring_manager: monitoring_manager.clone(),
+        service_registry: service_registry.clone(),
+        registry_client,
+        tool_tx,
+        priority_tx,
+        auth_token: auth_token.clone(),
+        test_update,
+        test_update_tx,
+        monitoring_orphan_grace,
+        channels: Arc::new(Mutex::new(ClientChannels {
+            notification_rx,
+            priority_rx,
+        })),
+    });
+    let mut handshakes = Handshakes::new(auth_token);
+    let mut active: Option<ActiveClient> = None;
+
     loop {
         tokio::select! {
             _ = shutdown.cancelled() => {
@@ -156,113 +185,37 @@ pub async fn run_tcp_listener(
                     Ok(conn) => conn,
                     Err(e) => {
                         warn!("accept() failed, continuing to listen: {}", e);
-                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                        tokio::time::sleep(Duration::from_millis(20)).await;
                         continue;
                     }
                 };
                 info!("Client connected from {}", peer);
-
-                let (reader_half, mut writer_half) = stream.into_split();
-                let mut reader = BufReader::new(reader_half);
-
-                // Fail-closed auth gate: the client must
-                // present the correct per-instance token as its very first
-                // message before ANY RPC is dispatched. A missing/wrong token —
-                // or a peer that stalls past the handshake deadline — is dropped
-                // here, with no handler built and no session access. The timeout
-                // stops a silent peer from holding the single-client accept slot
-                // open indefinitely.
-                let auth = tokio::time::timeout(
-                    AUTH_HANDSHAKE_TIMEOUT,
-                    authenticate_connection(&mut reader, &mut writer_half, &auth_token),
-                )
-                .await;
-                match auth {
-                    Ok(Ok(AuthOutcome::Authenticated)) => {}
-                    Ok(Ok(AuthOutcome::Rejected)) => {
-                        warn!("Rejected unauthenticated client {}", peer);
-                        continue;
-                    }
-                    Ok(Err(e)) => {
-                        warn!("Auth handshake I/O error for {}, dropping client: {}", peer, e);
-                        continue;
-                    }
-                    Err(_) => {
-                        warn!("Auth handshake timed out for {}, dropping client", peer);
-                        continue;
-                    }
+                if let Err(e) = enable_keepalive(&stream) {
+                    warn!("could not enable TCP keepalive for {peer}: {e}");
                 }
+                handshakes.start(stream, peer);
+            }
 
-                // Drain stale notifications from previous connection.
-                // Buffered data is preserved in serial ring buffers and
-                // replayed on attach, so these are not needed.
-                while notification_rx.try_recv().is_ok() {}
-                while priority_rx.try_recv().is_ok() {}
-
-                // Test-only (#1546): re-announce the staged update to the client
-                // that just attached. This has to sit AFTER the drain above —
-                // anything queued before a client connects is discarded — which
-                // is exactly why a staged update is otherwise never replayed on
-                // attach and the deferred path is unreachable from a live test.
-                // Inert (and compiled out) in release builds.
-                test_update.notify_attached(&test_update_tx, env!("CARGO_PKG_VERSION"));
-
-                // As with accept(), a failure to build the per-connection
-                // handler must not kill the listener — drop this client and keep
-                // serving the rest.
-                let handler = match AgentHandler::with_service_registry(
-                    session_manager.clone(),
-                    connection_store.clone() as Arc<dyn ConnectionStoreApi>,
-                    monitoring_manager.clone() as Arc<dyn MonitoringManagerApi>,
-                    service_registry.clone(),
-                ) {
-                    Ok(handler) => handler
-                        .with_registry_client(registry_client.clone())
-                        .with_notification_sender(tool_tx.clone())
-                        .with_ki_prompt_relay(KiPromptHub::global(), priority_tx.clone())
-                        // #3213: the update RPCs require this
-                        // instance's token again, on top of the handshake.
-                        .with_update_auth(UpdateAuth::new(
-                            auth_token.clone(),
-                            crate::io::auth::token_file_path(),
-                        )),
-                    Err(e) => {
-                        warn!("failed to build handler for {}, dropping client: {}", peer, e);
-                        continue;
-                    }
-                };
-
-                // Counted from here to the disconnect below, so a reap armed by
-                // the previous client's disconnect is cancelled (#5306).
-                monitoring_manager.client_connected();
-
-                let result = run_transport_loop_with_priority(
-                    &mut reader,
-                    &mut writer_half,
-                    &handler,
-                    &mut notification_rx,
-                    &mut priority_rx,
-                    shutdown.child_token(),
-                )
-                .await;
-
-                match result {
-                    Ok(()) => info!("Client {} disconnected", peer),
-                    Err(e) => warn!("Client {} error: {}", peer, e),
+            authenticated = handshakes.next(), if !handshakes.is_empty() => {
+                let Some(client) = authenticated else { continue };
+                if let Some(previous) = active.take() {
+                    info!(
+                        "Client {} authenticated; it replaces the active client {}",
+                        client.peer, previous.peer
+                    );
+                    previous.stop().await;
                 }
+                active = Some(ActiveClient::start(ctx.clone(), client, shutdown.child_token()));
+            }
 
-                // Clear this client from the registry now that its connection
-                // has ended (the handler is per-connection in listen mode).
-                handler.deregister_client().await;
-
-                // Detach all sessions so they remain alive for the next client
-                session_manager.detach_all().await;
-
-                // Arm the orphan-monitor reap: stopped after the grace unless
-                // a client connects first (#5306).
-                monitoring_manager.client_disconnected(monitoring_orphan_grace);
+            _ = ActiveClient::finished(&mut active) => {
+                active = None;
             }
         }
+    }
+
+    if let Some(client) = active.take() {
+        client.stop().await;
     }
 
     // Agent shutting down: stop monitoring, hosted services and all sessions
@@ -277,6 +230,169 @@ pub async fn run_tcp_listener(
     crate::io::auth::remove_token_file();
 
     Ok(())
+}
+
+/// The notification channels a client's transport loop drains. One set for
+/// the whole listener; the active client holds the lock while it runs.
+struct ClientChannels {
+    notification_rx: UnboundedReceiver<JsonRpcNotification>,
+    priority_rx: UnboundedReceiver<JsonRpcNotification>,
+}
+
+/// Host state shared by every client the listener serves.
+struct ClientContext {
+    session_manager: Arc<SessionManager>,
+    connection_store: Arc<ConnectionStore>,
+    monitoring_manager: Arc<MonitoringManager>,
+    service_registry: Arc<AgentServiceRegistry>,
+    registry_client: Arc<RegistryClient>,
+    tool_tx: UnboundedSender<JsonRpcNotification>,
+    priority_tx: UnboundedSender<JsonRpcNotification>,
+    auth_token: ListenAuthToken,
+    test_update: crate::update::TestUpdateHook,
+    test_update_tx: UnboundedSender<JsonRpcNotification>,
+    monitoring_orphan_grace: Duration,
+    channels: Arc<Mutex<ClientChannels>>,
+}
+
+/// The client currently served, running in its own task.
+struct ActiveClient {
+    peer: SocketAddr,
+    stop: CancellationToken,
+    task: JoinHandle<()>,
+}
+
+impl ActiveClient {
+    fn start(
+        ctx: Arc<ClientContext>,
+        client: AuthenticatedClient,
+        stop: CancellationToken,
+    ) -> Self {
+        let peer = client.peer;
+        let task = tokio::spawn(serve_client(ctx, client, stop.clone()));
+        Self { peer, stop, task }
+    }
+
+    /// Resolves when the active client's task ends on its own (disconnect,
+    /// error, `agent.shutdown`); pends forever while there is none.
+    async fn finished(active: &mut Option<Self>) {
+        match active {
+            Some(client) => {
+                if let Err(e) = (&mut client.task).await {
+                    warn!("client {} task failed: {e}", client.peer);
+                }
+            }
+            None => std::future::pending().await,
+        }
+    }
+
+    /// Stop the client and wait until its cleanup (detach, deregister) is done,
+    /// so the next client starts from a clean slate.
+    async fn stop(self) {
+        self.stop.cancel();
+        if let Err(e) = self.task.await {
+            warn!("client {} task failed: {e}", self.peer);
+        }
+    }
+}
+
+/// Serve one authenticated client until it disconnects or is stopped, then
+/// detach its sessions so they stay alive for the next client.
+async fn serve_client(
+    ctx: Arc<ClientContext>,
+    client: AuthenticatedClient,
+    stop: CancellationToken,
+) {
+    let AuthenticatedClient {
+        mut reader,
+        mut writer,
+        peer,
+    } = client;
+    let mut channels = ctx.channels.clone().lock_owned().await;
+
+    // Drain stale notifications from the previous connection. Buffered data
+    // is preserved in serial ring buffers and replayed on attach, so these
+    // are not needed.
+    while channels.notification_rx.try_recv().is_ok() {}
+    while channels.priority_rx.try_recv().is_ok() {}
+
+    // Test-only (#1546): re-announce the staged update to the client that just
+    // attached. This has to sit AFTER the drain above — anything queued before
+    // a client connects is discarded — which is exactly why a staged update is
+    // otherwise never replayed on attach and the deferred path is unreachable
+    // from a live test. Inert (and compiled out) in release builds.
+    ctx.test_update
+        .notify_attached(&ctx.test_update_tx, env!("CARGO_PKG_VERSION"));
+
+    // A failure to build the per-connection handler must not kill the
+    // listener — drop this client and keep serving the rest.
+    let handler = match AgentHandler::with_service_registry(
+        ctx.session_manager.clone(),
+        ctx.connection_store.clone() as Arc<dyn ConnectionStoreApi>,
+        ctx.monitoring_manager.clone() as Arc<dyn MonitoringManagerApi>,
+        ctx.service_registry.clone(),
+    ) {
+        Ok(handler) => handler
+            .with_registry_client(ctx.registry_client.clone())
+            .with_notification_sender(ctx.tool_tx.clone())
+            .with_ki_prompt_relay(KiPromptHub::global(), ctx.priority_tx.clone())
+            // #3213: the update RPCs require this instance's token again, on
+            // top of the handshake.
+            .with_update_auth(UpdateAuth::new(
+                ctx.auth_token.clone(),
+                crate::io::auth::token_file_path(),
+            )),
+        Err(e) => {
+            warn!(
+                "failed to build handler for {}, dropping client: {}",
+                peer, e
+            );
+            return;
+        }
+    };
+
+    // Counted from here to the disconnect below, so a reap armed by the
+    // previous client's disconnect is cancelled (#5306).
+    ctx.monitoring_manager.client_connected();
+
+    let ClientChannels {
+        notification_rx,
+        priority_rx,
+    } = &mut *channels;
+    let transport = run_transport_loop_with_priority(
+        &mut reader,
+        &mut writer,
+        &handler,
+        notification_rx,
+        priority_rx,
+        stop.clone(),
+    );
+    let result = tokio::select! {
+        result = transport => result,
+        () = async {
+            stop.cancelled().await;
+            tokio::time::sleep(CLIENT_STOP_GRACE).await;
+        } => Err(anyhow::anyhow!(
+            "transport loop did not stop within {CLIENT_STOP_GRACE:?}; dropped"
+        )),
+    };
+
+    match result {
+        Ok(()) => info!("Client {} disconnected", peer),
+        Err(e) => warn!("Client {} error: {}", peer, e),
+    }
+
+    // Clear this client from the registry now that its connection has ended
+    // (the handler is per-connection in listen mode).
+    handler.deregister_client().await;
+
+    // Detach all sessions so they remain alive for the next client.
+    ctx.session_manager.detach_all().await;
+
+    // Arm the orphan-monitor reap: stopped after the grace unless a client
+    // connects first (#5306).
+    ctx.monitoring_manager
+        .client_disconnected(ctx.monitoring_orphan_grace);
 }
 
 /// Test-only startup delay gate (#1579).

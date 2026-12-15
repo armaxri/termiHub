@@ -101,6 +101,9 @@ hex = "0.4"
 # state/connection persistence stores so a torn write can never lose data
 # (#2366).
 tempfile = "3"
+# TCP keepalive (idle/interval/retries) on accepted `--listen` sockets (#7664).
+# Already in the tree via tokio/hyper; `all` exposes `with_retries`.
+socket2 = { version = "0.6", features = ["all"] }
 # Wipe keyboard-interactive (OTP / 2FA) answers relayed from the desktop once
 # they are handed to the SSH layer (#3375). Already in the tree via
 # termihub-core's `ssh` feature.
