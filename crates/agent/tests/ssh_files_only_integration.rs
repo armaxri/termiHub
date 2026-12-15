@@ -329,7 +329,11 @@ fn assert_big_folder_pages(agent: &mut StdioAgent, session_id: &str) {
         let entries = page["result"]["entries"]
             .as_array()
             .unwrap_or_else(|| panic!("files.list of /big failed: {}", &page.to_string()[..300]));
-        names.extend(entries.iter().map(|e| e["name"].as_str().unwrap().to_string()));
+        names.extend(
+            entries
+                .iter()
+                .map(|e| e["name"].as_str().unwrap().to_string()),
+        );
         pages += 1;
         cursor = page["result"]["next_cursor"].clone();
         if cursor.is_null() {

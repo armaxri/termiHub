@@ -1502,11 +1502,31 @@ pub struct FilesListParams {
     /// Connection to scope the operation to. If absent, use local filesystem.
     pub connection_id: Option<String>,
     pub path: String,
+    /// The `next_cursor` of the previous page (#7736); absent for the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// The most entries the page may hold (#7736), clamped to the listing
+    /// bound. A request with neither `cursor` nor `limit` asks for the whole
+    /// folder in one reply, as before paging.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+impl FilesListParams {
+    /// Whether the request asks for a page rather than the whole folder
+    /// (#7736): an older desktop sends neither field.
+    pub fn is_paged(&self) -> bool {
+        self.cursor.is_some() || self.limit.is_some()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilesListResult {
     pub entries: Vec<FileEntry>,
+    /// The cursor of the next page of a paged request (#7736); absent when
+    /// this reply ends the folder. An older agent never sends it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -4427,10 +4447,35 @@ mod tests {
                 symlink_target: None,
                 hidden: false,
             }],
+            next_cursor: None,
         };
         let v = serde_json::to_value(&result).unwrap();
         assert_eq!(v["entries"].as_array().unwrap().len(), 1);
         assert_eq!(v["entries"][0]["isDirectory"], true);
+        assert!(
+            v.get("next_cursor").is_none(),
+            "a whole listing has no cursor"
+        );
+    }
+
+    #[test]
+    fn files_list_paging_fields_are_optional_both_ways() {
+        let whole: FilesListParams = serde_json::from_value(json!({"path": "/big"})).unwrap();
+        assert!(!whole.is_paged());
+        assert_eq!(
+            serde_json::to_value(&whole).unwrap(),
+            json!({"connection_id": null, "path": "/big"})
+        );
+        let paged: FilesListParams =
+            serde_json::from_value(json!({"path": "/big", "cursor": "50000", "limit": 10}))
+                .unwrap();
+        assert!(paged.is_paged());
+        assert_eq!(paged.cursor.as_deref(), Some("50000"));
+        assert_eq!(paged.limit, Some(10));
+
+        // An older agent's reply has no cursor: the folder ends there.
+        let old: FilesListResult = serde_json::from_value(json!({"entries": []})).unwrap();
+        assert_eq!(old.next_cursor, None);
     }
 
     #[test]

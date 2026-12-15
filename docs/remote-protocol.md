@@ -2377,10 +2377,12 @@ Otherwise a saved local/shell connection id browses the agent host, and any othe
 }
 ```
 
-| Param           | Type      | Description                                                     |
-| --------------- | --------- | --------------------------------------------------------------- |
-| `connection_id` | `string?` | Connection to scope the operation to. Omit for local filesystem |
-| `path`          | `string`  | Directory path to list                                          |
+| Param           | Type       | Description                                                                        |
+| --------------- | ---------- | ---------------------------------------------------------------------------------- |
+| `connection_id` | `string?`  | Connection to scope the operation to. Omit for local filesystem                    |
+| `path`          | `string`   | Directory path to list                                                             |
+| `cursor`        | `string?`  | The `next_cursor` of the previous page. Omit for the first page                    |
+| `limit`         | `integer?` | The most entries the page may hold, clamped to 1–50,000. Omit for the largest page |
 
 | Result Field            | Type          | Description                                                                                                        |
 | ----------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -2391,6 +2393,7 @@ Otherwise a saved local/shell connection id browses the agent host, and any othe
 | `entries[].size`        | `integer`     | Size in bytes                                                                                                      |
 | `entries[].modified`    | `string`      | ISO 8601 last-modified timestamp                                                                                   |
 | `entries[].permissions` | `string?`     | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`), or `null` when unavailable |
+| `next_cursor`           | `string?`     | The cursor of the next page of a paged request. Absent when this reply ends the folder                             |
 
 **Size limit.** The listing goes back in one reply line, and the desktop drops the whole agent
 connection on a line over 16 MiB. A listing therefore carries at most **50,000** entries and at
@@ -2398,6 +2401,23 @@ most **12 MiB** of serialized entries (`MAX_LISTING_ENTRIES` / `MAX_LISTING_BYTE
 `termihub_core::files::listing`). The agent refuses a larger folder with `-32012` and
 `data.file_failure` `"too_large"`. The session daemon's `FileOp::List` applies the same limit,
 and so does a direct SFTP listing.
+
+**Paging.** A request with `cursor` or `limit` asks for one **page** of the folder. The reply
+carries up to `limit` entries, within the same 50,000-entry and 12 MiB bounds, plus `next_cursor`
+when entries follow. Send that cursor back, with the same `path`, for the next page. The last page
+has no `next_cursor`. The cursor is opaque: it marks a position in the folder's listing order. If
+the folder changes between pages, entries can move across a page boundary. An invalid cursor is
+refused with `-32012`.
+
+A request with neither `cursor` nor `limit` asks for the whole folder in one reply, as above. An
+agent that predates paging ignores both fields and answers the whole folder without
+`next_cursor`. A client therefore reads a reply without a cursor as the end of the folder, whichever
+agent sent it.
+
+The session daemon's `FileOp::List` takes the same optional `cursor` and `limit` and answers with
+`next_cursor` in `FileOutcome::Listed`, so a daemon-hosted session pages the same way. Over SFTP,
+a page is read one `readdir` batch at a time on a second SFTP channel, and reading stops once the
+page is full. A server that refuses that channel lists only folders within the bound.
 
 Any reply line the agent would write over the desktop's 16 MiB cap, for any method, is replaced by
 a `-32603` error to the same request id, with `data.file_failure` `"too_large"`. A single

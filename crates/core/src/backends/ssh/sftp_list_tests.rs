@@ -260,10 +260,7 @@ async fn a_page_resolves_its_link_targets() {
     let names: Vec<&str> = page.entries.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["a.txt", "b.txt", "l0", "l1", "l2", "l3", "l4"]);
     assert_eq!(page.next_cursor, None);
-    assert_eq!(
-        page.entries[3].symlink_target.as_deref(),
-        Some("/target/1")
-    );
+    assert_eq!(page.entries[3].symlink_target.as_deref(), Some("/target/1"));
     assert_eq!(counters.readlinks.load(Ordering::SeqCst), 5);
 
     // A page that starts mid-folder resolves only its own links.
@@ -273,4 +270,3 @@ async fn a_page_resolves_its_link_targets() {
     assert_eq!(names, ["l3", "l4"]);
     assert_eq!(counters.readlinks.load(Ordering::SeqCst), 7);
 }
-

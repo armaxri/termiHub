@@ -444,6 +444,8 @@ async fn serve_lists_a_folder_of_120k_entries_across_pages() {
         assert!(pages < 100, "the cursor never ends");
     }
     assert_eq!(pages, 3);
+    // The backend lists in its own (hash) order; every entry comes once.
+    listed.sort();
     let expected: Vec<String> = (0..120_000).map(|i| format!("/huge/f{i:06}")).collect();
     assert_eq!(listed, expected);
 }

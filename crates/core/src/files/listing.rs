@@ -11,10 +11,26 @@
 //!
 //! The SFTP listing applies the same bound, so a folder lists the same way
 //! whether it is browsed directly or through an agent.
+//!
+//! A larger folder lists in **pages** (#7736): a [`PageRequest`] names where
+//! a page starts and how many entries it may hold, and a [`ListPage`]
+//! carries the entries plus the cursor of the next page, if any. Each page
+//! keeps to the same entry and byte bounds, so no page passes the line or
+//! frame cap. A backend that can read a folder a page at a time offers
+//! [`PagedListing`] through
+//! [`FileBrowser::paged_listing`]; any
+//! other browser is paged from its whole listing by [`list_page`].
+//!
+//! A cursor is the position of the page's first entry in the folder's
+//! listing order, as a decimal string. It is opaque to clients: they send
+//! back what the previous page gave. A folder that changes between pages may
+//! shift entries across the boundary.
 
+use std::future::Future;
 use std::io;
+use std::pin::Pin;
 
-use super::FileEntry;
+use super::{FileBrowser, FileEntry};
 use crate::errors::FileError;
 
 /// The most entries one folder listing carries.
@@ -28,10 +44,20 @@ pub const MAX_LISTING_BYTES: usize = 12 * 1024 * 1024;
 /// carry. Its kind is [`TooLarge`](crate::errors::FileErrorKind::TooLarge),
 /// so it keeps its cause across the agent link and the daemon socket.
 pub fn listing_too_large(entries: usize) -> FileError {
+    too_large(&format!("{entries} entries"))
+}
+
+/// The refusal of a folder that has more entries than one listing carries,
+/// found without counting them all (#7736).
+pub fn listing_over_bound() -> FileError {
+    too_large(&format!("more than {MAX_LISTING_ENTRIES} entries"))
+}
+
+fn too_large(what: &str) -> FileError {
     FileError::Io(io::Error::new(
         io::ErrorKind::FileTooLarge,
         format!(
-            "folder too large to list: {entries} entries; a listing carries at most \
+            "folder too large to list: {what}; a listing carries at most \
              {MAX_LISTING_ENTRIES} entries ({} MiB)",
             MAX_LISTING_BYTES / (1024 * 1024)
         ),
@@ -63,6 +89,149 @@ pub fn check_listing(entries: &[FileEntry]) -> Result<(), FileError> {
         }
     }
     Ok(())
+}
+
+/// Where a page of a folder listing starts, and how many entries it may hold
+/// (#7736).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PageRequest {
+    /// The position of the page's first entry in the listing order.
+    pub offset: usize,
+    /// The most entries the page holds: 1 to [`MAX_LISTING_ENTRIES`].
+    pub limit: usize,
+}
+
+impl PageRequest {
+    /// The first page, as large as a listing may be.
+    pub fn first() -> Self {
+        Self {
+            offset: 0,
+            limit: MAX_LISTING_ENTRIES,
+        }
+    }
+
+    /// The page a client asked for: the `cursor` of the previous page (none
+    /// for the first) and an optional `limit`, clamped to 1 ..=
+    /// [`MAX_LISTING_ENTRIES`]. A cursor that is not one this module gave
+    /// out is refused.
+    pub fn parse(cursor: Option<&str>, limit: Option<u32>) -> Result<Self, FileError> {
+        let offset = match cursor {
+            None => 0,
+            Some(cursor) => cursor.parse::<usize>().map_err(|_| {
+                FileError::OperationFailed(format!("invalid listing cursor: {cursor:?}"))
+            })?,
+        };
+        let limit = limit.map_or(MAX_LISTING_ENTRIES, |l| {
+            usize::try_from(l).map_or(MAX_LISTING_ENTRIES, |l| l.clamp(1, MAX_LISTING_ENTRIES))
+        });
+        Ok(Self { offset, limit })
+    }
+
+    /// The cursor and limit that ask a peer for this page, as
+    /// [`parse`](Self::parse) reads them back: no cursor for the first page.
+    pub fn to_wire(self) -> (Option<String>, u32) {
+        let cursor = (self.offset > 0).then(|| self.offset.to_string());
+        (cursor, u32::try_from(self.limit).unwrap_or(u32::MAX))
+    }
+
+    /// The cursor of the page that starts `taken` entries after this one.
+    fn cursor_after(self, taken: usize) -> String {
+        (self.offset + taken).to_string()
+    }
+}
+
+/// One page of a folder listing (#7736).
+#[derive(Debug, Clone, Default)]
+pub struct ListPage {
+    /// The page's entries, in listing order.
+    pub entries: Vec<FileEntry>,
+    /// The cursor of the next page; `None` when this page ends the folder.
+    pub next_cursor: Option<String>,
+}
+
+/// A backend that reads a folder one page at a time, without reading the
+/// whole folder first (#7736): the SFTP browser, and the clients of a peer
+/// that pages (the agent's session daemon, the desktop's agent proxy).
+#[async_trait::async_trait]
+pub trait PagedListing: Send + Sync {
+    /// The page `page` of the folder at `path`. Each page keeps to
+    /// [`MAX_LISTING_ENTRIES`] and [`MAX_LISTING_BYTES`].
+    async fn list_dir_page(&self, path: &str, page: PageRequest) -> Result<ListPage, FileError>;
+}
+
+/// The future of [`list_page`].
+pub type ListPageFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<ListPage, FileError>> + Send + 'a>>;
+
+/// The page `page` of the folder at `path` on any browser (#7736): through
+/// its [`PagedListing`] when it has one, otherwise cut from its whole
+/// listing with [`page_of_listing`].
+pub fn list_page<'a>(
+    browser: &'a dyn FileBrowser,
+    path: &'a str,
+    page: PageRequest,
+) -> ListPageFuture<'a> {
+    match browser.paged_listing() {
+        Some(paged) => paged.list_dir_page(path, page),
+        None => {
+            let whole = browser.list_dir(path);
+            Box::pin(async move { page_of_listing(whole.await?, page) })
+        }
+    }
+}
+
+/// The page `page` of a folder's whole listing `all`.
+pub fn page_of_listing(all: Vec<FileEntry>, page: PageRequest) -> Result<ListPage, FileError> {
+    let more_after = all.len() > page.offset.saturating_add(page.limit);
+    let window = all.into_iter().skip(page.offset).take(page.limit).collect();
+    bounded_page(window, page, more_after)
+}
+
+/// A page of `window`, the up to `page.limit` entries at `page.offset`, cut
+/// short where the entries pass [`MAX_LISTING_BYTES`]. `more_after` says
+/// whether the folder has entries after the window. One entry too large for
+/// a page on its own is refused.
+pub fn bounded_page(
+    mut window: Vec<FileEntry>,
+    page: PageRequest,
+    more_after: bool,
+) -> Result<ListPage, FileError> {
+    let kept = entries_within_bytes(&window)?;
+    if kept == 0 && !window.is_empty() {
+        return Err(listing_over_bound());
+    }
+    let cut_short = kept < window.len();
+    window.truncate(kept);
+    let next_cursor = (cut_short || more_after).then(|| page.cursor_after(kept));
+    Ok(ListPage {
+        entries: window,
+        next_cursor,
+    })
+}
+
+/// A whole-folder listing from its first page (#7736): the entries when the
+/// page ends the folder, otherwise the folder is too large for one listing.
+pub fn single_listing(page: ListPage) -> Result<Vec<FileEntry>, FileError> {
+    match page.next_cursor {
+        None => Ok(page.entries),
+        Some(_) => Err(listing_over_bound()),
+    }
+}
+
+/// How many leading `entries` fit [`MAX_LISTING_BYTES`] serialized.
+fn entries_within_bytes(entries: &[FileEntry]) -> Result<usize, FileError> {
+    // The array's opening bracket, then per entry a separator (or the
+    // closing bracket) and the entry's own JSON.
+    let mut counter = ByteCounter(1);
+    for (kept, entry) in entries.iter().enumerate() {
+        counter.0 += 1;
+        serde_json::to_writer(&mut counter, entry)
+            .map_err(|e| FileError::OperationFailed(format!("listing not serializable: {e}")))?;
+        if counter.0 > MAX_LISTING_BYTES {
+            return Ok(kept);
+        }
+    }
+    Ok(entries.len())
 }
 
 /// An [`io::Write`] that only counts the bytes written to it.
@@ -195,8 +364,8 @@ mod tests {
 
     #[test]
     fn a_whole_listing_request_refuses_a_folder_with_more_pages() {
-        let page = page_of_listing(entries(MAX_LISTING_ENTRIES + 1, 0), PageRequest::first())
-            .unwrap();
+        let page =
+            page_of_listing(entries(MAX_LISTING_ENTRIES + 1, 0), PageRequest::first()).unwrap();
         assert!(page.next_cursor.is_some());
         let err = single_listing(page).unwrap_err();
         assert_eq!(err.kind(), FileErrorKind::TooLarge);
@@ -218,4 +387,3 @@ mod tests {
         );
     }
 }
-

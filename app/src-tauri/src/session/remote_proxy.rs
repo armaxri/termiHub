@@ -1052,6 +1052,22 @@ mod files_params {
         FilesListParams {
             connection_id: Some(connection_id.to_string()),
             path: path.to_string(),
+            cursor: None,
+            limit: None,
+        }
+    }
+
+    /// One page of a folder listing (#7736).
+    pub(super) fn list_page(
+        connection_id: &str,
+        path: &str,
+        page: termihub_core::files::PageRequest,
+    ) -> FilesListParams {
+        let (cursor, limit) = page.to_wire();
+        FilesListParams {
+            cursor,
+            limit: Some(limit),
+            ..list(connection_id, path)
         }
     }
 
@@ -1170,9 +1186,39 @@ mod files_params {
 /// component: the agent host is remote, so its names are as untrusted as an SFTP
 /// server's (#7293).
 fn parse_files_list_reply(result: serde_json::Value) -> Result<Vec<FileEntry>, FileError> {
+    parse_files_list_page(result).map(|page| page.entries)
+}
+
+/// [`parse_files_list_reply`] keeping the cursor of the next page (#7736).
+fn parse_files_list_page(
+    result: serde_json::Value,
+) -> Result<termihub_core::files::ListPage, FileError> {
     serde_json::from_value::<FilesListResult>(result)
-        .map(|r| termihub_core::files::entry_name::retain_listable(r.entries, "agent"))
+        .map(|r| termihub_core::files::ListPage {
+            entries: termihub_core::files::entry_name::retain_listable(r.entries, "agent"),
+            next_cursor: r.next_cursor,
+        })
         .map_err(|e| FileError::OperationFailed(e.to_string()))
+}
+
+/// One page per `connection.files.list` request (#7736). An agent from
+/// before paging ignores the cursor and limit and answers the whole folder
+/// without a cursor, which ends the walk after its first page.
+#[async_trait::async_trait]
+impl termihub_core::files::PagedListing for RemoteFileBrowserProxy {
+    async fn list_dir_page(
+        &self,
+        path: &str,
+        page: termihub_core::files::PageRequest,
+    ) -> Result<termihub_core::files::ListPage, FileError> {
+        let result = self
+            .rpc(
+                termihub_core::protocol::methods::CONNECTION_FILES_LIST,
+                files_params::list_page(&self.remote_session_id, path, page),
+            )
+            .await?;
+        parse_files_list_page(result)
+    }
 }
 
 #[async_trait::async_trait]
@@ -1328,6 +1374,10 @@ impl FileBrowser for RemoteFileBrowserProxy {
     fn ranged(&self) -> Option<&dyn termihub_core::files::RangedFileAccess> {
         self.file_ranges
             .then_some(self as &dyn termihub_core::files::RangedFileAccess)
+    }
+
+    fn paged_listing(&self) -> Option<&dyn termihub_core::files::PagedListing> {
+        Some(self)
     }
 
     /// The agent resolves real paths (`connection.files.realpath`, #5333), so
