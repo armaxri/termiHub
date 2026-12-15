@@ -88,17 +88,6 @@ fn bundled_binary_path(resource_dir: &Path, arch_suffix: &str) -> PathBuf {
     resource_dir.join(agent_release_asset_name(arch_suffix))
 }
 
-/// Look for a cached binary. Returns `Some(path)` if it exists and is non-empty.
-pub fn find_cached_binary(version: &str, arch_suffix: &str) -> Option<PathBuf> {
-    let path = cached_binary_path(version, arch_suffix);
-    if is_nonempty_file(&path) {
-        debug!("Found cached agent binary: {}", path.display());
-        Some(path)
-    } else {
-        None
-    }
-}
-
 /// Look for a bundled binary in the Tauri resource directory.
 ///
 /// The binary is expected at `resources/<asset>` inside the app bundle, where
@@ -558,6 +547,7 @@ pub fn download_agent_binary<F>(version: &str, arch_suffix: &str, progress_cb: F
 where
     F: Fn(u64, u64),
 {
+    prepare_cache_root()?;
     let url = compute_download_url(version, arch_suffix);
     let dest = cached_binary_path(version, arch_suffix);
     // Release downloads (`v{version}`) must carry a published checksum; dev tags
@@ -574,9 +564,208 @@ where
     Ok(dest)
 }
 
+/// Create the installed-mode cache root owner-only (#7674).
+///
+/// The root and its `termihub` parent are created with mode `0700` and refused
+/// when they are symlinks or owned by another user, so a directory another
+/// local user pre-created (e.g. in a shared temp dir) can never feed this
+/// cache. Portable mode keeps its cache in the user's own portable folder,
+/// which may sit on a file system without Unix permissions.
+fn prepare_cache_root() -> Result<()> {
+    let mode = crate::utils::portable::detect_app_mode()
+        .unwrap_or(crate::utils::portable::AppMode::Installed);
+    if mode.is_portable() {
+        return Ok(());
+    }
+    let root = cache_dir();
+    if let Some(parent) = root.parent() {
+        ensure_private_dir(parent)?;
+    }
+    ensure_private_dir(&root)
+}
+
+/// Create `dir` if needed and make sure only the current user can use it:
+/// not a symlink, owned by the current user, no group/other permissions.
+fn ensure_private_dir(dir: &Path) -> Result<()> {
+    fs::create_dir_all(dir)
+        .with_context(|| format!("Failed to create agent binary cache {}", dir.display()))?;
+    let meta = fs::symlink_metadata(dir)
+        .with_context(|| format!("Failed to inspect agent binary cache {}", dir.display()))?;
+    if meta.file_type().is_symlink() {
+        bail!(
+            "Agent binary cache {} is a symlink — refusing to use it",
+            dir.display()
+        );
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        // SAFETY: `getuid` has no preconditions and cannot fail.
+        let uid = unsafe { libc::getuid() };
+        if meta.uid() != uid {
+            bail!(
+                "Agent binary cache {} is owned by uid {}, not the current user — refusing to \
+                 use it",
+                dir.display(),
+                meta.uid()
+            );
+        }
+        if meta.mode() & 0o077 != 0 {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).with_context(|| {
+                format!(
+                    "Failed to make agent binary cache {} private",
+                    dir.display()
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// Copy a verified binary and both of its sidecars into the cache at
+/// `cache_path`, atomically (#7674).
+///
+/// Every file is first staged as a temp file next to its target, then renamed
+/// into place: sidecars first, the binary last. The binary's presence is what
+/// makes a cache entry, so a reader never sees a binary without the sidecars
+/// that verify it, and a crash or full disk mid-copy leaves no truncated
+/// binary behind. A source without a `.sha256` or `.sig` is not cached at all:
+/// such an entry would be unusable (a release build refuses it on every hit).
+fn populate_cache_atomically(src: &Path, cache_path: &Path) -> Result<()> {
+    let parent = cache_path
+        .parent()
+        .context("Agent binary cache path has no parent directory")?;
+    let files = [
+        (
+            checksum_sidecar_path(src),
+            checksum_sidecar_path(cache_path),
+        ),
+        (
+            signature_sidecar_path(src),
+            signature_sidecar_path(cache_path),
+        ),
+        (src.to_path_buf(), cache_path.to_path_buf()),
+    ];
+    for (from, _) in &files[..2] {
+        if !from.is_file() {
+            bail!(
+                "{} is missing — not caching an agent binary without its sidecars",
+                from.display()
+            );
+        }
+    }
+    fs::create_dir_all(parent).with_context(|| format!("Failed to create {}", parent.display()))?;
+
+    // Stage everything; on any error the temp files drop and delete themselves.
+    let mut staged = Vec::with_capacity(files.len());
+    for (from, to) in &files {
+        staged.push((stage_copy(from, parent)?, to));
+    }
+
+    // Drop any old entry first so a stale sidecar is never paired with new bytes.
+    remove_download(cache_path);
+    for (tmp, to) in staged {
+        if let Err(e) = tmp.persist(to) {
+            remove_download(cache_path);
+            return Err(e.error)
+                .with_context(|| format!("Failed to move cached file into {}", to.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Copy `from` into a fresh temp file in `dir`, synced and with `from`'s
+/// permissions, ready to be renamed into place.
+fn stage_copy(from: &Path, dir: &Path) -> Result<tempfile::NamedTempFile> {
+    let mut tmp = tempfile::Builder::new()
+        .prefix(".cache-")
+        .tempfile_in(dir)
+        .with_context(|| format!("Failed to create a temp file in {}", dir.display()))?;
+    let mut source =
+        fs::File::open(from).with_context(|| format!("Failed to open {}", from.display()))?;
+    std::io::copy(&mut source, tmp.as_file_mut())
+        .with_context(|| format!("Failed to copy {}", from.display()))?;
+    tmp.as_file()
+        .sync_all()
+        .with_context(|| format!("Failed to flush the copy of {}", from.display()))?;
+    let permissions = source
+        .metadata()
+        .with_context(|| format!("Failed to read {}", from.display()))?
+        .permissions();
+    fs::set_permissions(tmp.path(), permissions)
+        .with_context(|| format!("Failed to set permissions for {}", from.display()))?;
+    Ok(tmp)
+}
+
+/// The cache → bundle → download chain over explicit sources (#7674).
+///
+/// - A cache hit that fails verification is logged, evicted with its sidecars,
+///   and resolution falls through — a bad entry never blocks deploys.
+/// - A verified bundle is returned and copied into the cache atomically
+///   ([`populate_cache_atomically`]); a failed copy only skips caching. A
+///   bundle that fails verification falls through to the download.
+/// - The download is the last resort; its error is the result, annotated with
+///   the bundle's rejection when there was one.
+fn resolve_from_sources<D>(
+    cache_path: &Path,
+    bundled: Option<&Path>,
+    require_checksum: bool,
+    policy: &SignaturePolicy,
+    download: D,
+) -> Result<PathBuf>
+where
+    D: FnOnce() -> Result<PathBuf>,
+{
+    // 1. Local cache
+    if is_nonempty_file(cache_path) {
+        info!("Using cached agent binary: {}", cache_path.display());
+        // Reject a cache entry that has been tampered with or truncated since it
+        // was written, and (release builds) one without a checksum or signature.
+        match verify_resolved_binary(cache_path, require_checksum, policy) {
+            Ok(()) => return Ok(cache_path.to_path_buf()),
+            Err(e) => {
+                warn!(
+                    "Evicting unusable cached agent binary {}: {e:#}",
+                    cache_path.display()
+                );
+                remove_download(cache_path);
+            }
+        }
+    }
+
+    // 2. Bundled resources
+    let mut bundle_error = None;
+    if let Some(path) = bundled {
+        info!("Using bundled agent binary: {}", path.display());
+        // Verify against a bundled `.sha256` sidecar; a release build rejects a
+        // bundle that ships no sidecar at all. The same holds for the signature.
+        match verify_resolved_binary(path, require_checksum, policy) {
+            Ok(()) => {
+                if let Err(e) = populate_cache_atomically(path, cache_path) {
+                    warn!("Not caching bundled agent binary: {e:#}");
+                }
+                return Ok(path.to_path_buf());
+            }
+            Err(e) => {
+                warn!("Rejecting bundled agent binary {}: {e:#}", path.display());
+                bundle_error = Some(e);
+            }
+        }
+    }
+
+    // 3. Download
+    download().map_err(|e| match bundle_error {
+        Some(bundle_error) => e.context(format!(
+            "The bundled agent binary was rejected too: {bundle_error:#}"
+        )),
+        None => e,
+    })
+}
+
 /// Resolve the agent binary through the cache → bundled → download chain.
 ///
-/// Returns the local path to the binary, ready to be uploaded via SFTP.
+/// Returns the local path to the binary, ready to be uploaded via SFTP. See
+/// [`resolve_from_sources`] for how a bad cache entry or bundle is handled.
 pub fn resolve_agent_binary<F>(
     app_handle: &tauri::AppHandle,
     version: &str,
@@ -593,58 +782,30 @@ where
     // The same rule governs the release signature (#3330): a release
     // desktop deploys only an agent binary signed by the embedded release key.
     let policy = signature_policy(require_checksum);
+    let bundled = find_bundled_binary(app_handle, arch_suffix);
 
-    // 1. Check local cache
-    if let Some(path) = find_cached_binary(version, arch_suffix) {
-        info!("Using cached agent binary: {}", path.display());
-        // Reject a cache entry that has been tampered with since it was fetched,
-        // and (release builds) one that carries no published checksum at all.
+    if let Err(e) = prepare_cache_root() {
+        // An unusable cache directory must not block a deploy that the bundle
+        // can serve; it does block caching and downloading into it.
+        warn!("Agent binary cache unavailable: {e:#}");
+        let path = bundled.ok_or(e)?;
         verify_resolved_binary(&path, require_checksum, &policy)?;
         return Ok(path);
     }
 
-    // 2. Check bundled resources
-    if let Some(path) = find_bundled_binary(app_handle, arch_suffix) {
-        info!("Using bundled agent binary: {}", path.display());
-        // Verify against a bundled `.sha256` sidecar; a mismatch rejects the
-        // bundle rather than deploying it, and a release build rejects a bundle
-        // that ships no sidecar at all. The same holds for the signature.
-        verify_resolved_binary(&path, require_checksum, &policy)?;
-        // Copy to cache for future use, including the checksum sidecar so later
-        // cache hits stay verifiable.
-        let cache_path = cached_binary_path(version, arch_suffix);
-        if let Some(parent) = cache_path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        if let Err(e) = fs::copy(&path, &cache_path) {
-            warn!("Failed to cache bundled binary: {}", e);
-        } else {
-            let bundled_sidecar = checksum_sidecar_path(&path);
-            if bundled_sidecar.is_file() {
-                let cache_sidecar = checksum_sidecar_path(&cache_path);
-                if let Err(e) = fs::copy(&bundled_sidecar, &cache_sidecar) {
-                    warn!("Failed to cache bundled checksum sidecar: {}", e);
-                }
-            }
-            // Keep the signature with the bytes it covers.
-            let bundled_sig = signature_sidecar_path(&path);
-            let cache_sig = signature_sidecar_path(&cache_path);
-            let _ = fs::remove_file(&cache_sig);
-            if bundled_sig.is_file() {
-                if let Err(e) = fs::copy(&bundled_sig, &cache_sig) {
-                    warn!("Failed to cache bundled signature sidecar: {}", e);
-                }
-            }
-        }
-        return Ok(path);
-    }
-
-    // 3. Download from GitHub Releases
-    info!(
-        "No cached or bundled binary found, downloading v{} for {}",
-        version, arch_suffix
-    );
-    download_agent_binary(version, arch_suffix, progress_cb)
+    resolve_from_sources(
+        &cached_binary_path(version, arch_suffix),
+        bundled.as_deref(),
+        require_checksum,
+        &policy,
+        || {
+            info!(
+                "No usable cached or bundled binary found, downloading v{} for {}",
+                version, arch_suffix
+            );
+            download_agent_binary(version, arch_suffix, progress_cb)
+        },
+    )
 }
 
 #[cfg(test)]
@@ -921,12 +1082,7 @@ mod tests {
     }
 
     #[test]
-    fn find_cached_binary_nonexistent() {
-        assert!(find_cached_binary("99.99.99", "linux-x64").is_none());
-    }
-
-    #[test]
-    fn find_cached_binary_with_tempdir() {
+    fn cached_binary_path_includes_version() {
         let tmpdir = tempfile::tempdir().unwrap();
         let version_dir = tmpdir.path().join("0.1.0");
         fs::create_dir_all(&version_dir).unwrap();
@@ -1542,5 +1698,223 @@ mod tests {
             None,
             "blank sidecar = unsigned"
         );
+    }
+
+    // ── #7674: cache robustness ──────────────────────────────────────────
+
+    /// Write a correctly checksummed and signed `abc` agent binary at `path`.
+    fn write_signed_abc(path: &Path) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"abc").unwrap();
+        fs::write(
+            checksum_sidecar_path(path),
+            format!("{SHA256_OF_ABC}  bin\n"),
+        )
+        .unwrap();
+        fs::write(signature_sidecar_path(path), sig_of_abc()).unwrap();
+    }
+
+    /// Every file name in `dir` (empty when the directory does not exist).
+    fn dir_entries(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .map(|rd| {
+                rd.filter_map(|e| e.ok())
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    fn no_download() -> Result<PathBuf> {
+        panic!("resolution must not reach the download step")
+    }
+
+    #[test]
+    fn corrupt_cache_hit_is_evicted_and_resolution_falls_back_to_bundle() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+        write_signed_abc(&cache);
+        // Truncated / tampered cache entry: the checksum no longer matches.
+        fs::write(&cache, b"ab").unwrap();
+        write_signed_abc(&bundle);
+
+        let resolved =
+            resolve_from_sources(&cache, Some(&bundle), true, &release_policy(), no_download)
+                .unwrap();
+
+        assert_eq!(resolved, bundle, "the verified bundle must be used");
+        // The bad entry was evicted and replaced by a good copy of the bundle.
+        assert_eq!(fs::read(&cache).unwrap(), b"abc");
+        verify_resolved_binary(&cache, true, &release_policy()).unwrap();
+    }
+
+    #[test]
+    fn unsigned_cache_hit_is_evicted_and_resolution_falls_back_to_download() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        write_signed_abc(&cache);
+        // A release build refuses a cache entry with no signature.
+        fs::remove_file(signature_sidecar_path(&cache)).unwrap();
+
+        let downloaded = tmp.path().join("downloaded");
+        let dl = downloaded.clone();
+        let cache_for_dl = cache.clone();
+        let resolved = resolve_from_sources(&cache, None, true, &release_policy(), move || {
+            // The download runs against an evicted entry.
+            assert!(!cache_for_dl.exists(), "bad entry must be evicted first");
+            assert!(!checksum_sidecar_path(&cache_for_dl).exists());
+            Ok(dl)
+        })
+        .unwrap();
+
+        assert_eq!(resolved, downloaded);
+    }
+
+    #[test]
+    fn bad_cache_hit_with_failing_fallbacks_reports_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        write_signed_abc(&cache);
+        fs::write(&cache, b"evil").unwrap();
+
+        let err = resolve_from_sources(&cache, None, true, &release_policy(), || bail!("offline"))
+            .unwrap_err();
+
+        assert!(format!("{err:#}").contains("offline"), "got: {err:#}");
+        assert!(!cache.exists(), "the bad entry must not survive");
+    }
+
+    #[test]
+    fn good_cache_hit_is_used_without_touching_bundle_or_download() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        write_signed_abc(&cache);
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+
+        let resolved =
+            resolve_from_sources(&cache, Some(&bundle), true, &release_policy(), no_download)
+                .unwrap();
+        assert_eq!(resolved, cache);
+    }
+
+    #[test]
+    fn bundle_without_signature_is_not_cached() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+        write_signed_abc(&bundle);
+        fs::remove_file(signature_sidecar_path(&bundle)).unwrap();
+
+        // A dev build may deploy the unsigned bundle, but must not cache it.
+        let resolved =
+            resolve_from_sources(&cache, Some(&bundle), false, &dev_policy(), no_download).unwrap();
+
+        assert_eq!(resolved, bundle);
+        assert!(
+            dir_entries(cache.parent().unwrap()).is_empty(),
+            "an entry without its .sig is unusable and must not be cached, got {:?}",
+            dir_entries(cache.parent().unwrap())
+        );
+    }
+
+    #[test]
+    fn interrupted_cache_copy_leaves_no_half_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+        write_signed_abc(&bundle);
+        // Make the `.sig` copy fail mid-population: a directory cannot be copied.
+        let sig = signature_sidecar_path(&bundle);
+        fs::remove_file(&sig).unwrap();
+        fs::create_dir(&sig).unwrap();
+
+        let err = populate_cache_atomically(&bundle, &cache).unwrap_err();
+        assert!(!format!("{err:#}").is_empty());
+        assert!(
+            dir_entries(cache.parent().unwrap()).is_empty(),
+            "a failed population must leave no binary, sidecar or temp file, got {:?}",
+            dir_entries(cache.parent().unwrap())
+        );
+    }
+
+    #[test]
+    fn cache_copy_failing_mid_stream_leaves_no_half_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+        write_signed_abc(&bundle);
+        // The sidecars stage fine; reading the binary itself then fails.
+        fs::remove_file(&bundle).unwrap();
+        fs::create_dir(&bundle).unwrap();
+
+        populate_cache_atomically(&bundle, &cache).unwrap_err();
+        assert!(
+            dir_entries(cache.parent().unwrap()).is_empty(),
+            "staged sidecars must not be left behind, got {:?}",
+            dir_entries(cache.parent().unwrap())
+        );
+    }
+
+    #[test]
+    fn cache_population_replaces_an_old_entry_completely() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+        fs::create_dir_all(cache.parent().unwrap()).unwrap();
+        fs::write(&cache, b"stale").unwrap();
+        fs::write(signature_sidecar_path(&cache), "stale-sig").unwrap();
+        write_signed_abc(&bundle);
+
+        populate_cache_atomically(&bundle, &cache).unwrap();
+
+        assert_eq!(fs::read(&cache).unwrap(), b"abc");
+        verify_resolved_binary(&cache, true, &release_policy()).unwrap();
+        assert_eq!(
+            dir_entries(cache.parent().unwrap()),
+            vec![
+                "termihub-agent-linux-x64".to_string(),
+                "termihub-agent-linux-x64.sha256".to_string(),
+                "termihub-agent-linux-x64.sig".to_string(),
+            ],
+            "no temp files may be left behind"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_cache_dir_is_created_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("termihub").join("agent-binaries");
+
+        ensure_private_dir(&dir).unwrap();
+        assert_eq!(
+            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+
+        // A pre-existing, group/world-readable directory is tightened.
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        ensure_private_dir(&dir).unwrap();
+        assert_eq!(
+            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_cache_dir_rejects_a_symlink() {
+        let tmp = tempfile::tempdir().unwrap();
+        let elsewhere = tmp.path().join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        let dir = tmp.path().join("agent-binaries");
+        std::os::unix::fs::symlink(&elsewhere, &dir).unwrap();
+
+        let err = ensure_private_dir(&dir).unwrap_err();
+        assert!(format!("{err:#}").contains("symlink"), "got: {err:#}");
     }
 }

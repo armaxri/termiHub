@@ -147,10 +147,28 @@ fn agent_binary_cache_is_unchanged_in_installed_mode() {
         agent_binary_cache_dir(&AppMode::Installed, Some(PathBuf::from("/os/cache"))),
         PathBuf::from("/os/cache/termihub/agent-binaries")
     );
-    assert_eq!(
-        agent_binary_cache_dir(&AppMode::Installed, None),
-        PathBuf::from("/tmp/termihub/agent-binaries")
-    );
+}
+
+#[test]
+fn agent_binary_cache_fallback_is_per_user_not_shared_tmp() {
+    let fallback = agent_binary_cache_dir(&AppMode::Installed, None);
+    // #7674: never the world-shared `/tmp/termihub`, which another local user
+    // could pre-create and fill.
+    assert_ne!(fallback, PathBuf::from("/tmp/termihub/agent-binaries"));
+    assert!(fallback.starts_with(std::env::temp_dir()));
+    assert!(fallback.ends_with(AGENT_BINARIES_SUBDIR));
+    #[cfg(unix)]
+    {
+        // SAFETY: getuid has no preconditions and cannot fail.
+        let uid = unsafe { libc::getuid() };
+        assert!(
+            fallback
+                .to_string_lossy()
+                .contains(&format!("termihub-{uid}")),
+            "fallback must be keyed by the current user, got {}",
+            fallback.display()
+        );
+    }
 }
 
 #[test]
