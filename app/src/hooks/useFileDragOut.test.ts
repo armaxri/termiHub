@@ -113,7 +113,13 @@ beforeEach(() => {
   }));
   api.sessionListFiles.mockResolvedValue([]);
   api.sessionDownload.mockImplementation(
-    async (_s: string, _r: string, _l: string, onRegistered?: (id: string) => void) => {
+    async (
+      _s: string,
+      _r: string,
+      _l: string,
+      _overwrite: boolean,
+      onRegistered?: (id: string) => void
+    ) => {
       onRegistered?.("t-1");
       return 42;
     }
@@ -164,12 +170,14 @@ describe("useFileDragOut — remote (SFTP / FTP) pane", () => {
       "sess-1",
       "/srv/a.txt",
       "/cache/drag-out/1/a.txt",
+      true,
       expect.any(Function)
     );
     expect(api.sessionDownload).toHaveBeenCalledWith(
       "sess-1",
       "/srv/b.txt",
       "/cache/drag-out/1/b.txt",
+      true,
       expect.any(Function)
     );
     // Each staging download is a tracked Transfer Queue row (progress/cancel).
@@ -267,6 +275,7 @@ describe("useFileDragOut — remote (SFTP / FTP) pane", () => {
       "sess-1",
       "/srv/logs/sub/b.log",
       "/cache/drag-out/1/logs/sub/b.log",
+      true,
       expect.any(Function)
     );
     expect(seed).toHaveBeenCalledWith(

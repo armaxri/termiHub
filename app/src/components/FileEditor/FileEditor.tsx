@@ -484,7 +484,9 @@ export function FileEditor({
         writeElevated: (path, fileContent, password) =>
           sessionWriteFileElevated(sessionId, path, fileContent, password),
         writeContent: (path, fileContent) => sessionWriteFileContent(sessionId, path, fileContent),
-        download: (remotePath, localPath) => sessionDownload(sessionId, remotePath, localPath),
+        // The Save dialog already asked before an existing file is replaced.
+        download: (remotePath, localPath) =>
+          sessionDownload(sessionId, remotePath, localPath, true),
       };
     }
     return null;

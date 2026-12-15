@@ -198,8 +198,22 @@ impl TransferPersistenceManager {
             saved_connection_id: None,
             agent: None,
             graphical: None,
+            no_clobber: false,
         };
         let mut store = self.lock();
+        store.upsert(entry);
+        self.schedule_write(&store);
+    }
+
+    /// Record that a registered transfer must not replace an existing
+    /// destination (#7734), so a relaunch after a restart keeps refusing to.
+    /// A no-op for an unknown id (never fabricates a record).
+    pub fn record_no_clobber(&self, transfer_id: &str) {
+        let mut store = self.lock();
+        let Some(mut entry) = store.get(transfer_id).cloned() else {
+            return;
+        };
+        entry.no_clobber = true;
         store.upsert(entry);
         self.schedule_write(&store);
     }
@@ -670,7 +684,10 @@ mod tests {
         rehydrated.sort_by(|a, b| a.transfer_id.cmp(&b.transfer_id));
         assert_eq!(rehydrated.len(), 2, "no record fabricated for `ghost`");
         assert!(rehydrated[0].no_clobber);
-        assert!(!rehydrated[1].no_clobber, "only the transfer it was recorded for");
+        assert!(
+            !rehydrated[1].no_clobber,
+            "only the transfer it was recorded for"
+        );
     }
 
     /// The Docker container identity (#3585) survives progress checkpoints and

@@ -68,6 +68,12 @@ struct HandleControl {
     /// The transfer writes its remote destination in place (#7299), so a
     /// cancel or a failure may leave that file partly written.
     in_place: bool,
+    /// The user did not confirm replacing an existing destination (#7734):
+    /// the transfer refuses one rather than writing over it.
+    no_clobber: bool,
+    /// An attempt was refused because its destination exists (#7734): the
+    /// failure is final, not retried.
+    refused: bool,
 }
 
 /// Shared control handle for one rich (queued) transfer.
@@ -194,6 +200,32 @@ impl TransferHandle {
     /// Record whether the remote destination is written in place (#7299).
     pub fn set_in_place(&self, in_place: bool) {
         self.lock().in_place = in_place;
+    }
+
+    /// Set whether the transfer must not replace an existing destination
+    /// (#7734). Only a Replace the user confirmed clears it; it is kept across
+    /// retries of the same handle and persisted for a relaunch.
+    pub fn set_no_clobber(&self, no_clobber: bool) {
+        self.lock().no_clobber = no_clobber;
+    }
+
+    /// Whether the transfer must not replace an existing destination (#7734).
+    pub fn no_clobber(&self) -> bool {
+        self.lock().no_clobber
+    }
+
+    /// Record that this attempt was refused because `dest` exists (#7734),
+    /// so it fails for good instead of being retried, and return the
+    /// refusal's message ("… already exists …", which the frontend matches to
+    /// re-open its Replace prompt).
+    pub fn refuse_existing(&self, dest: &str) -> String {
+        self.lock().refused = true;
+        format!("{dest}: already exists; it was not replaced")
+    }
+
+    /// Consume a refusal recorded by [`refuse_existing`](Self::refuse_existing).
+    pub fn take_refusal(&self) -> bool {
+        std::mem::take(&mut self.lock().refused)
     }
 
     /// Record the source's modification time at the current baseline (#3572).
@@ -370,6 +402,8 @@ impl TransferRegistry {
                 attempt: 0,
                 source_mtime: None,
                 in_place: false,
+                no_clobber: false,
+                refused: false,
             }),
             notify: Notify::new(),
             max_attempts: super::state::MAX_RETRIES,
@@ -422,6 +456,8 @@ impl TransferRegistry {
                 attempt: 0,
                 source_mtime: None,
                 in_place: false,
+                no_clobber: false,
+                refused: false,
             }),
             notify: Notify::new(),
             max_attempts: super::state::MAX_RETRIES,

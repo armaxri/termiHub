@@ -173,6 +173,15 @@ pub fn write_file_bytes(path: &str, bytes: &[u8]) -> Result<(), TerminalError> {
     std::fs::write(path, bytes).map_err(TerminalError::Io)
 }
 
+/// Write raw bytes to a local file that must not exist yet (#7734): it is
+/// created atomically (`O_CREAT | O_EXCL`), and an existing file — also one
+/// spelled in another case in a folder that does not tell names apart by
+/// case — is left untouched with an "already exists" error. The byte-based
+/// download leg when the user did not confirm a Replace.
+pub fn write_new_file_bytes(path: &str, bytes: &[u8]) -> Result<(), TerminalError> {
+    termihub_core::files::local::create_new_file_sync(path, bytes).map_err(TerminalError::Io)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,6 +214,17 @@ mod tests {
         // A plain write still overwrites (the editor's save path).
         write_file_content(path, "new", false).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+    }
+
+    #[test]
+    fn a_new_file_write_never_replaces_an_existing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("data.bin");
+        let path = file.to_str().unwrap();
+        write_new_file_bytes(path, b"first").unwrap();
+        let err = write_new_file_bytes(path, b"second").expect_err("refused");
+        assert!(err.to_string().contains("exists"), "{err}");
+        assert_eq!(std::fs::read(&file).unwrap(), b"first");
     }
 
     #[test]

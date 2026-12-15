@@ -100,7 +100,8 @@ async function stageRemote(sessionId: string, entries: FileEntry[]): Promise<str
     // staging copy is not where the user put the file, so its row offers no
     // "Reveal in Finder" (#5834).
     await runBounded(tree.downloads, DRAG_OUT_DOWNLOAD_CONCURRENCY, ({ index, remotePath }) =>
-      startQueuedDownload(sessionId, remotePath, staging.paths[index], undefined, false)
+      // The staging folder is the app's own: nothing of the user's is there.
+      startQueuedDownload(sessionId, remotePath, staging.paths[index], true, undefined, false)
     );
     const roots = tree.roots.map((i) => staging.paths[i]);
     rememberStaging(sessionId, entries, staging.dir, roots);

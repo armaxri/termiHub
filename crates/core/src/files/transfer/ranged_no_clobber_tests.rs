@@ -80,7 +80,10 @@ async fn refuses_and_retry_keeps_it(
     let refusal = errors(events).remove(0);
     assert!(refusal.contains("already exists"), "{refusal}");
 
-    assert!(reg.retry(&handle.transfer_id), "the failed row is retryable");
+    assert!(
+        reg.retry(&handle.transfer_id),
+        "the failed row is retryable"
+    );
     wait_for(|| errors(events).len() == 2).await;
     assert_eq!(handle.state().tag(), TransferStateTag::Failed);
 
@@ -105,16 +108,18 @@ async fn a_staged_upload_onto_an_existing_file_refuses_and_keeps_it() {
 
 #[tokio::test]
 async fn an_in_place_upload_onto_an_existing_file_writes_nothing() {
-    let target = target_with(
-        Some(ReplacePlan::InPlace { existed: true }),
-        Some(KEPT),
-    );
+    let target = target_with(Some(ReplacePlan::InPlace { existed: true }), Some(KEPT));
     let dir = tempfile::tempdir().unwrap();
     let local = dir.path().join("in.bin");
     std::fs::write(&local, content(CHUNK_SIZE + 3)).unwrap();
 
-    let (reg, handle, events, task) =
-        spawn(&target, TransferDirection::Upload, &local, "nc-inplace", true);
+    let (reg, handle, events, task) = spawn(
+        &target,
+        TransferDirection::Upload,
+        &local,
+        "nc-inplace",
+        true,
+    );
     refuses_and_retry_keeps_it(&reg, &handle, &events, task).await;
 
     assert_eq!(target.file().as_deref(), Some(KEPT));
@@ -145,8 +150,13 @@ async fn a_confirmed_replace_upload_overwrites() {
     let local = dir.path().join("in.bin");
     std::fs::write(&local, &data).unwrap();
 
-    let (_reg, handle, _events, task) =
-        spawn(&target, TransferDirection::Upload, &local, "nc-replace", false);
+    let (_reg, handle, _events, task) = spawn(
+        &target,
+        TransferDirection::Upload,
+        &local,
+        "nc-replace",
+        false,
+    );
     task.await.unwrap();
 
     assert_eq!(handle.state().tag(), TransferStateTag::Completed);
@@ -160,8 +170,13 @@ async fn a_download_onto_an_existing_file_refuses_and_keeps_it() {
     let local = dir.path().join("out.bin");
     std::fs::write(&local, KEPT).unwrap();
 
-    let (reg, handle, events, task) =
-        spawn(&target, TransferDirection::Download, &local, "nc-down", true);
+    let (reg, handle, events, task) = spawn(
+        &target,
+        TransferDirection::Download,
+        &local,
+        "nc-down",
+        true,
+    );
     refuses_and_retry_keeps_it(&reg, &handle, &events, task).await;
 
     assert_eq!(std::fs::read(&local).unwrap(), KEPT);
@@ -182,8 +197,13 @@ async fn a_download_onto_a_file_that_appeared_meanwhile_keeps_it() {
         }
     }));
 
-    let (reg, handle, events, task) =
-        spawn(&target, TransferDirection::Download, &local, "nc-race", true);
+    let (reg, handle, events, task) = spawn(
+        &target,
+        TransferDirection::Download,
+        &local,
+        "nc-race",
+        true,
+    );
     wait_for(|| errors(&events).len() == 1).await;
     assert!(reg.cancel(&handle.transfer_id));
     task.await.unwrap();
@@ -199,8 +219,13 @@ async fn a_confirmed_replace_download_overwrites() {
     let local = dir.path().join("out.bin");
     std::fs::write(&local, KEPT).unwrap();
 
-    let (_reg, handle, _events, task) =
-        spawn(&target, TransferDirection::Download, &local, "nc-dl-replace", false);
+    let (_reg, handle, _events, task) = spawn(
+        &target,
+        TransferDirection::Download,
+        &local,
+        "nc-dl-replace",
+        false,
+    );
     task.await.unwrap();
 
     assert_eq!(handle.state().tag(), TransferStateTag::Completed);

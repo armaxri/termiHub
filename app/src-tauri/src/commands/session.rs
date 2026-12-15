@@ -945,17 +945,25 @@ pub async fn session_write_file(
 /// (`app/src/services/paneTransfer.ts`). The backend reads the local file itself,
 /// so the bytes never cross IPC and the webview needs no fs-plugin access to
 /// arbitrary local paths (#3115).
+///
+/// `overwrite` is `true` only once the user confirmed replacing an existing
+/// file (#7734); otherwise an existing `remote_path` is refused as already
+/// existing and left as it is.
 #[tauri::command]
 pub async fn session_upload_local_file(
     session_id: String,
     local_path: String,
     remote_path: String,
+    overwrite: Option<bool>,
     manager: State<'_, SessionManager>,
 ) -> Result<(), TerminalError> {
     debug!(
         session_id,
-        local_path, remote_path, "Session upload from local file"
+        local_path, remote_path, overwrite, "Session upload from local file"
     );
+    if !overwrite.unwrap_or(false) {
+        ensure_remote_destination_free(&manager, &session_id, &remote_path).await?;
+    }
     let path = local_path.clone();
     let bytes = tokio::task::spawn_blocking(move || crate::files::local::read_file_bytes(&path))
         .await
@@ -977,22 +985,84 @@ pub(crate) fn ensure_download_destination(local_path: &str) -> Result<(), Termin
 /// The byte-based (remote agent) download leg of the local ↔ session copy
 /// engine; the backend writes the local file itself (see
 /// [`session_upload_local_file`], #3115).
+///
+/// `overwrite` is `true` only once the user confirmed replacing an existing
+/// file (#7734); otherwise an existing `local_path` — also one spelled in
+/// another case in a folder that does not tell names apart by case — is
+/// refused as already existing and left as it is.
 #[tauri::command]
 pub async fn session_download_to_local_file(
     session_id: String,
     remote_path: String,
     local_path: String,
+    overwrite: Option<bool>,
     manager: State<'_, SessionManager>,
 ) -> Result<(), TerminalError> {
     debug!(
         session_id,
-        remote_path, local_path, "Session download to local file"
+        remote_path, local_path, overwrite, "Session download to local file"
     );
     ensure_download_destination(&local_path)?;
+    let overwrite = overwrite.unwrap_or(false);
+    if !overwrite {
+        ensure_local_destination_free(&local_path).await?;
+    }
     let bytes = manager.read_file(&session_id, &remote_path).await?;
-    tokio::task::spawn_blocking(move || crate::files::local::write_file_bytes(&local_path, &bytes))
+    tokio::task::spawn_blocking(move || {
+        if overwrite {
+            crate::files::local::write_file_bytes(&local_path, &bytes)
+        } else {
+            crate::files::local::write_new_file_bytes(&local_path, &bytes)
+        }
+    })
+    .await
+    .map_err(|e| TerminalError::InternalError(e.to_string()))?
+}
+
+/// Refuse a download onto a local file that is there (#7734): the user did
+/// not confirm replacing it.
+pub(crate) async fn ensure_local_destination_free(local_path: &str) -> Result<(), TerminalError> {
+    termihub_core::files::partial::ensure_absent(std::path::Path::new(local_path))
         .await
-        .map_err(|e| TerminalError::InternalError(e.to_string()))?
+        .map_err(|e| no_clobber_error(local_path, e))
+}
+
+/// Refuse an upload onto a session file that is there (#7734): the user did
+/// not confirm replacing it. The session's own `stat` answers, so a server
+/// that compares names without case (Windows OpenSSH) refuses a name spelled
+/// in another case too. A failed `stat` is no refusal; the upload's own
+/// final step checks again.
+pub(crate) async fn ensure_remote_destination_free(
+    manager: &SessionManager,
+    session_id: &str,
+    remote_path: &str,
+) -> Result<(), TerminalError> {
+    match manager.stat_file(session_id, remote_path).await {
+        Ok(_) => Err(already_exists(format!(
+            "{remote_path}: already exists; it was not replaced"
+        ))),
+        Err(_) => Ok(()),
+    }
+}
+
+/// A transfer refused because its destination exists (#7734), typed so the
+/// file browser re-opens its Replace prompt.
+fn already_exists(message: String) -> TerminalError {
+    TerminalError::FileOperation {
+        backend: "Transfer",
+        kind: termihub_core::errors::FileErrorKind::AlreadyExists,
+        message,
+    }
+}
+
+/// Map a failed local no-clobber check to its error: an existing file is
+/// typed as already existing.
+fn no_clobber_error(path: &str, e: std::io::Error) -> TerminalError {
+    if e.kind() == std::io::ErrorKind::AlreadyExists {
+        already_exists(e.to_string())
+    } else {
+        TerminalError::InvalidParams(format!("Could not check {path}: {e}"))
+    }
 }
 
 /// Delete a file via a session's file browser capability.
@@ -1394,11 +1464,13 @@ fn spawn_session_transfer(
 /// and hands off to [`spawn_session_transfer`]. The copy does not
 /// hold the session lock, so listing / navigating stays live during the transfer
 /// (#1245), and the generic `transfer_pause`/`resume`/`retry` commands apply.
+#[allow(clippy::too_many_arguments)]
 async fn start_session_transfer(
     session_id: String,
     remote_path: String,
     local_path: String,
     direction: TransferDirection,
+    overwrite: bool,
     manager: State<'_, SessionManager>,
     registry: State<'_, TransferRegistry>,
     app_handle: tauri::AppHandle,
@@ -1408,6 +1480,16 @@ async fn start_session_transfer(
     manager
         .ensure_transfer_source_is_file(&session_id, direction, &remote_path, &local_path)
         .await?;
+    // So is a destination the user did not confirm replacing (#7734); the
+    // executor checks again at its final move, for one that appears meanwhile.
+    if !overwrite {
+        match direction {
+            TransferDirection::Download => ensure_local_destination_free(&local_path).await?,
+            TransferDirection::Upload => {
+                ensure_remote_destination_free(&manager, &session_id, &remote_path).await?;
+            }
+        }
+    }
 
     let transfer_id = uuid::Uuid::new_v4().to_string();
     let file_name = file_name_of(&remote_path);
@@ -1419,6 +1501,7 @@ async fn start_session_transfer(
         &remote_path,
         0,
     );
+    handle.set_no_clobber(!overwrite);
     // A download into a drag-out staging directory is not persisted (#3629):
     // the directory is deleted at quit, so the row could never be resumed.
     let staging = crate::files::drag_out::is_staging_download(
@@ -1447,6 +1530,9 @@ async fn start_session_transfer(
             Some(local_path.clone()),
             0,
         );
+        if !overwrite {
+            pm.record_no_clobber(&transfer_id);
+        }
         // A side-channel transfer records the side channel's identity
         // (#4205); a Docker transfer its container identity, so a relaunch
         // after a restart can re-attach to the same container (#3585).
@@ -1500,22 +1586,33 @@ async fn start_session_transfer(
 /// frontend) and Docker (streaming `docker exec`, #3567);
 /// pause/resume/retry work via the generic `transfer_*` commands, with
 /// byte-verified offset resume for SFTP and Docker.
+///
+/// `overwrite` is `true` only once the user confirmed replacing an existing
+/// file (#7734). Otherwise an existing `local_path` is refused as already
+/// existing before anything is enqueued, and the
+/// transfer — retried or relaunched — never moves its download over a file
+/// that appeared meanwhile.
 #[tauri::command]
 pub async fn session_download(
     session_id: String,
     remote_path: String,
     local_path: String,
+    overwrite: Option<bool>,
     manager: State<'_, SessionManager>,
     registry: State<'_, TransferRegistry>,
     app_handle: tauri::AppHandle,
 ) -> Result<String, TerminalError> {
-    debug!(session_id, remote_path, local_path, "Session download");
+    debug!(
+        session_id,
+        remote_path, local_path, overwrite, "Session download"
+    );
     ensure_download_destination(&local_path)?;
     start_session_transfer(
         session_id,
         remote_path,
         local_path,
         TransferDirection::Download,
+        overwrite.unwrap_or(false),
         manager,
         registry,
         app_handle,
@@ -1530,21 +1627,29 @@ pub async fn session_download(
 /// (#1245). Mirrors [`session_download`]: SFTP uses a dedicated channel, FTP a
 /// server-resolved connection (credentials never leaving the backend)
 /// and Docker a streaming `docker exec` (#3567).
+///
+/// `overwrite` as for [`session_download`] (#7734), for the session's
+/// `remote_path`.
 #[tauri::command]
 pub async fn session_upload(
     session_id: String,
     local_path: String,
     remote_path: String,
+    overwrite: Option<bool>,
     manager: State<'_, SessionManager>,
     registry: State<'_, TransferRegistry>,
     app_handle: tauri::AppHandle,
 ) -> Result<String, TerminalError> {
-    debug!(session_id, local_path, remote_path, "Session upload");
+    debug!(
+        session_id,
+        local_path, remote_path, overwrite, "Session upload"
+    );
     start_session_transfer(
         session_id,
         remote_path,
         local_path,
         TransferDirection::Upload,
+        overwrite.unwrap_or(false),
         manager,
         registry,
         app_handle,

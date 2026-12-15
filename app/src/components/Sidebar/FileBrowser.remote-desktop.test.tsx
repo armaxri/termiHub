@@ -200,6 +200,7 @@ describe("FileBrowser — remote-desktop side channel (#4193)", () => {
       sessionId: SID,
       remotePath: "/home/arne/Desktop/report.pdf",
       localPath: "/local/Downloads/report.pdf",
+      overwrite: true,
     });
   });
 

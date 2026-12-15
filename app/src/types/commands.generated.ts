@@ -1003,11 +1003,11 @@ export interface Commands {
   };
   session_delete_file: { args: { sessionId: string; path: string }; result: unknown };
   session_download: {
-    args: { sessionId: string; remotePath: string; localPath: string };
+    args: { sessionId: string; remotePath: string; localPath: string; overwrite: boolean };
     result: string;
   };
   session_download_to_local_file: {
-    args: { sessionId: string; remotePath: string; localPath: string };
+    args: { sessionId: string; remotePath: string; localPath: string; overwrite: boolean };
     result: unknown;
   };
   session_file_capabilities: { args: { sessionId: string }; result: FileAttributeOps };
@@ -1060,11 +1060,11 @@ export interface Commands {
   session_supports_remote_copy: { args: { sessionId: string }; result: boolean };
   session_supports_transfer_queue: { args: { sessionId: string }; result: boolean };
   session_upload: {
-    args: { sessionId: string; localPath: string; remotePath: string };
+    args: { sessionId: string; localPath: string; remotePath: string; overwrite: boolean };
     result: string;
   };
   session_upload_local_file: {
-    args: { sessionId: string; localPath: string; remotePath: string };
+    args: { sessionId: string; localPath: string; remotePath: string; overwrite: boolean };
     result: unknown;
   };
   session_vscode_open_remote: { args: { sessionId: string; remotePath: string }; result: unknown };

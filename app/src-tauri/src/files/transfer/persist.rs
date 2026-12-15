@@ -172,6 +172,11 @@ pub struct PersistedTransfer {
     /// connection and re-checks the route before resuming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub graphical: Option<PersistedGraphicalTarget>,
+    /// The user did not confirm replacing an existing destination (#7734):
+    /// a relaunch keeps refusing to write over one. Absent (`false`) for a
+    /// transfer that may replace and for records written before it existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_clobber: bool,
 }
 
 /// The persisted identity of a graphical session's file side channel (#4205).

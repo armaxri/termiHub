@@ -367,7 +367,8 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
         onConfirm={() => {
           const request = pending?.request;
           setPending(null);
-          if (request) void run(request);
+          // Only a confirmed Replace may write over a file (#7734).
+          if (request) void run({ ...request, overwrite: true });
         }}
         onCancel={() => setPending(null)}
         testIdBase="transfer-view-replace"

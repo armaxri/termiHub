@@ -2555,25 +2555,32 @@ export async function sessionWriteFile(
 /**
  * Copy a local file to a session (the byte-based upload leg). The backend reads
  * the local file, so the bytes never cross IPC (#3115).
+ *
+ * `overwrite` is `true` only once the user confirmed replacing an existing
+ * file (#7734); otherwise an existing `remotePath` is refused as already
+ * existing and left as it is.
  */
 export async function sessionUploadLocalFile(
   sessionId: string,
   localPath: string,
-  remotePath: string
+  remotePath: string,
+  overwrite: boolean
 ): Promise<void> {
-  await invoke("session_upload_local_file", { sessionId, localPath, remotePath });
+  await invoke("session_upload_local_file", { sessionId, localPath, remotePath, overwrite });
 }
 
 /**
  * Copy a session file to the local disk (the byte-based download leg). The
- * backend writes the local file (#3115).
+ * backend writes the local file (#3115). `overwrite` as for
+ * {@link sessionUploadLocalFile}, for `localPath` (#7734).
  */
 export async function sessionDownloadToLocalFile(
   sessionId: string,
   remotePath: string,
-  localPath: string
+  localPath: string,
+  overwrite: boolean
 ): Promise<void> {
-  await invoke("session_download_to_local_file", { sessionId, remotePath, localPath });
+  await invoke("session_download_to_local_file", { sessionId, remotePath, localPath, overwrite });
 }
 
 /** Delete a file or directory via a session's file browser capability. */
@@ -2788,11 +2795,17 @@ export async function sessionSupportsRemoteCopy(sessionId: string): Promise<bool
  * during the transfer. `onRegistered` fires once with the backend `transferId`
  * the instant the start command returns, for seeding the Transfer Queue ahead of
  * any progress event (#1632).
+ *
+ * `overwrite` is `true` only once the user confirmed replacing an existing
+ * file (#7734). Otherwise an existing `localPath` is refused as already
+ * existing, and the transfer — retried or relaunched — never replaces a file
+ * that appeared meanwhile.
  */
 export async function sessionDownload(
   sessionId: string,
   remotePath: string,
   localPath: string,
+  overwrite: boolean,
   onRegistered?: (transferId: string) => void
 ): Promise<number> {
   return await runTrackedTransfer(
@@ -2801,6 +2814,7 @@ export async function sessionDownload(
         sessionId,
         remotePath,
         localPath,
+        overwrite,
       }),
     onRegistered
   );
@@ -2811,12 +2825,14 @@ export async function sessionDownload(
  *
  * Registers a background (#2312, mirroring the retired standalone `sftp_upload`):
  * transfer on a dedicated channel and resolves with the bytes transferred once
- * it completes (#1245). See {@link sessionDownload} for `onRegistered`.
+ * it completes (#1245). See {@link sessionDownload} for `overwrite` (for
+ * `remotePath`) and `onRegistered`.
  */
 export async function sessionUpload(
   sessionId: string,
   localPath: string,
   remotePath: string,
+  overwrite: boolean,
   onRegistered?: (transferId: string) => void
 ): Promise<number> {
   return await runTrackedTransfer(
@@ -2825,6 +2841,7 @@ export async function sessionUpload(
         sessionId,
         localPath,
         remotePath,
+        overwrite,
       }),
     onRegistered
   );

@@ -891,7 +891,7 @@ describe("useLocalFileSystem — action wiring", () => {
     }
 
     it("downloads a remote file over the transfer queue and seeds its row", async () => {
-      vi.mocked(sessionDownload).mockImplementationOnce(async (_s, _r, _l, onRegistered) => {
+      vi.mocked(sessionDownload).mockImplementationOnce(async (_s, _r, _l, _o, onRegistered) => {
         onRegistered?.("xfer-d");
         return 1;
       });
@@ -905,6 +905,7 @@ describe("useLocalFileSystem — action wiring", () => {
         "ssh-1",
         "/srv/a.log",
         "/home/user/a.log",
+        false,
         expect.any(Function)
       );
       expect(seedRowMock).toHaveBeenCalledWith({
@@ -933,7 +934,8 @@ describe("useLocalFileSystem — action wiring", () => {
       expect(vi.mocked(sessionDownloadToLocalFile)).toHaveBeenCalledWith(
         "ssh-1",
         "/srv/b.txt",
-        "/home/user/b.txt"
+        "/home/user/b.txt",
+        false
       );
       expect(toastMock.success).toHaveBeenCalledWith('Pasted "b.txt"', { id: "toast-id" });
     });
@@ -987,7 +989,7 @@ describe("useLocalFileSystem — action wiring", () => {
 
       it("records a remote folder paste until its last file landed", async () => {
         vi.mocked(sessionListFiles).mockResolvedValueOnce([remoteFile("x", "/srv/proj")]);
-        vi.mocked(sessionDownload).mockImplementationOnce(async (_s, _r, _l, onRegistered) => {
+        vi.mocked(sessionDownload).mockImplementationOnce(async (_s, _r, _l, _o, onRegistered) => {
           onRegistered?.("xfer-x");
           return 1;
         });

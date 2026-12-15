@@ -717,9 +717,32 @@ impl LocalEnd {
     /// the destination. An upload, or an attempt that stopped short, passes
     /// through. A failed move fails the attempt, so it is retried from the
     /// partial, which is still complete.
-    pub(super) async fn finish(&self, outcome: AttemptOutcome) -> std::io::Result<AttemptOutcome> {
+    ///
+    /// A transfer that must not replace an existing file (#7734) refuses a
+    /// destination that is there by then — also one spelled in another case
+    /// in a folder that does not tell names apart by case — and records the
+    /// refusal on `handle`, so it is not retried.
+    pub(super) async fn finish(
+        &self,
+        outcome: AttemptOutcome,
+        handle: &TransferHandle,
+    ) -> std::io::Result<AttemptOutcome> {
         if let (Some(dest), AttemptOutcome::Completed { .. }) = (&self.replaces, outcome) {
-            crate::files::partial::promote(std::path::Path::new(&self.work), dest).await?;
+            let part = std::path::Path::new(&self.work);
+            if handle.no_clobber() {
+                crate::files::partial::promote_new(part, dest)
+                    .await
+                    .map_err(|e| {
+                        if e.kind() == std::io::ErrorKind::AlreadyExists {
+                            let refusal = handle.refuse_existing(&dest.to_string_lossy());
+                            std::io::Error::new(e.kind(), refusal)
+                        } else {
+                            e
+                        }
+                    })?;
+            } else {
+                crate::files::partial::promote(part, dest).await?;
+            }
         }
         Ok(outcome)
     }
@@ -810,6 +833,21 @@ impl RemoteDest {
         match self {
             RemoteDest::Staged { work, dest } => Some((work, dest)),
             RemoteDest::InPlace { .. } => None,
+        }
+    }
+
+    /// The refusal of an in-place write (#7734) by a transfer that must not
+    /// replace an existing file, when the destination was there as it was
+    /// planned and nothing of this transfer has been written yet (`offset`
+    /// 0). Recorded on `handle`, so it is not retried. A staged write is
+    /// checked just before its final move instead.
+    pub(crate) fn refuse_in_place(&self, handle: &TransferHandle, offset: u64) -> Option<String> {
+        match self {
+            RemoteDest::InPlace {
+                dest,
+                existed: true,
+            } if offset == 0 && handle.no_clobber() => Some(handle.refuse_existing(dest)),
+            _ => None,
         }
     }
 
@@ -939,7 +977,14 @@ pub(super) async fn handle_attempt_error<E: Display>(
     e: &E,
     backend: &'static str,
 ) -> Option<AttemptsResult> {
-    match super::backoff_delay(attempt) {
+    // A destination the user did not confirm replacing is still there on the
+    // next attempt (#7734): fail for good, so the prompt can ask.
+    let delay = if handle.take_refusal() {
+        None
+    } else {
+        super::backoff_delay(attempt)
+    };
+    match delay {
         Some(delay) => {
             handle.transition(TransferEvent::Fail { attempt });
             warn!(backend, transfer_id = %handle.transfer_id, attempt, error = %e, "transfer attempt failed; retrying");

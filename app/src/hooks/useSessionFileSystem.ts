@@ -17,6 +17,7 @@ import {
   sessionFileCapabilities,
   sessionSupportsTransferQueue,
   localStat,
+  TransferTerminalError,
 } from "@/services/api";
 import { FileEntry } from "@/types/connection";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
@@ -30,6 +31,7 @@ import {
 } from "./transferFeedback";
 import { errorMessage } from "@/utils/errorMessage";
 import {
+  isAlreadyExistsError,
   pasteVerbLabels,
   type PasteOptions,
   type UploadTargetOptions,
@@ -309,8 +311,9 @@ export function useSessionFileSystem() {
       );
       if (!localPath) return;
       const remote = { sessionId: sessionFileBrowserId, queueCapable: transferQueueCapable };
+      // The Save dialog already asked before an existing file is replaced.
       await runButtonLeg(transferQueueCapable, "Download", fileName, () =>
-        downloadToLocal(remote, remotePath, localPath)
+        downloadToLocal(remote, remotePath, localPath, true)
       );
     },
     [sessionFileBrowserId, transferQueueCapable, downloadFolder]
@@ -323,12 +326,29 @@ export function useSessionFileSystem() {
   // there with a clear error (#3944).
   //
   // The conflict check happens before this is called (the file browser's
-  // `requestWrite`, #5157); `options.destName` is its "Keep Both" name. The
-  // session transports overwrite an existing target, so an entry created
-  // remotely between that check and the upload is still replaced (TOCTOU).
+  // `requestWrite`, #5157); `options.destName` is its "Keep Both" name. Only
+  // `options.overwrite` — the user's confirmed Replace — lets the upload write
+  // over an existing file (#7734); without it an entry created remotely after
+  // that check is refused, and the refusal is handed back (instead of being
+  // reported here) so the caller's prompt can ask.
   const uploadFileFromPath = useCallback(
     async (localPath: string, options?: UploadTargetOptions) => {
       if (!sessionFileBrowserId) return;
+      const overwrite = !!options?.overwrite;
+      // A no-clobber refusal, held back from the leg's own feedback (#7734).
+      let refusal: unknown = null;
+      const noClobber =
+        <T>(leg: () => Promise<T>) =>
+        async (): Promise<T> => {
+          try {
+            return await leg();
+          } catch (err) {
+            if (overwrite || !isAlreadyExistsError(err)) throw err;
+            refusal = err;
+            // Quiet: the caller re-opens its prompt instead.
+            throw new TransferTerminalError("cancelled", errorMessage(err));
+          }
+        };
       const fileName = options?.destName ?? (getBasename(localPath) || "upload");
       const remote = { sessionId: sessionFileBrowserId, queueCapable: transferQueueCapable };
       let entry: FileEntry | null = null;
@@ -354,7 +374,7 @@ export function useSessionFileSystem() {
         const upload = async (): Promise<boolean> =>
           runMaybeTrackedTransfer(
             `Upload "${fileName}"`,
-            () => uploadLocalFolderToSession(remote, localPath, destPath),
+            noClobber(() => uploadLocalFolderToSession(remote, localPath, destPath, overwrite)),
             {
               loading: `Uploading ${fileName}…`,
               success: `Uploaded ${fileName}`,
@@ -368,10 +388,11 @@ export function useSessionFileSystem() {
           transferQueueCapable,
           "Upload",
           fileName,
-          () => uploadLocalFile(remote, localPath, remotePath),
+          noClobber(() => uploadLocalFile(remote, localPath, remotePath, overwrite)),
           refreshIfDone
         );
       }
+      if (refusal !== null) throw refusal;
       refreshIfDone(ok);
     },
     [sessionFileBrowserId, sessionCurrentPath, refreshSession, transferQueueCapable]
@@ -581,6 +602,8 @@ export function useSessionFileSystem() {
         destRemoteCopy,
         destSftp: sftpCapable,
         destQueueCapable: transferQueueCapable,
+        // Only a confirmed Replace writes over a file (#7734).
+        overwrite: !!options?.overwrite,
       };
 
       // Resolves to whether the leg drove the dedicated (event-emitting) channel.

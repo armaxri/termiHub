@@ -113,6 +113,53 @@ pub fn promote_sync(part: &Path, dest: &Path) -> io::Result<()> {
     std::fs::rename(part, dest)
 }
 
+/// The refusal of a write onto `dest`, which already exists (#7734).
+fn already_exists(dest: &Path) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        format!("{}: already exists; it was not replaced", dest.display()),
+    )
+}
+
+/// Refuse `dest` with [`io::ErrorKind::AlreadyExists`] when an entry is there
+/// (#7734): a file, a folder or a link, also one spelled in another case in a
+/// folder that does not tell names apart by case (the lookup folds it). A
+/// `dest` that cannot be looked up for another reason answers that error.
+pub fn ensure_absent_sync(dest: &Path) -> io::Result<()> {
+    match std::fs::symlink_metadata(dest) {
+        Ok(_) => Err(already_exists(dest)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Like [`promote_sync`], but never replaces anything (#7734): a `dest` that
+/// exists — under any spelling the folder treats as the same name — is
+/// refused with [`io::ErrorKind::AlreadyExists`], and `part` is kept.
+///
+/// The move is a hard link of `part` at `dest`, which the filesystem refuses
+/// on its own when `dest` appeared meanwhile, followed by the removal of
+/// `part`. A filesystem without hard links gets the checked rename.
+pub fn promote_new_sync(part: &Path, dest: &Path) -> io::Result<()> {
+    ensure_absent_sync(dest)?;
+    let file = std::fs::OpenOptions::new().write(true).open(part)?;
+    file.sync_all()?;
+    drop(file);
+    match std::fs::hard_link(part, dest) {
+        Ok(()) => {
+            // The file is in place under both names; a partial that cannot be
+            // removed is left behind, never the file.
+            let _ = std::fs::remove_file(part);
+            Ok(())
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(already_exists(dest)),
+        Err(_) => {
+            ensure_absent_sync(dest)?;
+            std::fs::rename(part, dest)
+        }
+    }
+}
+
 /// The name of the entry `dest` really names when that entry is spelled
 /// differently (`README.md` for `Readme.md` in a case-insensitive folder), or
 /// `None` when `dest` is missing, is spelled as given, or its folder cannot be
@@ -212,6 +259,18 @@ pub async fn resolve_destination(dest: &Path) -> PathBuf {
     blocking(move || Ok(resolve_destination_sync(&owned)))
         .await
         .unwrap_or_else(|_| dest.to_path_buf())
+}
+
+/// [`promote_new_sync`] off the async runtime.
+pub async fn promote_new(part: &Path, dest: &Path) -> io::Result<()> {
+    let (part, dest) = (part.to_path_buf(), dest.to_path_buf());
+    blocking(move || promote_new_sync(&part, &dest)).await
+}
+
+/// [`ensure_absent_sync`] off the async runtime.
+pub async fn ensure_absent(dest: &Path) -> io::Result<()> {
+    let dest = dest.to_path_buf();
+    blocking(move || ensure_absent_sync(&dest)).await
 }
 
 /// [`promote_sync`] off the async runtime.
