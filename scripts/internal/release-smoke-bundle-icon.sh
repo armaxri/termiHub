@@ -144,19 +144,19 @@ if [ -n "$MACOS_APP" ]; then
       fail "assetutil cannot read $car"
     else
       pass "Info.plist names CFBundleIconName '$icon_name'"
-      if printf '%s\n' "$info" | grep -q "\"Name\" : \"$icon_name\"" &&
-        printf '%s\n' "$info" | grep -q '"AssetType" : "Icon Image"'; then
+      if printf '%s\n' "$info" | grep >/dev/null "\"Name\" : \"$icon_name\"" &&
+        printf '%s\n' "$info" | grep >/dev/null '"AssetType" : "Icon Image"'; then
         pass "Assets.car holds the icon image '$icon_name'"
       else
         fail "Assets.car has no icon image named '$icon_name'"
       fi
-      if printf '%s\n' "$info" | grep -q '"AssetType" : "IconGroup"'; then
+      if printf '%s\n' "$info" | grep >/dev/null '"AssetType" : "IconGroup"'; then
         pass "Assets.car holds the icon layers (IconGroup)"
       else
         fail "Assets.car has no icon layers (IconGroup): a flat icon, no dark/tinted/clear variants"
       fi
       for appearance in NSAppearanceNameDarkAqua ISAppearanceTintable; do
-        if printf '%s\n' "$info" | grep -q "\"$appearance\""; then
+        if printf '%s\n' "$info" | grep >/dev/null "\"$appearance\""; then
           pass "Assets.car has the $appearance appearance"
         else
           fail "Assets.car has no $appearance appearance"
