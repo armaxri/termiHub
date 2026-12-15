@@ -25,17 +25,17 @@ use crate::credential::biometric_slot::SecretSlot;
 use crate::credential::vault::{self, ConflictStrategy};
 use crate::credential::CredentialStore;
 
-const PREVIOUS_SECRET: &str = "previous-6811-secret-value";
-const BACKUP_SECRET: &str = "from-backup-6811-secret-value";
-const ADDED_SECRET: &str = "added-6811-secret-value";
+pub(super) const PREVIOUS_SECRET: &str = "previous-6811-secret-value";
+pub(super) const BACKUP_SECRET: &str = "from-backup-6811-secret-value";
+pub(super) const ADDED_SECRET: &str = "added-6811-secret-value";
 
 type Map = Arc<Mutex<HashMap<String, String>>>;
 
 /// In-memory safety-copy key slots.
 #[derive(Default, Clone)]
-struct Keys {
-    map: Map,
-    fail_writes: bool,
+pub(super) struct Keys {
+    pub(super) map: Map,
+    pub(super) fail_writes: bool,
 }
 
 struct Slot {
@@ -81,7 +81,7 @@ impl SafetyKeys for Keys {
 }
 
 impl Keys {
-    fn count(&self) -> usize {
+    pub(super) fn count(&self) -> usize {
         self.map.lock().unwrap().len()
     }
 }
@@ -91,7 +91,7 @@ fn macros(doc: Value) -> Value {
     sections::spec("macros").unwrap().normalize(doc).unwrap()["macros"].clone()
 }
 
-fn macro_names(dir: &Path) -> Vec<String> {
+pub(super) fn macro_names(dir: &Path) -> Vec<String> {
     read_doc(dir, "macros.json")["macros"]
         .as_array()
         .unwrap()
@@ -101,7 +101,7 @@ fn macro_names(dir: &Path) -> Vec<String> {
 }
 
 /// A backup whose macros are only "Backup macro" (id m9), with `vault`.
-fn backup_json(vault: Option<vault::VaultExportFile>) -> String {
+pub(super) fn backup_json(vault: Option<vault::VaultExportFile>) -> String {
     let src = tempfile::tempdir().unwrap();
     populate(src.path());
     let mut macros = read_doc(src.path(), "macros.json");
@@ -113,12 +113,12 @@ fn backup_json(vault: Option<vault::VaultExportFile>) -> String {
     build(src.path(), &options(&ids, true, vault.is_some()), vault)
 }
 
-fn restore_with_copy(
+pub(super) fn restore_with_copy(
     dir: &Path,
     json: &str,
     req: &BackupRestoreRequest,
     store: Option<&dyn CredentialStore>,
-    keys: &Keys,
+    keys: &dyn SafetyKeys,
 ) -> Result<BackupRestoreResult, vault::VaultError> {
     let opened = restore::open(json, Some(PASSPHRASE)).unwrap();
     apply_with(
@@ -133,7 +133,7 @@ fn restore_with_copy(
     )
 }
 
-fn replace_macros() -> BackupRestoreRequest {
+pub(super) fn replace_macros() -> BackupRestoreRequest {
     request(vec![choice(
         "macros",
         RestoreMode::Replace,
@@ -141,14 +141,14 @@ fn replace_macros() -> BackupRestoreRequest {
     )])
 }
 
-fn boot(dir: &Path) {
+pub(super) fn boot(dir: &Path) {
     assert!(
         apply_pending_restore(dir).is_none(),
         "the swap must succeed"
     );
 }
 
-fn copies(dir: &Path) -> Vec<String> {
+pub(super) fn copies(dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir.join(SAFETY_DIR)) else {
         return Vec::new();
     };
@@ -260,21 +260,21 @@ fn undo_takes_a_merge_back() {
     assert_eq!(macro_names(dir.path()), before);
 }
 
-fn credential_request() -> BackupRestoreRequest {
+pub(super) fn credential_request() -> BackupRestoreRequest {
     BackupRestoreRequest {
         sections: replace_macros().sections,
         credentials: Some(ConflictStrategy::Overwrite),
     }
 }
 
-fn credential_backup() -> String {
+pub(super) fn credential_backup() -> String {
     backup_json(Some(sealed_vault(&[
         ("Local", BACKUP_SECRET),
         ("Other", ADDED_SECRET),
     ])))
 }
 
-fn assert_no_plaintext_secret(dir: &Path) {
+pub(super) fn assert_no_plaintext_secret(dir: &Path) {
     for path in walk(dir) {
         let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).to_string();
         for secret in [PREVIOUS_SECRET, BACKUP_SECRET, ADDED_SECRET] {
