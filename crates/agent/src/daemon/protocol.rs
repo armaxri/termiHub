@@ -326,15 +326,19 @@ pub struct Frame {
 
 /// Read a single frame from a blocking reader.
 ///
-/// Returns `Ok(None)` on clean EOF (0 bytes read for the header).
+/// Returns `Ok(None)` on clean EOF (0 bytes read for the header). EOF inside
+/// the header is a truncated frame and an `UnexpectedEof` error.
 #[cfg(test)]
 pub fn read_frame(reader: &mut impl Read) -> io::Result<Option<Frame>> {
     let mut header = [0u8; HEADER_SIZE];
-    match reader.read_exact(&mut header) {
+    match reader.read_exact(&mut header[..1]) {
         Ok(()) => {}
         Err(ref e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
         Err(e) => return Err(e),
     }
+    reader
+        .read_exact(&mut header[1..])
+        .map_err(truncated_header_error)?;
 
     let msg_type = header[0];
     let length = u32::from_be_bytes([header[1], header[2], header[3], header[4]]);
@@ -377,7 +381,8 @@ pub fn write_frame(writer: &mut impl Write, msg_type: u8, payload: &[u8]) -> io:
 /// Generic over [`AsyncRead`] so the same code drives a Unix domain socket
 /// on unix and a Windows named pipe on windows (see [`crate::daemon::transport`]).
 ///
-/// Returns `Ok(None)` on clean EOF. Enforces the session-daemon payload ceiling
+/// Returns `Ok(None)` on clean EOF (before the first header byte); EOF inside a
+/// header or payload is an error. Enforces the session-daemon payload ceiling
 /// of [`MAX_PAYLOAD_SIZE`] (16 MiB) — session frames carry PTY buffer replays and
 /// are legitimately large.
 pub async fn read_frame_async<R>(reader: &mut R) -> io::Result<Option<Frame>>
@@ -403,11 +408,17 @@ where
     R: AsyncRead + Unpin + ?Sized,
 {
     let mut header = [0u8; HEADER_SIZE];
-    match reader.read_exact(&mut header).await {
+    // Only EOF before the first header byte is a clean disconnect between
+    // frames; EOF after it cut a frame off and is an error (#7730).
+    match reader.read_exact(&mut header[..1]).await {
         Ok(_) => {}
         Err(ref e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
         Err(e) => return Err(e),
     }
+    reader
+        .read_exact(&mut header[1..])
+        .await
+        .map_err(truncated_header_error)?;
     read_frame_body(reader, header, max_payload).await.map(Some)
 }
 
@@ -441,7 +452,10 @@ where
     let rest = async {
         let mut header = [0u8; HEADER_SIZE];
         header[0] = first[0];
-        reader.read_exact(&mut header[1..]).await?;
+        reader
+            .read_exact(&mut header[1..])
+            .await
+            .map_err(truncated_header_error)?;
         read_frame_body(reader, header, max_payload).await
     };
     match tokio::time::timeout(mid_frame_timeout, rest).await {
@@ -467,6 +481,17 @@ where
     R: AsyncRead + Unpin + ?Sized,
 {
     read_frame_async_capped_timeout(reader, MAX_PAYLOAD_SIZE, SESSION_MID_FRAME_TIMEOUT).await
+}
+
+/// Map an EOF while reading the rest of a frame header (after its first byte)
+/// to a "Truncated frame header" error, so every reader reports a partial header
+/// the same way. Other errors pass through unchanged.
+fn truncated_header_error(e: io::Error) -> io::Error {
+    if e.kind() == io::ErrorKind::UnexpectedEof {
+        io::Error::new(io::ErrorKind::UnexpectedEof, "Truncated frame header")
+    } else {
+        e
+    }
 }
 
 /// Validate a frame header against `max_payload` and read its payload.
@@ -973,5 +998,90 @@ mod tests {
             .await
             .unwrap();
         assert!(result.is_none());
+    }
+
+    // ── partial frame header (#7730) ──────────────────────────────────
+
+    /// A full, valid header announcing a 2-byte payload; the tests below feed
+    /// a prefix of it.
+    const SAMPLE_HEADER: [u8; HEADER_SIZE] = [MSG_OUTPUT, 0, 0, 0, 2];
+
+    async fn read_capped(bytes: &[u8]) -> io::Result<Option<Frame>> {
+        let mut reader = bytes;
+        read_frame_async_capped(&mut reader, 1024).await
+    }
+
+    async fn read_timeout(bytes: &[u8]) -> io::Result<Option<Frame>> {
+        let mut reader = bytes;
+        read_frame_async_capped_timeout(&mut reader, 1024, Duration::from_secs(5)).await
+    }
+
+    /// A peer that sends 1 to 4 header bytes and then closes cut a frame off
+    /// mid-header. Every reader must report that as the same `UnexpectedEof`
+    /// error, never as a clean disconnect between frames.
+    #[tokio::test]
+    async fn a_partial_header_is_the_same_error_in_every_reader() {
+        for n in 1..HEADER_SIZE {
+            let input = &SAMPLE_HEADER[..n];
+
+            let capped = read_capped(input)
+                .await
+                .expect_err("a partial header must not read as a clean EOF");
+            let timeout = read_timeout(input)
+                .await
+                .expect_err("a partial header must not read as a clean EOF");
+            let blocking = read_frame(&mut Cursor::new(input))
+                .expect_err("a partial header must not read as a clean EOF");
+
+            for err in [&capped, &timeout, &blocking] {
+                assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof, "{n} header bytes");
+            }
+            assert_eq!(capped.to_string(), timeout.to_string(), "{n} header bytes");
+            assert_eq!(capped.to_string(), blocking.to_string(), "{n} header bytes");
+        }
+    }
+
+    /// No bytes at all is a clean disconnect in every reader.
+    #[tokio::test]
+    async fn zero_bytes_is_a_clean_disconnect_in_every_reader() {
+        assert!(read_capped(&[]).await.unwrap().is_none());
+        assert!(read_timeout(&[]).await.unwrap().is_none());
+        assert!(read_frame(&mut Cursor::new(&[][..])).unwrap().is_none());
+    }
+
+    /// EOF right after a complete frame (a frame boundary) still reads as a
+    /// disconnect: the frame comes through, then `Ok(None)`.
+    #[tokio::test]
+    async fn a_clean_eof_at_a_frame_boundary_is_a_disconnect() {
+        let mut buf = Vec::new();
+        write_frame(&mut buf, MSG_OUTPUT, b"hi").unwrap();
+
+        let mut reader = &buf[..];
+        let frame = read_frame_async_capped(&mut reader, 1024)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(frame.payload, b"hi");
+        assert!(read_frame_async_capped(&mut reader, 1024)
+            .await
+            .unwrap()
+            .is_none());
+
+        let mut reader = &buf[..];
+        let frame = read_frame_async_capped_timeout(&mut reader, 1024, Duration::from_secs(5))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(frame.payload, b"hi");
+        assert!(
+            read_frame_async_capped_timeout(&mut reader, 1024, Duration::from_secs(5))
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        let mut cursor = Cursor::new(&buf);
+        assert_eq!(read_frame(&mut cursor).unwrap().unwrap().payload, b"hi");
+        assert!(read_frame(&mut cursor).unwrap().is_none());
     }
 }
