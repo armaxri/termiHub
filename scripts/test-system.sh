@@ -104,7 +104,7 @@ case "$OS_NAME" in
         PLATFORM_LABEL="Linux"
         INSTALL_RUNTIME_HINT="install Docker: https://docs.docker.com/engine/install/
            or Podman: https://podman.io/docs/installation"
-        SOCAT_HINT="sudo apt install socat"
+        SOCAT_HINT="sudo apt install socat"  # apt-retries: ignore (printed hint, not run)
         ;;
     Darwin)
         PLATFORM_LABEL="macOS"
