@@ -85,11 +85,12 @@ mod persist_tests;
 mod platform;
 mod plugin_index;
 mod plugin_state;
+mod protected_locations;
+#[cfg(test)]
+mod protected_locations_tests;
 mod pseudo_fs;
 #[cfg(test)]
 mod pseudo_fs_tests;
-#[cfg(test)]
-mod protected_locations_tests;
 pub mod sandbox;
 mod security;
 mod settings_migration;
@@ -163,6 +164,7 @@ pub use plugin_index::{
     InstallStatus, PluginIndex, PluginIndexEntry, PluginIndexEntryView, PluginIndexError,
     PluginIndexPackage, ToolchainStatus, ANY_PLATFORM, INDEX_SCHEMA_VERSION, MAX_INDEX_BYTES,
 };
+pub use protected_locations::ProtectedLocations;
 pub use security::{
     assess_trust, check_declared_filesystem_path, FilesystemScope, PermissionError, PermissionSet,
     RecoveryAction, RecoveryState, RestartTracker, TrustAssessment, TrustLevel,

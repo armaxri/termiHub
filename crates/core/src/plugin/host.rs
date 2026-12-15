@@ -45,6 +45,7 @@ use super::manager::InstalledPlugin;
 use super::manifest::TerminalBackendExtension;
 use super::native_trust::{NativeTrustStore, TrustBinding};
 use super::plugin_state::{self, PluginStateRecord};
+use super::protected_locations::ProtectedLocations;
 use super::sandbox::{
     default_runner_path, AutoDisableHook, PluginHealth, PluginRunnerConfig, PluginSandboxStatus,
     SandboxOutcome, SandboxedPluginHandle, RUNNER_MISSING,
@@ -838,8 +839,13 @@ impl PluginHost {
         let app_dirs: Vec<&Path> = std::iter::once(self.root.as_path())
             .chain(self.root.parent().filter(|p| p.parent().is_some()))
             .collect();
-        permissions
-            .check_protected_folders(crate::config::home_directory().as_deref(), &app_dirs)?;
+        // Nor termiHub's install folder or a location whose files run as code
+        // outside the sandbox, since every root is read-write (#7683).
+        permissions.check_protected_folders_with(
+            crate::config::home_directory().as_deref(),
+            &app_dirs,
+            &ProtectedLocations::for_host(),
+        )?;
 
         let Some(backend) = plugin.manifest.extensions.terminal_backend.as_ref() else {
             // Frontend-only plugin (theme / JS parser / widget): there is no
@@ -1459,6 +1465,28 @@ mod tests {
                 refused.push(parent.to_path_buf());
             }
             refused.push(home);
+        }
+        for root in refused {
+            let err = assert_root_refused(&host, &root);
+            assert!(
+                matches!(err, PermissionError::OverBroadFilesystemPath { .. }),
+                "{}: {err:?}",
+                root.display()
+            );
+        }
+    }
+
+    /// termiHub's install folder and the user's shell startup files are refused
+    /// at load: every root is read-write, so either would let the plugin run
+    /// code outside the sandbox (#7683). Only declared, never written.
+    #[test]
+    fn load_refuses_install_folder_and_code_execution_roots() {
+        let (host, _t) = test_host();
+        let exe = std::env::current_exe().expect("test executable path");
+        let mut refused = vec![exe.parent().expect("exe folder").to_path_buf()];
+        if let Some(home) = crate::config::home_directory() {
+            refused.push(home.join(".bashrc"));
+            refused.push(home.join(".ssh"));
         }
         for root in refused {
             let err = assert_root_refused(&host, &root);

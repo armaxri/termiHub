@@ -46,6 +46,7 @@ use std::path::{Component, Path, PathBuf};
 
 use super::manifest::{PluginExtensions, PluginManifest, PluginPermission};
 use super::path_placeholders::{self, PlaceholderBases};
+use super::protected_locations::{self, ProtectedLocations};
 use super::pseudo_fs;
 use super::signature::{self, PackageVerification, SignatureError};
 use super::trust_store::TrustStore;
@@ -102,7 +103,9 @@ pub enum PermissionError {
 
     /// A declared `filesystemPaths` entry is too broad: it is or contains the
     /// user's home folder, or it overlaps termiHub's own config or plugins
-    /// folder (settings, credentials, other plugins and their data) (#4293).
+    /// folder (settings, credentials, other plugins and their data) (#4293),
+    /// termiHub's install folder or a location whose files run as code
+    /// outside the sandbox (#7683).
     #[error("plugin `filesystemPaths` entry `{path}` is not allowed: it {reason}")]
     OverBroadFilesystemPath {
         /// The offending entry, as declared.
@@ -261,10 +264,31 @@ impl PermissionSet {
     /// also stay inside that folder once symlinks are resolved, so a symlink
     /// such as `~/.kube -> /etc` cannot turn a home-relative declaration into
     /// access elsewhere.
+    ///
+    /// Every root is read-write, so a root that is, contains or lies inside a
+    /// location where writing runs code outside the sandbox is refused too
+    /// (#7683): the code-execution locations [`ProtectedLocations::new`]
+    /// derives from `home`. [`check_protected_folders_with`] also takes
+    /// termiHub's install folder; the host passes
+    /// [`ProtectedLocations::for_host`].
+    ///
+    /// [`check_protected_folders_with`]: Self::check_protected_folders_with
     pub fn check_protected_folders(
         &self,
         home: Option<&Path>,
         app_dirs: &[&Path],
+    ) -> Result<(), PermissionError> {
+        self.check_protected_folders_with(home, app_dirs, &ProtectedLocations::new(home, None))
+    }
+
+    /// [`check_protected_folders`](Self::check_protected_folders) against
+    /// explicit `protected` locations: termiHub's install folder and the
+    /// code-execution locations of this host.
+    pub fn check_protected_folders_with(
+        &self,
+        home: Option<&Path>,
+        app_dirs: &[&Path],
+        protected: &ProtectedLocations,
     ) -> Result<(), PermissionError> {
         let forms = |p: &Path| -> Vec<PathBuf> {
             let lexical = normalize_lexical(p);
@@ -276,6 +300,16 @@ impl PermissionSet {
         };
         let home_forms = home.map(forms).unwrap_or_default();
         let app_forms: Vec<PathBuf> = app_dirs.iter().flat_map(|d| forms(d)).collect();
+        let install_forms: Vec<PathBuf> = protected
+            .install_folders()
+            .iter()
+            .flat_map(|d| forms(d))
+            .collect();
+        let exec_forms: Vec<PathBuf> = protected
+            .code_execution_locations()
+            .iter()
+            .flat_map(|d| forms(d))
+            .collect();
         for ((declared, root), anchor) in self
             .filesystem
             .declared_roots()
@@ -311,6 +345,19 @@ impl PermissionSet {
                 return Err(over_broad(
                     "overlaps termiHub's own config or plugins folder",
                 ));
+            }
+            let overlaps_any = |protected: &[PathBuf]| {
+                root_forms.iter().any(|r| {
+                    protected
+                        .iter()
+                        .any(|p| protected_locations::overlaps(r, p))
+                })
+            };
+            if overlaps_any(&install_forms) {
+                return Err(over_broad(protected_locations::INSTALL_REASON));
+            }
+            if overlaps_any(&exec_forms) {
+                return Err(over_broad(protected_locations::CODE_EXEC_REASON));
             }
         }
         Ok(())
