@@ -1543,4 +1543,201 @@ mod tests {
             "blank sidecar = unsigned"
         );
     }
+
+    // ── #7674: cache robustness ──────────────────────────────────────────
+
+    /// Write a correctly checksummed and signed `abc` agent binary at `path`.
+    fn write_signed_abc(path: &Path) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"abc").unwrap();
+        fs::write(
+            checksum_sidecar_path(path),
+            format!("{SHA256_OF_ABC}  bin\n"),
+        )
+        .unwrap();
+        fs::write(signature_sidecar_path(path), sig_of_abc()).unwrap();
+    }
+
+    /// Every file name in `dir` (empty when the directory does not exist).
+    fn dir_entries(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .map(|rd| {
+                rd.filter_map(|e| e.ok())
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    fn no_download() -> Result<PathBuf> {
+        panic!("resolution must not reach the download step")
+    }
+
+    #[test]
+    fn corrupt_cache_hit_is_evicted_and_resolution_falls_back_to_bundle() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+        write_signed_abc(&cache);
+        // Truncated / tampered cache entry: the checksum no longer matches.
+        fs::write(&cache, b"ab").unwrap();
+        write_signed_abc(&bundle);
+
+        let resolved =
+            resolve_from_sources(&cache, Some(&bundle), true, &release_policy(), no_download)
+                .unwrap();
+
+        assert_eq!(resolved, bundle, "the verified bundle must be used");
+        // The bad entry was evicted and replaced by a good copy of the bundle.
+        assert_eq!(fs::read(&cache).unwrap(), b"abc");
+        verify_resolved_binary(&cache, true, &release_policy()).unwrap();
+    }
+
+    #[test]
+    fn unsigned_cache_hit_is_evicted_and_resolution_falls_back_to_download() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        write_signed_abc(&cache);
+        // A release build refuses a cache entry with no signature.
+        fs::remove_file(signature_sidecar_path(&cache)).unwrap();
+
+        let downloaded = tmp.path().join("downloaded");
+        let dl = downloaded.clone();
+        let cache_for_dl = cache.clone();
+        let resolved = resolve_from_sources(&cache, None, true, &release_policy(), move || {
+            // The download runs against an evicted entry.
+            assert!(!cache_for_dl.exists(), "bad entry must be evicted first");
+            assert!(!checksum_sidecar_path(&cache_for_dl).exists());
+            Ok(dl)
+        })
+        .unwrap();
+
+        assert_eq!(resolved, downloaded);
+    }
+
+    #[test]
+    fn bad_cache_hit_with_failing_fallbacks_reports_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        write_signed_abc(&cache);
+        fs::write(&cache, b"evil").unwrap();
+
+        let err = resolve_from_sources(&cache, None, true, &release_policy(), || {
+            bail!("offline")
+        })
+        .unwrap_err();
+
+        assert!(format!("{err:#}").contains("offline"), "got: {err:#}");
+        assert!(!cache.exists(), "the bad entry must not survive");
+    }
+
+    #[test]
+    fn good_cache_hit_is_used_without_touching_bundle_or_download() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        write_signed_abc(&cache);
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+
+        let resolved =
+            resolve_from_sources(&cache, Some(&bundle), true, &release_policy(), no_download)
+                .unwrap();
+        assert_eq!(resolved, cache);
+    }
+
+    #[test]
+    fn bundle_without_signature_is_not_cached() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+        write_signed_abc(&bundle);
+        fs::remove_file(signature_sidecar_path(&bundle)).unwrap();
+
+        // A dev build may deploy the unsigned bundle, but must not cache it.
+        let resolved =
+            resolve_from_sources(&cache, Some(&bundle), false, &dev_policy(), no_download)
+                .unwrap();
+
+        assert_eq!(resolved, bundle);
+        assert!(
+            dir_entries(cache.parent().unwrap()).is_empty(),
+            "an entry without its .sig is unusable and must not be cached, got {:?}",
+            dir_entries(cache.parent().unwrap())
+        );
+    }
+
+    #[test]
+    fn interrupted_cache_copy_leaves_no_half_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+        write_signed_abc(&bundle);
+        // Make the `.sig` copy fail mid-population: a directory cannot be copied.
+        let sig = signature_sidecar_path(&bundle);
+        fs::remove_file(&sig).unwrap();
+        fs::create_dir(&sig).unwrap();
+
+        let err = populate_cache_atomically(&bundle, &cache).unwrap_err();
+        assert!(!format!("{err:#}").is_empty());
+        assert!(
+            dir_entries(cache.parent().unwrap()).is_empty(),
+            "a failed population must leave no binary, sidecar or temp file, got {:?}",
+            dir_entries(cache.parent().unwrap())
+        );
+    }
+
+    #[test]
+    fn cache_population_replaces_an_old_entry_completely() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache/0.1.0/termihub-agent-linux-x64");
+        let bundle = tmp.path().join("bundle/termihub-agent-linux-x64");
+        fs::create_dir_all(cache.parent().unwrap()).unwrap();
+        fs::write(&cache, b"stale").unwrap();
+        fs::write(signature_sidecar_path(&cache), "stale-sig").unwrap();
+        write_signed_abc(&bundle);
+
+        populate_cache_atomically(&bundle, &cache).unwrap();
+
+        assert_eq!(fs::read(&cache).unwrap(), b"abc");
+        verify_resolved_binary(&cache, true, &release_policy()).unwrap();
+        assert_eq!(
+            dir_entries(cache.parent().unwrap()),
+            vec![
+                "termihub-agent-linux-x64".to_string(),
+                "termihub-agent-linux-x64.sha256".to_string(),
+                "termihub-agent-linux-x64.sig".to_string(),
+            ],
+            "no temp files may be left behind"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_cache_dir_is_created_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("termihub").join("agent-binaries");
+
+        ensure_private_dir(&dir).unwrap();
+        assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+
+        // A pre-existing, group/world-readable directory is tightened.
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        ensure_private_dir(&dir).unwrap();
+        assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_cache_dir_rejects_a_symlink() {
+        let tmp = tempfile::tempdir().unwrap();
+        let elsewhere = tmp.path().join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        let dir = tmp.path().join("agent-binaries");
+        std::os::unix::fs::symlink(&elsewhere, &dir).unwrap();
+
+        let err = ensure_private_dir(&dir).unwrap_err();
+        assert!(format!("{err:#}").contains("symlink"), "got: {err:#}");
+    }
 }
