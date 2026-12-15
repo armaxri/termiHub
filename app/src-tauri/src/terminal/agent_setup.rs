@@ -18,7 +18,7 @@ use crate::terminal::agent_setup_outcome::{
     recover_and_check_host, sha256_hex, windows_setup_outcome, SessionEndWatch, SetupOutcome,
     ShellEnd, CHECK_TIMEOUT, SHELL_END_CEILING,
 };
-use crate::terminal::agent_setup_posix::{generate_setup_script, EXIT_SERVICE_FAILED};
+use crate::terminal::agent_setup_posix::generate_setup_script;
 use crate::terminal::agent_setup_progress::{
     connect_failure_kind, transfer_failure_kind, SetupPlan, UploadThrottle,
     UPLOAD_PROGRESS_INTERVAL,
@@ -75,6 +75,9 @@ pub enum AgentBinarySource {
 }
 
 /// Configuration for agent setup provided by the frontend.
+///
+/// The setup installs no service (#7662): an `installService` field sent by an
+/// older frontend is not a field here, and serde ignores it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -93,8 +96,6 @@ pub struct AgentSetupConfig {
     /// Remote install path (defaults to ~/.local/bin/termihub-agent).
     #[cfg_attr(test, ts(optional))]
     pub remote_path: Option<String>,
-    /// Whether to install a systemd service.
-    pub install_service: bool,
     /// The host's `uname -s` as detection reported it (#6659). `remote_os` is
     /// the platform of the build the user selected, which may differ.
     #[serde(default)]
@@ -113,23 +114,6 @@ pub struct AgentSetupConfig {
 
 fn default_linux_os() -> String {
     "Linux".to_string()
-}
-
-/// Whether a `uname -s` names Linux, the only platform with systemd.
-fn is_linux_os(os: &str) -> bool {
-    os.trim().eq_ignore_ascii_case("linux")
-}
-
-impl AgentSetupConfig {
-    /// Whether the setup installs a systemd service: only when asked and only
-    /// for a Linux build on a host not detected as anything else (#6721). The
-    /// wizard offers the option only for Linux (#6692); this keeps the rule
-    /// for any other caller, so a macOS or Windows target never gets one.
-    pub fn installs_systemd_service(&self) -> bool {
-        self.install_service
-            && is_linux_os(&self.remote_os)
-            && self.detected_os.as_deref().is_none_or(is_linux_os)
-    }
 }
 
 /// Information about the remote host's architecture, returned before the setup dialog opens.
@@ -633,20 +617,7 @@ fn run_setup_background(
         );
         return;
     }
-    if setup_config.install_service && !setup_config.installs_systemd_service() {
-        warn!(
-            "Agent setup: ignoring the systemd service for a non-Linux target ({})",
-            setup_config
-                .detected_os
-                .as_deref()
-                .unwrap_or(&setup_config.remote_os)
-        );
-    }
-    let script = generate_setup_script(
-        remote_path,
-        setup_config.installs_systemd_service(),
-        upload_path,
-    );
+    let script = generate_setup_script(remote_path, upload_path);
 
     if bail_if_cancelled(cancel).is_err() {
         rollback_uploaded_binary(&sftp_session, upload_path);
@@ -760,13 +731,12 @@ fn session_is_open(
 }
 
 /// Whether a POSIX setup whose shell ended as `end` may have installed the
-/// agent: its exit code says so (only a failed service leaves the new agent in
-/// place), or it may still do so. An end without a code is a lost link or a
+/// agent: its exit code says so (0), or it may still do so. An end without a code is a lost link or a
 /// closed tab, which hang up on the script: it then puts the previous agent back
 /// (#5999), and the stored path names that one.
 fn installs_agent(end: ShellEnd) -> bool {
     match end {
-        ShellEnd::Exited(code) => code == 0 || code == EXIT_SERVICE_FAILED,
+        ShellEnd::Exited(code) => code == 0,
         ShellEnd::StillOpen => true,
         // A POSIX shell always sends its code; without one, as a hang-up.
         ShellEnd::ExitedWithoutStatus | ShellEnd::NoStatus => false,
@@ -1479,7 +1449,10 @@ mod tests {
             "WantedBy=",
             "INSTALL_SERVICE",
         ] {
-            assert!(!script.contains(banned), "the setup script contains {banned}");
+            assert!(
+                !script.contains(banned),
+                "the setup script contains {banned}"
+            );
         }
         assert!(script.contains("remove_legacy_service"));
     }

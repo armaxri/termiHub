@@ -1275,7 +1275,8 @@ branch's CI build. The desktop then talks to the agent over an SSH exec channel 
   grace period after the last client disconnects (`TERMIHUB_AGENT_MONITORING_ORPHAN_GRACE_SECS`,
   default 300).
 
-**Manual systemd install (development and test hosts).** `crates/agent/install.sh` copies a binary to
+**Manual systemd install (development and test hosts).** The desktop never installs a service; this
+script is for development hosts only. `crates/agent/install.sh` copies a binary to
 `/usr/local/bin/`, installs the systemd service from `crates/agent/systemd/` (which runs the agent with
 `--listen 127.0.0.1:7685`) and enables it. Pass the binary path explicitly, which is the simplest
 choice for a cross-compiled build:

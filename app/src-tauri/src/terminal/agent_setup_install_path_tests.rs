@@ -104,7 +104,7 @@ fn a_custom_posix_setup_path_is_saved_and_reaches_the_agents_region() {
 
 #[test]
 fn the_setup_script_refuses_to_replace_a_file_that_is_not_an_agent() {
-    let script = generate_setup_script("/opt/termihub-agent", false, "/tmp/up/termihub-agent");
+    let script = generate_setup_script("/opt/termihub-agent", "/tmp/up/termihub-agent");
     let guard = script
         .find("Never replace a file that is not a termiHub agent")
         .expect("the guard is in the script");

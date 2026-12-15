@@ -3,6 +3,9 @@ import type { AgentBinarySource } from "./AgentBinarySource";
 
 /**
  * Configuration for agent setup provided by the frontend.
+ *
+ * The setup installs no service (#7662): an `installService` field sent by an
+ * older frontend is not a field here, and serde ignores it.
  */
 export type AgentSetupConfig = { 
 /**
@@ -24,10 +27,6 @@ remoteArch: string,
  * Remote install path (defaults to ~/.local/bin/termihub-agent).
  */
 remotePath?: string, 
-/**
- * Whether to install a systemd service.
- */
-installService: boolean, 
 /**
  * The host's `uname -s` as detection reported it (#6659). `remote_os` is
  * the platform of the build the user selected, which may differ.

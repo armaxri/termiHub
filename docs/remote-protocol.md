@@ -5358,7 +5358,7 @@ at the protocol level.
 
 #### `--listen` TCP transport: per-instance token handshake
 
-The alternative `--listen` TCP transport (the systemd-service deployment) has no
+The alternative `--listen` TCP transport (development and tests; the desktop does not use it) has no
 SSH channel to derive trust from, so it enforces its own **per-instance
 authentication token**, so a local process that can reach the port gets no agent
 access without it.

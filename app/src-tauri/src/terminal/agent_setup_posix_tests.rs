@@ -16,6 +16,15 @@ fn the_uploaded_script_has_no_test_markers_or_placeholders() {
 }
 
 #[test]
+fn the_legacy_service_removal_fits_inside_single_quotes() {
+    // The deploy runs it as `sh -c '...'` (#7662): one quote would end it.
+    assert!(!LEGACY_SERVICE_SCRIPT.contains('\''));
+    let command = legacy_service_cleanup_command();
+    assert!(command.starts_with("sh -c '") && command.ends_with("remove_legacy_service\n'"));
+    assert_eq!(command.matches('\'').count(), 2, "{command}");
+}
+
+#[test]
 fn the_installed_agent_is_only_ever_replaced_by_a_rename() {
     for line in SETUP_SCRIPT_TEMPLATE.lines().map(str::trim) {
         if line.starts_with('#') {
@@ -846,13 +855,20 @@ mod executed {
     /// The legacy unit is gone, stopped, disabled and systemd reloaded.
     fn assert_legacy_service_removed(host: &Host, what: &str) {
         assert!(!unit_path(host).exists(), "unit left: {what}");
-        assert!(!host.path("systemd/active").exists(), "still active: {what}");
-        assert!(!host.path("systemd/enabled").exists(), "still enabled: {what}");
+        assert!(
+            !host.path("systemd/active").exists(),
+            "still active: {what}"
+        );
+        assert!(
+            !host.path("systemd/enabled").exists(),
+            "still enabled: {what}"
+        );
         let log = systemctl_log(host);
         assert!(log.contains("daemon-reload"), "no reload: {log} {what}");
         for verb in ["enable", "start", "restart"] {
             assert!(
-                !log.lines().any(|l| l.split_whitespace().next() == Some(verb)),
+                !log.lines()
+                    .any(|l| l.split_whitespace().next() == Some(verb)),
                 "systemctl {verb} was run: {log} {what}"
             );
         }
@@ -900,7 +916,10 @@ mod executed {
             legacy_unit_text(&host.target()).replace("[Service]\n", "[Service]\nUser=me\n")
         };
         for shell in shells() {
-            for unit in [OTHER_UNIT.to_string(), ours_for_another_user(&Host::new(shell))] {
+            for unit in [
+                OTHER_UNIT.to_string(),
+                ours_for_another_user(&Host::new(shell)),
+            ] {
                 let host = Host::update(shell, NEW);
                 fake_systemd(&host, Some(&unit));
                 let (status, out) = host.setup();
@@ -929,8 +948,14 @@ mod executed {
             assert_eq!(status, Some(0), "{what}");
             host.assert_only(Some(NEW), &what);
             assert!(unit_path(&host).exists(), "{what}");
-            assert!(out.contains("[warn] The service could not be removed"), "{what}");
-            assert!(out.contains("systemctl disable --now termihub-agent"), "{what}");
+            assert!(
+                out.contains("[warn] The service could not be removed"),
+                "{what}"
+            );
+            assert!(
+                out.contains("systemctl disable --now termihub-agent"),
+                "{what}"
+            );
         }
     }
 
@@ -953,8 +978,8 @@ mod executed {
     /// sudo cannot ask for a password (`sudo -n`).
     fn run_deploy_cleanup(host: &Host, sudo: &str) -> (Option<i32>, String) {
         host.tool("sudo", sudo);
-        let command = legacy_service_cleanup_command()
-            .replace(LEGACY_UNIT_DIR_LINE, &host.unit_dir_line());
+        let command =
+            legacy_service_cleanup_command().replace(LEGACY_UNIT_DIR_LINE, &host.unit_dir_line());
         let out = Command::new("/bin/sh")
             .arg("-c")
             .arg(&command)
@@ -966,11 +991,15 @@ mod executed {
             .output()
             .unwrap();
         let text = [out.stdout, out.stderr].concat();
-        (out.status.code(), String::from_utf8_lossy(&text).into_owned())
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&text).into_owned(),
+        )
     }
 
     /// A `sudo -n` that runs the command (passwordless sudo).
-    const SUDO_OK: &str = "[ \"$1\" = -n ] || { echo 'sudo prompted' >&2; exit 9; }\nshift\nexec \"$@\"";
+    const SUDO_OK: &str =
+        "[ \"$1\" = -n ] || { echo 'sudo prompted' >&2; exit 9; }\nshift\nexec \"$@\"";
     /// A `sudo -n` that needs a password.
     const SUDO_NEEDS_PASSWORD: &str = "echo 'sudo: a password is required' >&2\nexit 1";
 
@@ -997,7 +1026,10 @@ mod executed {
         fake_systemd(&host, Some(OTHER_UNIT));
         let (status, out) = run_deploy_cleanup(&host, SUDO_OK);
         assert_eq!(status, Some(0), "{out}");
-        assert_eq!(std::fs::read_to_string(unit_path(&host)).unwrap(), OTHER_UNIT);
+        assert_eq!(
+            std::fs::read_to_string(unit_path(&host)).unwrap(),
+            OTHER_UNIT
+        );
         assert!(systemctl_log(&host).is_empty(), "{out}");
     }
 
@@ -1014,7 +1046,10 @@ mod executed {
         std::fs::set_permissions(&units, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert_ne!(status, Some(0), "{out}");
         assert!(unit_path(&host).exists(), "{out}");
-        assert!(out.contains("[warn] The service could not be removed"), "{out}");
+        assert!(
+            out.contains("[warn] The service could not be removed"),
+            "{out}"
+        );
         assert!(!out.contains("sudo prompted"), "{out}");
     }
 

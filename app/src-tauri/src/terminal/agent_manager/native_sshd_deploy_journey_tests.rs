@@ -473,7 +473,7 @@ fn run_setup(session: &SshSession, path: &str, bytes: &[u8]) -> Result<String, S
     let dir = prepare_posix_upload_dir(session).unwrap_or_else(|e| panic!("upload dir: {e}"));
     let binary = posix_upload_path(&dir);
     upload_bytes_via_sftp(session, bytes, &binary).expect("upload the agent");
-    let script = generate_setup_script(path, false, &binary);
+    let script = generate_setup_script(path, &binary);
     upload_bytes_via_sftp(session, script.as_bytes(), &format!("{dir}/setup.sh"))
         .expect("upload the script");
     let result = run_remote_command_checked(session, &format!("sh '{dir}/setup.sh'"));
