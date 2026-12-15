@@ -539,7 +539,7 @@ diag() {
     printf '%s\n' "$out" | sed 's/^/    diag:   | /'
 }
 diagnose_identity() {
-    local d="$W/diag" list cn
+    local d="$W/diag" cn
     mkdir -p "$d"
     printf 'int main(void) { return 0; }\n' >"$d/probe.c"
     cc -o "$d/probe" "$d/probe.c"
@@ -557,29 +557,12 @@ diagnose_identity() {
     cp "$d/probe" "$d/a"
     diag "A: --keychain + SHA-1 (as macos-codesign.sh)" \
         codesign --force --timestamp=none --keychain "$KEYCHAIN" -s "$IDENTITY" -v "$d/a"
-    # B: by common name instead of SHA-1.
+    # B: by common name instead of SHA-1. (On a GitHub runner both fail with
+    # "no identity found" unless the keychain is on the search list, which
+    # macos-codesign.sh therefore adds there for the duration of signing.)
     cp "$d/probe" "$d/b"
     diag "B: --keychain + common name" \
         codesign --force --timestamp=none --keychain "$KEYCHAIN" -s "$cn" -v "$d/b"
-    # C/D: with the temporary keychain on the search list (restored right
-    # after). Only on a hosted CI runner: never edit a person's search list.
-    if [ "${GITHUB_ACTIONS:-}" != true ]; then
-        echo "    diag: C/D skipped (they edit the keychain search list; CI runners only)"
-        return 0
-    fi
-    list="$(security list-keychains -d user | tr -d '"' | sed 's/^ *//')"
-    # shellcheck disable=SC2086 # one keychain path per word, none with spaces on CI or here
-    security list-keychains -d user -s "$KEYCHAIN" $list
-    cp "$d/probe" "$d/c"
-    diag "C: search list + SHA-1, no --keychain" \
-        codesign --force --timestamp=none -s "$IDENTITY" -v "$d/c"
-    cp "$d/probe" "$d/e"
-    diag "D: search list + --keychain + SHA-1" \
-        codesign --force --timestamp=none --keychain "$KEYCHAIN" -s "$IDENTITY" -v "$d/e"
-    diag "find-identity -v -p codesigning (search list)" security find-identity -v -p codesigning
-    # shellcheck disable=SC2086 # as above
-    security list-keychains -d user -s $list
-    diag "search list restored" security list-keychains -d user
 }
 
 ID_ENV=(TERMIHUB_MACOS_SIGNING_IDENTITY="$IDENTITY" TERMIHUB_MACOS_SIGNING_KEYCHAIN="$KEYCHAIN")
@@ -617,6 +600,65 @@ run_phases adhoc env -u TERMIHUB_MACOS_SIGNING_IDENTITY -u TERMIHUB_MACOS_SIGNIN
 if [ -d "$W/adhoc/check/termiHub.app" ]; then
     refuse "adhoc: the ad-hoc app carries no certificate DR" node "$SIGNING_TOOL" check \
         --cert-sha1 "$CERT_SHA1" "$W/adhoc/check/termiHub.app"
+fi
+
+# --- CI only: the keychain joins the search list while signing, then leaves ---
+# A stand-in `security` keeps the search list in a file (every other command
+# goes to the real one), so this checks macos-codesign.sh's GitHub Actions
+# path without touching anyone's real search list: the keychain is listed
+# first while codesign runs, and the exact list comes back afterwards, also
+# when signing fails.
+if [ -n "$IDENTITY" ]; then
+    mkdir -p "$W/sl/bin"
+    cat >"$W/sl/bin/security" <<'EOF'
+#!/usr/bin/env bash
+if [ "$1 $2 $3" = "list-keychains -d user" ]; then
+    if [ "${4:-}" = "-s" ]; then
+        shift 4
+        : >"$SL_FILE"
+        for k in "$@"; do printf '    "%s"\n' "$k" >>"$SL_FILE"; done
+        echo "set $*" >>"$SL_LOG"
+    else
+        cat "$SL_FILE"
+    fi
+    exit 0
+fi
+exec /usr/bin/security "$@"
+EOF
+    chmod 755 "$W/sl/bin/security"
+    printf '    "/Users/ci/Library/Keychains/login.keychain-db"\n    "/Library/Keychains/System.keychain"\n' \
+        >"$W/sl/list"
+    cp "$W/sl/list" "$W/sl/list.before"
+    printf 'int main(void) { return 0; }\n' >"$W/sl/probe.c"
+    cc -o "$W/sl/probe" "$W/sl/probe.c"
+    SL_ENV=(PATH="$W/sl/bin:$PATH" SL_FILE="$W/sl/list" SL_LOG="$W/sl/log" GITHUB_ACTIONS=true)
+    step "CI: signing with the keychain on the search list" \
+        env "${SL_ENV[@]}" "${ID_ENV[@]}" bash "$CODESIGN_TOOL" sign "$W/sl/probe"
+    if [ "$(sed -n 1p "$W/sl/log")" = \
+        "set $KEYCHAIN /Users/ci/Library/Keychains/login.keychain-db /Library/Keychains/System.keychain" ] &&
+        cmp -s "$W/sl/list" "$W/sl/list.before"; then
+        ok "CI: the keychain was listed first while signing, and the exact list came back"
+    else
+        fail "CI: the search list was not entered and restored as expected"
+        sed 's/^/    | /' "$W/sl/log"
+    fi
+    : >"$W/sl/log"
+    refuse "CI: signing a file that does not exist" \
+        env "${SL_ENV[@]}" "${ID_ENV[@]}" bash "$CODESIGN_TOOL" sign "$W/sl/missing"
+    if [ "$(wc -l <"$W/sl/log" | tr -d ' ')" = 2 ] && cmp -s "$W/sl/list" "$W/sl/list.before"; then
+        ok "CI: the search list is restored after a failed signature too"
+    else
+        fail "CI: the search list was not restored after a failed signature"
+        sed 's/^/    | /' "$W/sl/log"
+    fi
+    : >"$W/sl/log"
+    step "outside CI: signing leaves the search list alone" \
+        env "${SL_ENV[@]}" GITHUB_ACTIONS= "${ID_ENV[@]}" bash "$CODESIGN_TOOL" sign "$W/sl/probe"
+    if [ -s "$W/sl/log" ]; then
+        fail "outside CI the search list was edited"
+    else
+        ok "outside CI the search list is never edited"
+    fi
 fi
 
 # --- Hardened runtime with the per-binary entitlements (#7577) ---

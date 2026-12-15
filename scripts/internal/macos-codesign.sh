@@ -98,6 +98,45 @@ case "${TERMIHUB_MACOS_HARDENED_RUNTIME:-}" in
 *) die "TERMIHUB_MACOS_HARDENED_RUNTIME must be 0 or 1" ;;
 esac
 
+# On a GitHub Actions runner codesign only finds an identity whose keychain
+# is on the user's keychain search list, even with --keychain (macOS 26
+# runner, #7577; macOS 27 does not need it). So there, and only there, the
+# temporary keychain joins the search list while this script signs, in front
+# of the existing entries, and the exact previous list is restored on exit,
+# also on failure. On a person's machine the search list is never edited.
+SEARCH_LIST_SAVED=0
+SEARCH_LIST=()
+restore_search_list() {
+    [ "$SEARCH_LIST_SAVED" -eq 1 ] || return 0
+    if [ "${#SEARCH_LIST[@]}" -gt 0 ]; then
+        security list-keychains -d user -s "${SEARCH_LIST[@]}"
+    else
+        security list-keychains -d user -s
+    fi
+    SEARCH_LIST_SAVED=0
+}
+enter_search_list() {
+    local line
+    [ -n "$IDENTITY" ] && [ "${GITHUB_ACTIONS:-}" = true ] || return 0
+    [ "$SEARCH_LIST_SAVED" -eq 0 ] || return 0
+    SEARCH_LIST=()
+    while IFS= read -r line; do
+        line="${line#"${line%%[![:space:]]*}"}"
+        line="${line#\"}"
+        line="${line%\"}"
+        [ -n "$line" ] || continue
+        [ "$line" = "$KEYCHAIN" ] && return 0
+        SEARCH_LIST+=("$line")
+    done < <(security list-keychains -d user)
+    SEARCH_LIST_SAVED=1
+    trap restore_search_list EXIT
+    if [ "${#SEARCH_LIST[@]}" -gt 0 ]; then
+        security list-keychains -d user -s "$KEYCHAIN" "${SEARCH_LIST[@]}"
+    else
+        security list-keychains -d user -s "$KEYCHAIN"
+    fi
+}
+
 # entitlements_for <path> [<app>]: the entitlements file for a binary or
 # bundle under hardened runtime, or nothing (a library, or no hardened runtime).
 entitlements_for() {
@@ -305,6 +344,7 @@ case "${1:-}" in
 sign)
     shift
     [ "$#" -ge 1 ] || die "usage: sign <file>..."
+    enter_search_list
     for f in "$@"; do
         sign_one "$f" || die "codesign failed for $f"
     done
@@ -313,6 +353,7 @@ sign-dmg)
     [ "$#" -eq 2 ] || die "usage: sign-dmg <image.dmg>"
     [ -n "$TEAM_ID" ] || die "sign-dmg needs a Developer ID identity (TERMIHUB_MACOS_SIGNING_TEAM_ID)"
     [ -f "$2" ] || die "$2 not found"
+    enter_search_list
     codesign --force --timestamp --keychain "$KEYCHAIN" -s "$IDENTITY" "$2" ||
         die "codesign failed for $2"
     codesign --verify --strict --verbose=2 "$2" || die "codesign --verify failed for $2"
@@ -323,6 +364,7 @@ preflight)
     ;;
 resign-app)
     [ "$#" -eq 2 ] || die "usage: resign-app <termiHub.app>"
+    enter_search_list
     resign_app "$2"
     ;;
 *)
