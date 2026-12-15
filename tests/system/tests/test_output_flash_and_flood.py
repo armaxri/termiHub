@@ -29,7 +29,7 @@ already assert the setup body never reaches the terminal.
 
 Every run records its measurements in the ``[termihub-test-timing]`` summary
 (``measure:*`` ops); the thresholds below are sized from those (see
-``docs/testing.md`` → "Output-stream flash and flood grades").
+``docs/testing/manual.md`` → "Output-stream flash and flood grades").
 """
 
 from __future__ import annotations
@@ -101,7 +101,7 @@ SETTLE_QUIET_MS = 1500.0
 # xdist workers on macOS/Windows): six flood rounds per OS with recorded values
 # (three in dispatch run 40053707527, three attempts in 40059671630) plus three
 # that passed the looser provisional bounds in 40047063122. The observed maxima
-# and the headroom are in docs/testing.md → "Output-stream flash and flood
+# and the headroom are in docs/testing/manual.md → "Output-stream flash and flood
 # grades". RSS on macOS swings widely between runs (−185 to +338 MiB: WKWebView
 # process attribution and memory compression), Linux WebKitGTK under Xvfb is
 # slow, so the memory and latency ceilings are per OS.

@@ -57,7 +57,7 @@ pub const REQUIRE_LOCAL_SSHD_ENV: &str = "TERMIHUB_REQUIRE_LOCAL_SSHD";
 pub const DEV_LOCAL_FILE: &str = "dev.local.json";
 /// Compose project used when nothing else names one.
 pub const DEFAULT_PROJECT: &str = "termihub";
-/// Step between `dev<N>` checkouts' offsets (`docs/testing.md`).
+/// Step between `dev<N>` checkouts' offsets (`docs/testing/parallel-isolation.md`).
 pub const OFFSET_PER_SLOT: u32 = 1000;
 
 /// Where this checkout's Docker fixtures live.
@@ -329,8 +329,8 @@ where
         "{DEV_LOCAL_FILE} is {reason} at {}, but this checkout sits in a parallel \
          dev*/termiHub tree. Defaulting to test_port_offset 0 / project '{DEFAULT_PROJECT}' \
          would silently collide with checkout 0's ports and containers. Create the file \
-         with a distinct dev_name and test_port_offset (see docs/testing.md -> 'Parallel \
-         test isolation'), or set {PORT_OFFSET_ENV} / {ALLOW_DEFAULT_ENV} to opt out.",
+         with a distinct dev_name and test_port_offset (see \
+         docs/testing/parallel-isolation.md), or set {PORT_OFFSET_ENV} / {ALLOW_DEFAULT_ENV} to opt out.",
         path.display()
     ))
 }

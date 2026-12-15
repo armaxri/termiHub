@@ -11,8 +11,7 @@ Killing the ``socat`` process (:meth:`SerialEchoPair.kill_socat`) tears both
 PTY masters down, which the app's serial reader observes as a lost port — the
 live half of the lost-port disconnect notification (#1824, MT-SER-10).
 
-This replaces the logic that previously lived only in ``scripts/test-system.sh``
-/ ``scripts/test-system-linux.sh`` (#3682). The PTY links live in a fresh
+The PTY links live in a fresh
 private temp directory per instance, so parallel checkouts and xdist workers
 never share a port. Teardown only ever signals the ``socat`` process *this*
 instance started (by PID, via its :class:`subprocess.Popen` handle).

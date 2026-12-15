@@ -241,7 +241,7 @@ three.
 **Limits:** the Docker fixtures in `tests/docker/` need a Linux Docker daemon, so fixture-backed
 suites self-skip on the macOS and Windows CI legs. `scripts/smoke-test.sh` is the only
 `tauri-driver` consumer; its UI checks run on Linux and Windows and fall back to process checks on
-macOS. WKWebView-specific rendering is verified by guided manual tests (see [Testing](testing.md)).
+macOS. WKWebView-specific rendering is verified by guided manual tests (see [Manual testing](testing/manual.md)).
 
 ### ADR-6: Credential storage modes
 

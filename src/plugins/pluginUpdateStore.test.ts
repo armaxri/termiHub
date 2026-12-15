@@ -277,6 +277,7 @@ describe("pluginUpdateStore — plugin index (#3717)", () => {
     expect(compareSemver("1.0.0", "1.0.0-rc.1")).toBe(1);
     expect(compareSemver("1.0.0-alpha", "1.0.0-alpha.1")).toBe(-1);
     expect(compareSemver("1.0.0-alpha.2", "1.0.0-alpha.10")).toBe(-1);
+    expect(compareSemver("1.0.0-rc.10", "1.0.0-rc.9")).toBe(1);
     expect(compareSemver("1.0.0-1", "1.0.0-alpha")).toBe(-1);
     expect(compareSemver("1.0.0-beta", "1.0.0-alpha")).toBe(1);
     expect(compareSemver("1.0", "1.0.0")).toBeNull();

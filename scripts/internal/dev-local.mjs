@@ -6,7 +6,7 @@
  * `tests/system/termihub_harness/dev_local.py` (Python). All three read the same
  * gitignored `dev.local.json` and apply the same precedence, so several
  * checkouts can run their dev servers and test environments at once without
- * contending. See docs/testing.md → "Parallel test isolation".
+ * contending. See docs/testing/parallel-isolation.md → "Parallel test isolation".
  *
  * Precedence for every value: an explicit **environment variable** wins (so
  * `scripts/dev.sh` and CI keep overriding), then the `dev.local.json` key, then

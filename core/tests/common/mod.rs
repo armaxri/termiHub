@@ -523,7 +523,7 @@ pub fn apply_fault(args: &[&str]) -> Result<(), String> {
 // a plain `cargo test` in any checkout targets that checkout's containers. In a
 // parallel `dev*/termiHub` tree without `dev.local.json` the resolver panics
 // rather than silently using checkout 0's ports (#4338, MOCK2-001). See
-// `docs/testing.md` → "Parallel test isolation".
+// `docs/testing/parallel-isolation.md` → "Parallel test isolation".
 
 /// Resolve a container host port (see [`fixture_env::fixture_port`]).
 fn resolve_port(env_var: &str, base: u16) -> u16 {

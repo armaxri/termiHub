@@ -2736,7 +2736,7 @@ mod tests {
     }
 
     /// Manual, host-dependent diagnostic for #1622 (MT-RUST-01 in
-    /// docs/testing.md). Requires a macOS host with
+    /// docs/testing/rust.md). Requires a macOS host with
     /// a **running Podman machine** (`podman machine start`). Proves that
     /// explicit `runtime: Podman` resolves the machine's API socket and reaches
     /// the Podman daemon, where before this fix `podman_socket_uri()` returned
