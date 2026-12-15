@@ -88,6 +88,8 @@ mod plugin_state;
 mod pseudo_fs;
 #[cfg(test)]
 mod pseudo_fs_tests;
+#[cfg(test)]
+mod protected_locations_tests;
 pub mod sandbox;
 mod security;
 mod settings_migration;
