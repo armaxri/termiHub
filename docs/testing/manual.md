@@ -126,6 +126,8 @@ A guided test is marked `@pytest.mark.manual` and mixes in `ManualUi`, whose ver
 ./pytest.sh --manual --manual-platform=windows -s   # select platform-scoped items
 ```
 
+To walk one device's guided tests together with the product run's human and hardware steps on the progress page instead of the terminal, run a hands-on session: `scripts/internal/product-run.sh --session mac|windows|pi` (see [Product run](product-run.md)).
+
 A `--manual` run that could not show a single prompt stops before it starts, with the reason: stdin is not an interactive terminal, or the test app is not built (`scripts/run-guided-manual.sh` builds it first).
 
 At the end of a `--manual` session a `manual-<ts>-<platform>-<arch>.{json,md}` report (pass/fail/skip + notes, platform, timestamps) is written to `tests/reports/` (gitignored, created on first run). Copy an existing suite such as [`test_guided_look_and_feel.py`](../../tests/system/tests/test_guided_look_and_feel.py) as a template, and see the harness [README](../../tests/system/README.md#guided-manual-tests---manual).

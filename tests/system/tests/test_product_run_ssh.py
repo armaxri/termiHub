@@ -553,6 +553,7 @@ class TestProductRunSsh(
         self.close_all_tabs()
 
     # ── real device ──────────────────────────────────────────────────────────
+    @pytest.mark.hands_on("pi")  # #7639
     def test_08_raspberry_pi(self):
         pi = self.inputs.get("raspberry_pi")
         if pi is None:

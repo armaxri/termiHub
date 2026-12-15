@@ -28,7 +28,17 @@
 #   --target-grade N grade 1-5 a looped surface must reach (default 4)
 #   --max-rounds N   loop rounds after the full run (default 3)
 #   --previous DIR   the merged run to loop from (default: the newest graded run)
-#   --dry-run        with --loop: print the decision and the selected tests, run nothing
+#   --dry-run        with --loop: print the decision and the selected tests, run nothing;
+#                    with --session: list the session's tests, run nothing
+#
+# Hands-on session (#7639): one device's maintainer session, about 30 minutes.
+#   --session mac|windows|pi  run only the steps that need a person or a device:
+#                    the product-run tests tagged @pytest.mark.hands_on(<session>)
+#                    (human steps, physical serial, Touch ID, real hosts, the Pi)
+#                    and the guided-manual tests for that platform, whose prompts
+#                    move from the console to the progress page (Done / It did not
+#                    work / Skip). mac runs on macOS, windows on Windows, pi on
+#                    macOS or Linux. See termihub_harness/product_run/session.py.
 #
 # Triggered by hand only: never part of per-PR or nightly CI (tests marked
 # product_run are deselected without --product-run). A runner can execute it on
@@ -60,6 +70,7 @@ TARGET_GRADE=4
 MAX_ROUNDS=3
 PREVIOUS=""
 DRY_RUN=0
+SESSION=""
 PYTEST_ARGS=()
 
 usage() { awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "${BASH_SOURCE[0]}"; }
@@ -76,13 +87,14 @@ while [ "$#" -gt 0 ]; do
     --unattended) UNATTENDED=1 ;;
     --keep-serving) KEEP_SERVING=1 ;;
     --real-pointer) REAL_POINTER=1 ;;
-    --loop | --target-grade | --max-rounds | --previous)
+    --loop | --target-grade | --max-rounds | --previous | --session)
         [ "$#" -ge 2 ] || { echo "$1 needs a value" >&2; exit 2; }
         case "$1" in
         --loop) LOOP="$2" ;;
         --target-grade) TARGET_GRADE="$2" ;;
         --max-rounds) MAX_ROUNDS="$2" ;;
         --previous) PREVIOUS="$2" ;;
+        --session) SESSION="$2" ;;
         esac
         shift
         ;;
@@ -95,6 +107,10 @@ while [ "$#" -gt 0 ]; do
 done
 
 cd "$REPO"
+if [ -n "$SESSION" ] && [ -n "$LOOP" ]; then
+    echo "--session does not combine with --loop" >&2
+    exit 2
+fi
 
 # --- review loop: decide the round before building or starting anything ----------
 LOOP_ARGS=()
@@ -115,8 +131,27 @@ if [ -n "$LOOP" ]; then
         echo "dry run: nothing started"
         exit 0
     fi
-elif [ "$DRY_RUN" -eq 1 ]; then
-    echo "--dry-run needs --loop" >&2
+fi
+
+# --- hands-on session (#7639): pick the tests before building anything ----------
+MARK="product_run"
+if [ -n "$SESSION" ]; then
+    case "$SESSION" in
+    mac | windows | pi) ;;
+    *) echo "--session must be mac, windows or pi (got: $SESSION)" >&2; exit 2 ;;
+    esac
+    # conftest keeps only this session's tests and asks guided prompts on the page.
+    export TERMIHUB_PRODUCT_RUN_SESSION="$SESSION"
+    MARK="product_run or manual"
+    if [ "$DRY_RUN" -eq 1 ]; then
+        ./tests/system/pytest.sh --product-run --collect-only -q -p no:cacheprovider -m "$MARK" \
+            ${PYTEST_ARGS[@]+"${PYTEST_ARGS[@]}"}
+        echo "dry run: nothing started"
+        exit 0
+    fi
+fi
+if [ "$DRY_RUN" -eq 1 ] && [ -z "$LOOP" ]; then
+    echo "--dry-run needs --loop or --session" >&2
     exit 2
 fi
 
@@ -194,8 +229,8 @@ RUN_DIR="$REPO/tests/system/artifacts/product-run/$RUN_ID"
 DEV_NAME="product-run-$RUN_ID"
 mkdir -p "$RUN_DIR"
 # The commit the run was made from: the review loop lists PRs between two runs.
-printf '{"commit": "%s", "agent_download_tag": "%s"}\n' \
-    "$(git rev-parse HEAD 2> /dev/null || true)" "$AGENT_TAG" > "$RUN_DIR/run-info.json"
+printf '{"commit": "%s", "agent_download_tag": "%s", "session": "%s"}\n' \
+    "$(git rev-parse HEAD 2> /dev/null || true)" "$AGENT_TAG" "$SESSION" > "$RUN_DIR/run-info.json"
 LOOP_NODES=()
 if [ -n "$LOOP" ]; then
     ./scripts/internal/product-run-review.py loop-plan "${LOOP_ARGS[@]}" --init "$RUN_DIR" \
@@ -247,7 +282,7 @@ export TERMIHUB_PRODUCT_RUN_UNATTENDED="$UNATTENDED"
 export TERMIHUB_PRODUCT_RUN_AGENT_TAG="$AGENT_TAG"
 if [ "$REAL_POINTER" -eq 1 ]; then export TERMIHUB_OS_INPUT_GLOBAL=1; fi
 set +e
-./tests/system/pytest.sh --product-run -m product_run -p no:cacheprovider -v -rA \
+./tests/system/pytest.sh --product-run -m "$MARK" -p no:cacheprovider -v -rA \
     ${LOOP_NODES[@]+"${LOOP_NODES[@]}"} ${PYTEST_ARGS[@]+"${PYTEST_ARGS[@]}"}
 RC=$?
 set -e

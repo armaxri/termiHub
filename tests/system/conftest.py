@@ -196,6 +196,23 @@ def pytest_configure(config):
         config._termihub_egress_gate = egress.Gate.from_env()
     except (egress.GateConfigError, ValueError) as exc:
         raise pytest.UsageError(f"Egress probe (#5388): {exc}") from exc
+    config._hands_on_session = _hands_on_session(config)
+
+
+def _hands_on_session(config):
+    """The product run's hands-on session (#7639), checked against this host, or ``None``."""
+    from termihub_harness.product_run.session import session_from_env, session_host_problem
+
+    if not config.getoption("product_run"):
+        return None
+    try:
+        session = session_from_env()
+    except ValueError as exc:
+        raise pytest.UsageError(str(exc)) from exc
+    problem = session and session_host_problem(session, detect_platform())
+    if problem:
+        raise pytest.UsageError(problem)
+    return session
 
 
 def pytest_collection_modifyitems(config, items):
@@ -209,8 +226,11 @@ def pytest_collection_modifyitems(config, items):
     """
     _deselect_product_run(config, items)
     _deselect_unless(config, items, "update_rehearsal", "update_rehearsal")
-    enabled = bool(config.getoption("manual"))
-    interactive = sys.stdin.isatty()
+    # A hands-on product-run session (#7639) asks its guided prompts on the
+    # progress page, so the guided tests run there without --manual or a TTY.
+    session = _select_hands_on_session(config, items)
+    enabled = bool(config.getoption("manual")) or session is not None
+    interactive = sys.stdin.isatty() or session is not None
     selected = config.getoption("manual_platform") or detect_platform()
     config._manual_platform = selected  # reused by pytest_sessionfinish
     for item in items:
@@ -236,7 +256,7 @@ def pytest_collection_modifyitems(config, items):
 
 def _manual_preflight(config, items, enabled, interactive, selected):
     """Stop a ``--manual`` run that could not show one prompt, saying why (#5093)."""
-    if not enabled:
+    if not enabled or config.option.collectonly:
         return
     guided = sum(
         1
@@ -274,6 +294,43 @@ PRODUCT_RUN_MARKER = "product_run"
 
 def _deselect_product_run(config, items):
     _deselect_unless(config, items, "product_run", PRODUCT_RUN_MARKER)
+
+
+def _select_hands_on_session(config, items):
+    """Keep only a hands-on session's tests (#7639); returns the session or ``None``.
+
+    Active only in a product run whose runner set ``TERMIHUB_PRODUCT_RUN_SESSION``
+    (``product-run.sh --session``). See ``termihub_harness/product_run/session.py``.
+    """
+    from termihub_harness.product_run.session import (
+        HANDS_ON_MARKER,
+        marker_sessions,
+        session_selects,
+    )
+
+    session = getattr(config, "_hands_on_session", None)
+    if session is None:
+        return None
+    kept, dropped = [], []
+    for item in items:
+        tag = item.get_closest_marker(HANDS_ON_MARKER)
+        manual = item.get_closest_marker("manual")
+        try:
+            sessions = marker_sessions(tag.args) if tag is not None else None
+        except ValueError as exc:
+            raise pytest.UsageError(f"{item.nodeid}: {exc}") from exc
+        chosen = session_selects(
+            session,
+            product_run=item.get_closest_marker(PRODUCT_RUN_MARKER) is not None,
+            manual=manual is not None,
+            hands_on=sessions,
+            manual_platforms=manual.kwargs.get("platforms") if manual is not None else None,
+        )
+        (kept if chosen else dropped).append(item)
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+    items[:] = kept
+    return session
 
 
 def _deselect_unless(config, items, option: str, marker: str) -> None:

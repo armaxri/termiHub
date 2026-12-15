@@ -198,6 +198,7 @@ class TestProductRunSerial(_PhaseBase):
             self.assert_drop_marked(tab, "serial")
         self.close_all_tabs()
 
+    @pytest.mark.hands_on("mac")  # #7639
     def test_20_physical_adapter(self):
         reason = self.inputs.missing("serial")
         if reason:

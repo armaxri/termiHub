@@ -344,6 +344,7 @@ class TestProductRunRemoteDesktop(
                       what="the real session to become active")
         self.close_all_tabs()
 
+    @pytest.mark.hands_on("mac")  # #7639
     def test_04_real_hosts(self):
         self._real_host("vnc")
         self._real_host("rdp")

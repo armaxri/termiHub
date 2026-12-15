@@ -90,6 +90,7 @@ class TestProductRunTouchIdNote(
             assert not self.driver.exists(CONDITIONS), "the conditions show while the unlock is off"
             self.evidence("unlock off, no protection note")
 
+    @pytest.mark.hands_on("mac")  # #7639
     def test_20_note_text_while_on(self):
         with self.step(
             "touchid-note.on",
