@@ -80,7 +80,10 @@ async fn a_failed_upload_keeps_the_edited_copy_and_says_where() {
     let outcome = finish(f.browser.as_ref(), &session, false).await;
 
     assert!(matches!(outcome, EditOutcome::Failed(_)), "{outcome:?}");
-    assert_eq!(std::fs::read(&session.local_path).ok().as_deref(), Some(EDITED));
+    assert_eq!(
+        std::fs::read(&session.local_path).ok().as_deref(),
+        Some(EDITED)
+    );
     assert_eq!(read_state(&session.dir), Some(EditState::Kept));
     assert!(session.local_path.starts_with(&f.root));
 }
@@ -129,7 +132,10 @@ async fn a_file_changed_on_the_server_is_not_overwritten_unasked() {
 
     assert_eq!(outcome, EditOutcome::Conflict);
     assert_eq!(remote(&f.disk), Some(theirs), "the server's change stays");
-    assert_eq!(std::fs::read(&session.local_path).ok().as_deref(), Some(EDITED));
+    assert_eq!(
+        std::fs::read(&session.local_path).ok().as_deref(),
+        Some(EDITED)
+    );
     assert_eq!(read_state(&session.dir), Some(EditState::Kept));
 
     // The user chose to overwrite.

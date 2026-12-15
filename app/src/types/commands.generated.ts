@@ -172,6 +172,7 @@ import type { TrustedPublisher } from "@/types/generated/TrustedPublisher";
 import type { UpdateInfo } from "@/types/generated/UpdateInfo";
 import type { VaultImportPreview } from "@/types/generated/VaultImportPreview";
 import type { VaultImportResult } from "@/types/generated/VaultImportResult";
+import type { VscodeEditCompleteEvent } from "@/types/generated/VscodeEditCompleteEvent";
 import type { WindowInfo } from "@/types/generated/WindowInfo";
 import type { WindowLayoutReport } from "@/types/generated/WindowLayoutReport";
 import type { WindowRunReport } from "@/types/generated/WindowRunReport";
@@ -1216,6 +1217,10 @@ export interface Commands {
   };
   validate_ssh_key: { args: { path: string }; result: SshKeyValidation };
   vscode_available: { args: undefined; result: boolean };
+  vscode_edit_upload: {
+    args: { editId: string; overwrite: boolean };
+    result: VscodeEditCompleteEvent;
+  };
   vscode_open_local: { args: { path: string }; result: unknown };
   watch_local_dir: { args: { watchId: string; path: string }; result: unknown };
   watch_local_file: { args: { watchId: string; path: string }; result: unknown };

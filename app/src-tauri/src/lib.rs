@@ -621,6 +621,9 @@ pub fn run() -> anyhow::Result<()> {
         utils::portable::AppMode::Installed
     });
     utils::app_dirs::publish_app_temp_dir(&app_mode);
+    // Copies "Edit in VS Code" left behind when the app quit go; copies with
+    // edits the server never got stay (#7726). Off the boot path.
+    std::thread::spawn(commands::files::sweep_vscode_edits);
     let exit_app_mode = app_mode.clone();
 
     // Shared X server manager (#1049), held as an `Arc` so the provisioner
@@ -903,6 +906,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::files::unwatch_local_dir,
             commands::files::vscode_available,
             commands::files::vscode_open_local,
+            commands::files::vscode_edit_upload,
             // Agent management
             commands::agent::connect_agent,
             commands::agent::cancel_connect_agent,

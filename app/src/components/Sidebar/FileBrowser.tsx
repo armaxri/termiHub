@@ -60,7 +60,8 @@ import {
 import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
 import { onVscodeEditComplete } from "@/services/events";
-import { getHomeDir, localOpenFolder, localStat } from "@/services/api";
+import { showVscodeEditOutcome } from "./vscodeEditFeedback";
+import { getHomeDir, localOpenFolder, localStat, vscodeEditUpload } from "@/services/api";
 import { sendInputDetached } from "@/services/detachedSessionInput";
 import { FileEntry } from "@/types/connection";
 import type { ConnectionTypeInfo } from "@/services/api";
@@ -1299,16 +1300,8 @@ export function FileBrowser() {
   // Listen for VS Code edit-complete events (remote file re-upload)
   useEffect(() => {
     let cleanup: (() => void) | null = null;
-    onVscodeEditComplete((remotePath, success, err) => {
-      const name = getBasename(remotePath);
-      if (success) {
-        // toast-policy: background — the file was saved in VS Code, outside termiHub
-        toast.success(`Saved "${name}" from VS Code`);
-        refresh();
-      } else {
-        frontendLog("file_browser", `VS Code edit failed for ${remotePath}: ${errorMessage(err)}`);
-        toast.failure({ title: `Couldn't save "${name}" from VS Code`, reason: err });
-      }
+    onVscodeEditComplete((event) => {
+      showVscodeEditOutcome(event, { refresh, upload: vscodeEditUpload });
     })
       .then((fn) => {
         cleanup = fn;
