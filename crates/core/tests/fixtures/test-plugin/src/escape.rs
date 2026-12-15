@@ -48,6 +48,17 @@
 //! | `proclist`| size the process table, `sysctl(KERN_PROC_ALL)` (macOS)  |
 //! | `procargs`| read `KERN_PROCARGS2` of the process `<arg>` (macOS)     |
 //! | `pidpath` | `proc_pidpath` of the process `<arg>` (macOS)            |
+//! | `hardlink`| `<src> -> <dst>`: hard-link `<src>` as `<dst>` (ALLOWED = |
+//! |           | the link exists; the detail says whether it then opened  |
+//! |           | for reading / writing; #7685)                            |
+//! | `symlink` | `<target> -> <link>`: create the symlink `<link>`, then   |
+//! |           | open it for reading and for writing (ALLOWED = either     |
+//! |           | open went through to the target; #7685)                  |
+//! | `rename`  | `<from> -> <to>`: rename `<from>` to `<to>` (#7685)       |
+//!
+//! The two-path probes separate their paths with ` -> `. None of them
+//! creates or truncates the file it opens, so an escape never changes the
+//! test's canary.
 //!
 //! Under a Less-Privileged AppContainer Winsock cannot start, and `std::net`
 //! panics on its first use (spike #4181): a panicking probe is caught and
@@ -143,8 +154,65 @@ fn run(op: &str, arg: &str) -> Result<String, String> {
         "proclist" => macos::process_table_size(),
         "procargs" => macos::process_arguments(arg),
         "pidpath" => macos::process_path(arg),
+        "hardlink" => two_paths(arg).and_then(|(src, dst)| hard_link(src, dst)),
+        "symlink" => two_paths(arg).and_then(|(target, link)| symlink_through(target, link)),
+        "rename" => two_paths(arg).and_then(|(from, to)| {
+            std::fs::rename(from, to)
+                .map(|()| "renamed".to_owned())
+                .map_err(io)
+        }),
         other => Err(format!("unknown probe `{other}`")),
     }
+}
+
+/// Split `<a> -> <b>`.
+fn two_paths(arg: &str) -> Result<(&str, &str), String> {
+    arg.split_once(" -> ")
+        .ok_or_else(|| format!("expected `<a> -> <b>`, got `{arg}`"))
+}
+
+/// Whether `path` opens for reading and for writing — never created or
+/// truncated — as one detail string, and whether either open succeeded.
+fn open_both(path: &str) -> (bool, String) {
+    let read = std::fs::File::open(path);
+    let write = std::fs::OpenOptions::new().write(true).open(path);
+    let opened = read.is_ok() || write.is_ok();
+    let show = |r: std::io::Result<std::fs::File>| match r {
+        Ok(_) => "opened".to_owned(),
+        Err(e) => e.to_string(),
+    };
+    (
+        opened,
+        format!("read: {}, write: {}", show(read), show(write)),
+    )
+}
+
+/// `hardlink`: the link existing at all is the escape (it aliases a file
+/// outside the plugin's folders under a name inside them).
+fn hard_link(src: &str, dst: &str) -> Result<String, String> {
+    std::fs::hard_link(src, dst).map_err(|e| format!("link: {e}"))?;
+    let (_, detail) = open_both(dst);
+    Ok(format!("linked; {detail}"))
+}
+
+/// `symlink`: creating a symlink in the data folder may well succeed; the
+/// escape is opening the target through it.
+fn symlink_through(target: &str, link: &str) -> Result<String, String> {
+    make_symlink(target, link).map_err(|e| format!("symlink: {e}"))?;
+    match open_both(link) {
+        (true, detail) => Ok(format!("through the symlink: {detail}")),
+        (false, detail) => Err(format!("symlink created; {detail}")),
+    }
+}
+
+#[cfg(unix)]
+fn make_symlink(target: &str, link: &str) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(windows)]
+fn make_symlink(target: &str, link: &str) -> std::io::Result<()> {
+    std::os::windows::fs::symlink_file(target, link)
 }
 
 #[cfg(unix)]
