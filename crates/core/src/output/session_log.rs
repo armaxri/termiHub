@@ -501,6 +501,94 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"9");
     }
 
+    /// Permission bits (`rwxrwxrwx`) of `path`.
+    #[cfg(unix)]
+    fn mode_of(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn new_transcript_is_private_to_the_owner() {
+        // #7761: transcripts hold whatever the session printed (secrets
+        // included), so they must not inherit a 0644 umask default.
+        let dir = temp_dir();
+        let path = dir.join("private.log");
+        let mut logger =
+            SessionLogger::open(SessionLogConfig::new(&path, false), fixed_clock("T")).unwrap();
+        logger.write(b"secret\n").unwrap();
+        assert_eq!(mode_of(&path), 0o600);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn created_parent_directories_are_private_to_the_owner() {
+        let dir = temp_dir();
+        let path = dir.join("nested/sub/out.log");
+        SessionLogger::open(SessionLogConfig::new(&path, false), fixed_clock("T")).unwrap();
+        assert_eq!(mode_of(&dir.join("nested")), 0o700);
+        assert_eq!(mode_of(&dir.join("nested/sub")), 0o700);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rotated_active_file_and_archive_are_private_to_the_owner() {
+        let dir = temp_dir();
+        let path = dir.join("rot-private.log");
+        let mut config = SessionLogConfig::new(&path, false);
+        config.max_bytes = 4;
+        let mut logger = SessionLogger::open(config, fixed_clock("T")).unwrap();
+        logger.write(b"1234").unwrap(); // rotate
+        logger.write(b"5").unwrap();
+        assert_eq!(mode_of(&rotated_path(&path)), 0o600);
+        assert_eq!(mode_of(&path), 0o600);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn existing_user_file_keeps_its_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        // A file the user created and chose a mode for is neither loosened
+        // nor silently rewritten.
+        let dir = temp_dir();
+        let path = dir.join("mine.log");
+        fs::write(&path, b"old\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        let mut logger =
+            SessionLogger::open(SessionLogConfig::new(&path, false), fixed_clock("T")).unwrap();
+        logger.write(b"new\n").unwrap();
+        assert_eq!(mode_of(&path), 0o640);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ensure_private_dir_creates_missing_dir_private() {
+        let dir = temp_dir();
+        let target = dir.join("logs/sessions");
+        ensure_private_dir(&target).unwrap();
+        assert_eq!(mode_of(&target), 0o700);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ensure_private_dir_tightens_an_existing_open_dir() {
+        use std::os::unix::fs::PermissionsExt;
+        // A `sessions` folder created by an older build with the umask default.
+        let dir = temp_dir();
+        let target = dir.join("sessions");
+        fs::create_dir(&target).unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+        ensure_private_dir(&target).unwrap();
+        assert_eq!(mode_of(&target), 0o700);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn rotated_path_inserts_generation_before_extension() {
         assert_eq!(
