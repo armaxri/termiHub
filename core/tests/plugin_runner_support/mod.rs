@@ -143,7 +143,9 @@ pub fn install_plugin(work: &Path, lib: &Path, manifest: &str) -> InstalledEcho 
 /// several plugins can be installed under the same `<work>/plugins` root.
 pub fn install_plugin_tagged(work: &Path, tag: &str, lib: &Path, manifest: &str) -> InstalledEcho {
     let src = work.join(format!("plugin-src{tag}"));
-    let backend = src.join("backend");
+    let backend = src
+        .join("backend")
+        .join(termihub_core::plugin::host_target_triple());
     std::fs::create_dir_all(&backend).unwrap();
     std::fs::copy(lib, backend.join(lib.file_name().unwrap())).unwrap();
     std::fs::write(src.join("manifest.json"), manifest).unwrap();

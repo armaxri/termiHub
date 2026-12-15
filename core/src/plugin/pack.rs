@@ -14,7 +14,8 @@
 //! else in the source directory (a `Cargo.toml`, `src/`, a `target/` dir, editor
 //! dotfiles) is ignored. That keeps a Rust backend plugin's crate scaffolding out
 //! of the shipped artifact without the caller having to stage a clean tree first.
-//! The native dynamic library itself is expected to already sit in `backend/`;
+//! The native dynamic library itself is expected to already sit in
+//! `backend/<target-triple>/`;
 //! building the crate and staging its `.dll`/`.so`/`.dylib` there is the job of
 //! the `scripts/package-plugin.{sh,cmd}` wrapper, which this function backs.
 
@@ -142,8 +143,8 @@ impl From<zip::result::ZipError> for PluginPackError {
 /// 1. read and fully validate `source_dir/manifest.json` (reusing the same
 ///    parser and validator the host applies), so a broken manifest fails *before*
 ///    any archive is written;
-/// 2. derive the multi-platform `libraries` map from a `backend/<triple>/`
-///    tree, if present, and inject it into the packaged manifest;
+/// 2. derive the `libraries` map from the `backend/<triple>/` tree a terminal
+///    backend requires, and inject it into the packaged manifest;
 /// 3. write a ZIP containing `manifest.json`, an optional `README.md`, and the
 ///    `backend/`, `frontend/` and `themes/` subtrees if present — nothing else;
 /// 4. re-open the written archive with [`validate_package`] and propagate any
@@ -176,8 +177,8 @@ pub fn pack_plugin_with_report(
     let manifest_json = fs::read_to_string(&manifest_path)?;
     let manifest = parse_manifest(&manifest_json)?;
     manifest.validate()?;
-    // A `backend/<target-triple>/` tree becomes the manifest `libraries` map;
-    // a legacy flat `backend/` leaves the manifest untouched.
+    // A `backend/<target-triple>/` tree becomes the manifest `libraries` map; a
+    // terminal backend without one, or a flat `backend/` library, is refused.
     let manifest_json = inject_library_map(source_dir, &manifest_json)?;
     let manifest = parse_manifest(&manifest_json)?;
     manifest.validate()?;
@@ -421,6 +422,33 @@ mod tests {
         .to_string()
     }
 
+    /// The target triple the native fixtures below are staged for.
+    const TRIPLE: &str = "x86_64-unknown-linux-gnu";
+
+    /// A minimal native-plugin manifest with a terminal backend and no
+    /// `libraries` map (the packer derives it from `backend/<triple>/`).
+    fn native_manifest() -> String {
+        r#"{
+            "id": "example-native",
+            "name": "Example Native",
+            "version": "1.0.0",
+            "author": "termihub-examples",
+            "description": "An example native plugin",
+            "license": "MIT",
+            "apiVersion": "1.0",
+            "platforms": ["linux"],
+            "permissions": ["terminal"],
+            "extensions": {
+                "terminalBackend": {
+                    "connectionType": "example",
+                    "displayName": "Example",
+                    "configSchema": {}
+                }
+            }
+        }"#
+        .to_string()
+    }
+
     /// Lay out a plugin source directory in a fresh tempdir and return it.
     fn source_tree(manifest: &str) -> TempDir {
         let dir = TempDir::new().unwrap();
@@ -491,14 +519,55 @@ mod tests {
 
     #[test]
     fn packages_backend_subtree() {
-        let src = source_tree(&theme_manifest());
-        fs::create_dir(src.path().join("backend")).unwrap();
+        let src = source_tree(&native_manifest());
+        fs::create_dir_all(src.path().join("backend").join(TRIPLE)).unwrap();
         // A stand-in for a staged dynamic library.
-        fs::write(src.path().join("backend/libexample.so"), b"\x7fELF").unwrap();
+        fs::write(
+            src.path().join(format!("backend/{TRIPLE}/libexample.so")),
+            b"\x7fELF",
+        )
+        .unwrap();
 
         let out = TempDir::new().unwrap();
         let pkg = pack_plugin(src.path(), out.path()).unwrap();
-        assert!(entry_names(&pkg).contains("backend/libexample.so"));
+        let library = format!("backend/{TRIPLE}/libexample.so");
+        assert!(entry_names(&pkg).contains(&library));
+        let manifest = validate_package(&pkg).unwrap();
+        let libraries = &manifest.extensions.terminal_backend.unwrap().libraries;
+        assert_eq!(libraries.get(TRIPLE), Some(&library));
+    }
+
+    #[test]
+    fn refuses_a_flat_backend_library_with_the_repackage_hint() {
+        let src = source_tree(&native_manifest());
+        fs::create_dir(src.path().join("backend")).unwrap();
+        fs::write(src.path().join("backend/libexample.so"), b"\x7fELF").unwrap();
+
+        let out = TempDir::new().unwrap();
+        let err = pack_plugin(src.path(), out.path()).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                PluginPackError::MultiPlatform(MultiPlatformPackError::FlatBackendLibrary(_))
+            ),
+            "{err:?}"
+        );
+        let message = err.to_string();
+        assert!(message.contains("backend/<target-triple>/"), "{message}");
+        assert!(message.contains("scripts/package-plugin.sh"), "{message}");
+        assert!(fs::read_dir(out.path()).map_or(true, |mut d| d.next().is_none()));
+    }
+
+    #[test]
+    fn refuses_a_terminal_backend_without_a_library() {
+        let src = source_tree(&native_manifest());
+        let out = TempDir::new().unwrap();
+        assert!(matches!(
+            pack_plugin(src.path(), out.path()),
+            Err(PluginPackError::MultiPlatform(
+                MultiPlatformPackError::BackendWithoutLibraries
+            ))
+        ));
     }
 
     #[test]
@@ -506,19 +575,20 @@ mod tests {
     fn skips_symlinks_in_the_source_tree() {
         // A symlink inside a packaged subtree must not be followed or packaged:
         // the archive should carry neither the link nor its (external) target.
-        let src = source_tree(&theme_manifest());
-        fs::create_dir(src.path().join("backend")).unwrap();
-        fs::write(src.path().join("backend/real.so"), b"\x7fELF").unwrap();
+        let src = source_tree(&native_manifest());
+        let lib_dir = src.path().join("backend").join(TRIPLE);
+        fs::create_dir_all(&lib_dir).unwrap();
+        fs::write(lib_dir.join("libreal.so"), b"\x7fELF").unwrap();
         // A symlink pointing outside the source tree.
-        std::os::unix::fs::symlink("/etc/passwd", src.path().join("backend/escape")).unwrap();
+        std::os::unix::fs::symlink("/etc/passwd", lib_dir.join("escape")).unwrap();
 
         let out = TempDir::new().unwrap();
         let pkg = pack_plugin(src.path(), out.path()).unwrap();
 
         let names = entry_names(&pkg);
-        assert!(names.contains("backend/real.so"));
+        assert!(names.contains(&format!("backend/{TRIPLE}/libreal.so")));
         assert!(
-            !names.contains("backend/escape"),
+            !names.contains(&format!("backend/{TRIPLE}/escape")),
             "symlink leaked into the package: {names:?}"
         );
     }

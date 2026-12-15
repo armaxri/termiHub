@@ -206,6 +206,19 @@ pub enum PluginPackageError {
         path: String,
     },
 
+    /// The package declares a native terminal backend but no
+    /// `terminalBackend.libraries` map (a single flat library in `backend/`).
+    /// Every native package must name its libraries by target triple.
+    #[error(
+        "plugin `{id}` ships a native backend without a `terminalBackend.libraries` map; a flat \
+         `backend/` library is not a supported package layout: {hint}",
+        hint = super::platform::REPACKAGE_HINT
+    )]
+    MissingLibraryMap {
+        /// The plugin id.
+        id: String,
+    },
+
     /// The package is well-formed but ships no native library for this host's
     /// platform, so it cannot be installed here.
     #[error(
@@ -222,11 +235,10 @@ pub enum PluginPackageError {
     },
 }
 
-/// Refuse a multi-platform package that carries no native library for
-/// this host's target triple, with a clear "not available for this platform"
-/// error. Legacy single-platform packages (no `libraries` map) and packages
-/// without a native backend always pass: their platform is not declared by
-/// triple, so there is nothing to check before extraction.
+/// Refuse a package that carries no native library for this host's target
+/// triple, with a clear "not available for this platform" error, or whose
+/// native backend has no `libraries` map at all. Packages without a native
+/// backend always pass.
 ///
 /// Deliberately **not** part of [`validate_package`]: the packer validates (and
 /// merges) packages for platforms other than the one it runs on.
@@ -234,8 +246,13 @@ pub fn check_host_platform(manifest: &PluginManifest) -> Result<(), PluginPackag
     let Some(backend) = &manifest.extensions.terminal_backend else {
         return Ok(());
     };
+    if backend.libraries.is_empty() {
+        return Err(PluginPackageError::MissingLibraryMap {
+            id: manifest.id.clone(),
+        });
+    }
     let host = super::platform::host_target_triple();
-    if backend.libraries.is_empty() || backend.libraries.contains_key(host) {
+    if backend.libraries.contains_key(host) {
         return Ok(());
     }
     Err(PluginPackageError::PlatformUnavailable {
@@ -314,9 +331,15 @@ fn validate_package_with_limits(
     let manifest = parse_manifest(&manifest_json)?;
     manifest.validate()?;
 
-    // Every platform library the manifest maps must be a file in the archive,
-    // so a fat package can never name a library it does not carry.
+    // A native backend must name its libraries by target triple, and every
+    // library the manifest maps must be a file in the archive, so a package can
+    // never name a library it does not carry.
     if let Some(backend) = &manifest.extensions.terminal_backend {
+        if backend.libraries.is_empty() {
+            return Err(PluginPackageError::MissingLibraryMap {
+                id: manifest.id.clone(),
+            });
+        }
         for (triple, path) in &backend.libraries {
             let present = archive.by_name(path).map(|e| e.is_file()).unwrap_or(false);
             if !present {
@@ -360,12 +383,19 @@ mod tests {
                 "terminalBackend": {
                     "connectionType": "k8s-exec",
                     "displayName": "Kubernetes Exec",
-                    "configSchema": {}
+                    "configSchema": {},
+                    "libraries": {
+                        "x86_64-unknown-linux-gnu": "backend/x86_64-unknown-linux-gnu/libk8s.so"
+                    }
                 }
             }
         }"#
         .to_string()
     }
+
+    /// The library [`good_manifest_json`] maps; [`make_package`] adds it to
+    /// every package that has a manifest.
+    const GOOD_LIBRARY: &str = "backend/x86_64-unknown-linux-gnu/libk8s.so";
 
     /// Build a ZIP package on disk. `manifest` is written as `manifest.json`
     /// when `Some`; extra entries let a test add non-manifest files.
@@ -376,6 +406,8 @@ mod tests {
         if let Some(m) = manifest {
             zip.start_file(MANIFEST_FILE_NAME, opts).unwrap();
             zip.write_all(m.as_bytes()).unwrap();
+            zip.start_file(GOOD_LIBRARY, opts).unwrap();
+            zip.write_all(b"native library bytes").unwrap();
         }
         for (name, bytes) in extra {
             zip.start_file(*name, opts).unwrap();
@@ -393,6 +425,44 @@ mod tests {
         );
         let manifest = validate_package(pkg.path()).expect("valid package");
         assert_eq!(manifest.id, "k8s-exec");
+    }
+
+    /// [`good_manifest_json`] with `edit` applied to its parsed JSON.
+    fn edited_manifest(edit: impl FnOnce(&mut serde_json::Value)) -> String {
+        let mut value: serde_json::Value = serde_json::from_str(&good_manifest_json()).unwrap();
+        edit(&mut value);
+        value.to_string()
+    }
+
+    #[test]
+    fn rejects_a_flat_backend_package_without_a_library_map() {
+        let manifest = edited_manifest(|v| {
+            v["extensions"]["terminalBackend"]
+                .as_object_mut()
+                .unwrap()
+                .remove("libraries");
+        });
+        let pkg = make_package(Some(&manifest), &[("backend/libk8s.so", b"flat library")]);
+        let err = validate_package(pkg.path()).unwrap_err();
+        assert!(
+            matches!(&err, PluginPackageError::MissingLibraryMap { id } if id == "k8s-exec"),
+            "{err:?}"
+        );
+        let message = err.to_string();
+        assert!(message.contains("termihub-plugin-pack"), "{message}");
+        assert!(message.contains("backend/<target-triple>/"), "{message}");
+    }
+
+    #[test]
+    fn accepts_a_package_without_a_native_backend() {
+        let manifest = edited_manifest(|v| {
+            v["permissions"] = serde_json::json!([]);
+            v["extensions"] = serde_json::json!({ "theme": { "themes": [] } });
+        });
+        let pkg = make_package(Some(&manifest), &[]);
+        let manifest = validate_package(pkg.path()).expect("a theme-only package validates");
+        assert!(manifest.extensions.terminal_backend.is_none());
+        check_host_platform(&manifest).expect("no native backend, no platform check");
     }
 
     #[test]
@@ -558,14 +628,15 @@ mod tests {
 
     #[test]
     fn validate_rejects_package_over_entry_count_cap() {
-        // A well-formed package with a manifest plus one extra entry (2 total),
+        // A well-formed package with a manifest, its library and one extra entry
+        // (3 total),
         // rejected purely on a tiny injected entry-count cap of 1 — proving the
         // cap is enforced on the validate/read path before the manifest is parsed.
         let pkg = make_package(Some(&good_manifest_json()), &[("README.md", b"# hi")]);
         let err = validate_package_with_limits(pkg.path(), MAX_PACKAGE_SIZE_BYTES, 1).unwrap_err();
         match err {
             PluginPackageError::TooManyEntries { actual, max } => {
-                assert_eq!(actual, 2);
+                assert_eq!(actual, 3);
                 assert_eq!(max, 1);
             }
             other => panic!("expected TooManyEntries, got: {other}"),

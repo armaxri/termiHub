@@ -22,9 +22,9 @@
 //! ([`host_target_triple`]) and nothing else: the trust acknowledgment hash and
 //! the signed-digest re-check are both computed over that selected library. A
 //! package without an entry for the host triple is refused as "not available
-//! for this platform". A package without a `libraries` map is a **legacy
-//! single-platform** package (the library sits flat in `backend/`) and is
-//! resolved exactly as before, by the platform's dynamic-library extension.
+//! for this platform". Every package with a native backend carries this map,
+//! even when it ships a single platform: a terminal backend without one is
+//! refused at install and at load, with [`REPACKAGE_HINT`].
 
 use std::path::{Component, Path};
 
@@ -41,6 +41,12 @@ pub const MAX_LIBRARY_PATH_LEN: usize = 255;
 
 /// The package subtree native libraries live in.
 pub const BACKEND_DIR: &str = "backend";
+
+/// How to fix a native package without a `libraries` map, appended to every
+/// error that refuses one (packing, install and load).
+pub const REPACKAGE_HINT: &str = "re-package it with `termihub-plugin-pack` \
+     (`scripts/package-plugin.sh`), which stages the library under \
+     `backend/<target-triple>/` and writes the `libraries` map";
 
 /// The Rust target triple this host selects plugin libraries for.
 #[must_use]

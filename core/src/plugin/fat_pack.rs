@@ -54,11 +54,24 @@ pub enum MultiPlatformPackError {
         found: usize,
     },
 
-    /// `backend/` mixes flat libraries (legacy) with target-triple directories.
+    /// `backend/` holds a library directly instead of in a target-triple
+    /// directory. A native package names every library by its target triple.
     #[error(
-        "`backend/` mixes a flat library (`{0}`) with target-triple directories; use one layout"
+        "`backend/{0}` is a flat library; stage each native library as \
+         `backend/<target-triple>/<library>` (`scripts/package-plugin.sh` does this when it \
+         builds the backend crate)"
     )]
-    MixedBackendLayout(String),
+    FlatBackendLibrary(String),
+
+    /// The manifest declares a `terminalBackend`, but `backend/` holds no
+    /// target-triple directory to derive its `libraries` map from.
+    #[error(
+        "the manifest declares a `terminalBackend` but `backend/` holds no \
+         `<target-triple>/` library directory; stage the library as \
+         `backend/<target-triple>/<library>` (`scripts/package-plugin.sh` does this when it \
+         builds the backend crate)"
+    )]
+    BackendWithoutLibraries,
 
     /// Target-triple directories exist but the manifest declares no
     /// `terminalBackend` to attach the libraries to.
@@ -82,13 +95,9 @@ pub enum MultiPlatformPackError {
     #[error("nothing to merge: pass at least one per-platform package")]
     NoMergeInputs,
 
-    /// A merge input is a legacy single-platform package, which does not name
-    /// its target triple.
-    #[error(
-        "`{0}` is a single-platform package without target triples; re-package it with \
-         `--target <triple>` before merging"
-    )]
-    LegacyMergeInput(PathBuf),
+    /// A merge input carries no native libraries, so there is nothing to merge.
+    #[error("`{0}` carries no native libraries; only native packages can be merged")]
+    NoNativeLibraries(PathBuf),
 
     /// Two merge inputs both carry the same platform.
     #[error("platform `{triple}` appears in more than one input (`{first}` and `{second}`)")]
@@ -159,11 +168,11 @@ fn visible_entries(dir: &Path) -> Result<Vec<fs::DirEntry>, std::io::Error> {
 
 /// Derive the `libraries` map from a plugin source's `backend/<triple>/` tree.
 ///
-/// Returns an empty map for a legacy flat `backend/` (or none at all). Each
-/// target-triple directory must hold exactly one library with that platform's
-/// extension (other files beside it are packaged but not mapped). A
-/// sub-directory that is not a valid triple, or a flat library beside triple
-/// directories, is refused rather than guessed.
+/// Returns an empty map when there is no `backend/`. Each target-triple
+/// directory must hold exactly one library with that platform's extension
+/// (other files beside it are packaged but not mapped). A sub-directory that is
+/// not a valid triple, or a library directly in `backend/`, is refused rather
+/// than guessed.
 pub fn platform_library_map(
     source_dir: &Path,
 ) -> Result<BTreeMap<String, String>, PluginPackError> {
@@ -172,7 +181,6 @@ pub fn platform_library_map(
         return Ok(BTreeMap::new());
     }
     let mut map = BTreeMap::new();
-    let mut flat_library: Option<String> = None;
     for entry in visible_entries(&backend)? {
         let name = entry.file_name().to_string_lossy().into_owned();
         if !entry.file_type()?.is_dir() {
@@ -180,8 +188,8 @@ pub fn platform_library_map(
                 .extension()
                 .and_then(|e| e.to_str())
                 .is_some_and(|e| matches!(e, "dll" | "so" | "dylib"));
-            if is_library && flat_library.is_none() {
-                flat_library = Some(name);
+            if is_library {
+                return Err(MultiPlatformPackError::FlatBackendLibrary(name).into());
             }
             continue;
         }
@@ -205,29 +213,30 @@ pub fn platform_library_map(
         }
         map.insert(name.clone(), format!("{BACKEND_DIR}/{name}/{}", libs[0]));
     }
-    if let (Some(flat), false) = (flat_library, map.is_empty()) {
-        return Err(MultiPlatformPackError::MixedBackendLayout(flat).into());
-    }
     Ok(map)
 }
 
 /// Return `manifest_json` with the `libraries` map derived from the source's
 /// `backend/<triple>/` tree injected into its terminal backend.
 ///
-/// Unchanged when the tree is a legacy flat layout. A manifest that already
-/// declares a map must match the tree exactly.
+/// Unchanged for a plugin without a native backend. A terminal backend needs
+/// at least one target-triple directory, and a manifest that already declares
+/// a map must match the tree exactly.
 pub(crate) fn inject_library_map(
     source_dir: &Path,
     manifest_json: &str,
 ) -> Result<String, PluginPackError> {
     let detected = platform_library_map(source_dir)?;
-    if detected.is_empty() {
-        return Ok(manifest_json.to_owned());
-    }
     let manifest = parse_manifest(manifest_json)?;
     let Some(backend) = manifest.extensions.terminal_backend else {
+        if detected.is_empty() {
+            return Ok(manifest_json.to_owned());
+        }
         return Err(MultiPlatformPackError::LibrariesWithoutBackend.into());
     };
+    if detected.is_empty() {
+        return Err(MultiPlatformPackError::BackendWithoutLibraries.into());
+    }
     if !backend.libraries.is_empty() {
         if backend.libraries == detected {
             return Ok(manifest_json.to_owned());
@@ -315,7 +324,7 @@ fn load_merge_input(path: &Path) -> Result<MergeInput, PluginPackError> {
         .map(|b| b.libraries)
         .unwrap_or_default();
     if libraries_map.is_empty() {
-        return Err(MultiPlatformPackError::LegacyMergeInput(path.to_path_buf()).into());
+        return Err(MultiPlatformPackError::NoNativeLibraries(path.to_path_buf()).into());
     }
     let mut entries = read_entries(path)?;
     let manifest_bytes = entries
@@ -456,16 +465,13 @@ fn stage_and_pack(
 }
 
 /// List a package's platform entries (target triple, path, SHA-256), sorted by
-/// triple. Empty for a legacy single-platform package or one without a native
-/// backend. The package is fully validated first.
+/// triple. Empty for a package without a native backend. The package is fully
+/// validated first.
 pub fn package_platform_entries(package: &Path) -> Result<Vec<PlatformEntry>, PluginPackError> {
     let manifest = validate_package(package)?;
     let Some(backend) = manifest.extensions.terminal_backend else {
         return Ok(Vec::new());
     };
-    if backend.libraries.is_empty() {
-        return Ok(Vec::new());
-    }
     let entries = read_entries(package)?;
     Ok(backend
         .libraries

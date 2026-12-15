@@ -811,13 +811,9 @@ mod tests {
     /// `bytes`, the way the manager lays it out.
     fn install_native(root: &std::path::Path, permissions: &str, bytes: &[u8]) {
         let dir = root.join("p");
-        std::fs::create_dir_all(dir.join("backend")).unwrap();
-        let lib = format!(
-            "{}p{}",
-            std::env::consts::DLL_PREFIX,
-            std::env::consts::DLL_SUFFIX
-        );
-        std::fs::write(dir.join("backend").join(lib), bytes).unwrap();
+        let host = termihub_core::plugin::host_target_triple();
+        std::fs::create_dir_all(dir.join("backend").join(host)).unwrap();
+        std::fs::write(dir.join("backend").join(host).join("lib.bin"), bytes).unwrap();
         let manifest = format!(
             r#"{{
                 "id": "p", "name": "P", "version": "1.0.0", "author": "a",
@@ -825,7 +821,8 @@ mod tests {
                 "platforms": ["linux", "macos", "windows"],
                 "permissions": {permissions},
                 "extensions": {{ "terminalBackend": {{
-                    "connectionType": "p", "displayName": "P", "configSchema": {{}}
+                    "connectionType": "p", "displayName": "P", "configSchema": {{}},
+                    "libraries": {{ "{host}": "backend/{host}/lib.bin" }}
                 }} }}
             }}"#
         );
@@ -1134,13 +1131,13 @@ mod tests {
     }
 
     #[test]
-    fn preview_marks_host_and_legacy_packages_supported() {
+    fn preview_marks_host_packages_supported_and_map_less_ones_not() {
         let host = host_target_triple();
         let with_host = backend_manifest(&format!(
             r#", "libraries": {{ "{host}": "backend/{host}/lib" }}"#
         ));
         assert!(package_preview(with_host, None).platform_supported);
-        assert!(package_preview(backend_manifest(""), None).platform_supported);
+        assert!(!package_preview(backend_manifest(""), None).platform_supported);
         assert_eq!(get_plugin_host_platform(), host);
     }
 

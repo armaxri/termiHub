@@ -24,7 +24,7 @@ use std::time::Duration;
 
 mod plugin_fixture;
 mod plugin_runner_support;
-use plugin_fixture::{artifact_name, fixture_library, Variant};
+use plugin_fixture::{fixture_library, install_library, with_host_library, Variant};
 
 use termihub_core::connection::{plugin_type_id, ConnectionType, ConnectionTypeRegistry};
 use termihub_core::plugin::{
@@ -155,9 +155,8 @@ fn manifest(id: &str, api: &str) -> String {
 /// Lay a plugin down under `root/<id>` and return its `InstalledPlugin`.
 fn install(root: &Path, lib: &Path, id: &str, api: &str) -> InstalledPlugin {
     let dir = root.join(id);
-    std::fs::create_dir_all(dir.join("backend")).unwrap();
-    std::fs::copy(lib, dir.join("backend").join(artifact_name())).unwrap();
-    let src = manifest(id, api);
+    install_library(&dir, lib);
+    let src = with_host_library(&manifest(id, api));
     std::fs::write(dir.join("manifest.json"), &src).unwrap();
     let manifest = parse_manifest(&src).unwrap();
     manifest.validate().unwrap();

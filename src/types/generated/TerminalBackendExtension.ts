@@ -23,7 +23,9 @@ configSchema: import("../plugin").JsonSchema,
  * conventionally `backend/<triple>/<lib>`). The host loads only the entry
  * for its own triple (see `super::platform`).
  *
- * Empty (the key absent) for a **legacy single-platform** package whose
- * library sits flat in `backend/` and is picked by file extension.
+ * Required in a package: the packer derives it from the source's
+ * `backend/<triple>/` tree, so a source manifest leaves the key out. A
+ * package whose terminal backend has no map is refused at install and at
+ * load.
  */
 libraries?: { [key in string]: string }, };

@@ -32,12 +32,11 @@ depends on which extension points the plugin provides.
 ```text
 my-plugin.termihub-plugin (ZIP)
 ├── manifest.json           # required — plugin metadata and declarations
-├── backend/                # optional — native Rust dynamic library, either
-│   │                       #   one directory per target triple (multi-platform):
+├── backend/                # optional — native Rust dynamic library,
+│   │                       #   one directory per target triple:
 │   ├── x86_64-pc-windows-msvc/my_plugin.dll
 │   ├── x86_64-unknown-linux-gnu/libmy_plugin.so
-│   ├── aarch64-apple-darwin/libmy_plugin.dylib
-│   │                       #   …or a single flat library (single-platform)
+│   └── aarch64-apple-darwin/libmy_plugin.dylib
 ├── frontend/               # optional — JavaScript/CSS assets
 │   ├── index.js            #   frontend entry point
 │   └── styles.css          #   styles
@@ -52,9 +51,9 @@ Constraints enforced on install:
 - `manifest.json` must exist at the archive root and pass full validation.
 - The manifest's `apiVersion` must be compatible with the host (see
   [API-version compatibility](#api-version-compatibility)).
-- A multi-platform package must carry a library for the installing host's target
-  triple; otherwise the install is refused with _"not available for this
-  platform"_ (see [Multi-platform packages](#multi-platform-packages)).
+- A package with a native backend must carry the manifest `libraries` map and a
+  library for the installing host's target triple; otherwise the install is
+  refused (see [Multi-platform packages](#multi-platform-packages)).
 
 ## The manifest
 
@@ -884,14 +883,14 @@ Consequences for authors:
 
 Use the `package-plugin` helper from the repository root. It validates the
 manifest, builds the backend `cdylib` if the source is a Rust crate, stages the
-compiled library into `backend/`, zips the layout above, and **round-trip
+compiled library into `backend/<target-triple>/`, zips the layout above, and **round-trip
 validates** the result against the same checks the host applies on install.
 
 ```bash
 # JSON-only plugin (no native code):
 ./scripts/package-plugin.sh examples/plugins/solarized-night-theme --out dist --no-build
 
-# Native backend plugin (builds the cdylib, then packages):
+# Native backend plugin (builds the cdylib for this machine, then packages):
 ./scripts/package-plugin.sh examples/plugins/echo-backend --out dist
 
 # …built with the exact rustc termiHub releases use (.github/rust-version):
@@ -911,7 +910,7 @@ the same way (e.g. `examples/plugins/log-highlighter`). On Windows use
 ```mermaid
 flowchart LR
     A[plugin source dir] --> B{Cargo.toml?}
-    B -- yes --> C[cargo build --release per --target<br/>stage cdylib into backend/ or backend/triple/]
+    B -- yes --> C[cargo build --release per target<br/>stage cdylib into backend/triple/]
     B -- no --> D[use source tree]
     C --> E[termihub-plugin-pack]
     D --> E
@@ -925,12 +924,12 @@ flowchart LR
 ### The ABI check
 
 Before writing anything, the packager checks every native library under
-`backend/` (flat or `backend/<triple>/`) against the manifest `apiVersion`. The
+`backend/<triple>/` against the manifest `apiVersion`. The
 library's ABI is authoritative, so a disagreement fails packaging with an error
 naming both versions:
 
 ```text
-error: manifest `apiVersion` is "1.0" but `backend/libecho_backend.dylib` exports
+error: manifest `apiVersion` is "1.0" but `backend/aarch64-apple-darwin/libecho_backend.dylib` exports
 plugin ABI 1.1; set `apiVersion` to "1.1" (the library's ABI is authoritative)
 ```
 
@@ -950,7 +949,7 @@ A library **without** the marker (one that hand-writes
 warning:
 
 ```text
-warning: cannot verify manifest `apiVersion` "1.1" against `backend/libmy_plugin.so`:
+warning: cannot verify manifest `apiVersion` "1.1" against `backend/x86_64-unknown-linux-gnu/libmy_plugin.so`:
 the library embeds no ABI marker. …
 ```
 
@@ -962,8 +961,8 @@ marker is packaging metadata only: the host never reads or requires it.
 
 ### Multi-platform packages
 
-A single `.termihub-plugin` can carry the native backend for several platforms.
-Each library lives under `backend/<target-triple>/`, and the terminal backend's
+A `.termihub-plugin` carries its native backend for one or more platforms. Each
+library lives under `backend/<target-triple>/`, and the terminal backend's
 `libraries` map in the manifest names the library for every triple:
 
 ```json
@@ -982,7 +981,11 @@ Each library lives under `backend/<target-triple>/`, and the terminal backend's
 You never write the map by hand: the packer derives it from the `backend/<triple>/`
 tree and injects it into the packaged manifest (a map you do declare must match
 the tree exactly). Each triple directory holds exactly one library with that
-platform's extension.
+platform's extension. Every package with a native backend carries the map, even
+for a single platform: the packer refuses a library placed directly in
+`backend/`, and the host refuses a native package without the map at install
+and at load, telling you to re-package it with `termihub-plugin-pack`
+(`scripts/package-plugin.sh`).
 
 **How the host picks a library.** At install and load the host looks up **its
 own** Rust target triple (e.g. `aarch64-apple-darwin`) in the map and ignores
@@ -998,16 +1001,14 @@ ships for (Windows uses `x86_64-pc-windows-msvc`, not `-gnu`):
   platforms it does ship. Nothing is extracted. The install dialog explains this
   up front: it says the package is not available for this computer and lists the
   platforms it does support, with no install action.
-- The install dialog and the plugin detail panel list a multi-platform package's
+- The install dialog and the plugin detail panel list a native package's
   **Supported platforms** by friendly name (_macOS (Apple Silicon)_, _Windows x64_,
   _Linux ARM64_, …; any other triple is shown as-is) and mark _This computer_.
-  A single-platform package shows _Current platform only (legacy package)_.
-- A package **without** a `libraries` map is a single-platform package:
-  its one library sits flat in `backend/` and is found by the OS's
-  dynamic-library extension.
 
-**Building one.** Build every target on one machine when you have the
-cross-toolchains (`rustup target add <triple>` plus a linker for it):
+**Building one.** Without `--target`, `package-plugin` builds for this machine
+and stages the library under its triple. Build every target on one machine when
+you have the cross-toolchains (`rustup target add <triple>` plus a linker for
+it):
 
 ```bash
 # One package with several platforms (`host` = this machine's triple):
@@ -1030,7 +1031,7 @@ and Windows) and merge the per-platform packages:
 
 The merge refuses inputs that differ in anything but their native libraries
 (manifest fields, README, themes/frontend files), a platform that appears twice,
-and single-platform packages without target triples (re-package those with `--target`).
+and packages without native libraries.
 It re-hashes every platform entry of the result against its input and prints
 them. Input signatures are dropped — sign the merged package (`--sign`). To list
 any package's platform entries and their SHA-256:

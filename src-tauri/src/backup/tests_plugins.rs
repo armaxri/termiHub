@@ -32,13 +32,17 @@ pub(super) fn theme_manifest(id: &str, version: &str) -> String {
     .to_string()
 }
 
+/// The library [`native_manifest`] maps; an installed native plugin carries it.
+const NATIVE_LIB: &str = "backend/x86_64-unknown-linux-gnu/libnative.so";
+
 fn native_manifest(id: &str) -> String {
     json!({
         "id": id, "name": "Native", "version": "1.0.0", "author": "tester",
         "description": "native plugin", "license": "MIT", "apiVersion": "1.0",
         "platforms": ["linux", "macos", "windows"], "permissions": ["terminal"],
         "extensions": {"terminalBackend": {
-            "connectionType": "native", "displayName": "Native", "configSchema": {}
+            "connectionType": "native", "displayName": "Native", "configSchema": {},
+            "libraries": {"x86_64-unknown-linux-gnu": NATIVE_LIB}
         }}
     })
     .to_string()
@@ -84,7 +88,7 @@ fn populated_source() -> (tempfile::TempDir, Value) {
         src.path(),
         NATIVE_ID,
         &native_manifest(NATIVE_ID),
-        &[("backend/libnative.so", &[0u8, 1, 2, 255])],
+        &[(NATIVE_LIB, &[0u8, 1, 2, 255])],
     );
     let key = generate_keypair("ACME");
     let publisher = json!({
@@ -206,7 +210,7 @@ fn plugins_round_trip_with_state_signers_settings_and_publishers() {
         b"{\"bg\":\"#000\"}"
     );
     assert_eq!(
-        file(dst.path(), NATIVE_ID, "backend/libnative.so"),
+        file(dst.path(), NATIVE_ID, NATIVE_LIB),
         vec![0u8, 1, 2, 255]
     );
 

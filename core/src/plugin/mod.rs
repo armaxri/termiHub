@@ -103,8 +103,8 @@ pub use fat_pack::{
     PlatformEntry,
 };
 pub use host::{
-    find_backend_library, select_backend_library, BackendLoadOptions, HostError, HostLifecycleHook,
-    LoadedPluginInfo, PluginHost,
+    select_backend_library, BackendLoadOptions, HostError, HostLifecycleHook, LoadedPluginInfo,
+    PluginHost,
 };
 pub use host_context::{
     prepare_plugin_data_dir, remove_plugin_data_dir, PluginDataDirError, PLUGIN_DATA_DIR_NAME,

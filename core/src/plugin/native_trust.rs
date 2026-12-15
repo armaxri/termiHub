@@ -692,31 +692,23 @@ impl NativeTrustStore {
 /// ([`super::host::select_backend_library`]) under `plugins_root/<id>/`: for a
 /// multi-platform package that is the entry for **this host's** target
 /// triple from the installed manifest, so the acknowledgment binds to the
-/// library that will actually be loaded — never another platform's. A plugin
-/// dir without a `manifest.json` falls back to the legacy extension scan. Fails
-/// when the manifest is unreadable, the plugin has no backend library (not a
-/// native plugin, an ambiguous/missing library, or no entry for this platform)
-/// or the file cannot be read — callers must treat a failure as "cannot
-/// acknowledge", never as consent.
+/// library that will actually be loaded — never another platform's. Fails
+/// when the manifest is missing or unreadable, the plugin has no backend
+/// library (not a native plugin, no `libraries` map, a missing library, or no
+/// entry for this platform) or the file cannot be read — callers must treat a
+/// failure as "cannot acknowledge", never as consent.
 pub fn native_library_hash(plugins_root: &Path, id: &str) -> Result<String, NativeTrustError> {
     let plugin_dir = plugins_root.join(id);
     let not_found =
         |msg: String| NativeTrustError::Io(std::io::Error::new(std::io::ErrorKind::NotFound, msg));
-    let lib_path = match std::fs::read_to_string(plugin_dir.join(MANIFEST_FILE_NAME)) {
-        Ok(json) => {
-            let manifest = parse_manifest(&json).map_err(|e| not_found(e.to_string()))?;
-            let backend = manifest
-                .extensions
-                .terminal_backend
-                .ok_or_else(|| not_found(format!("plugin `{id}` declares no native backend")))?;
-            super::host::select_backend_library(&plugin_dir, &backend)
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            super::host::find_backend_library(&plugin_dir)
-        }
-        Err(e) => return Err(NativeTrustError::Io(e)),
-    }
-    .map_err(|e| not_found(e.to_string()))?;
+    let json = std::fs::read_to_string(plugin_dir.join(MANIFEST_FILE_NAME))?;
+    let manifest = parse_manifest(&json).map_err(|e| not_found(e.to_string()))?;
+    let backend = manifest
+        .extensions
+        .terminal_backend
+        .ok_or_else(|| not_found(format!("plugin `{id}` declares no native backend")))?;
+    let lib_path = super::host::select_backend_library(&plugin_dir, &backend)
+        .map_err(|e| not_found(e.to_string()))?;
     super::signature::sha256_file(&lib_path).map_err(NativeTrustError::Io)
 }
 
@@ -974,11 +966,29 @@ mod tests {
                 "platforms": ["linux", "macos", "windows"],
                 "permissions": {permissions}, {extra}
                 "extensions": {{ "terminalBackend": {{
-                    "connectionType": "p", "displayName": "P", "configSchema": {{}}
+                    "connectionType": "p", "displayName": "P", "configSchema": {{}},
+                    "libraries": {{ "{host}": "backend/{host}/lib.bin" }}
                 }} }}
-            }}"#
+            }}"#,
+            host = super::super::platform::host_target_triple()
         ))
         .expect("test manifest parses")
+    }
+
+    /// Install plugin `p` under `root`: `manifest` plus `bytes` as the library
+    /// it maps for this host.
+    fn write_installed(root: &std::path::Path, m: &PluginManifest, bytes: &[u8]) {
+        let dir = root.join("p");
+        let lib_dir = dir
+            .join("backend")
+            .join(super::super::platform::host_target_triple());
+        std::fs::create_dir_all(&lib_dir).unwrap();
+        std::fs::write(lib_dir.join("lib.bin"), bytes).unwrap();
+        std::fs::write(
+            dir.join(MANIFEST_FILE_NAME),
+            serde_json::to_string(m).unwrap(),
+        )
+        .unwrap();
     }
 
     /// A store with native plugins on and `p` acknowledged for `binding`.
@@ -1160,21 +1170,9 @@ mod tests {
     fn native_trust_binding_reads_the_installed_manifest_and_library() {
         let tmp = tempfile::TempDir::new().unwrap();
         let root = tmp.path();
-        let dir = root.join("p");
-        std::fs::create_dir_all(dir.join("backend")).unwrap();
-        let lib_name = format!(
-            "{}p{}",
-            std::env::consts::DLL_PREFIX,
-            std::env::consts::DLL_SUFFIX
-        );
         let bytes = b"library bytes";
-        std::fs::write(dir.join("backend").join(lib_name), bytes).unwrap();
         let m = manifest(r#"["terminal", "network"]"#, None, None);
-        std::fs::write(
-            dir.join(MANIFEST_FILE_NAME),
-            serde_json::to_string(&m).unwrap(),
-        )
-        .unwrap();
+        write_installed(root, &m, bytes);
 
         let binding = native_trust_binding(root, "p").unwrap();
         assert_eq!(
@@ -1182,7 +1180,7 @@ mod tests {
             TrustBinding::new(super::super::signature::sha256_digest(bytes), &m)
         );
         // No manifest → cannot acknowledge.
-        std::fs::remove_file(dir.join(MANIFEST_FILE_NAME)).unwrap();
+        std::fs::remove_file(root.join("p").join(MANIFEST_FILE_NAME)).unwrap();
         assert!(native_trust_binding(root, "p").is_err());
     }
 
@@ -1277,20 +1275,8 @@ mod tests {
     fn binding_with_snapshot_describes_one_installed_state() {
         let tmp = tempfile::TempDir::new().unwrap();
         let root = tmp.path();
-        let dir = root.join("p");
-        std::fs::create_dir_all(dir.join("backend")).unwrap();
-        let lib_name = format!(
-            "{}p{}",
-            std::env::consts::DLL_PREFIX,
-            std::env::consts::DLL_SUFFIX
-        );
-        std::fs::write(dir.join("backend").join(lib_name), b"library bytes").unwrap();
         let m = manifest(r#"["terminal"]"#, None, None);
-        std::fs::write(
-            dir.join(MANIFEST_FILE_NAME),
-            serde_json::to_string(&m).unwrap(),
-        )
-        .unwrap();
+        write_installed(root, &m, b"library bytes");
 
         let (binding, snapshot) = native_trust_binding_with_snapshot(root, "p").unwrap();
         let hash = super::super::signature::sha256_digest(b"library bytes");
@@ -1361,18 +1347,31 @@ mod tests {
     fn native_library_hash_matches_the_file_digest() {
         let tmp = tempfile::TempDir::new().unwrap();
         let root = tmp.path();
-        let backend = root.join("echo").join("backend");
-        std::fs::create_dir_all(&backend).unwrap();
-        let lib_name = format!(
-            "{}echo{}",
+        let bytes = b"pretend native library bytes";
+        write_installed(root, &manifest(r#"["terminal"]"#, None, None), bytes);
+
+        let hash = native_library_hash(root, "p").unwrap();
+        assert_eq!(hash, super::super::signature::sha256_digest(bytes));
+    }
+
+    #[test]
+    fn native_library_hash_refuses_a_flat_backend_without_a_library_map() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let root = tmp.path();
+        let mut m = manifest(r#"["terminal"]"#, None, None);
+        if let Some(backend) = m.extensions.terminal_backend.as_mut() {
+            backend.libraries.clear();
+        }
+        write_installed(root, &m, b"library bytes");
+        let flat = root.join("p").join("backend").join(format!(
+            "{}p{}",
             std::env::consts::DLL_PREFIX,
             std::env::consts::DLL_SUFFIX
-        );
-        let bytes = b"pretend native library bytes";
-        std::fs::write(backend.join(lib_name), bytes).unwrap();
+        ));
+        std::fs::write(flat, b"flat library bytes").unwrap();
 
-        let hash = native_library_hash(root, "echo").unwrap();
-        assert_eq!(hash, super::super::signature::sha256_digest(bytes));
+        let err = native_library_hash(root, "p").unwrap_err().to_string();
+        assert!(err.contains("termihub-plugin-pack"), "{err}");
     }
 
     #[test]

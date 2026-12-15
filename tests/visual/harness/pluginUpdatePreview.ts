@@ -27,6 +27,9 @@ export const PLUGIN_UPDATE_PREVIEW = {
         connectionType: "kube-exec",
         displayName: "Kubernetes Exec",
         configSchema: {},
+        libraries: {
+          "x86_64-unknown-linux-gnu": "backend/x86_64-unknown-linux-gnu/libkube_exec.so",
+        },
       },
     },
   },

@@ -119,7 +119,7 @@ fn run(mode: Mode, out: &Path) -> Result<(), termihub_core::plugin::PluginPackEr
         Mode::Inspect(pkg) => {
             let entries = package_platform_entries(&pkg)?;
             if entries.is_empty() {
-                println!("(single-platform package: no target-triple entries)");
+                println!("(no native backend: no target-triple entries)");
             }
             for e in entries {
                 println!("{} {} {}", e.triple, e.sha256, e.path);

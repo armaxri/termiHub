@@ -56,9 +56,9 @@ use super::trust_store::TrustStore;
 /// Everything that can go wrong while loading a plugin's backend library.
 #[derive(Debug, thiserror::Error)]
 pub enum HostError {
-    /// No file with the current platform's dynamic-library extension was found
-    /// under the plugin's `backend/` directory.
-    #[error("no backend library found in `{0}`")]
+    /// The backend library the manifest maps for this host's target triple is
+    /// not a file in the plugin directory.
+    #[error("no backend library found at `{0}`")]
     LibraryNotFound(PathBuf),
 
     /// A multi-platform package ships no native library for this
@@ -74,19 +74,14 @@ pub enum HostError {
         available: String,
     },
 
-    /// More than one file under `backend/` matches the current platform's
-    /// dynamic-library extension, so which one to load is ambiguous. A directory
-    /// scan has no defined order, so silently picking one is nondeterministic and
-    /// a swap vector; the package must ship exactly one library per platform.
-    #[error("ambiguous backend library in `{dir}`: {names} both match `.{ext}`; ship exactly one")]
-    AmbiguousLibrary {
-        /// The `backend/` directory scanned.
-        dir: PathBuf,
-        /// The current platform's dynamic-library extension.
-        ext: String,
-        /// The colliding candidate file names, sorted, comma-joined.
-        names: String,
-    },
+    /// The plugin's terminal backend has no `libraries` map, so there is no
+    /// library to select for this host. Install refuses such a package; this
+    /// covers a plugin directory written some other way.
+    #[error(
+        "the plugin's native backend has no `terminalBackend.libraries` map: {hint}",
+        hint = super::platform::REPACKAGE_HINT
+    )]
+    MissingLibraryMap,
 
     /// The backend library on disk did not match the signed digest it was
     /// verified against, re-checked immediately before load — its bytes changed
@@ -358,7 +353,7 @@ impl From<LoadError> for HostError {
 
 impl HostError {
     /// Whether this failure is specifically an ABI/version incompatibility (or a
-    /// multi-platform package lacking this host's platform), as
+    /// package lacking this host's platform or its `libraries` map), as
     /// opposed to a load or initialization error. The management layer maps the
     /// two to different plugin states.
     #[must_use]
@@ -368,6 +363,7 @@ impl HostError {
             HostError::IncompatibleAbi(_)
                 | HostError::IncompatibleToolchain(_)
                 | HostError::PlatformUnavailable { .. }
+                | HostError::MissingLibraryMap
                 | HostError::RunnerLoad {
                     incompatible: true,
                     ..
@@ -376,62 +372,16 @@ impl HostError {
     }
 }
 
-/// Locate the backend dynamic library inside a plugin directory.
-///
-/// Looks in `<plugin_dir>/backend/` for the file whose extension matches the
-/// current platform's dynamic-library extension
-/// ([`std::env::consts::DLL_EXTENSION`] — `dll` / `so` / `dylib`). A package may
-/// ship all three; this picks the one this OS can load.
-///
-/// Selection is **deterministic** and **ambiguity-rejecting**: a
-/// `read_dir` scan has no defined order, so returning the *first* match made
-/// which library loaded unpredictable when more than one matched — both a
-/// reproducibility problem and a swap vector. Candidates are collected and
-/// sorted; exactly one match is returned, and two-or-more matches for the same
-/// platform extension are refused as [`HostError::AmbiguousLibrary`] rather than
-/// guessed.
-pub fn find_backend_library(plugin_dir: &Path) -> Result<PathBuf, HostError> {
-    let backend_dir = plugin_dir.join("backend");
-    let ext = std::env::consts::DLL_EXTENSION;
-    let entries = std::fs::read_dir(&backend_dir)
-        .map_err(|_| HostError::LibraryNotFound(backend_dir.clone()))?;
-    let mut candidates: Vec<PathBuf> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().and_then(|e| e.to_str()) == Some(ext))
-        .collect();
-    // Deterministic order regardless of the filesystem's scan order.
-    candidates.sort();
-    if candidates.len() > 1 {
-        let names = candidates
-            .iter()
-            .filter_map(|p| p.file_name().and_then(|n| n.to_str()))
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(HostError::AmbiguousLibrary {
-            dir: backend_dir,
-            ext: ext.to_owned(),
-            names,
-        });
-    }
-    candidates
-        .into_iter()
-        .next()
-        .ok_or(HostError::LibraryNotFound(backend_dir))
-}
-
 /// Select the backend library an installed plugin must load **on this host**,
 /// honouring a multi-platform package's manifest mapping.
 ///
-/// * When the terminal backend declares a `libraries` map, the entry for
-///   [`host_target_triple`](super::platform::host_target_triple) is the one and
-///   only candidate; a map without that triple is
-///   [`HostError::PlatformUnavailable`], and a mapped file missing on disk is
-///   [`HostError::LibraryNotFound`]. Other platforms' libraries are never
-///   considered, so the trust hash and signed digest bind to exactly this file.
-/// * Without a map (a legacy single-platform package) this is
-///   [`find_backend_library`]: the one file in `backend/` with this OS's
-///   dynamic-library extension.
+/// The entry of the terminal backend's `libraries` map for
+/// [`host_target_triple`](super::platform::host_target_triple) is the one and
+/// only candidate: a map without that triple is
+/// [`HostError::PlatformUnavailable`], a backend without a map is
+/// [`HostError::MissingLibraryMap`], and a mapped file missing on disk is
+/// [`HostError::LibraryNotFound`]. Other platforms' libraries are never
+/// considered, so the trust hash and signed digest bind to exactly this file.
 ///
 /// The manifest's map is validated at install ([`super::PluginManifest::validate`])
 /// to hold only safe relative paths under `backend/`; the join is re-checked here
@@ -441,7 +391,7 @@ pub fn select_backend_library(
     backend: &TerminalBackendExtension,
 ) -> Result<PathBuf, HostError> {
     if backend.libraries.is_empty() {
-        return find_backend_library(plugin_dir);
+        return Err(HostError::MissingLibraryMap);
     }
     let host = super::platform::host_target_triple();
     let Some(rel) = backend.libraries.get(host) else {
@@ -1371,7 +1321,34 @@ mod tests {
         }
     }
 
+    /// The `host-sec` manifest, its terminal backend mapping this host's
+    /// triple to `backend/<triple>/lib.bin` (see [`write_dummy_backend`]).
     fn manifest_json(permissions: &str, fs_paths: &str) -> String {
+        manifest_json_with_libraries(
+            permissions,
+            fs_paths,
+            &[super::super::platform::host_target_triple()],
+        )
+    }
+
+    /// The `host-sec` manifest with a terminal backend but no `libraries` map.
+    fn flat_manifest_json() -> String {
+        manifest_json_with_libraries(r#"["terminal"]"#, "", &[])
+    }
+
+    /// The `host-sec` manifest with a `libraries` map over `triples`, each
+    /// mapped to `backend/<triple>/lib.bin`; no map key at all when empty.
+    fn manifest_json_with_libraries(permissions: &str, fs_paths: &str, triples: &[&str]) -> String {
+        let libraries = if triples.is_empty() {
+            String::new()
+        } else {
+            let entries = triples
+                .iter()
+                .map(|t| format!("\"{t}\": \"backend/{t}/lib.bin\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(", \"libraries\": {{ {entries} }}")
+        };
         let fs_line = if fs_paths.is_empty() {
             String::new()
         } else {
@@ -1393,7 +1370,7 @@ mod tests {
                     "terminalBackend": {{
                         "connectionType": "host-sec",
                         "displayName": "Host Sec",
-                        "configSchema": {{}}
+                        "configSchema": {{}}{libraries}
                     }}
                 }}
             }}"#
@@ -1520,19 +1497,18 @@ mod tests {
         .to_owned()
     }
 
-    /// Write a dummy backend library for `id` under the host root and return its
-    /// SHA-256. The bytes are not a real dylib — enough to exercise the trust gate,
-    /// which runs before `dlopen`.
+    /// Write a dummy backend library for `id` under the host root, at the path
+    /// [`manifest_json`] maps for this host, and return its SHA-256. The bytes
+    /// are not a real dylib — enough to exercise the trust gate, which runs
+    /// before `dlopen`.
     fn write_dummy_backend(root: &Path, id: &str) -> String {
-        let backend = root.join(id).join("backend");
+        let backend = root
+            .join(id)
+            .join("backend")
+            .join(super::super::platform::host_target_triple());
         std::fs::create_dir_all(&backend).unwrap();
-        let lib_name = format!(
-            "{}{id}{}",
-            std::env::consts::DLL_PREFIX,
-            std::env::consts::DLL_SUFFIX
-        );
         let bytes = b"dummy native library bytes";
-        std::fs::write(backend.join(lib_name), bytes).unwrap();
+        std::fs::write(backend.join("lib.bin"), bytes).unwrap();
         sha256_digest(bytes)
     }
 
@@ -1744,18 +1720,9 @@ mod tests {
     /// A foreign target triple no host running these tests can be.
     const FOREIGN_TRIPLE: &str = "riscv64gc-unknown-none-elf";
 
-    /// `manifest_json` for `host-sec` with a `libraries` map over `triples`, each
-    /// mapped to `backend/<triple>/lib.bin`.
+    /// `manifest_json` for `host-sec` with a `libraries` map over `triples`.
     fn multi_platform_manifest(triples: &[&str]) -> String {
-        let entries = triples
-            .iter()
-            .map(|t| format!("\"{t}\": \"backend/{t}/lib.bin\""))
-            .collect::<Vec<_>>()
-            .join(", ");
-        manifest_json(r#"["terminal"]"#, "").replace(
-            "\"configSchema\": {}",
-            &format!("\"configSchema\": {{}}, \"libraries\": {{ {entries} }}"),
-        )
+        manifest_json_with_libraries(r#"["terminal"]"#, "", triples)
     }
 
     /// Write `backend/<triple>/lib.bin` for each triple under `root/host-sec`,
@@ -1832,15 +1799,25 @@ mod tests {
     }
 
     #[test]
-    fn select_backend_library_without_a_map_uses_the_legacy_scan() {
-        let (_host, tmp) = test_host();
-        write_dummy_backend(tmp.path(), "host-sec");
-        let plugin = installed(&manifest_json(r#"["terminal"]"#, ""));
+    fn select_backend_library_refuses_a_backend_without_a_map() {
+        let tmp = tempfile::TempDir::new().unwrap();
         let dir = tmp.path().join("host-sec");
-        assert_eq!(
-            select_backend_library(&dir, backend_of(&plugin)).unwrap(),
-            find_backend_library(&dir).unwrap()
-        );
+        let backend = dir.join("backend");
+        std::fs::create_dir_all(&backend).unwrap();
+        std::fs::write(
+            backend.join(format!(
+                "{}host-sec{}",
+                std::env::consts::DLL_PREFIX,
+                std::env::consts::DLL_SUFFIX
+            )),
+            b"flat library",
+        )
+        .unwrap();
+        let plugin = installed(&flat_manifest_json());
+        let err = select_backend_library(&dir, backend_of(&plugin)).unwrap_err();
+        assert!(matches!(err, HostError::MissingLibraryMap), "{err:?}");
+        assert!(err.is_incompatible());
+        assert!(err.to_string().contains("termihub-plugin-pack"), "{err}");
     }
 
     #[test]
@@ -2158,70 +2135,6 @@ mod tests {
         );
         assert_eq!(loader::symbol_name(b"foo\0"), "foo");
         assert_eq!(loader::symbol_name(b"bar"), "bar");
-    }
-
-    #[test]
-    fn find_backend_library_missing_dir_is_error() {
-        let tmp = tempfile::TempDir::new().unwrap();
-        let err = find_backend_library(tmp.path()).unwrap_err();
-        assert!(matches!(err, HostError::LibraryNotFound(_)));
-    }
-
-    #[test]
-    fn find_backend_library_picks_current_platform_extension() {
-        let tmp = tempfile::TempDir::new().unwrap();
-        let backend = tmp.path().join("backend");
-        std::fs::create_dir_all(&backend).unwrap();
-        // Ship all three platform artifacts; the loader must pick this OS's.
-        std::fs::write(backend.join("plugin.dll"), b"").unwrap();
-        std::fs::write(backend.join("libplugin.so"), b"").unwrap();
-        std::fs::write(backend.join("libplugin.dylib"), b"").unwrap();
-        // A non-library file must be ignored.
-        std::fs::write(backend.join("README.md"), b"").unwrap();
-
-        let found = find_backend_library(tmp.path()).unwrap();
-        let ext = found.extension().and_then(|e| e.to_str()).unwrap();
-        assert_eq!(ext, std::env::consts::DLL_EXTENSION);
-    }
-
-    #[test]
-    fn find_backend_library_rejects_ambiguous_candidates() {
-        // Two files matching the current platform's extension make the pick
-        // ambiguous: rather than load a nondeterministically-chosen one, the
-        // loader refuses.
-        let tmp = tempfile::TempDir::new().unwrap();
-        let backend = tmp.path().join("backend");
-        std::fs::create_dir_all(&backend).unwrap();
-        let ext = std::env::consts::DLL_EXTENSION;
-        std::fs::write(backend.join(format!("liba.{ext}")), b"").unwrap();
-        std::fs::write(backend.join(format!("libb.{ext}")), b"").unwrap();
-
-        match find_backend_library(tmp.path()) {
-            Err(HostError::AmbiguousLibrary { names, .. }) => {
-                // Deterministically sorted, so both names appear in a stable order.
-                assert!(names.contains(&format!("liba.{ext}")));
-                assert!(names.contains(&format!("libb.{ext}")));
-            }
-            other => panic!("expected AmbiguousLibrary, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn find_backend_library_single_match_is_deterministic() {
-        // Exactly one candidate for this platform is returned unambiguously,
-        // regardless of any non-matching siblings.
-        let tmp = tempfile::TempDir::new().unwrap();
-        let backend = tmp.path().join("backend");
-        std::fs::create_dir_all(&backend).unwrap();
-        let ext = std::env::consts::DLL_EXTENSION;
-        std::fs::write(backend.join(format!("libonly.{ext}")), b"").unwrap();
-        std::fs::write(backend.join("notes.txt"), b"").unwrap();
-
-        let found = find_backend_library(tmp.path()).unwrap();
-        assert_eq!(
-            found.file_name().unwrap(),
-            format!("libonly.{ext}").as_str()
-        );
     }
 
     #[test]

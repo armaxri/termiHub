@@ -110,6 +110,36 @@ pub fn artifact_name() -> String {
     )
 }
 
+/// The in-package path of the fixture library for this host:
+/// `backend/<host-triple>/<artifact_name>`.
+pub fn host_library_path() -> String {
+    format!(
+        "backend/{}/{}",
+        termihub_core::plugin::host_target_triple(),
+        artifact_name()
+    )
+}
+
+/// `manifest_src` with its terminal backend's `libraries` map naming
+/// [`host_library_path`] for this host, the layout [`install_library`] lays
+/// down.
+pub fn with_host_library(manifest_src: &str) -> String {
+    let mut value: serde_json::Value =
+        serde_json::from_str(manifest_src).expect("fixture manifest is JSON");
+    value["extensions"]["terminalBackend"]["libraries"] = serde_json::json!({
+        termihub_core::plugin::host_target_triple(): host_library_path()
+    });
+    value.to_string()
+}
+
+/// Copy `lib` into an installed plugin directory at [`host_library_path`].
+pub fn install_library(plugin_dir: &Path, lib: &Path) {
+    let dest = plugin_dir.join(host_library_path());
+    std::fs::create_dir_all(dest.parent().expect("library has a parent dir"))
+        .expect("create the backend library dir");
+    std::fs::copy(lib, dest).expect("copy the backend library");
+}
+
 /// The shared target directory for `variant`.
 fn shared_target_dir(variant: Variant) -> PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("test-plugin-{}", variant.tag()))

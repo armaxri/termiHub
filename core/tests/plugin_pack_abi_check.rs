@@ -12,7 +12,7 @@ use std::process::Command;
 mod plugin_fixture;
 use plugin_fixture::{fixture_library, Variant};
 
-use termihub_core::plugin::{pack_plugin_with_report, PluginPackError};
+use termihub_core::plugin::{host_target_triple, pack_plugin_with_report, PluginPackError};
 use termihub_plugin_api::AbiVersion;
 
 /// A native-plugin manifest declaring `api_version`.
@@ -39,13 +39,14 @@ fn manifest(api_version: &str) -> String {
     )
 }
 
-/// Stage a legacy single-platform source tree: `variant`'s library flat in
-/// `backend/` plus a manifest declaring `api_version`.
+/// Stage a source tree: `variant`'s library under `backend/<host-triple>/`
+/// plus a manifest declaring `api_version`.
 fn stage(work: &Path, variant: Variant, api_version: &str) -> PathBuf {
     let lib = fixture_library(variant, work);
     let src = work.join("src");
-    std::fs::create_dir_all(src.join("backend")).unwrap();
-    std::fs::copy(&lib, src.join("backend").join(lib.file_name().unwrap())).unwrap();
+    let lib_dir = src.join("backend").join(host_target_triple());
+    std::fs::create_dir_all(&lib_dir).unwrap();
+    std::fs::copy(&lib, lib_dir.join(lib.file_name().unwrap())).unwrap();
     std::fs::write(src.join("manifest.json"), manifest(api_version)).unwrap();
     src
 }
@@ -136,10 +137,12 @@ fn cli_fails_on_a_mismatch_naming_both_versions() {
 fn cli_warns_but_packs_a_library_without_a_marker() {
     let work = tempfile::TempDir::new().unwrap();
     let src = work.path().join("src");
-    std::fs::create_dir_all(src.join("backend")).unwrap();
+    let triple = "x86_64-unknown-linux-gnu";
+    std::fs::create_dir_all(src.join("backend").join(triple)).unwrap();
     // A library the packer cannot read an ABI from (e.g. a hand-written
     // `termihub_plugin_abi_version` without the marker).
-    std::fs::write(src.join("backend/libunmarked.so"), b"\x7fELF no marker").unwrap();
+    let library = format!("backend/{triple}/libunmarked.so");
+    std::fs::write(src.join(&library), b"\x7fELF no marker").unwrap();
     std::fs::write(src.join("manifest.json"), manifest("1.1")).unwrap();
 
     let output = run_packer(&src, &work.path().join("dist"));
@@ -148,7 +151,28 @@ fn cli_warns_but_packs_a_library_without_a_marker() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stdout.contains("Created"), "{stdout}");
     assert!(
-        stderr.contains("warning:") && stderr.contains("backend/libunmarked.so"),
+        stderr.contains("warning:") && stderr.contains(&library),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn cli_refuses_a_flat_backend_library_with_the_staging_hint() {
+    let work = tempfile::TempDir::new().unwrap();
+    let src = work.path().join("src");
+    std::fs::create_dir_all(src.join("backend")).unwrap();
+    std::fs::write(src.join("backend/libflat.so"), b"\x7fELF flat").unwrap();
+    std::fs::write(src.join("manifest.json"), manifest("1.1")).unwrap();
+
+    let output = run_packer(&src, &work.path().join("dist"));
+    assert!(!output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stdout.contains("Created"), "{stdout}");
+    assert!(
+        stderr.contains("backend/libflat.so")
+            && stderr.contains("backend/<target-triple>/<library>")
+            && stderr.contains("scripts/package-plugin.sh"),
         "{stderr}"
     );
 }
