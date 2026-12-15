@@ -98,6 +98,18 @@ pub enum HostError {
         actual: String,
     },
 
+    /// The load carried no expected digest, so the library could not be pinned
+    /// to the hash the user approved; it is refused before anything is mapped
+    /// (#7709).
+    #[error(
+        "backend library `{path}` has no expected digest; the runner loads only a library \
+         pinned to its approved hash"
+    )]
+    MissingExpectedDigest {
+        /// The library path that was refused.
+        path: PathBuf,
+    },
+
     /// The backend library changed while it was being loaded: after the load,
     /// the pinned handle no longer hashes to the verified digest, or (on
     /// path-loading platforms) the path no longer names the hashed file. The
@@ -332,6 +344,7 @@ impl From<LoadError> for HostError {
                 expected,
                 actual,
             },
+            LoadError::MissingExpectedDigest { path } => HostError::MissingExpectedDigest { path },
             LoadError::LibraryChangedDuringLoad { path, detail } => {
                 HostError::LibraryChangedDuringLoad { path, detail }
             }

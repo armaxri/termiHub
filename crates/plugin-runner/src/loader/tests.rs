@@ -14,23 +14,45 @@ fn info() -> LoadedPluginInfo {
     }
 }
 
-#[test]
-fn a_missing_library_fails_to_open() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("absent.plugin");
-    let prepared = prepare_plugin_library(&path, &BackendLoadOptions::default())
-        .expect("nothing to pin without a digest");
-    assert!(matches!(prepared.load(), Err(LoadError::Open { .. })));
+/// The `sha256:<hex>` digest of `path`, as the host approves it.
+fn digest_of(path: &std::path::Path) -> String {
+    use sha2::{Digest, Sha256};
+    let bytes = std::fs::read(path).unwrap();
+    format!("{DIGEST_ALGORITHM}:{}", hex::encode(Sha256::digest(bytes)))
 }
 
+/// #7709: the runner maps no library that is not pinned to a digest. A load
+/// without one is refused at the pin step, before `dlopen` is attempted (a
+/// garbage file would otherwise fail with `Open`).
 #[test]
-fn a_file_that_is_not_a_library_fails_to_open() {
+fn a_load_without_an_expected_digest_is_refused_before_anything_is_mapped() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("garbage.plugin");
     std::fs::write(&path, b"not a shared library").unwrap();
+    let err = prepare_plugin_library(&path, &BackendLoadOptions::default())
+        .expect_err("a load without a digest is refused");
+    assert!(err.to_string().contains("no expected digest"), "{err}");
+    assert!(!err.is_incompatible());
     let err = load_plugin_library(&path, &BackendLoadOptions::default())
         .err()
-        .expect("garbage never loads");
+        .expect("a load without a digest is refused");
+    assert!(err.to_string().contains("no expected digest"), "{err}");
+}
+
+/// A matching digest pins the library and the load goes on to `dlopen`: the
+/// garbage file then fails to open, so the pin step accepted it.
+#[test]
+fn a_matching_digest_pins_the_library_and_the_load_proceeds() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("garbage.plugin");
+    std::fs::write(&path, b"not a shared library").unwrap();
+    let digest = digest_of(&path);
+    let options = BackendLoadOptions {
+        expected_digest: Some(&digest),
+        ..BackendLoadOptions::default()
+    };
+    let prepared = prepare_plugin_library(&path, &options).expect("the digest matches");
+    let err = prepared.load().err().expect("garbage never loads");
     assert!(matches!(err, LoadError::Open { .. }), "{err}");
     assert!(!err.is_incompatible());
 }

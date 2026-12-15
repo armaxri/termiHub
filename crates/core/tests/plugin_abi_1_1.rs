@@ -32,12 +32,22 @@ use termihub_core::plugin::{
     InstalledPlugin, NativeTrustStore, PluginHost, PluginState, ToolchainIncompatibility,
     CURRENT_PLUGIN_ABI_VERSION, PLUGIN_DATA_DIR_NAME,
 };
+use termihub_core::util::sha256::sha256_hex_of_file;
 use termihub_plugin_runner::loader::{load_plugin_library, PluginLibrary};
 
 /// Open `path` with the runner's loader — the exact gate sequence the
-/// sandboxed runner applies — mapping its error as the host does.
+/// sandboxed runner applies — mapping its error as the host does. The library
+/// is pinned to its own digest, as the host pins it to the approved hash.
 fn load_with(path: &Path, options: &BackendLoadOptions<'_>) -> Result<PluginLibrary, HostError> {
-    load_plugin_library(path, options).map_err(HostError::from)
+    let digest = format!(
+        "sha256:{}",
+        sha256_hex_of_file(path).expect("hash the library")
+    );
+    let options = BackendLoadOptions {
+        expected_digest: Some(&digest),
+        ..*options
+    };
+    load_plugin_library(path, &options).map_err(HostError::from)
 }
 
 fn load(path: &Path) -> Result<PluginLibrary, HostError> {
