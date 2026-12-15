@@ -61,6 +61,13 @@ be retired (termiHub #4125).
   `README.md`). It is the only change left to submit upstream; see
   [Retiring the fork](#retiring-the-fork).
 
+- **Update 2026-12-15 (#7596): reviewed up to master `8eb753d4`.** The three commits after
+  `0db28d5d` are server-side (`d6a26476`, `185dcd11`) or an opt-in client feature (`8eb753d4`,
+  RDPDR over a dynamic channel); none is ported (see `README.md`). Master still fails to decode
+  an unknown MajorFunction, crates.io still has 0.9.1, so the fork stays. Retiring it needs the
+  #5124 delta submitted upstream and released; nothing for it has been submitted yet (the open
+  IronRDP#2748 is the `ironrdp-cliprdr` fix, not this one).
+
 - **Base:** upstream `ironrdp-rdpdr` `0.9.1`, tag `ironrdp-rdpdr-v0.9.1`, commit
   `e16c983308897170cb5f70053d9afa5122499753` (until #5139: `0.9.0`, commit
   `b13befa0db86f48f523a0b2b007e399f9811e0ec`; until #5117: `0.7.0`, tag

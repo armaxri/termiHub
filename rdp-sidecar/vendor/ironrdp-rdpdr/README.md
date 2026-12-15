@@ -63,6 +63,19 @@ IronRDP#2645), a server-side API. After the release, master touches the crate on
 release bookkeeping (`e54630c8`). No commit completes an unknown MajorFunction, so change 1 stays
 fork-only.
 
+Reviewed again up to master
+[`8eb753d4`](https://github.com/Devolutions/IronRDP/commit/8eb753d4aa5e9fa9a8dbcca35707e92777788373)
+(2026-12-15, [#7596]); nothing was ported:
+
+- `d6a26476` (report drive requests that will never complete, IronRDP#2657) and `185dcd11`
+  (report each drive request's CompletionId, IronRDP#2656) change only `src/server.rs`, the
+  server side of the channel. The sidecar is an RDP client and does not use `RdpdrServer`.
+- `8eb753d4` (RDPDR over a dynamic virtual channel, IronRDP#2731) adds the
+  `Rdpdr::DVC_CHANNEL_NAME` constant and `PROTOCOL.md`, an opt-in client feature the sidecar
+  does not use. It is not a fix.
+
+None of them touches `DeviceIoRequest::decode`, so master still fails an unknown MajorFunction.
+
 Retire the fork once an `ironrdp-rdpdr` release completes an unknown MajorFunction instead of
 failing to decode it (steps in `UPSTREAM.md`). Apart from change 1, everything is byte-for-byte
 upstream 0.9.1 (the manifest is the registry-normalized one with a header added).
@@ -74,6 +87,7 @@ upstream 0.9.1 (the manifest is the registry-normalized one with a header added)
 [#5124]: https://github.com/armaxri/termiHub/issues/5124
 [#5139]: https://github.com/armaxri/termiHub/issues/5139
 [#5809]: https://github.com/armaxri/termiHub/issues/5809
+[#7596]: https://github.com/armaxri/termiHub/issues/7596
 
 ---
 
