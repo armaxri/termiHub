@@ -270,3 +270,7 @@ mod tests {
         assert_eq!(split("a.txt"), (".", "a.txt"));
     }
 }
+
+#[cfg(test)]
+#[path = "sftp_replace_write_tests.rs"]
+mod write_tests;

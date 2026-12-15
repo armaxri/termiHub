@@ -149,3 +149,7 @@ pub async fn fs_replace_file(
 #[cfg(test)]
 #[path = "replace_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "replace_write_tests.rs"]
+mod write_tests;

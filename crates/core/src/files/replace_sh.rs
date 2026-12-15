@@ -260,3 +260,7 @@ mod tests {
         assert_eq!(mode, 0o640);
     }
 }
+
+#[cfg(all(test, unix, feature = "docker"))]
+#[path = "replace_sh_write_tests.rs"]
+mod write_tests;
