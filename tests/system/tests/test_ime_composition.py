@@ -1,6 +1,6 @@
 """IME composition commits exactly once in the terminal and the editor (#3059).
 
-Follow-up of I18N-016 (PR #3058), which covered composition through the
+Builds on PR #3058, which covered composition through the
 ``useEditorKeyboard`` hook in jsdom. This replays an input method's DOM event
 sequence in the **real WebView** of each OS through the ``compose`` bridge verb —
 ``keydown`` 229, ``compositionstart``, ``compositionupdate`` + ``input`` per

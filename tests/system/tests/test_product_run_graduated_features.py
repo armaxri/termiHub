@@ -4,7 +4,7 @@ The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` found these advertised core features hidden behind
 Settings ▸ General ▸ Allow experimental features, a switch with an amber "may
-break" warning (R-007), so most users would never find them. They graduated:
+break" warning, so most users would never find them. They graduated:
 with experimental features OFF the activity bar shows Services,
 Network tools and, since the Automations merge (#5818), Automations, and each
 opens its sidebar. Macros and Workflows no longer show. A view the user hid stays hidden. The

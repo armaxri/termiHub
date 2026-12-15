@@ -1,5 +1,4 @@
-"""Performance suite — ported from the WebdriverIO ``performance.test.js`` and
-``performance-stress.test.js`` to the Python bridge harness (#811).
+"""Performance suite, on the Python bridge harness (#811).
 
 Validates termiHub's design target of **40 concurrent local-shell terminals**
 without degradation, and logs creation throughput, tab-switch latency, and

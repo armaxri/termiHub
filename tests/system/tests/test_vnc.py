@@ -1,4 +1,4 @@
-"""VNC end-to-end UI tests through the bridge harness (TIN-006).
+"""VNC end-to-end UI tests through the bridge harness.
 
 ``core/tests/vnc.rs`` covers the ``vnc`` backend against real servers, but
 nothing covered a VNC session through the app itself: opening the tab, mounting
@@ -21,7 +21,7 @@ canvas element exists.
 
 The ``vnc_fixtures`` / ``vnc_vencrypt_fixtures`` session fixtures bring the
 containers up (naming a service activates its compose profile). The macOS and
-Windows nightly legs have no Linux Docker daemon (TIN-007 / CI-020). There
+Windows nightly legs have no Linux Docker daemon. There
 ``vnc_server_fixtures`` starts the pure-Python scripted server instead
 (``termihub_harness/vnc_server.py``, #7323), so the render, status-bar, resize
 and reconnect suites run in WKWebView and WebView2; they read the server's port

@@ -2,8 +2,8 @@
 
 The product-run UI review saw the agent's "update available" notice rendered
 as three columns inside the 260 px sidebar row: the text wrapped one word per
-line and ran off the bottom (R-001), and "Apply now" did not say what it does
-(R-012). The row now carries only a compact marker; the notice is a full-width
+line and ran off the bottom, and "Apply now" did not say what it does.
+The row now carries only a compact marker; the notice is a full-width
 strip under the row ("Update to v<x> available", a short note, Later and the
 apply button). The button says when the update happens (#7039): "Update when
 sessions close" while sessions are open, "Restart agent and update" when none

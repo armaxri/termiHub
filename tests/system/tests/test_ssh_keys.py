@@ -1,4 +1,4 @@
-"""SSH key-authentication system tests (ported from infrastructure/ssh-keys.test.js).
+"""SSH key-authentication system tests.
 
 Exercises the key-auth UI flow against the key-only ssh-keys container (2203):
 plain ed25519, a passphrase-protected key, and a PEM-format RSA key.

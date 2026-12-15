@@ -3,8 +3,8 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw every new local tab read "Terminal", and so did each
-"Closed “Terminal”" reopen toast (R-152); an agent's shell tab read
-"Shell: /bin/bash" and its session "local session" (R-014). A new local tab is
+"Closed “Terminal”" reopen toast; an agent's shell tab read
+"Shell: /bin/bash" and its session "local session". A new local tab is
 now named after its shell and numbered when the name is taken (``zsh``,
 ``zsh 2``, ``zsh 3``), the reopen toast names the tab it closed, and an agent
 shell tab reads ``<agent> · bash`` (graded on the agent phase's shell tab in
@@ -61,7 +61,7 @@ def test_grade_numbered_shell_tabs_pass():
 
 
 def test_grade_identical_terminal_tabs_fail():
-    # The R-152 shape: every tab reads "Terminal".
+    # The failing shape: every tab reads "Terminal".
     problems = local_tab_name_problems(["Terminal"] * 3, "zsh")
     assert any("generic name" in p for p in problems)
     assert any("same" in p for p in problems)
@@ -79,7 +79,7 @@ def test_grade_agent_tab_names_the_agent():
 
 
 def test_grade_old_agent_tab_fails():
-    # The R-014 shape.
+    # The failing shape.
     problems = agent_tab_name_problems("Shell: /bin/bash", "pi", "/bin/bash")
     assert any("does not name the agent" in p for p in problems)
     assert any("want 'pi · bash'" in p for p in problems)

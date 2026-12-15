@@ -1,7 +1,7 @@
 """Built-in (Monaco) file editor: open, dirty/save, status bar, indent, language.
 
-Ported from ``tests/e2e/editor.test.js`` onto the Python bridge harness (#809),
-with the cursor-move and Ctrl+S keybinding checks restored in #866.
+Runs on the Python bridge harness (#809), including the cursor-move and Ctrl+S
+keybinding checks (#866).
 
 Monaco renders to a canvas, so most assertions map to **store state** —
 ``editorStatus`` (Ln/Col, indent, EOL, encoding, language) and ``editorDirtyTabs``

@@ -3,12 +3,12 @@
 The UI review of run ``20261123T215628Z`` found three problems in the main
 window's chrome:
 
-* R-022: the activity bar's glyphs were hard to place (a clapperboard for
+* The activity bar's glyphs were hard to place (a clapperboard for
   macros, a scroll for the log viewer), and the Saved header carried three
   unlabelled icons (new folder, "+", import).
-* R-096: the compact empty line offered its own "New connection" link right
+* The compact empty line offered its own "New connection" link right
   under the header's "+", a second entry point in one sidebar.
-* R-088: the sidebar headers were uppercase with letter-spacing, unlike the
+* The sidebar headers were uppercase with letter-spacing, unlike the
   sentence case the copy style asks for everywhere else.
 
 The app tags each activity-bar item with a ``data-icon`` naming its glyph.
@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Mapping, Optional, Sequence
 
-#: Glyphs a first-time user could not place (R-022).
+#: Glyphs a first-time user could not place.
 UNCLEAR_GLYPHS = {"clapperboard": "automations", "scroll-text": "the log viewer"}
 #: The glyphs the fix chose for the two items the review named.
 EXPECTED_GLYPHS = {"activity-bar-automations": "zap", "activity-bar-logs": "file-text"}
@@ -132,7 +132,7 @@ def heading_case_problems(headings: Mapping[str, tuple[str, str]]) -> list[str]:
 
 
 def empty_line_problems(compact: bool, has_link: bool) -> list[str]:
-    """The compact empty line must not repeat the header's create action (R-096)."""
+    """The compact empty line must not repeat the header's create action."""
     if compact and has_link:
         return ["the compact empty line repeats 'New connection' under the New menu"]
     return []

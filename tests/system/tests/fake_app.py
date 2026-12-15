@@ -21,7 +21,7 @@ Handler = Callable[[dict[str, Any]], dict[str, Any]]
 # Bridge actions ``dispatcher_like`` deliberately does NOT answer (it replies
 # ``unhandled``). Together with the actions it does handle, this must cover
 # ``termihub_harness.protocol.BRIDGE_ACTIONS`` exactly — the contract test
-# (test_bridge_protocol_contract.py, MOCK-010) fails otherwise, so a new command
+# (test_bridge_protocol_contract.py) fails otherwise, so a new command
 # forces a conscious choice: fake it here, or list it as unhandled.
 UNHANDLED_ACTIONS: frozenset[str] = frozenset(
     {

@@ -1,6 +1,5 @@
 """Guided-manual native input: OS drag-and-drop, IME, emoji picker, focus (#913).
 
-Ported from the retired ``tests/manual/native-input.yaml`` (TIN-017, #3764).
 The bridge injects synthetic DOM events inside the webview, so three paths
 never go through it: native OS file drops (Tauri reports physical screen
 coordinates), IME composition (the OS input method owns the preedit and the

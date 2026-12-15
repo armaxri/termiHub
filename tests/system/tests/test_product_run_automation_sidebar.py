@@ -149,7 +149,7 @@ def test_grade_row_layout_passes():
 
 
 def test_grade_switch_away_from_its_sentence_fails():
-    # The R-077 shape: one could not tell which row the switch belongs to.
+    # The failing shape: one could not tell which row the switch belongs to.
     problems = row_layout_problems(_layout(switch=_box(190, 170, 28, 16)))
     assert problems == ["the switch is not beside its sentence"]
     assert row_layout_problems(_layout(switch=_box(160, 130, 28, 16))) == [
@@ -161,7 +161,7 @@ def test_grade_switch_away_from_its_sentence_fails():
 
 
 def test_grade_hidden_run_control_fails():
-    # The R-075 shape: workflow rows had no visible run control.
+    # The failing shape: workflow rows had no visible run control.
     assert row_layout_problems(_layout(run=None)) == ["the row has no run control"]
     assert row_layout_problems(_layout(run=_box(190, 95, 0, 26))) == ["the run is not laid out"]
 

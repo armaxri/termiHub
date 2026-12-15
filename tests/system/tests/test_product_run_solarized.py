@@ -4,11 +4,11 @@ Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 ``--product-run``). The UI review of run 20261113T080834Z found, in the
 Solarized themes:
 
-- R-053: the selected sidebar row was base2 on the base3 sidebar (~1.1:1), so
+- The selected sidebar row was base2 on the base3 sidebar (~1.1:1), so
   only the thin left bar showed the selection;
-- R-060: "connected" / success painted Solarized's olive green, ~23° of hue
+- "connected" / success painted Solarized's olive green, ~23° of hue
   from the warning yellow, so it read as "connecting";
-- R-061: Solarized Light placeholders were nearly as dark as entered text and
+- Solarized Light placeholders were nearly as dark as entered text and
   the off toggle drew a dark knob that read as "on".
 
 These grades read what the WebView resolved: the selected row's rendered

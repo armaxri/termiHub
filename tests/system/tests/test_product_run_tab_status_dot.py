@@ -88,7 +88,7 @@ def test_grade_connected_dot_once_ready_passes():
 
 
 def test_grade_the_old_green_dot_at_the_question_fails():
-    """The R-171 reading: green 'Connected' while the startup question waits."""
+    """The failing reading: green 'Connected' while the startup question waits."""
     problems = tab_dot_problems(_dot("connected", "Connected"), "waiting")
     assert "dot reads tab__state-dot--connected before the shell's first prompt" in problems
     assert any(p.startswith("dot aria-label while waiting is 'Connected'") for p in problems)

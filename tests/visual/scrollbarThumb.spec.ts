@@ -1,5 +1,5 @@
 /**
- * An overflowing scroller paints a thumb you can see (#6167, audit UI-016 b).
+ * An overflowing scroller paints a thumb you can see (#6167 b).
  *
  * The thumb is persistent (#3144), but a 0.45–0.5 alpha grey on a transparent
  * track measured under 2:1 against the panels it sits on, which reads as no

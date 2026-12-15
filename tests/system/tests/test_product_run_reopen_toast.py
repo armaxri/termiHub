@@ -3,7 +3,7 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw three identical "Closed “Terminal” · Reopen" toasts
-stacked over the connection editor (R-010): nobody could tell which Reopen
+stacked over the connection editor: nobody could tell which Reopen
 restored which tab, and they hid the Shell, Starting directory and Initial
 command fields. Closes within a short window now share ONE toast, replaced in
 place: a single close names the tab ("Closed “web”" · Reopen), several read
@@ -81,7 +81,7 @@ def test_grade_single_close_names_the_tab():
 
 
 def test_grade_stacked_toasts_fail():
-    # The R-010 shape: one identical toast per closed tab.
+    # The failing shape: one identical toast per closed tab.
     items = []
     for i in range(3):
         items += [_item("Closed “Terminal”", 500 + 60 * i), _item("Reopen", 520 + 60 * i)]
@@ -206,7 +206,7 @@ class TestProductRunReopenToast(
             self.evidence(f"toast items {[(i['text'] or i.get('label'), i['rect']) for i in items]}")
             problems = reopen_toast_problems(items, [name])
             # The step's main capture shows the toast, before Reopen takes it
-            # down (#5956, R-017); a second capture shows the reopened tab.
+            # down (#5956); a second capture shows the reopened tab.
             self.shot()
             assert not problems, problems
             self._reopen([name])

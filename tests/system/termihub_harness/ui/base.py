@@ -95,10 +95,10 @@ class HarnessMixin:
 
         Editor Save buttons stay focusable and clickable while their form is
         invalid (#5284/#5917). Some say so with ``aria-disabled="true"``, some only
-        with ``data-invalid`` (the automation editor, A-023): clicking one reveals
+        with ``data-invalid`` (the automation editor): clicking one reveals
         the errors instead of saving. :meth:`is_disabled` alone would read such
         a button as enabled.
-        """
+"""
         if self.is_disabled(test_id):
             return True
         return any(

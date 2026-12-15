@@ -1,4 +1,4 @@
-"""Multi-window bridge routing against fake app windows (TIN-014, #3720).
+"""Multi-window bridge routing against fake app windows (#3720).
 
 Every native window of the app is its own page with its own in-app bridge, and
 each dials the runner tagged with its window label. These prove the runner side

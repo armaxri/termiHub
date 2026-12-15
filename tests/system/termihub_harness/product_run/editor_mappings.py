@@ -15,8 +15,8 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-#: The collapsed built-in section (heading + disclosure button) stays this short.
-#: The unfolded table was ~2600 px (R-029).
+#: The collapsed built-in section (heading + disclosure button) stays this short.:
+#The unfolded table was ~2600 px.
 MAX_COLLAPSED_SECTION_HEIGHT = 120.0
 #: The built-in filter the live step types, and what each row must then mention.
 FILTER_QUERY = "docker"

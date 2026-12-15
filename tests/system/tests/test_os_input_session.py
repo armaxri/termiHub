@@ -3,12 +3,11 @@
 - An *environment refusal* (global input not allowed here, another termiHub
   alive, a host that cannot inject) is the same for every test of the step, so
   the first one ends the session with one clear message naming the lane and
-  the cause, instead of failing every test the same way (TST-002).
+  the cause, instead of failing every test the same way.
 - A per-test miss is not one: a calibration that found no window, or a
   frontmost window that is not the test instance's, stays an ordinary failure
   (a cover is stepped around, #6143/#6145, not turned into a refusal).
-- A native dialog a failed test left open is closed before the next test
-  (TST-012).
+- A native dialog a failed test left open is closed before the next test.
 - The step runs with no reruns.
 """
 

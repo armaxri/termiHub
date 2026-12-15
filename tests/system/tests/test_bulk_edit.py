@@ -2,7 +2,7 @@
 
 "Edit N connections…" (#7231) rewrites a field of many saved connections at
 once, and Undo is the only way back. It shipped on two unit suites that each
-mock the other half (audit 2026-12, T-04). Here the real app is driven and the
+mock the other half. Here the real app is driven and the
 result is graded on ``connections.json``:
 
 * select three SSH connections and a local shell, change the username: the

@@ -193,9 +193,9 @@ class SshPhaseUi(HarnessMixin):
     def hostkey_compare_problems(self, *, connection: str, changed: bool) -> list[str]:
         """The open prompt's connection-name and comparison-aid problems (#5862), or ``[]``.
 
-        Every prompt must name ``connection`` (R-111); a changed-key prompt must
-        also carry the comparison aid (R-109).
-        """
+        Every prompt must name ``connection``; a changed-key prompt must
+        also carry the comparison aid.
+"""
         exists = self.driver.exists
         shown = self.driver.get_text(HOSTKEY_CONNECTION) if exists(HOSTKEY_CONNECTION) else None
         problems = connection_problems(shown, connection)

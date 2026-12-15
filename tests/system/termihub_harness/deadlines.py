@@ -1,4 +1,4 @@
-"""Per-operation harness deadlines, sized from observed CI timings (#3660, WA-CI-006).
+"""Per-operation harness deadlines, sized from observed CI timings (#3660).
 
 This replaces the old global ``TERMIHUB_WAIT_SCALE=2`` that CI set on the
 macOS/Windows legs, which doubled *every* budget: it hid genuinely slow

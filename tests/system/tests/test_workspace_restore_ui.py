@@ -1,4 +1,4 @@
-"""Save a layout, restart the app, and check it comes back (TIN-013, #3778).
+"""Save a layout, restart the app, and check it comes back (#3778).
 
 The backend save/load round trips have unit tests. This suite drives the whole
 user journey through the real app instead. It lays out tabs in a split, persists
@@ -435,7 +435,7 @@ class TestWorkspaceRestoreUi(
         launch = f"workspace-launch-{workspace_id}"
         self.wait(lambda: self.driver.exists(launch), what="the saved workspace in the sidebar")
         self.driver.click(launch)
-        # Launching over live sessions asks first (UX-026). Only confirm if asked.
+        # Launching over live sessions asks first. Only confirm if asked.
         self.wait(
             lambda: self.driver.exists(CONFIRM_LAUNCH_DIALOG)
             or self._layout_shape() == expected,

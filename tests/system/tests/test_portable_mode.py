@@ -15,8 +15,8 @@ Each suite asserts what the old manual items checked by eye:
   created or changed in the installed-mode profile config dir.
 
 The marker suite also checks that a moved portable binary is exempt from the
-shell-integration "reinstall" banner (the portable half of SI-5/6/7). The data
-suite covers the single-instance rules for portable mode (PER-005 / SM-025):
+shell-integration "reinstall" banner (the portable half of). The data
+suite covers the single-instance rules for portable mode:
 two portable folders run at once, and a ``kill -9`` that leaves
 ``data/.termihub.lock`` behind does not block the next launch.
 

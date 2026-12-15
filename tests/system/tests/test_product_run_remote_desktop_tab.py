@@ -10,8 +10,8 @@ Two parts in one file:
   loopback. The tab is protocol-blind (VNC and RDP render through one
   component), so one protocol grades both.
 
-What the usability review of run ``20261123T215628Z`` found (R-074, R-116,
-R-117, R-129, R-136): the waiting overlay said "Connecting to …" while the
+What the usability review of run ``20261123T215628Z`` found:
+the waiting overlay said "Connecting to …" while the
 stepper showed Connect and Authenticate done, with no way to stop the wait; the
 toolbar was never seen; nothing said whether keystrokes go to the remote
 desktop; and the scale mode was not shown.

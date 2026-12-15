@@ -1,4 +1,4 @@
-"""Artifact names in the nightly workflow are unique per matrix leg (#4339, TIN2-006).
+"""Artifact names in the nightly workflow are unique per matrix leg (#4339).
 
 A manual dispatch defaults to ``branch=both``, so each OS runs a develop leg AND a
 main leg. ``actions/upload-artifact`` v4 artifacts are immutable per run, so when

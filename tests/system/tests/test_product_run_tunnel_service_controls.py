@@ -2,7 +2,7 @@
 
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
-``20261123T215628Z`` (R-046) found tunnel and service rows with only a name, a
+``20261123T215628Z`` found tunnel and service rows with only a name, a
 muted description and a grey dot: the Start / Stop control appeared on hover
 only and the dot did not say what it meant. Each row now keeps its run control
 visible at rest on the trailing edge, like a macro's Play, and its dot names

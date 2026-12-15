@@ -1,4 +1,4 @@
-"""Unit tests for the per-operation deadlines and timing recorder (#3660, WA-CI-006).
+"""Unit tests for the per-operation deadlines and timing recorder (#3660).
 
 Machinery group (no app): pure functions plus a ``FakeApp`` round trip, so these
 run anywhere without a build.

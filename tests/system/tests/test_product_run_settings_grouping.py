@@ -3,12 +3,12 @@
 Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 ``--product-run``). The usability review of run ``20261123T215628Z`` found:
 
-- **R-041 / R-051**: Schedules, Plugins and Import & migration hid under a folded
+- Schedules, Plugins and Import & migration hid under a folded
   Advanced group; SSH defaults and the File browser default sat under General.
-- **R-125**: Monitoring sat under the Terminal group, though it is about hosts.
-- **R-052**: two backup places, Security's "Credential vault backup" and Backup
+- Monitoring sat under the Terminal group, though it is about hosts.
+- Two backup places, Security's "Credential vault backup" and Backup
   & restore, with "vault" words also for the OS Keychain.
-- **R-018**: schedules listed in Settings and in the Automations sidebar, with
+- Schedules listed in Settings and in the Automations sidebar, with
   different controls.
 
 Since #5860 the nav groups settings by what they are about: Connections holds
@@ -96,13 +96,13 @@ def page_problems(
     if not schedules_open:
         problems.append("Settings ▸ Schedules has no Open schedules button")
     if schedules_list_in_settings:
-        problems.append("Settings ▸ Schedules still shows a second schedules list (R-018)")
+        problems.append("Settings ▸ Schedules still shows a second schedules list")
     if not sidebar_list_after_open:
         problems.append("Open schedules does not show the Automations sidebar's list")
     if not security_points_to_backup:
         problems.append("Security does not point to Backup & restore")
     if old_vault_actions:
-        problems.append(f"Security still offers its own export: {sorted(old_vault_actions)} (R-052)")
+        problems.append(f"Security still offers its own export: {sorted(old_vault_actions)}")
     if not older_export_restore:
         problems.append("Backup & restore cannot restore an older password export")
     return problems
@@ -264,6 +264,6 @@ def test_the_old_pages_are_named():
     problems = page_problems(**old)
     assert problems[0].startswith("still under General: ")
     assert "'toggle-file-browser' missing from Connection defaults" in problems
-    assert "Settings ▸ Schedules still shows a second schedules list (R-018)" in problems
-    assert any("(R-052)" in p for p in problems)
+    assert "Settings ▸ Schedules still shows a second schedules list" in problems
+    assert any("Security still offers its own export" in p for p in problems)
     assert "Backup & restore cannot restore an older password export" in problems

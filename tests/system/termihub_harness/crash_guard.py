@@ -24,7 +24,7 @@ four places, each tied to the PIDs of the apps this pytest process launched
   report's ``pid`` / ``parentPid`` / ``responsiblePid``. A copy goes to
   ``artifacts/crashes/<test>/attempt-<n>/``.
 * **app crash report**: the app's own panic hook writes
-  ``<log dir>/crash-reports/crash-<time>-<pid>.txt`` (OBS-010). Only a report
+  ``<log dir>/crash-reports/crash-<time>-<pid>.txt``. Only a report
   whose ``<pid>`` is one of the launched apps counts, so the reports suites
   seed for the crash-notice grades do not. It is copied the same way.
 * **panic in the app log**: a ``panicked at`` line, or the app panic hook's

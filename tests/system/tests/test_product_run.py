@@ -727,7 +727,7 @@ class TestProductRunChecklist(
 
     # ── 4. settings wording ───────────────────────────────────────────────────
     def _advanced_heading(self) -> str:
-        """The folded Advanced group's own label, without its summary (#5860, G-007).
+        """The folded Advanced group's own label, without its summary (#5860).
 
         Folded, the toggle also lists what it holds ("X server, Portable mode")
         in a nested span; that summary is not part of the heading.

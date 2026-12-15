@@ -1,8 +1,8 @@
 """The product run's agent-setup output grade (#5822), without an app.
 
 The setup terminal printed raw octal escapes (``\\360\\237\\232\\200 === termiHub
-Agent Setup ===``) because the script passed them to ``echo`` (R-002), and
-showed ``rm -f``/``rmdir`` cleanup commands as its main content (R-057). The
+Agent Setup ===``) because the script passed them to ``echo``, and
+showed ``rm -f``/``rmdir`` cleanup commands as its main content. The
 live ``agent.setup.terminal-lifecycle`` step applies this grade to the real
 setup tab; these tests pin the grade itself and run in the normal (per-PR)
 lane. The product run itself is hand-triggered.
@@ -63,7 +63,7 @@ def test_a_dev_build_version_with_its_branch_passes():
 
 
 def test_the_nested_branch_summary_of_run_20261124T122947Z_fails():
-    # R-006: "Agent installed (v0.1.0 (branch: develop)) at …" nested its parentheses.
+    # "Agent installed (v0.1.0 (branch: develop)) at …" nested its parentheses.
     nested = GOOD.replace(
         "Agent v0.1.0 installed at", "Agent installed (v0.1.0 (branch: develop)) at"
     )

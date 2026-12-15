@@ -1,7 +1,7 @@
 """Favorites in the real app: a star survives a restart and a round trip (#7325).
 
 Favorites (#7230) and offline agent favorites (#7237) shipped on mocked unit
-tests and the IPC-mock visual lane only (audit 2026-12, T-04). Here the real
+tests and the IPC-mock visual lane only. Here the real
 app is driven:
 
 * star a connection from its row menu: the Favorites group lists it and

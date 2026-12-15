@@ -1,4 +1,4 @@
-"""Hermetic default settings for every app the harness launches (#5388, TST-005).
+"""Hermetic default settings for every app the harness launches (#5388).
 
 Left alone, the app under test checks GitHub for an update five seconds after
 every launch: about 1,300 internet calls per nightly, whose rate-limit answers

@@ -2,9 +2,9 @@
 
 The second product run's UI review saw the "…" menu mix a toggle ("Show
 hidden files") and a toggle-sounding command ("Follow terminal folder") with
-no checked state (R-011), "Sort by" duplicate the column headers and hide the
-current direction (R-079, R-122), near-identical New file / New folder icons
-next to Up / Upload (R-011), and no hint which folder the menu acts on (R-123).
+no checked state, "Sort by" duplicate the column headers and hide the
+current direction, near-identical New file / New folder icons
+next to Up / Upload, and no hint which folder the menu acts on.
 
 Now the menu opens with a muted line naming its folder; "Show hidden files" is
 a checkbox entry ticked while on; the cwd command reads "Show the terminal's

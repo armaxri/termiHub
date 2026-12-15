@@ -6,7 +6,7 @@ backend has written it to its JSON store in the suite's isolated config dir,
 kills and relaunches the app with :meth:`~termihub_harness.SystemTest.restart_app`,
 asserts the history is shown again, then clears it:
 
-* **Network tool run history (PROD-032)** — ping ``127.0.0.1``, stop, restart,
+* **Network tool run history** — ping ``127.0.0.1``, stop, restart,
   the ping panel's History row is back and Re-run refills the host field; Clear
   empties it. Then, with recording turned off in Settings → Sessions, a new ping
   is not recorded.
@@ -200,7 +200,7 @@ class TestHistoryRestart(
             what=f"history recording={enabled} saved to settings.json",
         )
 
-    # ── PROD-032: network tool run history ───────────────────────────────────
+    # ── Network tool run history ─────────────────────────────────────────────
     def test_network_tool_run_history_survives_restart(self):
         self.start_ping("127.0.0.1")
         self._ping_until_reply_then_stop()

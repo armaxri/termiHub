@@ -1,4 +1,4 @@
-"""Machinery tests for the JS error gate (#5364, TST-011).
+"""Machinery tests for the JS error gate (#5364).
 
 Parsing, diffing, allowlist matching and the modes are pure, so they run
 against fakes here; one end-to-end check runs a throwaway pytest session in a

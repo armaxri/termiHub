@@ -1,4 +1,4 @@
-"""A per-run ``known_hosts`` file for the app under test (#4339, MOCK2-002).
+"""A per-run ``known_hosts`` file for the app under test (#4339).
 
 The app's SSH host-key check trusts a key recorded in ``known_hosts`` without a
 prompt (#1969). The harness's throwaway sshd endpoints (:mod:`.local_agent`)

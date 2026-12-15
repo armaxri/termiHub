@@ -1,9 +1,6 @@
 """Terminal auto-scroll: respect the user's scroll position (#504).
 
-Ported from ``tests/e2e/terminal-auto-scroll.test.js`` onto the Python bridge
-harness (#809). The original drove xterm with synthetic mouse-wheel gestures and
-read ``buffer.active.viewportY/baseY`` through ``browser.execute`` — neither of
-which the bridge offered. This port uses two bridge verbs added for it:
+Runs on the Python bridge harness (#809), through two bridge verbs:
 
 - ``scroll_terminal(lines, to_bottom=…)`` — routes through xterm's own
   ``scrollLines``/``scrollToBottom``, firing the same ``onScroll`` a wheel gesture

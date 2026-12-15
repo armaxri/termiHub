@@ -2,11 +2,11 @@
 
 The UI review of run ``20261123T215628Z`` found:
 
-1. **R-050** (``security-none``): with "Don't save passwords", Shared credentials
+1. With "Don't save passwords", Shared credentials
    and Credential vault backup (Back up saved passwords since #5860) kept their
    full description paragraphs next to
    the "Credential storage is off — choose … above" line.
-2. **R-157** (``touchid-note``): the "Unlock with Touch ID" hint was two lines of
+2. The "Unlock with Touch ID" hint was two lines of
    conditions shown before the unlock was on.
 
 The grades are pure functions (:mod:`termihub_harness.product_run.security_page`);
@@ -77,10 +77,10 @@ def test_a_collapsed_section_passes():
 
 
 def test_the_old_description_with_storage_off_is_named():
-    # Before #5875 (R-050): the paragraph stayed above the storage-off line.
+    # Before #5875: the paragraph stayed above the storage-off line.
     s = _collapsed(description=True, text=f"Shared credentials\n{DESCRIPTION}\n{OFF_LINE}")
     problems = collapsed_section_problems(s)
-    assert any("R-050" in p for p in problems)
+    assert any("description paragraph still shows" in p for p in problems)
     assert any("more than its heading and one line" in p for p in problems)
 
 
@@ -119,7 +119,7 @@ def test_the_short_hint_passes_before_and_after_enabling():
 
 
 def test_the_old_two_line_hint_is_named():
-    # Before #5876 (R-157): the conditions sat in the hint, wrapped to two lines.
+    # Before #5876: the conditions sat in the hint, wrapped to two lines.
     problems = touchid_hint_problems(
         OLD_HINT, hint_height=31.0, line_height=15.4, unlock_on=False, conditions=None
     )

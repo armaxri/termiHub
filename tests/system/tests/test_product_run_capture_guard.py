@@ -172,7 +172,7 @@ def _step(suite: Suite, step_id: str) -> dict[str, Any]:
 
 
 def test_cleanup_before_the_end_capture_fails_as_a_harness_error(tmp_path, monkeypatch):
-    """The R-154 shape: the body cancels the dialog, the end capture shows the sidebar."""
+    """The failing shape: the body cancels the dialog, the end capture shows the sidebar."""
     driver = FakeDriver({"automation-editor-dialog": IN_FRAME})
     suite = _suite(tmp_path, driver, monkeypatch)
     with suite.step("complaints.toasts.dialog", "Toast", expect="the editor open",
@@ -200,7 +200,7 @@ def test_a_main_capture_taken_before_cleanup_replaces_the_end_capture(tmp_path, 
 
 
 def test_a_group_below_the_fold_fails_until_it_is_scrolled_into_view(tmp_path, monkeypatch):
-    """The R-092 shape: Command marks under the fold of Settings ▸ Terminal."""
+    """The failing shape: Command marks under the fold of Settings ▸ Terminal."""
     driver = FakeDriver({"settings-command-marks": BELOW_FOLD})
     suite = _suite(tmp_path, driver, monkeypatch)
     with suite.step("settings.command-marks.grouped", "Marks",

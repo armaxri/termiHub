@@ -86,7 +86,7 @@ class TestProductRunTouchIdNote(
                 f"a protection note shows while the unlock is off: {self.driver.get_text(NOTE)!r}"
             )
             hint = self.driver.get_text(HINT).strip()
-            assert hint == SHORT_HINT, f"the toggle's hint reads {hint!r} (R-157)"
+            assert hint == SHORT_HINT, f"the toggle's hint reads {hint!r}"
             assert not self.driver.exists(CONDITIONS), "the conditions show while the unlock is off"
             self.evidence("unlock off, no protection note")
 

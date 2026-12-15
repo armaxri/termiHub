@@ -99,7 +99,7 @@ def test_a_registered_page_passes():
 
 
 def test_the_old_vocabulary_fails():
-    # R-032: 'Not registered' beside 'Install'.
+    # 'Not registered' beside 'Install'.
     m = _page(status="Not registered", primary="Install")
     problems = file_manager_page_problems(m, PLACE)
     assert "status reads 'Not registered', want 'Not added to Finder'" in problems
@@ -112,7 +112,7 @@ def test_the_old_nav_label_fails():
 
 
 def test_a_dot_icon_fails():
-    # R-105 / R-138: the icon shrank to a dot beside the long label.
+    # The icon shrank to a dot beside the long label.
     m = _page(nav_icon={"x": 10.0, "y": 0.0, "width": 4.0, "height": 16.0})
     assert any("a dot" in p for p in file_manager_page_problems(m, PLACE))
 
@@ -122,7 +122,7 @@ def test_a_missing_icon_fails():
 
 
 def test_the_reorder_hint_on_an_empty_list_fails():
-    # R-032: "drag the handle or arrow buttons" while the list is empty.
+    # "drag the handle or arrow buttons" while the list is empty.
     m = _page(entries_hint="Drag the handle or use the arrow buttons to reorder.")
     assert any("reorder hint shows with 0" in p for p in file_manager_page_problems(m, PLACE))
 
@@ -159,7 +159,7 @@ def test_a_plain_offer_passes():
 
 
 def test_the_old_offer_fails():
-    # R-035: 'Install' far right, unstyled, and '›' as separator.
+    # 'Install' far right, unstyled, and '›' as separator.
     m = _offer(
         text="Add “Open in termiHub” to your file manager? You can also do this later in "
         "Settings › File manager integration.",
@@ -209,7 +209,7 @@ def test_the_offer_buttons_are_read_on_the_buttons_not_their_labels():
 
 
 def test_the_later_note_must_point_at_settings():
-    # R-108: after Not now nothing said where to find it again.
+    # After Not now nothing said where to find it again.
     assert later_note_problems(f"You can add it any time in {SETTINGS_PATH}.") == []
     assert later_note_problems(None) == ["nothing says where to find the offer after Not now"]
     assert later_note_problems("Maybe later.") != []

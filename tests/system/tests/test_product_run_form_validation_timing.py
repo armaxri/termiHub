@@ -224,7 +224,7 @@ class TestProductRunDialogValidationTiming(ProductRunUi, AutomationPhaseUi, Side
             "forms.dialog-validation-timing",
             "A new automation shows no error until a field is left or Save is tried; "
             "Save stays clickable and then shows every reason (#5917)",
-            expect="#5917, A-023: the new-automation dialog opens clean, Save looks usable and the "
+            expect="#5917: the new-automation dialog opens clean, Save looks usable and the"
             "footer says what is missing; after Save, Name and the empty keys each show their error",
         ):
             self.open_new_keystrokes()

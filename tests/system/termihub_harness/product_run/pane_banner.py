@@ -1,6 +1,6 @@
 """Grade a terminal pane's disconnect banner (#5823), without an app.
 
-The UI review of run ``20261123T215628Z`` (R-003) saw the "Agent disconnected —
+The UI review of run ``20261123T215628Z`` saw the "Agent disconnected —
 press Enter or click Reconnect …" banner cut off at the bottom of the terminal
 and its Reconnect button hidden under a "Saved …" toast: the one recovery
 action on screen was covered. The banner (``TerminalViewModeBanner``) now sits

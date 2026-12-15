@@ -1,6 +1,6 @@
 """xterm glyph layout of CJK, combining marks, RTL and emoji ZWJ in a real WebView (#3059).
 
-Follow-up of I18N-016 (PR #3058), which proved Unicode text survives the
+Builds on PR #3058, which proved Unicode text survives the
 dispatcher and WebSocket bridge codepoint-exact. This suite proves what the
 terminal does with it once it reaches xterm in the real app: a POSIX shell
 prints each sample (from octal escapes, so the echoed command line never

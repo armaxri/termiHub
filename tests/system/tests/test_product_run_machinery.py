@@ -241,7 +241,7 @@ def test_leading_name_joins_a_cut_name_head_and_tail():
     assert not same_text(texts[0], "Nightly cleanup 72c59ff5")
     # An uncut name is one piece.
     assert leading_name(["Deploy notes", "types into zsh"], "Deploy notes") == "Deploy notes"
-    # The palette's verb (A-048) is skipped only when asked.
+    # The palette's verb is skipped only when asked.
     assert same_text(leading_name(["Run", "Deploy notes"], "Deploy notes", verbs=("Run",)),
                      "Deploy notes")
     assert not same_text(leading_name(["Run", "Deploy notes"], "Deploy notes"), "Deploy notes")

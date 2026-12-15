@@ -1,7 +1,6 @@
-"""Extended connection-editor behavior — ported from the WebdriverIO
-``connection-editor-extended.test.js`` to the Python bridge harness (#838).
+"""Extended connection-editor behavior, on the Python bridge harness (#838).
 
-Ports the still-present, deterministic behavior the old suite covered: creating
+Covers creating
 a connection inside a folder via the folder context menu (and keeping it there
 after an edit), editing an existing connection loading its saved values, the SSH
 key-path combobox + browse button, the inline key-file validation hint (PR #204,

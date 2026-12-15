@@ -1,4 +1,4 @@
-"""Local crash-report notice end to end (#3571, OBS-010; automated in #4009).
+"""Local crash-report notice end to end (#3571, automated in #4009).
 
 The Rust and Vitest suites cover each piece in isolation: writing, listing,
 pruning and the ``.notified`` marker (``core/src/diagnostics/crash_report_tests.rs``)

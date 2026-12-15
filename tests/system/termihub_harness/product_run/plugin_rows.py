@@ -1,6 +1,6 @@
 """Grade the plugin row's labels and the status bar's plugin item (#5931), without an app.
 
-The UI review of run ``20261123T215628Z`` (R-133) found a plugin row with an
+The UI review of run ``20261123T215628Z`` found a plugin row with an
 unlabelled sliders icon and a green dot that did not say what it meant, and a
 status bar plugin item reading a cryptic ``1 · 1``. Now the dot names its state
 ("Enabled", "Disabled", "Error", or "Not running" for a plugin waiting for a

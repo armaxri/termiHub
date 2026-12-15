@@ -71,7 +71,7 @@ def test_nothing_measured_passes():
 
 
 def test_a_full_width_number_input_fails():
-    # R-128: a 900 px input for a 2-digit font size.
+    # A 900 px input for a 2-digit font size.
     m = _good()
     m["numbers"][0]["width"] = 900.0
     problems = settings_layout_problems(m)
@@ -85,7 +85,7 @@ def test_a_missing_unit_fails():
 
 
 def test_a_bordered_default_pill_fails():
-    # R-044: the Default tag drawn as a bordered pill.
+    # The Default tag drawn as a bordered pill.
     m = _good()
     m["markers"][0]["border"] = "1px"
     assert any("has a border" in p for p in settings_layout_problems(m))
@@ -110,7 +110,7 @@ def test_an_unlabelled_reset_fails():
 
 
 def test_a_paragraph_hint_fails():
-    # R-139: five lines for network tool history.
+    # Five lines for network tool history.
     m = _good()
     m["hints"].append(
         {"testId": "settings-network-tool-history-hint", "height": 77.0, "line_height": 15.4}
@@ -125,7 +125,7 @@ def test_a_danger_clear_button_fails():
 
 
 def test_content_floating_left_on_a_wide_window_fails():
-    # R-153: nav and search full width, content capped and floating left.
+    # Nav and search full width, content capped and floating left.
     m = _good()
     m["pages"] = [{
         "panel": _box(0.0, 1400.0, height=800.0),

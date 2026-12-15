@@ -597,7 +597,7 @@ class FakeSettings(SettingsUi, FakeHarness):
 
 
 def test_open_settings_tab_returns_only_once_the_panel_mounted():
-    # #5167 (TST-004): it used to return right after the menu click, so the
+    # #5167: it used to return right after the menu click, so the
     # caller's settings-nav click raced the mount on every OS.
     driver = SettingsMountDriver(mount_after=3)
     FakeSettings(driver).open_settings_tab()

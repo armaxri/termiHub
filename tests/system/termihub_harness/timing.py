@@ -1,4 +1,4 @@
-"""Per-operation timing recorder for the harness chokepoints (#3660, WA-CI-006).
+"""Per-operation timing recorder for the harness chokepoints (#3660).
 
 Every harness deadline is sized from observed timings (see :mod:`.deadlines`),
 so the harness records how long each operation actually took:

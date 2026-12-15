@@ -47,10 +47,10 @@ class SettingsUi(HarnessMixin):
 
         Returns once the Settings panel has mounted its category nav, so a
         caller can click ``settings-nav-<category>`` at once. Returning right
-        after the menu click raced the mount on every OS (#5167, TST-004).
+        after the menu click raced the mount on every OS (#5167).
         ``settings-nav-general`` is the probe because the connection editor
         reuses ``SettingsNav`` but has no ``general`` category.
-        """
+"""
         self.driver.click("activity-bar-settings")
         self.wait(
             lambda: self.driver.exists("settings-menu-open"), what="the settings menu"

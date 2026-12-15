@@ -1,5 +1,4 @@
-"""SSH agent-auth error feedback (SSH-AGENT-ERROR, ported from
-infrastructure/ssh-agent-error.test.js).
+"""SSH agent-auth error feedback (SSH-AGENT-ERROR).
 
 Selects the ``agent`` auth method in the connection editor and connects to the
 ``ssh-password`` fixture with no SSH agent reachable. The app must fail

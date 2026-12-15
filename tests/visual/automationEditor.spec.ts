@@ -1,7 +1,7 @@
 /**
  * The automation editor (#5818, slice 7) in the rendered app, at the minimum
  * window and the usual one: the dialog fits, its collapsed steps are one line
- * each and above the footer (R-076), an opened Type keys step and the triggers
+ * each and above the footer, an opened Type keys step and the triggers
  * fit its width, and the Add step menu is laid out inside the dialog.
  *
  * Screenshots land in the usual screens/ folder for human review.

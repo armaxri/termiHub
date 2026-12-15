@@ -4,7 +4,7 @@ The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw the agent's "update available" notice squeezed into
 three columns inside the sidebar row: its text wrapped one word per line and
-was cut off (R-001), and "Apply now" did not say what it does (R-012).
+was cut off, and "Apply now" did not say what it does.
 
 Now the row carries only a compact marker and the notice is a full-width
 strip under it: "Update to v<x> available", a short note, Later and the apply
@@ -106,7 +106,7 @@ def test_grade_marker_and_stacked_strip_pass():
 
 
 def test_grade_one_word_per_line_fails():
-    # The R-001 shape: six words on six lines in a squeezed column.
+    # The failing shape: six words on six lines in a squeezed column.
     m = _good()
     m["title"]["rect"] = _box(70, 48, 40, 102)
     assert any("wraps onto 6 lines" in p for p in _problems(m))

@@ -2,7 +2,7 @@
 
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
-``20261123T215628Z`` (R-003) saw the "Agent disconnected — press Enter or click
+``20261123T215628Z`` saw the "Agent disconnected — press Enter or click
 Reconnect …" banner cut off at the bottom of the terminal, with its Reconnect
 button under a "Saved …" toast: the one recovery action on screen was covered.
 
@@ -85,7 +85,7 @@ def test_grade_top_banner_with_clear_toast_passes():
 
 
 def test_grade_bottom_banner_fails():
-    # The R-003 shape: pinned to the bottom edge of the pane.
+    # The failing shape: pinned to the bottom edge of the pane.
     bottom = _rect(220, 544, 580, 26)
     button = {**BUTTON, "rect": _rect(700, 546, 88, 22)}
     problems = _grade(banner=bottom, reconnect=button)

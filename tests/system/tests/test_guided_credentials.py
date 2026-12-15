@@ -1,8 +1,7 @@
 """Guided-manual credential-store checks against the real OS stores (#913).
 
-Ported from the retired ``tests/manual/credential-store.yaml``. Each item needs
-the real OS credential store or a system authentication sheet (Keychain
-Access, Credential Manager, Secret Service, Touch ID, Windows Hello, polkit),
+Each item needs the real OS credential store or a system authentication sheet
+(Keychain Access, Credential Manager, Secret Service, Touch ID, Windows Hello, polkit),
 which the in-webview bridge cannot see or answer. The harness does the in-app
 part: it switches the store mode, saves a password through the real SSH
 password prompt, and opens the Security / Backup settings. The operator then

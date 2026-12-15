@@ -2,7 +2,7 @@
 
 Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 ``--product-run``). Back up stopped scrolling its section list inside the
-dialog in #5847 (R-020); the restore preview still did, with the same list
+dialog in #5847; the restore preview still did, with the same list
 style inside its own 320px scroll area, and clipped its rows. Now:
 
 1. The dialog body is the only scroll area: the section list neither scrolls

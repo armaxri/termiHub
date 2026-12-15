@@ -3,11 +3,11 @@
 The UI review of run ``20261123T215628Z`` found three problems on the toolbar
 above the tab bar:
 
-* R-023: two "+" side by side, the tab-group strip's (next to a lone "Main"
+* Two "+" side by side, the tab-group strip's (next to a lone "Main"
   pill that read as a tab) and the toolbar's new-terminal "+".
-* R-067: new terminal, split right, split down and the sidebar toggle were four
+* New terminal, split right, split down and the sidebar toggle were four
   look-alike outline glyphs; the sidebar toggle read as a third split icon.
-* R-066: "Log session output" and "Record automation" are on/off states, but the
+* "Log session output" and "Record automation" are on/off states, but the
   "…" menu showed no state.
 
 The app now tags each toolbar control with a ``data-icon`` naming its glyph.

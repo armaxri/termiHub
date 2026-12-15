@@ -1,4 +1,4 @@
-"""SFTP-follows-terminal-CWD system tests (ported from infrastructure/ssh-sftp-cwd.test.js).
+"""SFTP-follows-terminal-CWD system tests.
 
 After ``cd`` in an SSH terminal, opening the SFTP file browser follows that
 working directory (PR #186).

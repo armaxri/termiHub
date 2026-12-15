@@ -5,13 +5,13 @@ deselected without ``--product-run``). The UI review of run
 ``20261124T122947Z`` (surface agent) saw three things after the agent was
 disconnected and connected again:
 
-* R-001: "Active sessions" listed two identical "<agent> · bash" rows while
+* "Active sessions" listed two identical "<agent> · bash" rows while
   one tab was open. A user Disconnect detaches the agent's sessions (they keep
   running on the host), and the tab's Reconnect started a second session beside
   the first instead of resuming it.
-* R-002: the tab lost its earlier output and the "connection lost" marker and
+* The tab lost its earlier output and the "connection lost" marker and
   added no reconnect line.
-* R-003: the update strip said "Waits for 1 session to close." above a list of
+* The update strip said "Waits for 1 session to close." above a list of
   two sessions.
 
 Now the tab's Reconnect resumes its own session while the agent still runs
@@ -102,7 +102,7 @@ def reconnect_session_problems(
     update_note: str | None,
     update_sessions: list[str] | None = None,
 ) -> list[str]:
-    """What is wrong after an agent tab's Reconnect (#5953, R-001..R-003).
+    """What is wrong after an agent tab's Reconnect (#5953).
 
     ``session_labels`` are the agent's "Active sessions" rows, ``open_tabs`` the
     agent's open terminal tabs, ``buffer`` the tab's text after the reconnect and

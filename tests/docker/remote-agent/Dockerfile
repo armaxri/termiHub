@@ -113,7 +113,7 @@ CMD ["/usr/sbin/sshd", "-D", "-e"]
 # but with the committed TEST-ONLY key (agent/keys/test-only/, bind-mounted from
 # the `update-test-key` build context so it never lands in an image layer). Only
 # a `test-hooks` agent trusts that key; the apply runs the unchanged production
-# digest (AGT-004) and signature (AGT-005) checks. The hook learns the staged
+# digest and signature checks. The hook learns the staged
 # path and digest from sshd's per-user environment file; it reads the signature
 # from the `.sig` sidecar. See agent/src/update/test_hook.rs.
 FROM agent AS update-swap

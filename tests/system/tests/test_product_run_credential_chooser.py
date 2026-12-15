@@ -2,12 +2,12 @@
 
 The UI review of run ``20261123T215628Z`` found:
 
-1. **R-005**: after the chooser closed, "Passwords will be stored in the OS
+1. After the chooser closed, "Passwords will be stored in the OS
    Keychain." toasted over the Password field and the Save credentials switch
    the user had just acted on.
-2. **R-024**: the chooser's Cancel and × did not say what happens to the
+2. The chooser's Cancel and × did not say what happens to the
    Save credentials tick.
-3. **R-090 / R-091**: Create vault was greyed out with no reason, and Back sat
+3. Create vault was greyed out with no reason, and Back sat
    beside Cancel with near-equal weight.
 
 The grades are pure functions (:mod:`termihub_harness.product_run.credential_chooser`);

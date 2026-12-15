@@ -1,4 +1,4 @@
-"""The dual-pane transfer view against a live SSH host (PROD-007, #3558, #4007).
+"""The dual-pane transfer view against a live SSH host (#3558, #4007).
 
 ``TransferView.test.tsx`` covers the view with every IPC mocked. This drives the
 real app against the Docker ``ssh-password`` fixture (on macOS and Windows, the

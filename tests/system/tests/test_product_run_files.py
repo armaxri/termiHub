@@ -342,7 +342,7 @@ class TestProductRunFiles(
             assert self.ssh_tab in self.tab_ids(), "the remote tab closed"
 
     def test_06a_transfers_in_one_place(self):
-        """#5625 (R-028 / R-097): one transfer list, and no 'Cancel all' once all are done."""
+        """#5625: one transfer list, and no 'Cancel all' once all are done."""
         with self.step(
             "files.transfers-one-place",
             "Transfers are listed only in the Transfers panel; the sidebar shows a one-line "

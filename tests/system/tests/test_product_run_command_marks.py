@@ -2,7 +2,7 @@
 
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
-``20261123T215628Z`` found (R-078) that the success/failure marks shell
+``20261123T215628Z`` found that the success/failure marks shell
 integration draws beside each finished command were 3px bars; the red failure
 bar was dashed and at a normal viewing distance looked like the green one in a
 different shade, so users with red-green colour weakness got almost no signal,
@@ -46,7 +46,7 @@ from termihub_harness.ui.theme import BUILTIN_THEMES, ThemeUi
 
 #: WCAG 2.2 SC 1.4.11: a state indicator needs 3:1 on what it sits on.
 UI_COMPONENT_MIN = 3.0
-#: The visible bar: wide enough to see at a glance (R-078: 3px was not).
+#: The visible bar: wide enough to see at a glance (3px was not).
 MIN_MARK_WIDTH = 4.5
 #: WCAG 2.2 SC 2.5.8 asks 24px; the mark's hover area is at least that tall.
 MIN_HIT_HEIGHT = 24.0
@@ -138,7 +138,7 @@ def test_grade_a_good_success_mark_passes():
 
 
 def test_grade_the_old_thin_dashed_mark_fails():
-    """The R-078 mark: 3px, hover area the bar itself, old tooltip wording."""
+    """The failing mark: 3px, hover area the bar itself, old tooltip wording."""
     old = _mark(
         width=3.0,
         hitArea={"width": 3.0, "height": 17.0},

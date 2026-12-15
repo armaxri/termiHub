@@ -298,7 +298,7 @@ def test_slots_never_share_a_host_port():
     assert max(owners) <= 65535, f"highest slot port {max(owners)} is not a valid port"
 
 
-# --- TIN-016: fail fast on a silently-colliding dev.local.json -----------------
+# --- Fail fast on a silently-colliding dev.local.json --------------------------
 
 
 def test_missing_file_in_parallel_checkout_raises(tmp_path):

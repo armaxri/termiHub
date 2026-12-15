@@ -530,7 +530,7 @@ class TestProductRunAutomations(
             "The automation editor fits 800x600 with one scroll container and its steps in view",
             expect="the Edit automation dialog at 800x600: Name beside Description, then the "
             "five steps as one-line summaries, all above the Cancel / Save and run / Save "
-            "footer; a single scrollbar (#5637, R-076)",
+            "footer; a single scrollbar (#5637)",
             expect_testid=EDITOR,
         ):
             self.require("automations.workflow.create")
@@ -546,7 +546,7 @@ class TestProductRunAutomations(
                 self.driver.resize_window(1280, 800)
 
     def _grade_editor_layout(self) -> None:
-        """Grade the editor's layout at 800x600 (#5637, R-063/R-069/R-070/R-076).
+        """Grade the editor's layout at 800x600 (#5637).
 
         No element inside the dialog body scrolls on its own; Name and Description
         share a line; collapsed steps are one line; all five step rows sit above
@@ -603,10 +603,10 @@ class TestProductRunAutomations(
         """Grade the macro row and toolbar (#5680, #5757).
 
         The row shows the name (and the description when set) only: what the
-        macro types (R-112) and where it last ran (R-113) are in the row's
-        tooltip, not on the row (#5757). R-037: the toolbar names its
+        macro types and where it last ran are in the row's
+        tooltip, not on the row (#5757). The toolbar names its
         actions in text.
-        """
+"""
         data = self.macro(mid) or {}
         joined = "".join(s.get("data", "") for s in data.get("steps", []))
         lines = [ln for ln in re.split(r"\r\n|\r|\n", joined) if ln.strip()]
@@ -628,7 +628,7 @@ class TestProductRunAutomations(
             f"the tooltip names no terminal: {tip!r}"
         )
 
-        # Every toolbar action is named in text (R-037).
+        # Every toolbar action is named in text.
         new = self.driver.get_text("automation-new-btn").strip()
         record = (
             self.driver.get_text("automation-record-btn").strip()
@@ -641,7 +641,7 @@ class TestProductRunAutomations(
         self.shot(label="row")
 
     def _grade_macro_history_polish(self, mid: str) -> None:
-        """Grade the history rows (R-082 one line) and their origin labels (#5818)."""
+        """Grade the history rows (one line) and their origin labels (#5818)."""
         runs = self.automation_runs(mid)
         assert runs, "no macro runs recorded to grade the history with"
         self.wait(lambda: self.driver.exists("automation-history-list"), what="the history")

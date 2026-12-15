@@ -2,18 +2,18 @@
 
 The UI review of run ``20261123T215628Z`` found:
 
-1. **R-038**: the unlock dialog a connect raised had no Cancel, a long
+1. The unlock dialog a connect raised had no Cancel, a long
    "Connect without saved password" beside Unlock, a "Forgot password? Reset
    credential store…" link and a placeholder repeating the field's label.
-2. **R-042**: with storage off, the passphrase prompt showed a disabled box, a
+2. With storage off, the passphrase prompt showed a disabled box, a
    sentence and a text-styled action: three elements for one message.
-3. **R-126 / R-149**: the passphrase prompt printed the full key path over
+3. The passphrase prompt printed the full key path over
    three lines above the field.
-4. **R-127 / R-162**: a canceled connect toasted a bare "Connect canceled",
+4. A canceled connect toasted a bare "Connect canceled",
    naming no connection and offering no way on. #5881 brought the agent
    VNC/RDP and spawned-shell connects in line, and an agent cancel's success
    toast is graded as the wrong kind.
-5. **R-150**: the telnet password prompt did not say termiHub answers the
+5. The telnet password prompt did not say termiHub answers the
    server's login prompt.
 
 The grades are pure functions (:mod:`termihub_harness.product_run.unlock_prompts`);

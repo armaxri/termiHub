@@ -80,7 +80,7 @@ def test_nothing_measured_passes():
 
 
 def test_a_row_without_a_visible_change_fails():
-    # R-053: only a silent "×", no edit affordance.
+    # Only a silent "×", no edit affordance.
     m = _good()
     m["rows"][0]["change_text"] = None
     assert any("no visible 'Change'" in p for p in keyboard_shortcut_problems(m))
@@ -100,7 +100,7 @@ def test_a_reset_on_an_unchanged_row_fails():
 
 
 def test_near_duplicate_help_labels_fail():
-    # R-137: "Show keyboard shortcuts" vs "… outside terminals".
+    # "Show keyboard shortcuts" vs "… outside terminals".
     m = _with(labels={
         "show-shortcuts": "Show keyboard shortcuts",
         "show-shortcuts-outside-terminal": "Show keyboard shortcuts outside terminals",

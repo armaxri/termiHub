@@ -172,8 +172,8 @@ class TestProductRunComplaints(
         A cut name is a head and a tail piece (#6461), so the leading pieces
         are joined. A palette row starts with the verb "Run" and its target
         line says what Enter does, a step count included ("types into zsh,
-        3 steps", A-048); there only the name must carry no count.
-        """
+        3 steps"); there only the name must carry no count.
+"""
         measured = self.driver.measure_element(testid, "text")
         texts = [i["text"] for i in measured["items"] if _shown(i)]
         self.evidence(f"{where}: visible texts {texts[:5]}")

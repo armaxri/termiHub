@@ -72,7 +72,7 @@ def _sibling_checkouts_exist(repo_root: Path) -> bool:
 
 
 def _would_collide(repo_root: Path) -> bool:
-    """Whether defaulting to offset 0 here would silently collide (TIN-016).
+    """Whether defaulting to offset 0 here would silently collide.
 
     Only when a parallel checkout tree is detected *and* nothing else already
     isolates this checkout's ports: an explicit ``TERMIHUB_TEST_PORT_OFFSET`` (a
@@ -189,10 +189,10 @@ def _load(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
 
     A missing or malformed file means "use defaults" (the single-checkout case) —
     *unless* this checkout sits in a parallel ``dev*/termiHub`` tree, where those
-    defaults would silently steal checkout 0's ports and containers (TIN-016). In
+    defaults would silently steal checkout 0's ports and containers. In
     that case we raise instead of colliding. A present, well-formed file is also
     checked for ``dev_name`` ↔ offset/project consistency.
-    """
+"""
     path = repo_root / "dev.local.json"
     try:
         text = path.read_text(encoding="utf-8")

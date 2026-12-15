@@ -1,6 +1,6 @@
 """Grade the coalesced "Closed … / Reopen" toast (#5828), without an app.
 
-The UI review of run ``20261123T215628Z`` (R-010) saw three identical
+The UI review of run ``20261123T215628Z`` saw three identical
 "Closed “Terminal” · Reopen" toasts stacked over the connection editor: nobody
 could tell which Reopen restored which tab, and they covered the form. Closes
 within a short window now share one toast (``src/utils/reopenTab.ts``): a

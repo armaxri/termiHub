@@ -1,4 +1,4 @@
-"""Machinery tests for the hermetic harness profile (#5388, TST-005).
+"""Machinery tests for the hermetic harness profile (#5388).
 
 Every app the harness launches gets ``updates.autoCheck=false`` and
 ``pluginUpdateCheckEnabled=false`` unless the test seeded its own value, so a

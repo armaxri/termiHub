@@ -1,7 +1,6 @@
 """Guided-manual app lifecycle and OS-integration checks (#913).
 
-Ported from the retired ``tests/manual/{app,multi-window,shell-integration,
-file-browser}.yaml``. Each item ends in something only the OS owns: the macOS
+Each item ends in something only the OS owns: the macOS
 Dock and app menu, an Explorer / Finder / file-manager context menu. The
 harness builds the in-app state (shells, the spawn request through the
 instance's private rendezvous) and the operator does and judges the OS-side

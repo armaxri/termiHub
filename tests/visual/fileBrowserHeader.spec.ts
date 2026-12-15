@@ -251,7 +251,7 @@ test("the file browser header keeps long paths legible and its actions on one ro
     expect
       .soft(driveTop.up.background, `${theme}: disabled Up has no raised background`)
       .toBe(enabledUp.background);
-    // #6404: dimmed through the --text-disabled colour, not opacity (UI-026).
+    // #6404: dimmed through the --text-disabled colour, not opacity.
     expect.soft(driveTop.up.color, `${theme}: disabled Up is dimmed`).not.toBe(enabledUp.color);
     expect.soft(driveTop.up.opacity, `${theme}: disabled Up has no stacked opacity`).toBe(1);
 

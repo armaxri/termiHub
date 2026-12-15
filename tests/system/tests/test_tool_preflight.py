@@ -1,4 +1,4 @@
-"""Machinery tests for the session-start runner-tool preflight (#5340, TST-010).
+"""Machinery tests for the session-start runner-tool preflight (#5340).
 
 The decision logic runs against fake items here; end-to-end checks run a
 throwaway pytest session in a subprocess (as ``test_skip_guard.py`` does) to

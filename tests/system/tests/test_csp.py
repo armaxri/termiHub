@@ -8,7 +8,7 @@ boots and a terminal actually renders (output flows back), and asserts the
 frontend saw **zero** CSP violations.
 
 Beyond boot, it drives the three surfaces that load code or media the default
-policy could block (WA-CI-035, #3627, #4011), asserting zero violations after
+policy could block (#3627, #4011), asserting zero violations after
 each:
 
 - the **editor**: a ``.toml`` file opens in Monaco, whose highlighting comes from

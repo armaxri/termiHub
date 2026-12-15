@@ -335,7 +335,7 @@ per-PR CI runs `-m "not integration"` and never brings up Docker, this live
 negotiate → authenticate → decode path is only exercised by a **local** run.
 
 The same two fixtures back the UI suite
-[`tests/system/tests/test_vnc.py`](../system/tests/test_vnc.py) (TIN-006), which
+[`tests/system/tests/test_vnc.py`](../system/tests/test_vnc.py), which
 drives a VNC session through the real app: canvas pixels, resize, dynamic
 resolution against `vnc-vencrypt-server`, and a disconnect/reconnect made by
 stopping and starting the `vnc-server` container. Its session fixtures bring the

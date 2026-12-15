@@ -2,9 +2,9 @@
 
 The UI review of run ``20261123T215628Z`` found two problems on the
 Connections sidebar. A collapsed folder holding the active connection showed
-only a 6 px accent dot that read as an unread badge (R-058). Folder rows also
-put their chevron on the right while the section headers put it on the left
-(R-142). Folder rows now lead with the chevron. A marked folder tints and bolds
+only a 6 px accent dot that read as an unread badge. Folder rows also
+put their chevron on the right while the section headers put it on the left.
+Folder rows now lead with the chevron. A marked folder tints and bolds
 its name, the dot follows the name, and the row's tooltip says what it means.
 
 :func:`measure_disclosure` and :func:`measure_folder_marker` read the boxes and

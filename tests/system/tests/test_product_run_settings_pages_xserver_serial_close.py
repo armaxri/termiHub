@@ -68,7 +68,7 @@ def test_nothing_measured_passes():
 
 
 def test_the_platform_dump_hint_fails():
-    # R-054: one hint listing every platform's behaviour.
+    # One hint listing every platform's behaviour.
     m = _good("macos")
     m["x_server"][0]["provide_hint"] = (
         "Windows: download & run VcXsrv automatically. macOS/Linux: use the detected/guided server."
@@ -79,7 +79,7 @@ def test_the_platform_dump_hint_fails():
 
 
 def test_idle_stop_on_while_the_parent_is_off_fails():
-    # R-054: "Stop X server when idle" ON while its parent is OFF.
+    # "Stop X server when idle" ON while its parent is OFF.
     m = _good()
     m["x_server"][0].update(stop_on=True, stop_disabled=False)
     problems = settings_dependency_problems(m)
@@ -106,7 +106,7 @@ def test_an_unexplained_off_idle_stop_fails():
 
 
 def test_the_prefix_count_off_linux_fails():
-    # R-055: "42 / 42 enabled" on macOS, where the scan never runs.
+    # "42 / 42 enabled" on macOS, where the scan never runs.
     m = _good("macos")
     m["serial"]["count"] = "42 / 42 enabled"
     assert any("where the scan does not run" in p for p in settings_dependency_problems(m))
@@ -126,7 +126,7 @@ def test_linux_keeps_its_prefix_count():
 
 @pytest.mark.parametrize("toggle", OLD_CLOSE_TOGGLES)
 def test_an_old_overlapping_close_toggle_fails(toggle):
-    # R-056: two close toggles whose interaction on Cmd+W is unclear.
+    # Two close toggles whose interaction on Cmd+W is unclear.
     m = _good()
     m["safety"]["old_toggles"] = [toggle]
     assert any(toggle in p for p in settings_dependency_problems(m))

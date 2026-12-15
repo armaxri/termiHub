@@ -1,10 +1,7 @@
-"""Startup config recovery — ported from the WebdriverIO
-``infrastructure/config-recovery.test.js`` to the Python bridge harness (#814).
+"""Startup config recovery, on the Python bridge harness (#814).
 
-The original suite could not restart the app or touch its config files, so its
-``MT-RECOVERY-*`` cases degenerated into "the app still loads" smoke checks. The
-Python harness owns the app process *and* its isolated ``TERMIHUB_CONFIG_DIR``
-(see :class:`~termihub_harness.ui.ConfigRecoveryUi`), so this port drives the
+The Python harness owns the app process *and* its isolated ``TERMIHUB_CONFIG_DIR``
+(see :class:`~termihub_harness.ui.ConfigRecoveryUi`), so this suite drives the
 real thing: it corrupts a config file on disk, restarts, and asserts what
 recovery actually did — repaired data, the user-facing :class:`RecoveryDialog`,
 and the ``.bak`` backup. That is the end-to-end gap the Rust unit tests in

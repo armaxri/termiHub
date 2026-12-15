@@ -3,9 +3,9 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` found two problems. A collapsed folder holding the active
-connection showed only a 6 px dot that looked like an unread badge (R-058).
+connection showed only a 6 px dot that looked like an unread badge.
 Folder chevrons sat on the right while the section headers had them on the
-left (R-142). Folder rows now lead with the chevron. A marked folder's name is
+left. Folder rows now lead with the chevron. A marked folder's name is
 tinted and bold, the dot follows the name, and the row's tooltip reads
 "Contains the active connection".
 
@@ -75,7 +75,7 @@ def test_grade_chevrons_left_of_labels_pass():
 
 
 def test_grade_trailing_folder_chevron_fails():
-    # The R-142 shape: the header leads with its chevron, the folder trails.
+    # The failing shape: the header leads with its chevron, the folder trails.
     problems = chevron_side_problems([_row("saved-header", 8.0, 28.0), _row("folder", 220.0, 28.0)])
     assert len(problems) == 1 and "folder" in problems[0]
 
@@ -106,7 +106,7 @@ def test_grade_explained_marker_passes():
 
 
 def test_grade_bare_dot_fails():
-    # The R-058 shape: a dot at the row's far end, the name unchanged, no tooltip.
+    # The failing shape: a dot at the row's far end, the name unchanged, no tooltip.
     problems = folder_marker_problems(
         _marker(
             row_title="",

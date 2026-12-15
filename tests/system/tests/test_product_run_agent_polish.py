@@ -75,7 +75,7 @@ def test_grade_update_strip_passes():
 
 
 def test_grade_update_strip_of_run_20261124T155441Z_fails():
-    # R-003: "Close", the name broken at " · bash)".
+    # "Close", the name broken at " · bash)".
     broken = {"text": "sys-pr-agent-24ef8dc4 · bash", "rect": _rect(20, 40, 200, 36)}
     problems = update_strip_problems(dismiss="Close", apply="Update when sessions close",
                                      open_sessions=1, name_boxes=[broken])
@@ -103,7 +103,7 @@ def test_grade_banner_announcement():
 
 
 def test_grade_banner_announcement_of_run_20261124T155441Z_fails():
-    # R-004: the visible and the spoken text differed, and promised a new session.
+    # The visible and the spoken text differed, and promised a new session.
     problems = banner_announcement_problems(
         visible="Agent disconnected. Press Enter to reconnect.",
         announcement="Agent disconnected. Press Enter or click Reconnect to reconnect it and "
@@ -143,7 +143,7 @@ def test_grade_tab_growth():
 
 
 def test_grade_tab_growth_of_run_20261124T155441Z_fails():
-    # R-001: cut at 240px with the strip right of it empty.
+    # Cut at 240px with the strip right of it empty.
     problems = tab_growth_problems(_tab(240, 140, 110), strip_free=700)
     assert problems == [
         "'sys-pr-agent-24ef8dc4 · bash' is truncated at 240px with 700px of the strip free"
@@ -171,7 +171,7 @@ def test_grade_green_check_without_an_installed_agent_fails(outcome):
 
 
 def test_grade_setup_tab_icon_of_run_20261124T155441Z_fails():
-    # R-002: the red plug and the SSH chip after an installed agent.
+    # The red plug and the SSH chip after an installed agent.
     red = "tab__state-dot tab__state-dot--disconnected"
     problems = setup_tab_icon_problems(outcome="installed", dot_class=red,
                                        dot_label="Session ended", ssh_chip=True)
@@ -180,7 +180,7 @@ def test_grade_setup_tab_icon_of_run_20261124T155441Z_fails():
 
 
 def test_grade_disconnected_row_has_one_connect():
-    # R-005: the play icon and a "Connect" link for the same action.
+    # The play icon and a "Connect" link for the same action.
     assert empty_state_problems("Not connected.", state="disconnected") == []
     assert empty_state_problems("Not connected. Connect", state="disconnected") != []
 

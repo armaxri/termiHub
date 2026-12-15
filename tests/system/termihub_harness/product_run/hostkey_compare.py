@@ -4,12 +4,12 @@ Pure functions over what the trust prompt shows, so the grade runs without an
 app in the per-PR lane (``tests/test_product_run_hostkey_compare.py``) and on
 the live prompts in the product run's SSH phase.
 
-- R-111: both host-key dialogs name the connection the user clicked, not only
+- Both host-key dialogs name the connection the user clicked, not only
   ``127.0.0.1:<port>`` (:func:`connection_problems`). A prompt with no owning
   terminal tab — a tunnel, an SFTP browser, an agent, the editor's Test —
   names the connection the backend connect gave it (#5943), labelled by what
   asks (:func:`expected_connection_label`, :func:`origin_connection_problems`).
-- R-109: a changed key gives the user a real comparison aid, not two 43-char
+- A changed key gives the user a real comparison aid, not two 43-char
   strings to compare by eye (:func:`changed_compare_problems`): a block glyph
   beside each fingerprint whose patterns differ, both fingerprints split into
   the same number of short groups so they line up, a sentence saying the
@@ -33,7 +33,7 @@ MAX_GROUP_CHARS = 8
 
 
 def connection_problems(shown: Optional[str], name: str) -> list[str]:
-    """Whether the prompt names connection ``name`` (R-111), or ``[]``.
+    """Whether the prompt names connection ``name``, or ``[]``.
 
     ``shown`` is the text of the prompt's connection line (``None`` when the
     line is missing).
@@ -107,7 +107,7 @@ def changed_compare_problems(
     changes: Optional[str],
     copy_label: Optional[str],
 ) -> list[str]:
-    """What keeps a changed-key prompt from being a comparison aid (R-109), or ``[]``.
+    """What keeps a changed-key prompt from being a comparison aid, or ``[]``.
 
     ``*_glyph`` are the glyphs' ``data-glyph`` signatures (``None`` when the
     glyph is missing); ``*_groups`` the fingerprints' display groups

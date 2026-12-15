@@ -18,7 +18,7 @@ Covered:
 - **#1511** SSH spawn against the Docker SSH fixture: the tab connects and lands
   in ``--location``; an unknown ``--connection`` id raises an error toast and
   opens no tab.
-- **SI-3 / #1366** the Session Picker: ``--pick`` opens it without opening a
+- **#1366** the Session Picker: ``--pick`` opens it without opening a
   session; its local shells are exactly the local-connection editor's shells;
   a non-default shell opens ``cd``'d to the target; a Docker/Podman bind-mount
   pick; and Cancel / ESC / scrim each close it without opening anything.
@@ -300,7 +300,7 @@ class TestExternalSshSpawn(SpawnUi, ConnectionsUi, PasswordPromptUi, SystemTest)
         assert self.spawned_ids() == before, "an unresolvable SSH spawn must not open a tab"
 
 
-# ── SI-3 / #1366: the Session Picker ─────────────────────────────────────────
+# ── #1366: the Session Picker ────────────────────────────────────────────────
 class TestSpawnPicker(SpawnUi, ConnectionsUi, SystemTest):
     """``spawn --pick`` raises the Session Picker in the running app."""
 
@@ -436,7 +436,7 @@ def _remove_spawned_containers(runtime: str, host_dir: Path) -> None:
             subprocess.run([runtime, "rm", "-f", cid], capture_output=True, timeout=60)
 
 
-# ── #1446 (+ SI-3 container pick): container spawn opens a Spawned Docker tab ─
+# ── #1446 (+ container pick): container spawn opens a Spawned Docker tab ─
 class TestExternalContainerSpawn(SpawnUi, SystemTest):
     """``spawn --container-image`` bind-mounts the folder into a fresh container."""
 

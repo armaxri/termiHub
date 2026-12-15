@@ -80,7 +80,7 @@ def test_name_above_type_fails():
 
 
 def test_the_old_ssh_hints_restate_their_labels():
-    # The R-025 hints from run 20261123T215628Z.
+    # The hints from run 20261123T215628Z.
     for label, hint in [
         ("Host", "Hostname or IP address of the SSH server"),
         ("Port", "SSH port number"),
@@ -128,7 +128,7 @@ def test_a_wrapped_footer_fails():
 
 
 def test_save_password_without_a_password_fails():
-    # The R-073 shape: Username, then Save password, no password field.
+    # The failing shape: Username, then Save password, no password field.
     m = _vnc()
     del m["fields"]["password"]
     assert "Save password shows without a password field" in connection_editor_layout_problems(m)

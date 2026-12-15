@@ -6,12 +6,12 @@ grades run without an app in the per-PR lane and on the live page in
 
 - :func:`collapsed_section_problems` — with "Don't save passwords", Shared
   credentials and Back up saved passwords are each their heading plus the one
-  storage-off line: no description paragraph, no action (R-050).
+  storage-off line: no description paragraph, no action.
 - :func:`storing_section_problems` — with a store, the same sections keep their
   description, so the collapse is tied to the mode and not a lost paragraph.
 - :func:`touchid_hint_problems` — the "Unlock with Touch ID" hint is one short
   line; when the master password is needed again shows only in the note once
-  the unlock is on (R-157).
+  the unlock is on.
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ def collapsed_section_problems(s: SectionReading) -> list[str]:
     name = s.get("testId", "?")
     problems: list[str] = []
     if s.get("description"):
-        problems.append(f"{name}: the description paragraph still shows with storage off (R-050)")
+        problems.append(f"{name}: the description paragraph still shows with storage off")
     off = s.get("offLine")
     if not off:
         problems.append(f"{name}: no storage-off line pointing at the storage options")
@@ -120,10 +120,10 @@ def touchid_hint_problems(
         return ["the Touch ID toggle has no hint"]
     found = [w for w in CONDITION_WORDS if w in hint]
     if found:
-        problems.append(f"the toggle's hint still carries the conditions {found}: {hint!r} (R-157)")
+        problems.append(f"the toggle's hint still carries the conditions {found}: {hint!r}")
     if hint_height and line_height and hint_height > line_height * MAX_HINT_LINES:
         problems.append(
-            f"the toggle's hint wraps to {hint_height / line_height:.1f} lines, not one (R-157)"
+            f"the toggle's hint wraps to {hint_height / line_height:.1f} lines, not one"
         )
     if unlock_on and not conditions:
         problems.append("with the unlock on, the note does not say when the password is needed")

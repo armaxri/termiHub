@@ -24,8 +24,8 @@ dedicated CWD-aware tests below *do* exercise cwd-following (against ``/tmp`` /
 ``/etc``) and wait for the displayed path to settle.
 
 **Journeys (#4007).** A multi-selection delete that hits an undeletable folder
-keeps going and removes the rest (#1348 / #1394), and drag-to-move (PROD-006,
-#3454): a pointer drag of a file onto a folder row highlights the row and shows
+keeps going and removes the rest (#1348 / #1394), and drag-to-move
+(#3454): a pointer drag of a file onto a folder row highlights the row and shows
 the "Move" chip mid-drag, then moves the file; a drop on a breadcrumb segment
 moves it up; a folder dropped on its own row is marked refused and stays put;
 and an Alt-held drag copies instead. All asserted on the real filesystem, not
@@ -33,7 +33,7 @@ just the listing (the SFTP twin is ``test_file_browser_drag_sftp_live.py``).
 
 **Back / Forward (#7325).** The header's Back and Forward buttons and their
 shortcut walk the folders the browser showed (#7101); they shipped on unit
-tests only (audit 2026-12, T-04). Graded here on the displayed path, with the
+tests only. Graded here on the displayed path, with the
 buttons' enabled state at each end of the history.
 
 Out of scope for the bridge: three-dots row-menu vs
@@ -462,7 +462,7 @@ class TestFileBrowserLocal(
             locked.chmod(0o700)  # so the workspace teardown can remove it
         self.switch_to_connections_sidebar()
 
-    # ── Drag-to-move (PROD-006, #3454) ──────────────────────────────────────
+    # ── Drag-to-move (#3454) ────────────────────────────────────────────────
     def _drag_fixture(self, tag: str) -> tuple[Path, Path]:
         """A fresh browser listing a ``<prefix>dest`` folder and ``<prefix>file.txt``.
 

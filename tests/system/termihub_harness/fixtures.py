@@ -435,9 +435,9 @@ def _fixture_timeout(detail: str) -> RuntimeError:
     reachable and Linux, so they mean a broken or wedged fixture, not a missing
     runtime. In strict mode (``CI`` set) that is a :class:`ComposeFixtureFailed`,
     which the suites' skip handlers let through, so the test errors instead of
-    silently skipping (#4315, WA-CI2-003). Off CI it still degrades to a
+    silently skipping (#4315). Off CI it still degrades to a
     :class:`ContainerRuntimeUnavailable` skip.
-    """
+"""
     if _strict_fixtures():
         return ComposeFixtureFailed(
             f"{detail}\n(a fixture timed out on a host with a working container "
@@ -479,7 +479,7 @@ def _runtime_works(cmd: str) -> bool:
     return result.returncode == 0
 
 
-# ── Pre-run stale-fixture reaper (audit finding TIN-011) ──────────────────────
+# ── Pre-run stale-fixture reaper ──────────────────────────────────────────────
 # A normal run tears its compose containers down via the run script's EXIT trap
 # (``scripts/test-system-linux.sh``) — but a crash, a ``SIGKILL``, or
 # ``--keep-infra`` bypasses that trap, leaving this checkout's containers behind
@@ -501,7 +501,7 @@ def _runtime_works(cmd: str) -> bool:
 #   from a crashed run. They carry no compose label, but the Docker backend now
 #   stamps ``com.termihub.checkout=<compose_project>`` on every container it
 #   creates under the test harness (see ``core/src/backends/docker/mod.rs``), so
-#   they too are attributable to exactly one checkout (TIN-011 follow-up, #3049).
+#   they too are attributable to exactly one checkout (#3049).
 
 #: Compose-project label every ``compose``-managed container carries. Matching on
 #: it (rather than the container *name*) is what keeps the reap strictly within
@@ -572,8 +572,8 @@ def stale_app_containers(runtime: str, project: str) -> list[str]:
     Docker backend stamps with this checkout's project value — never by the
     ``termihub-<ts>-<pid>`` name glob, which would also match a sibling
     checkout's app containers on the shared machine (that is exactly what makes a
-    name-glob reap unsafe here — finding TIN-011 follow-up, #3049).
-    """
+    name-glob reap unsafe here — follow-up, #3049).
+"""
     return _containers_with_label(runtime, f"{_APP_CHECKOUT_LABEL}={project}")
 
 
@@ -819,9 +819,9 @@ class ComposeFixture:
     per-machine run scripts, never by the tests.
 
     Before the *first* bring-up of a run it reaps any of **this checkout's**
-    stale fixture containers left over from a crashed/killed prior run (finding
-    TIN-011); see :func:`reap_stale_fixtures`.
-    """
+    stale fixture containers left over from a crashed/killed prior run;
+see :func:`reap_stale_fixtures`.
+"""
 
     def __init__(self, compose_file: Path = COMPOSE_FILE) -> None:
         self._compose_file = compose_file
@@ -877,7 +877,7 @@ class ComposeFixture:
         project = dev_local.compose_project()
         # Self-heal from a prior crash/kill (or --keep-infra) that left this
         # checkout's containers behind: reap them once, before the first
-        # bring-up, so ``compose up -d`` starts clean (finding TIN-011).
+        # bring-up, so ``compose up -d`` starts clean.
         _reap_stale_fixtures_once(runtime, project)
         # Run under the project that already owns this checkout's fixed-name
         # fixtures when another compose bring-up created them (#4017).
@@ -1038,8 +1038,8 @@ def embeds_test_signing_key(binary: Path) -> bool:
 
     A musl agent built without the feature (or before #4083) does not trust the
     key the real-swap container signs its staged update with, so the apply fails
-    at AGT-005; it also lacks the pending-update hook the armed containers drive.
-    """
+    at the signature check; it also lacks the pending-update hook the armed containers drive.
+"""
     needles = _test_only_key_lines()
     data = binary.read_bytes()
     return all(needle in data for needle in needles)
@@ -1314,9 +1314,9 @@ def native_swap_host(target: "native_ssh.NativeSshTarget") -> AgentSwapHost:
     The ``swap`` variant's home is wiped, the variant restarted (dropping its
     sessions) with a fresh agent registry and the hook armed with the staged
     binary's path and digest, the agent reinstalled, and the signed update
-    staged in the agent's own ``<config>/updates`` (AGT-003 confinement), as
+    staged in the agent's own ``<config>/updates`` (confinement), as
     the ``update-swap`` image does.
-    """
+"""
     binary = build_host_test_agent()
     try:
         return _stage_native_swap_host(target, binary)
@@ -1376,12 +1376,12 @@ def stage_remote_agent_binary(*, build_timeout: float = 1500.0) -> Path:
     ``remote-agent-pending-update`` container drives (#1546) and trusts the
     TEST-ONLY update-signing key the ``remote-agent-update-swap`` container signs
     its staged update with (#4083). Both are compiled out of default release
-    builds for security (AGT-008, AGT-005). The hook stays inert unless
+    builds for security. The hook stays inert unless
     ``TERMIHUB_AGENT_TEST_PENDING_UPDATE`` is set, which only the armed images do.
 
     Reuse (#4092): off CI an existing per-target build is reused (a musl
     cross-build is slow) **only if it embeds the test key** — a stale build made
-    without the feature is rebuilt instead of failing the real swap at AGT-005.
+    without the feature is rebuilt instead of failing the real swap at the signature check.
     On CI the build runs once per process regardless (a restored cache may hold a
     binary from an older commit; cargo makes a fresh one a no-op), and a missing
     ``cross`` is installed from the pinned release.
@@ -1720,11 +1720,11 @@ class ContainerControl:
 
     Lets a test cut a live connection at the server the way a real outage does
     (the container, and with it the server process and every socket, goes away)
-    and then bring the server back — the VNC disconnect/reconnect grade (TIN-006).
+    and then bring the server back — the VNC disconnect/reconnect grade.
     Scoped to exactly one container of *this* checkout's compose project
     (``<project>-<suffix>``, mirroring ``container_name`` in the compose file), so
     a sibling checkout's fixtures are never touched.
-    """
+"""
 
     def __init__(self, container_suffix: str) -> None:
         #: The container name compose publishes under this checkout's project.

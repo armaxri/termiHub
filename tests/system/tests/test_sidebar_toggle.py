@@ -1,9 +1,8 @@
 """Sidebar show/hide toggle in the terminal-view toolbar.
 
-Ported from ``tests/e2e/sidebar-toggle.test.js`` (PR #194) onto the Python
-bridge harness (#808). The toolbar toggle flips ``sidebarCollapsed``; the
+Runs on the Python bridge harness (PR #194, #808). The toolbar toggle flips ``sidebarCollapsed``; the
 ``Sidebar`` component renders ``null`` while collapsed, so the bridge's
-``exists("sidebar")`` is a faithful stand-in for the old ``.isDisplayed()``
+``exists("sidebar")`` is a faithful visibility
 check, and the button's ``--active`` class mirrors "sidebar currently shown".
 """
 

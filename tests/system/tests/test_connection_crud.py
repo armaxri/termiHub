@@ -1,8 +1,7 @@
-"""Connection CRUD, folders, validation, ping, and export/import — ported from
-the WebdriverIO ``connection-crud.test.js`` to the Python bridge harness (#807).
+"""Connection CRUD, folders, validation, ping, and export/import, on the Python
+bridge harness (#807).
 
-Each WebdriverIO ``data-testid`` interaction maps to a bridge step and each
-assertion to a check. The suite combines :class:`ConnectionsUi` (connection-list
+The suite combines :class:`ConnectionsUi` (connection-list
 flows) with :class:`SystemTest`, reusing the base's generic helpers
 (``unique_name``, ``create_ssh_connection``, ``find_tab`` / ``tab_count``,
 ``open_new_connection_editor``, ``switch_to_connections_sidebar``) so only the
@@ -10,7 +9,7 @@ connection-list specifics live here. Lookups the old suite did by visible
 name/title (connection items, folders, tabs carry UUID testids) are resolved
 through ``getState``.
 
-Divergences from the original, by design:
+By design:
 
 * **Move-to-folder via the editor folder selector** (``MT-CONN-06``) is dropped —
   the editor's folder ``<select>`` was removed (PR #146), so that test targeted a

@@ -1,4 +1,4 @@
-"""Script tests for ``scripts/internal/build-system-test-agent.sh`` (#4339, TIN2-005).
+"""Script tests for ``scripts/internal/build-system-test-agent.sh`` (#4339).
 
 The test-hooks agent trusts the TEST-ONLY update-signing key, whose private half
 is committed. It used to be built into ``target/<triple>/release/termihub-agent``,

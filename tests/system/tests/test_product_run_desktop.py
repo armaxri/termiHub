@@ -445,7 +445,7 @@ class TestProductRunMonitoring(
             expect="the status bar after Stop monitoring: no metric chip, only 'Monitoring off · Start monitoring'",
         ):
             self.require("monitoring.stats")
-            # The menu must fit the 800x600 minimum window (#5628, R-042).
+            # The menu must fit the 800x600 minimum window (#5628).
             self.driver.resize_window(800, 600)
             try:
                 self.open_monitoring_dropdown()
@@ -464,7 +464,7 @@ class TestProductRunMonitoring(
                 self.driver.resize_window(1280, 800)
             self.wait(lambda: self.driver.exists("monitoring-stopped"), what="the stopped state")
             # Monitoring used to restart from the cached sample, leaving Mem / Disk /
-            # Swap / Net behind (R-040). Hold a few samples to prove it stays off.
+            # Swap / Net behind. Hold a few samples to prove it stays off.
             time.sleep(6.0)
             left = [c for c in _METRIC_CHIPS if self.driver.exists(f"monitoring-{c}")]
             self.evidence(f"metric chips after Stop monitoring: {left}")
@@ -499,7 +499,7 @@ class TestProductRunMonitoring(
             assert "sh" in reason, reason
             # The terminal shell works, so the label must not say there is none (#6696).
             assert "no shell" not in label.lower(), label
-            # A capability state, not an error (#5628, R-043): muted, no Retry —
+            # A capability state, not an error (#5628): muted, no Retry —
             # neither the offline chip's nor the unsupported chip's own (#6696).
             for retry in ("monitoring-retry-btn", "monitoring-unsupported-retry"):
                 assert not self.driver.exists(retry), f"Retry ({retry}) on an unsupported host"
@@ -849,7 +849,7 @@ class TestProductRunSettingsThemes(
             elif self.driver.get_text(create).strip() != "New schedule":
                 problems.append(f"{create} reads {self.driver.get_text(create).strip()!r}")
             # Pause all is offered only while a schedule is on or a pause is
-            # left on (R-135, #6734).
+            # left on (#6734).
             schedules = self.driver.get_state("schedules") or []
             pausable = bool(self.driver.get_state("schedulesPaused")) or any(
                 isinstance(s, dict) and s.get("enabled") for s in schedules

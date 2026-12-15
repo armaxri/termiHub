@@ -330,8 +330,8 @@ class TestProductRunRowsNames(
             )
             desc = self.driver.get_text(f"tunnel-description-{tunnel['id']}").strip()
             assert desc == "Reaches the DB", f"the tunnel description reads {desc!r}"  # unbound: the description this step typed
-            # How many run is said once, not by the counts and the group line
-            # (R-030); with one group there are no counts above it (#6320).
+            # How many run is said once, not by the counts and the group line;
+            # with one group there are no counts above it (#6320).
             counts = (
                 self.driver.get_text("services-counts").strip()
                 if self.driver.exists("services-counts")
@@ -492,7 +492,7 @@ class TestProductRunRowsNames(
             desc = self.driver.get_text(f"agent-definition-description-{definition['id']}")
             assert desc.strip() == "Lab bench console", f"the description reads {desc!r}"
             # The connected agent's + and … show on hover only: at rest its
-            # name has the whole row (R-033).
+            # name has the whole row.
             box = self.driver.measure_element(f"agent-name-{agent['id']}")
             self.evidence(f"agent name {box.get('clientWidth')}px of {box.get('scrollWidth')}px")
             assert (box.get("scrollWidth") or 0) <= (box.get("clientWidth") or 0) + 1, (
@@ -501,7 +501,7 @@ class TestProductRunRowsNames(
             self.driver.type("connection-filter-input", "bench console")
             self.wait(lambda: self.driver.exists(row), what="the row found by its description")
             # One filter for saved and agent connections: no "No connections
-            # match" above a match (R-035).
+            # match" above a match.
             assert not self.driver.exists("connections-filter-empty"), (
                 "the filter says nothing matches above the agent's match"
             )

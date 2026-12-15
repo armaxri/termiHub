@@ -4,9 +4,9 @@ The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw success toasts stack over the terminal for results
 the screen already showed: "Saved …" after a connection editor closed and its
-row appeared (R-132, R-159), "Connected …" beside a green tab dot (R-143,
-R-147, R-160), and "Ran automation …" (then "Played macro …" / "Ran workflow …")
-while the output was typing into the visible terminal (R-016).
+row appeared, "Connected …" beside a green tab dot,
+and "Ran automation …" (then "Played macro …" / "Ran workflow …")
+while the output was typing into the visible terminal.
 
 The maintainer's rule (decision A): feedback is visible in place; a toast only
 when it isn't — failures, background events (transfers, scheduled or automatic

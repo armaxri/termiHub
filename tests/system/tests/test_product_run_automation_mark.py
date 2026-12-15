@@ -1,4 +1,4 @@
-"""Product run: what an automation types is marked in the terminal (#6021, R-068).
+"""Product run: what an automation types is marked in the terminal (#6021).
 
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run ``20261123T215628Z``

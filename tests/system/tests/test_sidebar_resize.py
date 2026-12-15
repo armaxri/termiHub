@@ -1,10 +1,9 @@
 """Drag-to-resize of the sidebar, with min/max clamping and width persistence.
 
-Ported from ``tests/e2e/sidebar-resize.test.js`` (#499) onto the Python bridge
-harness (#808). This suite exercises the two bridge verbs added for #808:
+Runs on the Python bridge harness (#499, #808). This suite exercises the two bridge verbs added for #808:
 
-* ``drag`` — performs the pointer drag the WebDriver ``performActions`` used to,
-  driving ``useSidebarResize``'s ``mousedown``/``mousemove``/``mouseup`` handlers.
+* ``drag`` — performs a pointer drag, driving ``useSidebarResize``'s
+* ``mousedown``/``mousemove``/``mouseup`` handlers.
 * ``get_computed_style`` — reads the effective ``cursor`` (``col-resize``), which
   ``get_attribute`` cannot see because it comes from a stylesheet, not markup.
 

@@ -1,8 +1,8 @@
 """Measure and grade the file browser's breadcrumb (#5833).
 
 The second product run's UI review saw the current folder itself truncated in
-a deep path ("… > 5-a-rather-long-folder-name-for-the-…", R-034 / R-036), no
-affordance on the "…" fold, and "Copy path" buried in a menu (R-118). The path
+a deep path ("… > 5-a-rather-long-folder-name-for-the-…"), no
+affordance on the "…" fold, and "Copy path" buried in a menu. The path
 bar now keeps the leaf (current folder) whole: earlier segments fold into the
 "…" menu first, and only a leaf wider than the whole one-line bar
 is cut, in its middle (#6387, #6396); a "Copy path" button sits at the bar's

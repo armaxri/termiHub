@@ -67,7 +67,7 @@ def test_grade_description_lists_three_names_then_a_count():
 def test_grade_reopen_names():
     closed = ["a", "b", "c", "d"]
     assert reopen_names_problems(["Closed 4 tabs", "a, b, c +1 more", "Reopen all"], closed) == []
-    # R-015: only the count, no names.
+    # Only the count, no names.
     problems = reopen_names_problems(["Closed 4 tabs", "Reopen all"], closed)
     assert problems and "a, b, c +1 more" in problems[0]
     # A single close is named in the title; no name line wanted.
@@ -76,7 +76,7 @@ def test_grade_reopen_names():
 
 def test_grade_undo_toast_style():
     assert undo_toast_style_problems("info") == []
-    # R-016: the green success style.
+    # The green success style.
     assert undo_toast_style_problems("success") == [
         "the reopen undo toast uses the 'success' style, want 'info'"
     ]
@@ -94,7 +94,7 @@ def test_grade_ssh_popover_passes_sentence_case_and_file_name():
 
 
 def test_grade_ssh_popover_of_run_20261124T122947Z_fails():
-    # R-024 and the full-path row the review saw.
+    # And the full-path row the review saw.
     path = "/Users/me/run/sshd/keys/pr_ed25519"
     problems = ssh_popover_problems("Connection security", "uppercase", f"key {path}", "", path)
     assert any("text-transform 'uppercase'" in p for p in problems)
@@ -116,7 +116,7 @@ def test_grade_agent_tab_keeps_name_and_shell():
 
 
 def test_grade_agent_tab_cut_in_the_middle_fails():
-    # R-005: the old split kept 'f · bash' and ellipsized 'sys-pr-agent-8829f19'.
+    # The old split kept 'f · bash' and ellipsized 'sys-pr-agent-8829f19'.
     tab = {
         "title": "sys-pr-agent-8829f19f · bash",
         "head": _box("sys-pr-agent-8829f19"),
@@ -140,7 +140,7 @@ def test_grade_default_shell_name():
 
 
 def test_grade_setup_summary_reads_version_and_branch_flat():
-    # R-006: "Agent installed (v0.1.0 (branch: develop)) at …" nested parentheses.
+    # "Agent installed (v0.1.0 (branch: develop)) at …" nested parentheses.
     tail = " installed at ~/.local/bin/termihub-agent. You can close this tab."
     assert SETUP_INSTALLED_LINE.match("Agent v0.1.0 (develop)" + tail)
     assert SETUP_INSTALLED_LINE.match("Agent v0.1.0" + tail)

@@ -176,7 +176,7 @@ class Driver:
         # (multi-window, #3720). ``None`` for a driver built by hand in a test.
         self._bridge = bridge
 
-    # ── Windows (multi-window, TIN-014 / #3720) ──────────────────────────────
+    # ── Windows (multi-window, #3720) ────────────────────────────────────────
     @property
     def window_label(self) -> str:
         """The runtime label of the native window this driver drives (``main``, …)."""
@@ -565,7 +565,7 @@ class Driver:
 
         Modifier flags are **held for the whole gesture** — set on every pointer
         event from press to release, as a real held key is. ``alt=True`` turns a
-        file-browser drag-to-move into a copy (PROD-006).
+        file-browser drag-to-move into a copy.
 
         ``observe`` lists test ids to snapshot while the pointer is still held
         over the target (after the last move, before the release): the mid-drag
@@ -1221,7 +1221,7 @@ class Bridge:
         timing.record("app-connect", time.monotonic() - started, timeout)
         return Driver(connection, self._loop, request_timeout=request_timeout, bridge=self)
 
-    # ── Windows (multi-window, TIN-014 / #3720) ──────────────────────────────
+    # ── Windows (multi-window, #3720) ────────────────────────────────────────
     def windows(self) -> list[str]:
         """Labels of every window with a live bridge connection, main first."""
         if self._loop is None:

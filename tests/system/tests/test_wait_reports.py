@@ -100,7 +100,7 @@ class _Button(HarnessMixin):
         ({"data_invalid": "false"}, False),
         ({"disabled": ""}, True),
         ({"aria_disabled": "true"}, True),
-        # An editor whose Save stays enabled and points at what is missing (A-023).
+        # An editor whose Save stays enabled and points at what is missing.
         ({"data_invalid": "true"}, True),
     ],
 )

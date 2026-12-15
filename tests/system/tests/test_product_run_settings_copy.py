@@ -4,12 +4,12 @@ The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` found that:
 
-- R-030: the File browser default read "Enable the SFTP file browser for SSH
+- The File browser default read "Enable the SFTP file browser for SSH
   agent sessions" (which suggests the remote agent, not ordinary SSH) and
   claimed turning it off "disconnects active sessions". It only closes the
   file browser; the terminals stay connected.
-- R-093: the Command marks hint exposed "OSC 133" to someone deciding on/off.
-- R-141: a two-option choice (On startup / Never) was two large radio cards.
+- The Command marks hint exposed "OSC 133" to someone deciding on/off.
+- A two-option choice (On startup / Never) was two large radio cards.
 
 Now the File browser hint says "SSH connections", Command marks name the
 shells (OSC 133 only behind the "?" help tip), and Updates is one "Check for
@@ -210,7 +210,7 @@ def test_nothing_measured_passes():
 
 
 def test_the_agent_sessions_wording_fails():
-    # R-030: "SSH agent sessions" reads as the remote agent.
+    # "SSH agent sessions" reads as the remote agent.
     m = _good()
     m["file_browser"]["hint"] = (
         "Enable the SFTP file browser for SSH agent sessions. Individual connections can "
@@ -230,7 +230,7 @@ def test_a_file_browser_without_help_fails():
 
 
 def test_osc_133_in_the_visible_command_marks_fails():
-    # R-093: protocol jargon on a simple on/off.
+    # Protocol jargon on a simple on/off.
     m = _good()
     m["command_marks"]["text"] += " Needs a shell that reports its commands (OSC 133)"
     assert "Command marks show 'OSC 133' outside the help tip" in settings_copy_problems(m)
@@ -244,7 +244,7 @@ def test_a_command_marks_hint_without_the_shells_fails():
 
 
 def test_the_radio_cards_fail():
-    # R-141: two large cards for a yes/no choice.
+    # Two large cards for a yes/no choice.
     m = _good()
     m["updates"] = {"role": "radio", "label": "On startup", "radio_cards": True}
     problems = settings_copy_problems(m)

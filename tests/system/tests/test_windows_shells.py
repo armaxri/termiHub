@@ -1,7 +1,7 @@
 """Windows shell selection (PowerShell, cmd.exe, Git Bash) and WSL sessions.
 
-Ported from ``tests/e2e/infrastructure/windows-shells.test.js`` (MT-LOCAL-02, 04,
-06, 11..20) onto the Python bridge harness (#975, part of #803 / epic #799).
+Covers MT-LOCAL-02, 04, 06 and 11..20 on the Python bridge harness (#975, part
+of #803 / epic #799).
 
 **Windows-only.** These exercise ConPTY and Windows-native shells/WSL, so the
 whole module skips on non-Windows hosts (the inverse of the ``skip_on_windows``
@@ -331,7 +331,7 @@ class TestWindowsShells(
 
     # ── #7185: the "This PC" menu lists the drives and switches to one ──────────
     def test_this_pc_menu_lists_the_drives_and_opens_one(self):
-        # Never driven through the app before #7325 (audit 2026-12, T-04): the
+        # Driven through the app since #7325: the
         # menu exists only on Windows and the drive list is `cfg(windows)`.
         self.close_all_tabs()
         name = unique_name("win-drives")

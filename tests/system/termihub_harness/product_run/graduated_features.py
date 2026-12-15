@@ -1,6 +1,6 @@
 """Grade the graduated activity-bar views (#5858, #5818), without an app.
 
-The UI review of run ``20261123T215628Z`` (R-007) found these advertised core
+The UI review of run ``20261123T215628Z`` found these advertised core
 features hidden behind Settings ▸ General ▸ Allow experimental features, a
 switch with an amber "may break" warning. The maintainer graduated them
 (option A): they show with experimental features off. The Automations merge

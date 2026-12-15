@@ -1,12 +1,12 @@
 """Grade the one disconnect / reconnect model (#5831), without an app.
 
 The usability review of run ``20261123T215628Z`` saw a disconnect overlay that
-hid the scrollback behind a dark scrim and never said why the session dropped
-(R-028), telnet say "The connection was lost" when the server had closed it
-(R-062), an SSH tab show a manual overlay with no word on why it did not
-auto-reconnect (R-061), a reconnect marker that did not say running programs
-were lost (R-101), a strip without "Retry now" that did not say what happens
-after the last attempt (R-164), and a ~110-character serial path (R-072).
+hid the scrollback behind a dark scrim and never said why the session dropped,
+telnet say "The connection was lost" when the server had closed it,
+an SSH tab show a manual overlay with no word on why it did not
+auto-reconnect, a reconnect marker that did not say running programs
+were lost, a strip without "Retry now" that did not say what happens
+after the last attempt, and a ~110-character serial path.
 
 :func:`notice_problems` grades a measured disconnect notice (the overlay, the
 reconnect strip or the view-mode banner); :func:`reconnected_marker_problems`
@@ -139,7 +139,7 @@ NEW_SESSION = re.compile(r"— new session \d{2}:\d{2}:\d{2} —")
 
 
 def reconnected_marker_problems(buffer: str, transport: str, *, user_ended: bool = False) -> list[str]:
-    """What is wrong with the scrollback marker after a reconnect (#5831, R-101).
+    """What is wrong with the scrollback marker after a reconnect (#5831).
 
     SSH, telnet and other sessions start afresh, so the marker says what was
     lost; a serial device is reopened and keeps the plain marker. When the user
