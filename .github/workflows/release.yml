@@ -404,7 +404,7 @@ jobs:
         # Gatekeeper still shows an "unverified developer" prompt on first open.
         # Document the one-time approval in every release body so the beta stays
         # turnkey for users. The text comes from scripts/internal/macos-first-launch.mjs,
-        # the single source README.md is checked against (#4279). Appended AFTER the
+        # the single source docs/installation.md is checked against (#4279). Appended AFTER the
         # security marker so the marker stays first (src-tauri/src/commands/update.rs
         # greps the body for it).
         run: node scripts/internal/macos-first-launch.mjs >> release_notes.md
@@ -414,7 +414,7 @@ jobs:
         # SmartScreen) and the Linux install steps (apt install ./ so dependencies
         # resolve, FUSE 2 for the AppImage) plus the system requirements, with the
         # Linux glibc floor. Single source: scripts/internal/install-first-launch.mjs,
-        # which README.md and CHANGELOG.md are checked against (#7212).
+        # which docs/installation.md and CHANGELOG.md are checked against (#7212).
         env:
           VERSION: ${{ steps.get_version.outputs.version }}
         run: node scripts/internal/install-first-launch.mjs --version "$VERSION" >> release_notes.md

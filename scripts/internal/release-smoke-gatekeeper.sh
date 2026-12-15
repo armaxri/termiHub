@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Release install-smoke: Gatekeeper / quarantine behaviour of the unsigned macOS
-# beta (#4933, MT-APP-04 family; README "Install" section).
+# beta (#4933, MT-APP-04 family; docs/installation.md).
 #
 # The beta's DMG is ad-hoc signed, not Developer ID signed or notarized. What a
 # user meets after downloading it is pinned here, on the shipped DMG:
@@ -14,7 +14,7 @@
 #      --strict`), so macOS reports it as unverified, never as "damaged";
 #   4. Gatekeeper rejects it (`spctl --assess --type exec`), the documented
 #      unsigned-beta behaviour;
-#   5. the README's one-liner, `xattr -dr com.apple.quarantine <app>`, removes
+#   5. the install guide's one-liner, `xattr -dr com.apple.quarantine <app>`, removes
 #      the flag from every file in the bundle;
 #   6. with --launch: the app then starts through LaunchServices (`open -n`,
 #      the Finder / Dock path). Its startup banner in the durable log names a
@@ -22,7 +22,7 @@
 #      is then stopped.
 #
 # If Gatekeeper ever ACCEPTS the bundle (a Developer ID signed and notarized
-# build), step 4 fails on purpose: update this smoke and the README together.
+# build), step 4 fails on purpose: update this smoke and docs/installation.md together.
 #
 # Usage:
 #   release-smoke-gatekeeper.sh --dmg <path> [--out <dir>] \
@@ -175,14 +175,14 @@ rc=0
 spctl --assess --type exec --verbose=2 "$APP" >"$OUT/spctl.log" 2>&1 || rc=$?
 sed 's/^/    | /' "$OUT/spctl.log"
 if [ "$rc" -ne 0 ]; then
-  pass "spctl rejected the quarantined bundle (exit $rc), as the README describes"
+  pass "spctl rejected the quarantined bundle (exit $rc), as the install guide describes"
 else
   fail "spctl ACCEPTED the bundle: if it is now Developer ID signed and notarized," \
-    "update this smoke and the README's install steps"
+    "update this smoke and the install steps in docs/installation.md"
 fi
 
 # ---------------------------------------------------------------------------
-section "5. The README one-liner removes the quarantine flag"
+section "5. The install guide one-liner removes the quarantine flag"
 xattr -dr "$QUARANTINE" "$APP"
 n="$(quarantined_files "$APP")"
 if [ "$n" -eq 0 ]; then

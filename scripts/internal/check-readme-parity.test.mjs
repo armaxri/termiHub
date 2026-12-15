@@ -51,14 +51,14 @@ SettingsField {
     default: Some(serde_json::json!("key")),
 }`;
 const AUTH_README = [
-  "### Authentication Methods",
+  "## Authentication Methods",
   "",
   "- **SSH key** (default) — a key file.",
   "- **Keyboard-interactive** — prompts.",
   "",
   "**SSH agent forwarding** — not a method.",
   "",
-  "### Next",
+  "## Next",
   "- **Ignored** — another section.",
 ].join("\n");
 
@@ -92,7 +92,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   { action: "release", macDefault: DEFAULT_RELEASE_CHORD, winLinuxDefault: DEFAULT_RELEASE_CHORD },
 ];`;
 const KEY_README = [
-  "### Keyboard Shortcuts",
+  "## Keyboard Shortcuts",
   "",
   "| Action | macOS | Windows / Linux |",
   "| ------ | ----- | --------------- |",
@@ -119,17 +119,17 @@ describe("Activity Bar", () => {
       { label: "Services", experimental: true },
     ]);
   });
-  it("passes when the README matches", () => {
+  it("passes when the doc matches", () => {
     expect(checkActivityBar(ACTIVITY_README, ACTIVITY_SRC)).toEqual([]);
   });
-  it("names a view the README is missing and one it invents", () => {
+  it("names a view the doc is missing and one it invents", () => {
     const readme = ACTIVITY_README.replace(
       "Connections and File Browser",
       "Connections and Macros"
     );
     expect(checkActivityBar(readme, ACTIVITY_SRC)).toEqual([
-      `README.md: Activity Bar views misses "File Browser" (in src/components/ActivityBar/activityBarItems.ts)`,
-      `README.md: Activity Bar views lists "Macros", which src/components/ActivityBar/activityBarItems.ts does not have`,
+      `docs/user-guide.md: Activity Bar views misses "File Browser" (in src/components/ActivityBar/activityBarItems.ts)`,
+      `docs/user-guide.md: Activity Bar views lists "Macros", which src/components/ActivityBar/activityBarItems.ts does not have`,
     ]);
   });
   it("needs no experimental sentence while no view is behind the switch (#5818)", () => {
@@ -163,7 +163,7 @@ describe("SSH authentication methods", () => {
       defaultLabel: "SSH key",
     });
   });
-  it("passes when the README matches", () => {
+  it("passes when the doc matches", () => {
     expect(checkAuthMethods(AUTH_README, SSH_SRC)).toEqual([]);
   });
   it("flags a missing method and a wrong default", () => {
@@ -172,8 +172,8 @@ describe("SSH authentication methods", () => {
       ""
     );
     expect(checkAuthMethods(readme, SSH_SRC)).toEqual([
-      `README.md: Authentication Methods misses "Keyboard-interactive" (in core/src/backends/ssh/mod.rs)`,
-      `README.md: Authentication Methods marks nothing as (default), but core/src/backends/ssh/mod.rs defaults to "SSH key"`,
+      `docs/ssh.md: Authentication Methods misses "Keyboard-interactive" (in core/src/backends/ssh/mod.rs)`,
+      `docs/ssh.md: Authentication Methods marks nothing as (default), but core/src/backends/ssh/mod.rs defaults to "SSH key"`,
     ]);
   });
 });
@@ -212,7 +212,7 @@ describe("keyboard shortcuts", () => {
   it("names the row and column that drifted", () => {
     const readme = KEY_README.replace("| `Ctrl+Shift+P` |", "| `Ctrl+P` |");
     expect(checkShortcuts(readme, KEY_SRC)).toEqual([
-      `README.md: "Command palette" (Windows / Linux) says Ctrl+P, but src/services/keybindings.ts defaults to Ctrl+Shift+P`,
+      `docs/user-guide.md: "Command palette" (Windows / Linux) says Ctrl+P, but src/services/keybindings.ts defaults to Ctrl+Shift+P`,
     ]);
   });
 
@@ -242,7 +242,7 @@ describe("real repository", () => {
     expect(parsed.size).toBe(DEFAULT_BINDINGS.length);
   });
 
-  it("README.md matches the Activity Bar, SSH auth methods and shortcut defaults", () => {
+  it("the user docs match the Activity Bar, SSH auth methods and shortcut defaults", () => {
     expect(checkRepo(ROOT)).toEqual([]);
   });
 });

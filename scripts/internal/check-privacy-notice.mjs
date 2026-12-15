@@ -14,7 +14,7 @@
 //  4. a production Rust file outside HTTP_CLIENT_FILES starts using `reqwest`,
 //     so a new outbound connection cannot land without someone reviewing the
 //     notice;
-//  5. a control the notice or README's "What phones home" paragraph names in
+//  5. a control the notice or docs/installation.md's "What phones home" paragraph names in
 //     bold (a button, toggle or `Settings → …` path) is not a string literal in
 //     the app's source under src/, so the docs cannot point users at a control
 //     that was renamed or removed (#7213).
@@ -103,9 +103,9 @@ const RUST_ROOTS = [
   "rdp-sidecar/src",
 ];
 
-/** README.md: only its "What phones home" paragraph is checked for labels. */
-export const README_FILE = "README.md";
-const README_PARAGRAPH_START = "> **What phones home:**";
+/** The install guide: only its "What phones home" paragraph is checked for labels. */
+export const INSTALL_GUIDE_FILE = "docs/installation.md";
+const PARAGRAPH_START = "> **What phones home:**";
 
 /**
  * Bold text in the checked docs that is emphasis, not a control label. Bold
@@ -313,13 +313,13 @@ export function controlLabels(text) {
 }
 
 /**
- * README's "What phones home" paragraph (one blockquote line), or "".
+ * The install guide's "What phones home" paragraph (one blockquote line), or "".
  *
  * @param {string} readme
  * @returns {string}
  */
 export function phonesHomeParagraph(readme) {
-  return readme.split(/\r?\n/).find((line) => line.startsWith(README_PARAGRAPH_START)) ?? "";
+  return readme.split(/\r?\n/).find((line) => line.startsWith(PARAGRAPH_START)) ?? "";
 }
 
 /** Recursively list production `.ts`/`.tsx` files under `dir` (repo-relative). */
@@ -351,8 +351,8 @@ export function isLiteral(source, label) {
 }
 
 /**
- * Check that every control label docs/privacy.md and README's "What phones
- * home" paragraph name in bold exists in the app's source under src/.
+ * Check that every control label docs/privacy.md and the install guide's "What
+ * phones home" paragraph name in bold exists in the app's source under src/.
  *
  * @param {string} root - repository root.
  * @returns {string[]} problems.
@@ -362,13 +362,13 @@ export function checkControlLabels(root) {
     .map((file) => readFileSync(path.join(root, file), "utf8"))
     .join("\n");
   const docs = [[NOTICE_FILE, readFileSync(path.join(root, NOTICE_FILE), "utf8")]];
-  const readmePath = path.join(root, README_FILE);
+  const readmePath = path.join(root, INSTALL_GUIDE_FILE);
   if (existsSync(readmePath)) {
     const paragraph = phonesHomeParagraph(readFileSync(readmePath, "utf8"));
     if (paragraph === "") {
-      return [`${README_FILE}: no "What phones home" paragraph`];
+      return [`${INSTALL_GUIDE_FILE}: no "What phones home" paragraph`];
     }
-    docs.push([`${README_FILE} ("What phones home")`, paragraph]);
+    docs.push([`${INSTALL_GUIDE_FILE} ("What phones home")`, paragraph]);
   }
   const problems = [];
   for (const [file, text] of docs) {

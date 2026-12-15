@@ -29,7 +29,7 @@ interface SerialAdvisoryStripProps {
  * after a replug gets no echo, with nothing saying why (#7440). When the port
  * opens or reopens on a host where ModemManager runs and udev does not tell it
  * to ignore the port, this note, pinned to the top of the pane like the other
- * session strips, says so and links the README's udev fix. The session runs
+ * session strips, says so and links the serial guide's udev fix. The session runs
  * on. Dismissing it hides it for that port on that host until termiHub
  * restarts. No input is held back: that would hide the cause, not fix it.
  */

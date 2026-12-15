@@ -1,7 +1,7 @@
 /**
  * #7497: ModemManager may take the first bytes of a serial port right after
  * it (re)connects. When the backend reports that for the tab's port, a note
- * above the terminal says so, links the README fix, and stays away for that
+ * above the terminal says so, links the serial guide's fix, and stays away for that
  * port once dismissed. The backend answer and the help link are mocked.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -107,7 +107,7 @@ describe("SerialAdvisoryStrip (#7497)", () => {
     await checkA11y(container);
   });
 
-  it("Show how to fix opens the README's serial troubleshooting", async () => {
+  it("Show how to fix opens the serial guide's troubleshooting", async () => {
     await render();
     act(() => byId("serial-advisory-docs-btn")!.click());
     await flush();

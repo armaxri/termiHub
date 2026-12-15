@@ -1,5 +1,5 @@
 // Guards the Windows/Linux install steps and the system requirements against drift
-// between the release body, README.md and CHANGELOG.md (#7212).
+// between the release body, docs/installation.md and CHANGELOG.md (#7212).
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
@@ -25,7 +25,9 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const repoFile = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 
-const readme = repoFile("README.md");
+/** The install guide, which embeds the canonical blocks. */
+const INSTALL_GUIDE = "docs/installation.md";
+const readme = repoFile(INSTALL_GUIDE);
 const releaseYml = repoFile(".github/workflows/release.yml");
 const devBuildYml = repoFile(".github/workflows/dev-build.yml");
 const changelog = repoFile("CHANGELOG.md");
@@ -38,21 +40,13 @@ const dedent = (text) =>
     .join("\n")
     .trim();
 
-/** The text README.md embeds between a begin/end marker pair. */
+/** The text the install guide embeds between a begin/end marker pair. */
 function readmeBlock(begin, end) {
   const from = readme.indexOf(begin);
   const to = readme.indexOf(end);
-  expect(from, `README.md is missing ${begin}`).toBeGreaterThan(-1);
-  expect(to, `README.md is missing ${end}`).toBeGreaterThan(from);
+  expect(from, `${INSTALL_GUIDE} is missing ${begin}`).toBeGreaterThan(-1);
+  expect(to, `${INSTALL_GUIDE} is missing ${end}`).toBeGreaterThan(from);
   return readme.slice(from + begin.length, to);
-}
-
-/** README.md's "## Installation" section, up to the next level-2 heading. */
-function readmeInstallation() {
-  const from = readme.indexOf("\n## Installation\n");
-  expect(from).toBeGreaterThan(-1);
-  const to = readme.indexOf("\n## ", from + 1);
-  return readme.slice(from, to);
 }
 
 describe("canonical steps", () => {
@@ -216,7 +210,7 @@ describe("Dev Build release body (dev-build.yml, #7327)", () => {
   });
 });
 
-describe("README.md", () => {
+describe("docs/installation.md", () => {
   it("embeds exactly the canonical Windows steps", () => {
     expect(dedent(readmeBlock(WINDOWS_README_BEGIN, WINDOWS_README_END))).toBe(
       dedent(WINDOWS_FIRST_LAUNCH_STEPS)
@@ -231,7 +225,7 @@ describe("README.md", () => {
   });
 
   it("installs packages with apt/dnf, not dpkg -i, and covers FUSE and uninstalling", () => {
-    const install = readmeInstallation();
+    const install = readme;
     expect(install).not.toMatch(/^\s*sudo dpkg -i/m);
     expect(install).toContain("sudo apt install ./termiHub-0.1.0-linux-x64.deb");
     expect(install).toContain("sudo apt install ./termiHub-0.1.0-linux-arm64.deb");
@@ -239,8 +233,8 @@ describe("README.md", () => {
     expect(install).toContain("sudo dnf install ./termiHub-0.1.0-linux-arm64.rpm");
     expect(install).toContain("libfuse2t64");
     expect(install).toContain("--appimage-extract-and-run");
-    expect(install).toMatch(/^### Uninstalling$/m);
-    expect(install).toContain("docs/privacy.md#deleting-it-all");
+    expect(install).toMatch(/^## Uninstalling$/m);
+    expect(install).toContain("privacy.md#deleting-it-all");
   });
 });
 

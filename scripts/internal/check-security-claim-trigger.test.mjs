@@ -54,13 +54,13 @@ describe("findTriggers + reviewNote", () => {
       (f) => content[f]
     );
 
-  it("flags a plugin ADR change without a README change", () => {
+  it("flags a plugin ADR change without a docs/features.md change", () => {
     const result = run(["docs/architecture.md"], { "docs/architecture.md": diffAt(6, 1) });
     expect(result.sections).toEqual([
       "docs/architecture.md → ADR-19: Native plugins run out of process",
     ]);
     expect(reviewNote(result)).toMatch(
-      /Plugin security sections changed without a README\.md change/
+      /Plugin security sections changed without a docs\/features\.md change/
     );
   });
 
@@ -69,11 +69,11 @@ describe("findTriggers + reviewNote", () => {
     expect(result.sections).toEqual(["SECURITY.md → Native Plugin Sandbox"]);
   });
 
-  it("stays quiet for an unrelated ADR or when README.md changed too", () => {
+  it("stays quiet for an unrelated ADR or when docs/features.md changed too", () => {
     expect(
       reviewNote(run(["docs/architecture.md"], { "docs/architecture.md": diffAt(3, 1) }))
     ).toBeNull();
-    const both = run(["docs/architecture.md", "README.md"], {
+    const both = run(["docs/architecture.md", "docs/features.md"], {
       "docs/architecture.md": diffAt(6, 1),
     });
     expect(both.sections).toHaveLength(1);

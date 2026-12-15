@@ -182,27 +182,29 @@ const c = ["Settings", "Plugins", "Updates", "Check for updates automatically"];
     const root = repo({
       ...src,
       "docs/privacy.md": "Click **Settings → Plugins → Add a plugin → Browse…** or **Refresh**.",
-      "README.md":
+      "docs/installation.md":
         "> **What phones home:** turn off **Settings → Updates → Check for updates automatically**.",
     });
     expect(checkControlLabels(root)).toEqual([]);
   });
-  it("flags a stale label in the notice and the README paragraph (#7213)", () => {
+  it("flags a stale label in the notice and the install guide paragraph (#7213)", () => {
     const root = repo({
       ...src,
       "docs/privacy.md": "Click **Load plugin index**.",
-      "README.md":
+      "docs/installation.md":
         "**Old label** outside the paragraph is ignored.\n\n" +
         "> **What phones home:** **Settings → Updates → Auto-check for updates**.",
     });
     const problems = checkControlLabels(root);
     expect(problems).toHaveLength(2);
     expect(problems[0]).toMatch(/docs\/privacy\.md: "Load plugin index"/);
-    expect(problems[1]).toMatch(/README\.md .*"Auto-check for updates"/);
+    expect(problems[1]).toMatch(/docs\/installation\.md .*"Auto-check for updates"/);
   });
-  it("flags a README without the paragraph", () => {
-    const root = repo({ ...src, "docs/privacy.md": "", "README.md": "# termiHub" });
-    expect(checkControlLabels(root)).toEqual(['README.md: no "What phones home" paragraph']);
+  it("flags an install guide without the paragraph", () => {
+    const root = repo({ ...src, "docs/privacy.md": "", "docs/installation.md": "# termiHub" });
+    expect(checkControlLabels(root)).toEqual([
+      'docs/installation.md: no "What phones home" paragraph',
+    ]);
   });
 });
 

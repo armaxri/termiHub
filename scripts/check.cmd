@@ -127,8 +127,8 @@ node scripts\internal\check-concept-index.mjs
 if errorlevel 1 set FAILED=1
 
 echo.
-echo === README / app parity ===
-REM README.md's Activity Bar views, SSH auth methods and shortcut table match the code (#4924).
+echo === User docs / app parity ===
+REM docs\user-guide.md and docs\ssh.md match the Activity Bar, SSH auth methods and shortcuts (#4924).
 node scripts\internal\check-readme-parity.mjs
 if errorlevel 1 set FAILED=1
 
