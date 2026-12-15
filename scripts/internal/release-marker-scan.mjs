@@ -30,6 +30,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 /** Source trees that ship in a release artifact (desktop app, core, agent, plugin API, plugin runner, Windows security helper, RDP sidecar). */
 export const SCAN_ROOTS = [
@@ -236,16 +237,20 @@ export function runScan({ repoRoot, allowlistPath = DEFAULT_ALLOWLIST, log = con
 
 /** Parse `--root <dir>` / `--allowlist <file>`; returns null on a usage error. */
 export function parseArgs(argv) {
-  const out = {};
-  for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i];
-    if ((flag === "--root" || flag === "--allowlist") && argv[i + 1]) {
-      out[flag.slice(2)] = argv[++i];
-    } else {
-      return null;
+  try {
+    const { values } = parseCliArgs(argv, {
+      options: { root: { type: "string" }, allowlist: { type: "string" } },
+      unknown: (arg) => `unknown argument: ${arg}`,
+    });
+    const out = {};
+    for (const key of ["root", "allowlist"]) {
+      if (values[key] === "") return null;
+      if (values[key] !== undefined) out[key] = values[key];
     }
+    return out;
+  } catch {
+    return null;
   }
-  return out;
 }
 
 if (isMainModule(import.meta.url)) {

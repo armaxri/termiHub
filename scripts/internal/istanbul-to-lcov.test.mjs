@@ -228,3 +228,19 @@ describe("CLI", () => {
     expect(() => parseArgs(["--bogus", "x"])).toThrow(/bad argument/);
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("accepts --flag=value and keeps the last repeated value", () => {
+    expect(parseArgs(["--in-dir=i", "--out", "o", "--root", "r", "--out", "o2"])).toEqual({
+      inDir: "i",
+      out: "o2",
+      root: "r",
+    });
+  });
+
+  it("keeps its wording for unknown flags, positionals and missing values", () => {
+    expect(() => parseArgs(["--bogus", "x"])).toThrow("bad argument: --bogus");
+    expect(() => parseArgs(["stray"])).toThrow("bad argument: stray");
+    expect(() => parseArgs(["--in-dir", "i", "--out"])).toThrow("bad argument: --out");
+  });
+});

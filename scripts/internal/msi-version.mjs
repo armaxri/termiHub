@@ -33,6 +33,7 @@
 
 import { writeFileSync } from "node:fs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 /** Revision of `-beta.0`; `-beta.N` maps to BETA_BASE + N. */
 export const BETA_BASE = 10000;
@@ -90,22 +91,22 @@ export function wixConfigFragment(version) {
   return { bundle: { windows: { wix: { version: msiVersion(version) } } } };
 }
 
-function parseArgs(argv) {
-  const args = { check: false, configOut: undefined, version: undefined };
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i];
-    if (a === "--check") {
-      args.check = true;
-    } else if (a === "--config-out") {
-      args.configOut = argv[++i];
-      if (args.configOut === undefined) return null;
-    } else if (a.startsWith("--") || args.version !== undefined) {
-      return null;
-    } else {
-      args.version = a;
-    }
+export function parseArgs(argv) {
+  try {
+    const { values, positionals } = parseCliArgs(argv, {
+      options: { check: { type: "boolean" }, "config-out": { type: "string" } },
+      allowPositionals: true,
+      unknown: (arg) => `unknown argument: ${arg}`,
+    });
+    if (positionals.length !== 1) return null;
+    return {
+      check: values.check ?? false,
+      configOut: values["config-out"],
+      version: positionals[0],
+    };
+  } catch {
+    return null;
   }
-  return args.version === undefined ? null : args;
 }
 
 if (isMainModule(import.meta.url)) {

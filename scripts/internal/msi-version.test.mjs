@@ -20,6 +20,7 @@ import {
   PRERELEASE_MAX,
   msiVersion,
   wixConfigFragment,
+  parseArgs,
 } from "./msi-version.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -238,5 +239,24 @@ describe("release-msi-prerelease.yml dry run (#4442)", () => {
     expect(DRY).toContain("WIX_CONFIG: ${{ steps.wix_version.outputs.config }}");
     expect(DRY.slice(build)).toMatch(/"\$\{wix\[@\]\}" -- --locked/);
     expect(DRY).toContain("-Expected $env:MSI_VERSION");
+  });
+});
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("takes one version positional plus --check and --config-out", () => {
+    expect(parseArgs(["--check", "v1.2.3"])).toEqual({
+      check: true,
+      configOut: undefined,
+      version: "v1.2.3",
+    });
+    expect(parseArgs(["1.2.3", "--config-out=c.json"]).configOut).toBe("c.json");
+    expect(parseArgs(["1.2.3", "--config-out", "a", "--config-out", "b"]).configOut).toBe("b");
+  });
+
+  it("returns null on a usage error", () => {
+    expect(parseArgs([])).toBeNull();
+    expect(parseArgs(["1.2.3", "1.2.4"])).toBeNull();
+    expect(parseArgs(["--nope", "1.2.3"])).toBeNull();
+    expect(parseArgs(["1.2.3", "--config-out"])).toBeNull();
   });
 });

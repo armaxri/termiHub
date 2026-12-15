@@ -29,6 +29,7 @@
 //          [--summary <md>] [--now <iso>]
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 import { normalizePath, parseLcov } from "./lcov-merge.mjs";
 
 /**
@@ -169,12 +170,17 @@ export function formatSummary(status, evaluation, now) {
 }
 
 export function parseArgs(argv) {
+  const { values } = parseCliArgs(argv, {
+    options: {
+      status: { type: "string" },
+      summary: { type: "string" },
+      now: { type: "string" },
+    },
+    unknown: (arg) => `bad argument: ${arg}`,
+  });
   const opts = {};
-  const names = { "--status": "status", "--summary": "summary", "--now": "now" };
-  for (let i = 0; i < argv.length; i++) {
-    const name = names[argv[i]];
-    if (!name || i + 1 >= argv.length) throw new Error(`bad argument: ${argv[i]}`);
-    opts[name] = argv[++i];
+  for (const key of ["status", "summary", "now"]) {
+    if (values[key] !== undefined) opts[key] = values[key];
   }
   if (!opts.status) throw new Error("--status is required");
   return opts;

@@ -52,6 +52,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
@@ -251,24 +252,24 @@ export function buildManifest({ version, dir, platforms, notes = "", pubDate }) 
   return { version, notes, pub_date: pubDate, platforms: entries };
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const [command, ...rest] = argv;
+  const keys = {
+    version: "version",
+    dir: "dir",
+    "notes-file": "notesFile",
+    "pub-date": "pubDate",
+    config: "config",
+    "signed-version": "signedVersion",
+    platforms: "platforms",
+  };
+  const { values } = parseCliArgs(rest, {
+    options: Object.fromEntries(Object.keys(keys).map((name) => [name, { type: "string" }])),
+    unknown: (arg) => `unknown or incomplete ${arg}`,
+  });
   const opts = { command, config: DEFAULT_CONFIG };
-  for (let i = 0; i < rest.length; i += 1) {
-    const flag = rest[i];
-    const value = rest[i + 1];
-    const keys = {
-      "--version": "version",
-      "--dir": "dir",
-      "--notes-file": "notesFile",
-      "--pub-date": "pubDate",
-      "--config": "config",
-      "--signed-version": "signedVersion",
-      "--platforms": "platforms",
-    };
-    if (!(flag in keys) || value === undefined) throw new Error(`unknown or incomplete ${flag}`);
-    opts[keys[flag]] = value;
-    i += 1;
+  for (const [name, key] of Object.entries(keys)) {
+    if (values[name] !== undefined) opts[key] = values[name];
   }
   if (!["write", "check", "verify", "assets", "pubkey"].includes(command)) {
     throw new Error("command must be write, check, verify, assets or pubkey");

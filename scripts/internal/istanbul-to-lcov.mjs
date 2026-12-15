@@ -38,6 +38,7 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, writeSync }
 import path from "node:path";
 import { normalizePath } from "./lcov-merge.mjs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 /** Sum `counts` into `into` (both `{id: n}` or `{id: [n...]}` maps). */
 function addCounts(into, counts) {
@@ -218,13 +219,18 @@ export function readDumps(dir, log = console.warn) {
 }
 
 export function parseArgs(argv) {
-  const names = { "--in-dir": "inDir", "--out": "out", "--root": "root" };
+  const { values } = parseCliArgs(argv, {
+    options: {
+      "in-dir": { type: "string" },
+      out: { type: "string" },
+      root: { type: "string" },
+    },
+    unknown: (arg) => `bad argument: ${arg}`,
+  });
   const opts = {};
-  for (let i = 0; i < argv.length; i++) {
-    const name = names[argv[i]];
-    if (!name || i + 1 >= argv.length) throw new Error(`bad argument: ${argv[i]}`);
-    opts[name] = argv[++i];
-  }
+  if (values["in-dir"] !== undefined) opts.inDir = values["in-dir"];
+  if (values.out !== undefined) opts.out = values.out;
+  if (values.root !== undefined) opts.root = values.root;
   if (!opts.inDir || !opts.out) throw new Error("--in-dir and --out are required");
   return opts;
 }

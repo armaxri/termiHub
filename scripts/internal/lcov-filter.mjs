@@ -17,6 +17,7 @@
 //   dropped.
 import { readFileSync, writeFileSync } from "node:fs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 const norm = (p) => p.replace(/\\/g, "/");
 
@@ -52,33 +53,24 @@ export function filterLcov(text, root, keep, drop = []) {
 }
 
 export function parseArgs(argv) {
-  const opts = { input: null, output: null, root: process.cwd(), keep: null, drop: [] };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    const val = () => {
-      if (i + 1 >= argv.length) throw new Error(`${a} needs a value`);
-      return argv[++i];
-    };
-    switch (a) {
-      case "--in":
-        opts.input = val();
-        break;
-      case "--out":
-        opts.output = val();
-        break;
-      case "--root":
-        opts.root = val();
-        break;
-      case "--keep":
-        opts.keep = norm(val());
-        break;
-      case "--drop":
-        opts.drop.push(norm(val()));
-        break;
-      default:
-        throw new Error(`unknown argument: ${a}`);
-    }
-  }
+  const { values } = parseCliArgs(argv, {
+    options: {
+      in: { type: "string" },
+      out: { type: "string" },
+      root: { type: "string" },
+      keep: { type: "string" },
+      drop: { type: "string", multiple: true },
+    },
+    unknown: (arg) => `unknown argument: ${arg}`,
+    missingValue: (flag) => `${flag} needs a value`,
+  });
+  const opts = {
+    input: values.in ?? null,
+    output: values.out ?? null,
+    root: values.root ?? process.cwd(),
+    keep: values.keep === undefined ? null : norm(values.keep),
+    drop: (values.drop ?? []).map(norm),
+  };
   if (!opts.input || !opts.output || !opts.keep) {
     throw new Error("--in, --out and --keep are required");
   }

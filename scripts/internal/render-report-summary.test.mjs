@@ -176,3 +176,18 @@ describe("parseArgs", () => {
     expect(() => parseArgs([])).toThrow(/no report/);
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("mixes positionals and flags, with =value and repeats", () => {
+    expect(parseArgs(["a.json", "--label=L", "b.json", "--out", "x", "--out", "y"])).toEqual({
+      files: ["a.json", "b.json"],
+      label: "L",
+      out: "y",
+    });
+  });
+
+  it("keeps its wording for unknown flags and missing values", () => {
+    expect(() => parseArgs(["--nope", "a.json"])).toThrow("unknown option --nope");
+    expect(() => parseArgs(["a.json", "--out"])).toThrow("--out needs a value");
+  });
+});

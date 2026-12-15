@@ -652,3 +652,23 @@ describe("the workflows that run the tracker", () => {
     expect(lanes).toMatch(/develop-red-tracker\.mjs --lanes --except code-quality\.yml/);
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("keeps --workflow / --lanes order and supports =value and repeats", () => {
+    const a = parseArgs(["--workflow=build.yml", "--lanes", "--repo", "o/r", "--dry-run"]);
+    expect(a.workflows[0]).toBe("build.yml");
+    expect(a.workflows).toHaveLength(
+      LANES.length + (LANES.some((l) => l.file === "build.yml") ? 0 : 1)
+    );
+    expect(a).toMatchObject({ repo: "o/r", dryRun: true, run: null, summary: null });
+    const b = parseArgs(["--workflow", "a.yml", "--workflow", "b.yml", "--except", "a.yml"]);
+    expect(b.workflows).toEqual(["b.yml"]);
+    expect(parseArgs(["--workflow", "a.yml", "--run", "1", "--run", "2"]).run).toBe("2");
+  });
+
+  it("keeps its wording for unknown flags, positionals and missing values", () => {
+    expect(() => parseArgs(["--bogus"])).toThrow("unknown argument: --bogus");
+    expect(() => parseArgs(["a.yml"])).toThrow("unknown argument: a.yml");
+    expect(() => parseArgs(["--workflow"])).toThrow("--workflow needs a value");
+  });
+});

@@ -21,6 +21,7 @@
 
 import { spawnSync } from "node:child_process";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 export const DEFAULT_BASE = "origin/main";
 export const DEFAULT_HEAD = "HEAD";
@@ -87,22 +88,23 @@ export function checkMainAncestry({ base = DEFAULT_BASE, head = DEFAULT_HEAD, gi
 
 /** Parses the CLI arguments. Throws on an unknown or incomplete flag. */
 export function parseArgs(argv) {
-  const opts = { base: DEFAULT_BASE, head: DEFAULT_HEAD, fetch: false };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === "--fetch") {
-      opts.fetch = true;
-    } else if (arg === "--base" || arg === "--head") {
-      const value = argv[i + 1];
-      if (!value || value.startsWith("--")) {
-        throw new Error(`${arg} needs a value`);
-      }
-      opts[arg.slice(2)] = value;
-      i++;
-    } else {
-      throw new Error(`unknown argument '${arg}'`);
-    }
+  const { values } = parseCliArgs(argv, {
+    options: {
+      fetch: { type: "boolean" },
+      base: { type: "string" },
+      head: { type: "string" },
+    },
+    unknown: (arg) => `unknown argument '${arg}'`,
+    missingValue: (flag) => `${flag} needs a value`,
+  });
+  for (const key of ["base", "head"]) {
+    if (values[key] === "") throw new Error(`--${key} needs a value`);
   }
+  const opts = {
+    base: values.base ?? DEFAULT_BASE,
+    head: values.head ?? DEFAULT_HEAD,
+    fetch: values.fetch ?? false,
+  };
   return opts;
 }
 

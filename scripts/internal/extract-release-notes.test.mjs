@@ -10,6 +10,7 @@ import {
   extractChangelogSection,
   capReleaseBody,
   changelogUrl,
+  parseArgs,
 } from "./extract-release-notes.mjs";
 import { SECURITY_MARKER, hasSecuritySection } from "./emit-release-notes.mjs";
 
@@ -245,5 +246,27 @@ describe("CLI", () => {
 
   it("exits 1 on missing arguments", () => {
     expect(run(["--changelog", "CHANGELOG.md"]).status).toBe(1);
+  });
+});
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("reads --version / --changelog / --fallback, also as --flag=value", () => {
+    expect(parseArgs(["--version", "1.0.0", "--changelog=C.md"])).toMatchObject({
+      version: "1.0.0",
+      changelog: "C.md",
+    });
+    expect(parseArgs(["--version", "1", "--version", "2"]).version).toBe("2");
+  });
+
+  it("still tolerates an unknown --key value pair", () => {
+    expect(parseArgs(["--extra", "x", "--version", "1.0.0", "--fallback", "f"])).toMatchObject({
+      version: "1.0.0",
+      fallback: "f",
+    });
+  });
+
+  it("returns null for a stray positional or a flag without a value", () => {
+    expect(parseArgs(["stray"])).toBeNull();
+    expect(parseArgs(["--version"])).toBeNull();
   });
 });

@@ -75,6 +75,7 @@ import { execFileSync } from "child_process";
 import { appendFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { parseArgs as parseArgv } from "util";
 import { isMainModule } from "./is-main-module.mjs";
 import { LANES } from "./scheduled-lanes.mjs";
 
@@ -568,26 +569,66 @@ function gh(argv, input) {
   });
 }
 
-export function parseArgs(argv) {
-  const a = { workflows: [], run: null, repo: DEFAULT_REPO, dryRun: false, summary: null };
-  const except = [];
-  for (let i = 0; i < argv.length; i++) {
-    const x = argv[i];
-    const next = () => {
-      const v = argv[++i];
-      if (v === undefined) throw new Error(`${x} needs a value`);
-      return v;
-    };
-    if (x === "--workflow") a.workflows.push(next());
-    else if (x === "--lanes") a.workflows.push(...LANES.map((l) => l.file));
-    else if (x === "--except") except.push(next());
-    else if (x === "--run") a.run = next();
-    else if (x === "--repo") a.repo = next();
-    else if (x === "--dry-run") a.dryRun = true;
-    else if (x === "--summary") a.summary = next();
-    else throw new Error(`unknown argument: ${x}`);
+const ARGV_OPTIONS = {
+  workflow: { type: "string", multiple: true },
+  lanes: { type: "boolean" },
+  except: { type: "string", multiple: true },
+  run: { type: "string" },
+  repo: { type: "string" },
+  "dry-run": { type: "boolean" },
+  summary: { type: "string" },
+};
+
+/**
+ * The first argv problem in this script's own wording, or null. This does not
+ * use ./cli-args.mjs on purpose: the scheduled dispatch runs main's workflow
+ * copy, whose sparse checkout lists only this file, is-main-module.mjs and
+ * scheduled-lanes.mjs.
+ */
+function argvProblem(argv) {
+  const { tokens } = parseArgv({
+    args: argv,
+    options: ARGV_OPTIONS,
+    strict: false,
+    allowPositionals: true,
+    tokens: true,
+  });
+  for (const t of tokens) {
+    const spec = t.kind === "option" && Object.hasOwn(ARGV_OPTIONS, t.name) && ARGV_OPTIONS[t.name];
+    if (!spec || (spec.type === "boolean" && t.inlineValue)) {
+      return `unknown argument: ${argv[t.index]}`;
+    }
+    const value = t.value;
+    if (spec.type === "string" && (value === undefined || (!t.inlineValue && /^-./.test(value)))) {
+      return `${t.rawName} needs a value`;
+    }
   }
-  a.workflows = [...new Set(a.workflows)].filter((w) => !except.includes(w));
+  return null;
+}
+
+export function parseArgs(argv) {
+  const problem = argvProblem(argv);
+  if (problem) throw new Error(problem);
+  const { values, tokens } = parseArgv({
+    args: argv,
+    options: ARGV_OPTIONS,
+    strict: true,
+    tokens: true,
+  });
+  // --workflow and --lanes add to one list in argv order.
+  const listed = tokens.flatMap((t) => {
+    if (t.name === "workflow") return [t.value];
+    if (t.name === "lanes") return LANES.map((l) => l.file);
+    return [];
+  });
+  const except = values.except ?? [];
+  const a = {
+    workflows: [...new Set(listed)].filter((w) => !except.includes(w)),
+    run: values.run ?? null,
+    repo: values.repo ?? DEFAULT_REPO,
+    dryRun: values["dry-run"] ?? false,
+    summary: values.summary ?? null,
+  };
   if (a.workflows.length === 0) throw new Error("at least one --workflow <file> is needed");
   if (a.run !== null && !/^\d+$/.test(a.run)) throw new Error(`--run is not a run id: ${a.run}`);
   for (const w of a.workflows) {
