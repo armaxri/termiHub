@@ -12,11 +12,11 @@ import { BOOT_STYLE_ID } from "@/security/styleNonce";
  * their stylesheets as runtime `<style>` elements. Until #3115 the policy kept
  * `style-src 'unsafe-inline'` for them and told Tauri not to touch `style-src`
  * (`dangerousDisableAssetCspModification`), because the nonce Tauri appends for
- * `index.html`'s inline `<style>` cancels `'unsafe-inline'` under CSP Level 3
+ * `app/index.html`'s inline `<style>` cancels `'unsafe-inline'` under CSP Level 3
  * and silently blocked every runtime stylesheet.
  *
  * Now the nonce is the mechanism: Tauri stamps the boot `<style>` with a
- * per-load nonce and appends it to `style-src`; `src/security/styleNonce.ts`
+ * per-load nonce and appends it to `style-src`; `app/src/security/styleNonce.ts`
  * reads it and stamps every script-created `<style>` with it. Elements get no
  * `'unsafe-inline'`. Inline style **attributes** (Monaco's and xterm's generated
  * markup) cannot be nonced, so `style-src-attr` alone keeps `'unsafe-inline'`.
@@ -26,7 +26,7 @@ import { BOOT_STYLE_ID } from "@/security/styleNonce";
  */
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const INDEX_HTML = readFileSync(join(REPO_ROOT, "index.html"), "utf8");
+const INDEX_HTML = readFileSync(join(REPO_ROOT, "app/index.html"), "utf8");
 const MAIN_TSX = readFileSync(join(REPO_ROOT, "src", "main.tsx"), "utf8");
 
 describe.each(CSP_PLATFORMS)("production CSP style directives on %s", (platform) => {
@@ -67,8 +67,8 @@ describe.each(CSP_PLATFORMS)("production CSP style directives on %s", (platform)
 });
 
 describe("the style nonce reaches the runtime stylesheets", () => {
-  it("index.html carries the boot <style> the nonce is read from", () => {
-    // Tauri stamps every <style> in index.html with a nonce; this one is the
+  it("app/index.html carries the boot <style> the nonce is read from", () => {
+    // Tauri stamps every <style> in app/index.html with a nonce; this one is the
     // element styleNonce.ts reads it from.
     expect(INDEX_HTML).toMatch(new RegExp(`<style id="${BOOT_STYLE_ID}">`));
   });

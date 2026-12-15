@@ -23,7 +23,7 @@ use super::path_placeholders::{resolve, PlaceholderBases};
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginAccessDiffPath"
     )
 )]
@@ -45,7 +45,7 @@ pub struct AccessDiffPath {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginAccessDelta"
     )
 )]
@@ -73,7 +73,7 @@ impl AccessDelta {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginConnectionPolicyChange"
     )
 )]
@@ -93,7 +93,7 @@ pub struct ConnectionPolicyChange {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginAccessDiff"
     )
 )]

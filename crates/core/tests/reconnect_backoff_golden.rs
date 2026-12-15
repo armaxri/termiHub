@@ -3,7 +3,7 @@
 //!
 //! Each fixture under `tests/fixtures/golden/reconnect_backoff/*.json` names one
 //! exported function and a list of input → expected cases extracted from the
-//! authoritative TypeScript suite (`src/utils/reconnectBackoff.test.ts`). This
+//! authoritative TypeScript suite (`app/src/utils/reconnectBackoff.test.ts`). This
 //! test runs the Rust port against every case and asserts the serialized result
 //! matches, proving the two implementations stay in lockstep.
 //!

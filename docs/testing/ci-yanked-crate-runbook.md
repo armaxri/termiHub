@@ -6,8 +6,8 @@ situations:
 - A **yanked crate** in `Cargo.lock`. The gate is `cargo deny check advisories`
   with `yanked = "deny"` in [`.cargo/deny.toml`](../../.cargo/deny.toml), so a withdrawn
   dependency never ships silently. The RDP sidecar's own
-  `rdp-sidecar/Cargo.lock` has the same gate
-  ([`rdp-sidecar/deny.toml`](../../rdp-sidecar/deny.toml)), run by the
+  `crates/rdp-sidecar/Cargo.lock` has the same gate
+  ([`crates/rdp-sidecar/deny.toml`](../../crates/rdp-sidecar/deny.toml)), run by the
   **Security Audit (RDP sidecar)** job.
 - A **freshly published RUSTSEC advisory** against any dependency. `cargo audit`
   fetches a live advisory DB, so a vulnerability disclosed upstream turns the job
@@ -44,7 +44,7 @@ runs **weekly** (Mondays 06:17 UTC, dispatched on `develop` by
 writing anything, it puts into its job summary:
 
 - the compatible updates `cargo update` _would_ make, for `Cargo.lock` and
-  `rdp-sidecar/Cargo.lock` (`cargo update --dry-run --verbose`), plus how many
+  `crates/rdp-sidecar/Cargo.lock` (`cargo update --dry-run --verbose`), plus how many
   crates have a newer SemVer-incompatible version;
 - `cargo deny check advisories bans licenses sources` for both lockfiles (each
   with its own `deny.toml`);
@@ -87,8 +87,8 @@ PR; the PR is fine.
    ```bash
    cargo deny check
    cargo audit
-   # the RDP sidecar has its own lockfile and configs; run from rdp-sidecar/:
-   (cd rdp-sidecar && cargo deny check && cargo audit)
+   # the RDP sidecar has its own lockfile and configs; run from crates/rdp-sidecar/:
+   (cd crates/rdp-sidecar && cargo deny check && cargo audit)
    ```
 
    `cargo deny` prints `error[yanked]` / "detected yanked crate" for a yank;
@@ -105,7 +105,7 @@ PR; the PR is fine.
    # advisory with a known fixed version:
    cargo update -p ringbuf --precise 0.5.2
    # the same crate in the sidecar lockfile:
-   cargo update --manifest-path rdp-sidecar/Cargo.toml -p <crate>
+   cargo update --manifest-path crates/rdp-sidecar/Cargo.toml -p <crate>
    ```
 
    If the fixed/non-yanked version is outside the allowed range, widen the

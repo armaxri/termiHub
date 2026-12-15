@@ -27,8 +27,8 @@ and a flag pair each become **one double-width glyph**; the setting is flipped
 through the Settings UI like a user does and restored afterwards.
 
 The same cell model is pinned per PR against the real xterm under jsdom by
-``src/testbridge/terminalCells.test.ts`` (setting off) and
-``src/components/Terminal/unicodeWidth.real-xterm.test.ts`` (both). POSIX shell only (Git Bash on
+``app/src/testbridge/terminalCells.test.ts`` (setting off) and
+``app/src/components/Terminal/unicodeWidth.real-xterm.test.ts`` (both). POSIX shell only (Git Bash on
 Windows, skipped without it). Integration lane (nightly), not per-PR CI.
 """
 

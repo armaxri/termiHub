@@ -10,8 +10,8 @@
 //! never reaches xterm, which throws on a negative scrollback or a line height
 //! below 1.
 //!
-//! The ranges mirror `src/components/Terminal/terminalDefaults.ts` and
-//! `src/utils/interfaceZoom.ts`.
+//! The ranges mirror `app/src/components/Terminal/terminalDefaults.ts` and
+//! `app/src/utils/interfaceZoom.ts`.
 
 use serde::{Deserialize, Deserializer};
 

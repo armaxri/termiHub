@@ -100,7 +100,7 @@ describe("problem report prefill (#6900, #7214)", () => {
   it("names a form and field id that exist in the repository's issue template", () => {
     // Blank issues are disabled (.github/ISSUE_TEMPLATE/config.yml), so a renamed
     // form or field id would silently drop the prefill.
-    const dir = resolve(__dirname, "../../.github/ISSUE_TEMPLATE");
+    const dir = resolve(__dirname, "../../../.github/ISSUE_TEMPLATE");
     const form = readFileSync(resolve(dir, BUG_REPORT_TEMPLATE), "utf8");
     expect(form).toMatch(new RegExp(`^\\s+id: ${ENVIRONMENT_FIELD_ID}$`, "m"));
     const config = readFileSync(resolve(dir, "config.yml"), "utf8");

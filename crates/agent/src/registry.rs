@@ -19,7 +19,7 @@ use termihub_core::connection::{register_core_backends, ConnectionTypeRegistry};
 ///
 /// On top of the shared set the agent adds **FTP** (gated behind the `ftp`
 /// feature, on by default) — mirroring the desktop registry
-/// (`src-tauri/src/session/registry.rs`) so an agent-hosted FTP connection is no
+/// (`app/src-tauri/src/session/registry.rs`) so an agent-hosted FTP connection is no
 /// longer a strict subset gap. The desktop's remaining additions —
 /// the graphical remote-desktop types (`mock-remote-desktop`, `vnc`, `rdp`) —
 /// are deliberately NOT registered here: the agent has no graphical/frame

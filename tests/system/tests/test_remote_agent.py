@@ -79,7 +79,7 @@ pytestmark = pytest.mark.integration
 WINDOWS_HOST = sys.platform == "win32"
 
 #: The Windows setup form's fixed, read-only install path (``WINDOWS_INSTALL_PATH``
-#: in ``src/components/Sidebar/AgentSetupDialog.tsx``): detection recognised
+#: in ``app/src/components/Sidebar/AgentSetupDialog.tsx``): detection recognised
 #: the Git Bash login as a Windows host.
 WINDOWS_INSTALL_PATH = "%LOCALAPPDATA%\\termiHub\\agent\\termihub-agent.exe"
 

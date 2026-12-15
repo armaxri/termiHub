@@ -6,17 +6,17 @@
 # The dock / launcher icon comes from the bundle: macOS reads the .icns that
 # Info.plist's CFBundleIconFile names, and a Linux desktop resolves the .desktop
 # entry's Icon= name in the hicolor theme. Each must be byte-identical to an
-# icon tauri.conf.json bundles from src-tauri/icons, so a lost, renamed or
+# icon tauri.conf.json bundles from app/src-tauri/icons, so a lost, renamed or
 # placeholder icon fails here instead of in an operator's eyes. On macOS the
 # layered macOS 26 icon is checked too: Assets.car, CFBundleIconName and its
-# dark and tinted appearances, when src-tauri/icons has icon.icon. (The Windows
+# dark and tinted appearances, when app/src-tauri/icons has icon.icon. (The Windows
 # executable's embedded icon is checked by release-smoke-exe-icon.ps1.)
 #
 # Usage:
-#   release-smoke-bundle-icon.sh --icons <src-tauri/icons> \
+#   release-smoke-bundle-icon.sh --icons <app/src-tauri/icons> \
 #       (--macos-app <termiHub.app> | --linux-root <dir>)
 #
-#   --icons       the repository's icon directory (src-tauri/icons)
+#   --icons       the repository's icon directory (app/src-tauri/icons)
 #   --macos-app   an installed macOS app bundle
 #   --linux-root  the root the Linux package installed into: / for the .deb,
 #                 the extracted squashfs-root for the AppImage (whose top-level
@@ -106,12 +106,12 @@ check_icon() {
     fail "$label: $file is missing or empty"
   elif [ -n "$want" ]; then
     if [ "$(sha "$file")" = "$(sha "$ICONS/$want")" ]; then
-      pass "$label: $file is src-tauri/icons/$want"
+      pass "$label: $file is app/src-tauri/icons/$want"
     else
-      fail "$label: $file is not src-tauri/icons/$want (a placeholder or stale icon)"
+      fail "$label: $file is not app/src-tauri/icons/$want (a placeholder or stale icon)"
     fi
   elif match="$(repo_icon_for "$file")"; then
-    pass "$label: $file is src-tauri/icons/$match"
+    pass "$label: $file is app/src-tauri/icons/$match"
   else
     fail "$label: $file matches no icon in $ICONS (a placeholder or stale icon)"
   fi

@@ -39,7 +39,7 @@
 //!
 //! * **MLSD** is exercised live: ProFTPD advertises `MLSD`, so `list_dir`
 //!   takes the machine-readable path. The `LIST` (`ls -l`) fallback parser is
-//!   covered by the unit tests in `core/src/backends/ftp/listing_parser.rs`;
+//!   covered by the unit tests in `crates/core/src/backends/ftp/listing_parser.rs`;
 //!   the fixture offers no clean way to disable `MLSD` per-connection to force
 //!   the fallback at runtime.
 //! * **FTPS** (explicit/implicit) lives in `ftps_handshake.rs`: the fixture

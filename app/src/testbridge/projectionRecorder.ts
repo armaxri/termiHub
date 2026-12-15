@@ -3,7 +3,7 @@
  * bridge — the app-side half of the Python bridge harness (#2164).
  *
  * The projection substrate's diff frames ride a per-region Tauri IPC `Channel`
- * (see `src-tauri/src/commands/projection.rs`), so they never touch the DOM or
+ * (see `app/src-tauri/src/commands/projection.rs`), so they never touch the DOM or
  * the Zustand store — the rest of the bridge's introspection verbs cannot see
  * them. This recorder subscribes to a region through the **real** production
  * transport ({@link createTransport} → `TauriTransport`) and the **real**

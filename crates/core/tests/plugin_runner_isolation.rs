@@ -564,7 +564,7 @@ async fn output_within_the_default_cap_is_left_alone() {
 /// inherited. The plugin, inside the runner, reports what that descriptor
 /// number is there: nothing, or some other file the runner opened itself.
 /// Unix only: Windows passes an explicit handle list instead, covered by
-/// `plugin-runner/tests/runner_process.rs` (`the_runner_inherits_no_stray_handle`).
+/// `crates/plugin-runner/tests/runner_process.rs` (`the_runner_inherits_no_stray_handle`).
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_runner_inherits_no_stray_descriptor() {

@@ -1,7 +1,7 @@
 """Make a config file impossible to replace, so a startup swap fails (#4929).
 
 A backup restore is applied at the next start by renaming staged files over
-the live ones (``src-tauri/src/backup/pending.rs``). To prove a failed swap
+the live ones (``app/src-tauri/src/backup/pending.rs``). To prove a failed swap
 keeps everything unchanged, a system test locks one of those files while the
 app restarts:
 

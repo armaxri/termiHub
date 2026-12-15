@@ -3,8 +3,8 @@
  *
  * Builds representative payloads with the real frontend builders (the ones the
  * connection editor and the store actions call) and pins them to the committed
- * fixture `core/tests/fixtures/contract/agent_connection_params.json`. The Rust
- * side (`core/tests/agent_connection_params_contract.rs`) decodes every case into
+ * fixture `crates/core/tests/fixtures/contract/agent_connection_params.json`. The Rust
+ * side (`crates/core/tests/agent_connection_params_contract.rs`) decodes every case into
  * the shared core DTO and asserts the re-encoded JSON is byte-identical — so a
  * key the DTO does not know, a wrong JSON type, or a `null` where the DTO means
  * "omit" fails `cargo test`, and any change to what the builders emit fails this
@@ -20,7 +20,7 @@ import {
   type AgentConnectionDraft,
 } from "./agentConnectionPayloads";
 
-const FIXTURE = "../../core/tests/fixtures/contract/agent_connection_params.json";
+const FIXTURE = "../../../crates/core/tests/fixtures/contract/agent_connection_params.json";
 
 const SSH_DRAFT: AgentConnectionDraft = {
   name: "Build Box",

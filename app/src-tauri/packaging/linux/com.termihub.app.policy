@@ -11,7 +11,7 @@
     prompts again;
   - inactive and remote sessions are refused.
   Keep the action id in sync with ACTION_ID in
-  src-tauri/src/credential/os_auth/polkit.rs.
+  app/src-tauri/src/credential/os_auth/polkit.rs.
 -->
 <policyconfig>
   <vendor>termiHub</vendor>

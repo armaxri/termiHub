@@ -32,7 +32,7 @@ function btn(testId: string): HTMLButtonElement | null {
 
 /**
  * Pins the Tooltip-primitive adoption on the interactive icon-only controls in
- * `src/components/Settings/`: each converted control keeps its `data-testid`,
+ * `app/src/components/Settings/`: each converted control keeps its `data-testid`,
  * exposes an `aria-label` (a tooltip is not an accessible name), no longer sets a
  * bare `title=`, and gets `aria-describedby` wired by Radix on focus.
  */

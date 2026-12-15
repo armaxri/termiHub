@@ -1,7 +1,7 @@
 //! Wire envelopes for the stateless-UI projection substrate (#2149).
 //!
 //! These `serde` structs are the twin of the TypeScript envelopes in
-//! `src/services/transport/types.ts`. They are transport-neutral: identical
+//! `app/src/services/transport/types.ts`. They are transport-neutral: identical
 //! whether they ride Tauri IPC (desktop) or JSON-RPC over WebSocket
 //! (remote-client mode). See
 //! `docs/architecture/projection.md#intents-frames-and-versions`.

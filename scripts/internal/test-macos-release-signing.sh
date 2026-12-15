@@ -11,7 +11,7 @@
 #      ad hoc + ::notice::, pin without secret -> ::error::, pin + matching
 #      secret -> identity) and `macos-release-signing.sh sign-helpers`;
 #   3. build-app: `stage-helpers` (digest-checked), then a fake termihub that
-#      embeds both helpers' SHA-256 as core/build.rs does, a nested dylib, and
+#      embeds both helpers' SHA-256 as crates/core/build.rs does, a nested dylib, and
 #      a Tauri-like DMG (the .app + an Applications link);
 #   4. sign-macos-app: `sign-app` (re-sign, helper digests, DR checks, debug
 #      symbols, DMG swap, updater .app.tar.gz).
@@ -439,7 +439,7 @@ build_app() { # <dir> <sums>: stage the helpers, build termihub + a DMG
     bash "$SIGN" stage-helpers "$sums" "$dir/signed" "$TARGET" "$dir/stage"
     rdp="$(sha "$dir/stage/termihub-rdp-helper-$TARGET")"
     runner="$(sha "$dir/stage/termihub-plugin-runner-$TARGET")"
-    # core/build.rs embeds both digests as strings; so does this stand-in.
+    # crates/core/build.rs embeds both digests as strings; so does this stand-in.
     cat >"$dir/termihub.c" <<EOF
 #include <stdio.h>
 const char *rdp_sha = "$rdp";

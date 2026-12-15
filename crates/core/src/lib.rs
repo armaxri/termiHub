@@ -53,13 +53,13 @@ pub mod service;
 pub mod session;
 // Fixture addressing + skip-or-fail gate for the integration tests (#4338).
 // Exposed to other crates' tests behind `fixture-test-support`, which only
-// `[dev-dependencies]` enable; `core/tests/common` includes the file directly.
+// `[dev-dependencies]` enable; `crates/core/tests/common` includes the file directly.
 #[cfg(any(test, feature = "fixture-test-support"))]
 pub mod test_fixtures;
 #[cfg(test)]
 mod test_fixtures_tests;
 // Test images routed past Docker Hub's anonymous pull limit + retried pulls
-// (#7210). Same exposure as `test_fixtures`; `core/tests/support` includes it.
+// (#7210). Same exposure as `test_fixtures`; `crates/core/tests/support` includes it.
 #[cfg(any(test, feature = "fixture-test-support"))]
 pub mod test_images;
 #[cfg(test)]

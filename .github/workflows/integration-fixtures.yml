@@ -2,7 +2,7 @@ name: Integration (Docker fixtures)
 
 # Exercises the tests/docker fixtures end-to-end. The regular "Run Tests" job
 # runs `cargo test --workspace --all-features` with NO containers up, so every
-# `require_docker!`-gated integration test in core/tests skips — which is how a
+# `require_docker!`-gated integration test in crates/core/tests skips — which is how a
 # broken fixture (e.g. the telnet daemon serving nothing, or a perpetually
 # "unhealthy" container) can rot unnoticed (#858). This lane brings the fixtures
 # up and runs that suite against them, so a broken fixture fails CI.
@@ -10,7 +10,7 @@ name: Integration (Docker fixtures)
 # Never on a PR (#5461: a PR gates on Build + Code Quality only). It runs nightly, by hand, and post-merge on a path-filtered
 # push to develop; a develop failure is fixed forward. Trigger it by hand from
 # the Actions tab ("Run workflow") on a PR branch when touching tests/docker or
-# core/tests. A release is never cut on the path-filtered push subset: the
+# crates/core/tests. A release is never cut on the path-filtered push subset: the
 # Release workflow requires release-candidate.yml, which calls this lane with no
 # path filter on the exact release commit (#3652).
 
@@ -41,58 +41,58 @@ on:
   # Also run post-merge when the fixtures, the integration tests, or the backend
   # *source* they exercise change — so a merge that edits the SSH/SFTP/telnet/
   # serial/Docker backends gets integration feedback without waiting for the
-  # nightly run. The `require_docker!`-gated tests in core/tests self-skip in
+  # nightly run. The `require_docker!`-gated tests in crates/core/tests self-skip in
   # Code Quality (which runs with no containers up), so a backend change would
   # otherwise sit on `develop` with its integration path unexercised (#2050).
   push:
     branches: [develop]
     paths:
       - "tests/docker/**"
-      - "core/tests/**"
-      - "core/src/backends/**"
+      - "crates/core/tests/**"
+      - "crates/core/src/backends/**"
       # The session/connection plumbing that drives those backends, and the core
       # modules the fixture suites call into directly (#3652): every
-      # core/tests file goes through `termihub_core::connection` (registry, schema
+      # crates/core/tests file goes through `termihub_core::connection` (registry, schema
       # defaults), the transfer suites through `files`, the tunnel suite through
       # `tunnel`, and the FTP/SSH backends retry through `reconnect_backoff`. A change
       # there can break a live backend path as surely as a backends/** edit.
-      # Deliberately NOT widened to agent/** or all of src-tauri/**: this lane
+      # Deliberately NOT widened to crates/agent/** or all of app/src-tauri/**: this lane
       # runs `-p termihub-core` plus only the desktop crate's two SFTP fixture
       # suites (#3039) and its in-crate Docker tests (#3978), so the rest of an agent/desktop change gains no coverage
       # here (the agent's Docker/live suites run in system-integration and Code
       # Quality). Cargo.lock is also left out: lockfile bumps land weekly and
       # would run this Docker lane on every one; the nightly run and the release
       # gate catch a dependency regression before it ships.
-      - "core/src/connection/**"
-      - "core/src/session/**"
-      - "core/src/files/**"
-      - "core/src/tunnel/**"
-      - "core/src/reconnect_backoff.rs"
-      - "core/src/reconnect_backoff/**"
-      - "core/Cargo.toml"
+      - "crates/core/src/connection/**"
+      - "crates/core/src/session/**"
+      - "crates/core/src/files/**"
+      - "crates/core/src/tunnel/**"
+      - "crates/core/src/reconnect_backoff.rs"
+      - "crates/core/src/reconnect_backoff/**"
+      - "crates/core/Cargo.toml"
       # The RDP sidecar is backend source too: rdp.rs drives it end to end.
-      - "rdp-sidecar/**"
+      - "crates/rdp-sidecar/**"
       # The desktop crate's SFTP fixture suites (#3039) and the transfer
-      # executor they drive (src-tauri/tests/sftp_transfer*.rs → files/transfer).
-      - "src-tauri/tests/**"
-      - "src-tauri/src/files/transfer/**"
+      # executor they drive (app/src-tauri/tests/sftp_transfer*.rs → files/transfer).
+      - "app/src-tauri/tests/**"
+      - "app/src-tauri/src/files/transfer/**"
       # The desktop crate's in-crate Docker tests (#3978): elevated SFTP save
       # (files/sftp.rs), agent deploy (utils/remote_exec.rs + the ssh_auth
       # connect it drives), and their shared skip-or-hard-fail gate.
-      - "src-tauri/src/files/sftp.rs"
-      - "src-tauri/src/utils/remote_exec.rs"
-      - "src-tauri/src/utils/ssh_auth.rs"
-      - "src-tauri/src/utils/docker_fixture_gate.rs"
+      - "app/src-tauri/src/files/sftp.rs"
+      - "app/src-tauri/src/utils/remote_exec.rs"
+      - "app/src-tauri/src/utils/ssh_auth.rs"
+      - "app/src-tauri/src/utils/docker_fixture_gate.rs"
       # The Linux polkit verifier's D-Bus transport + the shipped action file
       # (the polkit-dbus job below; its fixture is under tests/docker/**).
-      - "src-tauri/src/credential/os_auth/polkit.rs"
-      - "src-tauri/src/credential/os_auth/polkit/**"
-      - "src-tauri/packaging/linux/com.termihub.app.policy"
+      - "app/src-tauri/src/credential/os_auth/polkit.rs"
+      - "app/src-tauri/src/credential/os_auth/polkit/**"
+      - "app/src-tauri/packaging/linux/com.termihub.app.policy"
       # The agent's ssh-agent relay suite (#4005) and the relay it drives.
-      - "agent/tests/agent_forward_integration.rs"
-      - "agent/src/session/agent_forward.rs"
+      - "crates/agent/tests/agent_forward_integration.rs"
+      - "crates/agent/src/session/agent_forward.rs"
       # The headless X detection probe (#4005).
-      - "src-tauri/src/terminal/xserver/linux_gap.rs"
+      - "app/src-tauri/src/terminal/xserver/linux_gap.rs"
       - ".github/workflows/integration-fixtures.yml"
       # Docker Hub mirror + retried pulls every fixture job runs first (#4614).
       - ".github/actions/docker-hub-mirror/**"
@@ -116,7 +116,7 @@ permissions:
 
 jobs:
   core-integration:
-    name: core/tests against live fixtures
+    name: crates/core/tests against live fixtures
     runs-on: ubuntu-latest
     # The instrumented (coverage) build on nightly/manual runs is slower than a
     # plain one; 75 min leaves room for it. Every suite step has a limit of its
@@ -166,10 +166,10 @@ jobs:
         # rate limit and Docker Hub outages, which redded unrelated PRs. This
         # points Docker and Podman at the mirror.gcr.io mirror (restarting the
         # daemon, so it runs before any container exists) and pre-pulls, with
-        # retry + backoff, every fixture base image, the alpine:3 the core/tests
+        # retry + backoff, every fixture base image, the alpine:3 the crates/core/tests
         # docker_* suites start (also into Podman for the podman variant below)
         # and the GCR distroless image docker_monitoring_fallback.rs uses.
-        # alpine:3 is the ECR Public mirror reference from core/src/test_images.rs
+        # alpine:3 is the ECR Public mirror reference from crates/core/src/test_images.rs
         # (#7210), so the pre-pull and the tests name the same image.
         uses: ./.github/actions/docker-hub-mirror
         with:
@@ -214,7 +214,7 @@ jobs:
         uses: ./.github/actions/apt-retries
 
       - name: Build the RDP sidecar
-        # core/tests/rdp.rs drives the real `termihub-rdp-helper` (#3609). It is
+        # crates/core/tests/rdp.rs drives the real `termihub-rdp-helper` (#3609). It is
         # workspace-excluded (own Cargo.lock), so `cargo test` never builds it;
         # the sidecar links libasound2 (audio redirection) on Linux.
         run: |
@@ -233,7 +233,7 @@ jobs:
             librsvg2-dev
 
       - name: Install Xvfb for the real-X-client x11-req grade
-        # core/tests/ssh_x11_req.rs (#5584) runs the ssh-x11 fixture's xdpyinfo
+        # crates/core/tests/ssh_x11_req.rs (#5584) runs the ssh-x11 fixture's xdpyinfo
         # over x11-req into a private Xvfb on the runner. It hard-fails without
         # Xvfb under TERMIHUB_REQUIRE_DOCKER, so install it explicitly.
         run: sudo apt-get install -y xvfb
@@ -274,7 +274,7 @@ jobs:
         # The default-profile services (ssh-*, telnet, ssh-x11) come up regardless —
         # including ssh-mfa, the two-factor OpenSSH that ssh_mfa.rs needs for the
         # live partial-success → keyboard-interactive second factor (#3384).
-        # The `agent` profile is omitted (no core/tests target it — the agent
+        # The `agent` profile is omitted (no crates/core/tests target it — the agent
         # suite lives in the `agent` crate, not this `-p termihub-core` lane).
         run: |
           docker compose -f tests/docker/docker-compose.yml \
@@ -299,13 +299,13 @@ jobs:
         # it turns that missing/broken fixture into a hard FAIL instead of a silent
         # skip, so this Docker-backed lane cannot report green without actually
         # exercising the fixtures. Scoped to this step because it is the only one
-        # that runs the `require_docker!`-gated core/tests; the local/per-PR gate
+        # that runs the `require_docker!`-gated crates/core/tests; the local/per-PR gate
         # (no containers) leaves it unset, so those runs still skip as before.
         env:
           TERMIHUB_REQUIRE_DOCKER: "1"
           # The sidecar built above; rdp.rs hard-fails without it under
           # TERMIHUB_REQUIRE_DOCKER instead of skipping.
-          TERMIHUB_RDP_HELPER: ${{ github.workspace }}/rdp-sidecar/target/debug/termihub-rdp-helper
+          TERMIHUB_RDP_HELPER: ${{ github.workspace }}/crates/rdp-sidecar/target/debug/termihub-rdp-helper
         #
         # One test at a time (`test-threads = 1` in the `live-fixtures` profile,
         # .config/nextest.toml) is required: the suites share single-instance
@@ -340,7 +340,7 @@ jobs:
 
       - name: Run the Podman variant of the directory-mount spawn test and runtime routing
         timeout-minutes: 15
-        # core/tests/docker_spawn.rs::podman_spawn_mounts_directory_and_opens_cd_to_mount
+        # crates/core/tests/docker_spawn.rs::podman_spawn_mounts_directory_and_opens_cd_to_mount
         # (#1372, #4010): the same /workspace bind-mount spawn as the Docker
         # variant above, through an explicit `runtime: podman` session. Podman is
         # preinstalled on the ubuntu runner; this starts its rootless API service
@@ -380,7 +380,7 @@ jobs:
 
       - name: Run desktop SFTP suites against the fixtures
         timeout-minutes: 20
-        # src-tauri/tests/sftp_transfer.rs + sftp_transfer_resume.rs (#3039) drive
+        # app/src-tauri/tests/sftp_transfer.rs + sftp_transfer_resume.rs (#3039) drive
         # the desktop transfer executor against the `sftp-stress` fixture (the
         # `stress` profile above, port 2210; the resume drop tests also
         # `docker exec` into `termihub-sftp-stress`). The per-PR Run Tests gate
@@ -405,13 +405,13 @@ jobs:
       - name: Run desktop in-crate Docker tests against the fixtures
         timeout-minutes: 15
         # The elevated SFTP save, read-only detection and SFTP-only fallback tests
-        # (src-tauri/src/files/sftp.rs, against the default-profile `ssh-sudo`
+        # (app/src-tauri/src/files/sftp.rs, against the default-profile `ssh-sudo`
         # :2212, `ssh-nosudo` :2213 and `ssh-sftp-only` :2215), the sudo-password
         # log-secrecy test (session/manager/tests/log_secrecy.rs, `ssh-sudo`), the
         # slow-rc initial-command test (session/manager/tests/initial_command.rs,
         # `ssh-password`, #5029) and the agent deploy test
-        # (src-tauri/src/utils/remote_exec.rs, against `ssh-password` :2201). They drive private desktop-crate code, so they
-        # live in the lib test binary rather than src-tauri/tests.
+        # (app/src-tauri/src/utils/remote_exec.rs, against `ssh-password` :2201). They drive private desktop-crate code, so they
+        # live in the lib test binary rather than app/src-tauri/tests.
         # TERMIHUB_REQUIRE_DOCKER=1 turns an absent fixture into a hard failure
         # via utils::docker_fixture_gate (#3978), the same gate as the suites above.
         #
@@ -431,7 +431,7 @@ jobs:
 
       - name: Run the live VNC-through-a-real-agent test against the fixtures
         timeout-minutes: 15
-        # src-tauri/src/session/agent_port_forward_tests.rs
+        # app/src-tauri/src/session/agent_port_forward_tests.rs
         # `live::live_vnc_through_a_real_agent_binary` (#5169): the
         # desktop's graphical session manager reaches the `vnc` profile's
         # vnc-server (:2501, VncAuth `testpass`) through a real termihub-agent
@@ -454,7 +454,7 @@ jobs:
 
       - name: Run the agent ssh-agent relay suite against the fixtures
         timeout-minutes: 10
-        # agent/tests/agent_forward_integration.rs (#4005, #1719/#1727): the real
+        # crates/agent/tests/agent_forward_integration.rs (#4005, #1719/#1727): the real
         # termihub-agent, over --stdio and over --listen TCP, opens an SSH
         # session with forwardAgent to the default-profile `ssh-jumphost-bastion`
         # while the test plays the desktop and relays agent.forward.* to its own
@@ -470,7 +470,7 @@ jobs:
 
       - name: Run the agent files-only suite against the fixtures
         timeout-minutes: 10
-        # agent/tests/ssh_files_only_integration.rs (#4081): the real
+        # crates/agent/tests/ssh_files_only_integration.rs (#4081): the real
         # termihub-agent over --stdio opens an SSH session to the default-profile
         # `ssh-sftp-only` (ForceCommand internal-sftp). The refused shell must
         # keep the session up files-only, reach the test desktop as
@@ -485,7 +485,7 @@ jobs:
 
       - name: Run the agent-hosted tunnel suite against the fixtures
         timeout-minutes: 10
-        # agent/tests/tunnel_integration.rs (#4288): the agent's own
+        # crates/agent/tests/tunnel_integration.rs (#4288): the agent's own
         # tunnel registry opens SSH sessions to the default-profile
         # `ssh-tunnel-target` and forwards real traffic over local (-L), remote
         # (-R) and dynamic (-D, SOCKS5) tunnels. The suite has its own test
@@ -536,7 +536,7 @@ jobs:
           cargo llvm-cov report -p termihub-core --lcov \
             --output-path integration-coverage/integration.lcov
           {
-            echo "## Integration coverage (core/tests against live fixtures)"
+            echo "## Integration coverage (crates/core/tests against live fixtures)"
             echo ""
             echo '```'
             node scripts/internal/lcov-summary.mjs integration-coverage/integration.lcov
@@ -574,7 +574,7 @@ jobs:
     # SSH/SFTP core journeys against the platform's OWN OpenSSH server.
     # The Docker fixtures above are Linux-only (macOS runners have no
     # container runtime; Windows runners run only Windows containers), so
-    # core/tests/ssh_native.rs runs here against a native loopback sshd on all
+    # crates/core/tests/ssh_native.rs runs here against a native loopback sshd on all
     # three OSes: unprivileged /usr/sbin/sshd on macOS/Linux, a Win32-OpenSSH
     # service + local test user on Windows. TERMIHUB_NATIVE_SSHD=1 (exported by
     # the fixture) turns a missing fixture into a hard failure, never a skip.
@@ -663,7 +663,7 @@ jobs:
           retention-days: 14
 
       - name: Audit the injected shell setup's side effects (macOS/Linux)
-        # core/src/backends/local_shell_side_effect_tests.rs
+        # crates/core/src/backends/local_shell_side_effect_tests.rs
         # `audit_injected_setup_side_effects` (#5009, #5352): a real bash and zsh
         # (each in a throwaway HOME/HISTFILE the test creates) with the injected
         # setup on, next to a plain shell -- history entries, functions,
@@ -707,7 +707,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Local Windows shells keep the profile's startup output
-        # core/src/backends/local_shell.rs::windows_shell_start_keeps_profile_output_and_follows_cd
+        # crates/core/src/backends/local_shell.rs::windows_shell_start_keeps_profile_output_and_follows_cd
         # (#5017): a real ConPTY start of powershell.exe, pwsh and cmd, with
         # command marks off and on, keeps what the user's profile printed (no
         # screen clear, no setup text) and still follows `cd`. Needs a profile

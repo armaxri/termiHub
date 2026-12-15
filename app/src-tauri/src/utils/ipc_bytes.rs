@@ -11,7 +11,7 @@
 //! [`encode_bytes_base64`] mirrors the terminal-output hot path (#2072) and the
 //! remote file transport: the bytes cross IPC as a compact base64
 //! (standard alphabet, padded) string that the frontend decodes with
-//! `base64ToBytes` in `src/services/events.ts`. base64 is ~1.33 bytes/byte with
+//! `base64ToBytes` in `app/src/services/events.ts`. base64 is ~1.33 bytes/byte with
 //! no per-element overhead and is byte-for-byte faithful for **all** values
 //! 0x00–0xFF — high bytes and non-UTF8 sequences survive intact, which matters
 //! because terminal scrollback is arbitrary bytes, not valid UTF-8.
@@ -21,7 +21,7 @@ use base64::Engine;
 /// Encode a byte slice as a base64 (standard alphabet, padded) string for the
 /// IPC boundary.
 ///
-/// Exact inverse of `base64ToBytes` in `src/services/events.ts`. Byte-for-byte
+/// Exact inverse of `base64ToBytes` in `app/src/services/events.ts`. Byte-for-byte
 /// faithful for all values 0x00–0xFF (high bytes and non-UTF8 sequences survive
 /// intact); empty input encodes to the empty string.
 pub fn encode_bytes_base64(bytes: &[u8]) -> String {

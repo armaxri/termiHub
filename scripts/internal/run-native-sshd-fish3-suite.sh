@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Run the fish login-shell journeys of core/tests/ssh_native.rs against a REAL
+# Run the fish login-shell journeys of crates/core/tests/ssh_native.rs against a REAL
 # fish 3.x login shell (#5115).
 #
 # termiHub types a hidden setup line at a fish prompt and removes its echo

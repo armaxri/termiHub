@@ -18,7 +18,7 @@
 //! # Architecture
 //!
 //! The core crate defines only the trait and data types. Concrete services live
-//! in the desktop (`src-tauri/`) and agent (`agent/`) crates, which register
+//! in the desktop (`app/src-tauri/`) and agent (`crates/agent/`) crates, which register
 //! their factories with a [`ServiceRegistry`] at startup. A service streams
 //! status/stats through the core-owned [`EventChannel`] rather than a
 //! host-specific emitter, so the same implementation runs on the desktop or an

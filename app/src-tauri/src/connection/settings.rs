@@ -420,7 +420,7 @@ pub struct AppSettings {
     )]
     pub theme: Option<String>,
     /// User-defined custom color themes (#1879). The full shape is owned by the
-    /// frontend (`src/themes/types.ts` / `ThemeDefinition[]`); the backend only
+    /// frontend (`app/src/themes/types.ts` / `ThemeDefinition[]`); the backend only
     /// persists it verbatim, so it is stored as an opaque JSON value rather than
     /// mirrored as a typed struct. Absent → no custom themes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -739,7 +739,7 @@ pub struct AppSettings {
     /// Terminal output syntax-highlighting configuration (epic #1696).
     ///
     /// The full config shape is owned by the frontend
-    /// (`src/types/syntaxHighlighting.ts` / `SyntaxHighlightingConfig`); the
+    /// (`app/src/types/syntaxHighlighting.ts` / `SyntaxHighlightingConfig`); the
     /// backend only persists it verbatim, so it is stored as an opaque JSON
     /// value here rather than mirrored as a typed struct. Absent → the frontend
     /// resolves the built-in defaults.
@@ -887,7 +887,7 @@ pub struct AppSettings {
     /// Forward-compatibility catch-all (#2311).
     ///
     /// Preserves any field the frontend `AppSettings` interface
-    /// (`src/types/connection.ts`) carries that this struct does not model
+    /// (`app/src/types/connection.ts`) carries that this struct does not model
     /// explicitly. Without it, an unmodelled key is silently dropped when
     /// settings are saved and the user loses that setting on the next restart —
     /// the exact defect class behind #2261 (`confirmCloseAttachedTab` etc.) and

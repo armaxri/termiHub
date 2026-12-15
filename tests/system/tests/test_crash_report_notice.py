@@ -1,7 +1,7 @@
 """Local crash-report notice end to end (#3571, automated in #4009).
 
 The Rust and Vitest suites cover each piece in isolation: writing, listing,
-pruning and the ``.notified`` marker (``core/src/diagnostics/crash_report_tests.rs``)
+pruning and the ``.notified`` marker (``crates/core/src/diagnostics/crash_report_tests.rs``)
 and the notice's buttons against a mocked API (``CrashReportNotice.test.tsx``).
 This suite runs the real app over the real files: a report seeded into the app's
 ``crash-reports/`` dir before a launch raises the notice, **View Report** shows

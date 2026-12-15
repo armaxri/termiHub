@@ -120,13 +120,13 @@ describe("release.yml Rust supply-chain gate (#4282)", () => {
     expect(body).toMatch(/^\s+run: cargo audit\s*$/m);
     expect(body).toMatch(/^\s+run: cargo deny check advisories bans licenses sources\s*$/m);
     expect(body).toMatch(
-      /working-directory: rdp-sidecar\s*\n\s+run: cargo deny check advisories bans licenses sources/
+      /working-directory: crates\rdp-sidecar\s*\n\s+run: cargo deny check advisories bans licenses sources/
     );
   });
 
   it("checks both lockfiles are fresh before anything is built", () => {
     expect(body).toContain("cargo metadata --locked --format-version 1 > /dev/null");
-    expect(body).toContain("--manifest-path rdp-sidecar/Cargo.toml");
+    expect(body).toContain("--manifest-path crates/rdp-sidecar/Cargo.toml");
   });
 
   it("installs cargo-audit and cargo-deny at pinned versions only", () => {
@@ -245,19 +245,19 @@ describe("per-PR version drift check", () => {
     expect(comparedVersionFiles().sort()).toEqual(
       [
         "package.json",
-        "src-tauri/tauri.conf.json",
-        "src-tauri/Cargo.toml",
-        "agent/Cargo.toml",
-        "core/Cargo.toml",
-        "plugin-runner/Cargo.toml",
-        "rdp-sidecar/Cargo.toml",
+        "app/src-tauri/tauri.conf.json",
+        "app/src-tauri/Cargo.toml",
+        "crates/agent/Cargo.toml",
+        "crates/core/Cargo.toml",
+        "crates/plugin-runner/Cargo.toml",
+        "crates/rdp-sidecar/Cargo.toml",
       ].sort()
     );
   });
 
   // The drift guard (#4777): a PR that edits any compared version file, or a
   // lockfile the check reads versions from, must start a job that runs it.
-  it.each([...comparedVersionFiles(), "Cargo.lock", "rdp-sidecar/Cargo.lock", "pnpm-lock.yaml"])(
+  it.each([...comparedVersionFiles(), "Cargo.lock", "crates/rdp-sidecar/Cargo.lock", "pnpm-lock.yaml"])(
     "a PR changing only %s runs the version check",
     (file) => {
       const areas = versionCheckAreas();
@@ -268,7 +268,7 @@ describe("per-PR version drift check", () => {
   );
 
   it("an rdp-sidecar-only version bump is caught per PR (#4777)", () => {
-    const flags = classify(["rdp-sidecar/Cargo.toml", "rdp-sidecar/Cargo.lock"]);
+    const flags = classify(["crates/rdp-sidecar/Cargo.toml", "crates/rdp-sidecar/Cargo.lock"]);
     expect(Object.keys(flags).filter((k) => flags[k])).toEqual(["sidecar"]);
     expect(versionCheckAreas().has("sidecar")).toBe(true);
   });

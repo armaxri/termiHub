@@ -29,7 +29,7 @@ import { pushBounded } from "@/utils/ringBuffer";
 /**
  * Number of samples retained per monitor metric (bounded memory). Equal to the
  * backend ring bound (`MONITOR_HISTORY_CAPACITY` in
- * `src-tauri/src/system_monitor_projection/store.rs`).
+ * `app/src-tauri/src/system_monitor_projection/store.rs`).
  */
 export const MONITOR_HISTORY_CAP = 90;
 

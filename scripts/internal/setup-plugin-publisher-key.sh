@@ -3,7 +3,7 @@
 # Maintainer one-time setup of the first-party plugin publisher key (#3980).
 #
 # Generates an Ed25519 keypair with OpenSSL and, in one go:
-#   1. writes the PUBLIC key into plugins/keys/first-party-publisher.pub.pem
+#   1. writes the PUBLIC key into crates/core/keys/first-party-publisher.pub.pem
 #      (commit it): desktops compile it in as an immutable `bundled` publisher,
 #      so first-party plugins verify without any trust-on-first-use pin and no
 #      trust-store.json edit can remove or replace it,
@@ -29,7 +29,7 @@
 #                      run) and write the public key to a temp dir, so the tree is
 #                      never touched. The private key is still shredded.
 #   --pub-file <path>  Public-key file to write
-#                      (default: plugins/keys/first-party-publisher.pub.pem).
+#                      (default: crates/core/keys/first-party-publisher.pub.pem).
 #   --repo <o/n>       Repository for the secret (default: armaxri/termiHub).
 #   --force            Overwrite a public-key file that already holds a real key
 #                      (key loss / compromise response: plugins signed with the
@@ -47,7 +47,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SECRET_NAME="FIRST_PARTY_PLUGIN_SIGNING_KEY"
 LABEL="termiHub"
 REPO="armaxri/termiHub"
-DEFAULT_PUB_FILE="$REPO_ROOT/plugins/keys/first-party-publisher.pub.pem"
+DEFAULT_PUB_FILE="$REPO_ROOT/crates/core/keys/first-party-publisher.pub.pem"
 PUB_FILE=""
 DRY_RUN=false
 FORCE=false
@@ -176,7 +176,7 @@ mkdir -p "$(dirname "$PUB_FILE")"
     echo "# termiHub first-party plugin publisher key -- the bundled trust anchor (#3980)."
     echo "#"
     echo "# Ed25519 public key(s) (PEM SubjectPublicKeyInfo) compiled into the desktop via"
-    echo "# include_str! (core/src/plugin/trust_store.rs) as an immutable bundled publisher."
+    echo "# include_str! (crates/core/src/plugin/trust_store.rs) as an immutable bundled publisher."
     echo "# Key id: $KEY_ID"
     echo "# The private half exists ONLY as the $SECRET_NAME GitHub"
     echo "# Actions secret, used by the Plugin Packaging workflow. SEPARATE from the agent"
@@ -205,7 +205,7 @@ if $DRY_RUN; then
 else
     echo "Next step: commit the key file on a branch and open a PR into develop, e.g."
     echo "  git checkout -b build/plugin-publisher-key"
-    echo "  git add plugins/keys/first-party-publisher.pub.pem"
+    echo "  git add crates/core/keys/first-party-publisher.pub.pem"
     echo "  git commit -m 'build(plugins): add the first-party plugin publisher key'"
     echo "Desktops built after it lands trust first-party plugins signed with it."
 fi

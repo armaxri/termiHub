@@ -1,9 +1,9 @@
 """Live "agent crashed since last connect" notice (#3593, automated in #4009).
 
 The Rust suites cover the pieces: the agent's ``agent.crash_reports.list`` /
-``read`` handlers (``agent/src/handler/dispatch/tests/crash_reports_tests.rs``),
+``read`` handlers (``crates/agent/src/handler/dispatch/tests/crash_reports_tests.rs``),
 the baseline / notify / acknowledge rules of the desktop's seen-store
-(``src-tauri/src/utils/agent_crash_notice_tests.rs``) and the redacted read
+(``app/src-tauri/src/utils/agent_crash_notice_tests.rs``) and the redacted read
 (``agent_crash_reports_tests.rs``). This suite drives the whole chain against the
 deployed-agent container (``remote_agent_fixtures``, the same one
 ``test_remote_agent_live.py`` uses):

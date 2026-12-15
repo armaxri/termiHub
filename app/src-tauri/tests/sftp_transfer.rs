@@ -12,7 +12,7 @@
 //!    dedicated channel, proving the copy does not hold the session mutex.
 //!
 //! The tests skip gracefully when the container is not reachable, mirroring
-//! `core/tests`' runtime skip convention. Requires:
+//! `crates/core/tests`' runtime skip convention. Requires:
 //! `docker compose -f tests/docker/docker-compose.yml --profile stress up -d`.
 
 #![cfg(unix)]

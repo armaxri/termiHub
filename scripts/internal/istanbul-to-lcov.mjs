@@ -16,7 +16,7 @@
 // (scripts/internal/vite-coverage-plugin.mjs), so the locations are already
 // original-source locations and no source-map remapping is needed. Source paths
 // are made repo-relative (`--root` stripped, `\` → `/`) so they key the same way
-// as vitest's `src/**` paths in lcov-merge.mjs.
+// as vitest's `app/src/**` paths in lcov-merge.mjs.
 //
 // Dumps of one file from a DIFFERENT build (another `hash`) cannot be summed;
 // the first build seen wins and the rest are counted as skipped.

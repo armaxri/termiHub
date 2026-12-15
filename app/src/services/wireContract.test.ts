@@ -1,14 +1,14 @@
 /**
  * Runtime wire-contract tests for the IPC layer (#3837).
  *
- * The ts-rs bindings in `src/types/generated/` make `tsc` catch a *renamed*
+ * The ts-rs bindings in `app/src/types/generated/` make `tsc` catch a *renamed*
  * Rust field, but not a serde-only change to what the backend actually puts on
  * the wire — a `skip_serializing_if` turning `null` into an absent key, a serde
  * `rename` of an enum variant, a flattened catch-all map that starts or stops
  * spilling keys. So instead of hand-typed `invoke` responses, every test here
- * feeds the real `src/services` wrapper the **golden JSON the Rust types
- * serialize**: `src/test/fixtures/wire/*.json`, written by the
- * `ipc_wire_fixtures` test in `src-tauri/src/ipc_wire_fixtures.rs` and kept
+ * feeds the real `app/src/services` wrapper the **golden JSON the Rust types
+ * serialize**: `app/src/test/fixtures/wire/*.json`, written by the
+ * `ipc_wire_fixtures` test in `app/src-tauri/src/ipc_wire_fixtures.rs` and kept
  * current by the `code-quality` CI job. The assertions pin the wrapper's output
  * (and, where a helper consumes it, what that helper derives), so a serde change
  * that regenerates a fixture fails here.

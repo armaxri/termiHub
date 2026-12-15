@@ -2413,7 +2413,7 @@ fn start_reason(tunnel: &TunnelType, server: &str, direct: bool, error: &Termina
 }
 
 /// What an agent says first when its SSH connect for a tunnel failed
-/// (`agent/src/tunnel/mod.rs`). Newer agents add what failed after a colon.
+/// (`crates/agent/src/tunnel/mod.rs`). Newer agents add what failed after a colon.
 const AGENT_SSH_CONNECT_FAILED: &str = "agent SSH connect for tunnel failed";
 
 /// Why a tunnel did not start on its agent (#6217). When the agent could not

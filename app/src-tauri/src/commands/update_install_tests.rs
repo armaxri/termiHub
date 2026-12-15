@@ -258,7 +258,7 @@ fn the_release_fragment_enforces_signed_versions_and_points_at_latest_json() {
     let fragment: serde_json::Value =
         serde_json::from_str(include_str!("../../tauri.updater.conf.json")).unwrap();
     let platforms: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../scripts/internal/updater-platforms.json"
+        "../../../../scripts/internal/updater-platforms.json"
     ))
     .unwrap();
     let updater = &fragment["plugins"]["updater"];
@@ -278,7 +278,7 @@ fn the_release_fragment_enforces_signed_versions_and_points_at_latest_json() {
 #[test]
 fn published_targets_match_the_release_manifest_platforms() {
     let platforms: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../scripts/internal/updater-platforms.json"
+        "../../../../scripts/internal/updater-platforms.json"
     ))
     .unwrap();
     let mut from_json: Vec<String> = platforms["platforms"]

@@ -15,8 +15,8 @@ REM   --locked              Pass --locked to cargo: fail instead of updating a
 REM                         stale Cargo.lock (release builds use it, #4282).
 REM   --target <triple>     Cross-build for a specific Rust target triple (e.g.
 REM                         aarch64-pc-windows-msvc). Default: the host triple.
-REM                         Output lands under rdp-sidecar\target\<triple>\<profile>\.
-REM   --tauri-externalbin   Stage the binary into src-tauri\binaries\ named
+REM                         Output lands under crates\rdp-sidecar\target\<triple>\<profile>\.
+REM   --tauri-externalbin   Stage the binary into app\src-tauri\binaries\ named
 REM                         termihub-rdp-helper-<triple>.exe, the layout Tauri
 REM                         `externalBin` expects, plus a .sha256 sidecar.
 REM   --out <dir>           Also copy the binary into <dir> (e.g. next to a
@@ -95,7 +95,7 @@ echo                                      [--tauri-externalbin] [--out ^<dir^>]
 echo   --release             Build with optimizations (default: debug).
 echo   --locked              Fail instead of updating a stale Cargo.lock.
 echo   --target ^<triple^>     Cross-build for a Rust target triple (default: host).
-echo   --tauri-externalbin   Stage src-tauri\binaries\termihub-rdp-helper-^<triple^>.exe
+echo   --tauri-externalbin   Stage app\src-tauri\binaries\termihub-rdp-helper-^<triple^>.exe
 echo                         for Tauri externalBin, plus a .sha256 sidecar.
 echo   --out ^<dir^>           Also copy the built binary into ^<dir^>.
 exit /b 0
@@ -104,7 +104,7 @@ exit /b 0
 
 REM externalBin staging needs a concrete triple for the filename suffix, so
 REM resolve the host triple when none was given. Without either flag keep the
-REM historical host-native layout (rdp-sidecar\target\<profile>\) untouched.
+REM historical host-native layout (crates\rdp-sidecar\target\<profile>\) untouched.
 if not "%EXTERNALBIN%"=="1" goto have_triple
 if defined TARGET goto have_triple
 for /f "tokens=2" %%i in ('rustc -vV ^| findstr /b "host:"') do set "TARGET=%%i"
@@ -120,23 +120,23 @@ if defined TARGET if "!TARGET:windows=!"=="!TARGET!" set "EXE_SUFFIX="
 set "BIN_NAME=termihub-rdp-helper%EXE_SUFFIX%"
 if defined TARGET (
     set "CARGO_FLAGS=%CARGO_FLAGS% --target %TARGET%"
-    set "BIN_PATH=rdp-sidecar\target\%TARGET%\%PROFILE%\%BIN_NAME%"
+    set "BIN_PATH=crates\rdp-sidecar\target\%TARGET%\%PROFILE%\%BIN_NAME%"
     set "LABEL=%PROFILE%, %TARGET%"
 ) else (
-    set "BIN_PATH=rdp-sidecar\target\%PROFILE%\%BIN_NAME%"
+    set "BIN_PATH=crates\rdp-sidecar\target\%PROFILE%\%BIN_NAME%"
     set "LABEL=%PROFILE%"
 )
 
 REM Windows MSVC: link the Visual C++ runtime statically (#4172), so the helper
 REM shipped in the installer needs no VC++ redistributable, like termihub.exe
-REM (src-tauri\build.rs). With an explicit --target, RUSTFLAGS reach only the
+REM (app\src-tauri\build.rs). With an explicit --target, RUSTFLAGS reach only the
 REM target's crates, never build scripts or proc macros, and `cc`-built C code
 REM follows the crt-static target feature to /MT.
 if defined TARGET if not "!TARGET:-windows-msvc=!"=="!TARGET!" set "RUSTFLAGS=!RUSTFLAGS! -C target-feature=+crt-static"
 
 echo === Building RDP sidecar (%LABEL%) ===
 REM `call` so a cargo.cmd/.bat shim on PATH returns here instead of ending this script.
-call cargo build --manifest-path rdp-sidecar\Cargo.toml %CARGO_FLAGS%
+call cargo build --manifest-path crates\rdp-sidecar\Cargo.toml %CARGO_FLAGS%
 if errorlevel 1 (
     echo ERROR: cargo build failed 1>&2
     exit /b 1
@@ -151,7 +151,7 @@ echo Built: %BIN_PATH%
 if not "%EXTERNALBIN%"=="1" goto after_externalbin
 REM Tauri appends -<triple> (and .exe on Windows targets); it strips the triple
 REM at bundle time, leaving termihub-rdp-helper[.exe] next to the app binary.
-set "STAGE_DIR=src-tauri\binaries"
+set "STAGE_DIR=app\src-tauri\binaries"
 set "STAGE_NAME=termihub-rdp-helper-%TARGET%%EXE_SUFFIX%"
 set "STAGED=%STAGE_DIR%\%STAGE_NAME%"
 if not exist "%STAGE_DIR%" mkdir "%STAGE_DIR%"
@@ -162,7 +162,7 @@ if errorlevel 1 (
 )
 echo Staged for Tauri externalBin: %STAGED%
 
-REM Compute the sidecar's SHA-256 (#1762). core\build.rs hashes this exact staged
+REM Compute the sidecar's SHA-256 (#1762). crates\core\build.rs hashes this exact staged
 REM binary to embed the expected digest the adapter checks before spawn, so this
 REM `.sha256` file is transparency/local verification only -- but it must never be
 REM empty or bogus (#3475: the old certutil loop skipped the digest line itself).

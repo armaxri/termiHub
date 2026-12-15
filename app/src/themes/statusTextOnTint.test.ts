@@ -82,7 +82,7 @@ const TINT_ALIASES: Record<string, [string, number]> = {
  * glyph, not text — each graded ≥3:1 (WCAG 1.4.11) below. A rule whose last
  * class names an icon (`…__icon`, `…-icon`) is an icon automatically; this
  * list holds the icon-only rules named otherwise, with the reason.
- * Key: `<file under src/> :: <selector>`.
+ * Key: `<file under app/src/> :: <selector>`.
  */
 const ICON_ALLOWLIST: Record<string, string> = {
   "components/ui/ui.css :: .ui-connect-progress__badge":

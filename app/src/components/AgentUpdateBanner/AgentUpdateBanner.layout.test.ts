@@ -9,8 +9,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync("src/components/AgentUpdateBanner/AgentUpdateBanner.css", "utf8");
-const appCss = readFileSync("src/App.css", "utf8");
+const css = readFileSync("app/src/components/AgentUpdateBanner/AgentUpdateBanner.css", "utf8");
+const appCss = readFileSync("app/src/App.css", "utf8");
 
 /** The declarations of the first top-level rule for `selector` in `source`. */
 function rule(source: string, selector: string): string {
@@ -44,7 +44,7 @@ describe("sidebar resize handle focus (update-1, #7524)", () => {
 });
 
 describe("sidebar resize handle at rest (update-divider-1, #7548)", () => {
-  const variables = readFileSync("src/styles/variables.css", "utf8");
+  const variables = readFileSync("app/src/styles/variables.css", "utf8");
 
   it("shows no bar at rest", () => {
     expect(rule(appCss, ".sidebar-resize-handle")).toMatch(

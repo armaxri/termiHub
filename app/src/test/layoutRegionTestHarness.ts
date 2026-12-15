@@ -4,7 +4,7 @@
  *
  * {@link FakeLayoutTransport} is an in-memory twin of the Rust `LayoutStore`: it
  * folds the granular `layout.*` intents exactly as the backend routes them
- * (mirroring `src-tauri/src/layout/store.rs`) over a multi-group view
+ * (mirroring `app/src-tauri/src/layout/store.rs`) over a multi-group view
  * `{ groups, activeGroupId }`, and fans a fresh snapshot to every subscriber. It
  * lets a test drive `appStore`'s layout reducers through the **real**
  * {@link import("@/store/layoutBridge").mirrorLayoutIntent} path — the optimistic

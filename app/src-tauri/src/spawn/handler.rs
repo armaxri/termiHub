@@ -9,7 +9,7 @@
 //!    to the home directory (flagged so the frontend can warn), with symlinks
 //!    resolved,
 //! 2. the resolved directory becomes the shell's starting directory (the
-//!    `core/src/backends/local_shell.rs` `cwd` path — so the session opens
+//!    `crates/core/src/backends/local_shell.rs` `cwd` path — so the session opens
 //!    `cd`'d to the target without a fragile post-start `cd`), and
 //! 3. the main window is focused and the request is delivered to the frontend
 //!    over the shared `spawn-request` event so it opens the tab and confirms
@@ -128,7 +128,7 @@ pub fn resolve_spawn_location(location: Option<&str>, home: &Path) -> ResolvedLo
 ///
 /// `C:\Users\foo\bar.sh` → `/mnt/c/Users/foo/bar.sh`. Returns `None` when the
 /// path does not start with a drive-letter prefix. Mirrors
-/// `core/src/backends/wsl.rs::windows_path_to_wsl_path` so WSL spawns land in the
+/// `crates/core/src/backends/wsl.rs::windows_path_to_wsl_path` so WSL spawns land in the
 /// distribution-visible mount path.
 pub fn windows_path_to_wsl_path(win_path: &str) -> Option<String> {
     // Parsed from the raw string (not `std::path::Component`) so the conversion
@@ -166,7 +166,7 @@ fn spawn_title(cwd: &Path, fallback: &str) -> String {
 
 /// Build a resolved **local-shell** [`ShellSpawn`] for a spawn request, resolving
 /// its target against `home`. The resolved directory becomes the shell's
-/// `startingDirectory` (the `core/src/backends/local_shell.rs` `cwd` path), so
+/// `startingDirectory` (the `crates/core/src/backends/local_shell.rs` `cwd` path), so
 /// the session opens `cd`'d to the target without a fragile post-start `cd`.
 ///
 /// `shell` names the specific shell to open (as detected by

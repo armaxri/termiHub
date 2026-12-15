@@ -1,6 +1,6 @@
 """The system credential store's names, as the app shows them (#7183).
 
-Mirrors ``credentialStoreName`` in ``src/utils/platform.ts``: termiHub's
+Mirrors ``credentialStoreName`` in ``app/src/utils/platform.ts``: termiHub's
 internal mode is ``os_keychain`` everywhere, but the UI names the store the
 way the user's OS does — the macOS Keychain, Windows Credential Manager, or
 the Secret Service keyring on Linux. The harness runs on the same machine as

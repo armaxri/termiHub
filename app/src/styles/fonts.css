@@ -1,5 +1,5 @@
 /* UI font: Geist for premium, developer-tool typography.
-   Self-hosted from a vendored OFL-1.1 woff2 (src/assets/fonts/Geist-Variable.woff2,
+   Self-hosted from a vendored OFL-1.1 woff2 (app/src/assets/fonts/Geist-Variable.woff2,
    license alongside it) so it loads under the app's shipped CSP (style-src 'self')
    with no external request. The variable font covers the full wght@100..900 range
    the app uses. See #2673. */

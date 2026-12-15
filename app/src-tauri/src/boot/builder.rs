@@ -49,7 +49,7 @@ pub(crate) fn build(
     let mut builder = tauri::Builder::default()
         // Logs the main window's first page-load start and finish (#6427).
         .plugin(super::startup_phases::plugin())
-        // Paints the page in the saved theme before index.html renders (#7229).
+        // Paints the page in the saved theme before app/index.html renders (#7229).
         .plugin(crate::window::chrome::boot_theme_plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())

@@ -5,7 +5,7 @@
  *
  * Each sample's `frontend/index.js` is wrapped in the same per-plugin loader
  * IIFE the `plugin://` protocol serves (`wrap_plugin_source` in
- * `src-tauri/src/plugin_protocol.rs`) and evaluated against a worker-like global
+ * `app/src-tauri/src/plugin_protocol.rs`) and evaluated against a worker-like global
  * that only exposes the per-plugin API bridge — no DOM, no `window`, no IPC.
  */
 import { readFileSync } from "node:fs";

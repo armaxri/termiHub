@@ -60,7 +60,7 @@ pub const MAX_FIELD_CHARS: usize = 256;
 /// One recorded request / command / transfer.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct AccessLogEntry {
     /// Monotonic sequence number (starts at 1, survives [`ServerActivity::clear`]).
@@ -174,7 +174,7 @@ impl AccessRecord {
 /// A `key → hits` pair in a "top" list.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct TopEntry {
     pub key: String,
@@ -185,7 +185,7 @@ pub struct TopEntry {
 /// A transfer currently in flight.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct TransferInfo {
     #[cfg_attr(test, ts(type = "number"))]
@@ -212,7 +212,7 @@ pub struct TransferInfo {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "DetailedServerStats"
     )
 )]
@@ -248,7 +248,7 @@ pub struct DetailedStats {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "ServerActivity"
     )
 )]

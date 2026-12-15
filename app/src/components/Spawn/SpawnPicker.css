@@ -1,5 +1,5 @@
 /* Session Picker (#1366). Layout only — the dialog shell, buttons,
-   selects, inputs and toggles all come from src/components/ui/. */
+   selects, inputs and toggles all come from app/src/components/ui/. */
 
 .spawn-picker__path {
   display: flex;

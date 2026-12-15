@@ -6,7 +6,7 @@
 //! is what proves publisher identity); the public key and its `sha256:`
 //! fingerprint are printed so they can be published next to the plugin for users
 //! to compare during trust-on-first-use. Kept behind the `plugin` cargo feature
-//! (see `[[bin]]` `required-features` in `core/Cargo.toml`).
+//! (see `[[bin]]` `required-features` in `crates/core/Cargo.toml`).
 //!
 //! ```text
 //! termihub-plugin-keygen --out acme.key --label "ACME Terminals"

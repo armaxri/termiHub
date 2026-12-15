@@ -150,7 +150,7 @@ pub use version::{AbiIncompatibility, AbiVersion};
 ///   installed plugin stops loading until rebuilt, so a major bump is a
 ///   maintainer decision, not a routine change.
 ///
-/// Update the layout-freeze test (`plugin-api/tests/abi_layout.rs`) in the same
+/// Update the layout-freeze test (`crates/plugin-api/tests/abi_layout.rs`) in the same
 /// change — it exists to make an accidental break fail CI.
 ///
 /// # History

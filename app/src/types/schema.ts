@@ -1,7 +1,7 @@
 /**
  * The connection settings-schema types, generated from their Rust source of
- * truth (`core/src/connection/schema.rs`, and `Capabilities` from
- * `core/src/connection/mod.rs`) via ts-rs (ts-rs rollout #3088).
+ * truth (`crates/core/src/connection/schema.rs`, and `Capabilities` from
+ * `crates/core/src/connection/mod.rs`) via ts-rs (ts-rs rollout #3088).
  *
  * `Capabilities.terminal` / `graphical` / `tunneling` stay optional to match the
  * wire reality: an agent or config predating them omits them. Decide with

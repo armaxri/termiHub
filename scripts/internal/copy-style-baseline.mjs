@@ -23,7 +23,7 @@ import {
 } from "./eslint-copy-style.mjs";
 
 /**
- * Lint `src/` with the baseline turned off and return every copy-style
+ * Lint `app/src/` with the baseline turned off and return every copy-style
  * violation as `{ file, check, text }`.
  *
  * @returns {Promise<{ file: string, check: string, text: string }[]>}
@@ -34,12 +34,12 @@ export async function collectViolations() {
     // The config lives in .config/ (#7645); ESLint only auto-finds a root one.
     overrideConfigFile: ".config/eslint.config.js",
     overrideConfig: {
-      files: ["src/**/*.{ts,tsx}"],
-      ignores: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/testbridge/**"],
+      files: ["app/src/**/*.{ts,tsx}"],
+      ignores: ["app/src/**/*.test.{ts,tsx}", "app/src/test/**", "app/src/testbridge/**"],
       rules: { "copy/copy-style": ["error", { baselinePath: null }] },
     },
   });
-  const results = await eslint.lintFiles(["src/"]);
+  const results = await eslint.lintFiles(["app/src/"]);
   const violations = [];
   for (const result of results) {
     for (const message of result.messages) {
@@ -93,7 +93,7 @@ export function pruneBaseline(baseline, current) {
   return { pruned: sortDeep(pruned), stale };
 }
 
-/** The area a file belongs to: its first directory below src/components, or below src/. */
+/** The area a file belongs to: its first directory below app/src/components, or below src/. */
 export function areaOf(file) {
   const parts = file.split("/");
   return parts[1] === "components" && parts.length > 3 ? parts[2] : parts[1];

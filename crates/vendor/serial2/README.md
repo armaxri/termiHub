@@ -7,7 +7,7 @@ backend) is built on. The upstream README is kept as `README.upstream.md`.
 **Fork base:** upstream `0.2.40`, commit
 [`6c6e66002a4a1d818f8e77acaff6e6bb2511955e`](https://github.com/de-vri-es/serial2-rs/commit/6c6e66002a4a1d818f8e77acaff6e6bb2511955e)
 (tag `v0.2.40`). The fork is registered in
-[`vendor/vendored-forks.json`](../vendored-forks.json), and a weekly CI job
+[`crates/vendor/vendored-forks.json`](../vendored-forks.json), and a weekly CI job
 reports upstream releases, commits and advisories that the fork does not have
 yet — see `docs/supply-chain.md` → "Vendored forks". Update both when re-basing or
 reviewing upstream again.
@@ -48,7 +48,7 @@ byte. The second commit reworked the design at the upstream maintainer's request
 
 Tests: unit tests in `src/sys/unix/apple.rs`; upstream `tests/pair.rs` (`open_pair`,
 and the new `configure_pair_with_standard_baud_rate`) passes on macOS; termiHub's
-`core/src/backends/serial.rs` `macos_pty` tests open an `openpty()` slave through the
+`crates/core/src/backends/serial.rs` `macos_pty` tests open an `openpty()` slave through the
 serial backend. Run the fork's own tests with `cargo test --features unix` inside this
 directory.
 

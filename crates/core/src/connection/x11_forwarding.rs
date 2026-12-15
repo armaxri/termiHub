@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 /// Which way X11 forwarding runs for a session with it turned on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum X11ForwardingMode {
     /// The server accepted `x11-req`: it set `DISPLAY` itself and nothing was
@@ -32,7 +32,7 @@ pub enum X11ForwardingMode {
 /// carries a path, a cookie or other secret; the UI maps each to its copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum X11ForwardingReason {
     /// No local X server was found or could be started: no X11.

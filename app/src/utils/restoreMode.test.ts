@@ -8,7 +8,7 @@ import type { LastSession } from "@/types/lastSession";
 // is reached over IPC (#2200). These wrappers are thin delegations; the pure
 // behaviour (label derivation, target derivation, session pruning, legacy-mode
 // migration) is proven equivalent to the retired TypeScript logic by the golden
-// vectors in `core/tests/restore_mode_golden.rs`, extracted from this suite's
+// vectors in `crates/core/tests/restore_mode_golden.rs`, extracted from this suite's
 // original cases. Here we only assert the frontend delegates correctly: the
 // right command, the right argument shape, and the command's result returned
 // verbatim.

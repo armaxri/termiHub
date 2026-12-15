@@ -7,10 +7,10 @@
 // argument or result type kept those tests green while the app broke.
 //
 // This script reads every production `invoke` call with the TypeScript type
-// checker and writes `src/types/commands.generated.ts`: one `Commands` entry
+// checker and writes `app/src/types/commands.generated.ts`: one `Commands` entry
 // per command name with the argument type the frontend sends (`args`) and the
 // result type it reads (`result`, the call's `invoke<T>` type argument). The
-// test helper `src/test/fakeBackend.ts` is keyed by it, so a test's handler for
+// test helper `app/src/test/fakeBackend.ts` is keyed by it, so a test's handler for
 // a command that was renamed or retyped no longer compiles.
 //
 // A command invoked from several places gets the union of their types. A type
@@ -30,11 +30,11 @@ import { isProductionTsFile } from "./check-invoke-contract.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** The generated file, relative to the repository root. */
-export const OUTPUT = "src/types/commands.generated.ts";
+export const OUTPUT = "app/src/types/commands.generated.ts";
 const INVOKE_MODULE = "@tauri-apps/api/core";
 const MAX_DEPTH = 8;
 
-/** Every production `.ts`/`.tsx` file under `src/` that imports from the invoke module. */
+/** Every production `.ts`/`.tsx` file under `app/src/` that imports from the invoke module. */
 export function invokeFiles(root) {
   const out = [];
   const walk = (dir) => {
@@ -240,7 +240,7 @@ class TypePrinter {
 
 /** Read the tsconfig compiler options of `root`. */
 function compilerOptions(root) {
-  const configPath = path.join(root, "tsconfig.json");
+  const configPath = path.join(root, "app/tsconfig.json");
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   return ts.parseJsonConfigFileContent(config.config, ts.sys, root).options;
 }
@@ -312,7 +312,7 @@ export function render(root, collected = collectCommands(root)) {
     "",
     "/**",
     " * Every backend command the frontend invokes: the argument type it sends and",
-    " * the result type it reads. `src/test/fakeBackend.ts` is keyed by it.",
+    " * the result type it reads. `app/src/test/fakeBackend.ts` is keyed by it.",
     " */",
     "export interface Commands {",
     body,

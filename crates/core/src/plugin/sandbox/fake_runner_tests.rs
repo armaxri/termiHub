@@ -145,7 +145,7 @@ fn fake_runner_binary() -> &'static Path {
         // Pin `RUSTC` to this toolchain's own `rustc` so the nested build never
         // goes through the rustup proxy, which can sync the toolchain on a
         // fresh runner and race itself (#6122; see
-        // `core/tests/shared_build/mod.rs`, `cargo_command`).
+        // `crates/core/tests/shared_build/mod.rs`, `cargo_command`).
         let cargo = Path::new(env!("CARGO"));
         let mut command = std::process::Command::new(cargo);
         let rustc = cargo.with_file_name(format!("rustc{}", std::env::consts::EXE_SUFFIX));

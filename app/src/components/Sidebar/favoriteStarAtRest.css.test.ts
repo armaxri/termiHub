@@ -8,7 +8,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync("src/components/Sidebar/ConnectionList.css", "utf8").replace(/\s+/g, " ");
+const css = readFileSync("app/src/components/Sidebar/ConnectionList.css", "utf8").replace(
+  /\s+/g,
+  " "
+);
 
 const OUTSIDE_FAVORITES = ".connection-tree__item-row:not(.connection-list__favorites-tree *)";
 

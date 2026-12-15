@@ -4,7 +4,7 @@ Under #5830 opening any dialog dismissed every success toast still showing,
 undo offers ("Closed … · Reopen", "Deleted … · Undo") included, so an
 unrelated dialog took the recovery away. An undo offer is now hidden while the
 dialog is open and shown again, with the lifetime it had left, once the dialog
-closes (``src/components/ui/Toast/toast.ts``).
+closes (``app/src/components/ui/Toast/toast.ts``).
 
 :func:`undo_across_dialog_problems` grades the toast stack's measured text and
 button items at three moments: before the dialog opens, while it is open and

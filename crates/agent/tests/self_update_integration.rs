@@ -2,7 +2,7 @@
 //! (#1401, follow-up to PR #1533; sibling of #1519).
 //!
 //! The self-update logic is already covered by unit tests in
-//! `agent/src/update/mod.rs` that drive `run_check_once` against a `wiremock`
+//! `crates/agent/src/update/mod.rs` that drive `run_check_once` against a `wiremock`
 //! GitHub server with an **injected** `UpdateApplier` (so nothing is really
 //! swapped or re-execed) and an isolated `state.json`. What those cannot cover is
 //! the real thing: a live `termihub-agent` process, launched with the production
@@ -75,7 +75,7 @@ const NEWER_TAG: &str = "v9.9.9";
 const NEWER_VERSION: &str = "9.9.9";
 
 /// Fragment of the `warn!` the self-update poll logs once an apply has failed
-/// and the staged update is kept (`run_check_once` in `agent/src/update/mod.rs`).
+/// and the staged update is kept (`run_check_once` in `crates/agent/src/update/mod.rs`).
 const FAILED_APPLY_LOG: &str = "keeping it staged for retry";
 
 /// How long to wait for the self-update pipeline to reach a stage, apply or
@@ -1000,7 +1000,7 @@ fn unexecutable_agent_bytes() -> Vec<u8> {
 ///
 /// A successful `execve` replaces the process image, so this path can only be
 /// proven with a live agent process — the revert logic itself is unit-tested in
-/// `agent/src/update/apply.rs`.
+/// `crates/agent/src/update/apply.rs`.
 #[tokio::test]
 async fn failed_reexec_reverts_to_the_previous_binary() {
     let original_bytes = std::fs::read(agent_binary()).expect("read agent bytes");
@@ -1643,7 +1643,7 @@ fn forced_update_notifies_the_other_desktop_which_reconnects_to_the_new_binary()
 }
 
 /// Seconds a coordinated push waits for its peers to leave before it applies
-/// anyway: the documented ten-second window (see `agent/src/update/coordinate.rs`).
+/// anyway: the documented ten-second window (see `crates/agent/src/update/coordinate.rs`).
 const COORDINATED_WINDOW_SECS: u64 = 10;
 
 /// #1616: a coordinated desktop push with three desktops on one host.

@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use super::placeholders::PlaceholderEnv;
 use super::{preview_from_bytes, MobaxtermSession};
 
-const INI: &str = include_str!("../../../../tests/fixtures/mobaxterm/MobaXterm.ini");
-const MXTSESSIONS: &str = include_str!("../../../../tests/fixtures/mobaxterm/example.mxtsessions");
+const INI: &str = include_str!("../../../../../tests/fixtures/mobaxterm/MobaXterm.ini");
+const MXTSESSIONS: &str =
+    include_str!("../../../../../tests/fixtures/mobaxterm/example.mxtsessions");
 
 fn env() -> PlaceholderEnv {
     PlaceholderEnv {

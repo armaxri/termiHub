@@ -8,7 +8,7 @@ use tracing::debug;
 /// File name of the generated notices inside the app's resource directory.
 ///
 /// Produced by `pnpm notices:generate` and bundled via
-/// `src-tauri/tauri.notices.conf.json` in release builds.
+/// `app/src-tauri/tauri.notices.conf.json` in release builds.
 pub const NOTICES_FILE_NAME: &str = "THIRD_PARTY_NOTICES.txt";
 
 /// Read the notices file from `resource_dir`, if it exists and is non-empty.

@@ -23,8 +23,8 @@
 //!   client.
 //!
 //! Test-only: compiled for this crate's own tests and, behind the
-//! `fixture-test-support` feature, for other crates' tests. `core/tests/support`
-//! and `core/tests/common` include this file directly, like
+//! `fixture-test-support` feature, for other crates' tests. `crates/core/tests/support`
+//! and `crates/core/tests/common` include this file directly, like
 //! [`test_fixtures`](crate::test_fixtures). The Python system harness mirrors it
 //! in `tests/system/termihub_harness/test_images.py`; CI pre-pulls the same
 //! references through `.github/actions/docker-hub-mirror`.
@@ -187,7 +187,7 @@ pub fn describe_pull_failure(
             "could not pull {image}: registry {registry} rate-limited the pull \
              (429 Too Many Requests) on all {tries} — an anonymous pull limit, not a \
              code failure; pull test images through {TEST_IMAGE_MIRROR} \
-             (core/src/test_images.rs). Last error: {error}"
+             (crates/core/src/test_images.rs). Last error: {error}"
         ),
         PullErrorKind::Transient => format!(
             "could not pull {image}: registry {registry} kept failing with a transient \

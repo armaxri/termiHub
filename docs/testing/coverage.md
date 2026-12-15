@@ -5,7 +5,7 @@ the frontend, `core`, `agent`, `src-tauri`, `plugin-runner`, `plugin-api` and `r
 line coverage may not drop below the committed baseline. The guideline levels below are targets to grow toward, not gates:
 
 - **Rust Backend**: aim for high line coverage (guideline ~80%) — ratcheted per crate
-- **React Components**: aim for ~70% coverage — ratcheted, plus the vitest floors in `vitest.config.ts`
+- **React Components**: aim for ~70% coverage — ratcheted, plus the vitest floors in `app/vitest.config.ts`
 - **E2E Critical Paths**: cover all main user flows
 
 ## Measuring coverage
@@ -14,7 +14,7 @@ Run `./scripts/coverage.sh` (or `scripts\coverage.cmd`) for a **unified whole-ap
 number**: it runs the frontend suite under vitest/v8, the Rust workspace under
 [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov) (`--workspace
 --all-features`), then the workspace-excluded RDP sidecar in a second pass
-(`--manifest-path rdp-sidecar/Cargo.toml`, filtered to `rdp-sidecar/src` by
+(`--manifest-path crates/rdp-sidecar/Cargo.toml`, filtered to `crates/rdp-sidecar/src` by
 `scripts/internal/lcov-filter.mjs` so the core sources it compiles are not counted
 twice), merges the lcov tracefiles, and prints one repo-wide line/
 function/branch percentage plus a merged `coverage-unified/merged.lcov`. It then
@@ -23,8 +23,8 @@ the Rust tool once with `cargo install cargo-llvm-cov` (it needs the
 `llvm-tools-preview` rustup component).
 
 - The **frontend** vitest gate (`pnpm test:coverage`, thresholds in
-  `vitest.config.ts`; in CI the Frontend Tests shards plus the merge job that checks the
-  thresholds once) counts both `.ts` and `.tsx` (include glob `src/**/*.{ts,tsx}`).
+  `app/vitest.config.ts`; in CI the Frontend Tests shards plus the merge job that checks the
+  thresholds once) counts both `.ts` and `.tsx` (include glob `app/src/**/*.{ts,tsx}`).
 - CI runs the unified report in the [`coverage.yml`](../../.github/workflows/coverage.yml)
   workflow **nightly on `develop`**, on every push to `main` (release commits) and on
   demand (`gh workflow run coverage.yml --ref <ref>`), and uploads the merged lcov +
@@ -48,16 +48,16 @@ the Rust tool once with `cargo install cargo-llvm-cov` (it needs the
 the **unit-test** line coverage of these components against
 [`scripts/internal/coverage-baseline.json`](../../scripts/internal/coverage-baseline.json):
 
-| Component       | Source files                                              |
-| --------------- | --------------------------------------------------------- |
-| `frontend`      | `src/**` (vitest lcov)                                    |
-| `core`          | `core/**`                                                 |
-| `agent`         | `agent/**`                                                |
-| `src-tauri`     | `src-tauri/**`                                            |
-| `plugin-runner` | `plugin-runner/**` (plugin sandbox, IPC, loader)          |
-| `plugin-api`    | `plugin-api/**` (the frozen plugin ABI)                   |
-| `rdp-sidecar`   | `rdp-sidecar/**` minus `rdp-sidecar/vendor/**` (own pass) |
-| `unified`       | every unit lcov record (also `vendor`, `examples`, ...)   |
+| Component       | Source files                                                            |
+| --------------- | ----------------------------------------------------------------------- |
+| `frontend`      | `app/src/**` (vitest lcov)                                              |
+| `core`          | `crates/core/**`                                                        |
+| `agent`         | `crates/agent/**`                                                       |
+| `src-tauri`     | `app/src-tauri/**`                                                      |
+| `plugin-runner` | `crates/plugin-runner/**` (plugin sandbox, IPC, loader)                 |
+| `plugin-api`    | `crates/plugin-api/**` (the frozen plugin ABI)                          |
+| `rdp-sidecar`   | `crates/rdp-sidecar/**` minus `crates/rdp-sidecar/vendor/**` (own pass) |
+| `unified`       | every unit lcov record (also `vendor`, `examples`, ...)                 |
 
 A component with no baseline value for the platform is reported but not gated, so a new
 component starts gating once its baseline is recorded.
@@ -81,8 +81,8 @@ component starts gating once its baseline is recorded.
   The release check grades the machine it runs on. A platform with no baseline fails with
   the command that records one.
 - **What `plugin-runner` counts:** its own unit tests (including the session server's
-  teardown-order tests) and `plugin-runner/tests/runner_process.rs`, which drives the
-  instrumented runner binary. The runner that `core/tests/plugin_runner_*` spawn is built
+  teardown-order tests) and `crates/plugin-runner/tests/runner_process.rs`, which drives the
+  instrumented runner binary. The runner that `crates/core/tests/plugin_runner_*` spawn is built
   into a private target dir and started with a scrubbed environment inside the OS sandbox,
   so its process writes no profile and does not count.
 - **Not gated by the ratchet:** the nightly integration overlays and function/branch
@@ -108,7 +108,7 @@ component starts gating once its baseline is recorded.
 
 ## Integration coverage (nightly fixtures lane)
 
-Paths that only the live-fixture suites reach (`core/tests` against the Docker
+Paths that only the live-fixture suites reach (`crates/core/tests` against the Docker
 fixtures — SSH/SFTP/telnet/FTP/VNC/RDP backends, reconnect, transfer) never run
 in the unit suite, so without this they would read as uncovered.
 
@@ -116,14 +116,14 @@ in the unit suite, so without this they would read as uncovered.
 flowchart LR
     N["scheduled-dispatch.yml<br/>(daily 03:41 UTC / develop-push catch-up)"] -- "dispatch on develop" --> F
     S["manual dispatch"] --> F
-    F["integration-fixtures.yml<br/>cargo llvm-cov core/tests"] -- "artifact: integration-coverage" --> C
+    F["integration-fixtures.yml<br/>cargo llvm-cov crates/core/tests"] -- "artifact: integration-coverage" --> C
     P["push to main / nightly dispatch on develop"] --> C
     C["coverage.yml<br/>unit coverage + merge"] --> R["coverage-unified artifact<br/>+ job summary"]
 ```
 
 - **Measured:** manually dispatched runs of
   [`integration-fixtures.yml`](../../.github/workflows/integration-fixtures.yml) run
-  the `core/tests` suite under `cargo llvm-cov` and upload
+  the `crates/core/tests` suite under `cargo llvm-cov` and upload
   `integration-coverage/integration.lcov` (14-day retention);
   [`scheduled-dispatch.yml`](../../.github/workflows/scheduled-dispatch.yml)
   dispatches it on `develop` daily, which also makes the nightly run
@@ -203,7 +203,7 @@ flowchart LR
 - **Instrumented build, opt-in only:** `TERMIHUB_FRONTEND_COVERAGE=1` adds an
   Istanbul plugin to the Vite build
   ([`vite-coverage-plugin.mjs`](../../scripts/internal/vite-coverage-plugin.mjs),
-  `istanbul-lib-instrument`). It instruments `src/**` (the files vitest measures)
+  `istanbul-lib-instrument`). It instruments `app/src/**` (the files vitest measures)
   before esbuild strips the types, so the recorded locations are already
   TypeScript source lines and no source-map remapping is needed. With the flag
   unset the plugin list is empty and the instrumenter is never loaded: the dev
@@ -221,7 +221,7 @@ flowchart LR
   writes its `.profraw`. The harness waits up to 20 s and then kills it. Without the variable, nothing changes.
 - **Report:** `harness-coverage.sh report` converts the dumps to lcov
   ([`istanbul-to-lcov.mjs`](../../scripts/internal/istanbul-to-lcov.mjs):
-  repo-relative `src/**` paths, the same shape as vitest's lcov), exports the
+  repo-relative `app/src/**` paths, the same shape as vitest's lcov), exports the
   backend profiles with `cargo llvm-cov report`, and writes `harness.lcov` plus
   `harness-coverage.json`, which records the commit that was measured. Every
   dump holds the whole frontend's location maps, so the converter folds them in

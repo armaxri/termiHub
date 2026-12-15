@@ -11,7 +11,7 @@ suite is its desktop-UI consumer.
 
 The hook is armed by ``TERMIHUB_AGENT_TEST_PENDING_UPDATE``, which is deliberately
 **not** a CLI flag and can never appear in the desktop's SSH exec command (see
-``agent/src/update/test_hook.rs``). It reaches the agent process only through
+``crates/agent/src/update/test_hook.rs``). It reaches the agent process only through
 sshd's per-user environment file, which is image-baked. Arming the *shared*
 ``remote-agent`` container would make every connect announce an update — breaking
 the banner-surfacing suite, whose gating tests assert no banner appears until they

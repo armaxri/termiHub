@@ -9,7 +9,7 @@ use super::reg_file::{decode, parse_reg};
 use super::PuttyImportPreview;
 use crate::commands::mobaxterm_import::trusted_hosts::NothingTrusted;
 
-const REG: &str = include_str!("../../../../tests/fixtures/putty/putty-sessions.reg");
+const REG: &str = include_str!("../../../../../tests/fixtures/putty/putty-sessions.reg");
 
 fn preview() -> PuttyImportPreview {
     let source = parse_reg(&decode(REG.as_bytes())).expect("fixture parses");

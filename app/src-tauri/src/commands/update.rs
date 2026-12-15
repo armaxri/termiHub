@@ -828,7 +828,7 @@ mod tests {
 
     #[test]
     fn security_marker_matches_shared_contract_cases() {
-        let raw = include_str!("../../../scripts/internal/security-marker-cases.json");
+        let raw = include_str!("../../../../scripts/internal/security-marker-cases.json");
         let cases: Vec<MarkerCase> = serde_json::from_str(raw).unwrap();
         assert!(!cases.is_empty());
         for case in cases {

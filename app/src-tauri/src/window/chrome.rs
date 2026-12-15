@@ -16,9 +16,9 @@
 //! macOS keeps its own window chrome; nothing here runs there.
 //!
 //! The page background is the other half (#7229, every platform):
-//! [`boot_theme_plugin`] injects [`boot_theme_script`], which paints `index.html`
+//! [`boot_theme_plugin`] injects [`boot_theme_script`], which paints `app/index.html`
 //! in the theme the page last applied (kept in `localStorage` by
-//! `src/themes/bootTheme.ts`) or, before that, the saved theme
+//! `app/src/themes/bootTheme.ts`) or, before that, the saved theme
 //! ([`boot_theme_hint`]). A brand-new profile follows the OS from the very first
 //! frame, so a light system never flashes dark.
 
@@ -33,7 +33,7 @@ use crate::connection::settings::AppSettings;
 
 /// One built-in theme: its setting id, color scheme and `bgPrimary`.
 ///
-/// Mirrors `src/themes/*.ts`; `src/utils/windowChrome.test.ts` checks the two
+/// Mirrors `app/src/themes/*.ts`; `app/src/utils/windowChrome.test.ts` checks the two
 /// stay in step.
 struct BuiltinTheme {
     id: &'static str,
@@ -41,7 +41,7 @@ struct BuiltinTheme {
     background: &'static str,
 }
 
-/// The built-in themes (`src/themes/customThemes.ts` `BASE_THEMES`).
+/// The built-in themes (`app/src/themes/customThemes.ts` `BASE_THEMES`).
 const BUILTIN_THEMES: [BuiltinTheme; 6] = [
     BuiltinTheme {
         id: "dark",
@@ -75,7 +75,7 @@ const BUILTIN_THEMES: [BuiltinTheme; 6] = [
     },
 ];
 
-/// Prefix of a user-defined theme's setting (`src/themes/customThemes.ts`).
+/// Prefix of a user-defined theme's setting (`app/src/themes/customThemes.ts`).
 const CUSTOM_THEME_PREFIX: &str = "custom:";
 
 /// What a window's native chrome should look like.
@@ -201,7 +201,7 @@ fn hex(color: Color) -> String {
 }
 
 /// The page's startup theme for the saved settings (#7229), as the JSON the
-/// boot script reads; the same shape `src/themes/bootTheme.ts` stores.
+/// boot script reads; the same shape `app/src/themes/bootTheme.ts` stores.
 ///
 /// * System: `{"setting":"system"}`; the script asks the OS.
 /// * A built-in theme (an unset theme is Dark): its `setting`, `background`
@@ -232,14 +232,14 @@ pub fn boot_theme_hint(settings: Option<&AppSettings>) -> serde_json::Value {
     hint
 }
 
-/// The script that paints the page in its startup theme before `index.html`
+/// The script that paints the page in its startup theme before `app/index.html`
 /// renders (#7229).
 ///
 /// It prefers the theme the page last applied (`localStorage`, current across
 /// windows and restarts) and falls back to `fallback` ([`boot_theme_hint`]).
-/// It sets `--boot-bg` (the `index.html` background) and `--bg-primary` (the
+/// It sets `--boot-bg` (the `app/index.html` background) and `--bg-primary` (the
 /// app background before the theme engine runs), the color scheme, and
-/// `window.__TERMIHUB_BOOT_THEME__` for `src/themes/bootTheme.ts`.
+/// `window.__TERMIHUB_BOOT_THEME__` for `app/src/themes/bootTheme.ts`.
 pub fn boot_theme_script(fallback: &serde_json::Value) -> String {
     format!(
         r#"(function () {{
@@ -278,7 +278,7 @@ pub fn boot_theme_script(fallback: &serde_json::Value) -> String {
 }
 
 /// `localStorage` key of the page's last applied theme
-/// (`BOOT_THEME_STORAGE_KEY` in `src/themes/bootTheme.ts`).
+/// (`BOOT_THEME_STORAGE_KEY` in `app/src/themes/bootTheme.ts`).
 pub const BOOT_THEME_STORAGE_KEY: &str = "termihub.bootTheme";
 
 /// The plugin that injects [`boot_theme_script`] into every webview, with the

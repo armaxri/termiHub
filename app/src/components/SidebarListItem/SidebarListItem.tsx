@@ -13,7 +13,7 @@ import "./SidebarListItem.css";
 
 /**
  * @deprecated The sidebar status dot was promoted to the shared {@link StatusDot}
- * primitive in `src/components/ui/`. Import `StatusDot` from
+ * primitive in `app/src/components/ui/`. Import `StatusDot` from
  * `@/components/ui` for new call sites; these aliases keep existing sidebar rows
  * working.
  */

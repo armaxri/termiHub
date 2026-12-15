@@ -6,7 +6,7 @@
 //! local line-editing input mode — see `line_editor` — plus an optional
 //! prompt-driven auto-login — see `auto_login`. This is the canonical telnet implementation, used by both
 //! the desktop and agent crates (the desktop crate previously had its own
-//! implementation in `src-tauri/src/terminal/telnet.rs`).
+//! implementation in `app/src-tauri/src/terminal/telnet.rs`).
 
 mod auto_login;
 mod line_editor;

@@ -4,7 +4,7 @@
  * the human-readable summaries the list and confirm dialog show.
  *
  * The backend re-validates every save; this schema is the UX-side mirror of
- * `src-tauri/src/schedules/{timing,wire}.rs` so the Save gate matches it.
+ * `app/src-tauri/src/schedules/{timing,wire}.rs` so the Save gate matches it.
  */
 import { z } from "zod";
 import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/itemDescription";

@@ -30,7 +30,7 @@ use termihub_core::util::host_env::HostEnv;
 use crate::utils::errors::TerminalError;
 
 /// The URL schemes a link may have. Mirrors `ALLOWED_PROTOCOLS` in
-/// `src/utils/safeOpenExternal.ts`.
+/// `app/src/utils/safeOpenExternal.ts`.
 pub const ALLOWED_SCHEMES: &[&str] = &["http", "https", "mailto"];
 
 /// Check that `url` is an absolute URL with an allowed scheme and return it

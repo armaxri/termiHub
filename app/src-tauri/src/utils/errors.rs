@@ -11,7 +11,7 @@ use thiserror::Error;
 /// This is the single Rust-side source of truth for the slugs. The frontend no
 /// longer hand-mirrors them: `classifyAgentError.ts` keys off the ts-rs-generated
 /// [`IpcErrorCode`] union (and `AUTH_FAILED_CODE` in
-/// `src/utils/backendErrorCode.ts` is typed against it), so a slug rename is a
+/// `app/src/utils/backendErrorCode.ts` is typed against it), so a slug rename is a
 /// frontend compile error rather than silent drift.
 pub mod codes {
     /// SSH/agent authentication was genuinely rejected (wrong password /
@@ -88,7 +88,7 @@ fn strip_marker(s: &str) -> String {
 /// [`codes`]) with one slug per [`TerminalError`] variant category, so every one
 /// of the ~144 `TerminalError`-returning commands now delivers a
 /// machine-classifiable code rather than an opaque string. Exported to the
-/// frontend as `src/types/generated/IpcErrorCode.ts`; the frontend classifier
+/// frontend as `app/src/types/generated/IpcErrorCode.ts`; the frontend classifier
 /// (`classifyAgentError.ts` / `backendErrorCode.ts`) keys off these slugs, which
 /// keeps the two type-checked against drift.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -357,7 +357,7 @@ pub enum TerminalError {
     /// so the frontend can detect it structurally; the `{0}` payload remains the
     /// human message for display once the marker is stripped. The `auth_failed`
     /// code is mirrored on the frontend as `AUTH_FAILED_CODE` in
-    /// `src/utils/backendErrorCode.ts`.
+    /// `app/src/utils/backendErrorCode.ts`.
     #[error("[thub-code:auth_failed] {0}")]
     AuthFailed(String),
 
@@ -782,7 +782,7 @@ mod tests {
     use super::*;
 
     /// Locale-independent code carried on an auth-failure IPC error. Must match
-    /// the frontend `AUTH_FAILED_CODE` in `src/utils/backendErrorCode.ts`.
+    /// the frontend `AUTH_FAILED_CODE` in `app/src/utils/backendErrorCode.ts`.
     const AUTH_FAILED_CODE: &str = "auth_failed";
     /// Wire prefix emitted before an auth-failure message. Must match the
     /// `#[error(...)]` attribute on [`TerminalError::AuthFailed`] and the

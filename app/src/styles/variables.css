@@ -13,7 +13,7 @@
   /* Hovered selected row: a lighter tint than --bg-selected (#5406). The old
      28% tint dropped the *-on-selection text to ~4.0:1 in Dark and Light; any
      tint stronger than 18% stays below AA, so hover lightens the tint instead.
-     Graded by src/themes/contrast.test.ts. */
+     Graded by app/src/themes/contrast.test.ts. */
   --bg-selected-hover: color-mix(in srgb, var(--accent-color) 10%, transparent);
   /* A row just saved from an editor (#5687, #6700): a wash lighter than the
      selection's, so it never reads as a second selected row. */
@@ -185,7 +185,7 @@
    * the amber icon; the info banner
    * (file-manager prompt) a faint accent cast. Their secondary text renders in
    * --text-secondary-on-selection, graded >= 4.5:1 on both surfaces in
-   * src/themes/contrast.test.ts.
+   * app/src/themes/contrast.test.ts.
    */
   --bg-banner-info: color-mix(in srgb, var(--accent-color) 6%, var(--bg-secondary));
   --bg-banner-warning: color-mix(in srgb, var(--color-warning) 4%, var(--bg-secondary));
@@ -301,7 +301,7 @@
   --focus-ring-offset: 2px;
 
   /* Icon sizes (#6157): the same scale as ICON_SIZE in
-     src/components/ui/iconSize.ts, for glyphs sized in CSS. */
+     app/src/components/ui/iconSize.ts, for glyphs sized in CSS. */
   --icon-xs: 12px;
   --icon-sm: 14px;
   --icon-md: 16px;

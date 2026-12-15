@@ -4,7 +4,7 @@
 #
 # Generates a minisign key pair with `pnpm tauri signer generate`, protected by a
 # random password, then:
-#   * writes the PUBLIC key into src-tauri/tauri.updater.conf.json
+#   * writes the PUBLIC key into app/src-tauri/tauri.updater.conf.json
 #     (plugins.updater.pubkey; commit it),
 #   * stores the PRIVATE key and its password as the GitHub Actions secrets
 #     TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, which
@@ -33,7 +33,7 @@
 #   --backup-dir <dir>  Also write updater.key and updater.key.password (mode 600)
 #                       into <dir>, which must exist and not already hold them.
 #   --config <path>     Tauri config to write the public key into
-#                       (default: src-tauri/tauri.updater.conf.json).
+#                       (default: app/src-tauri/tauri.updater.conf.json).
 #   --repo <o/n>        Repository for the secrets (default: armaxri/termiHub).
 #   --force             Replace a public key that is already set. Installed copies
 #                       built with the old key then can no longer update in-app;
@@ -53,7 +53,7 @@ MANIFEST_TOOL="$SCRIPT_DIR/updater-manifest.mjs"
 KEY_SECRET="TAURI_SIGNING_PRIVATE_KEY"
 PASSWORD_SECRET="TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
 REPO="armaxri/termiHub"
-DEFAULT_CONFIG="$REPO_ROOT/src-tauri/tauri.updater.conf.json"
+DEFAULT_CONFIG="$REPO_ROOT/app/src-tauri/tauri.updater.conf.json"
 CONFIG=""
 BACKUP_DIR=""
 DRY_RUN=false
@@ -228,7 +228,7 @@ else
     fi
     echo "Next step: commit the public key on a branch and open a PR into develop, e.g."
     echo "  git checkout -b build/updater-signing-key origin/develop"
-    echo "  git add src-tauri/tauri.updater.conf.json"
+    echo "  git add app/src-tauri/tauri.updater.conf.json"
     echo "  git commit -m 'build(release): add the in-app updater public key'"
     echo "From the first release built after it lands, release.yml signs the updater"
     echo "bundles and publishes latest.json; until then it skips them with a notice."

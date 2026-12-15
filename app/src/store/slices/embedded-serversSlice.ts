@@ -22,7 +22,7 @@ const SERVICES_REGION = "services";
 
 /**
  * The projected `services` view, the twin of the Rust `services_view_from`
- * (`src-tauri/src/embedded_servers/projection.rs`).
+ * (`app/src-tauri/src/embedded_servers/projection.rs`).
  */
 interface ServicesView {
   servers: EmbeddedServerConfig[];

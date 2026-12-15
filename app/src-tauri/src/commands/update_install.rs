@@ -8,7 +8,7 @@
 //! * The plugin reads the signed `latest.json` of the latest release, downloads
 //!   the bundle for this install's updater target and verifies its minisign
 //!   signature against the public key in the release config
-//!   (`src-tauri/tauri.updater.conf.json`, merged only into release builds). The
+//!   (`app/src-tauri/tauri.updater.conf.json`, merged only into release builds). The
 //!   signature also binds the version (`requireSignedVersion`).
 //! * Where the in-place update does not apply — no updater key in this build, a
 //!   develop build, a `.deb`/`.rpm` install, a portable copy, an isolated

@@ -137,7 +137,7 @@ echo   --features ^<list^>  Comma-separated cargo features to enable (passed thr
 echo                      `--features ^<list^>`), e.g. test-hooks for the system-test
 echo                      harness; OFF for every real release build.
 echo   --sign-key ^<pem^>   Also write a ^<binary^>.sig update signature with this Ed25519
-echo                      private key (must match agent\keys\update-signing.pub.pem).
+echo                      private key (must match crates\agent\keys\update-signing.pub.pem).
 echo                      Runs scripts/internal/agent-update-signing.sh via
 echo                      Git Bash + OpenSSL 3. Without it any stale .sig is removed.
 echo   --help, -h         Show this help message
@@ -340,7 +340,7 @@ if defined CROSS_CONTAINER_ENGINE (
 
 REM Point cross-rs at the agent-specific Cross.toml so pre-build hooks
 REM (libudev-dev installation) are applied for each target.
-set CROSS_CONFIG=agent\Cross.toml
+set CROSS_CONFIG=crates\agent\Cross.toml
 
 REM Prune stopped containers from any previous failed builds so they do not
 REM consume memory in Podman Machine and cause subsequent targets to be OOM-killed.
@@ -511,7 +511,7 @@ exit /b 0
 
 REM Write (or clear) the "<binary>.sig" update-signature sidecar.
 REM With --sign-key, sign via scripts/internal/agent-update-signing.sh -- the same
-REM pipeline release.yml uses (the key must match agent\keys\update-signing.pub.pem).
+REM pipeline release.yml uses (the key must match crates\agent\keys\update-signing.pub.pem).
 REM Without it, remove any stale .sig so an old signature is never paired with
 REM freshly built bytes.
 REM   %1 = binary path

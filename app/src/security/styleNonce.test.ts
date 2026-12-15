@@ -8,14 +8,14 @@ import {
 
 /**
  * The CSP style-nonce bootstrap (#3115): `<style>` elements created by script
- * must carry the per-load nonce Tauri stamps onto `index.html`'s boot `<style>`,
+ * must carry the per-load nonce Tauri stamps onto `app/index.html`'s boot `<style>`,
  * because the shipped `style-src` no longer has `'unsafe-inline'`.
  */
 
 const NONCE = "12345678901234567890";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-/** Put a boot `<style>` into `doc.head`, as Tauri serves `index.html`. */
+/** Put a boot `<style>` into `doc.head`, as Tauri serves `app/index.html`. */
 function addBootStyle(doc: Document, nonce: string | null): HTMLStyleElement {
   const style = doc.createElement("style");
   style.id = BOOT_STYLE_ID;

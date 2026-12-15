@@ -1,7 +1,7 @@
 """App-free grades of the tear-off window geometry (#7064).
 
 ``termihub_harness.window_layout`` mirrors the backend's placement rule
-(``place_at_point`` in ``src-tauri/src/window/geometry.rs``) and picks the
+(``place_at_point`` in ``app/src-tauri/src/window/geometry.rs``) and picks the
 release points of ``test_os_input_tearoff.py``. These cases pin the mirror to
 the Rust unit tests' numbers and the point picking to layouts the CI screens
 produce, without an app or a display.

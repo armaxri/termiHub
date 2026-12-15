@@ -4,9 +4,9 @@
  *
  * The app's stylesheets guard motion with `@media (prefers-reduced-motion: …)`
  * blocks, and a media query cannot be switched from script. So at build time
- * every such block in the app's own CSS (`src/**`) is rewritten against the
+ * every such block in the app's own CSS (`app/src/**`) is rewritten against the
  * `data-reduce-motion` attribute the app sets on `<html>`
- * (`src/utils/reduceMotion.ts`):
+ * (`app/src/utils/reduceMotion.ts`):
  *
  * - `@media (prefers-reduced-motion: reduce) { X }` stays, but its rules no
  *   longer apply when the setting is "off"; a copy of `X` applies whenever the
@@ -77,7 +77,7 @@ function isAppStylesheet(root) {
   return normalized.includes("/src/") && !normalized.includes("/node_modules/");
 }
 
-/** The PostCSS plugin factory (wired into `vite.config.ts`). */
+/** The PostCSS plugin factory (wired into `app/vite.config.ts`). */
 export function reducedMotionOverride() {
   return {
     postcssPlugin: "termihub-reduced-motion-override",

@@ -14,11 +14,11 @@ Decision records: [ADR-15](../architecture.md#adr-15-native-plugin-abi-frozen-at
 ```mermaid
 graph TB
     subgraph Desktop["termihub process"]
-        PM["PluginManager<br/>core/src/plugin/manager.rs"]
-        PH["PluginHost<br/>core/src/plugin/host.rs"]
+        PM["PluginManager<br/>crates/core/src/plugin/manager.rs"]
+        PH["PluginHost<br/>crates/core/src/plugin/host.rs"]
         REG[ConnectionTypeRegistry]
-        BR["Capability bridge<br/>core/src/plugin/sandbox/bridge.rs"]
-        PROTO["plugin:// URI scheme<br/>src-tauri/src/plugin_protocol.rs"]
+        BR["Capability bridge<br/>crates/core/src/plugin/sandbox/bridge.rs"]
+        PROTO["plugin:// URI scheme<br/>app/src-tauri/src/plugin_protocol.rs"]
         PROJ["plugin-sandbox region"]
     end
     subgraph Runner["termihub-plugin-runner (one per native plugin)"]
@@ -26,8 +26,8 @@ graph TB
         LIB["plugin cdylib<br/>(termihub-plugin-api ABI 1.x)"]
     end
     subgraph WebView
-        UI["Plugins view<br/>src/components/Plugins/"]
-        W["Web Worker sandbox<br/>src/plugins/sandbox/"]
+        UI["Plugins view<br/>app/src/components/Plugins/"]
+        W["Web Worker sandbox<br/>app/src/plugins/sandbox/"]
     end
     PM -->|enable / disable| PH
     PH -->|PluginConnectionType| REG
@@ -41,7 +41,7 @@ graph TB
 
 ## Package management
 
-`core/src/plugin/` owns the package format and its management:
+`crates/core/src/plugin/` owns the package format and its management:
 
 - **Manifest** (`manifest.rs`): id, version, `apiVersion`, declared extensions, `permissions`,
   `filesystemPaths` and `connectionPolicy`. An invalid manifest refuses the install with a typed
@@ -53,8 +53,8 @@ graph TB
   changes against the installed version (`access_diff.rs`).
 - **Signatures and trust**: see [Signing and the trust store](#signing-and-the-trust-store).
 - **Discovery and updates** (`plugin_index.rs`, `index_signature.rs`, `update_check.rs`): the
-  **Browse…** list and update checks read the curated, signed `plugins/index.json` (ADR-17),
-  fetched only by the backend (`src-tauri/src/commands/plugin_fetch.rs`) and only when the user
+  **Browse…** list and update checks read the curated, signed `docs/plugin-index/index.json` (ADR-17),
+  fetched only by the backend (`app/src-tauri/src/commands/plugin_fetch.rs`) and only when the user
   asks. A downloaded package goes through the same install dialog as **Install from file…**.
 
 ### Signing and the trust store
@@ -73,23 +73,23 @@ graph TB
   unknown key shows its fingerprint (`sha256:` of the public key), and accepting pins the key.
   Users list and revoke pinned keys under **Settings → Plugins → Trusted publishers**
   (`TrustedPublishersSettings.tsx`). An unreadable store falls back to the bundled keys only.
-- **Bundled first-party key** (ADR-18): `plugins/keys/first-party-publisher.pub.pem` is compiled
+- **Bundled first-party key** (ADR-18): `crates/core/keys/first-party-publisher.pub.pem` is compiled
   in and seeded as `Bundled` on every load. It cannot be revoked, and no other key can be pinned
   under its id. The file may hold several keys for a rotation overlap.
 - **Load-time check** (`host.rs`): a native plugin whose signing key is no longer trusted
   (revoked, or not the key it was installed with) or whose library no longer matches the
   install record in `plugin-state.json` is refused.
-- **Tools**: `termihub-plugin-keygen` and `termihub-plugin-sign` (`core/src/bin/`) create a
+- **Tools**: `termihub-plugin-keygen` and `termihub-plugin-sign` (`crates/core/src/bin/`) create a
   publisher key and sign a package; `scripts/package-plugin.sh --sign` wraps the latter.
 
-The Plugins view (`src/components/Plugins/`) is an activity-bar view; plugin backups are a section
+The Plugins view (`app/src/components/Plugins/`) is an activity-bar view; plugin backups are a section
 of the unified backup (see [Workspaces, settings and backup](workspaces.md#trusted-host-keys-and-plugins)).
 
 ## Native plugins
 
 A native plugin adds a terminal connection type. `PluginHost` loads it into a dedicated
 `termihub-plugin-runner` process and registers a `PluginConnectionType`
-(`core/src/plugin/connection.rs`) in the connection-type registry, so its settings form is
+(`crates/core/src/plugin/connection.rs`) in the connection-type registry, so its settings form is
 rendered from the schema it reports, like every built-in type. Plugin backends are terminal-only:
 no file browser, monitoring, graphical surface or agent hosting.
 
@@ -110,15 +110,15 @@ sequenceDiagram
     Note over PH,RN: sessions multiplexed by host-assigned id
 ```
 
-- **ABI** (`plugin-api/`): the frozen `#[repr(C)]` contract at 1.1. The loader checks the ABI
+- **ABI** (`crates/plugin-api/`): the frozen `#[repr(C)]` contract at 1.1. The loader checks the ABI
   version and, for 1.1+, that the plugin's rustc and panic strategy match the host's record
-  (`plugin-runner` loader, `core/src/plugin/abi_check.rs`).
-- **Runner** (`plugin-runner/`): the library half (`ipc/` framing, loader) is shared with core;
+  (`plugin-runner` loader, `crates/core/src/plugin/abi_check.rs`).
+- **Runner** (`crates/plugin-runner/`): the library half (`ipc/` framing, loader) is shared with core;
   everything that maps a library or confines the process compiles only with its `runner` feature.
   The runner ships as a Tauri `externalBin`, and a release build checks it against a digest
-  compiled into the app (`core/src/plugin/sandbox/locate.rs`; see
+  compiled into the app (`crates/core/src/plugin/sandbox/locate.rs`; see
   [Build](build-and-ci.md#artifacts)).
-- **Sandbox host** (`core/src/plugin/sandbox/`): `SandboxedPluginHandle` spawns, respawns after an
+- **Sandbox host** (`crates/core/src/plugin/sandbox/`): `SandboxedPluginHandle` spawns, respawns after an
   idle reap or crash and stops the runner; `SandboxedPlugin` validates every frame from the runner
   as an untrusted peer and caps its output rate; a watchdog and `CrashBudget` restart a crashed or
   hung runner up to three times, then disable the plugin.
@@ -130,7 +130,7 @@ sequenceDiagram
   acknowledgement bound to the library hash and the approved access; reduced isolation needs a
   separate acknowledgement.
 - **Status**: the shared `plugin-sandbox` region publishes each plugin's isolation badge, process
-  state and recent denials (`src-tauri/src/plugin_sandbox_projection/`).
+  state and recent denials (`app/src-tauri/src/plugin_sandbox_projection/`).
 
 ### Runner lifecycle and IPC
 
@@ -154,7 +154,7 @@ sequenceDiagram
   Windows a private named pipe whose DACL admits only the user and the plugin's AppContainer.
   There is no filesystem rendezvous path. The environment is scrubbed (no `SSH_AUTH_SOCK`, no
   `TERMIHUB_*`); stderr goes to the plugin's rate-limited log.
-- **Framing** (`plugin-runner/src/ipc/`): `[u32 BE length][u8 kind][payload]`, at most 1 MiB.
+- **Framing** (`crates/plugin-runner/src/ipc/`): `[u32 BE length][u8 kind][payload]`, at most 1 MiB.
   `Input` and `Output` carry a session id and raw bytes; control kinds carry MessagePack.
   Bridge sockets pass as `SCM_RIGHTS` on Unix and `DuplicateHandle` on Windows, with a byte
   proxy as the fallback for a socket that cannot be passed.
@@ -170,11 +170,11 @@ The performance budget the out-of-process host is graded against is in
 JavaScript plugins (protocol parsers over terminal output, status-bar widgets) are
 **experimental** and run only when the user opts in under Settings.
 
-- `src/plugins/frontendPlugins.ts` hands each active plugin's entry points, as URLs on the
+- `app/src/plugins/frontendPlugins.ts` hands each active plugin's entry points, as URLs on the
   app-controlled `plugin://` origin, to the sandbox host. The protocol handler
-  (`src-tauri/src/plugin_protocol.rs`) serves them wrapped in a per-plugin loader, so every
+  (`app/src-tauri/src/plugin_protocol.rs`) serves them wrapped in a per-plugin loader, so every
   registration is attributed to its plugin and removed on unload.
-- The scripts run in one **Web Worker** (`src/plugins/sandbox/pluginSandboxWorker.ts`) with no DOM,
+- The scripts run in one **Web Worker** (`app/src/plugins/sandbox/pluginSandboxWorker.ts`) with no DOM,
   no `window` and no Tauri IPC. Widgets are sent to the main thread as descriptors
   (`widgetNode.ts`, `statusBarWidgetStore.ts`), never as markup.
 - Parsers run through an **ordered asynchronous pipeline** in `pluginSandboxHost.ts`: each output

@@ -13,7 +13,7 @@
 //!
 //! **Integrity** (the runner binary is missing or tampered with).
 //! Exactly like the RDP sidecar (#1762), the build embeds the SHA-256 of the
-//! staged runner (`core/build.rs`, `TERMIHUB_PLUGIN_RUNNER_SHA256`, release
+//! staged runner (`crates/core/build.rs`, `TERMIHUB_PLUGIN_RUNNER_SHA256`, release
 //! profile only). Before the host spawns the **bundled** runner it opens the
 //! file once, hashes that handle and requires the embedded digest; the spawn
 //! then goes through the retained handle ([`PinnedLibrary`], the pinning the
@@ -44,7 +44,7 @@ pub const RUNNER_BIN_NAME: &str = "termihub-plugin-runner";
 pub const RUNNER_MISSING: &str = "Plugin runner is missing — reinstall termiHub";
 
 /// The bundled runner's SHA-256 (lowercase hex), embedded at build time by
-/// `core/build.rs`. `None` when no runner was staged (debug and branch builds).
+/// `crates/core/build.rs`. `None` when no runner was staged (debug and branch builds).
 pub const EXPECTED_RUNNER_SHA256: Option<&str> = option_env!("TERMIHUB_PLUGIN_RUNNER_SHA256");
 
 /// Where the runner lives: next to the running executable (Tauri

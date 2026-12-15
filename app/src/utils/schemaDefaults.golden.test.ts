@@ -1,8 +1,8 @@
 /**
  * Dual-run of the visibility-condition and same-host golden vectors (#4198).
  *
- * `core/tests/schema_defaults_golden.rs` replays the fixtures under
- * `core/tests/fixtures/golden/schema_defaults/` against the Rust port. This
+ * `crates/core/tests/schema_defaults_golden.rs` replays the fixtures under
+ * `crates/core/tests/fixtures/golden/schema_defaults/` against the Rust port. This
  * suite replays the `isFieldVisible`, `isSameHost` and `namesSameHost` files
  * against the TypeScript implementations, so the condition grammar
  * (`sameHostAs`, `sameNameAs`, `allOf`, `anyOf`) and both host rules are pinned
@@ -22,7 +22,7 @@ interface GoldenCase {
   expected: unknown;
 }
 
-const FIXTURE_DIR = join(process.cwd(), "core/tests/fixtures/golden/schema_defaults");
+const FIXTURE_DIR = join(process.cwd(), "crates/core/tests/fixtures/golden/schema_defaults");
 
 function load(file: string): GoldenCase[] {
   const fixture = JSON.parse(readFileSync(join(FIXTURE_DIR, file), "utf8")) as {

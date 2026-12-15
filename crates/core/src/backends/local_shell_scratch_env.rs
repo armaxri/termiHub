@@ -107,7 +107,7 @@ const POWERSHELL_MODULES_DIR: &str = ".termihub-psmodules";
 /// written nor shown in a test's output.
 pub const PSREADLINE_SHIM: &str = r#"# termiHub test PSReadLine shim (#6766). Never used outside tests.
 #
-# ScratchShellEnv (core/src/backends/local_shell_scratch_env.rs) writes this
+# ScratchShellEnv (crates/core/src/backends/local_shell_scratch_env.rs) writes this
 # module into a scratch HOME and puts its folder first on PSModulePath, so a
 # PowerShell a test starts imports it where it would import PSReadLine. It
 # loads the real PSReadLine and then keeps the developer's history untouched.

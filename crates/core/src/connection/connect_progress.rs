@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 /// new-container connect whose image is not cached `PullImage → Session`.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum ConnectStage {
     /// Resolving the host name.
@@ -52,7 +52,7 @@ pub enum ConnectStage {
 /// status (e.g. `"Trying public key ~/.ssh/id_ed25519"`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectProgressUpdate {
     /// The stage the connect has reached.

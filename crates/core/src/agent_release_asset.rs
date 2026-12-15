@@ -21,7 +21,7 @@
 //!   `.sha256` and `.sig` sidecars published next to it (#1350, #3213).
 //!
 //! The release and dev-build workflows publish exactly
-//! [`agent_release_asset_names`]; `core/tests/agent_release_asset_contract.rs`
+//! [`agent_release_asset_names`]; `crates/core/tests/agent_release_asset_contract.rs`
 //! pins the workflow YAML to it.
 
 /// Base name every agent release asset starts with.

@@ -4,7 +4,7 @@ import { newId } from "@/services/transport/ids";
 /**
  * Factory for a fresh {@link ShellIntegrationSettings} value. Mirrors the Rust
  * `ShellIntegrationSettings::default()` (see
- * `src-tauri/src/connection/shell_integration.rs`) so the frontend fallback used
+ * `app/src-tauri/src/connection/shell_integration.rs`) so the frontend fallback used
  * when `settings.shellIntegration` is absent matches what the backend persists.
  */
 export function defaultShellIntegrationSettings(): ShellIntegrationSettings {

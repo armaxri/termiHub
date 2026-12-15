@@ -8,7 +8,7 @@
 //! [`ServiceEvent`]s carrying an [`HttpCheckResult`]
 //! on the core-owned [`EventChannel`]. Because it is
 //! `AppHandle`-free, the **same** implementation runs on the desktop host **or** a
-//! remote agent — #2592 relocated it here (out of `src-tauri/`) behind the
+//! remote agent — #2592 relocated it here (out of `app/src-tauri/`) behind the
 //! `http-monitor` cargo feature so the agent crate can compile and host it, exactly
 //! as #2192 did for the embedded servers. The desktop host bridges the channel to
 //! the `network-http-monitor-check` Tauri event; the agent bridges it to its
@@ -91,7 +91,7 @@ pub fn register_http_monitor(registry: &mut ServiceRegistry) {
 /// `Option` → `field?: T | null` convention used.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct HttpMonitorConfig {
     pub id: String,
@@ -155,7 +155,7 @@ impl StoreEntry for HttpMonitorConfig {
 /// The result of a single HTTP check.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct HttpCheckResult {
     pub monitor_id: String,
@@ -179,7 +179,7 @@ pub struct HttpCheckResult {
 /// (`running: false` implies `paused: false`.)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct HttpMonitorState {
     pub config: HttpMonitorConfig,
@@ -202,7 +202,7 @@ pub struct HttpMonitorState {
 /// service, so both read the same.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum HttpMonitorStatus {
     #[default]

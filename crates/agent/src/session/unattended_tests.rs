@@ -87,7 +87,7 @@ impl TrustTestServer {
 /// used to skip in that case, which made them order-dependent: the agent-hosted
 /// tunnel E2E tests registered a trust-all verifier in this same binary, and
 /// whichever ran first won (#4288). Those tests now run in their own
-/// binary (`agent/tests/tunnel_integration.rs`), and a foreign verifier here is
+/// binary (`crates/agent/tests/tunnel_integration.rs`), and a foreign verifier here is
 /// a failure, never a skip.
 fn install_verifier() {
     static OURS: OnceLock<Arc<dyn HostKeyVerifier>> = OnceLock::new();

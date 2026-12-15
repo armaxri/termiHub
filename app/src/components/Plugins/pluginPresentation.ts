@@ -59,7 +59,7 @@ export type PluginDisplayState = PluginState | "waiting";
 
 /**
  * The start of the host's refusal while native plugins are switched off
- * (`HostError::NativePluginsDisabled` in `core/src/plugin/host.rs`). A Rust
+ * (`HostError::NativePluginsDisabled` in `crates/core/src/plugin/host.rs`). A Rust
  * test pins the backend text to this prefix.
  */
 export const NATIVE_PLUGINS_DISABLED_ERROR = "native plugins are disabled";

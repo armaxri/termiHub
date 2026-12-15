@@ -1,5 +1,5 @@
 {
-  "description": "Remote entry names and the reason each is rejected (#7293). Checked by core/src/files/entry_name_tests.rs and src/utils/remoteEntryName.test.ts so the Rust rule and its TS mirror cannot drift. `posix` is the result for a macOS/Linux destination, `windows` for a Windows one; null means accepted.",
+  "description": "Remote entry names and the reason each is rejected (#7293). Checked by crates/core/src/files/entry_name_tests.rs and app/src/utils/remoteEntryName.test.ts so the Rust rule and its TS mirror cannot drift. `posix` is the result for a macOS/Linux destination, `windows` for a Windows one; null means accepted.",
   "vectors": [
     { "name": "notes.txt", "posix": null, "windows": null },
     { "name": ".hidden", "posix": null, "windows": null },

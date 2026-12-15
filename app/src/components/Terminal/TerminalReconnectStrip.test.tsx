@@ -25,8 +25,8 @@ const harness = installSessionLifecycleHarness();
 
 // The real component CSS, so the layout assertions run against what ships.
 const CSS = [
-  "src/components/Terminal/TerminalDisconnectOverlay.css",
-  "src/components/Terminal/TerminalReconnectStrip.css",
+  "app/src/components/Terminal/TerminalDisconnectOverlay.css",
+  "app/src/components/Terminal/TerminalReconnectStrip.css",
 ]
   .map((f) => readFileSync(f, "utf8"))
   .join("\n");

@@ -73,7 +73,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("no bare connect-canceled toast (#5881)", () => {
-  it("no toast in src/ reads exactly 'Connect canceled'", () => {
+  it("no toast in app/src/ reads exactly 'Connect canceled'", () => {
     const bare = /\btoast\.\w+\(\s*["'`]Connect canceled\.?["'`]/;
     const offenders = sourceFiles(SRC_DIR).filter((f) => bare.test(readFileSync(f, "utf8")));
     expect(offenders).toEqual([]);

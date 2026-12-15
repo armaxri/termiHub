@@ -1546,7 +1546,7 @@ mod tests {
     /// The Plugins view tells these two refusals apart from a real load error
     /// by their text and shows them as "Not running" with a link to the switch
     /// or trust row (#6922, `pluginGateWait` in
-    /// `src/components/Plugins/pluginPresentation.ts`). Rewording either one
+    /// `app/src/components/Plugins/pluginPresentation.ts`). Rewording either one
     /// must update that helper too.
     #[test]
     fn native_gate_refusal_texts_match_what_the_ui_recognises() {

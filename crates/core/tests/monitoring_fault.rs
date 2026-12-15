@@ -2,7 +2,7 @@
 //! Monitoring fault injection against a live SSH host (#1230, #4006).
 //!
 //! The collector loop's `Live → Stale → Reconnecting → Live` campaign is
-//! unit-tested with a fake transport in `core/src/backends/ssh/monitoring.rs`.
+//! unit-tested with a fake transport in `crates/core/src/backends/ssh/monitoring.rs`.
 //! This test drives the real SSH monitoring provider against a real sshd and
 //! takes the host away mid-stream with `docker pause` — the process freeze a
 //! hung or unreachable host looks like: collects time out, the loop reports

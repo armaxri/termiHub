@@ -9,10 +9,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/Sidebar/FileBrowser.css";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/Sidebar/FileBrowser.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
+import { TooltipProvider } from "../../../app/src/components/ui";
 import { FileBrowserActions } from "../../../src/components/Sidebar/FileBrowserActions";
 import { FileBrowserDndProvider } from "../../../src/components/Sidebar/FileBrowserDndProvider";
 import { FileBrowserPathBar } from "../../../src/components/Sidebar/FileBrowserPathBar";

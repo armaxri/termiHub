@@ -1,8 +1,8 @@
 // The embedded-server DTOs are generated from their Rust source of truth via
 // ts-rs (ts-rs rollout #3088): the config/state/activity types
-// from core `core/src/embedded_servers/{config,activity}.rs` (behind core's
+// from core `crates/core/src/embedded_servers/{config,activity}.rs` (behind core's
 // `embedded-servers` feature) and `NetworkInterface` from
-// `src-tauri/src/commands/embedded_servers.rs`. `FtpAuth` / `HttpBasicAuth`
+// `app/src-tauri/src/commands/embedded_servers.rs`. `FtpAuth` / `HttpBasicAuth`
 // passwords are write-only (#3514): the backend always returns `""`.
 import type { ServerType } from "./generated/ServerType";
 

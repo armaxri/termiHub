@@ -20,7 +20,7 @@ suite covers the single-instance rules for portable mode:
 two portable folders run at once, and a ``kill -9`` that leaves
 ``data/.termihub.lock`` behind does not block the next launch.
 
-The headless twin is ``src-tauri/tests/portable_launch.rs``. It runs the real
+The headless twin is ``app/src-tauri/tests/portable_launch.rs``. It runs the real
 binary's pre-init CLI in a portable root on every PR, with no display.
 """
 

@@ -1,7 +1,7 @@
 """Public container images for system tests, and pulls that survive registry
 rate limits (#7210).
 
-Mirrors ``core/src/test_images.rs`` for the Python harness: test images come
+Mirrors ``crates/core/src/test_images.rs`` for the Python harness: test images come
 from the Amazon ECR Public mirror of the Docker library
 (``public.ecr.aws/docker/library``), which has no Docker Hub anonymous pull
 limit, and :func:`pull_with_retry` retries a rate-limited (429) or transient

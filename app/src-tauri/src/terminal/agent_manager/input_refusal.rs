@@ -32,7 +32,7 @@ use super::hosted_sessions_for_agent;
 pub(super) const MAX_TRACKED_INPUT_WRITES: usize = 4096;
 
 /// The agent's answer for a session it no longer has
-/// (`agent/src/session/manager.rs`, `not_found`).
+/// (`crates/agent/src/session/manager.rs`, `not_found`).
 const SESSION_NOT_FOUND_MESSAGE: &str = "Session not found";
 
 /// Input the agent refused, to be shown to the user.

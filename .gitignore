@@ -62,19 +62,19 @@ tests/system/test-inventory.md
 tests/system/test-inventory.json
 
 # RDP sidecar is an excluded crate with its own target dir
-/rdp-sidecar/target/
+/crates/rdp-sidecar/target/
 
 # Sidecar binaries staged for Tauri `externalBin` bundling (build-rdp-sidecar,
 # build-plugin-runner, internal/fetch-conpty.sh); never checked in. The directory
-# stays (via .gitkeep) because core/build.rs watches it.
-/src-tauri/binaries/*
-!/src-tauri/binaries/.gitkeep
+# stays (via .gitkeep) because crates/core/build.rs watches it.
+/app/src-tauri/binaries/*
+!/app/src-tauri/binaries/.gitkeep
 
 # Generated when the host-loader round-trip test builds its cdylib fixture
-core/tests/fixtures/test-plugin/Cargo.lock
+crates/core/tests/fixtures/test-plugin/Cargo.lock
 
 # Generated third-party notices: produced at release time by
-# `pnpm notices:generate` and bundled via src-tauri/tauri.notices.conf.json.
+# `pnpm notices:generate` and bundled via app/src-tauri/tauri.notices.conf.json.
 /src-tauri/resources/THIRD_PARTY_NOTICES.txt
 
 # Generated Windows MSI version fragment, written by

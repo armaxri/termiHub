@@ -5,7 +5,7 @@
  * writes `sessionType: "shell"`), but the agent's connection-type registry — the
  * `capabilities.connectionTypes` it reports — lists that backend as `"local"`.
  * The backend maps the alias when it creates the session
- * (`session/remote_proxy.rs`, `agent/src/handler/dispatch.rs`), so every
+ * (`session/remote_proxy.rs`, `crates/agent/src/handler/dispatch.rs`), so every
  * frontend capability lookup must apply the same mapping, or an agent shell
  * reads as having no file browser.
  */

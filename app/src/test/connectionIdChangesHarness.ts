@@ -1,7 +1,7 @@
 /**
  * Deliver `connection-ids-changed` backend events in component tests (#3603).
  *
- * Wraps the global mocked Tauri `listen` (see `src/test/setup.ts`): subscriptions
+ * Wraps the global mocked Tauri `listen` (see `app/src/test/setup.ts`): subscriptions
  * to `connection-ids-changed` are captured, every other event falls through to
  * whatever implementation the test (or another harness) installed before.
  */

@@ -102,7 +102,7 @@ pub fn diff_connection_ids(
 /// (#3596). The changes of a batch apply **simultaneously**: `a→b, b→c` maps `a`
 /// to `b` and `b` to `c` (not `a` to `c`), and a swap `a→b, b→a` exchanges the
 /// two. Ids not in the batch are left alone. Mirrors the frontend's
-/// `connectionIdRemapper` (`src/utils/connectionIdChanges.ts`).
+/// `connectionIdRemapper` (`app/src/utils/connectionIdChanges.ts`).
 ///
 /// Applying a batch is a one-shot step, not an idempotent one: re-applying a
 /// chain or swap moves the references again. Each batch is reported exactly

@@ -55,7 +55,7 @@ const IDENTIFIERS = {
 
 /**
  * Stand-in for the backend redactor (`redact_diagnostic_text`), whose real
- * masking is pinned by the Rust tests in `src-tauri/src/commands/diagnostics.rs`.
+ * masking is pinned by the Rust tests in `app/src-tauri/src/commands/diagnostics.rs`.
  */
 async function fakeBackendRedact(text: string): Promise<string> {
   return text

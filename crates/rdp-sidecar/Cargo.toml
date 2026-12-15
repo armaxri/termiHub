@@ -243,14 +243,14 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring"]
 # line and features), so no new crate.
 socket2 = { version = "0.5", features = ["all"] }
 
-# Vendored fork of one IronRDP crate, patched in the same way as `vendor/vnc-rs`
+# Vendored fork of one IronRDP crate, patched in the same way as `crates/vendor/vnc-rs`
 # is patched into the main app (#1714). It carries only a fix upstream has not
 # released; drop it once a released crate carries the fix. The ironrdp-pdu,
 # ironrdp-session and ironrdp-rdpsnd forks retired with the 2026-12-11 releases,
 # which contain every delta they carried (#5139). Patching crates-io redirects
 # every `ironrdp-*` crate's dependency on the crate to the fork. This lives in the
 # workspace-EXCLUDED sidecar graph with its own Cargo.lock, so it never touches
-# the desktop app's dependency graph. The register is `vendor/vendored-forks.json`;
+# the desktop app's dependency graph. The register is `crates/vendor/vendored-forks.json`;
 # the fork's README.md says exactly what changed vs upstream.
 [patch.crates-io]
 # ironrdp-rdpdr 0.9.1 + Device I/O Requests with an unknown MajorFunction

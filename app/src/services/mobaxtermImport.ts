@@ -27,7 +27,7 @@ export function isImportable(session: MobaxtermSession): boolean {
 
 /**
  * The backend's path-based folder id for `name` under `parentId` — mirrors
- * `compute_folder_id` in `src-tauri/src/connection/tree.rs` (`%` and `/` in the
+ * `compute_folder_id` in `app/src-tauri/src/connection/tree.rs` (`%` and `/` in the
  * name are percent-encoded, levels joined by `/`). Using the same id the store
  * derives on reload keeps connections attached to a freshly created folder.
  */

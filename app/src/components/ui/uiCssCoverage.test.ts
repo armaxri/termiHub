@@ -152,7 +152,7 @@ describe("ui primitive CSS is always loaded (#4708)", () => {
     }
     expect(
       missing,
-      "These classes are emitted by src/components/ui/* but have no rule in ui.css, " +
+      "These classes are emitted by app/src/components/ui/* but have no rule in ui.css, " +
         "a stylesheet a primitive imports, or the global CSS chain imported by main.tsx. " +
         "Move their rules there — a consumer's stylesheet may be in a lazy chunk."
     ).toEqual([]);

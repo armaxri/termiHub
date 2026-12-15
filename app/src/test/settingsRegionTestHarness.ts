@@ -18,7 +18,7 @@
  * A **save** reaches the region the way it does in the app: through the save
  * command, not through an intent. The `invoke` mock hands every document a
  * fake `save_settings` accepted to {@link FakeSettingsTransport.foldSaved}
- * (`src/test/savedSettingsFold.ts`, #7337).
+ * (`app/src/test/savedSettingsFold.ts`, #7337).
  */
 
 import type {

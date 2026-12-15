@@ -196,7 +196,7 @@ VNC_QUADRANT_COLORS: dict[str, tuple[int, int, int]] = {
 # One container (``rdp-server``, profile ``rdp``) runs two servers: xrdp with TLS
 # security on 3389 and a FreeRDP shadow server with NLA/CredSSP on 3390. Naming
 # the service in ``compose up -d <service>`` activates its profile, exactly as
-# for the VNC fixtures. See ``tests/docker/rdp-server/`` and ``core/tests/rdp.rs``.
+# for the VNC fixtures. See ``tests/docker/rdp-server/`` and ``crates/core/tests/rdp.rs``.
 #: Host the published RDP ports are reachable on.
 RDP_HOST = "127.0.0.1"
 #: Service + host port of the xrdp server (TLS, PAM logon, xorgxrdp session).
@@ -235,7 +235,7 @@ def find_rdp_helper() -> Optional[Path]:
     """The built ``termihub-rdp-helper`` sidecar the app should spawn, if any.
 
     ``$TERMIHUB_RDP_HELPER`` wins (when it names a file), else the debug/release
-    output of ``scripts/build-rdp-sidecar.sh`` under ``rdp-sidecar/target/``. The
+    output of ``scripts/build-rdp-sidecar.sh`` under ``crates/rdp-sidecar/target/``. The
     app resolves the helper next to its own executable otherwise, which a
     harness-built app never has — so the RDP suites point it here explicitly.
     """
@@ -500,7 +500,7 @@ def _runtime_works(cmd: str) -> bool:
 # * **App-backend containers** — the app's own ``termihub-<ts>-<pid>`` containers
 #   from a crashed run. They carry no compose label, but the Docker backend now
 #   stamps ``com.termihub.checkout=<compose_project>`` on every container it
-#   creates under the test harness (see ``core/src/backends/docker/mod.rs``), so
+#   creates under the test harness (see ``crates/core/src/backends/docker/mod.rs``), so
 #   they too are attributable to exactly one checkout (#3049).
 
 #: Compose-project label every ``compose``-managed container carries. Matching on
@@ -510,7 +510,7 @@ _COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 
 #: Checkout label the app stamps on every Docker-backend container it creates
 #: under the test harness, valued with this checkout's compose-project (mirrors
-#: ``CHECKOUT_LABEL_KEY`` in ``core/src/backends/docker/mod.rs``). Matching on it
+#: ``CHECKOUT_LABEL_KEY`` in ``crates/core/src/backends/docker/mod.rs``). Matching on it
 #: — not the shared ``termihub-`` name prefix — is what lets a crashed run's
 #: orphaned ``termihub-<ts>-<pid>`` containers be reaped for THIS checkout only.
 _APP_CHECKOUT_LABEL = "com.termihub.checkout"
@@ -1205,7 +1205,7 @@ def deployed_agent_binary() -> Optional[Path]:
     return _native_agent_binary
 
 
-#: The agent test hook's env (``agent/src/update/test_hook.rs``): arm it with a
+#: The agent test hook's env (``crates/agent/src/update/test_hook.rs``): arm it with a
 #: version, point it at a staged binary and carry that binary's digest.
 PENDING_UPDATE_ENV = "TERMIHUB_AGENT_TEST_PENDING_UPDATE"
 PENDING_UPDATE_BINARY_ENV = "TERMIHUB_AGENT_TEST_PENDING_UPDATE_BINARY"

@@ -1,6 +1,6 @@
 //! Agentless auto-reconnect backoff state machine (#1962).
 //!
-//! A faithful Rust port of the frontend's `src/utils/reconnectBackoff.ts`: a
+//! A faithful Rust port of the frontend's `app/src/utils/reconnectBackoff.ts`: a
 //! pure, timer-free model of the "resilient reconnect" loop used for plain SSH
 //! connections over flaky links. It answers two questions the store's timer
 //! driver needs:
@@ -14,7 +14,7 @@
 //! and the give-up decision unit-testable without fake timers or a live
 //! connection. During the stateless-UI migration (#2139) the TypeScript version
 //! stays authoritative; this port runs behind it and is proven equivalent via
-//! golden-vector fixtures (`core/tests/fixtures/golden/reconnect_backoff/`)
+//! golden-vector fixtures (`crates/core/tests/fixtures/golden/reconnect_backoff/`)
 //! extracted from the TS test suite, and gains property tests over the backoff
 //! invariants. Phase 4 (session lifecycle) activates it server-side.
 //!
@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 /// Tunables for the exponential backoff schedule.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct BackoffConfig {
     /// Delay before the first retry, in ms.
@@ -213,7 +213,7 @@ impl SeededJitter {
 ///   manual disconnect overlay.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "lowercase")]
 pub enum ReconnectPhase {
     Idle,
@@ -226,7 +226,7 @@ pub enum ReconnectPhase {
 /// Immutable snapshot of the reconnect loop for one tab.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct ReconnectState {
     pub phase: ReconnectPhase,
@@ -248,7 +248,7 @@ pub struct ReconnectState {
 /// - `Cancel`  — the user asked to stop retrying.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "lowercase")]
 pub enum ReconnectEvent {
     Drop,

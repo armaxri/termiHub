@@ -3,9 +3,9 @@
  *
  * These describe the rule/config data model for the client-side highlighting
  * feature (see `docs/architecture/frontend.md#terminal-syntax-highlighting`). The
- * engine (`src/services/syntaxHighlighting.ts`) consumes {@link HighlightRule}s
+ * engine (`app/src/services/syntaxHighlighting.ts`) consumes {@link HighlightRule}s
  * and produces xterm.js decorations; the built-in rule set lives in
- * `src/services/syntaxHighlightingRules.ts`.
+ * `app/src/services/syntaxHighlightingRules.ts`.
  */
 
 /** Visual style applied to matched text. */

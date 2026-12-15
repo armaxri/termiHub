@@ -9,16 +9,16 @@ import type { ThemeColors } from "./types";
 /**
  * Dark-theme token parity (#4013).
  *
- * `src/styles/variables.css` `:root` is the design-system source of truth, and
+ * `app/src/styles/variables.css` `:root` is the design-system source of truth, and
  * the theme engine writes `dark.ts` over it at runtime via `COLOR_TO_CSS_VAR`.
  * If the two drift, what renders depends on whether the engine has run yet —
- * the pre-theme first paint (and `index.html`'s pre-paint background) would
+ * the pre-theme first paint (and `app/index.html`'s pre-paint background) would
  * show one palette and the themed app another. This pins all three together.
  */
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const VARIABLES_CSS = readFileSync(join(SRC_DIR, "styles", "variables.css"), "utf8");
-const INDEX_HTML = readFileSync(join(SRC_DIR, "..", "index.html"), "utf8");
+const INDEX_HTML = readFileSync(join(SRC_DIR, "..", "app/index.html"), "utf8");
 
 /** The ANSI 16 have no `variables.css` counterpart by design (see dark.ts). */
 const ANSI_KEYS = new Set<keyof ThemeColors>(
@@ -82,7 +82,7 @@ describe("dark theme token parity with variables.css", () => {
   });
 });
 
-describe("index.html pre-paint background", () => {
+describe("app/index.html pre-paint background", () => {
   const match = INDEX_HTML.match(
     /html,\s*body\s*\{\s*background-color:\s*var\(--boot-bg,\s*(#[0-9a-fA-F]{3,8})\)\s*;?/
   );

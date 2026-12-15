@@ -3,7 +3,7 @@
 Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 ``--product-run``). The in-app updater installs a signed update in place only
 where it applies: a release build that carries the updater public key
-(``src-tauri/tauri.updater.conf.json``, merged by release.yml alone), installed
+(``app/src-tauri/tauri.updater.conf.json``, merged by release.yml alone), installed
 as a macOS ``.app``, a Windows MSI or a Linux AppImage. Every other build keeps
 today's "Open downloads page".
 

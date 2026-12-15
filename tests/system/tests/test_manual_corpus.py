@@ -102,12 +102,12 @@ AUTOMATED_IDS: dict[str, str] = {
     # #4928: guided checks that duplicated existing automation.
     # Shell chords reach the PTY: no default binding claims them, they are
     # shell-reserved, and the terminal router passes them through.
-    "MT-KB-09": "src/services/keybindings.test.ts",
-    "MT-KB-10": "src/services/keybindings.test.ts",
-    "MT-KB-11": "src/services/keybindings.test.ts",
-    "MT-KB-12": "src/components/Terminal/terminalInputRouting.test.ts",
-    "MT-KB-13": "src/hooks/useKeyboardShortcuts.test.ts",
-    "MT-KB-14": "src/hooks/useKeyboardShortcuts.test.ts",
+    "MT-KB-09": "app/src/services/keybindings.test.ts",
+    "MT-KB-10": "app/src/services/keybindings.test.ts",
+    "MT-KB-11": "app/src/services/keybindings.test.ts",
+    "MT-KB-12": "app/src/components/Terminal/terminalInputRouting.test.ts",
+    "MT-KB-13": "app/src/hooks/useKeyboardShortcuts.test.ts",
+    "MT-KB-14": "app/src/hooks/useKeyboardShortcuts.test.ts",
     # Real drag gestures over the bridge onto the dnd-kit drop zones (#2583).
     "MT-TAB-06": "test_layout_scrollback_ui.py::test_drag_to_edge_preserves_scrollback",
     "MT-TAB-07": "test_layout_scrollback_ui.py::test_drag_to_center_preserves_scrollback",
@@ -122,7 +122,7 @@ AUTOMATED_IDS: dict[str, str] = {
     # #4954: row tooltips, hover/focus row actions and overflow-menu parity.
     "MT-UI-53": "tests/visual/surfaces.spec.ts",
     # The revoke flow is unit-tested; its look is a rendered visual surface.
-    "MT-UI-56": "src/components/Settings/ImportedWorkspaceConfirmations.test.tsx",
+    "MT-UI-56": "app/src/components/Settings/ImportedWorkspaceConfirmations.test.tsx",
     # #4930: theme, layout and scrollbar grades from computed styles + measure_terminal.
     "MT-UI-05": f"{_THEME}::test_os_theme_toggle_switches_app_live",
     "MT-UI-13": f"{_THEME}::test_single_panel_border_blends_with_sidebar",
@@ -282,7 +282,7 @@ LATER_GUIDED_IDS = frozenset(
 
 #: Repo-relative locations an :data:`AUTOMATED_IDS` value may name as a file
 #: (rather than a ``module::test`` in this directory).
-_FILE_PREFIXES = ("scripts/", "src/", "tests/visual/")
+_FILE_PREFIXES = ("scripts/", "app/src/", "tests/visual/")
 
 _ID = re.compile(r"\bMT-[A-Z]+-\d+\b")
 

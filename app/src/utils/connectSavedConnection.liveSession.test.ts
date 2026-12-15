@@ -3,7 +3,7 @@
  * pre-connect) never runs the terminal's own connect (#5608). It is opened bound
  * to that session, and the terminal's bind (`setTabSessionId` →
  * `mirrorSessionLive`) registers it in the lifecycle region — covered for every
- * such path in `src/store/liveSessionTabRegistration.test.ts` (#5645).
+ * such path in `app/src/store/liveSessionTabRegistration.test.ts` (#5645).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 

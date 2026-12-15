@@ -254,10 +254,10 @@ impl Default for RdpConfig {
 /// clipboard for a delayed-render local paste (#1804).
 ///
 /// **macOS** has the native `NSPasteboard` promised-data binding
-/// (`src-tauri/src/macos_clipboard.rs`, #1804), **Windows** has the `CF_HDROP`
-/// delayed-render binding (`src-tauri/src/windows_clipboard.rs`, #1814), and
+/// (`app/src-tauri/src/macos_clipboard.rs`, #1804), **Windows** has the `CF_HDROP`
+/// delayed-render binding (`app/src-tauri/src/windows_clipboard.rs`, #1814), and
 /// **Linux** has the X11 `CLIPBOARD`-selection `text/uri-list` binding
-/// (`src-tauri/src/linux_clipboard.rs`, #1815), so those are the platforms where
+/// (`app/src-tauri/src/linux_clipboard.rs`, #1815), so those are the platforms where
 /// the sidecar surfaces the file list for delayed rendering; every other platform
 /// keeps the eager shared-folder download (#1765) as the fallback. The host
 /// process stamps [`RdpConfig::clipboard_delayed_render`] from this at connect

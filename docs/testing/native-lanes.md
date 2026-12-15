@@ -3,10 +3,10 @@
 ## Agent-crate Docker Rust tests — nightly `agent-docker-integration` job
 
 Separate from the Python bridge lanes, the agent crate has **Rust**
-real-daemon Docker integration suites: `agent/tests/docker_integration.rs` (7
+real-daemon Docker integration suites: `crates/agent/tests/docker_integration.rs` (7
 tests, including session monitoring of a distroless and a `/proc` container,
-and browsing files inside a container through its session daemon), `agent/tests/docker_deferred_update_integration.rs` (1 test), and the
-Docker case in `agent/tests/self_update_integration.rs`
+and browsing files inside a container through its session daemon), `crates/agent/tests/docker_deferred_update_integration.rs` (1 test), and the
+Docker case in `crates/agent/tests/self_update_integration.rs`
 (`active_docker_session_is_never_interrupted`). Each carries a `#[ignore]`, so
 the per-PR `cargo test --workspace` gate ([`code-quality.yml`](../../.github/workflows/code-quality.yml)
 → _Run Tests_) never runs them — real-daemon tests are slow and must not flake
@@ -27,13 +27,13 @@ fails when fewer than 9 passed or any printed `SKIPPED:`. This is the
 
 ## `require_docker!` — visible skips and enforceable presence
 
-The `core/tests` integration suites (SSH/telnet/monitoring/tunnel/SFTP/…) and
-the desktop `src-tauri/tests/sftp_transfer.rs` / `sftp_transfer_resume.rs` suites gate each test behind a
+The `crates/core/tests` integration suites (SSH/telnet/monitoring/tunnel/SFTP/…) and
+the desktop `app/src-tauri/tests/sftp_transfer.rs` / `sftp_transfer_resume.rs` suites gate each test behind a
 runtime `require_docker!` / `require_sftp_stress!` guard rather than `#[ignore]`,
 so they compile and self-skip when the Docker fixtures are not up. The desktop
 crate's in-crate Docker tests — the elevated-save tests in
-`src-tauri/src/files/sftp.rs` and the agent-deploy test in
-`src-tauri/src/utils/remote_exec.rs` — use the same gate through
+`app/src-tauri/src/files/sftp.rs` and the agent-deploy test in
+`app/src-tauri/src/utils/remote_exec.rs` — use the same gate through
 `utils::docker_fixture_gate::fixture_ready`. Two
 properties keep a skip from hiding a broken lane:
 
@@ -57,7 +57,7 @@ restarted and the file is byte-exact. Without `docker exec` access those tests
 print `SKIPPED:` (or fail under `TERMIHUB_REQUIRE_DOCKER=1`).
 
 The [`integration-fixtures.yml`](../../.github/workflows/integration-fixtures.yml)
-lane (nightly, post-merge on `develop` pushes touching `tests/docker`/`core/tests`/backend
+lane (nightly, post-merge on `develop` pushes touching `tests/docker`/`crates/core/tests`/backend
 and core session-plumbing paths, never on a PR, and via the release candidate run on every release commit — see
 [Release integration gate](../contributing.md#release-integration-gate)) brings the
 fixtures up and runs these suites with `TERMIHUB_REQUIRE_DOCKER=1`, so a
@@ -109,7 +109,7 @@ The Docker fixtures cannot run on the hosted macOS and Windows runners, so the
     an absolute path below `TERMIHUB_NATIVE_SSHD_HOME`. The Windows fixture
     ignores the flag, because its login user is already a dedicated test
     account.
-- **Suite:** [`core/tests/ssh_native.rs`](../../core/tests/ssh_native.rs) covers
+- **Suite:** [`crates/core/tests/ssh_native.rs`](../../crates/core/tests/ssh_native.rs) covers
   key login, the whole fixture key-type matrix, rejection of an unauthorized key
   and a wrong passphrase, exec stdout/stderr/exit status/stdin, an interactive
   shell round trip, a byte-exact SFTP file journey (mkdir, upload, stat,
@@ -228,7 +228,7 @@ Windows' `bin\bash.exe` for the fixture's lifetime, as
 value it replaced. `cmd` and `powershell` are accepted too.
 
 The monitoring suites run there too. The app's SSH stats command
-(`HOST_MONITORING_COMMAND` in `core/src/monitoring/parser.rs`) reads `/proc`
+(`HOST_MONITORING_COMMAND` in `crates/core/src/monitoring/parser.rs`) reads `/proc`
 on any host that is not macOS, and under a Git Bash login that is the MSYS
 runtime's emulated `/proc`. On macOS it reads `sysctl`, `vm_stat`, `df`, `top`
 and `netstat` instead, so the monitoring suites run on the macOS native target
@@ -401,7 +401,7 @@ fixtures are the containers, as before.
 
 ## Agent deploy, probe, update and reattach on the native sshd
 
-[`native_sshd_deploy_journey_tests.rs`](../../src-tauri/src/terminal/agent_manager/native_sshd_deploy_journey_tests.rs)
+[`native_sshd_deploy_journey_tests.rs`](../../app/src-tauri/src/terminal/agent_manager/native_sshd_deploy_journey_tests.rs)
 is the live half of the in-process deploy tests. It runs on Linux,
 macOS and Windows against the native sshd fixture with two real agent builds:
 
@@ -435,7 +435,7 @@ scripts/internal/run-native-sshd-deploy-journey.sh
 This lane is not instrumented for coverage (the job runs plain `cargo test`).
 The line coverage of `agent_deploy.rs` comes from the per-PR unit tests
 instead. The in-process host tests drive the install half.
-[`agent_deploy_prologue_tests.rs`](../../src-tauri/src/terminal/agent_deploy_prologue_tests.rs)
+[`agent_deploy_prologue_tests.rs`](../../app/src-tauri/src/terminal/agent_deploy_prologue_tests.rs)
 drives what runs before it in `deploy_agent`, `stage_agent_binary`,
 `update_agent` and `probe_remote_agent`. The fake host listens on a loopback
 port, so the production `connect_and_authenticate` dials it. A local file
@@ -444,7 +444,7 @@ stands in for the `AppHandle`-bound binary resolution.
 ## Windows SSH host: agent deploy, connect, reattach and backends
 
 The same Windows native sshd fixture doubles as a **Windows remote-agent
-host**. [`windows_ssh_host_tests.rs`](../../src-tauri/src/terminal/agent_manager/windows_ssh_host_tests.rs)
+host**. [`windows_ssh_host_tests.rs`](../../app/src-tauri/src/terminal/agent_manager/windows_ssh_host_tests.rs)
 runs one walkthrough per OpenSSH `DefaultShell` (`cmd.exe` and PowerShell):
 
 1. **Deploy + install (MT-AGENT-18/19).** It detects the Windows host and its
@@ -487,7 +487,7 @@ restores the previous `DefaultShell`.
 The script needs an elevated Git Bash on Windows.
 
 A second phase covers what a Windows-hosted agent opens from that host:
-[`agent/tests/native_sshd_agent_backends.rs`](../../agent/tests/native_sshd_agent_backends.rs)
+[`crates/agent/tests/native_sshd_agent_backends.rs`](../../crates/agent/tests/native_sshd_agent_backends.rs)
 drives a real `--stdio` agent against the same fixture.
 
 1. **SSH session through the agent (MT-AGENT-26).** I/O round-trips, a resize
@@ -508,7 +508,7 @@ native_sshd_agent_backends`); there the agent-auth test starts its own
 `ssh-agent`.
 
 The daemon-recovery tests in
-[`agent/tests/local_agent_integration.rs`](../../agent/tests/local_agent_integration.rs)
+[`crates/agent/tests/local_agent_integration.rs`](../../crates/agent/tests/local_agent_integration.rs)
 (buffer replay after a reattach or reconnect, a fresh agent recovering a dead
 agent's session, shell state and a running loop surviving the swap) run on
 Windows over named pipes as well, in the post-merge `Agent Live Tests (Windows,
@@ -524,7 +524,7 @@ runs the recipe once per shell: nightly, on manual dispatch, and post-merge on
 
 The Linux OS re-auth verifier's result mapping is unit-tested against a fake
 authority; the **real** D-Bus transport
-([`polkit/dbus.rs`](../../src-tauri/src/credential/os_auth/polkit/dbus.rs):
+([`polkit/dbus.rs`](../../app/src-tauri/src/credential/os_auth/polkit/dbus.rs):
 `EnumerateActions`, `CheckAuthorization` with a `system-bus-name` subject,
 `CancelCheckAuthorization` on timeout) is covered headlessly by
 [`tests/docker/polkit/`](../../tests/docker/polkit/). A Debian container runs a
@@ -568,12 +568,12 @@ store. The seal service is injected through `OsKeychainStore::with_index_and_sea
 (no `cfg!(test)`), so unit tests run the shipped deferring store and cover
 both arms; the `unseal_and_write` failure branches (store or seal key unavailable,
 wrong or invalid key id, truncated seal) have named fake-store tests in
-[`backup/tests_deferred_import.rs`](../../src-tauri/src/backup/tests_deferred_import.rs).
+[`backup/tests_deferred_import.rs`](../../app/src-tauri/src/backup/tests_deferred_import.rs).
 The real path —
 the seal key in the OS credential store, the import applied after the swap, the
 key deleted afterwards, and a failed swap leaving the keychain unchanged — is
 covered by the opt-in tests in
-[`backup/tests_real_keychain.rs`](../../src-tauri/src/backup/tests_real_keychain.rs).
+[`backup/tests_real_keychain.rs`](../../app/src-tauri/src/backup/tests_real_keychain.rs).
 
 They touch the keyring only when `TERMIHUB_REAL_KEYCHAIN_TESTS=1`; otherwise
 they return immediately. They write under run-unique service names (never the
@@ -599,7 +599,7 @@ preflight returns without prompting), and fails unless both ran. Neither
 shows UI, so they run headlessly on the runner.
 
 Also on macOS, the wrapper runs the OS keychain store tests in
-[`commands/credential_real_keychain_tests.rs`](../../src-tauri/src/commands/credential_real_keychain_tests.rs)
+[`commands/credential_real_keychain_tests.rs`](../../app/src-tauri/src/commands/credential_real_keychain_tests.rs)
 under a per-run keychain namespace (`TERMIHUB_DEV_NAME=ci-<run>`, so the
 service is `termiHub-dev-ci-<run>`; the tests refuse any other namespace): a
 read of a never-written key, set/get/delete, choosing the OS keychain store and
@@ -936,7 +936,7 @@ native drag as the local and SFTP cases.
 
 The WSL backend's pure logic is unit-tested on every platform, but the regular
 Windows test leg has no distribution installed, so every live WSL test there
-self-skips. [`wsl_live_tests.rs`](../../core/src/backends/wsl_live_tests.rs) drives
+self-skips. [`wsl_live_tests.rs`](../../crates/core/src/backends/wsl_live_tests.rs) drives
 the **real** `wsl.exe`, ConPTY session and `\\wsl$` share instead:
 
 | Test                                                                          | Proves                                                                                                     |
@@ -1013,7 +1013,7 @@ off, so the passive `msiexec` the updater starts elevates silently) and N+1's ex
 `termihub.exe` comes from an administrative extract. The Windows Installer restarts the app
 after the MSI without this process's environment, so the test build carries its `TERMIHUB_*`
 variables as percent-encoded `--termihub-env=NAME=VALUE` arguments in `LAUNCHAPPARGS` and reads
-them back first thing at startup (`src-tauri/src/utils/installer_identity.rs`). That seam is
+them back first thing at startup (`app/src-tauri/src/utils/installer_identity.rs`). That seam is
 compiled into **test-bridge builds only**: a release build never takes its environment from its
 arguments and keeps refusing the in-place update to an isolated instance
 (`ReleasePageReason::IsolatedInstance`). The harness finds the restarted app by the carried

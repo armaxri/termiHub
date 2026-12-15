@@ -18,9 +18,9 @@ export const REDACTION_MARKER = "***redacted***";
 
 /**
  * The shared secret key-name list (#4430). The Rust diagnostics redactor
- * (`core/src/diagnostics/redact.rs`) builds its pattern from the same file with
+ * (`crates/core/src/diagnostics/redact.rs`) builds its pattern from the same file with
  * the same algorithm, and both are pinned by the shared vectors in
- * `src/test/fixtures/redaction/secret-text-vectors.json`, so they cannot drift.
+ * `app/src/test/fixtures/redaction/secret-text-vectors.json`, so they cannot drift.
  */
 interface SecretKeyWords {
   words: string[];

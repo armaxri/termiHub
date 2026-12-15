@@ -10,8 +10,8 @@ plugin browser reads (**Settings → Plugins → Add a plugin → Browse…**), 
 | `keys/index-signing.pub.pem`         | Key that verifies `index.json.sig`; compiled into the app            |
 | `keys/first-party-publisher.pub.pem` | Key that verifies first-party plugin packages; compiled into the app |
 
-The app downloads `plugins/index.json` from `main` by URL, so this path must not move.
+The app downloads `docs/plugin-index/index.json` from `main` by URL, so this path must not move.
 Changing `index.json` requires a fresh signature: the Plugin Index Signature workflow checks
 it. To get a plugin listed, see
-[Getting listed in the plugin index](../docs/plugin-authoring.md#getting-listed-in-the-plugin-index).
-Example plugins live in [`examples/plugins/`](../examples/plugins/).
+[Getting listed in the plugin index](../plugin-authoring.md#getting-listed-in-the-plugin-index).
+Example plugins live in [`examples/plugins/`](../../examples/plugins/).

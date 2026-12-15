@@ -3,7 +3,7 @@
  * store-backed dialog composed from the shared `ui/` primitives.
  * It renders a keyboard cheat-sheet table inside a Modal; auditing it
  * guards the dialog name, the search field's accessible name, and the table
- * structure against regression. See `src/test/axe.ts` for the shared helper.
+ * structure against regression. See `app/src/test/axe.ts` for the shared helper.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";

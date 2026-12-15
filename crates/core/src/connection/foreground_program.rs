@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 /// The foreground program of a local shell's terminal, read on demand.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct ForegroundProgram {
     /// Whether the foreground process group is the shell's own, i.e. no job

@@ -70,7 +70,7 @@ describe("dependency-report.yml is report-only (#5011)", () => {
     expect(body).toMatch(/report rdp-sidecar --manifest-path rdp-sidecar\/Cargo\.toml/);
   });
 
-  it("runs cargo-deny for the workspace and, from rdp-sidecar/, for the sidecar", () => {
+  it("runs cargo-deny for the workspace and, from crates/rdp-sidecar/, for the sidecar", () => {
     expect(body).toMatch(/cargo deny --color never check advisories bans licenses sources/);
     expect(body).toMatch(/deny workspace \.\n/);
     expect(body).toMatch(/deny rdp-sidecar rdp-sidecar\n/);

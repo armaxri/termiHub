@@ -5,7 +5,7 @@
 //! OpenSSH does; an encrypted key needs the right one. Every successful load
 //! is checked against the known public key in `tests/fixtures/ssh-keys/`.
 //!
-//! The PEM fixtures in `core/tests/fixtures/legacy-pem/` are the repo's
+//! The PEM fixtures in `crates/core/tests/fixtures/legacy-pem/` are the repo's
 //! `tests/fixtures/ssh-keys/` test keys re-encoded (see that dir's README).
 
 use std::path::PathBuf;
@@ -26,7 +26,7 @@ const WRONG: &[&str] = &["wrong-passphrase", ""];
 enum Dir {
     /// `tests/fixtures/ssh-keys/` (OpenSSH format).
     SshKeys,
-    /// `core/tests/fixtures/legacy-pem/` (PEM re-encodings).
+    /// `crates/core/tests/fixtures/legacy-pem/` (PEM re-encodings).
     Pem,
 }
 

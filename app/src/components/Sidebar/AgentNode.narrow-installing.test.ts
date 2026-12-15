@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 
-const css = readFileSync("src/components/Sidebar/ConnectionList.css", "utf8");
+const css = readFileSync("app/src/components/Sidebar/ConnectionList.css", "utf8");
 
 /** The body of the `@container agent-row (max-width: …)` block, by its width. */
 function containerBlock(maxWidth: number): string {

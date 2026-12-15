@@ -24,7 +24,7 @@
 //! (a runtime port-reachability check), so a plain `cargo test` never fails
 //! here. Auto-reconnect *policy* (retry count, backoff, error classification,
 //! EPSV→PASV selection) is covered by fast unit tests in
-//! `core/src/backends/ftp/reconnect.rs` and `.../mod.rs`; this file verifies the
+//! `crates/core/src/backends/ftp/reconnect.rs` and `.../mod.rs`; this file verifies the
 //! end-to-end recovery against a real server.
 
 mod common;

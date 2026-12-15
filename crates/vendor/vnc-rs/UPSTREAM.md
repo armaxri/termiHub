@@ -83,7 +83,7 @@ competing versions of those. If termiHub wants them merged, it can review or tes
 
 ## Delta map
 
-Where each fork delta from [`vendor/vendored-forks.json`](../vendored-forks.json) goes:
+Where each fork delta from [`crates/vendor/vendored-forks.json`](../vendored-forks.json) goes:
 
 | Fork delta                                                        | Upstream route                                                                                                                                                                                                                                                                                                   |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -108,7 +108,7 @@ Where each fork delta from [`vendor/vendored-forks.json`](../vendored-forks.json
   workspace member without GUI libraries).
 - Pinning rustls to the aws-lc-rs provider, the `TlsVerify` modes (`Roots`, `CaPem`, `Insecure`)
   and `webpki-roots`. These are termiHub's TLS policy; with patch 3 they belong in
-  `core/src/backends/vnc/`.
+  `crates/core/src/backends/vnc/`.
 - The 4096-entry event queue and its byte budget (#3511), and termiHub's own limits where they
   differ from upstream's (16 MiB cut text, 8192 x 8192 area).
 - The 16 MiB skip-not-fail `ServerCutText` behaviour. Open #29 clips instead, which serves the
@@ -272,8 +272,8 @@ handshake (TigerVNC X509Vnc/X509Plain) comes from the fork's VeNCrypt code, whic
 wire sequence.
 
 **What termiHub changes to adopt it:** build the `ClientConfig` in
-`core/src/backends/vnc/mod.rs`, moving `TlsVerify` (`Roots`, `CaPem`, `Insecure`), the
-aws-lc-rs provider and `webpki-roots` there from `vendor/vnc-rs/src/client/vencrypt.rs`. Call
+`crates/core/src/backends/vnc/mod.rs`, moving `TlsVerify` (`Roots`, `CaPem`, `Insecure`), the
+aws-lc-rs provider and `webpki-roots` there from `crates/vendor/vnc-rs/src/client/vencrypt.rs`. Call
 `.allow_plaintext(true)` only if termiHub wants to keep today's behaviour, where the fork falls
 back to plain `Plain` when nothing else is offered. Recommendation: do not; show the security
 failure instead. Map `VncError::General` from a failed `SecurityResult` to the auth-failure path
@@ -285,7 +285,7 @@ Needs the maintainer's OK first. Then, per patch, in the order above:
 
 1. Fork `HsuJv/vnc-rs` on GitHub and branch from `main`. Check that `main` still has no
    equivalent change, and check the open PRs listed above for new overlap.
-2. `git apply vendor/vnc-rs/upstream/000N-*.patch` (from a termiHub checkout, with the upstream
+2. `git apply crates/vendor/vnc-rs/upstream/000N-*.patch` (from a termiHub checkout, with the upstream
    clone as the working directory: `git -C <clone> apply <termiHub>/vendor/vnc-rs/upstream/...`).
    If `main` moved, re-apply by hand; the patches are small apart from patch 3.
 3. Run `cargo fmt --check`, `cargo clippy -- -D warnings`,
@@ -293,7 +293,7 @@ Needs the maintainer's OK first. Then, per patch, in the order above:
    `cargo build --target wasm32-unknown-unknown --all-features`.
 4. Commit with the PR title as the subject, open the pull request with the title and
    description above, and mention the related open PRs it touches.
-5. Record each pull request link in `vendor/vendored-forks.json` (the matching delta's `refs`)
+5. Record each pull request link in `crates/vendor/vendored-forks.json` (the matching delta's `refs`)
    and in `docs/supply-chain.md` → "Upstreaming status".
 
 Submit patch 2 first, then patch 1 (re-check #27 and #29 at that point), then patch 3. Since
@@ -306,12 +306,12 @@ The fork can go once an upstream release contains patches 1 to 3 and the open PR
 (#24 TRLE is optional because termiHub does not advertise TRLE; #28, #29, #33, #35), plus a
 typed-error change (patch 4) or an equivalent that termiHub can classify on. Then:
 
-1. Point `core/Cargo.toml` at the crates.io release with `features = ["vencrypt"]`, and remove
-   `vendor/vnc-rs` from the workspace members.
-2. Port `core/src/backends/vnc/` to upstream's API: resizing (#20), quality hints (#33), Extended
+1. Point `crates/core/Cargo.toml` at the crates.io release with `features = ["vencrypt"]`, and remove
+   `crates/vendor/vnc-rs` from the workspace members.
+2. Port `crates/core/src/backends/vnc/` to upstream's API: resizing (#20), quality hints (#33), Extended
    Clipboard (#35), errors, and the TLS config (above). termiHub's own VNC backend tests,
    together with the moved hostile-server tests, become the regression guard.
-3. Delete `vendor/vnc-rs/`, its entry in `vendor/vendored-forks.json`, its row in the
+3. Delete `crates/vendor/vnc-rs/`, its entry in `crates/vendor/vendored-forks.json`, its row in the
    "Upstreaming status" table and the parser watchlist note in `docs/supply-chain.md`.
 4. Decide what happens to the fork-only robustness pieces that did not go upstream (the
    `catch_unwind` boundary and the event byte budget). Wrap them in termiHub's backend, or

@@ -4,7 +4,7 @@
  * A saved connection's id is its path in the tree (`Folder/Name`), so renaming or
  * moving it — or renaming, moving or deleting a folder above it — changes the id.
  * The backend reports each persisted change as a `connection-ids-changed` event
- * (`[{ oldId, newId }]`, see `src-tauri/src/boot/connection_id_changes.rs`).
+ * (`[{ oldId, newId }]`, see `app/src-tauri/src/boot/connection_id_changes.rs`).
  *
  * Which references follow, and which do not:
  *
@@ -27,7 +27,7 @@
  * - **Saved workspaces (and the stored last session), broadcast groups,
  *   shell-integration entries, schedules, workflow triggers, tunnels, jump-host
  *   references** — persisted, backend-owned records; the backend re-points them
- *   before it sends the event (#3596, `src-tauri/src/boot/connection_id_changes.rs`).
+ *   before it sends the event (#3596, `app/src-tauri/src/boot/connection_id_changes.rs`).
  *   The UI caches refresh from their own sources: the `settings`, `tunnels` and
  *   `connections` regions, `schedules-changed`, and a workflow-list reload in
  *   `followConnectionIdChanges`.

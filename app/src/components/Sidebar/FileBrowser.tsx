@@ -1283,7 +1283,7 @@ export function FileBrowser() {
     // flushing scroll updates synchronously keeps rows painted during fast scrolls.
     // Batching them (`false`) would silence a jsdom-only flushSync warning but risks
     // blank/flickering rows that no automated check here can rule out. The warning
-    // is filtered in the FileBrowser tests instead (src/test/consoleGuard.ts).
+    // is filtered in the FileBrowser tests instead (app/src/test/consoleGuard.ts).
   });
 
   // Roving-tabindex keyboard navigation over the displayed rows. The hook owns

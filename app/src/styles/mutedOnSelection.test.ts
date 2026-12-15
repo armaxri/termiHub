@@ -9,7 +9,7 @@ import { fileURLToPath } from "url";
  * `--text-muted` falls below WCAG AA on the row-state backgrounds
  * (`--bg-hover` / `--bg-active`), so every muted hint inside a row that paints
  * one of them switches to `--text-muted-on-selection` in that state. The token
- * itself is graded by `src/themes/contrast.test.ts`; this pins each row's
+ * itself is graded by `app/src/themes/contrast.test.ts`; this pins each row's
  * override so a CSS refactor cannot silently drop it.
  */
 
@@ -68,7 +68,7 @@ describe("muted row hints use --text-muted-on-selection on hover/selection (#520
  * which falls below AA on `--bg-secondary` (4.39:1), `--bg-tertiary` (3.92:1)
  * and the warning-tinted reconnect strip (4.25:1). These surfaces use
  * `--text-muted-on-selection` instead; the token is graded in
- * `src/themes/contrast.test.ts`.
+ * `app/src/themes/contrast.test.ts`.
  */
 const CHROME_SCOPED_REDIRECTS: [string, string][] = [
   ["Terminal/TerminalSearchBar.css", ".terminal-search-bar"],

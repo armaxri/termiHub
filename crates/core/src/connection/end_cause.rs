@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 /// `"device_gone"`, `"shell_exited"`) for the `terminal-exit` event.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "snake_case")]
 pub enum SessionEndCause {
     /// The server ended the connection cleanly: TCP end-of-stream on telnet,

@@ -1,7 +1,7 @@
 # Cargo audit configuration for the RDP sidecar (separate workspace/lockfile).
 # https://docs.rs/cargo-audit/latest/cargo_audit/
 #
-# Mirrors the accepted sign-offs in rdp-sidecar/deny.toml so a local
+# Mirrors the accepted sign-offs in crates/rdp-sidecar/deny.toml so a local
 # `cargo audit` agrees with the CI cargo-deny gate. Revisit per ID when
 # upstream resolves — see #3054. Last revisited 2026-10-06.
 #
@@ -9,7 +9,7 @@
 # and the proc-macro-error unmaintained notice (RUSTSEC-2024-0370). Both came
 # only from `clipboard-files`, whose Linux target table named gtk 0.18; the
 # macOS pasteboard reader now calls AppKit through objc2 and the GTK3 stack is
-# gone from rdp-sidecar/Cargo.lock.
+# gone from crates/rdp-sidecar/Cargo.lock.
 #
 # Deliberately NOT ignored, so it stays visible as a cargo-audit warning:
 # RUSTSEC-2023-0089 (atomic-polyfill unmaintained). It is a lockfile-only

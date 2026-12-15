@@ -37,8 +37,8 @@ user allowed to read it only, so the browser enters it straight from the home
 directory it starts in. Paths are in SFTP form (``/C:/Users/...``).
 
 The probes behind the fallback are covered without UI in
-``src-tauri/src/files/sftp.rs``; the backend's files-only detection in
-``core/tests/ssh_files_only.rs``.
+``app/src-tauri/src/files/sftp.rs``; the backend's files-only detection in
+``crates/core/tests/ssh_files_only.rs``.
 """
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
 //!
 //! A thin re-export of the shared persistence layer in
 //! [`termihub_core::util::persist`] (#4334) — the same implementation the
-//! desktop's `src-tauri/src/utils/migrate.rs` and the core plugin stores use:
+//! desktop's `app/src-tauri/src/utils/migrate.rs` and the core plugin stores use:
 //!
 //! * a store carries a `version` field, written as a JSON **string** (`"1"`), read
 //!   flexibly as a string **or** a number;

@@ -14,10 +14,10 @@
 #   --target <triple>     Cross-build for a specific Rust target triple (e.g.
 #                         x86_64-apple-darwin). Default: the host triple. Output
 #                         lands under target/<triple>/<profile>/.
-#   --tauri-externalbin   Stage the built binary into src-tauri/binaries/ named
+#   --tauri-externalbin   Stage the built binary into app/src-tauri/binaries/ named
 #                         `termihub-plugin-runner-<triple>[.exe]`, the layout
 #                         Tauri `externalBin` expects, plus a .sha256 file.
-#                         core/build.rs embeds that file's SHA-256, which the
+#                         crates/core/build.rs embeds that file's SHA-256, which the
 #                         app checks before spawning the bundled runner. macOS:
 #                         signed first, under its installed name (ad hoc, or
 #                         with TERMIHUB_MACOS_SIGNING_IDENTITY, #5545), so the
@@ -90,7 +90,7 @@ if [ -n "$TARGET" ]; then
     CARGO_FLAGS+=(--target "$TARGET")
     # Windows MSVC: link the Visual C++ runtime statically (#4172), so the runner
     # shipped in the installer needs no VC++ redistributable, like termihub.exe
-    # (src-tauri/build.rs) and the RDP helper. With an explicit --target,
+    # (app/src-tauri/build.rs) and the RDP helper. With an explicit --target,
     # RUSTFLAGS reach only the target's crates, never build scripts or proc macros.
     case "$TARGET" in
     *-windows-msvc) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static" ;;
@@ -116,7 +116,7 @@ fi
 echo "Built: $BIN_PATH"
 
 if [ "$EXTERNALBIN" -eq 1 ]; then
-    STAGE_DIR="src-tauri/binaries"
+    STAGE_DIR="app/src-tauri/binaries"
     # Tauri appends -<triple> and (on Windows) .exe; it strips the triple at
     # bundle time, leaving `termihub-plugin-runner[.exe]` next to the app binary.
     case "$TARGET" in
@@ -132,7 +132,7 @@ if [ "$EXTERNALBIN" -eq 1 ]; then
         # file's SHA-256. An ad-hoc signature derives its identifier from the
         # file name, and re-signing the same code under the same name is
         # byte-identical, so sign it here under its installed name: the bytes
-        # Tauri bundles, the digest core/build.rs embeds and the re-signed file
+        # Tauri bundles, the digest crates/core/build.rs embeds and the re-signed file
         # in the .app then all match.
         if command -v codesign >/dev/null 2>&1; then
             SIGN_DIR="$(mktemp -d)"
@@ -154,11 +154,11 @@ if [ "$EXTERNALBIN" -eq 1 ]; then
         # The AppImage bundler (Tauri's linuxdeploy) runs
         # `patchelf --set-rpath '$ORIGIN/../lib'` on every ELF in usr/bin,
         # which rewrites the file and so its SHA-256: the runner in the
-        # AppImage would no longer match the digest core/build.rs embedded,
+        # AppImage would no longer match the digest crates/core/build.rs embedded,
         # and the app would refuse it as tampered (#4243). patchelf leaves a
         # file whose RUNPATH already has that exact value untouched (no
         # write), so set it here: the bytes the .deb/.rpm/AppImage ship and
-        # the digest core/build.rs embeds then all match. Outside an AppImage
+        # the digest crates/core/build.rs embeds then all match. Outside an AppImage
         # it resolves to /usr/lib (or a missing target/<triple>/lib), adding
         # no search path the loader would not use anyway.
         cp "$BIN_PATH" "$STAGE_DIR/$STAGE_NAME"
@@ -181,7 +181,7 @@ if [ "$EXTERNALBIN" -eq 1 ]; then
     esac
     echo "Staged for Tauri externalBin: $STAGE_DIR/$STAGE_NAME"
 
-    # For transparency/local verification only: core/build.rs hashes the staged
+    # For transparency/local verification only: crates/core/build.rs hashes the staged
     # binary itself. Tauri `externalBin` only picks the exact
     # `termihub-plugin-runner-<triple>[.exe]` name, so this file is not bundled.
     if command -v sha256sum >/dev/null 2>&1; then

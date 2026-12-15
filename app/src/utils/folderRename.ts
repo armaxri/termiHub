@@ -3,7 +3,7 @@
  *
  * Sibling names are matched exactly (case-sensitively), the same way the
  * desktop store de-duplicates them (`find_unique_name` in
- * `src-tauri/src/connection/tree.rs`). Rejecting a clash up front keeps the
+ * `app/src-tauri/src/connection/tree.rs`). Rejecting a clash up front keeps the
  * store from silently renaming the folder — or a sibling — to `<name> (1)`.
  *
  * @param name The trimmed candidate name.

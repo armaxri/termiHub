@@ -15,7 +15,7 @@ scratch profile, never in the user's own home.
 * :data:`SHELLS` — the shells of this phase, in run order.
 * :func:`installed_shells` — which of them sit at a path the app looks at
   (twin of the Unix candidates in ``detect_available_shells``,
-  ``core/src/session/shell.rs``).
+  ``crates/core/src/session/shell.rs``).
 * :func:`offered_problems` — the editor's whole shell list (:data:`OFFERABLE`)
   against what is installed.
 * :func:`probe_command` / :func:`parse_probe` / :func:`probe_problems` — the
@@ -36,7 +36,7 @@ SHELLS = ("zsh", "bash", "fish", "pwsh")
 #: graded whole, so a shell outside SHELLS that is offered but missing shows.
 OFFERABLE = ("zsh", "bash", "sh", "fish", "nushell", "pwsh")
 
-#: Twin of ``UNIX_SHELL_CANDIDATES`` (``core/src/session/shell.rs``).
+#: Twin of ``UNIX_SHELL_CANDIDATES`` (``crates/core/src/session/shell.rs``).
 CANDIDATE_PATHS: dict[str, tuple[str, ...]] = {
     "zsh": ("/bin/zsh", "/usr/bin/zsh"),
     "bash": ("/bin/bash", "/usr/bin/bash"),

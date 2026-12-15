@@ -302,7 +302,7 @@ describe("muted text on hovered/selected rows (WCAG 2.2 AA, #5200)", () => {
  * Secondary text on hovered / selected rows (#5249). `--text-secondary` on the
  * row states measured Dark 4.44:1 (bgHover) / 4.06:1 (bgActive) and Light
  * 4.00:1 (bgActive). Row states redirect it to `--text-secondary-on-selection`
- * (pinned by src/styles/secondaryOnSelection.test.ts), and this locks that
+ * (pinned by app/src/styles/secondaryOnSelection.test.ts), and this locks that
  * token at AA on both row backgrounds in all four themes (Solarized since #5190).
  */
 describe("secondary text on hovered/selected rows (WCAG 2.2 AA, #5249)", () => {
@@ -385,7 +385,7 @@ describe("secondary text on hovered/selected rows (WCAG 2.2 AA, #5249)", () => {
  * (connection tree, file-browser drop targets) or the transfer view
  * (`bgSecondary` panes on a `bgPrimary` view). Plain `textSecondary` /
  * `textMuted` fall below AA there; those rows redirect both to the
- * `*-on-selection` tokens (pinned by src/styles/selectedOnSelection.test.ts),
+ * `*-on-selection` tokens (pinned by app/src/styles/selectedOnSelection.test.ts),
  * and this grades the tokens on the blended surface in all four themes.
  */
 describe("text on accent-tinted --bg-selected rows (WCAG 2.2 AA, #5398)", () => {
@@ -902,7 +902,7 @@ describe("selected rows on every surface (#5591)", () => {
  * base3 (editor, sidebar, menus) but only 4.39:1 on base2 (`bgSecondary`) and
  * 3.92:1 on `bgTertiary`, so the surfaces that paint those behind muted text
  * redirect it to `--text-muted-on-selection` (pinned by
- * src/styles/mutedOnSelection.test.ts). That token is graded here on every
+ * app/src/styles/mutedOnSelection.test.ts). That token is graded here on every
  * such surface in all four themes.
  */
 describe("solarized light muted text is base01 (#5459)", () => {

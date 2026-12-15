@@ -41,7 +41,7 @@ pub const DEFAULT_MONITORING_INTERVAL_MS: u64 = 2000;
 /// Samples retained per monitor in the `history` ring of the region (#3204).
 ///
 /// Equal to the client-side rolling window it replaces (`MONITOR_HISTORY_CAP` in
-/// `src/store/useMonitorHistory.ts`): 90 samples is three minutes at the default
+/// `app/src/store/useMonitorHistory.ts`): 90 samples is three minutes at the default
 /// 2 s cadence. The memory cost is `samples x bytes/sample x live monitors` — see
 /// "System monitoring" in `docs/architecture/services.md` for the
 /// calculation (roughly 0.2-0.5 MB per monitor, a few MB at a realistic twenty

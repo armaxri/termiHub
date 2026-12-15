@@ -56,7 +56,7 @@ class TransferPaneUi(HarnessMixin):
         """Narrow the ``side`` pane to entries whose name contains ``query``.
 
         Matching is case-insensitive and substring-based (``filterEntries`` in
-        ``src/utils/fileBrowserNav.ts``, shared with the Files sidebar). Passing
+        ``app/src/utils/fileBrowserNav.ts``, shared with the Files sidebar). Passing
         ``""`` clears the filter. Entering another folder clears it too.
         """
         self.driver.type(transfer_pane_filter_testid(side), query)

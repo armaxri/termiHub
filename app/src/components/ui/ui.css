@@ -1,7 +1,7 @@
 /*
  * Shared primitive styles for the UI Modernization design system.
  *
- * Every value references a token from src/styles/variables.css — no raw hex,
+ * Every value references a token from app/src/styles/variables.css — no raw hex,
  * no rgba() overlays, no pixel radii. Class names use the `.ui-*`
  * prefix (see docs/design-system.md#primitives).
  *
@@ -1697,7 +1697,7 @@
 }
 
 /* === Spinner ===
-   The single inline loading-spinner primitive (src/components/ui/Spinner.tsx),
+   The single inline loading-spinner primitive (app/src/components/ui/Spinner.tsx),
    consolidating ~two dozen per-component `.*__spinner` / `.*__spin` classes that
    each re-declared the same rotation. Owns the shared `th-spin` rotation and
    carries `.motion-essential-spinner` at the call site, so under reduced motion
@@ -1708,7 +1708,7 @@
 }
 
 /* === StatusDot ===
-   The single small coloured status dot (src/components/ui/StatusDot.tsx),
+   The single small coloured status dot (app/src/components/ui/StatusDot.tsx),
    consolidating the per-component `.*__dot` / `.*__status` spans that each
    re-declared the same round-dot geometry and colour modifiers. The tone→token
    map below is the one source of status colour. `inline-block` so the dot keeps
@@ -1843,7 +1843,7 @@
 }
 
 /* === EmptyState ===
-   The single empty-/loading-state primitive (src/components/ui/EmptyState.tsx),
+   The single empty-/loading-state primitive (app/src/components/ui/EmptyState.tsx),
    consolidating the per-component `.*__empty` blocks across lists, panels, and
    dialogs. Three density variants share the same slots; only alignment/padding
    differ so migrated sites stay visually close. */
@@ -2716,7 +2716,7 @@
 }
 
 /* === ConnectProgress (#5068 phase-1 prototype) ===
-   The one shared connecting surface (src/components/ui/ConnectProgress.tsx):
+   The one shared connecting surface (app/src/components/ui/ConnectProgress.tsx):
    a progress ring that tracks the connect timeout, a stage stepper, a live
    status line and one primary action, laid out by `.ui-content-overlay`.
    Motion never depends on a JS timer: the ring fill is a CSS animation whose

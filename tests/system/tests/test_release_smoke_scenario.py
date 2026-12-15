@@ -37,7 +37,7 @@ scenario = _load()
     ],
 )
 def test_shortcuts_and_close_follow_the_app_defaults(platform, new_terminal, settings, close):
-    # src/services/keybindings.ts: new-terminal and open-settings defaults.
+    # app/src/services/keybindings.ts: new-terminal and open-settings defaults.
     assert scenario.shortcut("new-terminal", platform) == new_terminal
     assert scenario.shortcut("open-settings", platform) == settings
     assert scenario.default_close(platform) == close

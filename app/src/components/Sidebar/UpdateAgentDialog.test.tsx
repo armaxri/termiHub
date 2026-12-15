@@ -146,7 +146,7 @@ describe("UpdateAgentDialog", () => {
   it("says other hosts keep their sessions and are not cut off (#4037)", () => {
     // Each host runs its own agent worker: an update swaps the installed binary
     // and re-execs only this desktop's worker. The others keep running and move
-    // to the new version when they reconnect (agent/tests/self_update_integration.rs).
+    // to the new version when they reconnect (crates/agent/tests/self_update_integration.rs).
     render(<UpdateAgentDialog {...baseProps()} otherHosts={HOSTS} />);
     const warning = document.querySelector('[data-testid="update-agent-other-hosts"]');
     expect(warning?.textContent).toContain(

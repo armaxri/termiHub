@@ -34,7 +34,7 @@ const WINDOWS = [
 ];
 const THEMES = ["dark", "light"];
 const AGENT = "agent-lab";
-/** `SIDEBAR_MIN_WIDTH` in `src/hooks/useSidebarResize.ts`. */
+/** `SIDEBAR_MIN_WIDTH` in `app/src/hooks/useSidebarResize.ts`. */
 const SIDEBAR_MIN_WIDTH = 200;
 const id = (testId: string) => `[data-testid="${testId}"]`;
 

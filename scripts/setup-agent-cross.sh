@@ -62,7 +62,7 @@ USAGE
     esac
     shift
 done
-# Paths below (agent/docker) are repo-relative, as in setup-agent-cross.cmd.
+# Paths below (crates/agent/docker) are repo-relative, as in setup-agent-cross.cmd.
 cd "$REPO_ROOT"
 
 # --- Resolve the pinned cross-rs release ---
@@ -204,8 +204,8 @@ if [ -n "$CONTAINER_CMD" ]; then
         echo "  localhost/termihub-cross:$target ..."
         if "$CONTAINER_CMD" build \
             -t "localhost/termihub-cross:$target" \
-            -f "agent/docker/Dockerfile.$target" \
-            agent/docker; then
+            -f "crates/agent/docker/Dockerfile.$target" \
+            crates/agent/docker; then
             echo "  OK"
         else
             echo "  FAILED: localhost/termihub-cross:$target"

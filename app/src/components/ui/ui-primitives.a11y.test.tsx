@@ -6,7 +6,7 @@
  * so guarding their roles/labels/`aria-*` here catches an accessibility
  * regression at the source — before it propagates to ~94 call sites. Each test
  * renders the component and asserts `axe-core` finds zero violations; see
- * `src/test/axe.ts` for the shared helper and the pattern for adding more.
+ * `app/src/test/axe.ts` for the shared helper and the pattern for adding more.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";

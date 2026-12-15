@@ -1120,7 +1120,7 @@ mod tests {
     /// path — not only the desktop `SftpSession` (#2104). This is a compile-time
     /// assertion; the delegated logic itself is unit-tested in
     /// [`super::sftp_ops`] and exercised end-to-end by the SFTP integration
-    /// suite (`core/tests/sftp_stress.rs`).
+    /// suite (`crates/core/tests/sftp_stress.rs`).
     #[test]
     fn sftp_file_browser_implements_advanced_ops() {
         fn _assert_impl<T: SftpAdvancedOps>() {}

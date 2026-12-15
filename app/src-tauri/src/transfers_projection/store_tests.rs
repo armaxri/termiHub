@@ -2,7 +2,7 @@
 //!
 //! Drives the store directly and asserts on the typed [`TransferEntry`] records,
 //! covering the `queued → active → completed | failed | cancelled` lifecycle, the
-//! derived percent/throughput folds (mirroring `src/types/transfer.ts`), and the
+//! derived percent/throughput folds (mirroring `app/src/types/transfer.ts`), and the
 //! whole-slice `replace` mirror.
 
 use std::collections::HashMap;

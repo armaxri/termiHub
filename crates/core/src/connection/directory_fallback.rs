@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 /// The starting directory a local shell could not use, and where it started.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct DirectoryFallback {
     /// The configured starting directory, as expanded, which was not found.

@@ -14,7 +14,7 @@ type ViteConfigExport =
  */
 describe("vite build never inlines scripts as data: URLs (#3632)", () => {
   it("excludes script modules from assetsInlineLimit", async () => {
-    // vite.config.ts belongs to tsconfig.node.json, not the src project, so it is
+    // app/vite.config.ts belongs to app/tsconfig.node.json, not the src project, so it is
     // loaded untyped rather than through a static import.
     const configPath = "../../vite.config";
     const { default: viteConfig } = (await import(/* @vite-ignore */ configPath)) as {

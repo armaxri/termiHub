@@ -1,20 +1,20 @@
 name: Windows SSH Host
 
 # Runs the live Windows agent deploy/connect tests
-# (src-tauri/src/terminal/agent_manager/windows_ssh_host_tests.rs, #3684)
+# (app/src-tauri/src/terminal/agent_manager/windows_ssh_host_tests.rs, #3684)
 # against the runner's OWN OpenSSH server: the runner is both the desktop side
 # and the Windows SSH host it deploys to. Covers MT-AGENT-18/19 (deploy +
 # install through a cmd.exe / PowerShell DefaultShell), MT-AGENT-20 (connect
 # over SSH exec `--stdio`) and MT-AGENT-24 (a named-pipe daemon session
 # survives a disconnect and is re-attached), plus the `--version` probe and `--stdio`
 # launch from an install path containing a space (#4067; backend.rs builds them).
-# A second phase runs agent/tests/native_sshd_agent_backends.rs against the same
+# A second phase runs crates/agent/tests/native_sshd_agent_backends.rs against the same
 # host: what a Windows-hosted agent opens from there -- an SSH session with I/O,
 # resize and a clean close (MT-AGENT-26), default-key and ssh-agent-service auth
 # (MT-AGENT-27), and the Docker engine over its named pipe (MT-AGENT-28).
 # The `bash` leg (#5015) sets Git Bash as the DefaultShell instead and runs the
 # core SSH backend's shell-probe / shell-integration tests of
-# core/tests/ssh_native.rs against it: the host must classify as a POSIX shell
+# crates/core/tests/ssh_native.rs against it: the host must classify as a POSIX shell
 # on Windows, whose setup echo is never filtered. It then deploys the agent
 # through Git Bash (#5523): every step as an encoded powershell.exe command
 # (#5449), the forward-slash install path stored as the agent path (#5522),
@@ -91,29 +91,29 @@ on:
     # the agent's daemon and session code. Kept in sync by the drift test in
     # scripts/internal/ci-changes.test.mjs ("live lane path filters").
     paths:
-      - "src-tauri/src/terminal/agent_deploy.rs"
-      - "src-tauri/src/terminal/agent_install.rs"
-      - "src-tauri/src/terminal/agent_setup.rs"
-      - "src-tauri/src/terminal/agent_setup_outcome.rs"
-      - "src-tauri/src/terminal/agent_setup_windows.rs"
-      - "src-tauri/src/terminal/agent_binary.rs"
-      - "src-tauri/src/terminal/backend.rs"
-      - "src-tauri/src/terminal/jsonrpc.rs"
-      - "src-tauri/src/terminal/agent_manager/**"
-      - "src-tauri/src/utils/remote_exec.rs"
-      - "src-tauri/src/utils/ssh_auth.rs"
-      - "core/src/backends/ssh/**"
-      - "core/src/session/shell.rs"
-      - "core/src/backends/docker/list.rs"
-      - "core/src/backends/docker/runtime.rs"
-      - "agent/tests/native_sshd_agent_backends.rs"
-      - "agent/tests/common/**"
-      - "agent/src/daemon/**"
-      - "agent/src/session/**"
-      - "core/tests/ssh_native.rs"
+      - "app/src-tauri/src/terminal/agent_deploy.rs"
+      - "app/src-tauri/src/terminal/agent_install.rs"
+      - "app/src-tauri/src/terminal/agent_setup.rs"
+      - "app/src-tauri/src/terminal/agent_setup_outcome.rs"
+      - "app/src-tauri/src/terminal/agent_setup_windows.rs"
+      - "app/src-tauri/src/terminal/agent_binary.rs"
+      - "app/src-tauri/src/terminal/backend.rs"
+      - "app/src-tauri/src/terminal/jsonrpc.rs"
+      - "app/src-tauri/src/terminal/agent_manager/**"
+      - "app/src-tauri/src/utils/remote_exec.rs"
+      - "app/src-tauri/src/utils/ssh_auth.rs"
+      - "crates/core/src/backends/ssh/**"
+      - "crates/core/src/session/shell.rs"
+      - "crates/core/src/backends/docker/list.rs"
+      - "crates/core/src/backends/docker/runtime.rs"
+      - "crates/agent/tests/native_sshd_agent_backends.rs"
+      - "crates/agent/tests/common/**"
+      - "crates/agent/src/daemon/**"
+      - "crates/agent/src/session/**"
+      - "crates/core/tests/ssh_native.rs"
       # The #6078 resize-then-type repro the bash leg runs.
-      - "core/tests/resize_input_repro.rs"
-      - "core/tests/common/**"
+      - "crates/core/tests/resize_input_repro.rs"
+      - "crates/core/tests/common/**"
       - "scripts/internal/run-windows-ssh-host-suite.sh"
       - "scripts/internal/native-sshd-fixture.*"
       - ".github/workflows/windows-ssh-host.yml"

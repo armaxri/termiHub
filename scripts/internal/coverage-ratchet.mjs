@@ -7,13 +7,13 @@
 // coverage of each gated component, and compares it with
 // scripts/internal/coverage-baseline.json:
 //
-//   frontend       src/**            (vitest/v8)
-//   core           core/**           (cargo-llvm-cov)
-//   agent          agent/**
-//   src-tauri      src-tauri/**
-//   plugin-runner  plugin-runner/**  (the plugin sandbox, IPC and loader; #4341)
-//   plugin-api     plugin-api/**     (the frozen plugin ABI; #4341)
-//   rdp-sidecar    rdp-sidecar/**    (outside the workspace: its own llvm-cov
+//   frontend       app/src/**            (vitest/v8)
+//   core           crates/core/**           (cargo-llvm-cov)
+//   agent          crates/agent/**
+//   src-tauri      app/src-tauri/**
+//   plugin-runner  crates/plugin-runner/**  (the plugin sandbox, IPC and loader; #4341)
+//   plugin-api     crates/plugin-api/**     (the frozen plugin ABI; #4341)
+//   rdp-sidecar    crates/rdp-sidecar/**    (outside the workspace: its own llvm-cov
 //                                     pass in coverage.sh; #4341)
 //   unified        every record in the unit lcovs (incl. vendor, examples, ...)
 //

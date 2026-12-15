@@ -8,10 +8,10 @@
 //! — `queued → active → completed | failed | cancelled` (plus `paused`), with
 //! byte progress, derived percent/throughput, error message and retry
 //! attempt/max-attempt counters — mirroring the frontend `TransferEntry` and the
-//! `transferEntryFrom*` folds one-to-one (`src/types/transfer.ts`).
+//! `transferEntryFrom*` folds one-to-one (`app/src/types/transfer.ts`).
 //!
 //! This is the **queue-panel view**, not the backend transfer engine: the actual
-//! `sftp_download` / `sftp_upload` byte-pump (`src-tauri/src/files/transfer`) and
+//! `sftp_download` / `sftp_upload` byte-pump (`app/src-tauri/src/files/transfer`) and
 //! the per-window ownership scoping of a transfer (#1951 / #1964) stay out of
 //! scope. The store owns only which transfers the queue shows and each row's
 //! derived render state.

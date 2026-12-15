@@ -1,6 +1,6 @@
 //! Shared intent-payload extraction helpers.
 //!
-//! Every projection domain (`src-tauri/src/*_projection/projection.rs`) parses
+//! Every projection domain (`app/src-tauri/src/*_projection/projection.rs`) parses
 //! the same primitive fields out of an [`Intent`]'s JSON `payload` — a required
 //! string, an optional string, a required array index, a required bool, an
 //! optional typed slice. Before this module each domain re-implemented these

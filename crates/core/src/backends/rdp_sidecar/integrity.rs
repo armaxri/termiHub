@@ -6,7 +6,7 @@
 //! tampered, corrupted, or wrong-arch helper is rejected before it ever runs —
 //! mirroring the agent-binary checksum verification in `src-tauri`.
 //!
-//! The expected digest is produced by `core/build.rs`, which hashes the staged
+//! The expected digest is produced by `crates/core/build.rs`, which hashes the staged
 //! `externalBin` (the exact bytes Tauri bundles) and emits it as the
 //! `TERMIHUB_RDP_HELPER_SHA256` compile-time env var, read here via
 //! [`option_env!`]. When no digest is embedded — per-PR compile/test jobs and
@@ -59,7 +59,7 @@ use tracing::{debug, warn};
 use crate::util::sha256::sha256_hex_of_reader;
 
 /// The known-good sidecar SHA-256 (lowercase hex), embedded at build time by
-/// `core/build.rs`. `None` when no digest was staged (dev/branch builds).
+/// `crates/core/build.rs`. `None` when no digest was staged (dev/branch builds).
 pub const EXPECTED_HELPER_SHA256: Option<&str> = option_env!("TERMIHUB_RDP_HELPER_SHA256");
 
 /// Windows `FILE_SHARE_READ`: while our handle is open, other openers may only

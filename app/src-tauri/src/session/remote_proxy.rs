@@ -1072,7 +1072,7 @@ mod files_params {
 
     /// `FilesDeleteParams` serializes to `connectionId`/`isDirectory` (camelCase).
     /// `isDirectory` is advisory: the agent self-detects the entry kind via
-    /// `stat` and discards this hint (`agent/src/handler/dispatch.rs`), but the
+    /// `stat` and discards this hint (`crates/agent/src/handler/dispatch.rs`), but the
     /// field must be present for the agent's `params.parse()` to succeed. The
     /// [`FileBrowser::delete`] trait carries no directory flag to forward here,
     /// so a benign `false` is sent purely to satisfy the required field.

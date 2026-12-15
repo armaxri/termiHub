@@ -5,13 +5,13 @@ Decision record: [ADR-6](../architecture.md#adr-6-credential-storage-modes).
 ## Storage modes
 
 termiHub provides optional credential storage with three modes (`StorageMode` in
-`src-tauri/src/credential/types.rs`):
+`app/src-tauri/src/credential/types.rs`):
 
 - **Master password** — Encrypts all credentials into a single `credentials.enc` file using Argon2id key derivation and AES-256-GCM authenticated encryption. Supports auto-lock after a configurable inactivity timeout, and optional biometric unlock (see below).
-- **OS keychain** — Stores each credential as an entry in the native OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service) through the `keyring` crate (`src-tauri/src/credential/os_keychain.rs`). There is no in-app lock: the OS protects the entries with the login session. Because termiHub can read its own entries without an OS prompt, exporting them requires a fresh [OS user verification](#os-user-verification-and-biometric-unlock). See [ADR-6](../architecture.md#adr-6-credential-storage-modes) for the trade-offs.
+- **OS keychain** — Stores each credential as an entry in the native OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service) through the `keyring` crate (`app/src-tauri/src/credential/os_keychain.rs`). There is no in-app lock: the OS protects the entries with the login session. Because termiHub can read its own entries without an OS prompt, exporting them requires a fresh [OS user verification](#os-user-verification-and-biometric-unlock). See [ADR-6](../architecture.md#adr-6-credential-storage-modes) for the trade-offs.
   - **Key index.** The native stores cannot be enumerated through `keyring`, so
     termiHub keeps `keychain-index.json` in the config directory: the **names** of the keys it has
-    written (`<owner-id>:<type>`), never their values (`src-tauri/src/credential/keychain_index.rs`).
+    written (`<owner-id>:<type>`), never their values (`app/src-tauri/src/credential/keychain_index.rs`).
     A key is added once its keychain write succeeded and removed only once its keychain delete
     succeeded. Listing the store's keys reads only the index, never the keychain; an indexed key
     whose item has gone (deleted outside termiHub) is pruned by the read that finds it missing.
@@ -37,7 +37,7 @@ termiHub provides optional credential storage with three modes (`StorageMode` in
     a message that names the recovery (allow the prompt, or save the secret again). Saving
     replaces an item this build may not read: it is looked up by its attributes and deleted
     without reading its value (no prompt), then written again
-    (`src-tauri/src/credential/keychain_unread.rs`). Dev and test-instance builds go further
+    (`app/src-tauri/src/credential/keychain_unread.rs`). Dev and test-instance builds go further
     (`ItemPolicy::Isolated`): their namespace is shared by every build and profile of a
     checkout, so an item their index does not list is never read or deleted, and a write
     always replaces the item without reading it. A rebuilt dev build with a fresh profile
@@ -49,7 +49,7 @@ Credential storage is managed through the Security section in Settings.
 ### Master-password store
 
 - **Key derivation:** Argon2id with 64 MiB memory, 3 iterations and parallelism 1, a 32-byte random
-  salt, and a 256-bit key (`src-tauri/src/credential/crypto.rs`). The parameters are stored with
+  salt, and a 256-bit key (`app/src-tauri/src/credential/crypto.rs`). The parameters are stored with
   the file, and loading rejects values above a fixed ceiling.
 - **Encryption:** AES-256-GCM with a fresh 12-byte nonce per write. The whole credential map is one
   ciphertext; the envelope version is the associated data, so a changed version fails
@@ -64,7 +64,7 @@ Credential storage is managed through the Security section in Settings.
 ### Credential types
 
 Each secret is stored under `<owner-id>:<type>` (`CredentialType` in
-`src-tauri/src/credential/types.rs`):
+`app/src-tauri/src/credential/types.rs`):
 
 | Type             | Holds                                                                                                                                                                 |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -78,7 +78,7 @@ store is unlocked. Otherwise the connect-time prompt asks for it (`PasswordPromp
 "Save password" checkbox writes it to the store (on first use through the
 [storage chooser](#first-use-storage-chooser)).
 A key passphrase is asked for only when the key is encrypted (`is_ssh_key_encrypted`,
-`src-tauri/src/utils/ssh_key_validate.rs`). A password and a key passphrase are separate types, so
+`app/src-tauri/src/utils/ssh_key_validate.rs`). A password and a key passphrase are separate types, so
 saving one never overwrites the other. Secrets never reach `connections.json` or the logs.
 
 ### First-use storage chooser
@@ -89,7 +89,7 @@ on the editor's "Save credentials" toggle, or "Save password to credential store
 recent session as a connection — opens a one-time chooser, "Where should termiHub keep
 passwords?", with the system store (named per platform, e.g. **macOS Keychain**) pre-selected,
 **Master password** and **Don't save passwords**
-(`src/components/CredentialStorage/CredentialStorageChooser.tsx`). In portable mode
+(`app/src/components/CredentialStorage/CredentialStorageChooser.tsx`). In portable mode
 **Master password** is pre-selected and badged instead, and the system store's card says its
 passwords stay on this computer; Settings → Passwords warns while a portable copy uses the system
 store and offers "Use Master password instead".
@@ -125,7 +125,7 @@ service and account names are looked up.
 
 Saved passwords are backed up with everything else in **Backup & restore** (see
 [Workspaces, settings and backup](workspaces.md#unified-backup-and-restore)); its credentials section
-is a sealed credential vault (`src-tauri/src/credential/vault/`). A standalone vault file can be
+is a sealed credential vault (`app/src-tauri/src/credential/vault/`). A standalone vault file can be
 imported into the **current** store from Backup & restore ▸ **Restore passwords from an older
 export…** (`OlderPasswordImport.tsx`, `preview_credential_vault_import`,
 `import_credential_vault`). `tests/fixtures/credentials/older-export.json` is such a file.
@@ -194,7 +194,7 @@ section.
 
 A **shared (named) credential** is one password or SSH key passphrase that several saved
 connections and remote agents use, so a shared bastion secret is stored and rotated in one place
-(`src-tauri/src/credential/named/`). Settings → Passwords → **Shared credentials** creates, renames,
+(`app/src-tauri/src/credential/named/`). Settings → Passwords → **Shared credentials** creates, renames,
 rotates and deletes them; a connection picks one in its Authentication settings (the picker offers
 only credentials of the kind its auth method needs and hides the connection's own password fields
 while one is chosen).
@@ -272,7 +272,7 @@ flowchart LR
 ### Per-connection credential keys and connection files
 
 A saved connection's secrets live under a credential **owner id** plus the credential type
-(`src-tauri/src/connection/credential_scope.rs`). Connection ids are tree paths
+(`app/src-tauri/src/connection/credential_scope.rs`). Connection ids are tree paths
 (`Folder/Name`) and only unique within one connection file, so the owner id is scoped by file:
 
 | Where the connection lives | Owner id                                    |
@@ -327,7 +327,7 @@ flowchart TD
 
 ### OS user verification and biometric unlock
 
-`src-tauri/src/credential/os_auth/` asks the operating system to confirm that the person at the
+`app/src-tauri/src/credential/os_auth/` asks the operating system to confirm that the person at the
 keyboard is the logged-in user. Every platform implements the `OsUserVerifier` trait; the contract is **fail closed** —
 only an explicit OS confirmation is success, and cancel, failure, timeout and "not available" all
 refuse the operation.
@@ -340,7 +340,7 @@ refuse the operation.
 | Other    | **Unavailable** — verification always fails closed                                                                                                                                                                    | —                                                                                |
 
 **Linux (polkit).** Linux has no per-user "confirm it is you" API, so termiHub ships a polkit
-action, `src-tauri/packaging/linux/com.termihub.app.policy`, installed to
+action, `app/src-tauri/packaging/linux/com.termihub.app.policy`, installed to
 `/usr/share/polkit-1/actions/` by the `.deb` and `.rpm` packages (`bundle.linux.*.files` in
 `tauri.conf.json`). Its only default is `allow_active = auth_self` — the user's own password, not an
 administrator's, and **not** `auth_self_keep`, so polkit retains nothing and every export prompts

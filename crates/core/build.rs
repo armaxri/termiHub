@@ -13,7 +13,7 @@
 //!   1. `$TERMIHUB_RDP_HELPER_SHA256` — an explicit 64-hex override (CI or manual
 //!      testing may set it directly), else
 //!   2. the staged `externalBin` at
-//!      `src-tauri/binaries/termihub-rdp-helper-<target>[.exe]` — the exact bytes
+//!      `app/src-tauri/binaries/termihub-rdp-helper-<target>[.exe]` — the exact bytes
 //!      Tauri bundles, produced by `scripts/build-rdp-sidecar.sh --tauri-externalbin`
 //!      before the release/dev-build Tauri step runs. Its contents are hashed here.
 //!
@@ -31,7 +31,7 @@
 //! The out-of-process plugin runner (`termihub-plugin-runner`, #4182) ships the
 //! same way, so its expected SHA-256 is embedded the same way, as
 //! `TERMIHUB_PLUGIN_RUNNER_SHA256`, from `$TERMIHUB_PLUGIN_RUNNER_SHA256` or the
-//! staged `src-tauri/binaries/termihub-plugin-runner-<target>[.exe]` (written by
+//! staged `app/src-tauri/binaries/termihub-plugin-runner-<target>[.exe]` (written by
 //! `scripts/build-plugin-runner.sh --tauri-externalbin`). One difference: the
 //! staged file is only hashed for a **release** profile. A debug build (`tauri
 //! dev`, tests) runs the cargo-built runner, never the staged one, so a digest
@@ -85,7 +85,7 @@ fn main() {
     // not exist as permanently stale, so watching the (normally absent) staged
     // file re-ran this script -- and recompiled termihub-core and every crate
     // above it -- on every cargo invocation (#3909). The directory is kept in
-    // git by a placeholder (`src-tauri/binaries/.gitkeep`), and cargo scans a
+    // git by a placeholder (`app/src-tauri/binaries/.gitkeep`), and cargo scans a
     // watched directory's files, so staging a helper into it still re-runs this.
     println!("cargo:rerun-if-changed={}", staging.display());
 
@@ -125,10 +125,10 @@ fn resolve_digest(env: &str, staged: &Path, hash_staged: bool) -> Option<String>
     None
 }
 
-/// `src-tauri/binaries/`, where the `externalBin` sidecars are staged.
+/// `app/src-tauri/binaries/`, where the `externalBin` sidecars are staged.
 fn staging_dir() -> PathBuf {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
-    // core/ -> repo root -> src-tauri/binaries
+    // crates/core/ -> repo root -> app/src-tauri/binaries
     manifest.join("..").join("src-tauri").join("binaries")
 }
 

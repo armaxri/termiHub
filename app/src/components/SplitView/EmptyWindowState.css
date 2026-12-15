@@ -21,7 +21,7 @@
 }
 
 /* The card itself (icon badge, title, description, actions) is the shared
-   EmptyState `card` variant (src/components/ui/EmptyState.tsx); this wrapper
+   EmptyState `card` variant (app/src/components/ui/EmptyState.tsx); this wrapper
    only centres it in the SplitView content area. */
 
 /* #7058: the card's action slot takes the card's width, never its content's,

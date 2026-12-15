@@ -5,7 +5,7 @@
   disable-library-validation: the runner dlopen()s third-party plugin
   libraries, which are not signed by termiHub's Apple team, so library
   validation would refuse every one of them. termiHub's own plugin trust
-  checks (core/src/plugin: publisher signature, install digest before load)
+  checks (crates/core/src/plugin: publisher signature, install digest before load)
   and the runner's OS sandbox stay in place. See app.plist.
 -->
 <plist version="1.0">

@@ -55,7 +55,7 @@ describe("classify", () => {
   });
 
   it("treats a frontend-only PR as frontend (no Rust)", () => {
-    expect(on(classify(["src/components/Foo.tsx", "src/store/appStore.ts"]))).toEqual(["frontend"]);
+    expect(on(classify(["app/src/components/Foo.tsx", "app/src/store/appStore.ts"]))).toEqual(["frontend"]);
   });
 
   it("runs the frontend lanes for a rendered-visual-check change (#4712)", () => {
@@ -63,34 +63,34 @@ describe("classify", () => {
   });
 
   it("treats a Rust-only PR as rust (no frontend)", () => {
-    expect(on(classify(["src-tauri/src/lib.rs"]))).toEqual(["rust", "rustdoc"]);
+    expect(on(classify(["app/src-tauri/src/lib.rs"]))).toEqual(["rust", "rustdoc"]);
   });
 
   it("flags agent for anything the agent binary builds from (#3615)", () => {
-    expect(on(classify(["agent/src/main.rs"]))).toEqual(["rust", "agent", "rustdoc"]);
-    expect(on(classify(["core/src/lib.rs"]))).toEqual(["rust", "sidecar", "agent", "rustdoc"]);
-    expect(on(classify(["agent/tests/local_agent_integration.rs"]))).toEqual([
+    expect(on(classify(["crates/agent/src/main.rs"]))).toEqual(["rust", "agent", "rustdoc"]);
+    expect(on(classify(["crates/core/src/lib.rs"]))).toEqual(["rust", "sidecar", "agent", "rustdoc"]);
+    expect(on(classify(["crates/agent/tests/local_agent_integration.rs"]))).toEqual([
       "rust",
       "agent",
       "rustdoc",
     ]);
-    expect(on(classify(["vendor/vnc-rs/src/lib.rs"]))).toEqual(["rust", "agent", "rustdoc"]);
-    expect(classify(["plugin-api/src/lib.rs"])).toMatchObject({ rust: true, agent: true });
-    expect(classify(["plugin-runner/src/lib.rs"])).toMatchObject({ rust: true, agent: true });
-    expect(classify(["win-security/src/lib.rs"])).toMatchObject({ rust: true, agent: true });
+    expect(on(classify(["crates/vendor/vnc-rs/src/lib.rs"]))).toEqual(["rust", "agent", "rustdoc"]);
+    expect(classify(["crates/plugin-api/src/lib.rs"])).toMatchObject({ rust: true, agent: true });
+    expect(classify(["crates/plugin-runner/src/lib.rs"])).toMatchObject({ rust: true, agent: true });
+    expect(classify(["crates/win-security/src/lib.rs"])).toMatchObject({ rust: true, agent: true });
     expect(classify(["rust-toolchain.toml"])).toMatchObject({ rust: true, agent: true });
     expect(classify(["Cargo.lock"])).toMatchObject({ rust: true, deps: true, agent: true });
   });
 
   it("flags plugin_fuzz for anything the plugin-runner fuzz crate builds from (#4257)", () => {
     const fuzz = ["rust", "agent", "rustdoc", "plugin_fuzz"];
-    expect(on(classify(["plugin-runner/src/ipc/messages.rs"]))).toEqual(fuzz);
-    expect(on(classify(["plugin-runner/fuzz/src/lib.rs"]))).toEqual(fuzz);
-    expect(on(classify(["plugin-runner/fuzz/fuzz_targets/host_decode.rs"]))).toEqual(fuzz);
-    expect(classify(["plugin-runner/Cargo.toml"])).toMatchObject({ deps: true, plugin_fuzz: true });
-    expect(on(classify(["plugin-api/src/lib.rs"]))).toEqual(fuzz);
+    expect(on(classify(["crates/plugin-runner/src/ipc/messages.rs"]))).toEqual(fuzz);
+    expect(on(classify(["crates/plugin-runner/fuzz/src/lib.rs"]))).toEqual(fuzz);
+    expect(on(classify(["crates/plugin-runner/fuzz/fuzz_targets/host_decode.rs"]))).toEqual(fuzz);
+    expect(classify(["crates/plugin-runner/Cargo.toml"])).toMatchObject({ deps: true, plugin_fuzz: true });
+    expect(on(classify(["crates/plugin-api/src/lib.rs"]))).toEqual(fuzz);
     // win-security also feeds the RDP sidecar through core (#4357).
-    expect(on(classify(["win-security/src/windows.rs"]))).toEqual([
+    expect(on(classify(["crates/win-security/src/windows.rs"]))).toEqual([
       "rust",
       "sidecar",
       "agent",
@@ -109,24 +109,24 @@ describe("classify", () => {
   });
 
   it("does not flag plugin_fuzz for Rust the fuzz crate does not build from", () => {
-    expect(classify(["core/src/lib.rs"]).plugin_fuzz).toBe(false);
-    expect(classify(["agent/src/main.rs"]).plugin_fuzz).toBe(false);
-    expect(classify(["src-tauri/src/lib.rs"]).plugin_fuzz).toBe(false);
-    expect(classify(["core/Cargo.toml"]).plugin_fuzz).toBe(false);
+    expect(classify(["crates/core/src/lib.rs"]).plugin_fuzz).toBe(false);
+    expect(classify(["crates/agent/src/main.rs"]).plugin_fuzz).toBe(false);
+    expect(classify(["app/src-tauri/src/lib.rs"]).plugin_fuzz).toBe(false);
+    expect(classify(["crates/core/Cargo.toml"]).plugin_fuzz).toBe(false);
     // The fuzz crate keeps its own lockfile; the workspace one does not feed it.
     expect(classify(["Cargo.lock"]).plugin_fuzz).toBe(false);
-    expect(classify(["src/main.tsx"]).plugin_fuzz).toBe(false);
+    expect(classify(["app/src/main.tsx"]).plugin_fuzz).toBe(false);
   });
 
   it("narrows a comment-only plugin-runner change off the fuzz check", () => {
-    const path = "plugin-runner/src/ipc/messages.rs";
+    const path = "crates/plugin-runner/src/ipc/messages.rs";
     expect(on(classify([path], { commentOnly: new Set([path]) }))).toEqual(["rustdoc"]);
   });
 
   it("does not flag agent for Rust the agent does not build from", () => {
-    expect(classify(["src-tauri/src/lib.rs"]).agent).toBe(false);
+    expect(classify(["app/src-tauri/src/lib.rs"]).agent).toBe(false);
     expect(classify(["examples/plugin/src/lib.rs"]).agent).toBe(false);
-    expect(classify(["core/Cargo.toml"]).agent).toBe(true);
+    expect(classify(["crates/core/Cargo.toml"]).agent).toBe(true);
   });
 
   it("runs the Rust and agent test legs when the Rust test driver changes", () => {
@@ -140,13 +140,13 @@ describe("classify", () => {
   });
 
   it("runs the frontend suite for Tauri config changes — the CSP guard is vitest (#3627)", () => {
-    for (const conf of ["src-tauri/tauri.conf.json", "src-tauri/tauri.windows.conf.json"]) {
+    for (const conf of ["app/src-tauri/tauri.conf.json", "app/src-tauri/tauri.windows.conf.json"]) {
       expect(on(classify([conf]))).toEqual(["rust", "frontend", "rustdoc"]);
     }
   });
 
   it("runs the frontend suite for capability changes — the capability guard is vitest (#3115)", () => {
-    expect(on(classify(["src-tauri/capabilities/default.json"]))).toEqual([
+    expect(on(classify(["app/src-tauri/capabilities/default.json"]))).toEqual([
       "rust",
       "frontend",
       "rustdoc",
@@ -154,7 +154,7 @@ describe("classify", () => {
   });
 
   it("runs the script smoke (real ConPTY fetch) when the ConPTY pins change (#4121)", () => {
-    expect(classify(["src-tauri/packaging/windows/conpty.env"])).toMatchObject({
+    expect(classify(["app/src-tauri/packaging/windows/conpty.env"])).toMatchObject({
       rust: true,
       scripts: true,
     });
@@ -162,12 +162,12 @@ describe("classify", () => {
 
   it("flags lockfile and manifest changes as deps", () => {
     expect(classify(["Cargo.lock"])).toMatchObject({ rust: true, deps: true });
-    expect(classify(["core/Cargo.toml"])).toMatchObject({ rust: true, deps: true });
+    expect(classify(["crates/core/Cargo.toml"])).toMatchObject({ rust: true, deps: true });
     expect(classify(["pnpm-lock.yaml"])).toMatchObject({ frontend: true, deps: true });
   });
 
   it("keeps the sidecar lockfile to the sidecar job", () => {
-    expect(on(classify(["rdp-sidecar/Cargo.lock", "rdp-sidecar/src/main.rs"]))).toEqual([
+    expect(on(classify(["crates/rdp-sidecar/Cargo.lock", "crates/rdp-sidecar/src/main.rs"]))).toEqual([
       "sidecar",
     ]);
   });
@@ -175,10 +175,10 @@ describe("classify", () => {
   // #4357: rdp-sidecar depends on termihub-core by path, core pulls
   // win-security by path and inherits versions from the root Cargo.toml, so a
   // change there alters the shipped sidecar graph and must run its cargo-deny gate.
-  it("runs the sidecar job for what the sidecar compiles from outside rdp-sidecar/", () => {
-    expect(classify(["core/src/lib.rs"]).sidecar).toBe(true);
-    expect(classify(["core/Cargo.toml"])).toMatchObject({ sidecar: true, deps: true });
-    expect(classify(["win-security/src/lib.rs"]).sidecar).toBe(true);
+  it("runs the sidecar job for what the sidecar compiles from outside crates/rdp-sidecar/", () => {
+    expect(classify(["crates/core/src/lib.rs"]).sidecar).toBe(true);
+    expect(classify(["crates/core/Cargo.toml"])).toMatchObject({ sidecar: true, deps: true });
+    expect(classify(["crates/win-security/src/lib.rs"]).sidecar).toBe(true);
     expect(classify(["Cargo.toml"])).toMatchObject({ rust: true, sidecar: true });
     expect(classify(["rust-toolchain.toml"]).sidecar).toBe(true);
   });
@@ -186,19 +186,19 @@ describe("classify", () => {
   it("does not run the sidecar job for Rust the sidecar does not build from", () => {
     // The sidecar resolves against its own lockfile, not the workspace one.
     expect(classify(["Cargo.lock"]).sidecar).toBe(false);
-    expect(classify(["agent/src/main.rs"]).sidecar).toBe(false);
-    expect(classify(["src-tauri/src/lib.rs"]).sidecar).toBe(false);
-    expect(classify(["plugin-runner/src/lib.rs"]).sidecar).toBe(false);
-    expect(classify(["src/main.tsx"]).sidecar).toBe(false);
+    expect(classify(["crates/agent/src/main.rs"]).sidecar).toBe(false);
+    expect(classify(["app/src-tauri/src/lib.rs"]).sidecar).toBe(false);
+    expect(classify(["crates/plugin-runner/src/lib.rs"]).sidecar).toBe(false);
+    expect(classify(["app/src/main.tsx"]).sidecar).toBe(false);
   });
 
   it("narrows a comment-only core change off the sidecar job", () => {
-    const path = "core/src/lib.rs";
+    const path = "crates/core/src/lib.rs";
     expect(on(classify([path], { commentOnly: new Set([path]) }))).toEqual(["rustdoc"]);
   });
 
   it("maps ts-rs generated types to both rust and frontend", () => {
-    expect(classify(["src/types/generated/Foo.ts"])).toMatchObject({ rust: true, frontend: true });
+    expect(classify(["app/src/types/generated/Foo.ts"])).toMatchObject({ rust: true, frontend: true });
   });
 
   it("routes scripts by kind", () => {
@@ -241,7 +241,7 @@ describe("classify", () => {
   });
 
   it("adds scripts for any shell script, wherever it lives", () => {
-    expect(classify(["agent/docker/entrypoint.sh"])).toMatchObject({ rust: true, scripts: true });
+    expect(classify(["crates/agent/docker/entrypoint.sh"])).toMatchObject({ rust: true, scripts: true });
     expect(on(classify(["tests/docker/ssh/setup.sh"]))).toEqual(["scripts", "harness"]);
   });
 
@@ -250,7 +250,7 @@ describe("classify", () => {
   });
 
   it("runs the harness contract test when the in-app test bridge changes", () => {
-    expect(on(classify(["src/testbridge/protocol.ts"]))).toEqual(["frontend", "harness"]);
+    expect(on(classify(["app/src/testbridge/protocol.ts"]))).toEqual(["frontend", "harness"]);
   });
 
   it("runs the machinery suite for files its isolation tests read (#4358)", () => {
@@ -285,7 +285,7 @@ describe("classify", () => {
 
   it("runs actionlint only when CI plumbing changes (#3327)", () => {
     expect(classify([".github/workflows/agent.yml"]).workflows).toBe(true);
-    expect(classify(["src/main.tsx", "core/src/lib.rs", "docs/a.md"]).workflows).toBe(false);
+    expect(classify(["app/src/main.tsx", "crates/core/src/lib.rs", "docs/a.md"]).workflows).toBe(false);
     expect(classify(["scripts/dev.sh"]).workflows).toBe(false);
   });
 
@@ -349,7 +349,7 @@ describe("live lane path filters (#4618)", () => {
   // Per-platform live lanes (Windows SSH host, WSL) run post-merge (#5461) only
   // on develop pushes whose files match a hand-written `push.paths` list, not
   // ci-changes.mjs. A source file the suite exercises but the list omits means
-  // a merge changing it skips the lane (#4609 changed core/src/backends/ssh/remote_shell.rs and
+  // a merge changing it skips the lane (#4609 changed crates/core/src/backends/ssh/remote_shell.rs and
   // the Windows SSH host lane never ran). Each lane declares here the sources
   // its suite exercises; the workflow must list every one of them verbatim.
   // When a suite starts exercising a new area, add it here and to the
@@ -357,60 +357,60 @@ describe("live lane path filters (#4618)", () => {
   const LANES = {
     "windows-ssh-host.yml": [
       // Desktop -> Windows host (windows_ssh_host_tests.rs).
-      "src-tauri/src/terminal/agent_deploy.rs",
-      "src-tauri/src/terminal/agent_install.rs",
-      "src-tauri/src/terminal/agent_setup.rs",
-      "src-tauri/src/terminal/agent_setup_outcome.rs",
-      "src-tauri/src/terminal/agent_setup_windows.rs",
-      "src-tauri/src/terminal/agent_binary.rs",
-      "src-tauri/src/terminal/backend.rs",
-      "src-tauri/src/terminal/jsonrpc.rs",
-      "src-tauri/src/terminal/agent_manager/**",
-      "src-tauri/src/utils/remote_exec.rs",
-      "src-tauri/src/utils/ssh_auth.rs",
+      "app/src-tauri/src/terminal/agent_deploy.rs",
+      "app/src-tauri/src/terminal/agent_install.rs",
+      "app/src-tauri/src/terminal/agent_setup.rs",
+      "app/src-tauri/src/terminal/agent_setup_outcome.rs",
+      "app/src-tauri/src/terminal/agent_setup_windows.rs",
+      "app/src-tauri/src/terminal/agent_binary.rs",
+      "app/src-tauri/src/terminal/backend.rs",
+      "app/src-tauri/src/terminal/jsonrpc.rs",
+      "app/src-tauri/src/terminal/agent_manager/**",
+      "app/src-tauri/src/utils/remote_exec.rs",
+      "app/src-tauri/src/utils/ssh_auth.rs",
       // The core SSH backend, incl. the shell-integration setup (#4143) and
       // the initial-command / OSC 7 setup it takes from session/shell.rs.
-      "core/src/backends/ssh/**",
-      "core/src/session/shell.rs",
+      "crates/core/src/backends/ssh/**",
+      "crates/core/src/session/shell.rs",
       // Windows agent -> targets (native_sshd_agent_backends.rs).
-      "core/src/backends/docker/list.rs",
-      "core/src/backends/docker/runtime.rs",
-      "agent/src/daemon/**",
-      "agent/src/session/**",
-      "agent/tests/native_sshd_agent_backends.rs",
-      "agent/tests/common/**",
+      "crates/core/src/backends/docker/list.rs",
+      "crates/core/src/backends/docker/runtime.rs",
+      "crates/agent/src/daemon/**",
+      "crates/agent/src/session/**",
+      "crates/agent/tests/native_sshd_agent_backends.rs",
+      "crates/agent/tests/common/**",
       // The Git Bash DefaultShell leg (#5015).
-      "core/tests/ssh_native.rs",
-      "core/tests/resize_input_repro.rs",
-      "core/tests/common/**",
+      "crates/core/tests/ssh_native.rs",
+      "crates/core/tests/resize_input_repro.rs",
+      "crates/core/tests/common/**",
       // The recipe and fixture.
       "scripts/internal/run-windows-ssh-host-suite.sh",
       "scripts/internal/native-sshd-fixture.*",
       ".github/workflows/windows-ssh-host.yml",
     ],
     "wsl-live.yml": [
-      "core/src/backends/wsl.rs",
-      "core/src/backends/wsl_*.rs",
-      "core/src/backends/conpty_cursor.rs",
-      "core/src/session/shell.rs",
-      "core/src/files/browser.rs",
-      "core/src/files/copy.rs",
-      "core/src/files/local.rs",
-      "core/src/files/ranged.rs",
-      "core/src/files/utils.rs",
-      "core/src/files/transfer/attempt.rs",
-      "core/src/files/transfer/local.rs",
-      "core/src/files/transfer/local_folder.rs",
-      "core/src/files/transfer/mod.rs",
-      "core/src/files/transfer/progress.rs",
-      "core/src/files/transfer/registry.rs",
-      "core/src/files/transfer/retry.rs",
-      "core/src/files/transfer/scheduler.rs",
-      "core/src/files/transfer/state.rs",
+      "crates/core/src/backends/wsl.rs",
+      "crates/core/src/backends/wsl_*.rs",
+      "crates/core/src/backends/conpty_cursor.rs",
+      "crates/core/src/session/shell.rs",
+      "crates/core/src/files/browser.rs",
+      "crates/core/src/files/copy.rs",
+      "crates/core/src/files/local.rs",
+      "crates/core/src/files/ranged.rs",
+      "crates/core/src/files/utils.rs",
+      "crates/core/src/files/transfer/attempt.rs",
+      "crates/core/src/files/transfer/local.rs",
+      "crates/core/src/files/transfer/local_folder.rs",
+      "crates/core/src/files/transfer/mod.rs",
+      "crates/core/src/files/transfer/progress.rs",
+      "crates/core/src/files/transfer/registry.rs",
+      "crates/core/src/files/transfer/retry.rs",
+      "crates/core/src/files/transfer/scheduler.rs",
+      "crates/core/src/files/transfer/state.rs",
       // The desktop spawn path the wsl-spawn-grades job drives (#4962).
-      "src-tauri/src/commands/spawn.rs",
-      "src-tauri/src/spawn/**",
-      "src/components/Spawn/**",
+      "app/src-tauri/src/commands/spawn.rs",
+      "app/src-tauri/src/spawn/**",
+      "app/src/components/Spawn/**",
       "tests/system/tests/test_external_spawn.py",
       // The WSL install itself (#5317).
       ".github/actions/setup-wsl-debian/**",
@@ -478,60 +478,60 @@ describe("live lane path filters (#4618)", () => {
   });
 
   it("matches globs the way the path filters do", () => {
-    expect(globRegExp("core/src/backends/ssh/**").test("core/src/backends/ssh/a/b.rs")).toBe(true);
-    expect(globRegExp("core/src/backends/wsl_*.rs").test("core/src/backends/wsl_exec.rs")).toBe(
+    expect(globRegExp("crates/core/src/backends/ssh/**").test("crates/core/src/backends/ssh/a/b.rs")).toBe(true);
+    expect(globRegExp("crates/core/src/backends/wsl_*.rs").test("crates/core/src/backends/wsl_exec.rs")).toBe(
       true
     );
-    expect(globRegExp("core/src/backends/wsl_*.rs").test("core/src/backends/wsl/x.rs")).toBe(false);
-    expect(globRegExp("core/src/files/local.rs").test("core/src/files/localXrs")).toBe(false);
+    expect(globRegExp("crates/core/src/backends/wsl_*.rs").test("crates/core/src/backends/wsl/x.rs")).toBe(false);
+    expect(globRegExp("crates/core/src/files/local.rs").test("crates/core/src/files/localXrs")).toBe(false);
   });
 });
 
 describe("comment-only Rust changes (#3903)", () => {
-  const commentOnly = new Set(["core/src/backends/ssh/unattended.rs"]);
+  const commentOnly = new Set(["crates/core/src/backends/ssh/unattended.rs"]);
 
   it("narrows a comment-only Rust PR to fmt + rustdoc", () => {
-    const flags = classify(["core/src/backends/ssh/unattended.rs"], { commentOnly });
+    const flags = classify(["crates/core/src/backends/ssh/unattended.rs"], { commentOnly });
     expect(on(flags)).toEqual(["rustdoc"]);
     expect(testMatrix(flags, true)).toEqual([]);
   });
 
   it("keeps the full Rust lane when any other Rust file has code changes", () => {
-    const flags = classify(["core/src/backends/ssh/unattended.rs", "agent/src/main.rs"], {
+    const flags = classify(["crates/core/src/backends/ssh/unattended.rs", "crates/agent/src/main.rs"], {
       commentOnly,
     });
     expect(on(flags)).toEqual(["rust", "agent", "rustdoc"]);
   });
 
   it("combines with other areas as before", () => {
-    const flags = classify(["core/src/backends/ssh/unattended.rs", "docs/a.md"], { commentOnly });
+    const flags = classify(["crates/core/src/backends/ssh/unattended.rs", "docs/a.md"], { commentOnly });
     expect(on(flags)).toEqual(["markdown", "rustdoc"]);
   });
 
   it("sets rustdoc for every Rust change, and all areas stay on for CI plumbing", () => {
-    expect(classify(["src-tauri/src/lib.rs"]).rustdoc).toBe(true);
-    expect(classify(["src/main.tsx"]).rustdoc).toBe(false);
+    expect(classify(["app/src-tauri/src/lib.rs"]).rustdoc).toBe(true);
+    expect(classify(["app/src/main.tsx"]).rustdoc).toBe(false);
     expect(allAreas().rustdoc).toBe(true);
   });
 
   it("only narrows workspace .rs sources", () => {
-    expect(isNarrowableRustSource("core/src/lib.rs")).toBe(true);
-    expect(isNarrowableRustSource("rdp-sidecar/src/main.rs")).toBe(false);
+    expect(isNarrowableRustSource("crates/core/src/lib.rs")).toBe(true);
+    expect(isNarrowableRustSource("crates/rdp-sidecar/src/main.rs")).toBe(false);
     expect(isNarrowableRustSource("Cargo.toml")).toBe(false);
     expect(isNarrowableRustSource(".github/x.rs")).toBe(false);
     // A comment-only claim for a non-narrowable path is ignored.
-    const flags = classify(["rdp-sidecar/src/main.rs"], {
-      commentOnly: new Set(["rdp-sidecar/src/main.rs"]),
+    const flags = classify(["crates/rdp-sidecar/src/main.rs"], {
+      commentOnly: new Set(["crates/rdp-sidecar/src/main.rs"]),
     });
     expect(on(flags)).toEqual(["sidecar"]);
   });
 
   it("findCommentOnlyRust reads each file's diff and fails open on git errors", () => {
     const sources = {
-      "B:core/src/a.rs": "/// old\nfn a() {}\n",
-      "H:core/src/a.rs": "/// new\nfn a() {}\n",
-      "B:core/src/b.rs": "fn b() { 1 }\n",
-      "H:core/src/b.rs": "fn b() { 2 }\n",
+      "B:crates/core/src/a.rs": "/// old\nfn a() {}\n",
+      "H:crates/core/src/a.rs": "/// new\nfn a() {}\n",
+      "B:crates/core/src/b.rs": "fn b() { 1 }\n",
+      "H:crates/core/src/b.rs": "fn b() { 2 }\n",
     };
     const git = (args) => {
       if (args[0] === "diff") return "--- a\n+++ b\n@@ -1 +1 @@\n-x\n+y\n";
@@ -540,12 +540,12 @@ describe("comment-only Rust changes (#3903)", () => {
       return source;
     };
     const found = findCommentOnlyRust(
-      ["core/src/a.rs", "core/src/b.rs", "core/src/new.rs", "src/main.tsx"],
+      ["crates/core/src/a.rs", "crates/core/src/b.rs", "crates/core/src/new.rs", "app/src/main.tsx"],
       "B",
       "H",
       git
     );
-    expect([...found]).toEqual(["core/src/a.rs"]);
+    expect([...found]).toEqual(["crates/core/src/a.rs"]);
   });
 });
 
@@ -567,17 +567,17 @@ describe("testMatrix", () => {
   });
 
   it("runs only the Linux shards for Rust PRs, never Windows or macOS (#5465)", () => {
-    expect(testMatrix(classify(["core/src/lib.rs"]), true)).toEqual(linuxShards());
+    expect(testMatrix(classify(["crates/core/src/lib.rs"]), true)).toEqual(linuxShards());
   });
 
   it("numbers the Linux shards 1..N exactly once, so every partition runs", () => {
     expect(LINUX_TEST_SHARDS).toBeGreaterThanOrEqual(1);
-    const shards = testMatrix(classify(["core/src/lib.rs"]), true).map((leg) => leg.shard);
+    const shards = testMatrix(classify(["crates/core/src/lib.rs"]), true).map((leg) => leg.shard);
     expect(shards).toEqual(Array.from({ length: LINUX_TEST_SHARDS }, (_, i) => i + 1));
   });
 
   it("has no Run Tests leg for frontend-only PRs (Frontend Tests runs vitest)", () => {
-    expect(testMatrix(classify(["src/main.tsx"]), true)).toEqual([]);
+    expect(testMatrix(classify(["app/src/main.tsx"]), true)).toEqual([]);
   });
 
   it("is empty for docs-only PRs", () => {
@@ -681,7 +681,7 @@ describe("rust-cache-warm.yml saves the key Run Tests restores", () => {
 
 describe("formatOutputs", () => {
   it("emits one key=value line per area plus the matrix", () => {
-    const out = formatOutputs(classify(["src/main.tsx"]), true);
+    const out = formatOutputs(classify(["app/src/main.tsx"]), true);
     expect(out).toContain("frontend=true\n");
     expect(out).toContain("rust=false\n");
     expect(out).toContain("agent=false\n");
@@ -690,15 +690,15 @@ describe("formatOutputs", () => {
   });
 
   it("reports tests=true by default and keeps the matrix", () => {
-    const out = formatOutputs(classify(["core/src/lib.rs"]), true);
+    const out = formatOutputs(classify(["crates/core/src/lib.rs"]), true);
     expect(out).toContain("tests=true\n");
     expect(out).toContain(
-      `test_matrix=${JSON.stringify(testMatrix(classify(["core/src/lib.rs"]), true))}\n`
+      `test_matrix=${JSON.stringify(testMatrix(classify(["crates/core/src/lib.rs"]), true))}\n`
     );
   });
 
   it("under [skip-tests] reports tests=false and an empty matrix, areas unchanged", () => {
-    const out = formatOutputs(classify(["core/src/lib.rs"]), true, { skipTests: true });
+    const out = formatOutputs(classify(["crates/core/src/lib.rs"]), true, { skipTests: true });
     expect(out).toContain("tests=false\n");
     expect(out).toContain("test_matrix=[]\n");
     // Quality/lint/rustdoc jobs still see their areas.
@@ -767,7 +767,7 @@ describe("[skip-tests] tag (#3915)", () => {
       "scripts/internal/pr-gate.test.mjs",
     ];
     for (const path of blocking) {
-      const paths = ["core/src/lib.rs", path];
+      const paths = ["crates/core/src/lib.rs", path];
       expect(skipTestsBlockers(paths)).toEqual([path]);
       expect(resolveSkipTests({ eventName: "pull_request", headSha: HEAD, paths, git })).toEqual({
         skip: false,
@@ -776,7 +776,7 @@ describe("[skip-tests] tag (#3915)", () => {
       });
     }
     // Other scripts/internal helpers and ordinary code do not block it.
-    const paths = ["core/src/lib.rs", "scripts/internal/bundle-size.mjs", "docs/a.md"];
+    const paths = ["crates/core/src/lib.rs", "scripts/internal/bundle-size.mjs", "docs/a.md"];
     expect(skipTestsBlockers(paths)).toEqual([]);
     expect(resolveSkipTests({ eventName: "pull_request", headSha: HEAD, paths, git }).skip).toBe(
       true
@@ -834,7 +834,7 @@ describe("[skip-tests] tag (#3915)", () => {
       writeFileSync(summary, "");
       const res = spawnSync(process.execPath, [SCRIPT, ...args], {
         cwd: dir,
-        input: "core/src/lib.rs\n",
+        input: "crates/core/src/lib.rs/n",
         encoding: "utf8",
         env: { ...process.env, GITHUB_STEP_SUMMARY: summary },
       });
@@ -865,7 +865,7 @@ describe("[skip-tests] tag (#3915)", () => {
         const { out, summary } = run(dir, ["--event", "pull_request", "--head-sha", headSha]);
         expect(out).toContain("tests=true\n");
         expect(out).toContain(
-          `test_matrix=${JSON.stringify(testMatrix(classify(["core/src/lib.rs"]), true))}\n`
+          `test_matrix=${JSON.stringify(testMatrix(classify(["crates/core/src/lib.rs"]), true))}\n`
         );
         expect(summary).toBe("");
       } finally {
@@ -883,7 +883,7 @@ describe("[skip-tests] tag (#3915)", () => {
           [SCRIPT, "--event", "pull_request", "--head-sha", "HEAD^2"],
           {
             cwd: dir,
-            input: "core/src/lib.rs\n.github/workflows/build.yml\n",
+            input: "crates/core/src/lib.rs/n.github/workflows/build.yml/n",
             encoding: "utf8",
             env: { ...process.env, GITHUB_STEP_SUMMARY: summary },
           }

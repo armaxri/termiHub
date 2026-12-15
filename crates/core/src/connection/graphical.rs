@@ -278,7 +278,7 @@ pub struct CertPrompt {
 /// `<canvas>` at (`x`, `y`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct DirtyRect {
     /// X offset of the rectangle within the framebuffer, in pixels.
@@ -325,7 +325,7 @@ impl DirtyRect {
 /// list of dirty rectangles that changed since the previous update.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct FrameUpdate {
     /// Full framebuffer width in pixels.
@@ -496,7 +496,7 @@ impl FrameUpdate {
 /// keeps the current cursor image.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct CursorUpdate {
     /// Cursor X position within the framebuffer, in pixels.
@@ -514,7 +514,7 @@ pub struct CursorUpdate {
 /// An RGBA cursor bitmap with its hotspot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct CursorShape {
     /// Cursor image width in pixels.
@@ -734,7 +734,7 @@ pub struct GraphicalCapabilities {
 /// host re-validates them before they reach any local path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteClipboardFile {
     /// Sanitized basename (no path separators).
@@ -759,7 +759,7 @@ pub struct RemoteClipboardFile {
 /// `remote-desktop-state` event payload.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum GraphicalState {
     /// Establishing the transport (TCP / TLS).

@@ -22,10 +22,10 @@
 //! A transport error prints `error=<AuthorityError>` and exits 2.
 
 #[cfg(target_os = "linux")]
-#[path = "../../../../../src-tauri/src/credential/os_auth/polkit/authority.rs"]
+#[path = "../../../../../app/src-tauri/src/credential/os_auth/polkit/authority.rs"]
 mod authority;
 #[cfg(target_os = "linux")]
-#[path = "../../../../../src-tauri/src/credential/os_auth/polkit/dbus.rs"]
+#[path = "../../../../../app/src-tauri/src/credential/os_auth/polkit/dbus.rs"]
 mod dbus;
 
 // `dbus.rs` imports its contract from `super::`, i.e. this crate root.

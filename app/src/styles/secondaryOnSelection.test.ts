@@ -11,13 +11,13 @@ import { fileURLToPath } from "url";
  * Each row state below redirects `--text-secondary` to
  * `--text-secondary-on-selection` for its whole subtree, so every secondary
  * label inside the row (meta, counts, paths, shortcuts) switches with it. The
- * token itself is graded by `src/themes/contrast.test.ts`; this pins each
+ * token itself is graded by `app/src/themes/contrast.test.ts`; this pins each
  * redirect so a CSS refactor cannot silently drop it.
  */
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** [CSS file under src/, row-state selector that must redirect the token]. */
+/** [CSS file under app/src/, row-state selector that must redirect the token]. */
 const ROW_STATE_REDIRECTS: [string, string][] = [
   ["components/ConnectionEditor/SshConfigImportDialog.css", ".ssh-config-import__row:hover"],
   ["components/Sidebar/BulkSshImportDialog.css", ".bulk-ssh-import__row:hover"],

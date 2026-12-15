@@ -48,7 +48,7 @@ From the repository root:
 
 That produces `dist/clock-widget-1.0.0.termihub-plugin`, validated against the
 same checks the host applies on install. The sandbox behaviour is covered by
-`src/plugins/examplePlugins.test.ts`.
+`app/src/plugins/examplePlugins.test.ts`.
 
 See [`docs/plugin-authoring.md`](../../../docs/plugin-authoring.md) for the full
 manifest schema and the extension-point reference.

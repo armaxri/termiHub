@@ -3,9 +3,9 @@
  * (#4712).
  *
  * The harness page installs this through `@tauri-apps/api/mocks` `mockIPC`, the
- * same Tauri-provided IPC mock the unit tests build on, so the real `src/main.tsx`
+ * same Tauri-provided IPC mock the unit tests build on, so the real `app/src/main.tsx`
  * boots in plain headless Chromium with no Tauri shell. Responses are seeded from
- * the golden wire fixtures the Rust side serialises (`src/test/fixtures/wire/`),
+ * the golden wire fixtures the Rust side serialises (`app/src/test/fixtures/wire/`),
  * so the sidebars render real-shaped rows rather than hand-typed guesses.
  *
  * A scenario (set by the Playwright spec before the page loads, through
@@ -13,7 +13,7 @@
  * e.g. a locked master-password store for the unlock dialog.
  */
 
-import connectionsWire from "../../../src/test/fixtures/wire/connections.json";
+import connectionsWire from "../../../app/src/test/fixtures/wire/connections.json";
 import type { ConnectionFolder } from "../../../src/types/connection";
 import type { OsAuthInfo } from "../../../src/types/credential";
 import { placeFolder } from "../../../src/utils/folderMove";
@@ -646,7 +646,7 @@ const HTTP_MONITORS = [
 
 /**
  * A representative slice of the backend's built-in serial `/dev` scan prefixes
- * (`core/src/session/serial.rs`), which a fresh install seeds into settings, so
+ * (`crates/core/src/session/serial.rs`), which a fresh install seeds into settings, so
  * Settings ▸ Serial renders its real layout (#5712).
  */
 const BUILTIN_SERIAL_PREFIXES = [

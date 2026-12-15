@@ -7,7 +7,7 @@
  * human-readable (English, and one localization away from breaking) message
  * text, the backend prefixes a genuine auth failure with a stable machine
  * marker: `[thub-code:<code>] <human message>`. See the Rust
- * `TerminalError::AuthFailed` variant in `src-tauri/src/utils/errors.rs`.
+ * `TerminalError::AuthFailed` variant in `app/src-tauri/src/utils/errors.rs`.
  *
  * This module extracts that code and strips the marker so the human message can
  * still be displayed cleanly. It is deliberately the ONLY place that knows the

@@ -1,6 +1,6 @@
 fn main() {
     // Short commit hash, recorded in crash reports so a report can be matched
-    // to the exact build that produced it (#4316). Same as src-tauri/build.rs.
+    // to the exact build that produced it (#4316). Same as app/src-tauri/build.rs.
     let hash = git_output(&["rev-parse", "--short", "HEAD"]).unwrap_or_else(|| "unknown".into());
     println!("cargo:rustc-env=GIT_HASH={hash}");
 

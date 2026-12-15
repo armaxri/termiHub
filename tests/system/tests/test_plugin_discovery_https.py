@@ -55,7 +55,7 @@ PINNED_PLUGIN_ID = "clock-widget"
 
 def default_index_url() -> str:
     """The backend's ``DEFAULT_PLUGIN_INDEX_URL`` (the URL the app really fetches)."""
-    source = (REPO_ROOT / "src-tauri/src/commands/plugin_index.rs").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "app/src-tauri/src/commands/plugin_index.rs").read_text(encoding="utf-8")
     match = re.search(r'DEFAULT_PLUGIN_INDEX_URL: &str =\s*"([^"]+)"', source)
     assert match, "DEFAULT_PLUGIN_INDEX_URL not found in plugin_index.rs"
     return match.group(1)

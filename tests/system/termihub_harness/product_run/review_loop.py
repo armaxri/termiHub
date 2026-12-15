@@ -346,7 +346,7 @@ def surface_files(
     files = [f"tests/system/{n.split('::', 1)[0]}" for n in nodes]
     token = _token(surface)
     if len(token) >= 4:
-        listed = git(repo, "ls-files", "--", "src", "src-tauri/src", "core/src") or ""
+        listed = git(repo, "ls-files", "--", "src", "app/src-tauri/src", "crates/core/src") or ""
         for path in listed.splitlines():
             name = path.rsplit("/", 1)[-1]
             if token in _token(name.rsplit(".", 1)[0]) and ".test." not in name:

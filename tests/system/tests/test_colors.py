@@ -2,7 +2,7 @@
 
 Pure functions, no app: runs in the normal (non-integration) lane. The contrast
 expectations are the published WCAG reference values and the built-in theme
-pairs the frontend's ``src/themes/contrast.test.ts`` already pins.
+pairs the frontend's ``app/src/themes/contrast.test.ts`` already pins.
 """
 
 from __future__ import annotations

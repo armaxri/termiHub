@@ -2,7 +2,7 @@ import { LeafPanel, PanelNode, SplitContainer, DropEdge, TabGroup } from "@/type
 import type { FocusDirection } from "@/types/generated/FocusDirection";
 import { newId } from "@/services/transport/ids";
 
-// Generated from the Rust `FocusDirection` (core/src/layout/panel_tree.rs) via ts-rs (#3088).
+// Generated from the Rust `FocusDirection` (crates/core/src/layout/panel_tree.rs) via ts-rs (#3088).
 export type { FocusDirection };
 
 /** Total number of tabs across every leaf of a panel tree. */

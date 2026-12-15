@@ -26,7 +26,7 @@ path = "src/lib.rs"
 # the agent — like the desktop — can construct and connect FTP connections over
 # its transport, but kept as a toggle so the registry registration is gated
 # (`#[cfg(feature = "ftp")]`) and a build without it still compiles. Mirrors the
-# desktop's `ftp` feature (`src-tauri/Cargo.toml`); pulls the core `ftp` backend.
+# desktop's `ftp` feature (`app/src-tauri/Cargo.toml`); pulls the core `ftp` backend.
 default = ["ftp"]
 ftp = ["termihub-core/ftp"]
 # Compiles the env-gated self-update **test hook** (`src/update/test_hook.rs`,
@@ -156,7 +156,7 @@ sha2 = "0.10"
 
 [target.'cfg(windows)'.dev-dependencies]
 # Kill-on-close Job Object the test harnesses put spawned agents into, so a
-# killed test run cannot leak them (#3641, agent/tests/common/parent_death.rs).
+# killed test run cannot leak them (#3641, crates/agent/tests/common/parent_death.rs).
 # ToolHelp: the process-tree snapshot the Windows ConPTY shell-session tests use
 # to find (and orphan-check) the shell a session spawned (#3685).
 windows-sys = { version = "0.59", features = [

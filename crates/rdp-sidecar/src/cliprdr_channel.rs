@@ -11,7 +11,7 @@
 //! `ironrdp-cliprdr` 0.9.0 served a request for an unknown lock from the
 //! current file list; 0.9.1 (IronRDP#2267) answers it with `CB_RESPONSE_FAIL`
 //! without asking the backend. Every paste of a shared-folder file on an xrdp
-//! server then read as an empty file (RDP-16, `core/tests/rdp.rs`).
+//! server then read as an empty file (RDP-16, `crates/core/tests/rdp.rs`).
 //!
 //! The sidecar never negotiates locking, so [`SidecarCliprdr`] drops the
 //! `clipDataId` of an incoming File Contents Request unless locking was

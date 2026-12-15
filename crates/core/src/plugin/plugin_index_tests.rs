@@ -65,8 +65,8 @@ fn parses_empty_and_populated_indexes() {
 
 #[test]
 fn the_shipped_default_index_is_valid_and_empty() {
-    let shipped = include_bytes!("../../../plugins/index.json");
-    let idx = parse_plugin_index(shipped).expect("plugins/index.json must parse");
+    let shipped = include_bytes!("../../../../docs/plugin-index/index.json");
+    let idx = parse_plugin_index(shipped).expect("docs/plugin-index/index.json must parse");
     assert!(
         idx.plugins.is_empty(),
         "the shipped index must suggest nothing third-party by default"

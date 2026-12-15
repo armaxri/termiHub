@@ -46,7 +46,7 @@ def connection_problems(shown: Optional[str], name: str) -> list[str]:
 
 
 #: What can raise a host-key prompt, and how the dialog labels its connection
-#: (#5943, mirroring ``src-tauri/src/session/prompt_connection_name.rs``): a
+#: (#5943, mirroring ``app/src-tauri/src/session/prompt_connection_name.rs``): a
 #: terminal tab, a session's own SFTP / monitoring login and the editor's Test
 #: show the connection's name as is; a tunnel and an agent say what they are.
 PROMPT_ORIGIN_SUFFIXES = {

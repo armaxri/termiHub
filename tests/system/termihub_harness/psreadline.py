@@ -48,7 +48,7 @@ HISTORY_ENV = "TERMIHUB_TEST_PSREADLINE_HISTORY"
 #: Windows ``portable-pty`` replaces registry-defined variables such as
 #: ``PSModulePath`` with the registry's values; a test-bridge build keeps the
 #: names listed here (mirrors ``TEST_SHELL_ENV_KEEP_ENV`` in
-#: ``src-tauri/src/utils/test_bridge.rs``).
+#: ``app/src-tauri/src/utils/test_bridge.rs``).
 SHELL_ENV_KEEP_ENV = "TERMIHUB_TEST_SHELL_ENV_KEEP"
 
 #: ``FOLDERID_Documents``, the known folder both PowerShells derive their

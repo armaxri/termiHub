@@ -1,14 +1,14 @@
 @echo off
 REM Fetch and stage the sideloaded ConPTY host for the Windows bundle (#4121).
 REM Windows twin of scripts/internal/fetch-conpty.sh: same pins
-REM (src-tauri/packaging/windows/conpty.env), same checks. The download, the
+REM (app/src-tauri/packaging/windows/conpty.env), same checks. The download, the
 REM SHA-256 checks and the extraction live in fetch-conpty.ps1; this wrapper
 REM parses the same flags as the .sh and hands them over.
 REM
 REM Usage: scripts\internal\fetch-conpty.cmd [--arch x64^|arm64] [--dest DIR]
 REM   --arch   Host architecture of the files (default: x64).
 REM   --dest   Where to stage conpty.dll + OpenConsole.exe
-REM            (default: src-tauri\binaries\conpty, gitignored).
+REM            (default: app\src-tauri\binaries\conpty, gitignored).
 setlocal
 
 REM Capture the script dir FIRST: `shift` (no /n) shifts %0 too, so after the
@@ -44,7 +44,7 @@ echo.
 echo Usage: scripts\internal\fetch-conpty.cmd [--arch x64^|arm64] [--dest DIR]
 echo   --arch   Host architecture of the files (default: x64).
 echo   --dest   Where to stage conpty.dll + OpenConsole.exe
-echo            (default: src-tauri\binaries\conpty, gitignored).
+echo            (default: app\src-tauri\binaries\conpty, gitignored).
 exit /b 0
 
 :run

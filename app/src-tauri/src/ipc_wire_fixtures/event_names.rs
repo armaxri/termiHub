@@ -6,12 +6,12 @@
 //! whose backend `emit("x", ..)` was renamed or removed never fires, and an
 //! `emit` nothing listens to is dead traffic (the 1 Hz legacy tunnel-stats event).
 //! This module statically scans the production sources
-//! under `src-tauri/src/` for every `emit` / `emit_to` / `emit_filter` /
+//! under `app/src-tauri/src/` for every `emit` / `emit_to` / `emit_filter` /
 //! `emit_str` call and resolves its event-name argument — a string literal, or a
-//! `&str` constant declared in `src-tauri/src/` or `core/src/` — into the set of
+//! `&str` constant declared in `app/src-tauri/src/` or `crates/core/src/` — into the set of
 //! event names the backend can emit. [`super::write_ipc_wire_fixtures`] writes
-//! that set to `src/test/fixtures/wire/events.json`, and the frontend suite
-//! `src/services/eventContract.test.ts` checks every production `listen()` name
+//! that set to `app/src/test/fixtures/wire/events.json`, and the frontend suite
+//! `app/src/services/eventContract.test.ts` checks every production `listen()` name
 //! against it (and the reverse).
 //!
 //! An emit whose event argument is a variable forwarded from a helper must be
@@ -26,14 +26,14 @@ enum Forwarded {
     /// The string-literal / const argument at `arg` of every call to `helper`
     /// in the same file (e.g. `emit_owner_scoped(app, "x", ..)`).
     HelperArg { helper: &'static str, arg: usize },
-    /// Every `&str` constant declared in this file (relative to `src-tauri/src`).
+    /// Every `&str` constant declared in this file (relative to `app/src-tauri/src`).
     ConstsInFile(&'static str),
     /// These named constants.
     Consts(&'static [&'static str]),
 }
 
 /// Emit sites whose event argument is not a literal or a constant: (file
-/// relative to `src-tauri/src`, the argument expression verbatim, its source).
+/// relative to `app/src-tauri/src`, the argument expression verbatim, its source).
 const FORWARDING_SITES: &[(&str, &str, Forwarded)] = &[
     (
         "session/graphical_manager.rs",
@@ -364,7 +364,7 @@ pub(super) struct EventInventory {
     pub unresolved: Vec<String>,
 }
 
-/// Scan `src-tauri/src` (with `core/src` consulted for constants).
+/// Scan `app/src-tauri/src` (with `crates/core/src` consulted for constants).
 pub(super) fn scan_backend_events() -> EventInventory {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let tauri_src = manifest.join("src");
@@ -378,7 +378,7 @@ fn scan(tauri_src: &Path, core_src: &Path) -> EventInventory {
             .to_string_lossy()
             .replace('\\', "/")
     };
-    // file (relative to src-tauri/src) → production, comment-free source.
+    // file (relative to app/src-tauri/src) → production, comment-free source.
     let mut files: BTreeMap<String, String> = BTreeMap::new();
     let mut paths = Vec::new();
     rust_files(tauri_src, &mut paths);

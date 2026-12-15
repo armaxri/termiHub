@@ -181,7 +181,7 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
 //
 // Single-source-of-truth filesystem mutations shared by the async
 // [`LocalFileBrowser`] (which offloads each to `spawn_blocking`) and the
-// desktop's synchronous Tauri command wrappers (`src-tauri/src/files/local.rs`).
+// desktop's synchronous Tauri command wrappers (`app/src-tauri/src/files/local.rs`).
 // Each op used to exist as a sync copy in `src-tauri` and an async copy here, and
 // the two drifted; both now route through these. Every function
 // returns the raw [`std::io::Error`] so each caller keeps its own error mapping —

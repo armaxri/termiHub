@@ -5,7 +5,7 @@
  * Kept in this dependency-free module so components can import a name without
  * pulling in `events.ts`, and so `eventContract.test.ts` can enumerate them and
  * check each one against the event names the Rust backend actually emits
- * (`src/test/fixtures/wire/events.json`, #4344).
+ * (`app/src/test/fixtures/wire/events.json`, #4344).
  */
 export const TAURI_EVENT = {
   appUpdateDownloadProgress: "app-update-download-progress",

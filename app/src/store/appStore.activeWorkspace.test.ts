@@ -57,7 +57,7 @@ vi.mock("@/services/lastSessionApi", () => ({
 // over IPC (#2200) and thus unavailable in this JS test. Mock the async decision
 // boundary; `resolveRestoreMode` mirrors the core guard so the mode-driven
 // save/skip branches stay input-driven. Parity with the retired TS logic is
-// proven by the Rust golden vectors (`core/tests/restore_mode_golden.rs`).
+// proven by the Rust golden vectors (`crates/core/tests/restore_mode_golden.rs`).
 vi.mock("@/utils/restoreMode", () => ({
   resolveRestoreMode: vi.fn(
     async (s: { restoreLastSessionMode?: string; restoreLastSessionOnStartup?: boolean }) => {

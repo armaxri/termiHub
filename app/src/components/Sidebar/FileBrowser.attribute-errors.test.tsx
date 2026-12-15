@@ -2,7 +2,7 @@
  * A refused chmod / chown / symlink on an SSH session's file browser (#5320).
  *
  * The backend maps an SFTP refusal to a typed code per cause and a plain
- * message (`src-tauri/src/files/sftp.rs::sftp_op_error`, #6592). The file
+ * message (`app/src-tauri/src/files/sftp.rs::sftp_op_error`, #6592). The file
  * browser words the toast from the operation, the name and the cause, keeps
  * the server's words on the detail line, and a failed operation must never
  * look like a success: no success toast, the dialog stays open, and the

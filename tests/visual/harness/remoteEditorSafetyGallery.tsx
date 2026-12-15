@@ -10,10 +10,10 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { Globe, Save } from "lucide-react";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/FileEditor/FileEditor.css";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/FileEditor/FileEditor.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { Button, TooltipProvider } from "../../../src/components/ui";
+import { Button, TooltipProvider } from "../../../app/src/components/ui";
 import { ICON_SIZE } from "../../../src/components/ui/iconSize";
 import { EditorLinkBadge } from "../../../src/components/FileEditor/EditorLinkBadge";
 import { EditorLinkBanner } from "../../../src/components/FileEditor/EditorLinkBanner";

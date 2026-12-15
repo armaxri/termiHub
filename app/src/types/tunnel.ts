@@ -8,8 +8,8 @@ export type PortValue = number | "";
 
 // The tunnel DTOs are generated from their Rust source of truth via ts-rs
 // (ts-rs rollout #3088): the forward configs, stats and
-// reachability from `core/src/tunnel`, the rest from `src-tauri/src/tunnel/config.rs`
-// and `src-tauri/src/run_location.rs`. The generated forward-config ports are
+// reachability from `crates/core/src/tunnel`, the rest from `app/src-tauri/src/tunnel/config.rs`
+// and `app/src-tauri/src/run_location.rs`. The generated forward-config ports are
 // `number | ""` ({@link PortValue}); the Rust `serde(default)` fields `host` and
 // `startWithConnection` are optional so a config persisted before they existed
 // (or a hand-built fixture) still type-checks. `RunLocation` is also used locally.

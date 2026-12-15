@@ -7,7 +7,7 @@
  *       Every opt-in termihub-core feature, one per line, read from
  *       `cargo metadata` exactly as code-quality.yml's isolation step does. The
  *       old hard-coded "keep in sync" list had silently fallen six features
- *       behind core/Cargo.toml.
+ *       behind crates/core/Cargo.toml.
  *
  *   node scripts/internal/ci-local.mjs shellcheck
  *       ShellCheck (severity warning) over the tracked shell scripts the

@@ -283,13 +283,13 @@ pub async fn run_tcp_listener(
 ///
 /// When `TERMIHUB_TEST_STARTUP_DELAY_MS` is set to a positive integer, sleep
 /// that many milliseconds on the startup path just before the listener binds.
-/// This lets `agent/tests/tcp_listener_readiness.rs` reproduce the class of slow
+/// This lets `crates/agent/tests/tcp_listener_readiness.rs` reproduce the class of slow
 /// init (`SessionManager::new`'s #1551 binary byte-compare, session recovery)
 /// that made the accept-before-ready race observable, without depending on real
 /// machine load.
 ///
 /// This is pure test scaffolding, so it is compiled **only into debug builds**
-/// (`#[cfg(debug_assertions)]`). The `agent/tests/tcp_listener_readiness.rs`
+/// (`#[cfg(debug_assertions)]`). The `crates/agent/tests/tcp_listener_readiness.rs`
 /// integration test spawns `CARGO_BIN_EXE_termihub-agent`, which cargo builds in
 /// the same (debug) profile as the test, so the hook is present exactly where
 /// that regression test needs it. In `--release` builds the whole hook — env

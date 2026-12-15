@@ -15,7 +15,7 @@ const ROOT_MANIFEST = [
   "[workspace]",
   "members = [",
   '    "core",',
-  '    "vendor/vnc-rs",',
+  '    "crates/vendor/vnc-rs",',
   '    "examples/plugins/echo",',
   '    "tests/probe",',
   "]",
@@ -127,7 +127,7 @@ describe("findProblems", () => {
     const sidecar = SIDECAR.replace("overflow-checks = true\n", "");
     const problems = findProblems(repo({ standaloneManifests: { "rdp-sidecar": sidecar } }));
     expect(problems).toEqual([
-      'rdp-sidecar/Cargo.toml [profile.release] overflow-checks is null, expected "true" ' +
+      'crates/rdp-sidecar/Cargo.toml [profile.release] overflow-checks is null, expected "true" ' +
         "(the root profile does not apply to a workspace-excluded crate)",
     ]);
   });
@@ -160,8 +160,8 @@ describe("findProblems", () => {
       })
     );
     expect(problems).toEqual([
-      "rdp-sidecar/Cargo.toml not found",
-      "core/src/bin/gone.rs: [[bin]] path does not exist",
+      "crates/rdp-sidecar/Cargo.toml not found",
+      "crates/core/src/bin/gone.rs: [[bin]] path does not exist",
       "plugin-runner: no crate root found (src/lib.rs, src/main.rs or a [[bin]] path)",
       "x/Cargo.toml not found",
     ]);

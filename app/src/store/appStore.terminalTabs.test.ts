@@ -36,7 +36,7 @@ import { layoutState } from "@/test/layoutState";
 
 /**
  * Terminal tab actions on the store: open (addTab), close (closeTab) and
- * activate (setActiveTab). Moved here from the orphaned src/hooks/useTerminal.test.ts
+ * activate (setActiveTab). Moved here from the orphaned app/src/hooks/useTerminal.test.ts
  * (the useTerminal hook was removed in 2c77e62a9).
  */
 describe("appStore — terminal tab actions", () => {

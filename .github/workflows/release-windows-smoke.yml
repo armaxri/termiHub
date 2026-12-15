@@ -172,8 +172,8 @@ jobs:
           sparse-checkout: |
             .github
             scripts/internal
-            src-tauri/packaging/windows
-            src-tauri/icons
+            app/src-tauri/packaging/windows
+            app/src-tauri/icons
             tests/system
           persist-credentials: false
 
@@ -401,7 +401,7 @@ jobs:
         env:
           EXE: ${{ steps.install.outputs.exe }}
         run: |
-          ./scripts/internal/release-smoke-exe-icon.ps1 -Exe $env:EXE -Ico src-tauri/icons/icon.ico
+          ./scripts/internal/release-smoke-exe-icon.ps1 -Exe $env:EXE -Ico app/src-tauri/icons/icon.ico
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Run termihub.exe --version

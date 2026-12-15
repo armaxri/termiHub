@@ -13,7 +13,7 @@ import type { CredentialStorageMode } from "@/types/generated/CredentialStorageM
 import { withModeAwareSaveHelp } from "./credentialStorageCopy";
 
 // Generated via ts-rs from the Rust `PasswordPromptInfo` in
-// `core/src/connection/schema_defaults.rs` (#3088).
+// `crates/core/src/connection/schema_defaults.rs` (#3088).
 export type { PasswordPromptInfo };
 
 /**
@@ -82,7 +82,7 @@ export function isFieldVisible(field: SettingsField, settings: Record<string, un
 /**
  * Evaluate one visibility condition (including its `allOf` / `anyOf`
  * sub-conditions) against the settings. Mirrors `evaluate_condition` in
- * `core/src/connection/schema_defaults.rs`.
+ * `crates/core/src/connection/schema_defaults.rs`.
  *
  * - Basic rule: `settings[field]` equals `equals` (JSON comparison).
  * - `sameHostAs`: `equals` is compared with whether `settings[field]` names the

@@ -10,7 +10,7 @@ publish = false
 # `-Zsanitizer=address`, and its dependencies must not leak into the workspace
 # build, lockfile, cargo-deny graph or cargo-machete scan. The empty
 # `[workspace]` table makes this crate its own workspace root, so its
-# (uncommitted) Cargo.lock and target/ stay under plugin-runner/fuzz/.
+# (uncommitted) Cargo.lock and target/ stay under crates/plugin-runner/fuzz/.
 [workspace]
 members = ["."]
 

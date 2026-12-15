@@ -9,8 +9,8 @@
 //! # Architecture
 //!
 //! The core crate defines only the traits and data types. Concrete
-//! connection type implementations live in the desktop (`src-tauri/`)
-//! and agent (`agent/`) crates, which register their backends with a
+//! connection type implementations live in the desktop (`app/src-tauri/`)
+//! and agent (`crates/agent/`) crates, which register their backends with a
 //! [`ConnectionTypeRegistry`] at startup.
 
 pub mod auto_reconnect;
@@ -138,7 +138,7 @@ fn default_terminal() -> bool {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct Capabilities {
     /// Whether this connection supports system monitoring (CPU, memory, etc.).

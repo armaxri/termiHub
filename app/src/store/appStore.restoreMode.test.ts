@@ -37,7 +37,7 @@ vi.mock("@/services/lastSessionApi", () => ({
 // reached over IPC (#2200), so it is unavailable in this JS test environment.
 // These are store-orchestration tests; mock the (async) decision boundary with
 // deterministic outputs — the logic's correctness is proven by the Rust golden
-// vectors (`core/tests/restore_mode_golden.rs`). The `resolveRestoreMode` mock
+// vectors (`crates/core/tests/restore_mode_golden.rs`). The `resolveRestoreMode` mock
 // mirrors the core guard so mode-driven branches stay input-driven.
 vi.mock("@/utils/restoreMode", () => ({
   resolveRestoreMode: vi.fn(

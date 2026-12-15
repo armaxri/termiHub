@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { AnsiStreamStripper, stripAnsi } from "./stripAnsi";
 
 /** Real bash/zsh OSC 133 transcripts (see commandMarks.real-shell.test.ts). */
-const FIXTURE_DIR = join(process.cwd(), "src/test/fixtures/osc133");
+const FIXTURE_DIR = join(process.cwd(), "app/src/test/fixtures/osc133");
 
 function transcript(shell: "bash" | "zsh"): string {
   const raw = readFileSync(join(FIXTURE_DIR, `${shell}.json`), "utf8");

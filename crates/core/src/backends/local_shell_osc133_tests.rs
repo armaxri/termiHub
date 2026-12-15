@@ -310,8 +310,8 @@ fn is_prompt_sp(s: &str) -> bool {
 
 /// When `TERMIHUB_OSC133_TRANSCRIPT_DIR` is set, write the session's output from
 /// its first marked prompt on to `<dir>/<shell>.json` — how the frontend replay
-/// fixture (`src/test/fixtures/osc133/<shell>.json`, read by
-/// `src/services/commandMarks.real-shell.test.ts`) is regenerated.
+/// fixture (`app/src/test/fixtures/osc133/<shell>.json`, read by
+/// `app/src/services/commandMarks.real-shell.test.ts`) is regenerated.
 /// The user and host names are replaced with fixed placeholders.
 fn dump_transcript(shell_name: &str, output: &str) {
     let Ok(dir) = std::env::var("TERMIHUB_OSC133_TRANSCRIPT_DIR") else {

@@ -4,7 +4,7 @@
 # CI runs `cargo deny check advisories bans licenses sources` in
 # .github/workflows/security-audit.yml -> "Security Audit" (moved out of
 # code-quality.yml in #3325). The workspace-excluded RDP sidecar has its own
-# lockfile and config, rdp-sidecar/deny.toml, gated by the "Security Audit
+# lockfile and config, crates/rdp-sidecar/deny.toml, gated by the "Security Audit
 # (RDP sidecar)" job in the same workflow (#4357). Four gates:
 #   - advisories: YANKED-crate gate (#2074) — a lockfile pinning a crate version
 #     that has been yanked from crates.io fails CI instead of the app silently
@@ -115,11 +115,11 @@ private = { ignore = true }
 #
 # In-tree forks are path crates with no external source, so neither this check
 # nor the RUSTSEC/yank advisories gate sees them:
-#   - vendor/vnc-rs     — a workspace member, a path dependency of termihub-core;
-#   - vendor/serial2    — a [patch.crates-io] replacement (root Cargo.toml).
-# (The sidecar's own vendored ironrdp-* forks: see rdp-sidecar/deny.toml.)
+#   - crates/vendor/vnc-rs     — a workspace member, a path dependency of termihub-core;
+#   - crates/vendor/serial2    — a [patch.crates-io] replacement (root Cargo.toml).
+# (The sidecar's own vendored ironrdp-* forks: see crates/rdp-sidecar/deny.toml.)
 # Their upstream drift and advisories are monitored through
-# vendor/vendored-forks.json instead (checked by
+# crates/vendor/vendored-forks.json instead (checked by
 # scripts/internal/check-vendored-forks.mjs and vendored-fork-drift.mjs).
 unknown-registry = "deny"
 unknown-git = "deny"
@@ -145,7 +145,7 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # The exact pre-release set is also pinned as a reviewed allowlist in
 # .github/prerelease-allowlist.json: scripts/internal/
 # check-prerelease-crates.mjs fails a PR that locks any pre-release version not
-# listed there (root Cargo.lock and rdp-sidecar/Cargo.lock), or leaves a stale
+# listed there (root Cargo.lock and crates/rdp-sidecar/Cargo.lock), or leaves a stale
 # entry behind.
 #
 # Multiple versions of a crate are common in a large tree (Cargo allows one

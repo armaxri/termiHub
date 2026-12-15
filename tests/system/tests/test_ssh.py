@@ -478,7 +478,7 @@ def _local_x_server_available() -> bool:
     termiHub only injects ``DISPLAY`` into the remote shell when its X11
     forwarder starts, which needs a local X server (an Xvfb/Xorg display on
     Linux, XQuartz on macOS). Without one the connect degrades gracefully (no
-    ``DISPLAY``; covered headlessly by ``core/tests/ssh_x11.rs``), so the
+    ``DISPLAY``; covered headlessly by ``crates/core/tests/ssh_x11.rs``), so the
     DISPLAY assertion below is only meaningful where a server exists.
     """
     if sys.platform == "win32":
@@ -633,10 +633,10 @@ class TestSshX11Display(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptUi, Sys
 
 # SSH-07 (X11 forwarding) was left unimplemented in the WebdriverIO suite because
 # it needs an X server on the host; automated end-to-end X11 forwarding is instead
-# covered by core/tests/ssh_x11.rs (a fake loopback X server, no host display).
+# covered by crates/core/tests/ssh_x11.rs (a fake loopback X server, no host display).
 @pytest.mark.skip(
     reason="needs an X server on the host (SSH-07); automated end-to-end X11 "
-    "forwarding is instead covered by core/tests/ssh_x11.rs, which uses a fake "
+    "forwarding is instead covered by crates/core/tests/ssh_x11.rs, which uses a fake "
     "loopback X server and needs no host display (issue #1304)"
 )
 def test_forwards_x11_applications():

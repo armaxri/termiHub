@@ -6,7 +6,7 @@ client-side implementation of the VNC/RFB protocol.
 **Fork base:** upstream `0.5.3`, commit
 [`f8ac0ee4915e8e1e1adb8880a0716761b91281f6`](https://github.com/HsuJv/vnc-rs/commit/f8ac0ee4915e8e1e1adb8880a0716761b91281f6)
 (the version-bump commit; upstream publishes no tags). The fork is registered in
-[`vendor/vendored-forks.json`](../vendored-forks.json), and a weekly CI job
+[`crates/vendor/vendored-forks.json`](../vendored-forks.json), and a weekly CI job
 reports upstream releases, commits and advisories that the fork does not have
 yet — see `docs/supply-chain.md` → "Vendored forks". Update both when re-basing or
 reviewing upstream again (the reviewed state is below).
@@ -208,7 +208,7 @@ rejected every other format. termiHub can now negotiate 16-bit high colour:
   (either endianness, via `pixel_value` / `pixel_rgb` in `src/codec/mod.rs`).
   Colour-map or invalid formats still skip the shape without ending the session.
 - ZRLE / TRLE / Raw already emitted negotiated-format pixels at 16 bpp; the
-  consumer converts them (termiHub: `core/src/backends/vnc/pixel.rs`).
+  consumer converts them (termiHub: `crates/core/src/backends/vnc/pixel.rs`).
 - `VncEncoding` gains `TightJpegQuality(level)` (`-32 + level`) and
   `TightCompressLevel(level)` (`-256 + level`), levels clamped to `0..=9`. The
   enum lost its `#[repr(i32)]` discriminants; `VncEncoding::wire_value()` is the

@@ -205,7 +205,7 @@ export interface ConnectionTreeSlice {
    * Re-point open tabs at their connections' new ids after a rename or move
    * (#3579) — the frontend side of the backend `connection-ids-changed` event —
    * and re-read the workflow list, whose on-connect triggers the backend
-   * re-pointed (#3596). See `src/utils/connectionIdChanges.ts` for which
+   * re-pointed (#3596). See `app/src/utils/connectionIdChanges.ts` for which
    * references follow.
    */
   followConnectionIdChanges: (changes: readonly ConnectionIdChange[]) => void;

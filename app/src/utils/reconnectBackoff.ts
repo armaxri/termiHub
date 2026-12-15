@@ -12,10 +12,10 @@
  * Keeping this logic pure and injectable (`rand`) makes the backoff schedule and
  * the give-up decision unit-testable without fake timers or a live connection.
  * The authoritative loop runs in the backend (the Rust twin in
- * `core/src/reconnect_backoff.rs`, driven by the session lifecycle store's
+ * `crates/core/src/reconnect_backoff.rs`, driven by the session lifecycle store's
  * redrive), which owns the timers and the reconnect side effects. The frontend
  * only uses this port for the optimistic `session.reconnect` fold in
- * `src/store/sessionBridge.ts`, which the authoritative session region then
+ * `app/src/store/sessionBridge.ts`, which the authoritative session region then
  * reconciles.
  *
  * No agent means the remote shell state cannot be recovered — this machine only
@@ -29,7 +29,7 @@ import type { ReconnectPhase } from "@/types/generated/ReconnectPhase";
 import type { ReconnectState } from "@/types/generated/ReconnectState";
 
 // The machine's data types are generated via ts-rs from their Rust twins in
-// `core/src/reconnect_backoff.rs` (#3088), so the two ports cannot drift in shape;
+// `crates/core/src/reconnect_backoff.rs` (#3088), so the two ports cannot drift in shape;
 // the golden fixtures pin their behaviour equal.
 export type { BackoffConfig, ReconnectEvent, ReconnectPhase, ReconnectState };
 

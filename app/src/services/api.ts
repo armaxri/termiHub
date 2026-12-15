@@ -2075,7 +2075,7 @@ export async function reloadExternalConnections(): Promise<SavedConnection[]> {
 // under the `sftp` name, as they are protocol-agnostic (SFTP and FTP).
 
 // The transfer event/queue DTOs are generated via ts-rs (#3088)
-// from the projection mirrors in `src-tauri/src/transfers_projection/store.rs`,
+// from the projection mirrors in `app/src-tauri/src/transfers_projection/store.rs`,
 // which deserialize exactly what core's `transfer-progress` payloads emit. The
 // #1336 rich `transfer-progress` fields stay optional.
 export type { TransferQueueState, TransferProgress };
@@ -4130,7 +4130,7 @@ export async function updatePluginSettings(
 
 /**
  * Read a file from inside an installed plugin's directory (theme JSON, JS entry
- * point, …). `path` is relative to `plugins/<id>/`; the backend refuses
+ * point, …). `path` is relative to `docs/plugin-index/<id>/`; the backend refuses
  * traversal. Returns the raw bytes; text consumers decode as UTF-8.
  */
 export async function readPluginFile(pluginId: string, path: string): Promise<Uint8Array> {

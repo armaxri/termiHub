@@ -1,7 +1,7 @@
 /**
  * Agent version / update-state helpers.
  *
- * Mirrors the desktop-side compatibility rule in `src-tauri/src/utils/version.rs`
+ * Mirrors the desktop-side compatibility rule in `app/src-tauri/src/utils/version.rs`
  * (`check_version`): same major required, agent minor >= desktop minor, patch
  * ignored. Unlike the Rust helper this also tolerates a `-prerelease` / `+build`
  * suffix (dev builds report e.g. `0.1.0-dev`) by stripping it before comparing.

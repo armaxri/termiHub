@@ -1,8 +1,8 @@
 //! Parsing of the committed Ed25519 trusted-key files (PEM SubjectPublicKeyInfo).
 //!
 //! Shared by the two compiled-in signing keys termiHub verifies against — the
-//! agent self-update key (`agent/keys/update-signing.pub.pem`, #3213)
-//! and the plugin-index key (`plugins/keys/index-signing.pub.pem`, #3716) — so
+//! agent self-update key (`crates/agent/keys/update-signing.pub.pem`, #3213)
+//! and the plugin-index key (`crates/core/keys/index-signing.pub.pem`, #3716) — so
 //! both files follow exactly the same format: one or more PEM `PUBLIC KEY`
 //! blocks holding raw Ed25519 keys (more than one allows a rotation overlap),
 //! with any text outside the blocks (comments, a placeholder marker) ignored.

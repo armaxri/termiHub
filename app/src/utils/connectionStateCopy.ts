@@ -8,7 +8,7 @@
  * spec, and `connectionStateCopy.test.ts` fails when a surface types its own.
  *
  * Why a connect failed is not a state word: an agent row says it with
- * {@link agentFailureReason} (`src/components/Sidebar/agentFailureReason.ts`),
+ * {@link agentFailureReason} (`app/src/components/Sidebar/agentFailureReason.ts`),
  * a terminal with its failure screen.
  */
 import { t, tf } from "@/i18n/catalog";
@@ -152,7 +152,7 @@ export function sessionEndedCause(by: SessionEndedBy, reason?: string | null): s
 /**
  * Words the app no longer uses for a state (#6159): a drop is "Reconnecting…"
  * while it is retried and "Session ended" after; an agent that went down reads
- * "Connection failed". `connectionStateCopy.test.ts` keeps them out of `src/`.
+ * "Connection failed". `connectionStateCopy.test.ts` keeps them out of `app/src/`.
  */
 export const RETIRED_CONNECTION_STATE_WORDS = [
   "Connection lost",
@@ -163,7 +163,7 @@ export const RETIRED_CONNECTION_STATE_WORDS = [
 ] as const;
 
 /**
- * The files that show a connection's state, relative to `src/`. Each takes its
+ * The files that show a connection's state, relative to `app/src/`. Each takes its
  * words from this module; the test checks that every one imports it.
  */
 export const CONNECTION_STATE_SURFACES = [

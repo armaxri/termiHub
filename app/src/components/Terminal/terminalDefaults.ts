@@ -38,7 +38,7 @@ export const MIN_SCROLLBACK = 100;
 export const MAX_SCROLLBACK = 1000000;
 
 /**
- * The bundled default terminal face (src/styles/fonts.css): DejaVu Sans Mono
+ * The bundled default terminal face (app/src/styles/fonts.css): DejaVu Sans Mono
  * with the Nerd Font glyph sets. Its hyphen spans 42 % of the advance and its
  * colon dots match its period, so both stay legible at 1x and 1.5x (#6380).
  */

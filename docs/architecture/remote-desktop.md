@@ -7,16 +7,16 @@ remote X11 applications to a local X server.
 
 A graphical connection type reports `Capabilities::graphical = true` and `terminal = false`, and
 flows through the same registry, editor, sidebar and credential store as every other type. Its
-surface is the `GraphicalBackend` trait (`core/src/connection/graphical.rs`), the framebuffer
+surface is the `GraphicalBackend` trait (`crates/core/src/connection/graphical.rs`), the framebuffer
 sibling of the byte-stream `ConnectionType`: a stream of protocol-agnostic frame and cursor
 updates, an input channel, pixel resize and clipboard. Decoding happens in Rust, so the frontend
-(`src/components/RemoteDesktop/`) is protocol-blind.
+(`app/src/components/RemoteDesktop/`) is protocol-blind.
 
 ```mermaid
 graph LR
     subgraph Desktop["termihub"]
-        UI["RemoteDesktop canvas<br/>(src/components/RemoteDesktop/)"]
-        GM["graphical_manager +<br/>graphical_supervisor<br/>(src-tauri/src/session/)"]
+        UI["RemoteDesktop canvas<br/>(app/src/components/RemoteDesktop/)"]
+        GM["graphical_manager +<br/>graphical_supervisor<br/>(app/src-tauri/src/session/)"]
         VNC["vnc/ backend<br/>(vnc-rs fork)"]
         RDPA["rdp_sidecar/ adapter"]
         GM -->|"binary frame channel<br/>(ArrayBuffer, RGBA or JPEG rects)"| UI
@@ -29,23 +29,23 @@ graph LR
     SIDE -->|RDP| RS[RDP server]
 ```
 
-- **VNC** (`core/src/backends/vnc/`) is built on the in-tree `vendor/vnc-rs` fork (VeNCrypt over
+- **VNC** (`crates/core/src/backends/vnc/`) is built on the in-tree `crates/vendor/vnc-rs` fork (VeNCrypt over
   rustls, bounded cut-text, hostile-server hardening; see [Supply chain](../supply-chain.md)). It
   can connect directly, through a proxy, or through an SSH tunnel.
-- **RDP** runs in a separate process, `termihub-rdp-helper` (`rdp-sidecar/`), spawned per session.
+- **RDP** runs in a separate process, `termihub-rdp-helper` (`crates/rdp-sidecar/`), spawned per session.
   IronRDP's CredSSP crypto and russh pin incompatible RustCrypto pre-releases, so IronRDP lives in
   a crate outside the workspace with its own `Cargo.lock`; core keeps only the adapter
-  (`core/src/backends/rdp_sidecar/`), which links no RDP crate. The sidecar handles NLA, server
+  (`crates/core/src/backends/rdp_sidecar/`), which links no RDP crate. The sidecar handles NLA, server
   redirection (at most 3 hops, with a certificate trust gate on each new host before credentials
   are sent), clipboard (CLIPRDR), drive redirection, monitors and audio (`rdpsnd`).
 - **Frames** cross to the WebView over a per-session `tauri::ipc::Channel` as raw binary messages
-  (`src-tauri/src/session/remote_desktop_frames.rs`), not JSON.
+  (`app/src-tauri/src/session/remote_desktop_frames.rs`), not JSON.
 - **Reconnect** is owned by the graphical supervisor (see
   [Sessions](sessions.md#graphical-sessions)). Server-ended sessions are not re-dialled.
 - **File transfer**: RDP moves files through the clipboard (CLIPRDR file lists) and drive
   redirection; VNC uses the connection's side channel (see
   [VNC file transfer](#vnc-file-transfer)).
-- **RDP certificate trust** (`src-tauri/src/session/rdp_trust_store.rs`) is the RDP counterpart of
+- **RDP certificate trust** (`app/src-tauri/src/session/rdp_trust_store.rs`) is the RDP counterpart of
   `known_hosts`: a JSON map of `host:port` to the accepted SHA-256 fingerprints. A remembered
   fingerprint connects without a prompt, a new host asks, and a changed fingerprint for a trusted
   host is flagged as a possible man-in-the-middle. A host may hold several fingerprints, so a key
@@ -60,7 +60,7 @@ per backend.
 - **One tab type**, `remote-desktop`, with one canvas, one floating toolbar, one set of connect and
   reconnect overlays and one schema-driven editor. Connect stages are SSH tunnel (tunnelled
   sessions only) · Connect · Authenticate · First frame (`graphicalStages.ts`).
-- **Frame bounds.** `FrameUpdate::sanitize` (`core/src/connection/graphical.rs`) caps every
+- **Frame bounds.** `FrameUpdate::sanitize` (`crates/core/src/connection/graphical.rs`) caps every
   framebuffer side at 8192 pixels (`MAX_FRAMEBUFFER_DIMENSION`, at most 256 MiB RGBA) for every
   backend, so a hostile or broken server cannot exhaust memory.
 - **Scale modes** (`ScaleMode`: `fit`, `pixel`, `match`): Fit to tab keeps the aspect ratio, 1:1
@@ -83,7 +83,7 @@ per backend.
 ### VNC file transfer
 
 RFB has no usable file transfer, so VNC moves files over the carrier its connection already has
-(`src-tauri/src/session/graphical_file_channel.rs`). The rules are enforced in the backend:
+(`app/src-tauri/src/session/graphical_file_channel.rs`). The rules are enforced in the backend:
 
 - **Opt-in.** The connection's `fileTransfer` setting is off by default; view-only sessions never
   transfer, in either direction.
@@ -126,14 +126,14 @@ termiHub, which needs a **local X server**. The provisioning subsystem makes one
 
 The subsystem straddles the core/desktop boundary because core cannot provision servers itself — process lifecycle, VcXsrv acquisition, and the native install flows are desktop concerns:
 
-| Layer                                                  | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/src/backends/ssh/x11.rs`                         | The fallback forwarding mechanism (russh reverse `tcpip_forward` → local X socket/TCP, plus typed `DISPLAY`/`xauth` setup) for a server that refuses `x11-req`, the `XServerProvisioner` **seam** (trait + `set_x_server_provisioner`), `ResolvedXServer`/`XServerLease`, and the no-provisioner fallback `detect_local_x_server` for a user-run server                                                                                                                   |
-| `core/src/backends/ssh/x11_req.rs`                     | The primary mechanism: `x11-req` on the shell channel with a random fake MIT-MAGIC-COOKIE-1, so sshd sets `DISPLAY` and runs `xauth`; each server-opened `x11` channel (accepted by the handler only while the session holds its X11 grant) has its setup checked for the fake cookie and rewritten with the real one before reaching the local X server                                                                                                                  |
-| `core/src/backends/ssh/x11_untrusted.rs`               | Untrusted forwarding (per-connection `x11Untrusted`, default `DEFAULT_X11_UNTRUSTED`): `xauth generate … untrusted timeout N` into a private temp authority file yields the cookie used as the real one on either path; new X11 connections are refused after the per-connection `x11UntrustedTimeoutMins` (default `UNTRUSTED_X11_TIMEOUT`, `0` = no limit; OpenSSH `ForwardX11Timeout`); no SECURITY extension or no `xauth` means no X11 for the session (fail closed) |
-| `src-tauri/src/terminal/xserver/`                      | The desktop provisioner: `orchestrator` (cross-platform decision), `manager` (managed-server lifecycle + session refcount), `windows` (VcXsrv resolve + winget install), `macos` (XQuartz), `linux_gap` (Linux hint classifier), `consent` (connect-time gate), `auth` (MIT cookie)                                                                                                                                                                                       |
-| `src-tauri/src/commands/xserver.rs`                    | Tauri command surface: `x_server_status`, `x_server_ensure`, `x_server_stop`, `x_server_install_dependency`, `x_server_connect_consent_reply`                                                                                                                                                                                                                                                                                                                             |
-| `src/components/OpenConnections/XServer*`, `Settings/` | Frontend: settings toggles (`provideXServerAutomatically`, `stopXServerWhenIdle`), the Open Connections **X servers** section, the manual **Set up** dialog, and the connect-time consent dialog                                                                                                                                                                                                                                                                          |
+| Layer                                                      | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `crates/core/src/backends/ssh/x11.rs`                      | The fallback forwarding mechanism (russh reverse `tcpip_forward` → local X socket/TCP, plus typed `DISPLAY`/`xauth` setup) for a server that refuses `x11-req`, the `XServerProvisioner` **seam** (trait + `set_x_server_provisioner`), `ResolvedXServer`/`XServerLease`, and the no-provisioner fallback `detect_local_x_server` for a user-run server                                                                                                                   |
+| `crates/core/src/backends/ssh/x11_req.rs`                  | The primary mechanism: `x11-req` on the shell channel with a random fake MIT-MAGIC-COOKIE-1, so sshd sets `DISPLAY` and runs `xauth`; each server-opened `x11` channel (accepted by the handler only while the session holds its X11 grant) has its setup checked for the fake cookie and rewritten with the real one before reaching the local X server                                                                                                                  |
+| `crates/core/src/backends/ssh/x11_untrusted.rs`            | Untrusted forwarding (per-connection `x11Untrusted`, default `DEFAULT_X11_UNTRUSTED`): `xauth generate … untrusted timeout N` into a private temp authority file yields the cookie used as the real one on either path; new X11 connections are refused after the per-connection `x11UntrustedTimeoutMins` (default `UNTRUSTED_X11_TIMEOUT`, `0` = no limit; OpenSSH `ForwardX11Timeout`); no SECURITY extension or no `xauth` means no X11 for the session (fail closed) |
+| `app/src-tauri/src/terminal/xserver/`                      | The desktop provisioner: `orchestrator` (cross-platform decision), `manager` (managed-server lifecycle + session refcount), `windows` (VcXsrv resolve + winget install), `macos` (XQuartz), `linux_gap` (Linux hint classifier), `consent` (connect-time gate), `auth` (MIT cookie)                                                                                                                                                                                       |
+| `app/src-tauri/src/commands/xserver.rs`                    | Tauri command surface: `x_server_status`, `x_server_ensure`, `x_server_stop`, `x_server_install_dependency`, `x_server_connect_consent_reply`                                                                                                                                                                                                                                                                                                                             |
+| `app/src/components/OpenConnections/XServer*`, `Settings/` | Frontend: settings toggles (`provideXServerAutomatically`, `stopXServerWhenIdle`), the Open Connections **X servers** section, the manual **Set up** dialog, and the connect-time consent dialog                                                                                                                                                                                                                                                                          |
 
 Core stays transport-only: at startup the desktop registers `XServerProvisionerImpl` via `set_x_server_provisioner`, and `SshConnector` consults it whenever `enable_x11_forwarding` is set. With no provisioner registered (core standalone / tests), behavior is unchanged — the forwarder falls back to detecting a user-run server.
 

@@ -23,7 +23,7 @@ on:
     branches: [main, develop]
     paths:
       - 'scripts/internal/macos-*'
-      - 'src-tauri/packaging/macos/entitlements/**'
+      - 'app/src-tauri/packaging/macos/entitlements/**'
       - 'scripts/internal/test-macos-release-signing.sh'
       - 'scripts/internal/verify-rdp-helper-bundle.sh'
       - 'scripts/internal/verify-plugin-runner-bundle.sh'
@@ -33,7 +33,7 @@ on:
     branches: [main, develop]
     paths:
       - 'scripts/internal/macos-*'
-      - 'src-tauri/packaging/macos/entitlements/**'
+      - 'app/src-tauri/packaging/macos/entitlements/**'
       - 'scripts/internal/test-macos-release-signing.sh'
       - 'scripts/internal/verify-rdp-helper-bundle.sh'
       - 'scripts/internal/verify-plugin-runner-bundle.sh'
@@ -64,7 +64,7 @@ jobs:
           # packaging folder, so the sparse tree must include it.
           sparse-checkout: |
             scripts/internal
-            src-tauri/packaging/macos
+            app/src-tauri/packaging/macos
 
       - name: Run the signing dry run
         run: scripts/internal/test-macos-release-signing.sh

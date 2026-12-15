@@ -10,7 +10,7 @@
 //!
 //! [`serve_tcp`] listens on a loopback TCP port, so the SSH client can live in
 //! **another process**: the agent's session daemon in the staged-upload agent
-//! suite (`agent/tests/ssh_staged_upload_integration.rs`, #7370). Like an
+//! suite (`crates/agent/tests/ssh_staged_upload_integration.rs`, #7370). Like an
 //! OpenSSH host with `ForceCommand internal-sftp` it refuses a shell, so the
 //! session an agent opens to it is files-only. The host key is the
 //! keyboard-interactive test server's fixed key.

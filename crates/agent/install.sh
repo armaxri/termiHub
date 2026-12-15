@@ -5,7 +5,7 @@ set -euo pipefail
 # Installs the binary and systemd service on a Raspberry Pi (or any Linux host).
 #
 # The agent is a cargo workspace member, so `cargo build --release -p termihub-agent`
-# writes to the WORKSPACE target directory (repo-root `target/`), not `agent/target`
+# writes to the WORKSPACE target directory (repo-root `target/`), not `crates/agent/target`
 # (#7582). The binary is found, in order, at:
 #   1. the path given as an argument (positional or --binary PATH);
 #   2. <target_directory>/release/termihub-agent, where target_directory comes from
@@ -13,7 +13,7 @@ set -euo pipefail
 #      symlinked target/), when cargo is available;
 #   3. <repo-root>/target/release/termihub-agent (cargo is often not on root's PATH
 #      under sudo);
-#   4. agent/target/release/termihub-agent (a standalone `cargo build` inside agent/
+#   4. crates/agent/target/release/termihub-agent (a standalone `cargo build` inside crates/agent/
 #      with the workspace manifest removed, e.g. a copied-out agent directory).
 # A cross-compiled binary lives under target/<triple>/release/ -- pass that path.
 #
@@ -43,7 +43,7 @@ Options:
   -h, --help         Show this help.
 
 Without a binary argument the script looks in cargo's workspace target directory
-(via `cargo metadata`), then <repo>/target/release, then agent/target/release.
+(via `cargo metadata`), then <repo>/target/release, then crates/agent/target/release.
 Build first with: cargo build --release -p termihub-agent
 EOF
 }

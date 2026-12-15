@@ -12,7 +12,7 @@ import {
 const SHA = "11a0810cfbbabd8b8023875a05e3041216d4b01b";
 
 const FORK = {
-  path: "rdp-sidecar/vendor/ironrdp-rdpsnd",
+  path: "crates/rdp-sidecar/vendor/ironrdp-rdpsnd",
   crate: "ironrdp-rdpsnd",
   upstream_repo: "https://github.com/Devolutions/IronRDP",
   upstream_branch: "master",
@@ -41,8 +41,8 @@ const ADVISORY = {
 
 const WATCHED = {
   crate: "ironrdp-connector",
-  consumed_by: "rdp-sidecar/Cargo.toml dependency (crates.io)",
-  lockfile: "rdp-sidecar/Cargo.lock",
+  consumed_by: "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+  lockfile: "crates/rdp-sidecar/Cargo.lock",
   reason: "connector fixes pending a release (#5139)",
   upstream_repo: "https://github.com/Devolutions/IronRDP",
   upstream_branch: "master",

@@ -1,5 +1,5 @@
 # Bug report form (#7214). The field ids are part of the in-app "Report a problem…" contract:
-# src/services/helpLinks.ts opens `issues/new?template=bug_report.yml&environment=…`, so
+# app/src/services/helpLinks.ts opens `issues/new?template=bug_report.yml&environment=…`, so
 # renaming this file or the `environment` id silently drops the prefill. Keep them in sync.
 name: Bug report
 description: Something in termiHub does not work as expected.

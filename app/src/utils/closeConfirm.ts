@@ -5,7 +5,7 @@
  * for pointer closes — whose interaction ("which wins on Cmd+W?") was unclear.
  * The single choice states it directly. The backend's v2 → v3 settings step
  * folds the two old flags into it without losing an opt-out
- * (`migrate_close_confirm` in `src-tauri/src/connection/settings.rs`).
+ * (`migrate_close_confirm` in `app/src-tauri/src/connection/settings.rs`).
  *
  * `"running"` (the default, #6751) asks only while a program runs in the
  * session, so an idle prompt closes at once. Whether one runs comes from the

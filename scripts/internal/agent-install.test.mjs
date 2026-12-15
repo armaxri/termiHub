@@ -1,10 +1,10 @@
-// Runs agent/install.sh against a throwaway copy of the repo layout, with stub
+// Runs crates/agent/install.sh against a throwaway copy of the repo layout, with stub
 // cargo/systemctl/id commands on PATH, so its binary lookup is graded without
 // installing anything (#7582).
 //
 // The agent is a cargo workspace member, so `cargo build --release -p
 // termihub-agent` writes to the repo-root target/, but the old installer only
-// looked at agent/target/release and failed after a normal build. The installer
+// looked at crates/agent/target/release and failed after a normal build. The installer
 // must take the target directory from `cargo metadata`, fall back to the
 // repo-root target/ (a symlink in the dev checkouts), and accept a path argument.
 
@@ -98,7 +98,7 @@ afterEach(() => {
 
 // The installer is a Linux/systemd bash script, and the stubs need a POSIX PATH
 // and bash, so Windows skips it. Linux and macOS grade it.
-describe.skipIf(process.platform === "win32")("agent/install.sh binary lookup (#7582)", () => {
+describe.skipIf(process.platform === "win32")("crates/agent/install.sh binary lookup (#7582)", () => {
   it("installs the binary from the workspace target dir reported by cargo metadata", () => {
     const custom = path.join(work, "custom-target");
     fakeBinary(custom, "from-metadata");
@@ -131,7 +131,7 @@ describe.skipIf(process.platform === "win32")("agent/install.sh binary lookup (#
     );
   });
 
-  it("still accepts a legacy agent/target build", () => {
+  it("still accepts a legacy crates/agent/target build", () => {
     fakeBinary(path.join(repo, "agent", "target"), "from-agent-target");
     const dest = path.join(work, "stage");
 

@@ -9,14 +9,14 @@
 //! attempt/max-attempt counters. The [`TransferEntry`] record and the
 //! `entry_from_*` folds mirror the frontend `TransferEntry` and the
 //! `transferEntryFrom{Seed,Progress,Snapshot}` helpers one-to-one
-//! (`src/types/transfer.ts`), so the render cut was a pure parity swap.
+//! (`app/src/types/transfer.ts`), so the render cut was a pure parity swap.
 //!
 //! # Scope — the queue *view*, not the transfer engine
 //!
 //! This store owns only the **queue-panel view**: which transfers the panel shows
 //! and each row's derived render state. It deliberately does **not** model the
 //! backend transfer engine — the `sftp_download` / `sftp_upload` byte-pump
-//! (`src-tauri/src/files/transfer`) that produces the `transfer-progress` events —
+//! (`app/src-tauri/src/files/transfer`) that produces the `transfer-progress` events —
 //! nor the per-window ownership scoping of a transfer (#1951 / #1964), which is
 //! frontend presentation. The store learns of a transfer only through the
 //! `seed` / `progress` folds (the engine folds progress server-side, #2387).
@@ -299,17 +299,17 @@ impl From<&crate::files::transfer::TransferProgress> for TransferProgress {
 
 /// Time constant (ms) of the time-weighted EMA applied to the delta-derived
 /// throughput fallback — mirror of `RATE_TAU_MS` in
-/// `src/utils/byteRate.ts`. A burst of events milliseconds apart barely moves
+/// `app/src/utils/byteRate.ts`. A burst of events milliseconds apart barely moves
 /// the estimate; a long stall pulls it down proportionally.
 const RATE_TAU_MS: f64 = 3000.0;
 
 /// EMA weight blending a fresh ETA sample with the previous row's ETA — mirror
-/// of `ETA_SMOOTHING_ALPHA` in `src/types/transfer.ts`.
+/// of `ETA_SMOOTHING_ALPHA` in `app/src/types/transfer.ts`.
 const ETA_SMOOTHING_ALPHA: f64 = 0.4;
 
 /// Blend one interval's instantaneous throughput into `prev_rate` with a
 /// time-weighted EMA (`alpha = 1 - exp(-Δt/τ)`), mirroring `blendRate` in
-/// `src/utils/byteRate.ts`. Seeds with the instantaneous rate when there is no
+/// `app/src/utils/byteRate.ts`. Seeds with the instantaneous rate when there is no
 /// previous rate; returns `prev_rate` for a non-positive interval.
 fn blend_rate(prev_rate: Option<u64>, delta_bytes: u64, delta_ms: u64) -> Option<u64> {
     if delta_ms == 0 {
@@ -327,7 +327,7 @@ fn blend_rate(prev_rate: Option<u64>, delta_bytes: u64, delta_ms: u64) -> Option
 }
 
 /// Estimate whole seconds remaining (mirror of `computeEtaSeconds` in
-/// `src/types/transfer.ts`): `None` unless `active`; a backend ETA `> 0` wins;
+/// `app/src/types/transfer.ts`): `None` unless `active`; a backend ETA `> 0` wins;
 /// otherwise `remaining / speed`, EMA-smoothed against `prev_eta`, clamped to at
 /// least one second while bytes remain.
 fn derive_eta(

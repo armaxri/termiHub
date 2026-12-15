@@ -7,9 +7,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import "../../../src/styles/global.css";
+import "../../../app/src/styles/global.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
+import { TooltipProvider } from "../../../app/src/components/ui";
 import { LargePasteDialog } from "../../../src/components/Terminal/LargePasteDialog";
 import type { PasteConfirmDetails } from "../../../src/components/Terminal/pasteSafety";
 

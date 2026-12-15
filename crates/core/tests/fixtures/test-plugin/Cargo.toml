@@ -1,5 +1,5 @@
 # Test fixture only — a minimal native plugin `cdylib` used by the host-loader
-# round-trip test (`core/tests/plugin_host_roundtrip.rs`, #1995). It is NOT a
+# round-trip test (`crates/core/tests/plugin_host_roundtrip.rs`, #1995). It is NOT a
 # workspace member: the empty `[workspace]` table below makes it its own
 # workspace root so the parent workspace ignores it, and the round-trip test
 # builds it on demand with `cargo build`.

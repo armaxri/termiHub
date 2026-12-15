@@ -10,9 +10,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import "../../../src/styles/global.css";
+import "../../../app/src/styles/global.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
+import { TooltipProvider } from "../../../app/src/components/ui";
 import { TerminalPluginExitOverlay } from "../../../src/components/Terminal/TerminalPluginExitOverlay";
 import {
   setPluginSandboxTransportForTest,
@@ -25,7 +25,7 @@ import type {
   SnapshotFrame,
   Subscription,
   Transport,
-} from "../../../src/services/transport";
+} from "../../../app/src/services/transport";
 
 const params = new URLSearchParams(location.search);
 applyTheme(params.get("theme") === "light" ? "light" : "dark");

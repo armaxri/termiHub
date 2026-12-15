@@ -6,7 +6,7 @@
  * test that made the real app throw. Read through the `getJsErrors` bridge verb
  * with a since-cursor, so the harness diffs "errors added during this test".
  *
- * This module lives under `src/testbridge/` and is imported only by the lazily
+ * This module lives under `app/src/testbridge/` and is imported only by the lazily
  * loaded `TestBridge` chunk, which `TerminalView` loads behind the build-time
  * `VITE_TEST_BRIDGE === "1"` constant. A production bundle therefore carries
  * none of it, and the capture is installed only when test mode is on.

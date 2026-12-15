@@ -4,11 +4,11 @@
 
 These are the `tests/fixtures/ssh-keys/ecdsa_{256,384,521}` test keys re-encoded
 as traditional OpenSSL SEC1 PEM (`-----BEGIN EC PRIVATE KEY-----`). The unit
-tests in `core/src/backends/ssh/key_load_legacy_pem_tests.rs` load them and
+tests in `crates/core/src/backends/ssh/key_load_legacy_pem_tests.rs` load them and
 check the result against the matching `.pub` file in `tests/fixtures/ssh-keys/`.
 
 The PKCS#1, PKCS#8 and named-curve SEC1 files below are the same test keys in
-the other PEM formats. `core/src/backends/ssh/key_load_format_matrix_tests.rs`
+the other PEM formats. `crates/core/src/backends/ssh/key_load_format_matrix_tests.rs`
 loads every format with no, the correct, a wrong and an empty passphrase
 (#5503).
 

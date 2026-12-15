@@ -9,7 +9,7 @@
  * exactly as before on every other install), and checks the scheme again:
  * `http:`, `https:` and `mailto:` only.
  *
- * Nothing in `src/` may import the opener plugin: ESLint forbids it and
+ * Nothing in `app/src/` may import the opener plugin: ESLint forbids it and
  * `openExternalUrl.guard.test.ts` scans for it (which is why its module name
  * is not spelled out here). The webview holds no
  * opener capability, so a direct call would fail at runtime anyway.

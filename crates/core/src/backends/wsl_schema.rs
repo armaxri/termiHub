@@ -3,7 +3,7 @@
 //! The WSL backend (`backends::wsl`) only compiles and registers on Windows,
 //! but its schema is plain data: this module builds it on every platform from
 //! a given distribution list, so the desktop's golden connection-type fixture
-//! (`src-tauri/src/ipc_wire_fixtures.rs`) can serialise the real WSL form with
+//! (`app/src-tauri/src/ipc_wire_fixtures.rs`) can serialise the real WSL form with
 //! fixed distributions on the macOS/Linux machines that generate it.
 
 use crate::connection::{

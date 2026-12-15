@@ -1112,7 +1112,7 @@ async fn run_immediate_update(
 ///
 /// The connected-host guard is intentionally skipped: the notice *is* the
 /// courtesy. On a **Windows** host the agent cannot self-swap a running binary
-/// (`agent/src/update/apply.rs` is Unix-only), so this falls back to the
+/// (`crates/agent/src/update/apply.rs` is Unix-only), so this falls back to the
 /// immediate deploy path — exactly today's behaviour, with the guard intact.
 async fn run_coordinated_update(
     force: bool,

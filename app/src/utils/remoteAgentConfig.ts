@@ -12,7 +12,7 @@ import { readConfigBoolean, readConfigNumber, readConfigString } from "./connect
  * is rendered from the static `AGENT_SCHEMA`, so the editor holds its state as
  * an unstructured `Record<string, unknown>` like every other schema-driven
  * form. Moving between that bag and the `RemoteAgentConfig` DTO (a ts-rs type
- * with **no** index signature, mirroring `core/src/config` / the Rust source of
+ * with **no** index signature, mirroring `crates/core/src/config` / the Rust source of
  * truth) previously used `as unknown as` erasures in both directions.
  *
  * These helpers replace those erasures with genuine, field-by-field

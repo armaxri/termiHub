@@ -1,7 +1,7 @@
 //! Persisted model of scheduled runs: `schedules.json`.
 //!
 //! Every struct is camelCase over the wire. The TypeScript DTOs in
-//! `src/types/schedule.ts` are generated from these types via ts-rs
+//! `app/src/types/schedule.ts` are generated from these types via ts-rs
 //! (#3088); `skip_serializing_if` fields are absent (not `null`) on the
 //! wire, so they are emitted as optional `field?: T`.
 

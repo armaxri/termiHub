@@ -48,7 +48,7 @@
 //! * Existing fields/variants/symbols are **never** reordered, removed, retyped
 //!   or given a new meaning within a major.
 //!
-//! The rule is enforced by the layout-freeze test in `plugin-api/tests/abi_layout.rs`,
+//! The rule is enforced by the layout-freeze test in `crates/plugin-api/tests/abi_layout.rs`,
 //! which pins every 1.0 field offset, every frozen struct's size, and every enum
 //! discriminant.
 //!

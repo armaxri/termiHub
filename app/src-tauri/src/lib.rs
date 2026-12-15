@@ -1188,7 +1188,7 @@ pub fn run() -> anyhow::Result<()> {
                 }
             }
             // In WebSocket test-bridge mode, widen `connect-src` so the in-app
-            // bridge's `ws://127.0.0.1:<port>` client (`src/testbridge/wsClient.ts`)
+            // bridge's `ws://127.0.0.1:<port>` client (`app/src/testbridge/wsClient.ts`)
             // is permitted by the built bundle's secure-origin (`tauri://localhost`)
             // CSP — otherwise WebKit rejects the socket with `SecurityError` and the
             // automated full-app system-test lane never connects (#2480).

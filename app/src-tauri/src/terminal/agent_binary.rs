@@ -11,7 +11,7 @@
 //!
 //! - **SHA-256 checksum** against the `.sha256` sidecar;
 //! - **Ed25519 signature** against the `.sig` sidecar and the release key
-//!   compiled in from `agent/keys/update-signing.pub.pem` (#3330), using
+//!   compiled in from `crates/agent/keys/update-signing.pub.pem` (#3330), using
 //!   the same `termihub_core::agent_update_signature` code the agent gates its
 //!   own self-updates on.
 //!

@@ -24,7 +24,7 @@ which is exactly what these fixtures exist to catch.
 
 (The fixtures are plain JSON so a `vitest` loader can replay them against the
 TS implementation too — a genuine dual-run. The reconnect-backoff vectors are
-dual-run: `src/utils/reconnectBackoff.golden.test.ts` replays every file under
+dual-run: `app/src/utils/reconnectBackoff.golden.test.ts` replays every file under
 `golden/reconnect_backoff/` against the TypeScript engine, which also pins the
 shared reconnect policy constants on both sides (#3730). The other utils are
 loaded by the Rust `cargo test` side only; there the TS side remains the
@@ -33,7 +33,7 @@ authoring source rather than a second reader.)
 ## Layout
 
 ```
-core/tests/fixtures/golden/
+crates/core/tests/fixtures/golden/
   README.md                 # this file
   <util>/                   # one directory per ported util
     <function>.json         # one fixture file per exported function
@@ -83,7 +83,7 @@ Nodes use the same shape both languages serialize to:
 
 ## Matcher conventions
 
-The shared runner (`core/tests/support/golden.rs`, see below) compares
+The shared runner (`crates/core/tests/support/golden.rs`, see below) compares
 `expected` to the serialized actual result structurally, with two deliberate
 relaxations:
 
@@ -100,7 +100,7 @@ Object key sets must match exactly — so omit optional fields (`sizes`,
 ## Shared runner
 
 The loader, the structural matcher above, and the driver loop live **once** in
-`core/tests/support/golden.rs` — a test-only support module (not a `cargo test`
+`crates/core/tests/support/golden.rs` — a test-only support module (not a `cargo test`
 target of its own; it sits in a subdirectory). It exposes three items:
 
 - `run_golden_suite(util, min_cases, run_case)` — loads every `*.json` under
@@ -114,17 +114,17 @@ target of its own; it sits in a subdirectory). It exposes three items:
   helper, exposed for direct use if ever needed (the driver uses them itself).
 
 A per-util `*_golden.rs` file therefore contains **only** its `run_case`
-mapping plus a one-line `#[test]`. See `core/tests/panel_tree_golden.rs` for the
+mapping plus a one-line `#[test]`. See `crates/core/tests/panel_tree_golden.rs` for the
 worked example.
 
 ## Adding a new port's golden vectors
 
-1. **Extract the vectors from the TS suite.** For the util's `src/utils/<util>.test.ts`,
+1. **Extract the vectors from the TS suite.** For the util's `app/src/utils/<util>.test.ts`,
    capture each interesting case as `{name, input, args?, expected}` and group
    the cases per exported function into `golden/<util>/<function>.json` with the
    `{operation, cases}` envelope above. `operation` is the exported (camelCase)
    TS function name; `expected` is its result serialized to JSON.
-2. **Add the runner.** Create `core/tests/<util>_golden.rs`:
+2. **Add the runner.** Create `crates/core/tests/<util>_golden.rs`:
 
    ```rust
    mod support;

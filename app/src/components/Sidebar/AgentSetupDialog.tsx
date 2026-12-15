@@ -155,7 +155,7 @@ function isWindowsSuffix(s: ArchSuffix): boolean {
 /**
  * The release-asset file-name tail for an arch suffix: Windows agents are
  * published as `termihub-agent-windows-<arch>.exe` (the shared scheme in
- * `core/src/agent_release_asset.rs`, #4302).
+ * `crates/core/src/agent_release_asset.rs`, #4302).
  */
 function assetFileTail(s: ArchSuffix): string {
   return isWindowsSuffix(s) ? `${s}.exe` : s;

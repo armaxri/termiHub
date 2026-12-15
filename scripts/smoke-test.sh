@@ -241,7 +241,7 @@ if [ "$PLATFORM" = "macos" ]; then
         exit 1
     fi
 
-    # The durable app log (src-tauri/src/utils/file_log.rs). The frontend's
+    # The durable app log (app/src-tauri/src/utils/file_log.rs). The frontend's
     # startup `load_connections_and_folders` IPC call logs IPC_MARKER
     # (commands/connection.rs); seeing it proves the webview loaded the bundled
     # frontend and reached the backend — the same signal the release smokes use,

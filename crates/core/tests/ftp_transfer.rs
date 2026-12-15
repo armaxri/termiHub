@@ -4,7 +4,7 @@
 //! Exercises the streaming data-plane primitive
 //! [`termihub_core::backends::ftp::run_attempt`] (issue #1336) against the seeded
 //! FTP Docker fixture. Where the unit tests in
-//! `core/src/backends/ftp/transfer.rs` only cover the value types, these tests
+//! `crates/core/src/backends/ftp/transfer.rs` only cover the value types, these tests
 //! drive real bytes over a real ProFTPD server and assert:
 //!
 //!   * **byte-exact download** of a known 1 MiB fixture file (RETR),

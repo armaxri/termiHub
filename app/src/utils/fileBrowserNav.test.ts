@@ -462,7 +462,7 @@ describe("sortNeedsMenu (#5832)", () => {
   });
 
   it("mirrors the CSS container queries that hide the columns", () => {
-    const css = readFileSync("src/components/Sidebar/FileBrowser.css", "utf8");
+    const css = readFileSync("app/src/components/Sidebar/FileBrowser.css", "utf8");
     for (const [col, min] of Object.entries(SORT_COLUMN_MIN_WIDTH)) {
       const query = new RegExp(
         `@container file-browser \\(max-width: ${min - 1}px\\) \\{[^@]*file-browser__col--${col}`

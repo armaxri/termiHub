@@ -59,7 +59,7 @@ export interface ClassifiedAgentError {
 /**
  * Agent-only backend error-code slugs mapped to their frontend category.
  * The keys are typed against the ts-rs-generated {@link IpcErrorCode} (the Rust
- * single source of truth in `src-tauri/src/utils/errors.rs`), so a slug rename
+ * single source of truth in `app/src-tauri/src/utils/errors.rs`), so a slug rename
  * or removal on the backend is a compile error here rather than silent drift.
  * Classifying by these codes (rather than by matching English message text) is
  * what makes the outcome correct under any locale or rewording.

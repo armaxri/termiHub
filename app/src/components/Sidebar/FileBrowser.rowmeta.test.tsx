@@ -262,7 +262,7 @@ describe("FileBrowser – no header without its column (#5623)", () => {
 // load-bearing rules directly.
 describe("FileBrowser.css – truncation + scroll rules (#5623, #2798)", () => {
   // Vitest runs from the repo root, so resolve the stylesheet against cwd.
-  const css = readFileSync("src/components/Sidebar/FileBrowser.css", "utf8");
+  const css = readFileSync("app/src/components/Sidebar/FileBrowser.css", "utf8");
 
   /** Return the declaration body of `<selector> { ... }` (first match), or "". */
   function ruleBody(selector: string): string {

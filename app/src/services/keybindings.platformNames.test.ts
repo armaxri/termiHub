@@ -152,7 +152,7 @@ describe("hints name the effective key (#7188)", () => {
   });
 });
 
-/** Every non-test source file under `src/`. */
+/** Every non-test source file under `app/src/`. */
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);

@@ -9,7 +9,7 @@ answers one zone, :data:`STUB_ZONE`, with the fixed records in
 :data:`STUB_RECORDS`; any other name/type gets an empty ``NOERROR`` answer. The
 expected *rendered* values (what the panel's Value column shows) are in
 :data:`STUB_EXPECTED_VALUES`, matching ``format_rdata`` in
-``core/src/network/dns.rs``.
+``crates/core/src/network/dns.rs``.
 
 Use it as a context manager::
 

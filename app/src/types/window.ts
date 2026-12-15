@@ -31,7 +31,7 @@ export const MAIN_WINDOW_LABEL = "main";
 /**
  * A native window known to the app, for the window picker (#1901/#1902).
  * `tabCount` is `null`/absent until the window reports one (#1910). Generated
- * from `src-tauri/src/commands/window.rs` via ts-rs (#3088).
+ * from `app/src-tauri/src/commands/window.rs` via ts-rs (#3088).
  */
 export type { WindowInfo };
 
@@ -94,7 +94,7 @@ export interface HandoffTab {
   /**
    * A moved form editor's unsaved values (#4500), restored into the editor in
    * the destination window, which stays dirty. Never holds a typed secret:
-   * secret fields travel empty (see `src/utils/formDraftSecrets.ts`).
+   * secret fields travel empty (see `app/src/utils/formDraftSecrets.ts`).
    */
   formDraft?: FormDraftSnapshot;
   /**
@@ -179,7 +179,7 @@ export type MoveWindowTarget =
  * One window's captured layout slice, reported to the backend aggregation
  * authority and read back when the main window assembles the full multi-window
  * last-session / workspace document (#1925). See
- * `src/utils/windowPersistence.ts`. Generated from `src-tauri/src/window/mod.rs`
+ * `app/src/utils/windowPersistence.ts`. Generated from `app/src-tauri/src/window/mod.rs`
  * via ts-rs (#3088).
  */
 export type { WindowLayoutReport } from "./generated/WindowLayoutReport";

@@ -333,7 +333,7 @@ describe("plugins waiting for a switch or trust (#6922)", () => {
     return { manifest: manifest({ name: "Kube", extensions }), state, errorMessage };
   }
 
-  // The host's refusals, verbatim (core/src/plugin/host.rs HostError).
+  // The host's refusals, verbatim (crates/core/src/plugin/host.rs HostError).
   const DISABLED =
     "native plugins are disabled; enable native plugins and trust this plugin to load it";
   const UNTRUSTED =

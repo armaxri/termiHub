@@ -4,7 +4,7 @@ import { BUILTIN_LANGUAGE_IDS } from "./monacoCustomLanguages";
 
 // Guard against mock drift.
 //
-// The global test setup (`src/test/setup.ts`) mocks
+// The global test setup (`app/src/test/setup.ts`) mocks
 // `monaco.languages.getLanguages()` with a hard-coded language list that other
 // suites — notably `monacoLanguages.test.ts` (the language picker) — assert
 // against. If a built-in custom language is added to / removed from the real

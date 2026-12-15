@@ -24,7 +24,7 @@ interface GitBashSetupDialogProps {
  * the user acts: "Install in terminal" opens a local tab pre-loaded with the
  * winget command (reusing the shared `guideTerminalInstall` primitive), and
  * "Open git-scm.com" deep-links the official installer for machines without
- * winget. Composed from the shared `src/components/ui/` primitives — no bespoke
+ * winget. Composed from the shared `app/src/components/ui/` primitives — no bespoke
  * dialog CSS. Mirrors the X-server VcXsrv consent prompt.
  */
 export function GitBashSetupDialog({

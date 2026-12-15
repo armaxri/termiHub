@@ -219,7 +219,7 @@ describe("FileMoveConflictDialog 'Do the same for the rest' contrast (#6621)", (
   it("draws the checkbox label in --text-primary, like the radio labels", async () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
-    const css = readFileSync(join(process.cwd(), "src/components/ui/ui.css"), "utf8");
+    const css = readFileSync(join(process.cwd(), "app/src/components/ui/ui.css"), "utf8");
     const rule = css.match(/\.ui-confirm__ask-again \{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toContain("color: var(--text-primary);");
     expect(rule).not.toContain("--text-secondary");

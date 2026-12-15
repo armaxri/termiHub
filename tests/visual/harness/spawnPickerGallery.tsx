@@ -15,9 +15,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
-import "../../../src/styles/global.css";
+import "../../../app/src/styles/global.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
+import { TooltipProvider } from "../../../app/src/components/ui";
 import { SpawnPicker } from "../../../src/components/Spawn/SpawnPicker";
 import type { SpawnOptions } from "../../../src/services/api";
 

@@ -8,8 +8,8 @@
 
       * scripts/internal/assert-no-test-signing-key.sh (#4083): the binary must not
         embed the TEST-ONLY update-signing key (the base64 body of
-        agent/keys/test-only/update-signing-TEST-ONLY.pub.pem, compiled in only by
-        `--features test-hooks`), and agent/keys/update-signing.pub.pem must not
+        crates/agent/keys/test-only/update-signing-TEST-ONLY.pub.pem, compiled in only by
+        `--features test-hooks`), and crates/agent/keys/update-signing.pub.pem must not
         list it;
       * scripts/internal/assert-no-agent-test-hooks.sh (#4362): the binary must not
         contain the env-var names that arm the agent's test hooks (compiled in by
@@ -60,7 +60,7 @@ try {
         exit 2
     }
 
-    # <file under agent/src> <regex whose group 1 is the name>: same definitions
+    # <file under crates/agent/src> <regex whose group 1 is the name>: same definitions
     # as assert-no-agent-test-hooks.sh. \x22 is a double quote.
     $hookNames = @()
     if (-not $SkipTestHooks) {
@@ -76,7 +76,7 @@ try {
                 if ($m.Success) { $name = $m.Groups[1].Value; break }
             }
             if (-not $name) {
-                [Console]::Error.WriteLine("assert-no-agent-test-artifacts: test-hook env name not found in agent/src/$($def[0])")
+                [Console]::Error.WriteLine("assert-no-agent-test-artifacts: test-hook env name not found in crates/agent/src/$($def[0])")
                 exit 2
             }
             $hookNames += $name
@@ -96,7 +96,7 @@ try {
     $data = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($Binary))
     foreach ($needle in $keyLines) {
         if ($data.IndexOf($needle, [StringComparison]::Ordinal) -ge 0) {
-            [Console]::Error.WriteLine("ERROR: $Binary embeds the TEST-ONLY update-signing key: it was built with the test-hooks feature and must never ship (see agent/keys/test-only/README.md)")
+            [Console]::Error.WriteLine("ERROR: $Binary embeds the TEST-ONLY update-signing key: it was built with the test-hooks feature and must never ship (see crates/agent/keys/test-only/README.md)")
             $found = $true
             break
         }

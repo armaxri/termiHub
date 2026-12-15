@@ -14,8 +14,8 @@ pixels on X11 and Windows, points on macOS (physical / scale). A
 on a calibrated window.
 
 :func:`expected_placement` mirrors ``place_at_point`` in
-``src-tauri/src/window/geometry.rs`` and ``TEAR_OFF_GRAB`` in
-``src-tauri/src/commands/window_drop.rs``. If those change, change these too:
+``app/src-tauri/src/window/geometry.rs`` and ``TEAR_OFF_GRAB`` in
+``app/src-tauri/src/commands/window_drop.rs``. If those change, change these too:
 the grades then fail on the difference, not on a silent drift.
 """
 

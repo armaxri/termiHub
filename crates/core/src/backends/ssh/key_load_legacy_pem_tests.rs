@@ -1,6 +1,6 @@
 //! Regression matrix for passphrase-protected legacy-PEM EC keys (#845, #5500).
 //!
-//! The fixtures in `core/tests/fixtures/legacy-pem/` are the repo's
+//! The fixtures in `crates/core/tests/fixtures/legacy-pem/` are the repo's
 //! `tests/fixtures/ssh-keys/ecdsa_{256,384,521}` test keys re-encoded as
 //! traditional OpenSSL SEC1 PEM, so every load is checked against the known
 //! public key in the matching `.pub` file, not just "some key came out".

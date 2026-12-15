@@ -2,7 +2,7 @@
  * Wire envelopes for the stateless-UI projection substrate (#2149).
  *
  * These types are generated via ts-rs from the Rust `serde` structs in
- * `src-tauri/src/projection/frame.rs` (#3088), so the two sides
+ * `app/src-tauri/src/projection/frame.rs` (#3088), so the two sides
  * cannot drift. They are transport-neutral: identical whether they ride Tauri
  * IPC (desktop) or JSON-RPC over WebSocket (remote-client mode). See
  * `docs/architecture/projection.md#intents-frames-and-versions`.

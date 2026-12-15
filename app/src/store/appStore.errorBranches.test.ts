@@ -12,7 +12,7 @@ import { failureTo } from "@/test/toastFailure";
  * directly, mock the service boundary, and pin the previously-dark branches:
  * API/backend rejections, optimistic-rollback paths, and the "unknown id /
  * empty / no-active-tab" guards that used to `return` (or `return state`)
- * silently. Actions that already live in `src/store/slices/*` are intentionally
+ * silently. Actions that already live in `app/src/store/slices/*` are intentionally
  * out of scope (they carry their own coverage) — everything here is still in
  * `appStore.ts`.
  */

@@ -26,12 +26,12 @@ nightly lane, [`plugin-sandbox-nightly.yml`](../../.github/workflows/plugin-sand
 (develop daily, dispatched by [`scheduled-dispatch.yml`](../../.github/workflows/scheduled-dispatch.yml)
 so it runs develop's copy of the workflow; main weekly on its own cron):
 
-- **IPC fuzzing** — `cargo-fuzz` targets in `plugin-runner/fuzz/`: `host_decode`
+- **IPC fuzzing** — `cargo-fuzz` targets in `crates/plugin-runner/fuzz/`: `host_decode`
   (the host decoding runner frames, the untrusted direction), `runner_decode`
   (the runner decoding host frames) and `frame_roundtrip` (well-formed messages
   survive encode, arbitrarily short reads and decode). 60 s per target on a
   corpus cached between runs and re-seeded from the real encoder. The fuzz crate
-  is its own workspace on a pinned nightly (`plugin-runner/fuzz/nightly-toolchain`),
+  is its own workspace on a pinned nightly (`crates/plugin-runner/fuzz/nightly-toolchain`),
   so its dependencies never enter the main build. Run locally:
 
   ```bash
@@ -40,7 +40,7 @@ so it runs develop's copy of the workflow; main weekly on its own cron):
   scripts/internal/plugin-ipc-fuzz.sh --seconds 60
   ```
 
-- **Performance gate** — `core/tests/plugin_runner_perf.rs` (ignored, release
+- **Performance gate** — `crates/core/tests/plugin_runner_perf.rs` (ignored, release
   build, Linux, macOS and Windows) measures the sandboxed `echo-backend` against
   the [budget table](#plugin-sandbox-performance-budget) and fails on any breach.
   All breaches of one run are reported together. With `TERMIHUB_REPORT_DIR` set,
@@ -56,7 +56,7 @@ so it runs develop's copy of the workflow; main weekly on its own cron):
 
 The budgets are absolute ceilings, not "within N % of the last run": hosted CI runners vary too
 much between runs for a stored baseline. They are the constants `BUDGET_*` in
-`core/tests/plugin_runner_perf.rs`; change the code and this table together.
+`crates/core/tests/plugin_runner_perf.rs`; change the code and this table together.
 
 | Metric                         | Budget                                 | Measured over                        |
 | ------------------------------ | -------------------------------------- | ------------------------------------ |

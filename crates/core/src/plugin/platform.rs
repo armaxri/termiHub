@@ -30,7 +30,7 @@ use std::path::{Component, Path};
 
 /// The Rust target triple this host was compiled for (e.g.
 /// `x86_64-unknown-linux-gnu`), forwarded from cargo's `TARGET` by
-/// `core/build.rs`.
+/// `crates/core/build.rs`.
 pub const HOST_TARGET_TRIPLE: &str = env!("TERMIHUB_TARGET_TRIPLE");
 
 /// Maximum length of a target-triple key in a manifest `libraries` map.

@@ -7,7 +7,7 @@
 //! `spawn()`, which applies [`guard`] before spawning and [`adopt`] right after:
 //!
 //! - **All platforms:** [`guard`] sets `TERMIHUB_TEST_PARENT_PID` to this test
-//!   process's PID. The agent (see `agent/src/test_parent_watchdog.rs`) then
+//!   process's PID. The agent (see `crates/agent/src/test_parent_watchdog.rs`) then
 //!   watches that PID and exits once it is gone; daemons it spawns inherit the
 //!   variable and do the same. The agent ignores the variable when unset, and
 //!   a default `--release` agent does not contain the watchdog at all (#4362):

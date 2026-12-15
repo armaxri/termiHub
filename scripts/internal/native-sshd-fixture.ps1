@@ -6,7 +6,7 @@
 .DESCRIPTION
     Windows twin of native-sshd-fixture.sh (which forwards here from Git Bash).
     The Docker SSH fixtures only run on Linux; this stands up Windows' own
-    OpenSSH server so the sshd-only journeys (core/tests/ssh_native.rs and the
+    OpenSSH server so the sshd-only journeys (crates/core/tests/ssh_native.rs and the
     agent reconnect UI grade) run on the windows runner too.
 
     Unlike macOS/Linux, Win32-OpenSSH cannot run unprivileged: it must run as

@@ -8,7 +8,7 @@ fan-out stepping the identical version sequence.
 
 Phase 1 migrates no domain onto the substrate, so these run against the
 test-only ``diag.counter`` diagnostic region installed in test-bridge mode (see
-``src-tauri/src/commands/projection_diag.rs``). The assertions live in the
+``app/src-tauri/src/commands/projection_diag.rs``). The assertions live in the
 reusable :class:`~termihub_harness.ProjectionHarness` mixin, so a Phase-2 domain
 (tunnels, layout, session) asserts *its* projection the same way — see that
 class's docstring.

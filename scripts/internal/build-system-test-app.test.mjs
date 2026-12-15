@@ -1,6 +1,6 @@
 // @vitest-environment node
 // build-system-test-app.sh must bake develop's agent into a test app built on
-// any branch (#7447): src-tauri/build.rs takes TERMIHUB_BUILD_BRANCH from git
+// any branch (#7447): app/src-tauri/build.rs takes TERMIHUB_BUILD_BRANCH from git
 // otherwise, and every branch but develop downloads main's stale `dev-latest`.
 import { describe, it, expect } from "vitest";
 import { spawnSync } from "node:child_process";
@@ -50,7 +50,7 @@ describeUnix("build-system-test-app.sh agent download tag (#7447)", () => {
 
   it("gives a release build the version tag, and a dev-flagged one the branch tag", () => {
     const { version } = JSON.parse(
-      readFileSync(new URL("../../src-tauri/tauri.conf.json", import.meta.url), "utf8")
+      readFileSync(new URL("../../app/src-tauri/tauri.conf.json", import.meta.url), "utf8")
     );
     const expected = version.endsWith("-dev") ? "dev-develop-latest" : `v${version}`;
     expect(agentTag(["--release"])).toBe(expected);

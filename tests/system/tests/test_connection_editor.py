@@ -18,7 +18,7 @@ so they are dropped by design (each old test was written defensively — it
 ``return``ed early when its element was absent — so it had become a silent
 no-op):
 
-* **Auto-extract host:port (PR #195)** — ``src/utils/parseHostPort.ts`` exists
+* **Auto-extract host:port (PR #195)** — ``app/src/utils/parseHostPort.ts`` exists
   but is not wired into the editor (no call site), so typing ``host:port`` no
   longer splits the port out.
 * **Monitoring / file-browser toggles per type (PR #362)** — the SSH connection

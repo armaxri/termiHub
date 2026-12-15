@@ -35,13 +35,13 @@ import { parseCliArgs } from "./cli-args.mjs";
 /** Source trees that ship in a release artifact (desktop app, core, agent, plugin API, plugin runner, Windows security helper, RDP sidecar). */
 export const SCAN_ROOTS = [
   "src",
-  "src-tauri/src",
-  "core/src",
-  "agent/src",
-  "plugin-api/src",
-  "plugin-runner/src",
-  "win-security/src",
-  "rdp-sidecar/src",
+  "app/src-tauri/src",
+  "crates/core/src",
+  "crates/agent/src",
+  "crates/plugin-api/src",
+  "crates/plugin-runner/src",
+  "crates/win-security/src",
+  "crates/rdp-sidecar/src",
 ];
 
 export const SCAN_EXTENSIONS = [".ts", ".tsx", ".rs"];

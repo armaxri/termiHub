@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 /// (`chacha20-poly1305@openssh.com`, `curve25519-sha256`, …).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct SshNegotiatedAlgorithms {
     /// The key-exchange method (`curve25519-sha256`).

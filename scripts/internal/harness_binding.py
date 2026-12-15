@@ -1,7 +1,7 @@
 """Bind the system-test harness's UI-copy and store-key literals to the app (#7310).
 
 ``check-testid-drift.py`` binds the harness's ``data-testid`` selectors to
-``src/**``. Two more kinds of literal tie the harness to the app, and until now
+``app/src/**``. Two more kinds of literal tie the harness to the app, and until now
 nothing checked them before a merge:
 
 * **UI copy** — a string the harness compares with *rendered text*
@@ -27,7 +27,7 @@ an f-string.
 A copy reference is **bound** when the app can render it. In order:
 
 1. the literal, with whitespace collapsed, occurs in a non-test source of the
-   app (``src/**`` TypeScript, and the Rust of ``src-tauri``, ``core`` and
+   app (``app/src/**`` TypeScript, and the Rust of ``src-tauri``, ``core`` and
    ``agent``, whose messages the UI shows); comments do not count;
 2. it matches a message *template* of the app: a string with ``{name}`` or
    ``${expr}`` placeholders, such as the catalog's ``"To save: {list}."``;
@@ -84,7 +84,7 @@ _TEST_FILE = re.compile(r"\.(test|spec)\.[tj]sx?$")
 _SOURCE_SUFFIXES = {".ts", ".tsx"}
 
 #: Rust crates whose messages reach the UI, relative to the repository root.
-BACKEND_DIRS = ("src-tauri/src", "core/src", "agent/src")
+BACKEND_DIRS = ("app/src-tauri/src", "crates/core/src", "crates/agent/src")
 
 _ENTITIES = {"&apos;": "'", "&quot;": '"', "&amp;": "&", "&lt;": "<", "&gt;": ">", "&nbsp;": " "}
 
@@ -111,7 +111,7 @@ def _norm(text: str) -> str:
 
 
 def iter_app_sources(src_dir: Path) -> Iterator[Path]:
-    """The non-test TypeScript sources under ``src/``."""
+    """The non-test TypeScript sources under ``app/src/``."""
     for path in sorted(src_dir.rglob("*")):
         if path.suffix not in _SOURCE_SUFFIXES or not path.is_file():
             continue
@@ -251,7 +251,7 @@ def _is_phrase(piece: str) -> bool:
 
 _MEMBER = re.compile(r"^\s*(?:readonly\s+)?([A-Za-z_$][\w$]*)\s*(?:\?\s*)?[:(<]")
 
-#: The interfaces whose members ``getState`` serves (src/testbridge/TestBridge.tsx).
+#: The interfaces whose members ``getState`` serves (app/src/testbridge/TestBridge.tsx).
 STATE_ROOTS = ("AppState", "ComposedLayoutState")
 
 
@@ -690,7 +690,7 @@ def format_report(report: Report) -> list:
         lines.append(
             "Cannot read the app store's shape: no `interface "
             + "`, `interface ".join(report.unresolved_interfaces)
-            + "` under src/store/. Update STATE_ROOTS in scripts/internal/harness_binding.py."
+            + "` under app/src/store/. Update STATE_ROOTS in scripts/internal/harness_binding.py."
         )
     if report.unbound_copy:
         lines.append(
@@ -711,7 +711,7 @@ def format_report(report: Report) -> list:
         for ref in report.unbound_state:
             lines.append(f"  {ref.path}:{ref.line}: {ref.value!r}")
         lines.append(
-            "  The field was renamed or removed (src/store/slices/): update the path, or mark "
+            "  The field was renamed or removed (app/src/store/slices/): update the path, or mark "
             "a path that is meant not to resolve with `# unbound: <reason>`."
         )
     for path, line, problem in report.bad_markers:

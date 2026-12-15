@@ -28,7 +28,7 @@
 //!
 //! Test-only: compiled for this crate's own tests and, behind the
 //! `fixture-test-support` feature, for other crates' tests. Only
-//! `[dev-dependencies]` enable that feature. `core/tests/common` includes this
+//! `[dev-dependencies]` enable that feature. `crates/core/tests/common` includes this
 //! file directly, so every crate shares one copy of the logic.
 
 // A test-support module: its job is to fail the calling test loudly, so

@@ -1,7 +1,7 @@
 /**
  * Shared monotonic version guard for the projection bridges.
  *
- * Every `src/store/*Bridge.ts` caches the last projected view it received from its
+ * Every `app/src/store/*Bridge.ts` caches the last projected view it received from its
  * region so a hook that subscribes after the first diff — and the store's own
  * synchronous reads — still see the current picture. A cache like that must never
  * be clobbered by a **stale** (out-of-order / late-delivered) snapshot: an older

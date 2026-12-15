@@ -73,7 +73,7 @@ const SETTINGS_FILE_NAME: &str = "plugin-settings.json";
 /// `installed` / `active` / `disabled` / `error` / `incompatible`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "lowercase")]
 pub enum PluginState {
     /// Extracted and enabled, but not (yet) loaded into a running host — the
@@ -103,7 +103,7 @@ pub enum PluginState {
 /// this crate tracks for it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledPlugin {
     /// The plugin's validated `manifest.json`.
@@ -512,7 +512,7 @@ impl PluginManager {
     /// Install a plugin from a `.termihub-plugin` package.
     ///
     /// Validates the package (format + API compatibility), extracts it into
-    /// `plugins/<id>/` (replacing any prior install of the same id), records it
+    /// `docs/plugin-index/<id>/` (replacing any prior install of the same id), records it
     /// as enabled, and runs the enable hook. Serialized against other
     /// install/uninstall operations.
     ///
@@ -1047,7 +1047,7 @@ impl PluginManager {
     }
 
     /// Read a file from inside an installed plugin's directory. `relative` is a
-    /// path *within* `plugins/<id>/`; absolute or `..`-escaping paths are
+    /// path *within* `docs/plugin-index/<id>/`; absolute or `..`-escaping paths are
     /// refused. This is the helper the (later) theme/JS loaders use to pull
     /// asset bytes out of an installed plugin.
     pub fn read_file(&self, id: &str, relative: &str) -> Result<Vec<u8>, PluginManagerError> {
@@ -2092,7 +2092,7 @@ mod tests {
         assert_eq!(installed.state, PluginState::Installed);
         assert!(installed.installed_at > 0);
 
-        // Extracted to plugins/<id>/ with its files.
+        // Extracted to docs/plugin-index/<id>/ with its files.
         let plugin_dir = mgr.root().join("my-theme");
         assert!(plugin_dir.join(MANIFEST_FILE_NAME).exists());
         assert!(plugin_dir.join("themes/dark.json").exists());

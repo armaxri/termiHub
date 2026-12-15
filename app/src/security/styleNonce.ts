@@ -4,7 +4,7 @@
  *
  * The production CSP lets `<style>` elements apply only when they come from the
  * app's own bundle (`'self'`) or carry the per-load nonce Tauri mints. Tauri's
- * build step stamps every `<style>` in `index.html` with a placeholder nonce;
+ * build step stamps every `<style>` in `app/index.html` with a placeholder nonce;
  * for each page load, its asset protocol swaps the placeholder for a fresh
  * random value and appends `'nonce-<value>'` to `style-src` in the response's
  * CSP header (`tauri::manager::set_csp`).
@@ -12,7 +12,7 @@
  * xterm.js, Monaco, sonner, `react-remove-scroll` and `react-colorful` create
  * their stylesheets at runtime with `document.createElement("style")`. Their
  * contents are dynamic, so no build-time hash can cover them, and most offer no
- * nonce option. This module reads the nonce off `index.html`'s boot `<style>`
+ * nonce option. This module reads the nonce off `app/index.html`'s boot `<style>`
  * (the `nonce` content attribute is hidden from the DOM once the element is
  * parsed, but the `nonce` IDL property still returns it) and patches
  * `Document.prototype.createElement` / `createElementNS` so every `<style>`
@@ -30,7 +30,7 @@
  * evaluated (sonner does), so `main.tsx` imports it ahead of the app.
  */
 
-/** `id` of the inline `<style>` in `index.html` whose nonce is read. */
+/** `id` of the inline `<style>` in `app/index.html` whose nonce is read. */
 export const BOOT_STYLE_ID = "termihub-boot-style";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
@@ -43,7 +43,7 @@ let installedNonce: string | null = null;
 let restore: (() => void) | null = null;
 
 /**
- * The CSP style nonce Tauri stamped onto `index.html`'s boot `<style>`, or
+ * The CSP style nonce Tauri stamped onto `app/index.html`'s boot `<style>`, or
  * `null` when the page carries none (dev server, tests, missing element).
  */
 export function readStyleNonce(doc: Document = document): string | null {

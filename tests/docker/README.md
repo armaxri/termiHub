@@ -126,9 +126,9 @@ forwarded-GUI path. It backs the X-server provisioning epic (#1047); see
 [`docs/testing/manual.md`](../../docs/testing/manual.md) → _X11 / GUI forwarding_ for the full
 cross-platform manual matrix. The integration-fixtures workflow runs
 `render-check.sh` over a termiHub SSH session
-(`core/tests/ssh_x11.rs::x11_fixture_render_check_maps_a_window`), and runs
+(`crates/core/tests/ssh_x11.rs::x11_fixture_render_check_maps_a_window`), and runs
 the fixture's `xdpyinfo` over `x11-req` into a private host Xvfb
-(`core/tests/ssh_x11_req.rs`, #5584).
+(`crates/core/tests/ssh_x11_req.rs`, #5584).
 
 ```bash
 # Headless render check — proves a GUI client renders to an X server with NO
@@ -266,20 +266,20 @@ curl --cacert $CA --ssl-reqd ftp://ftpuser:ftppass@127.0.0.1:2401/pub/ # explici
 curl --cacert $CA ftps://ftpuser:ftppass@127.0.0.1:2402/pub/           # implicit FTPS
 ```
 
-The app-level Rust integration tests for the FTP backend live in `core/tests/`,
+The app-level Rust integration tests for the FTP backend live in `crates/core/tests/`,
 gated behind the `ftp` feature and skipping cleanly when the fixture is not up:
 
-- [`ftp_file_browser.rs`](../../core/tests/ftp_file_browser.rs) — listing, CRUD,
+- [`ftp_file_browser.rs`](../../crates/core/tests/ftp_file_browser.rs) — listing, CRUD,
   and symlink list/follow under `/links`.
-- [`ftp_transfer.rs`](../../core/tests/ftp_transfer.rs) — byte-exact
+- [`ftp_transfer.rs`](../../crates/core/tests/ftp_transfer.rs) — byte-exact
   up/download, `REST` kill/resume and concurrent transfers. The upload-resume
   path relies on `AllowStoreRestart on` in
   [`ftp-server/proftpd.conf.tmpl`](ftp-server/proftpd.conf.tmpl).
-- [`ftp_transfer_faults.rs`](../../core/tests/ftp_transfer_faults.rs) — the
+- [`ftp_transfer_faults.rs`](../../crates/core/tests/ftp_transfer_faults.rs) — the
   transfer queue under faults: a killed session retries and resumes, a stopped
   container exhausts the retries, cancel removes the partial. It kills sessions
   and stops/starts the container, restoring it on exit.
-- [`ftps_handshake.rs`](../../core/tests/ftps_handshake.rs) — explicit and
+- [`ftps_handshake.rs`](../../crates/core/tests/ftps_handshake.rs) — explicit and
   implicit FTPS against the test CA (`ftp-test-support` feature).
 
 Run them directly against the fixture with:
@@ -329,7 +329,7 @@ cargo test -p termihub-core --features vnc --test vnc -- --nocapture
 ```
 
 The app-level Rust integration test lives at
-[`core/tests/vnc.rs`](../../core/tests/vnc.rs) — gated behind the `vnc` feature
+[`crates/core/tests/vnc.rs`](../../crates/core/tests/vnc.rs) — gated behind the `vnc` feature
 and skipping cleanly when the fixture is not up (`require_docker!`). Because
 per-PR CI runs `-m "not integration"` and never brings up Docker, this live
 negotiate → authenticate → decode path is only exercised by a **local** run.
@@ -381,8 +381,8 @@ docker compose -f tests/docker/docker-compose.yml --profile rdp up -d --wait rdp
 cargo test -p termihub-core --features rdp-sidecar --test rdp -- --test-threads=1
 ```
 
-The suite ([`core/tests/rdp.rs`](../../core/tests/rdp.rs)) finds the helper via
-`$TERMIHUB_RDP_HELPER` or `rdp-sidecar/target/{debug,release}/`, and skips when
+The suite ([`crates/core/tests/rdp.rs`](../../crates/core/tests/rdp.rs)) finds the helper via
+`$TERMIHUB_RDP_HELPER` or `crates/rdp-sidecar/target/{debug,release}/`, and skips when
 the fixture or the helper is missing (hard-fails under `TERMIHUB_REQUIRE_DOCKER=1`).
 
 ## polkit (Linux OS re-auth verifier)

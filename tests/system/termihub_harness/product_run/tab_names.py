@@ -3,14 +3,14 @@
 The UI review of run ``20261123T215628Z`` saw every local tab, and its
 "Closed …" reopen toast, read "Terminal", and an agent's shell tab read
 "Shell: /bin/bash" with its session called "local session". New tabs
-are now named by ``src/utils/defaultTabTitle.ts``: a local tab after its shell,
+are now named by ``app/src/utils/defaultTabTitle.ts``: a local tab after its shell,
 numbered when the name is taken (``zsh``, ``zsh 2``); an agent's shell tab
 ``<agent> · bash``.
 
 :func:`local_tab_name_problems` grades the titles of several new local tabs,
 :func:`agent_tab_name_problems` one agent shell tab. A workspace's untitled
 shell tabs take the same names when it opens (#5899); :func:`workspace_titles`
-is the twin of ``applyDefaultTitles`` in ``src/utils/workspaceLayout.ts``.
+is the twin of ``applyDefaultTitles`` in ``app/src/utils/workspaceLayout.ts``.
 """
 
 from __future__ import annotations

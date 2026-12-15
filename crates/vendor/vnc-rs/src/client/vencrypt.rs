@@ -475,7 +475,7 @@ mod tests {
 
     /// The CA of termiHub's VeNCrypt test server (tests/docker/vnc-vencrypt-server).
     const FIXTURE_CA: &[u8] =
-        include_bytes!("../../../../tests/docker/vnc-vencrypt-server/certs/ca.crt");
+        include_bytes!("../../../../../tests/docker/vnc-vencrypt-server/certs/ca.crt");
 
     fn tls_error(verify: &TlsVerify) -> String {
         match build_client_config(verify) {

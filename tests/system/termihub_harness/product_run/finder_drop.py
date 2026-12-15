@@ -262,7 +262,7 @@ def environment_reason(exc: BaseException) -> Optional[str]:
 
 
 def quote_path(path: str) -> str:
-    """Mirror of ``src/utils/quotePath.ts`` for a POSIX path (as a drop inserts it)."""
+    """Mirror of ``app/src/utils/quotePath.ts`` for a POSIX path (as a drop inserts it)."""
     return "'" + path.replace("'", "'\\''") + "'"
 
 

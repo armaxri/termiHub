@@ -718,13 +718,13 @@ pub fn revoke_native_plugin_trust(
 }
 
 /// Read a file from inside an installed plugin's directory (theme JSON, JS
-/// entry point, …). `path` is relative to `plugins/<id>/`; traversal is
+/// entry point, …). `path` is relative to `docs/plugin-index/<id>/`; traversal is
 /// refused.
 ///
 /// Returns the file bytes base64-encoded (standard alphabet, padded) rather than
 /// serde's default JSON number-array for `Vec<u8>` (~4x wire bloat plus a
 /// per-byte JS array allocation); the frontend decodes them in
-/// `src/services/api.ts`. Byte-for-byte faithful; empty input → empty string.
+/// `app/src/services/api.ts`. Byte-for-byte faithful; empty input → empty string.
 #[tauri::command]
 pub fn read_plugin_file(
     id: String,

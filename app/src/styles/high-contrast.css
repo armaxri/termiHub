@@ -10,7 +10,7 @@
  * - hovered and keyboard-highlighted rows, options and menu items outlined;
  * - a visible border on every button, including ghost (toolbar) buttons;
  * - one sidebar/panel edge, not two lines of different greys.
- * Graded in src/themes/highContrastThemes.test.ts.
+ * Graded in app/src/themes/highContrastThemes.test.ts.
  */
 :root[data-contrast="high"] {
   --focus-ring-width: 3px;

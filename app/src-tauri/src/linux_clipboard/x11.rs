@@ -7,7 +7,7 @@
 //! paste converts the selection, fetching the promised files via
 //! [`FetchContext::render`](super::FetchContext::render) at that moment.
 //!
-//! The reader side (`rdp-sidecar/src/host_clipboard.rs`) uses the `x11-clipboard`
+//! The reader side (`crates/rdp-sidecar/src/host_clipboard.rs`) uses the `x11-clipboard`
 //! crate's `store`, but that stores **fixed bytes** and answers every conversion
 //! with them — it has no per-request callback, so it cannot fetch on paste. True
 //! delayed rendering therefore needs a selection owner we drive ourselves, which

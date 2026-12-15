@@ -5,7 +5,7 @@
  * `Channel` as `ArrayBuffer`s instead of JSON events whose pixel data was an
  * array with one number per byte. This module opens that channel
  * and decodes its messages; the encoder is
- * `src-tauri/src/session/remote_desktop_frames.rs` — keep the two in step.
+ * `app/src-tauri/src/session/remote_desktop_frames.rs` — keep the two in step.
  *
  * Wire format (version 2, little-endian `u32`s): a 4-byte header
  * `[kind, version, flags, reserved]`, then

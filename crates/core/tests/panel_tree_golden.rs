@@ -2,7 +2,7 @@
 //!
 //! Each fixture under `tests/fixtures/golden/panel_tree/*.json` names one
 //! exported function and a list of input → expected cases extracted from the
-//! authoritative TypeScript suite (`src/utils/panelTree.test.ts`,
+//! authoritative TypeScript suite (`app/src/utils/panelTree.test.ts`,
 //! `panelTree.fileDrop.test.ts`). This test runs the Rust port against every
 //! case and asserts the serialized result matches, proving the two
 //! implementations stay in lockstep.

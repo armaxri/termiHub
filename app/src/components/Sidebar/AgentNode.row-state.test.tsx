@@ -184,7 +184,7 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
   });
 
   it("never text-transforms the agent header (no group header is uppercased, #5848)", () => {
-    const css = readFileSync("src/components/Sidebar/ConnectionList.css", "utf8");
+    const css = readFileSync("app/src/components/Sidebar/ConnectionList.css", "utf8");
     const toggleRules = Array.from(
       css.matchAll(/([^{}]*\.connection-list__group-toggle[^{}]*)\{([^}]*)\}/g),
       (m) => m[2]

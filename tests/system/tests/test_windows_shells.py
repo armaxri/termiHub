@@ -18,7 +18,7 @@ and the WSL file browser follows the shell's cwd.
 **Architectural divergence from the old spec.** The old MT-LOCAL-11/12 cases
 assumed WSL distributions appear *inside the Local shell dropdown*. The codebase
 since moved WSL to a **dedicated, Windows-only ``wsl`` connection type** (see
-``core/src/backends/wsl.rs`` and ``src-tauri/src/session/registry.rs``), with its
+``crates/core/src/backends/wsl.rs`` and ``app/src-tauri/src/session/registry.rs``), with its
 own ``field-distribution`` selector — so the Local dropdown lists only the
 Windows shells (``powershell``/``cmd``/``gitbash``) and WSL is created from its
 own type. These tests follow the code: the Local-dropdown checks assert the

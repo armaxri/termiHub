@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
  * Test helpers that compute the **effective** webview Content-Security-Policy
  * the way Tauri does at build time (#3627).
  *
- * The CSP is declared as a directive map in `src-tauri/tauri.conf.json`. Tauri
+ * The CSP is declared as a directive map in `app/src-tauri/tauri.conf.json`. Tauri
  * then applies, in order, an RFC 7396 JSON merge patch from the
  * platform-specific file (`tauri.windows.conf.json` / `tauri.macos.conf.json` /
  * `tauri.linux.conf.json`, when present). Because the policy is a map, an overlay
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
  *
  * The system-test build has no config overlay (#3628): it ships the platform's
  * production policy and the test bridge widens `connect-src` at startup
- * (`relax_csp_policy` in `src-tauri/src/utils/test_bridge.rs`). `effectiveCsp`
+ * (`relax_csp_policy` in `app/src-tauri/src/utils/test_bridge.rs`). `effectiveCsp`
  * with `testBuild` models that widening, reading the bridge sources straight
  * from the Rust constant so the two cannot drift.
  */
@@ -30,7 +30,7 @@ export type CspMap = Record<string, string[]>;
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
-/** Read a `src-tauri/<file>` config as JSON, or `null` when it does not exist. */
+/** Read a `app/src-tauri/<file>` config as JSON, or `null` when it does not exist. */
 export function readTauriConfig(file: string): Record<string, Json> | null {
   const path = join(SRC_TAURI, file);
   if (!existsSync(path)) return null;
@@ -84,7 +84,7 @@ export function effectiveSecurity(platform: CspPlatform): Record<string, Json> {
 
 /**
  * The `connect-src` sources the test bridge appends at runtime, parsed from
- * `TEST_BRIDGE_CSP_CONNECT_SRC` in `src-tauri/src/utils/test_bridge.rs`.
+ * `TEST_BRIDGE_CSP_CONNECT_SRC` in `app/src-tauri/src/utils/test_bridge.rs`.
  */
 export function testBridgeConnectSources(): string[] {
   const source = readFileSync(join(SRC_TAURI, "src", "utils", "test_bridge.rs"), "utf8");

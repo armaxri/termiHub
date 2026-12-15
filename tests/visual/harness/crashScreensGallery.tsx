@@ -8,9 +8,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import "../../../src/styles/global.css";
+import "../../../app/src/styles/global.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { ErrorBoundary, TooltipProvider } from "../../../src/components/ui";
+import { ErrorBoundary, TooltipProvider } from "../../../app/src/components/ui";
 import { renderRootCrash } from "../../../src/components/CrashScreens/RootCrashScreen";
 import { PanelErrorBoundary } from "../../../src/components/SplitView/PanelErrorBoundary";
 
@@ -22,7 +22,7 @@ function Crashing(): React.ReactElement {
   const error = new TypeError("Cannot read properties of undefined (reading 'sessionId')");
   error.stack = [
     `TypeError: ${error.message}`,
-    "    at TerminalToolbar (src/components/Terminal/TerminalToolbar.tsx:142:31)",
+    "    at TerminalToolbar (app/src/components/Terminal/TerminalToolbar.tsx:142:31)",
     "    at renderWithHooks (react-dom.development.js:15486:18)",
     "    at mountIndeterminateComponent (react-dom.development.js:20103:13)",
   ].join("\n");

@@ -8,11 +8,11 @@
  * line-editor redraw, its PROMPT_SP `%` padding between the output and `D`,
  * bracketed-paste toggles, OSC 7) is part of what is tested.
  *
- * The transcripts under `src/test/fixtures/osc133/` are written by the Rust
- * real-shell test (`core/src/backends/local_shell_osc133_tests.rs`), which also
+ * The transcripts under `app/src/test/fixtures/osc133/` are written by the Rust
+ * real-shell test (`crates/core/src/backends/local_shell_osc133_tests.rs`), which also
  * checks the live shells still emit them. Regenerate with:
  *
- *     TERMIHUB_OSC133_TRANSCRIPT_DIR=$PWD/src/test/fixtures/osc133 \
+ *     TERMIHUB_OSC133_TRANSCRIPT_DIR=$PWD/app/src/test/fixtures/osc133 \
  *       cargo test -p termihub-core --features local-shell --lib osc133_tests
  */
 import { readFileSync } from "node:fs";
@@ -27,7 +27,7 @@ interface Transcript {
   transcript: string;
 }
 
-const FIXTURE_DIR = join(process.cwd(), "src/test/fixtures/osc133");
+const FIXTURE_DIR = join(process.cwd(), "app/src/test/fixtures/osc133");
 const SHELLS = ["bash", "zsh"] as const;
 const PROMPT_START = "\x1b]133;A\x07";
 const SEQ_FINISHED = "\x1b]133;D;0\x07";

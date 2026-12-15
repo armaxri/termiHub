@@ -58,7 +58,7 @@ RENAME_INPUT = "inline-folder-name-input"
 FOLDER_UNDO_TOAST = "folder-delete-undo-toast"
 #: The toast's Undo button: ``showUndoToast`` tags it ``<toast testid>-undo``.
 FOLDER_UNDO = f"{FOLDER_UNDO_TOAST}-undo"
-#: How long a delete stays undoable (``UNDO_WINDOW_MS`` in src/utils/undoableDelete.ts).
+#: How long a delete stays undoable (``UNDO_WINDOW_MS`` in app/src/utils/undoableDelete.ts).
 UNDO_WINDOW_S = 10
 
 #: The two keys that open a row's context menu: (key, shift held).

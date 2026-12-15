@@ -131,7 +131,7 @@ describe("ExternalFilesSettings", () => {
 // off-screen at 800x600), so pin the stylesheet's load-bearing wrap rules.
 describe("SettingsPanel.css – section header wraps instead of clipping (#4728)", () => {
   // Vitest runs from the repo root, so resolve the stylesheet against cwd.
-  const css = readFileSync("src/components/Settings/SettingsPanel.css", "utf8");
+  const css = readFileSync("app/src/components/Settings/SettingsPanel.css", "utf8");
 
   /** Return the declaration body of `<selector> { ... }` (first match), or "". */
   function ruleBody(selector: string): string {

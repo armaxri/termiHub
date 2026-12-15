@@ -20,7 +20,7 @@
 #
 # The agent is installed to `~testuser/.local/bin/termihub-agent`, the POSIX
 # default path the desktop probes and launches (`$HOME/.local/bin/termihub-agent
-# --stdio`; see `src-tauri/src/terminal/backend.rs`), so a live connect finds it
+# --stdio`; see `app/src-tauri/src/terminal/backend.rs`), so a live connect finds it
 # without any setup wizard step.
 
 FROM ubuntu:24.04 AS agent
@@ -55,7 +55,7 @@ RUN chown -R testuser:testuser /home/testuser/.ssh && \
 # only way to drive the banner's "Apply Now → deferred/busy" path live, since the
 # gating env var (TERMIHUB_AGENT_TEST_PENDING_UPDATE) is deliberately not a CLI
 # flag and can never appear in the desktop's SSH exec command (see the hook docs,
-# agent/src/update/test_hook.rs). The var reaches the agent process via sshd's
+# crates/agent/src/update/test_hook.rs). The var reaches the agent process via sshd's
 # per-user environment file: `PermitUserEnvironment yes` makes sshd apply
 # ~testuser/.ssh/environment to exec channels (the `termihub-agent --stdio` launch),
 # so a `pending_update` is staged on every connect. The default image leaves this
@@ -110,12 +110,12 @@ CMD ["/usr/sbin/sshd", "-D", "-e"]
 # trailer appended (so its bytes, and SHA-256, differ while it stays a launchable
 # agent of the same version), signed exactly the way release CI signs
 # (`openssl pkeyutl -sign -rawin` over "termihub-agent-update-v1\0" || SHA-256) —
-# but with the committed TEST-ONLY key (agent/keys/test-only/, bind-mounted from
+# but with the committed TEST-ONLY key (crates/agent/keys/test-only/, bind-mounted from
 # the `update-test-key` build context so it never lands in an image layer). Only
 # a `test-hooks` agent trusts that key; the apply runs the unchanged production
 # digest and signature checks. The hook learns the staged
 # path and digest from sshd's per-user environment file; it reads the signature
-# from the `.sig` sidecar. See agent/src/update/test_hook.rs.
+# from the `.sig` sidecar. See crates/agent/src/update/test_hook.rs.
 FROM agent AS update-swap
 
 RUN apt-get update && \

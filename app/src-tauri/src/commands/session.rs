@@ -878,7 +878,7 @@ pub async fn session_list_files(
 /// [`session_read_file`] / [`session_write_file`]. base64 mirrors the terminal
 /// output hot path (#2072). Byte-for-byte faithful for all values 0x00–0xFF;
 /// empty input encodes to the empty string. Paired with `base64ToBytes` in
-/// `src/services/events.ts`.
+/// `app/src/services/events.ts`.
 fn encode_file_bytes(bytes: &[u8]) -> String {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.encode(bytes)
@@ -886,7 +886,7 @@ fn encode_file_bytes(bytes: &[u8]) -> String {
 
 /// Decode a base64 (standard alphabet, padded) file-bytes string received over
 /// IPC back to the exact raw bytes. Exact inverse of [`encode_file_bytes`] and
-/// of `bytesToBase64` in `src/services/events.ts`.
+/// of `bytesToBase64` in `app/src/services/events.ts`.
 fn decode_file_bytes(data: &str) -> Result<Vec<u8>, TerminalError> {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD
@@ -897,7 +897,7 @@ fn decode_file_bytes(data: &str) -> Result<Vec<u8>, TerminalError> {
 /// Read a file via a session's file browser capability.
 ///
 /// Returns the file bytes base64-encoded (see [`encode_file_bytes`]); the
-/// frontend decodes them in `src/services/api.ts`.
+/// frontend decodes them in `app/src/services/api.ts`.
 #[tauri::command]
 pub async fn session_read_file(
     session_id: String,
@@ -942,7 +942,7 @@ pub async fn session_write_file(
 /// Copy a local file to a session through its file browser capability.
 ///
 /// The byte-based (remote agent) upload leg of the local ↔ session copy engine
-/// (`src/services/paneTransfer.ts`). The backend reads the local file itself,
+/// (`app/src/services/paneTransfer.ts`). The backend reads the local file itself,
 /// so the bytes never cross IPC and the webview needs no fs-plugin access to
 /// arbitrary local paths (#3115).
 #[tauri::command]
@@ -2096,7 +2096,7 @@ pub async fn detach_persistent_tab(
 /// and where it ends in the session's output stream (#5990).
 ///
 /// The bytes cross IPC as a base64 (standard alphabet, padded) string, which the
-/// frontend decodes in `src/services/api.ts`: the ~4–6x JSON number-array bloat
+/// frontend decodes in `app/src/services/api.ts`: the ~4–6x JSON number-array bloat
 /// on a buffer that can reach the 1 MiB ring-buffer ceiling is avoided.
 #[tauri::command]
 pub async fn get_agent_session_buffer(

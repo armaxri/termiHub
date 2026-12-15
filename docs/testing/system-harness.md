@@ -35,7 +35,7 @@ The Docker fixture fleet the integration tests run against is described in
 ```
 
 Selectors and UI-driving verbs live in the harness mixins (`tests/system/`); the
-bridge dispatcher in `src/testbridge/` exposes the DOM to those verbs. New E2E
+bridge dispatcher in `app/src/testbridge/` exposes the DOM to those verbs. New E2E
 coverage is written as `pytest` tests there, not as native WebView specs.
 
 The dispatcher is otherwise **DOM-only**, so UI that renders solely from a
@@ -90,7 +90,7 @@ longer to fail.
   `python -m termihub_harness.webview_warmup`, which launches the app once,
   waits for its bridge with a 120 s cold-start budget and prints the measured
   time. The app logs `boot-phase <name> +<ms>ms` lines
-  (`src-tauri/src/boot/startup_phases.rs`), and an `[app-bridge-timeout]` dump
+  (`app/src-tauri/src/boot/startup_phases.rs`), and an `[app-bridge-timeout]` dump
   names the last phase reached, i.e. the layer a slow launch is stuck in.
 
 - **Every contended budget names its op.** `ui_budget` requires an op name. The

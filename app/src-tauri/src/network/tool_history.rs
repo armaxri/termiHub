@@ -63,7 +63,7 @@ pub struct NetworkRunResult {
     /// Column headers.
     pub columns: Vec<String>,
     /// Row cells (strings, numbers, booleans or null), one inner vec per row.
-    #[cfg_attr(test, ts(type = "Array<Array<import(\"../network\").NetworkRunCell>>"))]
+    #[cfg_attr(test, ts(type = "Array<Array<import(\".\").NetworkRunCell>>"))]
     pub rows: Vec<Vec<serde_json::Value>>,
     /// How many rows the run actually produced. Larger than `rows.len()` when
     /// the stored rows were trimmed to the per-run size cap.

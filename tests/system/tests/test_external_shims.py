@@ -54,7 +54,7 @@ def _run_tool(shims: HandoffShims, tool: str, *args: str) -> subprocess.Complete
     """Resolve ``tool`` through the shim ``PATH`` and run it like the app does."""
     env = {**os.environ, **shims.app_env()}
     if sys.platform == "win32":
-        # The app runs `cmd /c code <path>` on Windows (src-tauri/src/utils/vscode.rs).
+        # The app runs `cmd /c code <path>` on Windows (app/src-tauri/src/utils/vscode.rs).
         argv = ["cmd", "/c", tool, *args]
     else:
         resolved = shutil.which(tool, path=env["PATH"])

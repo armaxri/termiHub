@@ -4,7 +4,7 @@
 #
 # Stands up the native loopback sshd fixture (native-sshd-fixture.sh, which
 # hands over to native-sshd-fixture.ps1 on Windows), runs
-# core/tests/ssh_native.rs against it with TERMIHUB_NATIVE_SSHD=1 (so a broken
+# crates/core/tests/ssh_native.rs against it with TERMIHUB_NATIVE_SSHD=1 (so a broken
 # fixture hard-fails instead of skipping), prints the sshd log on failure, and
 # always tears the fixture down again.
 #

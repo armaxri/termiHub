@@ -938,7 +938,7 @@ impl ConnectionStore {
     }
 
     /// Per-entry salvage of a store that failed a whole-file parse, mirroring
-    /// the desktop's `salvage_list_store` (`src-tauri/src/utils/migrate.rs`):
+    /// the desktop's `salvage_list_store` (`app/src-tauri/src/utils/migrate.rs`):
     /// keep every connection and folder that parses on its own, drop (and log)
     /// the rest, and carry every other top-level key through.
     ///

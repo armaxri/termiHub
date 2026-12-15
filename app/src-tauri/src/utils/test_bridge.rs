@@ -3,7 +3,7 @@
 //! When the app is launched with `TERMIHUB_TEST_BRIDGE_PORT` set to a valid TCP
 //! port, this module builds a Tauri plugin that injects two globals into the
 //! webview *before* any page script runs. The in-app bridge reads them
-//! (`src/testbridge/testMode.ts`) to enable test mode and connect its WebSocket
+//! (`app/src/testbridge/testMode.ts`) to enable test mode and connect its WebSocket
 //! client out to the runner's server on that port.
 //!
 //! A plugin-level `js_init_script` is used rather than a `WebviewWindowBuilder`
@@ -196,7 +196,7 @@ document.addEventListener('webkitvisibilitychange',swallow,true);\
 
 /// JavaScript that opts the in-app bridge into WebSocket test mode.
 ///
-/// Mirrors the keys read by `src/testbridge/testMode.ts`
+/// Mirrors the keys read by `app/src/testbridge/testMode.ts`
 /// (`TEST_BRIDGE_GLOBAL_KEY` and `TEST_BRIDGE_PORT_GLOBAL_KEY`). Assigns to
 /// `window` explicitly since the script runs in its own function scope. The
 /// page-visibility override that keeps the reconnect engine awake (#2480) is
@@ -332,7 +332,7 @@ fn test_bridge_enabled_from(raw: Option<String>) -> bool {
 }
 
 /// Extra `connect-src` sources injected into the CSP under test-bridge mode so
-/// the in-app WebSocket client (`ws://127.0.0.1:<port>`, `src/testbridge/wsClient.ts`)
+/// the in-app WebSocket client (`ws://127.0.0.1:<port>`, `app/src/testbridge/wsClient.ts`)
 /// can reach the runner's bridge server. The built app bundle runs from the
 /// secure origin `tauri://localhost`, whose production CSP only allows
 /// `connect-src 'self'` plus the platform's IPC origin (`ipc:` on macOS/Linux,
@@ -344,7 +344,7 @@ fn test_bridge_enabled_from(raw: Option<String>) -> bool {
 /// This runtime widening is the **only** difference between the test build's
 /// CSP and production: there is no `--config` overlay (#3628), because a JSON
 /// merge patch would replace the whole `connect-src` array and so could not keep
-/// each platform's own IPC origin. `src/security/cspConfig.test.ts` reads this
+/// each platform's own IPC origin. `app/src/security/cspConfig.test.ts` reads this
 /// constant to model the test-build policy.
 pub const TEST_BRIDGE_CSP_CONNECT_SRC: &str = "ws://127.0.0.1:* ws://localhost:*";
 
@@ -752,7 +752,7 @@ mod tests {
         }
     }
 
-    /// Read a `src-tauri/<file>` config off disk (hermetic: relative to
+    /// Read a `app/src-tauri/<file>` config off disk (hermetic: relative to
     /// `CARGO_MANIFEST_DIR`, no network).
     fn read_conf(file: &str) -> serde_json::Value {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);

@@ -7,7 +7,7 @@
 //! it into `backend/` (or `backend/<target-triple>/` for `--target` builds), and
 //! then invoke this binary. It checks each staged library's embedded ABI marker
 //! against the manifest `apiVersion` without loading it (#3372). Kept behind the `plugin` cargo feature (see the
-//! `[[bin]]` `required-features` in `core/Cargo.toml`).
+//! `[[bin]]` `required-features` in `crates/core/Cargo.toml`).
 //!
 //! ```text
 //! termihub-plugin-pack --source <plugin-dir> [--out <output-dir>]

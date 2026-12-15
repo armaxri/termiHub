@@ -28,7 +28,7 @@ const TUNNELS_REGION = "tunnels";
 
 /**
  * The projected `tunnels` region view model — the twin of the Rust
- * `tunnel_view_from` (`src-tauri/src/tunnel/projection.rs`): the saved config
+ * `tunnel_view_from` (`app/src-tauri/src/tunnel/projection.rs`): the saved config
  * list plus live per-id state. The slice splits it back into the `tunnels` /
  * `tunnelStates` shape the UI has always rendered from.
  */

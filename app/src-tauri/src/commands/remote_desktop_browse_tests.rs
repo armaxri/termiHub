@@ -1,7 +1,7 @@
 //! "Browse remote files" (#4193): only a `ready` side channel opens, the start
 //! folder is checked, and the carrier is registered under the graphical
 //! session id (agent route against a fake agent host; the SSH route's live
-//! run is VNC-FT-04 in `core/tests/vnc_file_channel.rs`).
+//! run is VNC-FT-04 in `crates/core/tests/vnc_file_channel.rs`).
 
 use std::collections::HashSet;
 

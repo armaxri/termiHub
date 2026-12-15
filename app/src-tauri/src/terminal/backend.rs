@@ -310,7 +310,7 @@ impl RemoteAgentConfig {
     ///
     /// Note the platform split for `Coordinated` is decided at deploy time, not
     /// here: the agent's apply-from-path self-swap is Unix-only
-    /// (`agent/src/update/apply.rs`), so a `Coordinated` update targeting a
+    /// (`crates/agent/src/update/apply.rs`), so a `Coordinated` update targeting a
     /// Windows host falls back to an immediate deploy in
     /// [`crate::commands::agent`]. This method reports the *configured* dispatch
     /// intent, which the command layer then resolves per remote OS.

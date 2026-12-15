@@ -17,7 +17,7 @@
  *
  * - {@link ensureValidNavigatorLocale} rewrites `navigator.language` /
  *   `navigator.languages` to a valid tag before any consumer (notably `uplot`)
- *   reads them at import time. It must run first — see `src/main.tsx`.
+ *   reads them at import time. It must run first — see `app/src/main.tsx`.
  * - {@link resolveUiLocale} returns a guaranteed-valid tag for our own
  *   locale-sensitive formatting call sites, so none of them rely on the JS
  *   engine's (possibly `C`) default locale.
@@ -111,7 +111,7 @@ export function compareNames(a: string, b: string): number {
  * is left as-is (best effort).
  *
  * MUST run before any module that reads `navigator.language` at import time —
- * notably `uplot` (#2646). Imported for its side effect from `src/main.tsx`
+ * notably `uplot` (#2646). Imported for its side effect from `app/src/main.tsx`
  * ahead of the application module graph.
  */
 export function ensureValidNavigatorLocale(): void {

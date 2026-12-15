@@ -11,13 +11,13 @@ import { fileURLToPath } from "url";
  * ~4.1:1). Every rule that paints it redirects both tokens to their
  * `*-on-selection` counterparts for the whole subtree, so every secondary
  * label or muted hint inside the row switches with it. The tokens themselves
- * are graded on the blended surface by `src/themes/contrast.test.ts`; this
+ * are graded on the blended surface by `app/src/themes/contrast.test.ts`; this
  * pins the redirects and fails if a new `--bg-selected` rule forgets them.
  */
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** [CSS file under src/, selector that paints --bg-selected and must redirect]. */
+/** [CSS file under app/src/, selector that paints --bg-selected and must redirect]. */
 const SELECTED_REDIRECTS: [string, string][] = [
   ["components/Sidebar/ConnectionList.css", ".connection-tree__item--selected"],
   // A background session's actions beside the selected row's button (#7270).
@@ -74,7 +74,7 @@ function rules(css: string): Map<string, string> {
   return out;
 }
 
-/** Every `.css` file under src/, relative to src/. */
+/** Every `.css` file under app/src/, relative to src/. */
 function cssFiles(): string[] {
   return (readdirSync(SRC_DIR, { recursive: true }) as string[])
     .filter((f) => f.endsWith(".css"))
@@ -92,7 +92,7 @@ describe("--bg-selected rows redirect secondary/muted text to the on-selection t
     });
   }
 
-  it("every --bg-selected rule in src/ redirects both tokens or is exempt", () => {
+  it("every --bg-selected rule in app/src/ redirects both tokens or is exempt", () => {
     const pinned = new Set(SELECTED_REDIRECTS.map(([, sel]) => sel));
     const offenders: string[] = [];
     const seen: string[] = [];

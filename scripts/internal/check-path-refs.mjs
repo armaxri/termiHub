@@ -41,7 +41,7 @@ export const ALLOWED_UNMATCHED = {
   // security-audit.yml: notices:check fails on a bundled font without a license
   // entry (#4357), so a font in any of these formats must trigger it.
   ...Object.fromEntries(
-    ["src", "public"].flatMap((dir) =>
+    ["app/src", "app/public"].flatMap((dir) =>
       ["woff2", "woff", "ttf", "otf"].map((ext) => [
         `${dir}/**/*.${ext}`,
         "future-proof: any bundled font format",

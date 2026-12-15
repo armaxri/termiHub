@@ -1,6 +1,6 @@
 # Cross.toml — cross-rs configuration for agent cross-compilation.
 #
-# Each target uses a locally pre-built image (see agent/docker/) that extends
+# Each target uses a locally pre-built image (see crates/agent/docker/) that extends
 # the official cross-rs base image with the system LLD linker (needed on
 # Windows/Podman where DrvFs strips execute bits from the bundled rust-lld).
 # Run `scripts/setup-agent-cross.sh` (Linux/macOS) or

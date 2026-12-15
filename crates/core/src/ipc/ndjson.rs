@@ -22,7 +22,7 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 /// safety-critical app). This cap bounds resident memory for one line.
 ///
 /// 16 MiB matches the order of magnitude of the sibling binary-frame protocol's
-/// `MAX_PAYLOAD_SIZE` (`agent/src/daemon/protocol.rs`); it is far above any real
+/// `MAX_PAYLOAD_SIZE` (`crates/agent/src/daemon/protocol.rs`); it is far above any real
 /// JSON-RPC or spawn frame, so it never rejects legitimate traffic.
 pub const MAX_LINE_LEN: usize = 16 * 1024 * 1024;
 

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 /// connection settings form.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsSchema {
     /// Ordered list of field groups.
@@ -22,7 +22,7 @@ pub struct SettingsSchema {
 /// A named group of related settings fields.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsGroup {
     /// Machine-readable key (e.g., "connection", "authentication").
@@ -44,7 +44,7 @@ pub struct SettingsGroup {
 /// A single settings field with metadata for UI rendering and validation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsField {
     /// Machine-readable key used as the JSON property name in settings values.
@@ -114,11 +114,11 @@ pub struct SettingsField {
 /// unset, so a schema written before it existed reads and writes unchanged.
 ///
 /// Every condition is evaluated by `schema_defaults::is_field_visible` in core
-/// and by its TypeScript mirror `isFieldVisible` in `src/utils/schemaDefaults.ts`;
+/// and by its TypeScript mirror `isFieldVisible` in `app/src/utils/schemaDefaults.ts`;
 /// the shared golden vectors keep the two in lockstep.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct Condition {
     /// Key of the field to check.
@@ -168,7 +168,7 @@ pub struct Condition {
 /// Serialized as a tagged enum: `{"type": "text"}`, `{"type": "number", "min": 0}`, etc.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum FieldType {
     /// Single-line text input.
@@ -266,7 +266,7 @@ pub enum FieldType {
 /// Severity of a [`FieldType::Notice`] callout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "lowercase")]
 pub enum NoticeSeverity {
     /// Neutral informational note.
@@ -278,7 +278,7 @@ pub enum NoticeSeverity {
 /// An option in a [`FieldType::Select`] dropdown.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct SelectOption {
     /// Machine-readable value stored in settings JSON.
@@ -295,7 +295,7 @@ pub struct SelectOption {
 /// Kind of path accepted by a [`FieldType::FilePath`] field.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum FilePathKind {
     /// Only files can be selected.

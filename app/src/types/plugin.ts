@@ -1,7 +1,7 @@
 /**
  * TypeScript types for the plugin system's frontend foundation.
  *
- * These mirror the Rust manifest model in `core/src/plugin/manifest.rs`
+ * These mirror the Rust manifest model in `crates/core/src/plugin/manifest.rs`
  * (serialized as camelCase JSON; see
  * `docs/plugin-authoring.md#the-manifest`). The `InstalledPlugin`
  * and `PluginState` types describe a plugin's install-time/runtime status as
@@ -35,9 +35,9 @@ export type JsonSchema = { [key: string]: JsonValue };
 
 // The plugin DTOs are generated from their Rust source of truth via ts-rs
 // (ts-rs rollout #3088): the manifest, lifecycle, version/signer-change,
-// update-check, trust-store and index types from core `core/src/plugin/` (behind
+// update-check, trust-store and index types from core `crates/core/src/plugin/` (behind
 // core's `plugin` feature), and the command results from
-// `src-tauri/src/commands/plugin{,_update,_index}.rs`. `JsonValue` / `JsonSchema`
+// `app/src-tauri/src/commands/plugin{,_update,_index}.rs`. `JsonValue` / `JsonSchema`
 // above stay hand-written; the generated manifest types reference them.
 import type { PluginSignerChange } from "./generated/PluginSignerChange";
 import type { PluginTrustInfo } from "./generated/PluginTrustInfo";
@@ -109,7 +109,7 @@ export interface PluginBackendType {
 
 /**
  * Injected reader of a file inside an installed plugin's directory (`path`
- * relative to `plugins/<id>/`), returning the raw bytes. This is the shape of
+ * relative to `docs/plugin-index/<id>/`), returning the raw bytes. This is the shape of
  * the `readPluginFile` service wrapper; the theme and frontend-plugin loaders
  * take it as a dependency so their parse/register logic stays free of any
  * Tauri/IPC import and unit-testable.

@@ -32,7 +32,7 @@
 //!
 //! Every read is delegated to [`PluginManager::read_file`], which re-validates the
 //! plugin id against the manifest slug rule and refuses any `..`/absolute
-//! traversal in the relative path (`core/src/plugin/manager.rs`). This module adds
+//! traversal in the relative path (`crates/core/src/plugin/manager.rs`). This module adds
 //! percent-decoding and request-shape validation on top, and fails **closed**: any
 //! malformed request or read error becomes an empty `403`/`404`, never a partial
 //! or misattributed body.
@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn wrap_plugin_source_matches_ts_wrapper_shape() {
-        // Mirrors `wrapPluginSource` in `src/plugins/sandbox/protocol.ts` before the
+        // Mirrors `wrapPluginSource` in `app/src/plugins/sandbox/protocol.ts` before the
         // logic moved here: `(function (termihub) {\n<body>\n})(<api>);`.
         let out = wrap_plugin_source("my-plugin", b"registerX();");
         let expected = "(function (termihub) {\nregisterX();\n})((self.__termihubMakePluginApi ? self.__termihubMakePluginApi(\"my-plugin\") : self.termihub));";

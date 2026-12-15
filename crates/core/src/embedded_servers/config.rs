@@ -12,7 +12,7 @@ use crate::util::service_host::ServiceHost;
 /// Protocol type for an embedded server.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum ServerType {
     Http,
@@ -28,7 +28,7 @@ pub enum ServerType {
 /// config — which omits it — still parses. `Debug` redacts it.
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum FtpAuth {
     Anonymous,
@@ -73,7 +73,7 @@ fn redacted(secret: &str) -> &'static str {
 /// is never persisted to `embedded_servers.json` (#3514); `Debug` redacts it.
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct HttpBasicAuth {
     pub username: String,
@@ -93,7 +93,7 @@ impl std::fmt::Debug for HttpBasicAuth {
 /// Configuration for a single embedded server.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct EmbeddedServerConfig {
     /// Unique server identifier.
@@ -203,7 +203,7 @@ impl StoreEntry for EmbeddedServerConfig {
 /// Current status of an embedded server.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum ServerStatus {
     Stopped,
@@ -256,7 +256,7 @@ impl ServerStatus {
 /// Live traffic statistics for an active server.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct ServerStats {
     #[cfg_attr(test, ts(type = "number"))]
@@ -272,7 +272,7 @@ pub struct ServerStats {
 /// Combined runtime state for a server (returned to the frontend).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct ServerState {
     pub server_id: String,

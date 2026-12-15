@@ -10,8 +10,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { Ban, Cable, Monitor, Network, RefreshCw, SquareTerminal, X, Zap } from "lucide-react";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/Terminal/TerminalConnectionOverlay.css";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/Terminal/TerminalConnectionOverlay.css";
 import { applyTheme } from "../../../src/themes/engine";
 import { Button } from "../../../src/components/ui/Button";
 import {

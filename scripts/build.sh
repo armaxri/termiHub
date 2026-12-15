@@ -22,7 +22,7 @@ echo "=== Building RDP sidecar for bundling ==="
 "$(dirname "$0")/build-rdp-sidecar.sh" --release --tauri-externalbin
 
 # The plugin runner (#4182) is the second externalBin in the same fragment
-# (#4202): build and stage it too. core/build.rs embeds its SHA-256, which the
+# (#4202): build and stage it too. crates/core/build.rs embeds its SHA-256, which the
 # app checks before spawning the bundled runner.
 echo "=== Building plugin runner for bundling ==="
 "$(dirname "$0")/build-plugin-runner.sh" --release --tauri-externalbin
@@ -31,11 +31,11 @@ echo "=== Building plugin runner for bundling ==="
 # tauri.notices.conf.json fragment when the pinned cargo-about is installed
 # (release.yml always generates them). Without it the build still succeeds;
 # About -> Third-Party Licenses then points to the online attribution page.
-tauri_configs=(--config src-tauri/tauri.sidecar.conf.json)
+tauri_configs=(--config app/src-tauri/tauri.sidecar.conf.json)
 if command -v cargo-about >/dev/null 2>&1; then
     echo "=== Generating third-party notices ==="
     pnpm notices:generate
-    tauri_configs+=(--config src-tauri/tauri.notices.conf.json)
+    tauri_configs+=(--config app/src-tauri/tauri.notices.conf.json)
 else
     echo "cargo-about not found: skipping bundled third-party notices"
     echo "  (install: cargo install cargo-about --locked --version 0.9.2)"
@@ -47,7 +47,7 @@ fi
 case "$(uname -s)" in
 MINGW* | MSYS* | CYGWIN*)
     "$(dirname "$0")/internal/fetch-conpty.sh"
-    tauri_configs+=(--config src-tauri/tauri.conpty.conf.json)
+    tauri_configs+=(--config app/src-tauri/tauri.conpty.conf.json)
     ;;
 esac
 

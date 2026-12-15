@@ -44,7 +44,7 @@ from termihub_harness.product_run.reopen_toast import (
 )
 
 TOAST_REGION = "toast-region"
-#: The reopen toast's action label testId (``src/utils/reopenTab.ts``).
+#: The reopen toast's action label testId (``app/src/utils/reopenTab.ts``).
 REOPEN_ACTION = "reopen-tab-toast-action"
 EDITOR_FOOTER = "connection-editor-actions"
 #: How many tabs the multi-close step closes in a row.

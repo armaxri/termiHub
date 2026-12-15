@@ -16,7 +16,7 @@ import type { LocalProcessOutcome } from "@/types/generated/LocalProcessOutcome"
 import type { LocalProcessOutputChunk } from "@/types/generated/LocalProcessOutputChunk";
 
 // Generated from the Rust `LocalProcessOutcome` / `LocalProcessOutputEvent`
-// (src-tauri/src/commands/local_process.rs) via ts-rs (#3088).
+// (app/src-tauri/src/commands/local_process.rs) via ts-rs (#3088).
 export type {
   ConfirmedLocalCommand,
   ConfirmedLocalCommands,

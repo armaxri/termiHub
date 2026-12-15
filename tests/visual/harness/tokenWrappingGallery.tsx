@@ -14,12 +14,12 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/Sidebar/ConnectionList.css";
-import "../../../src/components/Plugins/Plugins.css";
-import "../../../src/components/AutomationEditor/AutomationEditor.css";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/Sidebar/ConnectionList.css";
+import "../../../app/src/components/Plugins/Plugins.css";
+import "../../../app/src/components/AutomationEditor/AutomationEditor.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
+import { TooltipProvider } from "../../../app/src/components/ui";
 import { AgentReasonLine } from "../../../src/components/Sidebar/AgentReasonLine";
 import { agentFailureReason } from "../../../src/components/Sidebar/agentFailureReason";
 import { PluginFilesystemPaths } from "../../../src/components/Plugins/PluginFilesystemPaths";

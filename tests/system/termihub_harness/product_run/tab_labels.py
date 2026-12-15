@@ -2,7 +2,7 @@
 
 The product-run UI review saw the "(2)" counter of a duplicate tab cut off and
 two telnet tabs both reading "sys-pr-tel… Unencrypted". Tab titles are now
-middle-truncated (``src/utils/tabTitleTruncation.ts``): only the head
+middle-truncated (``app/src/utils/tabTitleTruncation.ts``): only the head
 ellipsizes, the tail (the end of the name plus any counter) always stays
 whole. Since #6736 a duplicate's counter (`` (2)``) sits in a slot of its own
 after the tail (``tab-title-counter-*``), so the visible end of a label is the
@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-#: Twin of ``TAB_TITLE_TAIL_CHARS`` in ``src/utils/tabTitleTruncation.ts``.
+#: Twin of ``TAB_TITLE_TAIL_CHARS`` in ``app/src/utils/tabTitleTruncation.ts``.
 TAIL_CHARS = 8
 #: A duplicate counter suffix such as `` (2)`` (``getTabDisplayTitle``).
 COUNTER = re.compile(r"\s\((\d+)\)$")

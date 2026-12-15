@@ -28,7 +28,7 @@ const REPO_DIR = join(SRC_DIR, "..");
 /** Where the words themselves live: the catalog and the map that reads it. */
 const SOURCES = new Set(["i18n/catalog.ts", "utils/connectionStateCopy.ts"]);
 
-/** Every production `.ts`/`.tsx` file under `src/`, tests and generated types excluded. */
+/** Every production `.ts`/`.tsx` file under `app/src/`, tests and generated types excluded. */
 function productionFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);

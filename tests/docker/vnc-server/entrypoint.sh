@@ -73,7 +73,7 @@ done &
 # Own a known X selection so x11vnc forwards it to the client as an RFB
 # ServerCutText — the server->client clipboard path asserted by the VNC
 # integration test (#1737). This string MUST match VNC_SERVER_CLIPBOARD in
-# core/tests/vnc.rs. Kept pure ASCII so it survives the RFB latin-1 cut-text
+# crates/core/tests/vnc.rs. Kept pure ASCII so it survives the RFB latin-1 cut-text
 # encoding unchanged.
 CLIPBOARD_TEXT="termiHub vnc server clipboard 4711"
 # A distinct priming value the loop alternates with. x11vnc only emits a

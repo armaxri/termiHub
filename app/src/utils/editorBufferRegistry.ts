@@ -9,7 +9,7 @@
  * The connection, tunnel and workspace form editors and the Settings panel
  * register a form draft provider instead (#4500, #4758): it returns the editor's
  * unsaved form values with any typed secret cleared (see
- * `src/utils/formDraftSecrets.ts`). A dirty editor with no provider registered
+ * `app/src/utils/formDraftSecrets.ts`). A dirty editor with no provider registered
  * (it is not mounted) cannot hand over its unsaved state: it blocks the move
  * until the user explicitly saves or discards it.
  */

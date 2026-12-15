@@ -223,7 +223,7 @@ pub struct UpdateConfig {
     pub allow_self_update: bool,
     /// Delay before the *first* check runs. Zero in production (the first check
     /// fires immediately on spawn); the live-agent integration test
-    /// (`agent/tests/self_update_integration.rs`) uses a non-zero value so it can
+    /// (`crates/agent/tests/self_update_integration.rs`) uses a non-zero value so it can
     /// establish a session before the poll fires. See [`UpdateConfig::from_env`].
     pub initial_delay: Duration,
     /// Interval between checks.
@@ -263,7 +263,7 @@ impl UpdateConfig {
     /// - `TERMIHUB_AGENT_UPDATE_INITIAL_DELAY_MS` — delay the first poll so the
     ///   test can open a session first (see [`UpdateConfig::initial_delay`]).
     ///
-    /// See `agent/tests/self_update_integration.rs`.
+    /// See `crates/agent/tests/self_update_integration.rs`.
     pub fn from_env(
         allow_self_update: bool,
         update_strategy: UpdateStrategy,

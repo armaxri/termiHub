@@ -384,7 +384,7 @@ export interface TerminalAutoReconnectState {
 }
 
 // Per-connection terminal display options.
-// Generated from the Rust `TerminalOptions` (src-tauri/src/connection/config.rs)
+// Generated from the Rust `TerminalOptions` (app/src-tauri/src/connection/config.rs)
 // via ts-rs. `cursorStyle`/`lineEnding` are narrowed to
 // their frontend unions and `syntaxHighlighting` to `ConnectionHighlightingConfig`
 // by fidelity overrides on the Rust side; the backend's forward-compat `extra`
@@ -392,12 +392,12 @@ export interface TerminalAutoReconnectState {
 export type { TerminalOptions } from "./generated/TerminalOptions";
 
 // An external connection file configured for a remote agent.
-// Generated from the Rust `ExternalAgentFile` (src-tauri/src/terminal/backend.rs)
+// Generated from the Rust `ExternalAgentFile` (app/src-tauri/src/terminal/backend.rs)
 // via ts-rs — do not hand-edit the shape here.
 export type { ExternalAgentFile } from "./generated/ExternalAgentFile";
 
 // SSH transport configuration for a remote agent (no session details).
-// Generated from the Rust `RemoteAgentConfig` (src-tauri/src/terminal/backend.rs)
+// Generated from the Rust `RemoteAgentConfig` (app/src-tauri/src/terminal/backend.rs)
 // via ts-rs. `allowSelfUpdate` (hidden in the UI) and
 // `deferred`/`updateStrategy` are retained for forward-compat + tolerant loading.
 export type { RemoteAgentConfig } from "./generated/RemoteAgentConfig";
@@ -405,7 +405,7 @@ export type { RemoteAgentConfig } from "./generated/RemoteAgentConfig";
 // Generic connection configuration for saved connections. The `type` field
 // identifies the connection type (e.g. "ssh", "local"), and `config` holds
 // type-specific settings as unstructured key-value pairs.
-// Generated from the Rust `ConnectionConfig` (src-tauri/src/terminal/backend.rs)
+// Generated from the Rust `ConnectionConfig` (app/src-tauri/src/terminal/backend.rs)
 // via ts-rs. Imported at the top of this module; re-exported here.
 export type { ConnectionConfig };
 
@@ -427,7 +427,7 @@ export type { BroadcastScope };
  * tabs (local shells, spawned containers) have no saved connection and cannot be
  * group members; the picker says so rather than guessing by title.
  */
-// Generated from the Rust `BroadcastGroup` (`src-tauri/src/connection/settings.rs`)
+// Generated from the Rust `BroadcastGroup` (`app/src-tauri/src/connection/settings.rs`)
 // via ts-rs (#3802).
 export type { BroadcastGroup };
 
@@ -608,7 +608,7 @@ export type SessionCloseConfirmRequest =
 /*
  * The layout tree types below (`LeafPanel`, `SplitContainer`, `PanelNode`,
  * `TabGroup`) are deliberately hand-written, not generated (#3088): the Rust
- * twins in `core/src/layout/panel_tree.rs` model a minimal three-field `Tab`
+ * twins in `crates/core/src/layout/panel_tree.rs` model a minimal three-field `Tab`
  * projection for the layout algebra, while these carry the full `TerminalTab`.
  */
 export interface LeafPanel {

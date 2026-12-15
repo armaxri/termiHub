@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 /// What kind of storage a drive letter maps to, from `GetDriveTypeW`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum DriveKind {
     /// A local disk (`DRIVE_FIXED`).
@@ -57,7 +57,7 @@ impl DriveKind {
 /// One logical drive of the local machine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct LocalDrive {
     /// The drive's root in the file browser's internal form: `C:/`.

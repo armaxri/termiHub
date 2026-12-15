@@ -14,7 +14,7 @@ use crate::test_support::FakeAgent;
 
 /// The `data` field of a serialized [`TerminalOutputEvent`] must be a base64
 /// string that decodes byte-for-byte back to the original bytes — the exact
-/// inverse of the `base64ToBytes` decoder in `src/services/events.ts`. This
+/// inverse of the `base64ToBytes` decoder in `app/src/services/events.ts`. This
 /// is the terminal's hot path, so a mismatch means corrupted/dropped output.
 /// Covers high bytes (0x80–0xFF), UTF-8 multi-byte sequences, all 256 byte
 /// values, and the empty chunk (#2072).

@@ -1,6 +1,6 @@
 //! Serializable result types for all network diagnostic tools.
 //!
-//! The frontend DTOs (`src/types/network.ts`) are generated from these via
+//! The frontend DTOs (`app/src/types/network.ts`) are generated from these via
 //! ts-rs (#3802). `u64` fields are mapped to `number`. `Option`
 //! fields serialize as `null` when unset, so they are typed `field?: T | null`
 //! via `ts(optional = nullable)` (#3821) and consumers must treat `null` and
@@ -54,7 +54,7 @@ pub fn round_latency_for_legacy_client(payload: &mut Value) {
 /// The reachability state of a scanned port.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum PortState {
     /// A connection was established; the port is open.
@@ -68,7 +68,7 @@ pub enum PortState {
 /// Result for a single port probe.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct PortScanResult {
     /// The target host this probe was made against. Carried in the result so
@@ -85,7 +85,7 @@ pub struct PortScanResult {
 /// Summary emitted when a port scan completes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct PortScanSummary {
     pub total: u32,
@@ -101,7 +101,7 @@ pub struct PortScanSummary {
 /// Result for a single ICMP/TCP ping echo.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct PingResult {
     /// Sequence number (starts at 1).
@@ -126,7 +126,7 @@ pub struct PingResult {
 /// Aggregate statistics for a completed ping session.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct PingStats {
     pub sent: u32,
@@ -146,7 +146,7 @@ pub struct PingStats {
 /// tallied into [`PingSweepSummary::down`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct PingSweepResult {
     /// The probed address (an IP string, or the original hostname token).
@@ -162,7 +162,7 @@ pub struct PingSweepResult {
 /// Summary emitted when a ping sweep completes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct PingSweepSummary {
     /// Total number of hosts probed.
@@ -180,7 +180,7 @@ pub struct PingSweepSummary {
 /// DNS record types supported by the lookup tool.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum DnsRecordType {
     A,
@@ -238,7 +238,7 @@ impl std::str::FromStr for DnsRecordType {
 /// A single DNS resource record.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct DnsRecord {
     pub record_type: DnsRecordType,
@@ -250,7 +250,7 @@ pub struct DnsRecord {
 /// Result of a DNS lookup including timing.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct DnsResult {
     pub records: Vec<DnsRecord>,
@@ -263,7 +263,7 @@ pub struct DnsResult {
 /// A single hop in a traceroute.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct TracerouteHop {
     /// TTL value at this hop (1-based).
@@ -287,7 +287,7 @@ pub struct TracerouteHop {
 /// IP protocol family.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[cfg_attr(test, ts(rename = "PortProtocol"))]
 #[serde(rename_all = "UPPERCASE")]
 pub enum Protocol {
@@ -298,7 +298,7 @@ pub enum Protocol {
 /// A single listening port on the local machine.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct OpenPort {
     pub protocol: Protocol,
@@ -316,7 +316,7 @@ pub struct OpenPort {
 /// A saved Wake-on-LAN device.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct WolDevice {
     pub id: String,

@@ -9,7 +9,7 @@
 #   message        = "termihub-plugin-index-v1" || 0x00 || SHA-256(index)   (raw bytes)
 #   index.json.sig = base64(Ed25519-sign(private_key, message))              (one line)
 #
-# This MUST stay byte-identical to core/src/plugin/index_signature.rs (its
+# This MUST stay byte-identical to crates/core/src/plugin/index_signature.rs (its
 # `openssl_produced_signature_verifies` test pins this exact pipeline). The key
 # is SEPARATE from the agent update signing key (agent-update-signing.sh).
 #
@@ -25,11 +25,11 @@
 #                             key whose public half is not in the trusted file.
 #   verify [<index>]          Verify <index>.sig against the trusted key(s).
 #
-#   <index> defaults to plugins/index.json.
+#   <index> defaults to docs/plugin-index/index.json.
 #
 # Common option:
 #   --pub <file>              Trusted public-key file (default:
-#                             plugins/keys/index-signing.pub.pem)
+#                             crates/core/keys/index-signing.pub.pem)
 #
 # Requires OpenSSL 3.x (Ed25519 `pkeyutl -rawin`). Never prints key material.
 # See docs/contributing.md -> "Plugin index signing key".
@@ -41,8 +41,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 DOMAIN="termihub-plugin-index-v1"
 PLACEHOLDER_MARKER="TERMIHUB-PLUGIN-INDEX-KEY-PLACEHOLDER"
-PUB_FILE="$REPO_ROOT/plugins/keys/index-signing.pub.pem"
-DEFAULT_INDEX="$REPO_ROOT/plugins/index.json"
+PUB_FILE="$REPO_ROOT/crates/core/keys/index-signing.pub.pem"
+DEFAULT_INDEX="$REPO_ROOT/docs/plugin-index/index.json"
 
 usage() {
     sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'

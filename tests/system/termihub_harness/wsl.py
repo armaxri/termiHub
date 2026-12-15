@@ -7,7 +7,7 @@ on the host directly — exactly as the backend does — by running
 ``wsl.exe --list --quiet`` and parsing its output.
 
 :func:`parse_wsl_distros` mirrors the Rust ``parse_wsl_output``
-(``core/src/session/shell.rs``): ``wsl.exe`` emits **UTF-16LE** (often with a
+(``crates/core/src/session/shell.rs``): ``wsl.exe`` emits **UTF-16LE** (often with a
 BOM), so the bytes are decoded, BOM/null characters stripped, and blank lines
 dropped. It is a pure function of its input, so it is unit-tested on any host
 (no Windows, no WSL needed); :func:`detect_wsl_distros` is the thin subprocess

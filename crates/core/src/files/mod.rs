@@ -68,7 +68,7 @@ pub fn check_read_size(size: u64) -> Result<(), FileError> {
 /// [`FileBrowser::attribute_ops`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct FileAttributeOps {
     /// Whether `set_permissions` (chmod) is performed.
@@ -110,7 +110,7 @@ impl FileAttributeOps {
 /// Field names are serialized as camelCase for the frontend.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct FileEntry {
     pub name: String,

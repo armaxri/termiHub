@@ -272,7 +272,7 @@ impl Default for PtySize {
 /// A key-value pair for environment variables.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 pub struct EnvVar {
     pub key: String,
     pub value: String,
@@ -281,7 +281,7 @@ pub struct EnvVar {
 /// A Docker volume mount definition.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct VolumeMount {
     pub host_path: String,
@@ -363,7 +363,7 @@ impl Default for SerialConfig {
 /// Container runtime selection for Docker/Podman sessions.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "lowercase")]
 pub enum ContainerRuntime {
     /// Automatically detect Docker or Podman.
@@ -478,7 +478,7 @@ impl Default for DockerConfig {
 /// are emitted as optional `field?: T`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct JumpHostConfig {
     /// Reference to a saved SSH connection ID (resolved to the inline fields by
@@ -1033,7 +1033,7 @@ impl ShellConfig {
 }
 
 // NOTE: WslConfig intentionally has no `expand()`. WSL values are passed to the
-// guest literally: the connect path (`core/src/backends/wsl.rs`) never expands
+// guest literally: the connect path (`crates/core/src/backends/wsl.rs`) never expands
 // them, and host-side expansion (`expand_config_value` resolves `~` / `${VAR}`
 // against the Windows host) would corrupt a Linux path. See
 // `docs/architecture/core.md#wsl-settings-are-literal`.

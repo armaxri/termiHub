@@ -2,9 +2,9 @@
 
 use super::*;
 
-/// The vectors shared with the frontend mirror (`src/utils/remoteEntryName.ts`).
+/// The vectors shared with the frontend mirror (`app/src/utils/remoteEntryName.ts`).
 const VECTORS: &str =
-    include_str!("../../../src/test/fixtures/entry-names/entry-name-vectors.json");
+    include_str!("../../../../app/src/test/fixtures/entry-names/entry-name-vectors.json");
 
 #[derive(serde::Deserialize)]
 struct Vector {

@@ -2,8 +2,8 @@
 
 The RDP/VNC
 protocol paths are automated against the Docker xrdp / x11vnc / TigerVNC
-fixtures (``test_rdp.py``, ``test_vnc.py``, ``core/tests/rdp.rs``,
-``core/tests/vnc.rs``). What stays here needs a real Windows RDP host (NLA with a
+fixtures (``test_rdp.py``, ``test_vnc.py``, ``crates/core/tests/rdp.rs``,
+``crates/core/tests/vnc.rs``). What stays here needs a real Windows RDP host (NLA with a
 domain account, Explorer, remote Paint, audio), real local displays and
 speakers, or a paste into the real OS file manager.
 

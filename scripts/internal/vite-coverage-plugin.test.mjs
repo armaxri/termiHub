@@ -38,14 +38,14 @@ describe("coverageEnabled / coveragePlugins", () => {
 
 describe("shouldInstrument", () => {
   it("takes exactly the files vitest measures", () => {
-    expect(shouldInstrument(at("src/App.tsx"), ROOT)).toBe(true);
-    expect(shouldInstrument(at("src/utils/x.ts"), ROOT)).toBe(true);
-    expect(shouldInstrument(at("src/utils/x.test.ts"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/App.tsx"), ROOT)).toBe(true);
+    expect(shouldInstrument(at("app/src/utils/x.ts"), ROOT)).toBe(true);
+    expect(shouldInstrument(at("app/src/utils/x.test.ts"), ROOT)).toBe(false);
     expect(shouldInstrument(at("src/App.test.tsx"), ROOT)).toBe(false);
-    expect(shouldInstrument(at("src/test/setup.ts"), ROOT)).toBe(false);
-    expect(shouldInstrument(at("src/types/x.d.ts"), ROOT)).toBe(false);
-    expect(shouldInstrument(at("src/main.tsx"), ROOT)).toBe(false);
-    expect(shouldInstrument(at("src/styles/a.css"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/test/setup.ts"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/types/x.d.ts"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/main.tsx"), ROOT)).toBe(false);
+    expect(shouldInstrument(at("app/src/styles/a.css"), ROOT)).toBe(false);
     expect(shouldInstrument(at("node_modules/x/src/a.ts"), ROOT)).toBe(false);
     expect(shouldInstrument(path.resolve("/elsewhere/src/a.ts"), ROOT)).toBe(false);
     expect(shouldInstrument(`${at("src/a.ts")}?worker`, ROOT)).toBe(false);
@@ -67,7 +67,7 @@ describe("istanbulPlugin", () => {
 
   it("leaves modules with nothing to measure uninstrumented", () => {
     const typesOnly = "export type A = { n: number };\nexport interface B { a: A }\n";
-    expect(plugin.transform(typesOnly, at("src/types/a.ts"))).toBeNull();
+    expect(plugin.transform(typesOnly, at("app/src/types/a.ts"))).toBeNull();
     expect(plugin.transform("export const a = 1;\n", at("src/a.ts"))).not.toBeNull();
   });
 

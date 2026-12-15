@@ -3,8 +3,8 @@
 # Maintainer one-time setup of the curated plugin-index signing key (#3716).
 #
 # Generates an Ed25519 keypair with OpenSSL and, in one go:
-#   1. writes the PUBLIC key into plugins/keys/index-signing.pub.pem (commit it),
-#   2. signs the current plugins/index.json into plugins/index.json.sig with the
+#   1. writes the PUBLIC key into crates/core/keys/index-signing.pub.pem (commit it),
+#   2. signs the current docs/plugin-index/index.json into docs/plugin-index/index.json.sig with the
 #      fresh private key (commit it in the SAME PR, so the default index is
 #      signed the moment desktops start requiring it),
 #   3. stores the PRIVATE key as the PLUGIN_INDEX_SIGNING_KEY GitHub Actions
@@ -29,8 +29,8 @@
 #                      public key and a signed copy of the index are left in a
 #                      temp dir for inspection. The private key is still shredded.
 #   --pub-file <path>  Public-key file to write
-#                      (default: plugins/keys/index-signing.pub.pem).
-#   --index <path>     Index to sign (default: plugins/index.json); the signature
+#                      (default: crates/core/keys/index-signing.pub.pem).
+#   --index <path>     Index to sign (default: docs/plugin-index/index.json); the signature
 #                      is written next to it as <path>.sig.
 #   --repo <o/n>       Repository for the secret (default: armaxri/termiHub).
 #   --force            Overwrite a public-key file that already holds a real key
@@ -50,8 +50,8 @@ HELPER="$SCRIPT_DIR/plugin-index-signing.sh"
 
 SECRET_NAME="PLUGIN_INDEX_SIGNING_KEY"
 REPO="armaxri/termiHub"
-DEFAULT_PUB_FILE="$REPO_ROOT/plugins/keys/index-signing.pub.pem"
-DEFAULT_INDEX="$REPO_ROOT/plugins/index.json"
+DEFAULT_PUB_FILE="$REPO_ROOT/crates/core/keys/index-signing.pub.pem"
+DEFAULT_INDEX="$REPO_ROOT/docs/plugin-index/index.json"
 PUB_FILE=""
 INDEX=""
 DRY_RUN=false
@@ -156,8 +156,8 @@ mkdir -p "$(dirname "$PUB_FILE")"
     echo "# termiHub curated plugin-index signing key (#3716)."
     echo "#"
     echo "# Ed25519 public key(s) (PEM SubjectPublicKeyInfo) compiled into the desktop via"
-    echo "# include_str! (core/src/plugin/index_signature.rs). The default plugin index"
-    echo "# (plugins/index.json on main) is only accepted with a plugins/index.json.sig made"
+    echo "# include_str! (crates/core/src/plugin/index_signature.rs). The default plugin index"
+    echo "# (docs/plugin-index/index.json on main) is only accepted with a docs/plugin-index/index.json.sig made"
     echo "# by the private half, which exists ONLY as the $SECRET_NAME"
     echo "# GitHub Actions secret. SEPARATE from the agent update signing key. Generated"
     echo "# $(date -u +%Y-%m-%d) by scripts/internal/setup-plugin-index-signing-key.sh."
@@ -189,7 +189,7 @@ if $DRY_RUN; then
 else
     echo "Next step: commit both files on a branch and open a PR into develop, e.g."
     echo "  git checkout -b build/plugin-index-signing-key"
-    echo "  git add plugins/keys/index-signing.pub.pem plugins/index.json.sig"
+    echo "  git add crates/core/keys/index-signing.pub.pem docs/plugin-index/index.json.sig"
     echo "  git commit -m 'build(plugins): add the plugin index signing key and signature'"
     echo "Desktops built after it lands require the signature on the default index."
 fi

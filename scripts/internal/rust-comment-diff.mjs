@@ -16,7 +16,7 @@
  *   - A doc-comment line inside a fenced code block (or a fence line itself) is
  *     a doctest, which `cargo test --doc` runs, so it counts as code.
  *   - A file that uses ts-rs copies its doc comments into the generated
- *     TypeScript (src/types/generated), whose staleness gate lives in the Rust
+ *     TypeScript (app/src/types/generated), whose staleness gate lives in the Rust
  *     job, so any change to it counts as code.
  *   - An added, deleted or renamed file, an unparseable diff, or a diff with no
  *     changed lines counts as code.

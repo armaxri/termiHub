@@ -186,7 +186,7 @@ export function toggleRtsAction(state: SerialLineState | undefined): SerialLineA
 
 /**
  * The rates the live baud switch offers (#6931), as the connection editor's
- * picker lists them (`COMMON_BAUD_RATES` in `core/src/backends/serial.rs`).
+ * picker lists them (`COMMON_BAUD_RATES` in `crates/core/src/backends/serial.rs`).
  */
 export const COMMON_BAUD_RATES: readonly number[] = [
   300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 74880, 115200, 230400, 250000, 460800, 500000,

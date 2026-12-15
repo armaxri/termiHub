@@ -51,8 +51,8 @@ describe("MARKER_RE", () => {
 describe("findMarkers", () => {
   it("reports path, 1-based line, marker word and trimmed text", () => {
     const text = "fn a() {}\r\n    // FIXME: race\nfn b() {}\n";
-    expect(findMarkers(text, "core/src/a.rs")).toEqual([
-      { path: "core/src/a.rs", line: 2, marker: "FIXME", text: "// FIXME: race" },
+    expect(findMarkers(text, "crates/core/src/a.rs")).toEqual([
+      { path: "crates/core/src/a.rs", line: 2, marker: "FIXME", text: "// FIXME: race" },
     ]);
   });
 });
@@ -63,13 +63,13 @@ describe("scanTree", () => {
       "src/a.ts": "// TODO a\n",
       "src/b.tsx": "const s = 'TODO';\n",
       "src/notes.md": "// TODO not scanned\n",
-      "core/src/lib.rs": "/* HACK */\n",
-      "core/src/target/gen.rs": "// TODO generated\n",
+      "crates/core/src/lib.rs": "/* HACK */\n",
+      "crates/core/src/target/gen.rs": "// TODO generated\n",
       "src/node_modules/x/index.ts": "// TODO dep\n",
       "other/c.ts": "// TODO outside roots\n",
     });
     const found = scanTree(root).map((m) => `${m.path}:${m.marker}`);
-    expect(found).toEqual(["src/a.ts:TODO", "core/src/lib.rs:HACK"]);
+    expect(found).toEqual(["src/a.ts:TODO", "crates/core/src/lib.rs:HACK"]);
   });
 
   it("tolerates a missing scan root", () => {

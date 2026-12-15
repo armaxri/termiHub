@@ -13,7 +13,7 @@ IronRDP fork since #5139 retired the `ironrdp-pdu`, `ironrdp-session` and `ironr
 [`e16c983308897170cb5f70053d9afa5122499753`](https://github.com/Devolutions/IronRDP/commit/e16c983308897170cb5f70053d9afa5122499753)
 of [IronRDP](https://github.com/Devolutions/IronRDP), copied from the crates.io package
 (without its registry-only `.cargo_vcs_info.json`, `Cargo.lock` and `Cargo.toml.orig`). The
-fork is registered in [`vendor/vendored-forks.json`](../../../vendor/vendored-forks.json), and
+fork is registered in [`crates/vendor/vendored-forks.json`](../../../vendor/vendored-forks.json), and
 a weekly CI job reports upstream releases, commits and advisories that the fork does not have
 yet. See `docs/supply-chain.md` → "Vendored forks". Update both when re-basing or reviewing
 upstream again. The status, prepared upstream text and retirement steps are in
@@ -38,7 +38,7 @@ rejects an unknown MajorFunction. Marked `termiHub fork delta (#5124)`; tests
 `termihub_unknown_major_function_*`, `termihub_a_device_io_request_header_cut_short_*` and
 `termihub_public_decode_still_rejects_an_unknown_major_function` in `src/lib.rs`, and the
 sidecar's `rdp::tests::unknown_major_function_irp_is_completed_and_the_channel_keeps_serving`.
-The crate's tests run with `cargo test -p ironrdp-rdpdr` from `rdp-sidecar/`.
+The crate's tests run with `cargo test -p ironrdp-rdpdr` from `crates/rdp-sidecar/`.
 
 ### Re-base onto 0.9.1 ([#5139])
 
@@ -49,7 +49,7 @@ a colon before the end and a NUL replaced by `_`, and a name outside ASCII as it
 IronRDP#2342, for [#4923]; [`16866d127`](https://github.com/Devolutions/IronRDP/commit/16866d127221faa28605fd8e95592beea4e68cb7),
 IronRDP#2383, for [#5809]). The fork's `termihub_fork_tests` for it went with it; the sidecar's
 `rdp::tests::drive_announce_carries_the_drive_name_in_preferred_dos_name` and the live xrdp test
-RDP-15 (`core/tests/rdp.rs`) still cover the announce. The fork's change 2 (#5124) is change 1
+RDP-15 (`crates/core/tests/rdp.rs`) still cover the announce. The fork's change 2 (#5124) is change 1
 now. The 0.9.0 re-base ([#5117]) had already dropped `PreferredDosName::for_drive` ([#4125]),
 the unsupported drive IRPs (`0f9154d2`, [#5118]) and the flush and security MajorFunctions
 (`d1c63ecd7b`).

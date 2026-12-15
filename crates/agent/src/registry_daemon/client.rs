@@ -228,7 +228,7 @@ impl RegistryClient {
     /// implemented for this type.
     ///
     /// The round trip is proven across two processes on a real socket by
-    /// `agent/tests/registry_daemon_integration.rs`, on top of the fan-out and
+    /// `crates/agent/tests/registry_daemon_integration.rs`, on top of the fan-out and
     /// delivery unit tests here and in [`super::process`].
     pub fn broadcast(&self, envelope: BroadcastEnvelope) {
         let _ = self.cmd_tx.send(Command::Broadcast(Box::new(envelope)));

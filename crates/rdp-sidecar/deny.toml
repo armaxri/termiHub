@@ -8,13 +8,13 @@
 # is workspace-excluded, the root `cargo deny` / `cargo audit` / clippy jobs
 # never see it. This config gives the sidecar its own supply-chain gate over its
 # independent lockfile, mirroring the workspace gate in the repo-root .cargo/deny.toml.
-# CI runs, from `rdp-sidecar/`:
+# CI runs, from `crates/rdp-sidecar/`:
 #   cargo deny check advisories bans licenses sources
 # in .github/workflows/security-audit.yml -> "Security Audit (RDP sidecar)"
-# (with `cargo audit`, config rdp-sidecar/.cargo/audit.toml) on every push to
+# (with `cargo audit`, config crates/rdp-sidecar/.cargo/audit.toml) on every push to
 # develop/main, DAILY over both branches and on dependency PRs (#4357), and in
 # code-quality.yml -> "RDP Sidecar Quality" on PRs touching the sidecar or what
-# it compiles from (core/, win-security/, the root Cargo.toml). The weekly,
+# it compiles from (crates/core/, crates/win-security/, the root Cargo.toml). The weekly,
 # report-only Dependency Report (dependency-report.yml, #5011) lists its pending
 # updates; nothing refreshes this lockfile automatically.
 #
@@ -34,7 +34,7 @@ yanked = "deny"
 # Unmaintained-crate advisories are NOT gated here, matching the root config.
 # cargo-audit likewise does not fail on unmaintained. The one such notice left
 # in this graph, atomic-polyfill (RUSTSEC-2023-0089), is compiled into no
-# shipped target; see rdp-sidecar/.cargo/audit.toml for why it stays.
+# shipped target; see crates/rdp-sidecar/.cargo/audit.toml for why it stays.
 unmaintained = "none"
 
 # RUSTSEC advisories accepted as a conscious release sign-off. Each needs a
@@ -81,8 +81,8 @@ private = { ignore = true }
 #
 # In-tree path crates have no external source, so neither this check nor the
 # advisories gate sees them: termihub-core (../core, first-party) and the
-# vendored fork rdp-sidecar/vendor/ironrdp-rdpdr. The fork's upstream drift and
-# advisories are monitored through vendor/vendored-forks.json.
+# vendored fork crates/rdp-sidecar/vendor/ironrdp-rdpdr. The fork's upstream drift and
+# advisories are monitored through crates/vendor/vendored-forks.json.
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]

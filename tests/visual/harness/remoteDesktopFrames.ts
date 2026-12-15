@@ -1,7 +1,7 @@
 /**
  * A stand-in remote desktop for the visual harness (#6934): the mock backend
  * answers a canvas's frame subscription with one binary frame in the backend's
- * wire format (`src/services/remoteDesktopFrames.ts`, version 2, one RGBA
+ * wire format (`app/src/services/remoteDesktopFrames.ts`, version 2, one RGBA
  * rect), painted with a wallpaper, a taskbar and an application window per
  * monitor. A session then paints its first frame and shows its in-session
  * surfaces (toolbar, clipboard panel, Files popover) over a real picture, not

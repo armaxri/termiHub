@@ -2,7 +2,7 @@
 //!
 //! Consolidates the cross-platform local-socket / named-pipe transport plus
 //! newline-delimited-JSON framing that was previously duplicated between the
-//! desktop spawn IPC (`src-tauri/src/spawn`) and the agent daemon/JSON-RPC
+//! desktop spawn IPC (`app/src-tauri/src/spawn`) and the agent daemon/JSON-RPC
 //! transports.
 //!
 //! - [`local_socket`] — a protocol-agnostic Unix-domain-socket / named-pipe

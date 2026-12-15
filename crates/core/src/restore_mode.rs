@@ -1,6 +1,6 @@
 //! Startup session-restore decision logic (#2145).
 //!
-//! A faithful Rust twin of the frontend's `src/utils/restoreMode.ts`: pure
+//! A faithful Rust twin of the frontend's `app/src/utils/restoreMode.ts`: pure
 //! functions that decide how the previously-open tabs are handled on launch and
 //! flatten / prune a stored last session for the restore dialog. There is no
 //! DOM, store, or I/O here — every function maps saved-state + mode inputs to a
@@ -8,7 +8,7 @@
 //!
 //! During the stateless-UI migration (#2139) the TypeScript version stays
 //! authoritative; this port runs behind it and is proven equivalent via
-//! golden-vector fixtures (`core/tests/fixtures/golden/restore_mode/`) extracted
+//! golden-vector fixtures (`crates/core/tests/fixtures/golden/restore_mode/`) extracted
 //! from the TS suite, plus property tests over the pruning invariants.
 //!
 //! The only runtime dependency the TS module has,
@@ -233,7 +233,7 @@ pub enum RestoreLastSessionMode {
 /// How a stored tab connects, selecting the reachability check to run.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[cfg_attr(test, ts(rename = "RestoreTargetKind"))]
 #[serde(rename_all = "lowercase")]
 pub enum TargetKind {
@@ -250,7 +250,7 @@ pub enum TargetKind {
 /// The connection target derived from a stored tab, driving the reachability probe.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreTabTarget {
     /// How the tab connects.
@@ -280,7 +280,7 @@ pub struct RestoreTabTarget {
 /// (matching the TS summary output shape exactly).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreTabInfo {
     /// Human-readable tab title.
@@ -312,7 +312,7 @@ pub struct RestoreTabInfo {
 /// Summary of a stored last session for the restore dialog.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct RestorePrompt {
     /// Total number of restorable tabs across all groups.

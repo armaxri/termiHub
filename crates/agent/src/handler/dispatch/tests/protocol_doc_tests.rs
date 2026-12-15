@@ -10,7 +10,7 @@ use super::*;
 use std::collections::BTreeSet;
 
 /// The protocol spec, embedded at compile time so a doc edit rebuilds the test.
-const PROTOCOL_DOC: &str = include_str!("../../../../../docs/remote-protocol.md");
+const PROTOCOL_DOC: &str = include_str!("../../../../../../docs/remote-protocol.md");
 
 /// The `name` of every `` ### `name` `` heading between the `## {section}`
 /// heading and the next `## ` heading. A heading with trailing text, such as

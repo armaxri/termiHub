@@ -47,7 +47,7 @@ _PANIC = re.compile(r"panicked at|termihub_lib::panic")
 
 #: The app's own line for a dead web content process (WebView2 renderer,
 #: WebKitGTK web process, WKWebView WebContent; #6373). Written by
-#: ``src-tauri/src/window/web_content.rs`` as
+#: ``app/src-tauri/src/window/web_content.rs`` as
 #: ``renderer-process-gone kind=<kind> window=<label>[ key=value…]``.
 RENDERER_GONE_MARKER = "renderer-process-gone"
 _RENDERER_GONE = re.compile(re.escape(RENDERER_GONE_MARKER) + r" kind=\S+")

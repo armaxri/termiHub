@@ -100,7 +100,7 @@ needs_build() {
     [ ! -f "$APP_BINARY" ] && return 0
     # Stale if any tracked frontend/backend source is newer than the binary.
     local newer
-    newer="$(find src src-tauri/src core/src agent/src -type f -newer "$APP_BINARY" -print -quit 2>/dev/null || true)"
+    newer="$(find src app/src-tauri/src crates/core/src crates/agent/src -type f -newer "$APP_BINARY" -print -quit 2>/dev/null || true)"
     [ -n "$newer" ]
 }
 

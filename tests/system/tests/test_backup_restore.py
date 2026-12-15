@@ -1,7 +1,7 @@
 """Unified backup and restore through the native file dialogs, with the restart
 (#3509; automated in #4127 — was the manual MT-APP-01).
 
-The Rust suites (``src-tauri/src/backup/tests*.rs``) prove the format, the
+The Rust suites (``app/src-tauri/src/backup/tests*.rs``) prove the format, the
 encryption and the staged restore that the next start swaps in. What they do not
 cover is the user's path through the real app: Settings → Backup & Restore →
 **Back up…** with a passphrase and the native Save dialog, then

@@ -10,11 +10,11 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/TransferQueue/TransferQueue.css";
-import "../../../src/components/TransferView/TransferView.css";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/TransferQueue/TransferQueue.css";
+import "../../../app/src/components/TransferView/TransferView.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
+import { TooltipProvider } from "../../../app/src/components/ui";
 import { TransferEntryRow } from "../../../src/components/TransferQueue/TransferEntry";
 import type { TransferEntry } from "../../../src/types/transfer";
 import { FAILED_TRANSFERS } from "./failedTransfers";

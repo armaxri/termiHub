@@ -24,13 +24,13 @@ const ROOT = "/home/runner/work/termiHub/termiHub";
 // Unit report: a frontend file (fully covered) and a core file with 2 of 4
 // lines hit. Absolute cargo-llvm-cov paths, relative vitest paths.
 const UNIT = [
-  "SF:src/App.tsx",
+  "SF:app/src/App.tsx",
   "DA:1,1",
   "DA:2,1",
   "LF:2",
   "LH:2",
   "end_of_record",
-  `SF:${ROOT}/core/src/backends/ssh.rs`,
+  `SF:${ROOT}/crates/core/src/backends/ssh.rs`,
   "FN:1,connect",
   "FNDA:1,connect",
   "FN:3,reconnect",
@@ -49,7 +49,7 @@ const UNIT = [
 // Integration report (same commit): covers ssh.rs line 3 and `reconnect`,
 // plus a file the unit report does not list (must be ignored).
 const INTEGRATION = [
-  `SF:${ROOT}/core/src/backends/ssh.rs`,
+  `SF:${ROOT}/crates/core/src/backends/ssh.rs`,
   "FN:3,reconnect",
   "FNDA:2,reconnect",
   "DA:3,2",
@@ -57,7 +57,7 @@ const INTEGRATION = [
   "LF:2",
   "LH:1",
   "end_of_record",
-  `SF:${ROOT}/core/tests/ssh.rs`,
+  `SF:${ROOT}/crates/core/tests/ssh.rs`,
   "DA:1,1",
   "LF:1",
   "LH:1",
@@ -67,7 +67,7 @@ const INTEGRATION = [
 // Bridge harness report (same commit): covers ssh.rs line 4 (left uncovered by
 // the fixtures lane) through the desktop app.
 const HARNESS = [
-  `SF:${ROOT}/core/src/backends/ssh.rs`,
+  `SF:${ROOT}/crates/core/src/backends/ssh.rs`,
   "DA:3,1",
   "DA:4,5",
   "LF:2",
@@ -254,7 +254,7 @@ describe("formatMarkdown", () => {
     expect(md).toContain("| core | 50.00% | 75.00% | +25.00 pp | 90.48% |");
     expect(md).toContain("| frontend | 100.00% | 100.00% | +0.00 pp | — |");
     expect(md).toContain(`### ${GAP_TITLE}`);
-    expect(md).toContain("| `core/src/backends/ssh.rs` | 1 |");
+    expect(md).toContain("| `crates/core/src/backends/ssh.rs` | 1 |");
     expect(md).toContain(
       "- Unit: Coverage [run 9](https://github.com/o/r/actions/runs/9) (push, success)"
     );

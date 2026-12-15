@@ -1,5 +1,5 @@
 // Opt-in Istanbul instrumentation of the frontend for the Python bridge harness
-// (#3657). vite.config.ts calls `coveragePlugins()`.
+// (#3657). app/vite.config.ts calls `coveragePlugins()`.
 //
 // OFF BY DEFAULT, and off means absent: unless TERMIHUB_FRONTEND_COVERAGE=1 is
 // set, `coveragePlugins()` returns an empty list and istanbul-lib-instrument is
@@ -7,8 +7,8 @@
 // were. Only `scripts/internal/harness-coverage.sh env` sets it, for a
 // system-test app build; in CI only the nightly system-integration Linux leg.
 //
-// When on, every frontend source file vitest measures (src/**/*.{ts,tsx} minus
-// tests, src/test/**, *.d.ts and src/main.tsx, mirroring vitest.config.ts) is
+// When on, every frontend source file vitest measures (app/src/**/*.{ts,tsx} minus
+// tests, app/src/test/**, *.d.ts and app/src/main.tsx, mirroring app/vitest.config.ts) is
 // instrumented BEFORE esbuild strips its types (`enforce: "pre"`). Babel parses
 // the TypeScript directly, so every statement, function and branch location in
 // `window.__coverage__` is already an original-source location: no source-map
@@ -22,7 +22,7 @@
 // BUILD MEMORY (#7223). Istanbul embeds each file's whole coverage map
 // (statementMap, fnMap, branchMap: a start/end line+column object for every
 // statement, function and branch) as a pretty-printed object literal. Over
-// the ~1,300 bundled src/ modules that literal is ~32 MB of the ~45 MB of
+// the ~1,300 bundled app/src/ modules that literal is ~32 MB of the ~45 MB of
 // instrumented code (the plain source is ~9 MB), and Rollup keeps an AST of
 // every module for the whole build, so the literal alone cost millions of AST
 // nodes: the build peaked at 4.2-4.3 GiB of heap and needed a 6 GB limit.
@@ -53,12 +53,12 @@ export function shouldInstrument(id, root) {
   if (!id || id.startsWith("\0") || id.includes("?")) return false;
   const rel = path.relative(root, id).split(path.sep).join("/");
   if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
-  if (!rel.startsWith("src/")) return false;
+  if (!rel.startsWith("app/src/")) return false;
   if (!/\.(ts|tsx)$/.test(rel)) return false;
   if (rel.endsWith(".d.ts")) return false;
   if (/\.test\.(ts|tsx)$/.test(rel)) return false;
-  if (rel.startsWith("src/test/")) return false;
-  if (rel === "src/main.tsx") return false;
+  if (rel.startsWith("app/src/test/")) return false;
+  if (rel === "app/src/main.tsx") return false;
   return true;
 }
 
@@ -171,7 +171,7 @@ export async function coveragePlugins(root, env = process.env) {
   const mod = await import("istanbul-lib-instrument");
   const lib = mod.default ?? mod;
   console.warn(
-    `[coverage] ${COVERAGE_ENV} is set: instrumenting src/** with Istanbul (test builds only)`
+    `[coverage] ${COVERAGE_ENV} is set: instrumenting app/src/** with Istanbul (test builds only)`
   );
   return [istanbulPlugin(lib, root)];
 }

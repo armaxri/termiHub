@@ -124,7 +124,7 @@ describe("ci-local stays in sync with code-quality.yml", () => {
   });
 
   it("derives the core feature list instead of hard-coding it", () => {
-    // The old hand-kept list missed six features core/Cargo.toml defines.
+    // The old hand-kept list missed six features crates/core/Cargo.toml defines.
     for (const text of [sh, cmd]) {
       expect(text).toContain("ci-local.mjs core-features");
       expect(text).not.toMatch(/mock-remote-desktop/);

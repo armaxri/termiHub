@@ -70,7 +70,7 @@ const INITIAL_COMMAND_READY_TIMEOUT: Duration = MARK_ONLY_TIMEOUT;
 /// default JSON number-array for `Vec<u8>` (which is a 3.3–4x byte bloat plus a
 /// per-byte array→`Uint8Array` copy on the frontend). base64 mirrors the remote
 /// protocol, is ~2.5x smaller on the wire, and decodes in one pass on the TS
-/// side (`src/services/events.ts`). The field stays `Vec<u8>` in Rust so the
+/// side (`app/src/services/events.ts`). The field stays `Vec<u8>` in Rust so the
 /// producer (the output reader loop) and tests are unchanged; only the wire form
 /// differs (#2072).
 #[derive(Debug, Clone, Serialize)]
@@ -83,7 +83,7 @@ pub struct TerminalOutputEvent {
     /// The field is `Vec<u8>` in Rust but serialized as a base64 string on the
     /// wire (see the type-level docs and `serialize_bytes_base64`); the TS side
     /// receives a `string` and decodes it with `base64ToBytes`
-    /// (`src/services/events.ts`), so the generated type is overridden to
+    /// (`app/src/services/events.ts`), so the generated type is overridden to
     /// `string` to match the wire form rather than serde's default byte array.
     #[serde(serialize_with = "serialize_bytes_base64")]
     #[cfg_attr(test, ts(type = "string"))]
@@ -102,7 +102,7 @@ pub struct TerminalOutputEvent {
 
 /// Serialize a byte slice as a base64 (standard alphabet, padded) string.
 ///
-/// Paired with the base64 decode in `src/services/events.ts`; the two are exact
+/// Paired with the base64 decode in `app/src/services/events.ts`; the two are exact
 /// inverses, including high bytes (0x80–0xFF), UTF-8 multi-byte sequences, and
 /// empty input (which encodes to the empty string). See [`TerminalOutputEvent`].
 pub(super) fn serialize_bytes_base64<S>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error>
@@ -531,7 +531,7 @@ pub(super) type SessionLoggers = Arc<StdMutex<HashMap<String, Arc<StdMutex<Sessi
 ///
 /// The shared `session-lifecycle` projection region is keyed by the **frontend
 /// tab id** (deliberately — it survives a reconnect even as the backend
-/// `session_id` changes; see `src/store/sessionBridge.ts`). Backend sources of
+/// `session_id` changes; see `app/src/store/sessionBridge.ts`). Backend sources of
 /// lifecycle transitions (`create_connection`, the `terminal-exit` emission,
 /// `close_session`) only know the uuid `session_id` / the caller's `connect_id`,
 /// so without this map the server could not address a session's tab-id-keyed

@@ -15,7 +15,7 @@
 //! panel-tree structure. The frontend no longer keeps `rootPanel`/`tabGroups`
 //! reducers — it dispatches `layout.*` intents for granular structural
 //! mutations, reseeds the region for writers without a granular intent, and
-//! renders the tree composed from the region view (`src/store/layoutBridge.ts`).
+//! renders the tree composed from the region view (`app/src/store/layoutBridge.ts`).
 //!
 //! Because layout is per-window/per-client view arrangement, each attached
 //! client gets its own `layout@<clientId>` region (Open Design Decision #1/#6:

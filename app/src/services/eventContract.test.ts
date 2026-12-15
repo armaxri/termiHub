@@ -7,11 +7,11 @@
  * and a backend `emit` with no listener is dead traffic (the 1 Hz legacy
  * tunnel-stats event).
  *
- * The backend side is `src/test/fixtures/wire/events.json`: every event name
+ * The backend side is `app/src/test/fixtures/wire/events.json`: every event name
  * the production Rust code emits, written by the `ipc_wire_fixtures` test
- * (`src-tauri/src/ipc_wire_fixtures/event_names.rs`) and kept current by the
+ * (`app/src-tauri/src/ipc_wire_fixtures/event_names.rs`) and kept current by the
  * `code-quality` CI job. This suite parses every production `listen(..)` /
- * `once(..)` call (from `@tauri-apps/api/event`) under `src/`, plus every call of a
+ * `once(..)` call (from `@tauri-apps/api/event`) under `app/src/`, plus every call of a
  * forwarding wrapper such as `useTauriListener("x", ..)` (#4590), and checks both
  * directions against that list. Window-to-window events the frontend emits
  * itself are the one exception, listed in `FRONTEND_EMITTED` and checked against
@@ -50,7 +50,7 @@ const FRONTEND_EMITTED: Record<string, string> = {
  * they are no window-to-window event of their own: the test bridge injects
  * backend events (`emitEvent`, #1520) and is inert outside test mode.
  */
-const EMIT_FORWARDERS = ["src/testbridge/TestBridge.tsx|event"];
+const EMIT_FORWARDERS = ["app/src/testbridge/TestBridge.tsx|event"];
 
 /** Whether a frontend file is production code (tests / test setup excluded). */
 function isProductionFile(rel: string): boolean {
@@ -139,7 +139,7 @@ function siteOf(
     const values = consts.get(arg.text);
     if (values?.size === 1) name = [...values][0];
   }
-  return { where: `src/${rel}:${line}`, name, expr: arg ? arg.getText(sf) : "" };
+  return { where: `app/src/${rel}:${line}`, name, expr: arg ? arg.getText(sf) : "" };
 }
 
 /**
@@ -184,7 +184,7 @@ function collectEmitSites(sources: Source[]): ListenSite[] {
 /**
  * Generic wrappers whose inner `listen(<param>, ..)` forwards a caller-supplied
  * event name (mirrors the backend's `FORWARDING_SITES` in
- * `src-tauri/src/ipc_wire_fixtures/event_names.rs`). The inner call is not a
+ * `app/src-tauri/src/ipc_wire_fixtures/event_names.rs`). The inner call is not a
  * listen site itself; instead every call of the exported `via` function, from
  * any file that imports it, is scanned as a listen site with its first argument
  * as the event name — so `useTauriListener("x", ..)` is held to the same
@@ -196,7 +196,7 @@ const FORWARDING_SITES: { file: string; expr: string; via: string }[] = [
 
 type Source = { rel: string; sf: ts.SourceFile };
 
-/** Resolve an import specifier from `fromRel` to a `src/`-relative path without extension. */
+/** Resolve an import specifier from `fromRel` to a `app/src/`-relative path without extension. */
 function resolveImport(fromRel: string, spec: string): string | null {
   if (spec.startsWith("@/")) return spec.slice(2);
   if (spec.startsWith("."))
@@ -311,7 +311,7 @@ describe("Tauri event-name contract (#4344)", () => {
     expect(EMIT_FORWARDERS.filter((f) => !seen.has(f))).toEqual([]);
   });
 
-  it("every window-to-window event is emitted and listened for in src/, never by the backend", () => {
+  it("every window-to-window event is emitted and listened for in app/src/, never by the backend", () => {
     const emittedHere = new Set(emitSites.map((s) => s.name));
     const listened = new Set(sites.map((s) => s.name));
     const broken = Object.keys(FRONTEND_EMITTED).flatMap((name) => [
@@ -370,11 +370,11 @@ describe("Tauri event-name contract (#4344)", () => {
     expect(scanned.forwardingSeen).toEqual(new Set(["hooks/useTauriListener.ts|event"]));
     expect(scanned.sites).toEqual([
       {
-        where: "src/components/Probe.tsx:2",
+        where: "app/src/components/Probe.tsx:2",
         name: "no-such-backend-event",
         expr: '"no-such-backend-event"',
       },
-      { where: "src/hooks/useProbe.ts:2", name: null, expr: "dynamicName" },
+      { where: "app/src/hooks/useProbe.ts:2", name: null, expr: "dynamicName" },
     ]);
     // The unknown literal is caught by the "emitted by the backend" direction.
     expect(emitted.has("no-such-backend-event")).toBe(false);

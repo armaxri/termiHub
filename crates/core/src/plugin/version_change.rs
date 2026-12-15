@@ -46,7 +46,7 @@ use serde::{Deserialize, Serialize};
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginVersionChangeKind"
     )
 )]
@@ -89,7 +89,7 @@ impl VersionChangeKind {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginVersionChange"
     )
 )]

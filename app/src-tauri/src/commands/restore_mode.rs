@@ -3,9 +3,9 @@
 //! Wires the previously-dormant `termihub_core::restore_mode` port (#2145) into
 //! the frontend restore path. Each command is a thin, **stateless** wrapper over
 //! one of the core's pure decision functions; the frontend's
-//! `src/utils/restoreMode.ts` now delegates its logic here so there is a single
+//! `app/src/utils/restoreMode.ts` now delegates its logic here so there is a single
 //! source of truth (the Rust port), proven equivalent to the retired TypeScript
-//! logic by the #2145 golden vectors (`core/tests/restore_mode_golden.rs`).
+//! logic by the #2145 golden vectors (`crates/core/tests/restore_mode_golden.rs`).
 //!
 //! ## The async-probe seam
 //!
@@ -13,7 +13,7 @@
 //! stored session into per-tab descriptors, each carrying the connection
 //! `target` its reachability check would probe. It never performs the probe.
 //! The asynchronous reachability probe stays entirely client-side
-//! (`src/utils/restoreReachability.ts` + `probeRestorePromptReachability`),
+//! (`app/src/utils/restoreReachability.ts` + `probeRestorePromptReachability`),
 //! consuming the `target`s this command produced and patching `reachability`
 //! onto the prompt afterwards. That decoupling — pure decision here, async I/O
 //! probe on the client — is why the lift is partial rather than whole.

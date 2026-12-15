@@ -53,7 +53,7 @@ const DOC = [
   "**Context:** `unrelated` text.",
   "",
   "**Status: complete.** Seeded by `boot::seed_projection_regions`",
-  "(`src-tauri/src/boot/mod.rs`): `tunnels` and the read-only `plugin-sandbox` region.",
+  "(`app/src-tauri/src/boot/mod.rs`): `tunnels` and the read-only `plugin-sandbox` region.",
   "Client-scoped: `layout@<clientId>`. (The test bridge also seeds `diag.counter`.)",
   "",
   "**Rationale:** `ignored`.",
@@ -147,7 +147,7 @@ describe("checkRepo on a fixture repo", () => {
   const makeRepo = (doc) => {
     dir = mkdtempSync(path.join(tmpdir(), "adr14-"));
     for (const [rel, text] of Object.entries(SOURCES)) {
-      const abs = path.join(dir, "src-tauri/src", rel);
+      const abs = path.join(dir, "app/src-tauri/src", rel);
       mkdirSync(path.dirname(abs), { recursive: true });
       writeFileSync(abs, text);
     }

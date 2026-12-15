@@ -7,7 +7,7 @@ where the WebDriver-based E2E path cannot (no WKWebView driver; see ADR-5).
 
 This is the Python side of the test architecture: a black-box client of the app
 over the bridge protocol. The bridge command vocabulary is the
-contract, kept in parity with the TypeScript dispatcher (`src/testbridge/`). See
+contract, kept in parity with the TypeScript dispatcher (`app/src/testbridge/`). See
 [`docs/testing/test-bridge.md`](../../docs/testing/test-bridge.md) for the protocol.
 
 > For the **run / implement / analyze iteration loop**, see
@@ -117,7 +117,7 @@ running container runtime (`CONTAINER_CMD=podman` to force Podman).
 
 Stale or dynamic selectors are the #1 authoring error when porting a test. Before
 guessing, regenerate and check `testid-catalog.md` — a generated index of
-**every** `data-testid` the app renders, scanned from `src/**`. It is a local,
+**every** `data-testid` the app renders, scanned from `app/src/**`. It is a local,
 git-ignored artifact (not committed): run the generator to produce it, or let the
 autoformat hook refresh it after a `.ts`/`.tsx` edit.
 
@@ -466,7 +466,7 @@ When a targeted run fails, check these in order of cost:
   means **not ready yet**; `wait()` already retries it. A genuine timeout means
   the predicate never became true: dump `get_state()`.
 - "Element not found" is almost always a **stale or dynamic test id**: confirm
-  it in `src/**` and check whether it is name-suffixed.
+  it in `app/src/**` and check whether it is name-suffixed.
 - Re-run with `--lf -x` while fixing; widen back to the suite once green.
 
 ## Writing a new test
@@ -721,7 +721,7 @@ template. Every manual test lives here.
 
 Tips:
 
-- **Find `data-testid`s** in the React components (`src/**`), the
+- **Find `data-testid`s** in the React components (`app/src/**`), the
   local `testid-catalog.md` (generated, see above), or the selector constants reused by
   the harness mixins (`termihub_harness/ui/`).
 - **Read app state** with `self.driver.get_state("some.dot.path")` to assert on

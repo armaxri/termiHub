@@ -34,7 +34,7 @@ use termihub_core::tunnel::ReachableFrom;
 
 /// Host port of the `ssh-tunnel-target` fixture: `TERMIHUB_TEST_SSH_TUNNEL_PORT`
 /// when set, else 2207 shifted by this checkout's test-port offset (env or
-/// `dev.local.json`, the same scheme as `docker-compose.yml` and core/tests).
+/// `dev.local.json`, the same scheme as `docker-compose.yml` and crates/core/tests).
 fn tunnel_port() -> u16 {
     test_fixtures::fixture_port("TERMIHUB_TEST_SSH_TUNNEL_PORT", 2207)
 }
@@ -60,7 +60,7 @@ async fn tunnel_fixture_port() -> Option<u16> {
 }
 
 /// Trusts every host key — the fixture's key is not in this machine's
-/// `known_hosts`. Mirrors core/tests' `trust_fixture_host_keys`.
+/// `known_hosts`. Mirrors crates/core/tests' `trust_fixture_host_keys`.
 struct TrustAll;
 
 #[async_trait::async_trait]

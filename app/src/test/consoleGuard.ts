@@ -55,7 +55,7 @@ export const REACT_VIRTUAL_FLUSH_SYNC_WARNING =
   "Warning: flushSync was called from inside a lifecycle method. React cannot flush when " +
   "React is already rendering. Consider moving this call to a scheduler task or micro task.";
 
-/** FileBrowser component test files (`src/components/Sidebar/FileBrowser*.test.tsx`). */
+/** FileBrowser component test files (`app/src/components/Sidebar/FileBrowser*.test.tsx`). */
 const FILE_BROWSER_TEST_PATH = /[\\/]components[\\/]Sidebar[\\/]FileBrowser[^\\/]*\.test\.tsx$/;
 
 /**
@@ -129,7 +129,7 @@ export function installConsoleGuard(): void {
     fatalHits = [];
     throw new Error(
       `This test logged a warning that means the test environment is misconfigured ` +
-        `(#3356):\n  ${hits[0]}\n(${hits.length} occurrence(s)). See src/test/consoleGuard.ts.`
+        `(#3356):\n  ${hits[0]}\n(${hits.length} occurrence(s)). See app/src/test/consoleGuard.ts.`
     );
   });
 

@@ -14,7 +14,7 @@ lives only in the tab-id-keyed xterm; ``TerminalHost`` mounts one
 reparents that DOM element. So a structural op cannot lose scrollback unless it
 remounts the terminal — an outcome this suite detects by reading the same live
 buffer back after the op. The deterministic per-op keying proof runs headless in
-per-PR CI as ``src/components/Terminal/TerminalView.layout-scrollback.test.tsx``;
+per-PR CI as ``app/src/components/Terminal/TerminalView.layout-scrollback.test.tsx``;
 this suite is the nightly real-app confirmation over the bridge and stays on the
 ``-m integration`` lane because it needs the built app.
 

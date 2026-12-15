@@ -1,7 +1,7 @@
 #![cfg(feature = "docker")]
 //! Live Docker-container symlink listing (#1523, #4006).
 //!
-//! The listing parser is unit-tested in `core/src/backends/docker/file_browser.rs`;
+//! The listing parser is unit-tested in `crates/core/src/backends/docker/file_browser.rs`;
 //! this test runs the real in-container listing script against real links in a
 //! throwaway `alpine:3` container (busybox userland, the minimal-tools case) and
 //! asserts what the browser reports: `is_symlink`, the link target, and a

@@ -32,13 +32,13 @@ each:
 ``style-src`` has no ``'unsafe-inline'`` (#3115): every runtime ``<style>`` —
 xterm's (the terminal tests), Monaco's (the editor test), sonner's (at boot) and
 the two above — is allowed only by the per-load nonce Tauri appends, which
-``src/security/styleNonce.ts`` stamps onto script-created ``<style>`` elements.
+``app/src/security/styleNonce.ts`` stamps onto script-created ``<style>`` elements.
 A broken nonce hand-off shows up here as a ``style-src`` violation.
 
 Runs on every non-macOS integration leg (Linux/Windows). The bridge itself needs
 a loopback ``ws://`` that the production CSP forbids; the test-bridge build
 re-adds only that one allowance to ``connect-src`` at startup
-(``relax_csp_if_test_bridge`` in ``src-tauri/src/utils/test_bridge.rs``, #3628).
+(``relax_csp_if_test_bridge`` in ``app/src-tauri/src/utils/test_bridge.rs``, #3628).
 Every other directive, including this platform's IPC origin, is identical to
 production, so a broken shipped CSP still fails here.
 """
@@ -71,7 +71,7 @@ from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
-# Must match CSP_VIOLATION_SINK_TESTID in src/security/cspViolationReporter.ts.
+# Must match CSP_VIOLATION_SINK_TESTID in app/src/security/cspViolationReporter.ts.
 CSP_SINK = "csp-violations"
 
 #: How long a surface must stay violation-free after it rendered. A violation is

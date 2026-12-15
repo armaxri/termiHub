@@ -4,7 +4,7 @@
 macOS and Windows — WKWebView and WebView2, where renderer, clipboard and focus
 bugs live — the RDP sidecar never ran. These suites need no container: the
 ``rdp_test_server`` fixture serves the sidecar's own scripted RDP server
-(``rdp-sidecar/examples/rdp_test_server.rs``, from #5271's redirection tests)
+(``crates/rdp-sidecar/examples/rdp_test_server.rs``, from #5271's redirection tests)
 on a loopback port. It answers X.224 selecting TLS, completes the handshake
 with a throwaway self-signed certificate, runs the MCS connect sequence and
 licensing, and activates a session. It reports every connection it accepted

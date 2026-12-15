@@ -1,8 +1,8 @@
 /**
  * Dual-run of the reconnect-backoff golden vectors (#3730).
  *
- * The fixtures under `core/tests/fixtures/golden/reconnect_backoff/` are replayed
- * by the Rust port in `core/tests/reconnect_backoff_golden.rs`. This suite
+ * The fixtures under `crates/core/tests/fixtures/golden/reconnect_backoff/` are replayed
+ * by the Rust port in `crates/core/tests/reconnect_backoff_golden.rs`. This suite
  * replays the very same files against the TypeScript implementation, so the two
  * engines — and the shared policy constants — are pinned to one set of expected
  * values from both sides instead of by convention.
@@ -35,7 +35,7 @@ interface GoldenFixture {
   cases: GoldenCase[];
 }
 
-const FIXTURE_DIR = join(process.cwd(), "core/tests/fixtures/golden/reconnect_backoff");
+const FIXTURE_DIR = join(process.cwd(), "crates/core/tests/fixtures/golden/reconnect_backoff");
 
 function loadFixtures(): GoldenFixture[] {
   return readdirSync(FIXTURE_DIR)

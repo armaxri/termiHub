@@ -2,7 +2,7 @@
 
 The app keeps its secrets in the OS credential store in OS-keychain mode: the
 macOS Keychain, the Linux Secret Service or the Windows Credential Manager
-(``src-tauri/src/credential/os_keychain.rs``). Each secret is one item with the
+(``app/src-tauri/src/credential/os_keychain.rs``). Each secret is one item with the
 service ``termiHub`` and the account ``<connection-id>:<type>``; the keys that
 seal a backup restore's deferred credential import use the service
 ``termiHub-backup-restore``. The test-bridge app is an isolated build, so it

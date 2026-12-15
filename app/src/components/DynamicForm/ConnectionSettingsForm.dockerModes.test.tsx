@@ -5,7 +5,7 @@
  * they show only in New container mode (and for a saved connection without a
  * `containerMode`, which is New mode). Image is required there, so the editor's
  * "Still needed" line names it. The schema below mirrors the Docker fields of
- * `core/src/backends/docker/mod.rs`.
+ * `crates/core/src/backends/docker/mod.rs`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";

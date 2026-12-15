@@ -520,7 +520,7 @@ export function mirrorLayoutIntent(
  * optimistic and authoritative views are structurally identical, so no
  * intermediate two-panel snapshot — and thus no interim narrow width — is ever
  * produced, on any platform. The whole-layout replace is exact: the backend
- * `replace_groups` stores the tree verbatim (`src-tauri/src/layout/store.rs`),
+ * `replace_groups` stores the tree verbatim (`app/src-tauri/src/layout/store.rs`),
  * and `appStore` already computed `postSnapshot` with the shared panel-tree
  * algebra, so the region converges to the very tree the granular move would have
  * yielded — without the pre-prune step.
@@ -641,7 +641,7 @@ export function splitMarksOfTree(root: PanelNode): Record<string, string> {
 /**
  * Index every group's directional split marks by group id, then split id.
  *
- * @internal Only the layout test helpers (src/test/layoutState.ts) call it.
+ * @internal Only the layout test helpers (app/src/test/layoutState.ts) call it.
  */
 export function extractSplitMarks(snapshot: LayoutSnapshot): LayoutSplitMarks {
   const out: LayoutSplitMarks = {};

@@ -32,7 +32,7 @@
 //!    login shell: the deploy runs every step as an encoded `powershell.exe`
 //!    command (#5449); its forward-slash install path (`C:/…`) is stored as
 //!    the agent path through the `ConnectionManager` (#5522) and launched from
-//!    Git Bash as is. Step 0 is graded by `core/tests/ssh_native.rs` in the
+//!    Git Bash as is. Step 0 is graded by `crates/core/tests/ssh_native.rs` in the
 //!    same lane leg, and step 4 does not apply: the encoded deploy refuses an
 //!    install path with a space.
 //!
@@ -1000,7 +1000,7 @@ async fn deploy_install_connect_reattach(want: WindowsDeployShell) {
     trust_all_host_keys();
 
     // ── #4143: an SSH terminal with shell integration on runs the first command.
-    // The Git Bash leg grades its terminal with core/tests/ssh_native.rs's
+    // The Git Bash leg grades its terminal with crates/core/tests/ssh_native.rs's
     // native_05c/05d first (run-windows-ssh-host-suite.sh), as a POSIX shell.
     match want {
         WindowsDeployShell::Native(shell) => {

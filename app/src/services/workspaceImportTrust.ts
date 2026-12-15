@@ -4,7 +4,7 @@
  *
  * An import (or a `--workspace-file`) moves every tab's `initialCommand` to
  * `pendingInitialCommand` and flags every `inlineConfig` with
- * `inlineConfigUnconfirmed` (see `src-tauri/src/workspace/import_trust.rs`).
+ * `inlineConfigUnconfirmed` (see `app/src-tauri/src/workspace/import_trust.rs`).
  * Nothing pending is typed into a session and no flagged inline config
  * connects until the user confirms it on this machine. A confirmation adds a
  * key to `AppSettings.workspaceImportAllowlist`, which no workspace file can

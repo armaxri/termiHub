@@ -8,7 +8,7 @@ import { createCustomTheme } from "@/themes/customThemes";
 
 // This suite drives the real registration logic in `monacoCustomLanguages.ts`
 // against LOCAL recording stubs for `monaco-editor`, `shiki`, and
-// `@shikijs/monaco`. The global `src/test/setup.ts` mocks would let the module
+// `@shikijs/monaco`. The global `app/src/test/setup.ts` mocks would let the module
 // import, but they discard the calls; here we record every `register` /
 // `setLanguageConfiguration` / `setTheme` / `loadLanguage` / `shikiToMonaco`
 // call so the tokenizer/language-registration branches (otherwise ~2% covered)

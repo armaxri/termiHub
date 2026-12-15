@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   Partial Info.plist merged into the generated macOS app bundle by tauri-bundler
-  (it auto-discovers `src-tauri/Info.plist`; tauri.conf.json has no NSServices
+  (it auto-discovers `app/src-tauri/Info.plist`; tauri.conf.json has no NSServices
   field). Declares the app-level "Open in termiHub" Services-menu entry so the
   integration is discoverable in file managers that surface app Services rather
   than Automator Quick Actions. The per-entry Automator Quick Action bundles

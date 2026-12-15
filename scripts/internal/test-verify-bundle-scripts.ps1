@@ -122,7 +122,7 @@ try {
     # that pins the dummy files.
     $fakeRoot = Join-Path $work 'repo'
     New-Item -ItemType Directory -Path (Join-Path $fakeRoot 'scripts/internal') -Force | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $fakeRoot 'src-tauri/packaging/windows') -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $fakeRoot 'app/src-tauri/packaging/windows') -Force | Out-Null
     foreach ($s in 'verify-conpty-bundle.ps1', 'verify-no-vcruntime.ps1') {
         Copy-Item -LiteralPath (Join-Path $repoRoot "scripts/internal/$s") -Destination (Join-Path $fakeRoot 'scripts/internal')
     }
@@ -135,7 +135,7 @@ try {
     New-DummyPe -Path (Join-Path $good 'termihub-plugin-runner.exe') -Tag 4
     $pinDll = Get-Sha256 (Join-Path $good 'conpty.dll')
     $pinHost = Get-Sha256 (Join-Path $good 'OpenConsole.exe')
-    [System.IO.File]::WriteAllLines((Join-Path $fakeRoot 'src-tauri/packaging/windows/conpty.env'), @(
+    [System.IO.File]::WriteAllLines((Join-Path $fakeRoot 'app/src-tauri/packaging/windows/conpty.env'), @(
             '# test pins for the dummy files',
             "CONPTY_DLL_X64_SHA256=$pinDll",
             "OPENCONSOLE_X64_SHA256=$pinHost",

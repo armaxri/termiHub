@@ -15,7 +15,7 @@ const LCOV = [
   "LF:10",
   "LH:8",
   "end_of_record",
-  "SF:core/src/b.rs",
+  "SF:crates/core/src/b.rs",
   "FNF:1",
   "FNH:0",
   "LF:10\r",

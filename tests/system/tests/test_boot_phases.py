@@ -77,7 +77,7 @@ def test_timeline_shows_the_gap_between_phases():
 
 
 def test_every_rust_phase_has_a_stall_explanation():
-    # Mirrors `BootPhase::ALL` in src-tauri/src/boot/startup_phases.rs.
+    # Mirrors `BootPhase::ALL` in app/src-tauri/src/boot/startup_phases.rs.
     assert list(boot_phases.STALLED_AFTER) == [
         "main-window-create",
         "setup",

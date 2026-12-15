@@ -4,7 +4,7 @@
  * `dispatch` wraps the `intent_dispatch` command; `subscribe` opens a
  * per-region `tauri::ipc::Channel` (efficient per-region push) and returns the
  * snapshot from `projection_subscribe`. See
- * `src-tauri/src/commands/projection.rs`.
+ * `app/src-tauri/src/commands/projection.rs`.
  *
  * # Intent ordering (#4826)
  *

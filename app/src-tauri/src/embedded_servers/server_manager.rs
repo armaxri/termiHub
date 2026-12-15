@@ -1529,7 +1529,7 @@ mod tests {
     /// The `service.start` params carry the instance id (the config id), the
     /// server-type service id, and the full config — the exact shape the agent
     /// parses into `ServiceStartParams` (#2214). Locks the desktop side of that
-    /// wire contract; the agent side is locked in `agent/src/protocol/methods.rs`.
+    /// wire contract; the agent side is locked in `crates/agent/src/protocol/methods.rs`.
     #[test]
     fn service_start_params_carry_instance_service_and_config() {
         let config = sample_config();

@@ -2,7 +2,7 @@
  * Under reduced motion a restyled box reports its new size in the same frame
  * (#6450).
  *
- * The reduced-motion safety net in `src/styles/animations.css` used to shorten
+ * The reduced-motion safety net in `app/src/styles/animations.css` used to shorten
  * `transition-duration` on every element. The default `transition-property` is
  * `all`, so every element (also one that never declared a transition) then
  * eased every property for one frame, and code that restyles and measures

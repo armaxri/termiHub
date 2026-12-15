@@ -15,7 +15,7 @@ const ROOT_MANIFEST = [
   "[workspace]",
   "members = [",
   '    "core",',
-  '    "vendor/vnc-rs",',
+  '    "crates/vendor/vnc-rs",',
   '    # "commented-out",',
   "]",
   'resolver = "2"',
@@ -35,7 +35,7 @@ function repo(overrides = {}) {
   return {
     pinnedFile: "1.98.0\n",
     rootManifest: ROOT_MANIFEST,
-    memberManifests: { core: MEMBER, "vendor/vnc-rs": '[package]\nname = "vnc-rs"\n' },
+    memberManifests: { core: MEMBER, "crates/vendor/vnc-rs": '[package]\nname = "vnc-rs"\n' },
     standaloneManifests: { "rdp-sidecar": SIDECAR },
     workflows: { "ci.yml": "      - uses: ./.github/actions/setup-rust\n" },
     ...overrides,
@@ -80,7 +80,7 @@ describe("manifest helpers", () => {
   });
 
   it("lists workspace members, ignoring comments", () => {
-    expect(workspaceMembers(ROOT_MANIFEST)).toEqual(["core", "vendor/vnc-rs"]);
+    expect(workspaceMembers(ROOT_MANIFEST)).toEqual(["core", "crates/vendor/vnc-rs"]);
   });
 
   it("finds direct dtolnay/rust-toolchain uses in workflows", () => {
@@ -104,12 +104,12 @@ describe("findProblems", () => {
     expect(problems.some((p) => p.startsWith("rdp-sidecar"))).toBe(true);
   });
 
-  it("fails when a first-party member does not inherit, but ignores vendor/", () => {
+  it("fails when a first-party member does not inherit, but ignores crates/vendor/", () => {
     const problems = findProblems(
       repo({ memberManifests: { core: '[package]\nname = "core"\n', "vendor/x": "" } })
     );
     expect(problems).toEqual([
-      "core/Cargo.toml [package] must set `rust-version.workspace = true`",
+      "crates/core/Cargo.toml [package] must set `rust-version.workspace = true`",
     ]);
   });
 

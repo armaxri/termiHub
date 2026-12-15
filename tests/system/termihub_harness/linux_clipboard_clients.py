@@ -1,7 +1,7 @@
 """Second-client readers for the app's Linux clipboard owners (#5170).
 
 The app owns the host clipboard with **delayed rendering** when it copies a
-remote desktop's files to the host (``src-tauri/src/linux_clipboard``): an X11
+remote desktop's files to the host (``app/src-tauri/src/linux_clipboard``): an X11
 ``CLIPBOARD`` selection owner and a native Wayland ``wlr-data-control`` source.
 Neither moves a byte on copy; the files are fetched only when another client
 pastes. The display-lane suite ``test_linux_clipboard_owner.py`` grades that from

@@ -36,7 +36,7 @@ pub const MAX_NAME_CHARS: usize = 200;
 pub const MAX_SCOPE_CHARS: usize = 512;
 
 /// The bookmark scope of a saved connection. Mirrors the frontend's
-/// `fileBookmarkScope` (`src/utils/fileBookmarkScope.ts`), which keys a tab
+/// `fileBookmarkScope` (`app/src/utils/fileBookmarkScope.ts`), which keys a tab
 /// opened from a saved connection — in the main store or an external file —
 /// as `connection:<id>`.
 pub fn connection_scope(connection_id: &str) -> String {

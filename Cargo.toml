@@ -32,7 +32,7 @@ members = [
 # it must be excluded, not added. Built + bundled separately
 # (scripts/build-rdp-sidecar.sh).
 #
-# `vendor/serial2` is a [patch.crates-io] fork (#3701, see the [patch] table
+# `crates/vendor/serial2` is a [patch.crates-io] fork (#3701, see the [patch] table
 # below). It is excluded rather than a member: its upstream rustfmt.toml uses
 # unstable options and its `doc-cfg` feature needs nightly, so it cannot sit
 # under the workspace-wide `cargo fmt --all` / `clippy --all-features` gates.
@@ -98,7 +98,7 @@ debug = 0
 [profile.release]
 overflow-checks = true
 # Strip debug info but KEEP the symbol table (#4316). The panic hooks
-# (src-tauri/src/utils/panic_hook.rs, agent/src/panic_hook.rs) write a crash
+# (app/src-tauri/src/utils/panic_hook.rs, crates/agent/src/panic_hook.rs) write a crash
 # report with a std backtrace, and that backtrace can only name functions from
 # the binary's own symbol table. `strip = true` removed it, so every
 # frame of a shipped build's crash report read `<unknown>` at an ASLR-shifted
@@ -154,7 +154,7 @@ zip = { version = "9.0.3", default-features = false, features = [
     "zstd",
 ] }
 
-# In-tree fork of `serial2` (registered in vendor/vendored-forks.json, see
+# In-tree fork of `serial2` (registered in crates/vendor/vendored-forks.json, see
 # docs/supply-chain.md -> "Vendored forks"). Patched rather than a path dep so
 # `serial2-tokio` (which depends on `serial2` from crates.io) picks it up too.
 # Delta: on macOS, fall back to a termios speed when the IOSSIOSPEED ioctl is

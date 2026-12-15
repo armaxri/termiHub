@@ -106,7 +106,7 @@ describe("configProblems", () => {
     expect(problems).toEqual([
       'about.toml accepted is missing "ISC" (in deny.toml)',
       'about.toml accepts "Zlib", which deny.toml does not allow',
-      'about.toml accepted is missing "BSL-1.0" (in rdp-sidecar/deny.toml)',
+      'about.toml accepted is missing "BSL-1.0" (in crates/rdp-sidecar/deny.toml)',
     ]);
   });
 
@@ -115,7 +115,7 @@ describe("configProblems", () => {
       configProblems({
         about: read(".cargo/about.toml"),
         deny: read(".cargo/deny.toml"),
-        sidecarDeny: read("rdp-sidecar/deny.toml"),
+        sidecarDeny: read("crates/rdp-sidecar/deny.toml"),
       })
     ).toEqual([]);
   });
@@ -252,21 +252,21 @@ describe("NoticesBuilder", () => {
 // #4357: bundled fonts come from no lockfile, so the notices only
 // cover them through EXTERNAL_TEXTS. `notices:check` fails on an uncovered font.
 describe("fontNoticeProblems", () => {
-  const texts = [{ file: "licenses/a.txt", fonts: ["public/fonts/A.ttf"] }, { file: "x.txt" }];
+  const texts = [{ file: "licenses/a.txt", fonts: ["app/public/fonts/A.ttf"] }, { file: "x.txt" }];
 
   it("passes when every shipped font is covered", () => {
-    expect(fontNoticeProblems(["public/fonts/A.ttf"], texts)).toEqual([]);
+    expect(fontNoticeProblems(["app/public/fonts/A.ttf"], texts)).toEqual([]);
   });
 
   it("reports a shipped font with no license entry", () => {
-    const problems = fontNoticeProblems(["public/fonts/A.ttf", "src/assets/B.woff2"], texts);
+    const problems = fontNoticeProblems(["app/public/fonts/A.ttf", "app/src/assets/B.woff2"], texts);
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain("bundled font src/assets/B.woff2 has no license entry");
+    expect(problems[0]).toContain("bundled font app/src/assets/B.woff2 has no license entry");
   });
 
   it("reports a stale entry for a font that no longer exists", () => {
     expect(fontNoticeProblems([], texts)).toEqual([
-      "EXTERNAL_TEXTS lists font public/fonts/A.ttf, which does not exist",
+      "EXTERNAL_TEXTS lists font app/public/fonts/A.ttf, which does not exist",
     ]);
   });
 });
@@ -277,11 +277,11 @@ describe("bundled fonts in the real tree", () => {
   it("finds the vendored Geist, DejaVuSansM and MesloLGS Nerd Font files", () => {
     expect(fonts).toEqual(
       expect.arrayContaining([
-        "public/fonts/DejaVuSansMNerdFontMono-Bold.woff2",
-        "public/fonts/DejaVuSansMNerdFontMono-Regular.woff2",
-        "public/fonts/MesloLGSNerdFontMono-Bold.ttf",
-        "public/fonts/MesloLGSNerdFontMono-Regular.ttf",
-        "src/assets/fonts/Geist-Variable.woff2",
+        "app/public/fonts/DejaVuSansMNerdFontMono-Bold.woff2",
+        "app/public/fonts/DejaVuSansMNerdFontMono-Regular.woff2",
+        "app/public/fonts/MesloLGSNerdFontMono-Bold.ttf",
+        "app/public/fonts/MesloLGSNerdFontMono-Regular.ttf",
+        "app/src/assets/fonts/Geist-Variable.woff2",
       ])
     );
   });

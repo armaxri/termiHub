@@ -10,7 +10,7 @@ name: Plugin LPAC (per-machine install)
 # sandbox tests cannot see this: they run the runner from a cargo target dir the
 # test user owns. This job, on windows-latest:
 #
-#   1. builds the harness (the ignored core/tests/plugin_runner_installed.rs)
+#   1. builds the harness (the ignored crates/core/tests/plugin_runner_installed.rs)
 #      and the echo-backend example at `ref`, the commit the MSI was built from,
 #      so the harness and the installed runner speak the same IPC protocol,
 #   2. downloads `msi_asset` from release `release_tag` and installs it

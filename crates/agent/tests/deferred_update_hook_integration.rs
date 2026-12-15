@@ -88,7 +88,7 @@ mod common;
 use common::parent_death::GuardedSpawn;
 
 /// The hook's gate and its binary override — mirrored from
-/// `agent/src/update/test_hook.rs`.
+/// `crates/agent/src/update/test_hook.rs`.
 const HOOK_ENV: &str = "TERMIHUB_AGENT_TEST_PENDING_UPDATE";
 
 /// Version the hook advertises for a plain truthy gate. Mirrors

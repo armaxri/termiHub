@@ -62,7 +62,7 @@
    blinking, #4039) — and every such spinner sits next to a steady text label
    ("Connecting…", "Working…", "Updating…") that carries the progress signal
    instead. Components that would otherwise rely on the rotation alone add that
-   label via `usePrefersReducedMotion()` (src/hooks/usePrefersReducedMotion.ts).
+   label via `usePrefersReducedMotion()` (app/src/hooks/usePrefersReducedMotion.ts).
    Add the class alongside a component's own spin class; it only changes the
    reduced-motion behaviour. */
 

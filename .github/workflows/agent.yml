@@ -14,17 +14,17 @@ on:
   push:
     branches: [ main, develop ]
     # Every real input of the agent build (#4358): the agent and core,
-    # core's path dependencies (plugin-api, plugin-runner, win-security, vendor/
+    # core's path dependencies (plugin-api, plugin-runner, win-security, crates/vendor/
     # vnc-rs), the cargo config, the workspace manifest + lockfile and the pinned
     # toolchain. Must cover AGENT_ROOTS/AGENT_FILES in
     # scripts/internal/ci-changes.mjs (pinned by ci-changes.test.mjs).
     paths:
-      - 'agent/**'
-      - 'core/**'
-      - 'plugin-api/**'
-      - 'plugin-runner/**'
-      - 'win-security/**'
-      - 'vendor/**'
+      - 'crates/agent/**'
+      - 'crates/core/**'
+      - 'crates/plugin-api/**'
+      - 'crates/plugin-runner/**'
+      - 'crates/win-security/**'
+      - 'crates/vendor/**'
       - '.cargo/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -107,7 +107,7 @@ jobs:
       # which times out non-deterministically (#2056). cross-rs pulls its stock
       # target images from GHCR, which is reliable, so we let it use the default
       # images directly. The custom localhost/termihub-cross:* images (Cross.toml
-      # + agent/docker/) only add an lld linker + a chmod entrypoint needed for
+      # + crates/agent/docker/) only add an lld linker + a chmod entrypoint needed for
       # local Windows/Podman dev (DrvFs strips execute bits); neither is required
       # on a Linux runner, so dropping CROSS_CONFIG here changes nothing but the
       # image source. Local dev still uses Cross.toml via the build-agents scripts.
@@ -248,7 +248,7 @@ jobs:
           # so short-lived PR caches don't evict the shared ones (10 GB limit).
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
 
-      # The sideloaded ConPTY host for core/tests/sideloaded_conpty.rs (#4130),
+      # The sideloaded ConPTY host for crates/core/tests/sideloaded_conpty.rs (#4130),
       # staged exactly like code-quality.yml's Windows test leg does. On a GitHub
       # runner that test fails, never skips, without TERMIHUB_TEST_CONPTY_DIR.
       - name: Stage the sideloaded ConPTY host for the core tests

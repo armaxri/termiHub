@@ -17,7 +17,7 @@ What this cannot drive is the OS input method itself — its preedit underline a
 candidate window are native UI. Those stay release-gating manual checks
 (MT-NIN-10..14 in ``test_guided_native_input.py``).
 
-``src/testbridge/composition.test.ts`` pins the same replay against the real
+``app/src/testbridge/composition.test.ts`` pins the same replay against the real
 xterm per PR. Terminal cases need a POSIX shell (Git Bash on Windows, skipped
 without it). Integration lane (nightly), not per-PR CI.
 """

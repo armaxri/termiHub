@@ -25,7 +25,7 @@ const STALE_PHRASES: readonly RegExp[] = [
   /projectedReconnectMirrors/,
 ];
 
-/** Production source files: `.ts`/`.tsx` under `src/`, minus tests and doubles. */
+/** Production source files: `.ts`/`.tsx` under `app/src/`, minus tests and doubles. */
 function productionSources(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {

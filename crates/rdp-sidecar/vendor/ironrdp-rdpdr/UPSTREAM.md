@@ -85,7 +85,7 @@ be retired (termiHub #4125).
   UTF-8 restores the full name. So a plain upgrade to the next release could fix xrdp and break
   Windows. The fork takes only `for_drive` and keeps 0.7.0's UTF-8 `DeviceData`.
 - **Verified (2026-10-06):** with the fork, xrdp 0.10 (termiHub's `rdp-server` fixture) mounts a
-  drive announced as `th<pid>` at `~/thinclient_drives/th<pid>` (termiHub `core/tests/rdp.rs`,
+  drive announced as `th<pid>` at `~/thinclient_drives/th<pid>` (termiHub `crates/core/tests/rdp.rs`,
   RDP-15). With the sidecar built against crates.io 0.7.0 instead, the same test fails: the drive
   is mounted as `ignored`. The patch below applies cleanly to the 0.7.0 package
   (`git apply --check`).
@@ -204,7 +204,7 @@ package are packaging only and are **not** part of the submission (see `README.m
 3. If maintainers ask for a backport pull request: branch from tag `ironrdp-rdpdr-v0.7.0`, save
    the diff above as `drive-dos-name.patch`, apply it with `git apply drive-dos-name.patch`, and
    run `cargo test -p ironrdp-rdpdr` and `cargo fmt --check`.
-4. Record the links in `vendor/vendored-forks.json` (the delta's `refs`), in
+4. Record the links in `crates/vendor/vendored-forks.json` (the delta's `refs`), in
    `docs/supply-chain.md` → "Upstreaming status", and on termiHub #4125.
 
 ## Retiring the fork
@@ -215,15 +215,15 @@ that too:
 
 1. Check that the release completes a Device I/O Request with an unknown MajorFunction instead
    of failing to decode it (`unknown_major_function_irp_is_completed_and_the_channel_keeps_serving`
-   in `rdp-sidecar/src/rdp.rs` shows it). If it still fails, keep the fork re-based on that
+   in `crates/rdp-sidecar/src/rdp.rs` shows it). If it still fails, keep the fork re-based on that
    release with the #5124 delta alone.
-2. Otherwise remove the `ironrdp-rdpdr` entry from `[patch.crates-io]` in `rdp-sidecar/Cargo.toml`,
+2. Otherwise remove the `ironrdp-rdpdr` entry from `[patch.crates-io]` in `crates/rdp-sidecar/Cargo.toml`,
    bump the sidecar's other `ironrdp-*` dependencies if that release needs newer siblings, and run
-   `cargo update -p ironrdp-rdpdr` in `rdp-sidecar/`.
-3. Delete `rdp-sidecar/vendor/ironrdp-rdpdr/`, its entry in `vendor/vendored-forks.json`, its rows
+   `cargo update -p ironrdp-rdpdr` in `crates/rdp-sidecar/`.
+3. Delete `crates/rdp-sidecar/vendor/ironrdp-rdpdr/`, its entry in `crates/vendor/vendored-forks.json`, its rows
    in the "Vendored forks" and "Upstreaming status" tables of `docs/supply-chain.md`, and update
    the parser watchlist row.
 4. Keep `drive_announce_carries_the_drive_name_in_preferred_dos_name` and
    `unknown_major_function_irp_is_completed_and_the_channel_keeps_serving` in
-   `rdp-sidecar/src/rdp.rs` and RDP-15 in `core/tests/rdp.rs`: they then guard the upstream
+   `crates/rdp-sidecar/src/rdp.rs` and RDP-15 in `crates/core/tests/rdp.rs`: they then guard the upstream
    fixes. Run RDP-15 against the Docker fixture before merging.

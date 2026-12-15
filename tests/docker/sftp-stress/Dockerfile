@@ -25,9 +25,9 @@ RUN chmod 600 /home/testuser/.ssh/authorized_keys \
 
 # Configure SSH with SFTP subsystem
 # MaxStartups is raised because several suites share this one container and connect
-# concurrently: src-tauri/tests/sftp_transfer.rs alone opens ~11 password-auth sessions
-# at the same instant under default test parallelism, and core/tests/sftp_stress.rs +
-# src-tauri/tests/sftp_transfer_resume.rs can overlap with it. The OpenSSH default
+# concurrently: app/src-tauri/tests/sftp_transfer.rs alone opens ~11 password-auth sessions
+# at the same instant under default test parallelism, and crates/core/tests/sftp_stress.rs +
+# app/src-tauri/tests/sftp_transfer_resume.rs can overlap with it. The OpenSSH default
 # (10:30:100) starts randomly dropping pre-auth connections past 10 ("drop connection
 # #11 ... past MaxStartups" in the sshd log), which the client sees as a flaky
 # "SSH handshake failed: Disconnected" (#3310). 100:30:200 matches the ssh-keys fixture:

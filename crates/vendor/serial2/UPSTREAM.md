@@ -268,7 +268,7 @@ request was made, and for a re-submission if upstream asks for more changes.
    `sys::unix::apple::tests` must pass. Format with the repository's `rustfmt.toml`
    (`cargo +nightly fmt`), since it uses unstable options.
 4. Open the pull request with the title and description above.
-5. Record the pull request link in `vendor/vendored-forks.json` (the delta's `refs`) and
+5. Record the pull request link in `crates/vendor/vendored-forks.json` (the delta's `refs`) and
    in `docs/supply-chain.md` → "Upstreaming status" (done for #72).
 6. After any upstream-requested rework, copy the changed files from the pull-request
    branch into this directory unchanged, so the vendored code stays equal to upstream
@@ -280,7 +280,7 @@ Once a `serial2` release contains the fix:
 
 1. Remove the `[patch.crates-io]` entry for `serial2` from the root `Cargo.toml`, bump
    the workspace `serial2` requirement to that release, and run `cargo update -p serial2`.
-2. Delete `vendor/serial2/`, its entry in `vendor/vendored-forks.json`, its row in the
+2. Delete `crates/vendor/serial2/`, its entry in `crates/vendor/vendored-forks.json`, its row in the
    "Vendored forks" table of `docs/supply-chain.md`, and update the parser watchlist row.
-3. Keep the `core/src/backends/serial.rs` `macos_pty` tests: they then guard the upstream
+3. Keep the `crates/core/src/backends/serial.rs` `macos_pty` tests: they then guard the upstream
    fix.

@@ -442,7 +442,7 @@ echo "=== Starting container test infrastructure ==="
 #  - compose fixtures (com.docker.compose.project)
 #  - app-backend containers (com.termihub.checkout): the app's own
 #    termihub-<ts>-<pid> containers a crashed app run leaked. The label is
-#    stamped by core/src/backends/docker; never filter by the shared
+#    stamped by crates/core/src/backends/docker; never filter by the shared
 #    termihub- name prefix.
 STALE_CONTAINERS=$(
     $CONTAINER_CMD ps -aq \

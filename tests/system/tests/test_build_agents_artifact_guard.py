@@ -42,11 +42,11 @@ REPO_FILES = (
     "scripts/internal/assert-no-test-signing-key.sh",
     "scripts/internal/assert-no-agent-test-hooks.sh",
     "scripts/internal/assert-no-agent-test-artifacts.ps1",
-    "agent/keys/update-signing.pub.pem",
-    "agent/keys/test-only/update-signing-TEST-ONLY.pub.pem",
-    "agent/src/test_parent_watchdog.rs",
-    "agent/src/io/tcp.rs",
-    "agent/src/update/test_hook.rs",
+    "crates/agent/keys/update-signing.pub.pem",
+    "crates/agent/keys/test-only/update-signing-TEST-ONLY.pub.pem",
+    "crates/agent/src/test_parent_watchdog.rs",
+    "crates/agent/src/io/tcp.rs",
+    "crates/agent/src/update/test_hook.rs",
 )
 
 #: A fake ``cross``/``cargo build``: copies ``$FAKE_AGENT`` to where cargo would
@@ -91,7 +91,7 @@ def _executable(path: Path, body: str) -> None:
 
 def _test_hook_env_name() -> bytes:
     """The parent-death watchdog's env name, read from its Rust definition."""
-    src = (fx.REPO_ROOT / "agent/src/test_parent_watchdog.rs").read_text(encoding="utf-8")
+    src = (fx.REPO_ROOT / "crates/agent/src/test_parent_watchdog.rs").read_text(encoding="utf-8")
     match = re.search(r'^pub const PARENT_PID_ENV: &str = "(.*)";$', src, re.MULTILINE)
     assert match, "PARENT_PID_ENV definition moved"
     return match.group(1).encode()
@@ -327,7 +327,7 @@ def test_powershell_guard_matches_the_bash_guards(
 def test_powershell_guard_fails_closed_when_a_definition_moves(
     fake_repo: Path, tmp_path: Path
 ) -> None:
-    (fake_repo / "agent/src/update/test_hook.rs").write_text("// moved\n", encoding="utf-8")
+    (fake_repo / "crates/agent/src/update/test_hook.rs").write_text("// moved\n", encoding="utf-8")
     binary = tmp_path / "agent"
     binary.write_bytes(AGENTS["clean"]())
     result = subprocess.run(

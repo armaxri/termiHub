@@ -484,7 +484,7 @@ WINDOWS_EXEC_MARKER = "termihub_server_control"
 #: The remote command of a Windows exec: the script arrives on stdin. No
 #: quotes or backslashes, which Win32-OpenSSH's hand-over to the
 #: ``DefaultShell`` does not keep intact (the app's own side-channel reads use
-#: ``sh -s`` the same way, ``core/src/backends/ssh/remote_cwd.rs``).
+#: ``sh -s`` the same way, ``crates/core/src/backends/ssh/remote_cwd.rs``).
 WINDOWS_EXEC_COMMAND = f"sh -s {WINDOWS_EXEC_MARKER}"
 
 #: A launch path the app accepts for the encoded PowerShell deploy step on a
@@ -514,7 +514,7 @@ WINDOWS_AGENT_INSTALL_SCRIPT = (
 #: Lists the agent setup's partial uploads on a POSIX host, one per line
 #: (#5449). The setup uploads into a fresh ``upload.XXXXXX`` dir under the
 #: agent's ``<config>/termihub-agent/updates`` (``POSIX_PREPARE_UPLOAD_DIR_COMMAND``
-#: in ``src-tauri/src/terminal/agent_install.rs``, #4287), so ``<config>``
+#: in ``app/src-tauri/src/terminal/agent_install.rs``, #4287), so ``<config>``
 #: mirrors that command: ``$XDG_CONFIG_HOME``, else ``~/Library/Application
 #: Support`` on macOS, else ``~/.config``. ``$1``, when given, is ``<config>``.
 POSIX_SETUP_UPLOADS_SCRIPT = (
@@ -960,7 +960,7 @@ class NativeSshServerControl:
         """Where the app deploys the agent on the Windows fixture, as it launches it.
 
         ``%LOCALAPPDATA%\\termiHub\\agent\\termihub-agent.exe`` (``WINDOWS_INSTALL_SUBDIR``
-        / ``WINDOWS_AGENT_EXE`` in ``src-tauri/src/terminal/agent_install.rs``), in
+        / ``WINDOWS_AGENT_EXE`` in ``app/src-tauri/src/terminal/agent_install.rs``), in
         the forward-slash form the encoded PowerShell deploy step stores for a
         Git Bash login shell (``parse_encoded_install_path``): the app runs it
         unquoted, so a path with a space or a shell metacharacter is refused

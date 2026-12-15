@@ -35,7 +35,7 @@
 //! RGBA.
 //!
 //! Every header field and every pixel payload is 4-byte aligned. The decoder is
-//! `src/services/remoteDesktopFrames.ts`; keep the two in step. Any layout
+//! `app/src/services/remoteDesktopFrames.ts`; keep the two in step. Any layout
 //! change bumps [`WIRE_VERSION`]: the webview passes the version it decodes when
 //! it subscribes and the subscription is refused on a mismatch, and the
 //! webview reports a message carrying a version it does not know — so a

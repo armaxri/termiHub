@@ -20,7 +20,7 @@ use termihub_lib::files::transfer::{ProgressSink, TransferPhase, TransferProgres
 use tokio::io::AsyncWriteExt;
 
 /// Resolve the sftp-stress container port (per-checkout offset aware), matching
-/// `core/tests/common`'s `port_sftp_stress`.
+/// `crates/core/tests/common`'s `port_sftp_stress`.
 pub fn sftp_stress_port() -> u16 {
     termihub_core::test_fixtures::fixture_port("TERMIHUB_TEST_SFTP_STRESS_PORT", 2210)
 }
@@ -82,7 +82,7 @@ pub fn require_fixture(reachable: bool, required: bool, port: u16) -> bool {
 /// These tests connect only to the loopback `sftp-stress` fixture, where there
 /// is no man-in-the-middle to guard against, so a test-only verifier that trusts
 /// every fixture key is safe and deterministic. This mirrors core's
-/// `trust_fixture_host_keys()` (`core/tests/common/mod.rs`). Registration is
+/// `trust_fixture_host_keys()` (`crates/core/tests/common/mod.rs`). Registration is
 /// set-once and idempotent (first call wins), so calling it from every
 /// `require_sftp_stress!` site is harmless.
 pub fn trust_fixture_host_keys() {

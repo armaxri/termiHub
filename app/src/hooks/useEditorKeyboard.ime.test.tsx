@@ -2,7 +2,7 @@
  * IME / composition coverage for the shared editor keyboard handler.
  *
  * `useEditorKeyboard` guards Enter and Escape with the shared
- * `isImeComposing` helper (src/utils/imeComposition.ts): while an IME is
+ * `isImeComposing` helper (app/src/utils/imeComposition.ts): while an IME is
  * composing (e.g. picking a CJK candidate) the Enter that *confirms the
  * candidate* must NOT submit the form — only a later standalone Enter does —
  * and an Escape that cancels the preedit must NOT close the editor.

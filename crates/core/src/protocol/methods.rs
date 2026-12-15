@@ -717,7 +717,7 @@ pub struct ConnectionInfo {
 /// One crash report in an `agent.crash_reports.list` result.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[cfg_attr(test, ts(rename = "AgentCrashReportSummary"))]
 #[serde(rename_all = "camelCase")]
 pub struct CrashReportSummary {
@@ -762,7 +762,7 @@ pub struct CrashReportsReadResult {
 /// One log file in an `agent.logs.list` result.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[cfg_attr(test, ts(rename = "AgentLogFileSummary"))]
 #[serde(rename_all = "camelCase")]
 pub struct LogFileSummary {
@@ -1215,13 +1215,13 @@ pub struct HealthCheckResult {
 //
 // The `connections.*` / `connections.folders.*` params below are the single typed
 // contract for the connection-management verbs: the agent deserializes
-// them, the desktop (`src-tauri/src/commands/agent.rs`) decodes the frontend's
+// them, the desktop (`app/src-tauri/src/commands/agent.rs`) decodes the frontend's
 // payload into them at the command boundary and re-serializes them onto the wire,
 // and the frontend builds them against the ts-rs-generated TypeScript types in
-// `src/types/generated/`. The wire shape is snake_case (no `rename_all`) and must
+// `app/src/types/generated/`. The wire shape is snake_case (no `rename_all`) and must
 // stay byte-compatible with agents already in the field — see the round-trip tests
 // in this module and the TS→Rust contract fixture
-// `core/tests/fixtures/contract/agent_connection_params.json`.
+// `crates/core/tests/fixtures/contract/agent_connection_params.json`.
 
 /// Params for `connections.create`.
 ///
@@ -1229,7 +1229,7 @@ pub struct HealthCheckResult {
 /// wire form carries every key and a decode → re-encode round trip is exact.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 pub struct ConnectionCreateParams {
     pub name: String,
     #[serde(rename = "type")]
@@ -1269,7 +1269,7 @@ pub struct ConnectionCreateParams {
 /// `null` (`Some(Value::Null)`), which clears / moves to root.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 pub struct ConnectionUpdateParams {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1364,7 +1364,7 @@ pub struct FolderCreateParams {
 /// `parent_id` keeps "omitted" distinct from an explicit JSON `null` (move to root).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 pub struct FolderUpdateParams {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5825,8 +5825,8 @@ mod tests {
 
     #[test]
     fn notification_dtos_match_the_agent_wire_shapes() {
-        // Shapes the agent builds by hand (agent/src/transport.rs,
-        // agent/src/daemon/client.rs, agent/src/session/agent_forward.rs).
+        // Shapes the agent builds by hand (crates/agent/src/transport.rs,
+        // crates/agent/src/daemon/client.rs, crates/agent/src/session/agent_forward.rs).
         let output = json!({ "session_id": "s-1", "data": "aGk=" });
         let n: ConnectionOutputNotification = serde_json::from_value(output.clone()).unwrap();
         assert_eq!(n.session_id, "s-1");

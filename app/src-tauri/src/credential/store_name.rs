@@ -3,7 +3,7 @@
 //! Backend messages name the store the user actually has — "the macOS
 //! Keychain", "Windows Credential Manager", "the Secret Service keyring" —
 //! never a generic "OS Keychain". The names are word-for-word with the
-//! frontend's `credentialStoreName` (`src/utils/platform.ts`, #7183), so a
+//! frontend's `credentialStoreName` (`app/src/utils/platform.ts`, #7183), so a
 //! backend refusal reads the same as the frontend's own copy.
 
 /// The platform families that name their credential store differently.

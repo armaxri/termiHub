@@ -9,7 +9,7 @@
  *
  * This is a small, explicit lookup keyed by the schema field key — not a new
  * capability system. Platform detection reuses the app's existing frontend OS
- * detection ({@link getPlatform}, `src/utils/platform.ts`).
+ * detection ({@link getPlatform}, `app/src/utils/platform.ts`).
  *
  * The table is currently empty: RDP audio output redirection (rdpsnd), the
  * field this was built for, plays on macOS, Windows and Linux since the sidecar

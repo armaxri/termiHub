@@ -708,7 +708,7 @@
 }
 
 /* Agent node — the connection-state dot now renders via the shared StatusDot
-   primitive (src/components/ui/StatusDot.tsx); see the `connected`/`connecting`/
+   primitive (app/src/components/ui/StatusDot.tsx); see the `connected`/`connecting`/
    `disconnected` tones there. */
 /* The session an open tab shows (#5960): its tab's status mark after the name
    (#7498). The mark brings its own colour (TabBar.css), so this only spaces it. */
@@ -815,7 +815,7 @@
 }
 
 /* The persistent-session run-state dot renders via the shared StatusDot
-   primitive (src/components/ui/StatusDot.tsx) — see PersistentStateDot. The
+   primitive (app/src/components/ui/StatusDot.tsx) — see PersistentStateDot. The
    wrapper + count badge below stay here as they overlay that dot. */
 
 /* Wrapper anchoring the attached-tab count badge over the run-state dot. */

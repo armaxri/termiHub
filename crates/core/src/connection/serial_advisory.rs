@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 /// first bytes the device sends after a (re)connect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct SerialPortAdvisory {
     /// The serial port the session opened, e.g. `/dev/ttyUSB0`.

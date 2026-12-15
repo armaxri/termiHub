@@ -1,13 +1,13 @@
 //! Ed25519 signature over the curated plugin index (#3716).
 //!
-//! The plugin index (`plugins/index.json`, ADR-17) is fetched over HTTPS and
+//! The plugin index (`docs/plugin-index/index.json`, ADR-17) is fetched over HTTPS and
 //! carries a SHA-256 per package, but a checksum in the index only proves a
 //! package is the one *the index* lists. This module adds **authenticity of the
 //! index itself**: the default index is only accepted when a detached signature
 //! made by the termiHub plugin-index key verifies.
 //!
 //! It reuses the agent-update scheme (#3213 —
-//! `core/src/agent_update_signature.rs`) with a **separate key** and its own
+//! `crates/core/src/agent_update_signature.rs`) with a **separate key** and its own
 //! domain-separation prefix, so a signature made for one purpose can never be
 //! replayed as the other.
 //!
@@ -24,10 +24,10 @@
 //! # File formats
 //!
 //! - **Signature** — `<index URL>.sig` (for the default index
-//!   `plugins/index.json.sig` next to `plugins/index.json`): the 64-byte
+//!   `docs/plugin-index/index.json.sig` next to `docs/plugin-index/index.json`): the 64-byte
 //!   signature, standard base64, one line (surrounding whitespace ignored),
 //!   at most [`MAX_INDEX_SIGNATURE_BYTES`].
-//! - **Trusted key** — `plugins/keys/index-signing.pub.pem`, compiled in via
+//! - **Trusted key** — `crates/core/keys/index-signing.pub.pem`, compiled in via
 //!   `include_str!`, in the same PEM SubjectPublicKeyInfo format as the agent
 //!   key ([`crate::ed25519_pem`]). One or more blocks (rotation overlap).
 //!
@@ -76,7 +76,7 @@ pub const MAX_INDEX_SIGNATURE_BYTES: usize = 1024;
 pub const INDEX_KEY_PLACEHOLDER_MARKER: &str = "TERMIHUB-PLUGIN-INDEX-KEY-PLACEHOLDER";
 
 /// The committed trusted-key file, compiled in.
-const EMBEDDED_INDEX_KEYS_PEM: &str = include_str!("../../../plugins/keys/index-signing.pub.pem");
+const EMBEDDED_INDEX_KEYS_PEM: &str = include_str!("../../keys/index-signing.pub.pem");
 
 /// How a loaded index was authenticated — shown in the Browse view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,7 +85,7 @@ const EMBEDDED_INDEX_KEYS_PEM: &str = include_str!("../../../plugins/keys/index-
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginIndexSignatureStatus"
     )
 )]
@@ -180,7 +180,7 @@ impl IndexSignaturePolicy {
     }
 }
 
-/// The Ed25519 key(s) in the committed `plugins/keys/index-signing.pub.pem`;
+/// The Ed25519 key(s) in the committed `crates/core/keys/index-signing.pub.pem`;
 /// empty while it is the placeholder.
 pub fn embedded_index_keys() -> Vec<VerifyingKey> {
     parse_public_keys_pem(EMBEDDED_INDEX_KEYS_PEM)

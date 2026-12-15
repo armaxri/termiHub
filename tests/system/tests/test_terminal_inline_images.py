@@ -16,7 +16,7 @@ through the ``inspect_terminal`` bridge verb and assert:
 The image bytes are written as files in the home directory on disk (#4025) and
 ``cat`` prints them, so no escape sequence is typed into the shell. The decode
 and store wiring is also proven locally against the real addon in
-``src/components/Terminal/inlineImages.real-addon.test.ts``; this suite adds the
+``app/src/components/Terminal/inlineImages.real-addon.test.ts``; this suite adds the
 real webview (canvas, ``createImageBitmap``) and the whole app path.
 
 On Windows ``cat`` is PowerShell's ``Get-Content`` alias in the default local

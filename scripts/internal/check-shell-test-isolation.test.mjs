@@ -254,10 +254,10 @@ describe("checkRepo", () => {
   it("reports a stale allow-list entry", () => {
     const { problems } = checkRepo(ROOT, [
       ...ALLOWED,
-      { file: "core/src/lib.rs", fn: "nothing", rule: "R1", reason: "test" },
+      { file: "crates/core/src/lib.rs", fn: "nothing", rule: "R1", reason: "test" },
     ]);
     expect(problems).toEqual([
-      "stale allow-list entry core/src/lib.rs (fn nothing, R1): no unisolated shell start " +
+      "stale allow-list entry crates/core/src/lib.rs (fn nothing, R1): no unisolated shell start " +
         "there any more — remove it from ALLOWED",
     ]);
   });

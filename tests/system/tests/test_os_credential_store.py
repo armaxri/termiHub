@@ -21,7 +21,7 @@ Covered:
 The secret's value is compared on Linux and Windows. On macOS reading a secret
 the app wrote raises a keychain access prompt, so the item's presence is
 checked instead; the deferred import itself is covered value-for-value by the
-Rust real-keychain tests (``src-tauri/src/backup/tests_real_keychain.rs``).
+Rust real-keychain tests (``app/src-tauri/src/backup/tests_real_keychain.rs``).
 
 The Rust real-keychain tests prove the store code against each OS store; this
 suite proves the built app, driven through its UI, ends up with the right items.

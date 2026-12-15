@@ -12,7 +12,7 @@
 # added).
 #
 # Wired into the workspace-EXCLUDED sidecar graph via `[patch.crates-io]` in
-# `rdp-sidecar/Cargo.toml`. The sidecar has its own Cargo.lock, so this fork never
+# `crates/rdp-sidecar/Cargo.toml`. The sidecar has its own Cargo.lock, so this fork never
 # touches the desktop app's dependency graph.
 
 [package]

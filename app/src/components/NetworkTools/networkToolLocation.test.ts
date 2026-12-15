@@ -1,7 +1,7 @@
 /**
  * Contract tests for the network-tool run-location table (#2191):
  * which tools may run on an agent, the backend key each routes under (these
- * mirror `agent_tools::tool` in `src-tauri/src/network/agent_tools.rs`), and
+ * mirror `agent_tools::tool` in `app/src-tauri/src/network/agent_tools.rs`), and
  * that every desktop-only tool explains why.
  */
 import { describe, it, expect } from "vitest";

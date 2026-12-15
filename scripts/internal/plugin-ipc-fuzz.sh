@@ -4,7 +4,7 @@
 # the same locally. It lives in the checked-out tree, not in the workflow, so a
 # scheduled run (which uses main's workflow file) still runs develop's recipe.
 #
-# Targets (plugin-runner/fuzz/fuzz_targets/):
+# Targets (crates/plugin-runner/fuzz/fuzz_targets/):
 #   host_decode      the host decoding runner frames (the untrusted direction)
 #   runner_decode    the runner decoding host frames
 #   frame_roundtrip  well-formed messages survive encode -> short reads -> decode
@@ -13,17 +13,17 @@
 #   scripts/internal/plugin-ipc-fuzz.sh [--seconds <n>] [--target <name>]...
 #       Regenerate the seed corpus from the real encoder (gen-seeds), then run
 #       each target for <n> seconds (default 60) on its corpus under
-#       plugin-runner/fuzz/corpus/<target> (kept between runs; the nightly lane
+#       crates/plugin-runner/fuzz/corpus/<target> (kept between runs; the nightly lane
 #       caches it). Every target runs; the script exits non-zero if any of them
 #       found a crash, leak, timeout or OOM. libFuzzer writes the reproducer
-#       to plugin-runner/fuzz/artifacts/<target>/.
+#       to crates/plugin-runner/fuzz/artifacts/<target>/.
 #       Reproduce one with:
-#         (cd plugin-runner && cargo +<pinned-nightly> fuzz run <target> <artifact>)
+#         (cd crates/plugin-runner && cargo +<pinned-nightly> fuzz run <target> <artifact>)
 #
 #   scripts/internal/plugin-ipc-fuzz.sh --print-toolchain
 #       Print the pinned nightly toolchain and exit (CI installs it with this).
 #
-# Needs the pinned nightly (plugin-runner/fuzz/nightly-toolchain; libFuzzer's
+# Needs the pinned nightly (crates/plugin-runner/fuzz/nightly-toolchain; libFuzzer's
 # sanitizer flags are nightly-only, and a dated pin keeps CI reproducible, the
 # rule) and cargo-fuzz:
 #   rustup toolchain install "$(scripts/internal/plugin-ipc-fuzz.sh --print-toolchain)" \
@@ -44,7 +44,7 @@ usage() {
   sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'
 }
 
-FUZZ_DIR="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)/plugin-runner/fuzz"
+FUZZ_DIR="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)/crates/plugin-runner/fuzz"
 TOOLCHAIN="${FUZZ_TOOLCHAIN:-$(tr -d '[:space:]' <"$FUZZ_DIR/nightly-toolchain")}"
 SECONDS_PER_TARGET=60
 TARGETS=()
@@ -129,7 +129,7 @@ for target in "${TARGETS[@]}"; do
     -print_final_stats=1; then
     after="$(artifact_count "$artifacts")"
     if [ "$after" -gt "$before" ]; then
-      echo "::error::fuzz target $target found a crash; reproducer under plugin-runner/fuzz/artifacts/$target/"
+      echo "::error::fuzz target $target found a crash; reproducer under crates/plugin-runner/fuzz/artifacts/$target/"
     else
       echo "::error::fuzz target $target failed without writing a reproducer (see the output above)"
     fi

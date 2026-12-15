@@ -65,10 +65,10 @@ struct SharedVector {
 }
 
 /// The same vectors run against the frontend `redactLogText`
-/// (`src/utils/redactLogText.test.ts`), so the two key lists cannot drift (#4430).
+/// (`app/src/utils/redactLogText.test.ts`), so the two key lists cannot drift (#4430).
 #[test]
 fn shared_secret_key_vectors_match() {
-    let raw = include_str!("../../../src/test/fixtures/redaction/secret-text-vectors.json");
+    let raw = include_str!("../../../../app/src/test/fixtures/redaction/secret-text-vectors.json");
     let vectors: SharedVectors = serde_json::from_str(raw).unwrap();
     assert!(vectors.cases.len() > 100);
     let r = plain();
@@ -91,7 +91,7 @@ struct FieldVectors {
 /// `redactLogText` and the structured `log_frame::is_secret_field`.
 #[test]
 fn shared_secret_field_vectors_match_free_text() {
-    let raw = include_str!("../../../src/test/fixtures/redaction/secret-field-vectors.json");
+    let raw = include_str!("../../../../app/src/test/fixtures/redaction/secret-field-vectors.json");
     let vectors: FieldVectors = serde_json::from_str(raw).unwrap();
     let r = plain();
     for name in &vectors.secret {
@@ -174,7 +174,7 @@ fn keeps_uuids_identifiers_and_source_paths() {
     for keep in [
         "session 550e8400-e29b-41d4-a716-446655440000 closed",
         "at termihub_lib::session_projection::redrive_resume_tests::fresh_agent",
-        "panic at src-tauri/src/utils/panic_hook.rs:42:9",
+        "panic at app/src-tauri/src/utils/panic_hook.rs:42:9",
         "3: std::panicking::begin_panic_handler::h8a7b6c5d4e3f2a1b",
         "library/std/src/sys/backtrace.rs",
     ] {

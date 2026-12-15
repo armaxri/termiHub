@@ -18,7 +18,7 @@ instead of any "skip signature" path:
 
 - An agent built with the `test-hooks` cargo feature trusts this public key **in addition
   to** the release key in `../update-signing.pub.pem`
-  (`agent/src/update/signature.rs` → `agent_policy`).
+  (`crates/agent/src/update/signature.rs` → `agent_policy`).
 - The armed `remote-agent-update-swap` Docker image signs its staged binary with this
   private key, exactly like release CI does (`openssl pkeyutl -sign -rawin`, see
   `tests/docker/remote-agent/Dockerfile`).

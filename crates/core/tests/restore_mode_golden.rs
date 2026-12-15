@@ -2,7 +2,7 @@
 //!
 //! Each fixture under `tests/fixtures/golden/restore_mode/*.json` names one
 //! exported function and a list of input → expected cases extracted from the
-//! authoritative TypeScript suite (`src/utils/restoreMode.test.ts`). This test
+//! authoritative TypeScript suite (`app/src/utils/restoreMode.test.ts`). This test
 //! runs the Rust port against every case and asserts the serialized result
 //! matches, proving the two implementations stay in lockstep.
 //!

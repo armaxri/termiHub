@@ -20,8 +20,8 @@
 //! - [`check_download_destination`] is the second line of defence in the
 //!   backend write path.
 //!
-//! The frontend mirrors [`check_entry_name`] in `src/utils/remoteEntryName.ts`;
-//! both are checked against `src/test/fixtures/entry-names/entry-name-vectors.json`
+//! The frontend mirrors [`check_entry_name`] in `app/src/utils/remoteEntryName.ts`;
+//! both are checked against `app/src/test/fixtures/entry-names/entry-name-vectors.json`
 //! so they cannot drift.
 
 use std::fmt;

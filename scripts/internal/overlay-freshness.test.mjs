@@ -64,9 +64,9 @@ describe("lcovFiles / staleShare", () => {
       "end_of_record",
     ].join("\n");
     const files = lcovFiles(text, "/w/repo");
-    expect([...files].sort()).toEqual(["core/src/a.rs", "core/src/b.rs", "src/c.ts"]);
+    expect([...files].sort()).toEqual(["crates/core/src/a.rs", "crates/core/src/b.rs", "src/c.ts"]);
     // A changed file the overlay never covered does not count.
-    const stale = new Set(["core/src/a.rs", "docs/x.md"]);
+    const stale = new Set(["crates/core/src/a.rs", "docs/x.md"]);
     expect(staleShare(files, stale)).toEqual({ stale: 1, total: 3, share: 1 / 3 });
   });
 

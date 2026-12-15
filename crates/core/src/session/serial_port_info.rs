@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 /// platform that names nothing carries the path only.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct SerialPortInfo {
     /// The port to open: a device path (`/dev/cu.usbserial-110`,

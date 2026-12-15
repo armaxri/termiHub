@@ -1,7 +1,7 @@
 //! Per-process registry of clients connected to this agent.
 //!
 //! The desktop opens **one agent process per `--stdio` channel**
-//! (`src-tauri/src/terminal/agent_manager.rs` execs `termihub-agent --stdio`
+//! (`app/src-tauri/src/terminal/agent_manager.rs` execs `termihub-agent --stdio`
 //! over a russh exec channel), so a single agent process serves exactly one
 //! desktop client. The [`ConnectionRegistry`] records that client — its
 //! agent-assigned id, the reported client name/version, and when it completed
@@ -9,7 +9,7 @@
 //!
 //! The container is shaped to hold *many* clients (add / remove / list / get)
 //! even though the `--stdio` path only ever holds one: the TCP `--listen` mode
-//! (`agent/src/io/tcp.rs`) serves clients sequentially over a shared
+//! (`crates/agent/src/io/tcp.rs`) serves clients sequentially over a shared
 //! [`crate::session::manager::SessionManager`], and any future coordination
 //! layer (see ADR-11 in `docs/architecture.md`) builds on
 //! the same generic API.

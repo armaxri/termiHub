@@ -323,7 +323,7 @@ describe("repository wiring", () => {
     const releaseYml = readFileSync(path.join(ROOT, ".github", "workflows", "release.yml"), "utf8");
     expect(releaseYml).toContain("scripts/internal/updater-manifest.mjs write");
     expect(releaseYml).toContain("scripts/internal/updater-manifest.mjs check");
-    expect(releaseYml).toContain("--config src-tauri/tauri.updater.conf.json");
+    expect(releaseYml).toContain("--config app/src-tauri/tauri.updater.conf.json");
     expect(releaseYml).toMatch(/gh release upload "v\$\{VERSION\}" --clobber latest\.json/);
   });
 

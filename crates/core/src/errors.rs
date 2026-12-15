@@ -56,7 +56,7 @@ pub enum CoreError {
 /// boundary (the agent JSON-RPC relay, the legacy flat IPC string).
 ///
 /// This is the single wire-format definition shared by the desktop
-/// (`src-tauri/src/utils/errors.rs`, which parses it back into an
+/// (`app/src-tauri/src/utils/errors.rs`, which parses it back into an
 /// `IpcErrorCode`) and the agent (which tags relayed connect failures with it).
 pub const CODE_MARKER_OPEN: &str = "[thub-code:";
 

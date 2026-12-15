@@ -8,7 +8,7 @@ import { installLazyImportGuard } from "./lazyImportGuard";
 
 // Register the jest-axe accessibility matcher globally so any test can assert
 // `expect(await checkA11y()).toHaveNoViolations()`. The
-// audit helper + the "how to add an a11y test" pattern live in `src/test/axe.ts`.
+// audit helper + the "how to add an a11y test" pattern live in `app/src/test/axe.ts`.
 // The matcher is framework-agnostic (a plain `{ pass, message }` result), so it
 // plugs straight into Vitest's `expect.extend`.
 expect.extend(toHaveNoViolations);

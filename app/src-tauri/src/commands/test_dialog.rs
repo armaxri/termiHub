@@ -2,7 +2,7 @@
 //!
 //! The Python harness cannot drive a native OS open/save dialog, so in the
 //! test-bridge build it pre-programs the dialog's result instead (the frontend
-//! `stubNativeDialog` bridge verb, `src/services/nativeDialog.ts`). A real pick
+//! `stubNativeDialog` bridge verb, `app/src/services/nativeDialog.ts`). A real pick
 //! does one more thing the stub cannot do from the webview: the dialog plugin
 //! adds the picked path to the fs plugin's scope, so the follow-up
 //! `writeTextFile` / `readTextFile` call is allowed. This command makes the

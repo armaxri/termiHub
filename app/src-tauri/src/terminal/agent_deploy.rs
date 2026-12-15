@@ -269,7 +269,7 @@ pub struct StagedBinary {
     /// Detected remote OS string (e.g. `"Linux"`, `"Darwin"`, `"Windows_NT"`).
     pub remote_os: String,
     /// `true` when the remote host is Windows. The agent cannot self-swap a
-    /// running binary there (`agent/src/update/apply.rs` is Unix-only), so no
+    /// running binary there (`crates/agent/src/update/apply.rs` is Unix-only), so no
     /// binary is uploaded and the caller must fall back to an immediate deploy.
     pub is_windows: bool,
     /// Remote temp path where the new binary was uploaded. `Some` on Unix (the
@@ -293,7 +293,7 @@ pub struct StagedBinary {
 /// on a host reporting `remote_os`.
 ///
 /// Only Unix hosts qualify: the agent applies a staged `binaryPath` by replacing
-/// its own running executable and re-execing, which `agent/src/update/apply.rs`
+/// its own running executable and re-execing, which `crates/agent/src/update/apply.rs`
 /// implements for Unix only. A Windows host must fall back to an immediate
 /// deploy (shutdown + redeploy) instead (#1616).
 pub fn coordinated_self_swap_supported(remote_os: &str) -> bool {
@@ -1360,7 +1360,7 @@ mod tests {
 
     /// The Unix-only self-swap gate (#1616): only Unix hosts may take the
     /// coordinated `agent.request_update` path; Windows must fall back to an
-    /// immediate deploy because `agent/src/update/apply.rs` is Unix-only.
+    /// immediate deploy because `crates/agent/src/update/apply.rs` is Unix-only.
     #[test]
     fn coordinated_self_swap_supported_only_on_unix() {
         for unix in ["Linux", "Darwin", "FreeBSD", "linux"] {

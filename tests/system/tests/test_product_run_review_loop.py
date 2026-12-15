@@ -284,7 +284,7 @@ def test_touched_prs_between_two_commits(tmp_path):
     repo, base, head = _repo_with_pr(tmp_path)
     files = loop.surface_files(repo, "chooser", [NODE_CHOOSER])
     assert files == ["tests/system/tests/test_product_run.py",
-                     "src/components/CredentialChooser.tsx"]
+                     "app/src/components/CredentialChooser.tsx"]
     prs = loop.touched_prs(repo, base, head, files)
     assert [p["pr"] for p in prs] == [42]
     other = loop.touched_prs(repo, base, head, ["src/Other.tsx"])

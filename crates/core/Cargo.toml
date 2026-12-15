@@ -12,7 +12,7 @@ build = "build.rs"
 
 # cargo-machete cannot see this dependency's usage because its package name
 # (`vnc-rs`) differs from its library crate name (`[lib] name = "vnc"`): the code
-# imports it as `vnc::VncConnector` / `vnc::VncClient` (core/src/backends/vnc/),
+# imports it as `vnc::VncConnector` / `vnc::VncClient` (crates/core/src/backends/vnc/),
 # which machete's `vnc_rs` name-scan never matches. It is genuinely used behind
 # the `vnc` feature, so ignore-list it rather than remove it.
 [package.metadata.cargo-machete]
@@ -117,7 +117,7 @@ webpki-roots = { version = "1", optional = true }
 # graphical frame stream (#1681). Library-first per the repo rules — the RFB
 # state machine is not hand-rolled.
 #
-# Vendored fork at `vendor/vnc-rs` (#1714): upstream 0.5.3 hard-errors on any RFB
+# Vendored fork at `crates/vendor/vnc-rs` (#1714): upstream 0.5.3 hard-errors on any RFB
 # security type other than None/VncAuth and keeps `VncClient::new` `pub(super)`,
 # so a VeNCrypt+TLS handshake cannot be driven. The fork adds VeNCrypt (security
 # type 19) over TLS behind its `vencrypt` feature, reusing the in-tree rustls
@@ -384,7 +384,7 @@ tracing = ["dep:tracing"]
 # #4319), used by both the desktop and the agent.
 file-log = ["dep:tracing-subscriber", "dep:tracing"]
 # Ed25519 verification of agent update binaries (#3213 / #3330): the
-# trusted release key(s) compiled in from `agent/keys/update-signing.pub.pem`,
+# trusted release key(s) compiled in from `crates/agent/keys/update-signing.pub.pem`,
 # the domain-separated signed message, and the release/dev signature policy.
 # Shared by the agent (self-update apply gate) and the desktop (verify before
 # every deploy path) so the two can never drift apart.
@@ -550,7 +550,7 @@ vnc = ["dep:vnc-rs", "dep:zune-jpeg", "dep:tracing", "ssh", "proxy-dial"]
 # `termihub-rdp-helper` binary and bridges its IPC into the shared #1680 layer —
 # and links NO RDP crate, so unlike a same-crate IronRDP backend it does not
 # conflict with `ssh`/russh (the #1725 blocker). The IronRDP code lives in the
-# workspace-excluded `rdp-sidecar/` crate (own Cargo.lock); this feature only
+# workspace-excluded `crates/rdp-sidecar/` crate (own Cargo.lock); this feature only
 # compiles the adapter + IPC protocol + config. `tokio/process` is needed to
 # spawn/supervise the child. The sidecar binary is built separately
 # (scripts/build-rdp-sidecar.sh) and bundled next to the app binary.

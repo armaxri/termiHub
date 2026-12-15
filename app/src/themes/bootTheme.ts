@@ -4,8 +4,8 @@ import { BASE_THEME_ORDER } from "./customThemes";
 /**
  * The page's startup theme (#7229).
  *
- * Before `index.html` renders, a boot script (`boot_theme_script` in
- * `src-tauri/src/window/chrome.rs`) paints the page in the theme it last
+ * Before `app/index.html` renders, a boot script (`boot_theme_script` in
+ * `app/src-tauri/src/window/chrome.rs`) paints the page in the theme it last
  * applied, which this module keeps in `localStorage`. Before the first apply
  * (a new profile, or the first start after an upgrade) the script uses the
  * saved theme the backend hands it instead; a brand-new profile's is System.

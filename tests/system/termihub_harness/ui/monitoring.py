@@ -14,7 +14,7 @@ from .base import HarnessMixin
 
 
 #: Host-menu lifecycle items and the line under each (#5840); mirrors
-#: ``PAUSE_DESCRIPTION`` / ``STOP_DESCRIPTION`` in ``src/components/StatusBar/StatusBar.tsx``.
+#: ``PAUSE_DESCRIPTION`` / ``STOP_DESCRIPTION`` in ``app/src/components/StatusBar/StatusBar.tsx``.
 PAUSE_LABEL = "Pause monitoring"
 PAUSE_DESCRIPTION = "Keep the numbers, stop updating them"
 STOP_LABEL = "Stop monitoring"

@@ -91,7 +91,7 @@ HEAVY_FILTERS=(
   # PTY shell sessions: spawn a real shell per test (#2498).
   "backends::local_shell::"
   # Real PTY on the sideloaded ConPTY host, asserts a startup-time budget
-  # (core/tests/sideloaded_conpty.rs, Windows only, #4130).
+  # (crates/core/tests/sideloaded_conpty.rs, Windows only, #4130).
   "sideloaded_conpty_"
   # Remote-forward relays over real sockets, stats asserted after relay (#2395).
   "tunnel::remote_forward::"
@@ -108,7 +108,7 @@ HEAVY_TEST_THREADS="${CI_HEAVY_TEST_THREADS:-2}"
 # drives it over TCP. In the shared parallel Windows leg they oversubscribed the
 # runner and timed out on a random test (#2495), so Windows runs them in their
 # own serial job (#3615). The prefix is a naming contract -- see
-# agent/tests/local_agent_integration.rs.
+# crates/agent/tests/local_agent_integration.rs.
 SERIAL_FILTERS=(
   "live_agent_tcp_"
 )

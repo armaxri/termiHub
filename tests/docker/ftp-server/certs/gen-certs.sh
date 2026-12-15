@@ -7,7 +7,7 @@
 # purpose so both sides agree:
 #
 #   * the container presents server.crt / server.key (ProFTPD mod_tls),
-#   * the FTPS integration test (core/tests/ftps_handshake.rs) trusts ca.crt
+#   * the FTPS integration test (crates/core/tests/ftps_handshake.rs) trusts ca.crt
 #     through the test-only `ftp-test-support` trust hook.
 #
 # Nothing outside the test fixture ever trusts these keys: the shipping FTPS

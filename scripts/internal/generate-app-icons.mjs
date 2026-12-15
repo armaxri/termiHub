@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Generate every app icon in src-tauri/icons/ from the master SVG (#7576).
+ * Generate every app icon in app/src-tauri/icons/ from the master SVG (#7576).
  *
  *   node scripts/internal/generate-app-icons.mjs           # write the icons
  *   node scripts/internal/generate-app-icons.mjs --check   # fail on drift
  *
- * The master is public/termihub.svg (also the favicon). It has no text, so the
+ * The master is app/public/termihub.svg (also the favicon). It has no text, so the
  * rendering needs no fonts. resvg rasterises it the same way on every OS.
  *
  * - Windows and Linux icons are full-bleed (the master fills the canvas).
@@ -16,7 +16,7 @@
  * - icon.icon/ is the layered macOS 26 icon (Icon Composer format): the
  *   master's #frame, #background and #face as separate SVG layers plus an
  *   icon.json. The Tauri bundler compiles it with actool into Assets.car and
- *   sets CFBundleIconName (src-tauri/tauri.macos.conf.json lists it), so macOS
+ *   sets CFBundleIconName (app/src-tauri/tauri.macos.conf.json lists it), so macOS
  *   26 can draw the dark, tinted and clear variants; icon.icns stays the icon
  *   of older macOS.
  *
@@ -577,19 +577,19 @@ function main(argv) {
     const problems = findDrift(generated, (name) => readFileSync(join(ICONS_DIR, name)));
     for (const name of findStrayFiles(generated)) problems.push(`${name}: not generated`);
     if (problems.length) {
-      console.error("App icons are out of date with public/termihub.svg:");
+      console.error("App icons are out of date with app/public/termihub.svg:");
       for (const p of problems) console.error(`  ${p}`);
       console.error("Regenerate them: node scripts/internal/generate-app-icons.mjs");
       return 1;
     }
-    console.log(`App icons match public/termihub.svg (${Object.keys(generated).length} files).`);
+    console.log(`App icons match app/public/termihub.svg (${Object.keys(generated).length} files).`);
     return 0;
   }
   for (const [name, buf] of Object.entries(generated)) {
     mkdirSync(dirname(join(ICONS_DIR, name)), { recursive: true });
     writeFileSync(join(ICONS_DIR, name), buf);
   }
-  console.log(`Wrote ${Object.keys(generated).length} icon files to src-tauri/icons/.`);
+  console.log(`Wrote ${Object.keys(generated).length} icon files to app/src-tauri/icons/.`);
   return 0;
 }
 

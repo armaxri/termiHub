@@ -31,7 +31,7 @@ import { t, type MessageId } from "@/i18n/catalog";
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const BASELINE_FILE = join(dirname(fileURLToPath(import.meta.url)), "errorToastBaseline.json");
 
-/** Every production `.ts`/`.tsx` file under `src/`, tests excluded. */
+/** Every production `.ts`/`.tsx` file under `app/src/`, tests excluded. */
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {

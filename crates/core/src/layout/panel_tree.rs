@@ -1,11 +1,11 @@
 //! Panel-tree algebra — the pure functions that split, merge, insert, remove
 //! and navigate the terminal panel layout.
 //!
-//! This is a faithful Rust port of the frontend's `src/utils/panelTree.ts`.
+//! This is a faithful Rust port of the frontend's `app/src/utils/panelTree.ts`.
 //! Every exported function mirrors its TypeScript twin's semantics exactly. The
 //! TypeScript version stays authoritative during the stateless-UI migration
 //! (#2139); this port is proven equivalent through golden-vector fixtures
-//! (`core/tests/fixtures/golden/panel_tree/`) extracted from the TS test suite,
+//! (`crates/core/tests/fixtures/golden/panel_tree/`) extracted from the TS test suite,
 //! and gains property tests over the tree invariants. Phase 3 (#2151) activates
 //! it as the backing `LayoutStore`.
 //!
@@ -100,7 +100,7 @@ pub enum Position {
 /// The edge of a drop target a drag was released on.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "lowercase")]
 pub enum DropEdge {
     Left,
@@ -113,7 +113,7 @@ pub enum DropEdge {
 /// Direction of a directional-focus move.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "lowercase")]
 pub enum FocusDirection {
     Up,

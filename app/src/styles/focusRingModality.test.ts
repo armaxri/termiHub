@@ -125,7 +125,7 @@ describe("every :focus-visible box-shadow ring comes from a focus-ring token (#7
     expect(literal).toEqual([]);
   });
 
-  // The primitives in src/components/ui/ that draw a box-shadow ring.
+  // The primitives in app/src/components/ui/ that draw a box-shadow ring.
   it.each([
     ["components/ui/ui.css", ".ui-select__trigger:focus-visible"],
     ["components/ui/ui.css", ".ui-modal__close:focus-visible"],

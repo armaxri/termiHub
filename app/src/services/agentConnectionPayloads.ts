@@ -3,7 +3,7 @@
  *
  * Every frontend call site that creates, updates, moves or re-expands an agent
  * connection or folder builds its payload here, typed against the ts-rs-generated
- * core DTOs (`src/types/generated/`), so a key drift from the agent's snake_case
+ * core DTOs (`app/src/types/generated/`), so a key drift from the agent's snake_case
  * wire shape (e.g. the old `session_type` vs the wire's `type`) is a `tsc` error
  * rather than a silently dropped field. The desktop decodes the same payload into
  * the same Rust DTOs at the command boundary.
@@ -12,7 +12,7 @@
  * every key (optional ones as `null`); the `*.update` patches omit untouched keys
  * and use `null` only on the tri-state fields that mean "clear / move to root".
  * `agentConnectionPayloads.contract.test.ts` pins that output to a fixture the
- * Rust contract test (`core/tests/agent_connection_params_contract.rs`) decodes
+ * Rust contract test (`crates/core/tests/agent_connection_params_contract.rs`) decodes
  * and re-encodes byte-for-byte.
  */
 import type { ConnectionCreateParams } from "@/types/generated/ConnectionCreateParams";

@@ -20,33 +20,33 @@ const lcov = (...records) => records.flat().join("\n") + "\n";
 
 describe("relativize", () => {
   it("strips the root and refuses paths outside it", () => {
-    expect(relativize(`${ROOT}/rdp-sidecar/src/main.rs`, ROOT)).toBe("rdp-sidecar/src/main.rs");
+    expect(relativize(`${ROOT}/crates/rdp-sidecar/src/main.rs`, ROOT)).toBe("crates/rdp-sidecar/src/main.rs");
     expect(relativize("/elsewhere/rdp-sidecar/src/main.rs", ROOT)).toBeNull();
-    expect(relativize("C:\\w\\t\\rdp-sidecar\\src\\a.rs", "C:\\w\\t")).toBe("rdp-sidecar/src/a.rs");
+    expect(relativize("C:\\w\\t\\rdp-sidecar\\src\\a.rs", "C:\\w\\t")).toBe("crates/rdp-sidecar/src/a.rs");
   });
 });
 
 describe("filterLcov", () => {
   const sidecarReport = lcov(
-    record(`${ROOT}/rdp-sidecar/src/main.rs`, 10, 5),
-    record(`${ROOT}/core/src/lib.rs`, 100, 3),
-    record(`${ROOT}/rdp-sidecar/vendor/ironrdp-pdu/src/lib.rs`, 50, 1),
+    record(`${ROOT}/crates/rdp-sidecar/src/main.rs`, 10, 5),
+    record(`${ROOT}/crates/core/src/lib.rs`, 100, 3),
+    record(`${ROOT}/crates/rdp-sidecar/vendor/ironrdp-pdu/src/lib.rs`, 50, 1),
     record("/home/runner/.cargo/registry/src/x/lib.rs", 7, 7),
-    record(`${ROOT}/rdp-sidecar/src/rdp.rs`, 20, 10)
+    record(`${ROOT}/crates/rdp-sidecar/src/rdp.rs`, 20, 10)
   );
 
   it("keeps only the sidecar's own sources, whole records intact", () => {
-    const out = filterLcov(sidecarReport, ROOT, "rdp-sidecar/", ["rdp-sidecar/vendor/"]);
+    const out = filterLcov(sidecarReport, ROOT, "crates/rdp-sidecar/", ["crates/rdp-sidecar/vendor/"]);
     expect(out).toBe(
       lcov(
-        record(`${ROOT}/rdp-sidecar/src/main.rs`, 10, 5),
-        record(`${ROOT}/rdp-sidecar/src/rdp.rs`, 20, 10)
+        record(`${ROOT}/crates/rdp-sidecar/src/main.rs`, 10, 5),
+        record(`${ROOT}/crates/rdp-sidecar/src/rdp.rs`, 20, 10)
       )
     );
   });
 
   it("returns an empty tracefile when nothing matches", () => {
-    expect(filterLcov(sidecarReport, ROOT, "plugin-api/")).toBe("");
+    expect(filterLcov(sidecarReport, ROOT, "crates/plugin-api/")).toBe("");
   });
 });
 
@@ -77,15 +77,15 @@ describe("CLI", () => {
     const output = path.join(dir, "out.lcov");
     writeFileSync(
       input,
-      lcov(record(`${dir}/rdp-sidecar/src/a.rs`, 4, 2), record(`${dir}/core/src/a.rs`, 9, 9))
+      lcov(record(`${dir}/crates/rdp-sidecar/src/a.rs`, 4, 2), record(`${dir}/crates/core/src/a.rs`, 9, 9))
     );
     const stdout = execFileSync(
       "node",
-      [SCRIPT, "--in", input, "--out", output, "--root", dir, "--keep", "rdp-sidecar/"],
+      [SCRIPT, "--in", input, "--out", output, "--root", dir, "--keep", "crates/rdp-sidecar/"],
       { encoding: "utf8" }
     );
     expect(stdout).toMatch(/kept 1 record/);
-    expect(readFileSync(output, "utf8")).toBe(lcov(record(`${dir}/rdp-sidecar/src/a.rs`, 4, 2)));
+    expect(readFileSync(output, "utf8")).toBe(lcov(record(`${dir}/crates/rdp-sidecar/src/a.rs`, 4, 2)));
   });
 });
 

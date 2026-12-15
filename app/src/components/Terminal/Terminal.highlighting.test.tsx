@@ -3,7 +3,7 @@
  * (epic #1696, child #1700).
  *
  * These verify the *wiring* in Terminal.tsx — not the engine internals, which
- * are covered by `src/services/syntaxHighlighting.test.ts`. The engine class is
+ * are covered by `app/src/services/syntaxHighlighting.test.ts`. The engine class is
  * mocked so the assertions focus on the terminal lifecycle:
  *
  *  - an engine is instantiated per xterm instance and bound to it,

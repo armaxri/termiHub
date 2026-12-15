@@ -1,7 +1,7 @@
 {
   "$comment": [
     "How the testid drift guard (scripts/internal/check-testid-drift.py) treats templated ids (#5341).",
-    "registry: the interpolated value comes from a literal union / const array in src/**;",
+    "registry: the interpolated value comes from a literal union / const array in app/src/**;",
     "the guard expands the members, so a harness id whose suffix is not one fails.",
     "dynamic: the value is genuinely runtime data (file names, indexes, generated ids);",
     "any suffix passes. Globs starting with '*' are caller-supplied stems and are",
@@ -11,17 +11,17 @@
   "registry": [
     {
       "globs": ["settings-nav-*", "settings-category-icon-*", "settings-more-category-*"],
-      "source": "src/components/Settings/settingsRegistry.ts",
+      "source": "app/src/components/Settings/settingsRegistry.ts",
       "extract": { "kind": "object-field", "const": "CATEGORIES", "field": "id" }
     },
     {
       "globs": ["settings-navgroup-*", "settings-navgroup-*-toggle"],
-      "source": "src/components/Settings/settingsRegistry.ts",
+      "source": "app/src/components/Settings/settingsRegistry.ts",
       "extract": { "kind": "object-field", "const": "CATEGORY_GROUPS", "field": "id" }
     },
     {
       "globs": ["activity-bar-*"],
-      "source": "src/components/ActivityBar/activityBarItems.ts",
+      "source": "app/src/components/ActivityBar/activityBarItems.ts",
       "extract": {
         "kind": "object-field",
         "const": ["REQUIRED_ITEMS", "OPTIONAL_ITEMS"],
@@ -31,12 +31,12 @@
     },
     {
       "globs": ["network-quick-action-*"],
-      "source": "src/types/terminal.ts",
+      "source": "app/src/types/terminal.ts",
       "extract": { "kind": "union", "type": "NetworkTool" }
     },
     {
       "globs": ["network-history-*"],
-      "source": "src/types/generated/NetworkHistoryTool.ts",
+      "source": "app/src/types/generated/NetworkHistoryTool.ts",
       "extract": { "kind": "union", "type": "NetworkHistoryTool" }
     },
     {
@@ -48,38 +48,38 @@
         "transfer-pane-*-placeholder",
         "transfer-pane-*-list"
       ],
-      "source": "src/services/paneTransfer.ts",
+      "source": "app/src/services/paneTransfer.ts",
       "extract": { "kind": "union", "type": "PaneSide" }
     },
     {
       "globs": ["plugin-install-trust-*"],
-      "source": "src/types/generated/PluginTrustInfo.ts",
+      "source": "app/src/types/generated/PluginTrustInfo.ts",
       "extract": { "kind": "property-union", "type": "PluginTrustInfo", "property": "level" }
     },
     {
       "globs": ["indent-spaces-*", "indent-tabs-*"],
-      "source": "src/components/StatusBar/EditorStatusItems.tsx",
+      "source": "app/src/components/StatusBar/EditorStatusItems.tsx",
       "extract": { "kind": "array", "const": "INDENT_SIZES" }
     },
     {
       "globs": ["color-picker-swatch-*"],
-      "source": "src/components/Terminal/ColorPickerDialog.tsx",
+      "source": "app/src/components/Terminal/ColorPickerDialog.tsx",
       "extract": { "kind": "array", "const": "PRESET_COLORS" },
       "transform": "strip-hash"
     },
     {
       "globs": ["automation-editor-add-step-*"],
-      "source": "src/components/AutomationEditor/stepMeta.tsx",
+      "source": "app/src/components/AutomationEditor/stepMeta.tsx",
       "extract": { "kind": "array", "const": "AUTOMATION_STEP_KINDS" }
     },
     {
       "globs": ["automation-editor-add-trigger-*"],
-      "source": "src/components/AutomationEditor/WhenItRuns.tsx",
+      "source": "app/src/components/AutomationEditor/WhenItRuns.tsx",
       "extract": { "kind": "array", "const": "AUTOMATION_TRIGGER_KINDS" }
     },
     {
       "globs": ["keyboard-settings-group-title-*"],
-      "source": "src/components/Settings/KeyboardSettings.tsx",
+      "source": "app/src/components/Settings/KeyboardSettings.tsx",
       "extract": { "kind": "array", "const": "CATEGORY_ORDER" }
     }
   ],

@@ -4,17 +4,17 @@ name: Plugin Sandbox Hardening (nightly)
 # docs/testing/performance.md -> "Plugin sandbox hardening (nightly)"):
 #
 # * plugin-ipc-fuzz — the cargo-fuzz targets over the host <-> plugin-runner
-#   frame protocol (plugin-runner/fuzz/), 60 s each, on a corpus cached between
+#   frame protocol (crates/plugin-runner/fuzz/), 60 s each, on a corpus cached between
 #   runs. The host treats the runner as an untrusted peer, so its decoder is
 #   fuzzed in both directions plus a structured round trip.
-# * plugin-sandbox-perf — the performance gate (core/tests/plugin_runner_perf.rs,
+# * plugin-sandbox-perf — the performance gate (crates/core/tests/plugin_runner_perf.rs,
 #   release build): echo latency, throughput, 40-session fairness, helper cold
 #   start and idle RSS against the budget table in docs/testing/performance.md. Any breach fails.
 # * plugin-tls-handshake — Windows only (#4818): a plugin in its LPAC completes
 #   a certificate-verified TLS handshake with github.com through a bridged
 #   connection, its roots from the host's snapshot alone (#4811), and fails
 #   with UnknownIssuer once the snapshot is emptied
-#   (core/tests/plugin_runner_tls_handshake.rs, `#[ignore]`d elsewhere).
+#   (crates/core/tests/plugin_runner_tls_handshake.rs, `#[ignore]`d elsewhere).
 #
 # The first two are timing- or time-budget-bound and the third needs a public
 # host, so all stay off the per-PR lane, like
@@ -103,7 +103,7 @@ jobs:
 
       - name: Install the pinned nightly toolchain
         # libFuzzer's sanitizer flags are nightly-only; the date is pinned in
-        # plugin-runner/fuzz/nightly-toolchain (no floating toolchain).
+        # crates/plugin-runner/fuzz/nightly-toolchain (no floating toolchain).
         run: |
           toolchain="$(scripts/internal/plugin-ipc-fuzz.sh --print-toolchain)"
           rustup toolchain install "$toolchain" --profile minimal
@@ -118,7 +118,7 @@ jobs:
         with:
           # Reader/writer split (#3328, #5328): restore everywhere, save only on develop/main.
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
-          workspaces: plugin-runner/fuzz
+          workspaces: crates/plugin-runner/fuzz
 
       - name: Restore the fuzz corpus
         # Grow the corpus across nights: restore the newest one for this
@@ -126,7 +126,7 @@ jobs:
         # the real encoder's frames every run, so a cold cache still starts seeded.
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: plugin-runner/fuzz/corpus
+          path: crates/plugin-runner/fuzz/corpus
           key: plugin-ipc-fuzz-corpus-${{ matrix.branch }}-${{ github.run_id }}
           restore-keys: plugin-ipc-fuzz-corpus-${{ matrix.branch }}-
 
@@ -141,7 +141,7 @@ jobs:
         if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: plugin-runner/fuzz/corpus
+          path: crates/plugin-runner/fuzz/corpus
           key: plugin-ipc-fuzz-corpus-${{ matrix.branch }}-${{ github.run_id }}
 
       - name: Upload crash reproducers
@@ -149,7 +149,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: plugin-ipc-fuzz-artifacts-${{ matrix.branch }}
-          path: plugin-runner/fuzz/artifacts/
+          path: crates/plugin-runner/fuzz/artifacts/
           if-no-files-found: ignore
 
   plugin-sandbox-perf:

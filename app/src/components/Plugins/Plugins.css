@@ -167,7 +167,7 @@
 }
 
 /* The plugin state dot renders via the shared StatusDot primitive
-   (src/components/ui/StatusDot.tsx); see pluginDotTone. */
+   (app/src/components/ui/StatusDot.tsx); see pluginDotTone. */
 
 /* ── Detail panel (main area) ─────────────────────────────────────────── */
 .plugin-detail {

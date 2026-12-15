@@ -1,5 +1,5 @@
 //! A minimal native plugin `cdylib` fixture for the host-loader round-trip test
-//! (`core/tests/plugin_host_roundtrip.rs`, #1995).
+//! (`crates/core/tests/plugin_host_roundtrip.rs`, #1995).
 //!
 //! It implements the sound, `#[repr(C)]` opaque-handle ABI from
 //! `termihub-plugin-api` (#1990): an echo backend that writes any input it

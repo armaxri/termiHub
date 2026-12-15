@@ -35,7 +35,7 @@ const MAX_PLUGIN_ID_LEN: usize = 64;
 /// install-time permission prompt be exhaustive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "lowercase")]
 pub enum PluginPermission {
     /// Creating and managing terminal sessions.
@@ -57,7 +57,7 @@ pub enum PluginPermission {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginPlatform"
     )
 )]
@@ -83,7 +83,7 @@ pub enum Platform {
 /// ([`allow_local_network`](Self::allow_local_network)).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConnectionPolicyManifest {
     /// Maximum number of concurrent mediated connections a session may hold open,
@@ -168,7 +168,7 @@ impl ConnectionPolicyManifest {
 /// job of later plugin-system issues.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginExtensions {
     /// A new connection type with full terminal I/O (Rust dynamic library).
@@ -202,7 +202,7 @@ impl PluginExtensions {
 /// A terminal-backend extension point.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerminalBackendExtension {
     /// The connection type this backend registers.
@@ -211,7 +211,7 @@ pub struct TerminalBackendExtension {
     pub display_name: String,
     /// JSON Schema describing the backend's connection config. Opaque to this
     /// crate — later issues drive the schema-based config form.
-    #[cfg_attr(test, ts(type = "import(\"../plugin\").JsonSchema"))]
+    #[cfg_attr(test, ts(type = "import(\".\").JsonSchema"))]
     pub config_schema: serde_json::Value,
     /// Multi-platform native libraries: Rust target triple → the
     /// library's `/`-separated path inside the package (under `backend/`,
@@ -230,7 +230,7 @@ pub struct TerminalBackendExtension {
 /// A protocol-parser extension point.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProtocolParserExtension {
     /// Parser identifier.
@@ -244,7 +244,7 @@ pub struct ProtocolParserExtension {
 /// A theme extension point: one or more theme definitions bundled in the package.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ThemeExtension {
     /// The themes provided by this plugin.
@@ -254,7 +254,7 @@ pub struct ThemeExtension {
 /// A single theme provided by a [`ThemeExtension`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ThemeEntry {
     /// Theme identifier (unique within the plugin).
@@ -268,7 +268,7 @@ pub struct ThemeEntry {
 /// Which side of the status bar a widget renders on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "lowercase")]
 pub enum WidgetPosition {
     /// Left-hand side of the status bar.
@@ -280,7 +280,7 @@ pub enum WidgetPosition {
 /// A status-bar-widget extension point.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StatusBarWidgetExtension {
     /// Path to the JS entry point within the package.
@@ -296,7 +296,7 @@ pub struct StatusBarWidgetExtension {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginSettingType"
     )
 )]
@@ -313,14 +313,14 @@ pub enum SettingType {
 /// The schema for a single plugin setting (`settings.<key>`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginSettingSchema {
     /// The setting's primitive type.
     #[serde(rename = "type")]
     pub setting_type: SettingType,
     /// Default value applied when the user has not set one.
-    #[cfg_attr(test, ts(type = "import(\"../plugin\").JsonValue"))]
+    #[cfg_attr(test, ts(type = "import(\".\").JsonValue"))]
     pub default: serde_json::Value,
     /// Human-readable description shown in the settings UI.
     pub description: String,
@@ -337,7 +337,7 @@ pub struct PluginSettingSchema {
 /// `camelCase`. Unknown keys are rejected.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginManifest {
     /// Stable, filesystem-safe identifier (used as the install directory name).
@@ -594,7 +594,7 @@ fn require_non_empty(field: &'static str, value: &str) -> Result<(), ManifestVal
 /// manifest time). Callers that receive an `id` from an untrusted boundary — the
 /// renderer over IPC, for instance — must gate on this before joining it into a
 /// path, since a slug can never contain path separators, `..`, or other
-/// characters that would let it escape `plugins/<id>/`.
+/// characters that would let it escape `docs/plugin-index/<id>/`.
 pub fn is_valid_plugin_id(id: &str) -> bool {
     validate_plugin_id(id).is_ok()
 }
@@ -649,7 +649,7 @@ fn validate_connection_type(connection_type: &str) -> Result<(), ManifestValidat
 
 /// A plugin id must be a filesystem-safe slug: 1..=64 chars of `[a-z0-9-]`, not
 /// starting or ending with a hyphen and with no consecutive hyphens. This keeps
-/// the install directory (`plugins/<id>/`) safe from traversal and collisions.
+/// the install directory (`docs/plugin-index/<id>/`) safe from traversal and collisions.
 fn validate_plugin_id(id: &str) -> Result<(), ManifestValidationError> {
     if id.is_empty() || id.len() > MAX_PLUGIN_ID_LEN {
         return Err(ManifestValidationError::InvalidId(id.to_string()));
@@ -1247,7 +1247,7 @@ mod tests {
     // ── docs/plugin-authoring.md examples stay valid (#4324) ─────────
 
     /// The plugin authoring guide, embedded so a doc edit rebuilds the test.
-    const AUTHORING_DOC: &str = include_str!("../../../docs/plugin-authoring.md");
+    const AUTHORING_DOC: &str = include_str!("../../../../docs/plugin-authoring.md");
 
     /// The body of every fenced ```` ```json ```` block in the authoring guide.
     fn doc_json_blocks() -> Vec<String> {

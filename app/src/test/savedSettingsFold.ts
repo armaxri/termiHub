@@ -4,10 +4,10 @@
  * In the app, `save_settings` persists the document and folds it into the
  * `settings` region on the backend; the region diff is what every window
  * renders. The frontend sends nothing to the region after a save. Tests have
- * no backend, so the `invoke` mock from `src/test/setup.ts` is wrapped here:
+ * no backend, so the `invoke` mock from `app/src/test/setup.ts` is wrapped here:
  * when a `save_settings` call succeeds, the saved document is handed to the
  * listener the settings region harness registered
- * (`src/test/settingsRegionTestHarness.ts`), which folds it into its region
+ * (`app/src/test/settingsRegionTestHarness.ts`), which folds it into its region
  * double, before the caller's `await` continues. A rejected save folds
  * nothing, like the backend.
  *

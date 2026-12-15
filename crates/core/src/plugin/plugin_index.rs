@@ -100,7 +100,7 @@ pub struct PluginIndex {
 /// One listed plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginIndexEntry {
     /// The plugin id; must match the package's manifest id.
@@ -138,7 +138,7 @@ pub struct PluginIndexEntry {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginIndexToolchain"
     )
 )]
@@ -166,7 +166,7 @@ impl IndexToolchain {
 /// One downloadable package of a listed plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginIndexPackage {
     /// Target triples this package supports, or `["any"]`.
@@ -379,7 +379,7 @@ impl PluginIndexEntry {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginToolchainStatus"
     )
 )]
@@ -403,7 +403,7 @@ pub enum ToolchainStatus {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginIndexInstallStatus"
     )
 )]
@@ -423,7 +423,7 @@ pub enum InstallStatus {
 /// compatibility verdict.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct PluginIndexEntryView {
     /// The listing.

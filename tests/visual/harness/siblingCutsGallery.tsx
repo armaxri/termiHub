@@ -12,9 +12,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import "../../../src/styles/global.css";
+import "../../../app/src/styles/global.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { CutName, TooltipProvider } from "../../../src/components/ui";
+import { CutName, TooltipProvider } from "../../../app/src/components/ui";
 
 applyTheme("dark");
 

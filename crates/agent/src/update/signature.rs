@@ -10,7 +10,7 @@
 //!
 //! A system-test agent (built with the `test-hooks` cargo feature) additionally
 //! trusts the committed, throwaway key in
-//! `agent/keys/test-only/update-signing-TEST-ONLY.pub.pem`, so the full-app
+//! `crates/agent/keys/test-only/update-signing-TEST-ONLY.pub.pem`, so the full-app
 //! deferred-update E2E can stage a binary it signed itself and watch a
 //! release-built agent really swap it in. Nothing else changes: the same
 //! [`SignaturePolicy::verify`] runs, with the same digest and
@@ -27,7 +27,7 @@ pub use termihub_core::agent_update_signature::{
 pub(crate) use termihub_core::agent_update_signature::test_support;
 
 /// The TEST-ONLY public key, compiled in only for `test-hooks` builds. See the
-/// module docs and `agent/keys/test-only/README.md`.
+/// module docs and `crates/agent/keys/test-only/README.md`.
 #[cfg(feature = "test-hooks")]
 const TEST_ONLY_PUBLIC_KEY_PEM: &str =
     include_str!("../../keys/test-only/update-signing-TEST-ONLY.pub.pem");

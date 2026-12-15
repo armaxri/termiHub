@@ -626,7 +626,7 @@ const en = {
   "tunnel.editor.chooseSshConnection": "Choose an SSH connection",
 
   // ── SSH tunnel types in plain words (#6027) ─────────────────────────────
-  // Read through `src/utils/tunnelTypeHelp.ts`. `{machine}` is the machine that
+  // Read through `app/src/utils/tunnelTypeHelp.ts`. `{machine}` is the machine that
   // hosts the tunnel ("this computer" or "agent build-box"), the same name the
   // editor's endpoint lines use; the `.agent` variants replace "here".
   "tunnel.type.local.label": "Local",
@@ -782,7 +782,7 @@ const en = {
 
   // ── Connection states: one word per state, everywhere (#6159) ──────────
   // The sidebar, tabs, the status bar, overlays and toasts all take these
-  // (through src/utils/connectionStateCopy.ts); docs/copy-style.md has the spec.
+  // (through app/src/utils/connectionStateCopy.ts); docs/copy-style.md has the spec.
   // A state word names the state (dots, tooltips, accessible names); a heading
   // is what an overlay, banner or toast says while it lasts.
   "connection.state.connecting": "Connecting",

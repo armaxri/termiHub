@@ -17,7 +17,7 @@
 //! - [`run_within`] also gives up after a limit, for calls that only **read**
 //!   (list a folder, stat, read a file). The user gets a typed `timeout`
 //!   failure, worded by the file browser's failure catalog
-//!   (`src/utils/fileOpError.ts`), instead of a listing that spins for as long
+//!   (`app/src/utils/fileOpError.ts`), instead of a listing that spins for as long
 //!   as the drive stays silent. The abandoned call ends on its own when the
 //!   operating system gives up; it changes nothing, so dropping its answer is
 //!   safe.

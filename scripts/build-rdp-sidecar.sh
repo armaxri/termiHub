@@ -17,8 +17,8 @@
 #                         stale Cargo.lock (release builds use it, #4282).
 #   --target <triple>     Cross-build for a specific Rust target triple (e.g.
 #                         x86_64-apple-darwin). Default: the host triple. Output
-#                         lands under rdp-sidecar/target/<triple>/<profile>/.
-#   --tauri-externalbin   Stage the built binary into src-tauri/binaries/ named
+#                         lands under crates/rdp-sidecar/target/<triple>/<profile>/.
+#   --tauri-externalbin   Stage the built binary into app/src-tauri/binaries/ named
 #                         `termihub-rdp-helper-<triple>[.exe]`, the layout Tauri
 #                         `externalBin` expects. Tauri strips the -<triple>
 #                         suffix and drops the helper next to the app binary,
@@ -26,7 +26,7 @@
 #                         macOS: signed first, under its installed name
 #                         (ad hoc, or with TERMIHUB_MACOS_SIGNING_IDENTITY,
 #                         #5545), so the release re-sign leaves its bytes (and
-#                         the digest core/build.rs embeds) unchanged (#4222).
+#                         the digest crates/core/build.rs embeds) unchanged (#4222).
 #                         Linux: RUNPATH set to $ORIGIN/../lib first (needs
 #                         patchelf), so the AppImage bundler leaves it as is
 #                         (#4243).
@@ -78,7 +78,7 @@ done
 
 # `externalBin` staging needs a concrete triple for the filename suffix, so
 # resolve the host triple when none was given. Without either flag we keep the
-# historical host-native layout (rdp-sidecar/target/<profile>/) untouched.
+# historical host-native layout (crates/rdp-sidecar/target/<profile>/) untouched.
 if [ "$EXTERNALBIN" -eq 1 ] && [ -z "$TARGET" ]; then
     TARGET="$(rustc -vV | sed -n 's/^host: //p')"
     if [ -z "$TARGET" ]; then
@@ -97,19 +97,19 @@ if [ -n "$TARGET" ]; then
     CARGO_FLAGS+=(--target "$TARGET")
     # Windows MSVC: link the Visual C++ runtime statically (#4172), so the helper
     # shipped in the installer needs no VC++ redistributable, like termihub.exe
-    # (src-tauri/build.rs). With an explicit --target, RUSTFLAGS reach only the
+    # (app/src-tauri/build.rs). With an explicit --target, RUSTFLAGS reach only the
     # target's crates, never build scripts or proc macros, and `cc`-built C code
     # follows the crt-static target feature to /MT.
     case "$TARGET" in
     *-windows-msvc) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static" ;;
     esac
-    BIN_PATH="rdp-sidecar/target/${TARGET}/${PROFILE}/${BIN_NAME}"
+    BIN_PATH="crates/rdp-sidecar/target/${TARGET}/${PROFILE}/${BIN_NAME}"
 else
     BIN_NAME="termihub-rdp-helper"
     case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN* | Windows_NT) BIN_NAME="termihub-rdp-helper.exe" ;;
     esac
-    BIN_PATH="rdp-sidecar/target/${PROFILE}/${BIN_NAME}"
+    BIN_PATH="crates/rdp-sidecar/target/${PROFILE}/${BIN_NAME}"
 fi
 
 echo "=== Building RDP sidecar (${PROFILE}${TARGET:+, ${TARGET}}) ==="
@@ -117,7 +117,7 @@ echo "=== Building RDP sidecar (${PROFILE}${TARGET:+, ${TARGET}}) ==="
 # `${a[@]+"${a[@]}"}` expands an empty array to nothing: a plain "${a[@]}" is an
 # unbound-variable error under `set -u` in bash < 4.4 (macOS /bin/bash 3.2),
 # which broke every flag-less build there (#5606).
-cargo build --manifest-path rdp-sidecar/Cargo.toml ${CARGO_FLAGS[@]+"${CARGO_FLAGS[@]}"}
+cargo build --manifest-path crates/rdp-sidecar/Cargo.toml ${CARGO_FLAGS[@]+"${CARGO_FLAGS[@]}"}
 
 if [ ! -f "$BIN_PATH" ]; then
     echo "ERROR: expected binary not found at $BIN_PATH" >&2
@@ -126,7 +126,7 @@ fi
 echo "Built: $BIN_PATH"
 
 if [ "$EXTERNALBIN" -eq 1 ]; then
-    STAGE_DIR="src-tauri/binaries"
+    STAGE_DIR="app/src-tauri/binaries"
     # Tauri appends -<triple> and (on Windows) .exe; it strips the triple at
     # bundle time, leaving `termihub-rdp-helper[.exe]` next to the app binary.
     case "$TARGET" in
@@ -140,11 +140,11 @@ if [ "$EXTERNALBIN" -eq 1 ]; then
         # The macOS release re-signs every Mach-O in the bundle ad hoc
         # (release.yml / dev-build.yml), which rewrites the linker's
         # signature and so the file's SHA-256: the bundled helper would no
-        # longer match the digest core/build.rs embedded, and the app would
+        # longer match the digest crates/core/build.rs embedded, and the app would
         # refuse it as tampered (#4222). Re-signing code that is already
         # ad-hoc signed under the same name is byte-identical, so sign it here
         # under its installed name: the bytes Tauri bundles, the digest
-        # core/build.rs embeds and the re-signed file in the .app then match.
+        # crates/core/build.rs embeds and the re-signed file in the .app then match.
         if command -v codesign >/dev/null 2>&1; then
             SIGN_DIR="$(mktemp -d)"
             cp "$BIN_PATH" "$SIGN_DIR/termihub-rdp-helper"
@@ -165,11 +165,11 @@ if [ "$EXTERNALBIN" -eq 1 ]; then
         # The AppImage bundler (Tauri's linuxdeploy) runs
         # `patchelf --set-rpath '$ORIGIN/../lib'` on every ELF in usr/bin,
         # which rewrites the file and so its SHA-256: the helper in the
-        # AppImage would no longer match the digest core/build.rs embedded,
+        # AppImage would no longer match the digest crates/core/build.rs embedded,
         # and the app would refuse it as tampered (#4243). patchelf leaves a
         # file whose RUNPATH already has that exact value untouched (no
         # write), so set it here: the bytes the .deb/.rpm/AppImage ship and
-        # the digest core/build.rs embeds then all match. Outside an AppImage
+        # the digest crates/core/build.rs embeds then all match. Outside an AppImage
         # it resolves to /usr/lib (or a missing target/<triple>/lib), adding
         # no search path the loader would not use anyway.
         cp "$BIN_PATH" "$STAGE_DIR/$STAGE_NAME"
@@ -192,7 +192,7 @@ if [ "$EXTERNALBIN" -eq 1 ]; then
     esac
     echo "Staged for Tauri externalBin: $STAGE_DIR/$STAGE_NAME"
 
-    # Compute the sidecar's SHA-256 (#1762). `core/build.rs` hashes this exact
+    # Compute the sidecar's SHA-256 (#1762). `crates/core/build.rs` hashes this exact
     # staged binary to embed the expected digest the adapter checks before spawn,
     # so this is purely for transparency/local verification: it prints the digest
     # and writes a `.sha256` sidecar next to the staged binary. Tauri `externalBin`

@@ -1,13 +1,13 @@
 //! Default-value resolution and visibility evaluation for settings schemas.
 //!
-//! Rust twin of the frontend's `src/utils/schemaDefaults.ts`. These are the
+//! Rust twin of the frontend's `app/src/utils/schemaDefaults.ts`. These are the
 //! pure helpers used by the generic form renderer and the connection editor to
 //! derive defaults, evaluate visibility conditions, and detect password-prompt
 //! requirements.
 //!
 //! During the stateless-UI migration (#2139) the TypeScript version
 //! stays authoritative; this port runs behind it and is proven equivalent via
-//! golden-vector fixtures (`core/tests/fixtures/golden/schema_defaults/`) that
+//! golden-vector fixtures (`crates/core/tests/fixtures/golden/schema_defaults/`) that
 //! are extracted from the authoritative TS suite (`schemaDefaults.test.ts`), so
 //! any drift between the two implementations fails a test. The convention was
 //! established by the panel-tree port (#2143).
@@ -65,7 +65,7 @@ pub fn is_field_visible(field: &SettingsField, settings: &Settings) -> bool {
 
 /// Evaluate one visibility [`Condition`] (including its `allOf` / `anyOf`
 /// sub-conditions) against the settings. Mirrors `evaluateCondition` in
-/// `src/utils/schemaDefaults.ts`.
+/// `app/src/utils/schemaDefaults.ts`.
 pub fn evaluate_condition(condition: &Condition, settings: &Settings) -> bool {
     let primary = match (&condition.same_host_as, &condition.same_name_as) {
         // Two-field host comparison: the outcome must equal `equals`.
@@ -132,7 +132,7 @@ fn hosts_compare_same(
 /// Information about a password field that should be prompted at connect time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct PasswordPromptInfo {
     /// The settings key containing the host/identifier for the prompt dialog.

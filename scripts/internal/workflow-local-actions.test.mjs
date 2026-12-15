@@ -4,7 +4,7 @@
 // and every repository path the job's later steps name (#6303).
 //
 // The first full release dry run failed both macOS install smokes: their
-// sparse checkout held scripts/internal and src-tauri/icons only, so the
+// sparse checkout held scripts/internal and app/src-tauri/icons only, so the
 // real-input scenario's `uses: ./.github/actions/setup-uv` found no action.yml
 // ("Did you forget to run actions/checkout?"), and its `uv run --project
 // tests/system` would have found no project either.

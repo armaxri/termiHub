@@ -98,7 +98,7 @@ describe("foregrounds never read the accent fill token (#5727)", () => {
   });
 });
 
-/** [CSS file under src/, selector, the foreground token it must read]. */
+/** [CSS file under app/src/, selector, the foreground token it must read]. */
 const MIGRATED: [string, string, string][] = [
   [
     "components/ServiceEditor/ServiceEditor.css",

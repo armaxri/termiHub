@@ -13,14 +13,14 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const SOURCES = {
-  "src-tauri/src/session_projection/store.rs": [
+  "app/src-tauri/src/session_projection/store.rs": [
     "pub use termihub_core::connection::lifecycle::SessionStatus;",
     "pub struct SessionLifecycleStore {",
     "impl SessionLifecycleStore {",
     "    pub fn connect_auth_failed(&self) {}",
     "}",
   ].join("\n"),
-  "core/src/reconnect_backoff.rs": "pub fn reconnect_reducer(state: S) -> S { state }",
+  "crates/core/src/reconnect_backoff.rs": "pub fn reconnect_reducer(state: S) -> S { state }",
 };
 const read = (rel) => SOURCES[rel] ?? null;
 
@@ -52,7 +52,7 @@ describe("resolveFile", () => {
 
 describe("definesSymbol", () => {
   it("accepts Rust items and re-exports", () => {
-    const src = SOURCES["src-tauri/src/session_projection/store.rs"];
+    const src = SOURCES["app/src-tauri/src/session_projection/store.rs"];
     expect(definesSymbol(src, "SessionLifecycleStore")).toBe(true);
     expect(definesSymbol(src, "SessionStatus")).toBe(true);
     expect(definesSymbol(src, "connect_auth_failed")).toBe(true);
@@ -64,9 +64,9 @@ describe("definesSymbol", () => {
 
 describe("checkDoc", () => {
   const good = [
-    "| `src-tauri/src/session_projection/store.rs` → `SessionLifecycleStore` |",
+    "| `app/src-tauri/src/session_projection/store.rs` → `SessionLifecycleStore` |",
     "and `store.rs` → `SessionLifecycleStore::connect_auth_failed`,",
-    "and `core/src/reconnect_backoff.rs` → `reconnect_reducer`.",
+    "and `crates/core/src/reconnect_backoff.rs` → `reconnect_reducer`.",
   ].join("\n");
 
   it("passes when every reference resolves", () => {
@@ -80,7 +80,7 @@ describe("checkDoc", () => {
   });
 
   it("reports a moved file", () => {
-    const problems = checkDoc("doc.md", good.replace("core/src/reconnect", "core/src/gone"), read);
+    const problems = checkDoc("doc.md", good.replace("crates/core/src/reconnect", "crates/core/src/gone"), read);
     expect(problems[0]).toContain("does not exist");
   });
 

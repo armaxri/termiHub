@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 /// always holds a number.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct LocalForwardConfig {
     /// Local address to bind (e.g. "127.0.0.1").
@@ -49,7 +49,7 @@ pub struct LocalForwardConfig {
 /// always holds a number.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteForwardConfig {
     /// Address on the SSH server to bind.
@@ -79,7 +79,7 @@ pub struct RemoteForwardConfig {
 /// always holds a number.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct DynamicForwardConfig {
     /// Local address to bind the SOCKS5 proxy (e.g. "127.0.0.1").
@@ -95,7 +95,7 @@ pub struct DynamicForwardConfig {
 /// counters are overridden to `number`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct TunnelStats {
     /// Total bytes sent through the tunnel.

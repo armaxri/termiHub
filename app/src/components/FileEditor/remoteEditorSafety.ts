@@ -37,7 +37,7 @@ export function remoteLinkFromLifecycle(
 
 /**
  * The toolbar mark for a link that needs attention, in the attention vocabulary
- * (`src/utils/attention.ts`): amber while it reconnects, red once it is gone.
+ * (`app/src/utils/attention.ts`): amber while it reconnects, red once it is gone.
  * `null` while the link is up.
  */
 export function remoteLinkAttention(link: RemoteLink): Attention | null {

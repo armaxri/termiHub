@@ -3,7 +3,7 @@
  *
  * Replaces string-matched `invoke` mocks (`if (cmd === "local_stat") …`) with
  * handlers keyed by the generated `Commands` map
- * (`src/types/commands.generated.ts`, from every production `invoke` call).
+ * (`app/src/types/commands.generated.ts`, from every production `invoke` call).
  * A handler receives the arguments the frontend sends and must return the
  * result type it reads, so renaming or retyping a command breaks the test at
  * compile time instead of leaving it green.
@@ -20,7 +20,7 @@
  * expect(backend.callsTo("local_read_file")).toEqual([{ path: "/a.txt" }]);
  * ```
  *
- * It drives the `invoke` mock from `src/test/setup.ts`, so
+ * It drives the `invoke` mock from `app/src/test/setup.ts`, so
  * `expect(invoke).toHaveBeenCalledWith(…)` keeps working.
  */
 import { invoke } from "@tauri-apps/api/core";

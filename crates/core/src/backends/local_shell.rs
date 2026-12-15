@@ -2881,7 +2881,7 @@ mod tests {
         // hangs (this is what bit #2709's earlier iterations). On Unix the PTY
         // line discipline (ICRNL) / readline treats CR as Enter too, so CR is
         // the correct universal submit byte — and it matches the app's default
-        // line ending (`DEFAULT_LINE_ENDING = "cr"`, see `src/utils/lineEndings.ts`).
+        // line ending (`DEFAULT_LINE_ENDING = "cr"`, see `app/src/utils/lineEndings.ts`).
         shell.write(b"exit\r").expect("write exit failed");
 
         // The session must end: the reader hits EOF (Unix) or the child-exit

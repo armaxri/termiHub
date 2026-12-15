@@ -16,7 +16,7 @@
 //!
 //! [`serve_tcp`] listens on a loopback TCP port, so the SSH client can live in
 //! **another process** — the agent's session daemon in the files-only agent
-//! suite (`agent/tests/ssh_files_only_integration.rs`). No Docker, so that
+//! suite (`crates/agent/tests/ssh_files_only_integration.rs`). No Docker, so that
 //! suite runs on every OS, Windows included, where the `ssh-sftp-only` Linux
 //! container fixture cannot run.
 //!

@@ -14,7 +14,7 @@
 #   2. start on this machine: a wrong `--protocol` must exit with the runner's
 #      usage code 64, not a loader/arch failure (skip with --no-run, e.g. for a
 #      cross-built bundle the runner cannot execute);
-#   3. hash to a SHA-256 embedded in <app-binary>. core/build.rs embeds the
+#   3. hash to a SHA-256 embedded in <app-binary>. crates/core/build.rs embeds the
 #      staged runner's digest and the app refuses a bundled runner that does
 #      not match it, so this catches a bundling or signing step that rewrote
 #      the file after staging.
@@ -28,7 +28,7 @@ set -euo pipefail
 # Byte-wise matching: the app binary is not valid UTF-8.
 export LC_ALL=C
 
-# The runner's usage exit code (plugin-runner/src/runner/mod.rs, exit::USAGE).
+# The runner's usage exit code (crates/plugin-runner/src/runner/mod.rs, exit::USAGE).
 USAGE_EXIT=64
 
 usage() {

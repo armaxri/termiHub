@@ -3,7 +3,7 @@
 //
 // Every installed termiHub reads
 // https://github.com/armaxri/termiHub/releases/latest/download/latest.json
-// (`plugins.updater.endpoints` in src-tauri/tauri.updater.conf.json) to find
+// (`plugins.updater.endpoints` in app/src-tauri/tauri.updater.conf.json) to find
 // its update. A wrong manifest breaks updating for every installed copy until
 // the next release, so release.yml writes it from the signed bundles and checks
 // it before anything is uploaded:

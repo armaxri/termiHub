@@ -2,7 +2,7 @@
 //! the local walk (recursive, no link following), placement on the file host,
 //! and the agent carrier driving real queued uploads against an in-memory fake
 //! agent host. The SSH carrier's live run is the Docker-gated
-//! `core/tests/vnc_file_channel.rs` (VNC-FT-04).
+//! `crates/core/tests/vnc_file_channel.rs` (VNC-FT-04).
 
 use std::collections::HashMap;
 use std::sync::Mutex;

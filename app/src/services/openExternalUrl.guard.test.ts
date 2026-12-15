@@ -1,5 +1,5 @@
 /**
- * Guard: nothing in `src/` reaches the opener plugin (#7347).
+ * Guard: nothing in `app/src/` reaches the opener plugin (#7347).
  *
  * The plugin's `openUrl` starts the desktop's launcher with the app's own
  * environment — from an AppImage, the image's library and GTK paths, which
@@ -40,7 +40,7 @@ function sources(dir: string): string[] {
   });
 }
 
-/** The files under `src/` whose text names the opener plugin. */
+/** The files under `app/src/` whose text names the opener plugin. */
 function filesNamingTheOpenerPlugin(root: string = SRC): string[] {
   return sources(root)
     .filter((path) => readFileSync(path, "utf8").includes(PLUGIN))
@@ -49,7 +49,7 @@ function filesNamingTheOpenerPlugin(root: string = SRC): string[] {
 }
 
 describe("the opener plugin is never called from the webview (#7347)", () => {
-  it("no file under src/ imports or mocks it", () => {
+  it("no file under app/src/ imports or mocks it", () => {
     expect(
       filesNamingTheOpenerPlugin(),
       "open links with safeOpenExternal (@/utils/safeOpenExternal) or openExternalUrl " +

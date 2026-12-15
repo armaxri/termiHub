@@ -1,7 +1,7 @@
 """End-to-end verification of the terminal-output IPC byte transport (#2072).
 
 Terminal output crosses the webview IPC boundary as a base64 string (encoded in
-`src-tauri/src/session/manager.rs`, decoded in `src/services/events.ts`) rather
+`app/src-tauri/src/session/manager.rs`, decoded in `app/src/services/events.ts`) rather
 than the old JSON number-array. This is the app's single most important hot
 path, so a transport bug shows up as blank / garbled / dropped terminal output.
 

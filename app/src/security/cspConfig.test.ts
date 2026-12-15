@@ -49,7 +49,7 @@ const ALLOW_LIST: Record<string, Record<string, AllowedSource>> = {
   "style-src": {
     // Runtime <style> elements (xterm, Monaco, sonner, react-remove-scroll) are
     // allowed by the per-load nonce Tauri appends here, not by 'unsafe-inline'
-    // (#3115, src/security/styleNonce.ts).
+    // (#3115, app/src/security/styleNonce.ts).
     "'self'": { reason: "bundled stylesheets" },
   },
   "style-src-attr": {

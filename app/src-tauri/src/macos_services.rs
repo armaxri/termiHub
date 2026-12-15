@@ -2,7 +2,7 @@
 //! Services-menu entry (#1409).
 //!
 //! #1369 declared an app-level [`NSServices`] entry (`openInTermiHub`) in
-//! `src-tauri/Info.plist` so the Finder integration is discoverable in file
+//! `app/src-tauri/Info.plist` so the Finder integration is discoverable in file
 //! managers that surface *app* Services rather than the per-entry Automator
 //! Quick Action bundles. That declaration alone is inert: an app-provided
 //! Service is only functional once a native Cocoa object implementing the

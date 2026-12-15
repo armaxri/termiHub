@@ -277,7 +277,7 @@ error? }`). Nothing throws across the bridge — failures are `ok: false` with a
 agent-readable `error` — so a runner branches on results instead of catching.
 
 **Adding a command** means touching every place the vocabulary is declared: the
-`BridgeCommand` union (`src/testbridge/protocol.ts`), the dispatcher switch, the
+`BridgeCommand` union (`app/src/testbridge/protocol.ts`), the dispatcher switch, the
 Python mirror `BRIDGE_ACTIONS` (`tests/system/termihub_harness/protocol.py`), a
 Driver verb in `bridge.py`, the fake app (`tests/system/tests/fake_app.py` —
 fake it, or list it in `UNHANDLED_ACTIONS`), and a row in the table above. The
@@ -350,7 +350,7 @@ directory in the file browser, and opening a file in the editor. `{ action:
 
 ```ts
 await driver.doubleClick("connection-item-<id>"); // open the connection's session
-await driver.doubleClick("file-row-src"); // enter the src/ directory
+await driver.doubleClick("file-row-src"); // enter the app/src/ directory
 ```
 
 ### Terminal scrolling (`scrollTerminal`, `getTerminalViewport`)
@@ -533,7 +533,7 @@ few stack frames:
 }
 ```
 
-The buffer lives in `src/testbridge/jsErrors.ts`, so like the rest of the bridge
+The buffer lives in `app/src/testbridge/jsErrors.ts`, so like the rest of the bridge
 it is only in a `VITE_TEST_BRIDGE=1` bundle and installs only in test mode.
 Errors thrown before the chunk loaded reach only `app.log`. The system-test
 harness diffs it per test and gates on new errors (see
@@ -840,7 +840,7 @@ A native OS open/save dialog is not part of the webview, so no DOM verb can pick
 a file in it. Instead the harness pre-programs the dialog's result (#4122):
 
 - `{ action: "stubNativeDialog", kind: "open" | "save", path? }` makes the next
-  `open` / `save` from [`src/services/nativeDialog.ts`](../../src/services/nativeDialog.ts)
+  `open` / `save` from [`app/src/services/nativeDialog.ts`](../../app/src/services/nativeDialog.ts)
   return `path` without showing a dialog. An absent `path` is a cancel (`null`).
   A folder picker is an `open` dialog. One stub per kind is pending at a time; a
   newer one replaces it, and each is used once.
@@ -1003,7 +1003,7 @@ The backend projection regions (ADR-14) push their versioned diffs over a
 per-region Tauri IPC channel, so the DOM/state verbs cannot see them. The six
 `projection*` verbs subscribe through the app's real transport and
 `ProjectionClient` cache and record every raw frame in a page-scoped
-`ProjectionRecorder` (`src/testbridge/projectionRecorder.ts`). The Python
+`ProjectionRecorder` (`app/src/testbridge/projectionRecorder.ts`). The Python
 `Driver` exposes them as `projection_subscribe`, `projection_dispatch`,
 `projection_state`, `projection_drop_next`, `projection_resync` and
 `projection_unsubscribe`, and `ProjectionHarness`
@@ -1115,19 +1115,19 @@ no terminal to read) is recorded with an `error` rather than throwing.
 
 ## Source layout
 
-| File                            | Responsibility                                       |
-| ------------------------------- | ---------------------------------------------------- |
-| `src/testbridge/protocol.ts`    | Command + response types (the contract)              |
-| `src/testbridge/dispatcher.ts`  | Pure, dependency-injected command executor           |
-| `src/testbridge/testMode.ts`    | Opt-in detection                                     |
-| `src/testbridge/TestBridge.tsx` | Live component that installs the window bridge       |
-| `src/testbridge/driver.ts`      | `Driver` abstraction + `InAppBridgeDriver` adapter   |
-| `src/testbridge/scenario.ts`    | Declarative scenario + result types                  |
-| `src/testbridge/runner.ts`      | `runScenario` — runs scenarios, returns feedback     |
-| `src/testbridge/wsProtocol.ts`  | `{ id, command/response }` envelope + window tagging |
-| `src/testbridge/wsClient.ts`    | In-app WS client (connects out, dispatches, replies) |
-| `src/testbridge/wsTransport.ts` | Runner-side `WebSocketBridgeTransport` (correlation) |
-| `src/testbridge/wsServer.ts`    | `ws`-backed runner server (`serveWebSocketBridge`)   |
+| File                                | Responsibility                                       |
+| ----------------------------------- | ---------------------------------------------------- |
+| `app/src/testbridge/protocol.ts`    | Command + response types (the contract)              |
+| `app/src/testbridge/dispatcher.ts`  | Pure, dependency-injected command executor           |
+| `app/src/testbridge/testMode.ts`    | Opt-in detection                                     |
+| `app/src/testbridge/TestBridge.tsx` | Live component that installs the window bridge       |
+| `app/src/testbridge/driver.ts`      | `Driver` abstraction + `InAppBridgeDriver` adapter   |
+| `app/src/testbridge/scenario.ts`    | Declarative scenario + result types                  |
+| `app/src/testbridge/runner.ts`      | `runScenario` — runs scenarios, returns feedback     |
+| `app/src/testbridge/wsProtocol.ts`  | `{ id, command/response }` envelope + window tagging |
+| `app/src/testbridge/wsClient.ts`    | In-app WS client (connects out, dispatches, replies) |
+| `app/src/testbridge/wsTransport.ts` | Runner-side `WebSocketBridgeTransport` (correlation) |
+| `app/src/testbridge/wsServer.ts`    | `ws`-backed runner server (`serveWebSocketBridge`)   |
 
 ## Not covered
 

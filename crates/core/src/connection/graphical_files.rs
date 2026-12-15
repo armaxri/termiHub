@@ -40,7 +40,7 @@ pub const FILE_TRANSFER_VIA_KEY: &str = "fileTransferVia";
 /// How files reach the side-channel host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum FileSideChannelKind {
     /// SFTP on the VNC SSH tunnel's own session.
@@ -56,7 +56,7 @@ pub enum FileSideChannelKind {
 /// UI whether it may call that host "the desktop host" or must warn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct FileSideChannel {
     /// The carrier.
@@ -79,7 +79,7 @@ pub struct FileSideChannel {
 /// Why a graphical session has no usable file side channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum FileChannelUnavailable {
     /// The connection's "Allow file transfer" setting is off (the default).

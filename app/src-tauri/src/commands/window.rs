@@ -140,7 +140,7 @@ pub(crate) fn build_app_window(
     label: &str,
     placement: Option<WindowPlacement>,
 ) -> tauri::Result<WebviewWindow> {
-    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("app/index.html".into()))
         .title("termiHub")
         .min_inner_size(800.0, 600.0);
     let builder = match placement {
@@ -498,7 +498,7 @@ pub(crate) fn send_handoff_to_window_for(
 /// Returns the buffered bytes (empty when nothing has been captured yet or the
 /// session is unknown) and where they end in the session's output stream
 /// (#5990). The bytes cross IPC as a base64 (standard alphabet, padded) string,
-/// which the frontend decodes in `src/services/api.ts`: the ~4–6x JSON
+/// which the frontend decodes in `app/src/services/api.ts`: the ~4–6x JSON
 /// number-array bloat on a buffer that can reach the 1 MiB ring-buffer ceiling
 /// is avoided. The backend session is never touched — this is a pure
 /// read of the capture buffer.

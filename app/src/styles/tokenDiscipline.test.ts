@@ -70,7 +70,7 @@ const WHITE_ALLOWLIST: string[] = [];
 
 /**
  * Shrinking ratchet: files still carrying a bespoke `__btn` class instead of the
- * shared `Button` primitive (src/components/ui/Button.tsx).
+ * shared `Button` primitive (app/src/components/ui/Button.tsx).
  *
  * This list is deliberately over-permissive, never asserted to be free of stale
  * entries, and MUST shrink toward empty: as each area migrates onto the `Button`
@@ -337,7 +337,7 @@ describe("persistent scrollbar (#3144)", () => {
 describe("Design-system regression guards (#1083)", () => {
   /**
    * (3a) Dialogs must compose from the `Modal` primitive
-   * (src/components/ui/Modal.tsx), which is the single sanctioned wrapper over
+   * (app/src/components/ui/Modal.tsx), which is the single sanctioned wrapper over
    * `@radix-ui/react-dialog`. No component OUTSIDE the primitive layer may import
    * the Radix dialog directly. Clean today (empty offender set expected).
    */
@@ -353,7 +353,7 @@ describe("Design-system regression guards (#1083)", () => {
       .map(toPosix);
     expect(
       offenders,
-      "Dialogs must compose from the Modal primitive (src/components/ui/Modal.tsx); " +
+      "Dialogs must compose from the Modal primitive (app/src/components/ui/Modal.tsx); " +
         `do not import @radix-ui/react-dialog directly in: ${offenders.join(", ")}`
     ).toEqual([]);
   });
@@ -376,7 +376,7 @@ describe("Design-system regression guards (#1083)", () => {
       .filter((file) => !BESPOKE_BTN_ALLOWLIST.some((allowed) => file.endsWith(allowed)));
     expect(
       offenders,
-      "Compose from the Button primitive (src/components/ui/Button.tsx) instead of a " +
+      "Compose from the Button primitive (app/src/components/ui/Button.tsx) instead of a " +
         `bespoke __btn class in: ${offenders.join(", ")}`
     ).toEqual([]);
   });
@@ -397,7 +397,7 @@ describe("Design-system regression guards (#1083)", () => {
     }
     expect(
       offenders,
-      "Reference a token from src/styles/variables.css instead of a raw hex literal in: " +
+      "Reference a token from app/src/styles/variables.css instead of a raw hex literal in: " +
         `${offenders.join(", ")}`
     ).toEqual([]);
   });
@@ -405,10 +405,10 @@ describe("Design-system regression guards (#1083)", () => {
 
 /**
  * Collect every design token DEFINED anywhere the app can define one:
- *  - as a `--token:` custom-property declaration in any `src/**\/*.css`
+ *  - as a `--token:` custom-property declaration in any `app/src/**//*.css`
  *    (variables.css, global.css, animations.css, per-component files, …), and
  *  - as a runtime custom property written by the theme engine
- *    (`COLOR_TO_CSS_VAR` in src/themes/engine.ts), which sets per-theme values
+ *    (`COLOR_TO_CSS_VAR` in app/src/themes/engine.ts), which sets per-theme values
  *    on `document.documentElement` and therefore never appears as a static
  *    `:root { --x: … }` declaration.
  *
@@ -470,7 +470,7 @@ describe("undefined design-token guard (#2052)", () => {
     expect(
       offenders,
       "Fallback-less var(--token) references must resolve to a token defined in " +
-        "src/styles/variables.css (or written by the theme engine). Rename each to the " +
+        "app/src/styles/variables.css (or written by the theme engine). Rename each to the " +
         `current token or add the token. Dangling in:\n  ${offenders.join("\n  ")}`
     ).toEqual([]);
   });
@@ -511,7 +511,7 @@ describe("undefined design-token guard (#2052)", () => {
       offenders,
       "Fallback-bearing var(--token, <fallback>) references must also resolve to a defined " +
         "token — the fallback must not mask a dangling token name. Define the token in " +
-        "src/styles/variables.css (or the theme engine) or repoint to the current token whose " +
+        "app/src/styles/variables.css (or the theme engine) or repoint to the current token whose " +
         `value matches the fallback. Dangling in:\n  ${offenders.join("\n  ")}`
     ).toEqual([]);
   });
@@ -614,7 +614,7 @@ describe("z-index scale", () => {
     }
     expect(
       offenders,
-      "Reference a --z-* token from src/styles/variables.css instead of a raw z-index in: " +
+      "Reference a --z-* token from app/src/styles/variables.css instead of a raw z-index in: " +
         `${offenders.join(", ")}`
     ).toEqual([]);
   });
@@ -768,7 +768,7 @@ describe("type scale", () => {
     }
     expect(
       offenders,
-      "Reference a --font-size-* token from src/styles/variables.css instead of a raw px " +
+      "Reference a --font-size-* token from app/src/styles/variables.css instead of a raw px " +
         `font-size in: ${offenders.join(", ")}`
     ).toEqual([]);
   });
@@ -821,7 +821,7 @@ describe("spacing scale", () => {
     }
     expect(
       offenders,
-      "Reference a --spacing-* token from src/styles/variables.css instead of a raw px " +
+      "Reference a --spacing-* token from app/src/styles/variables.css instead of a raw px " +
         `padding/margin/gap value in: ${offenders.join(", ")}`
     ).toEqual([]);
   });
@@ -879,7 +879,7 @@ describe("off-scale spacing detection", () => {
 describe("raw-hex guard ignores comments (#1563)", () => {
   it("allows a hash-prefixed issue reference in a comment", () => {
     const css = `/* Session Picker (SI-3, #1366). Layout only — the dialog shell comes
-   from src/components/ui/. */
+   from app/src/components/ui/. */
 .spawn-picker__path {
   color: var(--text-secondary);
 }`;
@@ -929,7 +929,7 @@ describe("raw-hex guard ignores comments (#1563)", () => {
 
 /**
  * #4382: empty / no-results / loading placeholders compose from
- * the shared `EmptyState` primitive (src/components/ui/EmptyState.tsx). A
+ * the shared `EmptyState` primitive (app/src/components/ui/EmptyState.tsx). A
  * bespoke `x__empty` / `x__placeholder` class (plus its per-file CSS) is the
  * pattern that kept being copied beside the primitive, so it is banned outright
  * in component TSX and CSS outside the primitive layer. Suffixed names such as
@@ -970,7 +970,7 @@ describe("shared EmptyState / Spinner adoption (#4382)", () => {
     expect(
       offenders,
       "Compose empty/no-results/loading placeholders from the EmptyState primitive " +
-        `(src/components/ui/EmptyState.tsx) instead of a bespoke class in: ${offenders.join(", ")}`
+        `(app/src/components/ui/EmptyState.tsx) instead of a bespoke class in: ${offenders.join(", ")}`
     ).toEqual([]);
   });
 
@@ -1002,7 +1002,7 @@ describe("shared EmptyState / Spinner adoption (#4382)", () => {
 /**
  * #4383: menus and selects are composed from the
  * shared `ui/Menu` and `ui/Select` primitives. Importing the Radix menu or
- * select packages directly outside `src/components/ui/` would fork the skin,
+ * select packages directly outside `app/src/components/ui/` would fork the skin,
  * the `--z-popover` tier and the modal-portal handling again.
  */
 describe("Radix menu/select parts are only imported inside ui/ (#4383)", () => {
@@ -1185,7 +1185,7 @@ describe("--text-disabled is reserved for disabled states (#5165)", () => {
  * - The sidebars share one EmptyState variant, `inline`.
  */
 const ALL_CSS = collectFiles(SRC_DIR, (name) => name.endsWith(".css")).filter(
-  (f) => !toPosix(f).endsWith("src/styles/variables.css")
+  (f) => !toPosix(f).endsWith("app/src/styles/variables.css")
 );
 
 /** Each `selector { body }` rule in `css`, comments removed, `@font-face` skipped. */
@@ -1402,7 +1402,7 @@ describe("one sidebar empty state (#6156)", () => {
  * Icon size scale (#6157).
  *
  * Lucide icons came in 16 sizes, several off-grid (11, 13, 15). The scale is
- * `ICON_SIZE` in src/components/ui/iconSize.ts (xs 12 · sm 14 · md 16 · lg 20 ·
+ * `ICON_SIZE` in app/src/components/ui/iconSize.ts (xs 12 · sm 14 · md 16 · lg 20 ·
  * xl 24 · hero 32), mirrored as `--icon-*` in variables.css for CSS-sized
  * glyphs. A JSX `size={…}` never carries a number: it names a tier.
  */
@@ -1435,7 +1435,7 @@ describe("icon size scale (#6157)", () => {
     const scale = Object.fromEntries(
       [...body.matchAll(/(\w+):\s*(\d+)/g)].map((m) => [m[1], Number(m[2])])
     );
-    expect(scale, "src/components/ui/iconSize.ts must export ICON_SIZE").toEqual(ICON_SCALE);
+    expect(scale, "app/src/components/ui/iconSize.ts must export ICON_SIZE").toEqual(ICON_SCALE);
     const css = stripCssComments(readFileSync(join(STYLES_DIR, "variables.css"), "utf8"));
     for (const [tier, px] of Object.entries(ICON_SCALE)) {
       expect(css, `variables.css must define --icon-${tier}: ${px}px`).toMatch(

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { getAvailableLanguages, resetLanguageCache } from "./monacoLanguages";
 
-// Monaco is mocked in src/test/setup.ts — it provides a fixed set of languages.
+// Monaco is mocked in app/src/test/setup.ts — it provides a fixed set of languages.
 // The mock returns: plaintext, javascript, typescript, json, python, shell,
 // ini, yaml, xml, dockerfile, makefile, cmake, toml, nginx, nix, ruby,
 // java, cpp, rust, go, html, css, hcl

@@ -7,7 +7,7 @@
 //
 //   1. `.github/rust-version` is missing or not an exact X.Y.Z version;
 //   2. the root `[workspace.package] rust-version` differs from it;
-//   3. a first-party workspace member (anything not under `vendor/`) does not
+//   3. a first-party workspace member (anything not under `crates/vendor/`) does not
 //      inherit it via `rust-version.workspace = true`;
 //   4. the workspace-excluded `rdp-sidecar` declares a different (or no)
 //      `rust-version`;
@@ -131,7 +131,7 @@ export function findProblems(repo) {
   }
 
   for (const [member, manifest] of Object.entries(repo.memberManifests)) {
-    if (member.startsWith("vendor/")) continue; // vendored forks keep upstream's MSRV
+    if (member.startsWith("crates/vendor/")) continue; // vendored forks keep upstream's MSRV
     if (manifest === null) {
       problems.push(`${member}/Cargo.toml not found`);
     } else if (!inheritsRustVersion(manifest)) {

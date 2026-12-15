@@ -132,7 +132,7 @@ describe("react-virtual scroll-timer cleanup (#3056)", () => {
   // mid-scroll left a timer that later fired on a torn-down tree (under jsdom: an
   // unhandled "window is not defined"). We used to steer every virtualizer onto
   // the native-scrollend path with a global `onscrollend` shim in
-  // `src/test/setup.ts`; the pinned version now cancels the debounce in its own
+  // `app/src/test/setup.ts`; the pinned version now cancels the debounce in its own
   // cleanup, so the plain debounce path is safe on its own and the shim is gone.
   it("unmounting mid-scroll leaves no pending timers on the debounce path", () => {
     vi.useFakeTimers();

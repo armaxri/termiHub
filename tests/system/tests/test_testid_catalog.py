@@ -2,7 +2,7 @@
 
 Loads ``scripts/internal/build-testid-catalog.py`` directly (it is a script, not a
 package) and exercises its pure classification/scanning helpers, plus a
-generate-and-verify pass that renders the catalog from the live ``src/`` tree
+generate-and-verify pass that renders the catalog from the live ``app/src/`` tree
 and asserts known ids are covered. The catalog is no longer committed, so there
 is nothing to diff against and nothing to go stale (#1528); consistency is
 verified by regenerating in-memory here instead. No app build or Docker is
@@ -137,7 +137,7 @@ def test_collect_attributes_forwarded_prop_to_consumer_file(tmp_path, monkeypatc
     # collect() renders source paths relative to REPO_ROOT; point it at tmp_path.
     monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
     literal = mod.collect(tmp_path / "src")["literal"]
-    rel = "src/components/Foo/FooItem.tsx"
+    rel = "app/src/components/Foo/FooItem.tsx"
     for tid in ("foo-item", "foo-name", "foo-type", "foo-status"):
         assert tid in literal, f"{tid} not cataloged"
         assert rel in literal[tid]["files"]
@@ -255,7 +255,7 @@ def test_scan_skips_text_without_the_trigger():
 
 @pytest.fixture(scope="module")
 def generated_catalog() -> str:
-    """The catalog rendered from the live ``src/`` tree.
+    """The catalog rendered from the live ``app/src/`` tree.
 
     The catalog is not committed, so freshness is meaningless — instead we scan
     the real source and assert the generator still covers the ids system-test

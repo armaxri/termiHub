@@ -40,10 +40,10 @@ use super::plugin_fetch::{download_verified, fetch_capped, sanitize_file_compone
 use super::plugin_update::check_downloaded_package;
 use crate::connection::manager::ConnectionManager;
 
-/// The maintainer-controlled default index: `plugins/index.json` on the
+/// The maintainer-controlled default index: `docs/plugin-index/index.json` on the
 /// repository's stable `main` branch, changed only through a reviewed PR.
 pub const DEFAULT_PLUGIN_INDEX_URL: &str =
-    "https://raw.githubusercontent.com/armaxri/termiHub/main/plugins/index.json";
+    "https://raw.githubusercontent.com/armaxri/termiHub/main/docs/plugin-index/index.json";
 
 /// Overall timeout for fetching the index.
 const INDEX_TIMEOUT: Duration = Duration::from_secs(20);

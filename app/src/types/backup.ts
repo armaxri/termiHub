@@ -1,5 +1,5 @@
 // Unified backup and restore DTOs, generated from their Rust source
-// of truth (`src-tauri/src/backup`) via ts-rs. Errors reuse the credential
+// of truth (`app/src-tauri/src/backup`) via ts-rs. Errors reuse the credential
 // vault's `VaultError` (`kind` + `message`), see `isVaultError` in api.ts.
 export type { BackupCredentialsPreview } from "./generated/BackupCredentialsPreview";
 export type { BackupExportOptions } from "./generated/BackupExportOptions";

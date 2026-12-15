@@ -62,7 +62,7 @@ POSIX = sys.platform != "win32"
 
 
 def quote_path(path: str) -> str:
-    """Mirror of ``src/utils/quotePath.ts``: how a dropped path reaches the shell."""
+    """Mirror of ``app/src/utils/quotePath.ts``: how a dropped path reaches the shell."""
     if re.match(r"^[A-Za-z]:", path) or "\\" in path:
         return '"' + path.replace('"', '\\"') + '"'
     return "'" + path.replace("'", "'\\''") + "'"

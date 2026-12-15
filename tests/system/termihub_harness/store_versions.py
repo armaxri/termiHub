@@ -4,7 +4,7 @@ System tests that assert what the app *writes* (e.g. a fresh-start
 ``connections.json``) must not hard-code a store's schema version: every
 migration bump would silently break them (#5048 — ``connections.json`` went
 v5 → v6 under the config-recovery grade). The single source of truth is the
-``VersionedStore`` impl in ``src-tauri/src``; this module reads
+``VersionedStore`` impl in ``app/src-tauri/src``; this module reads
 ``CURRENT_VERSION`` from there, so the harness follows each bump automatically.
 
 Plain source parsing — no app, no polling — so it stays unit-testable in

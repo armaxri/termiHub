@@ -1,6 +1,6 @@
 """macOS app-menu key equivalents against a captured remote-desktop canvas (#6953).
 
-termiHub keeps Tauri's default macOS menu (``src-tauri/src/window/quit.rs``), so
+termiHub keeps Tauri's default macOS menu (``app/src-tauri/src/window/quit.rs``), so
 ⌘C, ⌘V, ⌘A, ⌘Z, ⌘X, ⌘H, ⌘M and the custom ⌘Q are menu key equivalents. A
 focused remote-desktop canvas sends ⌘ to the remote as Ctrl (#6930) and calls
 ``preventDefault()`` on every key it forwards. WKWebView offers a ⌘ key to the

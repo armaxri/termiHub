@@ -15,7 +15,7 @@
 //     notice;
 //  5. a control the notice or docs/installation.md's "What phones home" paragraph names in
 //     bold (a button, toggle or `Settings → …` path) is not a string literal in
-//     the app's source under src/, so the docs cannot point users at a control
+//     the app's source under app/src/, so the docs cannot point users at a control
 //     that was renamed or removed (#7213).
 //
 // Usage: node scripts/internal/check-privacy-notice.mjs [--root <repo-dir>]
@@ -29,7 +29,7 @@ import { isMainModule } from "./is-main-module.mjs";
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export const NOTICE_FILE = "docs/privacy.md";
-export const ABOUT_FILE = "src/components/Settings/AboutSettings.tsx";
+export const ABOUT_FILE = "app/src/components/Settings/AboutSettings.tsx";
 
 /** The repository every `{repo}` / `{GITHUB_REPO}` placeholder stands for. */
 const REPO = "armaxri/termiHub";
@@ -42,32 +42,32 @@ const REPO = "armaxri/termiHub";
 export const ENDPOINTS = [
   {
     what: "stable update check",
-    file: "src-tauri/src/commands/update.rs",
+    file: "app/src-tauri/src/commands/update.rs",
     pattern: /GITHUB_API_URL: &str = "([^"]+)"/,
   },
   {
     what: "develop update check",
-    file: "src-tauri/src/commands/update_develop.rs",
+    file: "app/src-tauri/src/commands/update_develop.rs",
     pattern: /DEVELOP_RELEASE_API_URL: &str =\s*"([^"]+)"/,
   },
   {
     what: "in-app updater manifest",
-    file: "src-tauri/tauri.updater.conf.json",
+    file: "app/src-tauri/tauri.updater.conf.json",
     pattern: /"endpoints":\s*\["([^"]+)"/,
   },
   {
     what: "agent binary download",
-    file: "src-tauri/src/terminal/agent_binary.rs",
+    file: "app/src-tauri/src/terminal/agent_binary.rs",
     pattern: /fn download_dir_url[\s\S]*?format!\("([^"]+)"/,
   },
   {
     what: "plugin index",
-    file: "src-tauri/src/commands/plugin_index.rs",
+    file: "app/src-tauri/src/commands/plugin_index.rs",
     pattern: /DEFAULT_PLUGIN_INDEX_URL: &str =\s*"([^"]+)"/,
   },
   {
     what: "agent self-update check",
-    file: "agent/src/update/github.rs",
+    file: "crates/agent/src/update/github.rs",
     pattern: /format!\("(https:\/\/api\.github\.com\/[^"]+)"/,
   },
 ];
@@ -77,28 +77,28 @@ export const ENDPOINTS = [
  * A new HTTP client user must be described in docs/privacy.md and added here.
  */
 export const HTTP_CLIENT_FILES = [
-  "agent/src/update/download.rs", // agent self-update download (off by default)
-  "agent/src/update/github.rs", // agent self-update check (off by default)
-  "agent/src/update/mod.rs", // agent self-update client
-  "core/src/monitoring/http_monitor.rs", // HTTP monitor: user-entered address
-  "core/src/monitoring/mod.rs", // comment only
-  "rdp-sidecar/src/rdp.rs", // RDP NLA (Kerberos) during sign-in
-  "src-tauri/src/commands/plugin_fetch.rs", // plugin index / package / update fetches
-  "src-tauri/src/commands/plugin_index.rs", // plugin index
-  "src-tauri/src/commands/update.rs", // update check
-  "src-tauri/src/lib.rs", // comment only (HTTP monitor shutdown)
-  "src-tauri/src/network/mod.rs", // comment only (HTTP monitor cancel)
-  "src-tauri/src/utils/download.rs", // agent binary download
-  "src-tauri/src/utils/test_bridge.rs", // test-bridge builds only
+  "crates/agent/src/update/download.rs", // agent self-update download (off by default)
+  "crates/agent/src/update/github.rs", // agent self-update check (off by default)
+  "crates/agent/src/update/mod.rs", // agent self-update client
+  "crates/core/src/monitoring/http_monitor.rs", // HTTP monitor: user-entered address
+  "crates/core/src/monitoring/mod.rs", // comment only
+  "crates/rdp-sidecar/src/rdp.rs", // RDP NLA (Kerberos) during sign-in
+  "app/src-tauri/src/commands/plugin_fetch.rs", // plugin index / package / update fetches
+  "app/src-tauri/src/commands/plugin_index.rs", // plugin index
+  "app/src-tauri/src/commands/update.rs", // update check
+  "app/src-tauri/src/lib.rs", // comment only (HTTP monitor shutdown)
+  "app/src-tauri/src/network/mod.rs", // comment only (HTTP monitor cancel)
+  "app/src-tauri/src/utils/download.rs", // agent binary download
+  "app/src-tauri/src/utils/test_bridge.rs", // test-bridge builds only
 ];
 
 /** Rust source roots scanned for `reqwest` users. */
 const RUST_ROOTS = [
-  "src-tauri/src",
-  "core/src",
-  "agent/src",
-  "plugin-runner/src",
-  "rdp-sidecar/src",
+  "app/src-tauri/src",
+  "crates/core/src",
+  "crates/agent/src",
+  "crates/plugin-runner/src",
+  "crates/rdp-sidecar/src",
 ];
 
 /** The install guide: only its "What phones home" paragraph is checked for labels. */
@@ -373,7 +373,7 @@ export function checkControlLabels(root) {
     for (const label of controlLabels(text)) {
       if (!isLiteral(source, label)) {
         problems.push(
-          `${file}: "${label}" is not a label in src/; use the app's current wording, ` +
+          `${file}: "${label}" is not a label in app/src/; use the app's current wording, ` +
             "or add it to NOT_CONTROLS in check-privacy-notice.mjs if it is not a control"
         );
       }

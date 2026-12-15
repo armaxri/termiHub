@@ -220,5 +220,5 @@ export type WorkerToHostMessage =
 
 // The per-plugin loader IIFE that used to be built here (`wrapPluginSource`, #2020)
 // now lives server-side in the `plugin://` protocol's wrapped mode
-// (`src-tauri/src/plugin_protocol.rs`), so the worker can `importScripts` an
+// (`app/src-tauri/src/plugin_protocol.rs`), so the worker can `importScripts` an
 // already-wrapped entry point without a `blob:` URL (#2266).

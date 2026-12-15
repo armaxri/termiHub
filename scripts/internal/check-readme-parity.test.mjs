@@ -16,7 +16,7 @@ import {
   parseProseList,
   parseShortcutCell,
 } from "./check-readme-parity.mjs";
-import { DEFAULT_BINDINGS } from "../../src/services/keybindings.ts";
+import { DEFAULT_BINDINGS } from "../../app/src/services/keybindings.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -128,8 +128,8 @@ describe("Activity Bar", () => {
       "Connections and Macros"
     );
     expect(checkActivityBar(readme, ACTIVITY_SRC)).toEqual([
-      `docs/user-guide.md: Activity Bar views misses "File Browser" (in src/components/ActivityBar/activityBarItems.ts)`,
-      `docs/user-guide.md: Activity Bar views lists "Macros", which src/components/ActivityBar/activityBarItems.ts does not have`,
+      `docs/user-guide.md: Activity Bar views misses "File Browser" (in app/src/components/ActivityBar/activityBarItems.ts)`,
+      `docs/user-guide.md: Activity Bar views lists "Macros", which app/src/components/ActivityBar/activityBarItems.ts does not have`,
     ]);
   });
   it("needs no experimental sentence while no view is behind the switch (#5818)", () => {
@@ -172,8 +172,8 @@ describe("SSH authentication methods", () => {
       ""
     );
     expect(checkAuthMethods(readme, SSH_SRC)).toEqual([
-      `docs/ssh.md: Authentication Methods misses "Keyboard-interactive" (in core/src/backends/ssh/mod.rs)`,
-      `docs/ssh.md: Authentication Methods marks nothing as (default), but core/src/backends/ssh/mod.rs defaults to "SSH key"`,
+      `docs/ssh.md: Authentication Methods misses "Keyboard-interactive" (in crates/core/src/backends/ssh/mod.rs)`,
+      `docs/ssh.md: Authentication Methods marks nothing as (default), but crates/core/src/backends/ssh/mod.rs defaults to "SSH key"`,
     ]);
   });
 });
@@ -212,7 +212,7 @@ describe("keyboard shortcuts", () => {
   it("names the row and column that drifted", () => {
     const readme = KEY_README.replace("| `Ctrl+Shift+P` |", "| `Ctrl+P` |");
     expect(checkShortcuts(readme, KEY_SRC)).toEqual([
-      `docs/user-guide.md: "Command palette" (Windows / Linux) says Ctrl+P, but src/services/keybindings.ts defaults to Ctrl+Shift+P`,
+      `docs/user-guide.md: "Command palette" (Windows / Linux) says Ctrl+P, but app/src/services/keybindings.ts defaults to Ctrl+Shift+P`,
     ]);
   });
 

@@ -23,7 +23,7 @@ import type {
   RemoteDesktopCertPromptPayload,
 } from "@/types/remoteDesktop";
 // Wire event payloads generated from their Rust source of truth (the emitting
-// structs in `src-tauri/src/`) via ts-rs (#3088),
+// structs in `app/src-tauri/src/`) via ts-rs (#3088),
 // replacing the hand-written mirror interfaces this file used to declare.
 import type { TerminalOutputEvent } from "@/types/generated/TerminalOutputEvent";
 import type { TerminalExitEvent } from "@/types/generated/TerminalExitEvent";
@@ -50,7 +50,7 @@ import type { SpawnRequest } from "@/types/generated/SpawnRequest";
  * Decode a base64 (standard alphabet, padded) string into a `Uint8Array`.
  *
  * Exact inverse of the backend's base64 encoding of terminal-output bytes
- * (`serialize_bytes_base64` in `src-tauri/src/session/manager.rs`). Byte-for-byte
+ * (`serialize_bytes_base64` in `app/src-tauri/src/session/manager.rs`). Byte-for-byte
  * faithful for all values 0x00–0xFF (high bytes and UTF-8 multi-byte sequences
  * survive intact); an empty string decodes to a zero-length array (#2072).
  */

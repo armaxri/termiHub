@@ -18,7 +18,7 @@ native sshd), downloads a file to the run directory, samples the screen while
 the transfer settles and counts the places that report it: exactly one, the
 sidebar line, with the reveal action beside it. The reveal is not clicked: it
 would open the operator's file manager. Its click is graded by the component
-tests (``src/components/TransferQueue/revealDownload.test.tsx``).
+tests (``app/src/components/TransferQueue/revealDownload.test.tsx``).
 
 The ``test_grade_*`` functions grade fixed captures without an app and run in
 the normal lane.
@@ -80,7 +80,7 @@ class Capture:
 
 
 def expected_reveal_label(platform: str = sys.platform) -> str:
-    """The file-manager wording the app uses on ``platform`` (``src/utils/platform.ts``)."""
+    """The file-manager wording the app uses on ``platform`` (``app/src/utils/platform.ts``)."""
     if platform == "darwin":
         return "Reveal in Finder"
     if platform.startswith("win"):

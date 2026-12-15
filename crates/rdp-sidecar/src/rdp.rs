@@ -2,7 +2,7 @@
 //! then decode the graphics pipeline and translate input, streaming everything
 //! over the sidecar IPC instead of in-process mpsc channels.
 //!
-//! Ported near-verbatim from the parked #1682 `core/src/backends/rdp/mod.rs`.
+//! Ported near-verbatim from the parked #1682 `crates/core/src/backends/rdp/mod.rs`.
 //! The only structural change is the seam the whole sidecar exists to move: the
 //! parked actor pushed [`FrameUpdate`]/[`CursorUpdate`] onto tokio channels and
 //! pulled [`InputEvent`]s off one; here those become framed

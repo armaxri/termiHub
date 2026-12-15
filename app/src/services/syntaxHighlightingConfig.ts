@@ -4,7 +4,7 @@
  * This layer sits between the persisted configuration
  * ({@link SyntaxHighlightingConfig} in app settings, plus an optional
  * per-connection {@link ConnectionHighlightingConfig}) and the engine
- * (`src/services/syntaxHighlighting.ts`), which consumes a flat list of
+ * (`app/src/services/syntaxHighlighting.ts`), which consumes a flat list of
  * {@link HighlightRule}s.
  *
  * - {@link defaultHighlightingConfig} produces the shipped defaults (P0/P1

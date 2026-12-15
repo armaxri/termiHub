@@ -9,7 +9,7 @@ import {
 describe("fileExtension", () => {
   it("returns extension including dot for regular files", () => {
     expect(fileExtension("foo.ts")).toBe(".ts");
-    expect(fileExtension("index.html")).toBe(".html");
+    expect(fileExtension("app/index.html")).toBe(".html");
     expect(fileExtension("archive.tar.gz")).toBe(".gz");
   });
 

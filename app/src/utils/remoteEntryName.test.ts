@@ -4,7 +4,7 @@ import { entryNameProblem, isWindowsReservedName } from "./remoteEntryName";
 
 /**
  * The frontend mirror of the shared entry-name rule (#7293). The same vectors
- * drive `core/src/files/entry_name_tests.rs`, so the two cannot drift.
+ * drive `crates/core/src/files/entry_name_tests.rs`, so the two cannot drift.
  */
 describe("entryNameProblem (#7293)", () => {
   it("matches every shared vector, for a POSIX and a Windows destination", () => {

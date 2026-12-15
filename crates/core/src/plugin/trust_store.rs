@@ -37,7 +37,7 @@ pub const TRUST_STORE_FILE_NAME: &str = "trust-store.json";
 /// How a trusted key came to be trusted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "kebab-case")]
 pub enum TrustSource {
     /// A termiHub-official key that ships pre-trusted in the app. Cannot be
@@ -50,7 +50,7 @@ pub enum TrustSource {
 /// One trusted publisher key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct TrustedPublisher {
     /// `sha256:` fingerprint of the public key — the store's primary key.
@@ -160,7 +160,7 @@ pub const FIRST_PARTY_PUBLISHER_LABEL: &str = "termiHub (first-party)";
 /// SubjectPublicKeyInfo format as the agent-update and plugin-index keys
 /// ([`crate::ed25519_pem`]); more than one block allows a rotation overlap.
 const EMBEDDED_FIRST_PARTY_KEYS_PEM: &str =
-    include_str!("../../../plugins/keys/first-party-publisher.pub.pem");
+    include_str!("../../keys/first-party-publisher.pub.pem");
 
 /// The bundled first-party keys seeded into every trust store, parsed once from
 /// [`EMBEDDED_FIRST_PARTY_KEYS_PEM`].
@@ -222,7 +222,7 @@ fn report_anchor_posture_once(bundled: &[BundledKey]) {
         if bundled.is_empty() {
             tracing::info!(
                 "plugin trust: no first-party publisher key compiled in (placeholder \
-                 plugins/keys/first-party-publisher.pub.pem); publisher trust is \
+                 crates/core/keys/first-party-publisher.pub.pem); publisher trust is \
                  trust-on-first-use pins only"
             );
         } else {

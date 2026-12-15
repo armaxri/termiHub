@@ -1,5 +1,5 @@
 // Workspace DTOs generated from their Rust source of truth
-// (`src-tauri/src/workspace/{config,settings}.rs`) via ts-rs
+// (`app/src-tauri/src/workspace/{config,settings}.rs`) via ts-rs
 // (#3088). The on-disk `workspaces.json` shape is owned by the Rust
 // structs; these re-exports keep the frontend on the same contract.
 import type { WorkspaceLayoutNode } from "./generated/WorkspaceLayoutNode";

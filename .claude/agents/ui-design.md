@@ -38,11 +38,11 @@ the doc instead (and say so explicitly). Read it before substantial UI work.
 
 ### 1. Compose from primitives — don't hand‑roll
 
-Build UI from the shared primitives in **`src/components/ui/`**: `Button`, `Input`,
+Build UI from the shared primitives in **`app/src/components/ui/`**: `Button`, `Input`,
 `Field`, `Select`, `Modal`, `Toggle`, `Toast`. Never write a new `__btn` class,
 bespoke input, or one‑off dialog shell. If a primitive is missing a variant,
 **extend the primitive** — don't fork its styles into a component's CSS. If a
-primitive doesn't exist yet, **create it in `src/components/ui/`** rather than adding another ad‑hoc control.
+primitive doesn't exist yet, **create it in `app/src/components/ui/`** rather than adding another ad‑hoc control.
 
 ### 2. Build on installed libraries
 
@@ -65,7 +65,7 @@ The primitives are thin, token'd **skins over libraries already in
 ### 3. Tokens only — no magic values
 
 Every color, spacing, radius, shadow, font-size, z-index, and transition must
-reference a token from `src/styles/variables.css`. **No raw hex, no
+reference a token from `app/src/styles/variables.css`. **No raw hex, no
 `rgba(0,0,0,…)` overlays, no pixel radii.** If a value is missing, add a token
 (and its per-theme value in all four theme files) rather than hardcoding.
 Primary-button text uses `--text-on-accent`, never `#fff` (hardcoded white breaks
@@ -97,11 +97,11 @@ mechanism:
   Every `toast.success` / `toast.info` / `toast.promise` call carries a
   `// toast-policy: <reason>` tag (`background`, `off-screen`, `undo`,
   `no-in-place-surface`, `dialog-status`, `explains-outcome`), enforced by
-  `src/components/ui/Toast/toastPolicy.test.ts`
+  `app/src/components/ui/Toast/toastPolicy.test.ts`
 
 ### 5. One scrollbar, one motion language
 
-Scrollbars are styled globally (`src/styles/global.css`: a persistent, visible
+Scrollbars are styled globally (`app/src/styles/global.css`: a persistent, visible
 thumb on every platform, per #3144) — never re-style scrollbars in a component
 (the only named exception is the terminal's gutter scrollbar, documented in
 `docs/design-system.md` and allow-listed in `tokenDiscipline.test.ts`). Use `--transition-*` tokens for all motion;

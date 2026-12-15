@@ -46,11 +46,11 @@ const devBuildRun = (over = {}) => ({
 
 describe("which pushes get a test app and a smoke", () => {
   it.each([
-    ["src/components/Sidebar/ConnectionList.tsx"],
-    ["src-tauri/src/commands/update.rs"],
-    ["core/src/files/drives.rs"],
-    ["agent/src/main.rs"],
-    ["rdp-sidecar/src/main.rs"],
+    ["app/src/components/Sidebar/ConnectionList.tsx"],
+    ["app/src-tauri/src/commands/update.rs"],
+    ["crates/core/src/files/drives.rs"],
+    ["crates/agent/src/main.rs"],
+    ["crates/rdp-sidecar/src/main.rs"],
     ["tests/system/tests/test_editor.py"],
     ["tests/system/termihub_harness/ui/files.py"],
     ["Cargo.lock"],

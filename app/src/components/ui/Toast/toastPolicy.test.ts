@@ -13,7 +13,7 @@ import { fileURLToPath } from "url";
  * user cannot see where they are looking.
  *
  * So every `toast.success(…)`, `toast.info(…)` and `toast.promise(…)` call in
- * `src/` must carry a `// toast-policy: <reason>` comment on its own line or
+ * `app/src/` must carry a `// toast-policy: <reason>` comment on its own line or
  * up to {@link TAG_WINDOW} lines above it, naming one of {@link REASONS}.
  * A new success toast therefore needs a written justification a reviewer can
  * check against the rule. Error and loading toasts are not covered: failures
@@ -47,7 +47,7 @@ const TAG_WINDOW = 3;
 const CALL = /\btoast\.(success|info|promise)\(/;
 const TAG = /toast-policy:\s*([a-z-]+)/;
 
-/** Every production `.ts`/`.tsx` file under `src/`, tests and the toast layer excluded. */
+/** Every production `.ts`/`.tsx` file under `app/src/`, tests and the toast layer excluded. */
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {

@@ -24,7 +24,7 @@
 #
 # How it builds, in order:
 #   1. The local cross images (localhost/termihub-cross:<target>, made by
-#      scripts/setup-agent-cross.sh) exist -> build with agent/Cross.toml, as
+#      scripts/setup-agent-cross.sh) exist -> build with crates/agent/Cross.toml, as
 #      scripts/build-agents.sh does on the normal local-dev path.
 #   2. Otherwise, on a non-x86_64 Linux host building its OWN arch (the
 #      linux-arm64 nightly leg on ubuntu-24.04-arm, #4934): a native build in
@@ -246,8 +246,8 @@ else
     fi
 
     if has_local_cross_image; then
-        echo "Building $TARGET with the local cross image (agent/Cross.toml) into $TARGET_DIR"
-        CARGO_TARGET_DIR="$TARGET_DIR" CROSS_CONFIG=agent/Cross.toml \
+        echo "Building $TARGET with the local cross image (crates/agent/Cross.toml) into $TARGET_DIR"
+        CARGO_TARGET_DIR="$TARGET_DIR" CROSS_CONFIG=crates/agent/Cross.toml \
             cross build --release --target "$TARGET" -p termihub-agent --features test-hooks
     else
         echo "Building $TARGET with cross-rs' stock image (no localhost/termihub-cross:$TARGET)" \

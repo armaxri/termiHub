@@ -8,7 +8,7 @@ import { errorMessage } from "@/utils/errorMessage";
 /**
  * Portable-mode domain slice (appStore god-module split via
  * #2881): whether the app is running in portable mode (launched from a directory
- * containing a `data/` folder — see `src-tauri/src/utils/portable.rs`) and, if so,
+ * containing a `data/` folder — see `app/src-tauri/src/utils/portable.rs`) and, if so,
  * the resolved portable data directory, plus the one action that probes the
  * backend for it. `loadAppMode` reads the {@link AppModeInfo} snapshot from the
  * backend and reflects it into the region; the status bar's portable badge and the

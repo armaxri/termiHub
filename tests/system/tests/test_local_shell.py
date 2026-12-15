@@ -26,14 +26,14 @@ from termihub_harness.shell import ShellCommands, is_absolute_path
 pytestmark = pytest.mark.integration
 
 #: Projection region id for the session-lifecycle domain (twin of the Rust /
-#: frontend ``SESSION_LIFECYCLE_REGION`` const in ``src/store/sessionBridge.ts``).
+#: frontend ``SESSION_LIFECYCLE_REGION`` const in ``app/src/store/sessionBridge.ts``).
 #: The Phase-5 reducer removal (#2625) deleted the ``appStore.terminalExitedTabs``
 #: slice this suite read via ``get_state``; the exited flag now lives in this
 #: region, whose view document is ``{"sessions": {<tabId>: {status, exit, …}}}``.
 SESSION_LIFECYCLE_REGION = "session-lifecycle"
 
 #: Session statuses that mean the terminal has ended (twin of the frontend
-#: ``regionExited`` in ``src/store/sessionBridge.ts``).
+#: ``regionExited`` in ``app/src/store/sessionBridge.ts``).
 _EXITED_STATUSES = frozenset({"disconnected", "failed", "sessionLost"})
 
 # Starting-directory cases for test_starting_directory_is_applied, built for the

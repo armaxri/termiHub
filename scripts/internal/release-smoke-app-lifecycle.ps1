@@ -5,8 +5,8 @@
 
 .DESCRIPTION
   Drives an INSTALLED release build through two runs and checks what its durable
-  log (src-tauri/src/utils/file_log.rs) and the single-instance plugin
-  (src-tauri/src/utils/single_instance.rs) promise:
+  log (app/src-tauri/src/utils/file_log.rs) and the single-instance plugin
+  (app/src-tauri/src/utils/single_instance.rs) promise:
 
     run 1  launch; the frontend reaches the backend (IPC marker in the log); the
            startup banner carries this release's version and the launched pid;

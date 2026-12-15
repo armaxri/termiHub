@@ -8,7 +8,7 @@
  * a fixed shell list and WSL (which registers only on Windows) fixed
  * distributions, so every platform generates the same file. It is written by
  * `cargo test -p termihub --lib ipc_wire_fixtures`
- * (`src-tauri/src/ipc_wire_fixtures/connection_types.rs`), and the
+ * (`app/src-tauri/src/ipc_wire_fixtures/connection_types.rs`), and the
  * `code-quality` CI job fails when the committed copy is stale (#6663).
  */
 

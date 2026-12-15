@@ -1,7 +1,7 @@
 /**
  * Pure helpers for moving a connection folder (#6839): re-parenting and
  * reordering by drag, menu or keyboard. They mirror the backend's
- * `apply_folder_move` (src-tauri/src/connection/folder_move.rs), so the
+ * `apply_folder_move` (app/src-tauri/src/connection/folder_move.rs), so the
  * optimistic tree and the refusals match what the backend does.
  *
  * Sibling order is array order among the folders sharing a parent.

@@ -8,7 +8,7 @@ import { nextReconnectDelay, RECONNECT_POLICY } from "@/utils/reconnectBackoff";
  * decides the branch only; the caller runs the concrete, side-effectful effect
  * for the chosen kind (create / restart / await-redrive / reattach + replay).
  *
- * Mirrors the `reconnectReducer` idiom in `src/utils/reconnectBackoff.ts`: a
+ * Mirrors the `reconnectReducer` idiom in `app/src/utils/reconnectBackoff.ts`: a
  * pure function over an explicit input snapshot, no store reads, no `await`.
  *
  * - `reattach`         — attach to an already-known live session id (initial

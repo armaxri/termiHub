@@ -1391,7 +1391,7 @@ mod tests {
     // background phase), so a regression that reintroduces the bad thread context
     // — or breaks the SFTP upload itself — fails here.
     //
-    // Lives in-crate (rather than `core/tests/`) because these helpers are in the
+    // Lives in-crate (rather than `crates/core/tests/`) because these helpers are in the
     // desktop crate's private `utils` module. Self-skips when the container is not
     // up, but hard-fails under `TERMIHUB_REQUIRE_DOCKER=1` (`utils::docker_fixture_gate`,
     // #3978) — the integration-fixtures lane sets it, so it cannot go green there
@@ -1434,8 +1434,8 @@ mod tests {
     /// This test connects only to the loopback `ssh-password` fixture, where
     /// there is no man-in-the-middle to guard against, so a test-only verifier
     /// that trusts every fixture key is safe and deterministic. Mirrors core's
-    /// `trust_fixture_host_keys()` (`core/tests/common/mod.rs`) and the sibling
-    /// desktop `src-tauri/tests/sftp_transfer.rs`. Registration is set-once and
+    /// `trust_fixture_host_keys()` (`crates/core/tests/common/mod.rs`) and the sibling
+    /// desktop `app/src-tauri/tests/sftp_transfer.rs`. Registration is set-once and
     /// idempotent (first call wins), so calling it here is harmless.
     fn trust_fixture_host_keys() {
         use std::sync::Arc;

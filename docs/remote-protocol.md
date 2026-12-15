@@ -30,7 +30,7 @@ The remote session management protocol enables the termiHub desktop app to manag
 ### Goals
 
 - **Background sessions**: Shell and serial sessions run on the agent and survive desktop disconnects
-- **Transparent proxying**: The desktop's `RemoteProxy` (`src-tauri/src/session/remote_proxy.rs`) implements the core `ConnectionType` trait, so remote sessions behave identically to local ones from the UI's perspective
+- **Transparent proxying**: The desktop's `RemoteProxy` (`app/src-tauri/src/session/remote_proxy.rs`) implements the core `ConnectionType` trait, so remote sessions behave identically to local ones from the UI's perspective
 - **Simple framing**: Newline-delimited JSON over an SSH channel — no custom TCP listeners or TLS setup
 - **Reconnect support**: Attach to existing sessions after a disconnect, receiving buffered or live output
 
@@ -97,7 +97,7 @@ The remote session management protocol enables the termiHub desktop app to manag
 
 The desktop opens **one SSH exec channel per connection** and runs `termihub-agent --stdio`, so there is **one agent process per desktop→agent channel**, and that process serves **exactly one client**. Two desktops connecting to the same host do **not** share a running agent process — they run independent `--stdio` workers and share only the deployed binary on disk and the layer of detached **session daemons** (`termihub-agent --daemon <id>`) that outlive each worker. (The alternative `--listen` TCP mode shares a `SessionManager` and its hosted services across connections but still serves one client at a time; the desktop does not use it.)
 
-Because a process knows exactly one client, each agent process keeps a **per-process `ConnectionRegistry`** (`agent/src/client_registry.rs`) that records the connected client from the `initialize` request — its `client`, `client_version`, an agent-assigned `client_id`, and `connected_since`. The entry is added on `initialize` and removed when the transport connection drops. This is the in-process foundation for the coordinated remote-agent update strategy; cross-client coordination is built on the shared daemon layer rather than a single all-knowing process (see [ADR-11](architecture.md#adr-11-per-process-agent-workers-and-a-host-wide-registry-daemon)).
+Because a process knows exactly one client, each agent process keeps a **per-process `ConnectionRegistry`** (`crates/agent/src/client_registry.rs`) that records the connected client from the `initialize` request — its `client`, `client_version`, an agent-assigned `client_id`, and `connected_since`. The entry is added on `initialize` and removed when the transport connection drops. This is the in-process foundation for the coordinated remote-agent update strategy; cross-client coordination is built on the shared daemon layer rather than a single all-knowing process (see [ADR-11](architecture.md#adr-11-per-process-agent-workers-and-a-host-wide-registry-daemon)).
 
 This topology and the tracking model are identical across the **3-platform agent matrix (Linux · macOS · Windows)**; only the daemon's internal transport differs (unix domain socket vs Windows named pipe, see [Platform Notes](#platform-notes-windows)).
 
@@ -130,8 +130,8 @@ Messages are **newline-delimited JSON** (NDJSON). Each message is a single line 
 - Messages MUST be valid UTF-8
 - Binary data (terminal output) MUST be base64-encoded
 - Receivers cap a line while reading it. The agent rejects a request line over 1 MiB
-  (`MAX_LINE_SIZE` in `agent/src/io/transport.rs`). The desktop treats an agent line over 16 MiB
-  as a protocol error and drops the connection (`MAX_LINE_LEN` in `core/src/ipc/ndjson.rs`)
+  (`MAX_LINE_SIZE` in `crates/agent/src/io/transport.rs`). The desktop treats an agent line over 16 MiB
+  as a protocol error and drops the connection (`MAX_LINE_LEN` in `crates/core/src/ipc/ndjson.rs`)
 - A line is decoded only once it is complete, so a multi-byte character may span read chunks
 
 ### Stderr Log Side-Band
@@ -206,7 +206,7 @@ For the current phase the agent launches on demand via `--stdio` over an SSH exe
 
 ### Session-Daemon Transport (Named Pipe vs Unix Socket)
 
-Persistent (reconnectable) sessions run in a detached session-daemon process. The desktop never talks to this daemon directly — only the agent does, locally on the host — so the choice of IPC mechanism is invisible to the protocol. The transport is abstracted in `agent/src/daemon/transport.rs`:
+Persistent (reconnectable) sessions run in a detached session-daemon process. The desktop never talks to this daemon directly — only the agent does, locally on the host — so the choice of IPC mechanism is invisible to the protocol. The transport is abstracted in `crates/agent/src/daemon/transport.rs`:
 
 | Aspect         | Unix (Linux/macOS)                       | Windows                                                            |
 | -------------- | ---------------------------------------- | ------------------------------------------------------------------ |
@@ -350,13 +350,13 @@ Notifications have **no `id` field** and do not expect a response.
 ## Protocol Versioning
 
 The current protocol version is **0.62.0**: `AGENT_PROTOCOL_VERSION` in
-`agent/src/handler/dispatch.rs`. Versions follow [Semantic Versioning](https://semver.org/)
+`crates/agent/src/handler/dispatch.rs`. Versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
 ### Version Negotiation
 
 The desktop sends a `protocolVersion` in [`initialize`](#initialize), and the agent answers with
-the version it will speak (`negotiate_protocol_version` in `agent/src/handler/dispatch.rs`):
+the version it will speak (`negotiate_protocol_version` in `crates/agent/src/handler/dispatch.rs`):
 
 - The agent parses both versions. If either does not parse, or the majors differ, it refuses with
   [`-32002` Version not supported](#application-errors).
@@ -366,7 +366,7 @@ the version it will speak (`negotiate_protocol_version` in `agent/src/handler/di
   envelope (see [`initialize`](#initialize)). Every other message has one shape.
 
 The desktop always requests **`0.24.0`** (`DESKTOP_PROTOCOL_VERSION` in
-`src-tauri/src/terminal/agent_manager.rs`), the lowest version with the camelCase `initialize`
+`app/src-tauri/src/terminal/agent_manager.rs`), the lowest version with the camelCase `initialize`
 result. It does not raise this value when a feature is added. It logs the version the agent
 returns and does not act on it. Features are negotiated by capability flags instead.
 
@@ -403,13 +403,13 @@ capabilities frame (see [Session-Daemon Transport](#session-daemon-transport-nam
 
 What the desktop does with an agent of another version:
 
-| Case                                   | Desktop behaviour                                                                                                                                                                                                                                                       |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Different protocol major               | The agent refuses `initialize` with `-32002`. The desktop fails the connection with an "agent outdated" error (`Initialize rejected: …`) and asks for an agent update.                                                                                                  |
-| Agent lacks a capability flag          | The desktop does not use the feature. It hides the control (for example the Description field without `connectionDescription`) or refuses the action with an "update the agent" message (for example network tools without `toolStreaming`).                            |
-| Agent lacks a method the desktop sends | The agent answers [`-32601` Method not found](#standard-json-rpc-errors); the desktop reports the feature as unavailable on that agent.                                                                                                                                 |
-| Agent is newer                         | The desktop ignores capability flags, result members and notifications it does not know.                                                                                                                                                                                |
-| Agent binary version differs           | The agent badge compares `agentVersion` with the desktop's own version (`resolveAgentUpdateState` in `src/utils/agentVersion.ts`): a different major reads **incompatible**, an older minor reads **update available**, anything else **up to date**. Patch is ignored. |
+| Case                                   | Desktop behaviour                                                                                                                                                                                                                                                           |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Different protocol major               | The agent refuses `initialize` with `-32002`. The desktop fails the connection with an "agent outdated" error (`Initialize rejected: …`) and asks for an agent update.                                                                                                      |
+| Agent lacks a capability flag          | The desktop does not use the feature. It hides the control (for example the Description field without `connectionDescription`) or refuses the action with an "update the agent" message (for example network tools without `toolStreaming`).                                |
+| Agent lacks a method the desktop sends | The agent answers [`-32601` Method not found](#standard-json-rpc-errors); the desktop reports the feature as unavailable on that agent.                                                                                                                                     |
+| Agent is newer                         | The desktop ignores capability flags, result members and notifications it does not know.                                                                                                                                                                                    |
+| Agent binary version differs           | The agent badge compares `agentVersion` with the desktop's own version (`resolveAgentUpdateState` in `app/src/utils/agentVersion.ts`): a different major reads **incompatible**, an older minor reads **update available**, anything else **up to date**. Patch is ignored. |
 
 ---
 
@@ -521,7 +521,7 @@ On a successful `initialize`, the agent records the client (`client`, `client_ve
 > `capabilities` (`connectionTypes`, `maxSessions`, …). The one exception: when the negotiated
 > version is below `0.24.0`, the agent writes the four envelope keys in `snake_case`
 > (`protocol_version`, `agent_version`, `client_id`, `update_auth_token_path`;
-> `InitializeResult::to_wire_value` in `core/src/protocol/methods.rs`). The desktop reads both
+> `InitializeResult::to_wire_value` in `crates/core/src/protocol/methods.rs`). The desktop reads both
 > shapes.
 
 **Errors:**
@@ -2128,7 +2128,7 @@ Create a new saved connection.
 > frontend's payload into them before sending and rejects a payload with an
 > unknown key (IPC error code `invalid_params`), and the frontend builds them
 > against their ts-rs-generated TypeScript types. A TS→Rust contract test
-> (`core/tests/agent_connection_params_contract.rs`) pins the wire shape
+> (`crates/core/tests/agent_connection_params_contract.rs`) pins the wire shape
 > .
 
 ---
@@ -3665,7 +3665,7 @@ Report whether an agent-hosted tunnel is currently forwarding, with live traffic
 
 ### Agent-run network tools (`tool.*`)
 
-A network diagnostic whose "Run on" location is an agent runs **from the agent's network vantage**. Every network tool — locally and on an agent — runs a core `ToolRegistry` tool (`src-tauri/src/network/tool_runner.rs`), and the desktop re-emits the tool's events as the same Tauri events or return value either way, so the UI cannot tell where it ran. There are no dedicated `network.*` methods; an agent answers them with [`-32601` Method not found](#standard-json-rpc-errors).
+A network diagnostic whose "Run on" location is an agent runs **from the agent's network vantage**. Every network tool — locally and on an agent — runs a core `ToolRegistry` tool (`app/src-tauri/src/network/tool_runner.rs`), and the desktop re-emits the tool's events as the same Tauri events or return value either way, so the UI cannot tell where it ran. There are no dedicated `network.*` methods; an agent answers them with [`-32601` Method not found](#standard-json-rpc-errors).
 
 | Tool        | Agent method               | `toolId`     | Params                                                | Result (aggregate)                               |
 | ----------- | -------------------------- | ------------ | ----------------------------------------------------- | ------------------------------------------------ |
@@ -4431,7 +4431,7 @@ Notifications are messages from the agent to the desktop with **no `id` field**.
 
 ### Ordering
 
-This section is the contract for the order in which an agent serves requests and writes responses and notifications. The agent side lives in `agent/src/io/request_lanes.rs`.
+This section is the contract for the order in which an agent serves requests and writes responses and notifications. The agent side lives in `crates/agent/src/io/request_lanes.rs`.
 
 #### Requests
 
@@ -5067,7 +5067,7 @@ toast. Best effort: with no desktop attached the notice is dropped and the next 
 The agent persists its **persistent** (daemon-backed) sessions in `state.json`, so a restarted
 agent finds the session daemons that outlived it. The process state itself (PTY, serial port,
 SSH connection) lives in the session daemon, not in the file. The type is `AgentState` in
-`agent/src/state/persistence.rs`.
+`crates/agent/src/state/persistence.rs`.
 
 The file lives in the agent's config directory: `$XDG_CONFIG_HOME/termihub-agent/` (else
 `~/.config/termihub-agent/`) on Linux, `~/Library/Application Support/termihub-agent/` on macOS and

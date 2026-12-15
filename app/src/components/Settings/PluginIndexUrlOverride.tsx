@@ -10,7 +10,7 @@ import { urlFieldError } from "./PluginUrlInstall";
 
 /** Shown when the index URL setting is unset — mirrors the backend default. */
 export const DEFAULT_PLUGIN_INDEX_URL =
-  "https://raw.githubusercontent.com/armaxri/termiHub/main/plugins/index.json";
+  "https://raw.githubusercontent.com/armaxri/termiHub/main/docs/plugin-index/index.json";
 
 /** Props for {@link PluginIndexUrlOverride}. */
 export interface PluginIndexUrlOverrideProps {

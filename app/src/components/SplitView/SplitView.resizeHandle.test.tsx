@@ -15,7 +15,7 @@ import { seedLayoutState } from "@/test/layoutState";
 import type { LeafPanel, SplitContainer } from "@/types/terminal";
 import App from "@/App";
 
-// The global `invoke` stub (src/test/setup.ts) resolves `undefined`, but the
+// The global `invoke` stub (app/src/test/setup.ts) resolves `undefined`, but the
 // backend's session-ownership map is never undefined: stub it as the real
 // empty map so `refreshSessionOwners` sees a faithful value (#4520).
 vi.mock("@/services/api", async (importOriginal) => ({

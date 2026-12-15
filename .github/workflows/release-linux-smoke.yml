@@ -272,9 +272,9 @@ jobs:
           APPRUN: ${{ steps.appimage.outputs.bin }}
         run: |
           set -euo pipefail
-          scripts/internal/release-smoke-bundle-icon.sh --icons src-tauri/icons \
+          scripts/internal/release-smoke-bundle-icon.sh --icons app/src-tauri/icons \
             --linux-root "$(dirname "$APPRUN")"
-          scripts/internal/release-smoke-bundle-icon.sh --icons src-tauri/icons --linux-root /
+          scripts/internal/release-smoke-bundle-icon.sh --icons app/src-tauri/icons --linux-root /
 
       - name: Smoke-test AppImage (headless)
         id: smoke_appimage

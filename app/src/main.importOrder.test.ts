@@ -6,15 +6,15 @@ import { fileURLToPath } from "url";
 /**
  * Locale-guard import-order enforcement.
  *
- * `src/utils/ensureValidLocale` sanitises an invalid `navigator.language`
+ * `app/src/utils/ensureValidLocale` sanitises an invalid `navigator.language`
  * (e.g. `"C"`/`"POSIX"`) on import, BEFORE any other module evaluates. In
  * particular `uplot` runs `new Intl.NumberFormat(navigator.language)` at module
  * scope, which throws `RangeError: invalid language tag: C` and aborts the whole
  * bundle before React mounts (#2646). The guard only works if it is the FIRST
- * import in `src/main.tsx` — if someone reorders the imports so another module
+ * import in `app/src/main.tsx` — if someone reorders the imports so another module
  * loads first, the guard silently stops protecting startup.
  *
- * Nothing else catches that reordering: `src/utils/locale.test.ts` only tests the
+ * Nothing else catches that reordering: `app/src/utils/locale.test.ts` only tests the
  * function's behaviour, not where it is wired in, and eslint has no rule pinning
  * the first import. This test is that missing guard-rail: it reads `main.tsx` and
  * asserts the guard is the first import statement. It is deterministic and

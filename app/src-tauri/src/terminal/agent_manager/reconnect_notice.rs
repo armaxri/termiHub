@@ -75,7 +75,7 @@ pub(crate) const SERIAL_ADVISORY_EVENT: &str = "serial-advisory";
 /// Payload of the [`SERIAL_ADVISORY_EVENT`]: the desktop session whose agent
 /// reopened its serial port in place, and the reopened port's advisory
 /// (`null` when nothing may probe it). Its TypeScript twin is
-/// `SerialAdvisoryEvent` in `src/services/events.ts`.
+/// `SerialAdvisoryEvent` in `app/src/services/events.ts`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SerialAdvisoryEvent {

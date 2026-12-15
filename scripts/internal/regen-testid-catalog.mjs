@@ -76,7 +76,7 @@ export const PYTHON_CANDIDATES = [
  * Decide whether editing `filePath` (with the given `contents`) should trigger a
  * catalog regeneration.
  *
- * True only for an app-source `.ts`/`.tsx` file under `src/` that is not a
+ * True only for an app-source `.ts`/`.tsx` file under `app/src/` that is not a
  * test/spec/decl/mock and matches {@link TESTID_TRIGGER}.
  *
  * Deliberately coarser than the Python scanner: it checks for the trigger

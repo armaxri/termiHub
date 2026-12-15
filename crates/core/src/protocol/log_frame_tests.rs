@@ -113,7 +113,7 @@ struct FieldVectors {
 /// structured and free-text classifications share one word list.
 #[test]
 fn shared_secret_field_vectors_match() {
-    let raw = include_str!("../../../src/test/fixtures/redaction/secret-field-vectors.json");
+    let raw = include_str!("../../../../app/src/test/fixtures/redaction/secret-field-vectors.json");
     let vectors: FieldVectors = serde_json::from_str(raw).unwrap();
     assert!(vectors.secret.len() > 50);
     for name in vectors.secret.iter().chain(&vectors.structured_secret) {
@@ -127,12 +127,12 @@ fn shared_secret_field_vectors_match() {
     }
 }
 
-/// Every term in the shared list `src/data/secret-key-words.json` is a secret
+/// Every term in the shared list `app/src/data/secret-key-words.json` is a secret
 /// field name in every spelling (#4701): adding a word there without the
 /// structured classifier honouring it fails here.
 #[test]
 fn every_shared_secret_word_is_a_secret_field() {
-    let raw = include_str!("../../../src/data/secret-key-words.json");
+    let raw = include_str!("../../../../app/src/data/secret-key-words.json");
     let spec: serde_json::Value = serde_json::from_str(raw).unwrap();
     let mut terms: Vec<Vec<String>> = spec["words"]
         .as_array()

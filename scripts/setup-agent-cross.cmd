@@ -186,10 +186,10 @@ if "%CONTAINER_CMD%"=="podman" (
     REM Podman on Windows: build inside Podman Machine via SSH so the Dockerfile
     REM is read from stdin — avoids "faccessat /mnt/c/..." errors that occur when
     REM Podman Machine (WSL2) tries to access Windows build contexts.
-    type "agent\docker\Dockerfile.%1" | podman machine ssh -- "cat > /tmp/termihub-cross-dockerfile && podman build -f /tmp/termihub-cross-dockerfile -t localhost/termihub-cross:%1 . && rm -f /tmp/termihub-cross-dockerfile"
+    type "crates\agent\docker\Dockerfile.%1" | podman machine ssh -- "cat > /tmp/termihub-cross-dockerfile && podman build -f /tmp/termihub-cross-dockerfile -t localhost/termihub-cross:%1 . && rm -f /tmp/termihub-cross-dockerfile"
 ) else (
     REM Docker Desktop on Windows handles Windows paths correctly.
-    docker build -t localhost/termihub-cross:%1 -f "agent\docker\Dockerfile.%1" "agent\docker"
+    docker build -t localhost/termihub-cross:%1 -f "crates\agent\docker\Dockerfile.%1" "crates\agent\docker"
 )
 
 if errorlevel 1 (

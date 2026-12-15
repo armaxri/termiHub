@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 /**
  * Static guards on the webview's Tauri capability set (#3115).
  *
- * `src-tauri/capabilities/*.json` decides which plugin commands the webview may
+ * `app/src-tauri/capabilities/*.json` decides which plugin commands the webview may
  * call and on which paths / URLs. These tests read it as plain data, so an
  * accidental widening fails fast in per-PR CI without an app build.
  *
@@ -136,7 +136,7 @@ describe("Tauri capability scoping (#3115)", () => {
   });
 });
 
-/** Every non-test frontend source file under `src/`. */
+/** Every non-test frontend source file under `app/src/`. */
 function frontendSources(dir = join(REPO_ROOT, "src")): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);

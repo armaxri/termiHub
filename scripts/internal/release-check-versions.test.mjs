@@ -38,12 +38,12 @@ function makeRepo(version) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "release-check-versions-"));
   writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version }, null, 2));
   mkdirSync(path.join(dir, "src-tauri"), { recursive: true });
-  writeFileSync(path.join(dir, "src-tauri/tauri.conf.json"), JSON.stringify({ version }, null, 2));
+  writeFileSync(path.join(dir, "app/src-tauri/tauri.conf.json"), JSON.stringify({ version }, null, 2));
   for (const crate of LOCKSTEP_CRATES) writeCrate(dir, crate, version);
   // plugin-api keeps its comment block above the version, like the real one.
   mkdirSync(path.join(dir, "plugin-api"), { recursive: true });
   writeFileSync(
-    path.join(dir, "plugin-api/Cargo.toml"),
+    path.join(dir, "crates/plugin-api/Cargo.toml"),
     `[package]\nname = "plugin-api"\n# Independently versioned.\nversion = "${version}"\n`
   );
   writeFileSync(path.join(dir, "Cargo.lock"), "version = 4\n");
@@ -83,7 +83,7 @@ describeUnix("release-check.sh --versions-only", () => {
   it("passes when all seven lockstep sources agree", () => {
     const { code, out } = runVersionsOnly(dir, "--expect-version", "v1.2.3");
     expect(out).toContain("PASS: All 7 files agree on version 1.2.3");
-    expect(out).toContain("INFO: plugin-api/Cargo.toml is at 1.2.3");
+    expect(out).toContain("INFO: crates/plugin-api/Cargo.toml is at 1.2.3");
     expect(out).not.toContain("FAIL:");
     expect(code).toBe(0);
   });
@@ -101,19 +101,19 @@ describeUnix("release-check.sh --versions-only", () => {
 
   it("does not fail on a different plugin-api version (independently versioned)", () => {
     writeFileSync(
-      path.join(dir, "plugin-api/Cargo.toml"),
+      path.join(dir, "crates/plugin-api/Cargo.toml"),
       `[package]\nname = "plugin-api"\nversion = "0.1.0"\n`
     );
     const { code, out } = runVersionsOnly(dir);
-    expect(out).toContain("INFO: plugin-api/Cargo.toml is at 0.1.0");
+    expect(out).toContain("INFO: crates/plugin-api/Cargo.toml is at 0.1.0");
     expect(out).not.toContain("FAIL:");
     expect(code).toBe(0);
   });
 
   it("fails when plugin-api has no readable version", () => {
-    writeFileSync(path.join(dir, "plugin-api/Cargo.toml"), `[package]\nname = "plugin-api"\n`);
+    writeFileSync(path.join(dir, "crates/plugin-api/Cargo.toml"), `[package]\nname = "plugin-api"\n`);
     const { code, out } = runVersionsOnly(dir);
-    expect(out).toContain("FAIL: Could not read a version from plugin-api/Cargo.toml");
+    expect(out).toContain("FAIL: Could not read a version from crates/plugin-api/Cargo.toml");
     expect(code).toBe(1);
   });
 });
@@ -123,7 +123,7 @@ describe("version-bump procedure (docs/contributing.md)", () => {
   const section = doc.slice(doc.indexOf("### Version Bump"), doc.indexOf("### Finalize Changelog"));
   const commit = doc.slice(doc.indexOf("### Commit, Tag, and Push"));
 
-  const checked = ["src-tauri/tauri.conf.json", ...LOCKSTEP_CRATES.map((c) => `${c}/Cargo.toml`)];
+  const checked = ["app/src-tauri/tauri.conf.json", ...LOCKSTEP_CRATES.map((c) => `${c}/Cargo.toml`)];
 
   it.each(["package.json", ...checked])("lists %s in the bump list and the commit", (file) => {
     expect(SCRIPT).toContain(file === "package.json" ? "package.json" : file);
@@ -132,7 +132,7 @@ describe("version-bump procedure (docs/contributing.md)", () => {
   });
 
   it("explains that plugin-api is not bumped with the app", () => {
-    expect(section).toContain("plugin-api/Cargo.toml");
+    expect(section).toContain("crates/plugin-api/Cargo.toml");
     expect(section).toMatch(/independently versioned/i);
   });
 });

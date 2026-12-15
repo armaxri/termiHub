@@ -140,7 +140,7 @@ pub struct TerminalOptions {
     /// Per-connection line-ending override ("cr", "lf", or "crlf").
     ///
     /// Narrowed in the generated type to the frontend `LineEnding` union
-    /// (`src/types/terminal.ts`), which falls back to the global default.
+    /// (`app/src/types/terminal.ts`), which falls back to the global default.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional, type = "\"cr\" | \"lf\" | \"crlf\""))]
     pub line_ending: Option<String>,
@@ -160,7 +160,7 @@ pub struct TerminalOptions {
     /// follows the [`crate::terminal::backend::ConnectionConfig::settings`]
     /// precedent rather than duplicating the frontend's nested schema in Rust.
     /// The generated type therefore points at the frontend-owned
-    /// `ConnectionHighlightingConfig` (`src/types/syntaxHighlighting.ts`)
+    /// `ConnectionHighlightingConfig` (`app/src/types/syntaxHighlighting.ts`)
     /// through an inline `import()` type, since ts-rs cannot import a
     /// non-generated module itself.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -175,7 +175,7 @@ pub struct TerminalOptions {
     /// Forward-compatibility catch-all (#2311).
     ///
     /// Preserves any field the frontend `TerminalOptions` interface
-    /// (`src/types/terminal.ts`) carries that this struct does not model
+    /// (`app/src/types/terminal.ts`) carries that this struct does not model
     /// explicitly. Without it, an unmodelled key is silently dropped on the
     /// save/load round-trip and the user loses that per-connection option on the
     /// next restart — the exact defect class behind #2261, #2309 and this
@@ -247,7 +247,7 @@ pub enum ConnectionTreeNode {
         /// Optional per-connection icon identifier chosen in the UI.
         ///
         /// Mirrors the frontend `SavedConnection.icon`
-        /// (`src/types/connection.ts`). Persisted on disk so the user's icon
+        /// (`app/src/types/connection.ts`). Persisted on disk so the user's icon
         /// choice survives a save/load round-trip (#2316).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         icon: Option<String>,
@@ -640,7 +640,7 @@ pub struct SavedConnection {
     pub terminal_options: Option<TerminalOptions>,
     /// Optional per-connection icon identifier chosen in the UI.
     ///
-    /// Mirrors the frontend `SavedConnection.icon` (`src/types/connection.ts`).
+    /// Mirrors the frontend `SavedConnection.icon` (`app/src/types/connection.ts`).
     /// Without this field the user's icon choice was silently dropped on
     /// `save_connection` and lost on the next restart (#2316).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1128,7 +1128,7 @@ mod tests {
 
     #[test]
     fn terminal_options_round_trip_preserves_all_frontend_fields() {
-        // Regression for #2309: the frontend `TerminalOptions` (src/types/terminal.ts)
+        // Regression for #2309: the frontend `TerminalOptions` (app/src/types/terminal.ts)
         // carries fields the Rust struct must not drop on the save/load round-trip —
         // otherwise a user's per-connection log-to-file (#1960), line-height and
         // syntax-highlighting (#1696) overrides silently vanish on the next restart.
@@ -1241,7 +1241,7 @@ mod tests {
     #[test]
     fn saved_connection_icon_round_trips_through_serde() {
         // Regression for #2316: the frontend `SavedConnection.icon`
-        // (src/types/connection.ts) must survive the save/load round-trip
+        // (app/src/types/connection.ts) must survive the save/load round-trip
         // instead of being silently dropped and lost on the next restart.
         let json = serde_json::json!({
             "id": "Work/My SSH",

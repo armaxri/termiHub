@@ -11,10 +11,10 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { DndContext } from "@dnd-kit/core";
 
-import "../../../src/styles/global.css";
-import "../../../src/components/TransferView/TransferView.css";
+import "../../../app/src/styles/global.css";
+import "../../../app/src/components/TransferView/TransferView.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
+import { TooltipProvider } from "../../../app/src/components/ui";
 import { TransferPane } from "../../../src/components/TransferView/TransferPane";
 import type { PaneListing } from "../../../src/components/TransferView/usePaneListing";
 import type { FileEntry } from "../../../src/types/connection";

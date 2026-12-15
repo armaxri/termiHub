@@ -64,7 +64,7 @@ pub(crate) const MAX_CONCURRENT_FORWARDED_CONNECTIONS: usize = 256;
 /// this as the "reachability" warning + badge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub enum ReachableFrom {
     /// Loopback bind on the agent — only processes on the agent can connect.

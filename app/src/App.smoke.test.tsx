@@ -16,7 +16,7 @@
  *      sidebar) is present and the ErrorBoundary did not trip.
  *
  * All Tauri IPC/event/window/dialog/fs APIs are already stubbed globally in
- * src/test/setup.ts, so no app build and no Docker are needed — it runs inside
+ * app/src/test/setup.ts, so no app build and no Docker are needed — it runs inside
  * the existing per-PR `pnpm test` (vitest) job on all three OSes. Runtime is a
  * fraction of a second: a single React-DOM createRoot mount, no real timers, no
  * network. It deliberately asserts only the coarse shell so it stays fast and
@@ -29,7 +29,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import App from "./App";
 
-// The global `invoke` stub (src/test/setup.ts) resolves `undefined`, but the
+// The global `invoke` stub (app/src/test/setup.ts) resolves `undefined`, but the
 // backend's session-ownership map is never undefined: stub it as the real
 // empty map so `refreshSessionOwners` sees a faithful value (#4520).
 vi.mock("@/services/api", async (importOriginal) => ({
@@ -48,7 +48,7 @@ describe("App shell smoke (#2065)", () => {
     // Boot from the pristine store state so the smoke reflects a cold app start,
     // independent of any state a prior test left behind. `loadFromBackend` is
     // neutered to a resolved no-op: with the Tauri `invoke` stubbed to return
-    // `undefined` (src/test/setup.ts), the real hydration would overwrite the
+    // `undefined` (app/src/test/setup.ts), the real hydration would overwrite the
     // store's default arrays with `undefined` and crash a consumer — a mock
     // artifact, not an app fault. Backend hydration against a real IPC is the
     // nightly integration lane's job (#2059); this fast smoke asserts only that

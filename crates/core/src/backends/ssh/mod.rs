@@ -489,7 +489,7 @@ impl ConnectionType for Ssh {
                             description: Some("Store credentials for automatic login".to_string()),
                             // Mode-neutral (#5186): where the secret goes depends on
                             // the credential storage mode, which the frontend knows
-                            // and appends (`src/utils/credentialStorageCopy.ts`).
+                            // and appends (`app/src/utils/credentialStorageCopy.ts`).
                             help_text: Some(concat!(
                                 "When enabled, termiHub saves your credentials in the credential ",
                                 "store chosen under Settings ▸ Passwords, so you are not prompted ",

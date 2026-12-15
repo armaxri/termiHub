@@ -191,7 +191,7 @@ import type { RestoreLastSessionMode } from "@/utils/restoreMode";
 
 /**
  * Every backend command the frontend invokes: the argument type it sends and
- * the result type it reads. `src/test/fakeBackend.ts` is keyed by it.
+ * the result type it reads. `app/src/test/fakeBackend.ts` is keyed by it.
  */
 export interface Commands {
   ack_schedule_run: { args: { token: string; connected: Array<string> }; result: unknown };

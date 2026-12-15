@@ -6,7 +6,7 @@ import type { JumpHostConfig } from "@/types/connection";
  * settings bag (#3083).
  *
  * The persisted {@link ConnectionConfig} is generated from the Rust source of
- * truth (`src-tauri/src/terminal/backend.rs`) as
+ * truth (`app/src-tauri/src/terminal/backend.rs`) as
  * `{ type: string; config: Record<string, unknown> }`: the connection type is a
  * plain string and the per-type settings are unstructured JSON, because the
  * concrete field set is driven by the backend's JSON schemas (`DynamicForm`) and
@@ -15,7 +15,7 @@ import type { JumpHostConfig } from "@/types/connection";
  * the bag as unstructured JSON, so it stays out of scope here.
  *
  * What *is* typeable without drift is the fixed set of **built-in** connection
- * types, whose config shapes mirror the Rust DTOs in `core/src/config/mod.rs`.
+ * types, whose config shapes mirror the Rust DTOs in `crates/core/src/config/mod.rs`.
  * The interfaces below capture those shapes as a typed view; each carries a
  * `[key: string]: unknown` index signature so the view stays a *superset* of the
  * open bag — declared fields read with real types, any other field reads as

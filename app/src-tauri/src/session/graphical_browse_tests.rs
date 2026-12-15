@@ -3,7 +3,7 @@
 //! layer's file facade resolving a graphical session id through it, and a
 //! queued download (with progress and cancel) over the agent carrier against
 //! an in-memory fake agent host. The SSH carrier's live run is the
-//! Docker-gated `core/tests/vnc_file_channel.rs` (VNC-FT-04).
+//! Docker-gated `crates/core/tests/vnc_file_channel.rs` (VNC-FT-04).
 
 use std::collections::HashMap;
 use std::sync::Mutex;

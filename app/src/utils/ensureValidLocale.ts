@@ -6,6 +6,6 @@ import { ensureValidNavigatorLocale } from "./locale";
 // locale that throws `RangeError: invalid language tag: C` and aborts the whole
 // bundle before React mounts → blank app (#2646).
 //
-// This module MUST stay the FIRST import in `src/main.tsx` so it evaluates ahead
+// This module MUST stay the FIRST import in `app/src/main.tsx` so it evaluates ahead
 // of the application module graph (which statically pulls in `uplot`).
 ensureValidNavigatorLocale();

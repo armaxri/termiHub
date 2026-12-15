@@ -143,7 +143,7 @@ pub enum PasswordPolicy {
     /// Before russh 0.64 the server cleared `partial_success` here, so the
     /// client took the password-fallback path; it now sees the partial success
     /// as from a real sshd (#5498). Live against OpenSSH this is covered by
-    /// `core/tests/ssh_mfa.rs` (#3384).
+    /// `crates/core/tests/ssh_mfa.rs` (#3384).
     FirstFactor(&'static str),
     /// `PasswordAuthentication yes` on its own: the given password fully
     /// authenticates (plain password login, e.g. the app-log secrecy test, #4011).

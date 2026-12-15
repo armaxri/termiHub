@@ -1,7 +1,7 @@
 """A throwaway "agent binary" the setup's binary check accepts (#6880).
 
 Agent setup refuses a local binary that is not an executable for the host
-(``src-tauri/src/terminal/agent_setup_target.rs::check_local_binary``, #6659):
+(``app/src-tauri/src/terminal/agent_setup_target.rs::check_local_binary``, #6659):
 an ELF of the host's architecture on a Linux host, a PE image of the host's
 machine type on a Windows host. A macOS host is not checked.
 

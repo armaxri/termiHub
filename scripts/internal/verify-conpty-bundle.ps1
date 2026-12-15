@@ -17,7 +17,7 @@
         target/<profile> dir of a `tauri build`).
 
     In that directory conpty.dll and OpenConsole.exe must both exist, match
-    the SHA-256 pins in src-tauri/packaging/windows/conpty.env for -Arch, and
+    the SHA-256 pins in app/src-tauri/packaging/windows/conpty.env for -Arch, and
     carry a valid Authenticode signature from Microsoft Corporation.
 
     Windows only (msiexec, 7-Zip, Get-AuthenticodeSignature). Always ends with
@@ -61,7 +61,7 @@ if (@($Msi, $Nsis, $Dir | Where-Object { $_ }).Count -ne 1) {
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $pins = @{}
-foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $repoRoot 'src-tauri/packaging/windows/conpty.env'))) {
+foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $repoRoot 'app/src-tauri/packaging/windows/conpty.env'))) {
     if ($line -match '^([A-Z0-9_]+)=(.*)$') { $pins[$Matches[1]] = $Matches[2].Trim() }
 }
 $upper = $Arch.ToUpperInvariant()

@@ -170,7 +170,7 @@ impl UpdateDocument {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginUpdateStatus"
     )
 )]
@@ -192,7 +192,7 @@ pub enum UpdateStatus {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginUpdateCheckOutcome"
     )
 )]

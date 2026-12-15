@@ -88,7 +88,7 @@ pub enum InstalledSigner<'a> {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginSignerChangeKind"
     )
 )]
@@ -131,7 +131,7 @@ impl SignerChangeKind {
     test,
     ts(
         export,
-        export_to = "../../src/types/generated/",
+        export_to = "../../../app/src/types/generated/",
         rename = "PluginSignerChange"
     )
 )]

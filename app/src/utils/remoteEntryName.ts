@@ -1,13 +1,13 @@
 /**
  * Whether a file name from a remote listing is one safe path component (#7293)
- * — the frontend mirror of `core/src/files/entry_name.rs`
+ * — the frontend mirror of `crates/core/src/files/entry_name.rs`
  * (`check_entry_name`).
  *
  * The copy engines join a listed name onto the folder the user chose. A name
  * such as `../../.zshrc` from a hostile server, or `..\..\Startup\x.bat` (a
  * legal Linux file name) on a Windows client, would write outside that folder.
  * Both sides are checked against
- * `src/test/fixtures/entry-names/entry-name-vectors.json`, so they cannot drift.
+ * `app/src/test/fixtures/entry-names/entry-name-vectors.json`, so they cannot drift.
  */
 
 /** Why a name is not one safe path component (the Rust wire names). */

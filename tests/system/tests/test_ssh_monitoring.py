@@ -31,7 +31,7 @@ pytestmark = pytest.mark.integration
 HOST = "127.0.0.1"
 
 #: Projection region of the monitoring domain (twin of the frontend
-#: ``SYSTEM_MONITORS_REGION`` in ``src/store/systemMonitorBridge.ts``). The monitor
+#: ``SYSTEM_MONITORS_REGION`` in ``app/src/store/systemMonitorBridge.ts``). The monitor
 #: state is region-authoritative since #2224: the old ``appStore`` monitoring
 #: singleton (and its ``monitoringSessionId``) is gone, and each monitor lives at
 #: ``monitors[<terminal session id>]``.

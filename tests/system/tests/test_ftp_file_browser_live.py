@@ -1,7 +1,7 @@
 """FTP file browser against the ``ftp-server`` fixture from the real app (#1333, #4006).
 
 The FTP backend's listing/transfer code is covered without UI against the same
-fixture in ``core/tests/ftp_file_browser.rs``. This drives the user's path end
+fixture in ``crates/core/tests/ftp_file_browser.rs``. This drives the user's path end
 to end over the test bridge:
 
 - create a plain-FTP connection in the editor (anonymous login, the fixture's

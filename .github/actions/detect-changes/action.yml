@@ -20,7 +20,7 @@ outputs:
     description: 'Frontend app / vitest-covered scripts / JS toolchain changed'
     value: ${{ steps.classify.outputs.frontend }}
   sidecar:
-    description: 'rdp-sidecar/ changed'
+    description: 'crates/rdp-sidecar/ changed'
     value: ${{ steps.classify.outputs.sidecar }}
   scripts:
     description: 'Shell / cmd scripts changed'
@@ -35,7 +35,7 @@ outputs:
     description: 'Dependency manifests / lockfiles changed'
     value: ${{ steps.classify.outputs.deps }}
   agent:
-    description: 'Anything termihub-agent builds from (agent/, core/, workspace manifests) changed'
+    description: 'Anything termihub-agent builds from (crates/agent/, crates/core/, workspace manifests) changed'
     value: ${{ steps.classify.outputs.agent }}
   workflows:
     description: 'GitHub Actions workflows / CI plumbing (.github/) changed'
@@ -44,7 +44,7 @@ outputs:
     description: 'Workspace Rust sources changed, code or comment-only (fmt + Rustdoc, #3903)'
     value: ${{ steps.classify.outputs.rustdoc }}
   plugin_fuzz:
-    description: 'Anything the workspace-excluded plugin-runner/fuzz crate builds from changed (#4257)'
+    description: 'Anything the workspace-excluded crates/plugin-runner/fuzz crate builds from changed (#4257)'
     value: ${{ steps.classify.outputs.plugin_fuzz }}
   tests:
     description: >-

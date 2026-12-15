@@ -2,7 +2,7 @@
  * Type-level checks for the plugin frontend types (#1993).
  *
  * These construct fully-typed sample values that mirror the Rust manifest model
- * (`core/src/plugin/manifest.rs`). Because the
+ * (`crates/core/src/plugin/manifest.rs`). Because the
  * values are annotated with the exported interfaces, any drift in the type
  * definitions (a renamed/removed field, a widened union) fails `tsc` during the
  * build — the runtime assertions are secondary, the compile-time shape is the point.

@@ -1,6 +1,6 @@
 """SSH keyboard-interactive / OTP prompts, app level (#3371, #3377, #4005).
 
-The core suite (``core/tests/ssh_mfa.rs``) proves the client's
+The core suite (``crates/core/tests/ssh_mfa.rs``) proves the client's
 keyboard-interactive *protocol* against a real OpenSSH; this module proves the
 **app** end of it: the global "SSH authentication" dialog
 (``SshKeyboardInteractivePrompt``) that every SSH connect path raises when a

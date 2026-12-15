@@ -72,7 +72,7 @@ CONTAINER_IMAGE = ALPINE_3
 CONTAINER_WAIT = 180.0
 
 #: Every shell name ``detect_available_shells`` can report on any platform
-#: (core/src/session/shell.rs). The picker and the local editor are probed for
+#: (crates/core/src/session/shell.rs). The picker and the local editor are probed for
 #: each, since neither exposes its option list directly.
 SHELL_CANDIDATES = (
     "zsh",

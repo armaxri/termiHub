@@ -22,9 +22,9 @@
   ],
   "forks": [
     {
-      "path": "vendor/vnc-rs",
+      "path": "crates/vendor/vnc-rs",
       "crate": "vnc-rs",
-      "consumed_by": "core/Cargo.toml path dependency (workspace member)",
+      "consumed_by": "crates/core/Cargo.toml path dependency (workspace member)",
       "parses": "RFB/VNC server messages and framebuffer encodings (Raw, CopyRect, Tight, ZRLE, TRLE, cursor)",
       "upstream_repo": "https://github.com/HsuJv/vnc-rs",
       "upstream_branch": "main",
@@ -101,9 +101,9 @@
       "acknowledged_advisories": []
     },
     {
-      "path": "rdp-sidecar/vendor/ironrdp-rdpdr",
+      "path": "crates/rdp-sidecar/vendor/ironrdp-rdpdr",
       "crate": "ironrdp-rdpdr",
-      "consumed_by": "rdp-sidecar/Cargo.toml [patch.crates-io]",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml [patch.crates-io]",
       "parses": "RDPDR device-redirection PDUs from RDP servers (server announce, capabilities, drive/printer/smartcard I/O requests)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -131,7 +131,7 @@
       "acknowledged_advisories": []
     },
     {
-      "path": "vendor/serial2",
+      "path": "crates/vendor/serial2",
       "crate": "serial2",
       "consumed_by": "Cargo.toml [patch.crates-io] (excluded from the workspace)",
       "parses": "serial-port configuration (termios) and raw byte I/O with attached serial devices",
@@ -162,8 +162,8 @@
   "watched": [
     {
       "crate": "ironrdp-async",
-      "consumed_by": "rdp-sidecar/Cargo.lock, transitive via ironrdp-tokio",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.lock, transitive via ironrdp-tokio",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -177,8 +177,8 @@
     },
     {
       "crate": "ironrdp-bulk",
-      "consumed_by": "rdp-sidecar/Cargo.lock, transitive via ironrdp-dvc, ironrdp-session",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.lock, transitive via ironrdp-dvc, ironrdp-session",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -192,8 +192,8 @@
     },
     {
       "crate": "ironrdp-cliprdr",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -206,7 +206,7 @@
       },
       "pending": [
         {
-          "summary": "Ignore the clipDataId of a File Contents Request when clipboard locking is not negotiated (the sidecar's SidecarCliprdr fix-up in rdp-sidecar/src/cliprdr_channel.rs drops it until released)",
+          "summary": "Ignore the clipDataId of a File Contents Request when clipboard locking is not negotiated (the sidecar's SidecarCliprdr fix-up in crates/rdp-sidecar/src/cliprdr_channel.rs drops it until released)",
           "refs": [
             "https://github.com/Devolutions/IronRDP/issues/2747",
             "https://github.com/Devolutions/IronRDP/pull/2748",
@@ -217,8 +217,8 @@
     },
     {
       "crate": "ironrdp-connector",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "Connector fixes on upstream master are not in 0.12.0 and are pending a release for #5139 (see pending); also the RDP connection sequence from RDP servers (#7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -232,8 +232,8 @@
     },
     {
       "crate": "ironrdp-core",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -247,8 +247,8 @@
     },
     {
       "crate": "ironrdp-displaycontrol",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -262,8 +262,8 @@
     },
     {
       "crate": "ironrdp-dvc",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -277,8 +277,8 @@
     },
     {
       "crate": "ironrdp-egfx",
-      "consumed_by": "rdp-sidecar/Cargo.lock, transitive via ironrdp-session",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.lock, transitive via ironrdp-session",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -292,8 +292,8 @@
     },
     {
       "crate": "ironrdp-error",
-      "consumed_by": "rdp-sidecar/Cargo.lock, transitive via ironrdp-core, ironrdp-connector, ironrdp-pdu, ironrdp-session",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.lock, transitive via ironrdp-core, ironrdp-connector, ironrdp-pdu, ironrdp-session",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -307,8 +307,8 @@
     },
     {
       "crate": "ironrdp-graphics",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -322,8 +322,8 @@
     },
     {
       "crate": "ironrdp-pdu",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -337,8 +337,8 @@
     },
     {
       "crate": "ironrdp-rdpei",
-      "consumed_by": "rdp-sidecar/Cargo.lock, transitive via ironrdp-session",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.lock, transitive via ironrdp-session",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -352,8 +352,8 @@
     },
     {
       "crate": "ironrdp-rdpsnd",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -367,8 +367,8 @@
     },
     {
       "crate": "ironrdp-session",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -382,8 +382,8 @@
     },
     {
       "crate": "ironrdp-svc",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -397,8 +397,8 @@
     },
     {
       "crate": "ironrdp-tls",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
@@ -412,8 +412,8 @@
     },
     {
       "crate": "ironrdp-tokio",
-      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
-      "lockfile": "rdp-sidecar/Cargo.lock",
+      "consumed_by": "crates/rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "crates/rdp-sidecar/Cargo.lock",
       "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",

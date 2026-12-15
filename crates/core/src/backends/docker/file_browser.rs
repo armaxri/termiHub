@@ -400,7 +400,7 @@ impl FileBrowser for DockerFileBrowser {
     }
 }
 
-// --- Parsing helpers (ported from agent/src/files/docker.rs) ---
+// --- Parsing helpers (ported from crates/agent/src/files/docker.rs) ---
 
 /// Parse a listing record's mtime epoch-seconds value into whole seconds.
 ///

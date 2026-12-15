@@ -47,10 +47,10 @@ pub const IP: &str = "[ip]";
 pub const MAC: &str = "[mac]";
 
 /// The shared secret key-name list (#4430), also read by the frontend
-/// `redactLogText` (`src/utils/redactLogText.ts`). Both build their key pattern
+/// `redactLogText` (`app/src/utils/redactLogText.ts`). Both build their key pattern
 /// from it with the same algorithm and are pinned by the shared vectors in
-/// `src/test/fixtures/redaction/secret-text-vectors.json`, so they cannot drift.
-const SECRET_KEY_WORDS_JSON: &str = include_str!("../../../src/data/secret-key-words.json");
+/// `app/src/test/fixtures/redaction/secret-text-vectors.json`, so they cannot drift.
+const SECRET_KEY_WORDS_JSON: &str = include_str!("../../../../app/src/data/secret-key-words.json");
 
 /// Longest identifier prefix scanned before a secret word.
 const MAX_KEY_PREFIX: usize = 64;
@@ -78,7 +78,7 @@ fn any_case(text: &str) -> String {
 }
 
 /// The secret key-name pattern, built from [`SECRET_KEY_WORDS_JSON`] exactly as
-/// `secretKeyPattern` in `src/utils/redactLogText.ts` builds it.
+/// `secretKeyPattern` in `app/src/utils/redactLogText.ts` builds it.
 ///
 /// It has no capture groups and is **case-sensitive by construction** (no
 /// `(?i)` around it): the camelCase alternative relies on the case of the first
@@ -174,7 +174,7 @@ pub fn secret_key_terms() -> &'static [Vec<String>] {
 /// to the whole name, or to any `.`-separated segment of it (`key.passphrase`).
 ///
 /// Structured classifiers (`protocol::log_frame::is_secret_field`) build on
-/// this so a word added to `src/data/secret-key-words.json` is a secret field
+/// this so a word added to `app/src/data/secret-key-words.json` is a secret field
 /// name too, not only a secret key in free text. Fails closed: if the shared
 /// pattern cannot be built every name is treated as secret.
 pub fn is_secret_key_name(name: &str) -> bool {

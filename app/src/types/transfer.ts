@@ -20,7 +20,7 @@ export type { TransferQueueState };
  * The transfer direction, a Transfer Queue row ({@link TransferEntry}, #1337)
  * and its registration-time seed ({@link TransferSeed}, #1632) are generated via
  * ts-rs (#3088) from the authoritative transfer projection in
- * `src-tauri/src/transfers_projection/store.rs`.
+ * `app/src-tauri/src/transfers_projection/store.rs`.
  */
 export type { TransferDirection, TransferEntry, TransferSeed };
 
@@ -101,7 +101,7 @@ export function computeEtaSeconds(input: EtaInput): number | null {
  * pre-event registration seed (#1632). Progress/throughput are unknown until the
  * first `transfer-progress` event folds over this row.
  *
- * @internal Only the transfer test harness (src/test/transferHarness.ts) folds with it, mirroring
+ * @internal Only the transfer test harness (app/src/test/transferHarness.ts) folds with it, mirroring
  * the Rust store.
  */
 export function transferEntryFromSeed(seed: TransferSeed, now: number): TransferEntry {
@@ -154,7 +154,7 @@ export function stateFromPhase(phase: TransferProgress["phase"]): TransferQueueS
  * taken from the event when present (#1531) and otherwise carried over from
  * `prev`. `now` is the current wall-clock ms (injected for deterministic tests).
  *
- * @internal Only the transfer test harness (src/test/transferHarness.ts) folds with it, mirroring
+ * @internal Only the transfer test harness (app/src/test/transferHarness.ts) folds with it, mirroring
  * the Rust store.
  */
 export function transferEntryFromProgress(

@@ -37,7 +37,7 @@ describe("windowTitle (#7187)", () => {
 
 /**
  * The backend paints a new window in the saved theme before the frontend loads
- * (`src-tauri/src/window/chrome.rs`), from its own copy of each built-in
+ * (`app/src-tauri/src/window/chrome.rs`), from its own copy of each built-in
  * theme's color scheme and background. Keep that copy in step with the themes.
  */
 describe("backend startup colours (#7187)", () => {

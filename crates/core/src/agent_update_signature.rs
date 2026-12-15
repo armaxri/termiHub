@@ -36,7 +36,7 @@
 //! - **Signature sidecar** — `<binary>.sig`, published next to `<binary>` and
 //!   `<binary>.sha256`: the 64-byte signature, standard base64, one line
 //!   (surrounding whitespace ignored).
-//! - **Trusted key** — `agent/keys/update-signing.pub.pem`, compiled into this
+//! - **Trusted key** — `crates/agent/keys/update-signing.pub.pem`, compiled into this
 //!   crate (and so into both the agent and the desktop) via `include_str!`: one or more PEM `PUBLIC KEY` (SubjectPublicKeyInfo) blocks
 //!   holding raw Ed25519 keys. More than one block is accepted so a key can be
 //!   rotated with an overlap window. Text outside the blocks is ignored. The
@@ -307,7 +307,7 @@ pub mod test_support {
 
     /// Parse an Ed25519 private key from an `openssl genpkey` PKCS#8 PEM (text
     /// outside the `PRIVATE KEY` block ignored). Used to load the committed
-    /// TEST-ONLY key (`agent/keys/test-only/`, #4083).
+    /// TEST-ONLY key (`crates/agent/keys/test-only/`, #4083).
     pub fn signing_key_from_pkcs8_pem(pem: &str) -> SigningKey {
         /// DER prefix of an Ed25519 PKCS#8 v1 private key (RFC 8410); the
         /// 32-byte seed follows it.
@@ -516,7 +516,7 @@ mod tests {
         let embedded = parse_public_keys_pem(EMBEDDED_PUBLIC_KEYS_PEM);
         assert!(
             !embedded.contains(&test_keys[0]),
-            "the TEST-ONLY key must never be added to agent/keys/update-signing.pub.pem"
+            "the TEST-ONLY key must never be added to crates/agent/keys/update-signing.pub.pem"
         );
         // And a real signature made with the committed private half is refused
         // by both shipped policies.

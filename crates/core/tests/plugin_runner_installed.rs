@@ -2,7 +2,7 @@
 //! the runner of a **per-machine install**, as a **standard user** (#4252).
 //!
 //! The host grants each plugin's AppContainer SID read + execute on the runner
-//! executable and its folder (`core/src/plugin/sandbox/appcontainer.rs`). In
+//! executable and its folder (`crates/core/src/plugin/sandbox/appcontainer.rs`). In
 //! `C:\Program Files\termiHub` a standard user may not rewrite that ACL, so the
 //! grant is refused and the runner must stay startable through the folder's
 //! inherited "ALL RESTRICTED APPLICATION PACKAGES" read + execute entry. The
@@ -92,7 +92,7 @@ async fn echo_backend_loads_in_its_lpac_from_a_per_machine_install() {
     }
 
     let work = tempfile::TempDir::new().unwrap();
-    let manifest = include_str!("../../examples/plugins/echo-backend/manifest.json");
+    let manifest = include_str!("../../../examples/plugins/echo-backend/manifest.json");
     let echo = install_plugin(work.path(), &echo_lib, manifest);
     let registry = Arc::new(Mutex::new(ConnectionTypeRegistry::new()));
     let host = PluginHost::new(&echo.root, Arc::clone(&registry))

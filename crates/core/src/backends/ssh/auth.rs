@@ -821,7 +821,7 @@ mod tests {
     /// login through the password-fallback path, prompting only for the OTP.
     ///
     /// The genuine partial-success → [`KiMode::SecondFactor`] path is covered
-    /// live against OpenSSH by `core/tests/ssh_mfa.rs` (#3384).
+    /// live against OpenSSH by `crates/core/tests/ssh_mfa.rs` (#3384).
     #[tokio::test]
     async fn first_factor_policy_completes_via_password_fallback_with_otp() {
         let (mut session, _observed) = ki_connect(Script {
@@ -853,7 +853,7 @@ mod tests {
     /// `SecondFactorFailed` — the saved password survives. Since russh 0.64
     /// (#773) the in-process server reports that partial success like a real
     /// sshd (0.61 cleared it, #5498); end to end against OpenSSH this is
-    /// `core/tests/ssh_mfa.rs` (#3384).
+    /// `crates/core/tests/ssh_mfa.rs` (#3384).
     #[tokio::test]
     async fn wrong_otp_after_partial_password_success_is_second_factor_failed() {
         let (mut session, _observed) = ki_connect(Script {

@@ -9,7 +9,7 @@
 # is generated in WORK, used to sign the one bundle the feed serves, and deleted
 # right after. The builds are test builds (test bridge on) whose updater config
 # comes from a --config fragment (update-rehearsal.mjs config); release.yml
-# merges src-tauri/tauri.updater.conf.json instead and never sees this.
+# merges app/src-tauri/tauri.updater.conf.json instead and never sees this.
 #
 #   keygen --signer BIN --work DIR
 #       Generate the throw-away key pair in WORK/key (random password beside it).
@@ -41,7 +41,7 @@
 #
 # Windows (#6298): the test build carries the instance's TERMIHUB_* variables
 # across the Windows Installer restart (a test-bridge-only seam,
-# src-tauri/src/utils/installer_identity.rs); release builds keep refusing the
+# app/src-tauri/src/utils/installer_identity.rs); release builds keep refusing the
 # in-place update to an isolated instance. Paths written to WORK/rehearsal.env
 # are Windows paths there, for the native Python the system test runs on.
 #

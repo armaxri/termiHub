@@ -8,7 +8,7 @@ termiHub's third-party attribution has two parts:
    RDP sidecar are built from hundreds of Rust crates and npm packages whose
    licenses require their copyright notice and license text to accompany the
    binary. These notices are **generated from the real dependency graph**
-   (`Cargo.lock`, `rdp-sidecar/Cargo.lock`, `pnpm-lock.yaml`) into
+   (`Cargo.lock`, `crates/rdp-sidecar/Cargo.lock`, `pnpm-lock.yaml`) into
    `THIRD_PARTY_NOTICES.txt` by `pnpm notices:generate` at release time. Every
    installer bundles that file — it is what the in-app **About → Third-Party
    Licenses** viewer shows — and each release publishes it as
@@ -42,7 +42,7 @@ checklist.
   [`Microsoft.Windows.Console.ConPTY`](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY)
   NuGet package
 - **Version:** 1.24.261001001 — pinned, with SHA-256 checksums of the package and
-  of both files, in `src-tauri/packaging/windows/conpty.env`
+  of both files, in `app/src-tauri/packaging/windows/conpty.env`
 - **Upstream / source:** <https://github.com/microsoft/terminal>
 - **License:** MIT, © Microsoft Corporation
 - **License text:** [`licenses/MIT-microsoft-terminal.txt`](MIT-microsoft-terminal.txt)
@@ -59,23 +59,23 @@ checklist.
 ## Bundled fonts
 
 The frontend bundle (`frontendDist`, so every installer) carries three vendored
-font families. `pnpm notices:check` fails when a font file under `src/` or
-`public/` has no license entry (#4357).
+font families. `pnpm notices:check` fails when a font file under `app/src/` or
+`app/public/` has no license entry (#4357).
 
 ### Geist (UI typeface)
 
-- **Component:** Geist variable font, `src/assets/fonts/Geist-Variable.woff2`
+- **Component:** Geist variable font, `app/src/assets/fonts/Geist-Variable.woff2`
   (emitted as `assets/Geist-Variable-*.woff2`), #2673
 - **Upstream / source:** <https://github.com/vercel/geist-font>
 - **License:** SIL Open Font License 1.1 (OFL-1.1), © 2023 Vercel, in
   collaboration with basement.studio
 - **License text:** [`licenses/OFL-1.1-geist.txt`](OFL-1.1-geist.txt)
-  (the same text sits next to the font as `src/assets/fonts/Geist-OFL.txt`)
+  (the same text sits next to the font as `app/src/assets/fonts/Geist-OFL.txt`)
 
 ### DejaVuSansM Nerd Font Mono (default terminal font)
 
-- **Component:** `public/fonts/DejaVuSansMNerdFontMono-Regular.woff2` and
-  `public/fonts/DejaVuSansMNerdFontMono-Bold.woff2` (copied to the bundle as
+- **Component:** `app/public/fonts/DejaVuSansMNerdFontMono-Regular.woff2` and
+  `app/public/fonts/DejaVuSansMNerdFontMono-Bold.woff2` (copied to the bundle as
   `fonts/`), Nerd Fonts 3.5.1 build of DejaVu Sans Mono 2.37, converted
   unmodified from the release TTFs to WOFF2, #6380
 - **Upstream / source:** <https://github.com/ryanoasis/nerd-fonts> (v3.5.1);
@@ -90,8 +90,8 @@ font families. `pnpm notices:check` fails when a font file under `src/` or
 
 ### MesloLGS Nerd Font Mono (terminal font, previous default)
 
-- **Component:** `public/fonts/MesloLGSNerdFontMono-Regular.ttf` and
-  `public/fonts/MesloLGSNerdFontMono-Bold.ttf` (copied to the bundle as
+- **Component:** `app/public/fonts/MesloLGSNerdFontMono-Regular.ttf` and
+  `app/public/fonts/MesloLGSNerdFontMono-Bold.ttf` (copied to the bundle as
   `fonts/`), Nerd Fonts 3.3.0 build of Meslo LG S, #123
 - **Upstream / source:** <https://github.com/ryanoasis/nerd-fonts> (v3.3.0);
   base font <https://github.com/andreberg/Meslo-Font>
@@ -154,7 +154,7 @@ VcXsrv version remains publicly available, at no charge, from the upstream
 repository above at the matching release tag.
 
 The winget install command termiHub runs is defined by
-`WINGET_INSTALL_VCXSRV_COMMAND` in `src-tauri/src/terminal/xserver/types.rs`
+`WINGET_INSTALL_VCXSRV_COMMAND` in `app/src-tauri/src/terminal/xserver/types.rs`
 (package id `marha.VcXsrv`).
 
 ---
@@ -186,12 +186,12 @@ in `EXTERNAL_TEXTS` (`scripts/internal/third-party-notices.mjs`, listing the
 font files in `fonts`) and the section above.
 
 When the pinned ConPTY version changes, update the version above together with
-the pins in `src-tauri/packaging/windows/conpty.env` (that file lists the steps).
+the pins in `app/src-tauri/packaging/windows/conpty.env` (that file lists the steps).
 
 When the install command or upstream source for any X server changes:
 
 1. Update `WINGET_INSTALL_VCXSRV_COMMAND` in
-   `src-tauri/src/terminal/xserver/types.rs` (the single source of truth for the
+   `app/src-tauri/src/terminal/xserver/types.rs` (the single source of truth for the
    winget invocation).
 2. Update the corresponding entry and source link in this file to match.
 3. If the upstream license changed, refresh the text under `licenses/`.

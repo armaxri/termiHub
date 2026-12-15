@@ -80,7 +80,7 @@ class TestGuidedRustLiveSmokes(ManualUi):
         """MT-RUST-01: explicit Podman reaches a running Podman machine on macOS.
 
         Runs ``connect_to_runtime_reaches_macos_podman_machine`` (ignored in
-        ``core/src/backends/docker/mod.rs``, #1622). It resolves the machine's
+        ``crates/core/src/backends/docker/mod.rs``, #1622). It resolves the machine's
         ``-api.sock`` socket and reaches the Podman daemon behind it. If no
         machine is running, the operator starts one; the harness never starts,
         stops or changes a Podman machine itself.
@@ -116,7 +116,7 @@ class TestGuidedRustLiveSmokes(ManualUi):
         """MT-RUST-02: a plugged-in USB serial adapter is listed with its USB identity.
 
         Runs ``list_serial_ports_with_usb_identity`` (ignored in
-        ``core/src/session/serial_reconnect_tests.rs``, #5394). The test only
+        ``crates/core/src/session/serial_reconnect_tests.rs``, #5394). The test only
         enumerates the ports and reads their identity; it never opens one, so
         nothing is sent to the adapter or any other device.
         """

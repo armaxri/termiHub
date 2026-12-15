@@ -68,12 +68,12 @@ export function effectiveScaleMode(mode: ScaleMode, fixedResolution: boolean): S
 }
 
 // The core graphical DTOs are generated from their Rust source of truth
-// (core/src/connection/graphical.rs) via ts-rs (ts-rs
+// (crates/core/src/connection/graphical.rs) via ts-rs (ts-rs
 // rollout #3088). `GraphicalSessionState` is also referenced within this file
 // (the state helpers), so it is imported locally and re-exported. The frame and
 // cursor DTOs describe the backend's serde form; the webview receives frames and
 // cursor updates as binary channel messages instead and decodes them with
-// `src/services/remoteDesktopFrames.ts` (#4291).
+// `app/src/services/remoteDesktopFrames.ts` (#4291).
 //
 // `GraphicalSessionState` is the frontend's historical name for the Rust
 // `GraphicalState` string union — the shared graphical-session lifecycle state

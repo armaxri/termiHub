@@ -32,7 +32,7 @@ state such as saved window state) is printed, not failed.
 
 The automated half runs in the nightly System Integration lane on Linux and
 Windows. The resolver and Tauri's path override are unit-tested in
-``src-tauri/src/utils/app_dirs_tests.rs``; the footprint helpers in
+``app/src-tauri/src/utils/app_dirs_tests.rs``; the footprint helpers in
 ``tests/test_portable_staging.py``.
 """
 

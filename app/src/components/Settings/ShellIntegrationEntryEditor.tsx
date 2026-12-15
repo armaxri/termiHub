@@ -12,7 +12,7 @@ const PICKER_VALUE = "__picker__";
 /**
  * Built-in container spawn defaults, shown as placeholders so the user sees what
  * a blank field falls back to. Mirror the Rust constants in
- * `src-tauri/src/spawn/container.rs` (`DEFAULT_CONTAINER_IMAGE` /
+ * `app/src-tauri/src/spawn/container.rs` (`DEFAULT_CONTAINER_IMAGE` /
  * `DEFAULT_MOUNT_TARGET`).
  */
 const DEFAULT_CONTAINER_IMAGE = "ubuntu:22.04";

@@ -266,7 +266,7 @@ export const LANES = [
     sources: [DEVELOP_DISPATCH],
     dispatchPaths: [
       ".github/workflows/release*.yml",
-      "src-tauri/tauri*.conf.json",
+      "app/src-tauri/tauri*.conf.json",
       "scripts/internal/release-*",
     ],
   },

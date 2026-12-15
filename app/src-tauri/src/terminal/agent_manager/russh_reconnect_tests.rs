@@ -109,7 +109,7 @@ fn require_sshd_and_agent() -> Option<(PathBuf, PathBuf)> {
 }
 
 /// Env var that arms the agent's test-only parent-death watchdog (#3641).
-/// Mirrors `PARENT_PID_ENV` in `agent/src/test_parent_watchdog.rs`.
+/// Mirrors `PARENT_PID_ENV` in `crates/agent/src/test_parent_watchdog.rs`.
 const PARENT_PID_ENV: &str = "TERMIHUB_TEST_PARENT_PID";
 
 /// Whether an agent binary's bytes carry the parent-death watchdog. The

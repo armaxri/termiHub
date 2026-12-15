@@ -11,7 +11,7 @@
 //!
 //! The #2154 lift decoupled the servers from Tauri's `AppHandle`; #2192 finished
 //! the job by physically relocating the implementations here (out of
-//! `src-tauri/`) behind the `embedded-servers` cargo feature, so the **same**
+//! `app/src-tauri/`) behind the `embedded-servers` cargo feature, so the **same**
 //! service runs on the desktop host or an agent. The desktop
 //! (`EmbeddedServerManager`) and the agent both register these `Service`
 //! factories and bridge the `EventChannel` to their respective transports.

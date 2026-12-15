@@ -24,7 +24,7 @@ from .hosts import RunHosts, run_hosts
 from .ui import run_recorder
 
 #: Projection region of the session lifecycle (``SESSION_LIFECYCLE_REGION`` in
-#: ``src/store/sessionBridge.ts``): ``{"sessions": {<tabId>: {"status": …}}}``.
+#: ``app/src/store/sessionBridge.ts``): ``{"sessions": {<tabId>: {"status": …}}}``.
 SESSION_LIFECYCLE_REGION = "session-lifecycle"
 
 HOSTKEY_PROMPT = "ssh-hostkey-prompt"

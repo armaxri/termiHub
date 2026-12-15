@@ -1,7 +1,7 @@
 /**
  * Screen reader announcements for state changes the user cannot see (#6595).
  *
- * Two feeds drive the app-level announcer (`src/services/announcer.ts`):
+ * Two feeds drive the app-level announcer (`app/src/services/announcer.ts`):
  *
  * - **Background tabs** — the `session-lifecycle` region. When a tab that is
  *   not on screen (another tab of its pane, another pane's hidden tab, another

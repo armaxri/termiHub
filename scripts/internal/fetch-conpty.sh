@@ -7,12 +7,12 @@
 # next to termihub.exe, and that conpty.dll starts the OpenConsole.exe beside
 # it, which passes those strings through unchanged. This script downloads both
 # from Microsoft's official Microsoft.Windows.Console.ConPTY NuGet package and
-# stages them for src-tauri/tauri.conpty.conf.json, which bundles them next to
+# stages them for app/src-tauri/tauri.conpty.conf.json, which bundles them next to
 # termihub.exe (MSI, NSIS, and the target/<profile>/ dir of a `tauri build`).
 #
 # Supply chain: the binaries are never committed. The package version and the
 # SHA-256 of the package AND of each extracted file are pinned in
-# src-tauri/packaging/windows/conpty.env. A hash mismatch fails the script
+# app/src-tauri/packaging/windows/conpty.env. A hash mismatch fails the script
 # (exit 1) and stages nothing. Files already staged with matching hashes are
 # kept, so a rebuild does not download again.
 #
@@ -20,7 +20,7 @@
 #   --arch   Host architecture of the files (default: x64, the only Windows
 #            desktop target release.yml builds).
 #   --dest   Where to stage conpty.dll + OpenConsole.exe
-#            (default: src-tauri/binaries/conpty, gitignored).
+#            (default: app/src-tauri/binaries/conpty, gitignored).
 #
 # Runs anywhere bash, curl and unzip (or bsdtar, or Python) exist. CI runs it on the
 # Windows runner through Git Bash; scripts/internal/fetch-conpty.cmd is the
@@ -55,10 +55,10 @@ while [ "$#" -gt 0 ]; do
 done
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PIN_FILE="$REPO_ROOT/src-tauri/packaging/windows/conpty.env"
-[ -n "$DEST" ] || DEST="$REPO_ROOT/src-tauri/binaries/conpty"
+PIN_FILE="$REPO_ROOT/app/src-tauri/packaging/windows/conpty.env"
+[ -n "$DEST" ] || DEST="$REPO_ROOT/app/src-tauri/binaries/conpty"
 
-# shellcheck source=SCRIPTDIR/../../src-tauri/packaging/windows/conpty.env
+# shellcheck source=SCRIPTDIR/../../app/src-tauri/packaging/windows/conpty.env
 . "$PIN_FILE"
 
 case "$ARCH" in

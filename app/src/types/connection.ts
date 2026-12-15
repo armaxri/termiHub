@@ -48,19 +48,19 @@ export interface TransferState {
 
 // In-memory representation of a saved connection (with a generated path-based
 // ID). Generated from the Rust `SavedConnection`
-// (src-tauri/src/connection/config.rs) via ts-rs; the
+// (app/src-tauri/src/connection/config.rs) via ts-rs; the
 // CI staleness gate replaces the former hand-rolled Rust drift guard.
 export type { SavedConnection };
 
 // In-memory representation of a folder (with a generated path-based ID).
-// Generated from the Rust `ConnectionFolder` (src-tauri/src/connection/config.rs)
+// Generated from the Rust `ConnectionFolder` (app/src-tauri/src/connection/config.rs)
 // via ts-rs.
 export type { ConnectionFolder };
 
 /**
  * A single jump host (bastion) hop in an SSH `ProxyJump` chain.
  *
- * Generated from the Rust `JumpHostConfig` (`core/src/config/mod.rs`) via ts-rs.
+ * Generated from the Rust `JumpHostConfig` (`crates/core/src/config/mod.rs`) via ts-rs.
  * Stored inline on an SSH connection's `proxyJump` array. A hop
  * either carries the inline connection fields or references a saved SSH
  * connection by `connectionId`, which the backend expands to inline fields at
@@ -73,7 +73,7 @@ export type { JumpHostConfig };
  * SSH-connection settings the connection editor manages directly (as opposed to
  * the schema-driven fields rendered by `ConnectionSettingsForm`). They live as
  * sibling keys on the connection's unstructured `settings` record and mirror the
- * Rust `SshConfig` (`core/src/config/mod.rs`).
+ * Rust `SshConfig` (`crates/core/src/config/mod.rs`).
  */
 export interface SshEditorSettings {
   /**
@@ -143,12 +143,12 @@ export type { HostKeySelection } from "./generated/HostKeySelection";
 export type { HostKeyImportResult } from "./generated/HostKeyImportResult";
 
 // The connection tree's source of truth is the Rust on-disk
-// `ConnectionTreeNode` (`src-tauri/src/connection/config.rs`). It never crosses
+// `ConnectionTreeNode` (`app/src-tauri/src/connection/config.rs`). It never crosses
 // IPC: storage flattens it into the generated `ConnectionFolder` /
 // `SavedConnection` above, which are what the frontend consumes. The former
 // hand-written `ConnectionTreeItem` mirror had no consumers and was removed.
 
-// Generated from the Rust `ExternalFileConfig` (src-tauri/src/connection/settings.rs)
+// Generated from the Rust `ExternalFileConfig` (app/src-tauri/src/connection/settings.rs)
 // via ts-rs. Imported at the top of this module; re-exported here.
 export type { ExternalFileConfig };
 
@@ -160,12 +160,12 @@ export type { RecoveryWarning } from "./generated/RecoveryWarning";
 
 /**
  * Info about a connection type from the backend registry. Generated from core's
- * `ConnectionTypeInfo` (`core/src/connection/registry.rs`) via ts-rs (#3088).
+ * `ConnectionTypeInfo` (`crates/core/src/connection/registry.rs`) via ts-rs (#3088).
  */
 export type { ConnectionTypeInfo };
 
 // Runtime behaviour preferences for a connected remote agent.
-// Generated from the Rust `AgentSettings` (src-tauri/src/connection/config.rs)
+// Generated from the Rust `AgentSettings` (app/src-tauri/src/connection/config.rs)
 // via ts-rs. The default *value* below stays
 // hand-written — ts-rs generates types, not values.
 export type { AgentSettings };
@@ -182,7 +182,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
 };
 
 // Capabilities reported by a connected remote agent — generated from the Rust
-// `AgentCapabilities` (`src-tauri/src/terminal/agent_manager/types.rs`) via
+// `AgentCapabilities` (`app/src-tauri/src/terminal/agent_manager/types.rs`) via
 // ts-rs (#3802).
 export type { AgentCapabilities };
 export type { FavoriteConnectionDetails };
@@ -235,7 +235,7 @@ export type PersistentRunState =
  * A saved connection's id changed from `oldId` to `newId` — a rename or move of
  * the connection or of a folder above it (#3569). Payload item of the backend
  * `connection-ids-changed` event (#3579). Generated from the Rust
- * `ConnectionIdChange` (`src-tauri/src/connection/id_changes.rs`) via ts-rs.
+ * `ConnectionIdChange` (`app/src-tauri/src/connection/id_changes.rs`) via ts-rs.
  */
 export type { ConnectionIdChange } from "./generated/ConnectionIdChange";
 
@@ -252,10 +252,10 @@ export interface PersistentSessionEntry {
 // ── Layout / activity bar ─────────────────────────────────────────────────
 
 // The persisted layout is generated from the Rust `LayoutConfig`
-// (`src-tauri/src/connection/settings.rs`) via ts-rs (#3088).
+// (`app/src-tauri/src/connection/settings.rs`) via ts-rs (#3088).
 export type { LayoutConfig };
 
-// Settings sub-DTOs generated from `src-tauri/src/connection/settings.rs` via
+// Settings sub-DTOs generated from `app/src-tauri/src/connection/settings.rs` via
 // ts-rs (#3088).
 export type { SerialPortScanPrefix, CustomLanguageGrammar, UpdateSettings };
 
@@ -297,7 +297,7 @@ export const LAYOUT_PRESETS: Record<string, LayoutConfig> = {
 };
 
 // Shell context-menu / CLI-spawn integration settings and status (epic #1363),
-// generated from `src-tauri/src/connection/shell_integration.rs` via ts-rs
+// generated from `app/src-tauri/src/connection/shell_integration.rs` via ts-rs
 // (#3088).
 export type { ShellEntryVisibility } from "./generated/ShellEntryVisibility";
 export type { ShellEntry } from "./generated/ShellEntry";
@@ -305,7 +305,7 @@ export type { ShellIntegrationSettings } from "./generated/ShellIntegrationSetti
 export type { DetectedFileManager } from "./generated/DetectedFileManager";
 export type { ShellIntegrationStatus } from "./generated/ShellIntegrationStatus";
 
-// Generated from the Rust `AppSettings` (`src-tauri/src/connection/settings.rs`)
+// Generated from the Rust `AppSettings` (`app/src-tauri/src/connection/settings.rs`)
 // via ts-rs (#3802). Frontend-owned shapes the backend stores
 // opaquely (`customThemes`, `syntaxHighlighting`, `shellIntegration`) are typed
 // through ts-rs overrides that point back at their frontend definitions.
@@ -325,7 +325,7 @@ export type { ConfigMigrationResult } from "./generated/ConfigMigrationResult";
 
 /**
  * A file browser directory entry, generated from the core `FileEntry`
- * (`core/src/files/mod.rs`) via ts-rs. `writable` is a cheap, conservative hint
+ * (`crates/core/src/files/mod.rs`) via ts-rs. `writable` is a cheap, conservative hint
  * (`null` when unknown); the authoritative per-file answer comes from the
  * `sftp_check_writable` command. `isSymlink`/`symlinkTarget` are optional so
  * payloads persisted before those fields existed still decode.

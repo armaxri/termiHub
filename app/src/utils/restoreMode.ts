@@ -16,7 +16,7 @@ import type { RestoreTabInfo } from "@/types/generated/RestoreTabInfo";
 import type { RestoreTabTarget } from "@/types/generated/RestoreTabTarget";
 
 // The restore-dialog DTOs returned by `restore_summarize_last_session` are
-// generated via ts-rs from `core/src/restore_mode.rs` (#3088).
+// generated via ts-rs from `crates/core/src/restore_mode.rs` (#3088).
 export type { RestorePrompt, RestoreTabInfo, RestoreTabTarget };
 
 /** The three restore modes (generated from the Rust settings enum, #3802). */

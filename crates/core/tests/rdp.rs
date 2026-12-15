@@ -15,7 +15,7 @@
 //!
 //! Requires: `cd tests/docker && docker compose --profile rdp up -d` and a
 //! built sidecar (`./scripts/build-rdp-sidecar.sh`). The helper is taken from
-//! `$TERMIHUB_RDP_HELPER`, else `rdp-sidecar/target/{debug,release}/`. Skips
+//! `$TERMIHUB_RDP_HELPER`, else `crates/rdp-sidecar/target/{debug,release}/`. Skips
 //! gracefully when either is missing — unless `TERMIHUB_REQUIRE_DOCKER=1`, where
 //! a missing fixture or helper is a hard failure.
 //!

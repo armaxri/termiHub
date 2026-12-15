@@ -9,7 +9,7 @@
  * a real viewport size and a working scroll before its rows mount and its
  * keyboard-nav scroll-into-view behaves like a browser.
  *
- * This used to live as an always-on block in the global `src/test/setup.ts`,
+ * This used to live as an always-on block in the global `app/src/test/setup.ts`,
  * where it monkey-patched a hard-coded `2000px` box onto `HTMLElement.prototype`
  * for *every* test regardless of the component under test — a hidden global
  * constant that reduced test trustworthiness. It is now an explicit,

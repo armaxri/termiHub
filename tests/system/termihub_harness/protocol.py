@@ -8,7 +8,7 @@ be matched back to its request:
     runner -> app : {"id": <int>, "command": {"action": ..., ...}}
     app -> runner : {"id": <int>, "response": {"ok": <bool>, "action": ..., ...}}
 
-This mirrors ``src/testbridge/wsProtocol.ts`` exactly; the two implementations
+This mirrors ``app/src/testbridge/wsProtocol.ts`` exactly; the two implementations
 are kept in parity as the command vocabulary evolves.
 """
 
@@ -26,7 +26,7 @@ Command = dict[str, Any]
 Response = dict[str, Any]
 
 # Every ``action`` the bridge understands — the Python mirror of the TypeScript
-# ``BridgeCommand`` union in ``src/testbridge/protocol.ts``. The contract test
+# ``BridgeCommand`` union in ``app/src/testbridge/protocol.ts``. The contract test
 # (tests/test_bridge_protocol_contract.py) fails when this set, the TS
 # union, the in-app dispatcher, the Driver verbs in ``bridge.py`` or the fake
 # app's handler drift apart, so add a new command to all of them together.
@@ -125,7 +125,7 @@ def decode_response(data: str) -> Optional[tuple[int, Response]]:
 # (``ws://127.0.0.1:<port>/?window=<label>``), read by the runner at the
 # handshake. An untagged connection (an older app build) is the main window, so
 # single-window suites are unaffected. Mirrors ``bridgeWindowFromRequestPath`` in
-# ``src/testbridge/wsProtocol.ts``.
+# ``app/src/testbridge/wsProtocol.ts``.
 
 #: The window a connection without a ``window`` parameter belongs to.
 MAIN_WINDOW = "main"

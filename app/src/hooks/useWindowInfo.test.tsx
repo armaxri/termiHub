@@ -13,7 +13,7 @@ vi.mock("@/services/api", () => ({
   listWindows: (...args: unknown[]) => listWindows(...args),
 }));
 
-// getCurrentWindow / listen are stubbed globally in src/test/setup.ts.
+// getCurrentWindow / listen are stubbed globally in app/src/test/setup.ts.
 
 function Probe({ onState }: { onState: (s: WindowInfoState) => void }) {
   onState(useWindowInfo());

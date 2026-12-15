@@ -105,7 +105,7 @@ export async function drainPendingLazyImports(when: string): Promise<Error | nul
   return new Error(
     `A React.lazy import was still loading ${when} (#5370):\n${modules}\n` +
       "A test that ends with a lazy import in flight corrupts the coverage report for that " +
-      "module (see src/test/lazyImportGuard.ts). Stub the lazy surface with vi.mock when the " +
+      "module (see app/src/test/lazyImportGuard.ts). Stub the lazy surface with vi.mock when the " +
       "test does not need it, or await what the lazy component renders when it does."
   );
 }

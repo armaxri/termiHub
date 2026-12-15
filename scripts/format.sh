@@ -13,7 +13,7 @@ if [ ! -d node_modules ]; then
 fi
 
 echo "=== Frontend: Prettier ==="
-pnpm exec prettier --write "src/**/*.{ts,tsx,css}"
+pnpm exec prettier --write "app/src/**/*.{ts,tsx,css}"
 
 echo ""
 echo "=== Markdown: Prettier + markdownlint ==="

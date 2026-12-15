@@ -337,7 +337,7 @@ pub fn preview(
 /// A plugin directory change a restore stages: the directory's final files,
 /// or `None` to remove it.
 pub struct StagedDir {
-    /// Relative to the config dir: `plugins/<id>`.
+    /// Relative to the config dir: `docs/plugin-index/<id>`.
     pub rel: String,
     pub files: Option<Vec<(String, Vec<u8>)>>,
 }

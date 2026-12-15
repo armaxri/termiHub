@@ -52,7 +52,7 @@ MARKER_RENDER_BUDGET = 25.0
 MARKER_SLOW_SECONDS = 5.0
 
 #: Live WebGL contexts the terminal pool may hold at once
-#: (``DEFAULT_WEBGL_CONTEXT_CAPACITY`` in ``src/components/Terminal/webglRenderer.ts``,
+#: (``DEFAULT_WEBGL_CONTEXT_CAPACITY`` in ``app/src/components/Terminal/webglRenderer.ts``,
 #: kept below the engines' cap of 16 so they never force-lose a context).
 WEBGL_CONTEXT_CAPACITY = 12
 

@@ -433,7 +433,7 @@ have focus: a tab, a Services row, a tree row, the command palette. They are
 bound to the focused widget, so they never reach a terminal, and they cannot be
 rebound. The shortcuts overlay (<kbd>F1</kbd>) lists them all in its **In lists
 and tabs** group, for the platform you are running on. The sections below list
-the same keys; both come from one table in the code (`src/services/localKeys.ts`),
+the same keys; both come from one table in the code (`app/src/services/localKeys.ts`),
 which is also what the widgets announce to screen readers.
 
 ## Session tab keys

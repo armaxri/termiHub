@@ -115,7 +115,7 @@ pub fn parse_line(line: &str) -> StderrLine {
 
 /// Whether a field named `name` holds a secret and must never be logged.
 ///
-/// Driven by the shared secret-word list `src/data/secret-key-words.json`
+/// Driven by the shared secret-word list `app/src/data/secret-key-words.json`
 /// (#4701) that the free-text redactors also use, so every word they mask is a
 /// secret field name here too. A name is secret when:
 ///

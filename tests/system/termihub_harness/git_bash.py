@@ -4,7 +4,7 @@ The Windows-shells port (``tests/system/tests/test_windows_shells.py``) can driv
 a local connection with ``shell="gitbash"``, but Git Bash — unlike PowerShell and
 cmd.exe — is only present when Git for Windows is installed. The backend detects
 it by probing a fixed set of install paths (``GIT_BASH_PATHS`` in
-``core/src/session/shell.rs``); if none exist, ``gitbash`` never appears among the
+``crates/core/src/session/shell.rs``); if none exist, ``gitbash`` never appears among the
 detected shells and the editor's ``field-shell`` dropdown omits it.
 
 So the suite gates its Git Bash case on the host directly — exactly as the backend
@@ -20,7 +20,7 @@ import os
 import sys
 from collections.abc import Iterable
 
-# Mirror of the Rust ``GIT_BASH_PATHS`` (``core/src/session/shell.rs``): the fixed
+# Mirror of the Rust ``GIT_BASH_PATHS`` (``crates/core/src/session/shell.rs``): the fixed
 # install locations the backend probes for Git Bash. Keep in lockstep with the
 # backend so the Python gate and the app agree on availability.
 GIT_BASH_PATHS: tuple[str, ...] = (

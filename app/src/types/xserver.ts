@@ -5,7 +5,7 @@
  */
 
 // The X server status/progress/consent DTOs are generated from their Rust source
-// of truth (`src-tauri/src/terminal/xserver/types.rs`) via ts-rs
+// of truth (`app/src-tauri/src/terminal/xserver/types.rs`) via ts-rs
 // (ts-rs rollout #3088).
 export type { XServerStatusReport } from "./generated/XServerStatusReport";
 export type { XServerProgress } from "./generated/XServerProgress";

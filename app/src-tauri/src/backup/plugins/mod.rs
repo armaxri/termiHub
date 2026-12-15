@@ -4,7 +4,7 @@
 //! # What is (and is not) backed up
 //!
 //! - **Packages** — every file of each installed plugin directory
-//!   (`plugins/<id>/…`, the extracted package including its `signature.json`),
+//!   (`docs/plugin-index/<id>/…`, the extracted package including its `signature.json`),
 //!   base64-encoded. Plugins larger than [`MAX_PLUGIN_BACKUP_BYTES`], or that
 //!   would push the section past [`MAX_PLUGINS_BACKUP_TOTAL_BYTES`], are
 //!   **skipped with a warning** so a backup stays bounded (reinstall them from
@@ -109,7 +109,7 @@ pub struct PluginPackage {
     pub files: Vec<PluginFile>,
 }
 
-/// One file of a plugin: its `/`-separated path inside `plugins/<id>/` and its
+/// One file of a plugin: its `/`-separated path inside `docs/plugin-index/<id>/` and its
 /// base64 content.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -412,7 +412,7 @@ pub fn is_restorable_root_file(rel: &str) -> bool {
 }
 
 /// Whether `rel` (relative to the config dir) is a plugin directory a restore
-/// may write or remove (`plugins/<valid id>`).
+/// may write or remove (`docs/plugin-index/<valid id>`).
 pub fn is_restorable_plugin_dir(rel: &str) -> bool {
     rel.strip_prefix(PLUGINS_DIR)
         .and_then(|r| r.strip_prefix('/'))

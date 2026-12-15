@@ -7,7 +7,7 @@
 //! The deferred-update machinery is already covered in three places, and each
 //! deliberately stops short of the one thing this suite exercises:
 //!
-//! - **`agent/src/session/manager.rs` unit tests** drive `request_deferred_update`
+//! - **`crates/agent/src/session/manager.rs` unit tests** drive `request_deferred_update`
 //!   and the last-disconnect apply against an **injected** `UpdateApplier`, so
 //!   nothing is really swapped or re-execed — the binary evidence is faked.
 //! - **`deferred_update_hook_integration.rs` (#1546)** runs a live agent through

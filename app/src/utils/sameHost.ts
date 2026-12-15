@@ -2,11 +2,11 @@
  * Same-host checks for a graphical session's file side channel (#4198, #4194).
  *
  * TypeScript twin of `is_loopback_host` / `is_same_host` / `is_same_named_host` in
- * `core/src/connection/graphical_files.rs`. The connection editor uses it to
+ * `crates/core/src/connection/graphical_files.rs`. The connection editor uses it to
  * evaluate the schema's two-field host comparison (`Condition.sameHostAs`)
  * without a backend round-trip; the live per-session verdict still comes from
  * the backend (`RemoteDesktopFileChannel.sameHost`). Both sides replay the
- * golden vectors in `core/tests/fixtures/golden/schema_defaults/is_same_host.json`,
+ * golden vectors in `crates/core/tests/fixtures/golden/schema_defaults/is_same_host.json`,
  * so the two implementations cannot drift.
  */
 

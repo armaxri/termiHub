@@ -1,6 +1,6 @@
 //! Runtime wire-contract golden fixtures (#3837).
 //!
-//! The ts-rs bindings in `src/types/generated/` pin the *static* shape of every
+//! The ts-rs bindings in `app/src/types/generated/` pin the *static* shape of every
 //! IPC DTO, so a renamed Rust field breaks `tsc`. They cannot see a change that
 //! only moves the *serialized* JSON: a `skip_serializing_if` that turns `null`
 //! into an absent key, a serde `rename` of an enum variant, a flattened map that
@@ -9,9 +9,9 @@
 //!
 //! This test serializes representative, edge-case-rich instances of the key IPC
 //! DTOs — through the exact types the Tauri commands return — into committed
-//! JSON fixtures under `src/test/fixtures/wire/`. The frontend wire-contract
-//! suite (`src/services/wireContract.test.ts`) feeds those fixtures to the real
-//! `src/services` wrappers as the `invoke` responses and asserts what the
+//! JSON fixtures under `app/src/test/fixtures/wire/`. The frontend wire-contract
+//! suite (`app/src/services/wireContract.test.ts`) feeds those fixtures to the real
+//! `app/src/services` wrappers as the `invoke` responses and asserts what the
 //! wrappers (and the helpers that consume their output) produce. So a serde-only
 //! backend change regenerates a fixture, and the frontend assertions fail.
 //!
@@ -48,7 +48,7 @@ use crate::workspace::config::WorkspaceDefinition;
 use termihub_core::network::{OpenPort, Protocol};
 
 /// Directory (relative to the repo root) the fixtures are written to.
-const FIXTURE_DIR: &str = "src/test/fixtures/wire";
+const FIXTURE_DIR: &str = "app/src/test/fixtures/wire";
 
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -622,7 +622,7 @@ fn projection_fixture() -> Value {
 // ── Tauri event names (#4344) ─────────────────────────────────────────────────
 
 /// Every event name the production backend emits, for the frontend event
-/// contract suite (`src/services/eventContract.test.ts`): each `listen()` name
+/// contract suite (`app/src/services/eventContract.test.ts`): each `listen()` name
 /// must be in this list, and each listed name must have a listener (or an
 /// allowlisted reason not to).
 fn events_fixture() -> Value {

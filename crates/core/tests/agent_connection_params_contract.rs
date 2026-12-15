@@ -1,7 +1,7 @@
 //! TS → agent contract test for the `connections.*` RPC params.
 //!
 //! `tests/fixtures/contract/agent_connection_params.json` is produced by the
-//! frontend's real payload builders (`src/services/agentConnectionPayloads.ts`,
+//! frontend's real payload builders (`app/src/services/agentConnectionPayloads.ts`,
 //! pinned by `agentConnectionPayloads.contract.test.ts` via vitest's
 //! `toMatchFileSnapshot`). This test decodes every case into the shared core DTO
 //! the desktop and the agent both use, and asserts the re-encoded JSON is

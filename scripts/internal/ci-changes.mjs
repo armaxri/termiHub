@@ -23,7 +23,7 @@
  *             (tests/visual), and ALL of scripts/** (the scripts/internal
  *             vitest suite reads files across it, #3942)
  *   sidecar   the workspace-excluded rdp-sidecar crate (own lockfile), plus
- *             what it compiles from outside rdp-sidecar/: termihub-core (a path
+ *             what it compiles from outside crates/rdp-sidecar/: termihub-core (a path
  *             dependency), core's path dependency win-security, and the
  *             workspace manifest core inherits from (#4357)
  *   scripts   shell/cmd scripts (ShellCheck, .sh<->.cmd parity, --help smoke)
@@ -31,7 +31,7 @@
  *   markdown  docs/** and *.md (Prettier + markdownlint in Frontend Code Quality)
  *   deps      dependency manifests/lockfiles (Security Audit on the PR)
  *   agent     anything the termihub-agent binary or its tests are built from
- *             (agent/, core/ and their workspace inputs) — gates the serial
+ *             (crates/agent/, crates/core/ and their workspace inputs) — gates the serial
  *             Windows live-agent job (#3615). Always a subset of `rust`.
  *   workflows GitHub Actions workflows (actionlint, #3327). Only a .github/
  *             change sets it, and any .github/ change already turns EVERY area
@@ -40,8 +40,8 @@
  *             `cargo fmt --check` + the rustdoc steps of Rust Code Quality
  *             (#3903; a separate job until the lean PR lane). Always a superset
  *             of `rust`.
- *   plugin_fuzz anything the workspace-excluded plugin-runner/fuzz crate compiles
- *             from (plugin-runner/, plugin-api/, workspace manifest/toolchain):
+ *   plugin_fuzz anything the workspace-excluded crates/plugin-runner/fuzz crate compiles
+ *             from (crates/plugin-runner/, crates/plugin-api/, workspace manifest/toolchain):
  *             gates its stable clippy check (#4257). Always a subset of `rust`.
  *
  * Comment-only Rust changes (#3903). With `--base <rev> --head <rev>`, each
@@ -93,13 +93,13 @@ export const AREAS = [
 const ALL = "ALL";
 
 const RUST_ROOTS = [
-  "src-tauri/",
-  "core/",
-  "agent/",
-  "plugin-api/",
-  "plugin-runner/",
-  "win-security/",
-  "vendor/",
+  "app/src-tauri/",
+  "crates/core/",
+  "crates/agent/",
+  "crates/plugin-api/",
+  "crates/plugin-runner/",
+  "crates/win-security/",
+  "crates/vendor/",
   "examples/",
   ".cargo/",
 ];
@@ -107,7 +107,7 @@ const RUST_FILES = new Set(["Cargo.toml", "Cargo.lock"]);
 
 // What the termihub-agent crate and its integration tests compile from: the
 // agent itself, core (a path dependency) and core's own path dependencies, plus
-// the workspace-wide manifests/toolchain. src-tauri/ and examples/ are NOT here —
+// the workspace-wide manifests/toolchain. app/src-tauri/ and examples/ are NOT here —
 // the agent does not build from them.
 //
 // Exported because .github/workflows/agent.yml's workflow-level `paths` filter
@@ -115,45 +115,45 @@ const RUST_FILES = new Set(["Cargo.toml", "Cargo.lock"]);
 // `agent` gate never gets a say (#4358). ci-changes.test.mjs pins the
 // two lists together.
 export const AGENT_ROOTS = [
-  "agent/",
-  "core/",
-  "plugin-api/",
-  "plugin-runner/",
-  "win-security/",
-  "vendor/",
+  "crates/agent/",
+  "crates/core/",
+  "crates/plugin-api/",
+  "crates/plugin-runner/",
+  "crates/win-security/",
+  "crates/vendor/",
   ".cargo/",
 ];
 export const AGENT_FILES = new Set(["Cargo.toml", "Cargo.lock"]);
 
-// What the workspace-excluded plugin-runner/fuzz crate compiles from (#4257): the
-// fuzz crate itself (under plugin-runner/), the plugin-runner crate whose IPC
+// What the workspace-excluded crates/plugin-runner/fuzz crate compiles from (#4257): the
+// fuzz crate itself (under crates/plugin-runner/), the plugin-runner crate whose IPC
 // types its message generator constructs, plugin-api (whose types those IPC
 // messages embed), win-security (a Windows path dependency of plugin-runner,
 // #4322), and the workspace manifest/cargo config/toolchain that plugin-runner
 // inherits. Cargo.lock is not here: the fuzz crate has its own.
-const PLUGIN_FUZZ_ROOTS = ["plugin-runner/", "plugin-api/", "win-security/", ".cargo/"];
+const PLUGIN_FUZZ_ROOTS = ["crates/plugin-runner/", "crates/plugin-api/", "crates/win-security/", ".cargo/"];
 const PLUGIN_FUZZ_FILES = new Set(["Cargo.toml"]);
 
 // What the workspace-excluded rdp-sidecar crate compiles from outside its own
 // directory (#4357): termihub-core is a path dependency
-// (rdp-sidecar/Cargo.toml), core always pulls win-security by path, and core
+// (crates/rdp-sidecar/Cargo.toml), core always pulls win-security by path, and core
 // inherits `workspace = true` dependency versions and rust-version from the root
 // Cargo.toml. A change here can alter the shipped sidecar's dependency graph, so
 // the sidecar job (incl. its cargo-deny gate) must run on the PR. Cargo.lock is
-// not here: the sidecar resolves against its own rdp-sidecar/Cargo.lock.
-const SIDECAR_ROOTS = ["core/", "win-security/"];
+// not here: the sidecar resolves against its own crates/rdp-sidecar/Cargo.lock.
+const SIDECAR_ROOTS = ["crates/core/", "crates/win-security/"];
 const SIDECAR_FILES = new Set(["Cargo.toml"]);
 
 // tests/visual/ is the rendered visual check (#4712), run with the frontend.
-const FRONTEND_ROOTS = ["src/", "public/", "tests/visual/"];
+const FRONTEND_ROOTS = ["app/src/", "app/public/", "tests/visual/"];
 const FRONTEND_FILES = new Set([
-  "index.html",
+  "app/index.html",
   "package.json",
   "pnpm-lock.yaml",
-  "tsconfig.json",
-  "tsconfig.node.json",
-  "vite.config.ts",
-  "vitest.config.ts",
+  "app/tsconfig.json",
+  "app/tsconfig.node.json",
+  "app/vite.config.ts",
+  "app/vitest.config.ts",
   ".config/eslint.config.js",
   ".config/knip.ts",
   ".prettierignore",
@@ -181,7 +181,7 @@ const HARNESS_READ_FILES = new Set([
   "scripts/test-system-py.sh",
 ]);
 
-// Base names: a manifest or lockfile in any folder (rdp-sidecar/ excepted below).
+// Base names: a manifest or lockfile in any folder (crates/rdp-sidecar/ excepted below).
 const DEP_FILES = new Set([
   "Cargo.lock",
   "Cargo.toml",
@@ -227,16 +227,16 @@ function locationAreas(path) {
   if (startsWithAny(path, INERT_ROOTS) || INERT_FILES.has(path)) return [];
 
   // The sidecar is workspace-excluded; its own job gates it. Rust Code Quality
-  // also runs for it because cargo-machete there scans rdp-sidecar/ too.
-  if (path.startsWith("rdp-sidecar/")) return ["sidecar"];
+  // also runs for it because cargo-machete there scans crates/rdp-sidecar/ too.
+  if (path.startsWith("crates/rdp-sidecar/")) return ["sidecar"];
 
   // ts-rs output is checked by the Rust job (staleness gate) and consumed by TS.
-  if (path.startsWith("src/types/generated/")) return ["rust", "frontend"];
+  if (path.startsWith("app/src/types/generated/")) return ["rust", "frontend"];
 
   if (path.startsWith("tests/system/")) return ["harness"];
   // The in-app test bridge: its command set is contract-tested against the
   // Python harness by the machinery suite (test_bridge_protocol_contract.py).
-  if (path.startsWith("src/testbridge/")) return ["frontend", "harness"];
+  if (path.startsWith("app/src/testbridge/")) return ["frontend", "harness"];
   // Container fixtures run in integration-fixtures.yml (own path trigger); the
   // per-PR checks that read them are ShellCheck over their scripts and the
   // machinery suite's compose-port isolation tests (`harness`, added by the
@@ -252,14 +252,14 @@ function locationAreas(path) {
   }
 
   // Tauri config (incl. platform/test overlays) carries the webview CSP, whose
-  // allow-list guard is a vitest suite (src/security/cspConfig.test.ts, #3627);
+  // allow-list guard is a vitest suite (app/src/security/cspConfig.test.ts, #3627);
   // the capability files' guard is one too (capabilityConfig.test.ts, #3115).
   if (/^src-tauri\/tauri(\.[a-z]+)?\.conf\.json$/.test(path)) return ["rust", "frontend"];
   if (/^src-tauri\/capabilities\/[^/]+\.json$/.test(path)) return ["rust", "frontend"];
 
   // The sideloaded ConPTY pins (#4121): the Windows cmd Script Smoke job
   // fetches the pinned package for real and checks it against them.
-  if (path === "src-tauri/packaging/windows/conpty.env") return ["rust", "scripts"];
+  if (path === "app/src-tauri/packaging/windows/conpty.env") return ["rust", "scripts"];
 
   if (
     startsWithAny(path, RUST_ROOTS) ||
@@ -337,7 +337,7 @@ export function classify(paths, { commentOnly = new Set() } = {}) {
     if (startsWithAny(path, HARNESS_READ_ROOTS) || HARNESS_READ_FILES.has(path)) {
       flags.harness = true;
     }
-    if (DEP_FILES.has(basename(path)) && !path.startsWith("rdp-sidecar/")) flags.deps = true;
+    if (DEP_FILES.has(basename(path)) && !path.startsWith("crates/rdp-sidecar/")) flags.deps = true;
     if (
       startsWithAny(path, AGENT_ROOTS) ||
       AGENT_FILES.has(path) ||

@@ -25,7 +25,7 @@ interface RegionText {
 /**
  * The app-level announcer (#6595): one visually hidden polite region and one
  * assertive region, mounted once in `App.tsx`, that speak what the
- * `announce()` service sends (`src/services/announcer.ts`). Both regions are
+ * `announce()` service sends (`app/src/services/announcer.ts`). Both regions are
  * mounted empty and written later, because many screen readers ignore a live
  * region inserted together with its text. It shows nothing and never toasts.
  */

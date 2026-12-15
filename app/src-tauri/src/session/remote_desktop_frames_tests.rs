@@ -102,7 +102,7 @@ fn full_hd_frame_is_about_one_x_its_pixels_not_four_x() {
 /// A photo-like 256x256 baseline JPEG (quality 75), shared with the VNC
 /// backend's decoder tests.
 const PHOTO_JPEG_256: &[u8] =
-    include_bytes!("../../../core/src/backends/vnc/testdata/photo_256x256.jpg");
+    include_bytes!("../../../../crates/core/src/backends/vnc/testdata/photo_256x256.jpg");
 
 /// A rect the VNC backend produced from a Tight JPEG: decoded RGBA plus the
 /// compressed source.

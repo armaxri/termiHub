@@ -41,7 +41,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
  */
 export const ALLOWED = [
   {
-    file: "agent/src/handler/dispatch.rs",
+    file: "crates/agent/src/handler/dispatch.rs",
     fn: "docker_probe_skipped",
     reason: "unit tests skip the Docker probe (#3350)",
   },

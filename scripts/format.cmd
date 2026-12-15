@@ -13,7 +13,7 @@ if not exist node_modules (
 )
 
 echo === Frontend: Prettier ===
-call pnpm exec prettier --write "src/**/*.{ts,tsx,css}"
+call pnpm exec prettier --write "app/src/**/*.{ts,tsx,css}"
 if errorlevel 1 exit /b 1
 
 echo.

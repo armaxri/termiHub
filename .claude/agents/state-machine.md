@@ -46,7 +46,7 @@ transitions are wrong, missing, or invisible to the user.
      arrive out of order; a transition that assumes a prior one completed.
    - **Inconsistent teardown** — a state whose exit doesn't release the resource
      (leaked PTY / socket / tunnel / SFTP handle). Cross-check against the Open
-     Connections panel (`src/components/OpenConnections/OpenConnectionsModal.tsx`),
+     Connections panel (`app/src/components/OpenConnections/OpenConnectionsModal.tsx`),
      the canonical place all subsystems' live connections are meant to appear and
      be killable — a state that leaks is one whose resource lingers there after
      the user thinks it's gone (or never shows up at all).
@@ -81,9 +81,9 @@ transitions are wrong, missing, or invisible to the user.
 ## How to work
 
 1. **Locate the state.** Find the enum / union / status field that encodes the
-   subsystem's state — TS side usually in `src/types/*.ts`, `src/store/appStore.ts`,
-   and the relevant `src/hooks/use*.ts`; Rust side in `src-tauri/src/<subsystem>/`,
-   `core/src/`, and `agent/src/`. Grep for the status field's name to find every
+   subsystem's state — TS side usually in `app/src/types/*.ts`, `app/src/store/appStore.ts`,
+   and the relevant `app/src/hooks/use*.ts`; Rust side in `app/src-tauri/src/<subsystem>/`,
+   `crates/core/src/`, and `crates/agent/src/`. Grep for the status field's name to find every
    site that reads or writes it — those are your transitions.
 2. **Map writes → transitions, reads → guards/rendering.** Each place the status
    is *set* is a transition (record trigger + source). Each place it's *read* is
@@ -92,11 +92,11 @@ transitions are wrong, missing, or invisible to the user.
 3. **Trace the UI triggers.** From the component (`ActivityBar/`, `Terminal/`,
    `TunnelSidebar/`, `ConnectionEditor/`, `OpenConnections/`, status bar, context
    menus), follow each `onClick` / command dispatch to the store action to the
-   Tauri command (`src/services/api.ts` → `src-tauri/src/commands/`). Note the
+   Tauri command (`app/src/services/api.ts` → `app/src-tauri/src/commands/`). Note the
    button's `disabled` guard — that's what stops (or fails to stop) illegal
    transitions.
 4. **Trace the event path back.** Backend state changes surface via Tauri events
-   (`src/services/events.ts`) and agent JSON-RPC (`docs/remote-protocol.md`).
+   (`app/src/services/events.ts`) and agent JSON-RPC (`docs/remote-protocol.md`).
    Confirm each backend transition actually reaches the UI and produces feedback;
    a transition the UI never hears about is a silent-state bug.
 5. **Diff real vs. ideal.** Sketch the machine the UX *should* have, overlay the

@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync("src/components/TransferView/TransferView.css", "utf8");
+const css = readFileSync("app/src/components/TransferView/TransferView.css", "utf8");
 
 /** The narrowest a pane may get side by side (the product run's MIN_PANE_WIDTH). */
 const MIN_PANE_WIDTH = 240;

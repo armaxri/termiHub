@@ -16,23 +16,23 @@ import type { KnipConfig } from "knip";
 const production = process.argv.includes("--production") || process.argv.includes("--strict");
 
 const config: KnipConfig = {
-  // src/test/setup.ts is picked up automatically by knip's vitest plugin
-  // (setupFiles) and src/main.tsx by the vite plugin (index.html). Plugins do
+  // app/src/test/setup.ts is picked up automatically by knip's vitest plugin
+  // (setupFiles) and app/src/main.tsx by the vite plugin (app/index.html). Plugins do
   // not contribute production entries, so production mode lists main.tsx.
   entry: [
-    ...(production ? ["src/main.tsx!"] : []),
-    "src/**/*.test.{ts,tsx}",
+    ...(production ? ["app/src/main.tsx!"] : []),
+    "app/src/**/*.test.{ts,tsx}",
     // Loaded dynamically in test/dev builds only (never statically imported).
-    "src/testbridge/**/*.{ts,tsx}!",
+    "app/src/testbridge/**/*.{ts,tsx}!",
     // Shared test doubles/harnesses; consumed by the test files above.
-    "src/test/**/*.{ts,tsx}",
+    "app/src/test/**/*.{ts,tsx}",
   ],
   // In production mode tests and test doubles are not project files either, so
   // they are neither analysed nor reported as unused.
-  project: ["src/**/*.{ts,tsx}!", "!src/**/*.test.{ts,tsx}!", "!src/test/**!"],
+  project: ["app/src/**/*.{ts,tsx}!", "!app/src/**/*.test.{ts,tsx}!", "!app/src/test/**!"],
   // Generated from Rust by ts-rs; the full set is emitted whether or not the
   // frontend uses every binding, so unused files/exports there are expected.
-  ignore: ["src/types/generated/**"],
+  ignore: ["app/src/types/generated/**"],
   // Used only by scripts under scripts/internal/, which lie outside the
   // analysed `project` above: the CI policy gates (TOML parsing, #7560) and
   // the app icon generator (#7576).
@@ -41,8 +41,8 @@ const config: KnipConfig = {
     // The shared UI primitive kit (UI Modernization) exports each primitive's
     // props/variant types from its barrel as part of the documented import
     // surface, whether or not a call site names them yet.
-    "src/components/ui/index.ts": ["types"],
-    "src/components/ui/Toast/index.ts": ["types"],
+    "app/src/components/ui/index.ts": ["types"],
+    "app/src/components/ui/Toast/index.ts": ["types"],
   },
   // A type/interface exported next to the function or component that uses it
   // documents that symbol's signature (props, options, results) and lets a
@@ -51,12 +51,12 @@ const config: KnipConfig = {
   // constant or function only used in its own file should lose its `export`.
   ignoreExportsUsedInFile: production ? true : { interface: true, type: true },
   // Production mode reports runtime code only: a type compiles to nothing, and
-  // the type facades (src/types/*.ts re-exporting the ts-rs DTO set) export
+  // the type facades (app/src/types/*.ts re-exporting the ts-rs DTO set) export
   // types a test may be the only one to name. Default mode still reports
   // unused types.
   ...(production ? { exclude: ["types", "nsTypes"] as const } : {}),
   vite: {
-    config: ["vite.config.ts", "vitest.config.ts"],
+    config: ["app/vite.config.ts", "app/vitest.config.ts"],
   },
   // The ESLint config lives in .config/ (#7645), outside the root places
   // knip's eslint plugin looks; point it there explicitly.

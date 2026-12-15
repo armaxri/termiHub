@@ -4040,7 +4040,7 @@ mod reconnect_virtual_time_tests;
 // (#2481) destroys the setsid'd daemon the same way, so it hits this too. Fixed
 // by giving recovery a short connect timeout (`DaemonClient::connect_for_recovery`)
 // so a dead-but-lingering socket fast-fails instead of stalling startup. See the
-// hermetic transport-layer regression in `agent/src/daemon/transport.rs`.
+// hermetic transport-layer regression in `crates/agent/src/daemon/transport.rs`.
 //
 // Registry isolation (#2489): the agent is pointed at a per-test
 // `TERMIHUB_REGISTRY_ENDPOINT` and `XDG_CONFIG_HOME` inside its own temp dir via

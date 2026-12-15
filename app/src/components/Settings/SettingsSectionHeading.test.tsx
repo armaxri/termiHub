@@ -28,7 +28,7 @@ vi.mock("@/utils/shell-detection", () => ({
 const { invoke } = await import("@tauri-apps/api/core");
 const mockedInvoke = vi.mocked(invoke);
 
-const SETTINGS_DIR = join(process.cwd(), "src/components/Settings");
+const SETTINGS_DIR = join(process.cwd(), "app/src/components/Settings");
 
 const FULL_SETTINGS: AppSettings = {
   version: "1",

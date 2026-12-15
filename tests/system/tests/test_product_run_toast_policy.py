@@ -11,7 +11,7 @@ while the output was typing into the visible terminal.
 The maintainer's rule (decision A): feedback is visible in place; a toast only
 when it isn't — failures, background events (transfers, scheduled or automatic
 runs, things finishing off-screen) and undo offers. The app enforces it with a
-tagged-call guard (``src/components/ui/Toast/toastPolicy.test.ts``); this grade
+tagged-call guard (``app/src/components/ui/Toast/toastPolicy.test.ts``); this grade
 checks a real flow: it saves a connection, connects one, plays a macro and
 runs a workflow in the visible terminal, samples the toast stack after each
 action and counts the success toasts that repeat what the screen shows. It

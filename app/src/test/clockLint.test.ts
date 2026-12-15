@@ -2,7 +2,7 @@
 /**
  * Clock policy lint (#6150). The repo's ESLint config rejects
  * raw `Date.now()` / `performance.now()` / `setTimeout` / `setInterval` in
- * production code (use the seam in src/utils/clock.ts) and real-time sleeps in
+ * production code (use the seam in app/src/utils/clock.ts) and real-time sleeps in
  * tests. Today's raw-timer files and sleeping tests are grandfathered in
  * scripts/internal/clock-baseline.json, which may only shrink: this file also
  * fails when a listed file no longer needs its entry.
@@ -14,8 +14,8 @@ import { ESLint } from "eslint";
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /** ESLint only finds a root config on its own; ours lives in .config/ (#7645). */
 const ESLINT_CONFIG = ".config/eslint.config.js";
-const PROD_PROBE = `${REPO_ROOT}src/components/ClockProbe.tsx`;
-const TEST_PROBE = `${REPO_ROOT}src/components/ClockProbe.test.ts`;
+const PROD_PROBE = `${REPO_ROOT}app/src/components/ClockProbe.tsx`;
+const TEST_PROBE = `${REPO_ROOT}app/src/components/ClockProbe.test.ts`;
 
 interface ClockBaseline {
   rawTimers: string[];

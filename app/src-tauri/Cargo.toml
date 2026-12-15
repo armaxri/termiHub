@@ -378,7 +378,7 @@ tauri = { version = "2", default-features = false, features = ["wry", "compressi
 temp-env = "0.3"
 # Serialize the Docker-backed elevated-save tests that share one root-owned
 # fixture file so they no longer clobber each other under parallel `cargo test`
-# (#2238). Same `#[serial(group)]` convention already used in `core/tests`.
+# (#2238). Same `#[serial(group)]` convention already used in `crates/core/tests`.
 serial_test = "3"
 # Split the scripted `sudo`/`rm` command lines the in-process SSH test server
 # receives (log-secrecy test, #4007) — the same crate core quotes them with.

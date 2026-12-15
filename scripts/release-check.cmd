@@ -102,21 +102,21 @@ REM syntax error (#3753).
 set "PKG_VER="
 for /f "usebackq delims=" %%a in (`node -p "require('./package.json').version"`) do set "PKG_VER=%%a"
 set "TAURI_VER="
-for /f "usebackq delims=" %%a in (`node -p "require('./src-tauri/tauri.conf.json').version"`) do set "TAURI_VER=%%a"
+for /f "usebackq delims=" %%a in (`node -p "require('./app/src-tauri/tauri.conf.json').version"`) do set "TAURI_VER=%%a"
 
-for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " src-tauri\Cargo.toml') do (
+for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " app\src-tauri\Cargo.toml') do (
     set "TAURI_CARGO_VER=%%~a"
     goto :got_tauri_cargo_ver
 )
 :got_tauri_cargo_ver
 
-for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " agent\Cargo.toml') do (
+for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " crates\agent\Cargo.toml') do (
     set "AGENT_VER=%%~a"
     goto :got_agent_ver
 )
 :got_agent_ver
 
-for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " core\Cargo.toml') do (
+for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " crates\core\Cargo.toml') do (
     set "CORE_VER=%%~a"
     goto :got_core_ver
 )
@@ -126,21 +126,21 @@ REM The plugin runner and the RDP sidecar ship inside every installer and move i
 REM lockstep with the app. plugin-api is independently versioned on
 REM purpose (the plugin ABI contract, #3367): reported below, never compared.
 set "PLUGIN_RUNNER_VER="
-for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " plugin-runner\Cargo.toml') do (
+for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " crates\plugin-runner\Cargo.toml') do (
     set "PLUGIN_RUNNER_VER=%%~a"
     goto :got_plugin_runner_ver
 )
 :got_plugin_runner_ver
 
 set "RDP_SIDECAR_VER="
-for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " rdp-sidecar\Cargo.toml') do (
+for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " crates\rdp-sidecar\Cargo.toml') do (
     set "RDP_SIDECAR_VER=%%~a"
     goto :got_rdp_sidecar_ver
 )
 :got_rdp_sidecar_ver
 
 set "PLUGIN_API_VER="
-for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " plugin-api\Cargo.toml') do (
+for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " crates\plugin-api\Cargo.toml') do (
     set "PLUGIN_API_VER=%%~a"
     goto :got_plugin_api_ver
 )
@@ -148,32 +148,32 @@ for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " plugin-api\Carg
 
 set ALL_MATCH=1
 if not "%TAURI_VER%"=="%PKG_VER%" (
-    echo   FAIL: src-tauri\tauri.conf.json has version '%TAURI_VER%', expected '%PKG_VER%'
+    echo   FAIL: app\src-tauri\tauri.conf.json has version '%TAURI_VER%', expected '%PKG_VER%'
     set FAILED=1
     set ALL_MATCH=0
 )
 if not "%TAURI_CARGO_VER%"=="%PKG_VER%" (
-    echo   FAIL: src-tauri\Cargo.toml has version '%TAURI_CARGO_VER%', expected '%PKG_VER%'
+    echo   FAIL: app\src-tauri\Cargo.toml has version '%TAURI_CARGO_VER%', expected '%PKG_VER%'
     set FAILED=1
     set ALL_MATCH=0
 )
 if not "%AGENT_VER%"=="%PKG_VER%" (
-    echo   FAIL: agent\Cargo.toml has version '%AGENT_VER%', expected '%PKG_VER%'
+    echo   FAIL: crates\agent\Cargo.toml has version '%AGENT_VER%', expected '%PKG_VER%'
     set FAILED=1
     set ALL_MATCH=0
 )
 if not "%CORE_VER%"=="%PKG_VER%" (
-    echo   FAIL: core\Cargo.toml has version '%CORE_VER%', expected '%PKG_VER%'
+    echo   FAIL: crates\core\Cargo.toml has version '%CORE_VER%', expected '%PKG_VER%'
     set FAILED=1
     set ALL_MATCH=0
 )
 if not "%PLUGIN_RUNNER_VER%"=="%PKG_VER%" (
-    echo   FAIL: plugin-runner\Cargo.toml has version '%PLUGIN_RUNNER_VER%', expected '%PKG_VER%'
+    echo   FAIL: crates\plugin-runner\Cargo.toml has version '%PLUGIN_RUNNER_VER%', expected '%PKG_VER%'
     set FAILED=1
     set ALL_MATCH=0
 )
 if not "%RDP_SIDECAR_VER%"=="%PKG_VER%" (
-    echo   FAIL: rdp-sidecar\Cargo.toml has version '%RDP_SIDECAR_VER%', expected '%PKG_VER%'
+    echo   FAIL: crates\rdp-sidecar\Cargo.toml has version '%RDP_SIDECAR_VER%', expected '%PKG_VER%'
     set FAILED=1
     set ALL_MATCH=0
 )
@@ -186,10 +186,10 @@ if %ALL_MATCH%==1 (
     echo   PASS: All 7 files agree on version %PKG_VER%
 )
 if "%PLUGIN_API_VER%"=="" (
-    echo   FAIL: Could not read a version from plugin-api\Cargo.toml
+    echo   FAIL: Could not read a version from crates\plugin-api\Cargo.toml
     set FAILED=1
 ) else (
-    echo   - INFO: plugin-api\Cargo.toml is at %PLUGIN_API_VER% ^(independently versioned ABI crate; not bumped with the app^)
+    echo   - INFO: crates\plugin-api\Cargo.toml is at %PLUGIN_API_VER% ^(independently versioned ABI crate; not bumped with the app^)
 )
 
 if not defined EXPECT_VERSION goto :expect_done

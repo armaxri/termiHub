@@ -20,7 +20,7 @@
 # A group's filter may select more tests than carry the key (a whole module or
 # binary); that only serializes a few extra tests, it never under-serializes.
 [test-groups]
-# Real shells behind a PTY (core/src/backends/local_shell*.rs).
+# Real shells behind a PTY (crates/core/src/backends/local_shell*.rs).
 local_pty = { max-threads = 1 }
 # Docker fault-injection: monitoring_fault.rs + network_resilience.rs.
 network_fault = { max-threads = 1 }
@@ -95,7 +95,7 @@ path = "junit.xml"
 # only catches a genuine hang.
 #
 # The self-update pipeline test waits up to 240s (UPDATE_PIPELINE_TIMEOUT in
-# agent/tests/self_update_integration.rs).
+# crates/agent/tests/self_update_integration.rs).
 [[profile.ci.overrides]]
 filter = 'binary_id(termihub-agent::self_update_integration)'
 slow-timeout = { period = "60s", terminate-after = 5 }

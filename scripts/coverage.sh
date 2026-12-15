@@ -6,7 +6,7 @@
 # per-language HTML reports as artifacts. This is the flagship tooling the
 # maintainer asked for: a full-coverage (frontend + backend, unified) picture.
 # It gives one unified number, includes .tsx files (the glob lives in
-# vitest.config.ts) and covers Rust via cargo-llvm-cov.
+# app/vitest.config.ts) and covers Rust via cargo-llvm-cov.
 #
 # Run from anywhere: ./scripts/coverage.sh
 #
@@ -88,8 +88,8 @@ HARNESS_STALE="${TERMIHUB_HARNESS_STALE:-}"
 mkdir -p "$OUT_DIR"
 
 # ---------------------------------------------------------------------------
-# 1. Frontend coverage (vitest v8 → lcov). The include glob in vitest.config.ts
-#    is src/**/*.{ts,tsx} so React components count toward the number.
+# 1. Frontend coverage (vitest v8 → lcov). The include glob in app/vitest.config.ts
+#    is app/src/**/*.{ts,tsx} so React components count toward the number.
 echo "=== Frontend coverage (vitest v8 → lcov) ==="
 if [ "$DRY_RUN" -eq 1 ]; then
     echo "  [dry-run] skipping: pnpm test:coverage"
@@ -138,13 +138,13 @@ fi
 #     forks) and core is already owned by the workspace report.
 echo "=== RDP sidecar coverage (cargo llvm-cov --manifest-path rdp-sidecar) ==="
 if [ "$DRY_RUN" -eq 1 ]; then
-    echo "  [dry-run] skipping: cargo llvm-cov --manifest-path rdp-sidecar/Cargo.toml --no-report"
+    echo "  [dry-run] skipping: cargo llvm-cov --manifest-path crates/rdp-sidecar/Cargo.toml --no-report"
 else
-    cargo llvm-cov --manifest-path rdp-sidecar/Cargo.toml --locked --no-report
+    cargo llvm-cov --manifest-path crates/rdp-sidecar/Cargo.toml --locked --no-report
     node scripts/internal/llvm-cov-report.mjs "$SIDECAR_RAW_LCOV" 4 -- \
-        --manifest-path rdp-sidecar/Cargo.toml
+        --manifest-path crates/rdp-sidecar/Cargo.toml
     node scripts/internal/lcov-filter.mjs --in "$SIDECAR_RAW_LCOV" --out "$SIDECAR_LCOV" \
-        --root "$PWD" --keep rdp-sidecar/ --drop rdp-sidecar/vendor/
+        --root "$PWD" --keep crates/rdp-sidecar/ --drop crates/rdp-sidecar/vendor/
 fi
 
 # ---------------------------------------------------------------------------

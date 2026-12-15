@@ -96,7 +96,7 @@ jobs:
       # The sources agree (checked above), so tauri.conf.json speaks for all.
       - name: Resolve the in-repo version
         id: app_version
-        run: echo "version=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
 
       # The Windows leg builds an MSI, whose version must be numeric
       # (major.minor.patch.revision); Tauri's WiX bundler rejects a semver
@@ -157,7 +157,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo metadata --locked --format-version 1 > /dev/null
-          cargo metadata --locked --format-version 1 --manifest-path rdp-sidecar/Cargo.toml > /dev/null
+          cargo metadata --locked --format-version 1 --manifest-path crates/rdp-sidecar/Cargo.toml > /dev/null
 
       # Pinned tool versions (prebuilt, SHA-pinned installer) from
       # .github/cargo-tools.json, the same ones the post-merge Security Audit
@@ -177,9 +177,9 @@ jobs:
         run: cargo deny check advisories bans licenses sources
 
       # The RDP sidecar ships in every installer but has its own Cargo.lock and
-      # rdp-sidecar/deny.toml, which the workspace checks above never read.
+      # crates/rdp-sidecar/deny.toml, which the workspace checks above never read.
       - name: Cargo Deny (RDP sidecar)
-        working-directory: rdp-sidecar
+        working-directory: crates/rdp-sidecar
         run: cargo deny check advisories bans licenses sources
 
   # Release gate (#3652): refuse to publish unless the full
@@ -343,7 +343,7 @@ jobs:
           scripts/internal/agent-update-signing.sh check-key
           if ! scripts/internal/agent-update-signing.sh select-key \
             AGENT_UPDATE_SIGNING_KEY AGENT_UPDATE_SIGNING_KEY_NEXT; then
-            echo "::error::No signing secret (AGENT_UPDATE_SIGNING_KEY / _NEXT) holds the private half of the first key in agent/keys/update-signing.pub.pem. Run scripts/internal/setup-agent-signing-key.sh (maintainer) — see docs/contributing.md → 'Agent update signing key'."
+            echo "::error::No signing secret (AGENT_UPDATE_SIGNING_KEY / _NEXT) holds the private half of the first key in crates/agent/keys/update-signing.pub.pem. Run scripts/internal/setup-agent-signing-key.sh (maintainer) — see docs/contributing.md → 'Agent update signing key'."
             exit 1
           fi
 
@@ -384,7 +384,7 @@ jobs:
           fi
 
       - name: Mark security release
-        # The desktop self-update check (src-tauri/src/commands/update.rs) treats a
+        # The desktop self-update check (app/src-tauri/src/commands/update.rs) treats a
         # release as a *security* update when its body contains the "<!-- security -->"
         # marker, dropping the "Skip this version" action so the patch cannot be
         # suppressed (#1878). Emit that marker when the notes carry a Keep a Changelog
@@ -405,7 +405,7 @@ jobs:
         # Document the one-time approval in every release body so the beta stays
         # turnkey for users. The text comes from scripts/internal/macos-first-launch.mjs,
         # the single source docs/installation.md is checked against (#4279). Appended AFTER the
-        # security marker so the marker stays first (src-tauri/src/commands/update.rs
+        # security marker so the marker stays first (app/src-tauri/src/commands/update.rs
         # greps the body for it).
         run: node scripts/internal/macos-first-launch.mjs >> release_notes.md
 
@@ -463,7 +463,7 @@ jobs:
   # (#5545) never shares a runner with dependency or build code: this job and
   # build-app-macos compile, and the two sign-macos-* jobs, which install and compile
   # nothing, sign. The helpers must be signed BEFORE the app is compiled,
-  # because core/build.rs embeds their SHA-256 (#1762, #4202, #4222) and a
+  # because crates/core/build.rs embeds their SHA-256 (#1762, #4202, #4222) and a
   # certificate signature carries its signing time, so signing them later would
   # change their bytes. The build scripts ad-hoc sign them under their installed
   # names as before; sign-macos-helpers re-signs them. Their .dSYMs go to
@@ -529,11 +529,11 @@ jobs:
         run: |
           set -euo pipefail
           stage() { node scripts/internal/debug-symbols.mjs stage --out debug-symbols --name "$1" "$2"; }
-          stage termihub-rdp-helper "rdp-sidecar/target/$T/release/termihub-rdp-helper"
+          stage termihub-rdp-helper "crates/rdp-sidecar/target/$T/release/termihub-rdp-helper"
           stage termihub-plugin-runner "target/$T/release/termihub-plugin-runner"
           mkdir -p macos-helpers
           for n in termihub-rdp-helper termihub-plugin-runner; do
-            cp "src-tauri/binaries/$n-$T" macos-helpers/
+            cp "app/src-tauri/binaries/$n-$T" macos-helpers/
           done
           node scripts/internal/debug-symbols.mjs check debug-symbols \
             termihub-rdp-helper="macos-helpers/termihub-rdp-helper-$T" \
@@ -672,7 +672,7 @@ jobs:
             split_debuginfo: 'packed'
             profile_strip: 'none'
             # Sideloaded ConPTY host next to termihub.exe (#4121).
-            extra_config: '--config src-tauri/tauri.conpty.conf.json'
+            extra_config: '--config app/src-tauri/tauri.conpty.conf.json'
 
           # Linux x64
           # Built on ubuntu-22.04, not ubuntu-latest (#7226): the binaries link
@@ -763,7 +763,7 @@ jobs:
       # The RDP sidecar (#1747) is a workspace-excluded crate with its own
       # Cargo.lock. It ships next to the desktop binary via Tauri `externalBin`
       # (#1754), so it must be cross-built for this matrix target and staged into
-      # src-tauri/binaries/ BEFORE tauri-action runs — tauri-build rejects a
+      # app/src-tauri/binaries/ BEFORE tauri-action runs — tauri-build rejects a
       # missing externalBin. `externalBin` lives in the bundle-only config
       # fragment tauri.sidecar.conf.json (merged via --config below), so per-PR
       # compile/test jobs stay sidecar-free. Run through Git Bash on all runners.
@@ -774,7 +774,7 @@ jobs:
 
       # The plugin runner (#4182) is the second externalBin in
       # tauri.sidecar.conf.json (#4202). Stage it before tauri-action too:
-      # core/build.rs embeds the staged runner's SHA-256, which the app checks
+      # crates/core/build.rs embeds the staged runner's SHA-256, which the app checks
       # before spawning the bundled runner. Windows MSVC links the static VC
       # runtime (#4172).
       - name: Build plugin runner for bundling
@@ -783,7 +783,7 @@ jobs:
 
       # Collect both sidecars' debug symbols into debug-symbols/ (#4504), each
       # verified to carry the binary's build id. Linux: split the DWARF out of
-      # the STAGED copy in place, before tauri-action hashes it (core/build.rs
+      # the STAGED copy in place, before tauri-action hashes it (crates/core/build.rs
       # embeds that digest), and refresh the transparency .sha256 next to it.
       # Windows: the staged copy is the target-dir binary, whose .pdb cargo left
       # next to it.
@@ -798,16 +798,16 @@ jobs:
           stage() { node scripts/internal/debug-symbols.mjs stage --out debug-symbols --name "$1" "$2"; }
           if [ "$RUNNER_OS" = "Linux" ]; then
             for n in termihub-rdp-helper termihub-plugin-runner; do
-              staged="src-tauri/binaries/$n-$T"
+              staged="app/src-tauri/binaries/$n-$T"
               stage "$n" "$staged"
-              (cd src-tauri/binaries && sha256sum "$n-$T" > "$n-$T.sha256")
+              (cd app/src-tauri/binaries && sha256sum "$n-$T" > "$n-$T.sha256")
             done
           else
-            stage termihub-rdp-helper "rdp-sidecar/target/$T/release/termihub-rdp-helper$EXE"
+            stage termihub-rdp-helper "crates/rdp-sidecar/target/$T/release/termihub-rdp-helper$EXE"
             stage termihub-plugin-runner "target/$T/release/termihub-plugin-runner$EXE"
             node scripts/internal/debug-symbols.mjs check debug-symbols \
-              termihub-rdp-helper="src-tauri/binaries/termihub-rdp-helper-$T$EXE" \
-              termihub-plugin-runner="src-tauri/binaries/termihub-plugin-runner-$T$EXE"
+              termihub-rdp-helper="app/src-tauri/binaries/termihub-rdp-helper-$T$EXE" \
+              termihub-plugin-runner="app/src-tauri/binaries/termihub-plugin-runner-$T$EXE"
           fi
 
       # The generated notices are bundled as an app resource by the
@@ -822,7 +822,7 @@ jobs:
       # Windows local shells need the sideloaded ConPTY host (#4121): the inbox
       # ConPTY strips SIXEL/inline-image sequences. Fetch Microsoft's
       # conpty.dll + OpenConsole.exe at the pinned version, SHA-256-verified
-      # against src-tauri/packaging/windows/conpty.env (a mismatch fails the job),
+      # against app/src-tauri/packaging/windows/conpty.env (a mismatch fails the job),
       # and stage them for the bundle-only fragment tauri.conpty.conf.json, which
       # the Windows matrix entry merges via extra_config below. tauri-build
       # rejects a missing resource, so this must run first.
@@ -878,15 +878,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pubkey="$(node -p "require('./src-tauri/tauri.updater.conf.json').plugins.updater.pubkey || ''")"
+          pubkey="$(node -p "require('./app/src-tauri/tauri.updater.conf.json').plugins.updater.pubkey || ''")"
           if [ -z "$pubkey" ]; then
-            echo "::notice::No updater public key in src-tauri/tauri.updater.conf.json yet: this build ships without in-app update artifacts and installed apps keep opening the downloads page. Set it up with scripts/internal/setup-updater-signing-key.sh (maintainer, see docs/contributing.md -> 'Updater signing key')."
+            echo "::notice::No updater public key in app/src-tauri/tauri.updater.conf.json yet: this build ships without in-app update artifacts and installed apps keep opening the downloads page. Set it up with scripts/internal/setup-updater-signing-key.sh (maintainer, see docs/contributing.md -> 'Updater signing key')."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "Updater bundles enabled: merging src-tauri/tauri.updater.conf.json"
+          echo "Updater bundles enabled: merging app/src-tauri/tauri.updater.conf.json"
           echo "enabled=true" >> "$GITHUB_OUTPUT"
-          echo "config=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
+          echo "config=--config app/src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
 
       - name: Build Tauri app for release
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
@@ -898,7 +898,7 @@ jobs:
           releaseBody: ''
           releaseDraft: false
           prerelease: false
-          args: --config src-tauri/tauri.sidecar.conf.json --config src-tauri/tauri.notices.conf.json --target ${{ matrix.rust_target }} ${{ matrix.extra_config }} ${{ steps.wix_version.outputs.config }} ${{ steps.symbols_hook.outputs.config }} ${{ steps.updater.outputs.config }} ${{ matrix.extra_args }} -- --locked
+          args: --config app/src-tauri/tauri.sidecar.conf.json --config app/src-tauri/tauri.notices.conf.json --target ${{ matrix.rust_target }} ${{ matrix.extra_config }} ${{ steps.wix_version.outputs.config }} ${{ steps.symbols_hook.outputs.config }} ${{ steps.updater.outputs.config }} ${{ matrix.extra_args }} -- --locked
 
       # Windows: the desktop binary's .pdb lies next to it (#4504); Linux staged
       # it in the bundle hook above. Either way it must be there.
@@ -1259,7 +1259,7 @@ jobs:
 
       # macOS phase 3 of 4 (#5781): stage exactly the bytes sign-macos-helpers
       # signed, checked against its job output (not the artifact), so
-      # core/build.rs embeds the SHA-256 of the signed helpers.
+      # crates/core/build.rs embeds the SHA-256 of the signed helpers.
       - name: Download the signed macOS helpers
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -1281,7 +1281,7 @@ jobs:
           set -euo pipefail
           printf '%s\n' "$HELPER_SUMS" > "$RUNNER_TEMP/helper-sums"
           scripts/internal/macos-release-signing.sh stage-helpers "$RUNNER_TEMP/helper-sums" \
-            "$RUNNER_TEMP/helpers-signed" "$T" src-tauri/binaries
+            "$RUNNER_TEMP/helpers-signed" "$T" app/src-tauri/binaries
 
       # The helpers' debug symbols (#4504): build-macos-helpers staged the .dSYMs
       # (downloaded above); the signed helpers keep their LC_UUID.
@@ -1292,8 +1292,8 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/internal/debug-symbols.mjs check debug-symbols \
-            termihub-rdp-helper="src-tauri/binaries/termihub-rdp-helper-$T" \
-            termihub-plugin-runner="src-tauri/binaries/termihub-plugin-runner-$T"
+            termihub-rdp-helper="app/src-tauri/binaries/termihub-rdp-helper-$T" \
+            termihub-plugin-runner="app/src-tauri/binaries/termihub-plugin-runner-$T"
 
       # The generated notices are bundled as an app resource by the
       # bundle-only fragment tauri.notices.conf.json (merged via --config below);
@@ -1315,15 +1315,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pubkey="$(node -p "require('./src-tauri/tauri.updater.conf.json').plugins.updater.pubkey || ''")"
+          pubkey="$(node -p "require('./app/src-tauri/tauri.updater.conf.json').plugins.updater.pubkey || ''")"
           if [ -z "$pubkey" ]; then
-            echo "::notice::No updater public key in src-tauri/tauri.updater.conf.json yet: this build ships without in-app update artifacts and installed apps keep opening the downloads page. Set it up with scripts/internal/setup-updater-signing-key.sh (maintainer, see docs/contributing.md -> 'Updater signing key')."
+            echo "::notice::No updater public key in app/src-tauri/tauri.updater.conf.json yet: this build ships without in-app update artifacts and installed apps keep opening the downloads page. Set it up with scripts/internal/setup-updater-signing-key.sh (maintainer, see docs/contributing.md -> 'Updater signing key')."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "Updater bundles enabled: merging src-tauri/tauri.updater.conf.json"
+          echo "Updater bundles enabled: merging app/src-tauri/tauri.updater.conf.json"
           echo "enabled=true" >> "$GITHUB_OUTPUT"
-          echo "config=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
+          echo "config=--config app/src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
 
       # The layered macOS icon (#7576) is compiled by actool inside tauri build,
       # which reports only "failed to run actool" (#7609). Compile it here first
@@ -1342,10 +1342,10 @@ jobs:
           releaseBody: ''
           releaseDraft: false
           prerelease: false
-          args: --config src-tauri/tauri.sidecar.conf.json --config src-tauri/tauri.notices.conf.json --target ${{ matrix.rust_target }} ${{ steps.updater.outputs.config }} -- --locked
+          args: --config app/src-tauri/tauri.sidecar.conf.json --config app/src-tauri/tauri.notices.conf.json --target ${{ matrix.rust_target }} ${{ steps.updater.outputs.config }} -- --locked
 
       # The layered macOS 26 icon (#7576): tauri.macos.conf.json bundles
-      # src-tauri/icons/icon.icon, which the bundler compiles with actool into
+      # app/src-tauri/icons/icon.icon, which the bundler compiles with actool into
       # Assets.car and names in CFBundleIconName. With an actool older than
       # Xcode 26 it only logs and ships the .icns alone, so fail here instead.
       # This checks the unsigned app; sign-macos-app re-signs it with
@@ -1357,7 +1357,7 @@ jobs:
         run: |
           set -euo pipefail
           xcrun actool --version --output-format human-readable-text
-          scripts/internal/release-smoke-bundle-icon.sh --icons src-tauri/icons \
+          scripts/internal/release-smoke-bundle-icon.sh --icons app/src-tauri/icons \
             --macos-app "target/$T/release/bundle/macos/termiHub.app"
 
       # The desktop binary's .dSYM lies next to it (#4504). The sidecars are
@@ -1631,12 +1631,12 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$(node scripts/internal/updater-manifest.mjs pubkey)" ]; then
-            echo "::notice::No updater public key in src-tauri/tauri.updater.conf.json yet: nothing to sign, this release ships without in-app update artifacts (see docs/contributing.md -> 'Updater signing key')."
+            echo "::notice::No updater public key in app/src-tauri/tauri.updater.conf.json yet: nothing to sign, this release ships without in-app update artifacts (see docs/contributing.md -> 'Updater signing key')."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ "$HAS_SIGNING_KEY" != "true" ]; then
-            echo "::error::src-tauri/tauri.updater.conf.json holds an updater public key, but the TAURI_SIGNING_PRIVATE_KEY secret is missing. Run scripts/internal/setup-updater-signing-key.sh (maintainer) - see docs/contributing.md -> 'Updater signing key'."
+            echo "::error::app/src-tauri/tauri.updater.conf.json holds an updater public key, but the TAURI_SIGNING_PRIVATE_KEY secret is missing. Run scripts/internal/setup-updater-signing-key.sh (maintainer) - see docs/contributing.md -> 'Updater signing key'."
             exit 1
           fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -1680,7 +1680,7 @@ jobs:
           set -euo pipefail
           # Bound to the version the app inside carries (a dry run names its
           # assets 0.0.0-dryrun, the app keeps the tauri.conf.json version).
-          app_version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          app_version="$(node -p "require('./app/src-tauri/tauri.conf.json').version")"
           scripts/internal/updater-signing.sh sign --signer "$SIGNER" --version "$VERSION" \
             --app-version "$app_version" --dir release-assets --digests updater-digests
           mkdir -p updater-signatures
@@ -1751,7 +1751,7 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          signed="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          signed="$(node -p "require('./app/src-tauri/tauri.conf.json').version")"
           printf 'termiHub v%s - release notes: https://github.com/%s/releases/tag/v%s\n' \
             "$VERSION" "$REPO" "$VERSION" > "$RUNNER_TEMP/updater-notes.md"
           node scripts/internal/updater-manifest.mjs write --version "$VERSION" \
@@ -2131,7 +2131,7 @@ jobs:
       # fail these REQUIRED release artifact builds. cross-rs pulls its stock
       # target images from GHCR, which is reliable, so we let it use the default
       # images directly. The custom localhost/termihub-cross:* images (Cross.toml
-      # + agent/docker/) only add an lld linker + a chmod entrypoint needed for
+      # + crates/agent/docker/) only add an lld linker + a chmod entrypoint needed for
       # local Windows/Podman dev (DrvFs strips execute bits); neither is required
       # on a Linux runner, so dropping CROSS_CONFIG here changes nothing but the
       # image source. Local dev still uses Cross.toml via the build-agents scripts.
@@ -2300,7 +2300,7 @@ jobs:
   # `targets:` input) and the runner's Visual Studio ships the ARM64 MSVC build
   # tools/linker, so `cargo build --target aarch64-pc-windows-msvc` links without
   # an emulated ARM64 runner. The desktop resolves ARM64 Windows remotes to the
-  # windows-arm64 artifact (src-tauri/src/terminal/agent_binary.rs), so this asset
+  # windows-arm64 artifact (app/src-tauri/src/terminal/agent_binary.rs), so this asset
   # must ship for those hosts to install the agent (#3060).
   agent-binaries-windows:
     name: Agent Binary (${{ matrix.target }})
@@ -2624,7 +2624,7 @@ jobs:
           # for EVERY member of the workspace, so pick the shipped crates.
           args=(--format json --spec-version 1.5 --target all --override-filename sbom)
           cargo cyclonedx "${args[@]}"
-          cargo cyclonedx --manifest-path rdp-sidecar/Cargo.toml "${args[@]}"
+          cargo cyclonedx --manifest-path crates/rdp-sidecar/Cargo.toml "${args[@]}"
           mv src-tauri/sbom.json "termiHub-${VERSION}-sbom-desktop.cdx.json"
           mv agent/sbom.json "termiHub-${VERSION}-sbom-agent.cdx.json"
           mv rdp-sidecar/sbom.json "termiHub-${VERSION}-sbom-rdp-sidecar.cdx.json"
