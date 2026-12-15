@@ -8,6 +8,9 @@
   "eslint.workingDirectories": ["."],
   "eslint.options": { "overrideConfigFile": ".config/eslint.config.js" },
 
+  // markdownlint configuration (lives in .config/, #7645)
+  "markdownlint.configFile": ".config/markdownlint.jsonc",
+
   // Prettier as default formatter for frontend files
   "editor.defaultFormatter": "esbenp.prettier-vscode",
   "[typescript]": {

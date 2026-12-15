@@ -242,7 +242,7 @@ function locationAreas(path) {
   // HARNESS_READ_* rule in classify(), #4358).
   if (path.startsWith("tests/docker/")) return ["scripts"];
 
-  if (path.startsWith("docs/") || path.endsWith(".md") || path.startsWith(".markdownlint")) {
+  if (path.startsWith("docs/") || path.endsWith(".md") || path === ".config/markdownlint.jsonc") {
     return ["markdown"];
   }
 

@@ -40,7 +40,7 @@ describe("classify", () => {
   });
 
   it("runs only the markdown checks for a markdownlint-config-only PR", () => {
-    expect(on(classify([".markdownlint.jsonc"]))).toEqual(["markdown"]);
+    expect(on(classify([".config/markdownlint.jsonc"]))).toEqual(["markdown"]);
   });
 
   it("treats a frontend-only PR as frontend (no Rust)", () => {
