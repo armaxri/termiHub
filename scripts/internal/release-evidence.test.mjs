@@ -225,8 +225,8 @@ describe("evaluateNightlies", () => {
 
 describe("issue and PR items", () => {
   it("passes with no labelled issue open and lists the open ones", () => {
-    expect(evaluateLabelled([], {}).state).toBe("pass");
-    expect(evaluateLabelled([{ number: 9, url: "https://x/9" }], {})).toMatchObject({
+    expect(evaluateLabelled([]).state).toBe("pass");
+    expect(evaluateLabelled([{ number: 9, url: "https://x/9" }])).toMatchObject({
       state: "fail",
       detail: "1 open: #9",
     });

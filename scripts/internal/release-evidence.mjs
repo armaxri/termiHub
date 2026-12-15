@@ -364,7 +364,7 @@ export function evaluateNightlies(runs, item, relate) {
 }
 
 /** Grade an "open issues with this label" item: none open is green. */
-export function evaluateLabelled(issues, item) {
+export function evaluateLabelled(issues) {
   const open = Array.isArray(issues) ? issues : [];
   if (open.length === 0) return { state: "pass", detail: "none open", links: [] };
   return {
@@ -574,8 +574,7 @@ export function collectEvidence({ sha, gh, git, grades = null, now }) {
                 "100",
                 "--json",
                 "number,title,url",
-              ]),
-              item
+              ])
             );
             break;
           case "issue":
