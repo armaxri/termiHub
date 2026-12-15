@@ -824,7 +824,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
 
     /** Commit the real shared #6273 guard into the fixture's develop. */
     function addAncestryGuard() {
-      for (const f of ["release-main-ancestry.mjs", "is-main-module.mjs"]) {
+      for (const f of ["release-main-ancestry.mjs", "is-main-module.mjs", "cli-args.mjs"]) {
         copyFileSync(
           path.join(ROOT, "scripts/internal", f),
           path.join(work, "scripts/internal", f)

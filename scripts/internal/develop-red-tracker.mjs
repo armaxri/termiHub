@@ -75,8 +75,8 @@ import { execFileSync } from "child_process";
 import { appendFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { parseArgs as parseArgv } from "util";
 import { isMainModule } from "./is-main-module.mjs";
-import { parseCliArgs } from "./cli-args.mjs";
 import { LANES } from "./scheduled-lanes.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -569,19 +569,51 @@ function gh(argv, input) {
   });
 }
 
+const ARGV_OPTIONS = {
+  workflow: { type: "string", multiple: true },
+  lanes: { type: "boolean" },
+  except: { type: "string", multiple: true },
+  run: { type: "string" },
+  repo: { type: "string" },
+  "dry-run": { type: "boolean" },
+  summary: { type: "string" },
+};
+
+/**
+ * The first argv problem in this script's own wording, or null. This does not
+ * use ./cli-args.mjs on purpose: the scheduled dispatch runs main's workflow
+ * copy, whose sparse checkout lists only this file, is-main-module.mjs and
+ * scheduled-lanes.mjs.
+ */
+function argvProblem(argv) {
+  const { tokens } = parseArgv({
+    args: argv,
+    options: ARGV_OPTIONS,
+    strict: false,
+    allowPositionals: true,
+    tokens: true,
+  });
+  for (const t of tokens) {
+    const spec = t.kind === "option" && Object.hasOwn(ARGV_OPTIONS, t.name) && ARGV_OPTIONS[t.name];
+    if (!spec || (spec.type === "boolean" && t.inlineValue)) {
+      return `unknown argument: ${argv[t.index]}`;
+    }
+    const value = t.value;
+    if (spec.type === "string" && (value === undefined || (!t.inlineValue && /^-./.test(value)))) {
+      return `${t.rawName} needs a value`;
+    }
+  }
+  return null;
+}
+
 export function parseArgs(argv) {
-  const { values, tokens } = parseCliArgs(argv, {
-    options: {
-      workflow: { type: "string", multiple: true },
-      lanes: { type: "boolean" },
-      except: { type: "string", multiple: true },
-      run: { type: "string" },
-      repo: { type: "string" },
-      "dry-run": { type: "boolean" },
-      summary: { type: "string" },
-    },
-    unknown: (arg) => `unknown argument: ${arg}`,
-    missingValue: (flag) => `${flag} needs a value`,
+  const problem = argvProblem(argv);
+  if (problem) throw new Error(problem);
+  const { values, tokens } = parseArgv({
+    args: argv,
+    options: ARGV_OPTIONS,
+    strict: true,
+    tokens: true,
   });
   // --workflow and --lanes add to one list in argv order.
   const listed = tokens.flatMap((t) => {
