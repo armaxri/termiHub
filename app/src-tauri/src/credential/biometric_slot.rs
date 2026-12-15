@@ -4,10 +4,18 @@
 //! store (macOS login Keychain / Windows Credential Manager) and only reads
 //! it after termiHub's own OS verification. The OS-enforced path (#3534) is
 //! [`HardwareKeyProtector`](super::hw_key::HardwareKeyProtector) instead.
+//!
+//! Both keys are named per config folder ([`profile_tag`], #7678): the
+//! installed app and a portable copy (or a second config folder) on one
+//! machine each keep their own key. Builds before #7678 used one
+//! per-machine name ([`LEGACY_ACCOUNT`]); such an item is migrated once it
+//! has opened this profile's vault.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
+use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use super::keychain_namespace::KeychainNamespace;
@@ -17,8 +25,29 @@ use super::keyring_thread::off_runtime;
 /// `termiHub` service used by OS-keychain credential storage; namespaced per
 /// build like it (see [`KeychainNamespace`], #5478).
 const KEYRING_SERVICE: &str = "termiHub-biometric-unlock";
-/// OS credential-store account name for the wrapping key.
-const KEYRING_ACCOUNT: &str = "master-password-store";
+/// OS credential-store account name of the wrapping key before #7678: one
+/// per machine, shared by every config folder. Now only a migration source.
+pub const LEGACY_ACCOUNT: &str = "master-password-store";
+/// Bytes of the config folder's SHA-256 kept in [`profile_tag`].
+const PROFILE_TAG_BYTES: usize = 8;
+
+/// A stable tag naming one termiHub profile (config folder) in the OS
+/// credential store: the first 8 bytes, as hex, of the SHA-256 of the
+/// canonical config folder path. The same folder always yields the same tag
+/// however it is spelled; a folder that cannot be canonicalized (it does not
+/// exist yet) is hashed as given.
+pub fn profile_tag(config_dir: &Path) -> String {
+    let canonical = std::fs::canonicalize(config_dir).unwrap_or_else(|_| config_dir.to_path_buf());
+    let digest = Sha256::digest(canonical.as_os_str().as_encoded_bytes());
+    hex::encode(&digest[..PROFILE_TAG_BYTES])
+}
+
+/// The OS credential-store account of the wrapping key for the profile
+/// tagged `tag` (see [`profile_tag`]).
+pub fn profile_account(tag: &str) -> String {
+    format!("{LEGACY_ACCOUNT}-{tag}")
+}
+
 /// Where the wrapping key is kept. Abstracted so tests never touch the real
 /// OS credential store.
 pub trait SecretSlot: Send + Sync {
@@ -46,25 +75,34 @@ impl<T: SecretSlot + ?Sized> SecretSlot for Arc<T> {
 
 /// [`SecretSlot`] in the native OS credential store via `keyring`.
 ///
-/// The default slot holds the biometric-unlock wrapping key; [`Self::new`]
-/// names any other entry (a backup restore's seal key, #4414). Unit tests use
-/// `MemorySlot` instead, except the opt-in real-keychain tests (#4659).
+/// [`Self::for_profile`] holds a profile's biometric-unlock wrapping key;
+/// [`Self::new`] names any other entry (a backup restore's seal key, #4414).
+/// Unit tests use `MemorySlot` instead, except the opt-in real-keychain tests
+/// (#4659).
 pub struct KeyringSlot {
     service: String,
     account: String,
     entry: Mutex<Option<Arc<keyring::Entry>>>,
 }
 
-impl Default for KeyringSlot {
-    fn default() -> Self {
+impl KeyringSlot {
+    /// The wrapping-key slot of the profile tagged `tag` (see [`profile_tag`]).
+    pub fn for_profile(tag: &str) -> Self {
         Self::new(
             &KeychainNamespace::current().name(KEYRING_SERVICE),
-            KEYRING_ACCOUNT,
+            &profile_account(tag),
         )
     }
-}
 
-impl KeyringSlot {
+    /// The per-machine wrapping-key slot of builds before #7678, read only to
+    /// migrate it.
+    pub fn legacy() -> Self {
+        Self::new(
+            &KeychainNamespace::current().name(KEYRING_SERVICE),
+            LEGACY_ACCOUNT,
+        )
+    }
+
     /// A slot for the OS credential-store entry `service`/`account`.
     pub fn new(service: &str, account: &str) -> Self {
         Self {
@@ -173,14 +211,37 @@ mod tests {
     /// a slot does not touch the keychain.
     #[test]
     fn default_slot_uses_the_build_keychain_namespace() {
-        let slot = KeyringSlot::default();
-        assert_eq!(
-            slot.service,
-            KeychainNamespace::current().name(KEYRING_SERVICE)
-        );
-        assert_eq!(slot.account, KEYRING_ACCOUNT);
-        if cfg!(debug_assertions) {
-            assert_ne!(slot.service, KEYRING_SERVICE);
+        for slot in [
+            KeyringSlot::for_profile("0123456789abcdef"),
+            KeyringSlot::legacy(),
+        ] {
+            assert_eq!(
+                slot.service,
+                KeychainNamespace::current().name(KEYRING_SERVICE)
+            );
+            if cfg!(debug_assertions) {
+                assert_ne!(slot.service, KEYRING_SERVICE);
+            }
         }
+    }
+
+    /// Each profile's wrapping key has its own account (#7678); the legacy
+    /// account keeps its pre-#7678 name so it can be migrated.
+    #[test]
+    fn profile_slots_are_named_per_config_folder() {
+        assert_eq!(KeyringSlot::legacy().account, LEGACY_ACCOUNT);
+        assert_eq!(
+            KeyringSlot::for_profile("0123456789abcdef").account,
+            "master-password-store-0123456789abcdef"
+        );
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        let tag = profile_tag(a.path());
+        assert_eq!(tag.len(), PROFILE_TAG_BYTES * 2);
+        assert!(tag.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(tag, profile_tag(b.path()));
+        // A folder that does not exist yet still gets a stable tag.
+        let missing = a.path().join("not-yet");
+        assert_eq!(profile_tag(&missing), profile_tag(&missing));
     }
 }

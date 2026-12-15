@@ -34,8 +34,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SetForegroundWind
 use zeroize::Zeroizing;
 
 use super::{
-    derive_wrapping_key, derive_wrapping_key_checked, hw_key_name, HardwareKeyProtector,
-    HwKeyError, WrappingKey,
+    derive_wrapping_key, derive_wrapping_key_checked, HardwareKeyProtector, HwKeyError, WrappingKey,
 };
 
 /// The fixed challenge signed to derive the wrapping key.
@@ -48,8 +47,22 @@ const FOCUS_POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// `NTE_NOT_FOUND` — deleting a key credential that does not exist.
 const NTE_NOT_FOUND: i32 = 0x8009_0011_u32 as i32;
 
-/// The Windows Hello key-credential protector.
-pub struct HelloKeyCredential;
+/// The Windows Hello key-credential protector for one key-credential name
+/// (one termiHub profile, #7678).
+pub struct HelloKeyCredential {
+    name: String,
+}
+
+impl HelloKeyCredential {
+    /// The protector of the key credential named `name`.
+    pub fn new(name: String) -> Self {
+        Self { name }
+    }
+
+    fn name(&self) -> HSTRING {
+        HSTRING::from(self.name.as_str())
+    }
+}
 
 fn os_error(e: windows::core::Error) -> HwKeyError {
     HwKeyError::Other(e.message().to_string())
@@ -108,10 +121,6 @@ fn sign(credential: &KeyCredential) -> Result<Zeroizing<Vec<u8>>, HwKeyError> {
     Ok(Zeroizing::new(bytes.to_vec()))
 }
 
-fn name() -> HSTRING {
-    HSTRING::from(hw_key_name().as_str())
-}
-
 impl HardwareKeyProtector for HelloKeyCredential {
     fn probe(&self) -> Result<(), HwKeyError> {
         ensure_supported()
@@ -126,7 +135,7 @@ impl HardwareKeyProtector for HelloKeyCredential {
         let result = {
             let _focus = HelloFocus::start();
             KeyCredentialManager::RequestCreateAsync(
-                &name(),
+                &self.name(),
                 KeyCredentialCreationOption::ReplaceExisting,
             )
             .and_then(|operation| operation.get())
@@ -146,7 +155,7 @@ impl HardwareKeyProtector for HelloKeyCredential {
 
     fn release(&self, _reason: &str, _owner: Option<isize>) -> Result<WrappingKey, HwKeyError> {
         ensure_supported()?;
-        let result = KeyCredentialManager::OpenAsync(&name())
+        let result = KeyCredentialManager::OpenAsync(&self.name())
             .and_then(|operation| operation.get())
             .map_err(os_error)?;
         map_status(result.Status().map_err(os_error)?)?;
@@ -158,7 +167,7 @@ impl HardwareKeyProtector for HelloKeyCredential {
         if !is_supported().unwrap_or(false) {
             return Ok(());
         }
-        match KeyCredentialManager::DeleteAsync(&name()).and_then(|action| action.get()) {
+        match KeyCredentialManager::DeleteAsync(&self.name()).and_then(|action| action.get()) {
             Ok(()) => Ok(()),
             Err(e) if e.code().0 == NTE_NOT_FOUND => Ok(()),
             Err(e) => Err(os_error(e)),
