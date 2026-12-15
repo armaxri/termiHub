@@ -268,6 +268,13 @@ windows-sys = { version = "0.59", features = [
     # re-verifies the handle's final path (`GetFinalPathNameByHandleW`) is under
     # the canonical root (#4391).
     "Win32_Storage_FileSystem",
+    # ... and walks the path one component at a time with `NtCreateFile`
+    # relative to the parent handle and `FILE_OPEN_REPARSE_POINT`, so a junction
+    # swapped into an ancestor is refused, never followed (#7684).
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Kernel",
     # Crash reports list every loaded module (#4795): `GetModuleHandleExW` pins
     # a module while its PE headers are read for the PDB id.
     "Win32_System_LibraryLoader",

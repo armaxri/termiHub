@@ -17,11 +17,14 @@
 //!   root handle with `openat(O_NOFOLLOW | O_DIRECTORY)`, then the leaf with
 //!   `O_NOFOLLOW`: a symlink anywhere in the path fails the open (`ELOOP` /
 //!   `ENOTDIR`) instead of being followed.
-//! * **Windows** — the leaf is opened with `FILE_FLAG_OPEN_REPARSE_POINT` (a
-//!   swapped-in symlink or junction is opened as itself and refused, never
-//!   followed), without `FILE_SHARE_DELETE` (the handle pins the path), and the
-//!   handle's final path (`GetFinalPathNameByHandleW`) must still lie under the
-//!   canonical root — which catches a reparse point swapped into an ancestor.
+//! * **Windows** — the root is opened with `FILE_FLAG_OPEN_REPARSE_POINT` and
+//!   its final path (`GetFinalPathNameByHandleW`) must equal the canonical
+//!   root; then each component is opened with `NtCreateFile` relative to its
+//!   parent's handle and `FILE_OPEN_REPARSE_POINT`, and any symlink, junction
+//!   or mount point (a name-surrogate reparse point) is refused, never
+//!   followed (#7684). The leaf — even a newly created one — is therefore
+//!   opened inside a verified directory, so nothing is created outside the
+//!   root. Handles are opened without `FILE_SHARE_DELETE` (they pin the path).
 //!
 //! Only **regular files and directories** are served (#7679). On Unix every
 //! open uses `O_NONBLOCK` (cleared again once the handle is accepted), so a
@@ -545,17 +548,42 @@ mod imp {
 #[cfg(windows)]
 mod imp {
     use super::{relative_components, AnchoredError, Stat, WriteMode};
-    use std::ffi::OsString;
+    use std::ffi::{OsStr, OsString};
     use std::fs::{File, OpenOptions};
-    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use std::os::windows::fs::OpenOptionsExt;
-    use std::os::windows::io::AsRawHandle;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::path::{Path, PathBuf};
-    use windows_sys::Win32::Storage::FileSystem::{
-        GetFileType, GetFinalPathNameByHandleW, FILE_FLAG_BACKUP_SEMANTICS,
-        FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        FILE_TYPE_DISK, VOLUME_NAME_DOS,
+    use windows_sys::Wdk::Foundation::OBJECT_ATTRIBUTES;
+    use windows_sys::Wdk::Storage::FileSystem::{
+        NtCreateFile, FILE_CREATE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN,
+        FILE_OPEN_IF, FILE_OPEN_REPARSE_POINT, FILE_SYNCHRONOUS_IO_NONALERT,
+        NTCREATEFILE_CREATE_DISPOSITION, NTCREATEFILE_CREATE_OPTIONS,
     };
+    use windows_sys::Win32::Foundation::{RtlNtStatusToDosError, HANDLE, UNICODE_STRING};
+    use windows_sys::Win32::Storage::FileSystem::{
+        FileAttributeTagInfo, GetFileInformationByHandleEx, GetFileType, GetFinalPathNameByHandleW,
+        FILE_ACCESS_RIGHTS, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_LIST_DIRECTORY,
+        FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        FILE_TRAVERSE, FILE_TYPE_DISK, FILE_WRITE_DATA, SYNCHRONIZE, VOLUME_NAME_DOS,
+    };
+    use windows_sys::Win32::System::Kernel::OBJ_CASE_INSENSITIVE;
+    use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
+
+    /// The bit `IsReparseTagNameSurrogate` tests: the reparse point stands in
+    /// for another named object (a symlink, junction or mount point), so
+    /// opening "through" it would land somewhere else. Other reparse points
+    /// (cloud-file placeholders, deduplicated files) are not redirections.
+    const NAME_SURROGATE_BIT: u32 = 0x2000_0000;
+
+    /// Access for walking an intermediate directory (and for the root).
+    const DIR_ACCESS: FILE_ACCESS_RIGHTS = FILE_LIST_DIRECTORY | FILE_TRAVERSE;
+
+    /// No `FILE_SHARE_DELETE`: while a handle is held, neither it nor (on
+    /// NTFS) any ancestor directory can be renamed or replaced.
+    const SHARE: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE;
 
     fn io_error(err: &std::io::Error) -> AnchoredError {
         if err.kind() == std::io::ErrorKind::NotFound {
@@ -565,9 +593,19 @@ mod imp {
         }
     }
 
+    /// Map a failed `NTSTATUS` the way the Win32 layer would.
+    fn nt_error(status: i32) -> AnchoredError {
+        // SAFETY: a pure status-code translation with no pointers.
+        let code = unsafe { RtlNtStatusToDosError(status) };
+        match i32::try_from(code) {
+            Ok(code) => io_error(&std::io::Error::from_raw_os_error(code)),
+            Err(_) => AnchoredError::Io,
+        }
+    }
+
     /// The handle's final, fully resolved path (`\\?\C:\…`, the same form
     /// `std::fs::canonicalize` — and so the canonical root — uses).
-    fn final_path(file: &File) -> Option<PathBuf> {
+    fn final_path(handle: &OwnedHandle) -> Option<PathBuf> {
         let mut buf: Vec<u16> = vec![0; 512];
         loop {
             let cap = u32::try_from(buf.len()).ok()?;
@@ -575,7 +613,7 @@ mod imp {
             // `buf` is a writable buffer of `cap` UTF-16 units.
             let len = unsafe {
                 GetFinalPathNameByHandleW(
-                    file.as_raw_handle(),
+                    handle.as_raw_handle(),
                     buf.as_mut_ptr(),
                     cap,
                     FILE_NAME_NORMALIZED | VOLUME_NAME_DOS,
@@ -594,47 +632,186 @@ mod imp {
         }
     }
 
-    /// Open `resolved` with `options`, never following a reparse point at the
-    /// leaf, then prove the handle is not a link and still lies under `root`.
-    ///
-    /// The handle is opened without `FILE_SHARE_DELETE`, so while it is held
-    /// neither it nor (on NTFS) any ancestor directory can be renamed or
-    /// replaced.
-    fn open_verified(
-        root: &Path,
-        resolved: &Path,
-        options: &mut OpenOptions,
-    ) -> Result<File, AnchoredError> {
-        // Proves `resolved` lies under `root` before touching the filesystem.
-        relative_components(root, resolved)?;
-        options
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
-            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
-        let file = options.open(resolved).map_err(|e| io_error(&e))?;
-        let meta = file.metadata().map_err(|_| AnchoredError::Io)?;
-        // A symlink or junction swapped in at the leaf is opened as itself
-        // (`FILE_FLAG_OPEN_REPARSE_POINT`): refuse it rather than use it.
-        if meta.file_type().is_symlink() {
+    /// The object's attributes, refusing a symlink, junction or mount point
+    /// (any name-surrogate reparse point): it was opened as itself
+    /// (`FILE_OPEN_REPARSE_POINT`) and must not be used as what it points to.
+    fn refuse_link(handle: &OwnedHandle) -> Result<u32, AnchoredError> {
+        let mut info = FILE_ATTRIBUTE_TAG_INFO {
+            FileAttributes: 0,
+            ReparseTag: 0,
+        };
+        let size = u32::try_from(std::mem::size_of::<FILE_ATTRIBUTE_TAG_INFO>())
+            .map_err(|_| AnchoredError::Io)?;
+        // SAFETY: the handle is open and `info` is a writable buffer of `size`
+        // bytes of the type `FileAttributeTagInfo` fills.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                handle.as_raw_handle(),
+                FileAttributeTagInfo,
+                std::ptr::addr_of_mut!(info).cast(),
+                size,
+            )
+        };
+        if ok == 0 {
+            return Err(AnchoredError::Io);
+        }
+        let reparse = info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0;
+        if reparse && info.ReparseTag & NAME_SURROGATE_BIT != 0 {
             return Err(AnchoredError::Escape);
         }
+        Ok(info.FileAttributes)
+    }
+
+    /// Open the canonical root itself, not following a reparse point at it,
+    /// and prove it is still the real directory the scope check resolved.
+    fn open_root(root: &Path, access: FILE_ACCESS_RIGHTS) -> Result<OwnedHandle, AnchoredError> {
+        let file = OpenOptions::new()
+            .access_mode(access | DIR_ACCESS | FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+            .share_mode(SHARE)
+            .open(root)
+            .map_err(|e| io_error(&e))?;
+        let handle = OwnedHandle::from(file);
+        // A junction swapped in for the root is opened as itself: refused.
+        if refuse_link(&handle)? & FILE_ATTRIBUTE_DIRECTORY == 0 {
+            return Err(AnchoredError::Escape);
+        }
+        // A reparse point swapped into an ancestor *of* the root was followed
+        // by this by-name open (nothing is created: it opens an existing
+        // directory); the handle then lies elsewhere.
+        match final_path(&handle) {
+            Some(real) if real == root => Ok(handle),
+            Some(_) => Err(AnchoredError::Escape),
+            None => Err(AnchoredError::Io),
+        }
+    }
+
+    /// `NtCreateFile` of the single component `name` relative to the
+    /// directory handle `parent`, with `FILE_OPEN_REPARSE_POINT`: a reparse
+    /// point at `name` is opened as itself, never followed. Nothing above
+    /// `parent` is resolved by name, so nothing outside it is touched.
+    fn open_relative(
+        parent: &OwnedHandle,
+        name: &OsStr,
+        access: FILE_ACCESS_RIGHTS,
+        disposition: NTCREATEFILE_CREATE_DISPOSITION,
+        options: NTCREATEFILE_CREATE_OPTIONS,
+    ) -> Result<OwnedHandle, AnchoredError> {
+        let wide: Vec<u16> = name.encode_wide().collect();
+        let bytes = wide
+            .len()
+            .checked_mul(2)
+            .and_then(|n| u16::try_from(n).ok())
+            .ok_or(AnchoredError::Io)?;
+        let unicode = UNICODE_STRING {
+            Length: bytes,
+            MaximumLength: bytes,
+            Buffer: wide.as_ptr().cast_mut(),
+        };
+        let attributes = OBJECT_ATTRIBUTES {
+            Length: u32::try_from(std::mem::size_of::<OBJECT_ATTRIBUTES>())
+                .map_err(|_| AnchoredError::Io)?,
+            RootDirectory: parent.as_raw_handle(),
+            ObjectName: &unicode,
+            // Win32 name lookups are case-insensitive; match them.
+            Attributes: OBJ_CASE_INSENSITIVE.unsigned_abs(),
+            SecurityDescriptor: std::ptr::null(),
+            SecurityQualityOfService: std::ptr::null(),
+        };
+        let mut handle: HANDLE = std::ptr::null_mut();
+        // SAFETY: `IO_STATUS_BLOCK` is plain old data (a status/pointer union
+        // and a length), so a zeroed value is valid; the call fills it.
+        let mut io: IO_STATUS_BLOCK = unsafe { std::mem::zeroed() };
+        // SAFETY: every pointer is valid for the duration of the call:
+        // `attributes` (whose name buffer `wide` outlives it) and the two
+        // out-parameters; `parent` is an open directory handle.
+        let status = unsafe {
+            NtCreateFile(
+                &mut handle,
+                access | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+                &attributes,
+                &mut io,
+                std::ptr::null(),
+                FILE_ATTRIBUTE_NORMAL,
+                SHARE,
+                disposition,
+                options | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
+                std::ptr::null(),
+                0,
+            )
+        };
+        if status < 0 {
+            return Err(nt_error(status));
+        }
+        // SAFETY: `handle` was just opened by `NtCreateFile` and nothing else
+        // owns it.
+        Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
+    }
+
+    /// Walk `components` below `root` one directory at a time, refusing any
+    /// symlink, junction or mount point — the Windows counterpart of the Unix
+    /// `openat(O_NOFOLLOW)` walk.
+    fn walk(root: OwnedHandle, components: &[&OsStr]) -> Result<OwnedHandle, AnchoredError> {
+        let mut current = root;
+        for name in components {
+            let next = open_relative(&current, name, DIR_ACCESS, FILE_OPEN, FILE_DIRECTORY_FILE)?;
+            refuse_link(&next)?;
+            current = next;
+        }
+        Ok(current)
+    }
+
+    /// How a leaf is opened.
+    struct Leaf {
+        access: FILE_ACCESS_RIGHTS,
+        disposition: NTCREATEFILE_CREATE_DISPOSITION,
+        options: NTCREATEFILE_CREATE_OPTIONS,
+    }
+
+    impl Leaf {
+        const fn open(access: FILE_ACCESS_RIGHTS, options: NTCREATEFILE_CREATE_OPTIONS) -> Self {
+            Self {
+                access,
+                disposition: FILE_OPEN,
+                options,
+            }
+        }
+    }
+
+    /// Open `resolved` (under `root`) through the handle-relative walk, so
+    /// the leaf — even a newly created one — lands in a verified directory
+    /// inside the root, then prove the handle is a regular file or directory
+    /// on a disk that still lies under `root`.
+    fn open_anchored(root: &Path, resolved: &Path, leaf: &Leaf) -> Result<File, AnchoredError> {
+        let components = relative_components(root, resolved)?;
+        let handle = match components.split_last() {
+            None if leaf.disposition != FILE_OPEN => return Err(AnchoredError::Io),
+            None => open_root(root, leaf.access)?,
+            Some((name, parents)) => {
+                let parent = walk(open_root(root, 0)?, parents)?;
+                let handle =
+                    open_relative(&parent, name, leaf.access, leaf.disposition, leaf.options)?;
+                refuse_link(&handle)?;
+                handle
+            }
+        };
         // Only regular files and directories on a disk are served: never a
         // device, pipe or console handle (#7679).
         // SAFETY: the handle is open for the duration of the call.
-        let disk = unsafe { GetFileType(file.as_raw_handle()) } == FILE_TYPE_DISK;
-        if !disk || !(meta.is_file() || meta.is_dir()) {
+        if unsafe { GetFileType(handle.as_raw_handle()) } != FILE_TYPE_DISK {
             return Err(AnchoredError::Special);
         }
-        // A reparse point swapped into an ancestor was followed by the open;
-        // the handle's final path then lies outside the root.
-        match final_path(&file) {
-            Some(real) if super::within(root, &real) => Ok(file),
+        // Defence in depth: the walk never left the root, so the handle's
+        // final path must lie under it.
+        match final_path(&handle) {
+            Some(real) if super::within(root, &real) => Ok(File::from(handle)),
             Some(_) => Err(AnchoredError::Escape),
             None => Err(AnchoredError::Io),
         }
     }
 
     pub(super) fn open_read(root: &Path, resolved: &Path) -> Result<File, AnchoredError> {
-        open_verified(root, resolved, OpenOptions::new().read(true))
+        open_anchored(root, resolved, &Leaf::open(FILE_GENERIC_READ, 0))
     }
 
     pub(super) fn open_write(
@@ -642,15 +819,20 @@ mod imp {
         resolved: &Path,
         mode: WriteMode,
     ) -> Result<File, AnchoredError> {
-        let mut options = OpenOptions::new();
-        match mode {
-            // Not `truncate(true)`: truncation waits until the handle is
-            // verified, so a swapped-in link is never truncated through.
-            WriteMode::Truncate => options.write(true).create(true),
-            WriteMode::Append => options.append(true).create(true),
-            WriteMode::CreateNew => options.write(true).create_new(true),
+        // Not `FILE_OVERWRITE_IF`: truncation waits until the handle is
+        // verified, so a swapped-in object is never truncated through.
+        let (access, disposition) = match mode {
+            WriteMode::Truncate => (FILE_GENERIC_WRITE, FILE_OPEN_IF),
+            // Append-only access (as `std` uses): every write lands at the end.
+            WriteMode::Append => (FILE_GENERIC_WRITE & !FILE_WRITE_DATA, FILE_OPEN_IF),
+            WriteMode::CreateNew => (FILE_GENERIC_WRITE, FILE_CREATE),
         };
-        let file = open_verified(root, resolved, &mut options)?;
+        let leaf = Leaf {
+            access,
+            disposition,
+            options: FILE_NON_DIRECTORY_FILE,
+        };
+        let file = open_anchored(root, resolved, &leaf)?;
         if mode == WriteMode::Truncate {
             file.set_len(0).map_err(|_| AnchoredError::Io)?;
         }
@@ -658,8 +840,8 @@ mod imp {
     }
 
     pub(super) fn stat(root: &Path, resolved: &Path) -> Result<Option<Stat>, AnchoredError> {
-        // Access 0: metadata only, so a file the user cannot read still stats.
-        match open_verified(root, resolved, OpenOptions::new().access_mode(0)) {
+        // Attributes only, so a file the user cannot read still stats.
+        match open_anchored(root, resolved, &Leaf::open(FILE_READ_ATTRIBUTES, 0)) {
             Ok(file) => {
                 let meta = file.metadata().map_err(|_| AnchoredError::Io)?;
                 Ok(Some(Stat {
@@ -692,10 +874,8 @@ mod imp {
     }
 
     pub(super) fn list_dir(root: &Path, resolved: &Path) -> Result<Dir, AnchoredError> {
-        let handle = open_verified(root, resolved, OpenOptions::new().read(true))?;
-        if !handle.metadata().map_err(|_| AnchoredError::Io)?.is_dir() {
-            return Err(AnchoredError::Io);
-        }
+        let leaf = Leaf::open(DIR_ACCESS, FILE_DIRECTORY_FILE);
+        let handle = open_anchored(root, resolved, &leaf)?;
         // The held handle stops the directory (and its ancestors) from being
         // renamed or replaced, so this by-name read sees the verified object.
         let entries = std::fs::read_dir(resolved).map_err(|e| io_error(&e))?;
@@ -748,9 +928,7 @@ mod tests {
     struct Tree {
         _tmp: tempfile::TempDir,
         root: std::path::PathBuf,
-        /// Only the symlink-swap tests point a link here, and they are
-        /// Unix-only (creating symlinks needs privileges on Windows).
-        #[cfg(unix)]
+        /// The swap tests point a symlink (Unix) or junction (Windows) here.
         outside: std::path::PathBuf,
     }
 
@@ -766,7 +944,6 @@ mod tests {
         Tree {
             _tmp: tmp,
             root,
-            #[cfg(unix)]
             outside,
         }
     }
@@ -982,5 +1159,153 @@ mod tests {
             list_dir(&listing.root, &listing.resolved).err(),
             Some(AnchoredError::Escape)
         );
+    }
+
+    /// Make `link` a junction to the directory `target`. Junctions, unlike
+    /// symlinks, need no privilege, so a sandboxed plugin (or any process)
+    /// can plant one.
+    #[cfg(windows)]
+    fn junction(link: &Path, target: &Path) {
+        let status = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(link)
+            .arg(target)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("run mklink");
+        assert!(status.success(), "mklink /J {link:?} {target:?} failed");
+    }
+
+    /// Replace the directory `path` (inside the root) with a junction to
+    /// `target`.
+    #[cfg(windows)]
+    fn swap_for_junction(path: &Path, target: &Path) {
+        std::fs::rename(path, path.with_extension("moved")).unwrap();
+        junction(path, target);
+    }
+
+    /// The names in `dir`, sorted, so a test can prove nothing was created.
+    #[cfg(windows)]
+    fn names_in(dir: &Path) -> Vec<OsString> {
+        let mut names: Vec<OsString> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// #7684: an ancestor directory swapped for a junction to outside the root
+    /// after the check. Every operation is refused, and — the point of the
+    /// handle-relative walk — no file is created outside the root before the
+    /// refusal.
+    #[cfg(windows)]
+    #[test]
+    fn a_directory_swapped_for_a_junction_after_the_check_is_refused() {
+        let t = tree();
+        let sub = t.root.join("sub");
+        let existing = check(&t.root, &sub.join("secret.txt"));
+        let planted: Vec<(WriteMode, ScopedPath)> = [
+            (WriteMode::Truncate, "t.txt"),
+            (WriteMode::Append, "a.txt"),
+            (WriteMode::CreateNew, "c.txt"),
+        ]
+        .into_iter()
+        .map(|(mode, name)| (mode, check(&t.root, &sub.join(name))))
+        .collect();
+        let list = check(&t.root, &sub);
+        let before = names_in(&t.outside);
+
+        swap_for_junction(&sub, &t.outside);
+
+        assert_eq!(
+            open_read(&existing.root, &existing.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+        for mode in [WriteMode::Truncate, WriteMode::Append, WriteMode::CreateNew] {
+            assert_eq!(
+                open_write(&existing.root, &existing.resolved, mode).err(),
+                Some(AnchoredError::Escape)
+            );
+        }
+        for (mode, s) in &planted {
+            assert_eq!(
+                open_write(&s.root, &s.resolved, *mode).err(),
+                Some(AnchoredError::Escape)
+            );
+        }
+        assert_eq!(
+            stat(&existing.root, &existing.resolved),
+            Err(AnchoredError::Escape)
+        );
+        assert_eq!(
+            list_dir(&list.root, &list.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+
+        // Nothing outside the root was read, truncated or created.
+        assert_eq!(
+            std::fs::read(t.outside.join("secret.txt")).unwrap(),
+            b"top secret"
+        );
+        assert_eq!(names_in(&t.outside), before);
+    }
+
+    /// A junction at the leaf — swapped in for a directory, or planted at a
+    /// not-yet-existing write target — is opened as itself and refused.
+    #[cfg(windows)]
+    #[test]
+    fn a_leaf_junction_is_refused() {
+        let t = tree();
+        let sub = t.root.join("sub");
+        let leaf = check(&t.root, &sub);
+        let target = check(&t.root, &t.root.join("new"));
+        let before = names_in(&t.outside.join("dir"));
+
+        swap_for_junction(&sub, &t.outside);
+        junction(&t.root.join("new"), &t.outside.join("dir"));
+
+        assert_eq!(
+            open_read(&leaf.root, &leaf.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+        assert_eq!(stat(&leaf.root, &leaf.resolved), Err(AnchoredError::Escape));
+        assert_eq!(
+            list_dir(&leaf.root, &leaf.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+        for mode in [WriteMode::Truncate, WriteMode::Append, WriteMode::CreateNew] {
+            assert!(open_write(&target.root, &target.resolved, mode).is_err());
+        }
+        assert_eq!(names_in(&t.outside.join("dir")), before);
+    }
+
+    /// The declared root itself swapped for a junction after the check.
+    #[cfg(windows)]
+    #[test]
+    fn a_root_swapped_for_a_junction_after_the_check_is_refused() {
+        let t = tree();
+        let s = check(&t.root, &t.root.join("sub/data.txt"));
+        let create = check(&t.root, &t.root.join("planted.txt"));
+        let listing = check(&t.root, &t.root);
+        let before = names_in(&t.outside);
+
+        swap_for_junction(&t.root, &t.outside);
+
+        assert_eq!(
+            open_read(&s.root, &s.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+        assert_eq!(
+            open_write(&create.root, &create.resolved, WriteMode::CreateNew).err(),
+            Some(AnchoredError::Escape)
+        );
+        assert_eq!(
+            list_dir(&listing.root, &listing.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+        assert_eq!(names_in(&t.outside), before);
     }
 }
