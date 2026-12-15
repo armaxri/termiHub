@@ -359,9 +359,10 @@ fn count_listed(listed: anyhow::Result<usize>) -> Result<u32, String> {
 
 /// Error returned to the frontend by [`unlock_credential_store`].
 ///
-/// The `corrupted` flag (#1144) lets the UnlockDialog choose the right
-/// recovery: a plain retry for a wrong password vs. a "reset store" affordance
-/// when the credentials file is unreadable/corrupt.
+/// The flags let the UnlockDialog choose the right recovery: a plain retry
+/// for a wrong password, a "try again" with the file left alone when it could
+/// not be read (#7669), and a "reset store" affordance only when the file is
+/// corrupt (#1144).
 #[derive(Debug, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -372,6 +373,9 @@ pub struct UnlockError {
     pub message: String,
     /// `true` when the credentials file is corrupt (not a wrong password).
     pub corrupted: bool,
+    /// `true` when the credentials file could not be read (permission denied,
+    /// held open by another program, I/O error). Retryable; never corrupt.
+    pub unreadable: bool,
 }
 
 impl From<UnlockFailure> for UnlockError {
@@ -381,10 +385,14 @@ impl From<UnlockFailure> for UnlockError {
         // is deliberately NOT flagged corrupted: the file is intact and
         // readable by a newer build, so offering a reset would destroy recoverable
         // data — the message tells the user to update termiHub instead.
+        // An `Unreadable` file is not corrupted either (#7669): it may be intact
+        // and only held by another program, so the UI offers a retry.
         let corrupted = matches!(failure, UnlockFailure::Corrupted(_));
+        let unreadable = matches!(failure, UnlockFailure::Unreadable(_));
         UnlockError {
             message: failure.to_string(),
             corrupted,
+            unreadable,
         }
     }
 }
@@ -394,8 +402,9 @@ impl From<UnlockFailure> for UnlockError {
 ///
 /// - Idempotent (#1144): a second racing unlock returns `Ok(())` instead of
 ///   a spurious "already unlocked" error.
-/// - Classified (#1144): a wrong password yields `corrupted: false`; an
-///   unreadable/malformed file yields `corrupted: true`.
+/// - Classified (#1144): a wrong password yields `corrupted: false`; a
+///   malformed file yields `corrupted: true`; a file that cannot be read
+///   yields `unreadable: true` (#7669).
 fn unlock_store_classified(store: &MasterPasswordStore, password: &str) -> Result<(), UnlockError> {
     if store.is_unlocked() {
         return Ok(());
@@ -433,6 +442,7 @@ pub(crate) fn guarded_unlock(
     auto_lock_permits_unlock(manager.has_auto_lock_timer()).map_err(|message| UnlockError {
         message: message.to_string(),
         corrupted: false,
+        unreadable: false,
     })?;
 
     let result = manager
@@ -440,6 +450,7 @@ pub(crate) fn guarded_unlock(
         .ok_or_else(|| UnlockError {
             message: "Credential store is not in master password mode".to_string(),
             corrupted: false,
+            unreadable: false,
         })?;
 
     result?;
@@ -506,23 +517,40 @@ pub async fn unlock_credential_store(
     Ok(())
 }
 
-/// Reset (delete) a corrupt master-password credential store so the user can
-/// set it up again, instead of being stuck in a wrong-password loop (#1144).
+/// Result of [`reset_credential_store`].
+#[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct ResetCredentialStoreResult {
+    /// Where the old credentials file was kept (#7669), or `None` when there
+    /// was no file to keep.
+    pub backup_path: Option<String>,
+}
+
+/// Reset a master-password credential store so the user can set it up again,
+/// instead of being stuck in a wrong-password loop (#1144). The old file is
+/// moved to a timestamped backup next to it, never deleted (#7669).
 #[tauri::command]
 pub async fn reset_credential_store(
     app_handle: AppHandle,
     manager: State<'_, Arc<CredentialManager>>,
-) -> Result<(), String> {
+) -> Result<ResetCredentialStoreResult, String> {
     info!("Resetting credential store");
 
-    // Also drops a biometric-unlock enrollment bound to the deleted store.
-    manager
+    // Also drops a biometric-unlock enrollment bound to the reset store.
+    let backup = manager
         .reset_master_password_store()
         .map_err(|e| e.to_string())?;
+    if let Some(path) = &backup {
+        info!(backup = %path.display(), "kept the old credentials file");
+    }
 
     manager.notify_auto_lock_locked();
     emit_status_changed(&app_handle, &manager);
-    Ok(())
+    Ok(ResetCredentialStoreResult {
+        backup_path: backup.map(|p| p.display().to_string()),
+    })
 }
 
 /// Lock the master password credential store.
@@ -853,7 +881,9 @@ fn roll_back(
 ) {
     if *target_mode == StorageMode::MasterPassword {
         if created_new_file {
-            if let Some(Err(e)) = manager.with_master_password_store(|store| store.reset()) {
+            if let Some(Err(e)) =
+                manager.with_master_password_store(MasterPasswordStore::discard_new_file)
+            {
                 warn!(error = %e, "failed to delete the master-password file created by a rolled-back switch");
             }
         }
@@ -1539,18 +1569,130 @@ mod tests {
         assert!(unlock_store_classified(&store, "pw").is_ok());
     }
 
-    /// Resetting a corrupt store deletes the credentials file so the user can
-    /// start over (Unavailable → setup), rather than being stuck on unlock.
+    // --- (#7669): a read error is not corruption; reset keeps a backup ---
+
+    /// A file that cannot be read (here: a directory where the vault should
+    /// be, which fails the read on every platform) is a retryable read error,
+    /// not corruption, so the UI offers a retry instead of a reset.
     #[test]
-    fn reset_store_file_deletes_credentials_file() {
+    fn unlock_store_classified_read_error_is_not_corrupted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("credentials.enc");
+        std::fs::create_dir(&path).unwrap();
+        let store = MasterPasswordStore::new(path);
+
+        let err = unlock_store_classified(&store, "any").unwrap_err();
+        assert!(!err.corrupted, "a read error must not be flagged corrupt");
+        assert!(err.unreadable, "a read error must be flagged unreadable");
+    }
+
+    /// A vault the process may not read (permission denied) is unreadable,
+    /// not corrupt, and the failed unlock leaves the file untouched.
+    #[cfg(unix)]
+    #[test]
+    fn unlock_store_classified_permission_denied_is_not_corrupted() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("credentials.enc");
+        let store = MasterPasswordStore::new(path.clone());
+        store.setup("pw").unwrap();
+        store.lock();
+        let before = std::fs::read(&path).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads through mode 000; there is no read error to classify then.
+        if std::fs::read(&path).is_ok() {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+            return;
+        }
+
+        let err = unlock_store_classified(&store, "pw").unwrap_err();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+        assert!(
+            !err.corrupted,
+            "permission denied must not be flagged corrupt"
+        );
+        assert!(
+            err.unreadable,
+            "permission denied must be flagged unreadable"
+        );
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            before,
+            "the file must be untouched"
+        );
+        // Readable again, the same password unlocks: the retry path works.
+        assert!(unlock_store_classified(&store, "pw").is_ok());
+    }
+
+    /// A file that reads fine but is not text is corruption, not a read error.
+    #[test]
+    fn unlock_store_classified_non_utf8_file_is_corrupted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("credentials.enc");
+        std::fs::write(&path, [0xff, 0xfe, 0x00, 0x80]).unwrap();
+        let store = MasterPasswordStore::new(path);
+
+        let err = unlock_store_classified(&store, "any").unwrap_err();
+        assert!(err.corrupted, "an undecodable file is corrupt");
+        assert!(!err.unreadable);
+    }
+
+    /// Resetting moves the credentials file to a timestamped backup next to it
+    /// instead of deleting it, so a vault reset by mistake can be restored.
+    #[test]
+    fn reset_store_keeps_backup_of_credentials_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("credentials.enc");
         std::fs::write(&path, b"corrupt").unwrap();
         let store = MasterPasswordStore::new(path.clone());
-        assert!(path.exists());
 
-        store.reset().unwrap();
-        assert!(!path.exists(), "reset must delete the credentials file");
+        let backup = store.reset().unwrap().expect("a backup path");
+
+        assert!(
+            !path.exists(),
+            "the store file itself is gone after a reset"
+        );
+        assert_eq!(backup.parent(), path.parent(), "the backup sits next to it");
+        let name = backup.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(
+            name.starts_with("credentials.enc.reset-"),
+            "unexpected backup name {name}"
+        );
+        assert_eq!(std::fs::read(&backup).unwrap(), b"corrupt");
+    }
+
+    /// Two resets in a row keep both backups; the second never overwrites the first.
+    #[test]
+    fn reset_store_twice_keeps_both_backups() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("credentials.enc");
+        let store = MasterPasswordStore::new(path.clone());
+
+        std::fs::write(&path, b"first").unwrap();
+        let first = store.reset().unwrap().unwrap();
+        std::fs::write(&path, b"second").unwrap();
+        let second = store.reset().unwrap().unwrap();
+
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read(&first).unwrap(), b"first");
+        assert_eq!(std::fs::read(&second).unwrap(), b"second");
+    }
+
+    /// The backup holds the encrypted vault, so only its owner may read it.
+    #[cfg(unix)]
+    #[test]
+    fn reset_store_backup_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("credentials.enc");
+        std::fs::write(&path, b"vault").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let store = MasterPasswordStore::new(path);
+
+        let backup = store.reset().unwrap().unwrap();
+        let mode = std::fs::metadata(&backup).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "backup mode {mode:o} must be owner-only");
     }
 
     /// Resetting when no file exists is a benign no-op.
@@ -1558,7 +1700,7 @@ mod tests {
     fn reset_store_file_no_file_is_ok() {
         let dir = tempfile::tempdir().unwrap();
         let store = MasterPasswordStore::new(dir.path().join("credentials.enc"));
-        assert!(store.reset().is_ok());
+        assert_eq!(store.reset().unwrap(), None, "nothing to back up");
     }
 
     // --- #2839: structured migration status. ---

@@ -31,8 +31,13 @@ use crate::utils::fs::write_atomic;
 pub enum UnlockFailure {
     /// The password was wrong — decryption authentication failed. Retryable.
     WrongPassword,
-    /// The credentials file is missing, unreadable, malformed, or a version too
-    /// old to read. Not fixable by retrying the password.
+    /// The credentials file could not be read at all — permission denied, a
+    /// sharing violation (antivirus or sync software holding it), an I/O error
+    /// or a missing file (#7669). The file may be intact, so the UI offers a
+    /// retry and must NOT offer a reset.
+    Unreadable(String),
+    /// The credentials file was read but is malformed, undecodable, or a
+    /// version too old to read. Not fixable by retrying the password.
     Corrupted(String),
     /// The credentials file was written by a *newer* version of termiHub than
     /// this one (`version > ENVELOPE_VERSION`) — the auto-update-then-rollback
@@ -46,6 +51,9 @@ impl std::fmt::Display for UnlockFailure {
         match self {
             UnlockFailure::WrongPassword => {
                 write!(f, "Decryption failed — wrong password")
+            }
+            UnlockFailure::Unreadable(detail) => {
+                write!(f, "Could not read the credential store: {detail}")
             }
             UnlockFailure::Corrupted(detail) => {
                 write!(f, "Credentials file is corrupted: {detail}")
@@ -233,11 +241,14 @@ impl MasterPasswordStore {
 
     /// Read, parse and validate the on-disk envelope without decrypting it.
     ///
-    /// A failure to read, parse, base64-decode, or version-check the envelope is
+    /// A read error is [`UnlockFailure::Unreadable`]; a failure to decode,
+    /// parse, base64-decode, or version-check the envelope is
     /// [`UnlockFailure::Corrupted`] (or [`UnlockFailure::NewerVersion`]).
     fn read_sealed(&self) -> std::result::Result<SealedFile, UnlockFailure> {
-        let raw = fs::read_to_string(&self.file_path)
-            .map_err(|e| UnlockFailure::Corrupted(format!("cannot read file: {e}")))?;
+        let bytes =
+            fs::read(&self.file_path).map_err(|e| UnlockFailure::Unreadable(e.to_string()))?;
+        let raw = String::from_utf8(bytes)
+            .map_err(|e| UnlockFailure::Corrupted(format!("file is not valid text: {e}")))?;
         let envelope: EncryptedEnvelope = serde_json::from_str(&raw)
             .map_err(|e| UnlockFailure::Corrupted(format!("invalid file format: {e}")))?;
 
@@ -355,10 +366,30 @@ impl MasterPasswordStore {
         Ok(())
     }
 
-    /// Delete the on-disk credentials file, if present, and clear in-memory
-    /// state. Used to recover from a corrupt store (#1144): after reset the
-    /// store returns to the `Unavailable` state so the user can set it up afresh.
-    pub fn reset(&self) -> Result<()> {
+    /// Move the on-disk credentials file aside, if present, and clear in-memory
+    /// state. Used to recover from a corrupt store or a forgotten password
+    /// (#1144): after reset the store returns to the `Unavailable` state so the
+    /// user can set it up afresh.
+    ///
+    /// The file is never deleted (#7669): it is renamed to an owner-only
+    /// `credentials.enc.reset-<UTC timestamp>` next to it, whose path is
+    /// returned, so a vault reset by mistake can be restored. `None` when
+    /// there was no file.
+    pub fn reset(&self) -> Result<Option<PathBuf>> {
+        self.lock();
+        if !self.file_path.exists() {
+            return Ok(None);
+        }
+        let backup = super::reset_backup::move_aside(&self.file_path)
+            .context("Failed to move the credentials file to a backup")?;
+        Ok(Some(backup))
+    }
+
+    /// Delete the on-disk credentials file outright. Only for a file this
+    /// process has just created and that holds nothing the user had before
+    /// (a rolled-back store switch); a user-initiated reset uses
+    /// [`reset`](Self::reset), which keeps a backup.
+    pub fn discard_new_file(&self) -> Result<()> {
         self.lock();
         if self.file_path.exists() {
             fs::remove_file(&self.file_path).context("Failed to delete credentials file")?;

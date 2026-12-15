@@ -3,9 +3,10 @@
 /**
  * Error returned to the frontend by [`unlock_credential_store`].
  *
- * The `corrupted` flag (#1144) lets the UnlockDialog choose the right
- * recovery: a plain retry for a wrong password vs. a "reset store" affordance
- * when the credentials file is unreadable/corrupt.
+ * The flags let the UnlockDialog choose the right recovery: a plain retry
+ * for a wrong password, a "try again" with the file left alone when it could
+ * not be read (#7669), and a "reset store" affordance only when the file is
+ * corrupt (#1144).
  */
 export type UnlockCredentialStoreError = { 
 /**
@@ -15,4 +16,9 @@ message: string,
 /**
  * `true` when the credentials file is corrupt (not a wrong password).
  */
-corrupted: boolean, };
+corrupted: boolean, 
+/**
+ * `true` when the credentials file could not be read (permission denied,
+ * held open by another program, I/O error). Retryable; never corrupt.
+ */
+unreadable: boolean, };

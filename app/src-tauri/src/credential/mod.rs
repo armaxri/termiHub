@@ -16,6 +16,7 @@ pub mod null;
 pub mod os_auth;
 pub mod os_keychain;
 pub mod read_error;
+mod reset_backup;
 pub mod saved_secrets;
 pub mod store_name;
 pub mod types;

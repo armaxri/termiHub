@@ -390,7 +390,10 @@ impl BiometricUnlock {
         metadata: &Metadata,
     ) -> Result<(), BiometricUnlockError> {
         let salt = store.file_salt().map_err(|failure| match failure {
-            UnlockFailure::WrongPassword => BiometricUnlockError::other(failure.to_string()),
+            // An unreadable file may be intact: not a reason to offer a reset (#7669).
+            UnlockFailure::WrongPassword | UnlockFailure::Unreadable(_) => {
+                BiometricUnlockError::other(failure.to_string())
+            }
             other => BiometricUnlockError::StoreCorrupted {
                 message: other.to_string(),
             },

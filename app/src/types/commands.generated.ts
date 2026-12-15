@@ -130,6 +130,7 @@ import type { RemoteDesktopCertPromptEvent } from "@/types/generated/RemoteDeskt
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { RemoteDesktopFileChannel } from "@/types/generated/RemoteDesktopFileChannel";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
+import type { ResetCredentialStoreResult } from "@/types/generated/ResetCredentialStoreResult";
 import type { RestoredStart } from "@/types/generated/RestoredStart";
 import type { RestorePrompt } from "@/types/generated/RestorePrompt";
 import type { RestoreSafetyNotice } from "@/types/generated/RestoreSafetyNotice";
@@ -889,7 +890,7 @@ export interface Commands {
   };
   request_app_quit: { args: undefined; result: unknown };
   rescan_connection_type: { args: { typeId: string }; result: Array<ConnectionTypeInfo> };
-  reset_credential_store: { args: undefined; result: unknown };
+  reset_credential_store: { args: undefined; result: ResetCredentialStoreResult };
   resize_terminal: { args: { sessionId: string; cols: number; rows: number }; result: unknown };
   resolve_container_spawn: {
     args: {

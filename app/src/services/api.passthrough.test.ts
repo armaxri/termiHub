@@ -1755,12 +1755,13 @@ describe("api pass-through wrappers (#2975)", () => {
       expect(result).toBe(true);
     });
 
-    it("resetCredentialStore invokes the command", async () => {
-      mockedInvoke.mockResolvedValue(undefined);
+    it("resetCredentialStore invokes the command and returns the kept backup (#7669)", async () => {
+      mockedInvoke.mockResolvedValue({ backupPath: "/cfg/credentials.enc.reset-1" });
 
-      await resetCredentialStore();
+      const result = await resetCredentialStore();
 
       expect(mockedInvoke).toHaveBeenCalledWith("reset_credential_store");
+      expect(result).toEqual({ backupPath: "/cfg/credentials.enc.reset-1" });
     });
 
     it("setAutoLockTimeout forwards the minutes (including null)", async () => {
