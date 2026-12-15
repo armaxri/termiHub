@@ -164,7 +164,8 @@ the agent runs as that user.
 5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
    **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
    **Use local file** sends a binary you already have) and the **Remote install path**, then
-   click **Start setup**.
+   click **Start setup**. termiHub does not verify a local file, so the dialog says so and asks
+   you to confirm that you trust it before it installs it.
 
 termiHub uploads the agent over SFTP and runs a setup script in a terminal tab, so you can follow
 each step. When it finishes, termiHub says "Agent installed on …" and the agent's row offers

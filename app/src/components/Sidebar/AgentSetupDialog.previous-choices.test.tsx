@@ -22,6 +22,7 @@ const ARCH: RemoteArchInfo = {
   downloadBaseUrl: baseUrl,
   downloadUrl: `${baseUrl}linux-x64`,
   buildBranch: null,
+  branchBuildsAllowed: true,
 };
 
 const detectAgentArch = vi.fn(async (): Promise<RemoteArchInfo> => ARCH);
@@ -112,6 +113,7 @@ function type(input: HTMLInputElement, value: string) {
 async function startLocalSetup(path: string): Promise<void> {
   await act(async () => byTestId("agent-setup-source-local")!.click());
   await type(byTestId<HTMLInputElement>("agent-setup-binary-path")!, path);
+  await act(async () => byTestId("agent-setup-allow-unverified")!.click());
   await act(async () => byTestId("agent-setup-install-service")!.click());
   await act(async () => byTestId("agent-setup-submit")!.click());
   await flush();

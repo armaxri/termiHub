@@ -23,6 +23,7 @@ use crate::terminal::agent_setup_progress::{
     connect_failure_kind, transfer_failure_kind, SetupPlan, UploadThrottle,
     UPLOAD_PROGRESS_INTERVAL,
 };
+use crate::terminal::agent_setup_source_policy::{self, BuildChannel};
 use crate::terminal::agent_setup_target;
 use crate::terminal::agent_setup_windows::{
     windows_echo_input, windows_setup_input, windows_setup_script, WINDOWS_ENTER,
@@ -153,6 +154,9 @@ pub struct RemoteArchInfo {
     /// The git branch this desktop app was built from, if it is a feature-branch build.
     /// `None` for main/develop/release builds. Used to pre-fill the branch build option in the UI.
     pub build_branch: Option<String>,
+    /// Whether this build offers branch builds of the agent (#7672). `false` in a
+    /// release build: branch builds are unsigned, and setup refuses them there.
+    pub branch_builds_allowed: bool,
 }
 
 /// Detect the remote host's architecture via a temporary SSH connection.
@@ -173,12 +177,14 @@ pub fn detect_agent_arch_info(config: &RemoteAgentConfig) -> Result<RemoteArchIn
     let download_url = arch_suffix
         .as_deref()
         .map(|s| agent_binary::compute_download_url(version, s));
-    // Expose the build branch only for feature branches so the UI can offer a
-    // pre-filled branch-build option. main/develop/unknown are excluded because
-    // those builds are already served by the dev-latest or versioned release.
-    let build_branch = option_env!("TERMIHUB_BUILD_BRANCH")
-        .filter(|b| !b.is_empty() && *b != "unknown" && *b != "main" && *b != "develop")
-        .map(str::to_string);
+    // Expose the build branch only for feature branches of a dev build so the UI
+    // can offer a pre-filled branch-build option; a release build offers none
+    // (#7672).
+    let channel = BuildChannel::current();
+    let build_branch = agent_setup_source_policy::offered_build_branch(
+        option_env!("TERMIHUB_BUILD_BRANCH"),
+        channel,
+    );
     Ok(RemoteArchInfo {
         arch,
         os,
@@ -186,6 +192,7 @@ pub fn detect_agent_arch_info(config: &RemoteAgentConfig) -> Result<RemoteArchIn
         download_base_url,
         download_url,
         build_branch,
+        branch_builds_allowed: channel.allows_branch_builds(),
     })
 }
 
@@ -276,6 +283,12 @@ pub fn setup_remote_agent<F>(
 where
     F: FnOnce() + Send + 'static,
 {
+    // A release build installs no branch build, whatever the dialog sent (#7672).
+    agent_setup_source_policy::check_binary_source_allowed(
+        &setup_config.binary_source,
+        BuildChannel::current(),
+    )
+    .map_err(TerminalError::InvalidParams)?;
     // Validate local file exists upfront (before spawning the terminal session)
     if let AgentBinarySource::LocalFile { path } = &setup_config.binary_source {
         if !std::path::Path::new(path).is_file() {
@@ -1147,7 +1160,9 @@ fn resolve_binary(
         }
         AgentBinarySource::LocalFile { path } => {
             // Its architecture was checked against the host before the setup
-            // started (`agent_setup_target`, #6659).
+            // started (`agent_setup_target`, #6659). No termiHub key verified it:
+            // the user confirmed that in the dialog (#7672).
+            warn!("Agent setup: installing an unverified local binary: {path}");
             Some(path.clone())
         }
     }
@@ -1682,6 +1697,7 @@ mod tests {
             download_base_url: base.to_string(),
             download_url: Some(format!("{base}linux-arm64")),
             build_branch: None,
+            branch_builds_allowed: false,
         };
         let json = serde_json::to_string(&info).unwrap();
         assert!(json.contains("archSuffix"));
@@ -1705,6 +1721,7 @@ mod tests {
                     .to_string(),
             download_url: None,
             build_branch: None,
+            branch_builds_allowed: false,
         };
         let json = serde_json::to_string(&info).unwrap();
         let back: RemoteArchInfo = serde_json::from_str(&json).unwrap();
@@ -1726,6 +1743,7 @@ mod tests {
             download_base_url: base.to_string(),
             download_url: Some(format!("{base}linux-x64")),
             build_branch: Some("feature/666-my-branch".to_string()),
+            branch_builds_allowed: true,
         };
         let json = serde_json::to_string(&info).unwrap();
         assert!(json.contains("buildBranch"));

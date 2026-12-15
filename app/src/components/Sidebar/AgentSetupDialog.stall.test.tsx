@@ -23,6 +23,7 @@ const archInfo: RemoteArchInfo = {
   downloadBaseUrl: baseUrl,
   downloadUrl: `${baseUrl}linux-x64`,
   buildBranch: null,
+  branchBuildsAllowed: true,
 };
 
 const darwinInfo: RemoteArchInfo = {
@@ -32,6 +33,7 @@ const darwinInfo: RemoteArchInfo = {
   downloadBaseUrl: baseUrl,
   downloadUrl: `${baseUrl}macos-arm64`,
   buildBranch: null,
+  branchBuildsAllowed: true,
 };
 
 const detectAgentArch = vi.fn(async (): Promise<RemoteArchInfo> => archInfo);

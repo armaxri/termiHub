@@ -64,7 +64,11 @@ fn release_build_hides_the_build_branch() {
 #[test]
 fn main_develop_and_unknown_are_never_offered_as_a_branch() {
     for b in ["", "unknown", "main", "develop"] {
-        assert_eq!(offered_build_branch(Some(b), BuildChannel::Dev), None, "{b}");
+        assert_eq!(
+            offered_build_branch(Some(b), BuildChannel::Dev),
+            None,
+            "{b}"
+        );
     }
     assert_eq!(offered_build_branch(None, BuildChannel::Dev), None);
 }
