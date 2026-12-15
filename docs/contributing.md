@@ -1436,6 +1436,23 @@ sudo usermod -a -G dialout $USER
 # Logout and login for changes to take effect
 ```
 
+### App icons
+
+`public/termihub.svg` is the master for every app icon. It also serves as the favicon. Every file
+in `src-tauri/icons/` is generated from it, so never edit those files by hand. After changing
+the SVG, regenerate them and commit the result:
+
+```bash
+node scripts/internal/generate-app-icons.mjs
+```
+
+- The Windows and Linux icons are full-bleed.
+- `icon.icns` follows the macOS icon grid: an 824/1024 body with a soft shadow.
+- At 32 px and below, the face gets a thicker outline so it stays legible.
+
+`node scripts/internal/generate-app-icons.mjs --check` (part of `scripts/check.sh`, and a vitest
+test) fails when the committed icons no longer match the SVG.
+
 ---
 
 ## Changelog
