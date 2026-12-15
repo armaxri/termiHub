@@ -1,7 +1,7 @@
 name: Release macOS Smoke
 
-# Post-release install + launch smoke for the two macOS DMGs (PKG-006, TIN-010,
-# #3481) — the macOS counterpart of release-linux-smoke.yml. After the "Release"
+# Post-release install + launch smoke for the two macOS DMGs (#3481) — the
+# macOS counterpart of release-linux-smoke.yml. After the "Release"
 # workflow finishes publishing a tag's artifacts, each matrix leg downloads the
 # just-published DMG for its architecture and, on a NATIVE runner of that
 # architecture:
@@ -12,7 +12,7 @@ name: Release macOS Smoke
 #      then mounts it with hdiutil and copies termiHub.app out,
 #   3. asserts the bundle is consistently signed (self-signed identity, #5545,
 #      or ad hoc before it is set up)
-#      (`codesign --verify --deep --strict`) — the "damaged" guard (PKG-005),
+#      (`codesign --verify --deep --strict`) — the "damaged" guard,
 #   4. asserts Info.plist carries the release version and the main executable is
 #      built for the runner's architecture,
 #   5. runs `termihub --version` (headless pre-init path, #2655),
@@ -26,8 +26,8 @@ name: Release macOS Smoke
 #   8. downloads the matching standalone agent binary, checks its .sha256 sidecar
 #      and attestation, and runs `termihub-agent --version`.
 #
-# Since #4933 it also grades, on the shipped DMG, what used to be guided-manual
-# checks: the bundle's Dock icon is the repository's icon.icns (MT-UI-19); the
+# It also grades, on the shipped DMG (#4933): the bundle's Dock icon is the
+# repository's icon.icns (MT-UI-19); the
 # lifecycle run minimises the window and a bare relaunch must restore it, a
 # portable copy launched twice is refused with its dialog (MT-APP-04), and the
 # log holds no CSP violation (MT-APP-02); and the Gatekeeper path of the
@@ -257,7 +257,7 @@ jobs:
           ( cd "$(dirname "$AGENT")" && shasum -a 256 -c "$(basename "$AGENT").sha256" )
 
       # The re-signed DMG must keep Tauri's drag-to-install layout: one .app and
-      # an Applications link (PKG2-009, #4361). The install below copies the app
+      # an Applications link (#4361). The install below copies the app
       # with ditto, so it would not notice a missing link on its own.
       - name: Check the DMG keeps the drag-to-install layout
         env:

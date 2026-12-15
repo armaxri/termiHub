@@ -302,7 +302,7 @@ sign_app() {
     codesign -d -r- "$app" 2>&1
 
     # Swap the signed app into Tauri's own image (keeps the drag-to-install
-    # layout, PKG2-009); the helper rewrites the DMG only once it verifies.
+    # layout); the helper rewrites the DMG only once it verifies.
     bash "$DMG_TOOL" replace-app "$dmg" "$app"
     bash "$DMG_TOOL" check "$dmg"
 

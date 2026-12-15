@@ -11,7 +11,7 @@
 #                                    Team ID (pinned in macos-signing-identity.json)
 #   TERMIHUB_MACOS_HARDENED_RUNTIME  1: hardened runtime with a non-Developer-ID
 #                                    identity (CI smoke and local dry run only)
-# Identity unset -> ad-hoc signatures (`codesign -s -`), exactly as before #5545.
+# Identity unset -> ad-hoc signatures (`codesign -s -`).
 #
 # Signing modes:
 #   ad hoc        codesign -s -
@@ -283,8 +283,8 @@ resign_app() {
         echo "Signing $app ad hoc (no signing identity configured)"
     fi
 
-    # 1. Every Mach-O file (dylibs, executables, helpers). A failure is FATAL
-    #    (PKG-005): a swallowed inner-sign failure is how an inconsistent,
+    # 1. Every Mach-O file (dylibs, executables, helpers). A failure is FATAL:
+    #    a swallowed inner-sign failure is how an inconsistent,
     #    Gatekeeper-"damaged" bundle would ship while the job reports success.
     while IFS= read -r -d '' f; do
         file "$f" 2>/dev/null | grep -q 'Mach-O' || continue

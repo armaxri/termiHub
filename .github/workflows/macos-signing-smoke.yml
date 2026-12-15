@@ -45,7 +45,7 @@ concurrency:
   group: macos-signing-smoke-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Least privilege (CI-010): checkout only.
+# Least privilege: checkout only.
 permissions:
   contents: read
 
