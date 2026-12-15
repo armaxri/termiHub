@@ -94,7 +94,7 @@
 //!    running agent is opting out of that guarantee: the prune will correctly
 //!    drop the record on the next startup.
 //!
-//! See `docs/testing/integration-fixtures.md` → "Agent deferred-update E2E hook (#1546)".
+//! See `docs/testing/integration-fixtures.md` → "Agent deferred-update E2E hook".
 
 use std::path::{Path, PathBuf};
 
