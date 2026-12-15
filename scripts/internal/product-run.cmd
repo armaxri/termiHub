@@ -17,7 +17,11 @@ REM                    surfaces into a new run linked to the previous one
 REM   --target-grade N grade 1-5 a looped surface must reach (default 4)
 REM   --max-rounds N   loop rounds after the full run (default 3)
 REM   --previous DIR   the merged run to loop from (default: newest graded run)
-REM   --dry-run        with --loop: print the decision and the tests, run nothing
+REM   --dry-run        with --loop: print the decision and the tests, run nothing;
+REM                    with --session: list the session's tests, run nothing
+REM   --session mac^|windows^|pi
+REM                    hands-on session (#7639): only the human and hardware steps
+REM                    plus the guided-manual tests, all on the progress page
 REM   --help, -h       Show the help message
 REM
 REM Prerequisites: Git for Windows (Git Bash) or WSL to provide bash; uv; the
