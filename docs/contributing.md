@@ -1225,15 +1225,29 @@ For example: `target/aarch64-unknown-linux-musl/release/termihub-agent`
 
 Once built (or cross-compiled), the `termihub-agent` binary can be deployed to any Linux host (server, Raspberry Pi, NAS, etc.).
 
-**Install using the provided script:** copy the `agent/` directory to the host, put the
-built binary at `agent/target/release/termihub-agent` (the path the script reads), then:
+**Install using the provided script:** `agent/install.sh` copies the binary to
+`/usr/local/bin/`, installs the systemd service from `agent/systemd/` and enables it. Pass the
+binary path explicitly, which is the simplest choice for a cross-compiled build:
 
 ```bash
 cd agent
-sudo ./install.sh
+sudo ./install.sh ../target/aarch64-unknown-linux-musl/release/termihub-agent
+# same as: sudo ./install.sh --binary <path>
 ```
 
-This copies the binary to `/usr/local/bin/`, installs a systemd service, and enables it.
+Without a path, the script uses the first of these that exists:
+
+1. `<target_directory>/release/termihub-agent`, where `cargo metadata` reports the workspace
+   target directory (honours `CARGO_TARGET_DIR` and `.cargo/config.toml`), when cargo is on the
+   `PATH`
+2. `target/release/termihub-agent` at the repository root, where a native
+   `cargo build --release -p termihub-agent` writes it
+3. `agent/target/release/termihub-agent`, for a copied-out `agent/` directory built on its own
+
+A cross-compiled binary under `target/<triple>/release/` is never found automatically; pass its
+path. `--dry-run` prints every step without changing anything, and `--destdir DIR` stages the
+files under `DIR/usr/local/bin` and `DIR/etc/systemd/system` without root and without running
+`systemctl`. Run `./install.sh --help` for the full usage.
 
 **Start and check the service:**
 
