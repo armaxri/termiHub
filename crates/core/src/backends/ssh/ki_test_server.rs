@@ -219,6 +219,10 @@ struct KiServer {
     /// [`LOGIN_PROMPT`] once it is ready (#7461): after its banner, or after
     /// its [`LOGIN_QUESTION`] is answered.
     posix_login: bool,
+    /// Any verified public key is accepted as the **first** factor only: it
+    /// yields partial success with keyboard-interactive remaining (sshd
+    /// `AuthenticationMethods publickey,keyboard-interactive`, #7753).
+    key_first_factor: bool,
 }
 
 fn partial(round: &Round) -> Auth {
@@ -262,6 +266,21 @@ impl russh::server::Handler for KiServer {
                 )),
                 partial_success: false,
             },
+        })
+    }
+
+    async fn auth_publickey(
+        &mut self,
+        _user: &str,
+        _key: russh::server::VerifiedPublicKey<'_>,
+    ) -> Result<Auth, Self::Error> {
+        Ok(if self.key_first_factor {
+            Auth::Reject {
+                proceed_with_methods: Some(only_keyboard_interactive()),
+                partial_success: true,
+            }
+        } else {
+            Auth::reject()
         })
     }
 
@@ -542,6 +561,20 @@ impl russh::client::Handler for AcceptAnyKey {
 /// yet handshaken) plus the server's observations — for tests that run the
 /// handshake with their own client handler (e.g. host-key checks, #3527).
 pub fn serve(script: Script) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) {
+    serve_with(script, false)
+}
+
+/// [`serve`] whose server accepts any public key as the first factor only
+/// (partial success, keyboard-interactive remaining), as sshd does with
+/// `AuthenticationMethods publickey,keyboard-interactive` (#7753).
+pub fn serve_key_first_factor(script: Script) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) {
+    serve_with(script, true)
+}
+
+fn serve_with(
+    script: Script,
+    key_first_factor: bool,
+) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) {
     let server_config = server_config();
     let observed = Arc::new(Mutex::new(Observed::default()));
     let handler = KiServer {
@@ -554,6 +587,7 @@ pub fn serve(script: Script) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) 
         pty_channels: Default::default(),
         asking: Default::default(),
         posix_login: false,
+        key_first_factor,
     };
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
@@ -696,6 +730,7 @@ async fn serve_tcp_with(
                 pty_channels: Default::default(),
                 asking: Default::default(),
                 posix_login,
+                key_first_factor: false,
             };
             let config = server_config.clone();
             let stream = reading_client(stream);
@@ -718,7 +753,19 @@ async fn serve_tcp_with(
 pub async fn connect(
     script: Script,
 ) -> (russh::client::Handle<AcceptAnyKey>, Arc<Mutex<Observed>>) {
-    let (client_io, observed) = serve(script);
+    connect_stream(serve(script)).await
+}
+
+/// [`connect`] to a [`serve_key_first_factor`] server (#7753).
+pub async fn connect_key_first_factor(
+    script: Script,
+) -> (russh::client::Handle<AcceptAnyKey>, Arc<Mutex<Observed>>) {
+    connect_stream(serve_key_first_factor(script)).await
+}
+
+async fn connect_stream(
+    (client_io, observed): (tokio::io::DuplexStream, Arc<Mutex<Observed>>),
+) -> (russh::client::Handle<AcceptAnyKey>, Arc<Mutex<Observed>>) {
     let client = russh::client::connect_stream(
         Arc::new(russh::client::Config::default()),
         client_io,

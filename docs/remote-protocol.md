@@ -5427,7 +5427,9 @@ sessions, `tunnel.start`'s `sshConfig`, remote monitoring), `authMethod` may be
 keyboard-interactive after a refused password or a partial-success first factor.
 The same auto-answer rule as a direct connection applies: a lone
 echo-off password prompt in the first round is answered with the configured
-`password`; every other prompt goes to the user.
+`password` when `authMethod` is `password` or `"keyboard-interactive"`; every
+other prompt goes to the user. With `authMethod` `"key"` the saved `password`
+is the key passphrase, which is never sent to a server.
 
 The agent relays those prompts to the desktop:
 
