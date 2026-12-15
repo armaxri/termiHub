@@ -89,4 +89,29 @@ Do not add a `schedule:` to `product-run.yml` itself: a cron fires only from
 `test-app-artifact.test.mjs` asserts the lane is registered and the file has no
 schedule of its own.
 
+### Windows
+
+[`product-run-windows.yml`](../../.github/workflows/product-run-windows.yml)
+runs the same `product-run.sh --unattended --no-open` on a `windows-latest`
+runner under Git Bash. Dev Build stages only a Linux test app, so this job
+builds its own with `build-system-test-app.sh --debug --no-bundle` from the
+commit it runs on, then warms up WebView2 once. Human and hardware steps, the
+SSH and agent steps that need the native sshd fixture (it needs an elevated
+shell and a local test user on Windows) and the Docker SSH hosts (the runner's
+Docker runs Windows containers only) are **not tested**, never failed. The
+upload is the `product-run-windows` artifact, with the same
+`review/review-request.json` hand-off.
+
+[`release-candidate.yml`](../../.github/workflows/release-candidate.yml) calls
+it on the candidate commit, so the release gate's product-run check covers
+Linux (`product-run.yml`), Windows (this leg) and macOS (the maintainer's
+hands-on session). Start it by hand on any ref:
+
+```bash
+gh workflow run product-run-windows.yml --ref develop
+```
+
+It is not a scheduled lane yet; `product-run-windows.test.mjs` pins the job and
+the release-candidate call.
+
 - **Writing a phase:** a `SystemTest` suite with `ProductRunUi` first in its bases (`termihub_harness/product_run`) wraps each check in `with self.step(id, title, expect=...)`. A failed step fails only that step; the test fails at the end of its call phase. See `tests/system/tests/test_product_run.py`.
