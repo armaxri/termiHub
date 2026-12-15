@@ -168,9 +168,9 @@
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-async",
-      "reviewed_version": "0.12.0",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_version": "0.13.0",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-async"
       }
@@ -184,8 +184,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-bulk",
       "reviewed_version": "0.2.0",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-bulk"
       }
@@ -199,8 +199,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-cliprdr",
       "reviewed_version": "0.9.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-cliprdr"
       },
@@ -223,38 +223,12 @@
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-connector",
-      "reviewed_version": "0.12.0",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_version": "0.13.0",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-connector"
-      },
-      "pending": [
-        {
-          "summary": "Reject out-of-range server desktop sizes (the sidecar keeps its own check_desktop_size guard until released)",
-          "upstream_commit": "9409486b6fbec130b7f90fa907d0ec64c1aa873f",
-          "refs": [
-            "https://github.com/Devolutions/IronRDP/pull/2084",
-            "https://github.com/armaxri/termiHub/issues/5139"
-          ]
-        },
-        {
-          "summary": "Answer Auto-Detect Requests that arrive after the connect-time phase",
-          "upstream_commit": "905c28b3a4e67b15fac274c5d808ef3cef0eb813",
-          "refs": [
-            "https://github.com/Devolutions/IronRDP/pull/2128",
-            "https://github.com/armaxri/termiHub/issues/5139"
-          ]
-        },
-        {
-          "summary": "Redact credentials and smart-card PINs from Debug output (latent: the sidecar never logs the connector config)",
-          "upstream_commit": "fedaf9474b2d91f7ba37655899111e9eb501d91b",
-          "refs": [
-            "https://github.com/Devolutions/IronRDP/pull/2266",
-            "https://github.com/armaxri/termiHub/issues/5139"
-          ]
-        }
-      ]
+      }
     },
     {
       "crate": "ironrdp-core",
@@ -265,8 +239,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-core",
       "reviewed_version": "0.3.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-core"
       }
@@ -280,8 +254,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-displaycontrol",
       "reviewed_version": "0.11.0",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-displaycontrol"
       }
@@ -295,8 +269,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-dvc",
       "reviewed_version": "0.10.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-dvc"
       }
@@ -310,8 +284,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-egfx",
       "reviewed_version": "0.5.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-egfx"
       }
@@ -325,8 +299,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-error",
       "reviewed_version": "0.2.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-error"
       }
@@ -339,9 +313,9 @@
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-graphics",
-      "reviewed_version": "0.11.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_version": "0.11.2",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-graphics"
       }
@@ -355,8 +329,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-pdu",
       "reviewed_version": "0.11.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-pdu"
       }
@@ -370,8 +344,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-rdpei",
       "reviewed_version": "0.3.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-rdpei"
       }
@@ -385,8 +359,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-rdpsnd",
       "reviewed_version": "0.11.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-rdpsnd"
       }
@@ -399,9 +373,9 @@
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-session",
-      "reviewed_version": "0.14.0",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_version": "0.14.1",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-session"
       }
@@ -415,8 +389,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-svc",
       "reviewed_version": "0.10.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-svc"
       }
@@ -430,8 +404,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-tls",
       "reviewed_version": "0.3.1",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-tls"
       }
@@ -444,9 +418,9 @@
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-tokio",
-      "reviewed_version": "0.12.0",
-      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
-      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "reviewed_version": "0.13.0",
+      "reviewed_commit": "1b70ae72678ef913d451441e009a53c108b88839",
+      "reviewed_commit_note": "IronRDP master head on 2026-12-15, reviewed for #5139: released lines adopted; the unreleased commits after the 2026-12-14 releases (time zone in Client Info, RDPGFX resize, Progressive DWT, rustls 0.23.49 providers, EGFX v12 caps, channels over DVC) need no sidecar action",
       "watch": {
         "crates_io": "ironrdp-tokio"
       }

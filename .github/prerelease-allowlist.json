@@ -9,20 +9,20 @@
     },
     {
       "name": "picky",
-      "version": "7.0.0-rc.26",
+      "version": "7.0.0-rc.31",
       "reason": "IronRDP CredSSP/NLA pulls the picky 7.0 release candidate (rdp-sidecar only)",
       "tracker": "#3734"
     },
     {
       "name": "pkcs1",
       "version": "0.8.0-rc.4",
-      "reason": "pre-release RustCrypto 0.7/0.10 line pulled by russh 0.65 (SSH) and the rdp-sidecar IronRDP stack; accepted release risk (#2074)",
+      "reason": "pre-release RustCrypto 0.7/0.10 line pulled by russh 0.65 (SSH); accepted release risk (#2074)",
       "tracker": "#3734"
     },
     {
       "name": "rsa",
       "version": "0.10.0-rc.18",
-      "reason": "pre-release RustCrypto 0.7/0.10 line pulled by russh 0.65 (SSH) and the rdp-sidecar IronRDP stack; accepted release risk (#2074)",
+      "reason": "pre-release RustCrypto 0.7/0.10 line pulled by russh 0.65 (SSH); accepted release risk (#2074)",
       "tracker": "#3734"
     },
     {

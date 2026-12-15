@@ -18,8 +18,9 @@
 //! [`failure::is_auth_credssp_rejection`] combines it with the code.
 //!
 //! Apart from counting server replies and typing that one rejection, the loop is
-//! `ironrdp-async` 0.12's `connect_finalize` / `perform_credssp_step` — with its
-//! multitransport requests declined with `E_ABORT`, as its default
+//! `ironrdp-async` 0.13's `connect_finalize` / `perform_credssp_step` (minus its
+//! Remote Credential Guard and Restricted Admin paths, which the sidecar never
+//! enables) — with its multitransport requests declined with `E_ABORT`, as its default
 //! `connect_finalize` does — plus one hook: a Server Redirection ends the
 //! connect with [`Finalized::Redirected`], which the caller follows
 //! ([`crate::redirect`], #5137). The client monitor
@@ -27,7 +28,7 @@
 //! (#5141).
 
 use anyhow::Result;
-use ironrdp_connector::credssp::{CredsspProcessGenerator, CredsspSequence};
+use ironrdp_connector::credssp::{CredsspAuth, CredsspProcessGenerator, CredsspSequence};
 use ironrdp_connector::sspi::credssp::ClientState;
 use ironrdp_connector::sspi::generator::GeneratorState;
 use ironrdp_connector::{
@@ -161,7 +162,7 @@ where
         server_name,
         server_public_key,
         // No Kerberos: the exchange is plain NTLM, which the phase count relies on.
-        None,
+        CredsspAuth::Ntlm,
     )?;
 
     // How many server TSRequests have been fed to the client so far; the first

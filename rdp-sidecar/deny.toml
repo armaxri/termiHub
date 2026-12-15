@@ -37,24 +37,13 @@ yanked = "deny"
 # shipped target; see rdp-sidecar/.cargo/audit.toml for why it stays.
 unmaintained = "none"
 
-# RUSTSEC advisories accepted as a conscious release sign-off. Each has a
-# documented rationale below; keep this list minimal and revisit at each
-# dependency bump. Last revisited 2026-10-06 (#3054): the GTK3 stack (glib
-# RUSTSEC-2024-0429, proc-macro-error RUSTSEC-2024-0370) left this lockfile
-# with `clipboard-files`, so only rsa remains.
-ignore = [
-    # RUSTSEC-2023-0071: Marvin timing sidechannel in `rsa` (transitive via
-    # picky/sspi -> IronRDP's CredSSP auth). Accepted as a release sign-off, same
-    # as the workspace (repo-root deny.toml + .cargo/audit.toml). "No safe
-    # upgrade is available" — `rsa` here is a pre-release `0.10.0-rc.x` pinned by
-    # the IronRDP/sspi stack, and the advisory has no fixed release on that line.
-    # The sidechannel is a private-key RSA *decryption* timing leak; the RDP
-    # CredSSP client validates the server's public key and does not perform
-    # attacker-observable private-key decryption through this crate. The only
-    # client-private-key paths in sspi (smart-card / PKINIT) need
-    # `Credentials::SmartCard`, which termiHub never constructs.
-    "RUSTSEC-2023-0071",
-]
+# RUSTSEC advisories accepted as a conscious release sign-off. Each needs a
+# documented rationale; keep this list minimal and revisit at each dependency
+# bump. Empty since 2026-12-15 (#5139): ironrdp-connector 0.13 moved sspi/picky
+# to the released `rsa` 0.10.0, which RUSTSEC-2023-0071 (Marvin) no longer
+# matches. Earlier: the GTK3 stack (glib RUSTSEC-2024-0429, proc-macro-error
+# RUSTSEC-2024-0370) left this lockfile with `clipboard-files` (#3054).
+ignore = []
 
 [licenses]
 # License allowlist for the distributed sidecar binary. Mirrors the root

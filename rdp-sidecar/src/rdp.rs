@@ -19,15 +19,16 @@ use ironrdp_connector::connection_activation::{
     ConnectionActivationSequence, ConnectionActivationState,
 };
 use ironrdp_connector::{
-    BitmapConfig, ClientConnector, Config as ConnectorConfig, ConnectionResult, Credentials,
-    DesktopSize, Sequence as _, ServerName,
+    AudioPlaybackMode, BitmapConfig, ClientConnector, Config as ConnectorConfig, ConnectionResult,
+    Credentials, DesktopSize, Sequence as _, ServerName,
 };
 use ironrdp_core::{MonotonicInstant, WriteBuf};
 use ironrdp_displaycontrol::client::DisplayControlClient;
 use ironrdp_displaycontrol::pdu::{DeviceScaleFactor, MonitorLayoutEntry};
 use ironrdp_graphics::image_processing::PixelFormat;
 use ironrdp_pdu::gcc::{
-    ClientClusterData, ConnectionType, KeyboardType, RedirectionFlags, RedirectionVersion,
+    ClientClusterData, ConnectionType, KeyboardType, RdpVersion, RedirectionFlags,
+    RedirectionVersion,
 };
 use ironrdp_pdu::input::fast_path::FastPathInputEvent;
 use ironrdp_pdu::rdp::capability_sets::{
@@ -161,6 +162,9 @@ pub(crate) fn build_connector_config(cfg: &RdpConfig) -> Result<ConnectorConfig>
             color_depth,
             lossy_compression: true,
             codecs,
+            // No MS-RDPEGDI drawing orders: the session renders bitmaps and
+            // surface commands only, so none are advertised (ironrdp-connector 0.13).
+            drawing_orders: false,
         }),
         client_build: 0,
         client_name: CLIENT_NAME.to_string(),
@@ -177,7 +181,18 @@ pub(crate) fn build_connector_config(cfg: &RdpConfig) -> Result<ConnectorConfig>
         // When off, IronRDP sets the NO_AUDIO_PLAYBACK client-info flag telling
         // the server to suppress audio; enabling it (opt-in per connection, #1764)
         // lets the server stream to our rdpsnd handler.
+        // `audio_playback_mode` below is what the connector reads; this
+        // deprecated field is ignored while it is set (ironrdp-connector 0.13).
+        #[expect(deprecated, reason = "the field must still be initialized")]
         enable_audio_playback: cfg.audio_enabled(),
+        audio_playback_mode: Some(if cfg.audio_enabled() {
+            AudioPlaybackMode::Client
+        } else {
+            AudioPlaybackMode::Disabled
+        }),
+        // What the connector announced before this became configurable
+        // (ironrdp-connector 0.13); relative mouse input would raise it.
+        rdp_version: RdpVersion::V5_PLUS,
         request_data: None,
         pointer_software_rendering: false,
         multitransport_flags: None,
@@ -1981,8 +1996,11 @@ where
                 refresh_rect_support,
                 suppress_output_support,
                 input_flags,
-                // A desktop session negotiates no Window List support.
+                // A desktop session negotiates no Window List or RemoteApp
+                // support, and advertises no drawing orders.
                 window_support_level: _,
+                rail_support_level: _,
+                drawing_orders_color_depth: _,
             } => {
                 check_desktop_size(desktop_size.width, desktop_size.height)?;
                 // The server may reassign the share id, the pointer settings and
@@ -2716,6 +2734,28 @@ mod tests {
             ..Default::default()
         };
         assert!(!build_connector_config(&without_password).unwrap().autologon);
+    }
+
+    #[test]
+    fn connector_config_sets_the_ironrdp_0_13_fields_explicitly() {
+        let base = RdpConfig {
+            host: "h".to_string(),
+            username: "user".to_string(),
+            ..Default::default()
+        };
+        let conn = build_connector_config(&base).unwrap();
+        // Audio stays off unless the connection opts in (#1764).
+        assert_eq!(conn.audio_playback_mode(), AudioPlaybackMode::Disabled);
+        // The values the connector used before they became configurable (#5139).
+        assert_eq!(conn.rdp_version, RdpVersion::V5_PLUS);
+        assert!(!conn.bitmap.as_ref().unwrap().drawing_orders);
+
+        let with_audio = RdpConfig {
+            audio_redirection: true,
+            ..base
+        };
+        let conn = build_connector_config(&with_audio).unwrap();
+        assert_eq!(conn.audio_playback_mode(), AudioPlaybackMode::Client);
     }
 
     #[test]
