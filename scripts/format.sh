@@ -2,6 +2,10 @@
 # Quick pre-push formatting script.
 # Run from the repo root: ./scripts/format.sh
 # Fixes all auto-fixable formatting issues across the entire codebase.
+#
+# Prettier and markdownlint run through the package scripts `format` and
+# `markdownlint:fix`, which use the same globs as the `format:check` and
+# `markdownlint` checks in ./scripts/check.sh and CI (#7656).
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -12,17 +16,20 @@ if [ ! -d node_modules ]; then
     echo ""
 fi
 
-echo "=== Frontend: Prettier ==="
-pnpm exec prettier --write "app/src/**/*.{ts,tsx,css}"
+echo "=== Prettier (same globs as format:check) ==="
+pnpm run format
 
 echo ""
-echo "=== Markdown: Prettier + markdownlint ==="
-pnpm exec prettier --write "docs/**/*.md" "licenses/*.md" "*.md"
-pnpm exec markdownlint-cli2 --config .config/markdownlint.jsonc --fix "docs/**/*.md" "licenses/*.md" "*.md"
+echo "=== Markdown: markdownlint ==="
+pnpm run markdownlint:fix
 
 echo ""
 echo "=== Rust workspace: cargo fmt ==="
 cargo fmt --all
+
+echo ""
+echo "=== RDP sidecar (outside the workspace): cargo fmt ==="
+(cd crates/rdp-sidecar && cargo fmt)
 
 echo ""
 echo "All formatting applied."
