@@ -5,9 +5,8 @@
 //! consecutive snapshots of a store (the default path) and fans the resulting
 //! [`DiffFrame`](super::DiffFrame)s out to every subscriber.
 //!
-//! Phase 1 (#2149) ships the trait and the projection mechanism only; no real
-//! domain is migrated onto it — that is Phase 2 (#2150), starting with SSH
-//! tunnels.
+//! The trait and the projection mechanism (#2149); each domain region
+//! implements it (#2150).
 
 use serde_json::Value;
 

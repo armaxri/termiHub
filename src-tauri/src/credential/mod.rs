@@ -109,7 +109,7 @@ pub trait CredentialStore: Send + Sync {
     /// Either every entry is written, or — when any write fails — the entries
     /// already written are rolled back to their previous values (restored, or
     /// removed when they did not exist before) and the error is returned. Used
-    /// by the credential-vault import (PROD-063) so a failed import never leaves
+    /// by the credential-vault import so a failed import never leaves
     /// a half-imported store.
     ///
     /// The default implementation snapshots the previous values and applies the

@@ -1,4 +1,4 @@
-//! Tauri commands for the persisted file-browser bookmarks (PROD-007, #3558).
+//! Tauri commands for the persisted file-browser bookmarks (#3558).
 
 use tauri::State;
 

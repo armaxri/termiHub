@@ -1,4 +1,4 @@
-//! About-screen commands: the bundled third-party license notices (PKG-009).
+//! About-screen commands: the bundled third-party license notices.
 
 use std::path::Path;
 

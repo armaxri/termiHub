@@ -22,7 +22,7 @@ pub enum WorkflowRunTrigger {
     OnConnect,
     /// Fired by a user-assigned keybinding.
     Hotkey,
-    /// Fired by a schedule (PROD-043).
+    /// Fired by a schedule.
     Scheduled,
     /// Fired by an on-disconnect trigger when a bound connection's session
     /// ended (#3791).
@@ -32,8 +32,8 @@ pub enum WorkflowRunTrigger {
     OnOutputMatch,
 }
 
-/// A single persisted, **metadata-only** record of a finished workflow run
-/// (PROD-0046). Deliberately does not store the run's terminal output — only the
+/// A single persisted, **metadata-only** record of a finished workflow run.
+/// Deliberately does not store the run's terminal output — only the
 /// outcome, timing, and provenance needed to browse recent runs.
 ///
 /// The tag-less enums serialize as plain strings and every struct field is
@@ -65,7 +65,7 @@ pub struct WorkflowRun {
     /// For a failed run: a human-readable failure reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// Number of step failures tolerated via `continueOnError` (PROD-045).
+    /// Number of step failures tolerated via `continueOnError`.
     /// Omitted when none were tolerated, so older records round-trip unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continued_failures: Option<u32>,
@@ -89,7 +89,7 @@ pub struct WorkflowRunHistoryStore {
     /// All recorded runs, oldest first (append order). Displayed newest-first.
     pub runs: Vec<WorkflowRun>,
     /// Unknown top-level keys, captured verbatim so an older app preserves
-    /// fields a newer version added rather than dropping them on save (PER-010).
+    /// fields a newer version added rather than dropping them on save.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -108,7 +108,7 @@ impl crate::utils::migrate::VersionedStore for WorkflowRunHistoryStore {
     const STORE_NAME: &'static str = "runs.json";
     const CURRENT_VERSION: u32 = 1;
 
-    /// Per-entry salvage (PER-004): drop only the individually-corrupt run
+    /// Per-entry salvage: drop only the individually-corrupt run
     /// records instead of resetting the whole browsable history.
     fn salvage(value: serde_json::Value, file_name: &str) -> crate::utils::migrate::Salvage<Self> {
         crate::utils::migrate::salvage_list_store::<Self, WorkflowRun>(value, file_name, "runs")

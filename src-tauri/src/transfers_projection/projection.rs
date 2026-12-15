@@ -1,5 +1,5 @@
 //! Transfer-queue projection: the shared `transfers` region and the
-//! `transfer.*` intents (#2229, Phase 5 of #2139 / #2153).
+//! `transfer.*` intents (#2229, #2139 / #2153).
 //!
 //! Exposes the authoritative [`TransferStore`] as one versioned, multi-subscriber
 //! projection region and turns the transfer-queue transitions the frontend
@@ -79,7 +79,7 @@ fn now_ms() -> u64 {
 /// subscriber and returning the advanced region for the intent ack (empty when
 /// the view did not change).
 ///
-/// # Incremental publish (PERF-006, rollout of #2878)
+/// # Incremental publish (rollout of #2878)
 ///
 /// The region view is `{ "queue": { <id>: TransferEntry }, "minimized": bool }`.
 /// The naive path re-serialized **all** rows and diffed the whole tree on every
@@ -110,7 +110,7 @@ pub fn publish_transfers(projector: &Projector, store: &TransferStore) -> Vec<Pr
     let mut divergence = None;
     let published = projector.publish_delta(TRANSFERS_REGION, |view| {
         // Debug builds also take the whole-region snapshot atomically with the
-        // drain, as the ground truth for the PERF-006 cross-check.
+        // drain, as the ground truth for the cross-check.
         let (delta, truth) = if cfg!(debug_assertions) {
             let (delta, truth) = store.drain_delta_with_snapshot();
             (delta, Some(truth))
@@ -140,7 +140,7 @@ pub fn publish_transfers(projector: &Projector, store: &TransferStore) -> Vec<Pr
 
 /// Compute the RFC-6902 ops for a drained [`RegionDelta`] and splice its new
 /// subtrees into the held region `view` in place — the incremental core of
-/// [`publish_transfers`] (PERF-006, rollout of #2878). Returns the ops to fan
+/// [`publish_transfers`] (rollout of #2878). Returns the ops to fan
 /// out and, if the cross-check failed, why.
 ///
 /// ## Why the reduced diff is byte-identical to the whole-region diff
@@ -319,7 +319,7 @@ pub fn register_transfer_intents(registry: &mut HandlerRegistry, app_handle: App
     registry.route("transfer.remove", move |intent, projector| {
         let store = store_of(&handle)?;
         let id = required_str(intent, "id")?;
-        // Durable queue (PROD-0011): a removed row must not resurrect on the next
+        // Durable queue: a removed row must not resurrect on the next
         // launch, so prune it from the persisted queue too. Best-effort; a live
         // transfer's own terminal transition already prunes it at the source.
         if let Some(pm) = handle.try_state::<crate::files::transfer::TransferPersistenceManager>() {

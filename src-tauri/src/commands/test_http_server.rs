@@ -1,4 +1,4 @@
-//! A tiny local HTTP/1.1 fixture server for the plugin fetch tests (PROD-048).
+//! A tiny local HTTP/1.1 fixture server for the plugin fetch tests.
 //!
 //! Serves a fixed route table from `127.0.0.1:<ephemeral>` over plain HTTP —
 //! the fetch helpers accept `http://` only under `FetchPolicy::TEST_ALLOW_HTTP`.

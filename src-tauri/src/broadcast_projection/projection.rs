@@ -1,5 +1,5 @@
 //! Broadcast-membership projection: the client-scoped `broadcast@<clientId>`
-//! region and the `broadcast.*` intents (#2242, Phase 4 step 5b of #2139, part
+//! region and the `broadcast.*` intents (#2242, #2139, part
 //! of #2206 / #2152).
 //!
 //! Exposes the authoritative [`BroadcastStore`] to each attached client as its

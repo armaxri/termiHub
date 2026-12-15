@@ -96,7 +96,7 @@ pub struct NetworkManager {
     agent_monitors: Arc<AgentMonitors>,
     /// The single periodic agent `service.status` poller (#2592). Runs while at
     /// least one agent-hosted monitor exists, self-reaping once none remain; the
-    /// shared [`AgentStatusPoller`] owns the task lifecycle (DUP-020).
+    /// shared [`AgentStatusPoller`] owns the task lifecycle.
     agent_status_poller: AgentStatusPoller,
     /// Resolver deciding where a tool/service runs (local vs agent). Honours the
     /// per-tool preference in `run_locations`; a tool with no recorded preference
@@ -117,7 +117,7 @@ pub struct NetworkManager {
     /// App config directory for persistence.
     config_dir: PathBuf,
     app_handle: Arc<Mutex<Option<AppHandle>>>,
-    /// The app-wide owned-task registry (ARCH-007, #3105), captured in
+    /// The app-wide owned-task registry (#3105), captured in
     /// [`load_persisted`](Self::load_persisted). Every desktop-hosted HTTP-monitor poll loop is
     /// scoped to it (its stop token is a child of the app token and its thread
     /// is tracked), so app teardown cancels and awaits the loops even if a
@@ -145,7 +145,7 @@ impl NetworkManager {
         }
     }
 
-    /// Adopt the app-wide owned-task registry (ARCH-007, #3105): HTTP-monitor
+    /// Adopt the app-wide owned-task registry (#3105): HTTP-monitor
     /// poll loops and the agent `service.status` poller become app-owned, so
     /// app teardown cancels them and waits (bounded) for them to finish.
     fn adopt_app_tasks(&mut self, tasks: AppTasks) {
@@ -280,7 +280,7 @@ impl NetworkManager {
             }
         }
         // Reload persisted HTTP monitor configs and list each as a *stopped*
-        // monitor (PERF-008): a saved monitor is no longer auto-started into a
+        // monitor: a saved monitor is no longer auto-started into a
         // continuously-polling loop on launch. It still appears in the UI (so it
         // does not silently vanish and can be resumed) but does zero network work
         // until the user starts/resumes it. This removes the steady-state
@@ -352,7 +352,7 @@ impl NetworkManager {
     // ── Where a monitor runs (#2592, #6039) ──────────────────────────────────
 
     /// Find an **actively-running** monitor (desktop- or agent-hosted) whose
-    /// target URL matches `url`, returning its monitor id (SM-019).
+    /// target URL matches `url`, returning its monitor id.
     ///
     /// The server-side dedupe key is the exact target URL: two monitors that
     /// poll the same URL are duplicate work, so
@@ -377,19 +377,19 @@ impl NetworkManager {
     /// `run_location` is stored with it (#6039): an agent choice hosts the
     /// monitor on that agent (#2592), now and after a restart. The config is
     /// written to disk so the monitor survives a relaunch, where it loads
-    /// *stopped* and is resumed on demand (PERF-008). Blocking while it reaches
+    /// *stopped* and is resumed on demand. Blocking while it reaches
     /// an agent: the command runs it off the main thread (#6052).
     pub fn start_http_monitor(
         &self,
         mut config: HttpMonitorConfig,
         run_location: RunLocation,
     ) -> Result<String, TerminalError> {
-        // Server-side dedupe by URL (SM-019): only running loops dedupe.
+        // Server-side dedupe by URL: only running loops dedupe.
         if let Some(existing) = self.active_monitor_id_for_url(&config.url) {
             debug!(
                 url = %config.url,
                 existing_monitor = %existing,
-                "HTTP monitor already running for URL — returning existing id (SM-019)"
+                "HTTP monitor already running for URL — returning existing id"
             );
             return Ok(existing);
         }
@@ -445,7 +445,7 @@ impl NetworkManager {
     }
 
     /// Load a persisted monitor as **stopped-but-listed** on launch, without
-    /// starting its poll loop (PERF-008). One stored to run on an agent is
+    /// starting its poll loop. One stored to run on an agent is
     /// listed there, and its agent is asked whether it still checks (#6051).
     fn load_http_monitor_stopped(&self, config: HttpMonitorConfig) {
         if config.host.choice() != HostChoice::ThisComputer {
@@ -944,13 +944,13 @@ impl Default for NetworkManager {
 /// # A deliberate permanent observer (#2811)
 ///
 /// The bridge holds its subscription for the monitor's whole lifetime, so the
-/// poll loop's observer gate (PERF-008) always sees a subscriber for a desktop
+/// poll loop's observer gate always sees a subscriber for a desktop
 /// monitor. That is intended: the forwarded results feed consumers that work
 /// with the Network Tools UI closed — the app-wide up/down toasts
 /// (`useHttpMonitorNotifications`, mounted at the app root) and the backend check
 /// history recorded below (#3462). A monitor the user started therefore keeps
 /// checking in the background until they pause or stop it; making this
-/// subscription panel-scoped would silently break both. The PERF-008 launch
+/// subscription panel-scoped would silently break both. The launch
 /// saving comes from loading saved monitors *stopped* instead
 /// ([`NetworkManager::load_http_monitor_stopped`]), not from this gate.
 fn spawn_event_bridge(app: AppHandle, events: termihub_core::service::ServiceEventReceiver) {
@@ -971,7 +971,7 @@ fn spawn_event_bridge(app: AppHandle, events: termihub_core::service::ServiceEve
     });
 }
 
-/// The HTTP-monitor side of the shared agent status poller (DUP-020): asks the
+/// The HTTP-monitor side of the shared agent status poller: asks the
 /// agents about their monitors and sends the stops they owe (#6052), and passes
 /// each fresh check on as a desktop-hosted one's.
 struct AgentMonitorPoll {
@@ -1017,7 +1017,7 @@ impl AgentStatusPollDelegate for AgentMonitorPoll {
 ///
 /// Pure, so the parse is unit-testable without an agent mock.
 fn parse_agent_check(monitor_id: &str, reply: &serde_json::Value) -> Option<HttpCheckResult> {
-    // Parse the reply into the shared `ServiceStatusResult` DTO (DUP-001); a
+    // Parse the reply into the shared `ServiceStatusResult` DTO; a
     // not-running instance or an unparseable reply yields no sample.
     let status = serde_json::from_value::<ServiceStatusResult>(reply.clone()).ok()?;
     if !status.running {
@@ -1061,7 +1061,7 @@ mod tests {
         id
     }
 
-    /// App teardown (ARCH-007, #3105): a desktop-hosted monitor's poll loop —
+    /// App teardown (#3105): a desktop-hosted monitor's poll loop —
     /// on its own thread + runtime — is scoped to the app's [`AppTasks`], so
     /// `shutdown` cancels it and awaits its thread even without
     /// `stop_all_http_monitors`, well within the bound. (Real clock: the loop
@@ -1153,7 +1153,7 @@ mod tests {
         assert!(parse_agent_check("mon-1", &json!({ "running": true, "state": null })).is_none());
     }
 
-    /// DUP-001: the agent-hosted HTTP-monitor `service.*` requests serialize
+    /// The agent-hosted HTTP-monitor `service.*` requests serialize
     /// byte-for-byte to the pre-migration hand-built `json!` — a change is a WIRE
     /// BREAK, the agent deserializes these into `Service*Params`.
     #[test]
@@ -1353,7 +1353,7 @@ mod tests {
 
     #[test]
     fn persisted_monitors_load_stopped_not_auto_started() {
-        // PERF-008: on launch a saved monitor must be *listed* but *stopped* — it
+        // On launch a saved monitor must be *listed* but *stopped* — it
         // must not auto-start a continuously-polling loop. The user resumes it
         // when they actually want it running.
         let dir = tempfile::TempDir::new().expect("tempdir");
@@ -1378,7 +1378,7 @@ mod tests {
         assert_eq!(listed[0].config.id, id);
         assert!(
             !listed[0].running,
-            "a saved monitor must load stopped, not auto-started (PERF-008)"
+            "a saved monitor must load stopped, not auto-started"
         );
     }
 
@@ -1426,7 +1426,7 @@ mod tests {
         assert_eq!(loaded[0].url, "https://new.example.com");
     }
 
-    // ── Server-side dedupe by URL (SM-019) ────────────────────────────────────
+    // ── Server-side dedupe by URL ─────────────────────────────────────────────
 
     #[test]
     fn active_monitor_id_for_url_matches_a_running_monitor() {
@@ -1473,7 +1473,7 @@ mod tests {
 
     #[test]
     fn start_http_monitor_dedupes_a_running_url_and_does_not_double_spawn() {
-        // SM-019: the backend is the authoritative guard against double-polling a
+        // The backend is the authoritative guard against double-polling a
         // URL — it must not rely on the client-side guard. If a monitor is already
         // actively polling a URL and a second start for that same URL reaches the
         // backend (client guard bypassed, a race, or a duplicate call), the backend
@@ -1656,7 +1656,7 @@ mod tests {
         assert!(mgr.resume_http_monitor("does-not-exist").is_err());
     }
 
-    /// Regression for TAURI-002: background tasks must reach the manager through
+    /// Regression: background tasks must reach the manager through
     /// an owned `Arc<NetworkManager>` clone moved into the task — not a `State`
     /// reference laundered through a `usize` pointer. This exercises that exact
     /// pattern (clone the `Arc`, `move` it into a spawned task, complete the

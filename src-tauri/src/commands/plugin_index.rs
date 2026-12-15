@@ -1,4 +1,4 @@
-//! Tauri commands for in-app **plugin discovery** (PROD-048): browse a curated
+//! Tauri commands for in-app **plugin discovery**: browse a curated
 //! plugin index and download a listed (or user-pasted) package, verified.
 //!
 //! Everything network-facing runs here in the backend through

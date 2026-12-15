@@ -90,7 +90,7 @@ pub async fn delete_embedded_server(
     off_main_thread(app_handle, move |manager| manager.delete_config(&server_id)).await
 }
 
-/// Read a server's access log and detailed statistics (PROD-034, PROD-036).
+/// Read a server's access log and detailed statistics.
 ///
 /// Returns only entries newer than `since_seq` (all retained entries when
 /// omitted), so the UI can poll incrementally. An agent-hosted server's log is
@@ -151,7 +151,7 @@ pub async fn clear_embedded_server_activity(
 /// address the user handed out. When the port is taken, the start fails with the
 /// shared, recoverable "port already in use" error (see
 /// [`EmbeddedServerService::check_port_config`]) which the sidebar surfaces as a
-/// toast; the user then frees the port or edits the config (SM-018). The editors
+/// toast; the user then frees the port or edits the config. The editors
 /// preset a port no service of this computer is set to (#6088).
 #[tauri::command]
 pub async fn start_embedded_server(

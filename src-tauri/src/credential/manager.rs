@@ -77,9 +77,9 @@ pub struct CredentialManager {
     config_dir: PathBuf,
     auto_lock_timer: RwLock<Option<Arc<AutoLockTimer>>>,
     app_handle: RwLock<Option<AppHandle>>,
-    /// OS user verification (Touch ID / Windows Hello) — #3433, PROD-064.
+    /// OS user verification (Touch ID / Windows Hello) — #3433.
     os_auth: Box<dyn OsUserVerifier>,
-    /// Opt-in biometric unlock of the master-password store (PROD-064).
+    /// Opt-in biometric unlock of the master-password store.
     biometric: BiometricUnlock,
     /// Whether the user has made a credential-storage choice (#5187). Seeded
     /// at boot from the settings, set by every store switch and by the
@@ -200,7 +200,7 @@ impl CredentialManager {
         drop(pending);
 
         // The biometric-unlock enrollment belongs to the master-password store
-        // being left; it must not survive a store switch (PROD-064).
+        // being left; it must not survive a store switch.
         if leaving_master_password {
             if let Err(e) = self.biometric.disable() {
                 warn!(error = %e, "failed to remove biometric unlock after a store switch");
@@ -255,7 +255,7 @@ impl CredentialManager {
     /// Returns whether an auto-lock timer is installed for this manager.
     ///
     /// The timer is installed once at startup; a `false` result means its
-    /// background thread failed to spawn (WA-RS-004). Callers use this to gate
+    /// background thread failed to spawn. Callers use this to gate
     /// unlocking the master-password store: without a live timer the store
     /// cannot be auto-locked after inactivity, so it must stay locked rather
     /// than be left unlocked with no mechanism to re-lock it.
@@ -500,7 +500,7 @@ impl CredentialManager {
     }
 
     /// Change the master password and drop the biometric-unlock enrollment,
-    /// which was bound to the old key (PROD-064).
+    /// which was bound to the old key.
     pub fn change_master_password(&self, current: &str, new: &str) -> Result<()> {
         self.with_master_password_store(|store| store.change_password(current, new))
             .unwrap_or_else(|| {
@@ -760,7 +760,7 @@ mod tests {
     // Regression: a thread that panics while holding the backend lock must not
     // cascade that panic to every later credential access. The lock guards use
     // `.unwrap_or_else(|e| e.into_inner())`, so a poisoned lock degrades to its
-    // inner value instead of re-panicking (ERR-001 / TAURI-004).
+    // inner value instead of re-panicking.
     #[test]
     fn poisoned_lock_recovers_instead_of_cascading() {
         let dir = tempfile::tempdir().unwrap();
@@ -787,7 +787,7 @@ mod tests {
 
     #[test]
     fn has_auto_lock_timer_false_before_install() {
-        // WA-RS-004: when the auto-lock timer thread fails to spawn, no timer is
+        // When the auto-lock timer thread fails to spawn, no timer is
         // installed. `has_auto_lock_timer` must report `false` so callers can
         // refuse to unlock the store (fail-safe) rather than leave credentials
         // unlocked with nothing to auto-lock them.

@@ -299,7 +299,7 @@ impl SshTrustStore {
     /// The fingerprints currently trusted for `host`, in stored order (empty
     /// when the host has none remembered). Used to surface the previously-trusted
     /// key alongside a *changed* one in the host-key prompt so the user can
-    /// compare what changed (UX-034).
+    /// compare what changed.
     pub fn fingerprints_for(&self, host: &str) -> Vec<String> {
         self.entries
             .lock()

@@ -1,4 +1,4 @@
-//! Remote agent crash reports in the diagnostics export (#3574, OBS-010).
+//! Remote agent crash reports in the diagnostics export (#3574).
 //!
 //! A remote agent writes its own redacted crash reports on its host
 //! (`agent::panic_hook`). The desktop's "Export diagnostics" dialog can pull

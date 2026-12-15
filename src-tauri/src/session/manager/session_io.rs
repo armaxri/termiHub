@@ -1,4 +1,4 @@
-//! Backend I/O outside the session-map lock (#4300, TAURI2-001 / CONC2-002).
+//! Backend I/O outside the session-map lock (#4300).
 //!
 //! A backend `write` / `resize` is synchronous and can block for a long or
 //! unbounded time: a PTY whose child stopped reading stdin, a telnet socket to
@@ -42,7 +42,7 @@ pub(in crate::session) struct SessionIo {
     gate: Arc<RwLock<()>>,
     /// Orders the session's input writes.
     lane: Arc<InputLane>,
-    /// The frontend's output pause/resume switch (PERF2-002). Only wired into
+    /// The frontend's output pause/resume switch. Only wired into
     /// the output reader for sessions whose producer blocks on a full channel;
     /// for the rest (agent-proxied sessions) flipping it has no effect.
     output_flow: OutputFlowGate,

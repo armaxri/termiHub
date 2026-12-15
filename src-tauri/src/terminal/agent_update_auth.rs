@@ -1,4 +1,4 @@
-//! Desktop half of the agent-update authorization (AGT-003, #3213).
+//! Desktop half of the agent-update authorization (#3213).
 //!
 //! A 0.13.0+ agent refuses `agent.request_update` / `agent.request_deferred_update`
 //! unless the request carries the agent instance's per-instance update auth
@@ -33,7 +33,7 @@ const MAX_TOKEN_LEN: usize = 1024;
 ///
 /// Generic over the capabilities payload so both the initial connect (which
 /// parses the desktop capabilities) and the reconnect path (which ignores them)
-/// read it off the shared [`InitializeResult`] DTO (DUP-001, #3226). An empty
+/// read it off the shared [`InitializeResult`] DTO (#3226). An empty
 /// path reads as "none advertised".
 pub fn token_path_from_initialize<C>(result: &InitializeResult<C>) -> Option<String> {
     result

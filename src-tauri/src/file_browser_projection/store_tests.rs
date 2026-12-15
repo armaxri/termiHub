@@ -114,7 +114,7 @@ fn clear_error_dismisses_the_error_but_keeps_the_listing() {
         FileBrowserKind::Session,
         Some("permission denied".to_string()),
     );
-    // Dismiss (SM-008): the error goes, the last-good path/listing stays put.
+    // Dismiss: the error goes, the last-good path/listing stays put.
     store.clear_error(C, FileBrowserKind::Session);
     let view = store.snapshot(C);
     assert_eq!(view["session"]["error"], Value::Null, "error dismissed");

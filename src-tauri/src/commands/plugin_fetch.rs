@@ -1,5 +1,5 @@
 //! The narrow HTTPS client every plugin network fetch goes through: the update
-//! check (PROD-051) and plugin discovery (PROD-048).
+//! check and plugin discovery.
 //!
 //! The webview never fetches anything itself (the CSP forbids it); these
 //! helpers run in the backend and fail closed:

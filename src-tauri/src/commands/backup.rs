@@ -1,4 +1,4 @@
-//! Tauri commands for the unified backup and restore (PROD-068).
+//! Tauri commands for the unified backup and restore.
 //!
 //! The export returns the backup file **text**; the frontend writes it to the
 //! path the user picked in a save dialog. The restore takes that text back.

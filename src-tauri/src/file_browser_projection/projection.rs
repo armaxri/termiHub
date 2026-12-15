@@ -1,5 +1,5 @@
 //! File-browser projection: the client-scoped `file-browser@<clientId>` region
-//! and the `fileBrowser.*` intents (#2228, Phase 5 of #2139 / #2153).
+//! and the `fileBrowser.*` intents (#2228, #2139 / #2153).
 //!
 //! Exposes the authoritative [`FileBrowserStore`] to each attached client as its
 //! own versioned, multi-subscriber projection region and turns the file-browser

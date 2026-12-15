@@ -80,7 +80,7 @@ pub const SYSTEM_MONITORS_REGION: &str = "system-monitors";
 /// every subscriber and returning the advanced region for the intent ack (empty
 /// when the view did not change).
 ///
-/// # Incremental publish (PERF-006)
+/// # Incremental publish
 ///
 /// The region view is `{ "monitors": { <key>: MonitorEntry }, "statsCache": {
 /// <key>: SystemStats } }`. The naive path re-serialized **all** entries and
@@ -111,7 +111,7 @@ pub fn publish_monitors(projector: &Projector, store: &SystemMonitorStore) -> Ve
     let mut divergence = None;
     let published = projector.publish_delta(SYSTEM_MONITORS_REGION, |view| {
         // Debug builds also take the whole-region snapshot atomically with the
-        // drain, as the ground truth for the PERF-006 cross-check.
+        // drain, as the ground truth for the cross-check.
         let (delta, truth) = if cfg!(debug_assertions) {
             let (delta, truth) = store.drain_delta_with_snapshot();
             (delta, Some(truth))
@@ -141,7 +141,7 @@ pub fn publish_monitors(projector: &Projector, store: &SystemMonitorStore) -> Ve
 
 /// Compute the RFC-6902 ops for a drained [`RegionDelta`] and splice its new
 /// subtrees into the held region `view` in place — the incremental core of
-/// [`publish_monitors`] (PERF-006). Returns the ops to fan out and, if the
+/// [`publish_monitors`]. Returns the ops to fan out and, if the
 /// cross-check failed, why.
 ///
 /// ## Why the reduced diff is byte-identical to the whole-region diff
@@ -222,7 +222,7 @@ fn apply_monitor_delta(
     (ops, None)
 }
 
-/// The PERF-006 cross-check for this region (#3204). `monitors` / `statsCache`
+/// The debug cross-check for this region (#3204). `monitors` / `statsCache`
 /// keep the byte-identical guarantee: their ops must equal the whole-region
 /// diff with `history` stripped. The `history` ops are append-only by design —
 /// a whole-region differ would instead re-diff every shifted ring index — so

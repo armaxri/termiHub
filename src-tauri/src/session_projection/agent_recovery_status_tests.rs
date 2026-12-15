@@ -1,10 +1,9 @@
-//! SM2-002 (#4305): every agent-recovery fold respects the tab's current status.
+//! #4305: every agent-recovery fold respects the tab's current status.
 //!
-//! The SM-002 fix guarded only the recovered-in-place branch. The sibling folds
-//! that run around the same agent transport break — session lost, session
+//! The folds that run around an agent transport break — session lost, session
 //! unconfirmed (`connection.list` unavailable), reconnect gave up, and a new
-//! transport break — folded whatever status the tab had. So a tab the user
-//! Stopped, or one that had already ended, was relabelled or revived.
+//! transport break — must not overwrite the tab's status blindly: a tab the
+//! user Stopped, or one that has already ended, is never relabelled or revived.
 //!
 //! These drive the production `SessionManager` + the real recovery helpers
 //! against the shared `FakeAgent`, with the real `ReconnectTimerDriver` on a
@@ -190,10 +189,9 @@ fn stop_then_agent_gives_up_keeps_the_user_stop() {
     );
 }
 
-/// A tab that already ended (`SessionLost`, `Failed`, `Disconnected(User)`) is
-/// not folded back to `Reconnecting` by the next transport break, so a later
-/// recovery that lists its session live cannot resurrect it (the two-step
-/// SM-002 resurrection). A live tab still enters `Reconnecting`.
+/// A tab that already ended (`SessionLost`, `Failed`, `Disconnected(User)`) is not folded back to
+/// `Reconnecting` by the next transport break, so a later recovery that lists its session live
+/// cannot resurrect it. A live tab still enters `Reconnecting`.
 #[test]
 fn new_break_never_refolds_an_ended_tab() {
     let rig = Rig::new(&["lost", "failed", "stopped", "live"]);

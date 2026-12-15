@@ -3,7 +3,7 @@
 //!
 //! A rehydrated session transfer persists only a session **reference** (plus
 //! the id of the saved connection that session was opened for), paths and
-//! progress — never credentials (PROD-0011). Relaunching one gets a connection
+//! progress — never credentials. Relaunching one gets a connection
 //! through the normal session path when it can:
 //!
 //! - an **SFTP** session yields its SFTP browser, which carries the connection
@@ -13,7 +13,7 @@
 //!   credential store when the session connected. It is read from the live
 //!   session at resume time, server-side, and is never written to (or read
 //!   from) `transfers.json`;
-//! - a **remote-to-remote** copy (PROD-0013) re-attaches both its source and its
+//! - a **remote-to-remote** copy re-attaches both its source and its
 //!   destination: an SFTP session through the path above, a Docker session by
 //!   its persisted container id (#3586).
 //!

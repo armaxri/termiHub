@@ -1,4 +1,4 @@
-//! Local crash reports and the diagnostics export (OBS-010).
+//! Local crash reports and the diagnostics export.
 //!
 //! Everything here reads or writes local files only. The crash notice is
 //! fetched by the frontend *after* startup (never awaited on the startup path),

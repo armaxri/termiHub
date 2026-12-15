@@ -2,7 +2,7 @@ use super::*;
 use serde_json::json;
 use termihub_core::protocol::methods::{ConnectionDefinition, FolderDefinition};
 
-/// OBS-004: the agent reconnect-lifecycle log vocabulary must carry `agent_id`
+/// The agent reconnect-lifecycle log vocabulary must carry `agent_id`
 /// (and the failure `error`) as **structured `tracing` fields**, not
 /// interpolated into the message. This is what lets a supporter filter
 /// `termihub.log` by agent across a reconnect instead of grepping message text.
@@ -368,7 +368,7 @@ fn capabilities_round_trip_serialization() {
 /// Helper mirroring the production path: deserialize the snake_case agent reply
 /// into the shared `ConnectionDefinition` wire DTO, then convert to the frontend
 /// `AgentDefinitionInfo` — exactly what `list_connections_and_folders` /
-/// `save_definition` do after the DUP-001 migration.
+/// `save_definition` do after the migration.
 fn definition_from_wire(v: serde_json::Value) -> Option<AgentDefinitionInfo> {
     serde_json::from_value::<ConnectionDefinition>(v)
         .ok()
@@ -382,7 +382,7 @@ fn folder_from_wire(v: serde_json::Value) -> Option<AgentFolderInfo> {
 }
 
 /// Regression: the desktop deserializes snake_case connection fields from the
-/// agent wire format into the shared DTO (DUP-001).
+/// agent wire format into the shared DTO.
 #[test]
 fn parse_definition_from_snake_case_wire_format() {
     let wire = json!({
@@ -519,7 +519,7 @@ fn definition_info_source_file_camel_case() {
 }
 
 /// Regression: the desktop deserializes snake_case folder fields from the agent
-/// wire format into the shared DTO (DUP-001).
+/// wire format into the shared DTO.
 #[test]
 fn parse_folder_from_snake_case_wire_format() {
     let wire = json!({
@@ -869,7 +869,7 @@ async fn reconnect_agent_stops_when_alive_is_false() {
     );
 }
 
-/// AGT-014: `initialize` must report the desktop crate's real version in
+/// `initialize` must report the desktop crate's real version in
 /// `clientVersion`, not a hardcoded literal. The agent records this and echoes
 /// it via `agent.list_connections` (the connected-client update guard, #1349),
 /// so a constant makes every client look identical. Deriving it from
@@ -912,12 +912,12 @@ fn serialize_request_format() {
     assert_eq!(parsed["jsonrpc"], "2.0");
 }
 
-// ── Resource-hygiene helpers (#1239: G6 reap / prune, G7 reconcile) ──
+// ── Resource-hygiene helpers (#1239: reap / prune reconcile) ──
 
 /// Build a placeholder [`AgentConnection`] over the given command sender.
 ///
 /// Used by tests that need to keep the command *receiver* alive (e.g. the
-/// CONC-003 timeout test, which sends a request the receiver never answers).
+/// timeout test, which sends a request the receiver never answers).
 /// A valid but inert [`AbortHandle`] for map-manipulation tests that never
 /// drive the task. Spawned on a process-wide throwaway runtime that is never
 /// polled, so the task never runs and aborting the handle is a harmless no-op.
@@ -1002,7 +1002,7 @@ pub(super) fn make_agent_connection(alive: bool) -> AgentConnection {
     conn
 }
 
-/// G6: an exhausted reconnect self-reaps its own entry from the manager map
+/// An exhausted reconnect self-reaps its own entry from the manager map
 /// (via a weak reference) instead of leaving a zombie behind for lazy
 /// eviction on the next `connect_agent`.
 #[test]
@@ -1048,7 +1048,7 @@ fn reaper_for(agents: &AgentMap, budgets: &IoBudgetMap) -> AgentReaper {
     }
 }
 
-/// CONC2-005 (#4304): a late reap from an old connection's I/O task must not
+/// #4304: a late reap from an old connection's I/O task must not
 /// evict a newer connection that a concurrent `connect_agent` has published
 /// under the same id — nor its I/O budget.
 #[test]
@@ -1114,7 +1114,7 @@ fn prune_dead_agents_removes_only_dead_entries() {
     assert!(guard.contains_key("alive-1"));
 }
 
-/// G7: after a successful reconnect, output/monitoring senders keyed by
+/// After a successful reconnect, output/monitoring senders keyed by
 /// session ids that did *not* recover are dropped, while senders for
 /// surviving session ids remain.
 #[test]
@@ -1143,7 +1143,7 @@ fn reconcile_output_senders_drops_non_recovered_sessions() {
     assert!(!monitoring_outputs.contains_key("gone"));
 }
 
-// ── I/O-task force-stop (CONC-009) ───────────────────────────────────
+// ── I/O-task force-stop ──────────────────────────────────────────────
 
 /// Build an [`AgentConnection`] whose I/O task is a real spawned future that
 /// ignores its command channel and never returns — a stand-in for a task
@@ -1200,7 +1200,7 @@ pub(super) fn make_wedged_agent_connection() -> (AgentConnection, tokio::task::J
     (conn, join)
 }
 
-/// CONC-009: `disconnect_agent` force-stops a wedged I/O task via the retained
+/// `disconnect_agent` force-stops a wedged I/O task via the retained
 /// abort handle. The cooperative `Disconnect` can never reach a task parked in
 /// a blocking reconnect (it also holds its own `command_tx` clone, so the
 /// channel never closes), so without the abort the task and its SSH session
@@ -1231,7 +1231,7 @@ async fn disconnect_agent_aborts_wedged_io_task() {
     );
 }
 
-/// CONC-009: pruning a dead-but-wedged entry also force-stops its task. A task
+/// Pruning a dead-but-wedged entry also force-stops its task. A task
 /// that flipped `alive` false without exiting would otherwise linger; the
 /// prune sweep aborts it as it removes the map entry.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1256,9 +1256,9 @@ async fn prune_dead_agents_aborts_wedged_task() {
     );
 }
 
-// ── Reconnect input handling (CONC-014) ──────────────────────────────
+// ── Reconnect input handling ─────────────────────────────────────────
 
-/// CONC-014: the command backlog that accumulates during an outage is filtered
+/// The command backlog that accumulates during an outage is filtered
 /// on reconnect — terminal `SessionInput` is dropped (never replayed into the
 /// recovered session), `SessionResize` is coalesced to the latest per session,
 /// and control commands are preserved in order.
@@ -1330,7 +1330,7 @@ fn filter_reconnect_backlog_drops_input_and_coalesces_resize() {
     );
 }
 
-/// CONC-014: `send_session_input` drops terminal input at the source while the
+/// `send_session_input` drops terminal input at the source while the
 /// agent is reconnecting, so it never enters the unbounded queue nor replays
 /// into the recovered session. Once reconnected, input flows normally again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1372,7 +1372,7 @@ async fn send_session_input_dropped_while_reconnecting() {
     }
 }
 
-// ── Cancellable connect (G1, #1235) ──────────────────────────────────
+// ── Cancellable connect (#1235) ──────────────────────────────────────
 
 /// A per-agent cancellation token registered before a connect can be fired
 /// by `cancel_connect` and reports whether an in-flight connect was found.
@@ -1391,7 +1391,7 @@ fn cancel_connect_fires_registered_token() {
     assert!(!cancel_connect_token(&registry, "agent-2"));
 }
 
-/// CONC-002 / #4366: a Disconnect during the reconnect backoff ends
+/// #4366: a Disconnect during the reconnect backoff ends
 /// `reconnect_agent` at the stop instant — the backoff awaits the stop signal
 /// instead of sleeping in 100 ms slices that re-check a flag. Paused time makes
 /// this exact and deterministic: the first backoff is ~1 s, the stop lands at
@@ -1436,7 +1436,7 @@ async fn reconnect_agent_stops_at_the_disconnect_instant_mid_backoff() {
     );
 }
 
-/// CONC-003: `send_request` must return a real timeout error within the
+/// `send_request` must return a real timeout error within the
 /// bounded window when the agent never answers (e.g. the I/O task is wedged
 /// in a multi-minute reconnect), rather than blocking for the whole reconnect
 /// window and then reporting a "timed out" that never actually fired.
@@ -1724,9 +1724,8 @@ fn connecting_guard_clears_registry_entry() {
     assert!(!cancel_connect_token(&registry, "agent-1"));
 }
 
-/// A token fired before the connect body begins aborts the blocking
-/// connect+handshake promptly instead of waiting it out — the core G1
-/// behaviour. Mirrors the `connect_and_authenticate` + initialize handshake
+/// A token fired before the connect body begins aborts the blocking connect+handshake promptly
+/// instead of waiting it out (#1235). Mirrors the `connect_and_authenticate` + initialize handshake
 /// being wrapped in `tokio::select!` against the token.
 #[tokio::test]
 async fn run_cancellable_aborts_when_token_already_fired() {
@@ -1779,7 +1778,7 @@ async fn run_cancellable_returns_body_result_when_not_cancelled() {
     assert_eq!(result.unwrap(), 42);
 }
 
-// ── Golden vector: the agent transport on the shared policy (SM-020, #3730) ──
+// ── Golden vector: the agent transport on the shared policy (#3730) ──
 //
 // Pins the reconnect schedule + give-up the agent's in-task loop produces. This
 // is the highest-blast-radius reconnect path (every remote agent session), so
@@ -2111,7 +2110,7 @@ fn call_sites(src: &str, needle: &str) -> Vec<String> {
         .collect()
 }
 
-/// #3395 audit (SM-003 single-attach, maintainer decision 2026-09-26): taking
+/// #3395 audit (single-attach, maintainer decision 2026-09-26): taking
 /// over another desktop's session must always be explicit. The desktop sends
 /// `connection.attach { takeover: true }` only from the explicit actions — the
 /// evicted tab's **Reclaim** (`reclaim_session` command) and the confirmed
@@ -2398,7 +2397,7 @@ fn agent_hosted_auth_rejection_is_the_typed_auth_failure() {
 
 /// Old-agent fallback (#3089): a pre-0.19.0 agent sends the same rejection
 /// without `data`. Its message still says "Authentication failed", but the
-/// desktop never classifies by message text (I18N-001) — it stays a generic
+/// desktop never classifies by message text — it stays a generic
 /// remote error rather than a (possibly wrong) credential rejection.
 #[test]
 fn old_agent_auth_rejection_without_data_stays_remote_error() {
@@ -2669,13 +2668,13 @@ fn reconnect_retained_agent_reports_no_config_once_scrubbed() {
     assert!(manager.reconnect_retained_agent("agent-1").is_err());
 }
 
-// ── DUP-001 (#3226): agent JSON-RPC via the shared core DTOs ─────────
+// ── (#3226): agent JSON-RPC via the shared core DTOs ─────────────────
 
-/// The `initialize` params the desktop built by hand before DUP-001, kept
+/// The hand-built `initialize` params, kept
 /// verbatim so the DTO-built params can be proven wire-identical.
 fn legacy_initialize_params(settings: &AgentSettings, external_files: &[&str]) -> Value {
     json!({
-        // #3051: the only change since DUP-001, the requested version.
+        // #3051: the requested version.
         "protocolVersion": "0.24.0",
         "client": "termihub-desktop",
         "clientVersion": env!("CARGO_PKG_VERSION"),
@@ -2911,7 +2910,7 @@ fn handle_notification_routes_connection_output_via_the_dto() {
     assert!(rx.try_recv().is_err());
 }
 
-/// #3085 (OBS-004): `connection.create` carries the desktop's correlation id
+/// #3085: `connection.create` carries the desktop's correlation id
 /// when given one, and keeps the pre-0.16.0 wire shape when not.
 #[test]
 fn session_create_params_carry_the_correlation_id_only_when_set() {
@@ -2958,7 +2957,7 @@ fn capabilities_without_unattended_connect_default_to_false() {
     assert!(new.unattended_connect);
 }
 
-/// ARCH-002 slice 9 (#3772) ordering pin: `connection.output` chunks routed
+/// (#3772) ordering pin: `connection.output` chunks routed
 /// through [`dispatch_agent_notification`] — the entry point the live I/O loop
 /// and the pre-init replay share — reach each session's output channel in
 /// exactly the order the agent sent them, even when interleaved with another
@@ -3023,7 +3022,7 @@ fn dispatch_agent_notification_preserves_connection_output_order() {
     assert_eq!(drain(&rx2), ["b1", "b2", "b3"]);
 }
 
-// ── Reconnect state-emit ordering pin (ARCH-002 / TAURI-009, #3794) ──
+// ── Reconnect state-emit ordering pin (#3794) ──
 
 /// Records every `agents` region diff into a shared, ordered event log.
 struct AgentsRegionLog(Arc<Mutex<Vec<String>>>);

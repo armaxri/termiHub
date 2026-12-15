@@ -1,4 +1,4 @@
-//! Keep-both naming never overwrites (#4299, audit ERR2-001).
+//! Keep-both naming never overwrites (#4299).
 //!
 //! Only a definite "not found" makes a name free. Any other stat failure (a
 //! permission error, a timeout, a dropped transport) skips the item with the

@@ -1,5 +1,4 @@
-//! Bounded, backpressured command path into the agent I/O task (#3018,
-//! deferred from TAURI-014).
+//! Bounded, backpressured command path into the agent I/O task (#3018).
 //!
 //! # Shape
 //!
@@ -603,7 +602,7 @@ impl IoLanes {
         }
     }
 
-    /// Collect the post-reconnect backlog (CONC-014): the queued data lane plus
+    /// Collect the post-reconnect backlog: the queued data lane plus
     /// everything still in the ingress, in arrival order, filtered by
     /// [`filter_reconnect_backlog`]. Credits of the commands the filter drops are
     /// released here; survivors keep theirs until they are served, so the

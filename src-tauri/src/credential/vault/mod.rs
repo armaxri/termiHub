@@ -1,4 +1,4 @@
-//! Encrypted credential-vault export and import (PROD-063).
+//! Encrypted credential-vault export and import.
 //!
 //! A vault export is a self-describing JSON file that carries every saved
 //! credential, sealed with a user-chosen **export passphrase** that is
@@ -25,7 +25,7 @@
 //!   the clear.
 //!
 //! The [`VaultExportFile`] object is deliberately a standalone value so a later
-//! unified backup (PROD-068) can embed it verbatim as its credentials section.
+//! unified backup can embed it verbatim as its credentials section.
 //!
 //! Import is two-phase: [`plan_import`] decrypts nothing new — it classifies an
 //! already-opened vault against the **current** store (new / unchanged /

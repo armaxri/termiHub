@@ -12,11 +12,10 @@ use crate::spawn::registry;
 use crate::utils::errors::TerminalError;
 use crate::utils::portable::{detect_app_mode, AppMode};
 
-/// Map an OS context-menu registration failure into a typed [`TerminalError`]
-/// (ARCH-006 / TAURI-008 / ERR-008 Phase 2), preserving the exact anyhow chain
-/// text (`{:#}`) the command previously surfaced as a raw `String`. The failure
-/// is a generic backend-operation failure with no more specific variant, so it
-/// maps to [`TerminalError::InternalError`].
+/// Map an OS context-menu registration failure into a typed [`TerminalError`],
+/// preserving the exact anyhow chain text (`{:#}`). The failure is a generic
+/// backend-operation failure with no more specific variant, so it maps to
+/// [`TerminalError::InternalError`].
 fn registration_error(e: &anyhow::Error) -> TerminalError {
     TerminalError::InternalError(format!("{e:#}"))
 }
@@ -450,7 +449,7 @@ mod tests {
         assert_eq!(status.detected_file_managers, managers);
     }
 
-    // ── Typed error envelope (ARCH-006 / TAURI-008 / ERR-008 Phase 2) ─────────
+    // ── Typed error envelope ────────────────────────────────────────
     //
     // These guard the String → TerminalError retype: the human message text the
     // commands surfaced before must survive verbatim as the error payload (only

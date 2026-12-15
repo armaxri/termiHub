@@ -18,7 +18,7 @@ pub fn clear_logs(buffer: State<'_, SharedLogBuffer>) {
     buf.clear();
 }
 
-/// Set the durable log file's verbosity live (OBS-009).
+/// Set the durable log file's verbosity live.
 ///
 /// `level` is one of [`file_log::SELECTABLE_FILE_LOG_LEVELS`]. The change is
 /// applied immediately via the file-filter reload handle (no restart), and
@@ -45,7 +45,7 @@ pub fn set_file_log_level(level: String, reload: State<'_, FileLogReload>) -> Re
 /// Return the absolute path of the current application log file, if resolvable.
 ///
 /// Surfaced in the Settings log-level control so a user or supporter can find
-/// the file to read or attach to a bug report (OBS-011).
+/// the file to read or attach to a bug report.
 #[tauri::command]
 pub fn get_log_file_path() -> Option<String> {
     file_log::log_file_path().map(|p| p.display().to_string())
@@ -78,7 +78,7 @@ fn compose_frontend_message(target: &str, message: &str) -> String {
     }
 }
 
-/// Ingest a frontend log line into the Rust `tracing` pipeline (OBS-001).
+/// Ingest a frontend log line into the Rust `tracing` pipeline.
 ///
 /// `frontendLog`'s ERROR/WARN entries call this (best-effort) so they land in the
 /// durable file log — the file a user is asked to paste into a bug report —
@@ -166,7 +166,7 @@ mod tests {
     #[test]
     fn get_log_file_path_points_at_termihub_log() {
         // On test hosts a platform log dir resolves; the command surfaces it
-        // verbatim so the UI/docs can show where the file lives (OBS-011).
+        // verbatim so the UI/docs can show where the file lives.
         if let Some(path) = get_log_file_path() {
             assert!(
                 path.ends_with("termihub.log"),

@@ -249,7 +249,7 @@ fn recover_corrupt(path: &Path, file_name: &str, parsed: Result<Value, String>) 
         Err(e) => {
             let reason = format!("{file_name} is corrupt and could not be backed up: {e}");
             error!("{reason}; refusing to overwrite it");
-            // ERR2-002: the live file is the only copy. Arm the shared save
+            // The live file is the only copy. Arm the shared save
             // guard too, so every writer of this path refuses — not only the
             // store instance holding `write_refused`.
             protect_unbacked_corrupt(path);
@@ -377,7 +377,7 @@ pub fn persist(path: &Path, entries: &TrustEntries, file_name: &str) -> Result<(
     let json =
         serde_json::to_string_pretty(entries).map_err(|e| PersistError::Io(e.to_string()))?;
     // Atomic temp-file + rename: an interrupted write can never truncate the
-    // existing store and drop remembered fingerprints (PER-002/PER-003 class).
+    // existing store and drop remembered fingerprints.
     write_atomic(path, &json).map_err(|e| PersistError::Io(e.to_string()))
 }
 

@@ -59,7 +59,7 @@ pub enum ForwardEvent {
 /// sees the channel close) when the stream ends.
 ///
 /// Unbounded, and bounded in practice by the protocol: an ssh-agent stream is
-/// request/response (TAURI-014), and a flow-controlled port-forward stream
+/// request/response, and a flow-controlled port-forward stream
 /// carries at most the granted window of data before the desktop acks it
 /// (#4284). Only a port forward to an agent older than #4284 is unbounded, as
 /// it always was.
@@ -120,7 +120,7 @@ impl DesktopAgentForward {
         connect: LocalAgentConnector,
     ) {
         let command_tx = command_tx.into();
-        // TAURI-014: intentionally UNBOUNDED, and safe. The producer is the remote
+        // Intentionally UNBOUNDED, and safe. The producer is the remote
         // agent forwarding one operator ssh-agent connection, whose traffic is
         // protocol-bounded: ssh-agent is strictly request/response with small
         // messages (a sign request → a signature), so bytes arrive only as fast as

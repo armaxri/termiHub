@@ -1,4 +1,4 @@
-//! Desktop side of the agent's structured stderr log side-band (#2854, OBS-004).
+//! Desktop side of the agent's structured stderr log side-band (#2854).
 //!
 //! The `--stdio` agent writes each of its `tracing` records to stderr as one
 //! framed line ([`termihub_agent::log_frame`]). This module reassembles those

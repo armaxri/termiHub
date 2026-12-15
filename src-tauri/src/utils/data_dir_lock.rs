@@ -1,5 +1,4 @@
-//! Exclusive per-data-dir lock for portable mode (#3100, residual of
-//! PER-005 / SM-025).
+//! Exclusive per-data-dir lock for portable mode (#3100).
 //!
 //! The single-instance plugin is deliberately not used in portable mode: two
 //! portable copies in *different* folders use different `data/` directories and

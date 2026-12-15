@@ -78,7 +78,7 @@ impl Default for AgentSettings {
 }
 
 /// Convert the persisted desktop settings into the shared `initialize` wire
-/// DTO (DUP-001, #3226). The desktop type stays separate because it carries
+/// DTO (#3226). The desktop type stays separate because it carries
 /// the frontend binding (ts-rs) and desktop defaults (`startingDirectory: "~"`);
 /// both serialize to the same camelCase object. The exhaustive destructure makes
 /// adding a desktop field without mapping it a compile error.
@@ -363,8 +363,7 @@ pub struct ConnectionStore {
     pub children: Vec<ConnectionTreeNode>,
     #[serde(default)]
     pub agents: Vec<SavedRemoteAgent>,
-    /// Unknown top-level keys, preserved verbatim for forward compatibility
-    /// (PER2-005).
+    /// Unknown top-level keys, preserved verbatim for forward compatibility.
     #[serde(flatten, default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -388,7 +387,7 @@ impl Default for ConnectionStore {
 impl crate::utils::migrate::VersionedStore for ConnectionStore {
     const STORE_NAME: &'static str = "connections.json";
     /// v2 is the nested tree format (legacy v1 flat files predate the versioned
-    /// layer). v3 (PLG-007) keeps the same shape but plugin-provided connection
+    /// layer). v3 keeps the same shape but plugin-provided connection
     /// types are persisted under their stable `plugin:<plugin-id>:<type>` id. The
     /// bump is what makes that downgrade-safe: an older build sees a newer schema
     /// and refuses to overwrite the file instead of mangling ids it cannot read.
@@ -398,14 +397,14 @@ impl crate::utils::migrate::VersionedStore for ConnectionStore {
     /// [`crate::connection::plugin_type_ids`] — on every load, so an id whose
     /// plugin is installed later still heals.
     ///
-    /// v4 (PARITY-008) unifies the reconnect setting: the SSH-only
+    /// v4 unifies the reconnect setting: the SSH-only
     /// `resilientReconnect` key (default off) becomes the shared `autoReconnect`
     /// key (default **on**). The step renames the key in every saved connection,
     /// preserving the user's explicit value; a connection without either key now
     /// means "on". The bump makes it downgrade-safe: an older build refuses to
     /// overwrite a v4 file instead of silently dropping the renamed setting.
     ///
-    /// v5 (PARITY-006, #2901) unifies the FTP connect timeout: FTP's legacy
+    /// v5 (#2901) unifies the FTP connect timeout: FTP's legacy
     /// `timeoutSecs` key becomes the shared `connectTimeoutSecs` key (the one
     /// SSH/telnet use), preserving the user's value. The rename is scoped to
     /// `ftp` connections — another type's own `timeoutSecs` is untouched. The
@@ -423,7 +422,7 @@ impl crate::utils::migrate::VersionedStore for ConnectionStore {
     /// also follows the shell without a hook.
     const CURRENT_VERSION: u32 = 7;
 
-    /// Granular per-node recovery (PER-004) of the migrated document — see
+    /// Granular per-node recovery of the migrated document — see
     /// [`super::storage::salvage_connection_store`].
     fn salvage(value: serde_json::Value, file_name: &str) -> crate::utils::migrate::Salvage<Self> {
         super::storage::salvage_connection_store(&value, file_name)
@@ -541,15 +540,14 @@ pub struct ExternalConnectionStore {
     pub file_id: Option<String>,
     pub version: String,
     pub children: Vec<ConnectionTreeNode>,
-    /// Unknown top-level keys, preserved verbatim for forward compatibility
-    /// (PER2-005).
+    /// Unknown top-level keys, preserved verbatim for forward compatibility.
     #[serde(flatten, default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl ExternalConnectionStore {
-    /// Parse an external connection file **through the version gate**
-    /// (PER2-005). External files share the `connections.json` node schema, so
+    /// Parse an external connection file **through the version gate**.
+    /// External files share the `connections.json` node schema, so
     /// a file whose `version` is newer than [`ConnectionStore`]'s current one
     /// was written by a newer termiHub: it is refused with a
     /// [`NewerVersionError`](crate::utils::migrate::NewerVersionError) rather
@@ -898,7 +896,7 @@ mod tests {
         assert!(deserialized.agents.is_empty());
     }
 
-    /// PARITY-008: every typed read of a connection config (external files,
+    /// Every typed read of a connection config (external files,
     /// imports, inline tab configs, IPC) accepts the legacy `resilientReconnect`
     /// key under the unified `autoReconnect` key and writes only the new key.
     #[test]

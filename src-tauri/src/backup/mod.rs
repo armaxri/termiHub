@@ -1,9 +1,9 @@
-//! Unified backup and restore of all termiHub app data (PROD-068).
+//! Unified backup and restore of all termiHub app data.
 //!
 //! One backup file carries every persisted configuration store as its own
 //! **section** (each with the schema version of the store it came from), plus
 //! an optional **credentials** section that is the encrypted credential-vault
-//! object from PROD-063 ([`VaultExportFile`]) embedded verbatim:
+//! export ([`VaultExportFile`]) embedded verbatim:
 //!
 //! ```json
 //! {
@@ -153,7 +153,7 @@ pub struct BackupContents {
     /// One entry per backed-up store.
     #[serde(default)]
     pub sections: Vec<BackupSection>,
-    /// The encrypted credential vault (PROD-063), sealed with the backup
+    /// The encrypted credential vault, sealed with the backup
     /// passphrase. Absent when credentials were not included.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credentials: Option<VaultExportFile>,

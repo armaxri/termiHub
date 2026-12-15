@@ -1,5 +1,4 @@
-//! Backup export: read every chosen store, assemble the container, and seal it
-//! (PROD-068).
+//! Backup export: read every chosen store, assemble the container, and seal it.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -312,7 +311,7 @@ pub fn build(
 /// Collect and seal every saved credential for the backup's credentials
 /// section, sealed with the backup `passphrase`.
 ///
-/// Applies the same gate as a standalone vault export (PROD-063): the store
+/// Applies the same gate as a standalone vault export: the store
 /// must re-authenticate (`master_password` in master-password mode; a fresh
 /// OS user verification in OS-keychain mode, refused where unavailable —
 /// #3433) — the caller can still back up everything else. Returns the sealed vault and the

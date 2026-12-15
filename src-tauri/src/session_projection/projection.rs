@@ -13,7 +13,7 @@
 //! the windows of **this desktop**: a transition projects to every subscribed
 //! window. It is keyed by the per-desktop tab id, so it is deliberately *not* a
 //! cross-desktop view of a daemon session — across desktops the contract is
-//! **single-attach** (SM-003): the desktop that loses control folds the explicit
+//! **single-attach**: the desktop that loses control folds the explicit
 //! `evicted` state ([`fold_agent_session_evicted`]) instead of converging on the
 //! other desktop's status. The view model:
 //!
@@ -39,7 +39,7 @@
 //! | `session.reconnectNow`      | `{ sessionId }`             | Retry now: run the waiting attempt at once (#5831) |
 //! | `session.remove`            | `{ sessionId }`             | session/tab gone; drop it from the region      |
 //!
-//! The SM-003 `evicted` fold ([`fold_agent_session_evicted`]) and its explicit
+//! The single-attach `evicted` fold ([`fold_agent_session_evicted`]) and its explicit
 //! Reclaim resolve ([`fold_agent_session_reclaimed`]) are likewise folded at the
 //! backend source, not client intents: the eviction arrives as the agent's
 //! `connection.evicted` notification and the Reclaim runs the takeover attach in
@@ -84,7 +84,7 @@ pub const SESSION_LIFECYCLE_REGION: &str = "session-lifecycle";
 /// every subscriber and returning the advanced region for the intent ack (empty
 /// when the view did not change).
 ///
-/// # Incremental publish (PERF-006, rollout of #2878)
+/// # Incremental publish (rollout of #2878)
 ///
 /// The region view is `{ "sessions": { <sessionId>: SessionLifecycle } }`. The
 /// naive path re-serialized **all** sessions and diffed the whole tree on every
@@ -116,7 +116,7 @@ pub fn publish_sessions(
     let mut divergence = None;
     let published = projector.publish_delta(SESSION_LIFECYCLE_REGION, |view| {
         // Debug builds also take the whole-region snapshot atomically with the
-        // drain, as the ground truth for the PERF-006 cross-check.
+        // drain, as the ground truth for the cross-check.
         let (delta, truth) = if cfg!(debug_assertions) {
             let (delta, truth) = store.drain_delta_with_snapshot();
             (delta, Some(truth))
@@ -146,7 +146,7 @@ pub fn publish_sessions(
 
 /// Compute the RFC-6902 ops for a drained [`RegionDelta`] and splice its new
 /// subtrees into the held region `view` in place — the incremental core of
-/// [`publish_sessions`] (PERF-006, rollout of #2878). Returns the ops to fan out
+/// [`publish_sessions`] (rollout of #2878). Returns the ops to fan out
 /// and, if the cross-check failed, why.
 ///
 /// ## Why the reduced diff is byte-identical to the whole-region diff
@@ -265,7 +265,7 @@ fn sync_timer_generic<R: tauri::Runtime>(app_handle: &AppHandle<R>, session_id: 
 /// re-establishing. The live session survives in place, so its re-attach id is kept
 /// (see the store method). Resolved by [`fold_agent_session_recovered`] on in-place
 /// recovery, or the frontend's gone/fully-failed resolver otherwise (pending the
-/// view-state migration, #2139). A tab that already ended is left alone (SM2-002).
+/// view-state migration, #2139). A tab that already ended is left alone.
 pub fn fold_agent_transport_reconnecting<R: tauri::Runtime>(
     app_handle: &AppHandle<R>,
     tab_id: &str,
@@ -305,7 +305,7 @@ pub fn fold_agent_session_recovered<R: tauri::Runtime>(app_handle: &AppHandle<R>
 /// matches the backend-redrive session-lost fold ([`crate::session_projection::redrive`])
 /// so both gone-session paths surface identical wording.
 ///
-/// Applies only to a tab still `Reconnecting` (SM2-002, #4305) and returns whether
+/// Applies only to a tab still `Reconnecting` (#4305) and returns whether
 /// it did: a tab the user stopped or that already ended keeps its status.
 pub fn fold_agent_session_lost<R: tauri::Runtime>(app_handle: &AppHandle<R>, tab_id: &str) -> bool {
     fold_session_lost_if_reconnecting(
@@ -316,7 +316,7 @@ pub fn fold_agent_session_lost<R: tauri::Runtime>(app_handle: &AppHandle<R>, tab
 }
 
 /// Fold `SessionLost` with `message` for a tab still `Reconnecting`, then reconcile
-/// the timer. Returns whether the fold applied (SM2-002, #4305).
+/// the timer. Returns whether the fold applied (#4305).
 fn fold_session_lost_if_reconnecting<R: tauri::Runtime>(
     app_handle: &AppHandle<R>,
     tab_id: &str,
@@ -333,7 +333,7 @@ fn fold_session_lost_if_reconnecting<R: tauri::Runtime>(
 /// The **unconfirmed-session** resolve of [`fold_agent_transport_reconnecting`], folded
 /// at the **backend source** (`agent_io_task`) when the agent re-established its transport
 /// on a transient break but the post-reconnect `connection.list` never answered within the
-/// bounded retry budget (SM-001) — so which hosted sessions survived cannot be confirmed.
+/// bounded retry budget — so which hosted sessions survived cannot be confirmed.
 ///
 /// Without this, the `connection.list == None` branch left every hosted tab stuck in
 /// `Reconnecting` with the reconnect loop `Idle`: the backend timer arms only on a
@@ -350,7 +350,7 @@ fn fold_session_lost_if_reconnecting<R: tauri::Runtime>(
 /// clears the re-attach id), so the subsequent timer reconcile is a *cancel* — no redrive
 /// is armed for the settled session.
 ///
-/// Applies only to a tab still `Reconnecting` (SM2-002, #4305) and returns whether
+/// Applies only to a tab still `Reconnecting` (#4305) and returns whether
 /// it did, like [`fold_agent_session_lost`].
 pub fn fold_agent_session_unconfirmed<R: tauri::Runtime>(
     app_handle: &AppHandle<R>,
@@ -387,7 +387,7 @@ pub fn fold_agent_session_unconfirmed<R: tauri::Runtime>(
 /// re-attach id), so the subsequent timer reconcile is a *cancel* — no redrive is armed
 /// for a definitively-failed session.
 ///
-/// Applies only to a tab still `Reconnecting` (SM2-002, #4305): a tab the user
+/// Applies only to a tab still `Reconnecting` (#4305): a tab the user
 /// stopped during the break, or one that already ended, keeps its status.
 pub fn fold_agent_reconnect_failed<R: tauri::Runtime>(
     app_handle: &AppHandle<R>,
@@ -428,11 +428,11 @@ pub fn fold_agent_session_user_ended<R: tauri::Runtime>(
     applied
 }
 
-/// Human-readable "why" note carried on an evicted tab's region entry (SM-003).
+/// Human-readable "why" note carried on an evicted tab's region entry.
 pub const EVICTED_BY_OTHER_DESKTOP: &str = "This session was taken over by another desktop.";
 
 /// Human-readable note for a tab whose implicit (plain) re-attach was refused
-/// because another desktop holds the session (SM-003, #3404). Same `Evicted`
+/// because another desktop holds the session (#3404). Same `Evicted`
 /// state and Reclaim as a takeover; only the wording differs.
 pub const EVICTED_HELD_BY_OTHER_DESKTOP: &str =
     "This session is in use on another desktop. Reclaim it to take over.";
@@ -440,7 +440,7 @@ pub const EVICTED_HELD_BY_OTHER_DESKTOP: &str =
 /// Fold a hosted agent session's region entry to the explicit
 /// [`SessionStatus::Evicted`](crate::session_projection::store::SessionStatus::Evicted)
 /// state at the **backend source** when the agent reports `connection.evicted`
-/// (SM-003, single-attach): another desktop took the session over. Loop-idle, so
+/// (single-attach): another desktop took the session over. Loop-idle, so
 /// the timer reconcile is a *cancel* — nothing auto-reconnects (which would re-take
 /// control and ping-pong ownership); the tab waits for an explicit Reclaim.
 pub fn fold_agent_session_evicted<R: tauri::Runtime>(app_handle: &AppHandle<R>, tab_id: &str) {
@@ -451,7 +451,7 @@ pub fn fold_agent_session_evicted<R: tauri::Runtime>(app_handle: &AppHandle<R>, 
 }
 
 /// Fold a tab whose **implicit** plain re-attach was refused because another
-/// desktop holds the session (SM-003, #3404) to the explicit
+/// desktop holds the session (#3404) to the explicit
 /// [`SessionStatus::Evicted`](crate::session_projection::store::SessionStatus::Evicted)
 /// state, publishing `backend_session_id` (the desktop entry registered for the
 /// refused re-attach) so the frontend binds terminal I/O to it and an explicit
@@ -460,7 +460,7 @@ pub fn fold_agent_session_evicted<R: tauri::Runtime>(app_handle: &AppHandle<R>, 
 /// `ensure_entry` first folds a fresh `connect` when the region has no entry for
 /// the tab yet (a persistent-session tab re-attached through
 /// `attach_persistent_tab` never folded one), so the eviction is not dropped as
-/// an unknown session (SM-006).
+/// an unknown session.
 pub fn fold_agent_session_held_by_peer<R: tauri::Runtime>(
     app_handle: &AppHandle<R>,
     tab_id: &str,
@@ -480,7 +480,7 @@ pub fn fold_agent_session_held_by_peer<R: tauri::Runtime>(
 }
 
 /// Resolve an evicted tab back to `Connected` after the user's explicit Reclaim
-/// takeover attach succeeded (SM-003). A no-op unless the tab is still `Evicted`.
+/// takeover attach succeeded. A no-op unless the tab is still `Evicted`.
 pub fn fold_agent_session_reclaimed<R: tauri::Runtime>(app_handle: &AppHandle<R>, tab_id: &str) {
     fold_session_transition(app_handle, |store| store.reclaimed(tab_id));
     sync_timer_generic(app_handle, tab_id);

@@ -1,4 +1,4 @@
-//! Process-level "moved installed binary" shell-integration test (#3691, SI-5/6/7).
+//! Process-level "moved installed binary" shell-integration test (#3691).
 //!
 //! The staleness rule (`commands/shell_integration.rs::status_from_runtime`)
 //! is unit-tested, but nothing ran the real binary through the whole flow:
@@ -178,7 +178,7 @@ fn exe_str(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// SI-5/6/7: register, move the binary, reinstall from the new location.
+/// Register, move the binary, reinstall from the new location.
 #[test]
 fn reinstall_after_moving_the_binary_repoints_every_surface() {
     let sandbox = Sandbox::new();

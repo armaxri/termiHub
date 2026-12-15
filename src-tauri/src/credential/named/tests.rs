@@ -384,7 +384,7 @@ fn secret_keys_and_owner_labels_cover_every_credential() {
 
 #[test]
 fn newer_file_is_left_untouched_and_not_overwritten() {
-    // Downgrade safety (PER-004): a file written by a newer schema loads as
+    // Downgrade safety: a file written by a newer schema loads as
     // empty with a warning, and a later change must not overwrite it.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE_NAME);

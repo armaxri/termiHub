@@ -31,15 +31,14 @@ pub mod fs;
 /// bridge itself: a release build never reads its environment from arguments.
 #[cfg(feature = "test-bridge")]
 pub mod installer_identity;
-/// Efficient byte transport across the Tauri IPC boundary via base64 (PERF-009).
+/// Efficient byte transport across the Tauri IPC boundary via base64.
 pub mod ipc_bytes;
 pub mod log_capture;
 /// macOS anti-throttling for the headless full-app E2E test bridge (#2480).
-/// Test-bridge-only (SEC-005); compiled out of release builds.
+/// Test-bridge-only; compiled out of release builds.
 #[cfg(all(target_os = "macos", feature = "test-bridge"))]
 pub mod macos_unthrottle;
-/// Schema-version migration + downgrade data-safety for the JSON config stores
-/// (PER-001 / PER-004 / PER-010).
+/// Schema-version migration + downgrade data-safety for the JSON config stores.
 pub mod migrate;
 /// External links opened with the host environment from an AppImage (#7347).
 pub mod open_external;
@@ -52,8 +51,8 @@ pub mod program_path;
 pub mod relaunch;
 pub mod remote_exec;
 pub mod shell_detect;
-/// Single-instance enforcement (per user) for installed release builds
-/// (PER-005 / SM-025). Prevents two copies clobbering shared config/session
+/// Single-instance enforcement (per user) for installed release builds.
+/// Prevents two copies clobbering shared config/session
 /// files by focusing the running window and exiting the second launch.
 pub mod single_instance;
 pub mod ssh_auth;
@@ -62,12 +61,12 @@ pub mod ssh_key_validate;
 /// Ed25519 key generation and public-key lookup for the key path field (#6967).
 pub mod ssh_keygen;
 /// Cross-platform WebSocket test bridge (#801) + its CSP relaxation.
-/// Test-only (SEC-005); compiled out of release builds via the `test-bridge`
+/// Test-only; compiled out of release builds via the `test-bridge`
 /// feature so the shipped binary can never be switched into bridge mode.
 #[cfg(feature = "test-bridge")]
 pub mod test_bridge;
 pub mod vscode;
 /// Linux-only WebKitGTK webview console + page-load diagnostics for the full-app
-/// test bridge (#2646). Test-bridge-only (SEC-005); compiled out of release.
+/// test bridge (#2646). Test-bridge-only; compiled out of release.
 #[cfg(all(target_os = "linux", feature = "test-bridge"))]
 pub mod webview_console;

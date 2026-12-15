@@ -56,7 +56,7 @@ pub fn connect_with_registry_cancellable(
 /// Like [`connect_and_authenticate`] but a fired token aborts an in-flight TCP
 /// connect / SSH handshake promptly instead of waiting out the connect or OS
 /// TCP timeout. Used by the agent connect path so a Cancel while connecting
-/// interrupts a hung connect to an unreachable host (G1, #1235).
+/// interrupts a hung connect to an unreachable host (#1235).
 ///
 /// Same runtime-context requirement as [`connect_and_authenticate`]: call only
 /// from inside `spawn_blocking` or an async task (#828).
@@ -70,7 +70,7 @@ pub fn connect_and_authenticate_cancellable(
     .map(|(session, _registry)| session)
     // Preserve a genuine auth rejection as the typed `AuthFailed` (carrying the
     // locale-independent code) so the agent connect path's destructive
-    // stale-credential discard can gate on it structurally (I18N-001). Non-auth
+    // stale-credential discard can gate on it structurally. Non-auth
     // failures keep the previous `SSH error: …` string, unchanged.
     .map_err(TerminalError::from_session_ssh)
 }

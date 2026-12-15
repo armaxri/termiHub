@@ -1,5 +1,5 @@
 //! Interactive SSH keyboard-interactive prompter wiring the core hook to the
-//! desktop UI (#3371, PARITY-010).
+//! desktop UI (#3371).
 //!
 //! Implements [`termihub_core`'s `KeyboardInteractivePrompter`](termihub_core::backends::ssh::keyboard_interactive)
 //! for the desktop app, following the same event + pending-oneshot shape as the

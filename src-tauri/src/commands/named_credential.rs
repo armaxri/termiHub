@@ -1,4 +1,4 @@
-//! Tauri commands for shared named credentials (#3557, PROD-065).
+//! Tauri commands for shared named credentials (#3557).
 //!
 //! Secrets travel **into** the backend only (create / rotate) and are
 //! zeroized once stored. The single command that returns a secret,

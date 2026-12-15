@@ -62,8 +62,7 @@ pub struct MacroStore {
     pub version: String,
     /// All stored macros.
     pub macros: Vec<Macro>,
-    /// Unknown top-level keys, preserved verbatim for forward compatibility
-    /// (PER2-002).
+    /// Unknown top-level keys, preserved verbatim for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -71,7 +70,7 @@ pub struct MacroStore {
 impl MacroStore {
     /// The schema version this build reads and writes. The single source of
     /// truth for the store's version: the default document and the unified
-    /// backup (PROD-068) both take it from here, so a bump is picked up
+    /// backup both take it from here, so a bump is picked up
     /// everywhere at once.
     pub const CURRENT_VERSION: u32 = 1;
 }
@@ -86,7 +85,7 @@ impl Default for MacroStore {
     }
 }
 
-/// `macros.json` joins the shared schema-version gate (PER2-002): a newer
+/// `macros.json` joins the shared schema-version gate: a newer
 /// file is refused instead of reset, and a corrupt one is salvaged per macro.
 impl crate::utils::migrate::VersionedStore for MacroStore {
     const STORE_NAME: &'static str = "macros.json";

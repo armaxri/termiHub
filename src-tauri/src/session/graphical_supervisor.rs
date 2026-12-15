@@ -2,7 +2,7 @@
 //!
 //! The supervisor owns one graphical session's pumps (frame, cursor, remote
 //! clipboard and — for RDP — cert-prompt) and drives the unified auto-reconnect engine
-//! ([`reconnect_reducer`], SM-020) when the stream drops unexpectedly. It is the
+//! ([`reconnect_reducer`]) when the stream drops unexpectedly. It is the
 //! graphical twin of the tunnel/agent reconnect loops: the same canonical
 //! reducer and [`BackoffConfig`] schedule, not a second engine.
 //!
@@ -63,7 +63,7 @@
 //!   re-dial would meet the same server behaviour, so even one automatic retry
 //!   only delays the explanation; the user can still reconnect manually.
 //!   Transport drops (no typed reason) keep the normal retry budget.
-//! - **Hostile frame stream** (MOCK-011): when the [`FrameGuard`] aborts the
+//! - **Hostile frame stream**: when the [`FrameGuard`] aborts the
 //!   pump after persistently invalid frames, the session is treated as
 //!   **terminal** — `Disconnected` with [`REJECTED_FRAMES_MESSAGE`] and no
 //!   retry. Re-dialling the same server would most likely replay the same
@@ -83,7 +83,7 @@
 //!   Reconnect) and is never re-dialled, on the first connect, mid-session and on
 //!   a re-dial alike. VNC has no protocol-level "session ended" signal — its
 //!   server just closes the socket — so a VNC close stays an ordinary drop.
-//! - **Evicted** (SM-003) does not exist for graphical sessions: they have no
+//! - **Evicted** does not exist for graphical sessions: they have no
 //!   daemon-side single-attach ownership, so there is nothing that can evict
 //!   them. Should one ever be added it must join the list above.
 //!
@@ -120,7 +120,7 @@ use crate::utils::errors::IpcErrorCode;
 use termihub_core::connection::auto_reconnect_enabled;
 
 /// Graphical auto-reconnect policy on the canonical engine (#3364) — the
-/// shared `RECONNECT_POLICY` (SM-020, #3730): a 1 s first retry doubling to a
+/// shared `RECONNECT_POLICY` (#3730): a 1 s first retry doubling to a
 /// 30 s ceiling, at most [`MAX_RECONNECT_ATTEMPTS`] (10) attempts, with bounded
 /// jitter. The same schedule terminal tabs, tunnels, the agent transport and
 /// monitoring follow. (Before #3730 graphical sessions gave up after 3

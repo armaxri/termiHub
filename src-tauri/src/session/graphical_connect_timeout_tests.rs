@@ -1,5 +1,5 @@
 //! The initial graphical connect is bounded by a connect timeout and is
-//! cancellable by its `connect_id` (PARITY2-002, #4298).
+//! cancellable by its `connect_id` (#4298).
 //!
 //! Driven against a real VNC backend dialling a local TCP listener that
 //! accepts the connection but never sends the RFB greeting — the shape of a

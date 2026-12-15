@@ -1,5 +1,5 @@
 //! The authoritative, client-scoped workflow-run state machine behind the
-//! `workflow-run@<clientId>` region (#2243, Phase 4 step 5c of #2139).
+//! `workflow-run@<clientId>` region (#2243, #2139).
 //!
 //! Models the in-flight workflow run the frontend currently drives (`appStore`
 //! `workflowRun` + `workflowRunOutput`, #1852 / #1865): the in-flight runs per

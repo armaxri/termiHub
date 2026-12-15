@@ -10,7 +10,7 @@
 //! every stats/status sample into the shared `SystemMonitorStore` at the source;
 //! the system-monitor projection region is the sole consumer (the legacy
 //! `session-monitoring-stats` / `session-monitoring-status` Tauri events had no
-//! frontend listener and were removed, PERF-007).
+//! frontend listener and were removed).
 //!
 //! Unlike [`FileOps`](super::file_ops::FileOps), which borrows only the
 //! `sessions` map, this facade borrows a *second* map — the manager's
@@ -106,7 +106,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
     ///
     /// The `sessions` lock is released before this returns, so the caller awaits
     /// the provider's (possibly network) method — `subscribe` / `set_interval` —
-    /// **without** holding the map lock across it (CONC-007). The returned `Arc`
+    /// **without** holding the map lock across it. The returned `Arc`
     /// keeps the provider alive independently of the session entry, so a session
     /// removed mid-call cannot invalidate it.
     async fn require_session_provider(
@@ -126,7 +126,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
     /// Best-effort variant for stop / cancel: an unknown session, or one with no
     /// provider, yields `None` (treated as already gone) rather than an error.
     /// Like [`require_session_provider`](Self::require_session_provider) it drops
-    /// the `sessions` lock before the caller's provider call (CONC-007).
+    /// the `sessions` lock before the caller's provider call.
     async fn optional_session_provider(
         &self,
         session_id: &str,
@@ -174,7 +174,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
                 // Clone the provider handle out from under the `sessions` lock,
                 // then subscribe with the lock released so the SSH / agent
                 // connect inside `subscribe` does not stall every other session
-                // operation for its duration (CONC-007).
+                // operation for its duration.
                 let provider = self.require_session_provider(session_id).await?;
                 let subscription = provider
                     .subscribe()
@@ -230,7 +230,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
                     // collector loop produces the sample — and fan the region
                     // diff out. The region diff is the sole consumer: the
                     // legacy `session-monitoring-stats` Tauri event had no
-                    // frontend listener (PERF-007).
+                    // frontend listener.
                     fold_monitor_transition(&app_handle, |store| {
                         store.stats(&sid, stats);
                     });
@@ -283,7 +283,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
     }
 
     /// Spawn the monitoring push task and register its [`AbortHandle`]
-    /// atomically (CONC-006).
+    /// atomically.
     ///
     /// Holds the `monitoring_tasks` lock across the spawn **and** the insert so a
     /// concurrent [`stop_session_monitoring`](Self::stop_session_monitoring)
@@ -303,7 +303,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
         let mut tasks = self.monitoring_tasks.lock().await;
         // A push task ends by itself when its session's stream closes (the
         // session exited or dropped). Nothing stops that monitor any more, so
-        // its handle would stay for the life of the process (#7329, REL-28).
+        // its handle would stay for the life of the process (#7329).
         tasks.retain(|_, handle| !handle.is_finished());
         // Not app-owned (#3105): session-scoped; aborted via `monitoring_tasks` on stop/close.
         let handle = tokio::spawn(task);
@@ -312,8 +312,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
         }
     }
 
-    /// The session was closed: drop what its monitor left behind (#7329,
-    /// REL-28).
+    /// The session was closed: drop what its monitor left behind (#7329).
     ///
     /// The frontend normally stops a monitor before it closes the tab. A
     /// session closed without that (a kill from Open connections, a redrive
@@ -362,7 +361,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
             Some(proxy) => Some(proxy),
             // Fetch the provider handle, then unsubscribe with the `sessions`
             // lock released — an agent-hosted monitor's unsubscribe is a
-            // network RPC (CONC-007). A missing session / provider is already
+            // network RPC. A missing session / provider is already
             // gone.
             None => self.optional_session_provider(session_id).await,
         };
@@ -392,7 +391,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
             return Ok(());
         }
         // Resolve the provider under the lock, then call it with the lock
-        // released (CONC-007).
+        // released.
         let provider = self.require_session_provider(session_id).await?;
         provider.set_paused(paused).await;
         Ok(())
@@ -412,7 +411,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
         }
         // Resolve the provider under the lock, then call it with the lock
         // released — an agent-hosted monitor's `set_interval` re-subscribes over
-        // the network (CONC-007).
+        // the network.
         let provider = self.require_session_provider(session_id).await?;
         provider
             .set_interval(std::time::Duration::from_millis(interval_ms.max(1)))
@@ -432,7 +431,7 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
             return Ok(());
         }
         // Best-effort: resolve the provider under the lock, then cancel with the
-        // lock released (CONC-007).
+        // lock released.
         if let Some(provider) = self.optional_session_provider(session_id).await {
             provider.cancel_connect().await;
         }
@@ -573,7 +572,7 @@ mod tests {
 
     /// Starting monitoring twice for one session (re-subscribe / run-location
     /// change) must abort the previous push task rather than silently orphaning
-    /// it, and leave exactly one handle registered (CONC-006, problem 1).
+    /// it, and leave exactly one handle registered (problem 1).
     #[tokio::test]
     async fn double_start_aborts_the_previous_push_task() {
         use std::time::Duration;
@@ -614,7 +613,7 @@ mod tests {
 
     /// A stop arriving right after start still aborts the push task — the handle
     /// is registered atomically with the spawn, so there is no spawn→register
-    /// window in which a stop returns without aborting (CONC-006, problem 2).
+    /// window in which a stop returns without aborting (problem 2).
     #[tokio::test]
     async fn stop_right_after_start_aborts_the_push_task() {
         use std::time::Duration;

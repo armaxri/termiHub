@@ -30,7 +30,7 @@ pub(crate) const CORRELATION_ID_KEY: &str = "correlationId";
 pub(crate) const AGENT_TOO_OLD_FOR_UNATTENDED: &str = "agent too old for unattended connect";
 
 /// Grace added on top of the collection interval before a *missing* agent
-/// sample counts as one failed collect (SM-012).
+/// sample counts as one failed collect.
 ///
 /// A sample can arrive slightly late under agent-runner load without meaning the
 /// stream has dropped; the grace absorbs that jitter. `DEFAULT_STALE_THRESHOLD`
@@ -97,7 +97,7 @@ pub struct RemoteProxy {
     /// Monitoring proxy (set during connect if supported).
     monitoring_proxy: Option<Arc<RemoteMonitoringProxy>>,
     /// Process manager proxy (list / kill), set up on connect when the remote
-    /// session can be inspected (PROD-0028).
+    /// session can be inspected.
     process_proxy: Option<Arc<RemoteProcessProxy>>,
     /// The remote session's files-only verdict (#4081): flipped by the agent
     /// manager when the agent reports `connection.filesOnly` — the session's
@@ -179,7 +179,7 @@ impl RemoteProxy {
     /// `TerminalOutputDispatcher` continue to work without any frontend state update.
     ///
     /// A plain re-attach refused because **another desktop holds the session**
-    /// (the typed [`TerminalError::SessionHeldByPeer`], SM-003 / #3404) is not a
+    /// (the typed [`TerminalError::SessionHeldByPeer`], #3404) is not a
     /// failure: the proxy is still returned — its output channel stays registered
     /// — with [`ReattachOutcome::HeldByPeer`], so the caller can keep the tab's
     /// desktop session entry and fold it `Evicted`. An explicit Reclaim (takeover
@@ -279,8 +279,8 @@ fn create_error_to_session_error(e: TerminalError) -> SessionError {
 pub enum ReattachOutcome {
     /// The plain attach succeeded; this desktop controls the session.
     Attached,
-    /// The plain attach was refused because another desktop holds the session
-    /// (SM-003). The output channel is registered, but nothing streams until an
+    /// The plain attach was refused because another desktop holds the session.
+    /// The output channel is registered, but nothing streams until an
     /// explicit Reclaim takes the session over.
     HeldByPeer,
 }
@@ -707,7 +707,7 @@ impl RemoteProxy {
             .and_then(|v| v.as_str())
             .map(String::from);
 
-        // The desktop session id this connect runs for (#3085, OBS-004): sent
+        // The desktop session id this connect runs for (#3085): sent
         // as `connection.create`'s `correlation_id` so the agent logs the
         // session under the same id as `termihub.log`. Set by
         // `SessionManager::create_connection`; absent for other callers.
@@ -1014,7 +1014,7 @@ impl RemoteFileBrowserProxy {
             )));
         }
         // Serialize the shared param DTO into the RPC `Value` here so every
-        // call site stays a one-liner (DUP-001).
+        // call site stays a one-liner.
         let params =
             serde_json::to_value(&params).map_err(|e| FileError::OperationFailed(e.to_string()))?;
         let mgr = self.agent_manager.clone();
@@ -1031,12 +1031,12 @@ impl RemoteFileBrowserProxy {
 /// Builders for the `connection.files.*` JSON-RPC request params.
 ///
 /// These are factored out of the [`FileBrowser`] impl below as pure functions
-/// that return the shared `core::protocol::methods` param DTOs (DUP-001): the
+/// that return the shared `core::protocol::methods` param DTOs: the
 /// desktop and the agent share one definition of each request wire shape, so the
 /// field names can no longer silently drift. Callers serialize the returned DTO
 /// (`RemoteFileBrowserProxy::rpc` takes `impl Serialize`). The wire bytes are
 /// pinned byte-for-byte against the pre-migration `json!` in the `wire_contract`
-/// tests (audit findings AGT-001, AGT-009, TBE-009).
+/// tests.
 ///
 /// `delete` is the notable asymmetry — `FilesDeleteParams` is the only files DTO
 /// with `#[serde(rename_all = "camelCase")]`, so it serializes to
@@ -1166,7 +1166,7 @@ mod files_params {
 }
 
 /// Parse an agent's `connection.files.list` reply into the shared
-/// `FilesListResult` DTO (DUP-001), dropping the rows whose name is not one path
+/// `FilesListResult` DTO, dropping the rows whose name is not one path
 /// component: the agent host is remote, so its names are as untrusted as an SFTP
 /// server's (#7293).
 fn parse_files_list_reply(result: serde_json::Value) -> Result<Vec<FileEntry>, FileError> {
@@ -1196,7 +1196,7 @@ impl FileBrowser for RemoteFileBrowserProxy {
             )
             .await?;
 
-        // Parse the reply into the shared `FilesReadResult` DTO (DUP-001).
+        // Parse the reply into the shared `FilesReadResult` DTO.
         let parsed = serde_json::from_value::<FilesReadResult>(result)
             .map_err(|e| FileError::OperationFailed(e.to_string()))?;
         base64_decode(&parsed.data)
@@ -1344,7 +1344,7 @@ impl PathCanonicalizer for RemoteFileBrowserProxy {
     }
 }
 
-/// Process manager proxy that forwards list/kill to a remote agent (PROD-0028).
+/// Process manager proxy that forwards list/kill to a remote agent.
 ///
 /// Returned by `ConnectionType::process_manager()` on `RemoteProxy`. Holds the
 /// scope `connection_id` the agent expects (`None` for a local agent session,
@@ -1362,7 +1362,7 @@ pub struct RemoteProcessProxy {
 
 /// Builders for the `connection.processes.*` JSON-RPC request params.
 ///
-/// Return the shared `core::protocol::methods` param DTOs (DUP-001), so the
+/// Return the shared `core::protocol::methods` param DTOs, so the
 /// desktop and agent share one definition of each `connection.processes.*`
 /// request shape; the `wire_contract` tests pin the bytes. Both use snake_case
 /// defaults; `signal` serializes as the camelCase `KillSignal` (`"term"`,
@@ -1449,7 +1449,7 @@ impl ProcessManager for RemoteProcessProxy {
                 None,
             )
             .await?;
-        // Parse the reply into the shared `ProcessesListResult` DTO (DUP-001).
+        // Parse the reply into the shared `ProcessesListResult` DTO.
         serde_json::from_value::<ProcessesListResult>(result)
             .map(|r| r.processes)
             .map_err(|e| ProcessError::ListFailed(e.to_string()))
@@ -1480,9 +1480,9 @@ pub struct RemoteMonitoringProxy {
     /// the agent with the new cadence; `subscribe` reads it for the initial ask.
     ///
     /// Shared (`Arc`) so the spawned status-derivation driver can read the live
-    /// cadence when computing its sample-freshness window (SM-012).
+    /// cadence when computing its sample-freshness window.
     interval_ms: Arc<AtomicU64>,
-    /// Desktop-side pause state for an agent-mediated monitor (SM-013).
+    /// Desktop-side pause state for an agent-mediated monitor.
     ///
     /// Pause now propagates to the agent's poller too (#3001): `set_paused`
     /// unsubscribes the agent on pause and re-subscribes on resume (reusing the
@@ -1626,7 +1626,7 @@ impl RemoteMonitoringProxy {
 }
 
 /// Derive the observable [`MonitorStatus`] for an agent-mediated monitor from
-/// the *actual* sample flow, and forward samples to the consumer (SM-012).
+/// the *actual* sample flow, and forward samples to the consumer.
 ///
 /// The agent runs the real collect loop and streams samples over JSON-RPC; the
 /// desktop only receives them. Unlike the direct-SSH provider, this side cannot
@@ -1672,7 +1672,7 @@ impl RemoteMonitoringProxy {
 /// sample or agent report restarts the count, and a late sample still recovers
 /// `Offline` to `Live`.
 ///
-/// **Pause (SM-013, #3001).** Pausing an agent-hosted monitor unsubscribes the
+/// **Pause (#3001).** Pausing an agent-hosted monitor unsubscribes the
 /// agent's poller (`set_paused` → `connection.monitoring.unsubscribe`), so the
 /// remote host stops sampling/streaming. This driver also honours pause on the
 /// desktop so the UI stays in sync in the gap before the agent acts: while
@@ -1715,7 +1715,7 @@ async fn drive_monitor_status<F>(
     loop {
         // Paused: keep the agent subscription open but discard whatever it keeps
         // streaming, and never count it for freshness — the badge holds `Paused`
-        // and the numbers stay frozen at the last reading (SM-013).
+        // and the numbers stay frozen at the last reading.
         if loop_state.is_paused() {
             tokio::select! {
                 changed = paused_rx.changed() => {
@@ -1888,7 +1888,7 @@ impl MonitoringProvider for RemoteMonitoringProxy {
         // Raw channel fed directly by the agent's monitoring notifications. A
         // status-derivation driver (below) is interposed between this and the
         // consumer so the reported `MonitorStatus` follows the *actual* sample
-        // flow instead of a hardcoded `Live` (SM-012).
+        // flow instead of a hardcoded `Live`.
         let (raw_tx, raw_rx) = tokio::sync::mpsc::channel(MONITORING_CHANNEL_CAPACITY);
 
         // Register monitoring channel so agent_manager routes notifications to it.
@@ -2054,7 +2054,7 @@ impl MonitoringProvider for RemoteMonitoringProxy {
         // verbs rather than inventing a parallel pause channel, so it is fully
         // back-compat: every agent already implements both.
         //
-        // The desktop-side steering stays too (SM-013): while paused the
+        // The desktop-side steering stays too: while paused the
         // status-derivation driver holds the badge at `Paused` and drops any
         // sample still in flight, so the UI never desyncs from the "paused"
         // label even in the gap before the agent acts on the RPC. `send_replace`
@@ -2889,7 +2889,7 @@ mod tests {
         assert!(!proxy.is_connected());
     }
 
-    // ── connection.files.* wire-contract round-trip (AGT-001, AGT-009, TBE-009) ──
+    // ── connection.files.* wire-contract round-trip ──
     //
     // The desktop hand-builds the `connection.files.*` request params in
     // `files_params` with no compile-time link to the agent's parameter structs
@@ -2897,12 +2897,12 @@ mod tests {
     // request and deserialize it into the agent's real struct — a serde
     // round-trip that fails to compile-or-parse the moment the two sides drift.
     // They need no live agent and no Docker, so they gate every PR (the live
-    // agent path only runs in the dark nightly integration lane, TBE-009).
+    // agent path only runs in the dark nightly integration lane).
     //
     // Before the fix these fail: `rename` sent `{from,to}` (agent requires
     // `old_path`/`new_path`) and `delete` omitted the required `isDirectory`
     // and sent snake `connection_id` where the camelCase-only `FilesDeleteParams`
-    // expects `connectionId` (AGT-001, AGT-009).
+    // expects `connectionId`.
     mod wire_contract {
         use super::super::{files_params, processes_params};
         use serde_json::json;
@@ -2911,7 +2911,7 @@ mod tests {
         const CONN: &str = "session-42";
         const PATH: &str = "/home/user/file.txt";
 
-        // DUP-001: the builders return the shared `core::protocol::methods` param
+        // The builders return the shared `core::protocol::methods` param
         // DTOs (the agent deserializes the same types). Each test pins the wire by
         // comparing `to_value(<builder>)` with the exact pre-migration hand-built
         // `json!` — a change is a WIRE BREAK.
@@ -3034,7 +3034,7 @@ mod tests {
         }
     }
 
-    // ── Agent-mediated monitor status derivation (SM-012) ──────────────
+    // ── Agent-mediated monitor status derivation ───────────────────────
 
     mod status_driver {
         use std::sync::atomic::AtomicU64;
@@ -3127,7 +3127,7 @@ mod tests {
             next_update_within(rx, Duration::from_secs(5)).await
         }
 
-        /// SM-012: while samples flow the monitor is `Live`; when the agent
+        /// While samples flow the monitor is `Live`; when the agent
         /// samples stop (a mid-stream drop) the derived status flips to `Stale`
         /// — it does NOT stay frozen at `Live`. The old code hardcoded `Live`
         /// and emitted it exactly once, so the `Stale` assertion below is the
@@ -3178,7 +3178,7 @@ mod tests {
                 .expect("driver task should end when raw channel closes");
         }
 
-        /// SM-012: when the agent *transport* is down (reconnect underway), a
+        /// When the agent *transport* is down (reconnect underway), a
         /// sustained sample drop escalates past `Stale` to `Reconnecting`.
         #[tokio::test]
         async fn transport_down_escalates_stale_to_reconnecting() {
@@ -3382,7 +3382,7 @@ mod tests {
                 .expect("driver task should end when raw channel closes");
         }
 
-        /// SM-013: pausing an agent-hosted monitor must actually take effect on
+        /// Pausing an agent-hosted monitor must actually take effect on
         /// the desktop even though the agent keeps streaming. While paused the
         /// driver emits `Paused`, drops the samples the agent keeps pushing (they
         /// must NOT reach the consumer, and must NOT flip the badge back to

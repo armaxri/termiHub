@@ -1,5 +1,5 @@
 //! The authoritative, shared app-settings document behind the `settings`
-//! projection region (#2227, Phase 5 of #2139).
+//! projection region (#2227, #2139).
 //!
 //! Models the app-settings slice the frontend drives in `appStore` (the
 //! `AppSettings` document behind `settings` / `savedSettings`): a single

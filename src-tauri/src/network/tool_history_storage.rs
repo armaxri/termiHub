@@ -1,4 +1,4 @@
-//! On-disk storage for the network-tool run history (PROD-032).
+//! On-disk storage for the network-tool run history.
 
 use std::fs;
 use std::path::PathBuf;
@@ -14,7 +14,7 @@ use crate::utils::migrate::{guard_not_newer, load_store_with_recovery, Versioned
 
 const FILE_NAME: &str = "network-tool-history.json";
 
-/// Handles reading/writing the network-tool run-history JSON file (PROD-032).
+/// Handles reading/writing the network-tool run-history JSON file.
 /// Mirrors [`crate::automations::storage`].
 pub struct NetworkToolHistoryStorage {
     file_path: PathBuf,
@@ -37,7 +37,7 @@ impl NetworkToolHistoryStorage {
     /// Load with recovery via the shared schema-migration layer.
     ///
     /// A current/older file is used as-is (or migrated forward), a **newer** file
-    /// is left untouched and reported as a warning (never reset — PER-004), and
+    /// is left untouched and reported as a warning (never reset), and
     /// only a genuinely unparseable file is backed up to `.bak` and reset.
     pub fn load_with_recovery(&self) -> Result<RecoveryResult<NetworkToolHistoryStore>> {
         load_store_with_recovery::<NetworkToolHistoryStore>(&self.file_path, FILE_NAME)
@@ -46,9 +46,9 @@ impl NetworkToolHistoryStorage {
     /// Save the run-history store to disk (pretty-printed JSON).
     ///
     /// The write is atomic (temp file + rename) so an interrupted save cannot
-    /// truncate the history into invalid JSON (PER-003 torn-write class). Before
+    /// truncate the history into invalid JSON (torn-write class). Before
     /// writing, [`guard_not_newer`] refuses to overwrite a file written by a
-    /// newer schema version (PER-004).
+    /// newer schema version.
     pub fn save(&self, store: &NetworkToolHistoryStore) -> Result<()> {
         guard_not_newer(
             &self.file_path,
@@ -136,7 +136,7 @@ mod tests {
         assert!(storage.file_path.with_extension("json.bak").exists());
     }
 
-    /// PER-004 granular salvage: one corrupt entry is dropped, the rest survive.
+    /// Granular salvage: one corrupt entry is dropped, the rest survive.
     #[test]
     fn corrupt_entry_is_dropped_and_rest_survive() {
         let dir = TempDir::new().unwrap();
@@ -153,7 +153,7 @@ mod tests {
         assert_eq!(result.warnings.len(), 1);
     }
 
-    /// Downgrade safety (PER-004): a file from a newer schema is neither reset
+    /// Downgrade safety: a file from a newer schema is neither reset
     /// on load nor overwritten on save.
     #[test]
     fn newer_file_is_left_intact() {

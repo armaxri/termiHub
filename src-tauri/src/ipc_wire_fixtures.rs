@@ -1,4 +1,4 @@
-//! Runtime wire-contract golden fixtures (audit MOCK-005, #3837).
+//! Runtime wire-contract golden fixtures (#3837).
 //!
 //! The ts-rs bindings in `src/types/generated/` pin the *static* shape of every
 //! IPC DTO, so a renamed Rust field breaks `tsc`. They cannot see a change that
@@ -619,7 +619,7 @@ fn projection_fixture() -> Value {
     })
 }
 
-// ── Tauri event names (TFE2-006, #4344) ───────────────────────────────────────
+// ── Tauri event names (#4344) ─────────────────────────────────────────────────
 
 /// Every event name the production backend emits, for the frontend event
 /// contract suite (`src/services/eventContract.test.ts`): each `listen()` name

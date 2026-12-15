@@ -1,4 +1,4 @@
-//! Image clipboard for graphical remote-desktop sessions (PROD-021).
+//! Image clipboard for graphical remote-desktop sessions.
 //!
 //! The pixels never cross into the webview: the desktop moves an image between
 //! the session's backend and the host OS clipboard itself (through
@@ -115,7 +115,7 @@ pub(crate) async fn send_host_clipboard_image(
     Ok(sent.then_some(info))
 }
 
-/// What the clipboard panel needs to render its image section (PROD-021).
+/// What the clipboard panel needs to render its image section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]

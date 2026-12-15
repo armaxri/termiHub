@@ -277,13 +277,13 @@ pub struct StagedBinary {
     pub upload_path: Option<String>,
     /// Lowercase-hex SHA-256 digest of the uploaded bytes, sent as the
     /// `expectedSha256` on `agent.request_update` so the agent re-verifies the
-    /// staged binary before swapping it in (AGT-004). Empty on the Windows
+    /// staged binary before swapping it in. Empty on the Windows
     /// no-upload path (the caller falls back to an immediate deploy and never
     /// reads it).
     pub expected_sha256: String,
     /// Base64 Ed25519 signature of the uploaded binary, read from the `.sig`
     /// sidecar next to the resolved binary and sent as the `signature` on
-    /// `agent.request_update` (AGT-005, #3213). `None` when the binary is
+    /// `agent.request_update` (#3213). `None` when the binary is
     /// unsigned (local/dev builds) — a release-built agent then refuses the
     /// update with `UPDATE_SIGNATURE_REJECTED`.
     pub signature: Option<String>,
@@ -322,7 +322,7 @@ pub fn connected_host_guard(other_hosts: Vec<ConnectedHost>) -> Option<AgentDepl
 /// 4. Upload via SFTP to temp path, then move into place
 /// 5. Verify the installed binary runs
 ///
-/// `cancel` is checked before each network step (G10, #1242); firing it aborts
+/// `cancel` is checked before each network step (#1242); firing it aborts
 /// the deploy before the next step and rolls back a partial upload. Pass `None`
 /// to run without cancellation (e.g. the `update_agent` re-deploy path).
 pub fn deploy_agent(
@@ -528,7 +528,7 @@ fn check_windows_binary_arch(
 /// bytes to upload, then [`install_agent_bytes`] them — [`deploy_agent`] after
 /// binary resolution.
 ///
-/// The re-verification (AGT-005, #3330) runs before anything touches the host:
+/// The re-verification (#3330) runs before anything touches the host:
 /// resolution already verified the file, this closes the swap window, and a
 /// refused binary leaves the host unchanged. Split out so the in-process host
 /// tests (#5162) can drive it without a Tauri `AppHandle`.
@@ -584,7 +584,7 @@ pub fn install_agent_bytes(
     // Determine the platform-specific install plan. Windows hosts need
     // PowerShell/cmd commands and a different upload/install location; no
     // POSIX-only commands (`mkdir -p`, `mv -f`, `chmod`) are issued. POSIX hosts
-    // upload into a fresh private dir, never a shared `/tmp` name (AGT2-002).
+    // upload into a fresh private dir, never a shared `/tmp` name.
     // A Windows login shell that is neither cmd.exe nor PowerShell gets the
     // PowerShell plan as encoded `powershell.exe` commands (#5449); its launch
     // path is resolved and validated here, before anything touches the host.
@@ -627,7 +627,7 @@ pub fn install_agent_bytes(
     );
 
     // A cancel that landed during the upload must not leave the temp file
-    // behind — roll it back before returning (G10, #1242).
+    // behind — roll it back before returning (#1242).
     if let Err(e) = bail_if_cancelled(cancel) {
         return Err(fail_with_rollback(session, &plan.upload_path, e));
     }
@@ -1101,7 +1101,7 @@ where
 /// the install command never runs and the agent is never shut down here; that
 /// is the agent's job for a coordinated update. The upload dir lives inside the
 /// agent's `<config>/updates` staging root, which the agent trusts and which no
-/// other local user can write (AGT2-002, #4287); the agent removes it once the
+/// other local user can write (#4287); the agent removes it once the
 /// update is applied.
 ///
 /// The binary is read and its signature verified before the host is touched,
@@ -1119,10 +1119,10 @@ fn stage_verified_binary(
 ) -> Result<StagedBinary, TerminalError> {
     let binary_bytes = std::fs::read(binary_path)
         .map_err(|e| TerminalError::RemoteError(format!("Failed to read binary: {e}")))?;
-    // AGT-004: compute the SHA-256 of exactly the bytes we upload, so the agent
+    // Compute the SHA-256 of exactly the bytes we upload, so the agent
     // can re-verify the staged binary against it immediately before the swap.
     let expected_sha256 = agent_binary::sha256_hex_of_bytes(&binary_bytes);
-    // AGT-005: verify the release signature over exactly these bytes before
+    // Verify the release signature over exactly these bytes before
     // staging them (#3330 — a release desktop never pushes an unsigned or
     // tampered binary), then forward it; the agent re-verifies it against its
     // compiled-in release key before the swap.
@@ -1228,7 +1228,7 @@ fn rollback_partial_upload(
 /// Trace one deploy/update step.
 ///
 /// This used to emit an `agent-deploy-progress` event, but nothing in the
-/// frontend listened for it (DEAD2-004, #4344): the Update dialog follows the
+/// frontend listened for it (#4344): the Update dialog follows the
 /// update through the `update_agent*` command results and the agents
 /// projection region. The steps stay as log lines for diagnostics.
 /// `progress` is a fraction (0.0–1.0), or -1 for indeterminate.
@@ -1441,7 +1441,7 @@ mod tests {
         assert_eq!(ver, "0.2.0");
     }
 
-    /// Regression (DUP2-010): a pre-release agent (`vX.Y.Z-beta.N` release) was
+    /// Regression: a pre-release agent (`vX.Y.Z-beta.N` release) was
     /// reported incompatible because the old parser rejected the suffix.
     #[test]
     fn pre_release_agent_output_is_compatible() {

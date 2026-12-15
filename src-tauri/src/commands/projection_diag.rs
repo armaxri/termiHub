@@ -1,11 +1,7 @@
 //! Test-bridge-only diagnostic region for the projection-assertion harness (#2164).
 //!
-//! Phase 1 (#2149) wired the projection substrate with an **empty** handler
-//! registry — mechanism only, no domain migrated — so there is no live region an
-//! end-to-end harness can drive. Until the first real domain migrates onto the
-//! substrate (Phase 2, #2150), this module provides a small, self-contained
-//! diagnostic region plus `diag.*` intent routes so the Python bridge harness
-//! (`tests/system`) can exercise the full loop against the *running app*:
+//! This module provides a small, self-contained diagnostic region plus `diag.*` intent routes so
+//! the Python bridge harness (`tests/system`) can exercise the full loop against the *running app*:
 //! subscribe → snapshot, dispatch(intent) → diff, forced gap → resync.
 //!
 //! It is a **test-only hook**: the app's `setup` registers these routes and the

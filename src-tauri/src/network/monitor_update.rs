@@ -18,7 +18,7 @@ impl NetworkManager {
     /// `run_location` is stored with it, as on start (#6039). A monitor that
     /// was running is restarted with the new settings; a stopped one stays
     /// stopped. Restarting refuses a URL another running monitor already
-    /// checks (SM-019). Blocking while it reaches an agent: the command runs it
+    /// checks. Blocking while it reaches an agent: the command runs it
     /// off the main thread (#6052).
     pub fn update_http_monitor(
         &self,

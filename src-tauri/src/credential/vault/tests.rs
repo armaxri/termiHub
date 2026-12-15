@@ -1,4 +1,4 @@
-//! Tests for the credential-vault export/import (PROD-063).
+//! Tests for the credential-vault export/import.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};

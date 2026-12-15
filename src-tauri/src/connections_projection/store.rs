@@ -1,5 +1,5 @@
 //! The authoritative, shared connections-tree state behind the
-//! `connections` projection region (#2225, Phase 5 of #2139).
+//! `connections` projection region (#2225, #2139).
 //!
 //! Models the saved-connection / folder tree the frontend currently drives in
 //! `appStore` (`folders: ConnectionFolder[]` and `connections: SavedConnection[]`):

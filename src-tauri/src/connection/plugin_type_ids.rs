@@ -1,4 +1,4 @@
-//! Load-time migration of legacy plugin connection-type ids (PLG-007).
+//! Load-time migration of legacy plugin connection-type ids.
 //!
 //! Plugin connection types used to register under a load-order-dependent id —
 //! the bare declared `connectionType` for the first registrant, `<type>-<plugin>`
@@ -67,10 +67,9 @@ pub fn legacy_resolver(config_dir: &Path) -> LegacyTypeIdResolver {
 /// Build the legacy-id resolver for the config directory holding the store file
 /// `store_file` (its parent directory). `None` when the path has no parent.
 ///
-/// Used by every entry point that reads connection configs from outside the
-/// four PLG-007 stores — external connection files, connection imports and
-/// workspace imports (#3343) — so they resolve against the same installed
-/// plugins as `connections.json`.
+/// Used by every entry point that reads connection configs from outside the four stores that
+/// resolve legacy plugin type ids — external connection files, connection imports and workspace
+/// imports (#3343) — so they resolve against the same installed plugins as `connections.json`.
 pub fn legacy_resolver_beside(store_file: &Path) -> Option<LegacyTypeIdResolver> {
     store_file.parent().map(legacy_resolver)
 }
@@ -82,7 +81,7 @@ pub fn migrate_type_id(type_id: &mut String, resolver: &LegacyTypeIdResolver, wh
     match resolver.resolve(type_id) {
         LegacyResolution::Current => false,
         LegacyResolution::Resolved(new_id) => {
-            tracing::info!("Migrated {what} connection type '{type_id}' -> '{new_id}' (PLG-007)");
+            tracing::info!("Migrated {what} connection type '{type_id}' -> '{new_id}'");
             *type_id = new_id;
             true
         }
@@ -92,7 +91,7 @@ pub fn migrate_type_id(type_id: &mut String, resolver: &LegacyTypeIdResolver, wh
         } => {
             tracing::warn!(
                 "Legacy plugin connection type '{type_id}' of {what} is ambiguous between \
-                 {candidates:?}; resolved to '{resolved}' (PLG-007)"
+                 {candidates:?}; resolved to '{resolved}'"
             );
             *type_id = resolved;
             true

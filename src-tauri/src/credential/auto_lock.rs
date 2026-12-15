@@ -17,7 +17,7 @@ const EVENT_STORE_STATUS_CHANGED: &str = "credential-store-status-changed";
 /// Payload for the `credential-store-locked` event.
 ///
 /// `auto` distinguishes an inactivity auto-lock (`true`) from a manual/mode-switch
-/// lock (`false`) so the frontend can toast on auto-lock only (G7, #1144) without
+/// lock (`false`) so the frontend can toast on auto-lock only (#1144) without
 /// double-toasting the manual lock, which the indicator already confirms.
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -147,7 +147,7 @@ impl AutoLockTimer {
     /// - `timeout_minutes`: initial timeout (`None` or `Some(0)` = disabled).
     ///
     /// Returns `Err` when the background thread cannot be spawned (e.g. resource
-    /// exhaustion). This must **not** panic (WA-RS-004): a dead timer would
+    /// exhaustion). This must **not** panic: a dead timer would
     /// never lock the store, so the store could stay unlocked indefinitely — the
     /// opposite of fail-safe for a security feature. Propagating the error lets
     /// the caller keep the store locked and refuse to unlock it until a timer is
@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn auto_lock_payload_flags_auto_true() {
-        // G7 (#1144): the auto-lock timer must tag its lock event with auto=true
+        // #1144: the auto-lock timer must tag its lock event with auto=true
         // so the frontend can show the "auto-locked after inactivity" toast
         // while a manual lock (auto=false) stays silent to avoid a double-toast.
         let payload = LockedEventPayload { auto: true };

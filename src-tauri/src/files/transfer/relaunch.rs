@@ -1,7 +1,6 @@
-//! Resume-relaunch of rehydrated transfers (#3199 — the deferred completion of
-//! PROD-0011).
+//! Resume-relaunch of rehydrated transfers (#3199 — the deferred completion of).
 //!
-//! PROD-0011 made the transfer queue durable: an incomplete transfer is persisted
+//! Made the transfer queue durable: an incomplete transfer is persisted
 //! as **metadata only** (id, session *reference*, source/destination paths,
 //! direction, resume offset, totals — never credentials) and rehydrates on the
 //! next launch as a **paused** row in the shared `transfers` region. But a
@@ -18,7 +17,7 @@
 //!    is gone (after a restart it always is), the record's saved-connection id
 //!    finds a session the user reopened for the same connection (#3876).
 //! 2. **Re-source credentials at resume time.** Credentials were deliberately
-//!    never persisted (the PROD-0011 invariant); a live session already holds
+//!    never persisted; a live session already holds
 //!    the credentials the session machinery sourced from the credential store
 //!    at connect time, so re-attaching the session *is* the re-sourcing. With
 //!    no live session, the saved connection's password or key passphrase is
@@ -31,7 +30,7 @@
 //!    stuck "Resuming…". Nothing here ever reads a credential from — or writes
 //!    one to — the persisted queue.
 //! 3. **Re-spawn the executor from the stored resume offset** ([`run_sftp_transfer`]
-//!    with `start_offset = resume_offset`), reusing the existing PROD-0012
+//!    with `start_offset = resume_offset`), reusing the existing
 //!    byte-verified offset-resume (with automatic restart-from-zero fallback).
 //! 4. **Re-enter the scheduler** — the fresh handle starts `Queued` and competes
 //!    for a per-session slot exactly like any other transfer.
@@ -49,7 +48,7 @@
 //! relaunch through their session reference,
 //! which resolves to the live session's SFTP browser or FTP connection settings
 //! — the credentials come from the live session, never from the persisted queue
-//! (see [`super::relaunch_session`]). **Remote-to-remote copies** (PROD-0013)
+//! (see [`super::relaunch_session`]). **Remote-to-remote copies**
 //! persist their source endpoint too (#3206) and relaunch by re-attaching both
 //! sessions; one persisted before that kept only its destination and fails
 //! honestly. **Docker session** transfers (#3585) relaunch through
@@ -64,7 +63,7 @@
 //! through their persisted side-channel identity — a session of the same saved
 //! VNC connection whose channel still reaches the same file host — and wait,
 //! paused, until that connection is reopened: see [`super::relaunch_graphical`].
-//! Queued **local-disk copies** (PARITY-004, #3567) need no session
+//! Queued **local-disk copies** (#3567) need no session
 //! and always relaunch from their temp file.
 //!
 //! # Local folder copies keep their cancel group (#3613)
@@ -153,7 +152,7 @@ pub(crate) enum RelaunchPlan {
         offset: u64,
         total: u64,
     },
-    /// A queued local-disk copy (PARITY-004, #3567): needs no session at all, so
+    /// A queued local-disk copy (#3567): needs no session at all, so
     /// it always relaunches, continuing from its temp file behind the resume gate.
     Local {
         src_path: String,
@@ -163,7 +162,7 @@ pub(crate) enum RelaunchPlan {
         /// The folder copy's cancel group (#3613), absent for a single file.
         group_id: Option<String>,
     },
-    /// A remote-to-remote copy (PROD-0013) that persisted its source endpoint
+    /// A remote-to-remote copy that persisted its source endpoint
     /// (#3206): relaunchable given both ends. An end with a persisted container
     /// id is a Docker session re-attached by that id (#3586), an end with a
     /// persisted agent identity is the matching live agent-hosted session
@@ -1385,7 +1384,7 @@ mod tests {
         }
     }
 
-    /// SECURITY (PROD-0011 invariant): the Failed event built during a relaunch is
+    /// SECURITY: the Failed event built during a relaunch is
     /// assembled from metadata only and must never carry a credential field.
     #[test]
     fn failed_progress_carries_no_credential_fields() {

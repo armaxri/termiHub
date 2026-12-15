@@ -1,4 +1,4 @@
-//! External-trigger session opening for local/WSL/SSH spawns (#1365, SI-2).
+//! External-trigger session opening for local/WSL/SSH spawns (#1365).
 //!
 //! The parallel of [`container`](super::container) for the "open a shell at the
 //! target directory" path. A `termiHub spawn` that reaches the running instance
@@ -170,7 +170,7 @@ fn spawn_title(cwd: &Path, fallback: &str) -> String {
 /// the session opens `cd`'d to the target without a fragile post-start `cd`.
 ///
 /// `shell` names the specific shell to open (as detected by
-/// `detect_available_shells`) — the Session Picker's choice (SI-3, #1366). When
+/// `detect_available_shells`) — the Session Picker's choice (#1366). When
 /// `None`, the shell is left to the system default, which is every non-picked
 /// spawn's behaviour.
 pub fn build_shell_spawn(req: &SpawnRequest, home: &Path, shell: Option<&str>) -> ShellSpawn {
@@ -291,7 +291,7 @@ pub fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
 /// provider).
 ///
 /// A `--pick` request goes to [`SPAWN_PICKER_REQUESTED_EVENT`] so the frontend
-/// opens the Session Picker instead of spawning straight away (SI-3, #1366);
+/// opens the Session Picker instead of spawning straight away (#1366);
 /// every other request keeps the existing [`SPAWN_REQUEST_EVENT`] path.
 pub fn emit_spawn_request<R: Runtime>(app: &AppHandle<R>, req: &SpawnRequest) -> tauri::Result<()> {
     focus_main_window(app);

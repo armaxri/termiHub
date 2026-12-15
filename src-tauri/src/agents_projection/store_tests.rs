@@ -825,7 +825,7 @@ fn reflect_saved_agents_with_an_empty_list_clears_membership() {
     );
 }
 
-/// SM-020 slice 4 behavior-preservation lock: unifying `AgentConnectionState`
+/// Behavior-preservation lock: unifying `AgentConnectionState`
 /// onto the canonical `SessionStatus` must not change a single wire byte for the
 /// four states the agent uses. This asserts each state's serialised form in the
 /// projection view model is exactly the string the frontend badge keys on

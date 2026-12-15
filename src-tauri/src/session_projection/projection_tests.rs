@@ -939,7 +939,7 @@ fn agent_transport_reconnecting_projects_reconnecting_without_arming_the_loop() 
     );
 }
 
-// ── Incremental publish equivalence (PERF-006, rollout of #2878) ──────────────
+// ── Incremental publish equivalence (rollout of #2878) ────────────────────────
 //
 // The incremental publish (`drain_delta` → reduced diff → in-place splice) must
 // emit a diff **byte-identical** to the old whole-region path (re-serialize the

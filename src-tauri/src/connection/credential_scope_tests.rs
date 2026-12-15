@@ -256,7 +256,7 @@ fn a_corrupt_state_file_starts_over() {
     assert!(state.with_extension("json.bak").exists());
 }
 
-/// PER2-002: a state file written by a newer termiHub is never overwritten —
+/// A state file written by a newer termiHub is never overwritten —
 /// the next save is refused instead of re-stamping v1 over it.
 #[test]
 fn a_newer_state_file_is_never_overwritten() {
@@ -270,7 +270,7 @@ fn a_newer_state_file_is_never_overwritten() {
     assert_eq!(std::fs::read_to_string(&state).unwrap(), newer);
 }
 
-/// PER2-005: resolving the scope of an external file written by a newer
+/// Resolving the scope of an external file written by a newer
 /// termiHub never stamps a file id into (rewrites) that file.
 #[test]
 fn a_newer_external_file_is_never_stamped() {
@@ -286,7 +286,7 @@ fn a_newer_external_file_is_never_stamped() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), newer);
 }
 
-/// ERR2-002: a second corrupt state file never replaces the first backup.
+/// A second corrupt state file never replaces the first backup.
 #[test]
 fn a_second_corrupt_state_file_keeps_the_earlier_backup() {
     let dir = tempfile::tempdir().unwrap();

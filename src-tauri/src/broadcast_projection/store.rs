@@ -1,5 +1,5 @@
 //! The authoritative, client-scoped broadcast-membership state machine behind
-//! the `broadcast@<clientId>` region (#2242, Phase 4 step 5b of #2139,
+//! the `broadcast@<clientId>` region (#2242, #2139,
 //! part of #2206 / #2152).
 //!
 //! Models the broadcast-input membership slice the frontend currently drives

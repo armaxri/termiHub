@@ -103,7 +103,7 @@ pub fn create_symlink(_target: &str, _link_path: &str) -> Result<(), TerminalErr
 /// Copy a file or directory to a new location.
 ///
 /// Delegates to `termihub_core::files::local::copy_sync()`, the single home for
-/// the recursive local copy (DUP-024): files use `std::fs::copy` (creating
+/// the recursive local copy: files use `std::fs::copy` (creating
 /// missing parent directories), directories are copied recursively with nested
 /// symlinks recreated verbatim.
 pub fn copy_file(src: &str, dest: &str, is_directory: bool) -> Result<(), TerminalError> {
@@ -132,8 +132,8 @@ pub fn read_file_content(path: &str) -> Result<String, TerminalError> {
 
 /// Get metadata (including size) for a single local file or directory.
 ///
-/// Cheap metadata-only lookup used by the editor's large-file guard (#PROD-014,
-/// #PERF-002): the frontend stats before reading so it can warn instead of
+/// Cheap metadata-only lookup used by the editor's large-file guard:
+/// the frontend stats before reading so it can warn instead of
 /// blindly loading a huge file into Monaco. Mirrors the remote `session_stat`
 /// path so both transports share one guard.
 pub fn stat(path: &str) -> Result<FileEntry, TerminalError> {
@@ -253,7 +253,7 @@ mod tests {
 
     #[test]
     fn stat_returns_file_size() {
-        // Backs the editor's large-file guard (#PROD-014 / #PERF-002): the
+        // Backs the editor's large-file guard: the
         // frontend stats before reading so it can warn on an oversized file.
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("hello.txt");

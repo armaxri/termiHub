@@ -1,5 +1,5 @@
-//! Broadcast-membership authority — Phase 4 step 5b of the stateless-UI
-//! migration (#2242, part of #2206 / #2152 / #2139).
+//! Broadcast-membership authority of the stateless UI
+//! (#2242, part of #2206 / #2152 / #2139).
 //!
 //! Moves the broadcast-input **membership** state machine the frontend drives
 //! (`appStore` `broadcastActive` / `broadcastSourceTabId` / `broadcastScope` /

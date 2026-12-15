@@ -1,4 +1,4 @@
-//! Application boot phases (ARCH-002 / TAURI-009, Slice 1).
+//! Application boot phases (Slice 1).
 //!
 //! The Tauri `setup()` callback in [`crate::run`] used to be a single ~1000-line
 //! closure that wired every subsystem in one place. This module holds that same
@@ -174,10 +174,10 @@ pub(crate) fn resolve_and_manage_config_dir_with<R: tauri::Runtime>(
     //   3. the OS per-user config directory (installed mode).
     // The resolved value is published as `ConfigDirOverride` managed state
     // below so every storage module reads it explicitly, rather than the
-    // app writing the directory into its own process-global environment
-    // (WA-RS-011). Each degradation to a temp dir surfaces a
-    // RecoveryWarning rather than panicking (ERR-004 / TAURI-005 /
-    // WA-RS-003): a read-only portable medium, a locked-down profile, a
+    // app writing the directory into its own process-global environment.
+    // Each degradation to a temp dir surfaces a
+    // RecoveryWarning rather than panicking:
+    // a read-only portable medium, a locked-down profile, a
     // full disk, or a config path that exists as a file must not kill
     // launch.
     let temp_config_fallback = temp_root.join("termihub-config");
@@ -225,7 +225,7 @@ pub(crate) fn resolve_and_manage_config_dir_with<R: tauri::Runtime>(
     app.manage(app_mode);
 
     // Materialize the config dir, degrading to temp storage instead of
-    // panicking if it cannot be created (ERR-004 / TAURI-005 / WA-RS-003).
+    // panicking if it cannot be created.
     let outcome =
         utils::config_paths::create_dir_with_fallback(&resolved_config_dir, &temp_config_fallback);
     let (config_dir_opt, warning) =
@@ -241,7 +241,7 @@ pub(crate) fn resolve_and_manage_config_dir_with<R: tauri::Runtime>(
     // Publish the resolved directory as managed state so every storage
     // module's `resolve_config_dir(Some(handle))` reads this one explicit
     // value — the threaded replacement for the former self-mutated
-    // `TERMIHUB_CONFIG_DIR` (WA-RS-011). Managed before any storage module
+    // `TERMIHUB_CONFIG_DIR`. Managed before any storage module
     // is constructed below.
     app.manage(utils::config_paths::ConfigDirOverride(config_dir.clone()));
 
@@ -258,7 +258,7 @@ pub(crate) fn resolve_and_manage_config_dir_with<R: tauri::Runtime>(
     // restore brings is not.
     crate::automations::trust::adopt_before_restore(&config_dir);
 
-    // Swap in a committed backup restore (PROD-068) before any store below
+    // Swap in a committed backup restore before any store below
     // loads, so no running store ever sees its file change underneath it.
     if let Some(w) = crate::backup::pending::apply_pending_restore(&config_dir) {
         warn!("{} ({})", w.message, w.details.as_deref().unwrap_or(""));
@@ -384,7 +384,7 @@ pub(crate) fn init_network_with<R: tauri::Runtime>(
     // Tauri as shared managed state. Building it here (rather than in the
     // builder chain, then mutating it through a `*const → *mut` cast on the
     // shared `State` reference) removes the aliasing UB flagged by
-    // TAURI-001 / ARCH-011: `init` takes `&mut self` on this still-owned
+    // `init` takes `&mut self` on this still-owned
     // value, before any shared reference to it can exist.
     let mut network_manager = NetworkManager::new();
     let tasks = app
@@ -395,7 +395,7 @@ pub(crate) fn init_network_with<R: tauri::Runtime>(
     // Managed behind an `Arc` so background tasks (port scan, ping,
     // traceroute) can hold an owned, lifetime-checked handle to the
     // manager instead of laundering a `State` reference through a
-    // `usize` pointer (TAURI-002).
+    // `usize` pointer.
     app.manage(Arc::new(network_manager));
 }
 
@@ -453,7 +453,7 @@ fn attach_credential_runtime(
 
     // Set up auto-lock timer for master password mode.
     //
-    // Fail-safe (WA-RS-004): a thread-spawn failure must not panic. If the
+    // Fail-safe: a thread-spawn failure must not panic. If the
     // timer thread cannot start we install no timer and force the store
     // locked. The unlock commands refuse to unlock while no timer is
     // installed (see `has_auto_lock_timer`), so credentials are never left
@@ -873,7 +873,7 @@ fn register_all_projection_intents(app: &tauri::App) -> crate::projection::Handl
     // shared region is seeded below once the store is managed.
     app.manage(Arc::new(session_projection::SessionLifecycleStore::new()));
     session_projection::projection::register_session_intents(&mut registry, app.handle().clone());
-    // RestoreCohortStore (#2206, Phase 4 step 5): the client-scoped
+    // RestoreCohortStore (#2206): the client-scoped
     // `restore-cohort@<clientId>` region + `restore.*` intents
     // modelling the startup restore/launch cohort aggregation (#1146 /
     // #1227). Now the sole source of truth (reducer removal): the live
@@ -889,7 +889,7 @@ fn register_all_projection_intents(app: &tauri::App) -> crate::projection::Handl
         &mut registry,
         app.handle().clone(),
     );
-    // BroadcastStore (#2242, Phase 4 step 5b, part of #2206): the
+    // BroadcastStore (#2242, part of #2206): the
     // client-scoped `broadcast@<clientId>` region + `broadcast.*`
     // intents modeling the broadcast-input membership slice (which
     // tabs receive mirrored input, #1955 / #1956 / #1958). The live
@@ -905,7 +905,7 @@ fn register_all_projection_intents(app: &tauri::App) -> crate::projection::Handl
         &mut registry,
         app.handle().clone(),
     );
-    // WorkflowRunStore (#2243, Phase 4 step 5c, part of
+    // WorkflowRunStore (#2243, part of
     // #2206): the client-scoped `workflow-run@<clientId>` region +
     // `workflow.*` intents modeling the in-flight workflow-run state
     // machine (run step-progress + the dismissible local-process
@@ -918,7 +918,7 @@ fn register_all_projection_intents(app: &tauri::App) -> crate::projection::Handl
     // lazily on a client's first `workflow.*` intent.
     app.manage(Arc::new(workflow_projection::WorkflowRunStore::new()));
     workflow_projection::projection::register_workflow_intents(&mut registry, app.handle().clone());
-    // FileBrowserStore (#2228, Phase 5, part of #2153): the
+    // FileBrowserStore (#2228, part of #2153): the
     // client-scoped `file-browser@<clientId>` region +
     // `fileBrowser.*` intents modeling the file-browser UI *view*
     // state (the local/sftp/session browser panes — each cwd +
@@ -938,7 +938,7 @@ fn register_all_projection_intents(app: &tauri::App) -> crate::projection::Handl
         &mut registry,
         app.handle().clone(),
     );
-    // SystemMonitorStore (#2224, Phase 5): the shared
+    // SystemMonitorStore (#2224): the shared
     // `system-monitors` region + `monitor.*` intents on the
     // monitoring types shared with the agent crate
     // (`termihub_core::monitoring`). Authoritative and driving the live
@@ -954,10 +954,10 @@ fn register_all_projection_intents(app: &tauri::App) -> crate::projection::Handl
         &mut registry,
         app.handle().clone(),
     );
-    // AgentsStore (#2226, Phase 5): the shared `agents` region
+    // AgentsStore (#2226): the shared `agents` region
     // + `agent.*` intents modeling the agents slice (the
     // ordered agent list + per-agent sessions/definitions/folders).
-    // ConnectionsStore (#2225, Phase 5): the shared
+    // ConnectionsStore (#2225): the shared
     // `connections` region, wrapping the existing saved-connection
     // authority (`crate::connection`).
     // Both are authoritative and drive the live UI (stateless-UI
@@ -970,7 +970,7 @@ fn register_all_projection_intents(app: &tauri::App) -> crate::projection::Handl
     app.manage(Arc::new(agents_projection::AgentsStore::new()));
     agents_projection::projection::register_agent_intents(&mut registry, app.handle().clone());
     app.manage(Arc::new(connections_projection::ConnectionsStore::new()));
-    // SettingsStore (#2227, Phase 5): the shared `settings`
+    // SettingsStore (#2227): the shared `settings`
     // region + `settings.*` intents modeling the
     // `AppSettings` document (the persisted user-preferences slice),
     // held opaquely as JSON. Authoritative and driving the live UI
@@ -980,7 +980,7 @@ fn register_all_projection_intents(app: &tauri::App) -> crate::projection::Handl
     // region is seeded below once the store is managed.
     app.manage(Arc::new(settings_projection::SettingsStore::new()));
     settings_projection::projection::register_settings_intents(&mut registry, app.handle().clone());
-    // TransferStore (#2229, Phase 5): the shared `transfers`
+    // TransferStore (#2229): the shared `transfers`
     // region + `transfer.*` intents modeling the Transfer
     // Queue slice (per-transfer queue-row lifecycle + the
     // panel-minimized flag), mirroring the frontend `TransferEntry`
@@ -998,7 +998,7 @@ fn register_all_projection_intents(app: &tauri::App) -> crate::projection::Handl
     // the projection-assertion harness (#2164) has a self-contained
     // region to drive. Never registered in production launches. See
     // `commands::projection_diag`.
-    // Test-bridge-only (SEC-005): the diagnostic region + its routes
+    // Test-bridge-only: the diagnostic region + its routes
     // are compiled out of release builds along with the bridge.
     #[cfg(feature = "test-bridge")]
     if utils::test_bridge::is_test_bridge_enabled() {
@@ -1130,7 +1130,7 @@ fn seed_projection_regions(
     }
     // Seed the shared `transfers` region (#2229). Before registering it,
     // rehydrate any transfers that a previous run persisted while still
-    // in-flight (PROD-0011): they come back as *paused* rows so the Transfer
+    // in-flight: they come back as *paused* rows so the Transfer
     // Queue panel shows them on startup and the user explicitly resumes them
     // (never auto-resumed). They flow through the same shared region, so no
     // frontend change is needed. On an empty/missing/corrupt store this seeds
@@ -1171,7 +1171,7 @@ fn seed_projection_regions(
     }
 }
 
-/// Initialize the durable transfer-queue persistence (PROD-0011) and manage it.
+/// Initialize the durable transfer-queue persistence and manage it.
 ///
 /// A corrupt/newer `transfers.json` is handled by the shared recovery layer
 /// (backed up + reset, or left intact for a newer version); the warning is logged
@@ -1196,14 +1196,14 @@ fn init_transfer_persistence(app: &tauri::App) {
             app.manage(manager);
         }
         Err(e) => {
-            tracing::error!("Failed to initialize transfer-queue persistence (PROD-0011): {e}");
+            tracing::error!("Failed to initialize transfer-queue persistence: {e}");
         }
     }
 }
 
 /// Seed rehydrated (paused) transfers from a previous run into the shared
-/// `transfers` store, so the Transfer Queue panel shows them on startup
-/// (PROD-0011). Each persisted incomplete transfer is rendered as a `paused` row;
+/// `transfers` store, so the Transfer Queue panel shows them on startup.
+/// Each persisted incomplete transfer is rendered as a `paused` row;
 /// the user explicitly resumes it (never auto-resumed). A no-op when nothing was
 /// persisted. The `waiting` rows (VNC side-channel transfers cut off by the
 /// quit, #4205) carry the reason they wait: reopening their VNC connection
@@ -1269,7 +1269,7 @@ fn init_reconnect_driver(
     app: &tauri::App,
     projection_state: &crate::commands::projection::ProjectionState,
 ) {
-    // Backend reconnect timer driver (#2203, Phase 4 step 2): moves
+    // Backend reconnect timer driver (#2203): moves
     // the frontend `setTimeout` reconnect loop server-side. Built
     // here — after the projector exists — so a fired backoff timer
     // can advance the store and fan the `session-lifecycle` diff out
@@ -1311,7 +1311,7 @@ fn init_reconnect_driver(
 }
 
 pub(crate) fn init_projection(app: &tauri::App) {
-    // Durable transfer queue (PROD-0011): initialize persistence with recovery
+    // Durable transfer queue: initialize persistence with recovery
     // loading and manage it *before* seeding, so the `transfers` region can be
     // rehydrated from disk below (and later registrations/progress persist). On
     // failure the app still starts; the queue simply is not durable this run.
@@ -1389,7 +1389,7 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
         }
     }
 
-    // Initialize the schedule manager (PROD-043) and start the scheduler loop.
+    // Initialize the schedule manager and start the scheduler loop.
     // On failure, the app still starts but scheduled runs are unavailable.
     match schedules::manager::ScheduleManager::new(app.handle()) {
         Ok(manager) => {
@@ -1407,7 +1407,7 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
         }
     }
 
-    // Initialize the network-tool run-history manager (PROD-032). On failure
+    // Initialize the network-tool run-history manager. On failure
     // the app still starts; recording from the tool panels is fire-and-forget
     // and the history view shows an error instead of past runs.
     match network::tool_history_manager::NetworkToolHistoryManager::new(app.handle()) {
@@ -1425,7 +1425,7 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
         }
     }
 
-    // Initialize the file-browser bookmark manager (PROD-007). On failure the
+    // Initialize the file-browser bookmark manager. On failure the
     // app still starts; the bookmarks menu shows an error instead of entries.
     match crate::files::bookmarks_manager::FileBookmarkManager::new(app.handle()) {
         Ok(manager) => {
@@ -1575,7 +1575,7 @@ pub(crate) fn init_spawn_ipc(app: &tauri::App, pending_spawn: Option<crate::spaw
                     }
                 }
             });
-            // App-lifetime accept loop: owned by `AppTasks` (ARCH-007) so
+            // App-lifetime accept loop: owned by `AppTasks` so
             // teardown cancels the token (breaking the accept) and awaits
             // it, rather than leaving the IPC server accepting on exit.
             let tasks = app.state::<app_tasks::AppTasks>();
@@ -1588,7 +1588,7 @@ pub(crate) fn init_spawn_ipc(app: &tauri::App, pending_spawn: Option<crate::spaw
                         }
                     }
                     _ = cancel.cancelled() => {
-                        tracing::info!("spawn IPC server cancelled on shutdown (ARCH-007)");
+                        tracing::info!("spawn IPC server cancelled on shutdown");
                     }
                 }
             });
@@ -1623,7 +1623,7 @@ pub(crate) fn finalize<R: tauri::Runtime>(
     // all others detect the mtime change and reload within ~1 second.
     {
         let handle = app.handle().clone();
-        // App-lifetime poll loop: owned by `AppTasks` (ARCH-007) so the
+        // App-lifetime poll loop: owned by `AppTasks` so the
         // 1s watcher stops at teardown (via the cancellation token)
         // instead of polling on past shutdown.
         let tasks = app.state::<app_tasks::AppTasks>();
@@ -1642,7 +1642,7 @@ pub(crate) fn finalize<R: tauri::Runtime>(
                     _ = interval.tick() => {}
                     _ = cancel.cancelled() => {
                         tracing::info!(
-                            "connections.json watcher cancelled on shutdown (ARCH-007)"
+                            "connections.json watcher cancelled on shutdown"
                         );
                         break;
                     }

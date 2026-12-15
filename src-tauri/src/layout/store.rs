@@ -759,7 +759,7 @@ impl LayoutStore {
         if let Ok(group) = client.group_mut(Some(&active_id)) {
             // Sanitize externally-sourced trees: a restored / hand-edited
             // workspace file can carry a degenerate empty or single-child Split
-            // that would later panic directional navigation (CORE-038).
+            // that would later panic directional navigation.
             group.root = sanitize_tree(&root);
             group.active_panel_id = active_panel_id;
             fix_active(group);
@@ -787,8 +787,7 @@ impl LayoutStore {
             };
             for group in client.groups.iter_mut() {
                 // Sanitize each restored tree so a degenerate empty/single-child
-                // Split from a persisted workspace cannot panic navigation later
-                // (CORE-038).
+                // Split from a persisted workspace cannot panic navigation later.
                 group.root = sanitize_tree(&group.root);
                 fix_active(group);
             }

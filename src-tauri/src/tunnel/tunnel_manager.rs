@@ -273,12 +273,12 @@ fn has_active_tunnels(active: &HashMap<String, ActiveTunnel>) -> bool {
 }
 
 /// Spawn the single live-stats emitter loop (GAP 6, #1248) on the app-owned
-/// task registry (ARCH-007, #3105).
+/// task registry (#3105).
 ///
 /// Every [`STATS_EMIT_INTERVAL`] it checks for active tunnels and calls `emit`
 /// (outside the lock), which republishes the `tunnels` projection region — the
 /// only channel carrying live stats to the frontend since the legacy
-/// per-tunnel stats event was retired (PERF2-007, #4344). It ends — and clears
+/// per-tunnel stats event was retired (#4344). It ends — and clears
 /// `slot` so a later start re-spawns it — once no tunnel is active, or promptly
 /// between ticks when the app cancellation token fires. `emit` is a closure so
 /// the loop is testable without a live Tauri `AppHandle`.
@@ -323,14 +323,14 @@ fn spawn_stats_emitter(
 }
 
 /// The cancellation token for a new per-tunnel supervisor (#1243): a child of
-/// the app token (ARCH-007, #3105), so app teardown stops every supervisor —
+/// the app token (#3105), so app teardown stops every supervisor —
 /// and, through `supervise`'s child `loop_cancel`, any reconnect backoff —
 /// while an explicit per-tunnel Stop still cancels just its own.
 fn supervisor_cancel_token(tasks: &AppTasks) -> CancellationToken {
     tasks.cancellation_token().child_token()
 }
 
-/// The tunnel side of the shared agent status poller (DUP-020).
+/// The tunnel side of the shared agent status poller.
 ///
 /// Asks the agents which tunnels they forward, sends the stops they owe, lets
 /// the manager start what waited (#6028), and republishes the `tunnels` region
@@ -500,10 +500,9 @@ pub struct TunnelManager<R: Runtime = Wry> {
     /// least one agent-hosted tunnel exists, self-reaping once none remain.
     /// Distinct from `stats_emitter` because agent tunnels live in their own track
     /// (`hosted`) and are sampled over the agent RPC rather than from a
-    /// local forwarder; the shared [`AgentStatusPoller`] owns the task lifecycle
-    /// (DUP-020).
+    /// local forwarder; the shared [`AgentStatusPoller`] owns the task lifecycle.
     agent_stats_poller: AgentStatusPoller,
-    /// The app-wide owned-task registry (ARCH-007, #3105). The live-stats
+    /// The app-wide owned-task registry (#3105). The live-stats
     /// emitter, the agent `tunnel.status` poller, and every per-tunnel
     /// supervisor (death-watch + reconnect backoff) are spawned through it and
     /// stop on its cancellation token, so app teardown awaits them (bounded).
@@ -1137,7 +1136,7 @@ impl<R: Runtime> TunnelManager<R> {
     }
 
     /// Map a desktop [`TunnelType`] to the shared agent-wire [`TunnelForwardSpec`]
-    /// sent as `tunnel.start`'s `forward` parameter (DUP-019).
+    /// sent as `tunnel.start`'s `forward` parameter.
     ///
     /// Both enums wrap the same core forward-config structs, so mapping through
     /// the shared [`TunnelForwardSpec`] makes its `#[serde(tag = "mode")]`
@@ -1185,7 +1184,7 @@ impl<R: Runtime> TunnelManager<R> {
         // Build the agent's internally-tagged `TunnelForwardSpec` (a `mode`
         // discriminator plus the flattened forward config) via the shared type, so
         // the `mode` string is sourced from the agent enum's serde and can never
-        // silently desync (DUP-019). Local, remote, and dynamic all run on an
+        // silently desync. Local, remote, and dynamic all run on an
         // agent (#2185, #2198).
         let forward = Self::forward_spec(&config.tunnel_type);
 
@@ -1217,8 +1216,8 @@ impl<R: Runtime> TunnelManager<R> {
             Err(reason) => return failed(ticket, reason),
         };
 
-        // Build the tunnel.start request from the shared `TunnelStartParams` DTO
-        // (DUP-001): the desktop and agent now share one definition of the params
+        // Build the tunnel.start request from the shared `TunnelStartParams` DTO:
+        // the desktop and agent now share one definition of the params
         // wire shape. `forward` is the agent's internally-tagged
         // `TunnelForwardSpec` (built above): the forward-config fields plus a
         // `mode` discriminator.
@@ -1377,7 +1376,7 @@ impl<R: Runtime> TunnelManager<R> {
     /// Ensure the single periodic agent `tunnel.status` poller is running
     /// (#2199). Idempotent; the shared [`AgentStatusPoller`] owns the task
     /// lifecycle and the [`AgentTunnelPoll`] delegate supplies the tunnel-specific
-    /// poll + stats write-back / projection republish (DUP-020).
+    /// poll + stats write-back / projection republish.
     fn ensure_status_poller(&self) {
         self.agent_stats_poller.ensure(self.status_poll());
     }
@@ -1724,7 +1723,7 @@ impl<R: Runtime> TunnelManager<R> {
         let last_errors = Arc::clone(&self.last_errors);
         let reconnecting = Arc::clone(&self.reconnecting);
         let app_handle = self.app_handle.clone();
-        // App-owned (ARCH-007, #3105): `cancel` is a child of the app token (see
+        // App-owned (#3105): `cancel` is a child of the app token (see
         // `supervisor_cancel_token`), so teardown ends the death-watch — and any
         // reconnect backoff it entered — and awaits the task, bounded.
         self.tasks.spawn(async move {
@@ -1944,8 +1943,7 @@ impl<R: Runtime> TunnelManager<R> {
     }
 
     /// Start every tunnel bound to `connection_id` with `start_with_connection`
-    /// set, skipping any that are already active, connecting or reconnecting
-    /// (PROD-023).
+    /// set, skipping any that are already active, connecting or reconnecting.
     ///
     /// Called when a terminal session for that saved SSH connection connects, so
     /// the per-connection forwards come up with the session. Idempotent: a second
@@ -2000,7 +1998,7 @@ impl<R: Runtime> TunnelManager<R> {
             .map_err(|e| TerminalError::TunnelError(e.to_string()))?;
 
         // Gate on the declared tunnel-hosting capability rather than a hardcoded
-        // `type_id == "ssh"` string (PARITY-001): whether a backend can host a
+        // `type_id == "ssh"` string: whether a backend can host a
         // port forward is a capability, not a name. Only SSH advertises it today
         // (the forward is built on an SSH session, and agent-hosted tunnels still
         // require an SSH connection), so behaviour is unchanged — but a future
@@ -2076,7 +2074,7 @@ fn tunnel_host_ssh_config(
 /// Whether the connection type identified by `type_id` advertises the
 /// tunnel-hosting capability.
 ///
-/// Replaces the old hardcoded `type_id == "ssh"` gate (PARITY-001): whether a
+/// Replaces the old hardcoded `type_id == "ssh"` gate: whether a
 /// backend can host a port forward is a declared
 /// [`Capabilities::tunneling`](termihub_core::connection::Capabilities::tunneling)
 /// flag, not a name. An unknown `type_id` (absent from the registry) is treated
@@ -2090,7 +2088,7 @@ fn type_supports_tunneling(types: &[ConnectionTypeInfo], type_id: &str) -> bool 
 }
 
 /// The ids of the tunnels that should start when a session for the saved SSH
-/// connection `connection_id` connects (PROD-023): bound to that connection and
+/// connection `connection_id` connects: bound to that connection and
 /// flagged `start_with_connection`.
 ///
 /// Chained companions (`companion_of`) are excluded — their lifecycle follows
@@ -2140,7 +2138,7 @@ fn emit_tunnel_status<R: Runtime>(
 ) {
     // Project the change onto the stateless-UI `tunnels` region (#2150) — the
     // only status channel since the legacy `tunnel-status-changed` event was
-    // retired (DEAD2-004, #4344). This is the single status-emit choke point,
+    // retired (#4344). This is the single status-emit choke point,
     // and every caller emits outside the manager's locks, so the re-lock inside
     // `publish_tunnels` cannot deadlock.
     crate::tunnel::projection::publish_tunnels(app_handle);
@@ -2246,7 +2244,7 @@ async fn supervise<R: Runtime>(
     // tunnel is no longer in `active_tunnels`.
     tracing::info!("Tunnel {tunnel_id} died ({reason}) — reconnecting under backoff");
     // A child of the supervisor token so app teardown (which cancels it via the
-    // app token, ARCH-007) also ends the backoff; an explicit Stop still reaches
+    // app token) also ends the backoff; an explicit Stop still reaches
     // it through the `reconnecting` registry.
     let loop_cancel = cancel.child_token();
     let retry_now = Arc::new(Notify::new());
@@ -2305,7 +2303,7 @@ async fn supervise<R: Runtime>(
 }
 
 /// The tunnel reconnect-on-disconnect policy — the shared `RECONNECT_POLICY`
-/// (SM-020, #3730): a 1 s first retry doubling to a 30 s ceiling, 10 attempts,
+/// (#3730): a 1 s first retry doubling to a 30 s ceiling, 10 attempts,
 /// with bounded jitter so tunnels dropped by the same outage do not re-dial in
 /// lockstep. Driven through the shared [`reconnect_reducer`] engine. (Before
 /// #3730 tunnels gave up after 5 jitterless attempts.)
@@ -2504,7 +2502,7 @@ where
 }
 
 /// Run the reconnect-backoff loop (#1246, GAP 5) on the canonical reconnect
-/// engine (SM-020). The loop drives [`reconnect_reducer`] with the given
+/// engine. The loop drives [`reconnect_reducer`] with the given
 /// [`BackoffConfig`] and jitter source (`rand`, injectable so tests are
 /// deterministic): a `Drop` arms the first backoff window, each
 /// failed attempt arms the next, and the reducer reaches
@@ -3071,7 +3069,7 @@ mod tests {
     // unit test. These lock in the risky part — the backoff schedule and the loop's
     // success/exhaustion/cancel control flow — with injected closures + paused time.
 
-    // ── Golden vector: the tunnel on the shared policy (SM-020, #3730) ──
+    // ── Golden vector: the tunnel on the shared policy (#3730) ──
     //
     // Pins the delay sequence + give-up the tunnel reconnect produces: the shared
     // policy's nominal (worst-case) 1,2,4,8,16,30,30,30,30,30 s schedule, give up
@@ -3493,7 +3491,7 @@ mod tests {
         );
     }
 
-    // --- App teardown (ARCH-007, #3105) ---------------------------------------
+    // --- App teardown (#3105) -------------------------------------------------
     //
     // The emitter, the per-tunnel supervisors and their reconnect backoff are
     // spawned on the app-owned `AppTasks` registry. These paused-clock tests
@@ -3849,7 +3847,7 @@ mod tests {
         assert_eq!(gone_tunnel(true, false), GoneTunnel::NotStarted);
     }
 
-    // ── DUP-019: typed agent-tunnel forward-spec wire bridge ─────────────
+    // ── Typed agent-tunnel forward-spec wire bridge ──────────────────────
     //
     // `start_agent_tunnel` sends the tunnel mode to the agent through the shared
     // `TunnelForwardSpec` type (`forward_spec`) instead of poking a
@@ -3893,11 +3891,9 @@ mod tests {
 
     #[test]
     fn agent_forward_wire_bytes_are_stable() {
-        // Golden: byte-for-byte the payload produced before DUP-019's typed
-        // refactor. Object keys are alphabetical (serde_json has no
-        // `preserve_order`), so the internally-tagged `mode` key lands exactly
-        // where the old appended literal did. Changing any of these strings is a
-        // WIRE BREAK — the agent deserializes them.
+        // Golden: byte-for-byte the agreed wire payload. Object keys are alphabetical (serde_json
+        // has no `preserve_order`), so the internally-tagged `mode` key always lands in the same
+        // place. Changing any of these strings is a WIRE BREAK — the agent deserializes them.
         let local = serde_json::to_value(super::TunnelManager::<tauri::Wry>::forward_spec(
             &TunnelType::Local(sample_local()),
         ))
@@ -4005,7 +4001,7 @@ mod tests {
         }
     }
 
-    // ── DUP-001: shared tunnel.* request/response DTOs ───────────────────
+    // ── Shared tunnel.* request/response DTOs ────────────────────────────
     //
     // The desktop now builds every `tunnel.start`/`tunnel.stop`/`tunnel.status`
     // request from the shared `Tunnel*Params` DTOs and parses replies into the
@@ -4133,7 +4129,7 @@ mod tests {
         }
     }
 
-    /// PARITY-001: the tunnel-host gate admits a type that advertises the
+    /// The tunnel-host gate admits a type that advertises the
     /// `tunneling` capability (SSH) and rejects one that does not (telnet),
     /// replacing the former hardcoded `type_id == "ssh"` string check.
     #[test]

@@ -4,7 +4,7 @@
 //! place by a command run through the remote host's default shell. On POSIX
 //! hosts that location is a fresh owner-only (`0700`) dir inside the agent's
 //! own config dir, created per upload by [`POSIX_PREPARE_UPLOAD_DIR_COMMAND`] —
-//! never a fixed, world-shared `/tmp` name (AGT2-002, #4287). POSIX and
+//! never a fixed, world-shared `/tmp` name (#4287). POSIX and
 //! Windows hosts need entirely different command syntax (`mkdir -p`/`mv`/`chmod`
 //! vs PowerShell/`cmd` with no `chmod`), so this module produces an
 //! [`InstallPlan`] describing the upload target, final install path, and the
@@ -23,7 +23,7 @@ use crate::utils::errors::TerminalError;
 use crate::utils::remote_exec::{is_windows_arch, probe_output, run_remote_command};
 
 /// Remote command that creates a fresh private upload dir on a POSIX host and
-/// prints its absolute path (AGT2-002, #4287).
+/// prints its absolute path (#4287).
 ///
 /// The dir is `mktemp -d <config>/termihub-agent/updates/upload.XXXXXX`, where
 /// `<config>` mirrors the agent's own `config_dir()` (`$XDG_CONFIG_HOME`, else

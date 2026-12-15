@@ -1,4 +1,4 @@
-//! Client identity binding for the projection substrate (TAURI-012, #3444).
+//! Client identity binding for the projection substrate (#3444).
 //!
 //! Every [`Intent`](super::Intent) and every subscription carries a `client_id`
 //! — the fan-out / audit identity and the key of client-scoped regions such as

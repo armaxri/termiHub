@@ -129,8 +129,7 @@ pub struct AutomationStore {
     /// before the switch: the next boot then follows, once, the deletions
     /// made in the legacy files meanwhile (`super::migrate`).
     pub legacy_frozen_at: Option<String>,
-    /// Unknown top-level keys, preserved verbatim for forward compatibility
-    /// (PER-010).
+    /// Unknown top-level keys, preserved verbatim for forward compatibility.
     pub extra: serde_json::Map<String, Value>,
 }
 
@@ -155,8 +154,7 @@ struct StoreDocument {
     /// made in the legacy files meanwhile (`super::migrate`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     legacy_frozen_at: Option<String>,
-    /// Unknown top-level keys, preserved verbatim for forward compatibility
-    /// (PER-010).
+    /// Unknown top-level keys, preserved verbatim for forward compatibility.
     #[serde(flatten, default)]
     extra: serde_json::Map<String, Value>,
 }

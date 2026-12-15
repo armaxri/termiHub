@@ -1,4 +1,4 @@
-//! Bounded, persisted run history for the network diagnostic tools (PROD-032).
+//! Bounded, persisted run history for the network diagnostic tools.
 //!
 //! The frontend records each finished run through `record_network_tool_run`;
 //! this manager owns the store, enforces every bound, and persists it. The

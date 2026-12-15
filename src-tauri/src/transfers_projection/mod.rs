@@ -1,4 +1,4 @@
-//! Transfer-queue authority — Phase 5 of the stateless-UI migration
+//! Transfer-queue authority of the stateless UI
 //! (#2229, part of #2153 / #2139).
 //!
 //! Moves the SFTP/FTP transfer-queue UI state the frontend drives in `appStore`

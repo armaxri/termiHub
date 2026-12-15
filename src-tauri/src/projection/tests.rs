@@ -462,7 +462,7 @@ fn snapshot_frame_carries_single_kind_discriminator_in_both_forms() {
     );
 }
 
-// ── Concurrency: per-region lock scope (CONC-005) ────────────────────────────
+// ── Concurrency: per-region lock scope ───────────────────────────────────────
 
 /// A sink whose `deliver` signals once when it begins, then blocks until it is
 /// released. Used to pin one region's lock open while asserting another region
@@ -597,7 +597,7 @@ fn concurrent_publishers_to_one_region_deliver_in_version_order() {
     assert_eq!(cache.version, total as u64);
 }
 
-// ── Client-scoped subscriber isolation (TAURI-012) ──────────────────────────
+// ── Client-scoped subscriber isolation ──────────────────────────────────────
 
 #[test]
 fn reused_subscription_id_from_another_client_does_not_evict() {

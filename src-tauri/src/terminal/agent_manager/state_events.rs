@@ -1,5 +1,4 @@
-//! `agent-state-change` emission for the agent manager (ARCH-002 / TAURI-009
-//! final slice, #3794).
+//! `agent-state-change` emission for the agent manager (#3794).
 //!
 //! The single choke point every agent `connecting`/`connected`/`disconnected`/
 //! `reconnecting` transition flows through: it folds the transition into the

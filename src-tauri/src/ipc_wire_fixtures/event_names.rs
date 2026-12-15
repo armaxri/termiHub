@@ -1,11 +1,11 @@
-//! Backend Tauri event-name inventory for the IPC event contract (TFE2-006,
-//! #4344).
+//! Backend Tauri event-name inventory for the IPC event contract
+//! (#4344).
 //!
 //! `invoke` names are cross-checked by `scripts/internal/check-invoke-contract.mjs`,
 //! but event channels are plain strings on both sides: a frontend `listen("x")`
 //! whose backend `emit("x", ..)` was renamed or removed never fires, and an
-//! `emit` nothing listens to is dead traffic (the 1 Hz legacy tunnel-stats event,
-//! DEAD2-004 / PERF2-007). This module statically scans the production sources
+//! `emit` nothing listens to is dead traffic (the 1 Hz legacy tunnel-stats event).
+//! This module statically scans the production sources
 //! under `src-tauri/src/` for every `emit` / `emit_to` / `emit_filter` /
 //! `emit_str` call and resolves its event-name argument — a string literal, or a
 //! `&str` constant declared in `src-tauri/src/` or `core/src/` — into the set of

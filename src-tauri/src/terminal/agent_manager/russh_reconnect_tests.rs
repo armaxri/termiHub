@@ -114,7 +114,7 @@ const PARENT_PID_ENV: &str = "TERMIHUB_TEST_PARENT_PID";
 
 /// Whether an agent binary's bytes carry the parent-death watchdog. The
 /// watchdog — and with it the env-var name — is compiled only into debug and
-/// `test-hooks` agents, never into a default `--release` one (WA-RS2-003).
+/// `test-hooks` agents, never into a default `--release` one.
 fn has_parent_watchdog(binary: &[u8]) -> bool {
     binary
         .windows(PARENT_PID_ENV.len())

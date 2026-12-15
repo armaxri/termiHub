@@ -82,7 +82,7 @@ impl AgentRoute {
 ///
 /// The target port is resolved by the backend's own config — core's
 /// `VncConfig::effective_port` / `RdpConfig::effective_port`, the very rule
-/// the direct connection dials (DUP2-008, #4284) — so the agent connects
+/// the direct connection dials (#4284) — so the agent connects
 /// exactly where a direct connection would, and settings the direct path would
 /// reject are rejected here too. Errors (as the text the user sees) for a
 /// route that cannot work: no host, invalid settings, no target port, a type
@@ -125,7 +125,7 @@ const PROXY_WITH_AGENT: &str = "A proxy cannot be combined with connecting throu
      — the agent already carries the connection";
 
 /// The port the backend of `type_id` would dial for `settings`, from core's own
-/// config type (DUP2-008).
+/// config type.
 #[cfg_attr(
     not(any(feature = "vnc", feature = "rdp-sidecar")),
     allow(unused_variables)

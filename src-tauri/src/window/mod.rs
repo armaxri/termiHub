@@ -200,7 +200,7 @@ pub fn should_teardown_on_last_window() -> bool {
 // The `ExitRequested` decision (Dock keep-alive, explicit-quit prompt) lives in
 // [`quit::decide_exit_request`] (#4296).
 
-// ── Superseded-owner signal (SM-026) ─────────────────────────────────────────
+// ── Superseded-owner signal ──────────────────────────────────────────────────
 //
 // Ownership is intentionally single-owner (see [`WindowManager::claim`] /
 // [`WindowManager::may_resize`]): when two windows render the same session, the
@@ -211,7 +211,7 @@ pub fn should_teardown_on_last_window() -> bool {
 // change no semantics; they only make the transition observable.
 
 /// Payload for the `session-ownership-superseded` event pushed to a window that
-/// just lost ownership of a session because another window claimed it (SM-026).
+/// just lost ownership of a session because another window claimed it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -248,7 +248,7 @@ pub fn superseded_notification(
     }
 }
 
-// ── Terminal-output emit targeting (PERF-004) ────────────────────────────────
+// ── Terminal-output emit targeting ───────────────────────────────────────────
 //
 // Terminal output is the app's hottest path — every byte of process output
 // crosses the webview IPC boundary. It was historically emitted as a *global
@@ -258,7 +258,7 @@ pub fn superseded_notification(
 // With the authoritative `session_id → window` ownership map (#1900/#1939) the
 // emit can be narrowed to the single window that hosts the session.
 
-/// Where a session's `terminal-output` chunk should be delivered (PERF-004).
+/// Where a session's `terminal-output` chunk should be delivered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutputEmitTarget {
     /// Deliver only to this window label — the window that owns (renders) the
@@ -296,7 +296,7 @@ impl WindowManager {
     }
 
     /// The [`OutputEmitTarget`] for `session_id`, resolved from the ownership
-    /// map (PERF-004). A claimed session targets its owning window; an unclaimed
+    /// map. A claimed session targets its owning window; an unclaimed
     /// session broadcasts, preserving the legacy single-window / pre-claim path.
     pub fn output_target(&self, session_id: &str) -> OutputEmitTarget {
         output_emit_target(self.owner_of(session_id))
@@ -379,7 +379,7 @@ impl WindowManager {
     }
 
     /// Whether `window_label` may send **input** (keystrokes, paste, broadcast
-    /// fan-out) to `session_id` (#3368, SM-003 single-attach for windows).
+    /// fan-out) to `session_id` (#3368 single-attach for windows).
     ///
     /// Same rule as [`Self::may_resize`]: an unclaimed session accepts input from
     /// any window (single-window / pre-claim), a claimed one only from its owner.
@@ -849,7 +849,7 @@ mod tests {
 
     #[test]
     fn output_emit_target_maps_owner_to_window_and_none_to_broadcast() {
-        // PERF-004: the pure decision — a known owner narrows the emit to that
+        // The pure decision — a known owner narrows the emit to that
         // window; no owner falls back to the legacy broadcast.
         assert_eq!(
             output_emit_target(Some("win-2".to_string())),

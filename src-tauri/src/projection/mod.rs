@@ -1,4 +1,4 @@
-//! The stateless-UI projection substrate (#2149, Phase 1 of #2139).
+//! The stateless-UI projection substrate (#2149, #2139).
 //!
 //! Server-authoritative, per-region **versioned diff channels** with
 //! multi-subscriber fan-out. The backend is the single authoritative writer:
@@ -12,11 +12,10 @@
 //! that rides a `tauri::ipc::Channel` lives in
 //! `crate::commands::projection`.
 //!
-//! # Scope (Phase 1)
+//! # Scope
 //!
-//! Mechanism only — no real domain is migrated onto the substrate. The two
-//! generic channels land **beside** the existing ~206 typed commands and ~36
-//! events (strangler migration); the terminal `terminal-output` byte stream is
+//! The two generic channels sit **beside** the typed commands and events; the
+//! terminal `terminal-output` byte stream is
 //! a separate, untouched channel.
 
 mod delta_check;
@@ -165,7 +164,7 @@ impl RegionState {
 /// The projector: owns the subscription registry (`region → subscribers`), the
 /// per-region monotonic version counters, and the coalescing/diff step.
 ///
-/// # Locking (CONC-005)
+/// # Locking
 ///
 /// Two levels. The outer `regions` map mutex is **structural only** — it guards
 /// lookup/insertion of the per-region handle and is held only for that O(1)
@@ -213,7 +212,7 @@ impl Projector {
     /// `(subscription_id, client_id)`: a repeated pair replaces the existing
     /// subscriber's sink. The replacement is scoped to the same client so one
     /// client can never evict another client's subscription by reusing its
-    /// subscription id (TAURI-012).
+    /// subscription id.
     pub fn subscribe(
         &self,
         region: &str,
@@ -246,7 +245,7 @@ impl Projector {
     }
 
     /// Detach `subscription_id` on `region`, but only subscribers whose
-    /// `client_id` satisfies `owned` (TAURI-012: a caller may detach only its
+    /// `client_id` satisfies `owned` (a caller may detach only its
     /// own subscriptions). Returns how many subscribers were removed; a missing
     /// id — or one owned by another client — is a no-op returning `0`.
     pub fn unsubscribe_owned(
@@ -269,7 +268,7 @@ impl Projector {
     /// Detach every subscription any of `client_ids` holds, across **all**
     /// regions (e.g. the owning window was destroyed). Returns how many
     /// subscribers were removed. Takes the map lock only to snapshot the region
-    /// handles, then each region lock in turn (CONC-005 lock order).
+    /// handles, then each region lock in turn (lock order).
     pub fn unsubscribe_clients_everywhere(&self, client_ids: &[String]) -> usize {
         if client_ids.is_empty() {
             return 0;
@@ -374,7 +373,7 @@ impl Projector {
         self.publish_with(store.region_id(), || store.snapshot())
     }
 
-    /// Publish a region **incrementally** via a caller-computed delta (PERF-006).
+    /// Publish a region **incrementally** via a caller-computed delta.
     ///
     /// The default [`Self::publish`] re-serializes the whole region and diffs the
     /// entire new tree against the old one — O(region size) per call, so a
@@ -457,7 +456,7 @@ impl Projector {
     fn fan_out(state: &mut RegionState, frame: &ProjectionFrame) {
         // Deliver to every subscriber; reap any whose sink is gone. Runs under
         // the region's own lock, never the global map lock — a slow `deliver`
-        // stalls only this region (CONC-005).
+        // stalls only this region.
         state
             .subscribers
             .retain(|sub| sub.sink.deliver(frame).is_ok());
@@ -465,7 +464,7 @@ impl Projector {
 
     /// Get the shared handle to a region's state, creating it with `init()` when
     /// absent. Holds the map lock only for the O(1) lookup/insert — never across
-    /// region work or subscriber delivery (CONC-005).
+    /// region work or subscriber delivery.
     fn region_handle(&self, region: &str, init: impl FnOnce() -> Value) -> Arc<Mutex<RegionState>> {
         let mut regions = self.map_lock();
         regions
@@ -542,9 +541,8 @@ impl Dispatcher {
 
 /// Routes intents to a handler chosen by exact [`Intent::kind`].
 ///
-/// The Phase-1 app registers an empty registry: the two channels exist and are
-/// wired, but no real domain is served yet, so every intent is rejected with
-/// `unknown_intent`. Domains register routes as they migrate (Phase 2+).
+/// An empty registry: every intent is rejected with `unknown_intent` until a
+/// domain registers its routes.
 #[derive(Default)]
 pub struct HandlerRegistry {
     #[allow(clippy::type_complexity)]

@@ -201,7 +201,7 @@ fn progress_derives_throughput_from_the_byte_time_delta() {
 
 #[test]
 fn delta_throughput_is_ema_smoothed_by_elapsed_time() {
-    // PROD-038: a bursty fallback sample is blended, not taken verbatim.
+    // A bursty fallback sample is blended, not taken verbatim.
     let store = TransferStore::new();
     store.progress(&progress("t1", TransferQueueState::Active, 0), 0);
     // Seed: 1000 B over 1000 ms → 1000 B/s.

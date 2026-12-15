@@ -2,7 +2,7 @@ use serde::Serialize;
 
 /// A warning generated during file recovery.
 ///
-/// The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030).
+/// The TypeScript DTO is generated from this struct via ts-rs.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]

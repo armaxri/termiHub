@@ -1,5 +1,5 @@
 //! Tests for the app side of relaunching a session transfer after a restart
-//! (#5161, COV-003).
+//! (#5161).
 //!
 //! [`super::relaunch_credentials`] tests the resolution *order* against a
 //! fully fake [`RelaunchSources`]. These tests drive the real [`AppSources`]

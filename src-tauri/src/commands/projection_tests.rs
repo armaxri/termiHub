@@ -1,4 +1,4 @@
-//! Window-bound client identity for the projection commands (TAURI-012, #3444).
+//! Window-bound client identity for the projection commands (#3444).
 //!
 //! Drives the transport-neutral `*_as` methods the Tauri commands delegate to,
 //! with window labels standing in for the invoking `WebviewWindow`.

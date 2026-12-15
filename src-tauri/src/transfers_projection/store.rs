@@ -1,5 +1,5 @@
 //! The authoritative, shared transfer-queue state behind the `transfers`
-//! projection region (#2229, Phase 5 of #2139 / #2153).
+//! projection region (#2229, #2139 / #2153).
 //!
 //! Models the Transfer Queue panel slice the frontend currently drives in
 //! `appStore` (`transferQueue: Record<transferId, TransferEntry>` plus the
@@ -133,7 +133,7 @@ pub struct TransferEntry {
     /// Smoothed throughput in bytes/sec, or `null` when not moving/unknown.
     #[cfg_attr(test, ts(type = "number | null"))]
     pub speed_bytes_per_sec: Option<u64>,
-    /// Estimated whole seconds remaining (UX-019 / PROD-038), or `null` when it
+    /// Estimated whole seconds remaining, or `null` when it
     /// cannot be known: not `active`, unknown total, zero/unknown throughput, or
     /// nothing left. `#[serde(default)]` keeps older persisted rows readable.
     #[serde(default)]
@@ -238,7 +238,7 @@ pub struct TransferProgress {
 }
 
 impl From<&crate::files::transfer::TransferProgress> for TransferProgress {
-    /// Direct conversion from the engine's wire event (PERF-007 follow-up, #2973).
+    /// Direct conversion from the engine's wire event (#2973).
     ///
     /// Reproduces **exactly** what `serde_json::from_value(serde_json::to_value(p))`
     /// yields — the path the client `transfer.progress` route runs on the same
@@ -298,7 +298,7 @@ impl From<&crate::files::transfer::TransferProgress> for TransferProgress {
 }
 
 /// Time constant (ms) of the time-weighted EMA applied to the delta-derived
-/// throughput fallback (PROD-038) — mirror of `RATE_TAU_MS` in
+/// throughput fallback — mirror of `RATE_TAU_MS` in
 /// `src/utils/byteRate.ts`. A burst of events milliseconds apart barely moves
 /// the estimate; a long stall pulls it down proportionally.
 const RATE_TAU_MS: f64 = 3000.0;
@@ -472,7 +472,7 @@ impl TransferEntry {
     /// Throughput derivation for a progress fold: backend-measured (already
     /// smoothed) speed when supplied, else the byte/time delta against an
     /// `active` `prev` blended into its rate with a time-weighted EMA
-    /// ([`blend_rate`], PROD-038), else `None` — so a pause, resume or retry
+    /// ([`blend_rate`]), else `None` — so a pause, resume or retry
     /// (prev not `active`) restarts the estimate (mirror of the frontend
     /// `speedBytesPerSec` branch).
     fn derive_speed(
@@ -513,7 +513,7 @@ struct Inner {
     queue: HashMap<String, TransferEntry>,
     minimized: bool,
     /// Keys of `queue` touched since the last [`TransferStore::drain_delta`]
-    /// (PERF-006, rollout of #2878). A superset of the actually-changed keys is
+    /// (rollout of #2878). A superset of the actually-changed keys is
     /// always safe: an unchanged key contributes an empty sub-diff and never
     /// reorders the rest. The scalar `minimized` needs no dirty flag — it is a
     /// single O(1) field always carried in the delta, so an unchanged value simply
@@ -523,7 +523,7 @@ struct Inner {
 
 /// A serialized description of the region entries touched since the previous
 /// [`TransferStore::drain_delta`] — the input to the region's incremental publish
-/// (PERF-006, rollout of #2878). Built in O(touched entries), not O(whole
+/// (rollout of #2878). Built in O(touched entries), not O(whole
 /// region). A `None` value marks a queue row that is now **absent** (removed), so
 /// the projection emits a `remove` for it. The `minimized` scalar is always
 /// carried (an O(1) field), so a change to it alone still projects.
@@ -663,7 +663,7 @@ impl TransferStore {
     pub fn replace(&self, queue: HashMap<String, TransferEntry>, minimized: bool) {
         let mut inner = self.lock();
         // Mark every key that could differ dirty: the old set (removals / changes)
-        // and the incoming set (adds / changes) (PERF-006). A whole-map replace is
+        // and the incoming set (adds / changes). A whole-map replace is
         // the one intrinsically O(region) fold; the reduced diff then equals the
         // whole-region diff exactly.
         let old_keys: Vec<String> = inner.queue.keys().cloned().collect();
@@ -675,7 +675,7 @@ impl TransferStore {
 
     /// Drain the dirty-key set, serializing each touched queue row's current value
     /// (or `None` if it was removed), and read the current minimized flag — the
-    /// input to the region's incremental publish (PERF-006, rollout of #2878).
+    /// input to the region's incremental publish (rollout of #2878).
     /// O(number of touched rows).
     ///
     /// Draining and serializing under the single store lock keeps the returned
@@ -690,7 +690,7 @@ impl TransferStore {
     /// [`Self::drain_delta`] plus a whole-region [`Self::snapshot`], both taken
     /// under **one** store lock so no fold can land between them (#3788, the
     /// #3780 pattern). The snapshot is therefore exactly the state the drained
-    /// delta brings the region to — the ground truth for the debug PERF-006
+    /// delta brings the region to — the ground truth for the debug
     /// cross-check in [`crate::transfers_projection::projection`]. A fresh
     /// `snapshot()` taken after the drain would also contain any fold that raced
     /// in afterwards (still dirty, published next), failing the check spuriously.

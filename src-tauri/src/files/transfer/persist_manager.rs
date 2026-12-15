@@ -1,4 +1,4 @@
-//! The persisted transfer-queue manager (PROD-0011).
+//! The persisted transfer-queue manager.
 //!
 //! Owns the in-memory [`PersistedTransferStore`] and a **single background
 //! writer** so persistence is fire-and-forget: no queue mutation ever blocks a
@@ -29,7 +29,7 @@ use crate::connection::recovery::RecoveryWarning;
 /// Minimum byte advance between two disk checkpoints of an in-flight transfer.
 /// Progress arrives ~10 Hz; persisting only every this-many bytes keeps the queue
 /// durable without turning a large transfer into a write storm. A resume
-/// byte-verifies the destination anyway (PROD-0012), so a coarse checkpoint is
+/// byte-verifies the destination anyway, so a coarse checkpoint is
 /// safe.
 const CHECKPOINT_BYTES: u64 = 8 * 1024 * 1024;
 
@@ -52,8 +52,8 @@ enum WriterMsg {
     Flush(Sender<()>),
 }
 
-/// Persists the transfer queue to `transfers.json` and rehydrates it on startup
-/// (PROD-0011). Managed as Tauri state; every mutation is non-blocking.
+/// Persists the transfer queue to `transfers.json` and rehydrates it on startup.
+/// Managed as Tauri state; every mutation is non-blocking.
 pub struct TransferPersistenceManager {
     store: Mutex<PersistedTransferStore>,
     /// Sends the latest store snapshot to the background writer. A send is
@@ -108,7 +108,7 @@ impl TransferPersistenceManager {
                     }
                     if let Some(latest) = latest {
                         if let Err(e) = storage.save(&latest) {
-                            tracing::warn!(error = %e, "failed to persist transfer queue (PROD-0011)");
+                            tracing::warn!(error = %e, "failed to persist transfer queue");
                         }
                     }
                     // The channel is FIFO, so every snapshot sent before a flush
@@ -381,7 +381,7 @@ impl TransferPersistenceManager {
     /// genuine terminal outcome (completed / user-cancel / failure) prunes the
     /// record. `is_teardown` marks the app-quit cancel-all sweep: the terminal
     /// transitions it induces must NOT erase in-flight records, so they can
-    /// rehydrate as paused on the next launch (PROD-0011 requirement 4).
+    /// rehydrate as paused on the next launch .
     ///
     /// `source_mtime` is the source mtime the executor fingerprinted for the
     /// bytes counted in `transferred` (#3572). A change forces a write, so the
@@ -406,7 +406,7 @@ impl TransferPersistenceManager {
             // Completed always prunes — it genuinely finished, even at quit.
             // Cancelled/Failed prune too, EXCEPT when they were induced by the
             // quit teardown's cancel-all: those in-flight transfers must survive
-            // as paused (requirement 4).
+            // as paused .
             let teardown_induced = is_teardown
                 && matches!(
                     status,
@@ -453,7 +453,7 @@ impl TransferPersistenceManager {
     }
 
     /// The incomplete persisted transfers, each mapped to a paused copy — the
-    /// startup rehydration list (never auto-resume — PROD-0011 decision).
+    /// startup rehydration list (never auto-resume decision).
     pub fn load_incomplete_as_paused(&self) -> Vec<PersistedTransfer> {
         self.lock().incomplete_as_paused()
     }
@@ -482,7 +482,7 @@ impl TransferPersistenceManager {
     /// **metadata** — the session reference, source/destination paths, direction,
     /// resume offset and totals — so a relaunch can re-attach the session and
     /// re-spawn the executor from the checkpoint. The record carries **no**
-    /// credential material (PROD-0011 invariant), so credentials are always
+    /// credential material, so credentials are always
     /// re-sourced from the live session / credential store at resume time, never
     /// from here.
     pub fn get_record(&self, transfer_id: &str) -> Option<PersistedTransfer> {

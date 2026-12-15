@@ -90,7 +90,7 @@ pub struct ShellEntry {
     #[cfg_attr(test, ts(optional))]
     pub container_mount: Option<String>,
     /// The kind of session this entry opens — the Session Picker's "Remember this
-    /// choice" writes the picked section here (SI-3, #1366 / #1561).
+    /// choice" writes the picked section here (#1366 / #1561).
     ///
     /// [`SpawnKind::Auto`] (the default, and what every pre-#1561 `settings.json`
     /// deserializes to) means "no remembered choice": the entry keeps the legacy
@@ -123,7 +123,7 @@ pub struct ShellEntry {
 }
 
 /// A target picked in the interactive Session Picker, as the frontend's
-/// `SpawnTarget` discriminated union sends it (SI-3, #1366).
+/// `SpawnTarget` discriminated union sends it (#1366).
 ///
 /// Mirrors `src/types/spawn.ts` field-for-field so a confirmed choice crosses the
 /// bridge without a translation table. Only used as the input to

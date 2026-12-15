@@ -1,4 +1,4 @@
-//! Output-parity proof for the incremental `agents` publish (PERF-006, #2888).
+//! Output-parity proof for the incremental `agents` publish (#2888).
 //!
 //! Every fold shape the store has is published through the production
 //! [`publish_agents`] (hybrid reduced diff) and the emitted ops are asserted

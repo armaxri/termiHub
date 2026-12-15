@@ -4,7 +4,7 @@
 //! unregistering; every other action, with the comments and whitespace between
 //! them, is kept byte for byte.
 //!
-//! The file is the user's own, so it is handled strictly (REL-23, #7316):
+//! The file is the user's own, so it is handled strictly (#7316):
 //!
 //! - Only a file that does not exist counts as "no actions yet". A file that
 //!   cannot be read, is not UTF-8 (a Latin-1 save), has no `<actions>` element

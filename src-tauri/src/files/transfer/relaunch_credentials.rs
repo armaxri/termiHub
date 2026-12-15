@@ -2,7 +2,7 @@
 //!
 //! A relaunched SFTP, FTP or remote-to-remote transfer ([`super::relaunch`])
 //! needs an authenticated connection, and its persisted record deliberately
-//! holds none (PROD-0011). Where it gets one, in order:
+//! holds none. Where it gets one, in order:
 //!
 //! 1. **The original session**, still connected — its connection is reused as
 //!    before (#3199, #3206).

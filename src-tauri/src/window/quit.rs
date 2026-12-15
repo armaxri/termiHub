@@ -1,4 +1,4 @@
-//! Explicit-quit coordination (#4296, audit UX2-005).
+//! Explicit-quit coordination (#4296).
 //!
 //! Closing a window runs the frontend close decision (#1903 / #4314): a window
 //! that would lose a non-persistent session or an unsaved editor raises the

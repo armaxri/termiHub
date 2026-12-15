@@ -142,7 +142,7 @@ impl FileScopes {
                 Ok(state) if state.version <= STATE_VERSION => state,
                 Ok(state) => {
                     // Saves re-check the on-disk version, so this file is
-                    // never overwritten by this build (PER2-002).
+                    // never overwritten by this build.
                     tracing::warn!(
                         version = state.version,
                         "Connection file scope state is from a newer termiHub; ignoring it"
@@ -151,7 +151,7 @@ impl FileScopes {
                 }
                 Err(e) => {
                     tracing::warn!(error = %e, "Connection file scope state is corrupt; starting over");
-                    // Keep every corrupt copy (ERR2-002); without a backup the
+                    // Keep every corrupt copy; without a backup the
                     // save guard keeps the only copy from being overwritten.
                     if let Err(e) = backup_corrupt_file(&state_path) {
                         tracing::warn!(error = %e, "Could not back up the corrupt scope state");
@@ -178,7 +178,7 @@ impl FileScopes {
 
     fn save(&self, state: &mut ScopeState) {
         // Never re-stamp v1 over a state file a newer termiHub wrote, nor
-        // overwrite a corrupt one that could not be backed up (PER2-002).
+        // overwrite a corrupt one that could not be backed up.
         if let Err(e) = guard_not_newer(&self.state_path, STATE_FILE_NAME, STATE_VERSION) {
             tracing::warn!(error = %e, "Not persisting connection file scope state");
             return;
@@ -351,7 +351,7 @@ fn stamp_file_id(path: &str, id: &str) {
     let stamped = std::fs::read_to_string(path)
         .context("Failed to read the file")
         .and_then(|data| {
-            // Gated (PER2-005): a file written by a newer termiHub is never
+            // Gated: a file written by a newer termiHub is never
             // rewritten just to stamp an id into it.
             let mut store =
                 ExternalConnectionStore::parse_gated(&data).context("Failed to parse the file")?;

@@ -4,7 +4,7 @@
 //! a spawn `location` and optional image / mount overrides, returns the Docker
 //! settings + tab title the frontend uses to open a "new container" session with
 //! the target directory bind-mounted, plus the target enumeration
-//! ([`list_spawn_options`]) backing the interactive Session Picker (SI-3, #1366).
+//! ([`list_spawn_options`]) backing the interactive Session Picker (#1366).
 
 use std::path::Path;
 
@@ -49,7 +49,7 @@ fn saved_container_prefs(
 /// track them separately from configured Docker connections.
 ///
 /// `runtime` pins Docker or Podman — the Session Picker's choice of section
-/// (SI-3, #1366). Omitted (or unrecognised) leaves the pre-picker behaviour of
+/// (#1366). Omitted (or unrecognised) leaves the pre-picker behaviour of
 /// auto-detecting whichever runtime is installed.
 #[tauri::command]
 pub fn resolve_container_spawn(
@@ -262,7 +262,7 @@ fn resolve_shell_spawn_with(
 }
 
 /// Resolve the WSL distribution for a spawn: the explicitly picked distribution
-/// (SI-3, #1366), else the saved WSL connection referenced by `--connection` (if
+/// (#1366), else the saved WSL connection referenced by `--connection` (if
 /// it names a non-empty distribution), else the system default distro. Errors
 /// when none is available.
 ///
@@ -360,7 +360,7 @@ pub fn take_pending_spawn(pending: State<'_, PendingSpawn>) -> Option<SpawnReque
 }
 
 /// The spawn targets available on this host, as offered by the Session Picker
-/// (SI-3, #1366).
+/// (#1366).
 ///
 /// Every list is "what exists right now" — the picker renders a section per
 /// non-empty group. A runtime whose CLI is installed but whose engine is not
@@ -395,7 +395,7 @@ pub struct SpawnOptions {
     pub podman_images: Vec<String>,
 }
 
-/// Enumerate the spawn targets the Session Picker can offer (SI-3, #1366).
+/// Enumerate the spawn targets the Session Picker can offer (#1366).
 ///
 /// Called when the picker opens, so it reflects the host's live state rather
 /// than a cached snapshot: shells and WSL distributions come from the same

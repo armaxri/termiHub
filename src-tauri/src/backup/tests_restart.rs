@@ -1,4 +1,4 @@
-//! Backup → staged restore → **app restart** journeys (PROD-068, #3509, #3515,
+//! Backup → staged restore → **app restart** journeys (#3509, #3515,
 //! #4012).
 //!
 //! A restore never touches the live stores while the app runs: it stages the

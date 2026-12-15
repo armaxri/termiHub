@@ -1,4 +1,4 @@
-//! Biometric unlock of the master-password store (PROD-064).
+//! Biometric unlock of the master-password store.
 //!
 //! The master password is **not** weakened or replaced: it stays the only way
 //! to set up the store, change it, or enable biometric unlock, and the

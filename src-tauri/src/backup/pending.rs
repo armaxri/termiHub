@@ -1,4 +1,4 @@
-//! Startup half of a backup restore (PROD-068): swap a committed, staged
+//! Startup half of a backup restore: swap a committed, staged
 //! restore into the config directory **before any store is loaded**, rolling
 //! every file back if one fails.
 //!

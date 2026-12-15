@@ -22,7 +22,7 @@ use crate::utils::migrate::{
 
 const WOL_DEVICES_FILE: &str = "wol-devices.json";
 
-/// On-disk shape of `wol-devices.json` (also read by the unified backup, PROD-068).
+/// On-disk shape of `wol-devices.json` (also read by the unified backup).
 #[derive(Serialize, Deserialize)]
 pub(crate) struct WolDevicesFile {
     /// Schema version. Files written before versioning have none and are read
@@ -30,7 +30,7 @@ pub(crate) struct WolDevicesFile {
     #[serde(default = "current_version")]
     pub(crate) version: String,
     pub(crate) devices: Vec<WolDevice>,
-    /// Unknown top-level fields, carried through a save verbatim (PER-010).
+    /// Unknown top-level fields, carried through a save verbatim.
     #[serde(flatten, default)]
     pub(crate) extra: Map<String, Value>,
 }
@@ -52,7 +52,7 @@ impl Default for WolDevicesFile {
 impl VersionedStore for WolDevicesFile {
     const STORE_NAME: &'static str = WOL_DEVICES_FILE;
     /// Bump together with a `migrate` step if the shape ever changes; the
-    /// unified backup (PROD-068) takes the version from here.
+    /// unified backup takes the version from here.
     const CURRENT_VERSION: u32 = 1;
 
     fn salvage(value: serde_json::Value, file_name: &str) -> Salvage<Self> {

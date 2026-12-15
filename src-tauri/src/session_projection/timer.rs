@@ -1,4 +1,4 @@
-//! Backend reconnect timer driver — Phase 4 step 2 of the stateless-UI migration
+//! Backend reconnect timer driver of the stateless UI
 //! (#2203, part of #2152 / #2139).
 //!
 //! The auto-reconnect backoff loop used to time itself in the frontend: a

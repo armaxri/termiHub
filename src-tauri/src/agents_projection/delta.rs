@@ -1,4 +1,4 @@
-//! The incremental (PERF-006) publish core of the `agents` region (#2888).
+//! The incremental publish core of the `agents` region (#2888).
 //!
 //! The region view is
 //! `{ "agents": [AgentEntry…], "definitions": {…}, "folders": {…}, "sessions": {…} }`

@@ -1,4 +1,4 @@
-//! Scheduled automations (PROD-043, schema v3 since #5818).
+//! Scheduled automations (schema v3 since #5818).
 //!
 //! A [`config::Schedule`] runs a stored automation against an explicit
 //! set of targets — saved connection ids or a named broadcast group, never

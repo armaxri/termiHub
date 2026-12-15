@@ -1,4 +1,4 @@
-//! App-settings authority — Phase 5 of the stateless-UI migration
+//! App-settings authority of the stateless UI
 //! (#2227, part of #2153 / #2139).
 //!
 //! Moves the app-settings slice the frontend drives in `appStore` (the

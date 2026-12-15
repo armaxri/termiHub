@@ -63,7 +63,7 @@ impl ConnectionStorage {
         // then the text with the bad bytes replaced.
         let (data, bad_utf8) = read_store_text(&self.file_path, FILE_NAME)?;
 
-        // Version gate first (PER-001/PER-004): read the on-disk `version` before
+        // Version gate first: read the on-disk `version` before
         // the typed parse. A current/older file loads (or migrates) as usual; a
         // NEWER file is left completely intact and reported — never treated as
         // corrupt and reset. Only a genuinely-unparseable file falls through to
@@ -120,8 +120,8 @@ impl ConnectionStorage {
                 });
             }
             // Genuinely unparseable at/below the current version: the shared
-            // rule (ERR2-002) backs the file up to a fresh `.bak`, salvages per
-            // node on the migrated document (PER-004/PER2-007), and rewrites it
+            // rule backs the file up to a fresh `.bak`, salvages per
+            // node on the migrated document, and rewrites it
             // only once the backup is on disk.
             LoadOutcome::Corrupt(detail) => match bad_utf8 {
                 Some(encoding) => format!("{encoding}; {detail}"),
@@ -151,7 +151,7 @@ impl ConnectionStorage {
     }
 
     /// Rewrite legacy (load-order-disambiguated) plugin connection-type ids to
-    /// their stable `plugin:<plugin-id>:<type>` form (PLG-007), resolving them
+    /// their stable `plugin:<plugin-id>:<type>` form, resolving them
     /// against the plugins installed next to this file. A connection whose
     /// plugin is not installed is kept unchanged. When anything was rewritten the
     /// result is persisted right away (best-effort) so the resolution sticks even
@@ -167,7 +167,7 @@ impl ConnectionStorage {
         }
     }
 
-    /// The PLG-007 legacy plugin type-id resolver for this store's config
+    /// The legacy plugin type-id resolver for this store's config
     /// directory, so other readers of connection configs (external files,
     /// imports — #3343) resolve against the same installed plugins.
     pub fn legacy_type_resolver(&self) -> Option<termihub_core::connection::LegacyTypeIdResolver> {
@@ -178,7 +178,7 @@ impl ConnectionStorage {
     ///
     /// Takes the on-disk `ConnectionStore` (nested tree format). Before writing,
     /// [`guard_not_newer`] refuses to overwrite a file written by a newer schema
-    /// version (PER-004), so an older build can never clobber a newer one's
+    /// version, so an older build can never clobber a newer one's
     /// connections. (`save_flat` routes through here, so it is guarded too.)
     pub fn save_store(&self, store: &ConnectionStore) -> Result<()> {
         self.guard_not_newer()?;
@@ -194,7 +194,7 @@ impl ConnectionStorage {
     /// Save flat in-memory data to disk by first building the nested tree.
     ///
     /// The flat in-memory model never holds the file's unknown top-level
-    /// fields, so they are re-read from disk and carried forward (PER2-005) —
+    /// fields, so they are re-read from disk and carried forward —
     /// only after the version guard passed, so they come from a same-or-older
     /// schema.
     pub fn save_flat(&self, flat: &FlatConnectionStore) -> Result<()> {
@@ -230,10 +230,10 @@ impl ConnectionStorage {
     }
 }
 
-/// Granular per-node recovery (PER-004) of a readable-but-invalid
-/// `connections.json` document (already migrated — PER2-007): every tree node
+/// Granular per-node recovery of a readable-but-invalid
+/// `connections.json` document (already migrated): every tree node
 /// and agent entry that still parses is kept, the corrupt ones are dropped with
-/// a warning each, and the unknown top-level fields ride along (PER2-005).
+/// a warning each, and the unknown top-level fields ride along.
 /// A non-object document is unsalvageable (the caller resets).
 pub(crate) fn salvage_connection_store(
     value: &serde_json::Value,
@@ -772,7 +772,7 @@ mod tests {
             .type_id
     }
 
-    /// PLG-007: loading a pre-namespacing (v2) file rewrites legacy plugin type
+    /// Loading a pre-namespacing (v2) file rewrites legacy plugin type
     /// ids to `plugin:<id>:<type>` against the installed plugins, persists that as
     /// v3, keeps built-ins, resolves an ambiguous plain id deterministically, and
     /// keeps (never drops) a connection whose plugin is not installed.
@@ -900,7 +900,7 @@ mod tests {
         ));
     }
 
-    /// PARITY-008: a v3 file's SSH connections carrying the legacy
+    /// A v3 file's SSH connections carrying the legacy
     /// `resilientReconnect` key migrate to the unified `autoReconnect` key — an
     /// explicit `false` or `true` is preserved, an absent key stays absent
     /// (meaning "on") — including connections nested inside folders. The next
@@ -1440,7 +1440,7 @@ mod tests {
         }
     }
 
-    /// PER2-005: unknown top-level fields of connections.json survive a
+    /// Unknown top-level fields of connections.json survive a
     /// load → `save_flat` round-trip (save_flat used to rebuild the top level
     /// from scratch and drop them).
     #[test]
@@ -1462,7 +1462,7 @@ mod tests {
         assert_eq!(on_disk["futureTop"], serde_json::json!({"keep": true}));
     }
 
-    /// PER2-005: granular recovery keeps the unknown top-level fields too.
+    /// Granular recovery keeps the unknown top-level fields too.
     #[test]
     fn granular_recovery_keeps_unknown_top_level_fields() {
         let dir = TempDir::new().unwrap();
@@ -1481,7 +1481,7 @@ mod tests {
         assert_eq!(on_disk["futureTop"], 7, "{on_disk}");
     }
 
-    /// ERR2-002: a second corruption never overwrites the first backup.
+    /// A second corruption never overwrites the first backup.
     #[test]
     fn second_corruption_keeps_earlier_backup() {
         let dir = TempDir::new().unwrap();

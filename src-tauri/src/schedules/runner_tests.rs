@@ -238,7 +238,7 @@ async fn the_global_pause_stops_the_loop_from_firing() {
     assert_eq!(h.sink.fire_count(), 1);
 }
 
-/// App teardown (ARCH-007, #3105): the app-owned scheduler loop stops on the
+/// App teardown (#3105): the app-owned scheduler loop stops on the
 /// app cancellation token between ticks, teardown completes within its bound,
 /// and no schedule fires afterwards.
 #[tokio::test(start_paused = true)]

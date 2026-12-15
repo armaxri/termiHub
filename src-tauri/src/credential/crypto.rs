@@ -22,7 +22,7 @@ pub const NONCE_LEN: usize = 12;
 /// Current envelope format version — every new encryption is written at this
 /// version.
 ///
-/// # Versioning & migration contract (PER-008)
+/// # Versioning & migration contract
 ///
 /// The envelope format is versioned so the on-disk crypto (KDF, AEAD, layout)
 /// can be hardened over time without orphaning existing vaults. **Reads accept
@@ -362,7 +362,7 @@ pub fn encrypt_with_password(password: &str, plaintext: &[u8]) -> Result<Encrypt
 ///
 /// Callers (e.g. the import command) react to a wrong password without matching
 /// the human-readable English message, so classification survives localization
-/// or a reword of the text (I18N-010).
+/// or a reword of the text.
 ///
 /// [`WrongPassword`](DecryptError::WrongPassword) is the AEAD authentication
 /// failure: the password was wrong — or, indistinguishably, the ciphertext was
@@ -392,7 +392,7 @@ pub fn decrypt_with_password(
     envelope: &EncryptedEnvelope,
 ) -> std::result::Result<Vec<u8>, DecryptError> {
     // Accept any version in the supported range; reject the two out-of-range
-    // cases with distinct, non-corruption messages (PER-008). A newer-than-this
+    // cases with distinct, non-corruption messages. A newer-than-this
     // -build envelope is the recoverable rollback case, not data loss.
     match classify_envelope_version(envelope.version) {
         VersionSupport::Supported => {}
@@ -444,7 +444,7 @@ pub fn decrypt_with_password(
 
     // Authenticate with the envelope's OWN version, not the current one: the
     // version is bound as AAD, so a supported-but-older envelope must use its
-    // own version byte or a valid unlock would fail authentication (PER-008).
+    // own version byte or a valid unlock would fail authentication.
     let aad = aad_for_version(envelope.version);
     let payload = aes_gcm::aead::Payload {
         msg: &ciphertext,
@@ -453,7 +453,7 @@ pub fn decrypt_with_password(
     // AEAD authentication failure: the derived key (hence the password) is wrong,
     // or the ciphertext was tampered/corrupted — indistinguishable and handled
     // identically. Surface the locale-invariant `WrongPassword` discriminator so
-    // callers classify by variant, not by this English message (I18N-010).
+    // callers classify by variant, not by this English message.
     let mut plaintext = cipher
         .decrypt(nonce, payload)
         .map_err(|_| DecryptError::WrongPassword)?;
@@ -482,7 +482,7 @@ mod tests {
     fn wrong_password_returns_typed_variant() {
         // A wrong password must surface the locale-invariant `WrongPassword`
         // variant, so callers classify by type rather than by the English
-        // message (I18N-010) — a reworded or localized message must not change
+        // message — a reworded or localized message must not change
         // this outcome.
         let plaintext = b"secret data";
         let envelope = encrypt_with_password("correct-password", plaintext).unwrap();
@@ -643,7 +643,7 @@ mod tests {
             .contains("algorithm"));
     }
 
-    // --- PER-008: safe envelope version-range migration ---
+    // --- Safe envelope version-range migration ---
 
     #[test]
     fn newer_version_reports_distinct_message_not_corruption() {

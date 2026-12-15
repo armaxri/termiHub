@@ -1,6 +1,6 @@
 //! Every connection-config command that mutates (or reloads) the
 //! [`ConnectionManager`] re-folds its authoritative projection region through the
-//! single [`commit`] choke point (TAURI-006, #3762).
+//! single [`commit`] choke point (#3762).
 //!
 //! The commands are driven end to end against a `tauri::test::mock_app()` carrying
 //! the managed state `boot` wires: a real temp-dir [`ConnectionManager`], the

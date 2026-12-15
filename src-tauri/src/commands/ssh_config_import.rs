@@ -32,7 +32,7 @@ use crate::utils::errors::TerminalError;
 /// `proxy_jump` is the ordered, resolved hop chain (outermost → innermost,
 /// matching the shipped chain order).
 ///
-/// Generated to TypeScript as `SshConfigImportHost` via ts-rs (audit DUP-030).
+/// Generated to TypeScript as `SshConfigImportHost` via ts-rs.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(
@@ -63,8 +63,7 @@ pub struct ImportableHost {
 /// drops these straight into the editor's SSH fields, which the user reviews and
 /// edits before saving.
 ///
-/// Generated to TypeScript as `SshConfigImportConnection` via ts-rs (audit
-/// DUP-030).
+/// Generated to TypeScript as `SshConfigImportConnection` via ts-rs.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(

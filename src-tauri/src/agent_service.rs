@@ -12,14 +12,14 @@
 //! network `ensure_agent_status_poller`) with only the service-specific RPC/parse
 //! and write-back/emit differing. This module extracts that shared lifecycle into
 //! [`AgentStatusPoller`], parameterised by an [`AgentStatusPollDelegate`] that
-//! supplies the service-specific pieces (DUP-020).
+//! supplies the service-specific pieces.
 //!
 //! What is shared (identical across the three): the idempotent single-task spawn
 //! guard, the fixed-interval tick loop, snapshotting the poll targets, the
 //! self-reap when no agent-hosted instance remains, resolving the agent RPC
 //! client fresh each tick, running the blocking status batch on a `spawn_blocking`
 //! thread, and aborting the task on shutdown. The task is owned by the app-wide
-//! [`AppTasks`] tracker (ARCH-007, #3105): it breaks on the app cancellation
+//! [`AppTasks`] tracker (#3105): it breaks on the app cancellation
 //! token and teardown awaits it, bounded.
 //!
 //! What stays service-specific (the delegate): which instances to poll, the
@@ -339,7 +339,7 @@ pub struct AgentStatusPoller {
     /// `Some` while the task is running; the task self-reaps this to `None` once no
     /// instance remains, and [`stop`](Self::stop) aborts it on shutdown.
     slot: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
-    /// Owner of the poller task (ARCH-007, #3105): the task is spawned through
+    /// Owner of the poller task (#3105): the task is spawned through
     /// it and breaks on its cancellation token, so app teardown stops and
     /// awaits it. A standalone (never shut down) registry for [`new`](Self::new).
     tasks: AppTasks,
@@ -385,7 +385,7 @@ impl AgentStatusPoller {
 
         let handle = self.tasks.spawn(async move {
             loop {
-                // App teardown (ARCH-007) wins over the next tick: the loop has
+                // App teardown wins over the next tick: the loop has
                 // nothing in flight between ticks, so breaking here is safe.
                 tokio::select! {
                     _ = cancel.cancelled() => break,
@@ -699,7 +699,7 @@ mod tests {
         poller.stop();
     }
 
-    /// App teardown (ARCH-007, #3105): a poller owned by the app's [`AppTasks`]
+    /// App teardown (#3105): a poller owned by the app's [`AppTasks`]
     /// breaks on the app cancellation token — mid-sleep, without waiting for its
     /// next tick — and `shutdown` completes well within its bound.
     #[tokio::test(start_paused = true)]

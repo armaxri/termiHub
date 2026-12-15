@@ -7,10 +7,9 @@
 //! steady-state I/O loop in `io_task`) frames them with one
 //! [`LineSplitter`], which:
 //!
-//! - decodes only complete lines, so a character split across chunks survives
-//!   (AGT2-001);
+//! - decodes only complete lines, so a character split across chunks survives;
 //! - caps a line at [`MAX_LINE_LEN`](termihub_core::ipc::ndjson::MAX_LINE_LEN)
-//!   without ever buffering past it (AGT2-003);
+//!   without ever buffering past it;
 //! - scans each byte once (no quadratic rescans or tail copies).
 //!
 //! An over-cap line is a protocol error: [`frame`] logs it and reports

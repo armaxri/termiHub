@@ -21,8 +21,8 @@ use crate::utils::errors::TerminalError;
 
 /// Map a connection-config backend failure — persistence, import/export, or
 /// folder/agent CRUD (all `anyhow::Result`) — into a typed [`TerminalError`]
-/// carrying the structured IPC error envelope (ARCH-006 / TAURI-008 / ERR-008
-/// Phase 2). The exact `Display` text the command previously surfaced as a raw
+/// carrying the structured IPC error envelope.
+/// The exact `Display` text the command previously surfaced as a raw
 /// `String` is preserved verbatim as the payload (the same top-level
 /// `e.to_string()` these commands returned before). These are generic
 /// backend-operation failures with no more specific existing variant, so they
@@ -36,7 +36,7 @@ fn config_error(e: impl std::fmt::Display) -> TerminalError {
 ///
 /// Every connection-config command that changes (or reloads) what the
 /// [`ConnectionManager`] holds names the regions it feeds here, and the fold
-/// runs through [`commit`] — the single choke point (TAURI-006, #3762). No
+/// runs through [`commit`] — the single choke point (#3762). No
 /// command calls a `fold_*_from_manager` directly, so a new mutation cannot
 /// persist without also re-folding its authoritative region.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +78,7 @@ impl Fold {
 static COMMIT_LOCK: Mutex<()> = Mutex::new(());
 
 /// The single choke point every `ConnectionManager` mutation command goes
-/// through (TAURI-006, #3762), and the **only** writer of the regions it folds
+/// through (#3762), and the **only** writer of the regions it folds
 /// (#2831).
 ///
 /// Runs `op` — the persisted mutation plus any same-step side effect that must
@@ -180,7 +180,7 @@ pub struct ConnectionData {
 
 /// An error encountered when loading an external connection file.
 ///
-/// The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030).
+/// The TypeScript DTO is generated from this struct via ts-rs.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -678,7 +678,7 @@ pub fn preview_import(json: String) -> Result<ImportPreview, TerminalError> {
 /// Serializes adjacently-tagged as `{ "kind": "wrongPassword", "message": … }`
 /// or `{ "kind": "other", "message": … }`, so the import dialog offers the
 /// re-promptable wrong-password affordance by branching on a stable `kind`
-/// rather than substring-matching the English error text (I18N-010). The
+/// rather than substring-matching the English error text. The
 /// `message` stays populated for display/logging in every case.
 #[derive(Debug, Serialize, thiserror::Error)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -752,7 +752,7 @@ pub struct ConnectionImportResult {
 ///
 /// A wrong decryption password surfaces as a typed
 /// [`ImportError::WrongPassword`] (stable `kind`), so the frontend can offer a
-/// tailored re-prompt without parsing the English message (I18N-010).
+/// tailored re-prompt without parsing the English message.
 ///
 /// This is async because Argon2id key derivation is CPU-intensive.
 #[tauri::command]
@@ -998,7 +998,7 @@ mod tests {
         assert_eq!(value["message"], "Failed to parse import data");
     }
 
-    // ── Typed error envelope (ARCH-006 / TAURI-008 / ERR-008 Phase 2) ─────────
+    // ── Typed error envelope ────────────────────────────────────────
     //
     // These guard the String → TerminalError retype of the connection-config
     // commands (save/delete/move/reorder connections & folders & agents,

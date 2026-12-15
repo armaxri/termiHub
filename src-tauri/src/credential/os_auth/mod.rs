@@ -1,4 +1,4 @@
-//! OS-level user verification (#3433, PROD-064).
+//! OS-level user verification (#3433).
 //!
 //! termiHub asks the operating system to confirm that the person at the
 //! keyboard is the logged-in user before two sensitive operations:

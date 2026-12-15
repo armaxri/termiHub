@@ -1,4 +1,4 @@
-//! Tauri builder assembly (ARCH-002 / TAURI-009, Slice C).
+//! Tauri builder assembly.
 //!
 //! The `tauri::Builder::default().plugin(..).manage(..)` prelude that used to sit
 //! inline in [`crate::run`], extracted verbatim into [`build`]. It registers the
@@ -9,8 +9,8 @@
 //! .build(..).run(..)` chain, which stays in `run()` verbatim.
 //!
 //! `NetworkManager` is deliberately **not** managed here: it needs the resolved
-//! config dir + `AppHandle` and is constructed fully-initialised inside `setup()`
-//! (TAURI-001 / ARCH-011), like every other late-bound manager.
+//! config dir + `AppHandle` and is constructed fully-initialised inside `setup()`,
+//! like every other late-bound manager.
 
 use std::sync::Arc;
 
@@ -56,7 +56,7 @@ pub(crate) fn build(
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_cli::init())
-        // Owned background-task registry (ARCH-007): app-lifetime spawn sites
+        // Owned background-task registry: app-lifetime spawn sites
         // register here so teardown can cancel + await them deterministically.
         .manage(app_tasks::AppTasks::new())
         .manage(crate::agent_service::events::ServiceEvents::default())
@@ -67,7 +67,7 @@ pub(crate) fn build(
         // NetworkManager needs the resolved config dir + AppHandle, neither of
         // which exists here. It is therefore constructed fully-initialised inside
         // `setup()` (below) and `manage`d there, like every other late-bound
-        // manager — avoiding a register-then-mutate step (TAURI-001 / ARCH-011).
+        // manager — avoiding a register-then-mutate step.
         .manage(x_server_manager.clone())
         .manage(x_server_consent_registry.clone())
         .manage(spawn::handler::PendingSpawn::default())
@@ -86,7 +86,7 @@ pub(crate) fn build(
         // `tunnel.*` intents. Wired beside the existing typed commands (strangler).
         .manage(AgentDeployCancellation::default())
         .manage(log_buffer)
-        // Live file-log verbosity control (OBS-009): the reload handle captured
+        // Live file-log verbosity control: the reload handle captured
         // when the subscriber was built, or `None` if the log file could not be
         // opened this run.
         .manage(file_log::FileLogReload(file_reload_handle))
@@ -98,7 +98,7 @@ pub(crate) fn build(
         // allowance (#2266). Fails closed on any bad request (see `plugin_protocol`).
         .register_uri_scheme_protocol(plugin_protocol::PLUGIN_URI_SCHEME, plugin_protocol::handle);
 
-    // Single-instance enforcement (per user) — findings PER-005 / SM-025.
+    // Single-instance enforcement (per user).
     // A second launch of the app focuses the already-running window and exits,
     // so two copies can never clobber each other's shared config / last-session
     // files (neither store takes a cross-process lock; `last_session` is
@@ -126,8 +126,8 @@ pub(crate) fn build(
 
     // In test mode (TERMIHUB_TEST_BRIDGE_PORT set), inject the bridge globals into
     // the webview before boot so the in-app WebSocket client connects out to the
-    // runner — the cross-platform test transport (issue #801). Test-bridge-only
-    // (SEC-005): the whole block is compiled out of release builds.
+    // runner — the cross-platform test transport (issue #801). Test-bridge-only:
+    // the whole block is compiled out of release builds.
     #[cfg(feature = "test-bridge")]
     if let Some(plugin) = crate::utils::test_bridge::test_bridge_plugin() {
         // Logging the build marker keeps it in the binary, where the harness

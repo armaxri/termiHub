@@ -30,7 +30,7 @@ use termihub_core::protocol::methods::{
     UpdateAuthToken, CONNECTIONS_CREATE, CONNECTIONS_FOLDERS_UPDATE, CONNECTIONS_UPDATE,
 };
 
-// ── Structured IPC error envelope (ARCH-006 / TAURI-008 / ERR-008 Phase 2) ────
+// ── Structured IPC error envelope ────
 //
 // Every agent command below returns [`TerminalError`] so it delivers the
 // structured `{ code, message, details }` envelope (#3168) rather than an opaque
@@ -51,7 +51,7 @@ fn blocking_join_error(e: impl std::fmt::Display) -> TerminalError {
     TerminalError::InternalError(e.to_string())
 }
 
-// ── Typed connections.* params (AGT-028) ─────────────────────────────────────
+// ── Typed connections.* params ───────────────────────────────────────────────
 //
 // The connection-management commands used to forward the frontend's payload to
 // the agent as an opaque `serde_json::Value`, so a frontend↔agent key drift
@@ -242,7 +242,7 @@ fn disconnect_reason(end_hosted_sessions: Option<bool>) -> AgentEndReason {
 /// Returns `true` when a live agent received the sever, `false` for an unknown or
 /// already-dead agent.
 ///
-/// Test-bridge-only (SEC-005): the command and its gate are compiled out of
+/// Test-bridge-only: the command and its gate are compiled out of
 /// release builds along with the rest of the test bridge, so a shipped binary
 /// exposes no agent-transport-sever hook at all.
 #[cfg(feature = "test-bridge")]
@@ -281,7 +281,7 @@ fn sever_transport_gated<F: FnOnce() -> bool>(
 /// Sweep every agent whose I/O task has already died (`alive == false`).
 ///
 /// Manual resource-hygiene escape hatch surfaced in the Open Connections panel
-/// (G6, #1239). Returns the ids that were pruned.
+/// (#1239). Returns the ids that were pruned.
 #[tauri::command]
 pub fn prune_dead_agents(
     agent_manager: State<'_, Arc<dyn AgentRpcClient>>,
@@ -297,7 +297,7 @@ pub fn prune_dead_agents(
 /// Cancel while connecting aborts the blocking SSH + initialize handshake
 /// promptly instead of waiting out the connect timeout; the connect path then
 /// emits `disconnected` (single writer). Returns whether a connecting agent was
-/// found. No-op if the connect already finished (G1, #1235).
+/// found. No-op if the connect already finished (#1235).
 #[tauri::command]
 pub fn cancel_connect_agent(
     agent_id: String,
@@ -393,14 +393,14 @@ pub async fn request_agent_deferred_update(
             // This command is the banner's "Apply Now", which never carries a
             // binary path — the agent applies the update it already staged (with
             // the digest it recorded at download). A path pushed here without a
-            // digest would fail closed at the agent's apply-time check (AGT-004).
+            // digest would fail closed at the agent's apply-time check.
             expected_sha256: None,
-            // Likewise the agent re-verifies the signature it staged (AGT-005).
+            // Likewise the agent re-verifies the signature it staged.
             signature: None,
-            // AGT-003 (#3213): the agent instance's update auth token, read out
+            // #3213: the agent instance's update auth token, read out
             // of band over this desktop's SSH session.
             auth_token: manager.update_auth_token(&agent_id),
-            // No binary is pushed here, so there is nothing to pin (SEC-006).
+            // No binary is pushed here, so there is nothing to pin.
             pinned_version: None,
         })
         .map_err(|e| {
@@ -446,7 +446,7 @@ pub async fn cancel_agent_deferred_update(
     let manager = agent_manager.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let params = serde_json::to_value(AgentCancelDeferredUpdateParams {
-            // AGT-003: gated like the other update RPCs.
+            // Gated like the other update RPCs.
             auth_token: manager.update_auth_token(&agent_id),
         })
         .map_err(|e| {
@@ -499,7 +499,7 @@ pub struct CoordinatedUpdateResponse {
     pub remaining_clients: Vec<String>,
 }
 
-/// Request a coordinated agent update (#1602, SI-5).
+/// Request a coordinated agent update (#1602).
 ///
 /// Sends `agent.request_update` over JSON-RPC (#1351). The agent broadcasts an
 /// `agent.update_pending` notice to every *other* connected host, gives them a
@@ -528,9 +528,9 @@ pub async fn request_agent_update(
             // digest — the agent verifies against the digest it staged with.
             expected_sha256: None,
             signature: None,
-            // AGT-003 (#3213): the agent instance's update auth token.
+            // #3213: the agent instance's update auth token.
             auth_token: manager.update_auth_token(&agent_id),
-            // No binary is pushed here, so there is nothing to pin (SEC-006).
+            // No binary is pushed here, so there is nothing to pin.
             pinned_version: None,
             ack_timeout_secs: None,
         })
@@ -616,8 +616,8 @@ pub async fn list_agent_host_sessions(
         .unwrap_or_else(|e| Err(blocking_join_error(e)))
 }
 
-/// Explicitly **take over** an agent session another desktop holds (#3369,
-/// SM-003 single-attach): a takeover `connection.attach` that evicts the other
+/// Explicitly **take over** an agent session another desktop holds (#3369
+/// single-attach): a takeover `connection.attach` that evicts the other
 /// desktop (which is shown "Taken over by another desktop" with Reclaim). Only
 /// ever sent from the user's confirmed Take over action; the frontend then opens
 /// a tab bound to the session.
@@ -883,7 +883,7 @@ pub async fn detect_agent_arch(config: RemoteAgentConfig) -> Result<RemoteArchIn
 /// Async because it creates an SSH terminal session (blocking network I/O).
 /// Registers a cancellation token (keyed by `agent_id`) so [`cancel_agent_setup`]
 /// can abort the in-flight SFTP upload / script injection between steps and roll
-/// back the partial upload (G10, #1242).
+/// back the partial upload (#1242).
 #[tauri::command]
 pub async fn setup_remote_agent(
     agent_id: String,
@@ -922,7 +922,7 @@ pub async fn setup_remote_agent(
 /// Fires the per-agent cancellation token registered by [`setup_remote_agent`] /
 /// [`deploy_agent`] / [`update_agent`] so the background SFTP upload + script
 /// injection aborts between steps and rolls back the partial upload, instead of
-/// running to completion. Returns whether a run was in flight (G10, #1242).
+/// running to completion. Returns whether a run was in flight (#1242).
 #[tauri::command]
 pub fn cancel_agent_setup(
     agent_id: String,
@@ -1177,7 +1177,7 @@ async fn run_coordinated_update(
     // 3. Unix: dispatch the coordinated RPC. The agent notifies other hosts,
     //    waits out the window, then self-applies from the staged path. Carry the
     //    SHA-256 the desktop computed for the uploaded bytes so the agent
-    //    re-verifies the staged binary before the swap (AGT-004).
+    //    re-verifies the staged binary before the swap.
     let rpc_agent = agent_id.clone();
     let rpc_manager = manager.clone();
     let version = env!("CARGO_PKG_VERSION").to_string();
@@ -1234,10 +1234,10 @@ async fn run_coordinated_update(
 /// The `agent.request_update` params of a coordinated desktop push (#1616).
 ///
 /// The pushed binary is the agent that ships with this desktop, so it is pinned
-/// to the desktop's own `version` (SEC-006, #3213): the agent then accepts it even
+/// to the desktop's own `version` (#3213): the agent then accepts it even
 /// when it is older than the running agent (a matched downgrade) — and refuses it
 /// if the binary's embedded version differs. `auth_token` is the agent instance's
-/// update auth token (AGT-003), read out of band over this desktop's SSH session.
+/// update auth token, read out of band over this desktop's SSH session.
 fn coordinated_push_params(
     binary_path: String,
     version: String,
@@ -1277,7 +1277,7 @@ fn coordinated_deploy_result(value: &Value) -> AgentDeployResult {
 }
 
 /// Parse an `agent.request_update` reply into the [`CoordinatedUpdateResponse`]
-/// returned to the frontend (DUP-001). Shares the typed [`AgentRequestUpdateResult`]
+/// returned to the frontend. Shares the typed [`AgentRequestUpdateResult`]
 /// parse with [`coordinated_deploy_result`].
 fn coordinated_update_response(value: &Value) -> CoordinatedUpdateResponse {
     let AgentRequestUpdateResult {
@@ -1297,7 +1297,7 @@ fn coordinated_update_response(value: &Value) -> CoordinatedUpdateResponse {
 }
 
 /// Deserialize an `agent.request_update` reply into the shared
-/// [`AgentRequestUpdateResult`] DTO (DUP-001). A malformed reply degrades to the
+/// [`AgentRequestUpdateResult`] DTO. A malformed reply degrades to the
 /// all-default outcome the pre-migration hand-parser's `unwrap_or` produced.
 fn parse_request_update_result(value: &Value) -> AgentRequestUpdateResult {
     serde_json::from_value::<AgentRequestUpdateResult>(value.clone()).unwrap_or(
@@ -1358,7 +1358,7 @@ mod tests {
         assert!(!cancel_deferred_update_response(json!({})));
     }
 
-    // ── coordinated push params (AGT-003 / SEC-006, #3213) ───────────────
+    // ── coordinated push params (#3213) ──────────────────────────────────
 
     #[test]
     fn coordinated_push_pins_the_desktop_version_and_carries_the_token() {
@@ -1395,7 +1395,7 @@ mod tests {
         assert!(wire.get("authToken").is_none());
     }
 
-    // ── decode_agent_params (AGT-028) ───────────────────────────────────────
+    // ── decode_agent_params ─────────────────────────────────────────────────
 
     #[test]
     fn decode_agent_params_accepts_canonical_create_payload() {
@@ -1586,7 +1586,7 @@ mod tests {
         );
     }
 
-    // ── Typed error envelope (ARCH-006 / TAURI-008 / ERR-008 Phase 2) ─────────
+    // ── Typed error envelope ────────────────────────────────────────
     //
     // The agent commands now return `TerminalError` (the structured
     // `{code,message,details}` envelope, #3168) instead of `String`. Most simply

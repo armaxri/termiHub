@@ -376,7 +376,7 @@ where
 
 /// Background thread: resolve binary, upload it + script, execute script.
 ///
-/// `cancel` is checked before each network step (G10, #1242); firing it aborts
+/// `cancel` is checked before each network step (#1242); firing it aborts
 /// the setup before the next step and rolls back a partial upload so no lingering
 /// background transfer or half-written binary remains.
 // One extra param over the clippy limit: the cancellation token is threaded
@@ -487,7 +487,7 @@ fn run_setup_background(
     // Windows hosts use a different upload location and an install command
     // injected directly into the terminal (no POSIX `sh` setup script). POSIX
     // hosts upload into a fresh private dir, never a shared `/tmp` name
-    // (AGT2-002, #4287).
+    // (#4287).
     let upload_dir = if is_windows {
         None
     } else {
@@ -577,7 +577,7 @@ fn run_setup_background(
     }
 
     // A cancel that landed during the upload must not leave the temp binary
-    // behind or inject any install commands — roll it back and stop (G10, #1242).
+    // behind or inject any install commands — roll it back and stop (#1242).
     if bail_if_cancelled(cancel).is_err() {
         rollback_uploaded_binary(&sftp_session, upload_path);
         report_setup_cancelled(
@@ -774,7 +774,7 @@ fn installs_agent(end: ShellEnd) -> bool {
 }
 
 /// Emit a `cancelled` progress event and show the cancellation in the visible
-/// terminal so the user gets feedback that the setup was aborted (G10, #1242).
+/// terminal so the user gets feedback that the setup was aborted (#1242).
 fn report_setup_cancelled(
     is_windows: bool,
     agent_id: &str,
@@ -793,7 +793,7 @@ fn report_setup_cancelled(
     inject_commands(session_manager, session_id, &line, rt_handle);
 }
 
-/// Best-effort removal of a partially uploaded binary after a cancel (G10, #1242).
+/// Best-effort removal of a partially uploaded binary after a cancel (#1242).
 ///
 /// The binary is uploaded to a temp path (a private upload dir on POSIX, the
 /// upload name on Windows) before the install step moves it into place, so
@@ -1176,7 +1176,7 @@ fn inject_commands(
 /// This avoids the shell echoing raw `printf` commands.  The user only
 /// sees the `sh …/setup.sh` invocation (same pattern as the normal setup
 /// flow) followed by the styled error output. The script goes into a fresh
-/// private upload dir, never a shared `/tmp` name (AGT2-002, #4287).
+/// private upload dir, never a shared `/tmp` name (#4287).
 fn inject_error_script(
     sftp_session: &SshSession,
     session_manager: &SessionManager,

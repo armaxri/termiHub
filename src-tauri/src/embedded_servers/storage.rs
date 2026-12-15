@@ -68,7 +68,7 @@ impl EmbeddedServerStorage {
     ///   refuse to overwrite it afterwards;
     /// * corrupt → backed up to a fresh `.bak[.N]`, then salvaged per server, or
     ///   reset only when even the container is unparseable; never rewritten when
-    ///   the backup failed (ERR2-002).
+    ///   the backup failed.
     pub fn load_with_recovery(&self) -> Result<RecoveryResult<EmbeddedServerStore>> {
         if !self.file_path.exists() {
             return Ok(RecoveryResult {
@@ -111,8 +111,8 @@ impl EmbeddedServerStorage {
             LoadOutcome::Corrupt(detail) => detail,
         };
 
-        // Corrupt: the shared rule (ERR2-002) backs the file up to a fresh
-        // `.bak`, salvages per server (PER-004), and rewrites only once the
+        // Corrupt: the shared rule backs the file up to a fresh
+        // `.bak`, salvages per server, and rewrites only once the
         // backup is on disk. Verbatim: the salvaged entries may still carry
         // legacy plaintext passwords the manager has yet to migrate into the
         // credential store (#3514); stripping them here would lose the only copy.
@@ -361,7 +361,7 @@ mod tests {
         assert!(backup.exists());
     }
 
-    /// ERR2-002: a second corruption never overwrites the first backup.
+    /// A second corruption never overwrites the first backup.
     #[test]
     fn second_corruption_keeps_earlier_backup() {
         let dir = TempDir::new().unwrap();
@@ -377,7 +377,7 @@ mod tests {
         assert_eq!(fs::read_to_string(second).unwrap(), "corrupt again!!!");
     }
 
-    /// PER-004 granular salvage: a file with one valid server and one corrupt
+    /// Granular salvage: a file with one valid server and one corrupt
     /// entry keeps the valid server and drops only the corrupt one (rather than
     /// resetting every embedded server the user configured).
     #[test]

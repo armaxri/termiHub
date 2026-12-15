@@ -226,7 +226,7 @@ pub trait EventEmitter: Clone + Send + Sync + 'static {
     /// which is terminal on every path (#3089).
     ///
     /// `auth_failed` classifies the failure at the source from the typed core error
-    /// (`SessionError::AuthFailed`) **before** it is stringified (SM-005): a genuine
+    /// (`SessionError::AuthFailed`) **before** it is stringified: a genuine
     /// auth rejection folds the distinct, non-retryable terminal `AuthFailed` state
     /// instead of the transient `Failed`, so the frontend surfaces "fix credentials
     /// & reconnect" rather than a generic connect error.
@@ -266,7 +266,7 @@ impl<R: tauri::Runtime> EventEmitter for tauri::AppHandle<R> {
     fn emit_output(&self, event: &TerminalOutputEvent) -> bool {
         use crate::window::{OutputEmitTarget, WindowManager};
         use tauri::Manager;
-        // PERF-004: narrow this hot-path emit to the window that hosts the
+        // Narrow this hot-path emit to the window that hosts the
         // session, instead of broadcasting every byte to every window (each of
         // which would then deserialize and discard output for sessions it does
         // not render). The `session_id → window` ownership map (#1900/#1939) is
@@ -442,8 +442,8 @@ pub(super) struct SessionEntry {
     /// session. Set by the frontend via `set_session_line_ending`; defaults to
     /// [`LineEnding::Lf`] until then.
     pub(super) line_ending: LineEnding,
-    /// Cancellation handle for this session's detached output-reader task
-    /// (CONC-011). The reader is spawned with [`tokio::spawn`] and its
+    /// Cancellation handle for this session's detached output-reader task.
+    /// The reader is spawned with [`tokio::spawn`] and its
     /// `JoinHandle` is dropped, so without this the task can only stop once it
     /// happens to observe the output channel reaching EOF — which relies on the
     /// backend's `disconnect()` promptly dropping the sender. Holding this token
@@ -462,7 +462,7 @@ pub(super) struct SessionEntry {
 }
 
 /// Entry access the desktop session-ownership map offers its helpers
-/// (finding DUP-010, #3095 Slice B).
+/// (#3095).
 ///
 /// The manager owns its sessions in a core [`Sessions<SessionEntry>`] container.
 /// The static helpers that detached tasks and the borrowing facades use
@@ -553,7 +553,7 @@ pub struct PersistentAttach {
     /// The persistent session's new attached-tab count.
     pub count: u32,
     /// `true` when re-creating the desktop entry required a plain re-attach that
-    /// was refused because another desktop holds the session (SM-003): the entry
+    /// was refused because another desktop holds the session: the entry
     /// and tab binding are registered, but the tab must fold `Evicted`.
     pub held_by_peer: bool,
 }
@@ -564,7 +564,7 @@ pub struct AgentReattach {
     /// The fresh desktop session id the tab re-attaches terminal I/O to.
     pub session_id: String,
     /// `true` when the plain re-attach was refused because another desktop holds
-    /// the agent session (SM-003): the desktop entry is registered (so Reclaim
+    /// the agent session: the desktop entry is registered (so Reclaim
     /// works) but the tab must fold `Evicted`, not `Connected`, and never retry.
     pub held_by_peer: bool,
 }
@@ -692,20 +692,18 @@ pub struct SessionManager {
     /// [`super::persistent_controller::Recreating`].
     pub(super) persistent_recreations: super::persistent_controller::Recreations,
     /// Persistent sessions whose last re-creation another desktop refused as
-    /// held (SM-003), until a Reclaim (#6110): a later attach of the live
+    /// held, until a Reclaim (#6110): a later attach of the live
     /// session reports it held too, so its tab is folded `Evicted` as well.
     pub(super) held_persistent: Arc<StdMutex<HashSet<String>>>,
     /// Cancellation tokens for in-flight (still connecting) local sessions, keyed
     /// by the caller-supplied `connect_id`. Lets a Stop/close while connecting
     /// abort the handshake promptly instead of waiting out the timeout (#952).
     connecting: Arc<StdMutex<HashMap<String, CancellationToken>>>,
-    /// Capacity reservations for in-flight creates, keyed by the new session id
-    /// (CONC-004, DUP-010 Slice C). A connect runs without holding the
-    /// `sessions` lock, so without a reservation N concurrent connects could all
-    /// pass the `MAX_SESSIONS` check and overshoot it. Reserved via
-    /// [`Sessions::try_reserve`] under the `sessions` lock and released by
-    /// [`PendingCreateGuard`] (or on registration). Lock order is always
-    /// `sessions → pending_creates`; this lock is never held across an `await`.
+    /// Capacity reservations for in-flight creates, keyed by the new session id. A connect runs
+    /// without holding the `sessions` lock, so without a reservation N concurrent connects could
+    /// all pass the `MAX_SESSIONS` check and overshoot it. Reserved via [`Sessions::try_reserve`]
+    /// under the `sessions` lock and released by [`PendingCreateGuard`] (or on registration). Lock
+    /// order is always `sessions → pending_creates`; this lock is never held across an `await`.
     pending_creates: Arc<StdMutex<Reservations>>,
     /// Per-session 1 MiB scrollback capture (#1900), keyed by `session_id`.
     ///
@@ -829,7 +827,7 @@ fn initial_connect_failed_tab_id(connect_id: Option<&str>) -> Option<String> {
     (retry == "0" && !tab_id.is_empty()).then(|| tab_id.to_string())
 }
 
-/// Fold a connect the server rejected by authentication (SM-005, #3089): the
+/// Fold a connect the server rejected by authentication (#3089): the
 /// initial attempt (`:0`) folds the terminal `authFailed` directly; a later
 /// attempt uses the retry fold, which only applies while the region shows that
 /// user retry `connecting` (never over a backend redrive). A connect without a
@@ -1122,7 +1120,7 @@ impl SessionManager {
     }
 
     /// Validate a connection configuration **without persisting it or leaving a
-    /// live session** (UX-007).
+    /// live session**.
     ///
     /// Establishes the connection with the same cancellable connect path as
     /// [`create_connection`](Self::create_connection) — a local backend from the
@@ -1232,7 +1230,7 @@ impl SessionManager {
 
         // RDP's TCP / TLS / certificate / CredSSP run inside its helper after
         // `connect()` returned, so "connected" only means "helper started":
-        // await the real outcome (PARITY2-001, #4320). Backends that establish
+        // await the real outcome (#4320). Backends that establish
         // inside `connect()` (VNC, terminals) resolve at once.
         let verdict = match connection.graphical() {
             Some(backend) => {
@@ -1299,7 +1297,7 @@ impl SessionManager {
         let session_id = uuid::Uuid::new_v4().to_string();
 
         // Enforce the session limit across live sessions **and** in-flight
-        // creates (CONC-004): reserve a slot now, before the (possibly slow)
+        // creates: reserve a slot now, before the (possibly slow)
         // connect runs without the `sessions` lock. The guard releases the
         // reservation if this create fails or is cancelled.
         {
@@ -1344,7 +1342,7 @@ impl SessionManager {
         };
 
         // Attach the freshly-minted id to the connect span so every nested event
-        // (proxy handshake, local connect, initial command) groups under it (OBS-004).
+        // (proxy handshake, local connect, initial command) groups under it.
         tracing::Span::current().record("session_id", session_id.as_str());
 
         // Whether this connect re-attached the tab's own agent session after a
@@ -1356,7 +1354,7 @@ impl SessionManager {
             if let Some(aid) = agent_id {
                 // Wrap settings with the type information for the remote side.
                 // The desktop session id rides along so the agent logs this
-                // session under the same id (#3085, OBS-004).
+                // session under the same id (#3085).
                 let remote_settings = serde_json::json!({
                     "type": type_id,
                     "config": settings,
@@ -1439,7 +1437,7 @@ impl SessionManager {
                         || matches!(e, termihub_core::errors::SessionError::AuthCancelled);
                     if !cancelled {
                         // Classify the auth rejection from the typed core error
-                        // BEFORE it is stringified (SM-005 / I18N-001): a genuine
+                        // BEFORE it is stringified: a genuine
                         // `AuthFailed` folds the non-retryable terminal state, not
                         // a transient `Failed` — on a user retry too (#3089).
                         // Non-auth failures are unchanged (initial attempt only).
@@ -1452,8 +1450,8 @@ impl SessionManager {
                     // Preserve a genuine auth rejection as the typed `AuthFailed`
                     // (carrying the locale-independent code) so the frontend's
                     // destructive stale-credential discard gates on it
-                    // structurally rather than on English message text
-                    // (I18N-001). Non-auth failures keep `SpawnFailed`, unchanged.
+                    // structurally rather than on English message text.
+                    // Non-auth failures keep `SpawnFailed`, unchanged.
                     return Err(TerminalError::from_session_spawn(e));
                 }
                 (conn, None)
@@ -1491,12 +1489,12 @@ impl SessionManager {
         // (non-agent) session.
         let retained_agent_session_id = remote_session_id.clone();
 
-        // Deterministic-teardown handle for the output-reader task spawned below
-        // (CONC-011). Stored on the entry so `close_session` can cancel it; a
+        // Deterministic-teardown handle for the output-reader task spawned below.
+        // Stored on the entry so `close_session` can cancel it; a
         // clone is moved into the reader.
         let reader_cancel = CancellationToken::new();
 
-        // Frontend flow control (PERF2-002): a direct session's producer blocks
+        // Frontend flow control: a direct session's producer blocks
         // on the full output channel, so pausing the reader backpressures the
         // PTY. An agent-proxied session is wired only when its agent pauses too
         // (#4416); see `output_flow_for`.
@@ -1836,7 +1834,7 @@ impl SessionManager {
     }
 
     /// The output flow gate to wire into a new session's output reader
-    /// (PERF2-002, #4416), or `None` to leave it unpaused.
+    /// (#4416), or `None` to leave it unpaused.
     ///
     /// A direct session always gets one: its producer blocks on the full
     /// channel. An agent-proxied session gets one only when its agent supports
@@ -1857,7 +1855,7 @@ impl SessionManager {
         }
     }
 
-    /// Pause or resume a session's output stream (PERF2-002). The frontend
+    /// Pause or resume a session's output stream. The frontend
     /// pauses when xterm.js has too many unparsed bytes and resumes once it
     /// has drained; while paused the output reader stops reading, so the
     /// bounded channel and then the OS PTY buffer backpressure the program.
@@ -2002,7 +2000,7 @@ impl SessionManager {
             .map(|(sid, _)| sid.clone())
     }
 
-    /// The agent-hosted session of a frontend tab, if any (SM-003): its agent id
+    /// The agent-hosted session of a frontend tab, if any: its agent id
     /// and remote (agent) session id, resolved through the tab-id identity
     /// bridge (#2431) or the persistent session the tab is attached to (#6110).
     /// Tests read it; Reclaim resolves the session itself.
@@ -2039,7 +2037,7 @@ impl SessionManager {
             .collect()
     }
 
-    /// Explicit **Reclaim** of an evicted agent tab (SM-003, single-attach): send
+    /// Explicit **Reclaim** of an evicted agent tab (single-attach): send
     /// a takeover `connection.attach` for the tab's remote session, so this desktop
     /// controls it again and the desktop that took it over is evicted in turn.
     ///
@@ -2126,7 +2124,7 @@ impl SessionManager {
         let removed = self.sessions.lock().await.remove(session_id);
         let mut result = Ok(());
         if let Some(entry) = removed {
-            // Deterministically stop the detached output-reader task (CONC-011)
+            // Deterministically stop the detached output-reader task
             // instead of relying on `disconnect()` to close the output channel
             // and drive the reader to EOF. The reader observes the cancel, breaks
             // its recv loop, and still runs its end-of-stream cleanup, so the
@@ -2148,7 +2146,7 @@ impl SessionManager {
     }
 
     /// Drop this desktop's view of an agent session **another desktop took over**
-    /// (#3401, SM-003 single-attach) without ending the session itself.
+    /// (#3401 single-attach) without ending the session itself.
     ///
     /// The tab is `Evicted`: this desktop no longer controls the remote session,
     /// so a close of the tab must not send `connection.close` (that would kill the
@@ -2529,7 +2527,7 @@ impl SessionManager {
     /// Register `tab_id` as attached to the persistent session for `connection_id`.
     ///
     /// Returns the new attached-tab count, plus whether the re-attach was refused
-    /// because another desktop holds the session (SM-003, #3404 — the command
+    /// because another desktop holds the session (#3404 — the command
     /// then folds the tab `Evicted`). Returns an error if the session is not
     /// registered and cannot be reconnected.
     ///
@@ -2573,7 +2571,7 @@ impl SessionManager {
     /// the same live agent session id remains valid for the next drop.
     ///
     /// A plain re-attach refused because **another desktop holds the session**
-    /// (SM-003, #3404) still registers the desktop entry, identity bridge and
+    /// (#3404) still registers the desktop entry, identity bridge and
     /// output reader — the tab keeps its binding so an explicit Reclaim
     /// ([`reclaim_session`](Self::reclaim_session)) can take the session over and
     /// resume output on the same channel — and reports
@@ -2619,7 +2617,7 @@ impl SessionManager {
             info!(
                 tab_id,
                 remote_session_id,
-                "Re-attach refused: another desktop holds the session (SM-003); tab evicted"
+                "Re-attach refused: another desktop holds the session; tab evicted"
             );
         }
 
@@ -2628,7 +2626,7 @@ impl SessionManager {
         let files_only_watch = proxy.files_only_watch();
 
         // Deterministic-teardown handle for the re-attached session's output
-        // reader (CONC-011), mirroring the create path.
+        // reader, mirroring the create path.
         let reader_cancel = CancellationToken::new();
 
         // Flow control for the re-attached session (#4416), as on create.
@@ -2916,7 +2914,7 @@ impl SessionManager {
     /// `MAX_COALESCE_BYTES`) to reduce IPC overhead. `prompt_ready` is
     /// signalled on the first OSC 133 prompt-start mark (the initial-command
     /// readiness signal, #4345); `None` skips that scan. `flow` is the
-    /// frontend's pause/resume gate (PERF2-002); `None` never pauses.
+    /// frontend's pause/resume gate; `None` never pauses.
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn run_output_reader<E: EventEmitter, M: SessionMap>(
         session_id: String,
@@ -2931,7 +2929,7 @@ impl SessionManager {
         cancel: CancellationToken,
         flow: Option<OutputFlowGate>,
     ) -> bool {
-        // The mechanical forwarding loop (coalescing stream) now lives in the shared core pump (finding DUP-011); the
+        // The mechanical forwarding loop (coalescing stream) now lives in the shared core pump; the
         // desktop delivery — capture + transcript + emit — is injected via
         // `TerminalOutputSink`. The reader keeps its own `emitter` /
         // `session_loggers` handles for the tier-specific settle below, so the
@@ -2952,7 +2950,7 @@ impl SessionManager {
 
         // Every end — Eof, Cancelled, or a sink failure — settles the session
         // exactly as the original loop did after its `break`: emit the exit
-        // event and run cleanup (the drop-fold lives here, #2439 — the DUP-010
+        // event and run cleanup (the drop-fold lives here, #2439 — the
         // seam).
         run_output_pump(&session_id, &mut output_rx, &sink, Some(&cancel), &opts).await;
         Self::emit_and_cleanup(
@@ -3188,12 +3186,12 @@ impl SessionManager {
     }
 }
 
-/// File-operation seam (SFTP / file-browser family) carved out of this file
-/// (ARCH-002 / TAURI-009); a second `impl SessionManager` block lives there.
+/// File-operation seam (SFTP / file-browser family) carved out of this file;
+/// a second `impl SessionManager` block lives there.
 mod file_ops;
 
 /// Session-monitoring seam (monitoring lifecycle family) carved out of this
-/// file (ARCH-002 / TAURI-009); a second `impl SessionManager` block lives there.
+/// file; a second `impl SessionManager` block lives there.
 mod monitoring;
 
 /// Session → saved-connection bindings for relaunched transfers (#3876), and

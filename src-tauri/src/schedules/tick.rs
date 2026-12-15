@@ -1,4 +1,4 @@
-//! One schedule's tick decision (PROD-043): settle its in-flight run, then —
+//! One schedule's tick decision: settle its in-flight run, then —
 //! when it is due — pause-skip, missed-skip, overlap-skip, wait for a window,
 //! or fire. See the execution rules in [`super::manager`].
 

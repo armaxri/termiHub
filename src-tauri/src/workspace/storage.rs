@@ -35,11 +35,11 @@ impl WorkspaceStorage {
     ///
     /// Reads the on-disk `version` first: a current/older file is used as-is (or
     /// migrated forward), a **newer** file is left untouched and reported as a
-    /// warning (never reset — PER-004), and only a genuinely unparseable file is
+    /// warning (never reset), and only a genuinely unparseable file is
     /// backed up to `.bak` and reset to defaults.
     ///
     /// Legacy plugin connection-type ids in tabs' inline configs are rewritten to
-    /// their stable `plugin:<plugin-id>:<type>` form (PLG-007).
+    /// their stable `plugin:<plugin-id>:<type>` form.
     pub fn load_with_recovery(&self) -> Result<RecoveryResult<WorkspaceStore>> {
         let mut result = load_store_with_recovery::<WorkspaceStore>(&self.file_path, FILE_NAME)?;
         if let Some(config_dir) = self.file_path.parent() {
@@ -56,7 +56,7 @@ impl WorkspaceStorage {
         Ok(result)
     }
 
-    /// The PLG-007 legacy plugin type-id resolver for this store's config
+    /// The legacy plugin type-id resolver for this store's config
     /// directory, used to resolve imported workspaces' inline configs (#3343).
     pub fn legacy_type_resolver(&self) -> Option<termihub_core::connection::LegacyTypeIdResolver> {
         crate::connection::plugin_type_ids::legacy_resolver_beside(&self.file_path)
@@ -67,7 +67,7 @@ impl WorkspaceStorage {
     /// The write is atomic (temp file in the same directory + rename), so an
     /// interrupted save can never truncate the existing store and lose every
     /// saved workspace (#2318). Before writing, [`guard_not_newer`] refuses to
-    /// overwrite a file written by a newer schema version (PER-004).
+    /// overwrite a file written by a newer schema version.
     pub fn save(&self, store: &WorkspaceStore) -> Result<()> {
         guard_not_newer(
             &self.file_path,
@@ -150,7 +150,7 @@ mod tests {
         assert!(backup.exists());
     }
 
-    /// PER-004 granular salvage: a file with one valid workspace and one corrupt
+    /// Granular salvage: a file with one valid workspace and one corrupt
     /// entry keeps the valid workspace and drops only the corrupt one (rather
     /// than resetting every saved workspace).
     #[test]
@@ -192,7 +192,7 @@ mod tests {
         assert_eq!(reloaded.data.workspaces.len(), 1);
     }
 
-    /// PER-004 (the real downgrade hazard): a workspaces file written by a NEWER
+    /// (the real downgrade hazard): a workspaces file written by a NEWER
     /// schema version whose *structure* an older build cannot parse must never be
     /// wiped. Here `workspaces` is no longer an array — the old fast-path typed
     /// parse fails, and the pre-fix code would treat that as corruption, back it
@@ -220,7 +220,7 @@ mod tests {
         );
     }
 
-    /// PER-004 (write side): a save must refuse to overwrite a newer file and
+    /// (write side): a save must refuse to overwrite a newer file and
     /// leave it intact, so an in-version change can't clobber future data.
     #[test]
     fn save_refuses_to_overwrite_newer_file() {
@@ -238,7 +238,7 @@ mod tests {
         );
     }
 
-    /// PER-010: an unknown top-level field survives a load -> save round-trip
+    /// An unknown top-level field survives a load -> save round-trip
     /// instead of being silently dropped by the typed struct.
     #[test]
     fn unknown_field_survives_load_save_round_trip() {
@@ -338,7 +338,7 @@ mod tests {
         serde_json::from_str::<WorkspaceStore>(&after).expect("preserved store still parses");
     }
 
-    /// PLG-007: a legacy plugin type id in a tab's inline config is migrated to
+    /// A legacy plugin type id in a tab's inline config is migrated to
     /// the namespaced id on load.
     #[test]
     fn load_migrates_legacy_plugin_type_ids_in_inline_configs() {
@@ -376,7 +376,7 @@ mod tests {
         );
     }
 
-    /// PROD-052: a v1 file (no per-workspace settings) migrates forward to v2 on
+    /// A v1 file (no per-workspace settings) migrates forward to v2 on
     /// load, keeps every workspace, and is rewritten on disk as v2 once.
     #[test]
     fn v1_file_migrates_to_v2() {
@@ -399,7 +399,7 @@ mod tests {
         assert_eq!(on_disk["version"], "2", "migrated file is persisted as v2");
     }
 
-    /// PROD-052: per-workspace settings survive a save → load round trip and the
+    /// Per-workspace settings survive a save → load round trip and the
     /// file is always written as the current schema version.
     #[test]
     fn workspace_settings_round_trip_through_storage() {
@@ -442,7 +442,7 @@ mod tests {
         assert_eq!(settings.env_vars[0].key, "STAGE");
     }
 
-    /// PROD-052 downgrade safety: a build that only knows v1 must refuse to
+    /// Downgrade safety: a build that only knows v1 must refuse to
     /// overwrite a v2 file (which would silently drop every workspace's
     /// settings). Simulated with the shared guard at the old version.
     #[test]

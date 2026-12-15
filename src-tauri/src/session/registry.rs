@@ -12,7 +12,7 @@ use termihub_core::connection::{register_core_backends, ConnectionTypeRegistry};
 /// The shared core backends (local shell, serial, SSH, telnet, Docker, plus WSL
 /// on Windows) are registered via
 /// [`register_core_backends`](termihub_core::connection::register_core_backends),
-/// the single source the desktop and the agent both draw from (DUP-013). On top
+/// the single source the desktop and the agent both draw from. On top
 /// of that shared set the desktop adds its own feature-gated backends — FTP and
 /// the graphical remote-desktop types — which the agent does not host.
 pub fn build_desktop_registry() -> ConnectionTypeRegistry {
@@ -37,7 +37,7 @@ pub fn build_desktop_registry() -> ConnectionTypeRegistry {
     // remote-desktop layer works with no real VNC/RDP server (gated behind the
     // `mock-remote-desktop` feature, which is NOT enabled by default — it is a
     // test/demo backend opted into only by E2E/integration builds, so a shipping
-    // release never registers this type; see DEAD-001). It reports
+    // release never registers this type). It reports
     // `graphical: true`, so it routes through the GraphicalSessionManager into a
     // remote-desktop canvas tab. Real backends (VNC #1681, RDP #1682) register
     // here identically — this is the additive, data-driven seam.

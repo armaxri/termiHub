@@ -1,4 +1,4 @@
-//! Tests for biometric unlock of the master-password store (PROD-064).
+//! Tests for biometric unlock of the master-password store.
 //!
 //! Everything runs against [`MockVerifier`] and an in-memory [`MemorySlot`]:
 //! no test touches the real OS keychain or pops a real prompt.

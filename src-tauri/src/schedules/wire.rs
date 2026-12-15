@@ -1,4 +1,4 @@
-//! Wire types of the scheduler (PROD-043) and the pure helpers that validate
+//! Wire types of the scheduler and the pure helpers that validate
 //! editor input and fold window reports into a recorded result.
 
 use chrono::{DateTime, Utc};

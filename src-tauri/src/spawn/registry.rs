@@ -2056,7 +2056,7 @@ mod linux {
 
         /// The `uca.xml` content that registers `entries`, worked out from
         /// the file as it is now. Fails, writing nothing, when the file cannot
-        /// be read or is not a complete actions document (REL-23, #7316).
+        /// be read or is not a complete actions document (#7316).
         fn plan_thunar(&self, entries: &[ShellEntry], exe_path: &str) -> Result<String> {
             let ours: Vec<thunar::Action> = entries
                 .iter()
@@ -2790,7 +2790,7 @@ mod linux {
             }
         }
 
-        /// REL-23 (#7316): a `uca.xml` termiHub cannot read completely stops
+        /// #7316: a `uca.xml` termiHub cannot read completely stops
         /// the registration before anything is written, and stays as it was.
         #[test]
         fn thunar_unparseable_uca_stops_the_registration_untouched() {

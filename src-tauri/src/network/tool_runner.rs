@@ -1,5 +1,5 @@
 //! One code path for every built-in network tool, locally and on an agent
-//! (#3731, DUP-027).
+//! (#3731).
 //!
 //! Every network diagnostic — ping, ping sweep, port scan, traceroute, DNS,
 //! open ports, Wake-on-LAN — runs a core [`Tool`](termihub_core::tool::Tool)

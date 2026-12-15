@@ -1,6 +1,6 @@
 //! Embedded-server passwords in the credential store (#3514).
 //!
-//! FTP login passwords and HTTP Basic-auth passwords (PROD-0035) used to be
+//! FTP login passwords and HTTP Basic-auth passwords used to be
 //! written in plaintext to `embedded_servers.json`. They now live in the same
 //! credential store as connection passwords (master password / OS keychain),
 //! following the connection pattern: **store on save, strip from the JSON,

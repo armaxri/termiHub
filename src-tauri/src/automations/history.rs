@@ -154,7 +154,7 @@ pub struct AutomationRunHistoryStore {
     /// by file name (`macro-runs.json`, `runs.json`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub migrated_from: BTreeMap<String, LegacyRunsRecord>,
-    /// Unknown top-level keys, preserved verbatim (PER-010).
+    /// Unknown top-level keys, preserved verbatim.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }

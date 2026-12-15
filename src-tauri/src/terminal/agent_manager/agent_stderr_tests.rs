@@ -1,4 +1,4 @@
-//! Tests for the desktop re-emit of the agent's framed stderr (#2854, OBS-004).
+//! Tests for the desktop re-emit of the agent's framed stderr (#2854).
 
 use std::io;
 use std::sync::{Arc, Mutex};

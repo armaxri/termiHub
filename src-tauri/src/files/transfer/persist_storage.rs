@@ -1,10 +1,10 @@
-//! Reading/writing the persisted transfer-queue JSON file (PROD-0011).
+//! Reading/writing the persisted transfer-queue JSON file.
 //!
 //! Mirrors `crate::automations::storage`: the
 //! write is atomic (temp file + rename) so an interrupted save cannot truncate
-//! the queue into invalid JSON (PER-003), and it goes through the shared
+//! the queue into invalid JSON, and it goes through the shared
 //! schema-migration / downgrade-safety layer (`crate::utils::migrate`) so a
-//! newer-version file is never clobbered (PER-004) and a corrupt file recovers
+//! newer-version file is never clobbered and a corrupt file recovers
 //! per-entry rather than resetting the whole queue.
 
 use std::fs;
@@ -21,7 +21,7 @@ use crate::utils::migrate::{guard_not_newer, load_store_with_recovery, Versioned
 
 const FILE_NAME: &str = "transfers.json";
 
-/// Handles reading/writing the `transfers.json` file (PROD-0011).
+/// Handles reading/writing the `transfers.json` file.
 pub struct TransferPersistenceStorage {
     file_path: PathBuf,
 }
@@ -41,14 +41,14 @@ impl TransferPersistenceStorage {
 
     /// Load with recovery via the shared schema-migration layer: a current/older
     /// file is used as-is (or migrated forward), a **newer** file is left
-    /// untouched and reported as a warning (never reset — PER-004), and only a
+    /// untouched and reported as a warning (never reset), and only a
     /// genuinely unparseable file is backed up to `.bak` and reset.
     pub fn load_with_recovery(&self) -> Result<RecoveryResult<PersistedTransferStore>> {
         load_store_with_recovery::<PersistedTransferStore>(&self.file_path, FILE_NAME)
     }
 
     /// Save the store to disk (pretty-printed JSON, atomically). Refuses to
-    /// overwrite a file written by a newer schema version (PER-004).
+    /// overwrite a file written by a newer schema version.
     pub fn save(&self, store: &PersistedTransferStore) -> Result<()> {
         guard_not_newer(
             &self.file_path,
@@ -151,7 +151,7 @@ mod tests {
         assert!(storage.file_path.with_extension("json.bak").exists());
     }
 
-    /// PER-004 granular salvage: one valid + one corrupt entry keeps the valid
+    /// Granular salvage: one valid + one corrupt entry keeps the valid
     /// one and drops only the corrupt one.
     #[test]
     fn corrupt_entry_is_dropped_and_rest_survive() {
@@ -179,7 +179,7 @@ mod tests {
         assert!(storage.file_path.with_extension("json.bak").exists());
     }
 
-    /// PER-004: a newer-version file is left untouched and reported, never reset.
+    /// A newer-version file is left untouched and reported, never reset.
     #[test]
     fn newer_version_file_is_preserved() {
         let dir = TempDir::new().unwrap();

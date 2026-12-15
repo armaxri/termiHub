@@ -9,7 +9,7 @@
 //! [`remote_desktop_subscribe_frames`] (#4291).
 
 //!
-//! # Window ownership (#3388, SM-003 single-attach for windows)
+//! # Window ownership (#3388 single-attach for windows)
 //!
 //! A graphical session is controlled by exactly one window — the same
 //! `session → window` map ([`WindowManager`]) that gates terminal input and

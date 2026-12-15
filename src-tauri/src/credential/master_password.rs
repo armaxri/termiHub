@@ -24,7 +24,7 @@ use crate::utils::fs::write_atomic;
 
 /// Why an unlock attempt failed.
 ///
-/// Distinguishing these lets the UI (G8, #1144) offer the right recovery: a
+/// Distinguishing these lets the UI (#1144) offer the right recovery: a
 /// retry for a wrong password, but a "reset store" affordance when the file is
 /// unreadable/corrupt so the user isn't stuck in an infinite wrong-password loop.
 #[derive(Debug)]
@@ -36,7 +36,7 @@ pub enum UnlockFailure {
     Corrupted(String),
     /// The credentials file was written by a *newer* version of termiHub than
     /// this one (`version > ENVELOPE_VERSION`) — the auto-update-then-rollback
-    /// case (PER-008). This is neither corruption nor a wrong password: updating
+    /// case. This is neither corruption nor a wrong password: updating
     /// termiHub will read it, so the UI must NOT offer a destructive reset.
     NewerVersion { found: u32 },
 }
@@ -178,7 +178,7 @@ impl MasterPasswordStore {
     }
 
     /// Decrypt the credentials file, distinguishing a wrong password from a
-    /// corrupt/unreadable file (G8, #1144).
+    /// corrupt/unreadable file (#1144).
     ///
     /// A failure to read, parse, base64-decode, or version-check the envelope is
     /// [`UnlockFailure::Corrupted`]; only an authenticated-decryption failure
@@ -192,7 +192,7 @@ impl MasterPasswordStore {
 
     /// Unlock with an already-derived vault key instead of the master password.
     ///
-    /// Used by biometric unlock (PROD-064): the key was captured from an
+    /// Used by biometric unlock: the key was captured from an
     /// unlocked store when the user opted in and is released from the OS
     /// credential store only after a successful OS user verification. The key
     /// is authenticated exactly like a password-derived one — a stale key (the
@@ -207,7 +207,7 @@ impl MasterPasswordStore {
     ///
     /// The salt is regenerated whenever the master password changes, so its
     /// fingerprint identifies the key a biometric-unlock enrollment was made
-    /// for (PROD-064). Reads only non-secret envelope metadata.
+    /// for. Reads only non-secret envelope metadata.
     pub fn file_salt(&self) -> std::result::Result<Vec<u8>, UnlockFailure> {
         Ok(self.read_sealed()?.salt)
     }
@@ -215,7 +215,7 @@ impl MasterPasswordStore {
     /// A copy of the in-memory vault key and the salt it was derived with, or
     /// `None` when the store is locked.
     ///
-    /// Only used to enroll biometric unlock (PROD-064) after the master
+    /// Only used to enroll biometric unlock after the master
     /// password has been re-verified; the copy is zeroized on drop.
     pub(crate) fn key_material(&self) -> Option<(zeroize::Zeroizing<Vec<u8>>, Vec<u8>)> {
         let salt = self
@@ -242,7 +242,7 @@ impl MasterPasswordStore {
             .map_err(|e| UnlockFailure::Corrupted(format!("invalid file format: {e}")))?;
 
         // Accept any version in the supported range; split the two out-of-range
-        // cases (PER-008). A too-old file is terminal corruption-class; a
+        // cases. A too-old file is terminal corruption-class; a
         // newer-than-this-build file is the recoverable rollback case and must
         // NOT be flagged corrupt, or the UI would offer a destructive reset.
         match classify_envelope_version(envelope.version) {
@@ -318,7 +318,7 @@ impl MasterPasswordStore {
         let nonce = Nonce::from_slice(&sealed.nonce);
 
         // Authenticate with the envelope's own version (bound as AAD), not the
-        // current one, so a supported-but-older vault authenticates (PER-008).
+        // current one, so a supported-but-older vault authenticates.
         let aad = aad_for_version(sealed.version);
         let payload = aes_gcm::aead::Payload {
             msg: &sealed.ciphertext,
@@ -356,7 +356,7 @@ impl MasterPasswordStore {
     }
 
     /// Delete the on-disk credentials file, if present, and clear in-memory
-    /// state. Used to recover from a corrupt store (G8, #1144): after reset the
+    /// state. Used to recover from a corrupt store (#1144): after reset the
     /// store returns to the `Unavailable` state so the user can set it up afresh.
     pub fn reset(&self) -> Result<()> {
         self.lock();
@@ -405,7 +405,7 @@ impl MasterPasswordStore {
     /// Re-derives the key from the password with the salt and Argon2 cost the
     /// in-memory key was derived with, and compares it with that key. Used to
     /// re-authenticate the user before sensitive operations (changing the
-    /// master password, exporting the vault — PROD-063).
+    /// master password, exporting the vault).
     ///
     /// Returns `Ok(false)` for a wrong password and an error when the store is
     /// locked (there is no in-memory key to compare against).
@@ -451,7 +451,7 @@ impl MasterPasswordStore {
         let new_cost = Argon2Cost::current();
 
         // Seal and write the vault under the new key *before* touching the
-        // in-memory key (PER2-003, #4295). If the write fails, the store keeps
+        // in-memory key (#4295). If the write fails, the store keeps
         // the old key, so memory still matches the file on disk and the next
         // save does not silently re-key the vault to the rejected password.
         let creds = self.credentials_snapshot()?;
@@ -675,7 +675,7 @@ impl CredentialStore for MasterPasswordStore {
     /// Atomic batch write: every entry is applied to the in-memory map and the
     /// vault file is re-sealed **once**. If that save fails, the map is restored
     /// to its previous values so memory and disk stay consistent — the store
-    /// never ends up half-imported (PROD-063).
+    /// never ends up half-imported.
     fn set_many(&self, entries: &[(CredentialKey, String)]) -> Result<()> {
         let mut previous: Vec<(String, Option<String>)> = Vec::with_capacity(entries.len());
         {
@@ -786,7 +786,7 @@ mod tests {
         assert!(!store.is_unlocked());
     }
 
-    // --- G8 (#1144): distinguish wrong-password from corrupt-file failures ---
+    // --- (#1144): distinguish wrong-password from corrupt-file failures ---
 
     #[test]
     fn unlock_classified_wrong_password_reports_wrong_password() {
@@ -833,7 +833,7 @@ mod tests {
     fn unlock_classified_newer_version_reports_newer_variant() {
         // A newer-than-this-build version is the rollback case: it must classify
         // as the distinct `NewerVersion` variant, NOT `Corrupted` — otherwise the
-        // UI offers a destructive reset for a recoverable downgrade (PER-008).
+        // UI offers a destructive reset for a recoverable downgrade.
         let dir = tempfile::tempdir().unwrap();
         let store = make_store(dir.path());
         store.setup("pw").unwrap();
@@ -880,7 +880,7 @@ mod tests {
 
     #[test]
     fn save_always_writes_current_envelope_version() {
-        // Upgrade-on-write contract (PER-008): every save stamps ENVELOPE_VERSION,
+        // Upgrade-on-write contract: every save stamps ENVELOPE_VERSION,
         // so a vault read at a supported-but-older version is transparently
         // re-sealed at the current version on its next mutation. Only v1 exists
         // today, so this asserts the write side of that contract directly.
@@ -898,7 +898,7 @@ mod tests {
 
     #[test]
     fn unlock_classified_newer_version_not_corrupted_message() {
-        // PER-008: a store written by a newer build (rollback case) must give a
+        // A store written by a newer build (rollback case) must give a
         // distinct "newer version" message and must NOT be reported as corrupt —
         // otherwise a recoverable downgrade looks like data loss and the UI would
         // offer a destructive "reset store".
@@ -1299,7 +1299,7 @@ mod tests {
         assert!(CredentialKey::from_map_key("nodelimiter").is_none());
     }
 
-    // --- PROD-063: re-auth + atomic batch writes for the vault import ---
+    // --- Re-auth + atomic batch writes for the vault import ---
 
     #[test]
     fn verify_password_accepts_correct_and_rejects_wrong() {
@@ -1387,7 +1387,7 @@ mod tests {
         assert!(store.set_many(&[(key, "v".to_string())]).is_err());
     }
 
-    // --- failed writes leave memory and disk in agreement (PER2-003, #4295) ---
+    // --- failed writes leave memory and disk in agreement (#4295) ---
 
     /// Assert the vault on disk still opens with `password` and holds `entry`.
     fn assert_disk_opens_with(dir: &Path, password: &str, entry: (&CredentialKey, &str)) {

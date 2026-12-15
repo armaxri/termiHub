@@ -32,7 +32,7 @@ ftp = ["termihub-core/ftp"]
 # (#1680) is E2E-testable with no real VNC/RDP server. Gated so the registration
 # is `#[cfg(feature = "mock-remote-desktop")]`.
 #
-# NOT in `default` (DEAD-001): a protocol-less test/demo backend must never
+# NOT in `default`: a protocol-less test/demo backend must never
 # compile into a shipping release, where it would appear as a user-selectable
 # "Mock Remote Desktop" connection type (only hidden behind the experimental
 # toggle). Opt in explicitly for E2E/integration builds with
@@ -43,7 +43,7 @@ mock-remote-desktop = ["termihub-core/mock-remote-desktop"]
 # Cross-platform WebSocket test bridge (#801) used to drive the app from the
 # Python system-test harness (`tests/system/`).
 #
-# NOT in `default` (SEC-005): the bridge injects scripts/flags into the webview
+# NOT in `default`: the bridge injects scripts/flags into the webview
 # and, when active, relaxes the app's Content-Security-Policy to permit its
 # loopback `ws://` socket. That test scaffolding must never compile into a
 # shipping release, where merely setting `TERMIHUB_TEST_BRIDGE_PORT` would
@@ -152,8 +152,8 @@ tokio-util = { version = "0.7", features = ["rt"] }
 async-trait = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking", "json"] }
 semver = "1"
-# Constant-time comparison of the master-password derived key (LIBBE2-005,
-# #4363). Already in the workspace tree via termihub-core.
+# Constant-time comparison of the master-password derived key
+# (#4363). Already in the workspace tree via termihub-core.
 subtle = "2"
 dirs = "6"
 # Host name for a generated SSH key's `user@host` comment (#6967). Already in
@@ -172,7 +172,7 @@ quick-xml = "0.41"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["registry", "fmt", "env-filter"] }
 chrono = "0.4"
-# ZIP writer/reader: the "Export diagnostics" bundle (OBS-010, all platforms) and,
+# ZIP writer/reader: the "Export diagnostics" bundle (all platforms) and,
 # on Windows, VcXsrv acquisition (X server provisioning: download + extract).
 zip = { workspace = true }
 argon2 = "0.5"
@@ -183,7 +183,7 @@ tauri-plugin-clipboard-manager = "2.3.2"
 tauri-plugin-cli = "2"
 # Single-instance enforcement (per user): a second launch focuses the running
 # window and exits, so two copies can never clobber each other's shared config /
-# last-session files (findings PER-005 / SM-025). Registered in `lib.rs` only for
+# last-session files (findings). Registered in `lib.rs` only for
 # installed release builds — gated `#[cfg(not(debug_assertions))]` so the parallel
 # dev-checkout workflow keeps running many debug copies, and skipped at runtime in
 # portable mode where separate data dirs mean separate copies legitimately coexist.
@@ -233,7 +233,7 @@ objc2-app-kit = { version = "0.3", features = [
 # macOS Keychain backend for the `keyring` crate.
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 # OS user verification (Touch ID / login password) via LocalAuthentication for
-# keychain-export re-authentication and biometric unlock (#3433, PROD-064).
+# keychain-export re-authentication and biometric unlock (#3433).
 # Same objc2 family (and maintainer) as the objc2 crates above; Zlib OR
 # Apache-2.0 OR MIT. `block2` provides the evaluatePolicy reply block.
 objc2-local-authentication = { version = "0.3", default-features = false, features = [
@@ -257,7 +257,7 @@ windows = { version = "0.58", features = [
     "Win32_Foundation",
     # Windows Hello user verification (`UserConsentVerifier` + the Win32
     # window-parenting interop) for keychain-export re-authentication and
-    # biometric unlock (#3433, PROD-064).
+    # biometric unlock (#3433).
     "Foundation",
     "Security_Credentials_UI",
     "Win32_System_WinRT",
@@ -365,7 +365,7 @@ zbus = "5"
 # and the in-process SSH test server for the app-log secrecy test (#4011).
 termihub-core = { path = "../core", features = ["agent-update-signing-test-support", "plugin-index-signing-test-support", "ssh-test-support", "fixture-test-support", "shell-test-support"] }
 # Paused-clock time control (`tokio::test(start_paused)`) for deterministic
-# timeout tests — the owned-task shutdown bounded-timeout path (ARCH-007) is
+# timeout tests — the owned-task shutdown bounded-timeout path is
 # verified without a wall-clock sleep. Dev-only: absent from the release binary.
 tokio = { version = "1", features = ["test-util"] }
 # Property tests over the shadow LayoutStore's tree transitions (#2151); the
@@ -388,16 +388,15 @@ shlex = "1"
 # version `termihub-core` already builds.
 socket2 = "0.5"
 # The agent's authoritative JSON-RPC parameter structs, for the per-PR
-# `connection.files.*` wire-contract round-trip test in `session::remote_proxy`
-# (audit AGT-001, AGT-009, TBE-009). Only the agent's dependency-light
+# `connection.files.*` wire-contract round-trip test in `session::remote_proxy`.
+# Only the agent's dependency-light
 # `protocol` lib slice is pulled in — no live agent or Docker required.
 termihub-agent = { path = "../agent" }
-# Generate the TypeScript DTOs from their Rust source of truth, killing the
-# hand-duplicated TS↔Rust interfaces behind audit findings DUP-030/MOCK-005/
-# AGT-028. The `#[derive(TS)]` and `#[ts(...)]` attrs are gated behind
-# `#[cfg_attr(test, …)]`, so ts-rs is compiled ONLY under `cargo test` and is
-# entirely absent from the release binary (`cargo build`). Generation = running
-# the emitted `export_bindings_*` tests; a CI gate then fails on stale output.
+# Generate the TypeScript DTOs from their Rust source of truth, so the TS↔Rust interfaces are never
+# hand-duplicated. The `#[derive(TS)]` and `#[ts(...)]` attrs are gated behind `#[cfg_attr(test,
+# …)]`, so ts-rs is compiled ONLY under `cargo test` and is entirely absent from the release binary
+# (`cargo build`). Generation = running the emitted `export_bindings_*` tests; a CI gate then fails
+# on stale output.
 ts-rs = "12"
 # Parse the crate's own sources in the window-creation guard test (#4024): no
 # synchronous Tauri command may reach `WebviewWindowBuilder` (WebView2 deadlock

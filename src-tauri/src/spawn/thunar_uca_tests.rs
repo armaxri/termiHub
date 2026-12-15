@@ -1,5 +1,5 @@
 //! Thunar's `uca.xml` is the user's file: termiHub never rebuilds it from a
-//! document it could not read completely (REL-23, #7316). Every test works in
+//! document it could not read completely (#7316). Every test works in
 //! a throwaway directory, never in the real `~/.config/Thunar`.
 
 use super::*;

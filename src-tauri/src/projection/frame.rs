@@ -237,7 +237,7 @@ pub struct DiffFrame {
 ///
 /// The default shape is an RFC 6902 JSON-Patch subset (`add` / `remove` /
 /// `replace`). [`DiffOp::Semantic`] is the per-domain compact-op escape hatch
-/// reserved by the design; it is **unused** in Phase 1.
+/// reserved by the design; it is currently **unused**.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -257,8 +257,8 @@ pub enum DiffOp {
     },
     /// RFC 6902 `remove`.
     Remove { path: String },
-    /// Escape hatch: a compact per-domain semantic op. Reserved, unused in
-    /// Phase 1; has no RFC 6902 mapping and is never emitted by the default
+    /// Escape hatch: a compact per-domain semantic op. Reserved and unused;
+    /// has no RFC 6902 mapping and is never emitted by the default
     /// structural differ.
     Semantic {
         name: String,

@@ -19,7 +19,7 @@
 //! [`migrate_schedules`] runs in the boot migration, right after the library
 //! migration, so it sees the id map. It copies the v1/v2 file to
 //! `schedules.json.pre-automations.bak` once before rewriting it. A v2 build
-//! then refuses to overwrite the v3 file (PER-004) and reports it unreadable
+//! then refuses to overwrite the v3 file and reports it unreadable
 //! instead of discarding it. The in-memory migration of the versioned-store
 //! gate (a restored backup, or a boot whose automation migration failed) has
 //! no id map: it marks each action with its `legacySource`, and the next

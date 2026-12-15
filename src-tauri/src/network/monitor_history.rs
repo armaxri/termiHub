@@ -1,4 +1,4 @@
-//! Persisted check history for the HTTP monitors (PROD-032 follow-up, #3462).
+//! Persisted check history for the HTTP monitors (#3462).
 //!
 //! An HTTP monitor polls its URL continuously, and each monitor's rolling buffer
 //! of checks used to live only in the panel's React state — so a monitor's chart
@@ -97,7 +97,7 @@ pub struct HttpMonitorHistoryStore {
     #[serde(default)]
     pub monitors: Vec<HttpMonitorSeries>,
     /// Unknown top-level keys, captured verbatim so an older app preserves
-    /// fields a newer version added rather than dropping them on save (PER-010).
+    /// fields a newer version added rather than dropping them on save.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -121,7 +121,7 @@ impl crate::utils::migrate::VersionedStore for HttpMonitorHistoryStore {
     const STORE_NAME: &'static str = "http-monitor-history.json";
     const CURRENT_VERSION: u32 = HTTP_MONITOR_HISTORY_VERSION;
 
-    /// Per-entry salvage (PER-004): drop only the individually-corrupt monitor
+    /// Per-entry salvage: drop only the individually-corrupt monitor
     /// series instead of resetting every monitor's history.
     fn salvage(value: serde_json::Value, file_name: &str) -> crate::utils::migrate::Salvage<Self> {
         crate::utils::migrate::salvage_list_store::<Self, HttpMonitorSeries>(
