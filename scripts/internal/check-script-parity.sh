@@ -87,6 +87,7 @@ ALLOWLIST=(
   # Isolated macOS signing phases (#5781): run by release.yml's macOS-only
   # sign-macos-* jobs and build-app's macOS legs, plus its local macOS dry run.
   "scripts/internal/macos-release-signing.sh"       # CI-only helper/app signing phases (macOS)
+  "scripts/internal/macos-actool-preflight.sh"      # CI-only macOS .icon compile check before tauri build
   "scripts/internal/test-macos-release-signing.sh"  # macOS-only throwaway-identity dry run
   # Branch protection as code (#3675): admin-only maintainer tool around
   # `gh api`; Git Bash works on Windows.

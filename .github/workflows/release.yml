@@ -1325,6 +1325,13 @@ jobs:
           echo "enabled=true" >> "$GITHUB_OUTPUT"
           echo "config=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
 
+      # The layered macOS icon (#7576) is compiled by actool inside tauri build,
+      # which reports only "failed to run actool" (#7609). Compile it here first
+      # with the bundler's arguments so a failure prints actool's own reason.
+      - name: Preflight actool on the layered macOS icon
+        shell: bash
+        run: scripts/internal/macos-actool-preflight.sh
+
       - name: Build Tauri app for release
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
