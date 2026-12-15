@@ -40,6 +40,7 @@ exclude = [
     "crates/rdp-sidecar",
     "crates/vendor/serial2",
     "crates/plugin-runner/fuzz",
+    "crates/agent/fuzz",
 ]
 resolver = "2"
 

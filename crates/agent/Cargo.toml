@@ -46,6 +46,10 @@ ftp = ["termihub-core/ftp"]
 # The same gate governs the `TERMIHUB_AGENT_SKIP_DOCKER_PROBE` test hatch
 # (`src/handler/dispatch.rs`): a default release agent ignores it.
 test-hooks = []
+# Exposes the transport loop's request pre-parsers and the session-daemon frame
+# codec from the library, for the fuzz crate outside the workspace
+# (`crates/agent/fuzz`, #7665). Adds no code to the agent binary.
+fuzz-api = []
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }
@@ -134,6 +138,9 @@ windows-sys = { version = "0.59", features = [
 
 [dev-dependencies]
 serde_json = { workspace = true }
+# The request pre-parser agreement property (#7665, src/io/wire_agreement_tests.rs).
+# Already in the workspace tree via termihub-core's dev-dependencies.
+proptest = "1"
 # Deterministic test signing helpers for the self-update tests (#3330).
 # The in-process keyboard-interactive SSH server for the relayed OTP end-to-end
 # suite (#3436, tests/ki_prompt_integration.rs).

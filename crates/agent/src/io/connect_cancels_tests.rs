@@ -113,3 +113,31 @@ fn a_service_stop_is_peeked_by_its_instance() {
     let bad = r#"{"jsonrpc":"2.0","id":3,"method":"service.stop","params":{}}"#;
     assert_eq!(Peeked::of(bad), Peeked::Other);
 }
+
+/// #7665: jsonrpsee dispatches a create spelled with `\u` escapes or in the
+/// positional form; the loop must register it for cancellation too.
+#[test]
+fn an_escaped_or_positional_create_is_peeked() {
+    let escaped = r#"{"jsonrpc":"2.0","id":7,"method":"connection.create","params":{}}"#;
+    assert_eq!(Peeked::of(escaped), Peeked::Create("7".to_string()));
+    let positional = r#"["2.0",7,"connection.create",{"type":"ssh"}]"#;
+    assert_eq!(Peeked::of(positional), Peeked::Create("7".to_string()));
+    let cancel = r#"["2.0",4,"request.cancel",{"id":7}]"#;
+    assert_eq!(
+        Peeked::of(cancel),
+        Peeked::Cancel {
+            id: json!(4),
+            params: Some(RequestCancelParams { id: json!(7) }),
+        }
+    );
+}
+
+/// #7665: a line jsonrpsee refuses is not dispatched, so the loop must not
+/// act on it either (a repeated member, a missing `jsonrpc`).
+#[test]
+fn a_line_jsonrpsee_refuses_is_not_peeked() {
+    let repeated = r#"{"jsonrpc":"2.0","id":3,"method":"agent.shutdown","method":"x"}"#;
+    assert_eq!(Peeked::of(repeated), Peeked::Other);
+    let bare = r#"{"id":3,"method":"agent.shutdown"}"#;
+    assert_eq!(Peeked::of(bare), Peeked::Other);
+}

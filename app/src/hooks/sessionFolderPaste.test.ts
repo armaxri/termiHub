@@ -236,7 +236,7 @@ describe("pasteFolderRecorded — linking files to the manifest (#3643)", () => 
       entry("b.txt", "/src/f/b.txt", 5),
     ]);
     let n = 0;
-    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, onRegistered) => {
+    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, _o, onRegistered) => {
       onRegistered?.(`t-${++n}`);
       return 5;
     });
@@ -271,7 +271,7 @@ describe("pasteFolderRecorded — linking files to the manifest (#3643)", () => 
   it("links nothing when the paste could not be recorded", async () => {
     vi.mocked(folderPasteBegin).mockRejectedValueOnce(new Error("no persistence"));
     vi.mocked(localListDir).mockResolvedValue([entry("a.txt", "/src/f/a.txt", 5)]);
-    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, onRegistered) => {
+    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, _o, onRegistered) => {
       onRegistered?.("t-1");
       return 5;
     });
@@ -285,7 +285,7 @@ describe("pasteFolderRecorded — linking files to the manifest (#3643)", () => 
   it("never fails the paste when linking fails", async () => {
     vi.mocked(folderPasteLinkTransfer).mockRejectedValueOnce(new Error("ipc down"));
     vi.mocked(localListDir).mockResolvedValue([entry("a.txt", "/src/f/a.txt", 5)]);
-    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, onRegistered) => {
+    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, _o, onRegistered) => {
       onRegistered?.("t-1");
       return 5;
     });
@@ -351,6 +351,7 @@ describe("retryInterruptedFolderPaste (#3630)", () => {
       "web-2",
       "/home/u/proj/b.txt",
       "/srv/proj/b.txt",
+      true,
       expect.any(Function)
     );
     expect(vi.mocked(folderPasteEnd)).toHaveBeenCalledWith("paste-2");
@@ -399,7 +400,7 @@ describe("retryInterruptedFolderPaste (#3630)", () => {
     ]);
     const { sessionSupportsTransferQueue } = await import("@/services/api");
     vi.mocked(sessionSupportsTransferQueue).mockResolvedValue(true);
-    vi.mocked(sessionUpload).mockImplementation(async (_s, local, _r, onRegistered) => {
+    vi.mocked(sessionUpload).mockImplementation(async (_s, local, _r, _o, onRegistered) => {
       onRegistered?.(`t:${local}`);
       return 50;
     });
@@ -449,7 +450,7 @@ describe("retryInterruptedFolderPaste — remote → local (#3912)", () => {
 
   it("downloads only the missing files over the reconnected session, recorded afresh", async () => {
     vi.mocked(getAllTabsAcrossGroupTrees).mockReturnValue([tab("web-2", "conn-web")]);
-    vi.mocked(sessionDownload).mockImplementationOnce(async (_s, _r, _l, onRegistered) => {
+    vi.mocked(sessionDownload).mockImplementationOnce(async (_s, _r, _l, _o, onRegistered) => {
       onRegistered?.("xfer-b");
       return 5;
     });
@@ -466,6 +467,7 @@ describe("retryInterruptedFolderPaste — remote → local (#3912)", () => {
       "web-2",
       "/srv/logs/b.log",
       "/home/u/logs/b.log",
+      true,
       expect.any(Function)
     );
     // The local folder is already there: it is merged into, not recreated.

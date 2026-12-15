@@ -302,7 +302,7 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     });
     await clickPaste();
     expect(calls("session_download_to_local_file")).toEqual([
-      { sessionId: "ssh-1", remotePath: "/srv/r.txt", localPath: "/home/r.txt" },
+      { sessionId: "ssh-1", remotePath: "/srv/r.txt", localPath: "/home/r.txt", overwrite: false },
     ]);
     expect(toastError).not.toHaveBeenCalled();
     expect(toastSuccess).toHaveBeenCalledWith(

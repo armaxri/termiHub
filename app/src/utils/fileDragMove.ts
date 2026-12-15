@@ -145,9 +145,15 @@ export interface WriteTargetOptions {
   overwrite?: boolean;
 }
 
-/** Where an upload lands: `destName` overrides the source's basename ("Keep Both"). */
+/**
+ * Where an upload lands: `destName` overrides the source's basename ("Keep
+ * Both"). `overwrite` only once the user confirmed replacing the file there
+ * (#7734); otherwise the upload refuses to write over one, and the refusal
+ * reaches the caller so its prompt can ask.
+ */
 export interface UploadTargetOptions {
   destName?: string;
+  overwrite?: boolean;
 }
 
 /**
@@ -204,6 +210,12 @@ export interface PasteOptions {
    * (#7728). Every other entry keeps its own name.
    */
   destNames?: Record<string, string>;
+  /**
+   * The user confirmed replacing what the destination already holds
+   * (#7734). Without it the transfer legs refuse to write over an existing
+   * file.
+   */
+  overwrite?: boolean;
 }
 
 /** Progress/success toast wording for a paste-like action. */

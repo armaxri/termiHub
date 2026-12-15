@@ -7,6 +7,10 @@ name: Plugin Sandbox Hardening (nightly)
 #   frame protocol (crates/plugin-runner/fuzz/), 60 s each, on a corpus cached between
 #   runs. The host treats the runner as an untrusted peer, so its decoder is
 #   fuzzed in both directions plus a structured round trip.
+# * agent-wire-fuzz — the cargo-fuzz targets over the app <-> agent wire
+#   parsers (crates/agent/fuzz/, #7665), 60 s each, same recipe: NDJSON line
+#   readers, the desktop's JSON-RPC and log side-band parsers, the agent's
+#   request pre-parsers against jsonrpsee, and the session-daemon frames.
 # * plugin-sandbox-perf — the performance gate (crates/core/tests/plugin_runner_perf.rs,
 #   release build): echo latency, throughput, 40-session fairness, helper cold
 #   start and idle RSS against the budget table in docs/testing/performance.md. Any breach fails.
@@ -150,6 +154,72 @@ jobs:
         with:
           name: plugin-ipc-fuzz-artifacts-${{ matrix.branch }}
           path: crates/plugin-runner/fuzz/artifacts/
+          if-no-files-found: ignore
+
+  agent-wire-fuzz:
+    needs: setup
+    name: Agent wire fuzz (${{ matrix.branch }})
+    runs-on: ubuntu-latest
+    # Toolchain + cargo-fuzz install, an ASan build of the agent and 5 x 60 s of
+    # fuzzing.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: ${{ fromJSON(needs.setup.outputs.branches) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ matrix.branch }}
+          persist-credentials: false
+
+      - name: Install the pinned nightly toolchain
+        # Pinned in crates/agent/fuzz/nightly-toolchain (no floating toolchain).
+        run: |
+          toolchain="$(scripts/internal/plugin-ipc-fuzz.sh --crate agent --print-toolchain)"
+          rustup toolchain install "$toolchain" --profile minimal
+
+      - name: Install cargo-fuzz
+        uses: taiki-e/install-action@fa23953489c080190314742a9b907f8e97c6767c # v2.87.10
+        with:
+          tool: cargo-fuzz@0.13.2
+
+      - name: Cache the fuzz build
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          # Reader/writer split (#3328, #5328): restore everywhere, save only on develop/main.
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
+          workspaces: crates/agent/fuzz
+
+      - name: Restore the fuzz corpus
+        # Grown across nights like the plugin corpus; gen-seeds re-adds the
+        # protocol doc's examples every run, so a cold cache still starts seeded.
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: crates/agent/fuzz/corpus
+          key: agent-wire-fuzz-corpus-${{ matrix.branch }}-${{ github.run_id }}
+          restore-keys: agent-wire-fuzz-corpus-${{ matrix.branch }}-
+
+      - name: Fuzz the app <-> agent wire parsers
+        env:
+          FUZZ_SECONDS: ${{ github.event.inputs.fuzz_seconds || '60' }}
+        run: scripts/internal/plugin-ipc-fuzz.sh --crate agent --seconds "$FUZZ_SECONDS"
+
+      - name: Save the fuzz corpus
+        # Only runs started from develop/main save (#5328).
+        if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: crates/agent/fuzz/corpus
+          key: agent-wire-fuzz-corpus-${{ matrix.branch }}-${{ github.run_id }}
+
+      - name: Upload crash reproducers
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: agent-wire-fuzz-artifacts-${{ matrix.branch }}
+          path: crates/agent/fuzz/artifacts/
           if-no-files-found: ignore
 
   plugin-sandbox-perf:

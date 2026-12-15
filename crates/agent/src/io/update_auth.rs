@@ -34,10 +34,7 @@ use anyhow::{Context, Result};
 use tracing::{debug, info, warn};
 
 use super::auth::{generate_token_string, write_token_file, ListenAuthToken};
-use crate::protocol::methods::{
-    UpdateAuthToken, AGENT_CANCEL_DEFERRED_UPDATE, AGENT_REQUEST_DEFERRED_UPDATE,
-    AGENT_REQUEST_UPDATE,
-};
+use crate::protocol::methods::UpdateAuthToken;
 
 /// Directory (under the agent config dir) holding the per-process `--stdio`
 /// update auth token files.
@@ -112,23 +109,7 @@ impl UpdateAuth {
     }
 }
 
-/// Whether a raw request line is an update RPC — it carries the update auth
-/// token, so its body must never be logged.
-pub fn carries_update_auth_token(line: &str) -> bool {
-    #[derive(serde::Deserialize)]
-    struct MethodOnly<'a> {
-        #[serde(borrow)]
-        method: Option<std::borrow::Cow<'a, str>>,
-    }
-    serde_json::from_str::<MethodOnly<'_>>(line)
-        .ok()
-        .and_then(|m| m.method)
-        .is_some_and(|m| {
-            m == AGENT_REQUEST_UPDATE
-                || m == AGENT_REQUEST_DEFERRED_UPDATE
-                || m == AGENT_CANCEL_DEFERRED_UPDATE
-        })
-}
+pub use super::request_redaction::carries_update_auth_token;
 
 /// Remove `<pid>.token` files in `dir` whose writing agent is provably gone
 /// (#3744). Returns how many were removed.

@@ -234,7 +234,8 @@ describe("useSessionFileSystem — uploadFileFromPath API call", () => {
     expect(vi.mocked(sessionUploadLocalFile)).toHaveBeenCalledWith(
       "sess-1",
       "/local/data.csv",
-      "/remote/dir/data.csv"
+      "/remote/dir/data.csv",
+      false
     );
   });
 
@@ -260,7 +261,8 @@ describe("useSessionFileSystem — uploadFileFromPath API call", () => {
     expect(vi.mocked(sessionUploadLocalFile)).toHaveBeenCalledWith(
       "sess-1",
       "/local/config.json",
-      "/config.json"
+      "/config.json",
+      false
     );
   });
 
@@ -381,6 +383,7 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
       "ssh-1",
       "/remote/dir/file.txt",
       "/local/save.txt",
+      true,
       expect.any(Function)
     );
     expect(vi.mocked(sessionReadFile)).not.toHaveBeenCalled();
@@ -419,8 +422,42 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
       "ssh-1",
       "/local/data.csv",
       "/remote/dir/data.csv",
+      false,
       expect.any(Function)
     );
+  });
+
+  // An upload replaces an existing file only once the user confirmed it
+  // (#7734); a refusal reaches the caller, whose prompt then re-opens.
+  it("uploads without replacing unless Replace was confirmed (#7734)", async () => {
+    const api = await mountHook();
+    await act(async () => {
+      await api.uploadFileFromPath("/local/data.csv");
+      await api.uploadFileFromPath("/local/data.csv", { overwrite: true });
+    });
+    expect(vi.mocked(sessionUpload).mock.calls.map((c) => c[3])).toEqual([false, true]);
+  });
+
+  it("hands a no-clobber refusal back to the caller (#7734)", async () => {
+    const api = await mountHook();
+    vi.mocked(sessionUpload).mockRejectedValueOnce(
+      new Error("/remote/dir/data.csv already exists; it was not replaced")
+    );
+    let refusal: unknown = null;
+    await act(async () => {
+      await api.uploadFileFromPath("/local/data.csv").catch((err: unknown) => {
+        refusal = err;
+      });
+    });
+    expect(String(refusal)).toMatch(/already exists/);
+  });
+
+  it("downloads to a Save-as path the dialog already confirmed (#7734)", async () => {
+    const api = await mountHook();
+    await act(async () => {
+      await api.downloadFile("/remote/dir/file.txt", "file.txt");
+    });
+    expect(vi.mocked(sessionDownload).mock.calls[0][3]).toBe(true);
   });
 
   it("wires openInVscode to session_vscode_open_remote", async () => {
@@ -601,7 +638,8 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     expect(vi.mocked(sessionDownloadToLocalFile)).toHaveBeenCalledWith(
       "docker-1",
       "/remote/dir/file.txt",
-      "/local/save.txt"
+      "/local/save.txt",
+      true
     );
     expect(vi.mocked(sessionDownload)).not.toHaveBeenCalled();
   });
@@ -648,7 +686,8 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     expect(vi.mocked(sessionUploadLocalFile)).toHaveBeenCalledWith(
       "docker-1",
       "/local/data.csv",
-      "/remote/dir/data.csv"
+      "/remote/dir/data.csv",
+      false
     );
     expect(vi.mocked(toast.success)).toHaveBeenCalledTimes(1);
     expect(String(vi.mocked(toast.success).mock.calls[0][0])).toContain("data.csv");
@@ -1039,6 +1078,7 @@ describe("useSessionFileSystem — mutation + clipboard wiring", () => {
       "ssh-1",
       "/local/report.txt",
       "/remote/dir/report (1).txt",
+      false,
       expect.any(Function)
     );
   });
@@ -1190,6 +1230,7 @@ describe("useSessionFileSystem — mutation + clipboard wiring", () => {
       "ssh-1",
       "/local/a.txt",
       "/remote/dir/a.txt",
+      false,
       expect.any(Function)
     );
   });
@@ -1273,9 +1314,10 @@ describe("useSessionFileSystem — FTP transport (queue-capable, not SFTP)", () 
       "ftp-1",
       "/remote/dir/file.txt",
       "/local/save.txt",
+      true,
       expect.any(Function)
     );
-    expect(vi.mocked(sessionDownload).mock.calls[0]).toHaveLength(4);
+    expect(vi.mocked(sessionDownload).mock.calls[0]).toHaveLength(5);
     expect(vi.mocked(sessionReadFile)).not.toHaveBeenCalled();
   });
 
@@ -1288,10 +1330,12 @@ describe("useSessionFileSystem — FTP transport (queue-capable, not SFTP)", () 
       "ftp-1",
       "/local/data.csv",
       "/remote/dir/data.csv",
+      false,
       expect.any(Function)
     );
-    // Only session id + paths cross the boundary — never the FTP config.
-    expect(vi.mocked(sessionUpload).mock.calls[0]).toHaveLength(4);
+    // Only session id, paths and the Replace decision cross the boundary —
+    // never the FTP config.
+    expect(vi.mocked(sessionUpload).mock.calls[0]).toHaveLength(5);
     expect(vi.mocked(sessionWriteFile)).not.toHaveBeenCalled();
   });
 
@@ -1322,6 +1366,7 @@ describe("useSessionFileSystem — FTP transport (queue-capable, not SFTP)", () 
       "ftp-1",
       "/local/a.txt",
       "/remote/dir/a.txt",
+      false,
       expect.any(Function)
     );
     expect(vi.mocked(sessionWriteFile)).not.toHaveBeenCalled();
@@ -1616,6 +1661,7 @@ describe("useSessionFileSystem — recursive directory paste", () => {
       "ssh-1",
       "/local/proj/x.txt",
       "/remote/dir/proj/x.txt",
+      false,
       expect.any(Function)
     );
   });
@@ -1640,11 +1686,11 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
     vi.mocked(sessionHasExecCapability).mockRejectedValue(new Error("not sftp-backed"));
     vi.mocked(sessionSupportsRemoteCopy).mockResolvedValue(false);
     // The engine hands the queue its transfer id through the start callback.
-    vi.mocked(sessionDownload).mockImplementation(async (_s, _r, _l, onRegistered) => {
+    vi.mocked(sessionDownload).mockImplementation(async (_s, _r, _l, _o, onRegistered) => {
       onRegistered?.("t-down");
       return 7;
     });
-    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, onRegistered) => {
+    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, _o, onRegistered) => {
       onRegistered?.("t-up");
       return 7;
     });
@@ -1693,6 +1739,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         "sess-9",
         "/remote/dir/file.txt",
         "/local/save.txt",
+        true,
         expect.any(Function)
       );
       expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Downloading file.txt…");
@@ -1761,6 +1808,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         "sess-9",
         "/local/data.csv",
         "/remote/dir/data.csv",
+        false,
         expect.any(Function)
       );
       expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading data.csv…");
@@ -1788,6 +1836,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         "sess-9",
         "C:\\Users\\me\\data.csv",
         "/remote/dir/data.csv",
+        false,
         expect.any(Function)
       );
       expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading data.csv…");
@@ -1829,6 +1878,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         "sess-9",
         "C:\\Users\\me\\report.pdf",
         "/remote/dir/report.pdf",
+        false,
         expect.any(Function)
       );
       expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading report.pdf…");
@@ -1845,7 +1895,8 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       expect(vi.mocked(sessionDownloadToLocalFile)).toHaveBeenCalledWith(
         "sess-9",
         "/remote/dir/file.txt",
-        "/local/save.txt"
+        "/local/save.txt",
+        true
       );
       expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Downloading file.txt…");
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Downloaded file.txt", {
@@ -1878,7 +1929,8 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       expect(vi.mocked(sessionUploadLocalFile)).toHaveBeenCalledWith(
         "sess-9",
         "/local/data.csv",
-        "/remote/dir/data.csv"
+        "/remote/dir/data.csv",
+        false
       );
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Uploaded data.csv", {
         id: "toast-1",
@@ -1930,7 +1982,8 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       expect(vi.mocked(sessionUploadLocalFile)).toHaveBeenCalledWith(
         "sess-9",
         "/local/data.csv",
-        "/remote/dir/data.csv"
+        "/remote/dir/data.csv",
+        false
       );
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Uploaded data.csv", {
         id: "toast-1",
@@ -1970,7 +2023,7 @@ describe("useSessionFileSystem — folder in a Download selection (#3944)", () =
     vi.mocked(sessionListFiles).mockImplementation(async (_s, path) =>
       path === "/remote/dir/sub" ? [child] : []
     );
-    vi.mocked(sessionDownload).mockImplementation(async (_s, _r, _l, onRegistered) => {
+    vi.mocked(sessionDownload).mockImplementation(async (_s, _r, _l, _o, onRegistered) => {
       onRegistered?.("t-down");
       return 3;
     });
@@ -2035,6 +2088,7 @@ describe("useSessionFileSystem — folder in a Download selection (#3944)", () =
       "sess-9",
       "/remote/dir/sub/notes.txt",
       "/local/target/sub/notes.txt",
+      false,
       expect.any(Function)
     );
     expect(vi.mocked(dispatchTransferIntentBestEffort)).toHaveBeenCalledWith("transfer.seed", {
@@ -2068,7 +2122,8 @@ describe("useSessionFileSystem — folder in a Download selection (#3944)", () =
     expect(vi.mocked(sessionDownloadToLocalFile)).toHaveBeenCalledWith(
       "sess-9",
       "/remote/dir/sub/notes.txt",
-      "/local/target/sub/notes.txt"
+      "/local/target/sub/notes.txt",
+      false
     );
     expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Downloaded sub", { id: "toast-1" });
   });
@@ -2188,7 +2243,7 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
     vi.mocked(toast.loading).mockReturnValue("toast-1");
     vi.mocked(sessionHasExecCapability).mockRejectedValue(new Error("not sftp-backed"));
     vi.mocked(sessionSupportsRemoteCopy).mockResolvedValue(false);
-    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, onRegistered) => {
+    vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, _o, onRegistered) => {
       onRegistered?.("t-up");
       return 3;
     });
@@ -2240,6 +2295,7 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
       "sess-7",
       "/local/photos/a.jpg",
       "/remote/dir/photos/a.jpg",
+      false,
       expect.any(Function)
     );
     expect(vi.mocked(dispatchTransferIntentBestEffort)).toHaveBeenCalledWith("transfer.seed", {
@@ -2273,7 +2329,8 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
     expect(vi.mocked(sessionUploadLocalFile)).toHaveBeenCalledWith(
       "sess-7",
       "/local/photos/a.jpg",
-      "/remote/dir/photos/a.jpg"
+      "/remote/dir/photos/a.jpg",
+      false
     );
     expect(vi.mocked(sessionUpload)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Uploaded photos", { id: "toast-1" });
@@ -2307,6 +2364,7 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
       "sess-7",
       "/local/data.csv",
       "/remote/dir/data.csv",
+      false,
       expect.any(Function)
     );
     expect(vi.mocked(sessionMkdir)).not.toHaveBeenCalled();
@@ -2366,6 +2424,7 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
       "sess-7",
       "/local/data.csv",
       "/remote/dir/data.csv",
+      false,
       expect.any(Function)
     );
   });

@@ -296,17 +296,17 @@ export function useLocalFileSystem() {
                     clipboard.operation,
                     remote,
                     clipEntry.path,
-                    destPath
+                    destPath,
+                    false,
+                    !!options?.overwrite
                   )) || tracked;
               } else {
                 tracked =
-                  (await copyPaneEntry(
-                    "remote",
-                    clipEntry,
-                    destDir,
-                    remote,
-                    destName ? { destName } : {}
-                  )) || tracked;
+                  (await copyPaneEntry("remote", clipEntry, destDir, remote, {
+                    ...(destName && { destName }),
+                    // Only a confirmed Replace writes over a file (#7734).
+                    overwrite: !!options?.overwrite,
+                  })) || tracked;
                 if (clipboard.operation === "cut") {
                   await sessionDeleteFile(remote.sessionId, clipEntry.path);
                 }

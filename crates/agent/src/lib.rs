@@ -34,3 +34,27 @@ pub mod log_frame;
 // registry end to end in its own process (#4288). It depends only on
 // `termihub-core`.
 pub mod tunnel;
+
+// The transport loop's request pre-parsers and the session-daemon frame
+// codec, compiled into the library only for the fuzz crate outside the
+// workspace (`crates/agent/fuzz`, #7665). The binary keeps its own copies of
+// these modules: this is the same source, read through a second module tree
+// so the fuzz targets run the shipped code without the binary's state. Never
+// in test or doc builds, where `--all-features` would compile the modules'
+// own unit tests and intra-doc links against this smaller tree.
+#[cfg(all(feature = "fuzz-api", not(test), not(doc)))]
+#[doc(hidden)]
+#[allow(dead_code, unused_imports)]
+pub mod io {
+    mod connect_cancels;
+    mod in_flight;
+    mod request_redaction;
+    pub mod wire_agreement;
+}
+
+#[cfg(all(feature = "fuzz-api", not(test), not(doc)))]
+#[doc(hidden)]
+#[allow(dead_code)]
+pub mod daemon {
+    pub mod protocol;
+}
