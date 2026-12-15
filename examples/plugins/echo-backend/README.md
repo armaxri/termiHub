@@ -28,14 +28,17 @@ echo-backend/
 ## Building and packaging
 
 The `package-plugin` script builds the `cdylib`, stages the compiled library into
-`backend/`, and zips a validated `.termihub-plugin`:
+`backend/<target-triple>/`, and zips a validated `.termihub-plugin`:
 
 ```bash
 ./scripts/package-plugin.sh examples/plugins/echo-backend --out dist
 ```
 
-That produces `dist/echo-backend-1.0.0.termihub-plugin` containing
-`backend/libecho_backend.{so,dylib}` (or `backend/echo_backend.dll` on Windows).
+That produces `dist/echo-backend-1.0.0.termihub-plugin` containing this
+machine's library under its target triple, e.g.
+`backend/aarch64-apple-darwin/libecho_backend.dylib`, and the manifest
+`libraries` map naming it. Add `--target <triple>` (repeatable) to build for
+other platforms.
 
 > **ABI caveat.** Rust has **no stable ABI**, so a native plugin must be built
 > against the **same major ABI version** of `termihub-plugin-api` that the target

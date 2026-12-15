@@ -19,8 +19,10 @@
 #   --no-build            Do not build a backend crate; package the tree as-is
 #                         (any `backend/` directory is copied verbatim).
 #   --target <triple>     Build the backend for this Rust target triple and stage
-#                         it as backend/<triple>/ (multi-platform format). Repeat
-#                         for several targets; `host` means this machine's triple.
+#                         it as backend/<triple>/. Repeat for several targets;
+#                         `host` means this machine's triple. Without --target the
+#                         backend is built for this machine and staged under its
+#                         triple.
 #   --toolchain <ver>     Build the backend with this rustup toolchain (`cargo +<ver>`).
 #                         `release` = the rustc termiHub releases use
 #                         (.github/rust-version). The host refuses a plugin not
@@ -71,7 +73,7 @@ while [ $# -gt 0 ]; do
         shift 2
         ;;
     --help | -h)
-        sed -n '2,33p' "$0"
+        sed -n '2,35p' "$0"
         exit 0
         ;;
     -*)
@@ -121,7 +123,7 @@ fi
 
 if [ -z "$SOURCE" ]; then
     echo "ERROR: no plugin source directory given" >&2
-    sed -n '14,31p' "$0" >&2
+    sed -n '14,33p' "$0" >&2
     exit 2
 fi
 if [ ! -f "$SOURCE/manifest.json" ]; then
@@ -148,17 +150,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The cdylib file name for a target triple ($2; empty = this OS) given the
-# crate's library base name ($1), following each platform's naming convention.
+# The cdylib file name for a target triple ($2) given the crate's library base
+# name ($1), following each platform's naming convention.
 dylib_name() {
     local base="$1" triple="$2"
-    if [ -z "$triple" ]; then
-        case "$(uname -s)" in
-        Darwin) triple="apple" ;;
-        MINGW* | MSYS* | CYGWIN* | Windows_NT) triple="windows" ;;
-        *) triple="linux" ;;
-        esac
-    fi
     case "$triple" in
     *windows*) echo "${base}.dll" ;;
     *apple* | *darwin*) echo "lib${base}.dylib" ;;
@@ -226,16 +221,19 @@ if [ "$BUILD" -eq 1 ] && [ -f "$SOURCE/Cargo.toml" ]; then
     mkdir -p "$STAGE/backend"
 
     if [ "${#TARGETS[@]}" -eq 0 ]; then
-        # Legacy single-platform package: this OS's library, flat in backend/.
+        # No --target: build for this machine and stage the library under the
+        # triple the toolchain builds for by default.
+        TRIPLE="$(rustc ${TC_ARGS[@]+"${TC_ARGS[@]}"} -vV | sed -n 's/^host: //p')"
         echo "=== Building backend crate ($SOURCE) ==="
         cargo ${TC_ARGS[@]+"${TC_ARGS[@]}"} build --release --manifest-path "$SOURCE/Cargo.toml"
-        DYLIB="$(dylib_name "$LIB_BASE" "")"
+        DYLIB="$(dylib_name "$LIB_BASE" "$TRIPLE")"
         BUILT="$(find_built "$DYLIB" release)"
-        cp "$BUILT" "$STAGE/backend/$DYLIB"
-        echo "Staged backend library: backend/$DYLIB"
+        mkdir -p "$STAGE/backend/$TRIPLE"
+        cp "$BUILT" "$STAGE/backend/$TRIPLE/$DYLIB"
+        echo "Staged backend library: backend/$TRIPLE/$DYLIB"
     else
-        # Multi-platform package: one backend/<triple>/ directory per target.
-        # The packer derives the manifest `libraries` map from this tree.
+        # One backend/<triple>/ directory per target. The packer derives the
+        # manifest `libraries` map from this tree.
         for TRIPLE in "${TARGETS[@]}"; do
             if [ "$TRIPLE" = "host" ]; then
                 TRIPLE="$(rustc -vV | sed -n 's/^host: //p')"

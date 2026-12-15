@@ -16,8 +16,10 @@ REM   <plugin-source-dir>   Directory containing manifest.json (required unless 
 REM   --out <dir>           Output directory for the package (default: dist).
 REM   --no-build            Do not build a backend crate; package the tree as-is.
 REM   --target <triple>     Build the backend for this Rust target triple and stage
-REM                         it as backend\<triple>\ (multi-platform format). Repeat
-REM                         for several targets; `host` means this machine's triple.
+REM                         it as backend\<triple>\. Repeat for several targets;
+REM                         `host` means this machine's triple. Without --target the
+REM                         backend is built for this machine and staged under its
+REM                         triple.
 REM   --toolchain <ver>     Build the backend with this rustup toolchain (cargo +<ver>).
 REM                         `release` = the rustc termiHub releases use
 REM                         (.github\rust-version). The host refuses a plugin not
@@ -176,8 +178,8 @@ if "%BUILD%"=="1" if exist "%SOURCE%\Cargo.toml" (
     )
 
     if defined TARGETS (
-        REM Multi-platform package: one backend\<triple>\ directory per target.
-        REM The packer derives the manifest `libraries` map from this tree.
+        REM One backend\<triple>\ directory per target. The packer derives the
+        REM manifest `libraries` map from this tree.
         for %%t in (!TARGETS!) do (
             call :build_target "%%t"
             if errorlevel 1 (
@@ -186,7 +188,10 @@ if "%BUILD%"=="1" if exist "%SOURCE%\Cargo.toml" (
             )
         )
     ) else (
-        REM Legacy single-platform package: this OS's DLL, flat in backend\.
+        REM No --target: build for this machine and stage the DLL under the
+        REM triple the toolchain builds for by default.
+        set "TRIPLE="
+        for /f "tokens=2" %%h in ('rustc !TC! -vV ^| findstr /b /c:"host:"') do set "TRIPLE=%%h"
         echo === Building backend crate (%SOURCE%^) ===
         cargo !TC! build --release --manifest-path "%SOURCE%\Cargo.toml"
         if errorlevel 1 (
@@ -199,8 +204,9 @@ if "%BUILD%"=="1" if exist "%SOURCE%\Cargo.toml" (
             set "RC=1"
             goto done
         )
-        copy /y "!BUILT!" "!STAGE!\backend\!DYLIB!" >nul
-        echo Staged backend library: backend\!DYLIB!
+        mkdir "!STAGE!\backend\!TRIPLE!"
+        copy /y "!BUILT!" "!STAGE!\backend\!TRIPLE!\!DYLIB!" >nul
+        echo Staged backend library: backend\!TRIPLE!\!DYLIB!
     )
 )
 

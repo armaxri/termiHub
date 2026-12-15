@@ -396,9 +396,8 @@ jobs:
       # Validate the plugin packaging tooling (#1994) against the example
       # plugins. The JSON-only theme plugin is packaged with --no-build (no
       # native code, safe on any platform); the native echo-backend is built and
-      # packaged here in the legacy single-platform layout. The multi-platform
-      # format, per-OS package-then-load and the fat-package merge are covered
-      # by plugin-packaging.yml. The packer round-trip-validates each
+      # packaged for this runner's target triple. Per-OS package-then-load and
+      # the fat-package merge are covered by plugin-packaging.yml. The packer round-trip-validates each
       # archive; a broken package fails the job.
       # Post-merge only: packaging is an integration
       # grade, not a lint, and Plugin Packaging is post-merge too. Every push to
