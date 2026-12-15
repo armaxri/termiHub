@@ -160,12 +160,14 @@ A transfer never destroys the user's file before the new one is complete:
   flow) do the same, so an interrupted save leaves the old file whole: the local host and an agent
   host through `write_replacing` (`crates/core/src/files/replace.rs`), SFTP through
   `save_replacing` (`sftp_replace.rs`), Docker through one `sh` script that decodes into the partial
-  and swaps it (`write_file_script` in `replace_sh.rs`). The partial gets a random tag and takes the
-  replaced file's mode and, where allowed, its owner. A symlink, a file with another hard link, a
-  file we may not write, a folder that refuses the partial, or a server without posix-rename is
-  written in place, as is a file whose final rename fails (it is still unchanged then). **FTP saves
-  write in place** (`STOR`): FTP cannot carry the mode over or tell a symlink apart, so a rename
-  there could drop an executable bit or replace a link.
+  and swaps it (`write_file_script` in `replace_sh.rs`), FTP through `save`
+  (`crates/core/src/backends/ftp/save.rs`) with `RNFR`/`RNTO`. The partial gets a random tag and
+  takes the replaced file's mode and, where allowed, its owner. A symlink, a file with another hard
+  link, a file we may not write, a folder that refuses the partial, or a server without
+  posix-rename is written in place, as is a file whose final rename fails (it is still unchanged
+  then). FTP reads the kind, mode and link count from `MLST` (`UNIX.mode`) and the `LIST` long
+  name, sets the mode with `SITE CHMOD`, and tests write access with an empty `APPE`; a server that
+  will not rename over a file, or whose mode cannot be read or set, gets the in-place `STOR`.
 - The embedded TFTP server receives uploads the same way, and the HTTP and TFTP servers serve a
   path only when it lies inside the shared folder after following every symlink
   (`crates/core/src/embedded_servers/confine.rs`).
