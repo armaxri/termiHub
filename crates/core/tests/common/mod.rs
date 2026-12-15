@@ -363,8 +363,9 @@ pub fn trust_fixture_host_keys() {}
 /// Path to the `tests/fixtures/ssh-keys/` directory.
 pub fn ssh_keys_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("core crate should be in workspace root")
+        .ancestors()
+        .nth(2)
+        .expect("core crate should be in crates/ in the workspace root")
         .join("tests")
         .join("fixtures")
         .join("ssh-keys")

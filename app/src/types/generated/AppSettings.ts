@@ -36,7 +36,7 @@ import type { UpdateSettings } from "./UpdateSettings";
 export type AppSettings = { version: string, externalConnectionFiles: Array<ExternalFileConfig>, defaultUser?: string, defaultSshKeyPath?: string, defaultShell?: string, theme?: "dark" | "light" | "solarized-dark" | "solarized-light" | "high-contrast-dark" | "high-contrast-light" | "system" | `custom:${string}`, 
 /**
  * User-defined custom color themes (#1879). The full shape is owned by the
- * frontend (`src/themes/types.ts` / `ThemeDefinition[]`); the backend only
+ * frontend (`app/src/themes/types.ts` / `ThemeDefinition[]`); the backend only
  * persists it verbatim, so it is stored as an opaque JSON value rather than
  * mirrored as a typed struct. Absent → no custom themes.
  */
@@ -308,7 +308,7 @@ shellIntegration?: ShellIntegrationSettings,
  * Terminal output syntax-highlighting configuration (epic #1696).
  *
  * The full config shape is owned by the frontend
- * (`src/types/syntaxHighlighting.ts` / `SyntaxHighlightingConfig`); the
+ * (`app/src/types/syntaxHighlighting.ts` / `SyntaxHighlightingConfig`); the
  * backend only persists it verbatim, so it is stored as an opaque JSON
  * value here rather than mirrored as a typed struct. Absent → the frontend
  * resolves the built-in defaults.

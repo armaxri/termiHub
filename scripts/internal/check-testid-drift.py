@@ -511,7 +511,7 @@ def analyze_binding() -> "harness_binding.Report":
         path.relative_to(REPO_ROOT).as_posix(): path.read_text(encoding="utf-8")
         for path in iter_harness_files()
     }
-    keys, unresolved = harness_binding.load_store_keys(REPO_ROOT / "src")
+    keys, unresolved = harness_binding.load_store_keys(REPO_ROOT / "app" / "src")
     return harness_binding.evaluate(
         harness_binding.scan_harness(files),
         harness_binding.load_app_copy(REPO_ROOT),

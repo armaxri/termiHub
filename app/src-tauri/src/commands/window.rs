@@ -140,7 +140,7 @@ pub(crate) fn build_app_window(
     label: &str,
     placement: Option<WindowPlacement>,
 ) -> tauri::Result<WebviewWindow> {
-    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("app/index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title("termiHub")
         .min_inner_size(800.0, 600.0);
     let builder = match placement {

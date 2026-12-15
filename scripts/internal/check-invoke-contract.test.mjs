@@ -434,7 +434,7 @@ describe("checkRepo on a fixture repository", () => {
       );
       write("app/src/services/api.ts", apiTs);
       write(
-        "src/app.ts",
+        "app/src/app.ts",
         `import { enablePlugin, listPlugins } from "./services/api";\n` +
           `export const run = () => { enablePlugin("x"); listPlugins(); };\n`
       );

@@ -476,7 +476,9 @@ export function findOrphans(contract, calls, identifierCounts, allowlist = ORPHA
     if (allowlist.has(name)) continue;
     const sites = byCommand.get(name) ?? [];
     if (sites.length === 0) {
-      problems.push(`orphan command '${name}': registered but never invoked from production app/src/`);
+      problems.push(
+        `orphan command '${name}': registered but never invoked from production app/src/`
+      );
       continue;
     }
     const reached = sites.some(
@@ -716,7 +718,7 @@ export function scanSources(sources) {
  * @param {Map<string, string>} [allowlist] - orphan exemptions (fixture repos pass their own).
  */
 export function checkRepo(root, allowlist = ORPHAN_ALLOWLIST) {
-  const rustRoot = path.join(root, "src-tauri", "src");
+  const rustRoot = path.join(root, "app", "src-tauri", "src");
   const rustFiles = {};
   for (const f of walk(rustRoot, (p) => p.endsWith(".rs"))) {
     const text = readFileSync(f, "utf8");
@@ -725,7 +727,7 @@ export function checkRepo(root, allowlist = ORPHAN_ALLOWLIST) {
   const libSource = readFileSync(path.join(rustRoot, "lib.rs"), "utf8");
   const { contract, problems } = buildContract(rustFiles, libSource);
   const sources = [];
-  for (const f of walk(path.join(root, "src"), () => true)) {
+  for (const f of walk(path.join(root, "app", "src"), () => true)) {
     const rel = path.relative(root, f).replace(/\\/g, "/");
     if (isProductionTsFile(rel)) sources.push({ rel, text: readFileSync(f, "utf8") });
   }

@@ -10,7 +10,7 @@
  * [`codes`]) with one slug per [`TerminalError`] variant category, so every one
  * of the ~144 `TerminalError`-returning commands now delivers a
  * machine-classifiable code rather than an opaque string. Exported to the
- * frontend as `src/types/generated/IpcErrorCode.ts`; the frontend classifier
+ * frontend as `app/src/types/generated/IpcErrorCode.ts`; the frontend classifier
  * (`classifyAgentError.ts` / `backendErrorCode.ts`) keys off these slugs, which
  * keeps the two type-checked against drift.
  */

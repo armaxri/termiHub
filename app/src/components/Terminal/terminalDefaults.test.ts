@@ -21,8 +21,8 @@ import {
   terminalLineHeight,
 } from "./terminalDefaults";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const fontsCss = readFileSync(join(repoRoot, "src", "styles", "fonts.css"), "utf8");
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+const fontsCss = readFileSync(join(repoRoot, "app", "src", "styles", "fonts.css"), "utf8");
 
 /** The families of the stack, unquoted, in order. */
 const families = DEFAULT_FONT_FAMILY.split(",").map((f) => f.trim().replace(/^'|'$/g, ""));
@@ -57,7 +57,7 @@ describe("the default terminal font stack (#6380)", () => {
     expect(declared.map((f) => f.weight).sort()).toEqual(["400", "700"]);
     for (const { url } of declared) {
       expect(url).toMatch(/^\/fonts\/.+\.woff2$/);
-      expect(existsSync(join(repoRoot, "public", url))).toBe(true);
+      expect(existsSync(join(repoRoot, "app", "public", url))).toBe(true);
     }
   });
 });

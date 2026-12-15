@@ -75,8 +75,8 @@ crates/core/tests/fixtures/test-plugin/Cargo.lock
 
 # Generated third-party notices: produced at release time by
 # `pnpm notices:generate` and bundled via app/src-tauri/tauri.notices.conf.json.
-/src-tauri/resources/THIRD_PARTY_NOTICES.txt
+/app/src-tauri/resources/THIRD_PARTY_NOTICES.txt
 
 # Generated Windows MSI version fragment, written by
 # scripts/internal/msi-version.mjs --config-out on the Release workflow's Windows leg.
-/src-tauri/tauri.wix-version.conf.json
+/app/src-tauri/tauri.wix-version.conf.json

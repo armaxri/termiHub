@@ -27,8 +27,8 @@ import { describe, expect, it } from "vitest";
  * here **with a reason** and documented.
  */
 
-const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const CAPABILITIES_DIR = join(REPO_ROOT, "src-tauri", "capabilities");
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const CAPABILITIES_DIR = join(REPO_ROOT, "app", "src-tauri", "capabilities");
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -122,10 +122,10 @@ describe("Tauri capability scoping (#3115)", () => {
   });
 
   it("adds no fs / opener scope through tauri.conf.json", () => {
-    for (const file of readdirSync(join(REPO_ROOT, "src-tauri")).filter((f) =>
+    for (const file of readdirSync(join(REPO_ROOT, "app", "src-tauri")).filter((f) =>
       /^tauri(\.[a-z]+)?\.conf\.json$/.test(f)
     )) {
-      const conf = JSON.parse(readFileSync(join(REPO_ROOT, "src-tauri", file), "utf8")) as {
+      const conf = JSON.parse(readFileSync(join(REPO_ROOT, "app", "src-tauri", file), "utf8")) as {
         plugins?: Record<string, Json>;
         app?: { security?: { assetProtocol?: Json } };
       };
@@ -137,7 +137,7 @@ describe("Tauri capability scoping (#3115)", () => {
 });
 
 /** Every non-test frontend source file under `app/src/`. */
-function frontendSources(dir = join(REPO_ROOT, "src")): string[] {
+function frontendSources(dir = join(REPO_ROOT, "app", "src")): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return name === "test" ? [] : frontendSources(path);

@@ -3,7 +3,7 @@
 One run owns one directory (``$TERMIHUB_PRODUCT_RUN_DIR``)::
 
     <run>/
-      app/index.html        the live progress page (copied from page.html)
+      index.html        the live progress page (copied from page.html)
       status.json       the whole run so far, rewritten after every change
       status.js         the same, as ``window.__productRun(...)`` for a file:// page
       results.json      the final status, written when the run finishes
@@ -79,7 +79,7 @@ class Recorder:
         self.shots_dir.mkdir(exist_ok=True)
         self.human_dir.mkdir(exist_ok=True)
         if PAGE_TEMPLATE.is_file():
-            shutil.copyfile(PAGE_TEMPLATE, self.run_dir / "app/index.html")
+            shutil.copyfile(PAGE_TEMPLATE, self.run_dir / "index.html")
         if self.status_path.is_file():
             self._update(lambda doc: doc.update(state="running"))
             return

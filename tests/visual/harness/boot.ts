@@ -10,20 +10,20 @@ await import("../../../app/src/main.tsx");
 // Expose the app store to the Playwright spec so it can open surfaces (a sidebar,
 // Settings, a dialog) directly instead of replaying fragile click paths. Imported
 // after main.tsx so it is the same module instance the app uses.
-const { useAppStore } = await import("../../../src/store/appStore");
+const { useAppStore } = await import("../../../app/src/store/appStore");
 // `emit` feeds mocked backend events (terminal output) to the app's listeners;
 // `applyTheme` switches the theme without a settings round trip (#4949).
 const { emit } = await import("@tauri-apps/api/event");
-const { applyTheme } = await import("../../../src/themes/engine");
+const { applyTheme } = await import("../../../app/src/themes/engine");
 // `rememberSerialDevices` seeds the devices seen earlier in the session, so a
 // "port not found" screen can show the same device first (#6932).
-const { rememberSerialDevices } = await import("../../../src/utils/serialPorts");
+const { rememberSerialDevices } = await import("../../../app/src/utils/serialPorts");
 // `pluginUpdates` seeds the plugin update check's results (#6901), so a spec can
 // show the Plugins badge and chip without a network check.
-const { usePluginUpdateStore } = await import("../../../src/plugins/pluginUpdateStore");
+const { usePluginUpdateStore } = await import("../../../app/src/plugins/pluginUpdateStore");
 // `flushWrites` writes the debounced writes that wait (the layout after a
 // sidebar switch), so a spec can start counting IPC after they are done.
-const { flushDebouncedWrites } = await import("../../../src/utils/debouncedWrites");
+const { flushDebouncedWrites } = await import("../../../app/src/utils/debouncedWrites");
 (window as unknown as { __visual: unknown }).__visual = {
   store: useAppStore,
   pluginUpdates: usePluginUpdateStore,

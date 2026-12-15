@@ -23,7 +23,7 @@ BINARY_NAME="termihub-agent"
 SERVICE_NAME="termihub-agent.service"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SERVICE_SRC="$SCRIPT_DIR/systemd/$SERVICE_NAME"
 
 usage() {

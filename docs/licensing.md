@@ -185,7 +185,7 @@ with a link to the online attribution instead.
 
 ```bash
 cargo install cargo-about --locked --version 0.9.2   # once
-pnpm notices:generate            # -> src-tauri/resources/THIRD_PARTY_NOTICES.txt (gitignored)
+pnpm notices:generate            # -> app/src-tauri/resources/THIRD_PARTY_NOTICES.txt (gitignored)
 pnpm notices:generate --out /tmp/THIRD_PARTY_NOTICES.txt
 pnpm notices:check               # config + npm license gate only (no cargo-about)
 ```

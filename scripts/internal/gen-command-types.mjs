@@ -49,7 +49,7 @@ export function invokeFiles(root) {
       if (readFileSync(full, "utf8").includes(INVOKE_MODULE)) out.push(full);
     }
   };
-  walk(path.join(root, "src"));
+  walk(path.join(root, "app", "src"));
   return out.sort();
 }
 
@@ -98,7 +98,7 @@ export function isStale(current, generated) {
 class TypePrinter {
   constructor(checker, root) {
     this.checker = checker;
-    this.srcDir = path.join(root, "src");
+    this.srcDir = path.join(root, "app", "src");
     /** module specifier -> Map(exported name -> local name) */
     this.imports = new Map();
     /** local name -> symbol, to keep two same-named types apart */
@@ -242,7 +242,7 @@ class TypePrinter {
 function compilerOptions(root) {
   const configPath = path.join(root, "app/tsconfig.json");
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
-  return ts.parseJsonConfigFileContent(config.config, ts.sys, root).options;
+  return ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(configPath)).options;
 }
 
 /**

@@ -514,7 +514,7 @@ fn connect_and_round_trip(agent: &mut StdioAgent, config: Value, tag: &str) {
 /// `authorized_keys` trusts (it carries the whole `tests/fixtures/ssh-keys`
 /// set).
 fn fixture_rsa_key() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/ssh-keys/rsa_2048")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/ssh-keys/rsa_2048")
 }
 
 /// MT-AGENT-26 (SSH half): an SSH session opened *from* the agent host — I/O

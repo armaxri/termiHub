@@ -14,7 +14,7 @@ import {
 const ROOT_MANIFEST = [
   "[workspace]",
   "members = [",
-  '    "core",',
+  '    "crates/core",',
   '    "crates/vendor/vnc-rs",',
   '    # "commented-out",',
   "]",
@@ -35,8 +35,11 @@ function repo(overrides = {}) {
   return {
     pinnedFile: "1.98.0\n",
     rootManifest: ROOT_MANIFEST,
-    memberManifests: { core: MEMBER, "crates/vendor/vnc-rs": '[package]\nname = "vnc-rs"\n' },
-    standaloneManifests: { "rdp-sidecar": SIDECAR },
+    memberManifests: {
+      "crates/core": MEMBER,
+      "crates/vendor/vnc-rs": '[package]\nname = "vnc-rs"\n',
+    },
+    standaloneManifests: { "crates/rdp-sidecar": SIDECAR },
     workflows: { "ci.yml": "      - uses: ./.github/actions/setup-rust\n" },
     ...overrides,
   };
@@ -80,7 +83,7 @@ describe("manifest helpers", () => {
   });
 
   it("lists workspace members, ignoring comments", () => {
-    expect(workspaceMembers(ROOT_MANIFEST)).toEqual(["core", "crates/vendor/vnc-rs"]);
+    expect(workspaceMembers(ROOT_MANIFEST)).toEqual(["crates/core", "crates/vendor/vnc-rs"]);
   });
 
   it("finds direct dtolnay/rust-toolchain uses in workflows", () => {
@@ -101,12 +104,14 @@ describe("findProblems", () => {
   it("fails when the workspace rust-version drifts from the pin", () => {
     const problems = findProblems(repo({ pinnedFile: "1.99.0" }));
     expect(problems.some((p) => p.includes("[workspace.package]"))).toBe(true);
-    expect(problems.some((p) => p.startsWith("rdp-sidecar"))).toBe(true);
+    expect(problems.some((p) => p.startsWith("crates/rdp-sidecar"))).toBe(true);
   });
 
   it("fails when a first-party member does not inherit, but ignores crates/vendor/", () => {
     const problems = findProblems(
-      repo({ memberManifests: { core: '[package]\nname = "core"\n', "vendor/x": "" } })
+      repo({
+        memberManifests: { "crates/core": '[package]\nname = "core"\n', "crates/vendor/x": "" },
+      })
     );
     expect(problems).toEqual([
       "crates/core/Cargo.toml [package] must set `rust-version.workspace = true`",
@@ -115,7 +120,7 @@ describe("findProblems", () => {
 
   it("fails when the sidecar declares no rust-version", () => {
     const problems = findProblems(
-      repo({ standaloneManifests: { "rdp-sidecar": '[package]\nname = "s"\n' } })
+      repo({ standaloneManifests: { "crates/rdp-sidecar": '[package]\nname = "s"\n' } })
     );
     expect(problems).toHaveLength(1);
   });

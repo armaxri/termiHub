@@ -102,7 +102,7 @@ const CASES: &[Case] = &[
 fn path(case: &Case) -> PathBuf {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     match case.dir {
-        Dir::SshKeys => root.join("../tests/fixtures/ssh-keys"),
+        Dir::SshKeys => root.join("../../tests/fixtures/ssh-keys"),
         Dir::Pem => root.join("tests/fixtures/legacy-pem"),
     }
     .join(case.file)
@@ -110,7 +110,7 @@ fn path(case: &Case) -> PathBuf {
 
 fn expected_public(case: &Case) -> PublicKey {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../tests/fixtures/ssh-keys")
+        .join("../../tests/fixtures/ssh-keys")
         .join(case.public);
     let text = std::fs::read_to_string(path).expect("read public key");
     PublicKey::from_openssh(text.trim()).expect("parse public key")

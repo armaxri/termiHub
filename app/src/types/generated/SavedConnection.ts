@@ -12,7 +12,7 @@ export type SavedConnection = { id: string, name: string, config: ConnectionConf
 /**
  * Optional per-connection icon identifier chosen in the UI.
  *
- * Mirrors the frontend `SavedConnection.icon` (`src/types/connection.ts`).
+ * Mirrors the frontend `SavedConnection.icon` (`app/src/types/connection.ts`).
  * Without this field the user's icon choice was silently dropped on
  * `save_connection` and lost on the next restart (#2316).
  */

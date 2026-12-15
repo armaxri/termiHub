@@ -20,5 +20,8 @@
     }
   },
   "include": ["./**/*.ts", "./**/*.tsx", "../../app/src/**/*.d.ts"],
-  "exclude": ["./test-results"]
+  // vite.config.ts is a Node build config that imports app/vite.config.ts; with
+  // allowJs on, the untyped .mjs plugins it pulls in fail inference here. The
+  // app config is checked by app/tsconfig.node.json instead.
+  "exclude": ["./test-results", "./vite.config.ts"]
 }

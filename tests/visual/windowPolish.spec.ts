@@ -19,7 +19,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
-import { solarizedLightTheme } from "../../src/themes/solarized-light";
+import { solarizedLightTheme } from "../../app/src/themes/solarized-light";
 
 declare global {
   interface Window {

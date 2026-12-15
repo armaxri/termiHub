@@ -13,7 +13,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import "../../../app/src/styles/global.css";
-import { applyTheme } from "../../../src/themes/engine";
+import { applyTheme } from "../../../app/src/themes/engine";
 import { CutName, TooltipProvider } from "../../../app/src/components/ui";
 
 applyTheme("dark");

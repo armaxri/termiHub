@@ -140,8 +140,9 @@ fn fake_runner_binary() -> &'static Path {
             .join("tmp")
             .join(format!("termihub-plugin-fake-runner-{profile}"));
         let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("core sits inside the workspace");
+            .ancestors()
+            .nth(2)
+            .expect("core sits in crates/ inside the workspace");
         // Pin `RUSTC` to this toolchain's own `rustc` so the nested build never
         // goes through the rustup proxy, which can sync the toolchain on a
         // fresh runner and race itself (#6122; see

@@ -196,8 +196,8 @@ describe("globToRegExp / matchingPaths (#7308)", () => {
 
   it("lets ** cross segments, including none", () => {
     const re = globToRegExp("app/src/**/x.ts");
-    expect(re.test("src/x.ts")).toBe(true);
-    expect(re.test("src/a/b/x.ts")).toBe(true);
+    expect(re.test("app/src/x.ts")).toBe(true);
+    expect(re.test("app/src/a/b/x.ts")).toBe(true);
     expect(globToRegExp("docs/**").test("docs/a/b.md")).toBe(true);
   });
 

@@ -67,7 +67,7 @@ describe("dependency-report.yml is report-only (#5011)", () => {
     expect(updates.length).toBeGreaterThan(0);
     for (const line of updates) expect(line).toMatch(/--dry-run/);
     expect(body).toMatch(/report workspace\n/);
-    expect(body).toMatch(/report rdp-sidecar --manifest-path rdp-sidecar\/Cargo\.toml/);
+    expect(body).toMatch(/report rdp-sidecar --manifest-path crates\/rdp-sidecar\/Cargo\.toml/);
   });
 
   it("runs cargo-deny for the workspace and, from crates/rdp-sidecar/, for the sidecar", () => {

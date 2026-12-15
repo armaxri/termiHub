@@ -18,7 +18,7 @@ import type { ThemeColors } from "./types";
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const VARIABLES_CSS = readFileSync(join(SRC_DIR, "styles", "variables.css"), "utf8");
-const INDEX_HTML = readFileSync(join(SRC_DIR, "..", "app/index.html"), "utf8");
+const INDEX_HTML = readFileSync(join(SRC_DIR, "..", "index.html"), "utf8");
 
 /** The ANSI 16 have no `variables.css` counterpart by design (see dark.ts). */
 const ANSI_KEYS = new Set<keyof ThemeColors>(

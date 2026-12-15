@@ -483,7 +483,7 @@ jobs:
   # workspace gets — fmt, clippy (`-D warnings`), tests, rustdoc (`-D warnings`,
   # #5140), and the cargo-deny supply-chain gate (advisories/bans/licenses/sources
   # against rdp-sidecar's own Cargo.lock + crates/rdp-sidecar/deny.toml). All steps run
-  # in rdp-sidecar/.
+  # in crates/rdp-sidecar/.
   #
   # PR lane: when crates/rdp-sidecar/** changes (#3325), or what the sidecar compiles
   # from outside it — crates/core/**, crates/win-security/** and the root Cargo.toml (#4357).
@@ -1557,7 +1557,7 @@ jobs:
           tmp="$(cygpath -u "$RUNNER_TEMP")"
           bin="$tmp/cil-stubs" extra="$tmp/cil-stubs-extra" fake="$tmp/cil-repo"
           mkdir -p "$bin" "$extra" "$fake/scripts/internal" "$fake/node_modules" \
-            "$fake/target/plugin-dist" "$fake/rdp-sidecar" "$fake/crates/plugin-runner/fuzz"
+            "$fake/target/plugin-dist" "$fake/crates/rdp-sidecar" "$fake/crates/plugin-runner/fuzz"
           cp scripts/ci-local.cmd "$fake/scripts/"
           cp scripts/internal/ci-local.mjs scripts/internal/is-main-module.mjs "$fake/scripts/internal/"
           cp Cargo.lock "$fake/"

@@ -79,8 +79,9 @@ fn vnc_settings(port: u16) -> serde_json::Value {
 /// test to trust the fixture's self-signed leaf.
 fn vencrypt_ca_path() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("core crate should be in workspace root")
+        .ancestors()
+        .nth(2)
+        .expect("core crate should be in crates/ in the workspace root")
         .join("tests")
         .join("docker")
         .join("vnc-vencrypt-server")

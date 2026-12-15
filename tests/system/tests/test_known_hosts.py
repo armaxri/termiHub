@@ -127,7 +127,7 @@ def test_app_launch_env_points_at_the_run_file(
 def test_env_name_matches_the_app() -> None:
     """The harness and the test-bridge build agree on the variable name."""
     source = (
-        orchestrator.REPO_ROOT / "src-tauri" / "src" / "utils" / "test_bridge.rs"
+        orchestrator.REPO_ROOT / "app" / "src-tauri" / "src" / "utils" / "test_bridge.rs"
     ).read_text(encoding="utf-8")
     assert f'TEST_KNOWN_HOSTS_FILE_ENV: &str = "{known_hosts.KNOWN_HOSTS_ENV}"' in source
 

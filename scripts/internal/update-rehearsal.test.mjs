@@ -45,7 +45,7 @@ describe("feedOrigin", () => {
 describe("rehearsalConfig", () => {
   it("mirrors the release updater config with the throw-away key and the loopback feed", () => {
     const release = JSON.parse(
-      readFileSync(path.join(ROOT, "src-tauri", "tauri.updater.conf.json"), "utf8")
+      readFileSync(path.join(ROOT, "app", "src-tauri", "tauri.updater.conf.json"), "utf8")
     ).plugins.updater;
     const config = rehearsalConfig({ version: "0.0.2", pubkey: `${PUBKEY}\n`, port: 18947 });
     expect(config.version).toBe("0.0.2");

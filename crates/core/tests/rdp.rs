@@ -70,7 +70,7 @@ fn require_helper() -> bool {
     };
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .expect("core crate should be in workspace root")
+        .expect("core crate should be in crates/")
         .join("rdp-sidecar")
         .join("target");
     let found = ["debug", "release"]

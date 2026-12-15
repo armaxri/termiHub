@@ -57,7 +57,7 @@ import { parseCliArgs } from "./cli-args.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
 export const PLATFORMS_FILE = path.join(HERE, "updater-platforms.json");
-export const DEFAULT_CONFIG = path.join(ROOT, "src-tauri", "tauri.updater.conf.json");
+export const DEFAULT_CONFIG = path.join(ROOT, "app", "src-tauri", "tauri.updater.conf.json");
 
 const VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
 // DER prefix of an Ed25519 SubjectPublicKeyInfo; the raw 32-byte key follows.

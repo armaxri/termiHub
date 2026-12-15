@@ -13,10 +13,10 @@ import ReactDOM from "react-dom/client";
 import "../../../app/src/styles/global.css";
 import "../../../app/src/components/TransferQueue/TransferQueue.css";
 import "../../../app/src/components/TransferView/TransferView.css";
-import { applyTheme } from "../../../src/themes/engine";
+import { applyTheme } from "../../../app/src/themes/engine";
 import { TooltipProvider } from "../../../app/src/components/ui";
-import { TransferEntryRow } from "../../../src/components/TransferQueue/TransferEntry";
-import type { TransferEntry } from "../../../src/types/transfer";
+import { TransferEntryRow } from "../../../app/src/components/TransferQueue/TransferEntry";
+import type { TransferEntry } from "../../../app/src/types/transfer";
 import { FAILED_TRANSFERS } from "./failedTransfers";
 
 const THEMES = ["dark", "light", "solarized-dark", "solarized-light"];

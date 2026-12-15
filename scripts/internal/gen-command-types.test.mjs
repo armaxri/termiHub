@@ -26,7 +26,7 @@ const TSCONFIG = JSON.stringify({
     skipLibCheck: true,
     noEmit: true,
     baseUrl: ".",
-    paths: { "@/*": ["./app/src/*"] },
+    paths: { "@/*": ["./src/*"] },
   },
   include: ["src"],
 });
@@ -36,13 +36,14 @@ const INVOKE_DTS = `export declare function invoke<T = unknown>(cmd: string, arg
 /** A tiny repository with the given `app/src/` files. */
 function fixture(files) {
   const root = mkdtempSync(path.join(os.tmpdir(), "gen-command-types-"));
+  mkdirSync(path.join(root, "app"), { recursive: true });
   writeFileSync(path.join(root, "app/tsconfig.json"), TSCONFIG);
   const shim = path.join(root, "node_modules", "@tauri-apps", "api");
   mkdirSync(shim, { recursive: true });
   writeFileSync(path.join(shim, "core.d.ts"), INVOKE_DTS);
   writeFileSync(
     path.join(shim, "package.json"),
-    JSON.stringify({ name: "@tauri-apps/api", exports: { "./crates/core": { types: "./core.d.ts" } } })
+    JSON.stringify({ name: "@tauri-apps/api", exports: { "./core": { types: "./core.d.ts" } } })
   );
   for (const [rel, text] of Object.entries(files)) {
     const full = path.join(root, rel);
@@ -96,9 +97,9 @@ describe("gen-command-types (#6151)", () => {
 
   it("joins the types of a command invoked from two places", () => {
     const { text } = commandsOf({
-      "src/a.ts": `import { invoke } from "@tauri-apps/api/core";
+      "app/src/a.ts": `import { invoke } from "@tauri-apps/api/core";
         export const a = () => invoke<string>("shared_cmd", { id: "x" });`,
-      "src/b.ts": `import { invoke } from "@tauri-apps/api/core";
+      "app/src/b.ts": `import { invoke } from "@tauri-apps/api/core";
         export const b = () => invoke<number>("shared_cmd", { id: "y", n: 2 });`,
     });
     expect(text).toMatch(
@@ -108,8 +109,8 @@ describe("gen-command-types (#6151)", () => {
 
   it("skips test files", () => {
     const root = fixture({
-      "src/a.ts": `import { invoke } from "@tauri-apps/api/core"; export const a = () => invoke<string>("real_cmd");`,
-      "src/a.test.ts": `import { invoke } from "@tauri-apps/api/core"; void invoke<string>("test_only_cmd");`,
+      "app/src/a.ts": `import { invoke } from "@tauri-apps/api/core"; export const a = () => invoke<string>("real_cmd");`,
+      "app/src/a.test.ts": `import { invoke } from "@tauri-apps/api/core"; void invoke<string>("test_only_cmd");`,
     });
     roots.push(root);
     expect(invokeFiles(root).map((f) => path.basename(f))).toEqual(["a.ts"]);

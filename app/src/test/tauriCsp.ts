@@ -19,8 +19,8 @@ import { fileURLToPath } from "node:url";
  * from the Rust constant so the two cannot drift.
  */
 
-const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const SRC_TAURI = join(REPO_ROOT, "src-tauri");
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const SRC_TAURI = join(REPO_ROOT, "app", "src-tauri");
 
 export type CspPlatform = "macos" | "linux" | "windows";
 export const CSP_PLATFORMS: readonly CspPlatform[] = ["macos", "linux", "windows"];

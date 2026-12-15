@@ -211,7 +211,7 @@ pub struct TerminalBackendExtension {
     pub display_name: String,
     /// JSON Schema describing the backend's connection config. Opaque to this
     /// crate — later issues drive the schema-based config form.
-    #[cfg_attr(test, ts(type = "import(\".\").JsonSchema"))]
+    #[cfg_attr(test, ts(type = "import(\"../plugin\").JsonSchema"))]
     pub config_schema: serde_json::Value,
     /// Multi-platform native libraries: Rust target triple → the
     /// library's `/`-separated path inside the package (under `backend/`,
@@ -320,7 +320,7 @@ pub struct PluginSettingSchema {
     #[serde(rename = "type")]
     pub setting_type: SettingType,
     /// Default value applied when the user has not set one.
-    #[cfg_attr(test, ts(type = "import(\".\").JsonValue"))]
+    #[cfg_attr(test, ts(type = "import(\"../plugin\").JsonValue"))]
     pub default: serde_json::Value,
     /// Human-readable description shown in the settings UI.
     pub description: String,

@@ -32,7 +32,7 @@ import { isTable, parseToml, stringArray, tableAt } from "./toml-doc.mjs";
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Workspace-excluded crates that must declare the same rust-version literally. */
-export const STANDALONE_CRATES = ["rdp-sidecar"];
+export const STANDALONE_CRATES = ["crates/rdp-sidecar"];
 
 /**
  * Parse the pinned toolchain version file's contents.

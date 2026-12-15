@@ -33,8 +33,8 @@ import { Resvg } from "@resvg/resvg-js";
 import { isMainModule } from "./is-main-module.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const MASTER_SVG = join(ROOT, "public", "termihub.svg");
-export const ICONS_DIR = join(ROOT, "src-tauri", "icons");
+export const MASTER_SVG = join(ROOT, "app", "public", "termihub.svg");
+export const ICONS_DIR = join(ROOT, "app", "src-tauri", "icons");
 
 /** Full-bleed PNGs: file name -> pixel size. */
 export const PNG_OUTPUTS = {
@@ -582,7 +582,9 @@ function main(argv) {
       console.error("Regenerate them: node scripts/internal/generate-app-icons.mjs");
       return 1;
     }
-    console.log(`App icons match app/public/termihub.svg (${Object.keys(generated).length} files).`);
+    console.log(
+      `App icons match app/public/termihub.svg (${Object.keys(generated).length} files).`
+    );
     return 0;
   }
   for (const [name, buf] of Object.entries(generated)) {

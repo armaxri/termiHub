@@ -565,7 +565,7 @@ describe("the updater private key never meets third-party build code (#5761)", (
 
   it("the release config does not make tauri build sign (no createUpdaterArtifacts)", () => {
     const config = JSON.parse(
-      readFileSync(path.join(ROOT, "src-tauri", "tauri.updater.conf.json"), "utf8")
+      readFileSync(path.join(ROOT, "app", "src-tauri", "tauri.updater.conf.json"), "utf8")
     );
     expect(config.bundle?.createUpdaterArtifacts).toBeUndefined();
   });

@@ -22,14 +22,20 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const SCRIPT = readFileSync(path.join(ROOT, "scripts/release-check.sh"), "utf8");
 
 /** Cargo manifests the gate requires to equal package.json's version. */
-const LOCKSTEP_CRATES = ["src-tauri", "agent", "core", "plugin-runner", "rdp-sidecar"];
+const LOCKSTEP_CRATES = [
+  "app/src-tauri",
+  "crates/agent",
+  "crates/core",
+  "crates/plugin-runner",
+  "crates/rdp-sidecar",
+];
 
 /** Write a minimal Cargo manifest whose [package] version is on line 3. */
 function writeCrate(dir, crate, version) {
   mkdirSync(path.join(dir, crate), { recursive: true });
   writeFileSync(
     path.join(dir, crate, "Cargo.toml"),
-    `[package]\nname = "${crate}"\nversion = "${version}"\nedition = "2021"\n`
+    `[package]\nname = "${path.basename(crate)}"\nversion = "${version}"\nedition = "2021"\n`
   );
 }
 
@@ -37,11 +43,14 @@ function writeCrate(dir, crate, version) {
 function makeRepo(version) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "release-check-versions-"));
   writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version }, null, 2));
-  mkdirSync(path.join(dir, "src-tauri"), { recursive: true });
-  writeFileSync(path.join(dir, "app/src-tauri/tauri.conf.json"), JSON.stringify({ version }, null, 2));
+  mkdirSync(path.join(dir, "app/src-tauri"), { recursive: true });
+  writeFileSync(
+    path.join(dir, "app/src-tauri/tauri.conf.json"),
+    JSON.stringify({ version }, null, 2)
+  );
   for (const crate of LOCKSTEP_CRATES) writeCrate(dir, crate, version);
   // plugin-api keeps its comment block above the version, like the real one.
-  mkdirSync(path.join(dir, "plugin-api"), { recursive: true });
+  mkdirSync(path.join(dir, "crates/plugin-api"), { recursive: true });
   writeFileSync(
     path.join(dir, "crates/plugin-api/Cargo.toml"),
     `[package]\nname = "plugin-api"\n# Independently versioned.\nversion = "${version}"\n`
@@ -88,16 +97,19 @@ describeUnix("release-check.sh --versions-only", () => {
     expect(code).toBe(0);
   });
 
-  it.each(["plugin-runner", "rdp-sidecar", "core", "agent", "src-tauri"])(
-    "fails when %s/Cargo.toml was left behind on a bump",
-    (crate) => {
-      writeCrate(dir, crate, "1.2.2");
-      const { code, out } = runVersionsOnly(dir);
-      expect(out).toContain(`FAIL: ${crate}/Cargo.toml has version '1.2.2', expected '1.2.3'`);
-      expect(out).toContain("RESULT: version checks FAILED");
-      expect(code).toBe(1);
-    }
-  );
+  it.each([
+    "crates/plugin-runner",
+    "crates/rdp-sidecar",
+    "crates/core",
+    "crates/agent",
+    "app/src-tauri",
+  ])("fails when %s/Cargo.toml was left behind on a bump", (crate) => {
+    writeCrate(dir, crate, "1.2.2");
+    const { code, out } = runVersionsOnly(dir);
+    expect(out).toContain(`FAIL: ${crate}/Cargo.toml has version '1.2.2', expected '1.2.3'`);
+    expect(out).toContain("RESULT: version checks FAILED");
+    expect(code).toBe(1);
+  });
 
   it("does not fail on a different plugin-api version (independently versioned)", () => {
     writeFileSync(
@@ -111,7 +123,10 @@ describeUnix("release-check.sh --versions-only", () => {
   });
 
   it("fails when plugin-api has no readable version", () => {
-    writeFileSync(path.join(dir, "crates/plugin-api/Cargo.toml"), `[package]\nname = "plugin-api"\n`);
+    writeFileSync(
+      path.join(dir, "crates/plugin-api/Cargo.toml"),
+      `[package]\nname = "plugin-api"\n`
+    );
     const { code, out } = runVersionsOnly(dir);
     expect(out).toContain("FAIL: Could not read a version from crates/plugin-api/Cargo.toml");
     expect(code).toBe(1);
@@ -123,7 +138,10 @@ describe("version-bump procedure (docs/contributing.md)", () => {
   const section = doc.slice(doc.indexOf("### Version Bump"), doc.indexOf("### Finalize Changelog"));
   const commit = doc.slice(doc.indexOf("### Commit, Tag, and Push"));
 
-  const checked = ["app/src-tauri/tauri.conf.json", ...LOCKSTEP_CRATES.map((c) => `${c}/Cargo.toml`)];
+  const checked = [
+    "app/src-tauri/tauri.conf.json",
+    ...LOCKSTEP_CRATES.map((c) => `${c}/Cargo.toml`),
+  ];
 
   it.each(["package.json", ...checked])("lists %s in the bump list and the commit", (file) => {
     expect(SCRIPT).toContain(file === "package.json" ? "package.json" : file);

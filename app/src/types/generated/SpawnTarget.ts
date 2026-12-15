@@ -4,7 +4,7 @@
  * A target picked in the interactive Session Picker, as the frontend's
  * `SpawnTarget` discriminated union sends it (#1366).
  *
- * Mirrors `src/types/spawn.ts` field-for-field so a confirmed choice crosses the
+ * Mirrors `app/src/types/spawn.ts` field-for-field so a confirmed choice crosses the
  * bridge without a translation table. Only used as the input to
  * [`ShellEntry::remember`]; the persisted shape is [`ShellEntry`]'s own fields.
  */

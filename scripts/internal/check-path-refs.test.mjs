@@ -86,7 +86,10 @@ describe("staleChangeRules", () => {
   });
 
   it("reports roots with no tracked file under them and untracked files", () => {
-    const rules = { ROOTS: ["crates/core/", "gone/"], FILES: ["crates/core/Cargo.toml", "Cross.toml"] };
+    const rules = {
+      ROOTS: ["crates/core/", "gone/"],
+      FILES: ["crates/core/Cargo.toml", "Cross.toml"],
+    };
     expect(staleChangeRules(rules, TRACKED, {})).toEqual([
       "scripts/internal/ci-changes.mjs: ROOTS 'gone/' matches no tracked file",
       "scripts/internal/ci-changes.mjs: FILES 'Cross.toml' matches no tracked file",
@@ -128,7 +131,7 @@ describe("relativeLinks", () => {
 describe("brokenMarkdownLinks", () => {
   it("resolves links relative to the doc, folders and root-absolute links", () => {
     const docs = {
-      "docs/guide/b.md": "[a](../a.md) [dir](../guide/) [root](/core/src/lib.rs) [up](..)",
+      "docs/guide/b.md": "[a](../a.md) [dir](../guide/) [root](/crates/core/src/lib.rs) [up](..)",
     };
     expect(brokenMarkdownLinks(docs, TRACKED)).toEqual([]);
   });

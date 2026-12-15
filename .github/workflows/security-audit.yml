@@ -194,7 +194,7 @@ jobs:
   # against the sidecar lockfile surfaces within a day on both branches,
   # without a full build.
   # Configs: crates/rdp-sidecar/.cargo/audit.toml and crates/rdp-sidecar/deny.toml — both are
-  # picked up because every step runs in rdp-sidecar/.
+  # picked up because every step runs in crates/rdp-sidecar/.
   security-audit-sidecar:
     name: Security Audit (RDP sidecar)
     runs-on: ubuntu-latest

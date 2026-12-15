@@ -31,11 +31,12 @@ use termihub_core::plugin::{
     native_trust_binding, pack_plugin, InstalledPlugin, NativeTrustStore, PluginHost, PluginManager,
 };
 
-/// The workspace root (core's parent).
+/// The workspace root (two levels above crates/core).
 pub fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("core sits inside the workspace")
+        .ancestors()
+        .nth(2)
+        .expect("core sits in crates/ inside the workspace")
         .to_path_buf()
 }
 

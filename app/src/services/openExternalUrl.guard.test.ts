@@ -26,7 +26,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
-const REPO_ROOT = join(SRC, "..");
+const REPO_ROOT = join(SRC, "..", "..");
 
 /** The module specifier, built so this file does not match its own scan. */
 const PLUGIN = ["@tauri-apps", "plugin-opener"].join("/");
@@ -81,7 +81,7 @@ describe("the opener plugin is never called from the webview (#7347)", () => {
   });
 
   it("the webview holds no opener permission at all", () => {
-    const dir = join(REPO_ROOT, "src-tauri", "capabilities");
+    const dir = join(REPO_ROOT, "app", "src-tauri", "capabilities");
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
       const text = readFileSync(join(dir, file), "utf8");
       expect(text, `${file} grants an opener permission`).not.toMatch(/"opener:/);

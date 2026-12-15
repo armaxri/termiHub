@@ -24,7 +24,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
-import { MIN_HEAD_READ_CHARS } from "../../src/utils/middleTruncation";
+import { MIN_HEAD_READ_CHARS } from "../../app/src/utils/middleTruncation";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { setSidebarWidth, sidebarMinWidth } from "./sidebarSize";
 import { SCREENS } from "./surfaces";

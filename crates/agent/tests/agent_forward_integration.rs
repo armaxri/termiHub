@@ -80,7 +80,7 @@ fn agent_binary() -> &'static str {
 
 fn ssh_keys_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
+        .join("../..")
         .join("tests")
         .join("fixtures")
         .join("ssh-keys")

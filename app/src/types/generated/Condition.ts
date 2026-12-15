@@ -28,7 +28,7 @@
  * unset, so a schema written before it existed reads and writes unchanged.
  *
  * Every condition is evaluated by `schema_defaults::is_field_visible` in core
- * and by its TypeScript mirror `isFieldVisible` in `src/utils/schemaDefaults.ts`;
+ * and by its TypeScript mirror `isFieldVisible` in `app/src/utils/schemaDefaults.ts`;
  * the shared golden vectors keep the two in lockstep.
  */
 export type Condition = { 

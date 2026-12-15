@@ -136,7 +136,7 @@ describe("checkHttpClients", () => {
     });
     const problems = checkHttpClients(root);
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^src-tauri\/src\/new_feed\.rs uses reqwest/);
+    expect(problems[0]).toMatch(/^app\/src-tauri\/src\/new_feed\.rs uses reqwest/);
   });
 });
 
@@ -183,9 +183,9 @@ describe("phonesHomeParagraph", () => {
 
 describe("checkControlLabels", () => {
   const src = {
-    "src/Settings.tsx": `<h2>Add a plugin</h2><Button>{loaded ? "Refresh" : "Browse…"}</Button>
+    "app/src/Settings.tsx": `<h2>Add a plugin</h2><Button>{loaded ? "Refresh" : "Browse…"}</Button>
 const c = ["Settings", "Plugins", "Updates", "Check for updates automatically"];`,
-    "src/Settings.test.tsx": `const stale = "Load plugin index";`,
+    "app/src/Settings.test.tsx": `const stale = "Load plugin index";`,
   };
   it("accepts labels that exist in app/src/", () => {
     const root = repo({

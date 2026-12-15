@@ -52,7 +52,7 @@ const FIXTURE_DIR: &str = "app/src/test/fixtures/wire";
 
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
+        .join("../..")
         .join(FIXTURE_DIR)
 }
 
@@ -646,7 +646,7 @@ fn write_ipc_wire_fixtures() {
     // fixture directory because the harness reads it.
     write_json(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
+            .join("../..")
             .join(connection_types::FILE),
         wire(
             "ConnectionTypeInfo[]",

@@ -14,7 +14,7 @@ function fakeDist(bytes) {
   const dir = mkdtempSync(path.join(tmpdir(), "bundle-size-"));
   mkdirSync(path.join(dir, "assets"));
   const half = Math.floor(bytes / 2);
-  writeFileSync(path.join(dir, "app/index.html"), Buffer.alloc(bytes - half));
+  writeFileSync(path.join(dir, "index.html"), Buffer.alloc(bytes - half));
   writeFileSync(path.join(dir, "assets", "app.js"), Buffer.alloc(half));
   return dir;
 }

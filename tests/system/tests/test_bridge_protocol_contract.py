@@ -31,8 +31,8 @@ from termihub_harness.protocol import BRIDGE_ACTIONS
 
 SYSTEM_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SYSTEM_DIR.parents[1]
-TS_PROTOCOL = REPO_ROOT / "src" / "testbridge" / "protocol.ts"
-TS_DISPATCHER = REPO_ROOT / "src" / "testbridge" / "dispatcher.ts"
+TS_PROTOCOL = REPO_ROOT / "app" / "src" / "testbridge" / "protocol.ts"
+TS_DISPATCHER = REPO_ROOT / "app" / "src" / "testbridge" / "dispatcher.ts"
 PY_DRIVER = SYSTEM_DIR / "termihub_harness" / "bridge.py"
 PY_FAKE_APP = SYSTEM_DIR / "tests" / "fake_app.py"
 DOC_TEST_BRIDGE = REPO_ROOT / "docs" / "testing" / "test-bridge.md"

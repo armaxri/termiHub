@@ -19,7 +19,7 @@ from pathlib import Path
 from .dev_local import REPO_ROOT
 
 #: Where the desktop app's ``VersionedStore`` impls live.
-TAURI_SRC = REPO_ROOT / "src-tauri" / "src"
+TAURI_SRC = REPO_ROOT / "app" / "src-tauri" / "src"
 
 _IMPL_RE = re.compile(r"\bimpl\b[^{;]*\bVersionedStore\s+for\s+\w+\s*\{")
 _STORE_NAME_RE = re.compile(r'const\s+STORE_NAME\s*:\s*&\'static\s+str\s*=\s*"([^"]+)"\s*;')

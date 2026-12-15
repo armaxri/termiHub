@@ -215,7 +215,7 @@ mod tests {
     /// Absolute path to a checked-in SSH key fixture (workspace `tests/fixtures`).
     fn fixture(name: &str) -> String {
         format!(
-            "{}/../tests/fixtures/ssh-keys/{}",
+            "{}/../../tests/fixtures/ssh-keys/{}",
             env!("CARGO_MANIFEST_DIR"),
             name
         )

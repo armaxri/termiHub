@@ -97,8 +97,9 @@ impl FixtureEnv {
 
 /// The workspace root (the directory that holds `dev.local.json`).
 pub fn workspace_root() -> PathBuf {
+    // crates/core -> crates -> the repo root.
     let core = Path::new(env!("CARGO_MANIFEST_DIR"));
-    core.parent().unwrap_or(core).to_path_buf()
+    core.ancestors().nth(2).unwrap_or(core).to_path_buf()
 }
 
 /// Resolve the fixture environment from `lookup` (an environment reader) and

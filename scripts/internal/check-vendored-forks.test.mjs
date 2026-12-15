@@ -264,7 +264,9 @@ describe("findProblems", () => {
   });
 
   it("flags an unregistered vendored directory", () => {
-    const problems = findProblems(repo({ vendorDirs: ["crates/vendor/vnc-rs", "vendor/new-fork"] }));
+    const problems = findProblems(
+      repo({ vendorDirs: ["crates/vendor/vnc-rs", "vendor/new-fork"] })
+    );
     expect(problems).toEqual([expect.stringContaining("vendor/new-fork: vendored directory")]);
   });
 

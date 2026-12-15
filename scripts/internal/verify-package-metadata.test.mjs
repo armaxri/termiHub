@@ -17,7 +17,7 @@ import { fileURLToPath } from "url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCRIPT = path.join(ROOT, "scripts/internal/verify-package-metadata.sh");
-const TAURI = path.join(ROOT, "src-tauri");
+const TAURI = path.join(ROOT, "app", "src-tauri");
 
 const readJson = (file) => JSON.parse(readFileSync(path.join(TAURI, file), "utf8"));
 const conf = readJson("tauri.conf.json");

@@ -98,7 +98,7 @@ def parse_desktop(text: str) -> Optional[tuple[tuple[int, int], tuple[int, int, 
 def find_rdp_test_server(repo_root: Path = REPO_ROOT) -> Optional[Path]:
     """The built ``rdp_test_server`` example, if any (debug, then release)."""
     for profile in ("debug", "release"):
-        path = repo_root / "rdp-sidecar" / "target" / profile / "examples" / RDP_TEST_SERVER_NAME
+        path = repo_root / "crates" / "rdp-sidecar" / "target" / profile / "examples" / RDP_TEST_SERVER_NAME
         if path.is_file():
             return path
     return None

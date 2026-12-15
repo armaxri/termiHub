@@ -13,11 +13,11 @@ import { DndContext } from "@dnd-kit/core";
 
 import "../../../app/src/styles/global.css";
 import "../../../app/src/components/TransferView/TransferView.css";
-import { applyTheme } from "../../../src/themes/engine";
+import { applyTheme } from "../../../app/src/themes/engine";
 import { TooltipProvider } from "../../../app/src/components/ui";
-import { TransferPane } from "../../../src/components/TransferView/TransferPane";
-import type { PaneListing } from "../../../src/components/TransferView/usePaneListing";
-import type { FileEntry } from "../../../src/types/connection";
+import { TransferPane } from "../../../app/src/components/TransferView/TransferPane";
+import type { PaneListing } from "../../../app/src/components/TransferView/usePaneListing";
+import type { FileEntry } from "../../../app/src/types/connection";
 
 const THEMES = ["dark", "light", "solarized-dark", "solarized-light"];
 const requested = new URLSearchParams(location.search).get("theme") ?? "dark";

@@ -2,6 +2,6 @@
 
 /**
  * How the broadcast target group was derived. Mirrors the frontend
- * `BroadcastScope` union (`src/types/terminal.ts`).
+ * `BroadcastScope` union (`app/src/types/terminal.ts`).
  */
 export type BroadcastScope = "all" | "panel" | "custom";

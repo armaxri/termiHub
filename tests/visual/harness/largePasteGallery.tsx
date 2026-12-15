@@ -8,10 +8,10 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import "../../../app/src/styles/global.css";
-import { applyTheme } from "../../../src/themes/engine";
+import { applyTheme } from "../../../app/src/themes/engine";
 import { TooltipProvider } from "../../../app/src/components/ui";
-import { LargePasteDialog } from "../../../src/components/Terminal/LargePasteDialog";
-import type { PasteConfirmDetails } from "../../../src/components/Terminal/pasteSafety";
+import { LargePasteDialog } from "../../../app/src/components/Terminal/LargePasteDialog";
+import type { PasteConfirmDetails } from "../../../app/src/components/Terminal/pasteSafety";
 
 const params = new URLSearchParams(location.search);
 applyTheme(params.get("theme") === "light" ? "light" : "dark");

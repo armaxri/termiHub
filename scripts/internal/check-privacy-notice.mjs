@@ -350,13 +350,13 @@ export function isLiteral(source, label) {
 
 /**
  * Check that every control label docs/privacy.md and the install guide's "What
- * phones home" paragraph name in bold exists in the app's source under src/.
+ * phones home" paragraph name in bold exists in the app's source under app/src/.
  *
  * @param {string} root - repository root.
  * @returns {string[]} problems.
  */
 export function checkControlLabels(root) {
-  const source = sourceFiles(root, "src")
+  const source = sourceFiles(root, "app/src")
     .map((file) => readFileSync(path.join(root, file), "utf8"))
     .join("\n");
   const docs = [[NOTICE_FILE, readFileSync(path.join(root, NOTICE_FILE), "utf8")]];

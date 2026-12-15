@@ -129,7 +129,7 @@ fn resolve_digest(env: &str, staged: &Path, hash_staged: bool) -> Option<String>
 fn staging_dir() -> PathBuf {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
     // crates/core/ -> repo root -> app/src-tauri/binaries
-    manifest.join("..").join("src-tauri").join("binaries")
+    manifest.join("../../app/src-tauri/binaries")
 }
 
 /// The staged file name Tauri `externalBin` expects for `bin` on `target`.

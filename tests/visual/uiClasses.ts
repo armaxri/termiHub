@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const SRC = join(import.meta.dirname, "..", "..", "src");
+const SRC = join(import.meta.dirname, "..", "..", "app", "src");
 const UI_DIR = join(SRC, "components", "ui");
 
 function walk(dir: string, keep: (file: string) => boolean): string[] {
@@ -38,7 +38,7 @@ function primitiveClassTokens(): Set<string> {
   return tokens;
 }
 
-/** The ui/ primitive classes that at least one `app/src/**//*.css` file styles. */
+/** The ui/ primitive classes that at least one `app/src/**\/*.css` file styles. */
 export function styledPrimitiveClasses(): string[] {
   const css = walk(SRC, (f) => f.endsWith(".css"))
     .map((f) => readFileSync(f, "utf8"))

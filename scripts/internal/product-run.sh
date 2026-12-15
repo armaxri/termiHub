@@ -35,7 +35,7 @@
 # dispatch: .github/workflows/product-run.yml runs it with --unattended --no-open
 # under Xvfb, on the test app Dev Build staged (#7310).
 #
-# Output: tests/system/artifacts/product-run/<run id>/ with app/index.html (the page),
+# Output: tests/system/artifacts/product-run/<run id>/ with index.html (the page),
 # status.json, results.json, shots/<step>.png and shots/manifest.json, and the
 # UI-review hand-off review/ (review-brief.md, review-request.json, contact sheets;
 # scripts/internal/product-run-review.py merges the reviewers' findings).
@@ -229,8 +229,8 @@ if [ -n "$URL" ]; then
     echo "progress page: $URL"
 else
     echo "the page server did not start (see $RUN_DIR/server.log); the page still works" \
-        "as a file: $RUN_DIR/app/index.html" >&2
-    URL="file://$RUN_DIR/app/index.html"
+        "as a file: $RUN_DIR/index.html" >&2
+    URL="file://$RUN_DIR/index.html"
 fi
 if [ "$OPEN" -eq 1 ]; then
     case "$(uname -s)" in

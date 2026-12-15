@@ -56,7 +56,7 @@ fn read_fixture(name: &str) -> String {
 /// The public key a fixture must load to.
 fn expected_public(pub_name: &str) -> PublicKey {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../tests/fixtures/ssh-keys")
+        .join("../../tests/fixtures/ssh-keys")
         .join(pub_name);
     let text = std::fs::read_to_string(path).expect("read public key");
     PublicKey::from_openssh(text.trim()).expect("parse public key")

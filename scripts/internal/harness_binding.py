@@ -193,7 +193,7 @@ class AppCopy:
 
 
 def load_app_copy(repo_root: Path) -> AppCopy:
-    paths = [*iter_app_sources(repo_root / "src"), *iter_backend_sources(repo_root)]
+    paths = [*iter_app_sources(repo_root / "app" / "src"), *iter_backend_sources(repo_root)]
     return AppCopy.from_texts(p.read_text(encoding="utf-8") for p in paths)
 
 

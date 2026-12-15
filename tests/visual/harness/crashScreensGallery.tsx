@@ -9,10 +9,10 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import "../../../app/src/styles/global.css";
-import { applyTheme } from "../../../src/themes/engine";
+import { applyTheme } from "../../../app/src/themes/engine";
 import { ErrorBoundary, TooltipProvider } from "../../../app/src/components/ui";
-import { renderRootCrash } from "../../../src/components/CrashScreens/RootCrashScreen";
-import { PanelErrorBoundary } from "../../../src/components/SplitView/PanelErrorBoundary";
+import { renderRootCrash } from "../../../app/src/components/CrashScreens/RootCrashScreen";
+import { PanelErrorBoundary } from "../../../app/src/components/SplitView/PanelErrorBoundary";
 
 const params = new URLSearchParams(location.search);
 applyTheme(params.get("theme") === "light" ? "light" : "dark");

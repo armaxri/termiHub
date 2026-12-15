@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
-const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 /** ESLint only finds a root config on its own; ours lives in .config/ (#7645). */
 const ESLINT_CONFIG = ".config/eslint.config.js";
 const PROBE_PATH = `${REPO_ROOT}app/src/components/CopyStyleProbe.tsx`;

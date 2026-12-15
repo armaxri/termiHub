@@ -203,7 +203,7 @@ def agent_version_problem(output: str, expected: str, reported: Optional[str] = 
 
 def workspace_agent_version(repo_root: Path) -> str:
     """The ``version`` of the agent crate (``crates/agent/Cargo.toml``) in ``repo_root``."""
-    text = (repo_root / "agent" / "Cargo.toml").read_text(encoding="utf-8")
+    text = (repo_root / "crates" / "agent" / "Cargo.toml").read_text(encoding="utf-8")
     in_package = False
     for line in text.splitlines():
         stripped = line.strip()
@@ -213,7 +213,7 @@ def workspace_agent_version(repo_root: Path) -> str:
         match = re.match(r'version\s*=\s*"([^"]+)"', stripped)
         if in_package and match:
             return match.group(1)
-    raise ValueError(f"no [package] version in {repo_root / 'agent' / 'Cargo.toml'}")
+    raise ValueError(f"no [package] version in {repo_root / 'crates' / 'agent' / 'Cargo.toml'}")
 
 
 def _number(stats: Mapping[str, object], key: str) -> Optional[float]:

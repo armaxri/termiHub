@@ -50,8 +50,8 @@ function vendorChunk(id: string): string | undefined {
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
   // The app lives in app/ (#7645) while the CLI runs from the repo root
-  // (`vite --config app/vite.config.ts`): index.html, public/ and dist/ resolve
-  // against this folder, not the cwd.
+  // (`vite --config app/vite.config.ts`): index.html and public/ resolve against
+  // this folder, not the cwd.
   root: fileURLToPath(new URL(".", import.meta.url)),
   // Named, not left to default to `<root>/public`: the visual-check server
   // (tests/visual/vite.config.ts) reuses this config with the repo root as root.
@@ -59,7 +59,8 @@ export default defineConfig(async () => ({
   // Istanbul instrumentation for the system-test harness's coverage (#3657):
   // an empty list unless TERMIHUB_FRONTEND_COVERAGE=1, so dev and release builds
   // are unchanged. It must precede react() so it sees the TypeScript source.
-  plugins: [...(await coveragePlugins(fileURLToPath(new URL(".", import.meta.url)))), react()],
+  // The plugin takes the repo root: its include rules are repo-relative (app/src/**).
+  plugins: [...(await coveragePlugins(fileURLToPath(new URL("..", import.meta.url)))), react()],
   // Settings ▸ Accessibility ▸ Reduce motion overrides the OS preference
   // (#6550): every `prefers-reduced-motion` block in src/ CSS also answers to
   // the `data-reduce-motion` attribute on <html>.
@@ -75,6 +76,11 @@ export default defineConfig(async () => ({
   },
 
   build: {
+    // The bundle stays at the repo-root dist/ (tauri.conf.json's frontendDist,
+    // the bundle-size gate and the ignore files point there). Outside `root`, so
+    // Vite needs emptyOutDir spelled out.
+    outDir: fileURLToPath(new URL("../dist", import.meta.url)),
+    emptyOutDir: true,
     // Never inline a script as a `data:` URL: the shipped CSP's `script-src` has
     // no `data:`, so an inlined worker/module would be blocked at runtime (#3632 —
     // Monaco's 544-byte editor-worker stub was inlined this way). Other small

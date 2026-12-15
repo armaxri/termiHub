@@ -124,7 +124,7 @@ def test_steps_are_recorded_with_status_summary_and_js_mirror(tmp_path):
     assert doc["summary"]["pass"] == 1 and doc["summary"]["not-tested"] == 1
     js = (rec.run_dir / "status.js").read_text(encoding="utf-8")
     assert js.startswith("window.__productRun(") and '"a.two"' in js
-    assert (rec.run_dir / "app/index.html").read_text(encoding="utf-8") == PAGE_TEMPLATE.read_text(
+    assert (rec.run_dir / "index.html").read_text(encoding="utf-8") == PAGE_TEMPLATE.read_text(
         encoding="utf-8"
     )
 
@@ -198,7 +198,7 @@ def test_server_serves_the_page_and_records_done(tmp_path):
     thread.start()
     base = f"http://127.0.0.1:{server.server_address[1]}/"
     try:
-        with urllib.request.urlopen(base + "app/index.html", timeout=5) as resp:
+        with urllib.request.urlopen(base + "index.html", timeout=5) as resp:
             assert b"status.js" in resp.read()
         request = urllib.request.Request(
             base + "api/human",

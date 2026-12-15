@@ -244,7 +244,7 @@ def find_rdp_helper() -> Optional[Path]:
         path = Path(override)
         return path if path.is_file() else None
     for profile in ("debug", "release"):
-        path = REPO_ROOT / "rdp-sidecar" / "target" / profile / RDP_HELPER_NAME
+        path = REPO_ROOT / "crates" / "rdp-sidecar" / "target" / profile / RDP_HELPER_NAME
         if path.is_file():
             return path
     return None
@@ -1023,7 +1023,7 @@ def _container_musl_target() -> str:
 #: ``scripts/internal/assert-no-test-signing-key.sh`` runs (inverted) on shipped
 #: binaries.
 _TEST_SIGNING_PUB = (
-    REPO_ROOT / "agent" / "keys" / "test-only" / "update-signing-TEST-ONLY.pub.pem"
+    REPO_ROOT / "crates" / "agent" / "keys" / "test-only" / "update-signing-TEST-ONLY.pub.pem"
 )
 
 #: Process-once guard for :func:`stage_remote_agent_binary` on CI: the first call
@@ -1214,7 +1214,7 @@ PENDING_UPDATE_SHA256_ENV = "TERMIHUB_AGENT_TEST_PENDING_UPDATE_SHA256"
 #: ``update-swap`` image does (``tests/docker/remote-agent/Dockerfile``).
 SWAP_TRAILER = b"\nTERMIHUB-TEST-SWAPPED-AGENT-BUILD (#4083)\n"
 #: The committed TEST-ONLY update-signing key only a ``test-hooks`` agent trusts.
-TEST_ONLY_UPDATE_KEY = REPO_ROOT / "agent" / "keys" / "test-only" / "update-signing-TEST-ONLY.key.pem"
+TEST_ONLY_UPDATE_KEY = REPO_ROOT / "crates" / "agent" / "keys" / "test-only" / "update-signing-TEST-ONLY.key.pem"
 
 
 @dataclasses.dataclass(frozen=True)

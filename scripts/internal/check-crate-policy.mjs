@@ -395,7 +395,7 @@ export function loadRepo(root) {
   // the runner itself, whose binary is the one thing that may load a plugin.
   const memberManifests = Object.fromEntries(
     [...workspaceMembers(rootManifest), ...STANDALONE_CRATES]
-      .filter((c) => c !== "plugin-runner")
+      .filter((c) => c !== "crates/plugin-runner")
       .map((c) => [c, readOrNull(path.join(root, c, "Cargo.toml"))])
   );
   return { rootManifest, standaloneManifests, crateRoots, memberManifests };

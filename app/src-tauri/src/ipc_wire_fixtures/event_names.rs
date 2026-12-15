@@ -368,7 +368,7 @@ pub(super) struct EventInventory {
 pub(super) fn scan_backend_events() -> EventInventory {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let tauri_src = manifest.join("src");
-    scan(&tauri_src, &manifest.join("..").join("core").join("src"))
+    scan(&tauri_src, &manifest.join("../../crates/core/src"))
 }
 
 fn scan(tauri_src: &Path, core_src: &Path) -> EventInventory {

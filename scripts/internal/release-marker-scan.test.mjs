@@ -60,21 +60,21 @@ describe("findMarkers", () => {
 describe("scanTree", () => {
   it("scans .ts/.tsx/.rs under the roots and skips build/vendor dirs", () => {
     const root = tree({
-      "src/a.ts": "// TODO a\n",
-      "src/b.tsx": "const s = 'TODO';\n",
-      "src/notes.md": "// TODO not scanned\n",
+      "app/src/a.ts": "// TODO a\n",
+      "app/src/b.tsx": "const s = 'TODO';\n",
+      "app/src/notes.md": "// TODO not scanned\n",
       "crates/core/src/lib.rs": "/* HACK */\n",
       "crates/core/src/target/gen.rs": "// TODO generated\n",
-      "src/node_modules/x/index.ts": "// TODO dep\n",
+      "app/src/node_modules/x/index.ts": "// TODO dep\n",
       "other/c.ts": "// TODO outside roots\n",
     });
     const found = scanTree(root).map((m) => `${m.path}:${m.marker}`);
-    expect(found).toEqual(["src/a.ts:TODO", "crates/core/src/lib.rs:HACK"]);
+    expect(found).toEqual(["app/src/a.ts:TODO", "crates/core/src/lib.rs:HACK"]);
   });
 
   it("tolerates a missing scan root", () => {
-    const root = tree({ "src/a.ts": "" });
-    expect(scanTree(root, { roots: ["src", "does/not/exist"] })).toEqual([]);
+    const root = tree({ "app/src/a.ts": "" });
+    expect(scanTree(root, { roots: ["app/src", "does/not/exist"] })).toEqual([]);
   });
 });
 
@@ -104,39 +104,41 @@ describe("parseAllowlist", () => {
 
 describe("evaluateMarkers", () => {
   const markers = [
-    { path: "src/a.ts", line: 1, marker: "TODO", text: "// TODO keep me" },
-    { path: "src/b.ts", line: 4, marker: "FIXME", text: "// FIXME new" },
+    { path: "app/src/a.ts", line: 1, marker: "TODO", text: "// TODO keep me" },
+    { path: "app/src/b.ts", line: 4, marker: "FIXME", text: "// FIXME new" },
   ];
 
   it("blocks an un-allowlisted marker", () => {
-    const v = evaluateMarkers(markers, [{ path: "src/a.ts", contains: "keep me", reason: "r" }]);
+    const v = evaluateMarkers(markers, [
+      { path: "app/src/a.ts", contains: "keep me", reason: "r" },
+    ]);
     expect(v.ok).toBe(false);
-    expect(v.blocking.map((m) => m.path)).toEqual(["src/b.ts"]);
-    expect(v.allowed.map((m) => m.path)).toEqual(["src/a.ts"]);
+    expect(v.blocking.map((m) => m.path)).toEqual(["app/src/b.ts"]);
+    expect(v.allowed.map((m) => m.path)).toEqual(["app/src/a.ts"]);
   });
 
   it("does not let an entry for one file allow the same text in another", () => {
-    const v = evaluateMarkers(markers, [{ path: "src/a.ts", contains: "//", reason: "r" }]);
-    expect(v.blocking.map((m) => m.path)).toEqual(["src/b.ts"]);
+    const v = evaluateMarkers(markers, [{ path: "app/src/a.ts", contains: "//", reason: "r" }]);
+    expect(v.blocking.map((m) => m.path)).toEqual(["app/src/b.ts"]);
   });
 
   it("fails on a stale entry that matches nothing", () => {
     const v = evaluateMarkers(
       [markers[0]],
       [
-        { path: "src/a.ts", contains: "keep me", reason: "r" },
-        { path: "src/gone.ts", contains: "old", reason: "r" },
+        { path: "app/src/a.ts", contains: "keep me", reason: "r" },
+        { path: "app/src/gone.ts", contains: "old", reason: "r" },
       ]
     );
     expect(v.blocking).toEqual([]);
-    expect(v.stale).toEqual([{ path: "src/gone.ts", contains: "old", reason: "r" }]);
+    expect(v.stale).toEqual([{ path: "app/src/gone.ts", contains: "old", reason: "r" }]);
     expect(v.ok).toBe(false);
   });
 
   it("passes when every marker is allowlisted and no entry is stale", () => {
     const v = evaluateMarkers(markers, [
-      { path: "src/a.ts", contains: "keep me", reason: "r" },
-      { path: "src/b.ts", contains: "FIXME new", reason: "r" },
+      { path: "app/src/a.ts", contains: "keep me", reason: "r" },
+      { path: "app/src/b.ts", contains: "FIXME new", reason: "r" },
     ]);
     expect(v.ok).toBe(true);
   });
@@ -145,11 +147,11 @@ describe("evaluateMarkers", () => {
 describe("formatReport", () => {
   it("prints remediation on failure", () => {
     const v = evaluateMarkers(
-      [{ path: "src/b.ts", line: 4, marker: "FIXME", text: "// FIXME" }],
+      [{ path: "app/src/b.ts", line: 4, marker: "FIXME", text: "// FIXME" }],
       []
     );
     const out = formatReport(v, { allowlistPath: "allow.json" }).join("\n");
-    expect(out).toContain("FAIL: src/b.ts:4: // FIXME");
+    expect(out).toContain("FAIL: app/src/b.ts:4: // FIXME");
     expect(out).toContain("add an entry with a written reason to\nallow.json");
   });
 
@@ -165,21 +167,21 @@ describe("runScan", () => {
   const allow = (entries) => JSON.stringify({ entries });
 
   it("exits 0 when clean", () => {
-    const root = tree({ "src/a.ts": "// fine\n", "allow.json": allow([]) });
+    const root = tree({ "app/src/a.ts": "// fine\n", "allow.json": allow([]) });
     expect(runScan({ repoRoot: root, allowlistPath: "allow.json", log: () => {} })).toBe(0);
   });
 
   it("exits 1 on an un-allowlisted marker", () => {
-    const root = tree({ "src/a.ts": "// TODO x\n", "allow.json": allow([]) });
+    const root = tree({ "app/src/a.ts": "// TODO x\n", "allow.json": allow([]) });
     const lines = [];
     expect(
       runScan({ repoRoot: root, allowlistPath: "allow.json", log: (l) => lines.push(l) })
     ).toBe(1);
-    expect(lines[0]).toBe("FAIL: src/a.ts:1: // TODO x");
+    expect(lines[0]).toBe("FAIL: app/src/a.ts:1: // TODO x");
   });
 
   it("exits 1 on an invalid allowlist entry", () => {
-    const root = tree({ "allow.json": allow([{ path: "src/a.ts" }]) });
+    const root = tree({ "allow.json": allow([{ path: "app/src/a.ts" }]) });
     expect(runScan({ repoRoot: root, allowlistPath: "allow.json", log: () => {} })).toBe(1);
   });
 

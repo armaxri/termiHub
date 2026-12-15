@@ -51,7 +51,7 @@ REPO_ROOT = Path(
         ["git", "rev-parse", "--show-toplevel"], text=True
     ).strip()
 )
-SRC_DIR = REPO_ROOT / "src"
+SRC_DIR = REPO_ROOT / "app" / "src"
 CATALOG_PATH = REPO_ROOT / "tests" / "system" / "testid-catalog.md"
 TEMPLATES_CONFIG = REPO_ROOT / "tests" / "system" / "testid-templates.json"
 TEMPLATES_SCRIPT = REPO_ROOT / "scripts" / "internal" / "testid_templates.py"

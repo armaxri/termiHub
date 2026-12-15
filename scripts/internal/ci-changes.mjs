@@ -131,7 +131,12 @@ export const AGENT_FILES = new Set(["Cargo.toml", "Cargo.lock"]);
 // messages embed), win-security (a Windows path dependency of plugin-runner,
 // #4322), and the workspace manifest/cargo config/toolchain that plugin-runner
 // inherits. Cargo.lock is not here: the fuzz crate has its own.
-const PLUGIN_FUZZ_ROOTS = ["crates/plugin-runner/", "crates/plugin-api/", "crates/win-security/", ".cargo/"];
+const PLUGIN_FUZZ_ROOTS = [
+  "crates/plugin-runner/",
+  "crates/plugin-api/",
+  "crates/win-security/",
+  ".cargo/",
+];
 const PLUGIN_FUZZ_FILES = new Set(["Cargo.toml"]);
 
 // What the workspace-excluded rdp-sidecar crate compiles from outside its own
@@ -254,8 +259,8 @@ function locationAreas(path) {
   // Tauri config (incl. platform/test overlays) carries the webview CSP, whose
   // allow-list guard is a vitest suite (app/src/security/cspConfig.test.ts, #3627);
   // the capability files' guard is one too (capabilityConfig.test.ts, #3115).
-  if (/^src-tauri\/tauri(\.[a-z]+)?\.conf\.json$/.test(path)) return ["rust", "frontend"];
-  if (/^src-tauri\/capabilities\/[^/]+\.json$/.test(path)) return ["rust", "frontend"];
+  if (/^app\/src-tauri\/tauri(\.[a-z]+)?\.conf\.json$/.test(path)) return ["rust", "frontend"];
+  if (/^app\/src-tauri\/capabilities\/[^/]+\.json$/.test(path)) return ["rust", "frontend"];
 
   // The sideloaded ConPTY pins (#4121): the Windows cmd Script Smoke job
   // fetches the pinned package for real and checks it against them.

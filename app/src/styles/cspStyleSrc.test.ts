@@ -25,9 +25,9 @@ import { BOOT_STYLE_ID } from "@/security/styleNonce";
  * terminal, editor or toasts, which only the nightly `test_csp.py` would see.
  */
 
-const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const INDEX_HTML = readFileSync(join(REPO_ROOT, "app/index.html"), "utf8");
-const MAIN_TSX = readFileSync(join(REPO_ROOT, "src", "main.tsx"), "utf8");
+const MAIN_TSX = readFileSync(join(REPO_ROOT, "app", "src", "main.tsx"), "utf8");
 
 describe.each(CSP_PLATFORMS)("production CSP style directives on %s", (platform) => {
   const security = effectiveSecurity(platform);

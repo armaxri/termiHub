@@ -10,10 +10,10 @@ import ReactDOM from "react-dom/client";
 
 import "../../../app/src/styles/global.css";
 import "../../../app/src/components/Sidebar/FileBrowser.css";
-import { applyTheme } from "../../../src/themes/engine";
+import { applyTheme } from "../../../app/src/themes/engine";
 import { TooltipProvider } from "../../../app/src/components/ui";
-import { PermissionsDialog } from "../../../src/components/Sidebar/PermissionsDialog";
-import type { FileEntry } from "../../../src/types/connection";
+import { PermissionsDialog } from "../../../app/src/components/Sidebar/PermissionsDialog";
+import type { FileEntry } from "../../../app/src/types/connection";
 
 const THEMES = ["dark", "light", "solarized-dark", "solarized-light"];
 const params = new URLSearchParams(location.search);

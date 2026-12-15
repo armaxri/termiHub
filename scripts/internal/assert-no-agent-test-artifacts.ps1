@@ -37,9 +37,9 @@ $ErrorActionPreference = 'Stop'
 
 try {
     $repoRoot = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..'))
-    $testPub = [IO.Path]::Combine($repoRoot, 'agent', 'keys', 'test-only', 'update-signing-TEST-ONLY.pub.pem')
-    $releasePub = [IO.Path]::Combine($repoRoot, 'agent', 'keys', 'update-signing.pub.pem')
-    $agentSrc = [IO.Path]::Combine($repoRoot, 'agent', 'src')
+    $testPub = [IO.Path]::Combine($repoRoot, 'crates', 'agent', 'keys', 'test-only', 'update-signing-TEST-ONLY.pub.pem')
+    $releasePub = [IO.Path]::Combine($repoRoot, 'crates', 'agent', 'keys', 'update-signing.pub.pem')
+    $agentSrc = [IO.Path]::Combine($repoRoot, 'crates', 'agent', 'src')
 
     if (-not [IO.File]::Exists($Binary)) {
         [Console]::Error.WriteLine("assert-no-agent-test-artifacts: no such file: $Binary")

@@ -259,7 +259,10 @@ describe("fontNoticeProblems", () => {
   });
 
   it("reports a shipped font with no license entry", () => {
-    const problems = fontNoticeProblems(["app/public/fonts/A.ttf", "app/src/assets/B.woff2"], texts);
+    const problems = fontNoticeProblems(
+      ["app/public/fonts/A.ttf", "app/src/assets/B.woff2"],
+      texts
+    );
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("bundled font app/src/assets/B.woff2 has no license entry");
   });

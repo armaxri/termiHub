@@ -52,7 +52,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 export const MANIFEST = "crates/vendor/vendored-forks.json";
 
 /** Directories whose immediate subdirectories are vendored crates. */
-export const VENDOR_ROOTS = ["vendor", "crates/rdp-sidecar/vendor"];
+export const VENDOR_ROOTS = ["crates/vendor", "crates/rdp-sidecar/vendor"];
 
 /** The doc holding the watchlist, relative to the repo root. */
 export const WATCHLIST_DOC = "docs/supply-chain.md";

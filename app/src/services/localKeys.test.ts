@@ -14,7 +14,7 @@ import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { SERVICE_ROW_SHORTCUTS } from "@/utils/serviceModel";
 
 const SRC = resolve(__dirname, "..");
-const DOCS = resolve(SRC, "../docs/keyboard-shortcuts.md");
+const DOCS = resolve(SRC, "..", "..", "docs", "keyboard-shortcuts.md");
 
 /**
  * Which widget each file's `aria-keyshortcuts` belong to. A new file that

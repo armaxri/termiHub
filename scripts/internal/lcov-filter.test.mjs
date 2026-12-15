@@ -20,9 +20,13 @@ const lcov = (...records) => records.flat().join("\n") + "\n";
 
 describe("relativize", () => {
   it("strips the root and refuses paths outside it", () => {
-    expect(relativize(`${ROOT}/crates/rdp-sidecar/src/main.rs`, ROOT)).toBe("crates/rdp-sidecar/src/main.rs");
+    expect(relativize(`${ROOT}/crates/rdp-sidecar/src/main.rs`, ROOT)).toBe(
+      "crates/rdp-sidecar/src/main.rs"
+    );
     expect(relativize("/elsewhere/rdp-sidecar/src/main.rs", ROOT)).toBeNull();
-    expect(relativize("C:\\w\\t\\rdp-sidecar\\src\\a.rs", "C:\\w\\t")).toBe("crates/rdp-sidecar/src/a.rs");
+    expect(relativize("C:\\w\\t\\crates\\rdp-sidecar\\src\\a.rs", "C:\\w\\t")).toBe(
+      "crates/rdp-sidecar/src/a.rs"
+    );
   });
 });
 
@@ -36,7 +40,9 @@ describe("filterLcov", () => {
   );
 
   it("keeps only the sidecar's own sources, whole records intact", () => {
-    const out = filterLcov(sidecarReport, ROOT, "crates/rdp-sidecar/", ["crates/rdp-sidecar/vendor/"]);
+    const out = filterLcov(sidecarReport, ROOT, "crates/rdp-sidecar/", [
+      "crates/rdp-sidecar/vendor/",
+    ]);
     expect(out).toBe(
       lcov(
         record(`${ROOT}/crates/rdp-sidecar/src/main.rs`, 10, 5),
@@ -77,7 +83,10 @@ describe("CLI", () => {
     const output = path.join(dir, "out.lcov");
     writeFileSync(
       input,
-      lcov(record(`${dir}/crates/rdp-sidecar/src/a.rs`, 4, 2), record(`${dir}/crates/core/src/a.rs`, 9, 9))
+      lcov(
+        record(`${dir}/crates/rdp-sidecar/src/a.rs`, 4, 2),
+        record(`${dir}/crates/core/src/a.rs`, 9, 9)
+      )
     );
     const stdout = execFileSync(
       "node",
@@ -85,7 +94,9 @@ describe("CLI", () => {
       { encoding: "utf8" }
     );
     expect(stdout).toMatch(/kept 1 record/);
-    expect(readFileSync(output, "utf8")).toBe(lcov(record(`${dir}/crates/rdp-sidecar/src/a.rs`, 4, 2)));
+    expect(readFileSync(output, "utf8")).toBe(
+      lcov(record(`${dir}/crates/rdp-sidecar/src/a.rs`, 4, 2))
+    );
   });
 });
 

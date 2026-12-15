@@ -17,7 +17,7 @@ cursorStyle?: "block" | "underline" | "bar", cursorBlink?: boolean,
  * Per-connection line-ending override ("cr", "lf", or "crlf").
  *
  * Narrowed in the generated type to the frontend `LineEnding` union
- * (`src/types/terminal.ts`), which falls back to the global default.
+ * (`app/src/types/terminal.ts`), which falls back to the global default.
  */
 lineEnding?: "cr" | "lf" | "crlf", 
 /**
@@ -40,7 +40,7 @@ logTimestamps?: boolean,
  * follows the [`crate::terminal::backend::ConnectionConfig::settings`]
  * precedent rather than duplicating the frontend's nested schema in Rust.
  * The generated type therefore points at the frontend-owned
- * `ConnectionHighlightingConfig` (`src/types/syntaxHighlighting.ts`)
+ * `ConnectionHighlightingConfig` (`app/src/types/syntaxHighlighting.ts`)
  * through an inline `import()` type, since ts-rs cannot import a
  * non-generated module itself.
  */

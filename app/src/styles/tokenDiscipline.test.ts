@@ -405,7 +405,7 @@ describe("Design-system regression guards (#1083)", () => {
 
 /**
  * Collect every design token DEFINED anywhere the app can define one:
- *  - as a `--token:` custom-property declaration in any `app/src/**//*.css`
+ *  - as a `--token:` custom-property declaration in any `app/src/**\/*.css`
  *    (variables.css, global.css, animations.css, per-component files, …), and
  *  - as a runtime custom property written by the theme engine
  *    (`COLOR_TO_CSS_VAR` in app/src/themes/engine.ts), which sets per-theme values

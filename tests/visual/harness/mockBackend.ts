@@ -14,9 +14,9 @@
  */
 
 import connectionsWire from "../../../app/src/test/fixtures/wire/connections.json";
-import type { ConnectionFolder } from "../../../src/types/connection";
-import type { OsAuthInfo } from "../../../src/types/credential";
-import { placeFolder } from "../../../src/utils/folderMove";
+import type { ConnectionFolder } from "../../../app/src/types/connection";
+import type { OsAuthInfo } from "../../../app/src/types/credential";
+import { placeFolder } from "../../../app/src/utils/folderMove";
 import {
   PLUGIN_JS_PACKAGE,
   PLUGIN_JS_PREVIEW,

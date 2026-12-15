@@ -29,7 +29,7 @@
 //   node scripts/internal/third-party-notices.mjs generate [--out <file>]
 //   node scripts/internal/third-party-notices.mjs check
 //
-//   generate  Write the notices file (default: src-tauri/resources/THIRD_PARTY_NOTICES.txt).
+//   generate  Write the notices file (default: app/src-tauri/resources/THIRD_PARTY_NOTICES.txt).
 //             Requires cargo-about CARGO_ABOUT_VERSION on PATH (override the binary
 //             with the CARGO_ABOUT env var).
 //   check     Cheap config gate (no cargo-about, no network): about.toml's accepted
@@ -56,7 +56,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 export const CARGO_ABOUT_VERSION = "0.9.2";
 
 /** Default output path; bundled by app/src-tauri/tauri.notices.conf.json. */
-export const DEFAULT_OUT = "src-tauri/resources/THIRD_PARTY_NOTICES.txt";
+export const DEFAULT_OUT = "app/src-tauri/resources/THIRD_PARTY_NOTICES.txt";
 
 /** Shipped Rust components, each scanned with its own manifest. */
 export const RUST_COMPONENTS = [
@@ -157,7 +157,7 @@ function nerdFontTexts() {
 }
 
 /** Directories whose font files ship in the frontend bundle (Vite app/src/ + app/public/). */
-export const FONT_ROOTS = ["src", "public"];
+export const FONT_ROOTS = ["app/src", "app/public"];
 
 /** Font file extensions the notices gate tracks. */
 const FONT_FILE_RE = /\.(woff2?|ttf|otf)$/i;
@@ -342,7 +342,7 @@ function readText(root, rel) {
 
 /** The `check` subcommand. Returns the list of problems. */
 export function runCheck(root) {
-  const sidecarDenyPath = path.join(root, "rdp-sidecar", "deny.toml");
+  const sidecarDenyPath = path.join(root, "crates", "rdp-sidecar", "deny.toml");
   const problems = configProblems({
     about: readText(root, ".cargo/about.toml"),
     deny: readText(root, ".cargo/deny.toml"),
@@ -364,7 +364,9 @@ export function runCheck(root) {
     problems.push(...cargoAboutPinProblems(workflows));
   }
 
-  const allowed = new Set(tomlStringArray(readText(root, ".cargo/deny.toml"), "allow", "licenses") ?? []);
+  const allowed = new Set(
+    tomlStringArray(readText(root, ".cargo/deny.toml"), "allow", "licenses") ?? []
+  );
   const packages = loadPnpmLicenses(root);
   for (const pkg of packages) {
     if (!spdxAllowed(pkg.license, allowed)) {

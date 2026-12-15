@@ -13,14 +13,14 @@ import type { Channel } from "@tauri-apps/api/core";
 
 import "../../../app/src/styles/global.css";
 import "../../../app/src/components/RemoteDesktop/RemoteDesktopTab.css";
-import { applyTheme } from "../../../src/themes/engine";
-import { RemoteDesktopCanvas } from "../../../src/components/RemoteDesktop/RemoteDesktopCanvas";
+import { applyTheme } from "../../../app/src/themes/engine";
+import { RemoteDesktopCanvas } from "../../../app/src/components/RemoteDesktop/RemoteDesktopCanvas";
 import {
   KIND_FRAME,
   RECT_ENCODING_RGBA,
   WIRE_VERSION,
-} from "../../../src/services/remoteDesktopFrames";
-import type { ScaleMode } from "../../../src/types/remoteDesktop";
+} from "../../../app/src/services/remoteDesktopFrames";
+import type { ScaleMode } from "../../../app/src/types/remoteDesktop";
 
 /** The remote framebuffer: twice the box, so DPR 2 shows it 1:1. */
 const FB_WIDTH = 800;

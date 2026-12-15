@@ -598,7 +598,7 @@ mod tests {
     /// carrying their `frontend/` entry point.
     #[test]
     fn packs_the_shipped_js_example_plugins() {
-        let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/plugins");
+        let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
         for (dir, id, extension) in [
             ("log-highlighter", "log-highlighter", "protocolParser"),
             ("clock-widget", "clock-widget", "statusBarWidget"),

@@ -20,7 +20,7 @@ import { describe, it, expect } from "vitest";
 // independent of machine load. tsc still type-checks the real `import()` paths
 // and `m.Name` accesses in SplitView.tsx.
 
-const SRC_ROOT = join(process.cwd(), "src");
+const SRC_ROOT = join(process.cwd(), "app", "src");
 const SPLIT_VIEW = join(SRC_ROOT, "components/SplitView/SplitView.tsx");
 // The network tool panels are rendered once per tab by the host (#6873).
 const LOADER_FILES = [SPLIT_VIEW, join(SRC_ROOT, "components/SplitView/NetworkToolHost.tsx")];

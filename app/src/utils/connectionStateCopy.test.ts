@@ -23,7 +23,7 @@ import { t, type MessageId } from "@/i18n/catalog";
  */
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
-const REPO_DIR = join(SRC_DIR, "..");
+const REPO_DIR = join(SRC_DIR, "..", "..");
 
 /** Where the words themselves live: the catalog and the map that reads it. */
 const SOURCES = new Set(["i18n/catalog.ts", "utils/connectionStateCopy.ts"]);

@@ -817,7 +817,7 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: third-party-notices
-          path: src-tauri/resources/
+          path: app/src-tauri/resources/
 
       # Windows local shells need the sideloaded ConPTY host (#4121): the inbox
       # ConPTY strips SIXEL/inline-image sequences. Fetch Microsoft's
@@ -859,7 +859,7 @@ jobs:
           T: ${{ matrix.rust_target }}
         run: |
           set -euo pipefail
-          fragment=src-tauri/tauri.debug-symbols.conf.json
+          fragment=app/src-tauri/tauri.debug-symbols.conf.json
           root="$PWD"
           cmd="node \"$root/scripts/internal/debug-symbols.mjs\" stage"
           cmd="$cmd --out \"$root/debug-symbols\" \"$root/target/$T/release/termihub\""
@@ -1302,7 +1302,7 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: third-party-notices
-          path: src-tauri/resources/
+          path: app/src-tauri/resources/
 
       # In-app updater (#5758): merge the release-only tauri.updater.conf.json
       # (updater public key) once the maintainer ran
@@ -2625,9 +2625,9 @@ jobs:
           args=(--format json --spec-version 1.5 --target all --override-filename sbom)
           cargo cyclonedx "${args[@]}"
           cargo cyclonedx --manifest-path crates/rdp-sidecar/Cargo.toml "${args[@]}"
-          mv src-tauri/sbom.json "termiHub-${VERSION}-sbom-desktop.cdx.json"
-          mv agent/sbom.json "termiHub-${VERSION}-sbom-agent.cdx.json"
-          mv rdp-sidecar/sbom.json "termiHub-${VERSION}-sbom-rdp-sidecar.cdx.json"
+          mv app/src-tauri/sbom.json "termiHub-${VERSION}-sbom-desktop.cdx.json"
+          mv crates/agent/sbom.json "termiHub-${VERSION}-sbom-agent.cdx.json"
+          mv crates/rdp-sidecar/sbom.json "termiHub-${VERSION}-sbom-rdp-sidecar.cdx.json"
 
       - name: Generate frontend SBOM
         env:

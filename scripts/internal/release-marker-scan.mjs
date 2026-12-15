@@ -34,7 +34,7 @@ import { parseCliArgs } from "./cli-args.mjs";
 
 /** Source trees that ship in a release artifact (desktop app, core, agent, plugin API, plugin runner, Windows security helper, RDP sidecar). */
 export const SCAN_ROOTS = [
-  "src",
+  "app/src",
   "app/src-tauri/src",
   "crates/core/src",
   "crates/agent/src",

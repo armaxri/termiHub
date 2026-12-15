@@ -11,13 +11,13 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import "../../../app/src/styles/global.css";
-import { applyTheme } from "../../../src/themes/engine";
+import { applyTheme } from "../../../app/src/themes/engine";
 import { TooltipProvider } from "../../../app/src/components/ui";
-import { TerminalPluginExitOverlay } from "../../../src/components/Terminal/TerminalPluginExitOverlay";
+import { TerminalPluginExitOverlay } from "../../../app/src/components/Terminal/TerminalPluginExitOverlay";
 import {
   setPluginSandboxTransportForTest,
   type PluginSandboxView,
-} from "../../../src/store/pluginSandboxBridge";
+} from "../../../app/src/store/pluginSandboxBridge";
 import type {
   FrameHandler,
   Intent,

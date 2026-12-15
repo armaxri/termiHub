@@ -36,7 +36,9 @@ describe("componentFor", () => {
   });
 
   it("gates the plugin crates and the RDP sidecar as their own components (#4341)", () => {
-    expect(componentFor(`${ROOT}/crates/plugin-runner/src/runner/mod.rs`, ROOT)).toBe("plugin-runner");
+    expect(componentFor(`${ROOT}/crates/plugin-runner/src/runner/mod.rs`, ROOT)).toBe(
+      "plugin-runner"
+    );
     expect(componentFor(`${ROOT}/crates/plugin-api/src/lib.rs`, ROOT)).toBe("plugin-api");
     expect(componentFor(`${ROOT}/crates/rdp-sidecar/src/main.rs`, ROOT)).toBe("rdp-sidecar");
     expect(COMPONENTS).toEqual(
@@ -51,13 +53,15 @@ describe("componentFor", () => {
   });
 
   it("handles Windows paths", () => {
-    expect(componentFor("C:\\w\\termiHub\\core\\src\\lib.rs", "C:\\w\\termiHub")).toBe("core");
+    expect(componentFor("C:\\w\\termiHub\\crates\\core\\src\\lib.rs", "C:\\w\\termiHub")).toBe(
+      "core"
+    );
   });
 });
 
 describe("tallyLcov / percentages", () => {
   it("sums per component and counts ungated files in unified only", () => {
-    const fe = lcov(record("src/a.ts", 10, 5));
+    const fe = lcov(record("app/src/a.ts", 10, 5));
     const rust = lcov(
       record(`${ROOT}/crates/core/src/a.rs`, 100, 90),
       record(`${ROOT}/crates/vendor/vnc-rs/src/lib.rs`, 10, 10),
@@ -128,7 +132,7 @@ describe("parseArgs", () => {
 describe("CLI", () => {
   function setup() {
     const dir = mkdtempSync(path.join(tmpdir(), "ratchet-"));
-    writeFileSync(path.join(dir, "fe.lcov"), lcov(record("src/a.ts", 100, 80)));
+    writeFileSync(path.join(dir, "fe.lcov"), lcov(record("app/src/a.ts", 100, 80)));
     writeFileSync(path.join(dir, "rs.lcov"), lcov(record(`${dir}/crates/core/src/a.rs`, 100, 90)));
     const run = (...args) =>
       execFileSync(
@@ -185,20 +189,20 @@ describe("CLI", () => {
   it("exits non-zero on a drop beyond the tolerance", () => {
     const { dir, run } = setup();
     run("--update");
-    writeFileSync(path.join(dir, "fe.lcov"), lcov(record("src/a.ts", 100, 79)));
+    writeFileSync(path.join(dir, "fe.lcov"), lcov(record("app/src/a.ts", 100, 79)));
     expect(() => run("--check")).toThrow(/FAIL/);
   });
 });
 
 describe("a deliberate 1 pp drop (#5159)", () => {
   const DIRS = {
-    frontend: "src",
-    core: "core",
-    agent: "agent",
-    "src-tauri": "src-tauri",
-    "plugin-runner": "plugin-runner",
-    "plugin-api": "plugin-api",
-    "rdp-sidecar": "rdp-sidecar",
+    frontend: "app/src",
+    core: "crates/core",
+    agent: "crates/agent",
+    "src-tauri": "app/src-tauri",
+    "plugin-runner": "crates/plugin-runner",
+    "plugin-api": "crates/plugin-api",
+    "rdp-sidecar": "crates/rdp-sidecar",
   };
   const gated = COMPONENTS.filter((c) => c !== "unified");
 

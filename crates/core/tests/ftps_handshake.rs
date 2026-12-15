@@ -34,8 +34,9 @@ use termihub_core::connection::ConnectionType;
 /// The committed fixture CA (`tests/docker/ftp-server/certs/ca.crt`).
 fn fixture_ca_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("core crate is in the workspace root")
+        .ancestors()
+        .nth(2)
+        .expect("core crate is in crates/ in the workspace root")
         .join("tests/docker/ftp-server/certs/ca.crt")
 }
 

@@ -14,7 +14,7 @@ use termihub_core::agent_release_asset::{agent_release_asset_names, AGENT_ASSET_
 
 fn workflow(name: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
+        .join("../..")
         .join(".github")
         .join("workflows")
         .join(name);
@@ -105,7 +105,7 @@ fn dev_build_completeness_check_expects_every_core_asset() {
         "the required-artifact list must live only in dev-release-publish.sh"
     );
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
+        .join("../..")
         .join("scripts")
         .join("internal")
         .join("dev-release-publish.sh");

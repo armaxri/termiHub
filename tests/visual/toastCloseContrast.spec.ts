@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { contrastRatio } from "../../src/themes/contrast";
+import { contrastRatio } from "../../app/src/themes/contrast";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 

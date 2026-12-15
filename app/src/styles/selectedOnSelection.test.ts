@@ -74,7 +74,7 @@ function rules(css: string): Map<string, string> {
   return out;
 }
 
-/** Every `.css` file under app/src/, relative to src/. */
+/** Every `.css` file under app/src/, relative to app/src/. */
 function cssFiles(): string[] {
   return (readdirSync(SRC_DIR, { recursive: true }) as string[])
     .filter((f) => f.endsWith(".css"))

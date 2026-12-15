@@ -77,7 +77,9 @@ function totals(lcov) {
 describe("normalizePath", () => {
   it("strips the root prefix and backslashes", () => {
     expect(normalizePath(`${ROOT}/crates/core/src/a.rs`, ROOT)).toBe("crates/core/src/a.rs");
-    expect(normalizePath("D:\\a\\t\\core\\src\\a.rs", "D:\\a\\t")).toBe("crates/core/src/a.rs");
+    expect(normalizePath("D:\\a\\t\\crates\\core\\src\\a.rs", "D:\\a\\t")).toBe(
+      "crates/core/src/a.rs"
+    );
     expect(normalizePath("./app/src/App.tsx", ROOT)).toBe("app/src/App.tsx");
   });
 
@@ -146,7 +148,11 @@ describe("mergeCoverage", () => {
   });
 
   it("skips stale files entirely", () => {
-    const { merged, stats } = mergeCoverage(base, overlay, new Set(["crates/core/src/backends/ssh.rs"]));
+    const { merged, stats } = mergeCoverage(
+      base,
+      overlay,
+      new Set(["crates/core/src/backends/ssh.rs"])
+    );
     expect(merged.get("crates/core/src/backends/ssh.rs").lines.get("20")).toBe(0);
     expect(stats.staleSkipped).toEqual(["crates/core/src/backends/ssh.rs"]);
     expect(stats.newlyCoveredLines).toBe(0);
@@ -207,7 +213,7 @@ describe("recordTotals", () => {
 
   it("raises hits by what the overlay newly covered, per deduplicated function", () => {
     const overlay = parseLcov(
-      "SF:crates/core/src/a.rs/nFNDA:3,_RNvCsZZZ_4core1f\nFNDA:2,_RNvCsZZZ_4core1g\nDA:1,3\nDA:9,2\nend_of_record\n"
+      "SF:crates/core/src/a.rs\nFNDA:3,_RNvCsZZZ_4core1f\nFNDA:2,_RNvCsZZZ_4core1g\nDA:1,3\nDA:9,2\nend_of_record\n"
     );
     const { merged } = mergeCoverage(parseLcov(LLVM), overlay);
     expect(recordTotals(merged.get("crates/core/src/a.rs"))).toEqual({
@@ -310,7 +316,7 @@ describe("CLI", () => {
         "--overlay",
         f("int.lcov", INTEGRATION),
         "--skip-list",
-        f("stale.txt", "app/src/App.tsx/n"),
+        f("stale.txt", "app/src/App.tsx\n"),
         "--root",
         ROOT,
         "--out",

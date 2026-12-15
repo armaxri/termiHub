@@ -63,7 +63,7 @@ async function automationStartsLine(page: Page): Promise<void> {
       .replace("tab-close-", "");
     const marks = (await import(
       /* @vite-ignore */ "/app/src/services/automationTypingMarks.ts"
-    )) as typeof import("../../src/services/automationTypingMarks");
+    )) as typeof import("../../app/src/services/automationTypingMarks");
     const send = marks.markAutomationInput(() => true, {
       automationId: "nightly",
       name: "Nightly deploy",
