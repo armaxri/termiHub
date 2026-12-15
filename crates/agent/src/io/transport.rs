@@ -14,8 +14,9 @@ use crate::io::request_lanes::{RequestLanes, Waiting, MAX_PENDING};
 use crate::ki_prompt::is_secret_bearing_request;
 use crate::protocol::messages::JsonRpcNotification;
 
-/// Maximum message size: 1 MiB as defined by the protocol spec.
-const MAX_LINE_SIZE: usize = 1_048_576;
+/// Maximum message size: 1 MiB as defined by the protocol spec, shared with
+/// the desktop, which never sends a longer line (#7663).
+const MAX_LINE_SIZE: usize = termihub_core::files::MAX_AGENT_REQUEST_LINE_BYTES;
 
 /// Sent when a message exceeds the size limit; jsonrpc id is null because we
 /// cannot parse the id from an oversized message.

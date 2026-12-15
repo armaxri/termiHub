@@ -1293,3 +1293,85 @@ async fn a_full_disk_reaches_the_desktop_typed() {
 /// `connection.files.rename` with `replace` (#7361).
 #[path = "files_replace_tests.rs"]
 mod replace_tests;
+
+// ── whole-file size contract (#7663) ───────────────────────────────
+
+/// The whole-file read cap: its base64 reply must fit one desktop line.
+const WHOLE_READ_CAP: usize = termihub_core::files::MAX_WHOLE_FILE_READ_BYTES as usize;
+
+/// A session holding `path` with `len` bytes.
+async fn handler_holding(path: &str, len: usize) -> AgentHandler {
+    let sessions = FilesSessionManager::new();
+    let ssh = FakeBrowser::new("ssh");
+    ssh.files
+        .lock()
+        .unwrap()
+        .insert(path.to_string(), vec![b'x'; len]);
+    sessions.script("ssh-session", Ok(ssh));
+    handler_with(sessions).await
+}
+
+/// A whole-file read over the cap is refused as too large (#7663): its reply
+/// would pass the desktop's line cap and drop the whole agent connection.
+#[tokio::test]
+async fn a_whole_file_read_over_the_cap_is_too_large() {
+    let handler = handler_holding("/big.log", WHOLE_READ_CAP + 1).await;
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_READ,
+        json!({"connection_id": "ssh-session", "path": "/big.log"}),
+        2,
+    )
+    .await;
+    assert_eq!(
+        r["error"]["code"],
+        errors::FILE_OPERATION_FAILED,
+        "no result"
+    );
+    assert_eq!(r["error"]["data"]["file_failure"], "too_large");
+}
+
+/// A read at the cap is answered, and its reply line stays under the
+/// desktop's line cap, so the agent connection survives it (#7663).
+#[tokio::test]
+async fn a_whole_file_read_at_the_cap_fits_one_desktop_line() {
+    let handler = handler_holding("/edge.log", WHOLE_READ_CAP).await;
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_READ,
+        json!({"connection_id": "ssh-session", "path": "/edge.log"}),
+        2,
+    )
+    .await;
+    assert!(r.get("error").is_none(), "answered");
+    assert_eq!(r["result"]["size"], WHOLE_READ_CAP as u64);
+    let line = serde_json::to_string(&r).unwrap();
+    assert!(
+        line.len() < termihub_core::ipc::ndjson::MAX_LINE_LEN,
+        "a {} byte reply line passes the desktop's cap",
+        line.len()
+    );
+}
+
+/// A whole-file write whose data could not have come in one request line is
+/// refused as too large, never written (#7663).
+#[tokio::test]
+async fn an_oversized_whole_file_write_is_too_large() {
+    let sessions = FilesSessionManager::new();
+    let ssh = FakeBrowser::new("ssh");
+    sessions.script("ssh-session", Ok(ssh.clone()));
+    let handler = handler_with(sessions).await;
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_WRITE,
+        json!({"connection_id": "ssh-session", "path": "/w", "data": b64(&[7u8; 1024 * 1024])}),
+        2,
+    )
+    .await;
+    assert_eq!(
+        r["error"]["data"]["file_failure"], "too_large",
+        "{}",
+        r["error"]
+    );
+    assert!(ssh.files.lock().unwrap().is_empty(), "nothing written");
+}

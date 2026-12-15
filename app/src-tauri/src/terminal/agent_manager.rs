@@ -3997,6 +3997,9 @@ mod capability_refresh_tests;
 // Closing a connecting tab cancels its agent create (#7397).
 #[cfg(test)]
 mod request_cancel_tests;
+// The whole-file size contract over a real agent link (#7663).
+#[cfg(test)]
+mod whole_file_size_tests;
 // End-to-end give-up of a never-answering in-task reconnect (#4404); unix-only
 // like the transport sever it drives.
 #[cfg(all(test, unix))]

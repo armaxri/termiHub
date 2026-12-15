@@ -79,7 +79,9 @@ use crate::update::{
     check_pin_matches_desktop, coordinate_update, CoordinationOutcome, ACK_TIMEOUT,
 };
 use termihub_core::files::paste_guard::real_path;
-use termihub_core::files::{FileBrowser, LocalFileBrowser};
+use termihub_core::files::{
+    check_whole_file_read, check_whole_file_write, FileBrowser, LocalFileBrowser,
+};
 use termihub_core::monitoring::{
     LocalProcessManager, MonitoringProvider, ProcessError, ProcessManager,
 };
@@ -2334,7 +2336,22 @@ fn register_files_read(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
         let browser =
             resolve_file_browser(&session_manager, &connection_store, p.connection_id).await?;
 
+        // A read the lanes suite holds open; absent from a release agent.
+        #[cfg(any(debug_assertions, feature = "test-hooks"))]
+        crate::test_read_gate::hold(&p.path).await;
+
+        // The whole file goes back in one reply line, which the desktop caps
+        // (#7663): refuse a file over the whole-file limit before reading it,
+        // and again by what was read, for a file that grew meanwhile. A
+        // larger file is read with `read_range`. A backend that cannot stat
+        // still reads: the check by what was read holds the limit.
+        if let Ok(entry) = browser.stat(&p.path).await {
+            if !entry.is_directory {
+                check_whole_file_read(entry.size).map_err(map_file_error)?;
+            }
+        }
         let data = browser.read_file(&p.path).await.map_err(map_file_error)?;
+        check_whole_file_read(data.len() as u64).map_err(map_file_error)?;
         let b64 = base64::engine::general_purpose::STANDARD;
         let size = data.len() as u64;
         to_result_value(&FilesReadResult {
@@ -2357,6 +2374,9 @@ fn register_files_write(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::
         let data = b64
             .decode(&p.data)
             .map_err(|e| rpc_err(errors::INVALID_PARAMS, format!("Invalid base64 data: {e}")))?;
+        // A write this large cannot have come in one request line (#7663);
+        // the desktop sends it as `write_range` slices.
+        check_whole_file_write(data.len() as u64).map_err(map_file_error)?;
 
         let browser =
             resolve_file_browser(&session_manager, &connection_store, p.connection_id).await?;

@@ -19,6 +19,7 @@ use base64::Engine;
 use russh::ChannelMsg;
 use serde_json::Value;
 use tauri::{AppHandle, Runtime};
+use termihub_core::files::MAX_AGENT_REQUEST_LINE_BYTES;
 use termihub_core::ipc::ndjson::LineSplitter;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -168,6 +169,19 @@ pub(super) fn filter_reconnect_backlog(drained: Vec<AgentIoCommand>) -> Vec<Agen
         }
     }
     kept
+}
+
+/// The failure of a request whose line of `len` bytes is over the agent's
+/// cap (#7663): typed as too large, so a file operation reports it as such.
+fn request_too_large(method: &str, len: usize) -> AgentRpcFailure {
+    warn!(method = %method, len, "request not sent: over the agent's line cap");
+    AgentRpcFailure {
+        file_failure: Some(termihub_core::errors::FileErrorKind::TooLarge),
+        ..AgentRpcFailure::from(format!(
+            "{method}: the request is {len} bytes, over the agent's \
+             {MAX_AGENT_REQUEST_LINE_BYTES} byte limit"
+        ))
+    }
 }
 
 /// Structured reconnect-lifecycle log vocabulary.
@@ -393,6 +407,13 @@ pub(super) async fn agent_io_task<R: Runtime>(
                         AgentIoCommand::Request { method, params, response_tx, sent_id } => {
                             request_id += 1;
                             match serialize_request(request_id, &method, params) {
+                                // The agent refuses a line over its cap with an
+                                // error it cannot address (`id: null`), so the
+                                // request would only wait out its timeout:
+                                // refuse it here, typed, at once (#7663).
+                                Ok(line) if line.len() > MAX_AGENT_REQUEST_LINE_BYTES => {
+                                    let _ = response_tx.send(Err(request_too_large(&method, line.len())));
+                                }
                                 Ok(line) => {
                                     // Cancellable by this id from now on (#7397).
                                     if let Some(sent_id) = &sent_id {

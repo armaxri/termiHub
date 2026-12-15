@@ -130,8 +130,11 @@ Messages are **newline-delimited JSON** (NDJSON). Each message is a single line 
 - Messages MUST be valid UTF-8
 - Binary data (terminal output) MUST be base64-encoded
 - Receivers cap a line while reading it. The agent rejects a request line over 1 MiB
-  (`MAX_LINE_SIZE` in `crates/agent/src/io/transport.rs`). The desktop treats an agent line over 16 MiB
-  as a protocol error and drops the connection (`MAX_LINE_LEN` in `crates/core/src/ipc/ndjson.rs`)
+  (`MAX_AGENT_REQUEST_LINE_BYTES` in `crates/core/src/files/whole_file.rs`) with an error whose
+  `id` is `null`, so the desktop refuses such a request before sending it. The desktop treats an
+  agent line over 16 MiB as a protocol error and drops the connection (`MAX_LINE_LEN` in
+  `crates/core/src/ipc/ndjson.rs`), so no agent reply may exceed it. The whole-file
+  `connection.files.read` and `.write` have their own limits below these caps
 - A line is decoded only once it is complete, so a multi-byte character may span read chunks
 
 ### Stderr Log Side-Band
@@ -2444,11 +2447,23 @@ Read a file's content, returned as base64-encoded data.
 | `data`       | `string`  | Base64-encoded file content |
 | `size`       | `integer` | File size in bytes          |
 
+**Size limit.** The whole file travels in one reply line, which the desktop caps at 16 MiB. The
+agent therefore answers at most **8 MiB** (`MAX_WHOLE_FILE_READ_BYTES` in
+`crates/core/src/files/whole_file.rs`); its base64 reply is about 10.7 MiB. The agent stats the
+file first and refuses a larger one before reading it. It reads only regular files: a directory
+fails as such, and a device, FIFO or socket (`/dev/zero`, a named pipe) is refused without being
+opened for a blocking read. A file that grows while it is read stops at the cap. A refused file
+answers `-32012` with `data.file_failure` `"too_large"`.
+
+A larger file is read with [`connection.files.read_range`](#connectionfilesread_range). The
+desktop does this itself when the agent advertises `fileRanges` and `connection.files.stat`
+reports more than 8 MiB, up to the shared 256 MiB in-memory read cap.
+
 **Errors:**
 
 - `-32010` File not found
 - `-32011` Permission denied
-- `-32012` File operation failed
+- `-32012` File operation failed (`data.file_failure` `"too_large"` for a file over the limit)
 - `-32013` File browsing not supported
 
 ---
@@ -2487,10 +2502,23 @@ Write content to a file. Content is base64-encoded.
 | `path`          | `string`  | File path to write                                              |
 | `data`          | `string`  | Base64-encoded content to write                                 |
 
+**Size limit.** The whole file travels in one request line, which the agent caps at 1 MiB. A
+whole-file write therefore carries at most **640 KiB** of content (`MAX_WHOLE_FILE_WRITE_BYTES`
+in `crates/core/src/files/whole_file.rs`); its base64 form is about 853 KiB, which leaves room for
+the path and the envelope. The agent answers a larger decoded write with `-32012` and
+`data.file_failure` `"too_large"`, without writing it.
+
+The desktop never sends a request line over 1 MiB: the agent could only answer it with an error
+whose `id` is `null`, which no pending request can be matched to. It refuses such a request
+locally, typed as too large, at once. A larger file is written with
+[`connection.files.write_range`](#connectionfileswrite_range) slices when the agent advertises
+`fileRanges`. Where the agent can rename over a file (`fileReplace`), the slices go to a hidden
+partial that then replaces the destination, so a failed save leaves the old file in place.
+
 **Errors:**
 
 - `-32011` Permission denied
-- `-32012` File operation failed
+- `-32012` File operation failed (`data.file_failure` `"too_large"` for content over the limit)
 - `-32013` File browsing not supported
 
 ---

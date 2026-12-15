@@ -1,10 +1,11 @@
 //! End-to-end test of the session-less request lanes (#7365).
 //!
 //! The lanes have protocol-loop tests with a scripted handler. This suite
-//! drives the **real** agent binary over stdio and a real slow file
-//! operation: a `connection.files.read` of a FIFO, which stays in the read
-//! until the test writes to the FIFO — a stand-in for a large file read over
-//! a slow link.
+//! drives the **real** agent binary over stdio and a slow file operation: a
+//! `connection.files.read` the agent holds open until the test releases it
+//! (the debug-build `TERMIHUB_AGENT_TEST_READ_GATE` hook) — a stand-in for a
+//! large file read over a slow link. A FIFO no longer serves: a whole-file
+//! read refuses anything but a regular file (#7663).
 //!
 //! What it proves:
 //!
@@ -17,7 +18,7 @@
 //!   after it waits for it and the request after the write sees the write.
 //!
 //! The agent runs with `HOME` and the XDG folders pointed at a scratch dir.
-//! Unix only: the slow operation is a FIFO.
+//! Unix only, like the lanes' other end-to-end checks.
 //!
 //! ```sh
 //! cargo test -p termihub-agent --test session_less_lanes_integration
@@ -63,7 +64,8 @@ struct StdioAgent {
 }
 
 impl StdioAgent {
-    fn spawn() -> Self {
+    /// An agent whose whole-file reads of `slow` wait for [`release`].
+    fn spawn(slow: &Path) -> Self {
         let home = TempDir::new().expect("temp home");
         let stderr = std::fs::File::create(home.path().join("agent.stderr")).expect("stderr file");
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_termihub-agent"));
@@ -80,6 +82,7 @@ impl StdioAgent {
             .env("HISTFILE", home.path().join(".history"))
             // `initialize` must not start a `docker info` child.
             .env("TERMIHUB_AGENT_SKIP_DOCKER_PROBE", "1")
+            .env("TERMIHUB_AGENT_TEST_READ_GATE", slow)
             .envs(common::isolated_registry_env(home.path()))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -194,19 +197,17 @@ impl Drop for StdioAgent {
     }
 }
 
-/// A FIFO at `path`: reading it blocks until [`feed`] writes to it.
-fn fifo(path: &Path) {
-    nix::unistd::mkfifo(path, nix::sys::stat::Mode::from_bits_truncate(0o600)).expect("mkfifo");
+/// The file at `path`, holding `data`, whose whole-file read the agent holds
+/// until [`release`].
+fn slow_file(path: &Path, data: &[u8]) {
+    std::fs::write(path, data).expect("slow file");
 }
 
-/// End the read of the FIFO at `path` by writing `data` to it. Opening the
-/// FIFO for writing waits until the agent has it open for reading.
-fn feed(path: &Path, data: &[u8]) {
-    let mut writer = std::fs::OpenOptions::new()
-        .write(true)
-        .open(path)
-        .expect("open the fifo");
-    writer.write_all(data).expect("write to the fifo");
+/// Let the held read of `path` finish.
+fn release(path: &Path) {
+    let mut marker = path.as_os_str().to_owned();
+    marker.push(".release");
+    std::fs::write(marker, b"").expect("release marker");
 }
 
 fn path_str(path: &Path) -> &str {
@@ -218,12 +219,12 @@ fn path_str(path: &Path) -> &str {
 /// connection of the same agent is still running.
 #[test]
 fn a_slow_file_read_on_one_connection_delays_no_other_request() {
-    let mut agent = StdioAgent::spawn();
-    agent.initialize();
     let files = TempDir::new().expect("remote folder");
     std::fs::write(files.path().join("a.txt"), b"a").expect("seed");
-    let slow = files.path().join("slow.fifo");
-    fifo(&slow);
+    let slow = files.path().join("slow.bin");
+    slow_file(&slow, b"slow bytes");
+    let mut agent = StdioAgent::spawn(&slow);
+    agent.initialize();
 
     // A saved local connection: its files are the agent host's, reached
     // through a connection of their own.
@@ -261,7 +262,7 @@ fn a_slow_file_read_on_one_connection_delays_no_other_request() {
 
     assert!(
         agent.still_waiting(read),
-        "the read is still in the FIFO; agent stderr:\n{}",
+        "the read is still held; agent stderr:\n{}",
         agent.stderr_log()
     );
     assert!(
@@ -269,7 +270,7 @@ fn a_slow_file_read_on_one_connection_delays_no_other_request() {
         "the read's own connection keeps its order"
     );
 
-    feed(&slow, b"slow bytes");
+    release(&slow);
     let data = agent.result(read);
     assert_eq!(
         B64.decode(data["data"].as_str().expect("data"))
@@ -284,11 +285,11 @@ fn a_slow_file_read_on_one_connection_delays_no_other_request() {
 /// request passes an earlier one that changes what it reads.
 #[test]
 fn a_host_write_keeps_its_place_between_the_reads() {
-    let mut agent = StdioAgent::spawn();
-    agent.initialize();
     let files = TempDir::new().expect("remote folder");
-    let slow = files.path().join("slow.fifo");
-    fifo(&slow);
+    let slow = files.path().join("slow.bin");
+    slow_file(&slow, b"x");
+    let mut agent = StdioAgent::spawn(&slow);
+    agent.initialize();
     let target = files.path().join("target.txt");
     std::fs::write(&target, b"old").expect("seed");
 
@@ -312,7 +313,7 @@ fn a_host_write_keeps_its_place_between_the_reads() {
     );
     assert_eq!(std::fs::read(&target).expect("target"), b"old");
 
-    feed(&slow, b"x");
+    release(&slow);
     agent.result(read);
     agent.result(write);
     assert_eq!(agent.result(after)["size"], 15);
