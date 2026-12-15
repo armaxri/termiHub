@@ -7,7 +7,9 @@
 # Info.plist's CFBundleIconFile names, and a Linux desktop resolves the .desktop
 # entry's Icon= name in the hicolor theme. Each must be byte-identical to an
 # icon tauri.conf.json bundles from src-tauri/icons, so a lost, renamed or
-# placeholder icon fails here instead of in an operator's eyes. (The Windows
+# placeholder icon fails here instead of in an operator's eyes. On macOS the
+# layered macOS 26 icon is checked too: Assets.car, CFBundleIconName and its
+# dark and tinted appearances, when src-tauri/icons has icon.icon. (The Windows
 # executable's embedded icon is checked by release-smoke-exe-icon.ps1.)
 #
 # Usage:
@@ -127,6 +129,40 @@ if [ -n "$MACOS_APP" ]; then
     pass "Info.plist names CFBundleIconFile '$name'"
     case "$name" in *.icns) ;; *) name="$name.icns" ;; esac
     check_icon "Dock icon" "$MACOS_APP/Contents/Resources/$name" icon.icns
+  fi
+  # The layered macOS 26 icon (#7576): when the repository has icon.icon, the
+  # bundler must have compiled it into Assets.car. Tauri only logs (and ships
+  # the .icns alone) when actool is older than Xcode 26, so check it here.
+  if [ -d "$ICONS/icon.icon" ]; then
+    car="$MACOS_APP/Contents/Resources/Assets.car"
+    icon_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$plist" 2>/dev/null || true)"
+    if [ ! -s "$car" ]; then
+      fail "no Contents/Resources/Assets.car (icon.icon was not compiled: actool older than Xcode 26?)"
+    elif [ -z "$icon_name" ]; then
+      fail "Info.plist names no CFBundleIconName (macOS 26 would ignore Assets.car)"
+    elif ! info="$(assetutil --info "$car" 2>/dev/null)"; then
+      fail "assetutil cannot read $car"
+    else
+      pass "Info.plist names CFBundleIconName '$icon_name'"
+      if printf '%s\n' "$info" | grep -q "\"Name\" : \"$icon_name\"" &&
+        printf '%s\n' "$info" | grep -q '"AssetType" : "Icon Image"'; then
+        pass "Assets.car holds the icon image '$icon_name'"
+      else
+        fail "Assets.car has no icon image named '$icon_name'"
+      fi
+      if printf '%s\n' "$info" | grep -q '"AssetType" : "IconGroup"'; then
+        pass "Assets.car holds the icon layers (IconGroup)"
+      else
+        fail "Assets.car has no icon layers (IconGroup): a flat icon, no dark/tinted/clear variants"
+      fi
+      for appearance in NSAppearanceNameDarkAqua ISAppearanceTintable; do
+        if printf '%s\n' "$info" | grep -q "\"$appearance\""; then
+          pass "Assets.car has the $appearance appearance"
+        else
+          fail "Assets.car has no $appearance appearance"
+        fi
+      done
+    fi
   fi
 else
   desktop=""

@@ -1338,9 +1338,18 @@ node scripts/internal/generate-app-icons.mjs
 - The Windows and Linux icons are full-bleed.
 - `icon.icns` follows the macOS icon grid: an 824/1024 body with a soft shadow.
 - At 32 px and below, the face gets a thicker outline so it stays legible.
+- `icon.icon/` is the layered macOS 26 icon in Icon Composer format: the SVG's `#frame`,
+  `#background` and `#face` as separate layers plus an `icon.json`. The face is the glass
+  foreground; the background group sits on a fill in the background colour, which macOS replaces
+  in the tinted and clear appearances. `src-tauri/tauri.macos.conf.json` bundles it on macOS
+  only (a directory in `bundle.icon` breaks the Linux and Windows bundlers). The Tauri bundler
+  compiles it with `actool` (Xcode 26 or later) into `Assets.car` and sets `CFBundleIconName`;
+  `icon.icns` stays the icon of older macOS. To preview the appearances, open it in Icon Composer
+  (bundled with Xcode) or render it with its `ictool`.
 
 `node scripts/internal/generate-app-icons.mjs --check` (part of `scripts/check.sh`, and a vitest
-test) fails when the committed icons no longer match the SVG.
+test) fails when the committed icons no longer match the SVG, or when `icon.icon/` holds a file
+the generator does not make. `release.yml` fails a macOS build whose app has no `Assets.car`.
 
 ---
 

@@ -13,12 +13,19 @@
  *   soft drop shadow, as in Apple's app icon template.
  * - At 32 px and below, #face gets an outline in its own colour, so the eyes
  *   and the smile stay legible. The shapes are unchanged.
+ * - icon.icon/ is the layered macOS 26 icon (Icon Composer format): the
+ *   master's #frame, #background and #face as separate SVG layers plus an
+ *   icon.json. The Tauri bundler compiles it with actool into Assets.car and
+ *   sets CFBundleIconName (src-tauri/tauri.macos.conf.json lists it), so macOS
+ *   26 can draw the dark, tinted and clear variants; icon.icns stays the icon
+ *   of older macOS.
  *
  * `--check` renders everything in memory and compares the decoded pixels with
  * the committed files. Small antialiasing differences between CPUs are
- * tolerated; a changed shape, colour or size is not.
+ * tolerated; a changed shape, colour or size is not. The text files of
+ * icon.icon/ must match byte for byte, and it must hold no other file.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
@@ -146,6 +153,125 @@ export function renderFullBleed(master, px) {
 export function renderMacos(master, px) {
   const bodyPx = px * MACOS_BODY_RATIO;
   return renderPng(macosSvg(boldenFace(master, faceOutlineUnits(bodyPx))), px);
+}
+
+// ------------------------------------------------- layered macOS 26 icon
+
+/** The Icon Composer document, relative to ICONS_DIR. */
+export const ICON_COMPOSER_DIR = "icon.icon";
+
+/** Find one element of the master by a pattern; fails loudly when it is gone. */
+function extractElement(svg, re, what) {
+  const m = svg.match(re);
+  if (!m) throw new Error(`master SVG has no ${what}`);
+  return m[0];
+}
+
+/**
+ * The master's layers as Icon Composer images: SVGs on the 1024 pt canvas,
+ * whose viewBox is the frame's outer rectangle, so the frame fills the canvas
+ * and macOS clips it to its own icon shape. The frame loses its rounded
+ * corners for the same reason; #background and #face are unchanged.
+ */
+export function iconComposerLayers(master) {
+  const defs = extractElement(master, /<defs>[\s\S]*?<\/defs>/, "<defs>");
+  const frame = extractElement(master, /<g id="frame">[\s\S]*?<\/g>/, '<g id="frame">');
+  const background = extractElement(
+    master,
+    /<rect id="background"[^>]*\/>/,
+    '<rect id="background">'
+  );
+  const face = extractElement(master, /<g id="face"[\s\S]*?<\/g>/, '<g id="face">');
+  const outer = extractElement(frame, /<rect\b[^>]*>/, "frame rectangle");
+  const attr = (name) => {
+    const m = outer.match(new RegExp(`\\b${name}="([^"]+)"`));
+    if (!m) throw new Error(`the frame rectangle has no ${name}`);
+    return m[1];
+  };
+  const viewBox = ["x", "y", "width", "height"].map(attr).join(" ");
+  const layer = (body) =>
+    [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="1024" height="1024">`,
+      body,
+      "</svg>",
+      "",
+    ].join("\n");
+  return {
+    "frame.svg": layer(`${defs}\n${frame.replace(/ r[xy]="[^"]*"/g, "")}`),
+    "background.svg": layer(background),
+    "face.svg": layer(face),
+  };
+}
+
+/** "#1a1a2e" -> "srgb:0.10196,0.10196,0.18039,1.00000" (Icon Composer colour). */
+export function iconComposerColor(hex) {
+  const m = hex.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) throw new Error(`not a #rrggbb colour: ${hex}`);
+  const channels = m.slice(1).map((c) => (parseInt(c, 16) / 255).toFixed(5));
+  return `srgb:${channels.join(",")},1.00000`;
+}
+
+/**
+ * icon.json. Groups are listed top first. The face is the glass foreground;
+ * the background group (#background over #frame) sits on a fill in the
+ * background colour, which macOS replaces with the tint colour in the tinted
+ * appearance and with glass in the clear one.
+ */
+export function iconComposerJson(master) {
+  const background = extractElement(
+    master,
+    /<rect id="background"[^>]*\/>/,
+    '<rect id="background">'
+  );
+  const fill = background.match(/\bfill="(#[0-9a-fA-F]{6})"/);
+  if (!fill) throw new Error('<rect id="background"> has no #rrggbb fill');
+  const doc = {
+    fill: { solid: iconComposerColor(fill[1]) },
+    groups: [
+      {
+        name: "face",
+        layers: [{ "image-name": "face.svg", name: "face", glass: true }],
+        shadow: { kind: "neutral", opacity: 0.5 },
+        translucency: { enabled: false, value: 0 },
+      },
+      {
+        name: "background",
+        layers: [
+          { "image-name": "background.svg", name: "background", glass: false },
+          { "image-name": "frame.svg", name: "frame", glass: false },
+        ],
+        shadow: { kind: "none", opacity: 0 },
+        translucency: { enabled: false, value: 0 },
+      },
+    ],
+    "supported-platforms": { squares: "shared" },
+  };
+  return `${JSON.stringify(doc, null, 2)}\n`;
+}
+
+/** The files of icon.icon/: path relative to ICONS_DIR -> bytes. */
+export function generateIconComposer(master) {
+  const files = { [`${ICON_COMPOSER_DIR}/icon.json`]: Buffer.from(iconComposerJson(master)) };
+  for (const [name, svg] of Object.entries(iconComposerLayers(master))) {
+    files[`${ICON_COMPOSER_DIR}/Assets/${name}`] = Buffer.from(svg);
+  }
+  return files;
+}
+
+/** Files under icon.icon/ that the generator does not make (relative paths). */
+export function findStrayFiles(generated, iconsDir = ICONS_DIR) {
+  const root = join(iconsDir, ICON_COMPOSER_DIR);
+  if (!existsSync(root)) return [];
+  const stray = [];
+  const walk = (rel) => {
+    for (const entry of readdirSync(join(iconsDir, rel), { withFileTypes: true })) {
+      const path = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (!(path in generated)) stray.push(path);
+    }
+  };
+  walk(ICON_COMPOSER_DIR);
+  return stray.sort();
 }
 
 // ---------------------------------------------------------------- PNG decode
@@ -352,7 +478,13 @@ export function generateIcons(master = readFileSync(MASTER_SVG, "utf8")) {
       return [type, enc === "argb" ? encodeArgb(png) : png];
     })
   );
+  Object.assign(files, generateIconComposer(master));
   return files;
+}
+
+/** Text files (the Icon Composer document) are compared byte for byte. */
+function isTextFile(name) {
+  return name.endsWith(".json") || name.endsWith(".svg");
 }
 
 /** The images inside one icon file, decoded: [label, {width, height, rgba}]. */
@@ -414,6 +546,10 @@ export function findDrift(generated, readCommitted) {
       continue;
     }
     if (committed.equals(buf)) continue;
+    if (isTextFile(name)) {
+      problems.push(`${name}: content differs`);
+      continue;
+    }
     let want;
     let have;
     try {
@@ -439,6 +575,7 @@ function main(argv) {
   const generated = generateIcons();
   if (argv.includes("--check")) {
     const problems = findDrift(generated, (name) => readFileSync(join(ICONS_DIR, name)));
+    for (const name of findStrayFiles(generated)) problems.push(`${name}: not generated`);
     if (problems.length) {
       console.error("App icons are out of date with public/termihub.svg:");
       for (const p of problems) console.error(`  ${p}`);
@@ -449,6 +586,7 @@ function main(argv) {
     return 0;
   }
   for (const [name, buf] of Object.entries(generated)) {
+    mkdirSync(dirname(join(ICONS_DIR, name)), { recursive: true });
     writeFileSync(join(ICONS_DIR, name), buf);
   }
   console.log(`Wrote ${Object.keys(generated).length} icon files to src-tauri/icons/.`);

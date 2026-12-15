@@ -1338,6 +1338,22 @@ jobs:
           prerelease: false
           args: --config src-tauri/tauri.sidecar.conf.json --config src-tauri/tauri.notices.conf.json --target ${{ matrix.rust_target }} ${{ steps.updater.outputs.config }} -- --locked
 
+      # The layered macOS 26 icon (#7576): tauri.macos.conf.json bundles
+      # src-tauri/icons/icon.icon, which the bundler compiles with actool into
+      # Assets.car and names in CFBundleIconName. With an actool older than
+      # Xcode 26 it only logs and ships the .icns alone, so fail here instead.
+      # This checks the unsigned app; sign-macos-app re-signs it with
+      # Assets.car inside, and release-macos-smoke.yml checks the installed app.
+      - name: Assert the app carries the layered macOS icon
+        shell: bash
+        env:
+          T: ${{ matrix.rust_target }}
+        run: |
+          set -euo pipefail
+          xcrun actool --version --output-format human-readable-text
+          scripts/internal/release-smoke-bundle-icon.sh --icons src-tauri/icons \
+            --macos-app "target/$T/release/bundle/macos/termiHub.app"
+
       # The desktop binary's .dSYM lies next to it (#4504). The sidecars are
       # checked inside the signed .app by sign-macos-app.
       - name: Stage desktop debug symbols
