@@ -1,0 +1,18 @@
+/* Link text and real target of a terminal link (#7759). */
+.terminal-link-confirm__details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--spacing-xs) var(--spacing-md);
+  margin: var(--spacing-md) 0 0;
+}
+
+.terminal-link-confirm__details dt {
+  color: var(--text-secondary);
+}
+
+.terminal-link-confirm__details dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+}

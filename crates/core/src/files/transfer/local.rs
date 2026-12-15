@@ -123,7 +123,17 @@ async fn ensure_parent(path: &Path) -> std::io::Result<()> {
 
 /// Promote a completed temp file to the destination: sync it, give it the
 /// source's permission bits, and atomically rename it over `dest`.
-async fn finalize(src: &str, part: &Path, dest: &str) -> Result<(), LocalTransferError> {
+///
+/// A copy that must not replace an existing file (#7743) refuses a `dest`
+/// that is there by then — also one spelled in another case in a folder
+/// that does not tell names apart by case — and records the refusal on
+/// `handle`, so it is not retried.
+async fn finalize(
+    src: &str,
+    part: &Path,
+    dest: &str,
+    handle: &TransferHandle,
+) -> Result<(), LocalTransferError> {
     let io = |what: &str, e: std::io::Error| LocalTransferError::Io(format!("{what}: {e}"));
     let file = tokio::fs::OpenOptions::new()
         .write(true)
@@ -139,9 +149,20 @@ async fn finalize(src: &str, part: &Path, dest: &str) -> Result<(), LocalTransfe
     tokio::fs::set_permissions(part, perms)
         .await
         .map_err(|e| io("apply source permissions", e))?;
-    tokio::fs::rename(part, dest)
+    if !handle.no_clobber() {
+        return tokio::fs::rename(part, dest)
+            .await
+            .map_err(|e| io("move temp file into place", e));
+    }
+    crate::files::partial::promote_new(part, Path::new(dest))
         .await
-        .map_err(|e| io("move temp file into place", e))
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                LocalTransferError::Io(handle.refuse_existing(dest))
+            } else {
+                io("move temp file into place", e)
+            }
+        })
 }
 
 /// Run one copy attempt from `offset` into the temp file `part`, renaming it
@@ -150,6 +171,7 @@ async fn copy_attempt<P, S>(
     src: &str,
     part: &Path,
     dest: &str,
+    handle: &TransferHandle,
     offset: u64,
     on_progress: P,
     should_stop: S,
@@ -190,7 +212,7 @@ where
         .map_err(|e| LocalTransferError::Io(format!("close temp file: {e}")))?;
     drop(writer);
     if matches!(outcome, ChunkedCopyOutcome::Completed { .. }) {
-        finalize(src, part, dest).await?;
+        finalize(src, part, dest, handle).await?;
     }
     Ok(map_copy_outcome(outcome))
 }
@@ -236,6 +258,7 @@ async fn run_one(
         src,
         part,
         dest,
+        handle,
         cursor.offset,
         |t| reporter.report(t),
         move || stop_reason(&stop_handle),
@@ -374,6 +397,11 @@ mod tests {
         )
     }
 
+    /// A handle for a copy that may replace its destination.
+    fn replacing() -> Arc<TransferHandle> {
+        enqueue(&TransferRegistry::new(), "attempt", "dest", 0)
+    }
+
     #[test]
     fn threshold_keeps_small_files_direct() {
         assert!(!should_queue_local_copy(0));
@@ -409,9 +437,17 @@ mod tests {
         let part = partial_path(&s(&dest), "t1");
 
         let mut reports = Vec::new();
-        let outcome = copy_attempt(&s(&src), &part, &s(&dest), 0, |t| reports.push(t), || None)
-            .await
-            .expect("copy");
+        let outcome = copy_attempt(
+            &s(&src),
+            &part,
+            &s(&dest),
+            &replacing(),
+            0,
+            |t| reports.push(t),
+            || None,
+        )
+        .await
+        .expect("copy");
 
         assert_eq!(
             outcome,
@@ -441,6 +477,7 @@ mod tests {
             &s(&src),
             &part,
             &s(&dest),
+            &replacing(),
             0,
             |_| {
                 chunks.fetch_add(1, Ordering::SeqCst);
@@ -467,6 +504,7 @@ mod tests {
             &s(&src),
             &part,
             &s(&dest),
+            &replacing(),
             reached,
             |t| reports.push(t),
             || None,
@@ -494,7 +532,7 @@ mod tests {
         std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o750)).expect("chmod");
         let dest = dir.path().join("copy.sh");
         let part = partial_path(&s(&dest), "t3");
-        copy_attempt(&s(&src), &part, &s(&dest), 0, |_| {}, || None)
+        copy_attempt(&s(&src), &part, &s(&dest), &replacing(), 0, |_| {}, || None)
             .await
             .expect("copy");
         let mode = std::fs::metadata(&dest).expect("meta").permissions().mode();
@@ -671,3 +709,8 @@ mod tests {
         panic!("condition not reached");
     }
 }
+
+/// A copy the user did not confirm as a Replace (#7743).
+#[cfg(test)]
+#[path = "local_no_clobber_tests.rs"]
+mod no_clobber_tests;

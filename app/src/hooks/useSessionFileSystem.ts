@@ -431,15 +431,15 @@ export function useSessionFileSystem() {
     [sessionFileBrowserId, sessionCurrentPath, refreshSession]
   );
 
-  // The session write truncates an existing file, so New File relies on the
-  // file browser's exists-check (#5157); a file created remotely between that
-  // check and this write is still replaced (TOCTOU — no exclusive-create
-  // primitive crosses the session file-browser API yet).
+  // New File writes over an existing file only after the user confirmed a
+  // Replace in the file browser's exists-check (#5157, #7743); otherwise the
+  // backend refuses a file that is there (a session-side stat, so a file
+  // created remotely in the instant before the write is still replaced).
   const createFile = useCallback(
-    async (name: string, _options?: WriteTargetOptions) => {
+    async (name: string, options?: WriteTargetOptions) => {
       if (!sessionFileBrowserId) return;
       const filePath = sessionCurrentPath === "/" ? `/${name}` : `${sessionCurrentPath}/${name}`;
-      await sessionWriteFile(sessionFileBrowserId, filePath, []);
+      await sessionWriteFile(sessionFileBrowserId, filePath, [], !!options?.overwrite);
       refreshSession();
     },
     [sessionFileBrowserId, sessionCurrentPath, refreshSession]

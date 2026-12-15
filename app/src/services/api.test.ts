@@ -735,8 +735,24 @@ describe("api service", () => {
     it("sessionCopyRemote never misses a transfer that settles before the command returns", async () => {
       settlesBeforeReturn("fast-cp");
 
-      await expect(sessionCopyRemote("a-1", "/x/top.txt", "b-1", "/y/top.txt")).resolves.toBe(7);
+      await expect(
+        sessionCopyRemote("a-1", "/x/top.txt", "b-1", "/y/top.txt", false)
+      ).resolves.toBe(7);
       expect(transferListener).toBeUndefined();
+    });
+
+    it("sessionCopyRemote forwards the confirmed-Replace flag (#7743)", async () => {
+      settlesBeforeReturn("fast-cp");
+
+      await sessionCopyRemote("a-1", "/x/top.txt", "b-1", "/y/top.txt", true);
+
+      expect(mockedInvoke).toHaveBeenCalledWith("session_copy_remote", {
+        srcSession: "a-1",
+        srcPath: "/x/top.txt",
+        dstSession: "b-1",
+        dstPath: "/y/top.txt",
+        overwrite: true,
+      });
     });
 
     it("sessionDownload stops listening when the start command fails", async () => {
@@ -1385,7 +1401,7 @@ describe("api service", () => {
     it("sessionWriteFile encodes bytes to base64 (byte-exact round trip)", async () => {
       mockedInvoke.mockResolvedValue(undefined);
 
-      await sessionWriteFile("docker-1", "/remote/file.bin", bytes);
+      await sessionWriteFile("docker-1", "/remote/file.bin", bytes, false);
 
       const call = mockedInvoke.mock.calls.find((c) => c[0] === "session_write_file");
       expect(call).toBeDefined();
@@ -1403,11 +1419,20 @@ describe("api service", () => {
     it("sessionWriteFile also accepts a plain number[] and round-trips it", async () => {
       mockedInvoke.mockResolvedValue(undefined);
 
-      await sessionWriteFile("docker-1", "/remote/file.bin", Array.from(bytes));
+      await sessionWriteFile("docker-1", "/remote/file.bin", Array.from(bytes), false);
 
       const call = mockedInvoke.mock.calls.find((c) => c[0] === "session_write_file");
       const arg = call![1] as { data: string };
       expect(arg.data).toBe(b64);
+    });
+
+    it("sessionWriteFile forwards whether it may replace a file (#7743)", async () => {
+      mockedInvoke.mockResolvedValue(undefined);
+
+      await sessionWriteFile("docker-1", "/remote/file.bin", bytes, true);
+
+      const call = mockedInvoke.mock.calls.find((c) => c[0] === "session_write_file");
+      expect((call![1] as { overwrite: boolean }).overwrite).toBe(true);
     });
 
     it("readPluginFile decodes the backend base64 string to the exact bytes", async () => {
@@ -1429,12 +1454,13 @@ describe("api service", () => {
       mockedInvoke.mockResolvedValue({ queued: [], skipped: [] });
       const onRegistered = vi.fn();
 
-      await expect(localCopyStart("/a/small.txt", "/b/small.txt", onRegistered)).resolves.toBe(
-        false
-      );
+      await expect(
+        localCopyStart("/a/small.txt", "/b/small.txt", false, onRegistered)
+      ).resolves.toBe(false);
       expect(mockedInvoke).toHaveBeenCalledWith("local_copy_start", {
         srcPath: "/a/small.txt",
         destPath: "/b/small.txt",
+        overwrite: false,
       });
       expect(onRegistered).not.toHaveBeenCalled();
       expect(transferListener).toBeUndefined();
@@ -1451,7 +1477,9 @@ describe("api service", () => {
       });
       const onRegistered = vi.fn();
 
-      await expect(localCopyStart("/a/big.iso", "/b/big.iso", onRegistered)).resolves.toBe(true);
+      await expect(localCopyStart("/a/big.iso", "/b/big.iso", false, onRegistered)).resolves.toBe(
+        true
+      );
       expect(onRegistered).toHaveBeenCalledWith("local-1", "/a/big.iso");
       expect(transferListener).toBeUndefined();
     });
@@ -1462,7 +1490,7 @@ describe("api service", () => {
         skipped: [],
       });
 
-      const pending = localCopyStart("/a/big.iso", "/b/big.iso");
+      const pending = localCopyStart("/a/big.iso", "/b/big.iso", false);
       for (let i = 0; i < 50 && !mockedInvoke.mock.calls.length; i++) {
         await flushMacrotask();
       }
@@ -1485,7 +1513,7 @@ describe("api service", () => {
       const onRegistered = vi.fn();
 
       let settled = false;
-      const pending = localCopyStart("/a/dir", "/b/dir", onRegistered).then((tracked) => {
+      const pending = localCopyStart("/a/dir", "/b/dir", false, onRegistered).then((tracked) => {
         settled = true;
         return tracked;
       });
@@ -1514,7 +1542,7 @@ describe("api service", () => {
         skipped: [],
       });
 
-      const pending = localCopyStart("/a/dir", "/b/dir");
+      const pending = localCopyStart("/a/dir", "/b/dir", false);
       for (let i = 0; i < 50 && !mockedInvoke.mock.calls.length; i++) {
         await flushMacrotask();
       }
@@ -1530,7 +1558,9 @@ describe("api service", () => {
       mockedInvoke.mockResolvedValue({ queued: [], skipped: ["run/app.sock"] });
       const onSkipped = vi.fn();
 
-      await expect(localCopyStart("/a/dir", "/b/dir", undefined, onSkipped)).resolves.toBe(false);
+      await expect(localCopyStart("/a/dir", "/b/dir", false, undefined, onSkipped)).resolves.toBe(
+        false
+      );
 
       expect(onSkipped).toHaveBeenCalledWith(["run/app.sock"]);
     });
@@ -1539,7 +1569,7 @@ describe("api service", () => {
       mockedInvoke.mockResolvedValue({ queued: [], skipped: [] });
       const onSkipped = vi.fn();
 
-      await localCopyStart("/a/dir", "/b/dir", undefined, onSkipped);
+      await localCopyStart("/a/dir", "/b/dir", false, undefined, onSkipped);
 
       expect(onSkipped).not.toHaveBeenCalled();
     });

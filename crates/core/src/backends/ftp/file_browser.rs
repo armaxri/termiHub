@@ -340,6 +340,11 @@ impl FileBrowser for FtpFileBrowser {
         .await
     }
 
+    /// Writes the file in place with `STOR`, unlike the other backends'
+    /// saves (#7725): FTP can neither copy the mode onto a partial nor tell a
+    /// symbolic link apart, so a rename over the file could drop its
+    /// executable bit or replace a link. An interrupted save may therefore
+    /// leave the file truncated.
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
         let path = &self.resolve_home(path).await?;
         self.with_reconnect("STOR", || async {

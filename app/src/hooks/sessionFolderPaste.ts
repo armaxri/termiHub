@@ -74,16 +74,17 @@ function linkToFolderPaste(pasteId: string | undefined, transferId: string): voi
 /**
  * Stream a file between two sessions (SFTP or Docker at either end) as ONE
  * tracked transfer, seeding a single queue row keyed on the destination
- * (#3586).
+ * (#3586). `overwrite`: the user confirmed replacing the file there (#7743).
  */
 function startSessionRemoteCopy(
   srcSession: string,
   srcPath: string,
   dstSession: string,
   dstPath: string,
+  overwrite: boolean,
   pasteId?: string
 ): Promise<number> {
-  return sessionCopyRemote(srcSession, srcPath, dstSession, dstPath, (transferId) => {
+  return sessionCopyRemote(srcSession, srcPath, dstSession, dstPath, overwrite, (transferId) => {
     seedTransferQueueRow({
       transferId,
       sessionId: dstSession,
@@ -118,7 +119,8 @@ export interface PasteTransport {
   continueExisting?: boolean;
   /**
    * The user confirmed replacing what the destination already holds
-   * (#7734). Without it an upload refuses to write over an existing file.
+   * (#7734, #7743). Without it an upload or a session-to-session copy
+   * refuses to write over an existing file.
    */
   overwrite?: boolean;
   /**
@@ -154,6 +156,9 @@ export async function pasteFileLeg(
     // (one agent host, one server): a file pasted onto itself is refused
     // before anything is written, so a cut never deletes its only copy (#5355).
     if (deleteSourceOnCut && src !== t.destSession) await checkSessionPaste(t, srcPath, destPath);
+    // Only a confirmed Replace writes over a file; a continued paste rewrites
+    // the files it left partly copied (#7743).
+    const overwrite = !!(t.overwrite || t.continueExisting);
     // Cross-session or copy. When BOTH endpoints can stream (SFTP or Docker),
     // copy directly source→destination through the desktop as ONE tracked
     // transfer — no local temp file, no whole-file round trip
@@ -161,13 +166,13 @@ export async function pasteFileLeg(
     // remote copy, so it keeps the read/write fallback below.
     let tracked: boolean;
     if (t.srcRemoteCopy && t.destRemoteCopy) {
-      await startSessionRemoteCopy(src, srcPath, t.destSession, destPath, t.pasteId);
+      await startSessionRemoteCopy(src, srcPath, t.destSession, destPath, overwrite, t.pasteId);
       tracked = true;
     } else {
       // Byte-based fallback: blocking read/write round-trip, which registers no
       // tracked transfer.
       const data = await sessionReadFile(src, srcPath);
-      await sessionWriteFile(t.destSession, destPath, data);
+      await sessionWriteFile(t.destSession, destPath, data, overwrite);
       tracked = false;
     }
     if (t.operation === "cut" && deleteSourceOnCut) {

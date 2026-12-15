@@ -650,28 +650,11 @@ impl FileBrowser for SftpFileBrowser {
         Ok(data)
     }
 
+    /// Saves through a partial moved over the file, so an interrupted save
+    /// leaves the old file whole (#7725); see [`SftpFileBrowser::save_replacing`].
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
         let path = &self.resolve_home(path).await?;
-        self.ensure_connected().await?;
-        let guard = self.state.lock().await;
-        let state = guard.as_ref().ok_or_else(not_connected)?;
-
-        let mut file = match state.sftp.create(path).await {
-            Ok(file) => file,
-            Err(e) => return Err(open_failed(&state.sftp, path, "create failed", e).await),
-        };
-
-        file.write_all(data)
-            .await
-            .map_err(|e| handle_io_error("write", path, e))?;
-        // `write_all` only queues the SFTP writes. Wait for every ack and close
-        // the handle, so a save reports success only once the server has the
-        // bytes, and a rejected write surfaces as an error.
-        file.shutdown()
-            .await
-            .map_err(|e| handle_io_error("write", path, e))?;
-
-        Ok(())
+        self.save_replacing(path, data).await
     }
 
     async fn delete(&self, path: &str) -> Result<(), FileError> {

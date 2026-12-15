@@ -9,9 +9,10 @@ use futures_util::StreamExt;
 use tokio::io::AsyncWriteExt;
 
 use crate::errors::FileError;
+use crate::files::partial::{random_tag, remote_partial_path};
+use crate::files::replace_sh::write_file_script;
 use crate::files::utils::{chrono_from_epoch, format_permissions};
 use crate::files::{FileBrowser, FileEntry};
-use crate::util::shell_quote::posix_quote;
 
 /// File browser for Docker containers via `docker exec`.
 ///
@@ -312,13 +313,17 @@ impl FileBrowser for DockerFileBrowser {
         Ok(data)
     }
 
+    /// Decodes into a partial beside `path` and moves it over the file, so a
+    /// killed exec or bad input leaves the old file whole (#7725); see
+    /// `write_file_script`.
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
         let encoded = base64::engine::general_purpose::STANDARD.encode(data);
-        let script = write_file_script(path)?;
+        let script = write_file_script();
+        let partial = remote_partial_path(path, &random_tag());
         exec_command_stdin(
             &self.client,
             &self.container_id,
-            vec!["sh", "-c", &script],
+            vec!["sh", "-c", &script, "sh", path, &partial],
             encoded.as_bytes(),
         )
         .await
@@ -550,12 +555,6 @@ pub(super) fn check_exec_exit_code(exit_code: Option<i64>, stderr: &[u8]) -> Res
     } else {
         Err(map_docker_error(&stderr_str))
     }
-}
-
-/// The `sh -c` script that decodes stdin into `path`, quoted as one word.
-fn write_file_script(path: &str) -> Result<String, FileError> {
-    let quoted = posix_quote(path).map_err(|e| FileError::OperationFailed(e.to_string()))?;
-    Ok(format!("base64 -d > {quoted}"))
 }
 
 /// Map docker exec stderr to the matching typed `FileError` (#6592).
@@ -854,15 +853,6 @@ mod tests {
     fn parse_stat_output_invalid() {
         let result = parse_stat_output("bad output", "/foo");
         assert!(result.is_err());
-    }
-
-    #[test]
-    fn write_file_script_quotes_the_path_as_one_word() {
-        assert_eq!(
-            write_file_script("/tmp/it's $(id)").as_deref().ok(),
-            Some("base64 -d > '/tmp/it'\\''s $(id)'")
-        );
-        assert!(write_file_script("/tmp/a\0b").is_err());
     }
 
     // --- map_docker_error tests ---
