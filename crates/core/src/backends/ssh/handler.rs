@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::host_key::{HostKeyDecision, HostKeyVerifier, HOST_KEY_PROMPT_TIMEOUT};
 use super::prompt_clock::PromptClock;
@@ -448,7 +448,7 @@ impl russh::client::Handler for TermiHubHandler {
             debug!("refusing an SSH host certificate: no certificate authority is trusted");
             return Ok(self.refuse(HostKeyRefusal::NotTrusted));
         };
-        // Consult the host's own `~/.ssh/known_hosts` once and carry the verdict
+        // Consult the known_hosts files (user, then system-wide) once and carry the verdict
         // into the trust decision (#1969). A recorded key is trusted silently by
         // every path (exactly as `ssh` would); a *changed* key there is the
         // possible-MITM case and is never quietly accepted; an unknown host or
@@ -456,22 +456,27 @@ impl russh::client::Handler for TermiHubHandler {
         // verifier registered, e.g. the remote agent) trusts only a recorded key
         // and refuses the rest, while the desktop verifier can additionally
         // prompt the user for an unknown key.
-        let known_hosts =
-            super::host_key::check_system_known_hosts(&self.host, self.port, server_public_key);
-        // On a changed key, carry what the file had recorded so the prompt can
-        // show the previously-trusted key beside the new one (#5627).
-        let known_hosts_previous = if known_hosts == super::host_key::KnownHostsStatus::Changed {
-            super::host_key::recorded_known_host_keys(&self.host, self.port, server_public_key)
-        } else {
-            Vec::new()
-        };
+        let verdict =
+            super::host_key::lookup_system_known_hosts(&self.host, self.port, server_public_key);
+        // A key the user revoked in known_hosts is refused before anybody is
+        // asked: no prompt may offer to accept it (#7754).
+        if verdict.status.refuses_outright() {
+            warn!(
+                host = %self.host,
+                port = self.port,
+                "refusing an SSH host key that is marked @revoked in known_hosts"
+            );
+            return Ok(self.refuse(HostKeyRefusal::Revoked));
+        }
         let info = super::host_key::HostKeyInfo {
             host: self.host.clone(),
             port: self.port,
             key_type: super::host_key::key_algorithm(server_public_key),
             fingerprint: super::host_key::fingerprint_sha256(server_public_key),
-            known_hosts,
-            known_hosts_previous,
+            known_hosts: verdict.status,
+            // On a changed key (or one of another type), what the file had
+            // recorded, so the prompt can show what was trusted before (#5627).
+            known_hosts_previous: verdict.previous,
             role: self.handshake.role,
         };
         if self.handshake.unattended {

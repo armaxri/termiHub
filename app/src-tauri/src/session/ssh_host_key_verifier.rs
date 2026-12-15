@@ -425,7 +425,8 @@ impl HostKeyVerifier for SshHostKeyVerifier {
             // relative to the user's `~/.ssh/known_hosts` this is the
             // possible-MITM case, so warn as a changed key rather than first
             // contact (#1969 — this previously showed a first-contact prompt).
-            TrustLookup::Unknown => info.known_hosts == KnownHostsStatus::Changed,
+            // A host known there only under another key type warns the same (#7754).
+            TrustLookup::Unknown => info.known_hosts.warns_as_changed(),
             // Remembered here with a different key.
             TrustLookup::Changed => true,
         };
@@ -469,7 +470,7 @@ impl HostKeyVerifier for SshHostKeyVerifier {
         }
         // A key changed relative to `~/.ssh/known_hosts` is never trusted
         // silently, even if this store remembers it.
-        if info.known_hosts == KnownHostsStatus::Changed {
+        if info.known_hosts.warns_as_changed() {
             warn!(
                 host = %info.host,
                 port = info.port,
@@ -1005,6 +1006,27 @@ mod tests {
             prompt.previous_keys.is_none(),
             "no recorded key was passed in, so there is no prior to show"
         );
+    }
+
+    /// A host known in known_hosts only under another key type prompts with
+    /// the changed-key warning, never first contact (#7754); unattended, it is
+    /// refused even when this store remembers the key.
+    #[tokio::test]
+    async fn known_under_another_algorithm_warns_as_changed() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+        let other = || info_kh("h", 22, "SHA256:NEW", KnownHostsStatus::KnownOtherAlgorithm);
+
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.verify(&other()).await });
+        resolve_when_ready(&verifier, &sink, false, false).await;
+
+        assert!(!handle.await.unwrap(), "rejecting the key aborts");
+        assert!(sink.prompts.lock().unwrap()[0].changed);
+
+        store.remember("h:22", "SHA256:NEW");
+        assert!(!verifier.verify_unattended(&other()).await);
     }
 
     /// A key changed in `~/.ssh/known_hosts` carries the key that file had

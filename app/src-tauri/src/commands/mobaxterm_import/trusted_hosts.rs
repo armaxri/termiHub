@@ -154,10 +154,12 @@ impl TrustCheck for StoreTrust<'_> {
     fn classify(&self, key: &ConvertedHostKey) -> HostKeyTrust {
         match (self.system)(&key.host, key.port, &key.public_key) {
             KnownHostsStatus::Match => return HostKeyTrust::Trusted,
-            KnownHostsStatus::Changed => return HostKeyTrust::ConflictSystem,
-            KnownHostsStatus::Unknown
+            // Revoked, or known there under another key type (#7754): never
+            // imported as trusted.
+            KnownHostsStatus::Changed
             | KnownHostsStatus::Revoked
-            | KnownHostsStatus::KnownOtherAlgorithm => {}
+            | KnownHostsStatus::KnownOtherAlgorithm => return HostKeyTrust::ConflictSystem,
+            KnownHostsStatus::Unknown => {}
         }
         match self.store.lookup(&host_port(key), &key.fingerprint) {
             TrustLookup::Trusted => HostKeyTrust::Trusted,

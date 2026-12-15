@@ -286,7 +286,10 @@ fn preferred_order_puts_recorded_types_first_and_keeps_the_rest() {
         "nothing recorded keeps russh's own order"
     );
     let ecdsa = key(ECDSA_KEY).algorithm();
-    assert_eq!(preferred_key_order(&[ecdsa.clone()], &default)[0], ecdsa);
+    assert_eq!(
+        preferred_key_order(std::slice::from_ref(&ecdsa), &default)[0],
+        ecdsa
+    );
 }
 
 // ── #7754 gap 3: per-line tolerance ─────────────────────────────────────────
