@@ -189,6 +189,30 @@ describe("FileEditor — save error handling (#969)", () => {
     expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(false);
   });
 
+  // Saving the file the editor opened writes over it (#7743): the session
+  // write refuses an existing file unless told it may replace one.
+  it("saves over the opened file with the replace flag set", async () => {
+    let overwrite: unknown;
+    installBackend({
+      session_read_file: () => toB64("data\n"),
+      session_write_file: (args) => {
+        overwrite = (args as { overwrite?: unknown }).overwrite;
+      },
+    });
+
+    render();
+    await flush();
+    editContent("data\nmore\n");
+    await flush();
+
+    await act(async () => {
+      (query("file-editor-save") as HTMLButtonElement).click();
+    });
+    await flush();
+
+    expect(overwrite).toBe(true);
+  });
+
   it("shows a generic save-failed message for non-permission errors", async () => {
     installBackend({
       session_read_file: () => toB64("data\n"),

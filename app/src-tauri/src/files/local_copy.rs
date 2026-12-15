@@ -273,6 +273,91 @@ mod tests {
         assert!(!dest.exists());
     }
 
+    /// Whether `dir` treats `CaseProbe` and `caseprobe` as one name.
+    fn folds_case(dir: &Path) -> bool {
+        std::fs::write(dir.join("CaseProbe"), b"").expect("probe");
+        let folds = dir.join("caseprobe").exists();
+        std::fs::remove_file(dir.join("CaseProbe")).expect("probe");
+        folds
+    }
+
+    fn s(p: &Path) -> String {
+        p.to_string_lossy().into_owned()
+    }
+
+    /// A direct local copy the user did not confirm as a Replace leaves an
+    /// existing file as it is (#7743).
+    #[test]
+    fn a_direct_copy_onto_an_existing_file_is_refused_without_replace() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let src = dir.path().join("src.txt");
+        std::fs::write(&src, b"incoming").expect("write");
+        let dest = dir.path().join("dest.txt");
+        std::fs::write(&dest, b"keep").expect("seed");
+
+        let err = copy_direct(&s(&src), &s(&dest), false).expect_err("refused");
+
+        assert!(err.to_string().contains("already exists"), "{err}");
+        assert_eq!(std::fs::read(&dest).expect("read"), b"keep");
+    }
+
+    #[test]
+    fn a_direct_copy_onto_a_case_variant_is_refused_without_replace() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        if !folds_case(dir.path()) {
+            return; // Readme.md and README.md are two files here.
+        }
+        let src = dir.path().join("src.md");
+        std::fs::write(&src, b"incoming").expect("write");
+        let existing = dir.path().join("README.md");
+        std::fs::write(&existing, b"keep").expect("seed");
+
+        let err =
+            copy_direct(&s(&src), &s(&dir.path().join("Readme.md")), false).expect_err("refused");
+
+        assert!(err.to_string().contains("already exists"), "{err}");
+        assert_eq!(std::fs::read(&existing).expect("read"), b"keep");
+    }
+
+    #[test]
+    fn a_direct_copy_with_a_confirmed_replace_overwrites() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let src = dir.path().join("src.txt");
+        std::fs::write(&src, b"incoming").expect("write");
+        let dest = dir.path().join("dest.txt");
+        std::fs::write(&dest, b"keep").expect("seed");
+
+        copy_direct(&s(&src), &s(&dest), true).expect("replaced");
+
+        assert_eq!(std::fs::read(&dest).expect("read"), b"incoming");
+    }
+
+    #[test]
+    fn a_direct_copy_to_a_free_name_copies_without_replace() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let src = dir.path().join("src.txt");
+        std::fs::write(&src, b"incoming").expect("write");
+        let dest = dir.path().join("sub/dest.txt");
+
+        copy_direct(&s(&src), &s(&dest), false).expect("copied");
+
+        assert_eq!(std::fs::read(&dest).expect("read"), b"incoming");
+    }
+
+    /// A folder copied onto an existing entry without a confirmed Replace
+    /// is refused before anything is written (#7743).
+    #[test]
+    fn a_folder_copy_onto_an_existing_folder_is_refused_without_replace() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("dest");
+        std::fs::create_dir_all(&dest).expect("mkdir");
+
+        let err = ensure_destination_free_sync(&s(&dest)).expect_err("refused");
+
+        assert!(err.to_string().contains("already exists"), "{err}");
+        ensure_destination_free_sync(&s(&dir.path().join("free"))).expect("free");
+    }
+
     #[test]
     fn folder_rel_paths_display_with_forward_slashes() {
         assert_eq!(display_rel(Path::new("a").join("b").as_path()), "a/b");

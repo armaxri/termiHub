@@ -480,10 +480,12 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
   it("routes an SFTP session→session copy through a single direct remote copy", async () => {
     // sessionCopyRemote seeds the queue only once the backend returns the
     // transfer id (onRegistered), so fire it to exercise the seed path.
-    vi.mocked(sessionCopyRemote).mockImplementation(async (_ss, _sp, _ds, _dp, onRegistered) => {
-      onRegistered?.("t-copy");
-      return 0;
-    });
+    vi.mocked(sessionCopyRemote).mockImplementation(
+      async (_ss, _sp, _ds, _dp, _o, onRegistered) => {
+        onRegistered?.("t-copy");
+        return 0;
+      }
+    );
 
     const api = await mountHook();
     await act(async () => {
@@ -517,6 +519,7 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
       "/remote/src/file.bin",
       "ssh-1",
       "/remote/dir/file.bin",
+      false,
       expect.any(Function)
     );
     expect(vi.mocked(sessionDownload)).not.toHaveBeenCalled();
@@ -581,6 +584,7 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
       "/remote/src/file.bin",
       "ssh-1",
       "/remote/dir/file.bin",
+      false,
       expect.any(Function)
     );
     expect(vi.mocked(sessionReadFile)).not.toHaveBeenCalled();
@@ -736,7 +740,8 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledWith(
       "docker-1",
       "/remote/dir/file.bin",
-      expect.any(Uint8Array)
+      expect.any(Uint8Array),
+      false
     );
     expect(vi.mocked(toast.success)).toHaveBeenCalledTimes(1);
     expect(String(vi.mocked(toast.success).mock.calls[0][0])).toContain("file.bin");
@@ -858,7 +863,8 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledWith(
       "docker-1",
       "/remote/dir/file.bin",
-      expect.any(Uint8Array)
+      expect.any(Uint8Array),
+      false
     );
     expect(vi.mocked(sessionDownload)).not.toHaveBeenCalled();
     expect(vi.mocked(sessionUpload)).not.toHaveBeenCalled();
@@ -901,6 +907,7 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
       "/remote/src/file.bin",
       "docker-1",
       "/remote/dir/file.bin",
+      false,
       expect.any(Function)
     );
     expect(vi.mocked(sessionReadFile)).not.toHaveBeenCalled();
@@ -982,7 +989,20 @@ describe("useSessionFileSystem — mutation + clipboard wiring", () => {
     await act(async () => {
       await api.createFile("empty.txt");
     });
-    expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledWith("ssh-1", "/remote/dir/empty.txt", []);
+    expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledWith(
+      "ssh-1",
+      "/remote/dir/empty.txt",
+      [],
+      false
+    );
+  });
+
+  it("createFile writes over a file only after a confirmed Replace (#7743)", async () => {
+    const api = await mountHook("/remote/dir");
+    await act(async () => {
+      await api.createFile("empty.txt", { overwrite: true });
+    });
+    expect(vi.mocked(sessionWriteFile).mock.calls[0][3]).toBe(true);
   });
 
   it("deleteEntry forwards the path to sessionDeleteFile", async () => {

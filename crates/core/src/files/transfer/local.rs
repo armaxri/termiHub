@@ -662,4 +662,8 @@ mod tests {
         }
         panic!("condition not reached");
     }
+
+    /// A copy the user did not confirm as a Replace (#7743).
+    #[path = "local_no_clobber_tests.rs"]
+    mod no_clobber;
 }
