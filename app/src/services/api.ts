@@ -3578,6 +3578,15 @@ export async function exportBackup(
   });
 }
 
+/**
+ * Save a backup's text to the path the save dialog returned (#7671). The
+ * backend writes it atomically, reads it back and verifies it; on any failure
+ * the file already there is left unchanged and this rejects.
+ */
+export async function saveBackupFile(path: string, json: string): Promise<void> {
+  await invoke<void>("save_backup_file", { path, json });
+}
+
 /** Read a backup file's cleartext header (no passphrase needed). */
 export async function readBackupHeader(json: string): Promise<BackupHeader> {
   return await invoke<BackupHeader>("read_backup_header", { json });
