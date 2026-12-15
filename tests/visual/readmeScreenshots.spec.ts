@@ -10,10 +10,20 @@
  * - `services`: SSH tunnels and file servers in the Services sidebar;
  * - `command-palette`: the command palette over the workspace.
  *
- * One short loop is built from real frames as well: `command-palette-demo`
- * opens the palette, types a query one key at a time and runs the first match.
- * Its frames are `frames/command-palette-demo-<theme>-<nn>.png`, which the
- * script joins into `command-palette-demo-<theme>.gif` and then deletes.
+ * A few short loops are built from real frames as well, each frame one step:
+ *
+ * - `command-palette-demo`: open the palette, type a query one key at a time
+ *   and run the first match;
+ * - `automations-demo`: record a command in one terminal, stop on the chip,
+ *   save it, and run it on two terminals with "Run on…";
+ * - `split-tear-out-demo`: drag a tab onto the right edge of its panel, then
+ *   out of the window, where it opens in a window of its own.
+ *
+ * Their frames are `frames/<name>-<theme>-<nn>.png`, which the script joins
+ * into `<name>-<theme>.gif` and then deletes. What the shells print is fixture
+ * output emitted as their sessions would. A browser has one window, so the
+ * torn-off tab's window is a second page of the same harness holding that
+ * tab, and the last frame shows it over the main window, where it was dropped.
  *
  * As part of the visual suite, the shots land in
  * `test-results/screens/readme/` and only check that each surface still
@@ -24,7 +34,7 @@
 import { mkdirSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { boot, id, restPointer, settle, showSidebar, store } from "./captureKit";
 import { VISUAL_SESSION_ID } from "./harness/interactionIds";
@@ -401,6 +411,79 @@ async function bootWorkspace(
   await settle(page);
 }
 
+/** Press on the centre of `target` and move a little, so the drag starts. */
+async function startDrag(page: Page, target: Locator): Promise<void> {
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 12, box.y + box.height / 2 + 6, { steps: 3 });
+}
+
+/** The two staging web servers of the automations demo, with their prompts. */
+const WEB_HOSTS = ["web-1", "web-2"] as const;
+const webPrompt = (host: string) => `${ESC}1;32mdeploy@${host}${ESC}0m:${ESC}1;34m~/shop${ESC}0m$ `;
+
+/** What the recorded command prints on a staging web server. */
+const DEPLOY_COMMAND = "./deploy.sh staging";
+const deployOutput = (host: string) =>
+  [
+    "",
+    `${ESC}36m==>${ESC}0m Building release 2026.12.1`,
+    `${ESC}36m==>${ESC}0m Restarting app.service on ${host}`,
+    `${ESC}1;32mDeployed 2026.12.1 to ${host} in 12s${ESC}0m`,
+    webPrompt(host),
+  ].join("\r\n");
+
+/**
+ * Boot with one SSH terminal on each staging web server, side by side, each at
+ * its prompt after a `git pull`. Returns their session ids, left to right.
+ */
+async function bootWebServers(page: Page, theme: string): Promise<string[]> {
+  await boot(page, SCENARIO, theme);
+  await page.evaluate((hosts) => {
+    const s = window.__visual.store.getState();
+    hosts.forEach((host, i) => {
+      const cfg = {
+        type: "ssh",
+        config: { host: `${host}.example.com`, port: 22, username: "deploy" },
+      };
+      if (i > 0) s.splitPanel("horizontal");
+      s.addTab(host, "ssh", cfg, { contentType: "terminal" });
+    });
+  }, WEB_HOSTS);
+  await expect.poll(async () => (await terminalSessions(page)).filter(Boolean).length).toBe(2);
+  const sessions = (await terminalSessions(page)) as string[];
+  await page.waitForTimeout(800);
+  for (const [i, host] of WEB_HOSTS.entries()) {
+    await emit(
+      page,
+      sessions[i],
+      [`${webPrompt(host)}git pull`, "Already up to date.", webPrompt(host)].join("\r\n")
+    );
+  }
+  await settle(page);
+  return sessions;
+}
+
+/** The window a torn-off tab opens in: smaller than the main one. */
+const TORN_WINDOW = { width: 800, height: 520 };
+
+/**
+ * A page that shows the main window with the torn-off window over it, where
+ * the tab was released, so one frame shows both windows of the desktop.
+ */
+function desktop(main: Buffer, second: Buffer, theme: string): string {
+  const url = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;
+  const edge = theme === "dark" ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.22)";
+  const left = WINDOW.width - TORN_WINDOW.width - 24;
+  const top = WINDOW.height - TORN_WINDOW.height - 56;
+  return `<!doctype html><html><body style="margin:0;overflow:hidden">
+<img src="${url(main)}" style="position:absolute;left:0;top:0;display:block">
+<img src="${url(second)}" style="position:absolute;left:${left}px;top:${top}px;display:block;
+border:1px solid ${edge};border-radius:8px;box-shadow:0 18px 48px rgba(0,0,0,0.45)">
+</body></html>`;
+}
+
 /** One frame of a loop: `frames/<name>-<theme>-<nn>.png`, joined into a GIF by the script. */
 async function frame(page: Page, name: string, theme: string, index: number): Promise<void> {
   await settle(page);
@@ -423,7 +506,8 @@ async function shoot(page: Page, name: string, theme: string): Promise<void> {
 
 for (const theme of THEMES) {
   test.describe(`README screenshots (#7215), ${theme}`, () => {
-    test.use({ viewport: WINDOW, deviceScaleFactor: 1 });
+    // One clock and time zone, so a time the app shows is the same each run.
+    test.use({ viewport: WINDOW, deviceScaleFactor: 1, timezoneId: "UTC" });
 
     test("main window: connections and a split view", async ({ page }) => {
       await bootWorkspace(page, theme);
@@ -475,6 +559,140 @@ for (const theme of THEMES) {
       const palette = page.locator(id("command-palette"));
       await palette.waitFor();
       await shoot(page, "command-palette", theme);
+    });
+
+    test("automations demo: record a command, save it and run it on two terminals", async ({
+      page,
+    }) => {
+      const demo = "automations-demo";
+      // The run history names the time of the last run.
+      await page.clock.setFixedTime(STAMP);
+      const sessions = await bootWebServers(page, theme);
+      await showSidebar(page, "automations");
+      await page.locator(id("automation-sidebar")).waitFor();
+      let index = 0;
+
+      // Record what is typed in web-1: the toolbar chip says it records.
+      await page.locator(".xterm").first().click();
+      await expect(async () => {
+        if ((await page.locator(id("terminal-view-record")).count()) === 0) {
+          await page.locator(id("terminal-view-more-actions")).click();
+        }
+        await page.locator(id("terminal-view-record")).click({ timeout: 1000 });
+        await page.locator(id("terminal-view-active-recording")).waitFor({ timeout: 1000 });
+      }).toPass();
+      await page.locator(".xterm").first().click();
+      await page.keyboard.type(DEPLOY_COMMAND);
+      // The shell echoes what was typed.
+      await emit(page, sessions[0], DEPLOY_COMMAND);
+      await restPointer(page);
+      await frame(page, demo, theme, index++);
+      await page.keyboard.press("Enter");
+      await emit(page, sessions[0], deployOutput(WEB_HOSTS[0]));
+      await restPointer(page);
+      await frame(page, demo, theme, index++);
+
+      // Stop on the chip: the dialog saves it as a new automation.
+      await page.locator(id("terminal-view-active-recording")).click();
+      await page.locator(id("recording-save-dialog")).waitFor();
+      await page.locator(id("recording-save-name")).fill("Deploy to staging");
+      await frame(page, demo, theme, index++);
+      await page.locator(id("recording-save-confirm")).click();
+      await page.locator(id("recording-save-dialog")).waitFor({ state: "detached" });
+      const row = page.locator("[data-testid^=automation-item-]", { hasText: "Deploy to staging" });
+      await row.waitFor();
+      await restPointer(page);
+      await frame(page, demo, theme, index++);
+
+      // Run on… both terminals, after the confirmation.
+      await row.click({ button: "right" });
+      await page.locator("[data-testid^=automation-menu-run-on-]").click();
+      await page.locator(id("run-targets-dialog")).waitFor();
+      await page.locator(id("run-targets-target-all")).click();
+      await restPointer(page);
+      await frame(page, demo, theme, index++);
+      await page.locator(id("run-targets-run")).click();
+      await page.locator(id("run-targets-confirm-step")).waitFor();
+      await restPointer(page);
+      await frame(page, demo, theme, index++);
+      await page.locator(id("run-targets-run")).click();
+      await page.locator(id("run-targets-dialog")).waitFor({ state: "detached" });
+      // It types at the recorded speed; once both runs are done, each shell
+      // has echoed the command and run it.
+      await expect(page.locator(id("automation-sidebar")).getByText("Stop all")).toBeHidden({
+        timeout: 30_000,
+      });
+      for (const [i, host] of WEB_HOSTS.entries()) {
+        await emit(page, sessions[i], DEPLOY_COMMAND + deployOutput(host));
+      }
+      await restPointer(page);
+      await frame(page, demo, theme, index++);
+    });
+
+    test("split and tear-out demo: drag a tab to the edge, then out of the window", async ({
+      page,
+      context,
+    }) => {
+      const demo = "split-tear-out-demo";
+      const LOGS = "Build Box — logs";
+      await bootWorkspace(page, theme, false);
+      await showSidebar(page, "connections");
+      await restPointer(page);
+      let index = 0;
+      await frame(page, demo, theme, index++);
+
+      // Drag the log tab onto the right edge of its panel: the preview shows the split.
+      const panes = page.locator('[data-testid^="panel-content-"]');
+      const logsTab = page.locator("[role=tab]", { hasText: LOGS });
+      await startDrag(page, logsTab);
+      const content = (await panes.first().boundingBox())!;
+      const edge = page.locator('[data-testid^="panel-drop-edge-"][data-testid$="-right"]');
+      await page.mouse.move(content.x + content.width - 30, content.y + content.height / 2, {
+        steps: 12,
+      });
+      await expect(edge).toHaveAttribute("data-drop-over", "true");
+      await frame(page, demo, theme, index++);
+      await page.mouse.up();
+      await expect(panes).toHaveCount(2);
+      await restPointer(page);
+      await frame(page, demo, theme, index++);
+
+      // Drag it again, past the window's right edge: it is torn off.
+      await startDrag(page, logsTab);
+      await page.mouse.move(WINDOW.width - 40, WINDOW.height / 2, { steps: 12 });
+      await frame(page, demo, theme, index++);
+      await page.mouse.move(WINDOW.width + 60, WINDOW.height / 2, { steps: 4 });
+      await page.mouse.up();
+      await expect(panes).toHaveCount(1);
+      await restPointer(page);
+      await settle(page);
+      const main = await page.screenshot();
+
+      // The new window: the same frontend, holding only the torn-off tab, which
+      // keeps its session and so its output.
+      const torn = await context.newPage();
+      await torn.setViewportSize(TORN_WINDOW);
+      await boot(torn, SCENARIO, theme);
+      await torn.evaluate((title) => {
+        const ssh = {
+          type: "ssh",
+          config: { host: "build.example.com", port: 22, username: "ci" },
+        };
+        window.__visual.store.getState().addTab(title, "ssh", ssh, { contentType: "terminal" });
+      }, LOGS);
+      await expect.poll(async () => (await terminalSessions(torn)).filter(Boolean).length).toBe(1);
+      const [session] = (await terminalSessions(torn)) as string[];
+      await torn.waitForTimeout(800);
+      await emit(torn, session, RIGHT_OUTPUT);
+      await restPointer(torn);
+      await settle(torn);
+      const second = await torn.screenshot();
+      await torn.close();
+
+      // Both windows on one desktop: the new one where the tab was released.
+      await page.setContent(desktop(main, second, theme));
+      await page.locator("img").last().waitFor();
+      await frame(page, demo, theme, index++);
     });
 
     test("command palette demo: type a query and run the first match", async ({ page }) => {
