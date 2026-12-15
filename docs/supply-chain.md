@@ -129,7 +129,8 @@ runs the same two tools from `rdp-sidecar/` against the sidecar's own `Cargo.loc
 [`rdp-sidecar/.cargo/audit.toml`](../rdp-sidecar/.cargo/audit.toml) and
 [`rdp-sidecar/deny.toml`](../rdp-sidecar/deny.toml)), #4357. Both run on every push to
 `develop`/`main`, daily over both branches, and on PRs that change a dependency manifest or
-lockfile. A real vulnerability or a yanked crate fails the job. The entries below are the only
+lockfile. A real vulnerability or a yanked crate fails the job; when that happens with no code
+change to point at, follow the [yanked crate runbook](ci-yanked-crate-runbook.md). The entries below are the only
 exceptions. Each is a transitive crate pinned by an upstream dependency, with no fix we can take
 today, and the maintainer accepted each as a documented risk (#3054, #3734, #5098) instead of
 waiting on upstream. The ignore lists carry the same rationale next to each ID.

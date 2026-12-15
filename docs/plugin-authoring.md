@@ -567,9 +567,8 @@ table exists in 0.1; do not design your plugin around one.
 
 ### ABI 1.x and the compatibility promise
 
-The current ABI is **1.1**. It was **frozen at 1.0** (maintainer decision
-2026-09-26, #3367) and has grown by one append-only minor since (#3576: the
-toolchain record and the host context). A
+The current ABI is **1.1**: ABI 1.1 adds the toolchain record and the host
+context to 1.0, and new minors only ever append. A
 host at ABI `H.h` loads a plugin built for ABI `P.p` only when `P == H` and
 `p <= h`:
 

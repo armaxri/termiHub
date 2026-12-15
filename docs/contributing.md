@@ -119,7 +119,7 @@ sudo pacman -S --needed \
 
 1. **Visual Studio Build Tools** — Install the "Desktop development with C++" workload from [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/).
 
-2. **WebView2** — Comes pre-installed on Windows 10 (version 1803+) and Windows 11. If missing, download from [Microsoft](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+2. **WebView2** — Comes pre-installed on Windows 10 (version 1809+) and Windows 11. If missing, download from [Microsoft](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 
 3. **ConPTY** — Required for local terminal support. Available on Windows 10 version 1809 and later.
 
@@ -977,7 +977,8 @@ Dialog titles, buttons, menu items, Settings labels and messages follow the
 [copy style guide](copy-style.md): sentence case, one primary button per footer with Cancel on
 the left, "Close" to acknowledge, "Discard changes" to discard, Delete vs Remove, `…` only and
 US spelling. ESLint enforces the checkable parts; existing violations sit in a baseline that only
-shrinks (see [Enforcement](copy-style.md#enforcement)).
+shrinks (see [Enforcement](copy-style.md#enforcement)). Colors, spacing, type and the shared UI
+components follow the [design system](design-system.md).
 
 ### Rust
 

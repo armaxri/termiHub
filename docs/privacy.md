@@ -188,7 +188,7 @@ You can clear history from the app: **Settings → Sessions → Clear all histor
 uninstall termiHub, then delete what you want to remove:
 
 1. **Saved passwords:** before you uninstall, set **Settings → Passwords → Credential storage**
-   to **None**. termiHub then removes the saved credentials from the vault or keychain. Or
+   to **Don't save passwords**. termiHub then removes the saved credentials from the vault or keychain. Or
    delete the entries named `termiHub` (and `termiHub-backup-restore`,
    `termiHub-biometric-unlock-v2`) in your system's credential store.
 2. **Settings, connections, history and plugins:** the config folder.

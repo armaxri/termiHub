@@ -2,7 +2,7 @@
 
 This document explains the conflict-avoidance rules behind termiHub's default
 keybindings, the terminal-focus pass-through behavior, and the trade-offs
-involved. For the full list of bindings, open **Settings → Keyboard shortcuts**
+involved. For the full list of bindings, open **Settings → Keyboard**
 inside the app or press <kbd>Ctrl</kbd>+<kbd>F1</kbd> (Win/Linux) /
 <kbd>Cmd</kbd>+<kbd>K</kbd> <kbd>Cmd</kbd>+<kbd>S</kbd> (macOS) — or bare
 <kbd>F1</kbd> anywhere except in a focused terminal.
@@ -48,10 +48,10 @@ is `Cmd+Alt+W` there, next to Close tab (`Cmd+W`) and Close tab group
 (`Cmd+Shift+W`).
 
 **Move tab to panel ↑↓←→** moves the active tab into the panel on that side,
-keeping its session (#6750). On macOS it is `Cmd+Alt+Shift+<Arrow>`, the Focus
+keeping its session. On macOS it is `Cmd+Alt+Shift+<Arrow>`, the Focus
 panel chord plus Shift. On Windows/Linux it ships unbound:
 `Ctrl+Alt+Shift+<Arrow>` moves the window to another workspace on GNOME and KDE.
-Bind it in Settings ▸ Keyboard if you want it.
+Bind it in Settings → Keyboard if you want it.
 
 ### Chords termiHub keeps clear of
 
@@ -95,17 +95,17 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
   Spanish, Italian, Portuguese): press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>+</kbd>
   (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>+</kbd> on macOS). It types "\*" there, and
   is matched by the physical "+" key, so <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd>
-  and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> on a US layout stay free (#6769).
+  and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> on a US layout stay free.
   On French layouts "+" already needs Shift, so the listed key is the natural one.
 - **Swiss German and other layouts where "+" needs Shift on a digit key** (Swiss
   Shift+1, Hungarian Shift+3): <kbd>Ctrl</kbd>+<kbd>+</kbd>, which you press as
   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>
   on macOS), increases the **terminal text size**, like <kbd>Ctrl</kbd>+<kbd>-</kbd> and
-  <kbd>Ctrl</kbd>+<kbd>0</kbd> next to it (#6782). **Increase interface size has no
+  <kbd>Ctrl</kbd>+<kbd>0</kbd> next to it. **Increase interface size has no
   natural key there**: use <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Numpad +</kbd>, the
-  command palette, or rebind it under Settings → Keyboard shortcuts.
+  command palette, or rebind it under Settings → Keyboard.
 - **French AZERTY (Windows/Linux)**: **Decrease interface size has no natural key**
-  (#6783). "-" is the 6 key, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>6</kbd> stays
+  there. "-" is the 6 key, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>6</kbd> stays
   with the terminal because it sends <kbd>Ctrl</kbd>+<kbd>^</kbd> (vim's alternate
   file). Use <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Numpad -</kbd>, the command
   palette, or rebind it. French on macOS has its own "-" key and is not affected.
@@ -134,7 +134,7 @@ binding:
 
 Session logging, recording and running ship **unbound**: no free combo reads
 naturally for them without taking a key that shells, tmux or vim use, and they
-are occasional actions. Bind them in **Settings → Keyboard shortcuts** (they
+are occasional actions. Bind them in **Settings → Keyboard** (they
 are listed as "Toggle session logging", "Record automation (start/stop)" and
 "Run automation…"); the "…" menu row and the running-action chip then show the
 binding. All three also run from the command palette. "Run automation…" opens the
@@ -153,10 +153,10 @@ run picker, or stops an automation that is typing keys.
 | Serial: line ending LF          | unbound (palette) | unbound (palette) |
 | Serial: line ending CR+LF       | unbound (palette) | unbound (palette) |
 
-The serial line actions (#6753) ship **unbound**, so every key reaches the
+The serial line actions ship **unbound**, so every key reaches the
 device on the other end of the line. They run from the terminal "…" menu, the
 terminal context menu and the command palette while a serial tab is active;
-bind them in Settings ▸ Keyboard. Local echo and the line ending (#7110) switch
+bind them in Settings → Keyboard. Local echo and the line ending switch
 the active serial tab only; the connection editor's **Local echo** switch and
 **Terminal ▸ Line ending** set where a new tab starts.
 
@@ -269,7 +269,7 @@ this order:
   chip in the status bar opens it again.
 - Focus inside a dialog stays there; the keys do nothing until the dialog
   closes.
-- All four actions can be rebound in **Settings → Keyboard shortcuts**. A
+- All four actions can be rebound in **Settings → Keyboard**. A
   rebound **Focus next region** / **Focus previous region** key still goes to
   the terminal program while a terminal has focus.
 
@@ -333,7 +333,7 @@ To protect against that, termiHub adds a focus-aware pass-through:
 > matched against app shortcuts.
 
 This applies on every platform. It is **on by default** and can be toggled in
-**Settings → Keyboard shortcuts → "Pass through shell keys when terminal is
+**Settings → Keyboard → "Pass through shell keys when terminal is
 focused"**.
 
 The set of shell-reserved keys is:
@@ -390,7 +390,7 @@ hint, the remote-desktop toolbar and the shortcuts overlay (under
 **Remote desktop**), always reflecting your current binding.
 
 The release chord is a **modifier-only** chord and can be rebound in
-**Settings → Keyboard shortcuts → Remote desktop → Release Remote Desktop
+**Settings → Keyboard → Remote desktop → Release Remote Desktop
 Keyboard**. Because it is the only keyboard way out of the canvas, termiHub
 refuses any binding that could trap you:
 
@@ -500,7 +500,7 @@ that exits with an error of its own, `exit 3` typed on purpose, a dropped
 connection, an SSH logout and a serial or telnet session keep their tab and its
 "Session ended" strip, so you can see what happened. Without shell integration,
 only exit code 0 closes the tab. To keep every tab open, set
-**Settings ▸ Safety prompts ▸ When a shell exits normally** to **Keep the tab
+**Settings → Safety prompts → When a shell exits normally** to **Keep the tab
 open**.
 
 **Closing a tab asks only while a program runs.** With **Ask before closing a
@@ -728,7 +728,7 @@ and a transfer pane starts a fresh one when you pick another session. The histor
 kept in memory only. While you type in the filter, the path or a new name, the keys
 edit the text instead. On macOS, <kbd>Cmd</kbd>+<kbd>←</kbd> / <kbd>→</kbd> also work on
 keyboards without a plain <kbd>[</kbd> key, such as German ones. You can rebind both
-keys in **Settings → Keyboard shortcuts** ("File browser: back" / "File browser:
+keys in **Settings → Keyboard** ("File browser: back" / "File browser:
 forward").
 
 ## Customizing shortcuts: the overlay and the recorder
@@ -737,7 +737,7 @@ The shortcuts overlay (<kbd>Ctrl</kbd>+<kbd>F1</kbd> / <kbd>Cmd</kbd>+<kbd>K</kb
 <kbd>Cmd</kbd>+<kbd>S</kbd>, or <kbd>F1</kbd> outside a terminal) is a searchable, read-only cheat sheet. It shows
 one **Shortcut** column with the bindings of the platform you are running on,
 including your own overrides. To change a binding, use its **Edit shortcuts…**
-button, which opens **Settings → Keyboard shortcuts** — the panel with the
+button, which opens **Settings → Keyboard** — the panel with the
 interactive editor. A row that does not work everywhere says where it works:
 **Terminal tabs**, **Except in text fields and editors**, **Not inside a
 terminal**, **Focused remote desktop** or **Focused file browser**.
@@ -798,7 +798,7 @@ Recorded chords fire through the same chord matcher the built-in defaults use.
 ## Restoring the safer defaults
 
 If a user has previously customized their bindings into a conflicting state,
-**Settings → Keyboard shortcuts → Reset to safer defaults** clears every
+**Settings → Keyboard → Reset to safer defaults** clears every
 override and re-applies the conflict-avoiding defaults.
 
 ## When to override
