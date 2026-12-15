@@ -1671,3 +1671,7 @@ mod tests {
 #[cfg(test)]
 #[path = "local_copy_self_tests.rs"]
 mod copy_self_tests;
+
+#[cfg(test)]
+#[path = "local_read_bound_tests.rs"]
+mod read_bound_tests;

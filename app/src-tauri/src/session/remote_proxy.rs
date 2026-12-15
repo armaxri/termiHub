@@ -3933,6 +3933,9 @@ mod tests {
     /// A staged upload through an agent that renames over a file (#7361).
     mod replace_tests;
 
+    /// Whole-file reads and writes keep to the agent's size contract (#7663).
+    mod whole_file_tests;
+
     /// The negotiated SSH algorithms of agent-hosted sessions (#5896).
     mod ssh_algorithms_tests;
 

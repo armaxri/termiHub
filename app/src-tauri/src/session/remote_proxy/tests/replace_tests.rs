@@ -19,11 +19,11 @@ use super::*;
 const REMOTE: &str = "/srv/up.bin";
 const ORIGINAL: &[u8] = b"the original";
 
-type Files = Arc<Mutex<HashMap<String, Vec<u8>>>>;
+pub(super) type Files = Arc<Mutex<HashMap<String, Vec<u8>>>>;
 
 /// An agent double serving `files` that also renames over a file: a plan
 /// creates the partial and answers "staged", a replace moves it.
-fn serve_replace(files: Files) -> Box<Responder> {
+pub(super) fn serve_replace(files: Files) -> Box<Responder> {
     let serve = serve_files(files.clone());
     Box::new(move |method, params| {
         if method != "connection.files.rename" {

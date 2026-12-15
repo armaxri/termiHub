@@ -127,6 +127,9 @@ const RELAY_BUFFER: usize = 4 * 1024 * 1024;
 /// Bytes per data message `fake.flood` writes.
 const FLOOD_CHUNK: usize = 32 * 1024;
 
+/// The real agent's cap on one incoming request line (1 MiB).
+const AGENT_MAX_LINE: usize = 1_048_576;
+
 /// A running fake agent endpoint; stops accepting when dropped.
 pub(super) struct FakeAgentSshd {
     pub(super) port: u16,
@@ -508,11 +511,23 @@ impl russh::server::Handler for FakeAgentHandler {
         data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        let messages: Vec<serde_json::Value> = self
-            .lines
-            .push(data)
-            .filter_map(|line| serde_json::from_str(line.ok()?.trim()).ok())
-            .collect();
+        let lines: Vec<String> = self.lines.push(data).filter_map(Result::ok).collect();
+        let mut messages: Vec<serde_json::Value> = Vec::new();
+        for line in lines {
+            // The real agent refuses a line over its 1 MiB cap with an error
+            // it cannot address: `id` is null (#7663).
+            if line.len() > AGENT_MAX_LINE {
+                let refused = serde_json::json!({
+                    "jsonrpc": "2.0", "id": null,
+                    "error": { "code": -32700, "message": "Message exceeds 1 MiB size limit" },
+                });
+                let _ = session.data(channel, ndjson_line(&refused).into_bytes());
+                continue;
+            }
+            if let Ok(msg) = serde_json::from_str(line.trim()) {
+                messages.push(msg);
+            }
+        }
         for msg in messages {
             let Some(id) = msg.get("id").and_then(|i| i.as_u64()) else {
                 continue;
@@ -685,6 +700,18 @@ impl russh::server::Handler for FakeAgentHandler {
                         if !reply_first {
                             let _ = handle.data(channel, ndjson_line(&reply).into_bytes()).await;
                         }
+                    });
+                }
+                // A reply whose `result.data` holds `bytes` characters on one
+                // line: a whole-file read reply near the desktop's cap (#7663).
+                Some("fake.big_reply") => {
+                    let bytes = params["bytes"].as_u64().unwrap_or(0) as usize;
+                    let reply = serde_json::json!({
+                        "jsonrpc": "2.0", "id": id, "result": { "data": "x".repeat(bytes) },
+                    });
+                    let handle = session.handle();
+                    tokio::spawn(async move {
+                        let _ = handle.data(channel, ndjson_line(&reply).into_bytes()).await;
                     });
                 }
                 Some("fake.flood") => {
