@@ -1202,4 +1202,193 @@ mod tests {
             "a late Accept for host must not remember the key"
         );
     }
+
+    // ── known_hosts "changed" beats a remembered key; one first contact per host (#7755) ──
+
+    /// Wait until `n` prompts have been emitted (failing after a few seconds
+    /// rather than hanging).
+    async fn wait_for_prompts(sink: &Arc<RecordingSink>, n: usize) {
+        let wait = async {
+            while sink.count.load(Ordering::SeqCst) < n {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), wait)
+            .await
+            .unwrap_or_else(|_| panic!("expected {n} prompt(s)"));
+    }
+
+    /// Await `fut`, failing after a few seconds rather than hanging.
+    async fn within<T>(fut: impl std::future::Future<Output = T>) -> T {
+        tokio::time::timeout(std::time::Duration::from_secs(5), fut)
+            .await
+            .expect("timed out")
+    }
+
+    /// Let spawned decides run for a while without answering anything.
+    async fn settle() {
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// A key remembered in termiHub must not silently override a "changed"
+    /// verdict from `~/.ssh/known_hosts` (K1 leaked, the host was re-keyed to
+    /// K2 through known_hosts, an attacker presents K1): the attended path
+    /// shows the changed-key prompt listing both trust sources.
+    #[tokio::test]
+    async fn remembered_key_with_changed_known_hosts_prompts_as_changed() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        store.remember("h:22", "SHA256:K1");
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let mut presented = info_kh("h", 22, "SHA256:K1", KnownHostsStatus::Changed);
+        presented.known_hosts_previous = vec![RecordedHostKey {
+            key_type: "ssh-ed25519".to_string(),
+            fingerprint: "SHA256:K2".to_string(),
+        }];
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.decide(&presented).await });
+        let answered = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            resolve_when_ready(&verifier, &sink, false, false),
+        );
+        let _ = answered.await;
+
+        assert_eq!(
+            within(handle).await.unwrap(),
+            HostKeyDecision::RejectedByUser,
+            "a remembered key must not connect silently past a changed known_hosts"
+        );
+        let prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(prompt.changed, "the changed-key warning is shown");
+        let fps: Vec<String> = prompt
+            .previous_keys
+            .expect("both trust sources are listed")
+            .into_iter()
+            .map(|k| k.fingerprint)
+            .collect();
+        assert_eq!(
+            fps,
+            vec!["SHA256:K1".to_string(), "SHA256:K2".to_string()],
+            "the prompt names the remembered key and the known_hosts key"
+        );
+    }
+
+    /// The unattended path refuses the same case, without prompting.
+    #[tokio::test]
+    async fn remembered_key_with_changed_known_hosts_is_refused_unattended() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        store.remember("h:22", "SHA256:K1");
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = SshHostKeyVerifier::new(store, sink.clone());
+
+        assert!(
+            !verifier
+                .verify_unattended(&info_kh("h", 22, "SHA256:K1", KnownHostsStatus::Changed))
+                .await
+        );
+        assert_eq!(sink.count.load(Ordering::SeqCst), 0);
+    }
+
+    /// Two concurrent first contacts for one new host with different keys
+    /// (one of them an attacker's) must never both end up trusted: only one
+    /// prompt is open at a time, and the second is re-checked after the first
+    /// is answered — it is now a *changed* key, so "Accept for host" replaces
+    /// rather than appends.
+    #[tokio::test]
+    async fn concurrent_first_contact_prompts_trust_exactly_one_key() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let v1 = verifier.clone();
+        let first = tokio::spawn(async move { v1.decide(&info("h", 22, "SHA256:K1")).await });
+        let v2 = verifier.clone();
+        let second = tokio::spawn(async move { v2.decide(&info("h", 22, "SHA256:K2")).await });
+
+        wait_for_prompts(&sink, 1).await;
+        settle().await;
+        assert_eq!(
+            sink.count.load(Ordering::SeqCst),
+            1,
+            "only one prompt per host:port is open at a time"
+        );
+        let first_prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(!first_prompt.changed, "the first one is first contact");
+        assert!(verifier.resolve(&first_prompt.prompt_id, true, true));
+
+        wait_for_prompts(&sink, 2).await;
+        let second_prompt = sink.prompts.lock().unwrap()[1].clone();
+        assert!(
+            second_prompt.changed,
+            "after the first key was remembered, the other key is a changed key"
+        );
+        assert_ne!(first_prompt.fingerprint, second_prompt.fingerprint);
+        assert!(verifier.resolve(&second_prompt.prompt_id, true, true));
+
+        assert_eq!(first.await.unwrap(), HostKeyDecision::Accepted);
+        assert_eq!(second.await.unwrap(), HostKeyDecision::Accepted);
+        assert_eq!(
+            store.fingerprints_for("h:22"),
+            vec![second_prompt.fingerprint.clone()],
+            "exactly one key is trusted for the host"
+        );
+    }
+
+    /// A second connect presenting the key the first prompt just remembered
+    /// waits for that prompt and then connects without a prompt of its own.
+    #[tokio::test]
+    async fn concurrent_first_contact_with_the_same_key_prompts_once() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let v1 = verifier.clone();
+        let first = tokio::spawn(async move { v1.decide(&info("h", 22, "SHA256:K1")).await });
+        let v2 = verifier.clone();
+        let second = tokio::spawn(async move { v2.decide(&info("h", 22, "SHA256:K1")).await });
+
+        wait_for_prompts(&sink, 1).await;
+        settle().await;
+        let id = sink.prompts.lock().unwrap()[0].prompt_id.clone();
+        assert!(verifier.resolve(&id, true, true));
+
+        assert_eq!(within(first).await.unwrap(), HostKeyDecision::Accepted);
+        assert_eq!(within(second).await.unwrap(), HostKeyDecision::Accepted);
+        assert_eq!(sink.count.load(Ordering::SeqCst), 1, "one prompt only");
+        assert_eq!(
+            store.fingerprints_for("h:22"),
+            vec!["SHA256:K1".to_string()]
+        );
+    }
+
+    /// If a different key was remembered for the host while a first-contact
+    /// prompt was open (e.g. by an import), "Accept for host" does not append a
+    /// second key: the decision is asked again as a changed key.
+    #[tokio::test]
+    async fn store_changed_during_first_contact_prompt_asks_again_as_changed() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.decide(&info("h", 22, "SHA256:K2")).await });
+        wait_for_prompts(&sink, 1).await;
+        store.remember("h:22", "SHA256:K1");
+        let id = sink.prompts.lock().unwrap()[0].prompt_id.clone();
+        assert!(verifier.resolve(&id, true, true));
+
+        wait_for_prompts(&sink, 2).await;
+        let again = sink.prompts.lock().unwrap()[1].clone();
+        assert!(again.changed, "asked again as a changed key");
+        assert!(verifier.resolve(&again.prompt_id, false, false));
+
+        assert_eq!(handle.await.unwrap(), HostKeyDecision::RejectedByUser);
+        assert_eq!(
+            store.fingerprints_for("h:22"),
+            vec!["SHA256:K1".to_string()]
+        );
+    }
 }
