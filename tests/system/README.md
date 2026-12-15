@@ -714,7 +714,7 @@ single guided test interactively (use `-s` so the prompts reach your console):
 ```
 
 A `manual-<ts>-<platform>-<arch>.{json,md}` report (pass/fail/skip + notes,
-platform, timestamps) is written to [`tests/reports/`](../reports/) at the end of
+platform, timestamps) is written to `tests/reports/` (gitignored) at the end of
 the session. Copy an existing suite such as
 [`tests/test_guided_look_and_feel.py`](tests/test_guided_look_and_feel.py) as a
 template. Every manual test lives here.
