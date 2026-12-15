@@ -64,6 +64,38 @@ if [ -f "$2" ]; then
 fi
 exec mv -f "$1" "$2""#;
 
+/// What [`write_file_script`] runs after its two helper functions: the save
+/// itself, with base64 on stdin, `$1` the destination and `$2` the partial.
+///
+/// An in-place write is chosen before stdin is read, so nothing is lost on
+/// the way. A destination that has turned into a link or a second name
+/// between the plan and the swap (`refused`) is written in place from the
+/// finished partial.
+const WRITE_FILE_BODY: &str = r#"p=inplace
+if [ ! -e "$1" ] || [ -w "$1" ]; then p=$(plan "$1" "$2"); fi
+if [ "$p" = staged ]; then
+  if base64 -d > "$2" && r=$(replace "$2" "$1"); then
+    if [ "$r" = refused ]; then cat -- "$2" > "$1"; s=$?; rm -f -- "$2"; exit $s; fi
+    exit 0
+  fi
+  rm -f -- "$2"
+  exit 1
+fi
+base64 -d > "$1""#;
+
+/// The editor's whole-file save as one `sh` program (#7725), run as
+/// `sh -c SCRIPT sh DEST PARTIAL` with the new contents base64 encoded on
+/// stdin. It uses the upload's plan ([`PLAN_UPLOAD_SCRIPT`]) and swap
+/// ([`REPLACE_SCRIPT`]): the contents are decoded into the partial, which
+/// then takes the destination's mode and, where allowed, owner, and is moved
+/// over it. A decode that fails or is cut off removes the partial and leaves
+/// the destination whole. A destination we may not write, a symbolic link,
+/// a file with another hard link, or a folder that refuses the partial is
+/// written in place, as before. Paths reach it only as quoted positionals.
+pub(crate) fn write_file_script() -> String {
+    format!("plan() {{\n{PLAN_UPLOAD_SCRIPT}\n}}\nreplace() {{\n{REPLACE_SCRIPT}\n}}\n{WRITE_FILE_BODY}")
+}
+
 /// Read the output of a [`REPLACE_SCRIPT`] that exited cleanly: `refused`
 /// means the destination can no longer be replaced by a rename and nothing
 /// was moved ([`FileError::NotSupported`], as `fs_replace_file` answers).

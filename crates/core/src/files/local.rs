@@ -696,11 +696,16 @@ impl super::browser::FileBrowser for LocalFileBrowser {
             .map_err(|e| FileError::OperationFailed(e.to_string()))?
     }
 
+    /// Saves through a partial renamed over the file, so an interrupted save
+    /// leaves the old file whole (#7725); see
+    /// [`write_replacing_sync`](super::replace::write_replacing_sync).
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
         let path = expand_tilde_only(path);
         let data = data.to_vec();
         tokio::task::spawn_blocking(move || {
-            std::fs::write(&path, &data).map_err(|e| map_io_error(e, &path))
+            super::replace::write_replacing_sync(std::path::Path::new(&path), &data)
+                .map(drop)
+                .map_err(|e| map_io_error(e, &path))
         })
         .await
         .map_err(|e| FileError::OperationFailed(e.to_string()))?

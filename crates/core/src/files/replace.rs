@@ -9,7 +9,9 @@
 //! - [`fs_replace_plan`] decides, before any byte is written, whether the
 //!   destination can be replaced that way ([`ReplacePlan`]);
 //! - [`fs_replace_file`] does the final move, giving the partial the
-//!   permission bits of the file it replaces.
+//!   permission bits of the file it replaces;
+//! - [`write_replacing`] saves a whole file the same way (#7725): the
+//!   editor's save on the local host and an agent's host.
 //!
 //! This is what an agent runs for `connection.files.rename` with
 //! `replace: true` on its host's own filesystem. The destination is written
@@ -144,6 +146,130 @@ pub async fn fs_replace_file(
     tokio::task::spawn_blocking(move || replace_sync(&partial, &dest, &label))
         .await
         .map_err(|e| FileError::OperationFailed(e.to_string()))?
+}
+
+/// How a whole-file save ended up writing its destination (#7725).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteOutcome {
+    /// A finished partial was moved over the destination in one step: an
+    /// interruption at any point left the old file whole.
+    Replaced,
+    /// The destination was written in place, the way it was before #7725:
+    /// it is a symbolic link, has another hard link, or its folder refuses
+    /// the partial.
+    InPlace,
+}
+
+/// Whether a save may stage `dest` through a partial: nothing is there yet,
+/// or a regular, writable file with one name.
+fn may_stage(dest: &Path) -> bool {
+    match std::fs::symlink_metadata(dest) {
+        Ok(meta) => replaceable(&meta) && open_no_follow(dest, false).is_ok(),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Give the partial `file` the owner of the file it replaces (Unix).
+/// Best-effort: only root may hand a file to another user.
+#[cfg(unix)]
+fn copy_owner(file: &std::fs::File, dest: &Path) {
+    use std::os::unix::fs::MetadataExt;
+    let (Ok(old), Ok(new)) = (std::fs::metadata(dest), file.metadata()) else {
+        return;
+    };
+    if (old.uid(), old.gid()) != (new.uid(), new.gid()) {
+        let _ = std::os::unix::fs::fchown(file, Some(old.uid()), Some(old.gid()));
+    }
+}
+
+#[cfg(not(unix))]
+fn copy_owner(_file: &std::fs::File, _dest: &Path) {}
+
+/// Write `dest` in place: truncate it (following a symbolic link) and fill it.
+fn write_in_place<F>(dest: &Path, fill: &F) -> std::io::Result<WriteOutcome>
+where
+    F: Fn(&mut std::fs::File) -> std::io::Result<()>,
+{
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(dest)?;
+    fill(&mut file)?;
+    file.sync_all()?;
+    Ok(WriteOutcome::InPlace)
+}
+
+/// Fill a fresh partial beside `dest` and flush it. On error the partial is
+/// removed again.
+fn fill_partial<F>(dest: &Path, file: std::fs::File, part: &Path, fill: &F) -> std::io::Result<()>
+where
+    F: Fn(&mut std::fs::File) -> std::io::Result<()>,
+{
+    let mut file = file;
+    let filled = fill(&mut file).and_then(|()| file.sync_all());
+    if filled.is_ok() {
+        copy_owner(&file, dest);
+    }
+    drop(file);
+    if filled.is_err() {
+        let _ = super::partial::discard_sync(part);
+    }
+    filled
+}
+
+/// The whole-file save behind [`write_replacing_sync`], with the writer of
+/// the bytes injected: `fill` writes the new contents into the file it is
+/// given (it may be called a second time, for an in-place fallback).
+///
+/// When [`may_stage`] allows it, the bytes go into a fresh hidden partial
+/// beside `dest`, which is flushed, given `dest`'s mode and (where allowed)
+/// owner, and renamed over it. A `fill` that fails removes the partial and
+/// leaves `dest` exactly as it was. A destination the rename may not
+/// replace is written in place, as is one whose final rename fails (it is
+/// unchanged then, so writing it in place is no worse than before).
+pub(crate) fn write_replacing_with<F>(dest: &Path, fill: F) -> std::io::Result<WriteOutcome>
+where
+    F: Fn(&mut std::fs::File) -> std::io::Result<()>,
+{
+    if !may_stage(dest) {
+        return write_in_place(dest, &fill);
+    }
+    let (file, part) = match super::partial::create_unique_sync(dest) {
+        Ok(created) => created,
+        // The folder refuses the partial (or is missing, which the in-place
+        // write reports as before).
+        Err(_) => return write_in_place(dest, &fill),
+    };
+    fill_partial(dest, file, &part, &fill)?;
+    // What the check ruled out may have appeared since.
+    let still_replaceable = match std::fs::symlink_metadata(dest) {
+        Ok(meta) => replaceable(&meta),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    };
+    if still_replaceable && super::partial::promote_sync(&part, dest).is_ok() {
+        return Ok(WriteOutcome::Replaced);
+    }
+    let _ = super::partial::discard_sync(&part);
+    write_in_place(dest, &fill)
+}
+
+/// Save `data` as the whole contents of `dest` so that an interruption never
+/// leaves it truncated (#7725): write a hidden partial beside it and rename
+/// that over it, keeping its mode and, where allowed, its owner. A symbolic
+/// link, a file with another hard link, or a folder that refuses the partial
+/// is written in place. A file we may not write fails, as an in-place write
+/// does, and is left untouched.
+pub fn write_replacing_sync(dest: &Path, data: &[u8]) -> std::io::Result<WriteOutcome> {
+    use std::io::Write;
+    write_replacing_with(dest, |file| file.write_all(data))
+}
+
+/// [`write_replacing_sync`] off the async runtime.
+pub async fn write_replacing(dest: PathBuf, data: Vec<u8>) -> std::io::Result<WriteOutcome> {
+    tokio::task::spawn_blocking(move || write_replacing_sync(&dest, &data))
+        .await
+        .map_err(std::io::Error::other)?
 }
 
 #[cfg(test)]

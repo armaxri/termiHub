@@ -40,7 +40,11 @@ fn an_interrupted_save_leaves_the_old_file_intact() {
         std::fs::read(&dest).unwrap(),
         b"PermitRootLogin no\nPort 22\n"
     );
-    assert!(partials(dir.path()).is_empty(), "{:?}", partials(dir.path()));
+    assert!(
+        partials(dir.path()).is_empty(),
+        "{:?}",
+        partials(dir.path())
+    );
 }
 
 /// An interrupted save of a file that was not there creates nothing.
@@ -91,7 +95,9 @@ async fn the_async_save_writes_the_file() {
     let dest = dir.path().join("a.txt");
     std::fs::write(&dest, b"old").unwrap();
 
-    let outcome = write_replacing(dest.clone(), b"new".to_vec()).await.unwrap();
+    let outcome = write_replacing(dest.clone(), b"new".to_vec())
+        .await
+        .unwrap();
 
     assert_eq!(outcome, WriteOutcome::Replaced);
     assert_eq!(std::fs::read(&dest).unwrap(), b"new");

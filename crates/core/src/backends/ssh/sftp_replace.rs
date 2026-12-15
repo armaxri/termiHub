@@ -8,7 +8,9 @@
 //!
 //! - [`SftpFileBrowser::plan_replace`] decides, before any byte is written,
 //!   whether the destination can be replaced that way;
-//! - [`SftpFileBrowser::replace_with`] does the final move.
+//! - [`SftpFileBrowser::replace_with`] does the final move;
+//! - [`SftpFileBrowser::save_replacing`] saves a whole file the same way, for
+//!   the editor's save (#7725).
 //!
 //! The move is the OpenSSH `posix-rename@openssh.com` extension: plain SFTP v3
 //! `SSH_FXP_RENAME` refuses to overwrite an existing file. `russh-sftp` does
@@ -24,6 +26,8 @@
 //!   from its other names). SFTP v3 attributes carry no link count, so it is
 //!   read from the `ls -l` style long name of the folder listing, which
 //!   OpenSSH fills in; a server that leaves it out is taken at one link;
+//! - the destination is not writable (a rename would get around its write
+//!   protection; tried by opening it for writing, without truncating);
 //! - its folder does not let us create the partial.
 
 use russh_sftp::client::RawSftpSession;
@@ -31,6 +35,7 @@ use russh_sftp::protocol::{FileAttributes, OpenFlags, Packet, StatusCode};
 
 use super::SftpFileBrowser;
 use crate::errors::FileError;
+use crate::files::partial::{random_tag, remote_partial_path};
 
 /// The OpenSSH extension that renames over an existing file.
 pub const POSIX_RENAME: &str = "posix-rename@openssh.com";
@@ -101,6 +106,46 @@ impl RawChannel {
     }
 }
 
+impl RawChannel {
+    /// Give `partial` the owner `old` names, when it differs. Best-effort:
+    /// only root may hand a file to another user (#7725).
+    async fn copy_owner(&self, old: &FileAttributes, partial: &str) {
+        let (Some(uid), Some(gid)) = (old.uid, old.gid) else {
+            return;
+        };
+        let Ok(new) = self.sftp.lstat(partial).await else {
+            return;
+        };
+        if (new.attrs.uid, new.attrs.gid) == (Some(uid), Some(gid)) {
+            return;
+        }
+        let owner = FileAttributes {
+            uid: Some(uid),
+            gid: Some(gid),
+            ..FileAttributes::default()
+        };
+        if let Err(e) = self.sftp.setstat(partial, owner).await {
+            tracing::debug!(error = %e, "could not copy the owner onto the partial");
+        }
+    }
+
+    /// Whether the file `path` may be written: opened for writing, without
+    /// truncating, and closed again at once.
+    async fn writable(&self, path: &str) -> bool {
+        match self
+            .sftp
+            .open(path, OpenFlags::WRITE, FileAttributes::default())
+            .await
+        {
+            Ok(handle) => {
+                let _ = self.sftp.close(handle.handle).await;
+                true
+            }
+            Err(_) => false,
+        }
+    }
+}
+
 impl SftpFileBrowser {
     /// Open a raw SFTP session on a fresh channel and learn its extensions.
     async fn open_raw(&self) -> Result<RawChannel, FileError> {
@@ -159,7 +204,10 @@ impl SftpFileBrowser {
             };
         }
         if let Some(attrs) = &existed {
-            if !attrs.file_type().is_file() || raw.links(dest).await.is_some_and(|n| n > 1) {
+            if !attrs.file_type().is_file()
+                || raw.links(dest).await.is_some_and(|n| n > 1)
+                || !raw.writable(dest).await
+            {
                 return ReplacePlan::InPlace { existed: true };
             }
         }
@@ -212,6 +260,7 @@ impl SftpFileBrowser {
                 if let Err(e) = raw.sftp.setstat(partial, keep).await {
                     tracing::debug!(error = %e, "could not copy the mode onto the partial");
                 }
+                raw.copy_owner(&attrs.attrs, partial).await;
             }
         }
         let reply = raw
@@ -228,6 +277,71 @@ impl SftpFileBrowser {
             _ => Err(FileError::OperationFailed(format!(
                 "replace {dest} failed: unexpected reply"
             ))),
+        }
+    }
+
+    /// Save `data` as the whole contents of `path` so that an interruption
+    /// never leaves it truncated (#7725): write a hidden partial beside it and
+    /// move that over it with `posix-rename@openssh.com`, keeping its mode
+    /// and, where the server allows, its owner. A write that fails removes the
+    /// partial and leaves `path` as it was.
+    ///
+    /// Where [`plan_replace`](Self::plan_replace) rules the rename out, or the
+    /// final rename fails (leaving `path` unchanged), `path` is written in
+    /// place, as every save did before.
+    pub async fn save_replacing(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
+        let partial = remote_partial_path(path, &random_tag());
+        if self.plan_replace(path, &partial).await != ReplacePlan::Staged {
+            return self.write_in_place(path, data).await;
+        }
+        if let Err(e) = self.write_in_place(&partial, data).await {
+            self.remove_quietly(&partial).await;
+            return Err(e);
+        }
+        match self.replace_with(&partial, path).await {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                tracing::debug!(error = %e, "could not move the saved file into place; writing in place");
+                self.remove_quietly(&partial).await;
+                self.write_in_place(path, data).await
+            }
+        }
+    }
+
+    /// Write `data` as the whole contents of `path` in place: create or
+    /// truncate it, then write.
+    async fn write_in_place(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
+        use tokio::io::AsyncWriteExt;
+
+        self.ensure_connected().await?;
+        let guard = self.state.lock().await;
+        let state = guard.as_ref().ok_or_else(super::not_connected)?;
+
+        let mut file = match state.sftp.create(path).await {
+            Ok(file) => file,
+            Err(e) => return Err(super::open_failed(&state.sftp, path, "create failed", e).await),
+        };
+
+        file.write_all(data)
+            .await
+            .map_err(|e| super::handle_io_error("write", path, e))?;
+        // `write_all` only queues the SFTP writes. Wait for every ack and close
+        // the handle, so a save reports success only once the server has the
+        // bytes, and a rejected write surfaces as an error.
+        file.shutdown()
+            .await
+            .map_err(|e| super::handle_io_error("write", path, e))?;
+
+        Ok(())
+    }
+
+    /// Best-effort removal of a save's partial.
+    async fn remove_quietly(&self, partial: &str) {
+        let guard = self.state.lock().await;
+        if let Some(state) = guard.as_ref() {
+            if let Err(e) = state.sftp.remove_file(partial).await {
+                tracing::debug!(error = %e, "could not remove the save's partial");
+            }
         }
     }
 

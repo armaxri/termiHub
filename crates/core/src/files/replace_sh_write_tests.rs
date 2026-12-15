@@ -93,10 +93,7 @@ fn an_interrupted_save_leaves_the_old_file_intact() {
     let out = save(&f.dest(), &f.partial(), b"server {}", Some(shims.path()));
 
     assert!(!out.status.success(), "{out:?}");
-    assert_eq!(
-        std::fs::read(f.dest()).unwrap(),
-        b"server { listen 80; }\n"
-    );
+    assert_eq!(std::fs::read(f.dest()).unwrap(), b"server { listen 80; }\n");
     assert!(partials(f.dir.path()).is_empty(), "{out:?}");
 }
 
@@ -175,7 +172,11 @@ fn a_read_only_file_is_not_replaced() {
     let f = Fixture::new();
     std::fs::write(f.dest(), b"old").unwrap();
     chmod(&f.dest(), 0o444);
-    if std::fs::OpenOptions::new().write(true).open(f.dest()).is_ok() {
+    if std::fs::OpenOptions::new()
+        .write(true)
+        .open(f.dest())
+        .is_ok()
+    {
         return; // running as root: nothing is read-only
     }
 
