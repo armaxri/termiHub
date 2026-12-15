@@ -1,0 +1,67 @@
+name: macOS Signing Smoke
+
+# Runs the macOS release signing dry run (scripts/internal/test-macos-release-signing.sh)
+# whenever the signing scripts change (#7577). It walks release.yml's four
+# macOS signing phases on a small stand-in app with a THROWAWAY identity in a
+# temporary keychain, once ad hoc, once with the self-signed identity and once
+# under the hardened runtime with the per-binary entitlements of the Developer ID
+# mode, and checks:
+#   - the offline notarization preflight (hardened runtime, entitlements, no
+#     get-task-allow, `codesign --verify --strict` on every Mach-O);
+#   - the helpers start under the hardened runtime, and the plugin runner loads
+#     a plugin library signed by someone else only because of its entitlement;
+#   - ad-hoc and self-signed builds keep no hardened runtime and no entitlements
+#     (releases without the Developer ID secrets do not change);
+#   - the all-or-none rules of the signing and notarization secrets, and
+#     notarytool submit/staple against a stand-in xcrun.
+# Apple's notary service is the one part it cannot run; the maintainer's
+# release dry run covers that (docs/contributing.md -> "Developer ID signing
+# and notarization"). No secrets, no Apple account; a few minutes on one runner.
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'scripts/internal/macos-*'
+      - 'scripts/internal/macos-entitlements/**'
+      - 'scripts/internal/test-macos-release-signing.sh'
+      - 'scripts/internal/verify-rdp-helper-bundle.sh'
+      - 'scripts/internal/verify-plugin-runner-bundle.sh'
+      - 'scripts/internal/debug-symbols.mjs'
+      - '.github/workflows/macos-signing-smoke.yml'
+  push:
+    branches: [main, develop]
+    paths:
+      - 'scripts/internal/macos-*'
+      - 'scripts/internal/macos-entitlements/**'
+      - 'scripts/internal/test-macos-release-signing.sh'
+      - 'scripts/internal/verify-rdp-helper-bundle.sh'
+      - 'scripts/internal/verify-plugin-runner-bundle.sh'
+      - 'scripts/internal/debug-symbols.mjs'
+      - '.github/workflows/macos-signing-smoke.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: macos-signing-smoke-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least privilege (CI-010): checkout only.
+permissions:
+  contents: read
+
+jobs:
+  signing-dry-run:
+    name: macOS signing dry run (throwaway identity)
+    runs-on: macos-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout the signing scripts
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/internal
+
+      - name: Run the signing dry run
+        run: scripts/internal/test-macos-release-signing.sh
