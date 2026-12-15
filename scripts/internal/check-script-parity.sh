@@ -39,8 +39,6 @@ ALLOWLIST=(
   # System-test orchestrator for Linux and macOS (Docker/socat/serial; branches
   # on `uname`). Windows has its own test-system-windows `.sh`/`.cmd` pair.
   "scripts/test-system.sh"           # Linux/macOS orchestrator
-  "scripts/test-system-linux.sh"     # old name, forwards to test-system.sh
-  "scripts/test-system-mac.sh"       # old name, forwards to test-system.sh
   # Unix-only internal helpers -- invoked by other Unix tooling / CI / hooks,
   # never run standalone on Windows, so a `.cmd` twin would be dead weight.
   "scripts/internal/autoformat.sh"          # Claude Code PostToolUse hook (bash)

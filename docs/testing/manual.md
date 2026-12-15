@@ -109,7 +109,7 @@ The macOS quit paths (Dock Quit, AppleScript `quit`, Log Out) are sent as Apple 
 - Build the release app with `pnpm tauri build`
 - For SSH/Telnet testing: Docker containers from `tests/docker/` (see [tests/docker/README.md](../../tests/docker/README.md))
 - Pre-generated SSH test keys in `tests/fixtures/ssh-keys/`
-- For serial port tests: host-side virtual serial ports via `socat` + echo server, set up by `scripts/test-system-linux.sh` (see also `examples/serial/`)
+- For serial port tests: host-side virtual serial ports via `socat` + echo server, set up by `scripts/test-system.sh` (see also `examples/serial/`)
 - Test on each target OS (macOS, Linux, Windows) for cross-platform items
 
 ## Guided-manual tests in the Python harness
