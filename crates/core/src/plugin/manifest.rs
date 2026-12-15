@@ -379,6 +379,15 @@ pub struct PluginManifest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub filesystem_paths: Vec<String>,
+    /// Filesystem paths the plugin may only **read** (#7698). Same entry rules,
+    /// placeholders and load-time protected-folder checks as
+    /// [`filesystem_paths`](Self::filesystem_paths), and likewise only
+    /// meaningful with the [`Filesystem`](PluginPermission::Filesystem)
+    /// permission; the host refuses every write, create, truncate or append
+    /// below these roots unless a `filesystemPaths` root also covers it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
+    pub filesystem_read_paths: Vec<String>,
     /// The extension points the plugin provides.
     pub extensions: PluginExtensions,
     /// Optional host-side connection policy: per-session concurrent-connection
@@ -399,6 +408,12 @@ pub struct PluginManifest {
     #[cfg_attr(test, ts(optional))]
     pub update_url: Option<String>,
 }
+
+/// The manifest field of the read-write filesystem roots.
+pub const FILESYSTEM_PATHS_FIELD: &str = "filesystemPaths";
+
+/// The manifest field of the read-only filesystem roots (#7698).
+pub const FILESYSTEM_READ_PATHS_FIELD: &str = "filesystemReadPaths";
 
 impl PluginManifest {
     /// Run semantic validation over an already-deserialized manifest.
@@ -425,13 +440,19 @@ impl PluginManifest {
             validate_connection_type(&backend.connection_type)?;
             validate_libraries(&backend.libraries)?;
         }
-        for path in &self.filesystem_paths {
-            super::path_placeholders::check_manifest_filesystem_path(path).map_err(|reason| {
-                ManifestValidationError::InvalidFilesystemPath {
-                    path: path.clone(),
-                    reason,
-                }
-            })?;
+        for (field, paths) in [
+            (FILESYSTEM_PATHS_FIELD, &self.filesystem_paths),
+            (FILESYSTEM_READ_PATHS_FIELD, &self.filesystem_read_paths),
+        ] {
+            for path in paths {
+                super::path_placeholders::check_manifest_filesystem_path(path).map_err(
+                    |reason| ManifestValidationError::InvalidFilesystemPath {
+                        field,
+                        path: path.clone(),
+                        reason,
+                    },
+                )?;
+            }
         }
         if let Some(policy) = &self.connection_policy {
             policy.validate()?;
@@ -441,6 +462,17 @@ impl PluginManifest {
                 .map_err(|reason| ManifestValidationError::InvalidUpdateUrl(url.clone(), reason))?;
         }
         Ok(())
+    }
+
+    /// Every declared filesystem entry: the read-write `filesystemPaths`
+    /// followed by the read-only `filesystemReadPaths` (#7698).
+    #[must_use]
+    pub fn all_filesystem_paths(&self) -> Vec<String> {
+        self.filesystem_paths
+            .iter()
+            .chain(&self.filesystem_read_paths)
+            .cloned()
+            .collect()
     }
 
     /// Compatibility of this manifest's `apiVersion` with the host's plugin ABI
@@ -545,8 +577,11 @@ pub enum ManifestValidationError {
     /// network share root, or a Windows verbatim/device path — or it uses an
     /// unknown, misplaced or bare placeholder (#4533). See
     /// [`check_declared_filesystem_path`](super::check_declared_filesystem_path).
-    #[error("plugin manifest `filesystemPaths` entry `{path}` is invalid: it {reason}")]
+    #[error("plugin manifest `{field}` entry `{path}` is invalid: it {reason}")]
     InvalidFilesystemPath {
+        /// The manifest field holding the entry: `filesystemPaths` or
+        /// `filesystemReadPaths` (#7698).
+        field: &'static str,
         /// The offending entry, verbatim.
         path: String,
         /// What is wrong with it.

@@ -14,7 +14,12 @@ import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import type { FileEntry, SavedConnection } from "@/types/connection";
 import type { TransferViewMeta } from "@/types/terminal";
-import { describeEntries, findNameConflicts } from "@/utils/fileDragMove";
+import {
+  caseVariantNames,
+  describeEntries,
+  findNameConflicts,
+  localNamesIgnoreCase,
+} from "@/utils/fileDragMove";
 import { fileBookmarkScope, LOCAL_BOOKMARK_SCOPE } from "@/utils/fileBookmarkScope";
 import { frontendLog } from "@/utils/frontendLog";
 import { transferRemoteOptions } from "@/utils/transferViewRemotes";
@@ -159,7 +164,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       const dest = from === "local" ? remoteListing : local;
       const target = destDir ?? dest.path;
       if (!target) return;
-      const request: PaneCopyRequest = {
+      let request: PaneCopyRequest = {
         from,
         entries,
         destDir: target,
@@ -176,11 +181,14 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
         toast.failure({ title: `Couldn't open ${target}`, reason: err });
         return;
       }
-      const conflicts = findNameConflicts(
-        entries,
-        existing.map((e) => e.name)
-      );
+      const existingNames = existing.map((e) => e.name);
+      // This computer's folders may compare names without case (#7728):
+      // Readme.md would replace README.md there.
+      const ignoreCase = from === "remote" && localNamesIgnoreCase();
+      const conflicts = findNameConflicts(entries, existingNames, ignoreCase);
       if (conflicts.length > 0) {
+        const destNames = ignoreCase ? caseVariantNames(entries, existingNames) : {};
+        if (Object.keys(destNames).length > 0) request = { ...request, destNames };
         setPending({ request, conflicts });
         return;
       }
@@ -359,7 +367,8 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
         onConfirm={() => {
           const request = pending?.request;
           setPending(null);
-          if (request) void run(request);
+          // Only a confirmed Replace may write over a file (#7734).
+          if (request) void run({ ...request, overwrite: true });
         }}
         onCancel={() => setPending(null)}
         testIdBase="transfer-view-replace"

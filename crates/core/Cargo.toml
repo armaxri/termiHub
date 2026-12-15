@@ -488,6 +488,8 @@ ssh = [
     "dep:russh",
     "dep:zeroize",
     "dep:russh-sftp",
+    # Bounded, pipelined symlink lookups of an SFTP listing (#7724).
+    "dep:futures-util",
     "dep:uuid",
     "dep:tracing",
     "dep:aes",

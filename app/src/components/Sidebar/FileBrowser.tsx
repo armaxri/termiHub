@@ -1484,8 +1484,10 @@ export function FileBrowser() {
         // Shown beside the existing file's size and date in the prompt (#6621).
         incoming:
           stat && !stat.isDirectory ? { size: stat.size, modified: stat.modified || null } : null,
-        // The upload legs own their progress/success/error feedback.
-        run: (destName) => uploadFileFromPath(localPath, { destName }),
+        // The upload legs own their progress/success/error feedback, except a
+        // no-clobber refusal, which re-opens the prompt. Only a confirmed
+        // Replace writes over the file there (#7734).
+        run: (destName, overwrite) => uploadFileFromPath(localPath, { destName, overwrite }),
       };
     },
     [mode, currentPath, uploadFileFromPath]

@@ -56,7 +56,8 @@ fn print_usage() {
     eprintln!();
     eprintln!("Modes:");
     eprintln!("  --stdio              Run in stdio mode (NDJSON over stdin/stdout)");
-    eprintln!("  --listen [addr]      Run in TCP listener mode (default: {DEFAULT_LISTEN_ADDR})");
+    eprintln!("  --listen [addr]      Run in TCP listener mode (default: {DEFAULT_LISTEN_ADDR});");
+    eprintln!("                       loopback only unless --listen-insecure-remote is given");
     eprintln!("  --daemon <id>        Run as a session daemon (internal use only)");
     eprintln!("  --registry-daemon    Run as the host-wide client registry (internal use only)");
     eprintln!();
@@ -67,6 +68,19 @@ fn print_usage() {
         "  --allow-self-update   Enable the background GitHub self-update check (off by default)"
     );
     eprintln!("  --update-strategy <s> Self-update apply strategy: immediate|coordinated|deferred");
+    eprintln!("  --listen-insecure-remote  Allow --listen on a non-loopback address (UNENCRYPTED)");
+}
+
+/// Log the loud warning a non-loopback `--listen` bind gets (#7664).
+fn warn_insecure_remote(addr: std::net::SocketAddr) {
+    let message = format!(
+        "INSECURE: --listen-insecure-remote is set and the agent listens on {addr}, \
+         a non-loopback address. The --listen transport is UNENCRYPTED: the auth token, \
+         keystrokes, passwords, one-time codes and file contents can be read and the \
+         token replayed by anyone on the network path. Prefer an SSH tunnel to \
+         127.0.0.1."
+    );
+    tracing::warn!("{message}");
 }
 
 /// CLI flag / env var that opts the agent into the background self-update check.
@@ -203,13 +217,24 @@ async fn run() -> anyhow::Result<()> {
             init_tracing(StderrLogFormat::Plain, file_log::AgentRole::Listen);
             update::guard_update_boot()?;
 
-            // The listen address is optional; skip it (and any other flags) when
-            // resolving the address so `--allow-self-update` is not mistaken for it.
-            let addr = args
-                .get(2)
-                .filter(|s| !s.starts_with("--"))
-                .map(|s| s.as_str())
-                .unwrap_or(DEFAULT_LISTEN_ADDR);
+            // The listen address is optional; flags are skipped when resolving
+            // it so `--allow-self-update` is not mistaken for it. Loopback only,
+            // unless the operator opts in to a remote bind (#7664).
+            let raw_addr = io::listen_addr::listen_addr_arg(&args).unwrap_or(DEFAULT_LISTEN_ADDR);
+            let target = match io::listen_addr::parse_listen_addr(
+                raw_addr,
+                io::listen_addr::insecure_remote_requested(&args),
+            ) {
+                Ok(target) => target,
+                Err(e) => {
+                    tracing::error!("{e}");
+                    std::process::exit(2);
+                }
+            };
+            if target.remote {
+                warn_insecure_remote(target.addr);
+            }
+            let addr = target.addr;
             let shutdown = setup_shutdown_signal();
             let allow_self_update = self_update_enabled(&args);
             let update_strategy = update_strategy_from_args(&args);

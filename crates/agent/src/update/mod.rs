@@ -76,6 +76,15 @@ use crate::protocol::methods::{UpdateAvailableNotification, AGENT_UPDATE_AVAILAB
 use crate::session::manager::SessionManager;
 use crate::state::persistence::AgentState;
 
+/// Marks an apply error whose new binary failed its start probe (#7702).
+///
+/// Attached as context by the swap, so the session manager can tell "this
+/// release does not start here" (remember its digest, do not retry it) from a
+/// failure worth retrying at the next idle (#1401).
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[error("the updated agent did not start")]
+pub struct UpdateDidNotStart;
+
 pub use apply::{
     confine_to_staging, prune_applied_pending_update, should_apply_deferred_update,
     StagingConfinementError, SystemUpdateApplier, UpdateApplier,
@@ -439,6 +448,16 @@ async fn run_check_once(
         .as_deref()
         .and_then(|suffix| release.asset_urls_for(suffix));
 
+    // A release whose binary did not start here is neither announced nor
+    // staged again (#7702).
+    if is_rolled_back_release(client, session_manager, asset_urls.as_ref()).await {
+        warn!(
+            "Self-update: not offering agent {available_version}: this release did not start \
+             on this host and was rolled back"
+        );
+        return Ok(());
+    }
+
     // When idle and we have a downloadable asset, stage a verified binary.
     let active_sessions = session_manager.active_count().await;
     // The staged binary path together with the SHA-256 digest and signature the
@@ -450,6 +469,18 @@ async fn run_check_once(
             let dest = config.staged_binary_path(suffix);
             match download::download_and_verify(client, urls, &dest, &config.signature_policy).await
             {
+                Ok(verified)
+                    if session_manager
+                        .is_rolled_back_update(&verified.sha256)
+                        .await =>
+                {
+                    download::discard(&dest).await;
+                    warn!(
+                        "Self-update: not offering agent {available_version}: this release did \
+                         not start on this host and was rolled back"
+                    );
+                    return Ok(());
+                }
                 Ok(verified) => {
                     staged_binary = Some((dest.to_string_lossy().into_owned(), verified));
                     info!(
@@ -538,6 +569,30 @@ async fn run_check_once(
     }
 
     Ok(())
+}
+
+/// Whether the release behind `urls` was rolled back on this host (#7702),
+/// judged by the digest its `.sha256` sidecar publishes. The sidecar is only
+/// fetched when some release was rolled back; a fetch failure counts as "not
+/// rolled back", and the download path re-checks the verified digest.
+async fn is_rolled_back_release(
+    client: &reqwest::Client,
+    session_manager: &SessionManager,
+    urls: Option<&github::AssetUrls>,
+) -> bool {
+    if !session_manager.has_rolled_back_updates().await {
+        return false;
+    }
+    let Some(checksum_url) = urls.and_then(|u| u.checksum_url.as_deref()) else {
+        return false;
+    };
+    match download::fetch_published_sha256(client, checksum_url).await {
+        Ok(digest) => session_manager.is_rolled_back_update(&digest).await,
+        Err(e) => {
+            debug!("Self-update: could not read the published digest: {e:#}");
+            false
+        }
+    }
 }
 
 /// Emit an `agent.update_available` notification to connected desktops.
@@ -1036,6 +1091,103 @@ mod tests {
             .update
             .pending_update
             .is_some());
+    }
+
+    /// Record `sha256` as a release that was rolled back on this host (#7702).
+    fn mark_rolled_back(state_path: &std::path::Path, sha256: &str, version: &str) {
+        AgentState::mutate_locked(state_path, |s| {
+            s.update
+                .record_rolled_back(sha256, version, "2026-12-15T00:00:00Z".to_string());
+        });
+    }
+
+    #[tokio::test]
+    async fn a_rolled_back_release_is_not_restaged_by_the_poll() {
+        let server = MockServer::start().await;
+        mount_update_release(&server).await;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let state_path = tmp.path().join("state.json");
+        let staging_dir = tmp.path().join("updates");
+        mark_rolled_back(&state_path, SHA256_OF_ABC, "0.3.0");
+        let config = test_config(
+            format!("{}/releases/latest", server.uri()),
+            staging_dir.clone(),
+            UpdateStrategy::Deferred,
+        );
+        let (mgr, applied) = recording_manager(state_path.clone());
+        let (tx, mut rx) = mpsc::unbounded_channel();
+
+        run_check_once(&config, &reqwest::Client::new(), &mgr, &tx)
+            .await
+            .unwrap();
+
+        assert!(
+            applied.lock().unwrap().is_empty(),
+            "a release that was rolled back is not applied again"
+        );
+        assert!(mgr.pending_update_for_test().await.is_none());
+        assert!(
+            !staging_dir.join("termihub-agent-linux-x64").exists(),
+            "the rolled-back binary is not downloaded again"
+        );
+        assert!(
+            try_recv(&mut rx).is_none(),
+            "agent.update_available is not re-sent for a rolled-back release"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_rolled_back_release_is_not_announced_while_busy() {
+        let server = MockServer::start().await;
+        mount_update_release(&server).await;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let state_path = tmp.path().join("state.json");
+        mark_rolled_back(&state_path, SHA256_OF_ABC, "0.3.0");
+        let config = test_config(
+            format!("{}/releases/latest", server.uri()),
+            tmp.path().join("updates"),
+            UpdateStrategy::Immediate,
+        );
+        let (mgr, _applied) = recording_manager(state_path);
+        mgr.create_stub_session("stub", "A".to_string(), serde_json::json!({}))
+            .await
+            .unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+
+        run_check_once(&config, &reqwest::Client::new(), &mgr, &tx)
+            .await
+            .unwrap();
+
+        assert!(try_recv(&mut rx).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_newer_release_is_staged_after_a_rollback() {
+        // An older release (another digest) was rolled back; v0.3.0 is new.
+        let server = MockServer::start().await;
+        mount_update_release(&server).await;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let state_path = tmp.path().join("state.json");
+        mark_rolled_back(&state_path, &"0".repeat(64), "0.2.9");
+        let config = test_config(
+            format!("{}/releases/latest", server.uri()),
+            tmp.path().join("updates"),
+            UpdateStrategy::Deferred,
+        );
+        let (mgr, applied) = recording_manager(state_path);
+        let (tx, mut rx) = mpsc::unbounded_channel();
+
+        run_check_once(&config, &reqwest::Client::new(), &mgr, &tx)
+            .await
+            .unwrap();
+
+        assert!(try_recv(&mut rx).is_some(), "the new release is announced");
+        let log = applied.lock().unwrap();
+        assert_eq!(log.len(), 1, "the new release is applied");
+        assert_eq!(log[0].expected_sha256.as_deref(), Some(SHA256_OF_ABC));
     }
 
     #[test]

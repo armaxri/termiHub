@@ -217,7 +217,15 @@ impl Drop for StdioAgent {
 /// Create an `ssh` session to an SFTP-only host and check the files-only
 /// contract: the desktop hears `connection.filesOnly` on create and on attach,
 /// the session stays up, and `connection.files.list` of `/etc` shows `hostname`.
-fn assert_files_only_session(agent: &mut StdioAgent, port: u16, user: &str, password: &str) {
+/// With `big`, the host's 120,000-entry `/big` also lists completely, page by
+/// page (#7736).
+fn assert_files_only_session(
+    agent: &mut StdioAgent,
+    port: u16,
+    user: &str,
+    password: &str,
+    big: bool,
+) {
     let init = agent.rpc(
         pm::INITIALIZE,
         json!({
@@ -282,8 +290,62 @@ fn assert_files_only_session(agent: &mut StdioAgent, port: u16, user: &str, pass
         "listing /etc on the sftp-only host must show hostname: {listed}"
     );
 
+    if big {
+        assert_big_folder_pages(agent, &session_id);
+    }
+
     let closed = agent.rpc(pm::CONNECTION_CLOSE, json!({"session_id": session_id}));
     assert!(closed["result"].is_object(), "close failed: {closed}");
+}
+
+/// The SFTP-only host's `/big`, over the listing bound, through the whole
+/// chain (#7736): a whole-folder request is refused as too large, and the
+/// paged requests list every entry, in order, each reply line under the
+/// desktop's cap.
+fn assert_big_folder_pages(agent: &mut StdioAgent, session_id: &str) {
+    let whole = agent.rpc(
+        pm::CONNECTION_FILES_LIST,
+        json!({"connection_id": session_id, "path": "/big"}),
+    );
+    assert_eq!(
+        whole["error"]["data"]["file_failure"], "too_large",
+        "a whole listing of /big must be refused"
+    );
+
+    let mut names = Vec::new();
+    let mut cursor = Value::Null;
+    let mut pages = 0;
+    loop {
+        let mut params = json!({"connection_id": session_id, "path": "/big", "limit": 50_000});
+        if !cursor.is_null() {
+            params["cursor"] = cursor.clone();
+        }
+        let page = agent.rpc(pm::CONNECTION_FILES_LIST, params);
+        let line = page.to_string().len();
+        assert!(
+            line < termihub_core::ipc::ndjson::MAX_LINE_LEN,
+            "a {line} byte reply passes the desktop's line cap"
+        );
+        let entries = page["result"]["entries"]
+            .as_array()
+            .unwrap_or_else(|| panic!("files.list of /big failed: {}", &page.to_string()[..300]));
+        names.extend(
+            entries
+                .iter()
+                .map(|e| e["name"].as_str().unwrap().to_string()),
+        );
+        pages += 1;
+        cursor = page["result"]["next_cursor"].clone();
+        if cursor.is_null() {
+            break;
+        }
+        assert!(pages < 100, "the cursor never ends");
+    }
+    assert_eq!(pages, 3);
+    let expected: Vec<String> = (0..sftp_only_test_server::BIG_ENTRIES)
+        .map(sftp_only_test_server::big_name)
+        .collect();
+    assert_eq!(names, expected);
 }
 
 /// Against core's in-process SFTP-only server: runs everywhere, no Docker.
@@ -308,6 +370,7 @@ fn in_process_sftp_only_host_through_an_agent_is_files_only() {
         port,
         sftp_only_test_server::USER,
         sftp_only_test_server::PASSWORD,
+        true,
     );
     let observed = server.observed.lock().expect("observed");
     assert!(
@@ -329,5 +392,5 @@ fn sftp_only_host_through_an_agent_is_files_only() {
         return;
     }
     let mut agent = StdioAgent::spawn(&known_hosts_for(port));
-    assert_files_only_session(&mut agent, port, "testuser", "testpass");
+    assert_files_only_session(&mut agent, port, "testuser", "testpass", false);
 }

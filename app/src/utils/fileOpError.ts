@@ -113,5 +113,10 @@ export function hasSeparateDetail(failure: FileOpFailure): boolean {
  */
 export function listingFailureMessage(err: unknown): string {
   const failure = describeFileOpFailure("open this folder", null, err);
+  // A listing is too large by its entries, not as a file (#7724).
+  if (failure.kind === "too_large") {
+    const title = "Couldn't open this folder: it has too many entries to list here.";
+    return failure.detail ? `${title} ${failure.detail}` : title;
+  }
   return hasSeparateDetail(failure) ? `${failure.title} ${failure.detail}` : failure.title;
 }

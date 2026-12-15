@@ -4,6 +4,7 @@ use super::*;
 use std::time::Duration;
 
 use termihub_core::backends::ssh::keyboard_interactive::KbdInteractivePrompt;
+use termihub_core::protocol::methods::SSH_KEYBOARD_INTERACTIVE_RESPOND;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
 fn request() -> KbdInteractiveRequest {

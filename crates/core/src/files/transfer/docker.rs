@@ -59,6 +59,10 @@ const BACKEND: &str = "Docker";
 enum DockerTransferError {
     #[error("Docker error: {0}")]
     Exec(String),
+    /// The destination exists and the user did not confirm replacing it
+    /// (#7734).
+    #[error("{0}")]
+    Refused(String),
 }
 
 /// Map a chunked-copy phase error, preserving the text.
@@ -394,11 +398,15 @@ async fn run_one(
                 )
                 .await?;
                 // Only a completed download replaces the destination.
-                local.finish(outcome).await.map_err(|e| {
+                local.finish(outcome, handle).await.map_err(|e| {
                     DockerTransferError::Exec(format!("move the download into place: {e}"))
                 })
             }
             TransferDirection::Upload => {
+                // A file the user did not confirm replacing (#7734).
+                if let Some(refusal) = remote.refuse_in_place(handle, offset) {
+                    return Err(DockerTransferError::Refused(refusal));
+                }
                 let outcome = upload_attempt(
                     target,
                     local.path(),
@@ -412,6 +420,9 @@ async fn run_one(
                 if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
                     (outcome, remote.rename())
                 {
+                    if handle.no_clobber() && target.exists(dest).await == Some(true) {
+                        return Err(DockerTransferError::Refused(handle.refuse_existing(dest)));
+                    }
                     target.replace_with(work, dest).await.map_err(|e| {
                         DockerTransferError::Exec(format!("move the upload into place: {e}"))
                     })?;

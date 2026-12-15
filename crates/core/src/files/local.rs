@@ -117,6 +117,51 @@ fn attribute_hidden(_metadata: &std::fs::Metadata) -> bool {
     false
 }
 
+/// What a lossy decode puts in place of bytes that are not valid UTF-8.
+const REPLACEMENT_CHARACTER: char = '\u{FFFD}';
+
+/// Refuse `path` when its last name stands for a name that is not valid
+/// UTF-8 (#7728).
+///
+/// A listing decodes such a name lossily (its bytes become U+FFFD), so the
+/// path it reports no longer names the file: it names nothing, or another
+/// file whose name really is the lossy string. When the folder holds a name
+/// that is not valid UTF-8 and decodes to `path`'s last name, the operation is
+/// refused with [`std::io::ErrorKind::InvalidData`] instead of acting on the
+/// wrong file. A real name with U+FFFD in a folder without such a twin is
+/// addressed as usual. Free unless `path` contains U+FFFD.
+pub fn ensure_addressable(path: &str) -> std::io::Result<()> {
+    if !path.contains(REPLACEMENT_CHARACTER) {
+        return Ok(());
+    }
+    let normalized = normalize_platform_path(path);
+    let p = Path::new(&normalized);
+    let Some(name) = p.file_name() else {
+        return Ok(());
+    };
+    let folder = match p.parent() {
+        Some(f) if !f.as_os_str().is_empty() => f,
+        _ => Path::new("."),
+    };
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Ok(());
+    };
+    let ambiguous = entries.flatten().any(|e| {
+        let n = e.file_name();
+        n.to_str().is_none() && n.to_string_lossy() == name.to_string_lossy()
+    });
+    if ambiguous {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "{path}: the name is not valid UTF-8, so termiHub cannot address it safely; \
+                 rename it in a terminal first"
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Map `std::io::Error` to `FileError` based on error kind.
 ///
 /// Every other kind keeps its [`std::io::ErrorKind`] (a full disk, a name
@@ -149,6 +194,7 @@ pub(super) fn open_for_read(path: &Path) -> std::io::Result<std::fs::File> {
 pub fn read_regular_file(path: &str, cap: u64) -> Result<Vec<u8>, FileError> {
     use std::io::Read;
 
+    ensure_addressable(path).map_err(|e| map_io_error(e, path))?;
     let normalized = normalize_platform_path(path);
     let p = Path::new(&normalized);
     // Refuse before opening: opening a FIFO for reading blocks without
@@ -287,6 +333,7 @@ pub fn mkdir_all_sync(path: &str) -> std::io::Result<()> {
 /// desktop passes the frontend's flag directly; the `FileBrowser` impl derives
 /// it from a prior `stat`.
 pub fn delete_sync(path: &str, is_directory: bool) -> std::io::Result<()> {
+    ensure_addressable(path)?;
     if is_directory {
         std::fs::remove_dir_all(path)
     } else {
@@ -299,6 +346,7 @@ pub fn delete_sync(path: &str, is_directory: bool) -> std::io::Result<()> {
 /// Silently replaces an existing `to`; see [`rename_no_replace_sync`] for the
 /// no-clobber variant the file browser's rename uses (#5157).
 pub fn rename_sync(from: &str, to: &str) -> std::io::Result<()> {
+    ensure_addressable(from)?;
     std::fs::rename(from, to)
 }
 
@@ -321,6 +369,7 @@ pub fn rename_sync(from: &str, to: &str) -> std::io::Result<()> {
 /// filesystem resolves `to` to `from` itself; that is not a conflict and takes
 /// the plain rename.
 pub fn rename_no_replace_sync(from: &str, to: &str) -> std::io::Result<()> {
+    ensure_addressable(from)?;
     if is_same_entry(from, to) {
         return std::fs::rename(from, to);
     }
@@ -537,6 +586,7 @@ pub fn create_symlink_sync(target: &str, link_path: &str) -> std::io::Result<()>
 /// it would empty the source, and the folder copy would recurse into its own
 /// output.
 pub fn copy_sync(src: &str, dest: &str, is_directory: bool) -> std::io::Result<()> {
+    ensure_addressable(src)?;
     super::copy_guard::ensure_local_copy_allowed_io(src, dest, is_directory)?;
     if is_directory {
         copy_dir_recursive(Path::new(src), Path::new(dest))
@@ -1748,3 +1798,7 @@ mod copy_self_tests;
 #[cfg(test)]
 #[path = "local_read_bound_tests.rs"]
 mod read_bound_tests;
+
+#[cfg(test)]
+#[path = "local_undecodable_name_tests.rs"]
+mod undecodable_name_tests;

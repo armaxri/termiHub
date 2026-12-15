@@ -17,8 +17,9 @@
 //! neither cookie is ever logged.
 //!
 //! A server that refuses `x11-req` (`X11Forwarding no`, the OpenSSH default;
-//! Win32-OpenSSH) gets the older `tcpip-forward` path in `x11.rs` instead, with
-//! its typed `DISPLAY` / `xauth` setup.
+//! Win32-OpenSSH) gets no X11, unless the connection opted in to the older
+//! `tcpip-forward` path in `x11.rs` with its typed `DISPLAY` / `xauth` setup
+//! (`x11_fallback.rs`, #7752). That path checks the same fake cookie.
 
 use super::drained_channel::DrainedChannel;
 use std::collections::VecDeque;
@@ -59,9 +60,12 @@ pub enum X11Mode {
     /// The server accepted `x11-req`: sshd set `DISPLAY` and ran `xauth`, and
     /// nothing was typed into the shell.
     ChannelRequest,
-    /// The server refused `x11-req`: a `tcpip-forward` listener plus typed
-    /// `DISPLAY` / `xauth` setup (hidden where the shell allows it, #5555).
+    /// The server refused `x11-req` and the connection opted in to the
+    /// fallback: a `tcpip-forward` listener plus typed `DISPLAY` / `xauth`
+    /// setup with a fake cookie (hidden where the shell allows it, #5555).
     TypedFallback,
+    /// The server refused `x11-req` and the fallback is off (#7752): no X11.
+    Off,
 }
 
 impl X11Mode {
@@ -71,7 +75,11 @@ impl X11Mode {
             Self::ChannelRequest => "X11 forwarding: DISPLAY set by the SSH server (x11-req)",
             Self::TypedFallback => {
                 "X11 forwarding: the server refused x11-req (X11Forwarding no); \
-                 using the typed DISPLAY fallback"
+                 using the opted-in typed DISPLAY fallback"
+            }
+            Self::Off => {
+                "X11 forwarding: the server refused x11-req (X11Forwarding no); \
+                 the session runs without X11"
             }
         }
     }
@@ -119,8 +127,9 @@ impl X11Cookies {
         Self { fake, real }
     }
 
-    /// The fake cookie as hex, as the `x11-req` request carries it.
-    fn fake_hex(&self) -> String {
+    /// The fake cookie as hex, as the `x11-req` request carries it and the
+    /// fallback's typed `xauth add` line installs it (#7752).
+    pub(crate) fn fake_hex(&self) -> String {
         hex::encode(&self.fake)
     }
 }

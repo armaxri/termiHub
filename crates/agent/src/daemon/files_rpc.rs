@@ -57,7 +57,8 @@ use tracing::debug;
 use termihub_core::errors::{FileError, FileErrorKind};
 use termihub_core::files::paste_guard::{real_path, PathCanonicalizer};
 use termihub_core::files::{
-    FileBrowser, FileEntry, RangedFileAccess, ReplacePlan, MAX_RANGE_BYTES, MAX_REMOTE_READ_BYTES,
+    list_page, FileBrowser, FileEntry, ListPage, PageRequest, PagedListing, RangedFileAccess,
+    ReplacePlan, MAX_RANGE_BYTES, MAX_REMOTE_READ_BYTES,
 };
 
 use super::client::{write_frame_timed, DaemonWriterHandle};
@@ -114,8 +115,15 @@ pub struct FileRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum FileOp {
+    /// List a folder: the whole folder in one frame, or with a `cursor` or
+    /// `limit` one page of it (#7736). A daemon from before paging ignores
+    /// both and answers the whole folder.
     List {
         path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cursor: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<u32>,
     },
     Stat {
         path: String,
@@ -203,6 +211,15 @@ pub enum FileOp {
 }
 
 impl FileOp {
+    /// A whole-folder listing of `path`.
+    pub fn list(path: impl Into<String>) -> Self {
+        Self::List {
+            path: path.into(),
+            cursor: None,
+            limit: None,
+        }
+    }
+
     /// Whether this operation moves file contents (and so gets the longer
     /// transfer timeouts).
     pub fn is_transfer(&self) -> bool {
@@ -238,9 +255,12 @@ pub struct FileResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum FileOutcome {
-    /// A directory listing.
+    /// A directory listing, or one page of it with the cursor of the next
+    /// (#7736). An older agent reads only the entries.
     Listed {
         entries: Vec<FileEntry>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next_cursor: Option<String>,
     },
     /// One entry's metadata.
     Stat {
@@ -469,9 +489,35 @@ pub async fn serve(
     }
     let done = |()| FileOutcome::Done;
     match op {
-        FileOp::List { path } => run!(browser.list_dir(&path), |entries| FileOutcome::Listed {
-            entries
-        }),
+        // One frame carries one page of the listing (#7736).
+        FileOp::List {
+            path,
+            cursor,
+            limit,
+        } if cursor.is_some() || limit.is_some() => run!(
+            async {
+                let request = PageRequest::parse(cursor.as_deref(), limit)?;
+                list_page(browser, &path, request).await
+            },
+            |page: ListPage| FileOutcome::Listed {
+                entries: page.entries,
+                next_cursor: page.next_cursor,
+            }
+        ),
+        // One frame carries the whole listing, capped like the agent's reply
+        // line (#7724): a folder over the listing bound is refused as too
+        // large.
+        FileOp::List { path, .. } => run!(
+            async {
+                let entries = browser.list_dir(&path).await?;
+                termihub_core::files::check_listing(&entries)?;
+                Ok::<_, FileError>(entries)
+            },
+            |entries| FileOutcome::Listed {
+                entries,
+                next_cursor: None,
+            }
+        ),
         FileOp::Stat { path } => run!(browser.stat(&path), |entry| FileOutcome::Stat { entry }),
         FileOp::Read { path } => {
             match tokio::time::timeout(limit, browser.read_file(&path)).await {
@@ -963,8 +1009,8 @@ fn unexpected(outcome: FileOutcome) -> FileError {
 #[async_trait::async_trait]
 impl FileBrowser for DaemonFileBrowser {
     async fn list_dir(&self, path: &str) -> Result<Vec<FileEntry>, FileError> {
-        match self.call(FileOp::List { path: path.into() }, &[]).await {
-            Ok((FileOutcome::Listed { entries }, _)) => Ok(entries),
+        match self.call(FileOp::list(path), &[]).await {
+            Ok((FileOutcome::Listed { entries, .. }, _)) => Ok(entries),
             Ok((other, _)) => Err(unexpected(other)),
             Err(e) => Err(e),
         }
@@ -1063,6 +1109,10 @@ impl FileBrowser for DaemonFileBrowser {
         .await
     }
 
+    fn paged_listing(&self) -> Option<&dyn PagedListing> {
+        Some(self)
+    }
+
     fn ranged(&self) -> Option<&dyn RangedFileAccess> {
         // A daemon from before #3587 would drop the unknown request and leave
         // the call waiting for its timeout, so ask only one that advertised it.
@@ -1095,6 +1145,35 @@ impl PathCanonicalizer for DaemonFileBrowser {
 
 /// Ranged reads and writes through the session daemon (#3587): each slice is
 /// one request, its bytes in data frames like any read or write.
+/// One page per `FileOp::List` frame (#7736). A daemon from before paging
+/// ignores the cursor and limit and answers the whole folder without a
+/// cursor, which ends the walk after its first page.
+#[async_trait::async_trait]
+impl PagedListing for DaemonFileBrowser {
+    async fn list_dir_page(&self, path: &str, page: PageRequest) -> Result<ListPage, FileError> {
+        let (cursor, limit) = page.to_wire();
+        let op = FileOp::List {
+            path: path.into(),
+            cursor,
+            limit: Some(limit),
+        };
+        match self.call(op, &[]).await {
+            Ok((
+                FileOutcome::Listed {
+                    entries,
+                    next_cursor,
+                },
+                _,
+            )) => Ok(ListPage {
+                entries,
+                next_cursor,
+            }),
+            Ok((other, _)) => Err(unexpected(other)),
+            Err(e) => Err(e),
+        }
+    }
+}
+
 #[async_trait::async_trait]
 impl RangedFileAccess for DaemonFileBrowser {
     async fn read_range(&self, path: &str, offset: u64, len: u32) -> Result<Vec<u8>, FileError> {

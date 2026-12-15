@@ -13,4 +13,9 @@ permissions: Array<PluginPermission>,
 /**
  * Folders, sorted by [`folder`](AccessDiffPath::folder).
  */
-filesystemPaths: Array<PluginAccessDiffPath>, };
+filesystemPaths: Array<PluginAccessDiffPath>, 
+/**
+ * Read-only folders (`filesystemReadPaths`, #7698), sorted the same way.
+ * Omitted when empty.
+ */
+filesystemReadPaths?: Array<PluginAccessDiffPath>, };

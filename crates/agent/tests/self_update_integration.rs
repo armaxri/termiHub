@@ -996,8 +996,9 @@ fn unexecutable_agent_bytes() -> Vec<u8> {
 /// succeeds, but the new binary cannot start. The start probe (`<new> --version`)
 /// catches it before the re-exec, so the apply must revert the
 /// on-disk binary to the previous working one from `<exe>.previous`, keep the
-/// agent process alive and reachable on its original listener, leave no backup
-/// behind, and retain `pending_update` for a retry (the apply returned `Err`).
+/// agent process alive and reachable on its original listener, and leave no
+/// backup behind. A binary that does not start is not retried (#7702): its
+/// digest is recorded in `update.rolled_back` and `pending_update` is dropped.
 ///
 /// A successful `execve` replaces the process image, so this path can only be
 /// proven with a live agent process — the revert logic itself is unit-tested in
@@ -1008,6 +1009,7 @@ async fn failed_reexec_reverts_to_the_previous_binary() {
     let original_sha = sha256_hex(&original_bytes);
     drop(original_bytes);
     let bad_bytes = unexecutable_agent_bytes();
+    let bad_sha = sha256_hex(&bad_bytes);
 
     let server = MockServer::start().await;
     mount_release(&server, &bad_bytes).await;
@@ -1089,14 +1091,20 @@ async fn failed_reexec_reverts_to_the_previous_binary() {
     );
     prewarm_first_exec(&bin_path);
 
-    // The apply returned `Err`, so the staged update is kept for a retry.
-    let pending = agent.state()["update"]["pending_update"].clone();
+    // The binary failed its start probe, so it is not retried (#7702): the
+    // staged update is dropped and its digest remembered, so neither the next
+    // idle nor the next poll applies it again.
+    let update = agent.state()["update"].clone();
     assert!(
-        !pending.is_null(),
-        "a failed re-exec must keep pending_update for retry.\n{}",
+        update["pending_update"].is_null(),
+        "a binary that does not start must not stay staged for retry.\n{}",
         agent.stderr()
     );
-    assert_eq!(pending["version"], NEWER_VERSION);
+    assert_eq!(
+        update["rolled_back"][0]["sha256"], bad_sha,
+        "the digest that did not start must be recorded.\n{update}"
+    );
+    assert_eq!(update["rolled_back"][0]["version"], NEWER_VERSION);
 
     // And the surviving agent still serves on its original listener.
     let mut client = Client::connect(&agent.addr(0), agent.config_home(), Duration::from_secs(15))

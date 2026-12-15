@@ -194,7 +194,9 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     await renderLocal();
     setClipboard("x.txt", "/src", "copy");
     await clickPaste();
-    expect(calls("local_copy_start")).toEqual([{ srcPath: "/src/x.txt", destPath: "/home/x.txt" }]);
+    expect(calls("local_copy_start")).toEqual([
+      { srcPath: "/src/x.txt", destPath: "/home/x.txt", overwrite: false },
+    ]);
     expect(toastSuccess).toHaveBeenCalledWith(
       'Pasted "x.txt" to /home',
       expect.objectContaining({ id: "toast-id" })
@@ -248,7 +250,10 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
       q("file-move-conflict-confirm").click();
     });
     await flushAsync();
-    expect(calls("local_copy_start")).toEqual([{ srcPath: "/src/a.txt", destPath: "/home/a.txt" }]);
+    // The confirmed Replace is what lets the copy write over the file (#7743).
+    expect(calls("local_copy_start")).toEqual([
+      { srcPath: "/src/a.txt", destPath: "/home/a.txt", overwrite: true },
+    ]);
     expect(toastSuccess).toHaveBeenCalledTimes(1);
   });
 
@@ -302,7 +307,7 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     });
     await clickPaste();
     expect(calls("session_download_to_local_file")).toEqual([
-      { sessionId: "ssh-1", remotePath: "/srv/r.txt", localPath: "/home/r.txt" },
+      { sessionId: "ssh-1", remotePath: "/srv/r.txt", localPath: "/home/r.txt", overwrite: false },
     ]);
     expect(toastError).not.toHaveBeenCalled();
     expect(toastSuccess).toHaveBeenCalledWith(

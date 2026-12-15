@@ -539,6 +539,7 @@ mod auto_resume {
             saved_connection_id: Some(connection_id.to_string()),
             agent: None,
             graphical: None,
+            no_clobber: false,
         }
     }
 

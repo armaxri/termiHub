@@ -48,7 +48,6 @@ use termihub_core::backends::ssh::keyboard_interactive::{
 use termihub_core::protocol::methods::{
     KbdInteractiveClosedNotification, KbdInteractivePromptItem, KbdInteractivePromptNotification,
     SSH_KEYBOARD_INTERACTIVE_CLOSED, SSH_KEYBOARD_INTERACTIVE_PROMPT,
-    SSH_KEYBOARD_INTERACTIVE_RESPOND,
 };
 use tokio::sync::oneshot;
 use tracing::debug;
@@ -77,24 +76,7 @@ pub fn current_create_id() -> Option<serde_json::Value> {
     CREATE_ID.try_with(Clone::clone).ok()
 }
 
-/// Whether a raw JSON-RPC line is an `ssh.keyboard_interactive.respond`
-/// request — which carries one-time codes / passwords and so must never be
-/// logged, and which the transport loop must dispatch even while another
-/// request (the `connection.create` waiting on this very answer) is in flight.
-///
-/// Reads only the `method` member (every other member is skipped without being
-/// copied), so the check itself never duplicates the secrets.
-pub fn is_secret_bearing_request(line: &str) -> bool {
-    #[derive(serde::Deserialize)]
-    struct MethodOnly<'a> {
-        #[serde(borrow)]
-        method: Option<std::borrow::Cow<'a, str>>,
-    }
-    serde_json::from_str::<MethodOnly<'_>>(line)
-        .ok()
-        .and_then(|m| m.method)
-        .is_some_and(|m| m == SSH_KEYBOARD_INTERACTIVE_RESPOND)
-}
+pub use crate::io::request_redaction::is_secret_bearing_request;
 
 /// Tracks whether prompts are outstanding, so waits that would otherwise time
 /// out a connect (the daemon-spawn connect, #3375) can exclude the time a user

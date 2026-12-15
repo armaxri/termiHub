@@ -12,6 +12,7 @@ import {
   localCreateSymlink,
   localWriteFile,
   localCopyStart,
+  TransferTerminalError,
   vscodeOpenLocal,
   LOCAL_TRANSFER_SESSION,
   sessionDeleteFile,
@@ -26,8 +27,10 @@ import {
   seedTransferQueueRow,
 } from "./transferFeedback";
 import { toast } from "@/components/ui";
+import { errorMessage } from "@/utils/errorMessage";
 import {
   describeEntries,
+  isAlreadyExistsError,
   pasteVerbLabels,
   type PasteOptions,
   type UploadTargetOptions,
@@ -52,12 +55,14 @@ function describeSkipped(skipped: string[]): string {
  * transfer queue with its own row seeded under {@link LOCAL_TRANSFER_SESSION};
  * small files, folders and symlinks are copied directly, and a folder's
  * skipped special files are reported. Resolves to whether the queue tracked
- * any of it.
+ * any of it. `overwrite`: the user confirmed replacing what is at `destPath`
+ * (#7743); without it an existing destination is refused and kept.
  */
-function copyLocal(srcPath: string, destPath: string): Promise<boolean> {
+function copyLocal(srcPath: string, destPath: string, overwrite: boolean): Promise<boolean> {
   return localCopyStart(
     srcPath,
     destPath,
+    overwrite,
     (transferId, fileSrcPath) =>
       seedTransferQueueRow({
         transferId,
@@ -174,26 +179,40 @@ export function useLocalFileSystem() {
     await vscodeOpenLocal(path);
   }, []);
 
+  // Only `options.overwrite` — the user's confirmed Replace — lets the copy
+  // write over an existing file (#7743); without it a file that is there is
+  // refused, and the refusal is handed back (instead of being reported here)
+  // so the caller's prompt can ask.
   const uploadFileFromPath = useCallback(
     async (localPath: string, options?: UploadTargetOptions) => {
       const fileName = options?.destName ?? (getBasename(localPath) || "file");
       const destPath = joinPath(currentPath, fileName);
       if (normalizeDirPath(localPath) === destPath) return;
+      const overwrite = !!options?.overwrite;
+      // A no-clobber refusal, held back from the copy's own feedback.
+      let refusal: unknown = null;
+      const leg = async (): Promise<boolean> => {
+        try {
+          return await copyLocal(localPath, destPath, overwrite);
+        } catch (err) {
+          if (overwrite || !isAlreadyExistsError(err)) throw err;
+          refusal = err;
+          // Quiet: the caller re-opens its prompt instead.
+          throw new TransferTerminalError("cancelled", errorMessage(err));
+        }
+      };
       // An OS drop onto the local pane: a large file is a queued copy whose event
       // path owns the terminal toast, a small one a direct copy we toast here.
       const copy = async (): Promise<void> => {
-        const ok = await runMaybeTrackedTransfer(
-          `Copy "${fileName}"`,
-          () => copyLocal(localPath, destPath),
-          {
-            loading: `Copying ${fileName}…`,
-            success: `Copied ${fileName}`,
-            retry: () => void copy(),
-          }
-        );
+        const ok = await runMaybeTrackedTransfer(`Copy "${fileName}"`, leg, {
+          loading: `Copying ${fileName}…`,
+          success: `Copied ${fileName}`,
+          retry: () => void copy(),
+        });
         if (ok) void refreshLocal();
       };
       await copy();
+      if (refusal !== null) throw refusal;
     },
     [currentPath, refreshLocal]
   );
@@ -206,11 +225,16 @@ export function useLocalFileSystem() {
     // A local Save-as: a large file is a queued copy (the backend also detects a
     // folder and copies it directly); a direct copy owns its feedback.
     const saveCopy = async (): Promise<void> => {
-      await runMaybeTrackedTransfer(`Save "${fileName}"`, () => copyLocal(filePath, localPath), {
-        loading: `Saving ${fileName}…`,
-        success: `Saved ${fileName}`,
-        retry: () => void saveCopy(),
-      });
+      // The Save dialog already asked before an existing file is replaced.
+      await runMaybeTrackedTransfer(
+        `Save "${fileName}"`,
+        () => copyLocal(filePath, localPath, true),
+        {
+          loading: `Saving ${fileName}…`,
+          success: `Saved ${fileName}`,
+          retry: () => void saveCopy(),
+        }
+      );
     };
     await saveCopy();
   }, []);
@@ -280,7 +304,10 @@ export function useLocalFileSystem() {
               // one before anything is written or moved (#7293).
               RemoteNameGuard.forLocalDestination().require(clipEntry);
             }
-            const destPath = joinPath(destDir, clipEntry.name);
+            // A confirmed replacement of an entry spelled differently writes
+            // over that entry, under its own name (#7728).
+            const destName = options?.destNames?.[clipEntry.path];
+            const destPath = joinPath(destDir, destName ?? clipEntry.name);
             if (remote) {
               // Session → local: queued download or byte round-trip. A folder
               // is recreated and copied file by file, recorded in the
@@ -293,10 +320,17 @@ export function useLocalFileSystem() {
                     clipboard.operation,
                     remote,
                     clipEntry.path,
-                    destPath
+                    destPath,
+                    false,
+                    !!options?.overwrite
                   )) || tracked;
               } else {
-                tracked = (await copyPaneEntry("remote", clipEntry, destDir, remote)) || tracked;
+                tracked =
+                  (await copyPaneEntry("remote", clipEntry, destDir, remote, {
+                    ...(destName && { destName }),
+                    // Only a confirmed Replace writes over a file (#7734).
+                    overwrite: !!options?.overwrite,
+                  })) || tracked;
                 if (clipboard.operation === "cut") {
                   await sessionDeleteFile(remote.sessionId, clipEntry.path);
                 }
@@ -304,7 +338,9 @@ export function useLocalFileSystem() {
             } else if (clipboard.operation === "cut") {
               await localRename(clipEntry.path, destPath);
             } else {
-              tracked = (await copyLocal(clipEntry.path, destPath)) || tracked;
+              // Only a confirmed Replace writes over a file (#7743).
+              tracked =
+                (await copyLocal(clipEntry.path, destPath, !!options?.overwrite)) || tracked;
             }
           }
           return tracked;

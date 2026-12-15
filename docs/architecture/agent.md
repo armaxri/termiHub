@@ -54,6 +54,22 @@ graph LR
   restart; daemons are also found by probing their endpoints, so a lost file does not lose
   sessions.
 
+### Listener transport
+
+`--listen` (`crates/agent/src/io/tcp.rs`, `tcp_accept.rs`, `listen_addr.rs`) serves one active
+client at a time over plaintext TCP, guarded by the per-instance token handshake (see
+[`--listen` TCP transport](../remote-protocol.md#--listen-tcp-transport-per-instance-token-handshake)).
+
+- **Loopback only.** A non-loopback bind address is refused unless `--listen-insecure-remote` is
+  given, which logs a loud warning.
+- **Handshakes off the accept loop.** Every accepted socket gets TCP keepalive and runs its auth
+  handshake in its own task, at most 16 at once (the oldest is evicted). Only a successful auth
+  takes the active-client slot.
+- **Takeover.** A client that authenticates while another is active replaces it: the old client's
+  transport loop is cancelled (and dropped after a 2 s grace if it is stuck writing to a dead
+  peer), its sessions detach, then the new client is served. A half-open client therefore cannot
+  lock the agent out.
+
 ## Modules
 
 | Module              | Location                              | Responsibility                                                                                                                                                                   |

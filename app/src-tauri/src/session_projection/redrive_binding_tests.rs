@@ -146,6 +146,7 @@ fn paused_transfer(id: &str) -> PersistedTransfer {
         saved_connection_id: Some(SAVED.to_string()),
         agent: None,
         graphical: None,
+        no_clobber: false,
     }
 }
 
