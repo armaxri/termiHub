@@ -9,10 +9,13 @@
 # merges into grey, and Floyd-Steinberg dithering keeps a dialog's blurred
 # backdrop from banding. About 100-160 KB a shot.
 #
-# The spec also writes the frames of a short loop (the command palette demo)
-# to docs/images/readme/frames/. They are joined into one GIF per theme, with
-# one shared 256-colour palette so the colours do not flicker between frames,
-# and the frames are deleted. A GIF stays well under 1 MB.
+# The spec also writes the frames of a few short loops to
+# docs/images/readme/frames/: the command palette demo, an automation recorded
+# and run on two terminals, and a tab split off and torn out into its own
+# window. Each is joined into one GIF per theme with Pillow (no other tool is
+# needed), with one shared 256-colour palette so the colours do not flicker
+# between frames, and the frames are deleted. Each GIF must stay under 2 MB;
+# the script fails when one does not.
 #
 # Usage: scripts/internal/readme-screenshots.sh
 # Needs: pnpm install done, Playwright's Chromium, and python3 with Pillow.
@@ -76,9 +79,24 @@ for path in sorted(frames_dir.glob("*.png")):
 if not loops:
     sys.exit(f"no loop frames were written to {frames_dir}")
 
-# How long each frame shows, in ms: the first and the last two rest, typing is quick.
+# How long each frame shows, in ms. The palette demo types one key a frame:
+# the first and the last two frames rest, typing is quick. The other loops
+# show one step a frame, long enough to read, and rest on the last.
 REST, KEY, END = 1100, 170, 2600
+STEP, STEP_END = 1900, 3400
+LIMIT = 2 * 1024 * 1024
 
+
+def durations_for(name, count):
+    if name.startswith("command-palette-demo"):
+        durations = [KEY] * count
+        durations[0] = durations[1] = durations[-2] = REST
+        durations[-1] = END
+        return durations
+    return [STEP] * (count - 1) + [STEP_END]
+
+
+too_big = []
 for name, paths in loops.items():
     frames = [Image.open(p).convert("RGB") for p in paths]
     # One palette for the whole loop, taken from the frames side by side.
@@ -86,19 +104,29 @@ for name, paths in loops.items():
     for i, image in enumerate(frames):
         strip.paste(image, (i * image.width, 0))
     palette = strip.quantize(colors=256, method=Image.Quantize.FASTOCTREE)
-    indexed = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
-    durations = [KEY] * len(indexed)
-    durations[0] = durations[1] = durations[-2] = REST
-    durations[-1] = END
+    # The step loops show dialogs over a blurred backdrop, which bands into
+    # blobs without dithering; the same pixels dither the same way in every
+    # frame, so nothing flickers. The palette demo's frames stay undithered.
+    dither = (
+        Image.Dither.NONE
+        if name.startswith("command-palette-demo")
+        else Image.Dither.FLOYDSTEINBERG
+    )
+    indexed = [f.quantize(palette=palette, dither=dither) for f in frames]
+    gif = out / f"{name}.gif"
     indexed[0].save(
-        out / f"{name}.gif",
+        gif,
         save_all=True,
         append_images=indexed[1:],
-        duration=durations,
+        duration=durations_for(name, len(indexed)),
         loop=0,
         optimize=False,
     )
+    if gif.stat().st_size > LIMIT:
+        too_big.append(f"{gif.name}: {gif.stat().st_size // 1024} KB")
 shutil.rmtree(frames_dir)
+if too_big:
+    sys.exit("GIFs over 2 MB: " + ", ".join(too_big))
 PY
 
 shots=("$OUT"/*.png "$OUT"/*.gif)
