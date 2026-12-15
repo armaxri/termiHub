@@ -170,8 +170,10 @@ an entry that is, or contains, the user's home folder (such as `/Users` or
 `/home`), any entry that overlaps termiHub's own config or plugins folder, and
 any entry that leads onto a pseudo-filesystem through a symlink.
 It also refuses the [protected locations](#protected-locations) below.
-Such a plugin fails to load with an error naming the entry. A subfolder of the
-home folder, such as `/Users/me/captures`, is fine.
+The install dialog already lists each such entry with the reason and offers no
+install action; an installed plugin that has one fails to load with an error
+naming the entry. A subfolder of the home folder, such as `/Users/me/captures`,
+is fine.
 
 Requests are checked the same way at run time. A relative path is refused, and
 so is a path that leaves the declared folders through `..` or a symlink. Only
