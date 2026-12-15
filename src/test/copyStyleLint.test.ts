@@ -13,6 +13,8 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+/** ESLint only finds a root config on its own; ours lives in .config/ (#7645). */
+const ESLINT_CONFIG = ".config/eslint.config.js";
 const PROBE_PATH = `${REPO_ROOT}src/components/CopyStyleProbe.tsx`;
 const PROBE_KEY = "src/components/CopyStyleProbe.tsx";
 
@@ -48,7 +50,7 @@ function component(jsx: string[]): string {
 }
 
 beforeAll(() => {
-  eslint = new ESLint({ cwd: REPO_ROOT });
+  eslint = new ESLint({ cwd: REPO_ROOT, overrideConfigFile: ESLINT_CONFIG });
 });
 
 describe("copy style lint (#5391)", () => {
@@ -147,6 +149,7 @@ describe("copy style lint (#5391)", () => {
       writeFileSync(baselinePath, JSON.stringify(baseline));
       const linter = new ESLint({
         cwd: REPO_ROOT,
+        overrideConfigFile: ESLINT_CONFIG,
         overrideConfig: {
           files: ["src/**/*.tsx"],
           rules: { "copy/copy-style": ["error", { baselinePath }] },

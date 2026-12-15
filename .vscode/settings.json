@@ -6,6 +6,7 @@
 
   // ESLint configuration
   "eslint.workingDirectories": ["."],
+  "eslint.options": { "overrideConfigFile": ".config/eslint.config.js" },
 
   // Prettier as default formatter for frontend files
   "editor.defaultFormatter": "esbenp.prettier-vscode",

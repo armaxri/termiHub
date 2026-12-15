@@ -44,7 +44,7 @@ fi
 
 if [ ${#eslint_files[@]} -gt 0 ]; then
   echo "pre-commit: eslint (${#eslint_files[@]} file(s))"
-  pnpm exec eslint "${eslint_files[@]}"
+  pnpm exec eslint -c .config/eslint.config.js "${eslint_files[@]}"
 fi
 
 echo "pre-commit: OK"

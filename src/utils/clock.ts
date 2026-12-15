@@ -4,7 +4,7 @@
  * App code reads time and schedules timers through {@link clock} instead of
  * calling `Date.now()`, `performance.now()`, `setTimeout` or `setInterval`
  * directly; ESLint rejects the raw forms outside this file (see
- * `eslint.config.js`). Two things follow:
+ * `.config/eslint.config.js`). Two things follow:
  *
  * - The default clock looks the globals up **at call time**, so
  *   `vi.useFakeTimers()`, `vi.setSystemTime()` and `vi.spyOn(Date, "now")`

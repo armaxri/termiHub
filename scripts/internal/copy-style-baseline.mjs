@@ -31,6 +31,8 @@ import {
 export async function collectViolations() {
   const eslint = new ESLint({
     cwd: REPO_ROOT,
+    // The config lives in .config/ (#7645); ESLint only auto-finds a root one.
+    overrideConfigFile: ".config/eslint.config.js",
     overrideConfig: {
       files: ["src/**/*.{ts,tsx}"],
       ignores: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/testbridge/**"],
