@@ -261,6 +261,7 @@ MACHINERY_CATEGORIES = frozenset(
         "product_run_raspberry_pi_helpers",
         "product_run_review",
         "product_run_review_loop",
+        "product_run_session",
         "product_run_settle",
         "profile_defaults",
         "projection",
