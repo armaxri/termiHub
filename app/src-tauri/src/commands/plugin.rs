@@ -320,6 +320,17 @@ fn install_outcome(
     }
 }
 
+/// [`install_plugin`] against an explicit manager. The local file, update and
+/// catalog flows all end here; the manager refuses a package that declares a
+/// protected folder with the reason the install preview shows (#7715).
+fn install_package(
+    manager: &PluginManager,
+    path: &std::path::Path,
+    options: InstallOptions,
+) -> Result<InstallPluginResult, String> {
+    install_outcome(manager.install_with(path, options))
+}
+
 /// Install a plugin from the `.termihub-plugin` package at `path`. Emits
 /// [`EVENT_PLUGINS_CHANGED`] on success.
 ///
@@ -338,6 +349,10 @@ fn install_outcome(
 /// package signed by another, or with an unsigned package, returns
 /// [`InstallPluginResult::SignerConfirmationRequired`] (nothing changed) unless
 /// `confirm_signer_change` is `true`.
+///
+/// A package whose `filesystemPaths` name a protected folder (termiHub's own
+/// or install folder, the home folder, or a location whose files run as code
+/// outside the sandbox) is refused with an error and nothing changed (#7715).
 #[tauri::command]
 pub fn install_plugin(
     path: String,
@@ -348,7 +363,8 @@ pub fn install_plugin(
     app: AppHandle,
     manager: State<'_, PluginManager>,
 ) -> Result<InstallPluginResult, String> {
-    let result = install_outcome(manager.install_with(
+    let result = install_package(
+        &manager,
         std::path::Path::new(&path),
         InstallOptions {
             accept_untrusted,
@@ -356,7 +372,7 @@ pub fn install_plugin(
             confirm_version_change: confirm_version_change.unwrap_or(false),
             confirm_signer_change: confirm_signer_change.unwrap_or(false),
         },
-    ))?;
+    )?;
     if matches!(result, InstallPluginResult::Installed { .. }) {
         emit_changed(&app);
     }
@@ -1322,8 +1338,10 @@ mod tests {
         use termihub_core::plugin::ProtectedLocations;
         let home = tmp.join("home").join("alice");
         std::fs::create_dir_all(home.join(".ssh")).unwrap();
-        let mgr = PluginManager::new(tmp.join("config").join("plugins"))
-            .with_protected_locations(Some(home.clone()), ProtectedLocations::new(Some(&home), None));
+        let mgr = PluginManager::new(tmp.join("config").join("plugins")).with_protected_locations(
+            Some(home.clone()),
+            ProtectedLocations::new(Some(&home), None),
+        );
         (mgr, home)
     }
 
@@ -1372,7 +1390,12 @@ mod tests {
         let (mgr, home) = manager_with_fake_home(tmp.path());
         let captures = home.join("captures").to_string_lossy().into_owned();
         let ssh = home.join(".ssh").to_string_lossy().into_owned();
-        let v1 = pack_access(tmp.path(), "1.0.0", json!(["filesystem"]), json!([captures]));
+        let v1 = pack_access(
+            tmp.path(),
+            "1.0.0",
+            json!(["filesystem"]),
+            json!([captures]),
+        );
         install_package(&mgr, &v1, accept_unsigned()).unwrap();
 
         let v2 = pack_access(
@@ -1395,7 +1418,12 @@ mod tests {
         let tmp = tempfile::TempDir::new().unwrap();
         let (mgr, home) = manager_with_fake_home(tmp.path());
         let captures = home.join("captures").to_string_lossy().into_owned();
-        let pkg = pack_access(tmp.path(), "1.0.0", json!(["filesystem"]), json!([captures]));
+        let pkg = pack_access(
+            tmp.path(),
+            "1.0.0",
+            json!(["filesystem"]),
+            json!([captures]),
+        );
 
         let result = install_package(&mgr, &pkg, accept_unsigned()).unwrap();
         assert!(matches!(result, InstallPluginResult::Installed { .. }));
