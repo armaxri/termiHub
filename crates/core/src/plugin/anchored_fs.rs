@@ -23,6 +23,14 @@
 //!   handle's final path (`GetFinalPathNameByHandleW`) must still lie under the
 //!   canonical root — which catches a reparse point swapped into an ancestor.
 //!
+//! Only **regular files and directories** are served (#7679). On Unix every
+//! open uses `O_NONBLOCK` (cleared again once the handle is accepted), so a
+//! FIFO cannot block a bridge worker waiting for a peer; the handle is then
+//! `fstat`ed and refused unless it is a regular file or directory, and
+//! `fstatfs`ed and refused if it lies on a pseudo-filesystem (`/proc/self/mem`
+//! is a regular file by type). On Windows a handle that is not a file or
+//! directory, or whose `GetFileType` is not `FILE_TYPE_DISK`, is refused.
+//!
 //! As defence in depth, every opened handle's real path is re-verified against
 //! the canonical root where that is cheap (`/proc/self/fd` on Linux,
 //! `F_GETPATH` on macOS, `GetFinalPathNameByHandleW` on Windows); a mismatch is
@@ -43,6 +51,10 @@ pub(crate) enum AnchoredError {
     /// symlink — a component was swapped after the scope check. Reported to the
     /// plugin as a permission denial.
     Escape,
+    /// The path names something other than a regular file or directory (a
+    /// FIFO, socket or device), or lies on a pseudo-filesystem such as
+    /// `/proc` (#7679). Reported to the plugin as a permission denial.
+    Special,
     /// A component of the path does not exist.
     NotFound,
     /// Any other I/O failure.
@@ -133,7 +145,7 @@ mod imp {
     use super::{relative_components, AnchoredError, Stat, WriteMode};
     use std::ffi::{CStr, CString, OsStr, OsString};
     use std::fs::File;
-    use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
+    use std::os::fd::{AsFd, AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
     use std::path::Path;
 
@@ -174,6 +186,9 @@ mod imp {
         match err.raw_os_error() {
             Some(libc::ELOOP) | Some(libc::EXDEV) => AnchoredError::Escape,
             Some(libc::ENOENT) => AnchoredError::NotFound,
+            // A FIFO without a reader (opened for writing with `O_NONBLOCK`),
+            // a socket, or a device without a driver (#7679).
+            Some(libc::ENXIO) => AnchoredError::Special,
             _ if lstat_at(dir, name).is_some_and(|st| is_symlink(&st)) => AnchoredError::Escape,
             _ => AnchoredError::Io,
         }
@@ -277,6 +292,7 @@ mod imp {
                 | Some(libc::ENOTDIR) => None,
                 Some(libc::ELOOP) | Some(libc::EXDEV) => Some(Err(AnchoredError::Escape)),
                 Some(libc::ENOENT) => Some(Err(AnchoredError::NotFound)),
+                Some(libc::ENXIO) => Some(Err(AnchoredError::Special)),
                 _ => Some(Err(AnchoredError::Io)),
             };
         }
@@ -348,6 +364,49 @@ mod imp {
         None
     }
 
+    /// Refuse a handle on anything but a regular file or directory, or on a
+    /// pseudo-filesystem (#7679).
+    fn check_object(fd: &OwnedFd) -> Result<(), AnchoredError> {
+        // SAFETY: `stat` is plain old data, so a zeroed value is valid and
+        // `fstat` fully initializes it on success.
+        let mut st: libc::stat = unsafe { std::mem::zeroed() };
+        // SAFETY: `fd` is an open descriptor and `st` a valid out-pointer.
+        if unsafe { libc::fstat(fd.as_raw_fd(), &mut st) } != 0 {
+            return Err(AnchoredError::Io);
+        }
+        let kind = st.st_mode & libc::S_IFMT;
+        if kind != libc::S_IFREG && kind != libc::S_IFDIR {
+            return Err(AnchoredError::Special);
+        }
+        if crate::plugin::pseudo_fs::fd_on_pseudo_fs(fd.as_fd()) {
+            return Err(AnchoredError::Special);
+        }
+        Ok(())
+    }
+
+    /// Clear the `O_NONBLOCK` an accepted handle was opened with, so reads
+    /// and writes on it behave normally.
+    fn clear_nonblock(fd: &OwnedFd) -> Result<(), AnchoredError> {
+        // SAFETY: `fd` is an open descriptor; `F_GETFL` takes no argument.
+        let flags = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETFL) };
+        // SAFETY: `fd` is an open descriptor; `F_SETFL` takes an int.
+        if flags < 0
+            || unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, flags & !libc::O_NONBLOCK) } < 0
+        {
+            return Err(AnchoredError::Io);
+        }
+        Ok(())
+    }
+
+    /// Accept a freshly opened leaf: it must be a regular file or directory
+    /// off any pseudo-filesystem, and still lie under `root`.
+    fn accept(root: &Path, fd: OwnedFd) -> Result<File, AnchoredError> {
+        check_object(&fd)?;
+        verify(root, &fd)?;
+        clear_nonblock(&fd)?;
+        Ok(File::from(fd))
+    }
+
     /// Defence in depth: refuse a handle whose real path left the root.
     fn verify(root: &Path, fd: &OwnedFd) -> Result<(), AnchoredError> {
         match fd_path(fd.as_raw_fd()) {
@@ -362,9 +421,8 @@ mod imp {
     pub(super) fn open_read_walk_only(root: &Path, resolved: &Path) -> Result<File, AnchoredError> {
         let components = relative_components(root, resolved)?;
         let root_fd = open_root(root)?;
-        let fd = walk_open(&root_fd, &components, libc::O_RDONLY, 0)?;
-        verify(root, &fd)?;
-        Ok(File::from(fd))
+        let fd = walk_open(&root_fd, &components, libc::O_RDONLY | libc::O_NONBLOCK, 0)?;
+        accept(root, fd)
     }
 
     fn open_file(
@@ -375,9 +433,10 @@ mod imp {
     ) -> Result<File, AnchoredError> {
         let components = relative_components(root, resolved)?;
         let root_fd = open_root(root)?;
-        let fd = open_beneath(&root_fd, &components, flags, mode)?;
-        verify(root, &fd)?;
-        Ok(File::from(fd))
+        // `O_NONBLOCK`: a FIFO without a peer fails or returns at once rather
+        // than blocking this worker; `accept` refuses it and clears the flag.
+        let fd = open_beneath(&root_fd, &components, flags | libc::O_NONBLOCK, mode)?;
+        accept(root, fd)
     }
 
     pub(super) fn open_read(root: &Path, resolved: &Path) -> Result<File, AnchoredError> {
@@ -466,6 +525,7 @@ mod imp {
         let components = relative_components(root, resolved)?;
         let root_fd = open_root(root)?;
         let fd = open_beneath(&root_fd, &components, libc::O_RDONLY | libc::O_DIRECTORY, 0)?;
+        check_object(&fd)?;
         verify(root, &fd)?;
         let raw = fd.into_raw_fd();
         // SAFETY: `raw` is an open directory descriptor whose ownership passes
@@ -492,8 +552,9 @@ mod imp {
     use std::os::windows::io::AsRawHandle;
     use std::path::{Path, PathBuf};
     use windows_sys::Win32::Storage::FileSystem::{
-        GetFinalPathNameByHandleW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-        FILE_NAME_NORMALIZED, FILE_SHARE_READ, FILE_SHARE_WRITE, VOLUME_NAME_DOS,
+        GetFileType, GetFinalPathNameByHandleW, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        FILE_TYPE_DISK, VOLUME_NAME_DOS,
     };
 
     fn io_error(err: &std::io::Error) -> AnchoredError {
@@ -555,6 +616,13 @@ mod imp {
         // (`FILE_FLAG_OPEN_REPARSE_POINT`): refuse it rather than use it.
         if meta.file_type().is_symlink() {
             return Err(AnchoredError::Escape);
+        }
+        // Only regular files and directories on a disk are served: never a
+        // device, pipe or console handle (#7679).
+        // SAFETY: the handle is open for the duration of the call.
+        let disk = unsafe { GetFileType(file.as_raw_handle()) } == FILE_TYPE_DISK;
+        if !disk || !(meta.is_file() || meta.is_dir()) {
+            return Err(AnchoredError::Special);
         }
         // A reparse point swapped into an ancestor was followed by the open;
         // the handle's final path then lies outside the root.
