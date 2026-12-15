@@ -91,6 +91,8 @@ mod protected_locations_tests;
 mod pseudo_fs;
 #[cfg(test)]
 mod pseudo_fs_tests;
+#[cfg(test)]
+mod read_only_paths_tests;
 pub mod sandbox;
 mod security;
 mod settings_migration;

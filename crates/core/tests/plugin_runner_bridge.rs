@@ -89,7 +89,6 @@ fn load(
     filesystem_paths: &[PathBuf],
     connection_policy: Option<serde_json::Value>,
 ) -> Loaded {
-    let lib = fixture_library(Variant::Default, work);
     let mut manifest = serde_json::json!({
         "id": "test-echo",
         "name": "Test Echo",
@@ -117,6 +116,13 @@ fn load(
     if let Some(policy) = connection_policy {
         manifest["connectionPolicy"] = policy;
     }
+    load_manifest(work, &manifest)
+}
+
+/// Install the fixture with the complete `manifest` and load it through the
+/// runner.
+fn load_manifest(work: &Path, manifest: &serde_json::Value) -> Loaded {
+    let lib = fixture_library(Variant::Default, work);
     let installed = install_plugin(work, &lib, &manifest.to_string());
     let (host, registry) = host_for(&installed);
     let host = host.with_runner(PluginRunnerConfig::new(runner_binary()));
@@ -567,4 +573,72 @@ async fn a_fifo_in_scope_is_refused_without_blocking_the_bridge() {
             .await,
         "WRITE_DENIED"
     );
+}
+
+/// A plugin that declares a folder only in `filesystemReadPaths` (#7698)
+/// reads, stats and lists inside it through the bridge, and every write
+/// there — truncate, append, create — is a permission denial that leaves the
+/// folder untouched.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_only_root_is_readable_and_never_writable() {
+    let work = tempfile::TempDir::new().unwrap();
+    let outside = tempfile::TempDir::new().unwrap();
+    let logs = outside.path().join("logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    let log = logs.join("app.log");
+    std::fs::write(&log, b"line one").unwrap();
+    let plugin = load_manifest(
+        work.path(),
+        &serde_json::json!({
+            "id": "test-echo",
+            "name": "Test Echo",
+            "version": "0.1.0",
+            "author": "termiHub tests",
+            "description": "Bridge-over-IPC fixture",
+            "license": "MIT",
+            "apiVersion": "1.1",
+            "platforms": ["windows", "linux", "macos"],
+            "permissions": ["terminal", "filesystem"],
+            "filesystemReadPaths": [logs.to_str().unwrap()],
+            "extensions": {
+                "terminalBackend": {
+                    "connectionType": "probe",
+                    "displayName": "Probe",
+                    "configSchema": { "type": "object", "properties": {} }
+                }
+            }
+        }),
+    );
+    let path = |p: &Path| p.to_str().unwrap().to_owned();
+    let probe = |kind: &str, p: &Path| serde_json::json!({ "probe": kind, "probePath": path(p) });
+    let write = |kind: &str, p: &Path| {
+        serde_json::json!({ "probe": kind, "probePath": path(p), "probeData": "x" })
+    };
+
+    assert_eq!(plugin.probe(probe("readfile", &log)).await, "READ_OK:line one");
+    assert_eq!(plugin.probe(probe("statpath", &log)).await, "STAT_FILE:8");
+    assert_eq!(plugin.probe(probe("listdir", &logs)).await, "LIST_OK:app.log");
+
+    let fresh = logs.join("fresh.log");
+    for (kind, target) in [
+        ("writefile", &log),
+        ("appendfile", &log),
+        ("createfile", &fresh),
+        ("writefile", &fresh),
+    ] {
+        assert_eq!(
+            plugin.probe(write(kind, target)).await,
+            "WRITE_DENIED",
+            "{kind} {}",
+            target.display()
+        );
+    }
+    assert_eq!(std::fs::read(&log).unwrap(), b"line one", "unchanged");
+    assert!(!fresh.exists(), "nothing was created");
+
+    let denials = plugin.runner().bridge_denials();
+    assert_eq!(denials.len(), 4);
+    assert!(denials
+        .iter()
+        .all(|d| d.operation == "write_file" && d.reason == DenialReason::Permission));
 }

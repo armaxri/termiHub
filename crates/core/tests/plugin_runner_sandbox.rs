@@ -1504,3 +1504,62 @@ fn has_per_app_entry(acl: &str) -> bool {
         .filter_map(|token| token.strip_prefix("S-1-15-2-"))
         .any(|rest| rest.split('-').count() > 1)
 }
+
+/// A folder declared in `filesystemReadPaths` (#7698): the host's bridge reads
+/// inside it and refuses a write there, while the OS sandbox keeps the plugin's
+/// own syscalls out of it altogether — read and write alike, since declared
+/// folders are served only through the bridge and never added to the
+/// Seatbelt profile, the landlock ruleset or the AppContainer's ACLs.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_read_only_root_is_reached_only_through_the_bridge_and_only_for_reading() {
+    let work = tempfile::TempDir::new().unwrap();
+    // Outside `work`, which holds the plugins root and so counts as
+    // termiHub's config folder (#4293).
+    let outside = tempfile::TempDir::new().unwrap();
+    let logs = outside.path().join("logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join("app.log"), b"line one").unwrap();
+    let logs = PathBuf::from(canonical(&logs));
+    let log = logs.join("app.log");
+
+    let mut manifest: serde_json::Value = serde_json::from_str(PROBE_MANIFEST).unwrap();
+    manifest["permissions"] = serde_json::json!(["terminal", "network", "filesystem"]);
+    manifest["filesystemReadPaths"] = serde_json::json!([logs.to_str().unwrap()]);
+    let lib = fixture_library(Variant::Escape, work.path());
+    let installed = install_plugin(work.path(), &lib, &manifest.to_string());
+    let probe_plugin = Probe::load(installed, config()).expect("the probe loads");
+    if expect_confined() {
+        assert_eq!(probe_plugin.report().isolation(), Isolation::Full);
+    }
+
+    // Through the bridge: reading works.
+    let (_conn, mut rx) = probe_plugin
+        .session(serde_json::json!({ "probe": "readfile", "probePath": log.to_str().unwrap() }))
+        .await;
+    assert_eq!(read_line(&mut rx).await, "READ_OK:line one");
+    // Through the bridge: writing is refused.
+    let fresh = logs.join("fresh.log");
+    let (_conn, mut rx) = probe_plugin
+        .session(serde_json::json!({
+            "probe": "writefile", "probePath": fresh.to_str().unwrap(), "probeData": "x"
+        }))
+        .await;
+    assert_eq!(read_line(&mut rx).await, "WRITE_DENIED");
+
+    // Directly, inside the runner: the sandbox denies both.
+    if expect_confined() {
+        let (conn, mut rx) = probe_plugin.session(serde_json::json!({})).await;
+        let direct = logs.join("direct.log");
+        for (op, arg) in [
+            ("read", log.to_str().unwrap()),
+            ("list", logs.to_str().unwrap()),
+            ("write", direct.to_str().unwrap()),
+        ] {
+            let (allowed, line) = probe(conn.as_ref(), &mut rx, op, arg).await;
+            assert!(!allowed, "the sandbox let the plugin reach a declared root: {line}");
+        }
+        assert!(!direct.exists(), "the direct write created nothing");
+    }
+    assert_eq!(std::fs::read(&log).unwrap(), b"line one", "unchanged");
+    assert!(!fresh.exists(), "the bridged write created nothing");
+}
