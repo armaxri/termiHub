@@ -992,9 +992,10 @@ fn unexecutable_agent_bytes() -> Vec<u8> {
     bytes
 }
 
-/// End to end (#3064): the verified update stages and the swap
-/// succeeds, but the new binary cannot be `execve`d. The apply must revert the
-/// on-disk binary to the previous working one from `<exe>.backup`, keep the
+/// End to end (#3064, #7667): the verified update stages and the swap
+/// succeeds, but the new binary cannot start. The start probe (`<new> --version`)
+/// catches it before the re-exec, so the apply must revert the
+/// on-disk binary to the previous working one from `<exe>.previous`, keep the
 /// agent process alive and reachable on its original listener, leave no backup
 /// behind, and retain `pending_update` for a retry (the apply returned `Err`).
 ///
@@ -1016,7 +1017,7 @@ async fn failed_reexec_reverts_to_the_previous_binary() {
     let bin_path = agent.bin_path.clone();
     let backup_path = {
         let mut name = bin_path.file_name().unwrap().to_os_string();
-        name.push(".backup");
+        name.push(".previous");
         bin_path.with_file_name(name)
     };
 
@@ -1044,12 +1045,13 @@ async fn failed_reexec_reverts_to_the_previous_binary() {
         agent.stderr()
     );
 
-    // It failed at the re-exec — after a successful swap — and reverted, not
-    // at some earlier guard (which `failed_apply_keeps_pending_update` covers).
+    // It failed at the start probe — after a successful swap — and reverted,
+    // not at some earlier guard (which `failed_apply_keeps_pending_update`
+    // covers).
     let log = agent.stderr();
     assert!(
-        log.contains("re-exec of") && log.contains("failed"),
-        "the apply failed, but not at the re-exec.\n--- agent stderr ---\n{log}"
+        log.contains("did not start"),
+        "the apply failed, but not at the start probe.\n--- agent stderr ---\n{log}"
     );
     assert!(
         log.contains("restored the previous working binary"),

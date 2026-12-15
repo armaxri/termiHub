@@ -953,7 +953,7 @@ pub struct SessionManager {
 
 impl SessionManager {
     pub fn new(notification_tx: NotificationSender, registry: Arc<ConnectionTypeRegistry>) -> Self {
-        Self::with_deps(
+        let manager = Self::with_deps(
             notification_tx,
             registry,
             Arc::new(SystemDaemonLauncher),
@@ -961,7 +961,15 @@ impl SessionManager {
             Arc::new(SystemUpdateApplier),
         )
         .with_ki_prompt_hub(KiPromptHub::global())
-        .with_orphan_sweep(orphan_sweep::default_config())
+        .with_orphan_sweep(orphan_sweep::default_config());
+        // The state is loaded and migrated: this agent is healthy. A
+        // self-applied update's backup and boot check are no longer needed
+        // (#7667). A successful re-exec never returns, so this is the only
+        // place the new agent can clean up after its predecessor.
+        if let Ok(exe) = std::env::current_exe() {
+            cleanup_stale_update_backup(&exe);
+        }
+        manager
     }
 
     /// Scope the one-time orphan-file sweep (#2807) to `config`, or disable it
@@ -1039,14 +1047,6 @@ impl SessionManager {
             current_exe.as_deref(),
         ) {
             info!("Cleared an already-applied pending agent update from persisted state");
-            // Reaching here means this process is the freshly re-execed new
-            // binary, so the self-update backup (the previous binary, kept in
-            // case the re-exec failed) is no longer needed — remove it.
-            // A successful re-exec never returns, so this is the only place the
-            // new agent can clean up its predecessor's backup.
-            if let Some(exe) = current_exe.as_deref() {
-                cleanup_stale_update_backup(exe);
-            }
             // Persist the prune under the cross-process lock, re-pruning the
             // freshly read on-disk copy so a peer worker's concurrent write is
             // merged rather than clobbered.

@@ -174,6 +174,10 @@ describe("coordinated agent-update notice (#4489)", () => {
       expect(message).toBe("Couldn't reconnect to prod-box after the update.");
       expect(opts.id).toBe(TOAST_ID);
       expect(opts.action.label).toBe("Reconnect");
+      // #7667: a new agent that died at startup is rolled back on the next
+      // start, so the hint says so instead of a bare timeout.
+      expect(opts.description).toContain("may have failed to start");
+      expect(opts.description).toContain("restores the previous agent");
 
       opts.action.onClick();
       await vi.waitFor(() =>

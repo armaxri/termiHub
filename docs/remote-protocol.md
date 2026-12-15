@@ -1892,6 +1892,13 @@ Request a **deferred agent update**. The agent records a pending update in `stat
 
 Applying swaps the on-disk agent binary with the staged one and re-execs it (Unix only). The detached-daemon model means background sessions survive the swap and are recovered on the next connect, which reports the new version. Because the agent re-execs on a successful immediate apply, the current connection is torn down — the desktop should treat a subsequent disconnect as expected and reconnect.
 
+The swap keeps the previous binary as `<exe>.previous`, the same name the desktop's deploy uses for its backup. Two checks put it back when the new binary does not come up:
+
+- **Start probe.** Before the re-exec, `<new> --version` must print an agent version within 30 seconds. If it does not (a `dyld` failure, a crash, a hang), the previous binary is restored, the apply fails with `-32016`, and the agent keeps running.
+- **Boot check.** Right before the re-exec, the agent writes `<exe>.update-boot` with the new binary's SHA-256 and its own PID. The new agent removes the check and `<exe>.previous` once its state is loaded. If a later `--stdio` or `--listen` start finds the check still armed for a PID that is gone, the new binary's first start died before it was healthy. The agent then restores `<exe>.previous`, drops the staged update with that digest so it is not applied again, and execs the previous binary with the same arguments. A check armed for other bytes (the desktop deployed another binary since) is dropped, and the backup is left alone.
+
+If neither runs (the new binary never executes any code), the desktop's next deploy or update finds `<exe>.previous` and restores it.
+
 **Request:**
 
 ```json

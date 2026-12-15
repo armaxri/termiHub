@@ -360,7 +360,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         toast.error(`Couldn't reconnect to ${agentName} after the update.`, {
           id: toastId,
           description:
-            "The agent did not come back in time. Its sessions are kept and resume when you reconnect.",
+            "The agent did not come back in time; the new version may have failed to start. Reconnecting restores the previous agent if it did, and its sessions resume.",
           action: manualReconnectAction(get, agentId),
         });
         return;

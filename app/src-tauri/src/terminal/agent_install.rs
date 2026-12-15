@@ -112,7 +112,8 @@ pub struct InstallPlan {
 }
 
 /// Suffix of the previous-binary backup on POSIX hosts (`<path>.previous`).
-pub const POSIX_BACKUP_SUFFIX: &str = ".previous";
+/// The agent's self-update keeps its backup under the same name (#7667).
+pub const POSIX_BACKUP_SUFFIX: &str = termihub_core::agent_release_asset::AGENT_BACKUP_SUFFIX;
 
 /// File name of the previous-binary backup on Windows hosts. It keeps the
 /// `.exe` extension so `cmd`/PowerShell can still run it with `--version`.
@@ -1040,6 +1041,16 @@ mod tests {
     }
 
     // ── Previous-binary backup / restore (#5207) ───────────────────────
+
+    #[test]
+    fn posix_backup_is_the_name_the_agent_self_update_keeps() {
+        // The agent's self-apply keeps its previous binary under the same name,
+        // so the leftover-backup recovery repairs a failed self-update (#7667).
+        assert_eq!(
+            POSIX_BACKUP_SUFFIX,
+            termihub_core::agent_release_asset::AGENT_BACKUP_SUFFIX
+        );
+    }
 
     #[test]
     fn posix_plan_backs_up_and_restores_the_previous_binary() {

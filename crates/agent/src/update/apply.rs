@@ -16,8 +16,6 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use tracing::debug;
-#[cfg(unix)]
-use tracing::{info, warn};
 
 use super::build_version::{VersionPolicy, VersionPolicyError};
 #[cfg(unix)]
@@ -388,13 +386,11 @@ impl UpdateApplier for SystemUpdateApplier {
 /// re-execs itself with the same CLI arguments so the new code takes over
 /// immediately.
 ///
-/// Before the swap the currently-running binary is preserved as a sibling
-/// backup so a **failed re-exec** can restore it: if the newly-swapped
-/// binary cannot be `execve`d, this function restores the previously-working
-/// binary before returning the error, so the on-disk agent is always left in a
-/// runnable state — never a path with no working binary. A *successful* re-exec
-/// replaces this process image and never returns; the freshly-started new agent
-/// removes the leftover backup at startup (see [`cleanup_stale_update_backup`]).
+/// Before the swap the currently-running binary is preserved as
+/// `<exe>.previous`. The new binary must pass a start probe before the
+/// re-exec, and a boot check rolls it back when its first start dies before it
+/// is healthy (#7667). Whenever this returns, the previous binary is back in
+/// place. See [`super::rollback`].
 #[cfg(unix)]
 fn apply_update_binary(
     binary_path: &str,
@@ -485,55 +481,15 @@ fn apply_update_binary_confined(
     )?;
     check_version_policy(&verified, pinned_version, version_policy)?;
 
-    let backup = backup_path_for(&current);
-
-    // Preserve the currently-running (working) binary. A *copy* — not a rename —
-    // so `current` is never absent: the live swap below stays an atomic same-dir
-    // rename over an always-present target.
-    back_up_current_binary(&current, &backup)
-        .with_context(|| format!("back up current agent binary at {}", current.display()))?;
-
-    if let Err(e) = install_verified(verified, &current)
-        .with_context(|| format!("replace agent binary at {}", current.display()))
-    {
-        // The swap failed before any re-exec: `current` still holds the old
-        // binary (the atomic rename either never ran or left it intact). Drop the
-        // backup we just made so it does not linger.
-        let _ = std::fs::remove_file(&backup);
-        return Err(e);
-    }
-
-    // `reexec` replaces the process image on success and never returns; reaching
-    // the next line means the exec itself failed and `current` now holds the
-    // (possibly bad) NEW binary.
-    let exec_result = reexec(&current);
-
-    match restore_backup(&backup, &current) {
-        Ok(()) => {
-            info!(
-                "re-exec of updated agent failed; restored the previous working binary at {}",
-                current.display()
-            );
-            exec_result
-        }
-        Err(restore_err) => {
-            // The exec failed AND the revert failed: the on-disk binary may be
-            // the un-runnable new one. Surface both so this never fails silently.
-            warn!(
-                "re-exec of updated agent failed and restoring the backup binary \
-                 ALSO failed: {restore_err:#}; on-disk agent at {} may be the \
-                 un-runnable new binary",
-                current.display()
-            );
-            exec_result.with_context(|| {
-                format!(
-                    "re-exec failed and backup restore also failed ({restore_err:#}); \
-                     on-disk agent at {} may be un-runnable",
-                    current.display()
-                )
-            })
-        }
-    }
+    // The verified digest names the new binary in the boot check (#7667).
+    let digest = expected_sha256.unwrap_or_default();
+    super::rollback::swap_and_reexec(
+        verified,
+        &current,
+        digest,
+        |exe| super::rollback::probe_starts(exe, super::rollback::PROBE_TIMEOUT),
+        super::rollback::reexec,
+    )
 }
 
 /// Run the apply-time guards — confinement, private staging,
@@ -652,82 +608,6 @@ fn check_expected_digest(
     Ok(())
 }
 
-/// Path of the sibling backup kept for the current agent binary during a
-/// self-update: `<exe>.backup`, in the same directory as `exe`.
-///
-/// A deterministic name (rather than a unique one) is deliberate: there is only
-/// ever one live binary being replaced, and the freshly-started agent must be
-/// able to find and clean up the leftover backup after a successful re-exec
-/// without knowing a random name. Each apply overwrites any stale backup.
-#[cfg(unix)]
-fn backup_path_for(exe: &Path) -> PathBuf {
-    let mut name = exe
-        .file_name()
-        .map(|n| n.to_os_string())
-        .unwrap_or_default();
-    name.push(".backup");
-    exe.with_file_name(name)
-}
-
-/// Copy the currently-running binary at `current` to `backup` (overwriting any
-/// stale backup), preserving its contents and mode. Used so a failed re-exec can
-/// restore a runnable binary. A copy (not a rename) keeps `current` in place so
-/// the live swap never has a window with no target.
-#[cfg(unix)]
-fn back_up_current_binary(current: &Path, backup: &Path) -> anyhow::Result<()> {
-    use anyhow::Context;
-
-    std::fs::copy(current, backup).with_context(|| {
-        format!(
-            "copy current binary {} -> backup {}",
-            current.display(),
-            backup.display()
-        )
-    })?;
-    Ok(())
-}
-
-/// Restore the backup binary at `backup` over `dst`, atomically, to revert a
-/// failed re-exec.
-///
-/// `backup` is a sibling of `dst`, so the rename is a same-directory move: `dst`
-/// transitions atomically from the bad new binary back to the previously-working
-/// one and is never absent. The rename consumes `backup`, which doubles as its
-/// cleanup. Factored out so the revert path is unit-testable without a real exec.
-#[cfg(unix)]
-fn restore_backup(backup: &Path, dst: &Path) -> anyhow::Result<()> {
-    use anyhow::Context;
-
-    std::fs::rename(backup, dst)
-        .with_context(|| format!("restore backup {} over {}", backup.display(), dst.display()))
-}
-
-/// Remove a leftover self-update backup binary sitting next to `exe`, if any.
-///
-/// A *successful* update re-execs and never returns, so the process that made
-/// the backup cannot delete it — the freshly-started agent does so here, at
-/// startup, once it has confirmed it is the newly-applied binary. A missing
-/// backup (the common case, no update just happened) is not an error. Best
-/// effort: a failure to remove is logged, never fatal, so it can never block the
-/// agent from starting.
-#[cfg(unix)]
-pub fn cleanup_stale_update_backup(exe: &Path) {
-    let backup = backup_path_for(exe);
-    match std::fs::remove_file(&backup) {
-        Ok(()) => debug!("Removed leftover self-update backup {}", backup.display()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => debug!(
-            "Could not remove leftover self-update backup {}: {e}",
-            backup.display()
-        ),
-    }
-}
-
-/// Non-Unix stub: no in-place binary swap (and so no backup) on non-Unix
-/// platforms. A no-op keeps the startup call site platform-agnostic.
-#[cfg(not(unix))]
-pub fn cleanup_stale_update_backup(_exe: &Path) {}
-
 /// Non-Unix stub: applying a deferred update is only supported on Unix, where a
 /// running executable can be replaced in place. Returns an error so the caller
 /// surfaces it; keeps Windows/other builds compiling.
@@ -764,7 +644,10 @@ pub(super) fn new_staging_temp(dir: &Path) -> anyhow::Result<tempfile::NamedTemp
 /// complete new one. The mode is set through the open handle, so the file
 /// renamed into place is the very file whose bytes were verified.
 #[cfg(unix)]
-fn install_verified(verified: tempfile::NamedTempFile, dst: &Path) -> anyhow::Result<()> {
+pub(super) fn install_verified(
+    verified: tempfile::NamedTempFile,
+    dst: &Path,
+) -> anyhow::Result<()> {
     use anyhow::Context;
     use std::os::unix::fs::PermissionsExt;
 
@@ -783,49 +666,11 @@ fn install_verified(verified: tempfile::NamedTempFile, dst: &Path) -> anyhow::Re
     Ok(())
 }
 
-/// Re-exec `exe` with the current process's CLI arguments. On success this
-/// replaces the process image and never returns; it only returns on failure.
-///
-/// Uses a plain `execv(2)`, **not** `std::process::Command::exec`. The latter
-/// calls `execvp(3)`, which on `ENOEXEC` (a file the kernel does not recognise
-/// as an executable — a corrupt or wrong-format update binary) silently retries
-/// the file under `/bin/sh`. That "exec" succeeds, the shell then refuses the
-/// binary and exits, and the agent is gone without the revert in
-/// [`apply_update_binary_confined`] ever running — leaving the un-runnable new
-/// binary on disk (#3064). `execv` has no such fallback: it returns the error,
-/// so the backup is restored and the agent keeps running.
-#[cfg(unix)]
-fn reexec(exe: &Path) -> anyhow::Result<()> {
-    use anyhow::Context;
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
-
-    let path = CString::new(exe.as_os_str().as_bytes())
-        .with_context(|| format!("re-exec of {} failed: NUL in path", exe.display()))?;
-    // argv[0] is the executable path (as `Command` sets it), then the original
-    // arguments byte-for-byte.
-    let mut argv = vec![path.clone()];
-    for arg in std::env::args_os().skip(1) {
-        argv.push(
-            CString::new(arg.as_bytes())
-                .with_context(|| format!("re-exec of {} failed: NUL in argument", exe.display()))?,
-        );
-    }
-    // `execv` replaces the current image with `exe`; control only returns here
-    // if the exec itself failed.
-    let err = match nix::unistd::execv(&path, &argv) {
-        Ok(never) => match never {},
-        Err(errno) => std::io::Error::from(errno),
-    };
-    Err(anyhow::anyhow!(
-        "re-exec of {} failed: {err}",
-        exe.display()
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::update::rollback::{back_up_current_binary, backup_path_for, restore_backup};
 
     #[test]
     fn applies_only_when_idle_and_pending() {
@@ -1083,62 +928,6 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn backup_path_is_a_backup_suffixed_sibling() {
-        let p = Path::new("/opt/termihub/termihub-agent");
-        assert_eq!(
-            backup_path_for(p),
-            PathBuf::from("/opt/termihub/termihub-agent.backup")
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn back_up_current_binary_copies_bytes_and_keeps_the_original() {
-        let dir = tempfile::tempdir().unwrap();
-        let current = dir.path().join("running-agent");
-        std::fs::write(&current, b"WORKING-BINARY").unwrap();
-        let backup = backup_path_for(&current);
-
-        back_up_current_binary(&current, &backup).unwrap();
-
-        assert_eq!(
-            std::fs::read(&backup).unwrap(),
-            b"WORKING-BINARY",
-            "backup must hold the original bytes"
-        );
-        assert!(
-            current.exists(),
-            "the original binary must stay in place (copy, not move)"
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn restore_backup_restores_the_original_bytes_and_consumes_the_backup() {
-        // The revert path exercised directly, without a real exec: `dst` holds
-        // the bad new binary, `backup` the previous working one; restoring must
-        // leave `dst` byte-identical to the original and remove the backup.
-        let dir = tempfile::tempdir().unwrap();
-        let dst = dir.path().join("running-agent");
-        let backup = backup_path_for(&dst);
-        std::fs::write(&dst, b"BAD-NEW-BINARY").unwrap();
-        std::fs::write(&backup, b"GOOD-OLD-BINARY").unwrap();
-
-        restore_backup(&backup, &dst).unwrap();
-
-        assert_eq!(
-            std::fs::read(&dst).unwrap(),
-            b"GOOD-OLD-BINARY",
-            "revert must restore the previously-working binary"
-        );
-        assert!(
-            !backup.exists(),
-            "the backup is consumed by the atomic restore"
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
     fn back_up_replace_restore_round_trips_to_the_original_binary() {
         // The full revert-on-failure sequence minus the exec: back up the working
         // binary, swap in a (bad) new one, then restore. The on-disk binary must
@@ -1169,24 +958,6 @@ mod tests {
         let mode = std::fs::metadata(&current).unwrap().permissions().mode();
         assert_ne!(mode & 0o111, 0, "restored binary must stay executable");
         assert!(!backup.exists(), "backup consumed by restore");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn cleanup_stale_update_backup_removes_backup_and_tolerates_a_missing_one() {
-        let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join("running-agent");
-        std::fs::write(&exe, b"AGENT").unwrap();
-        let backup = backup_path_for(&exe);
-        std::fs::write(&backup, b"OLD-AGENT").unwrap();
-
-        cleanup_stale_update_backup(&exe);
-        assert!(!backup.exists(), "a leftover backup must be removed");
-        assert!(exe.exists(), "the live binary must be untouched");
-
-        // A second call with no backup present must be a no-op, never an error.
-        cleanup_stale_update_backup(&exe);
-        assert!(exe.exists());
     }
 
     // ── Staging-dir confinement of the update binary path ─────────────────
