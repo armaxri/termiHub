@@ -123,6 +123,9 @@ class TestProductRunCredentialFeedback(
             "The switch to the OS Keychain names the move and says what happens to the vault",
             expect="#5629/#5837: 'Move 1 saved password to the OS Keychain?' with a 'Move to OS "
             "Keychain' button and a line saying the master-password vault is kept",
+            # The step cancels the dialog, so its capture is taken while the
+            # dialog shows, not at the step's end on the Settings page (#7622).
+            expect_testid="confirm-switch-dialog",
         ):
             self.require("cred-feedback.switch-once")
             self.wait(self.credential_store_unlocked_master_password, what="the unlocked store")
@@ -145,6 +148,9 @@ class TestProductRunCredentialFeedback(
             action = self.driver.get_text("confirm-switch-confirm-btn").strip()
             self.evidence(f"confirmation {text!r}; action {action!r}")
             try:
+                # The main capture, once the dialog rendered and settled, before
+                # the cancel below closes it (#7622).
+                self.shot()
                 # Named for this platform's store (#7183).
                 want = f"Move to {credential_store_name().label}"
                 assert action == want, action
