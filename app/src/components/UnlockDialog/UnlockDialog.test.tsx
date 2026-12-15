@@ -334,7 +334,7 @@ describe("UnlockDialog", () => {
 
   it("reset affordance calls resetCredentialStore and closes the dialog", async () => {
     mockedUnlock.mockRejectedValueOnce({ message: "corrupt", corrupted: true });
-    mockedReset.mockResolvedValueOnce(undefined);
+    mockedReset.mockResolvedValueOnce({ backupPath: null });
     const onOpenChange = vi.fn();
     await act(async () => {
       root.render(<UnlockDialog open={true} onOpenChange={onOpenChange} />);
@@ -353,7 +353,7 @@ describe("UnlockDialog", () => {
 
   it("shows the reset message as a toast after the dialog closed (#6718)", async () => {
     mockedUnlock.mockRejectedValueOnce({ message: "corrupt", corrupted: true });
-    mockedReset.mockResolvedValueOnce(undefined);
+    mockedReset.mockResolvedValueOnce({ backupPath: null });
     const calls = recordToastCalls(vi.spyOn(toast, "success"));
     // A parent that really closes the dialog.
     const onOpenChange = (open: boolean) =>
@@ -370,10 +370,92 @@ describe("UnlockDialog", () => {
     expect(query("unlock-dialog-input")).toBeNull();
     expect(calls).toEqual([
       {
-        message: "Credential store reset — set a new master password to start over",
+        message: "Credential store reset. Set a new master password to start over.",
         inline: false,
       },
     ]);
+  });
+
+  // --- #7669: a read error offers a retry; a reset keeps a backup ---
+
+  it("offers a retry, not a reset, when the store file cannot be read", async () => {
+    mockedUnlock.mockRejectedValueOnce({
+      message: "Could not read the credential store: Permission denied (os error 13)",
+      corrupted: false,
+      unreadable: true,
+    });
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} />);
+    });
+
+    await submitPassword("my-password");
+
+    // No destructive affordance for a file that is merely unreadable.
+    expect(query("unlock-dialog-reset")).toBeNull();
+    const error = query("unlock-dialog-error")?.textContent ?? "";
+    expect(error).toContain("Could not read the credential store");
+    expect(error).toContain("Permission denied");
+    expect(error).toContain("Try again");
+    expect(error).not.toContain("Incorrect master password");
+    expect(error).not.toMatch(/corrupt/i);
+    // The retry is one click: the password stays and the button says so.
+    expect((query("unlock-dialog-input") as HTMLInputElement).value).toBe("my-password");
+    const retry = query("unlock-dialog-unlock") as HTMLButtonElement;
+    expect(retry.textContent).toBe("Try again");
+    expect(retry.disabled).toBe(false);
+  });
+
+  it("retrying after a read error unlocks with the same password", async () => {
+    mockedUnlock
+      .mockRejectedValueOnce({ message: "busy", corrupted: false, unreadable: true })
+      .mockResolvedValueOnce(undefined);
+    const onOpenChange = vi.fn();
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={onOpenChange} />);
+    });
+
+    await submitPassword("my-password");
+    await act(async () => {
+      (query("unlock-dialog-unlock") as HTMLButtonElement).click();
+    });
+
+    expect(mockedUnlock).toHaveBeenCalledTimes(2);
+    expect(mockedUnlock).toHaveBeenLastCalledWith("my-password");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("names the kept backup file after a reset", async () => {
+    mockedUnlock.mockRejectedValueOnce({ message: "corrupt", corrupted: true });
+    mockedReset.mockResolvedValueOnce({
+      backupPath: "/cfg/credentials.enc.reset-20261215T101500Z",
+    });
+    const calls = recordToastCalls(vi.spyOn(toast, "success"));
+    const onOpenChange = (open: boolean) =>
+      root.render(<UnlockDialog open={open} onOpenChange={onOpenChange} />);
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={onOpenChange} />);
+    });
+
+    await submitPassword("anything");
+    await act(async () => {
+      (query("unlock-dialog-reset") as HTMLButtonElement).click();
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].message).toContain("/cfg/credentials.enc.reset-20261215T101500Z");
+  });
+
+  it("says the corrupt-store reset keeps a backup of the old file", async () => {
+    mockedUnlock.mockRejectedValueOnce({ message: "corrupt", corrupted: true });
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} />);
+    });
+
+    await submitPassword("anything");
+
+    const error = query("unlock-dialog-error")?.textContent ?? "";
+    expect(error).toMatch(/backup/i);
+    expect(error).not.toMatch(/will be lost/i);
   });
 
   // --- #5838: a plain field and a short reset link ---
@@ -450,20 +532,21 @@ describe("UnlockDialog", () => {
       forgot.click();
     });
 
-    // A confirm dialog appears warning that the reset is irreversible.
+    // A confirm dialog appears warning that every saved password goes.
     expect(query("unlock-dialog-reset-confirm")).not.toBeNull();
-    expect(document.body.textContent).toMatch(/permanently|cannot be undone/i);
-    // #5838: the confirm says it deletes every saved password, on its button too.
-    expect(query("unlock-dialog-reset-confirm")!.textContent).toContain(
-      "permanently deletes all saved passwords"
-    );
-    expect(query("confirm-dialog-confirm")?.textContent).toBe("Delete all saved passwords");
+    // #5838: the confirm says it removes every saved password, on its button too.
+    const confirmText = query("unlock-dialog-reset-confirm")!.textContent ?? "";
+    expect(confirmText).toContain("removes all saved passwords");
+    // #7669: it names the backup it keeps instead of claiming a permanent delete.
+    expect(confirmText).toContain("credentials.enc.reset-");
+    expect(confirmText).not.toMatch(/permanently|cannot be undone/i);
+    expect(query("confirm-dialog-confirm")?.textContent).toBe("Remove all saved passwords");
     // The store is NOT reset until the user confirms.
     expect(mockedReset).not.toHaveBeenCalled();
   });
 
   it("resets the store only after the forgot-password confirm is accepted", async () => {
-    mockedReset.mockResolvedValueOnce(undefined);
+    mockedReset.mockResolvedValueOnce({ backupPath: null });
     const onOpenChange = vi.fn();
     await act(async () => {
       root.render(<UnlockDialog open={true} onOpenChange={onOpenChange} />);
