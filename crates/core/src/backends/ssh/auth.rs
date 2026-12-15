@@ -1059,6 +1059,10 @@ mod tests {
 pub(super) mod unattended_tests;
 
 #[cfg(test)]
+#[path = "auth_key_passphrase_tests.rs"]
+mod key_passphrase_tests;
+
+#[cfg(test)]
 #[path = "auth_progress_tests.rs"]
 mod progress_tests;
 
