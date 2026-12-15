@@ -165,6 +165,15 @@ A transfer never destroys the user's file before the new one is complete:
   will not rename over a file, an agent without `fileReplace`), the transfer writes in place, its
   row is flagged `inPlace`, and its Cancel says the remote file may be left partly written. A
   cancel removes only what the transfer created.
+- **Permission bits of a new file.** A file a transfer creates carries its source's `rwx` bits
+  (`mode & 0o777`, never setuid, setgid or sticky), as OpenSSH `sftp` does: a `0600` secret stays
+  `0600` and a `0755` script keeps `+x`. This holds for uploads, downloads, local copies and copies
+  between sessions over SFTP, Docker and agent-hosted sessions (`crates/core/src/files/transfer/mode.rs`).
+  While its bytes arrive the file (the partial, or a new in-place destination) is owner-only
+  (`0600`); the source's bits are applied once it is complete, before the final rename. A file that
+  replaces an existing one takes that file's bits instead. Where the source's bits are unknown (a
+  Windows source, FTP, an agent without `connection.files.set_permissions`), the file gets the
+  defaults. Setting the bits is best-effort and never fails a finished transfer.
 - The embedded TFTP server receives uploads the same way, and the HTTP and TFTP servers serve a
   path only when it lies inside the shared folder after following every symlink
   (`crates/core/src/embedded_servers/confine.rs`).
