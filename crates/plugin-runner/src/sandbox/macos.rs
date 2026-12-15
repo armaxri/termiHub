@@ -29,6 +29,13 @@
 //! denied home folder. No other `mach-lookup` rule is needed: dyld's shared
 //! cache and libSystem are mapped before the profile is applied.
 //!
+//! The data folder is no stepping stone (#7685): Seatbelt checks `link(2)`
+//! and `rename(2)` against the outside path too, so hard-linking a file of
+//! the denied home (or of anywhere else outside) into the data folder, and
+//! renaming a file into or out of it, are refused with `EPERM`; a symlink in
+//! the data folder may be created, but opening its outside target is
+//! refused. `plugin_runner_sandbox.rs` in `termihub-core` asserts this.
+//!
 //! **Default-allowed operations (#4342).** `(deny default)` does not
 //! cover every operation: on macOS 26, reading another process's information
 //! (`proc_listallpids`, `proc_pidinfo`, `proc_pidpath` and, through an
