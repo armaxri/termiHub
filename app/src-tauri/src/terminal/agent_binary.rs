@@ -88,17 +88,6 @@ fn bundled_binary_path(resource_dir: &Path, arch_suffix: &str) -> PathBuf {
     resource_dir.join(agent_release_asset_name(arch_suffix))
 }
 
-/// Look for a cached binary. Returns `Some(path)` if it exists and is non-empty.
-pub fn find_cached_binary(version: &str, arch_suffix: &str) -> Option<PathBuf> {
-    let path = cached_binary_path(version, arch_suffix);
-    if is_nonempty_file(&path) {
-        debug!("Found cached agent binary: {}", path.display());
-        Some(path)
-    } else {
-        None
-    }
-}
-
 /// Look for a bundled binary in the Tauri resource directory.
 ///
 /// The binary is expected at `resources/<asset>` inside the app bundle, where
@@ -1093,12 +1082,7 @@ mod tests {
     }
 
     #[test]
-    fn find_cached_binary_nonexistent() {
-        assert!(find_cached_binary("99.99.99", "linux-x64").is_none());
-    }
-
-    #[test]
-    fn find_cached_binary_with_tempdir() {
+    fn cached_binary_path_includes_version() {
         let tmpdir = tempfile::tempdir().unwrap();
         let version_dir = tmpdir.path().join("0.1.0");
         fs::create_dir_all(&version_dir).unwrap();
