@@ -155,7 +155,7 @@ pub type PluginStatPathFn = unsafe extern "C" fn(
 /// the directory's entry names into `out_entries` as owned bytes using a
 /// length-prefixed framing (a `u32_le` count, then each name as a `u32_le`
 /// length followed by its lossy-UTF-8 bytes). This is unambiguous for names
-/// containing any byte, including newlines (CORE-035); decode it with
+/// containing any byte, including newlines; decode it with
 /// [`PluginHostBridge::list_dir`], which is the symmetric reader.
 pub type PluginListDirFn = unsafe extern "C" fn(
     ctx: *mut c_void,
@@ -351,7 +351,7 @@ impl PluginHostBridge {
     /// The host frames the entries with an unambiguous length-prefixed encoding
     /// (a `u32_le` count, then each name as a `u32_le` length followed by its
     /// bytes) so a name that legally contains a newline is returned as a single
-    /// entry rather than being split (CORE-035). A truncated or malformed buffer
+    /// entry rather than being split. A truncated or malformed buffer
     /// is decoded defensively — it yields the entries that parse cleanly and
     /// stops, never panicking.
     pub fn list_dir(&self, path: &str) -> Result<Vec<String>, PluginError> {
@@ -732,7 +732,7 @@ mod tests {
 
     #[test]
     fn name_with_newline_round_trips_as_one_entry() {
-        // The whole point of CORE-035: a filename containing a newline must come
+        // The whole point of the encoding: a filename containing a newline must come
         // back as a single entry, not split into two.
         let encoded = encode(&[b"normal.txt", b"weird\nname.txt", b"another"]);
         let decoded = decode_dir_entries(&encoded);
@@ -880,7 +880,7 @@ mod interrupted_tests {
 #[cfg(test)]
 mod teardown_tests {
     //! FFI teardown/drop soundness for the two owned handles this module hands a
-    //! plugin (TBE-010): the mediated TCP stream and the capability bridge. Each
+    //! plugin: the mediated TCP stream and the capability bridge. Each
     //! must run its host-provided destructor exactly once on drop (no double-free,
     //! no leak), and a "no resource" sentinel (null stream / absent destructor)
     //! must drop as a harmless no-op rather than dereferencing a null pointer.

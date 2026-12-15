@@ -2,14 +2,14 @@ use super::ext_clipboard::{self, ExtClipboardError, ExtMsg, MAX_EXT_CLIPBOARD_WI
 use crate::{DesktopSizeRequest, PixelFormat, Rect, VncEncoding, VncError};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// Largest `ServerCutText` payload accepted from the server (termiHub fork,
-/// PROD-021). The length is server-chosen and untrusted: upstream allocated it
+/// Largest `ServerCutText` payload accepted from the server (termiHub fork).
+/// The length is server-chosen and untrusted: upstream allocated it
 /// verbatim, so a hostile server could announce 4 GiB. A larger payload is read
 /// and discarded in bounded chunks (keeping the stream in sync) and surfaced as
 /// [`ServerMsg::ServerCutTextDropped`].
 pub(crate) const MAX_SERVER_CUT_TEXT_BYTES: u32 = 16 * 1024 * 1024;
 
-/// Decode `ServerCutText` bytes (termiHub fork, PROD-021). RFB specifies
+/// Decode `ServerCutText` bytes (termiHub fork). RFB specifies
 /// ISO-8859-1 (Latin-1), but many servers send UTF-8 in practice; a payload that
 /// is valid UTF-8 is taken as UTF-8, anything else is decoded as Latin-1 (every
 /// byte maps to the code point of the same value) so accented text survives
@@ -21,7 +21,7 @@ pub(crate) fn decode_cut_text(bytes: Vec<u8>) -> String {
     }
 }
 
-/// Encode text for `ClientCutText` (termiHub fork, PROD-021): Latin-1 as RFB
+/// Encode text for `ClientCutText` (termiHub fork): Latin-1 as RFB
 /// specifies when every character is representable (U+0000..=U+00FF), otherwise
 /// UTF-8 — the standard clipboard has no way to carry those characters, and
 /// UTF-8 is what servers that deviate from the spec expect.
@@ -179,7 +179,7 @@ pub(super) enum ServerMsg {
     Bell,
     ServerCutText(String),
     /// A `ServerCutText` over [`MAX_SERVER_CUT_TEXT_BYTES`] was discarded
-    /// (termiHub fork, PROD-021); carries the announced length.
+    /// (termiHub fork); carries the announced length.
     ServerCutTextDropped(u32),
     /// An extended `ServerCutText` (termiHub fork, #3472).
     ExtendedClipboard(ExtMsg),

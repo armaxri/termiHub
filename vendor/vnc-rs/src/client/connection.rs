@@ -813,17 +813,14 @@ where
                 output_func(VncEvent::Text(text)).await?;
             }
             ServerMsg::ServerCutTextDropped(len) => {
-                warn!(
-                    len,
-                    "discarded an oversize ServerCutText (termiHub PROD-021 cap)"
-                );
+                warn!(len, "discarded an oversize ServerCutText (termiHub cap)");
             }
             ServerMsg::ExtendedClipboard(msg) => {
                 let reaction = lock_clipboard(clipboard_state).on_server(msg);
                 if reaction.dropped != 0 {
                     warn!(
                         formats = reaction.dropped,
-                        "dropped over-cap extended clipboard data (termiHub PROD-021 cap)"
+                        "dropped over-cap extended clipboard data (termiHub cap)"
                     );
                 }
                 for reply in reaction.replies {

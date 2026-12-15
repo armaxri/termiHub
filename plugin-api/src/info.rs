@@ -23,7 +23,7 @@ pub struct PluginInfo {
     /// `termihub_plugin_abi_version` returns; the host refuses a plugin whose
     /// two reports disagree.
     pub api_version: u32,
-    // --- ABI 1.1 (PLG-013): the build toolchain. ---
+    // --- ABI 1.1: the build toolchain. ---
     /// **ABI 1.1.** The rustc that built the plugin, `"<release> (<commit-hash>)"`
     /// — [`BUILD_RUSTC`](crate::toolchain::BUILD_RUSTC) of the plugin's copy of
     /// this crate. The host reads it only from a plugin whose ABI supports 1.1
@@ -121,7 +121,7 @@ impl PluginInfo {
 /// struct. This is the append-only pattern ABI 1.x minors follow for host-owned,
 /// by-pointer structs (see [`crate::version`]); both fields are part of ABI 1.0.
 ///
-/// `host_context` is the **ABI 1.1** append (PLG-014): a pointer to the
+/// `host_context` is the **ABI 1.1** append: a pointer to the
 /// [`PluginHostContext`] — host version, the plugin's data directory, logging and
 /// cancellation. It is null for a plugin built for ABI 1.0 (which never reads it)
 /// and non-null for every plugin built for 1.1 or later. Read it through

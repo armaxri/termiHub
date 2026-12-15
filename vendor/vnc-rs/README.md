@@ -30,8 +30,8 @@ See [armaxri/termiHub#1714](https://github.com/armaxri/termiHub/issues/1714).
   anonymous ciphers that rustls does not support and are not negotiated.
 - Adds `VncConnector::set_vencrypt(...)` to opt a connection into VeNCrypt.
 - Adds `VncError::Vencrypt` / `VncError::Tls` variants.
-- Makes the standard RFB clipboard encoding-correct and bounded (PROD-021,
-  `src/client/messages.rs`): `ServerCutText` is decoded as UTF-8 when valid and
+- Makes the standard RFB clipboard encoding-correct and bounded
+  (`src/client/messages.rs`): `ServerCutText` is decoded as UTF-8 when valid and
   as Latin-1 (the RFB-specified encoding) otherwise, instead of
   `from_utf8_lossy`; `ClientCutText` is sent as Latin-1 when every character is
   representable and as UTF-8 otherwise; and a `ServerCutText` longer than

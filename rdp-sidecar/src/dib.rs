@@ -1,4 +1,4 @@
-//! DIB ↔ RGBA conversion for the CLIPRDR image clipboard (PROD-021).
+//! DIB ↔ RGBA conversion for the CLIPRDR image clipboard.
 //!
 //! The converter moved to `termihub_core::connection::clipboard_dib` (#3472) so
 //! the VNC backend's Extended Clipboard `dib` format shares the same bounded

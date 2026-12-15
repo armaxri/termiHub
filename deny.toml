@@ -143,7 +143,7 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # silently regressing to a yanked release, which is the concrete failure mode.
 #
 # The exact pre-release set is also pinned as a reviewed allowlist in
-# .github/prerelease-allowlist.json (SUP-002): scripts/internal/
+# .github/prerelease-allowlist.json: scripts/internal/
 # check-prerelease-crates.mjs fails a PR that locks any pre-release version not
 # listed there (root Cargo.lock and rdp-sidecar/Cargo.lock), or leaves a stale
 # entry behind.

@@ -14,7 +14,7 @@
 //! Text bridging is **both ways** (#1756): CF_UNICODETEXT preferred, CF_TEXT as
 //! a fallback.
 //!
-//! ## Images (PROD-021) — both ways, capped
+//! ## Images — both ways, capped
 //!
 //! A remote image copy (`CF_DIB`, else `CF_DIBV5`) is pasted and converted to
 //! top-down RGBA by [`crate::dib`], then surfaced to the host as
@@ -129,7 +129,7 @@ pub enum ClipboardEvent {
     InitiatePaste(ClipboardFormatId),
     /// Text received from the remote clipboard, ready to hand to the host over IPC.
     RemoteText(String),
-    /// An image received from the remote clipboard (PROD-021), already decoded
+    /// An image received from the remote clipboard, already decoded
     /// from its DIB and checked against the clipboard-image caps.
     RemoteImage(ClipboardImage),
     /// The remote wants our local clipboard data in this format; respond with a
@@ -191,7 +191,7 @@ pub fn preferred_text_format(formats: &[ClipboardFormat]) -> Option<ClipboardFor
     }
 }
 
-/// Pick the image format to paste from a remote copy (PROD-021): `CF_DIB`
+/// Pick the image format to paste from a remote copy: `CF_DIB`
 /// preferred (Windows synthesizes it for every bitmap copy), `CF_DIBV5` as a
 /// fallback. `None` when the remote offered no DIB.
 pub fn preferred_image_format(formats: &[ClipboardFormat]) -> Option<ClipboardFormatId> {
@@ -201,7 +201,7 @@ pub fn preferred_image_format(formats: &[ClipboardFormat]) -> Option<ClipboardFo
 }
 
 /// What the host last placed on the local clipboard for the remote to paste:
-/// text (#1756) or an image (PROD-021). The most recent local action wins, as
+/// text (#1756) or an image. The most recent local action wins, as
 /// with a native clipboard.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum LocalClipboard {
@@ -374,7 +374,7 @@ pub struct SidecarClipboardBackend {
     /// The format of the most recent *text* paste we initiated, so the eventual
     /// `on_format_data_response` knows how to decode the bytes.
     pending_paste_format: Option<ClipboardFormatId>,
-    /// The image format of an in-flight image paste (PROD-021), so the eventual
+    /// The image format of an in-flight image paste, so the eventual
     /// `on_format_data_response` decodes the bytes as a DIB.
     pending_image_format: Option<ClipboardFormatId>,
     /// An image format to paste once the in-flight text paste completes — a copy
@@ -666,7 +666,7 @@ impl SidecarClipboardBackend {
         }
     }
 
-    /// Request the remote's image data in `format` (PROD-021).
+    /// Request the remote's image data in `format`.
     fn start_image_paste(&mut self, format: ClipboardFormatId) {
         self.pending_image_format = Some(format);
         self.emit(ClipboardEvent::InitiatePaste(format));

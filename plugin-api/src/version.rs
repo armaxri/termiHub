@@ -3,7 +3,7 @@
 //! This is the **single authoritative** version of the plugin contract. A
 //! plugin's `cdylib` exports it (via `termihub_plugin_abi_version`) and the host
 //! gates the load on it; the manifest's `apiVersion` is a checked **mirror** of
-//! the same number, never an independent one (PLG-002).
+//! the same number, never an independent one.
 //!
 //! # Compatibility rule
 //!

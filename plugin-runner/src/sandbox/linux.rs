@@ -94,7 +94,7 @@ const SYSTEM_READ_DIRS: &[&str] = &[
     "/dev/zero",
 ];
 
-/// The TLS trust store, read-only (#4342, PLG2-004): a plugin does TLS itself
+/// The TLS trust store, read-only (#4342): a plugin does TLS itself
 /// over the socket the bridge passes in, so it must be able to load the
 /// system's CA certificates (`rustls-native-certs`, `openssl-probe`, OpenSSL's
 /// default paths). Only certificate bundles, their hashed folders and the
@@ -187,7 +187,7 @@ fn yama_ptrace_scope() -> Option<u32> {
 }
 
 /// Refuse reduced isolation where nothing protects other processes' memory
-/// (#4342, audit SEC2-003).
+/// (#4342).
 ///
 /// The runner is a same-user child of termiHub, and seccomp cannot filter
 /// paths, so without landlock a plugin can `open` any file — including
@@ -668,7 +668,7 @@ pub mod filters {
             libc::SYS_splice,
             libc::SYS_pipe2,
             libc::SYS_memfd_create,
-            // No inotify (#4342, SEC2-006): landlock does not mediate
+            // No inotify (#4342): landlock does not mediate
             // watches, which would report the names of files the user
             // creates or opens anywhere the plugin can name. `ENOSYS`.
             // Polling, events, timers.
@@ -1099,7 +1099,7 @@ mod tests {
         }
     }
 
-    /// #4342 (SEC2-006): no file-watching call passes the allow-list —
+    /// #4342: no file-watching call passes the allow-list —
     /// landlock does not mediate watches, so they would report file names
     /// from anywhere the plugin can name.
     #[test]
@@ -1124,7 +1124,7 @@ mod tests {
         }
     }
 
-    /// #4342 (PLG2-004): the distribution CA bundles are on the read-only
+    /// #4342: the distribution CA bundles are on the read-only
     /// list; private-key folders and `/etc` as a whole are not.
     #[test]
     fn the_trust_store_is_readable_but_nothing_more() {
@@ -1152,7 +1152,7 @@ mod tests {
         }
     }
 
-    /// #4342 (SEC2-003): reduced isolation needs landlock, the namespace
+    /// #4342: reduced isolation needs landlock, the namespace
     /// layer or Yama `ptrace_scope` ≥ 1; with none of them the setup fails.
     #[test]
     fn reduced_isolation_needs_some_proc_protection() {

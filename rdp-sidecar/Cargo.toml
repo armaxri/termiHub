@@ -18,7 +18,7 @@ publish = false
 # `[profile.release]` does NOT apply here — every setting must be restated, and
 # scripts/internal/check-crate-policy.mjs fails CI if these drift from the root:
 #
-# - `overflow-checks = true` (ERR-010 / PKG2-008): the sidecar parses untrusted
+# - `overflow-checks = true`: the sidecar parses untrusted
 #   RDP server traffic, and a silent integer wrap to a corrupt value is strictly
 #   worse than a fail-fast panic in a safety-critical build.
 # - `strip = "debuginfo"` (#4316): strip debug info but keep the symbol table,

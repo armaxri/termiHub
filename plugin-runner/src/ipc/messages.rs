@@ -27,10 +27,10 @@ pub struct Hello {
 pub struct Configure {
     /// Absolute path of the plugin's backend library (UTF-8).
     pub library_path: String,
-    /// Signed `sha256:` digest the library must match at load (CORE-034);
+    /// Signed `sha256:` digest the library must match at load;
     /// `None` for a legacy unsigned plugin.
     pub expected_digest: Option<String>,
-    /// The manifest `apiVersion` the library's ABI must mirror (PLG-002).
+    /// The manifest `apiVersion` the library's ABI must mirror.
     pub manifest_api_version: Option<String>,
     /// Whether the hash-bound trust acknowledgement accepted an unverifiable
     /// (ABI 1.0) toolchain for this exact library.
@@ -192,7 +192,7 @@ pub struct CreateSession {
     pub session_id: u32,
     /// The per-connection settings JSON.
     pub config_json: String,
-    /// The plugin-level settings JSON (PLG-008).
+    /// The plugin-level settings JSON.
     pub settings_json: String,
     /// The plugin's private data directory (ABI 1.1 host context), already
     /// created by the host; empty when there is none (an ABI 1.0 plugin, whose

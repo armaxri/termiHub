@@ -1,5 +1,5 @@
-//! The **host context** a backend receives at session creation (PLG-014, added
-//! in ABI **1.1**).
+//! The **host context** a backend receives at session creation (added in
+//! ABI **1.1**).
 //!
 //! ABI 1.0 handed `plugin_create_backend` only the session config, the output
 //! sender and the capability bridge. From 1.1 the host also passes a
@@ -13,7 +13,7 @@
 //! | a plugin-scoped data directory the host created for the plugin | [`HostContext::data_dir`] |
 //! | a host log callback, tagged with the plugin id, that lands in the Log Viewer | [`PluginHostServices::log`] |
 //! | a shutdown / cancellation signal | [`PluginHostServices::is_cancelled`] |
-//! | the plugin's resolved settings JSON | **not duplicated** — it is [`PluginSessionConfig::settings_json`](crate::PluginSessionConfig::settings_json) (ABI 1.0, PLG-008) |
+//! | the plugin's resolved settings JSON | **not duplicated** — it is [`PluginSessionConfig::settings_json`](crate::PluginSessionConfig::settings_json) (ABI 1.0) |
 //!
 //! A plugin built for ABI 1.0 never reads the appended pointer, so it keeps
 //! working unchanged; the host only builds a context for plugins whose ABI

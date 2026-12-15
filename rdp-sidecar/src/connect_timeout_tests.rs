@@ -105,7 +105,7 @@ async fn an_unresolvable_host_is_a_dns_failure() {
 }
 
 /// A clipboard failure that ends the session is reported to the host as a
-/// typed `Failure` before the loop breaks (OBS2-003), so the desktop records
+/// typed `Failure` before the loop breaks, so the desktop records
 /// the reason instead of an unexplained disconnect.
 #[tokio::test]
 async fn a_clipboard_failure_is_reported_as_a_typed_failure() {

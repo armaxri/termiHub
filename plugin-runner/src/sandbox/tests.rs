@@ -171,7 +171,7 @@ fn profile_denies_network_processes_and_iokit() {
     assert!(!sbpl.contains("(allow process-exec"));
 }
 
-/// SEC2-008 (#4342): `sysctl-read` is limited to named values — the process
+/// #4342: `sysctl-read` is limited to named values — the process
 /// table (`kern.proc.*`), other processes' arguments and environment
 /// (`kern.procargs2`) and machine identifiers stay unreadable — and other
 /// processes' information is denied explicitly (`(deny default)` alone does
@@ -216,7 +216,7 @@ fn sysctl_read_is_narrowed_and_process_info_is_self_only() {
     assert_eq!(sbpl.matches("(allow process-info*").count(), 1);
 }
 
-/// PLG2-004 (#4342): the OpenSSL / LibreSSL CA bundle is readable, never
+/// #4342: the OpenSSL / LibreSSL CA bundle is readable, never
 /// writable, and nothing else under `/private/etc` is.
 #[test]
 fn the_ca_bundle_is_read_only() {

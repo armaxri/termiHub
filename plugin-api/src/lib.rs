@@ -92,7 +92,7 @@
 
 #![deny(missing_docs)]
 #![deny(unsafe_op_in_unsafe_fn)]
-// TOOL-010: enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
+// Enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
 // policy (see `.claude/CLAUDE.md` → Rust). Denied for non-test builds; test code
 // (`#[cfg(test)]` modules and `tests/` crates) is exempt via `not(test)`.
 #![cfg_attr(
@@ -132,7 +132,7 @@ pub use version::{AbiIncompatibility, AbiVersion};
 /// The native plugin ABI version this crate defines: **1.1** (frozen at 1.0,
 /// one append-only minor since).
 ///
-/// This is the **single authoritative** plugin-contract version (PLG-002): a
+/// This is the **single authoritative** plugin-contract version: a
 /// plugin exports it from `termihub_plugin_abi_version` (as
 /// [`AbiVersion::to_packed`]) and reports the same value in
 /// [`PluginInfo::api_version`]; a plugin manifest's `apiVersion` must mirror it
@@ -162,7 +162,7 @@ pub use version::{AbiIncompatibility, AbiVersion};
 /// pre-freeze plugin is refused as an unsupported major.
 ///
 /// * **1.0** (#3367) — the freeze.
-/// * **1.1** (#3576, PLG-013/PLG-014) — appended the build-toolchain record to
+/// * **1.1** (#3576) — appended the build-toolchain record to
 ///   [`PluginInfo`] ([`PluginInfo::rustc`], [`PluginInfo::panic_strategy`]; see
 ///   [`toolchain`]) and the host-context pointer to [`PluginSessionConfig`]
 ///   ([`PluginSessionConfig::host_context`]; see [`context`]). Both are appends

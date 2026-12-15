@@ -98,7 +98,7 @@ pub fn current_user_sid_string() -> io::Result<String> {
 }
 
 /// The SID (string form) of the process on the client end of a connected
-/// named-pipe server `pipe_handle` (AGT-022).
+/// named-pipe server `pipe_handle`.
 ///
 /// `GetNamedPipeClientProcessId` → `OpenProcess(QUERY_LIMITED_INFORMATION)` →
 /// `OpenProcessToken(TOKEN_QUERY)` → `TokenUser`. Every handle is owned and
@@ -129,7 +129,7 @@ pub fn peer_sid_string(pipe_handle: RawHandle) -> io::Result<String> {
 ///
 /// The `TOKEN_USER` buffer is held in `u64` storage so the header (which
 /// contains a pointer) is properly aligned before it is read — the bug the
-/// old core copy had (DUP2-004).
+/// old core copy had.
 ///
 /// # Safety
 /// `token` must be a valid open access token handle with `TOKEN_QUERY` access.
@@ -402,7 +402,7 @@ mod tests {
         assert!(crate::is_sid_string(&sid), "{sid}");
     }
 
-    /// DUP2-004: the token's SID read through the aligned buffer equals the one
+    /// The token's SID read through the aligned buffer equals the one
     /// read straight off this process's token, run repeatedly so an
     /// under-aligned read would have a chance to show.
     #[test]

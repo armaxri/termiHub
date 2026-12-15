@@ -1,5 +1,5 @@
 //! Error paths of the two load steps and the teardown contract of
-//! [`PluginLibrary`] (TBE2-004 / TBE2-005, #4341).
+//! [`PluginLibrary`] (#4341).
 use super::*;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -95,7 +95,7 @@ fn last_field(source: &str, name: &str) -> String {
 #[test]
 fn the_library_mapping_is_the_last_field_so_it_unmaps_last() {
     // Rust drops fields in declaration order: `library` must come after
-    // everything that points into the mapping (TBE-010 / TBE2-004).
+    // everything that points into the mapping.
     assert_eq!(
         last_field(include_str!("mod.rs"), "PluginLibrary"),
         "library"

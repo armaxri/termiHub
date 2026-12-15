@@ -50,7 +50,7 @@ struct EchoConfig {
 
 /// Plugin-level settings this backend accepts, matching the `settings` block in
 /// `manifest.json`. Delivered to every session via
-/// [`PluginSessionConfig::settings_json`] (PLG-008): the manifest defaults with
+/// [`PluginSessionConfig::settings_json`]: the manifest defaults with
 /// the user's stored overrides applied. All fields optional so an empty `{}`
 /// (a plugin that declares no settings, or an old host) works unchanged.
 #[derive(Debug, Default, Deserialize)]
@@ -205,7 +205,7 @@ pub unsafe extern "C" fn termihub_plugin_create_backend(
         }
     };
 
-    // Apply the plugin-level settings (PLG-008): when the connection sets no
+    // Apply the plugin-level settings: when the connection sets no
     // `echoPrefix`, fall back to the plugin's `defaultPrefix` setting. Empty or
     // absent settings leave the behavior unchanged.
     if parsed.echo_prefix.is_empty() && !config.is_null() {

@@ -17,8 +17,8 @@
 //!
 //! It owns everything between "a path to a plugin's backend library" and "a
 //! library whose entry points may be called": the verify-then-load digest pin
-//! (CORE-034, [`PinnedLibrary`]), `dlopen`, the ABI version gate, the manifest mirror check
-//! (PLG-002), `termihub_plugin_init`, and the toolchain rule (PLG-013, ADR-15).
+//! ([`PinnedLibrary`]), `dlopen`, the ABI version gate, the manifest mirror check,
+//! `termihub_plugin_init`, and the toolchain rule (ADR-15).
 //! Keeping it in one place means there is no second, drifting copy of the
 //! gates.
 //!
@@ -56,7 +56,7 @@ pub use pin::{PinnedLibrary, DIGEST_ALGORITHM};
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
     /// The library bytes did not match the signed digest they were verified
-    /// against, re-checked immediately before load (CORE-034).
+    /// against, re-checked immediately before load.
     #[error("backend library `{path}` failed its pre-load integrity check")]
     LibraryDigestMismatch {
         /// The library path whose bytes did not match.
@@ -97,7 +97,7 @@ pub enum LoadError {
     #[error("{0}")]
     IncompatibleAbi(AbiIncompatibility),
 
-    /// The manifest `apiVersion` does not mirror the library's ABI (PLG-002).
+    /// The manifest `apiVersion` does not mirror the library's ABI.
     #[error(
         "plugin manifest declares apiVersion `{manifest}` but its backend library was built \
          for ABI {library}; repackage the plugin so the two match"
@@ -125,7 +125,7 @@ pub enum LoadError {
     #[error("plugin initialization failed: {0}")]
     Init(String),
 
-    /// The plugin's recorded toolchain does not match the host's (PLG-013).
+    /// The plugin's recorded toolchain does not match the host's.
     #[error("{0}")]
     IncompatibleToolchain(ToolchainIncompatibility),
 
@@ -196,10 +196,10 @@ impl LoadedPluginInfo {
 /// unverifiable toolchain.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct BackendLoadOptions<'a> {
-    /// Signed digest the library bytes must match immediately before `dlopen`
-    /// (CORE-034); `None` for an unsigned plugin.
+    /// Signed digest the library bytes must match immediately before `dlopen`;
+    /// `None` for an unsigned plugin.
     pub expected_digest: Option<&'a str>,
-    /// The manifest `apiVersion` the library's ABI must mirror (PLG-002).
+    /// The manifest `apiVersion` the library's ABI must mirror.
     pub manifest_api_version: Option<&'a str>,
     /// Whether the user explicitly accepted an **unverifiable build toolchain**
     /// for this exact library. Only an ABI 1.0 plugin needs it; it never relaxes
@@ -289,7 +289,7 @@ impl PluginLibrary {
     }
 
     /// Build a library handle for the runner's teardown-ordering tests
-    /// without a real plugin (TBE2-004, #4341).
+    /// without a real plugin (#4341).
     ///
     /// The `library` handle is the already-loaded process image (`dlopen(NULL)`
     /// / the current module), which loads nothing new and runs no initializers.
@@ -390,7 +390,7 @@ pub fn symbol_name(sym: &[u8]) -> String {
 
 /// Open a plugin backend library, gate it, and resolve its entry points.
 ///
-/// 1. Pin and verify the bytes when `expected_digest` is set (CORE-034).
+/// 1. Pin and verify the bytes when `expected_digest` is set.
 /// 2. `dlopen`, then call `termihub_plugin_abi_version` and apply the ABI gate
 ///    (+ manifest mirror).
 /// 3. Call `termihub_plugin_init`; the info must repeat the exported ABI; apply
@@ -536,7 +536,7 @@ fn load_prepared(
                 info: loaded.abi_version,
             });
         }
-        // Toolchain rule (PLG-013): before any further entry point is resolved.
+        // Toolchain rule: before any further entry point is resolved.
         check_library_toolchain(&loaded, &Toolchain::current(), accept_unverified_toolchain)?;
         loaded
     };

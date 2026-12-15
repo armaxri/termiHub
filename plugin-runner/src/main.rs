@@ -22,7 +22,7 @@
 //! no_new_privs + landlock + seccomp on Linux, #4185; LPAC follows in #4187).
 //! See `docs/architecture/plugins.md#native-plugins`.
 
-// TOOL-010: enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
+// Enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
 // policy (see `.claude/CLAUDE.md` -> Rust). Denied for non-test builds; test code
 // (`#[cfg(test)]` modules and `tests/` crates) is exempt via `not(test)`.
 // scripts/internal/check-crate-policy.mjs fails CI if a crate root drops it.

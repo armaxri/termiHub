@@ -53,7 +53,7 @@ libloading = { version = "0.8", optional = true }
 rmp-serde = "1"
 serde = { workspace = true }
 thiserror = { workspace = true }
-# SHA-256 of the pinned library handle (CORE-034), rendered as `sha256:<hex>`.
+# SHA-256 of the pinned library handle, rendered as `sha256:<hex>`.
 sha2 = "0.10"
 hex = "0.4"
 # Compact byte strings in the MessagePack bridge frames (file data, proxied

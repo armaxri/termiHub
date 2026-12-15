@@ -30,17 +30,17 @@ const config = defineConfig({
       provider: "v8",
       // Include BOTH .ts and .tsx: the old `src/**/*.ts` glob silently excluded
       // every React component (.tsx) from the denominator, so untested components
-      // could not lower the percentage and the gate under-counted the whole UI
-      // (TOOL-002). `src/main.tsx` stays excluded as the entry point — that
+      // could not lower the percentage and the gate under-counted the whole UI.
+      // `src/main.tsx` stays excluded as the entry point — that
       // exclude was previously inert because .tsx was never included at all.
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/test/**", "src/**/*.d.ts", "src/main.tsx"],
-      // Emit lcov (for the unified whole-app merge in scripts/coverage.sh,
-      // TOOL-001) alongside the human-readable text + html reports.
+      // Emit lcov (for the unified whole-app merge in scripts/coverage.sh)
+      // alongside the human-readable text + html reports.
       reporter: ["text", "html", "lcov"],
       // Modest coverage floors so a real regression fails CI without blocking
       // the current tree (#2066, follow-up to the #2050 audit). RE-MEASURED
-      // after the .tsx glob fix (TOOL-002): folding every React component into
+      // after the .tsx glob fix: folding every React component into
       // the denominator moved the honest numbers to statements 77.5%, branches
       // 69.4%, functions 73.9%, lines 78.8% — the components turned out to be
       // well-covered, so the numbers barely moved and STILL clear these floors.
@@ -52,7 +52,7 @@ const config = defineConfig({
       // the lower of the macOS and ubuntu-CI values that vitest reports: statements
       // 91.54%, branches 86.37% (CI), functions 89.98%, lines 93.09% (CI).
       //
-      // Per-directory floors (TFE-011): the global thresholds are a loose ratchet
+      // Per-directory floors: the global thresholds are a loose ratchet
       // on the whole-app average, so a single new untested file can hide under it.
       // The glob-keyed entries below add local floors for directories that are
       // already uniformly well-covered, so a regression *within* one of those

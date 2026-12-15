@@ -106,9 +106,9 @@ pub(crate) fn build_connector_config(cfg: &RdpConfig) -> Result<ConnectorConfig>
     let (enable_tls, enable_credssp) = security_flags(cfg.security());
 
     // 16/24/32 — exactly the depths IronRDP negotiates and decodes; the config
-    // already maps anything else (legacy "8", unknown) to 32 (PROD-026).
+    // already maps anything else (legacy "8", unknown) to 32.
     let color_depth = cfg.color_depth_bpp();
-    // The fixed size (PROD-026) or the dynamic default; see `desktop_size`.
+    // The fixed size or the dynamic default; see `desktop_size`.
     let (width, height) = cfg.desktop_size();
     let desktop_scale = cfg.desktop_scale_factor();
     // A multi-monitor session advertises its layout in the Connect Initial's
@@ -581,7 +581,7 @@ where
 /// A clipboard event failure ends the session (the CLIPRDR state can no longer
 /// be trusted). Log it — the desktop forwards the line into its log (#4320) —
 /// and send the typed [`SidecarMessage::Failure`] first so the desktop records
-/// *why* the session ended instead of an unexplained disconnect (OBS2-003).
+/// *why* the session ended instead of an unexplained disconnect.
 async fn report_clipboard_failure<W>(ipc_out: &mut W, error: &anyhow::Error)
 where
     W: AsyncWrite + Unpin,
@@ -1083,8 +1083,7 @@ where
             };
 
         // The server negotiates the desktop size; refuse an absurd one before
-        // `drive` allocates a `width * height * 4` decode image from it
-        // (MOCK-011).
+        // `drive` allocates a `width * height * 4` decode image from it.
         if let Err(e) = check_desktop_size(result.desktop_size.width, result.desktop_size.height) {
             let _ = write_message(
                 ipc_out,
@@ -1412,7 +1411,7 @@ where
     let mut prev_buttons: u8 = 0;
     let mut cursor: (u32, u32) = (0, 0);
     // The latest host clipboard content pushed via `SetClipboard` (text, #1756)
-    // or `SetClipboardImage` (PROD-021), served back to the server when it
+    // or `SetClipboardImage`, served back to the server when it
     // requests our clipboard data. Empty until the host copies something.
     let mut local_clipboard = LocalClipboard::Empty;
     // Host layout requests wait here until the Display Control channel is open,
@@ -1497,7 +1496,7 @@ where
                         }
                     }
                     HostMessage::SetClipboardImage(image) => {
-                        // The host copied an image locally (PROD-021): advertise
+                        // The host copied an image locally: advertise
                         // CF_DIB; served on the remote's paste. View-only sessions
                         // never push; an image over the caps is refused here too
                         // (the desktop already checked — the pipe is not trusted).
@@ -1839,8 +1838,8 @@ where
 ///
 /// The RDP server picks the final desktop size (a `u16` pair, so up to
 /// 65535x65535 = ~17 GB of RGBA). This applies the shared, all-backend bound
-/// ([`MAX_FRAMEBUFFER_DIMENSION`]) that the desktop's frame pump also enforces
-/// (MOCK-011), so the sidecar never allocates a framebuffer the host would
+/// ([`MAX_FRAMEBUFFER_DIMENSION`]) that the desktop's frame pump also enforces,
+/// so the sidecar never allocates a framebuffer the host would
 /// reject anyway.
 fn check_desktop_size(width: u16, height: u16) -> Result<()> {
     let (w, h) = (u32::from(width), u32::from(height));
@@ -2784,7 +2783,7 @@ mod tests {
     #[test]
     fn connector_config_dynamic_mode_requests_default_size() {
         // Dynamic mode ignores stale width/height left in the settings: the
-        // canvas drives the size via Match Window resizes instead (PROD-026).
+        // canvas drives the size via Match Window resizes instead.
         let cfg = RdpConfig {
             host: "h".to_string(),
             resolution_mode: "dynamic".to_string(),
