@@ -14,8 +14,10 @@
 //! line (#4201). There is no filesystem rendezvous path and no other argument:
 //! what to load arrives in the `Configure` frame. The runner exits when the
 //! host sends `Shutdown`, when the channel reaches end of stream (the host is
-//! gone) and — on Linux — when the parent dies (`PR_SET_PDEATHSIG`); on Windows
-//! the host's kill-on-close job object ends it with the host.
+//! gone) and when the parent dies: `PR_SET_PDEATHSIG` on Linux, a `kqueue`
+//! parent-exit watch on macOS; on Windows the host's kill-on-close job object
+//! ends it with the host. End of stream also arms a short exit grace, so a
+//! plugin call that never returns cannot keep the runner alive (#7681).
 //!
 //! Between the handshake and the `dlopen` the runner confines itself with the
 //! OS sandbox the host requests in `Configure` (Seatbelt on macOS, #4186;
@@ -89,6 +91,10 @@ mod platform {
     use crate::runner::{self, Channel};
 
     pub(crate) fn run((): super::Launch) -> i32 {
+        // macOS has no parent-death signal: watch the host from a thread of
+        // its own, before the sandbox is applied (#7681).
+        #[cfg(target_os = "macos")]
+        runner::lifeline::watch_parent();
         #[cfg(target_os = "linux")]
         if !die_with_parent() {
             return runner::exit::OK;
