@@ -1,7 +1,7 @@
 # System tests (Python bridge harness)
 
 **What it does**: Automates complete user workflows by driving a built app over
-the in-app test bridge (see [test-bridge.md](../test-bridge.md)).
+the in-app test bridge (see [test-bridge.md](test-bridge.md)).
 **Use for**:
 
 - Creating terminal connections
@@ -42,7 +42,7 @@ The dispatcher is otherwise **DOM-only**, so UI that renders solely from a
 backend-originated event needs `driver.emit_event(event, payload)` — a
 test-mode-gated verb that injects a Tauri event through the real event bus, so
 the app's own `listen` subscriptions and store-folding hooks still run. See
-[Injecting backend events](../test-bridge.md#injecting-backend-events-emitevent)
+[Injecting backend events](test-bridge.md#injecting-backend-events-emitevent)
 for the gating and payload rules.
 
 ## Harness deadlines and timing policy

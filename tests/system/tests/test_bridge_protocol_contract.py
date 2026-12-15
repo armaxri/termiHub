@@ -9,7 +9,7 @@ else ties together:
 4. the Driver verbs that send commands (``termihub_harness/bridge.py``);
 5. the fake app's handler (``tests/fake_app.py``) — every action is either
    handled or explicitly listed in ``UNHANDLED_ACTIONS``;
-6. the "Command vocabulary" table in ``docs/test-bridge.md`` (#4369),
+6. the "Command vocabulary" table in ``docs/testing/test-bridge.md`` (#4369),
    which the doc's "Adding a command" guidance treats as the reference.
 
 A command added on one side only (a new TS command with no Driver verb, a
@@ -35,7 +35,7 @@ TS_PROTOCOL = REPO_ROOT / "src" / "testbridge" / "protocol.ts"
 TS_DISPATCHER = REPO_ROOT / "src" / "testbridge" / "dispatcher.ts"
 PY_DRIVER = SYSTEM_DIR / "termihub_harness" / "bridge.py"
 PY_FAKE_APP = SYSTEM_DIR / "tests" / "fake_app.py"
-DOC_TEST_BRIDGE = REPO_ROOT / "docs" / "test-bridge.md"
+DOC_TEST_BRIDGE = REPO_ROOT / "docs" / "testing" / "test-bridge.md"
 
 
 def ts_union_actions(source: str) -> set[str]:
@@ -80,7 +80,7 @@ def py_fake_handled_actions(source: str) -> set[str]:
 def doc_vocabulary_actions(source: str) -> set[str]:
     """The action names in the first column of the doc's "Command vocabulary" table."""
     start = re.search(r"^## Command vocabulary\n", source, re.M)
-    assert start, "## Command vocabulary not found in docs/test-bridge.md"
+    assert start, "## Command vocabulary not found in docs/testing/test-bridge.md"
     section = source[start.end():]
     end = re.search(r"^## ", section, re.M)
     section = section[: end.start()] if end else section
@@ -136,7 +136,7 @@ def test_fake_app_covers_every_command_explicitly() -> None:
 def test_doc_vocabulary_lists_every_command() -> None:
     documented = doc_vocabulary_actions(DOC_TEST_BRIDGE.read_text(encoding="utf-8"))
     assert documented == set(BRIDGE_ACTIONS), diff(
-        "docs/test-bridge.md table",
+        "docs/testing/test-bridge.md table",
         documented,
         "protocol.py BRIDGE_ACTIONS",
         set(BRIDGE_ACTIONS),

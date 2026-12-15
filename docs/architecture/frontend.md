@@ -52,7 +52,7 @@ graph LR
 | **Services**         | `src/services/api.ts`, `events.ts`, `transport/`                                                                                                | Typed Tauri command wrappers, event listeners, and the `ProjectionClient` (Tauri, WebSocket and in-memory transports)                                                                          |
 | **Themes**           | `src/themes/`                                                                                                                                   | Theme engine and built-in themes, see [Theme system](#theme-system)                                                                                                                            |
 | **Frontend plugins** | `src/plugins/`                                                                                                                                  | Experimental JavaScript plugin host, sandboxed (see [Plugins](plugins.md))                                                                                                                     |
-| **Test bridge**      | `src/testbridge/`                                                                                                                               | WebSocket driver the Python system-test harness uses (test builds only, see [Test bridge](../test-bridge.md))                                                                                  |
+| **Test bridge**      | `src/testbridge/`                                                                                                                               | WebSocket driver the Python system-test harness uses (test builds only, see [Test bridge](../testing/test-bridge.md))                                                                          |
 | **Log viewer**       | `src/components/LogViewer/`                                                                                                                     | Backend and frontend log entries; frontend code logs through `frontendLog` (`src/utils/frontendLog.ts`), never `console.*`                                                                     |
 
 ## Design system
@@ -177,7 +177,7 @@ off. Zoom panel is handled in the capture phase, before any widget.
 - Output arrives as coalesced chunks (see [Output streaming](sessions.md#output)) and
   is written in `requestAnimationFrame` batches.
 - Canvas rendering hides cell contents from the DOM, so tests read the buffer through the test
-  bridge instead (see [Test bridge](../test-bridge.md)).
+  bridge instead (see [Test bridge](../testing/test-bridge.md)).
 
 ## Terminal syntax highlighting
 

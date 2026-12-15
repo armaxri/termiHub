@@ -8,7 +8,7 @@ where the WebDriver-based E2E path cannot (no WKWebView driver; see ADR-5).
 This is the Python side of the test architecture: a black-box client of the app
 over the bridge protocol. The bridge command vocabulary is the
 contract, kept in parity with the TypeScript dispatcher (`src/testbridge/`). See
-[`docs/test-bridge.md`](../../docs/test-bridge.md) for the protocol.
+[`docs/testing/test-bridge.md`](../../docs/testing/test-bridge.md) for the protocol.
 
 > For the **run / implement / analyze iteration loop**, see
 > [Development loop](#development-loop) below. Which test layer to use and how
@@ -692,7 +692,7 @@ class TestExport(ConnectionsUi, ManualUi, SystemTest):
 
 A native file dialog alone no longer needs an operator: stub its result with
 `self.driver.stub_native_dialog("save", path)` before the click that opens it
-(#4122, see [docs/test-bridge.md](../../docs/test-bridge.md)). The example above
+(#4122, see [docs/testing/test-bridge.md](../../docs/testing/test-bridge.md)). The example above
 is only an illustration of the operator verbs.
 
 Operator verbs on `ManualUi`:
@@ -739,7 +739,7 @@ Tips:
 `exists`, `get_text`, `get_attribute`, `read_terminal`, `get_state`,
 `screenshot` — the same vocabulary as the TypeScript `Driver`. `screenshot`
 returns a PNG data URL of the rendered app (DOM rasterization; see
-[`docs/test-bridge.md`](../../docs/test-bridge.md#screenshots-screenshot)) and is
+[`docs/testing/test-bridge.md`](../../docs/testing/test-bridge.md#screenshots-screenshot)) and is
 also written into the failure-artifact bundle as `screenshot.png`.
 
 UI elements with UUID `data-testid`s (connections, folders) are resolved by

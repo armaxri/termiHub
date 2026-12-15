@@ -176,7 +176,7 @@ graph TB
 
 Related references: [Remote protocol](remote-protocol.md) (desktop–agent JSON-RPC),
 [Session lifecycle state machine](architecture/session-lifecycle.md),
-[Testing](testing.md), [Test bridge](test-bridge.md), [Plugin authoring](plugin-authoring.md),
+[Testing](testing.md), [Test bridge](testing/test-bridge.md), [Plugin authoring](plugin-authoring.md),
 [Supply chain](supply-chain.md), [Contributing](contributing.md).
 
 ## Solution strategy
@@ -234,7 +234,7 @@ WKWebView driver ([tauri-apps/tauri#7068](https://github.com/tauri-apps/tauri/is
 
 **Decision:** system and E2E tests use the host-native Python bridge harness (`tests/system/`,
 `./scripts/test-system-py.sh`). It drives the real per-platform build over a WebSocket test bridge
-(`src/testbridge/`, see [Test bridge](test-bridge.md)) on macOS, Linux and Windows. The nightly
+(`src/testbridge/`, see [Test bridge](testing/test-bridge.md)) on macOS, Linux and Windows. The nightly
 lane ([`system-integration.yml`](../.github/workflows/system-integration.yml)) runs it on all
 three.
 

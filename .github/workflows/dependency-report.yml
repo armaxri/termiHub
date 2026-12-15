@@ -4,7 +4,7 @@ name: Dependency Report
 #
 # Maintainer rule: no automated job may create dependency-update branches or
 # PRs, push anything, or merge. Checks only REPORT; the maintainer decides what
-# to update and does it by hand (see docs/ci-yanked-crate-runbook.md). So there
+# to update and does it by hand (see docs/testing/ci-yanked-crate-runbook.md). So there
 # is no lockfile-update chore and no dependabot.yml.
 #
 # What it reports, all in the job summary:
@@ -137,7 +137,7 @@ jobs:
               else
                 failed+=("$label")
                 echo "::error::cargo deny ($label) reported findings (exit $rc)." >&2
-                echo ":x: **Findings** (exit $rc). Fix path: docs/ci-yanked-crate-runbook.md"
+                echo ":x: **Findings** (exit $rc). Fix path: docs/testing/ci-yanked-crate-runbook.md"
                 echo ''
                 echo '<details><summary>cargo deny errors</summary>'
                 echo ''
@@ -186,5 +186,5 @@ jobs:
           FAILED: ${{ steps.deny.outputs.failed }}
         run: |
           echo "::error::cargo deny reported findings for: $FAILED." \
-            "See the job summary; fix path: docs/ci-yanked-crate-runbook.md"
+            "See the job summary; fix path: docs/testing/ci-yanked-crate-runbook.md"
           exit 1
