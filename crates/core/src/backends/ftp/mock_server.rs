@@ -19,7 +19,8 @@
 //!
 //! For the editor's staged save (#7740) it can also report a file's mode and
 //! kind (`MLST` with `UNIX.mode`, a `LIST` long name with the link count),
-//! change the mode (`SITE CHMOD`) and fail an upload half-way.
+//! change the mode (`SITE CHMOD`) and fail an upload half-way. `STOR` and
+//! `APPE` refuse a file without the owner's write bit.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -477,6 +478,16 @@ async fn serve(
             "STOR" | "APPE" => {
                 let command = if cmd == "APPE" { "APPE" } else { "STOR" };
                 let offset = std::mem::take(&mut rest);
+                let protected = state
+                    .lock()
+                    .expect("mock state")
+                    .files
+                    .get(&arg)
+                    .is_some_and(|f| f.mode & 0o200 == 0);
+                if protected {
+                    reply(&mut w, "550 permission denied").await?;
+                    continue;
+                }
                 let Some(listener) = data_listener.take() else {
                     reply(&mut w, "425 no data connection").await?;
                     continue;
