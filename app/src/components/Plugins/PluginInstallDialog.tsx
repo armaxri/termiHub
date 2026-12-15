@@ -23,7 +23,7 @@ import { BreakableToken, Button, Checkbox, Modal } from "@/components/ui";
 import {
   FRONTEND_PLUGIN_RISK_DESCRIPTION,
   FRONTEND_PLUGIN_RISK_TITLE,
-  PERMISSION_DESCRIPTIONS,
+  permissionDescription,
   PERMISSION_LABELS,
   pluginHasNativeCode,
   pluginInstallGateNote,
@@ -518,14 +518,18 @@ export function PluginInstallDialog({
                 <div>
                   <span className="plugin-install__perm-name">{PERMISSION_LABELS[perm]}</span>{" "}
                   <span className="plugin-install__perm-desc">
-                    — {PERMISSION_DESCRIPTIONS[perm]}
+                    — {permissionDescription(perm, manifest)}
                   </span>
-                  {perm === "filesystem" && (manifest.filesystemPaths?.length ?? 0) > 0 && (
-                    <PluginFilesystemPaths
-                      paths={manifest.filesystemPaths ?? []}
-                      resolved={resolvedFilesystemPaths}
-                    />
-                  )}
+                  {perm === "filesystem" &&
+                    (manifest.filesystemPaths?.length ?? 0) +
+                      (manifest.filesystemReadPaths?.length ?? 0) >
+                      0 && (
+                      <PluginFilesystemPaths
+                        paths={manifest.filesystemPaths ?? []}
+                        readOnlyPaths={manifest.filesystemReadPaths ?? []}
+                        resolved={resolvedFilesystemPaths}
+                      />
+                    )}
                 </div>
               </div>
             ))
