@@ -38,7 +38,7 @@ export interface FileBrowserHistory {
   goForward: () => void;
   /**
    * Remember the current folder before a move whose target is not known here
-   * ("Show the terminal's folder here"), so Back returns to it.
+   * ("Go to the terminal's folder"), so Back returns to it.
    */
   rememberCurrentFolder: () => void;
 }

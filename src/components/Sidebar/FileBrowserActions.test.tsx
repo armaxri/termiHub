@@ -158,9 +158,9 @@ describe("buildFileBrowserActions", () => {
     render(buildFileBrowserActions(input()));
     await openFileBrowserMoreMenu();
     expect(menuLabels()).toEqual([
-      "Show the terminal's folder here",
       "Copy path",
-      "Switch the terminal to this folder",
+      "Go to the terminal's folder",
+      "cd the terminal here",
       "Paste",
       "Show hidden files",
       "Open dual-pane transfer view",
@@ -421,7 +421,7 @@ describe("file browser menu state and grouping (#5832)", () => {
     await openFileBrowserMoreMenu();
     const cwd = el("file-browser-go-to-cwd")!;
     expect(cwd.getAttribute("role")).toBe("menuitem");
-    expect(cwd.textContent?.trim()).toBe("Show the terminal's folder here");
+    expect(cwd.textContent?.trim()).toBe("Go to the terminal's folder");
   });
 
   it("names the two terminal-folder commands by their direction (#6698)", async () => {
@@ -430,9 +430,23 @@ describe("file browser menu state and grouping (#5832)", () => {
     // terminal -> browser vs browser -> terminal: no shared "folder in terminal" wording.
     const toBrowser = el("file-browser-go-to-cwd")!.textContent?.trim() ?? "";
     const toTerminal = el("file-browser-cd-here")!.textContent?.trim() ?? "";
-    expect(toBrowser).toMatch(/here$/);
-    expect(toTerminal).toMatch(/^Switch the terminal to/);
+    expect(toBrowser).toMatch(/^Go to the terminal's/);
+    expect(toTerminal).toMatch(/^cd the terminal/);
     expect(toBrowser.toLowerCase()).not.toContain("open");
+  });
+
+  it("groups the two terminal-folder commands under a Terminal label (#7622)", async () => {
+    render(buildFileBrowserActions(input()));
+    await openFileBrowserMoreMenu();
+    const label = el("file-browser-menu-section-terminal")!;
+    expect(label.textContent).toBe("Terminal");
+    expect(label.getAttribute("role") ?? "").not.toMatch(/^menuitem/);
+    const group = label.closest('[role="group"]')!;
+    expect(group.getAttribute("aria-label")).toBe("Terminal");
+    const ids = Array.from(group.querySelectorAll('[role^="menuitem"]')).map((e) =>
+      e.getAttribute("data-testid")
+    );
+    expect(ids).toEqual(["file-browser-go-to-cwd", "file-browser-cd-here"]);
   });
 
   it("opens the menu with a muted line naming the folder it acts on", async () => {

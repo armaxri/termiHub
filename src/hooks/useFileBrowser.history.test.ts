@@ -100,7 +100,7 @@ describe("useFileBrowser history (#7101)", () => {
     expect(local.navigateTo).toHaveBeenLastCalledWith("/home/me");
   });
 
-  it("remembers the folder before 'Show the terminal's folder here'", () => {
+  it("remembers the folder before 'Go to the terminal's folder'", () => {
     showLocal("/home/me");
     act(() => browser.history.rememberCurrentFolder());
     showLocal("/tmp/build");
