@@ -359,9 +359,10 @@ fn count_listed(listed: anyhow::Result<usize>) -> Result<u32, String> {
 
 /// Error returned to the frontend by [`unlock_credential_store`].
 ///
-/// The `corrupted` flag (#1144) lets the UnlockDialog choose the right
-/// recovery: a plain retry for a wrong password vs. a "reset store" affordance
-/// when the credentials file is unreadable/corrupt.
+/// The flags let the UnlockDialog choose the right recovery: a plain retry
+/// for a wrong password, a "try again" with the file left alone when it could
+/// not be read (#7669), and a "reset store" affordance only when the file is
+/// corrupt (#1144).
 #[derive(Debug, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -372,6 +373,9 @@ pub struct UnlockError {
     pub message: String,
     /// `true` when the credentials file is corrupt (not a wrong password).
     pub corrupted: bool,
+    /// `true` when the credentials file could not be read (permission denied,
+    /// held open by another program, I/O error). Retryable; never corrupt.
+    pub unreadable: bool,
 }
 
 impl From<UnlockFailure> for UnlockError {
@@ -381,10 +385,14 @@ impl From<UnlockFailure> for UnlockError {
         // is deliberately NOT flagged corrupted: the file is intact and
         // readable by a newer build, so offering a reset would destroy recoverable
         // data — the message tells the user to update termiHub instead.
+        // An `Unreadable` file is not corrupted either (#7669): it may be intact
+        // and only held by another program, so the UI offers a retry.
         let corrupted = matches!(failure, UnlockFailure::Corrupted(_));
+        let unreadable = matches!(failure, UnlockFailure::Unreadable(_));
         UnlockError {
             message: failure.to_string(),
             corrupted,
+            unreadable,
         }
     }
 }
@@ -394,8 +402,9 @@ impl From<UnlockFailure> for UnlockError {
 ///
 /// - Idempotent (#1144): a second racing unlock returns `Ok(())` instead of
 ///   a spurious "already unlocked" error.
-/// - Classified (#1144): a wrong password yields `corrupted: false`; an
-///   unreadable/malformed file yields `corrupted: true`.
+/// - Classified (#1144): a wrong password yields `corrupted: false`; a
+///   malformed file yields `corrupted: true`; a file that cannot be read
+///   yields `unreadable: true` (#7669).
 fn unlock_store_classified(store: &MasterPasswordStore, password: &str) -> Result<(), UnlockError> {
     if store.is_unlocked() {
         return Ok(());
@@ -433,6 +442,7 @@ pub(crate) fn guarded_unlock(
     auto_lock_permits_unlock(manager.has_auto_lock_timer()).map_err(|message| UnlockError {
         message: message.to_string(),
         corrupted: false,
+        unreadable: false,
     })?;
 
     let result = manager
@@ -440,6 +450,7 @@ pub(crate) fn guarded_unlock(
         .ok_or_else(|| UnlockError {
             message: "Credential store is not in master password mode".to_string(),
             corrupted: false,
+            unreadable: false,
         })?;
 
     result?;
@@ -506,23 +517,40 @@ pub async fn unlock_credential_store(
     Ok(())
 }
 
-/// Reset (delete) a corrupt master-password credential store so the user can
-/// set it up again, instead of being stuck in a wrong-password loop (#1144).
+/// Result of [`reset_credential_store`].
+#[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct ResetCredentialStoreResult {
+    /// Where the old credentials file was kept (#7669), or `None` when there
+    /// was no file to keep.
+    pub backup_path: Option<String>,
+}
+
+/// Reset a master-password credential store so the user can set it up again,
+/// instead of being stuck in a wrong-password loop (#1144). The old file is
+/// moved to a timestamped backup next to it, never deleted (#7669).
 #[tauri::command]
 pub async fn reset_credential_store(
     app_handle: AppHandle,
     manager: State<'_, Arc<CredentialManager>>,
-) -> Result<(), String> {
+) -> Result<ResetCredentialStoreResult, String> {
     info!("Resetting credential store");
 
-    // Also drops a biometric-unlock enrollment bound to the deleted store.
-    manager
+    // Also drops a biometric-unlock enrollment bound to the reset store.
+    let backup = manager
         .reset_master_password_store()
         .map_err(|e| e.to_string())?;
+    if let Some(path) = &backup {
+        info!(backup = %path.display(), "kept the old credentials file");
+    }
 
     manager.notify_auto_lock_locked();
     emit_status_changed(&app_handle, &manager);
-    Ok(())
+    Ok(ResetCredentialStoreResult {
+        backup_path: backup.map(|p| p.display().to_string()),
+    })
 }
 
 /// Lock the master password credential store.
@@ -853,7 +881,9 @@ fn roll_back(
 ) {
     if *target_mode == StorageMode::MasterPassword {
         if created_new_file {
-            if let Some(Err(e)) = manager.with_master_password_store(|store| store.reset()) {
+            if let Some(Err(e)) =
+                manager.with_master_password_store(MasterPasswordStore::discard_new_file)
+            {
                 warn!(error = %e, "failed to delete the master-password file created by a rolled-back switch");
             }
         }

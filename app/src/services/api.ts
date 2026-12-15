@@ -16,6 +16,7 @@ import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktop
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { LocalDrive } from "@/types/generated/LocalDrive";
+import type { ResetCredentialStoreResult } from "@/types/generated/ResetCredentialStoreResult";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
 import type { SshAgentForwarding } from "@/types/generated/SshAgentForwarding";
@@ -3414,11 +3415,12 @@ export async function unlockCredentialStore(password: string): Promise<void> {
 }
 
 /**
- * Reset (delete) a corrupt master password credential store so it can be set up
- * again. Used to recover from an unreadable credentials file (#1144).
+ * Reset a master password credential store so it can be set up again (#1144).
+ * The old file is kept as a timestamped backup next to it (#7669); its path is
+ * returned.
  */
-export async function resetCredentialStore(): Promise<void> {
-  await invoke("reset_credential_store");
+export async function resetCredentialStore(): Promise<ResetCredentialStoreResult> {
+  return invoke<ResetCredentialStoreResult>("reset_credential_store");
 }
 
 /** Lock the master password credential store. */

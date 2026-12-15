@@ -48,14 +48,23 @@ const NO_WAITERS: readonly UnlockWaiter[] = [];
  */
 const TYPE_PASSWORD_INSTEAD_LABEL = "Type password instead";
 
-/** Type guard for the backend's unlock error shape (see `UnlockCredentialStoreError`). */
-function isCorruptStoreError(err: unknown): boolean {
+/** Whether the backend's unlock error (see `UnlockCredentialStoreError`) sets `flag`. */
+function hasStoreErrorFlag(err: unknown, flag: "corrupted" | "unreadable"): boolean {
   return (
     typeof err === "object" &&
     err !== null &&
-    "corrupted" in err &&
-    (err as { corrupted?: unknown }).corrupted === true
+    flag in err &&
+    (err as Record<string, unknown>)[flag] === true
   );
+}
+
+/** Where a reset keeps the old vault (#7669), as named before the reset. */
+const RESET_BACKUP_NAME = "credentials.enc.reset-…";
+
+/** The message after a reset, naming the kept backup when there was one. */
+function resetDoneMessage(backupPath: string | null): string {
+  const kept = backupPath ? ` The old file was kept as ${backupPath}.` : "";
+  return `Credential store reset.${kept} Set a new master password to start over.`;
 }
 
 /**
@@ -63,7 +72,12 @@ function isCorruptStoreError(err: unknown): boolean {
  * Prompts the user for their master password to unlock saved credentials.
  *
  * If the credentials file is corrupt (#1144) the dialog surfaces a
- * "reset store" affordance instead of an endless "wrong password" loop.
+ * "reset store" affordance instead of an endless "wrong password" loop. A file
+ * that merely could not be read (permission denied, held open by antivirus or
+ * sync software) is not corrupt (#7669): the dialog says why, keeps the typed
+ * password and offers "Try again", and nothing is reset. A reset never deletes
+ * the old file: it is kept as a timestamped backup next to it, which the
+ * confirm and the result message name.
  *
  * A user who simply *forgot* their master password is offered the same recovery
  * without needing the file to be corrupt (#1360): the always-present "Forgot
@@ -96,6 +110,7 @@ export function UnlockDialog({
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [corrupt, setCorrupt] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -116,6 +131,7 @@ export function UnlockDialog({
       setPassword("");
       setError("");
       setCorrupt(false);
+      setUnreadable(false);
       setLoading(false);
       setResetting(false);
       setConfirmReset(false);
@@ -170,11 +186,21 @@ export function UnlockDialog({
       onOpenChange(false);
       return true;
     } catch (err) {
-      if (isCorruptStoreError(err)) {
+      if (hasStoreErrorFlag(err, "unreadable")) {
+        // The file may be intact (#7669): keep the password so the retry is
+        // one click, and never offer the reset for it.
+        const reason = errorMessage(err);
+        frontendLog("credential", `Unlock failed: credentials file unreadable: ${reason}`);
+        setUnreadable(true);
+        setError(`${reason}. The file was not changed. Try again.`);
+        return false;
+      }
+      setUnreadable(false);
+      if (hasStoreErrorFlag(err, "corrupted")) {
         frontendLog("credential", "Unlock failed: credentials file is corrupt");
         setCorrupt(true);
         setError(
-          "The credential store is corrupted and cannot be unlocked. Reset it to start over — your saved credentials will be lost."
+          "The credential store is corrupted and cannot be unlocked. Reset it to start over — the old file is kept as a backup next to it."
         );
       } else {
         setError("Incorrect master password.");
@@ -199,12 +225,10 @@ export function UnlockDialog({
     if (resetting) return;
     setResetting(true);
     try {
-      await resetCredentialStore();
+      const { backupPath } = await resetCredentialStore();
       setConfirmReset(false);
-      // toast-policy: explains-outcome — says what to do next after the reset
-      afterClose(() =>
-        toast.success("Credential store reset — set a new master password to start over")
-      );
+      // toast-policy: explains-outcome — names the kept backup and what to do next
+      afterClose(() => toast.success(resetDoneMessage(backupPath)));
       onOpenChange(false);
     } catch (err) {
       const message = errorMessage(err);
@@ -266,7 +290,7 @@ export function UnlockDialog({
                 disabled={!password || loading}
                 data-testid="unlock-dialog-unlock"
               >
-                Unlock
+                {unreadable ? "Try again" : "Unlock"}
               </Button>
             )}
           </div>
@@ -348,12 +372,13 @@ export function UnlockDialog({
         message={
           <p className="unlock-dialog__description">
             Resetting the credential store{" "}
-            <strong>permanently deletes all saved passwords and passphrases</strong>. It cannot be
-            undone. You&apos;ll set a new master password and type each password again the next time
-            you connect.
+            <strong>removes all saved passwords and passphrases</strong> from termiHub. You&apos;ll
+            set a new master password and type each password again the next time you connect. The
+            old encrypted file is kept next to it as <BreakableToken text={RESET_BACKUP_NAME} />, so
+            it can still be opened with the old master password.
           </p>
         }
-        confirmLabel={resetting ? "Resetting…" : "Delete all saved passwords"}
+        confirmLabel={resetting ? "Resetting…" : "Remove all saved passwords"}
         cancelLabel="Keep saved passwords"
         confirmVariant="danger"
         onConfirm={handleReset}

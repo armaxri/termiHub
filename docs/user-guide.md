@@ -717,8 +717,12 @@ passphrases. The first time you tick a save box, termiHub asks.
   be reached, the indicator turns amber and opens Settings.
 - **Master password** — an encrypted termiHub vault locked with a password you set (at least 8
   characters; recommended for a portable copy). It cannot be recovered if you forget it:
-  **Forgot master password?** in the unlock dialog resets the store and deletes the saved
-  passwords. The status bar shows **Locked** / **Unlocked**; click it to unlock or to lock now.
+  **Forgot master password?** in the unlock dialog resets the store and removes the saved
+  passwords from termiHub. The old encrypted file is kept next to it as
+  `credentials.enc.reset-<date and time>`; if you remember the password later, quit termiHub,
+  rename that file back to `credentials.enc` (replacing the new one) and unlock with the old
+  password. If the vault cannot be read (another program holds it open, or permissions are
+  wrong), the dialog says so and offers **Try again**; nothing is reset. The status bar shows **Locked** / **Unlocked**; click it to unlock or to lock now.
   **Auto-lock timeout** locks the vault after inactivity (Never, 5, 15 or 30 minutes, or 1 hour;
   15 minutes by default). **Change master password** is under **Master password options**. You
   can also unlock with Touch ID or Windows Hello.

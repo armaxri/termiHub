@@ -544,10 +544,11 @@ impl CredentialManager {
         Ok(keys.len())
     }
 
-    /// Delete a (corrupt) master-password store and its biometric-unlock
-    /// enrollment.
-    pub fn reset_master_password_store(&self) -> Result<()> {
-        self.with_master_password_store(MasterPasswordStore::reset)
+    /// Reset a master-password store and drop its biometric-unlock enrollment.
+    /// The old file is kept as a backup (#7669), whose path is returned.
+    pub fn reset_master_password_store(&self) -> Result<Option<std::path::PathBuf>> {
+        let backup = self
+            .with_master_password_store(MasterPasswordStore::reset)
             .unwrap_or_else(|| {
                 Err(anyhow::anyhow!(
                     "Credential store is not in master password mode"
@@ -556,7 +557,7 @@ impl CredentialManager {
         if let Err(e) = self.biometric.disable() {
             warn!(error = %e, "failed to remove biometric unlock after a store reset");
         }
-        Ok(())
+        Ok(backup)
     }
 
     /// Create the appropriate backend for the given mode.
