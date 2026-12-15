@@ -5,7 +5,7 @@
 // Reads the UNIT-test lcov tracefiles that scripts/coverage.sh produces (the
 // vitest frontend report and the cargo-llvm-cov Rust report), computes the line
 // coverage of each gated component, and compares it with
-// scripts/coverage-baseline.json:
+// scripts/internal/coverage-baseline.json:
 //
 //   frontend       src/**            (vitest/v8)
 //   core           core/**           (cargo-llvm-cov)
@@ -36,7 +36,7 @@
 //   --lcov <file>        lcov to read (repeatable). Default: coverage/lcov.info,
 //                        coverage-unified/rust.lcov and
 //                        coverage-unified/rdp-sidecar.lcov.
-//   --baseline <file>    Default: scripts/coverage-baseline.json
+//   --baseline <file>    Default: scripts/internal/coverage-baseline.json
 //   --root <dir>         Repo root used to relativize SF: paths. Default: cwd.
 //   --platform <name>    Baseline key. Default: process.platform.
 //   --report <file>      Also write the result table (markdown) here.
@@ -222,7 +222,7 @@ export function parseArgs(argv) {
   return {
     mode: modeFlag?.name ?? "check",
     lcovs: lcovs.length === 0 ? DEFAULT_LCOVS : lcovs,
-    baseline: values.baseline ?? "scripts/coverage-baseline.json",
+    baseline: values.baseline ?? "scripts/internal/coverage-baseline.json",
     root: values.root ?? process.cwd(),
     platform: values.platform ?? process.platform,
     report: values.report ?? null,

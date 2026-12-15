@@ -129,7 +129,7 @@ A sidebar or list row shows the user's name for the item, its optional short des
   reference of every `data-testid` for system-test authors. It is a local,
   git-ignored artifact (not committed) — the autoformat PostToolUse hook
   refreshes it after each `.ts`/`.tsx` edit, or regenerate it by hand with
-  `python scripts/build-testid-catalog.py`. **Do not commit it** (#1528). A
+  `python scripts/internal/build-testid-catalog.py`. **Do not commit it** (#1528). A
   stale catalog no longer breaks CI; instead CI regenerates it from source and
   verifies coverage in the "System-Test machinery" job.
 - Run `./scripts/check.sh` (lint/format/clippy mirror of CI) and `./scripts/test.sh`

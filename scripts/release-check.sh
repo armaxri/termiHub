@@ -132,7 +132,7 @@ check_markers() {
     echo "=== TODO/FIXME/HACK Scan ==="
 
     # A TODO/FIXME/HACK comment in shipped source BLOCKS the release unless it is
-    # listed, with a reason, in scripts/release-marker-allowlist.json
+    # listed, with a reason, in scripts/internal/release-marker-allowlist.json
     # (#3750). Only markers that open a comment count, so string literals
     # and test fixtures that mention the words do not trip it. The scan is one Node
     # script so this and release-check.cmd run the identical check.
@@ -141,7 +141,7 @@ check_markers() {
         pass "No un-allowlisted TODO/FIXME/HACK markers"
     else
         echo "$MARKER_OUTPUT" | sed 's/^/    /'
-        fail "TODO/FIXME/HACK markers block the release (allowlist: scripts/release-marker-allowlist.json)"
+        fail "TODO/FIXME/HACK markers block the release (allowlist: scripts/internal/release-marker-allowlist.json)"
     fi
 }
 
@@ -394,7 +394,7 @@ echo ""
 echo "=== Coverage Ratchet ==="
 
 # Whole-app coverage — frontend + Rust — graded against the committed
-# per-platform baseline in scripts/coverage-baseline.json (#3740): a
+# per-platform baseline in scripts/internal/coverage-baseline.json (#3740): a
 # per-component line-coverage drop beyond the tolerance FAILS the release gate,
 # the same ratchet coverage.yml enforces on main pushes and on the nightly develop
 # dispatch (scheduled-dispatch.yml, #4277). cargo-llvm-cov is
@@ -404,7 +404,7 @@ if ! cargo llvm-cov --version >/dev/null 2>&1; then
 elif ./scripts/coverage.sh 2>&1; then
     pass "Coverage at or above the committed baseline (see coverage-unified/ratchet.md)"
 else
-    fail "Coverage ratchet failed — coverage dropped below scripts/coverage-baseline.json (or the run failed)"
+    fail "Coverage ratchet failed — coverage dropped below scripts/internal/coverage-baseline.json (or the run failed)"
 fi
 
 # ---------------------------------------------------------------------------

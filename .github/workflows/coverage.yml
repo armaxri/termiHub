@@ -8,7 +8,7 @@ name: Coverage (unified, ratchet)
 # ratchet" step grades the per-component UNIT line coverage (frontend, core,
 # agent, src-tauri, plugin-runner, plugin-api, rdp-sidecar and the unified
 # total) against the committed linux baseline in
-# scripts/coverage-baseline.json (scripts/internal/coverage-ratchet.mjs) and
+# scripts/internal/coverage-baseline.json (scripts/internal/coverage-ratchet.mjs) and
 # exits non-zero when any component drops more than the baseline's tolerance
 # (0.25 pp). The nightly integration overlays are not part of the ratchet; their
 # freshness is gated separately by the "Integration overlay freshness" step
@@ -202,7 +202,7 @@ jobs:
             echo '```'
             echo ""
             if [ -f coverage-unified/ratchet.md ]; then
-              echo "### Ratchet (unit coverage vs scripts/coverage-baseline.json)"
+              echo "### Ratchet (unit coverage vs scripts/internal/coverage-baseline.json)"
               echo ""
               cat coverage-unified/ratchet.md
               echo ""

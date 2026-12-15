@@ -9,7 +9,7 @@ only by a coverage check and the slow nightly integration lane, i.e. late.
 This guard closes that gap with a **purely static** per-PR check (no app build,
 no Docker, stdlib only):
 
-1. **Source side** — reuse ``scripts/build-testid-catalog.py`` to scan ``src/**``
+1. **Source side** — reuse ``scripts/internal/build-testid-catalog.py`` to scan ``src/**``
    for every rendered ``data-testid`` (literals, ``*``-glob dynamic patterns, and
    indirect call-site expressions). This is the exact same scan that produces the
    testid catalog, so the guard and the catalog can never disagree.
@@ -24,7 +24,7 @@ no Docker, stdlib only):
    source testid begins with is drift. Either fails the guard.
 4. **Registry-backed templates** (#5341) — ``tests/system/testid-templates.json``
    names the globs whose interpolated value comes from a literal union or const
-   array (``settings-nav-*`` over ``CATEGORIES``). ``scripts/testid_templates.py``
+   array (``settings-nav-*`` over ``CATEGORIES``). ``scripts/internal/testid_templates.py``
    expands their members, so such a glob covers only ``settings-nav-<member>``:
    a typo'd or removed member is drift. Globs declared ``dynamic`` (file names,
    indexes) and ``*``-leading caller stems still match any suffix. A harness id
@@ -38,12 +38,12 @@ real reference — those strings are never passed to a live selector method.
 
 The same run also binds two more kinds of harness literal to the app (#7310):
 the UI copy the harness compares with rendered text, and the store keys it
-reads with ``get_state``. See ``scripts/harness_binding.py``.
+reads with ``get_state``. See ``scripts/internal/harness_binding.py``.
 
 Usage::
 
-    python scripts/check-testid-drift.py          # exit 1 on drift, print a report
-    python scripts/check-testid-drift.py --list    # also list the resolved refs
+    python scripts/internal/check-testid-drift.py          # exit 1 on drift, print a report
+    python scripts/internal/check-testid-drift.py --list    # also list the resolved refs
 
 Requires: Python 3.8+ (standard library only).
 """
@@ -65,8 +65,8 @@ REPO_ROOT = Path(
     ).strip()
 )
 HARNESS_DIR = REPO_ROOT / "tests" / "system"
-CATALOG_SCRIPT = REPO_ROOT / "scripts" / "build-testid-catalog.py"
-TEMPLATES_SCRIPT = REPO_ROOT / "scripts" / "testid_templates.py"
+CATALOG_SCRIPT = REPO_ROOT / "scripts" / "internal" / "build-testid-catalog.py"
+TEMPLATES_SCRIPT = REPO_ROOT / "scripts" / "internal" / "testid_templates.py"
 TEMPLATES_CONFIG = HARNESS_DIR / "testid-templates.json"
 
 # ``Driver`` methods (tests/system/termihub_harness/bridge.py) whose FIRST
@@ -133,10 +133,10 @@ def _load_catalog_module():
 
 templates = _load_module("testid_templates", TEMPLATES_SCRIPT)
 builder_calls = _load_module(
-    "testid_builder_calls", REPO_ROOT / "scripts" / "testid_builder_calls.py"
+    "testid_builder_calls", REPO_ROOT / "scripts" / "internal" / "testid_builder_calls.py"
 )
 harness_binding = _load_module(
-    "harness_binding", REPO_ROOT / "scripts" / "harness_binding.py"
+    "harness_binding", REPO_ROOT / "scripts" / "internal" / "harness_binding.py"
 )
 
 
@@ -320,7 +320,7 @@ def harness_references():
     Each maps ``value -> sorted list of referencing files`` for reporting.
     Literal refs include the concrete ids built by helper calls with a literal
     argument (``open_settings_category("appearance")`` →
-    ``settings-nav-appearance``, see ``scripts/testid_builder_calls.py``).
+    ``settings-nav-appearance``, see ``scripts/internal/testid_builder_calls.py``).
     """
     literal_refs: "dict[str, set[str]]" = {}
     prefix_refs: "dict[str, set[str]]" = {}
@@ -487,7 +487,7 @@ def _print_drift(literal_drift, prefix_drift, registry_misses=None, cls=None) ->
                 print(f"        referenced in {f}")
     print(
         "\nRename or restore the id in src/**, or update the harness reference. "
-        "Regenerate the catalog with `python scripts/build-testid-catalog.py`."
+        "Regenerate the catalog with `python scripts/internal/build-testid-catalog.py`."
     )
 
 

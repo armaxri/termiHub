@@ -110,8 +110,8 @@ longer to fail.
 - **Resizing.** Summarise recent runs and resize from the p95/max columns:
 
   ```bash
-  python scripts/system-test-timing.py --runs 10            # successful jobs only
-  python scripts/system-test-timing.py --runs 30 --all-jobs # + deadline hits in failed jobs
+  python scripts/internal/system-test-timing.py --runs 10            # successful jobs only
+  python scripts/internal/system-test-timing.py --runs 30 --all-jobs # + deadline hits in failed jobs
   ```
 
   The script pools every lane of the workflow; size a contended deadline from the

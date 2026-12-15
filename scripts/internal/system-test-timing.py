@@ -21,9 +21,9 @@ collected: it downloads the job logs of recent ``system-integration.yml`` runs
 
 Usage (needs an authenticated ``gh`` CLI for the download step)::
 
-    python scripts/system-test-timing.py                  # last 10 runs, successful jobs
-    python scripts/system-test-timing.py --runs 30 --all-jobs
-    python scripts/system-test-timing.py --log-dir DIR    # offline: parse DIR/*.log
+    python scripts/internal/system-test-timing.py                  # last 10 runs, successful jobs
+    python scripts/internal/system-test-timing.py --runs 30 --all-jobs
+    python scripts/internal/system-test-timing.py --log-dir DIR    # offline: parse DIR/*.log
 
 Downloaded logs are cached in ``--cache-dir`` (default: a temp dir) so a re-run
 with different filters does not re-download. Stdlib only.

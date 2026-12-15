@@ -164,11 +164,7 @@ const FRONTEND_FILES = new Set([
 // Files that change nothing any CI job checks (commit-lint always runs on a PR
 // regardless, so commitlint.config.js needs no area of its own).
 const INERT_ROOTS = [".claude/", ".vscode/"];
-const INERT_FILES = new Set([
-  ".gitignore",
-  "LICENSE",
-  "commitlint.config.js",
-]);
+const INERT_FILES = new Set([".gitignore", "LICENSE", "commitlint.config.js"]);
 
 // Files outside tests/system/ that the per-PR machinery suite reads (#4358).
 // test_dev_local.py is the only gate for the per-checkout port
@@ -306,7 +302,7 @@ export function classify(paths, { commentOnly = new Set() } = {}) {
     // The scripts/internal vitest suite (run with the `frontend` area) reads
     // files across scripts/**, not just its own modules: e.g.
     // regen-testid-catalog.test.mjs pins the hook's trigger list to
-    // scripts/build-testid-catalog.py. Classifying that .py as harness-only let
+    // scripts/internal/build-testid-catalog.py. Classifying that .py as harness-only let
     // #3935 merge untested and turn develop red (#3942). The reads go through
     // computed paths inside the checked modules, so a list derived from the
     // tests would drift; the whole tree (incl. its .md) is the safe set.

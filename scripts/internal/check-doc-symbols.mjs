@@ -14,7 +14,7 @@
 //   2. the doc carries a `file:line` anchor again (`foo.rs:42`), which is the
 //      drift-prone form this check replaces.
 //
-// Sibling of check-invoke-contract.mjs / scripts/check-testid-drift.py.
+// Sibling of check-invoke-contract.mjs / scripts/internal/check-testid-drift.py.
 //
 // Usage: node scripts/internal/check-doc-symbols.mjs [--root <repo-dir>]
 // The pure helpers are exported for unit testing (check-doc-symbols.test.mjs),

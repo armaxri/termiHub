@@ -1,6 +1,6 @@
 """Unit tests for the data-testid catalog generator (#899).
 
-Loads ``scripts/build-testid-catalog.py`` directly (it is a script, not a
+Loads ``scripts/internal/build-testid-catalog.py`` directly (it is a script, not a
 package) and exercises its pure classification/scanning helpers, plus a
 generate-and-verify pass that renders the catalog from the live ``src/`` tree
 and asserts known ids are covered. The catalog is no longer committed, so there
@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = REPO_ROOT / "scripts" / "build-testid-catalog.py"
+SCRIPT = REPO_ROOT / "scripts" / "internal" / "build-testid-catalog.py"
 
 
 def _load_module():

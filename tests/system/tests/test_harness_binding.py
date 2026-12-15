@@ -1,4 +1,4 @@
-"""Tests for the UI-copy and store-key guard (#7310, ``scripts/harness_binding.py``).
+"""Tests for the UI-copy and store-key guard (#7310, ``scripts/internal/harness_binding.py``).
 
 The pure helpers run on synthetic app sources and harness snippets; the last
 tests run the guard on the real trees, and prove it on the two cases it was
@@ -16,7 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _load(name: str, file: str):
-    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / file)
+    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / "internal" / file)
     module = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
     spec.loader.exec_module(module)

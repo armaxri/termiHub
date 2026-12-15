@@ -1,6 +1,6 @@
 """Unit + integration tests for the static testid-drift guard.
 
-Loads ``scripts/check-testid-drift.py`` directly (it is a script, not a package)
+Loads ``scripts/internal/check-testid-drift.py`` directly (it is a script, not a package)
 and exercises its pure extraction/classification helpers with synthetic inputs,
 then runs the live guard against the real ``src/`` + ``tests/system/`` trees and
 asserts there is no drift. No app build and no Docker are involved — the guard is
@@ -14,7 +14,7 @@ import importlib.util
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = REPO_ROOT / "scripts" / "check-testid-drift.py"
+SCRIPT = REPO_ROOT / "scripts" / "internal" / "check-testid-drift.py"
 
 
 def _load_module():

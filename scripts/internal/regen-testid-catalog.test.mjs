@@ -68,7 +68,7 @@ describe("TESTID_TRIGGER", () => {
     // so pinning the two keeps the hook from missing any sink the generator
     // catalogs. A hand-kept attribute list drifted twice (#1431, #3044); #1526.
     const script = readFileSync(
-      resolve(dirname(fileURLToPath(import.meta.url)), "..", "build-testid-catalog.py"),
+      resolve(dirname(fileURLToPath(import.meta.url)), "build-testid-catalog.py"),
       "utf8"
     );
     const match = script.match(/^_TRIGGER\s*=\s*re\.compile\(\s*r"([^"]+)"\s*\)/m);

@@ -742,17 +742,17 @@ jobs:
       # only, no app build, no Docker, no uv) fails the PR the moment a
       # harness-referenced testid is absent from src/**. It reuses the
       # testid-catalog source scan, so it can never disagree with the catalog.
-      # See scripts/check-testid-drift.py. Runs when either side of the contract
+      # See scripts/internal/check-testid-drift.py. Runs when either side of the contract
       # changes: src/** (frontend) or the harness. `!cancelled()` so it reports
       # even when a lint step above failed, as it did as a separate job.
       # The same script binds two more kinds of harness literal (#7310): UI copy
       # the harness compares with rendered text must be renderable by the app
       # (src/** or a backend message, hence the Rust trigger), and every
       # get_state() path must name a field of the app store. See
-      # scripts/harness_binding.py.
+      # scripts/internal/harness_binding.py.
       - name: Check harness testid, UI-copy and store-key references against the app
         if: ${{ !cancelled() && env.TESTID_DRIFT == 'true' }}
-        run: python3 scripts/check-testid-drift.py
+        run: python3 scripts/internal/check-testid-drift.py
 
       # A change fragment with an "### Added" section announces a feature and
       # must name the system test that drives it in the real app, or accept the
@@ -762,7 +762,7 @@ jobs:
       # touch it. Stdlib only, a few seconds, on the runner this job already has.
       - name: Check that a new feature's change fragment names its system test
         if: ${{ !cancelled() && needs.changes.outputs.markdown != 'false' }}
-        run: python3 scripts/build-test-inventory.py --check-baseline
+        run: python3 scripts/internal/build-test-inventory.py --check-baseline
 
   # Rendered visual checks (#4712). Two UI audits read the code but never
   # rendered it, so an unstyled Settings page (#4708), clipped narrow sidebars
@@ -2336,11 +2336,11 @@ jobs:
       # becomes a NEW gap (no per-PR test, or no test at all) that the committed
       # tests/system/test-inventory-baseline.json does not already list. Blocking:
       # existing gaps are grandfathered by the baseline, so only a regression reds.
-      # Lock in a closed gap: python3 scripts/build-test-inventory.py --update-baseline
+      # Lock in a closed gap: python3 scripts/internal/build-test-inventory.py --update-baseline
       - name: Test inventory + coverage-gap ratchet
         run: |
-          python3 scripts/build-test-inventory.py --stdout >> "$GITHUB_STEP_SUMMARY"
-          python3 scripts/build-test-inventory.py --check-baseline
+          python3 scripts/internal/build-test-inventory.py --stdout >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/internal/build-test-inventory.py --check-baseline
 
   # The dependency security audit lives in security-audit.yml (#3325): it runs
   # on push to develop/main + daily, and on PRs only when a dependency

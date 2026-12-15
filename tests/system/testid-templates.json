@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "How the testid drift guard (scripts/check-testid-drift.py) treats templated ids (#5341).",
+    "How the testid drift guard (scripts/internal/check-testid-drift.py) treats templated ids (#5341).",
     "registry: the interpolated value comes from a literal union / const array in src/**;",
     "the guard expands the members, so a harness id whose suffix is not one fails.",
     "dynamic: the value is genuinely runtime data (file names, indexes, generated ids);",

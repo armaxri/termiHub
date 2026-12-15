@@ -68,7 +68,7 @@ re-dispatch of the same branch supersedes only that branch's older run.
 > **Reading the coverage-gap report honestly.** Because the per-PR lane
 > runs `-m "not integration"`, an `integration`-marked test is **not** merge-gate
 > coverage — it only runs nightly. The test-inventory report
-> ([`scripts/build-test-inventory.py`](../../scripts/build-test-inventory.py))
+> ([`scripts/internal/build-test-inventory.py`](../../scripts/internal/build-test-inventory.py))
 > therefore classifies each test into three lanes (`automated` = per-PR,
 > `integration` = nightly, `manual` = operator) and leads with **"feature areas
 > the per-PR merge gate does not exercise"** — areas covered only by integration
@@ -78,7 +78,7 @@ re-dispatch of the same branch supersedes only that branch's older run.
 > when an area joins it that the committed
 > [`tests/system/test-inventory-baseline.json`](../../tests/system/test-inventory-baseline.json)
 > does not list, so the gap count can only shrink
-> (`python3 scripts/build-test-inventory.py --update-baseline` locks in a closed gap).
+> (`python3 scripts/internal/build-test-inventory.py --update-baseline` locks in a closed gap).
 >
 > **The ratchet also sees features the curated map does not know.** A
 > test file whose category belongs to no feature area fails the gate until it is
@@ -205,7 +205,7 @@ in this repository, because the consumer executes what it downloads.
 ## Harness binding guard: test ids, UI copy and store keys
 
 The harness names three kinds of thing in the app by literal. A static per-PR
-check, `python3 scripts/check-testid-drift.py` (Frontend Code Quality; no app
+check, `python3 scripts/internal/check-testid-drift.py` (Frontend Code Quality; no app
 build, no Docker), binds all three, so a deliberate app change fails in its own
 PR and not in a later nightly:
 
@@ -234,7 +234,7 @@ assert "refused" in self.driver.get_text(ERR)  # unbound: sshd's own message
 ```
 
 The marker needs a reason, and a marker that exempts nothing fails the check.
-The rules live in [`scripts/harness_binding.py`](../../scripts/harness_binding.py);
+The rules live in [`scripts/internal/harness_binding.py`](../../scripts/internal/harness_binding.py);
 its tests are `tests/system/tests/test_harness_binding.py`.
 
 ## Runner-tool preflight

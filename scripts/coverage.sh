@@ -13,7 +13,7 @@
 # BLOCKING RATCHET (#3740): after reporting, the
 # per-component UNIT line coverage (frontend, core, agent, src-tauri,
 # plugin-runner, plugin-api, rdp-sidecar, unified; #4341) is compared with the committed per-platform baseline in
-# scripts/coverage-baseline.json by scripts/internal/coverage-ratchet.mjs. A drop
+# scripts/internal/coverage-baseline.json by scripts/internal/coverage-ratchet.mjs. A drop
 # of more than the baseline's tolerance fails the script (exit 1). The nightly
 # integration overlay below is reported but NOT gated (it varies run to run).
 # When coverage improves, lock it in with: ./scripts/coverage.sh --update-baseline
@@ -38,7 +38,7 @@
 #               smoke-test the script (this repo's CI does not run full coverage).
 #   --update-baseline
 #               Instead of gating, raise this platform's baseline in
-#               scripts/coverage-baseline.json to the measured values (never
+#               scripts/internal/coverage-baseline.json to the measured values (never
 #               lowers a value). Commit the updated file.
 #   --no-ratchet
 #               Measure and report, but skip the ratchet. CI runs the ratchet as
@@ -238,7 +238,7 @@ echo "HTML reports:   coverage/ (frontend) — run 'cargo llvm-cov --html' for R
 # 4. Ratchet: fail on a coverage decrease against the committed baseline, or
 #    (with --update-baseline) raise the baseline to the measured values.
 echo ""
-echo "=== Coverage ratchet (scripts/coverage-baseline.json) ==="
+echo "=== Coverage ratchet (scripts/internal/coverage-baseline.json) ==="
 if [ "$NO_RATCHET" -eq 1 ]; then
     echo "Skipped (--no-ratchet). Run: node scripts/internal/coverage-ratchet.mjs --check"
 elif [ "$UPDATE_BASELINE" -eq 1 ]; then
