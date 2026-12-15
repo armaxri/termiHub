@@ -5,13 +5,18 @@ import { createRoot, type Root } from "react-dom/client";
 
 vi.mock("@/themes", () => ({ applyTheme: vi.fn(), onThemeChange: vi.fn() }));
 vi.mock("@/services/nativeDialog", () => ({ open: vi.fn(), save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ readTextFile: vi.fn(), writeTextFile: vi.fn() }));
+vi.mock("@tauri-apps/plugin-fs", () => ({ readTextFile: vi.fn() }));
+const apiSaveExportFile = vi.fn();
+vi.mock("@/services/api", async (orig) => ({
+  ...(await orig<typeof import("@/services/api")>()),
+  saveExportFile: (...args: unknown[]) => apiSaveExportFile(...args),
+}));
 vi.mock("@/services/automationApi", () => ({
   listAutomations: vi.fn(() => Promise.resolve([])),
   importAutomation: vi.fn((a: unknown) => Promise.resolve(a)),
 }));
 
-import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { readTextFile } from "@tauri-apps/plugin-fs";
 import { toast } from "@/components/ui";
 import { importAutomation } from "@/services/automationApi";
 import { open, save } from "@/services/nativeDialog";
@@ -448,7 +453,7 @@ describe("export", () => {
     );
     click("import-migration-automations-export-btn");
     await flushAsync();
-    const file = JSON.parse(vi.mocked(writeTextFile).mock.calls[0][1]);
+    const file = JSON.parse(apiSaveExportFile.mock.calls[0][1] as string);
     expect(file.version).toBe(1);
     expect(file.automations.map((a: Automation) => a.name)).toEqual(["Deploy", "B"]);
     expect(toast.success).toHaveBeenCalledWith("Exported 2 automations");
