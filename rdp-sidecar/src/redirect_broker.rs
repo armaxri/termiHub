@@ -126,6 +126,10 @@ impl Server {
 }
 
 pub(super) fn tls_acceptor(cert: &[u8], key: &[u8]) -> tokio_rustls::TlsAcceptor {
+    // The sidecar's TLS client is ring-backed (ironrdp-tls `rustls-ring`), so the
+    // test broker matches it; rustls 0.23.48 deprecated the ring provider only for
+    // lacking post-quantum key exchange, which this loopback test server needs not.
+    #[expect(deprecated, reason = "ring matches the sidecar's own TLS provider")]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()

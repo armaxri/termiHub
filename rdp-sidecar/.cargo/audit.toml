@@ -25,10 +25,7 @@
 # gate unmaintained crates (`unmaintained = "none"`).
 
 [advisories]
-ignore = [
-    # rsa: Marvin timing sidechannel, pre-release 0.10.0-rc via IronRDP/sspi
-    # CredSSP. Not exploitable here: the sidecar is an RDP *client*; CredSSP
-    # encrypts to the server's public key and never performs an
-    # attacker-timeable private-key RSA decryption. Rationale in deny.toml.
-    "RUSTSEC-2023-0071",
-]
+# Empty since 2026-12-15 (#5139): ironrdp-connector 0.13 moved sspi/picky to
+# the released `rsa` 0.10.0, which RUSTSEC-2023-0071 (Marvin) no longer
+# matches, so the sidecar carries no accepted advisory.
+ignore = []
