@@ -550,6 +550,16 @@ pub(crate) fn check_windows_segment(segment: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Whether `path` is a Windows network path (`\\server\share\…` or
+/// `//server/share/…`) on a host that is not Windows.
+///
+/// Such an entry is in another OS's form and grants nothing here. Unix takes
+/// `//server/share/x` as absolute and would collapse it onto the POSIX folder
+/// `/server/share/x`, which is not what the consent screen showed (#7688).
+fn is_foreign_network_path(path: &str) -> bool {
+    !cfg!(windows) && (path.starts_with("//") || path.starts_with("\\\\"))
+}
+
 /// The filesystem paths a plugin is confined to. A plugin requesting the
 /// `filesystem` permission must declare which paths it needs; the Plugin
 /// Manager enforces those restrictions.
@@ -580,8 +590,8 @@ impl FilesystemScope {
     /// never becomes a root. A `${home}`/`${config}` placeholder is expanded
     /// against `bases` first, and the expanded path is validated the same way
     /// (#4533); one that cannot be expanded on this host is rejected. A valid
-    /// entry in another OS's form (`C:\…` on Unix, `/…` on Windows) grants
-    /// nothing on this host. Roots are lexically normalized so scope checks do
+    /// entry in another OS's form (`C:\…` or `//server/share/…` on Unix, `/…`
+    /// on Windows) grants nothing on this host. Roots are lexically normalized so scope checks do
     /// not depend on the filesystem's state.
     fn new(granted: bool, declared: &[String], bases: &PlaceholderBases) -> Self {
         let mut roots = Vec::new();
@@ -597,7 +607,7 @@ impl FilesystemScope {
                 }
             };
             let path = Path::new(&resolved.path);
-            if !path.is_absolute() {
+            if !path.is_absolute() || is_foreign_network_path(&resolved.path) {
                 continue;
             }
             let root = normalize_lexical(path);
@@ -1460,7 +1470,7 @@ mod tests {
             );
         }
         // The same folder in plain POSIX form is still granted.
-        let perms = PermissionSet::from_parts([PluginPermission::Filesystem], &[posix.clone()]);
+        let perms = PermissionSet::from_parts([PluginPermission::Filesystem], &[posix]);
         assert!(perms.check_path(&file).is_ok());
     }
 
