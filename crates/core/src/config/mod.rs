@@ -1782,6 +1782,7 @@ mod tests {
         assert!(!cfg.enable_x11_forwarding);
         assert_eq!(cfg.x11_untrusted, DEFAULT_X11_UNTRUSTED);
         assert!(cfg.x11_untrusted_timeout_mins.is_none());
+        assert!(!cfg.x11_fallback_forwarding);
         assert!(cfg.enable_monitoring.is_none());
         assert!(cfg.enable_file_browser.is_none());
         assert!(cfg.save_password.is_none());
@@ -2817,6 +2818,7 @@ mod tests {
         assert_eq!(cfg.rows, 24);
         assert!(!cfg.enable_x11_forwarding);
         assert_eq!(cfg.x11_untrusted, DEFAULT_X11_UNTRUSTED);
+        assert!(!cfg.x11_fallback_forwarding, "the X11 fallback is opt-in");
         assert!(cfg.env.is_empty());
     }
 

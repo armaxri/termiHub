@@ -1726,6 +1726,7 @@ mod tests {
                 "enableX11Forwarding",
                 "x11Untrusted",
                 "x11UntrustedTimeoutMins",
+                "x11FallbackForwarding",
                 "connectTimeoutSecs",
                 "keepaliveIntervalSecs",
                 "keepaliveMaxCount",
@@ -2262,6 +2263,41 @@ mod tests {
             let mut settings = base.clone();
             settings["x11Untrusted"] = serde_json::json!(value);
             assert_eq!(parse_ssh_settings(&settings).x11_untrusted, value);
+        }
+    }
+
+    #[test]
+    fn schema_x11_fallback_is_off_by_default_shows_only_with_x11_and_warns() {
+        let ssh = Ssh::new();
+        let schema = ssh.settings_schema();
+        let field = schema.groups[2]
+            .fields
+            .iter()
+            .find(|f| f.key == "x11FallbackForwarding")
+            .unwrap();
+        assert!(matches!(field.field_type, FieldType::Boolean));
+        // Opt-in (#7752): the fallback overrides the server's X11Forwarding no.
+        assert_eq!(field.default, Some(serde_json::json!(false)));
+        let when = field.visible_when.as_ref().unwrap();
+        assert_eq!(when.field, "enableX11Forwarding");
+        assert_eq!(when.equals, serde_json::json!(true));
+        let help = field.help_text.as_deref().unwrap();
+        for needle in ["X11Forwarding no", "other users", "cookie"] {
+            assert!(help.contains(needle), "{needle:?} missing from {help:?}");
+        }
+    }
+
+    #[test]
+    fn parse_x11_fallback_reads_the_key_and_defaults_to_off() {
+        let base = serde_json::json!({"host": "h", "username": "u", "authMethod": "agent"});
+        assert!(!parse_ssh_settings(&base).x11_fallback_forwarding);
+        for value in [true, false] {
+            let mut settings = base.clone();
+            settings["x11FallbackForwarding"] = serde_json::json!(value);
+            assert_eq!(
+                parse_ssh_settings(&settings).x11_fallback_forwarding,
+                value
+            );
         }
     }
 
