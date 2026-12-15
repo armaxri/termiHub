@@ -638,3 +638,82 @@ fn windows_starts_the_runner_in_an_lpac_inside_its_job() {
     assert_eq!(wait_exit(&mut child).code(), Some(3));
     delete_profile(&id).unwrap();
 }
+
+/// The runner dies with its parent even while the channel stays open and its
+/// main thread is blocked (#7681). A shell stands in for the host: it spawns
+/// the runner with the channel as fd 3, then is SIGKILLed. The test keeps the
+/// host end of the channel open throughout, so end of stream never reaches the
+/// runner, and its main thread sits blocked in a read waiting for `Configure`
+/// — exactly as it would sit in a plugin call that never returns. Only a
+/// parent-death mechanism that does not depend on the main loop can end it:
+/// `PR_SET_PDEATHSIG` on Linux, the parent-exit watcher on macOS.
+#[cfg(unix)]
+#[test]
+fn the_runner_exits_when_its_parent_is_killed_with_the_channel_open() {
+    use std::io::{BufRead, BufReader};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::net::UnixStream;
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    use termihub_plugin_runner::ipc::IPC_FD;
+
+    let (host, runner) = UnixStream::pair().unwrap();
+    host.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let fd = runner.as_raw_fd();
+    // The shell starts the runner in the background (fd 3 inherited), prints
+    // its pid and waits: it is the runner's parent, as the host is.
+    let script = format!(
+        "\"$0\" {PROTOCOL_ARG} {PROTOCOL_VERSION} </dev/null >/dev/null 2>&1 & echo $!; wait"
+    );
+    let mut cmd = Command::new("/bin/sh");
+    cmd.arg("-c")
+        .arg(script)
+        .arg(RUNNER)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    // SAFETY: only async-signal-safe `dup2`/`fcntl` between fork and exec.
+    unsafe {
+        cmd.pre_exec(move || {
+            if fd == IPC_FD {
+                libc::fcntl(IPC_FD, libc::F_SETFD, 0);
+            } else if libc::dup2(fd, IPC_FD) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut parent = cmd.spawn().unwrap();
+    drop(runner);
+    let mut line = String::new();
+    BufReader::new(parent.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let runner_pid: libc::pid_t = line.trim().parse().unwrap();
+
+    // The runner is up: its Hello is the first frame.
+    match next(&host) {
+        Message::Hello(hello) => assert_eq!(hello.pid, runner_pid as u32),
+        other => panic!("expected Hello, got {other:?}"),
+    }
+
+    // The "host" dies abnormally; its channel end (ours) stays open.
+    parent.kill().unwrap();
+    parent.wait().unwrap();
+
+    // The runner's exit closes the last other copy of its channel end: the
+    // host end then reads end of stream. A runner that outlived its parent
+    // keeps the channel open and the read times out instead.
+    let outcome = FrameReader::new(&host).read_frame();
+    let exited = matches!(outcome, Ok(None));
+    if !exited {
+        // Clean up the orphan this test started, by its pid.
+        // SAFETY: a signal to the runner process this test spawned.
+        unsafe { libc::kill(runner_pid, libc::SIGKILL) };
+    }
+    assert!(
+        exited,
+        "the runner outlived its killed parent (channel read: {outcome:?})"
+    );
+}
