@@ -2041,6 +2041,38 @@ no pre-release was built from the sha, the job fails: let Dev Build finish on th
 candidate's branch and re-dispatch. The Release workflow runs the same smoke again on the
 published tag.
 
+### Release evidence pack
+
+Before a release, develop is frozen on one candidate commit and twelve gates (G1–G12) are
+proven on it: CI and `ci-red`, integration, the dry run's installers, the Update
+Rehearsal, the product run and its UI review, supply chain, changelog, the three hands-on
+sessions, the X11 sign-off and the published release.
+[`release-evidence.mjs`](../scripts/internal/release-evidence.mjs) puts that proof on one
+page. It is read-only:
+
+```bash
+node scripts/internal/release-evidence.mjs <sha> \
+  --grades tests/system/artifacts/product-run/<run> --format html --out evidence.html
+```
+
+- Each gate lists its newest counting run with its conclusion, date and link. Runs that
+  grade the commit itself (the push runs, the Release Candidate, the dry run, the Update
+  Rehearsal) must be on that commit. Path-filtered or occasional lanes (Product Run,
+  Vendored Forks, Coverage) may be on an earlier develop commit, and the page says how
+  many commits earlier.
+- For every lane the newest counting run decides, so a later red run outranks an earlier
+  green one. The nightly needs its last two finished runs green on the first attempt
+  (#6353).
+- `--grades` takes a product run after `product-run-review.py merge`. Every graded
+  surface must be at least 4. Surfaces the reviewers were not sent are counted, not failed.
+- A hands-on gate (Mac, Windows, Pi and serial) passes when its session issue is closed.
+  G11 reads the X11 box in the newest `chore: release v…` PR. G12 shows as waiting until
+  the tag run exists.
+- `--format` is `md` (the default), `html` or `json`, and output goes to stdout or
+  `--out`. The exit code is 0 when no gate is red, 1 when one is, and 2 on a usage, `git`
+  or `gh` error. A source `gh` cannot read, such as a workflow that is not on the default
+  branch yet, shows as missing.
+
 ### Release Install Smokes
 
 After `verify-release` and `publish-release`, the Release workflow calls five reusable workflows that install
