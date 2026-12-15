@@ -31,6 +31,7 @@ from termihub_harness.product_run.session import (
 )
 
 SYSTEM_DIR = Path(__file__).resolve().parents[1]
+SKIP_NOTE = "no second device"  # unbound: the note this test answers with, not app text
 
 
 # ── parsing and the host check ───────────────────────────────────────────────
@@ -162,12 +163,12 @@ def test_failed_and_skipped_answers_keep_the_note(tmp_path):
     _answer_next(rec, {"result": "failed", "note": "nothing happened"})
     assert prompter.step("a", "b").status == "fail"
     assert _step(rec, "manual.TestX.test_y.1")["reason"] == "nothing happened"
-    _answer_next(rec, {"result": "skip", "note": "no second device"})
+    _answer_next(rec, {"result": "skip", "note": SKIP_NOTE})
     result = prompter.step("c", "d")
-    assert (result.status, result.note) == ("skip", "no second device")
+    assert (result.status, result.note) == ("skip", SKIP_NOTE)
     assert _step(rec, "manual.TestX.test_y.2")["status"] == "not-tested"
     # manual_step_optional asks for the reason after a skip: the page note.
-    assert prompter.reason("why not tested?", "default") == "no second device"
+    assert prompter.reason("why not tested?", "default") == SKIP_NOTE
 
 
 def test_confirm_is_yes_only_on_done(tmp_path):
