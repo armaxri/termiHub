@@ -144,7 +144,7 @@ that with one generated, plain-text `THIRD_PARTY_NOTICES.txt`:
 
 ```mermaid
 flowchart LR
-    CL["Cargo.lock<br/>rdp-sidecar/Cargo.lock"] --> CA["cargo-about 0.9.2<br/>(about.toml)"]
+    CL["Cargo.lock<br/>rdp-sidecar/Cargo.lock"] --> CA["cargo-about 0.9.2<br/>(.cargo/about.toml)"]
     PL["pnpm-lock.yaml"] --> PN["pnpm licenses list --prod"]
     TP["THIRD_PARTY_LICENSES.md<br/>licenses/*.txt"] --> GEN
     CA --> GEN["scripts/internal/<br/>third-party-notices.mjs"]
@@ -156,7 +156,7 @@ flowchart LR
 
 - **Rust:** `cargo about generate --format json --frozen --fail` over `src-tauri`,
   `agent` and `rdp-sidecar` (all target platforms, build/dev dependencies excluded,
-  first-party crates skipped). `about.toml`'s `accepted` list mirrors `deny.toml`'s
+  first-party crates skipped). `.cargo/about.toml`'s `accepted` list mirrors `.cargo/deny.toml`'s
   license allowlist.
 - **npm:** production dependencies only, each with its own `LICENSE`/`NOTICE` files. A
   package that ships no license file gets the standard text of its SPDX license and is

@@ -586,7 +586,7 @@ jobs:
       # in rdp-sidecar/deny.toml. Post-merge only: an
       # advisory or yank is time-based, not caused by the PR, and would red
       # every open sidecar PR at once. A PR that changes rdp-sidecar/Cargo.lock
-      # or deny.toml still gets the advisory check from security-audit.yml's
+      # or .cargo/deny.toml still gets the advisory check from security-audit.yml's
       # "Security Audit (RDP sidecar)" (path filter), which also runs on every
       # push and daily on develop and main.
       - name: Cargo Deny (advisories)

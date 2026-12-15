@@ -9,7 +9,7 @@
 //
 //   - Rust: `cargo about generate --format json` over the desktop app
 //     (src-tauri), the agent and the workspace-excluded rdp-sidecar, driven by
-//     the repo-root about.toml (its `accepted` list mirrors deny.toml's license
+//     .cargo/about.toml (its `accepted` list mirrors deny.toml's license
 //     allowlist). Run `--frozen` after `cargo fetch --locked`, so the result is a
 //     pure function of the lockfiles + the pinned cargo-about version.
 //   - npm: `pnpm licenses list --prod --json` (production deps only — what ships
@@ -344,8 +344,8 @@ function readText(root, rel) {
 export function runCheck(root) {
   const sidecarDenyPath = path.join(root, "rdp-sidecar", "deny.toml");
   const problems = configProblems({
-    about: readText(root, "about.toml"),
-    deny: readText(root, "deny.toml"),
+    about: readText(root, ".cargo/about.toml"),
+    deny: readText(root, ".cargo/deny.toml"),
     sidecarDeny: existsSync(sidecarDenyPath) ? readFileSync(sidecarDenyPath, "utf8") : null,
   });
   for (const { file } of EXTERNAL_TEXTS) {
@@ -364,7 +364,7 @@ export function runCheck(root) {
     problems.push(...cargoAboutPinProblems(workflows));
   }
 
-  const allowed = new Set(tomlStringArray(readText(root, "deny.toml"), "allow", "licenses") ?? []);
+  const allowed = new Set(tomlStringArray(readText(root, ".cargo/deny.toml"), "allow", "licenses") ?? []);
   const packages = loadPnpmLicenses(root);
   for (const pkg of packages) {
     if (!spdxAllowed(pkg.license, allowed)) {
@@ -415,7 +415,7 @@ export function runGenerate(root, outRel) {
         "--frozen",
         "--fail",
         "--config",
-        path.join(root, "about.toml"),
+        path.join(root, ".cargo", "about.toml"),
         "--manifest-path",
         path.join(root, manifest),
       ],

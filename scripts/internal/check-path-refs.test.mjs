@@ -78,6 +78,13 @@ on:
 });
 
 describe("staleChangeRules", () => {
+  it("matches *_NAMES rules by base name in any folder", () => {
+    const rules = { DEP_FILE_NAMES: ["Cargo.toml", "lib.rs", "deny.toml"] };
+    expect(staleChangeRules(rules, TRACKED, {})).toEqual([
+      "scripts/internal/ci-changes.mjs: DEP_FILE_NAMES 'deny.toml' matches no tracked file",
+    ]);
+  });
+
   it("reports roots with no tracked file under them and untracked files", () => {
     const rules = { ROOTS: ["core/", "gone/"], FILES: ["core/Cargo.toml", "Cross.toml"] };
     expect(staleChangeRules(rules, TRACKED, {})).toEqual([

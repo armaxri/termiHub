@@ -7,7 +7,7 @@
 # every release via Tauri `externalBin`, so it ships to users — but because it
 # is workspace-excluded, the root `cargo deny` / `cargo audit` / clippy jobs
 # never see it. This config gives the sidecar its own supply-chain gate over its
-# independent lockfile, mirroring the workspace gate in the repo-root deny.toml.
+# independent lockfile, mirroring the workspace gate in the repo-root .cargo/deny.toml.
 # CI runs, from `rdp-sidecar/`:
 #   cargo deny check advisories bans licenses sources
 # in .github/workflows/security-audit.yml -> "Security Audit (RDP sidecar)"

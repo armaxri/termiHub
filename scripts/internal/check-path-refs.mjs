@@ -147,7 +147,8 @@ export function staleWorkflowFilters(workflows, tracked, allowed = ALLOWED_UNMAT
 
 /**
  * Find the ci-changes.mjs path rules that match no tracked file: a root
- * (`dir/`) no tracked file lies under, or a file that is not tracked.
+ * (`dir/`) no tracked file lies under, a file that is not tracked, or (for a
+ * rule named `*_NAMES`) a base name no tracked file has.
  *
  * @param {Record<string, string[]>} rules - rule name -> roots/files (PATH_RULES).
  * @param {string[]} tracked - tracked repo-relative paths.
@@ -160,7 +161,14 @@ export function staleChangeRules(rules, tracked, allowed = ALLOWED_UNMATCHED) {
   for (const [name, entries] of Object.entries(rules)) {
     for (const entry of entries) {
       if (Object.hasOwn(allowed, entry)) continue;
-      const hit = entry.endsWith("/") ? tracked.some((f) => f.startsWith(entry)) : files.has(entry);
+      let hit;
+      if (name.endsWith("_NAMES")) {
+        hit = tracked.some((f) => f === entry || f.endsWith(`/${entry}`));
+      } else if (entry.endsWith("/")) {
+        hit = tracked.some((f) => f.startsWith(entry));
+      } else {
+        hit = files.has(entry);
+      }
       if (!hit) {
         problems.push(
           `scripts/internal/ci-changes.mjs: ${name} '${entry}' matches no tracked file`

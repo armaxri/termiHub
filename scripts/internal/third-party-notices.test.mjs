@@ -113,8 +113,8 @@ describe("configProblems", () => {
   it("holds for the repository's real config files", () => {
     expect(
       configProblems({
-        about: read("about.toml"),
-        deny: read("deny.toml"),
+        about: read(".cargo/about.toml"),
+        deny: read(".cargo/deny.toml"),
         sidecarDeny: read("rdp-sidecar/deny.toml"),
       })
     ).toEqual([]);

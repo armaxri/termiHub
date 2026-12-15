@@ -39,6 +39,17 @@ describe("classify", () => {
     ]);
   });
 
+  it("runs the Rust gates and the notices suite for a license-config change", () => {
+    expect(on(classify([".cargo/about.toml"]))).toEqual([
+      "rust",
+      "frontend",
+      "agent",
+      "rustdoc",
+      "plugin_fuzz",
+    ]);
+    expect(classify([".cargo/deny.toml"]).deps).toBe(true);
+  });
+
   it("runs only the markdown checks for a markdownlint-config-only PR", () => {
     expect(on(classify([".config/markdownlint.jsonc"]))).toEqual(["markdown"]);
   });

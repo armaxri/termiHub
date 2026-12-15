@@ -103,7 +103,7 @@ const RUST_ROOTS = [
   "examples/",
   ".cargo/",
 ];
-const RUST_FILES = new Set(["Cargo.toml", "Cargo.lock", "deny.toml"]);
+const RUST_FILES = new Set(["Cargo.toml", "Cargo.lock"]);
 
 // What the termihub-agent crate and its integration tests compile from: the
 // agent itself, core (a path dependency) and core's own path dependencies, plus
@@ -181,6 +181,7 @@ const HARNESS_READ_FILES = new Set([
   "scripts/test-system-py.sh",
 ]);
 
+// Base names: a manifest or lockfile in any folder (rdp-sidecar/ excepted below).
 const DEP_FILES = new Set([
   "Cargo.lock",
   "Cargo.toml",
@@ -193,6 +194,7 @@ const DEP_FILES = new Set([
  * Every path root (`dir/`) and file the rules above name, by rule. The
  * path-reference gate (check-path-refs.mjs, #7645) fails when one of them
  * matches no tracked file, so a moved file cannot leave a dead rule behind.
+ * A rule whose name ends in `_NAMES` holds base names (matched in any folder).
  */
 export const PATH_RULES = {
   RUST_ROOTS,
@@ -209,7 +211,7 @@ export const PATH_RULES = {
   INERT_FILES: [...INERT_FILES],
   HARNESS_READ_ROOTS,
   HARNESS_READ_FILES: [...HARNESS_READ_FILES],
-  DEP_FILES: [...DEP_FILES],
+  DEP_FILE_NAMES: [...DEP_FILES],
 };
 
 const startsWithAny = (path, roots) => roots.some((root) => path.startsWith(root));
@@ -240,6 +242,10 @@ function locationAreas(path) {
   // machinery suite's compose-port isolation tests (`harness`, added by the
   // HARNESS_READ_* rule in classify(), #4358).
   if (path.startsWith("tests/docker/")) return ["scripts"];
+
+  // The license configs are read by the third-party-notices vitest suite
+  // (third-party-notices.test.mjs), not only by the Rust supply-chain gates.
+  if (path === ".cargo/deny.toml" || path === ".cargo/about.toml") return ["rust", "frontend"];
 
   if (path.startsWith("docs/") || path.endsWith(".md") || path === ".config/markdownlint.jsonc") {
     return ["markdown"];
