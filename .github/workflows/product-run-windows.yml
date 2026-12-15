@@ -23,6 +23,17 @@ name: Product Run (Windows, unattended)
 # bridge, the mock remote desktop, the RDP sidecar with its scripted server and
 # the sideloaded ConPTY host.
 #
+# The SSH, SFTP and remote-agent phases log in to the native sshd fixture
+# (#7651). The run cannot bring that up on Windows itself (it needs an elevated
+# shell and a local test user), so this job provisions it as the nightly's
+# Windows legs do: Win32-OpenSSH as its own service on a loopback port, a test
+# user, a jump-host bastion and Git Bash as the login shell. The harness uses
+# the TERMIHUB_NATIVE_SSHD_* the fixture exports
+# (termihub_harness/product_run/hosts.py) and the job tears it down at the end.
+# The remote-agent phases deploy the release agent built here. The SSH steps
+# that need a password or a two-factor host still come out not tested: those
+# are Docker fixtures (see CONTAINER_CMD below).
+#
 # Not a scheduled lane yet. Do NOT add a `schedule:` here: a cron fires only
 # from main's copy of this file and would run main's YAML (#4847). A weekly
 # lane goes into scripts/internal/scheduled-lanes.mjs once a dispatched run is
@@ -146,6 +157,39 @@ jobs:
         shell: bash
         run: scripts/internal/build-system-test-app.sh --debug --no-bundle
 
+      # The agent the remote-agent phases deploy to the fixture's user
+      # (termihub_harness/product_run/agent_deploy.py agent_binary).
+      - name: Build the agent (release)
+        run: cargo build --release -p termihub-agent
+
+      # The SSH and agent phases' host (#7651): the recipe lives in the
+      # checked-out script, as for the nightly's Windows legs. Key auth only
+      # (the run logs in with the fixture's client key); --jump-host adds the
+      # bastion; --default-shell bash makes the login shell Git Bash, so the
+      # steps that type POSIX commands run as on Linux (`down` restores it).
+      - name: Provision the native sshd fixture
+        shell: bash
+        run: >-
+          scripts/internal/native-sshd-fixture.sh up --github-env --jump-host
+          --default-shell bash >/dev/null
+
+      # The fixture's test user logs in to its own Windows profile, which its
+      # first login (up's self-test) created: that is the session home the SSH
+      # and agent phases work under (TERMIHUB_NATIVE_SSHD_HOME, which the
+      # fixture exports itself on macOS/Linux only).
+      - name: Export the fixture user's session home
+        shell: pwsh
+        run: |
+          $account = [Security.Principal.NTAccount]::new($env:TERMIHUB_NATIVE_SSHD_USER)
+          $sid = $account.Translate([Security.Principal.SecurityIdentifier]).Value
+          $userProfile = Get-CimInstance -ClassName Win32_UserProfile |
+            Where-Object { $_.SID -eq $sid } | Select-Object -First 1
+          if ($null -eq $userProfile -or -not (Test-Path -LiteralPath $userProfile.LocalPath)) {
+            throw "the fixture user $env:TERMIHUB_NATIVE_SSHD_USER has no profile directory"
+          }
+          Write-Output "session home: $($userProfile.LocalPath)"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "TERMIHUB_NATIVE_SSHD_HOME=$($userProfile.LocalPath)"
+
       # product-run.sh refuses to start without the checkout's port file. A
       # runner is a single checkout, so the committed template (checkout 0) is
       # the right one here.
@@ -183,6 +227,14 @@ jobs:
           fi
           (cd tests/system && uv run --frozen python -m termihub_harness.product_run.ci_summary \
             "$GITHUB_WORKSPACE/$results") >> "$GITHUB_STEP_SUMMARY"
+
+      # Stops both sshds, restores the DefaultShell and removes the test user;
+      # prints the sshd logs first when the job failed.
+      - name: Tear down the native sshd fixture
+        if: always()
+        uses: ./.github/actions/native-sshd-fixture-down
+        with:
+          job-status: ${{ job.status }}
 
       # The page, results.json, every screenshot and the UI-review hand-off
       # (review/review-request.json), as the Linux lane's `product-run`.
