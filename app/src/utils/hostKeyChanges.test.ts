@@ -42,4 +42,15 @@ describe("hostKeyChanges (#5862)", () => {
       hostKeyChanges({ ...base, previous_keys: [{ key_type: null, fingerprint: "SHA256:a" }] })
     ).toHaveLength(1);
   });
+
+  it("says a remembered key is contradicted by known_hosts (#7755)", () => {
+    const previous_keys = [
+      { key_type: null, fingerprint: "SHA256:k1", source: "termihub" as const },
+      { key_type: "ssh-rsa", fingerprint: "SHA256:k2", source: "knownHosts" as const },
+    ];
+    expect(hostKeyChanges({ ...base, fingerprint: "SHA256:k1", previous_keys })).toEqual([
+      "termiHub remembers this key, but ~/.ssh/known_hosts records a different key for this host.",
+      "The key type changed from ssh-rsa to ssh-ed25519.",
+    ]);
+  });
 });
