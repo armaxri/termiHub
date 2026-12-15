@@ -148,6 +148,12 @@ pub(super) fn io_error(e: std::io::Error, path: &str) -> FileError {
 
 /// [`RangedFileAccess::read_range`] for a filesystem path (local disk, a WSL
 /// UNC share). `label` names the file in errors.
+///
+/// Only a regular file is read, with the same refusal as the whole-file read
+/// (#7663, #7691): a FIFO, device or socket is refused before opening, the
+/// open itself never blocks on a FIFO (`O_NONBLOCK` on Unix), and the
+/// **opened** handle is checked again, so a path swapped after the first
+/// check is still refused.
 pub async fn fs_read_range(
     path: PathBuf,
     label: String,
@@ -155,7 +161,11 @@ pub async fn fs_read_range(
     len: u32,
 ) -> Result<Vec<u8>, FileError> {
     tokio::task::spawn_blocking(move || {
-        let mut file = std::fs::File::open(&path).map_err(|e| io_error(e, &label))?;
+        let meta = std::fs::metadata(&path).map_err(|e| io_error(e, &label))?;
+        super::local::check_regular(&meta, &label)?;
+        let mut file = super::local::open_for_read(&path).map_err(|e| io_error(e, &label))?;
+        let opened = file.metadata().map_err(|e| io_error(e, &label))?;
+        super::local::check_regular(&opened, &label)?;
         file.seek(SeekFrom::Start(offset))
             .map_err(|e| io_error(e, &label))?;
         let mut buf = Vec::with_capacity(len as usize);

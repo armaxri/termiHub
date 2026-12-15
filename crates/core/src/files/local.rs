@@ -127,7 +127,7 @@ fn map_io_error(e: std::io::Error, path: &str) -> FileError {
 
 /// Open `path` for reading without blocking on a FIFO that has no writer.
 /// `O_NONBLOCK` changes nothing for a regular file.
-fn open_for_read(path: &Path) -> std::io::Result<std::fs::File> {
+pub(super) fn open_for_read(path: &Path) -> std::io::Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -179,8 +179,8 @@ pub fn read_regular_file(path: &str, cap: u64) -> Result<Vec<u8>, FileError> {
     Ok(data)
 }
 
-/// Refuse anything but a regular file for a whole-file read.
-fn check_regular(meta: &std::fs::Metadata, path: &str) -> Result<(), FileError> {
+/// Refuse anything but a regular file for a whole-file or ranged read.
+pub(super) fn check_regular(meta: &std::fs::Metadata, path: &str) -> Result<(), FileError> {
     if meta.is_dir() {
         return Err(map_io_error(
             std::io::Error::from(std::io::ErrorKind::IsADirectory),
