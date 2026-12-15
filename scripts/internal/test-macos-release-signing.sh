@@ -529,6 +529,59 @@ run_phases() {
     fi
 }
 
+# diag <label> <command...>: run, print the exit code and the output.
+diag() {
+    local label="$1" rc=0 out
+    shift
+    out="$("$@" 2>&1)" || rc=$?
+    echo "    diag: $label -> exit $rc"
+    echo "    diag:   \$ $*"
+    printf '%s\n' "$out" | sed 's/^/    diag:   | /'
+}
+diagnose_identity() {
+    local d="$W/diag" list cn
+    mkdir -p "$d"
+    printf 'int main(void) { return 0; }\n' >"$d/probe.c"
+    cc -o "$d/probe" "$d/probe.c"
+    cn="$(openssl x509 -in "$W/id/cert.pem" -noout -subject -nameopt RFC2253 |
+        sed -n 's/^subject= *CN=\([^,]*\).*/\1/p')"
+    echo "=== identity diagnostics (identity $IDENTITY, keychain $KEYCHAIN) ==="
+    diag "macOS" sw_vers
+    diag "keychain search list" security list-keychains -d user
+    diag "default keychain" security default-keychain -d user
+    diag "find-identity -v -p codesigning (valid only)" \
+        security find-identity -v -p codesigning "$KEYCHAIN"
+    diag "find-identity -p codesigning (all)" security find-identity -p codesigning "$KEYCHAIN"
+    diag "keychain settings" security show-keychain-info "$KEYCHAIN"
+    # A: exactly what macos-codesign.sh runs.
+    cp "$d/probe" "$d/a"
+    diag "A: --keychain + SHA-1 (as macos-codesign.sh)" \
+        codesign --force --timestamp=none --keychain "$KEYCHAIN" -s "$IDENTITY" -v "$d/a"
+    # B: by common name instead of SHA-1.
+    cp "$d/probe" "$d/b"
+    diag "B: --keychain + common name" \
+        codesign --force --timestamp=none --keychain "$KEYCHAIN" -s "$cn" -v "$d/b"
+    # C/D: with the temporary keychain on the search list (restored right
+    # after). Only on a hosted CI runner: never edit a person's search list.
+    if [ "${GITHUB_ACTIONS:-}" != true ]; then
+        echo "    diag: C/D skipped (they edit the keychain search list; CI runners only)"
+        return 0
+    fi
+    list="$(security list-keychains -d user | tr -d '"' | sed 's/^ *//')"
+    # shellcheck disable=SC2086 # one keychain path per word, none with spaces on CI or here
+    security list-keychains -d user -s "$KEYCHAIN" $list
+    cp "$d/probe" "$d/c"
+    diag "C: search list + SHA-1, no --keychain" \
+        codesign --force --timestamp=none -s "$IDENTITY" -v "$d/c"
+    cp "$d/probe" "$d/e"
+    diag "D: search list + --keychain + SHA-1" \
+        codesign --force --timestamp=none --keychain "$KEYCHAIN" -s "$IDENTITY" -v "$d/e"
+    diag "find-identity -v -p codesigning (search list)" security find-identity -v -p codesigning
+    # shellcheck disable=SC2086 # as above
+    security list-keychains -d user -s $list
+    diag "search list restored" security list-keychains -d user
+}
+
 ID_ENV=(TERMIHUB_MACOS_SIGNING_IDENTITY="$IDENTITY" TERMIHUB_MACOS_SIGNING_KEYCHAIN="$KEYCHAIN")
 # The identity must still be usable after the decision tests above; if not,
 # show what its keychain holds, so a failure names the keychain, not codesign.
@@ -542,6 +595,12 @@ if [ -n "$IDENTITY" ]; then
 fi
 if [ -n "$IDENTITY" ]; then
     run_phases identity "${ID_ENV[@]}"
+    # CI-only signing failures (#7577): when the identity could not sign, show
+    # what codesign sees, then try the variants that tell the causes apart.
+    # SELFTEST_DIAGNOSE=1 runs this even when signing worked.
+    if [ ! -f "$W/identity/signed/SHA256SUMS" ] || [ "${SELFTEST_DIAGNOSE:-0}" = 1 ]; then
+        diagnose_identity
+    fi
     app="$W/identity/check/termiHub.app"
     if [ -d "$app" ]; then
         step "identity: the app's DR names the throwaway certificate" node "$SIGNING_TOOL" check \

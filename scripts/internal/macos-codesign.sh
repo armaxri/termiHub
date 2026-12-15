@@ -134,7 +134,12 @@ sign_one() {
         ent="$(entitlements_for "$1" "${2:-}")"
         [ -z "$ent" ] || args+=(--entitlements "$ent")
     fi
-    codesign "${args[@]}" "$1"
+    # The command line names no secret (a keychain path and a SHA-1), so a
+    # failure prints it: it is what a CI-only signing failure needs.
+    codesign "${args[@]}" "$1" || {
+        echo "::error::macos-codesign: failed: codesign ${args[*]} $1" >&2
+        return 1
+    }
 }
 
 # dr_check <path> <identifier>: the designated requirement names the pin.
