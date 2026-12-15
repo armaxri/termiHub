@@ -37,7 +37,7 @@ my-plugin.termihub-plugin (ZIP)
 │   ├── x86_64-pc-windows-msvc/my_plugin.dll
 │   ├── x86_64-unknown-linux-gnu/libmy_plugin.so
 │   ├── aarch64-apple-darwin/libmy_plugin.dylib
-│   │                       #   …or a single flat library (legacy single-platform)
+│   │                       #   …or a single flat library (single-platform)
 ├── frontend/               # optional — JavaScript/CSS assets
 │   ├── index.js            #   frontend entry point
 │   └── styles.css          #   styles
@@ -985,10 +985,10 @@ ships for (Windows uses `x86_64-pc-windows-msvc`, not `-gnu`):
 - The install dialog and the plugin detail panel list a multi-platform package's
   **Supported platforms** by friendly name (_macOS (Apple Silicon)_, _Windows x64_,
   _Linux ARM64_, …; any other triple is shown as-is) and mark _This computer_.
-  A legacy package shows _Current platform only (legacy package)_.
-- A package **without** a `libraries` map is a legacy single-platform package:
+  A single-platform package shows _Current platform only (legacy package)_.
+- A package **without** a `libraries` map is a single-platform package:
   its one library sits flat in `backend/` and is found by the OS's
-  dynamic-library extension, exactly as before.
+  dynamic-library extension.
 
 **Building one.** Build every target on one machine when you have the
 cross-toolchains (`rustup target add <triple>` plus a linker for it):
@@ -1014,7 +1014,7 @@ and Windows) and merge the per-platform packages:
 
 The merge refuses inputs that differ in anything but their native libraries
 (manifest fields, README, themes/frontend files), a platform that appears twice,
-and legacy packages without target triples (re-package those with `--target`).
+and single-platform packages without target triples (re-package those with `--target`).
 It re-hashes every platform entry of the result against its input and prints
 them. Input signatures are dropped — sign the merged package (`--sign`). To list
 any package's platform entries and their SHA-256:

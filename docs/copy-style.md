@@ -2,8 +2,7 @@
 
 How termiHub words the text it shows: dialog titles, buttons, menu items, Settings labels,
 tooltips, toasts and messages. One rule per question, so every dialog reads the same way and
-nobody has to re-read a footer to find the action. Adopted by the maintainer on 2026-11-11
-([#5391](https://github.com/armaxri/termiHub/issues/5391), audit finding UX-028).
+nobody has to re-read a footer to find the action.
 
 The mechanically checkable parts are enforced by ESLint; see [Enforcement](#enforcement).
 
@@ -232,7 +231,7 @@ Services view's New menu).
 ## Connection states
 
 A connection's state reads the same on every surface: the sidebar, tabs, the status bar, overlays
-and toasts ([#6159](https://github.com/armaxri/termiHub/issues/6159), audit UX-023 / UX-029). The
+and toasts ([#6159](https://github.com/armaxri/termiHub/issues/6159)). The
 words live in one map, `src/utils/connectionStateCopy.ts`, which reads them from the message catalog;
 `connectionStateCopy.test.ts` fails when a surface types its own or uses a retired word.
 
@@ -304,7 +303,7 @@ words live in one map, `src/utils/connectionStateCopy.ts`, which reads them from
 
 Use the ellipsis character `…`, never three dots `...`. A menu item or button ends in `…` when
 it opens a dialog that asks for more input before acting ("Export…"); progress text ends in `…`
-too ("Saving…"). Enforced since [#5379](https://github.com/armaxri/termiHub/issues/5379).
+too ("Saving…"). ESLint enforces it.
 
 ## Cutting long text: names in the middle, prose at the end
 
@@ -595,7 +594,7 @@ The sentence-case check knows a list of proper nouns (`PROPER_NOUNS` in the rule
 mixed-case names (SSH, termiHub, PowerShell) never match, so they need no entry. Add a word to
 the list only when it is a name; a multi-word name ("VS Code") goes in `PROPER_PHRASES`.
 
-Since [#5493](https://github.com/armaxri/termiHub/issues/5493) the sentence-case check also covers
+The sentence-case check also covers
 accessible names and tooltips (the `aria-label`, `title`, `tooltip` and `heading` attributes, and
 `content` on a `<Tooltip>`) and `title:` keys in objects, which is where error, toast and dialog
 descriptors keep their titles (for example `classifyAgentError`).

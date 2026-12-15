@@ -37,11 +37,17 @@
       "deltas": [
         {
           "summary": "VeNCrypt 0.2 (RFB security type 19) negotiation over rustls behind the vencrypt feature",
-          "refs": ["https://github.com/armaxri/termiHub/issues/1714"]
+          "refs": [
+            "https://github.com/armaxri/termiHub/issues/1714",
+            "https://github.com/HsuJv/vnc-rs/pull/39"
+          ]
         },
         {
           "summary": "Encoding-correct, bounded RFB cut-text (Latin-1/UTF-8, 16 MiB ServerCutText cap)",
-          "refs": ["https://github.com/armaxri/termiHub/pull/3474"]
+          "refs": [
+            "https://github.com/armaxri/termiHub/pull/3474",
+            "https://github.com/HsuJv/vnc-rs/pull/38"
+          ]
         },
         {
           "summary": "Hostile-server hardening: no server-reachable panics, bounded allocations, catch_unwind task boundary, seeded fuzz tests",
@@ -78,7 +84,10 @@
         },
         {
           "summary": "Tight 24-bit TPIXELs serialised in the negotiated byte order with an opaque alpha lane for every filter (upstream: always little-endian, gradient alpha 0)",
-          "refs": ["https://github.com/armaxri/termiHub/issues/3545"]
+          "refs": [
+            "https://github.com/armaxri/termiHub/issues/3545",
+            "https://github.com/HsuJv/vnc-rs/pull/37"
+          ]
         },
         {
           "summary": "VeNCrypt CA PEM bundles parsed with rustls-pki-types (CertificateDer::pem_slice_iter) instead of the unmaintained rustls-pemfile (RUSTSEC-2025-0134)",
@@ -194,7 +203,17 @@
       "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-cliprdr"
-      }
+      },
+      "pending": [
+        {
+          "summary": "Ignore the clipDataId of a File Contents Request when clipboard locking is not negotiated (the sidecar's SidecarCliprdr fix-up in rdp-sidecar/src/cliprdr_channel.rs drops it until released)",
+          "refs": [
+            "https://github.com/Devolutions/IronRDP/issues/2747",
+            "https://github.com/Devolutions/IronRDP/pull/2748",
+            "https://github.com/armaxri/termiHub/issues/7518"
+          ]
+        }
+      ]
     },
     {
       "crate": "ironrdp-connector",

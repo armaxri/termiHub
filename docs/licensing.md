@@ -5,7 +5,7 @@ how termiHub stays compliant when it **installs and invokes** third-party
 programs — specifically the X servers used for SSH X11 forwarding — and why doing
 so does **not** change termiHub's own license.
 
-> **What termiHub ships (#1318).** termiHub does **not** host, redistribute, or
+> **What termiHub ships.** termiHub does **not** host, redistribute, or
 > bundle any X-server binary. On Windows it installs VcXsrv via **winget**
 > (`winget install -e --id marha.VcXsrv …`) — or the user installs it manually —
 > and on macOS it guides the user to install XQuartz via Homebrew; on Linux it
@@ -19,8 +19,7 @@ generated from the dependency graph — see
 [Generated third-party notices](#generated-third-party-notices).
 
 > **Legal status:** This document records the project's engineering rationale.
-> It is **not** legal advice, and no lawyer has reviewed it. By maintainer
-> decision (2026-12-11, #7312) the **maintainer confirms** the arm's-length stance
+> It is **not** legal advice, and no lawyer has reviewed it. The **maintainer confirms** the arm's-length stance
 > below (termiHub invokes a separately installed GPL/APSL X server as a distinct
 > process and redistributes nothing) **for each release, and records that
 > sign-off in the release PR** (see [Maintainer sign-off](#maintainer-sign-off)).
@@ -167,7 +166,7 @@ flowchart LR
   generator) — the X servers termiHub installs but does not bundle, the Microsoft ConPTY
   host (`conpty.dll` + `OpenConsole.exe`, MIT) the Windows installer bundles (#4121), and
   the fonts in the frontend bundle: Geist (OFL-1.1), DejaVuSansM Nerd Font Mono (the
-  Bitstream-Vera DejaVu Sans Mono base font, the default terminal face since #6380) and
+  Bitstream-Vera DejaVu Sans Mono base font, the default terminal face) and
   MesloLGS Nerd Font Mono (the Apache-2.0 Meslo LG base font), both with the Nerd Fonts
   glyph sets (#4357).
 
