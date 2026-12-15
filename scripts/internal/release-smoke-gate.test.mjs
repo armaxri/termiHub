@@ -27,6 +27,8 @@ const WORKFLOWS = ".github/workflows";
 const read = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 
 const RELEASE = read(`${WORKFLOWS}/release.yml`);
+const RESOLVE_ACTION_USE = "uses: ./.github/actions/resolve-release-tag";
+const RESOLVE_ACTION = read(".github/actions/resolve-release-tag/action.yml");
 
 /** Every install-smoke workflow in the repository. */
 const SMOKE_FILES = readdirSync(path.join(ROOT, WORKFLOWS))
@@ -259,12 +261,18 @@ describe.each(SMOKE_FILES)("%s artifact mode is the dry run's alone (#6271)", (f
   });
 
   it("refuses artifact mode for any tag but v0.0.0-dryrun", () => {
-    expect(text).toContain("ARTIFACTS: ${{ inputs.artifacts == true }}");
-    expect(text).toMatch(
+    // The shared resolve-release-tag action holds the check for the workflows
+    // that use it; they must hand it the boolean input as "true"/"false".
+    const resolver = text.includes(RESOLVE_ACTION_USE)
+      ? (expect(text).toContain("artifacts: ${{ inputs.artifacts == true }}"), RESOLVE_ACTION)
+      : (expect(text).toContain("ARTIFACTS: ${{ inputs.artifacts == true }}"), text);
+    expect(resolver).toMatch(
       /if \[ "\$ARTIFACTS" = true \]; then\n\s+if \[ "\$TAG" != v0\.0\.0-dryrun \]; then\n\s+echo "::error::[^\n]*"\n\s+exit 1/
     );
     // app_version is for artifact mode only: a release reports its tag's version.
-    expect(text).toMatch(/if \[ -n "\$APP_VERSION" \]; then\n\s+echo "::error::[^\n]*"\n\s+exit 1/);
+    expect(resolver).toMatch(
+      /if \[ -n "\$APP_VERSION" \]; then\n\s+echo "::error::[^\n]*"\n\s+exit 1/
+    );
   });
 
   it("downloads workflow artifacts only in artifact mode", () => {
@@ -327,7 +335,7 @@ describe.each(SMOKE_FILES)("%s is a reusable workflow", (file) => {
   });
 
   it("reads the tag from inputs and never skips on the event name", () => {
-    expect(text).toContain("TAG: ${{ inputs.tag }}");
+    expect(text).toMatch(/(TAG|tag): \$\{\{ inputs\.tag \}\}/);
     // Under workflow_call github.event_name is the caller's (`push`), so an
     // event-name guard would silently skip every job and pass the gate.
     expect(text).not.toMatch(/github\.event_name/);

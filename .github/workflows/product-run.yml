@@ -195,17 +195,8 @@ jobs:
             exit 1
           fi
 
-      # WebKitGTK's sandbox needs an unprivileged user namespace, which the
-      # image's AppArmor policy blocks; without this the page never loads and
-      # every step fails with "no app connected to the bridge" (#2646).
       - name: Relax AppArmor unprivileged-userns restriction (#2646)
-        run: |
-          set -euo pipefail
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          else
-            echo "kernel.apparmor_restrict_unprivileged_userns absent; nothing to relax"
-          fi
+        uses: ./.github/actions/relax-apparmor-userns
 
       - name: Download the test app
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1

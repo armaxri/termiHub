@@ -106,45 +106,20 @@ jobs:
       asset_version: ${{ steps.tag.outputs.asset_version }}
       artifacts: ${{ steps.tag.outputs.artifacts }}
     steps:
+      - name: Checkout the resolve-release-tag action
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            .github/actions
+          persist-credentials: false
+
       - name: Resolve release tag
         id: tag
-        env:
-          TAG: ${{ inputs.tag }}
-          ARTIFACTS: ${{ inputs.artifacts == true }}
-          APP_VERSION: ${{ inputs.app_version }}
-        run: |
-          set -euo pipefail
-          case "$TAG" in
-            v*.*.*) ;;
-            *) echo "::error::not a version tag: '$TAG'"; exit 1 ;;
-          esac
-          # Artifact mode (#6271) is the release dry run's alone: it skips the
-          # attestation check, so it must never grade a real tag.
-          if [ "$ARTIFACTS" = true ]; then
-            if [ "$TAG" != v0.0.0-dryrun ]; then
-              echo "::error::artifact mode is for the release dry run (v0.0.0-dryrun) only, not '$TAG'"
-              exit 1
-            fi
-            if [ -z "$APP_VERSION" ]; then
-              echo "::error::artifact mode needs app_version (the version the binaries report)"
-              exit 1
-            fi
-            version="$APP_VERSION"
-            echo "Dry run: smoke-testing the calling run's artifacts, not a published release"
-          else
-            if [ -n "$APP_VERSION" ]; then
-              echo "::error::app_version is for artifact mode only; a release reports its tag's version"
-              exit 1
-            fi
-            version="${TAG#v}"
-          fi
-          echo "Resolved release tag: $TAG (app version ${version})"
-          {
-            echo "tag=$TAG"
-            echo "asset_version=${TAG#v}"
-            echo "version=$version"
-            echo "artifacts=$ARTIFACTS"
-          } >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/resolve-release-tag
+        with:
+          tag: ${{ inputs.tag }}
+          artifacts: ${{ inputs.artifacts == true }}
+          app_version: ${{ inputs.app_version }}
 
   linux-x64-install-smoke:
     name: Linux x64 install + smoke (AppImage + .deb, ${{ matrix.os }})
@@ -209,20 +184,7 @@ jobs:
             xvfb
 
       - name: Relax AppArmor unprivileged-userns restriction (#2646)
-        # ubuntu-24.04 blocks unprivileged user namespaces
-        # (ubuntu-22.04 has no such knob, so the guard below makes it a no-op)
-        # (kernel.apparmor_restrict_unprivileged_userns=1), which stops WebKitGTK
-        # 2.44+ from spawning its bubblewrap-sandboxed web-content process — the app
-        # boots but its webview never loads, so the headless GUI-launch smoke below
-        # cannot pass. Relax it before the smoke steps (same fix as
-        # system-integration.yml). Guarded no-op on kernels without the knob.
-        run: |
-          set -euo pipefail
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          else
-            echo "kernel.apparmor_restrict_unprivileged_userns absent; nothing to relax"
-          fi
+        uses: ./.github/actions/relax-apparmor-userns
 
       # Artifact mode (#6271): the dry run's own build-app output.
       - name: Download Linux x64 assets from the calling run (dry run)
