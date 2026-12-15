@@ -87,6 +87,10 @@ describe("compareVersions", () => {
     expect(compareVersions("1.0.0+build.5", "1.0.0")).toBe(0);
     expect(compareVersions("1.0.0-rc.1+build.2", "1.0.0-rc.1+build.1")).toBe(0);
   });
+
+  it("rejects a version that is not valid semver", () => {
+    expect(() => compareVersions("1.0", "1.0.0")).toThrow(/not a valid semver version: 1\.0$/);
+  });
 });
 
 describe("githubSlug", () => {
