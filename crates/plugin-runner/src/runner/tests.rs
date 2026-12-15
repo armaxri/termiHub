@@ -331,3 +331,132 @@ fn the_alive_poller_pushes_a_change_and_stops_when_asked() {
     poller.join().unwrap();
     assert_eq!(capture.messages(), [alive(3, false)]);
 }
+
+// ---------------------------------------------------------------------------
+// End of stream with the main loop stuck in a plugin call (#7681).
+// ---------------------------------------------------------------------------
+
+/// A bridge over a sink channel, for driving the reader thread directly.
+fn sink_bridge() -> Arc<BridgeClient> {
+    let channel = Arc::new(Channel::new(Box::new(std::io::sink())));
+    #[cfg(unix)]
+    return BridgeClient::new(channel, None);
+    #[cfg(not(unix))]
+    return BridgeClient::new(channel);
+}
+
+fn frames_of(bytes: Vec<u8>) -> FrameReader<std::io::BufReader<std::io::Cursor<Vec<u8>>>> {
+    FrameReader::new(std::io::BufReader::new(std::io::Cursor::new(bytes)))
+}
+
+/// The reader reports the end of the stream itself, with the exit code the
+/// main loop would return — while the main loop never reads its queue.
+#[test]
+fn the_reader_reports_the_end_of_the_stream_without_the_main_loop() {
+    let (tx, rx) = channel();
+    let _queue = spawn_reader(frames_of(Vec::new()), sink_bridge(), move |code| {
+        let _ = tx.send(code);
+    });
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(exit::OK));
+
+    let (tx, rx) = channel();
+    let violation = u32::MAX.to_be_bytes().to_vec();
+    let _queue = spawn_reader(frames_of(violation), sink_bridge(), move |code| {
+        let _ = tx.send(code);
+    });
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(exit::PROTOCOL));
+}
+
+/// A backend whose `write_input` never returns.
+struct Stuck;
+
+impl PluginTerminalBackend for Stuck {
+    fn write_input(&self, _data: &[u8]) -> Result<(), PluginError> {
+        loop {
+            std::thread::park();
+        }
+    }
+    fn resize(&self, _cols: u16, _rows: u16) -> Result<(), PluginError> {
+        Ok(())
+    }
+    fn close(&self) -> Result<(), PluginError> {
+        Ok(())
+    }
+    fn is_alive(&self) -> bool {
+        true
+    }
+}
+
+/// Set in the child process of
+/// [`a_runner_stuck_in_write_input_exits_once_the_host_closes_the_channel`].
+const STUCK_CHILD_ENV: &str = "TERMIHUB_RUNNER_STUCK_CHILD";
+
+/// Child half: serve one session whose `write_input` blocks forever, fed by
+/// a host that sends one `Input` and then closes the channel. Only the exit
+/// grace can end this process; `serve` returning is a failure. Does nothing
+/// in a normal run.
+#[test]
+fn stuck_runner_child() {
+    if std::env::var_os(STUCK_CHILD_ENV).is_none() {
+        return;
+    }
+    let server = server_with(&[]);
+    // SAFETY: `from_boxed` produced the handle; ownership moves to the wrapper.
+    let backend = unsafe { LoadedBackend::from_raw(PluginBackend::from_boxed(Box::new(Stuck))) };
+    let session = Session {
+        backend,
+        output: SessionOutput::new(7, Arc::clone(&server.channel)),
+        services: None,
+        alive: true,
+    };
+    server.sessions.lock().unwrap().insert(7, session);
+    let input = Message::Input {
+        session_id: 7,
+        data: b"x".to_vec(),
+    };
+    let queue = spawn_reader(
+        frames_of(input.encode().unwrap()),
+        sink_bridge(),
+        lifeline::arm_exit_grace,
+    );
+    server.serve(&queue);
+    panic!("serve returned although write_input never does");
+}
+
+/// The issue's scenario (#7681): the plugin blocks forever in `write_input`,
+/// the host closes its end of the channel, and the runner process still exits
+/// — hard, with the clean code, within the grace period.
+#[test]
+fn a_runner_stuck_in_write_input_exits_once_the_host_closes_the_channel() {
+    let started = std::time::Instant::now();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "runner::tests::stuck_runner_child",
+            "--test-threads=1",
+        ])
+        .env(STUCK_CHILD_ENV, "1")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = started + lifeline::EXIT_GRACE + Duration::from_secs(5);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if std::time::Instant::now() > deadline {
+            // Kill only the child this test started.
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("the runner stuck in write_input outlived its closed channel");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let mut stdout = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take().unwrap(), &mut stdout).unwrap();
+    // `_exit` ends the process before the test harness can report a result.
+    assert!(!stdout.contains("test result"), "{stdout}");
+    assert_eq!(status.code(), Some(exit::OK));
+    assert!(started.elapsed() >= lifeline::EXIT_GRACE);
+}

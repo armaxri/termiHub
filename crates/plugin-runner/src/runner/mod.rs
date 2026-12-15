@@ -31,6 +31,7 @@
 mod bridge;
 mod channel;
 mod confine;
+pub(crate) mod lifeline;
 mod limits;
 #[cfg(windows)]
 mod passed;
@@ -194,7 +195,9 @@ pub(crate) fn run<R: Read + Send + 'static>(
     let bridge = BridgeClient::new(Arc::clone(&channel), fds);
     #[cfg(not(unix))]
     let bridge = BridgeClient::new(Arc::clone(&channel));
-    let host_frames = spawn_reader(frames, Arc::clone(&bridge));
+    // The end of the stream arms the exit grace on the reader thread: a main
+    // loop stuck in a plugin call can no longer keep the runner alive (#7681).
+    let host_frames = spawn_reader(frames, Arc::clone(&bridge), lifeline::arm_exit_grace);
     let server = Server::new(library, configure, Arc::clone(&channel), bridge);
     server.serve(&host_frames)
 }
@@ -218,9 +221,15 @@ enum Inbound {
 /// always reach the next `BridgeReply`, even while the main loop is blocked
 /// inside a plugin call that waits on it; host input is bounded upstream by the
 /// host's write deadline on a stalled runner.
+///
+/// When the stream ends (EOF or a violation) the reader calls `on_end` with
+/// the exit code the main loop would return, before queuing the end: the
+/// runner arms [`lifeline::arm_exit_grace`] there, so it still exits if the
+/// main loop is blocked inside a plugin call that never returns (#7681).
 fn spawn_reader<R: Read + Send + 'static>(
     mut frames: FrameReader<std::io::BufReader<R>>,
     bridge: Arc<BridgeClient>,
+    on_end: impl FnOnce(i32) + Send + 'static,
 ) -> Receiver<Inbound> {
     let (tx, rx) = channel();
     let spawned = std::thread::Builder::new()
@@ -243,6 +252,10 @@ fn spawn_reader<R: Read + Send + 'static>(
             };
             bridge.fail_all();
             if let Some(end) = end {
+                on_end(match end {
+                    Inbound::Violation => exit::PROTOCOL,
+                    _ => exit::OK,
+                });
                 let _ = tx.send(end);
             }
         });
