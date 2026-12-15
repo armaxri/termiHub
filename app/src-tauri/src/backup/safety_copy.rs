@@ -12,9 +12,12 @@
 //!
 //! The file is always **encrypted** like any backup and the credential vault
 //! inside it is sealed like a vault export (Argon2id + AES-256-GCM). The
-//! passphrase is a random 256-bit key kept only in the OS credential store
-//! ([`SafetyKeys`]); no secret is ever on disk in plaintext. The restore is
-//! refused when the copy cannot be saved, unless the user turned it off.
+//! passphrase is a random 256-bit key ([`SafetyKeys`]): in master-password
+//! mode it is wrapped with the vault key and kept beside the copy, so opening
+//! the copy needs the master password; otherwise it is kept in the OS
+//! credential store (see [`super::safety_keys`], #7673). No secret is ever on
+//! disk in plaintext. The restore is refused when the copy cannot be saved,
+//! unless the user turned it off.
 //!
 //! Crash safety reuses the restore's own commit (see [`super::commit`] and
 //! [`super::pending`]):
@@ -59,6 +62,8 @@ use crate::credential::types::CredentialKey;
 use crate::credential::vault::{self, ConflictStrategy, VaultError, VaultSecret};
 use crate::credential::{CredentialStore, CredentialStoreStatus};
 use crate::utils::fs::write_atomic;
+
+pub use super::safety_keys::StoredSafetyKeys;
 
 /// Folder in the config directory that holds the safety copies.
 pub const SAFETY_DIR: &str = "restore-safety";
@@ -146,9 +151,10 @@ pub trait SafetyKeys: Send + Sync {
     fn slot(&self, id: &str) -> Box<dyn SecretSlot>;
 }
 
-/// The shipped [`SafetyKeys`]: the OS credential store (macOS Keychain,
-/// Windows Credential Manager, Secret Service), whatever credential storage
-/// mode termiHub uses — like the biometric-unlock wrapping key.
+/// The OS credential store (macOS Keychain, Windows Credential Manager,
+/// Secret Service) as [`SafetyKeys`]. The shipped keys are
+/// [`StoredSafetyKeys`], which use it outside master-password mode and for
+/// copies saved before #7673.
 pub struct KeyringSafetyKeys;
 
 impl SafetyKeys for KeyringSafetyKeys {
@@ -259,10 +265,18 @@ fn queue_key_cleanup(config_dir: &Path, id: &str) {
     }
 }
 
-/// Delete a copy: its key is queued for deletion first, then the file goes,
+/// Delete a copy: its key is deleted or queued for deletion first, then the file goes,
 /// then the record. Each step is idempotent.
 fn retire(config_dir: &Path, record: &SafetyCopyRecord) {
-    queue_key_cleanup(config_dir, &record.id);
+    // A vault-wrapped key is a file and goes now; a keychain key is queued.
+    if !super::safety_keys::remove_wrapped(config_dir, &record.id) {
+        queue_key_cleanup(config_dir, &record.id);
+    }
+    drop_record(config_dir, record);
+}
+
+/// Delete a copy's file and record, leaving its key alone.
+fn drop_record(config_dir: &Path, record: &SafetyCopyRecord) {
     remove_file(&copy_path(config_dir, record));
     let index: Vec<SafetyCopyRecord> = read_index(config_dir)
         .into_iter()
@@ -471,10 +485,9 @@ pub(super) fn create(
     write_index(config_dir, &index).map_err(|e| not_saved(format!("{e:#}")))?;
     let slot = keys.slot(&record.id);
     if let Err(e) = slot.write(&passphrase) {
-        retire(config_dir, &record);
-        return Err(not_saved(format!(
-            "its key could not be kept in the system credential store ({e:#})"
-        )));
+        // No key was kept, so there is none to delete.
+        drop_record(config_dir, &record);
+        return Err(not_saved(format!("its key could not be kept ({e:#})")));
     }
     let path = copy_path(config_dir, &record);
     if let Err(e) = write_atomic(&path, &json) {
@@ -573,11 +586,12 @@ fn sweep(config_dir: &Path) {
             retire(config_dir, record);
         }
     }
-    // Files no record names (the index was lost) are dropped too.
-    let known: Vec<String> = read_index(config_dir)
-        .into_iter()
-        .map(|r| r.file_name)
-        .collect();
+    // Files and wrapped keys no record names (the index was lost) are
+    // dropped too.
+    let remaining = read_index(config_dir);
+    let ids: Vec<String> = remaining.iter().map(|r| r.id.clone()).collect();
+    super::safety_keys::sweep_wrapped(config_dir, &ids);
+    let known: Vec<String> = remaining.into_iter().map(|r| r.file_name).collect();
     if let Ok(entries) = std::fs::read_dir(safety_dir(config_dir)) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
@@ -655,13 +669,10 @@ pub fn undo(
         .read()
         .map_err(|e| {
             other(format!(
-                "The key of the safety copy could not be read from the system credential \
-                 store: {e:#}"
+                "The key of the safety copy could not be read: {e:#}"
             ))
         })?
-        .ok_or_else(|| {
-            other("The key of the safety copy is missing from the system credential store.")
-        })?;
+        .ok_or_else(|| other("The key of the safety copy is missing."))?;
     let opened = restore::open(&json, Some(&passphrase))?;
     drop(passphrase);
     let request = BackupRestoreRequest {

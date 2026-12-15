@@ -75,6 +75,7 @@ pub mod plugins;
 pub mod restore;
 pub mod restored_off;
 pub mod safety_copy;
+pub mod safety_keys;
 pub mod save;
 pub mod sections;
 pub mod self_starting;
@@ -102,6 +103,8 @@ mod tests_real_keychain;
 mod tests_restart;
 #[cfg(test)]
 mod tests_safety_copy;
+#[cfg(test)]
+mod tests_safety_copy_vault;
 #[cfg(test)]
 mod tests_save;
 #[cfg(test)]

@@ -16,7 +16,9 @@ use tracing::{info, warn};
 use zeroize::Zeroizing;
 
 use crate::backup::commit::ApplyExtras;
-use crate::backup::safety_copy::{self, KeyringSafetyKeys, RestoreSafetyNotice};
+use crate::backup::safety_copy::{
+    self, KeyringSafetyKeys, RestoreSafetyNotice, SafetyKeys, StoredSafetyKeys,
+};
 use crate::backup::self_starting::RestoredStart;
 use crate::backup::{
     export, restore, restored_off, save, BackupCredentialsPreview, BackupExportOptions,
@@ -28,6 +30,13 @@ use crate::connection::manager::ConnectionManager;
 use crate::credential::vault::{self, VaultError};
 use crate::credential::{CredentialManager, CredentialStore};
 use crate::utils::config_paths::resolve_config_dir;
+
+/// Where the safety-copy keys are kept for the store `manager` uses: wrapped
+/// with the vault key in master-password mode, the OS keychain otherwise
+/// (#7673).
+fn safety_keys(config_dir: &std::path::Path, manager: &CredentialManager) -> StoredSafetyKeys {
+    StoredSafetyKeys::for_store(config_dir, manager, Box::new(KeyringSafetyKeys))
+}
 
 fn config_dir(app: &AppHandle) -> Result<PathBuf, VaultError> {
     resolve_config_dir(Some(app)).map_err(|e| VaultError::Other {
@@ -238,17 +247,18 @@ pub async fn apply_backup_restore(
     // Always handed over: a section from an older backup may carry plaintext
     // passwords (embedded servers before #3514) that must go into the store.
     let store: &dyn CredentialStore = &**manager;
-    let keys = KeyringSafetyKeys;
+    let config_dir = config_dir(&app)?;
+    let keys = safety_keys(&config_dir, &manager);
     let extras = ApplyExtras {
         safety_copy: safety_copy.unwrap_or(true).then(|| {
             (
-                &keys as &dyn safety_copy::SafetyKeys,
+                &keys as &dyn SafetyKeys,
                 source.unwrap_or_else(|| "a backup".to_string()),
             )
         }),
         ..ApplyExtras::default()
     };
-    crate::backup::commit::apply_with(&opened, &config_dir(&app)?, &request, Some(store), extras)
+    crate::backup::commit::apply_with(&opened, &config_dir, &request, Some(store), extras)
 }
 
 /// The one-time notice after a restore that can be undone, or after an undo
@@ -256,8 +266,11 @@ pub async fn apply_backup_restore(
 #[tauri::command]
 pub fn get_restore_safety_notice(
     app: AppHandle,
+    manager: State<'_, Arc<CredentialManager>>,
 ) -> Result<Option<RestoreSafetyNotice>, VaultError> {
-    Ok(safety_copy::notice(&config_dir(&app)?, &KeyringSafetyKeys))
+    let config_dir = config_dir(&app)?;
+    let keys = safety_keys(&config_dir, &manager);
+    Ok(safety_copy::notice(&config_dir, &keys))
 }
 
 /// The user has seen the restore notice; the safety copy is kept until the
@@ -271,8 +284,12 @@ pub fn dismiss_restore_safety_notice(app: AppHandle) -> Result<(), VaultError> {
 
 /// Delete the last restore's safety copy: the user does not want it kept.
 #[tauri::command]
-pub fn delete_restore_safety_copy(app: AppHandle) -> Result<(), VaultError> {
-    safety_copy::delete(&config_dir(&app)?, &KeyringSafetyKeys);
+pub fn delete_restore_safety_copy(
+    app: AppHandle,
+    manager: State<'_, Arc<CredentialManager>>,
+) -> Result<(), VaultError> {
+    let config_dir = config_dir(&app)?;
+    safety_copy::delete(&config_dir, &safety_keys(&config_dir, &manager));
     Ok(())
 }
 
@@ -291,7 +308,8 @@ pub async fn undo_backup_restore(
         vault::authorize_import(&manager)?;
     }
     let store: &dyn CredentialStore = &**manager;
-    safety_copy::undo(&config_dir, Some(store), &KeyringSafetyKeys)
+    let keys = safety_keys(&config_dir, &manager);
+    safety_copy::undo(&config_dir, Some(store), &keys)
 }
 
 /// What the last restores left switched off and the user has not dealt with (#6056).
