@@ -958,6 +958,7 @@ export interface Commands {
     result: AgentDefinitionInfo;
   };
   save_automation: { args: { automation: Automation; copyOf: null | string }; result: Automation };
+  save_backup_file: { args: { path: string; json: string }; result: void };
   save_connection: { args: { connection: SavedConnection }; result: string };
   save_connection_to_file: {
     args: { connection: SavedConnection; currentSource: null | string };

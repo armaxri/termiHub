@@ -1,7 +1,8 @@
 //! Tauri commands for the unified backup and restore.
 //!
-//! The export returns the backup file **text**; the frontend writes it to the
-//! path the user picked in a save dialog. The restore takes that text back.
+//! The export returns the backup file **text**; [`save_backup_file`] then
+//! writes it, atomically and verified, to the path the user picked in a save
+//! dialog (#7671). The restore takes that text back.
 //! Plaintext credentials never cross the IPC boundary (they are always sealed
 //! in the vault section), and every passphrase received here is zeroized once
 //! used.
@@ -10,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
+use tauri_plugin_fs::FsExt;
 use tracing::{info, warn};
 use zeroize::Zeroizing;
 
@@ -17,7 +19,7 @@ use crate::backup::commit::ApplyExtras;
 use crate::backup::safety_copy::{self, KeyringSafetyKeys, RestoreSafetyNotice};
 use crate::backup::self_starting::RestoredStart;
 use crate::backup::{
-    export, restore, restored_off, BackupCredentialsPreview, BackupExportOptions,
+    export, restore, restored_off, save, BackupCredentialsPreview, BackupExportOptions,
     BackupExportResult, BackupHeader, BackupRestorePreview, BackupRestoreRequest,
     BackupRestoreResult, BackupSectionInfo,
 };
@@ -118,6 +120,29 @@ pub async fn export_backup(
         credential_count,
         warnings: built.warnings,
     })
+}
+
+/// Save a backup's text to the path the user picked in the save dialog.
+///
+/// Atomic and verified (#7671): written to a temp file next to the target,
+/// flushed, read back and checked, then renamed over the target. Any file
+/// already there stays byte-identical unless the new one verified. Only a path
+/// the save dialog granted is written.
+///
+/// This is async so a slow USB stick or network share never blocks the UI.
+#[tauri::command]
+pub async fn save_backup_file(
+    app: AppHandle,
+    path: String,
+    json: String,
+) -> Result<(), VaultError> {
+    let path = PathBuf::from(path);
+    save::ensure_dialog_path(&path, app.fs_scope().is_allowed(&path))?;
+    tauri::async_runtime::spawn_blocking(move || save::save_backup_file(&path, &json))
+        .await
+        .map_err(|e| VaultError::Other {
+            message: format!("Saving the backup stopped unexpectedly: {e}"),
+        })?
 }
 
 /// Read a backup's cleartext header (no passphrase needed).

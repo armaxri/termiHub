@@ -1,7 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { save } from "@/services/nativeDialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { exportBackup, isVaultError, listBackupSections, localOpenFolder } from "@/services/api";
+import {
+  exportBackup,
+  isVaultError,
+  listBackupSections,
+  localOpenFolder,
+  saveBackupFile,
+} from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import type { BackupSectionInfo } from "@/types/backup";
 import type { CredentialStorageMode, OsAuthInfo } from "@/types/credential";
@@ -233,7 +238,9 @@ export function BackupExportDialog({ open, onOpenChange }: BackupExportDialogPro
         toast.info("Backup canceled — no file was written.");
         return;
       }
-      await writeTextFile(filePath, result.json);
+      // Atomic and read back before it counts as saved (#7671): a failure
+      // lands in the dialog's error line, and the old file stays intact.
+      await saveBackupFile(filePath, result.json);
       const labelOf = (id: string) => sections?.find((sec) => sec.id === id)?.label ?? id;
       const message = backupSavedMessage(
         getBasename(filePath),

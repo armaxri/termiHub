@@ -19,6 +19,7 @@ vi.mock("@/services/api", async () => {
     ...actual,
     listBackupSections: vi.fn(),
     exportBackup: vi.fn(),
+    saveBackupFile: vi.fn(),
     getOsAuthInfo: vi.fn(),
     readBackupHeader: vi.fn(),
     previewBackupRestore: vi.fn(),
@@ -47,6 +48,7 @@ import {
   previewBackupRestore,
   readBackupHeader,
   restartAfterBackupRestore,
+  saveBackupFile,
 } from "@/services/api";
 
 const PASSPHRASE = "correct horse battery staple";
@@ -409,8 +411,43 @@ describe("BackupRestoreSettings", () => {
       PASSPHRASE,
       null
     );
-    expect(writeTextFile).toHaveBeenCalledWith("/tmp/backup.json", BACKUP_JSON);
+    // The backend writes it atomically and verifies it (#7671); never the
+    // webview's truncate-then-write.
+    expect(saveBackupFile).toHaveBeenCalledWith("/tmp/backup.json", BACKUP_JSON);
+    expect(writeTextFile).not.toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalled();
+  });
+
+  it("shows a failed save in the dialog instead of the success toast (#7671)", async () => {
+    render("none");
+    await openExport();
+    vi.mocked(exportBackup).mockResolvedValue({
+      json: BACKUP_JSON,
+      sections: ["connections"],
+      credentialCount: null,
+      warnings: [],
+    });
+    vi.mocked(save).mockResolvedValue("/media/usb/backup.json");
+    vi.mocked(saveBackupFile).mockRejectedValueOnce({
+      kind: "other",
+      message:
+        "Could not save the backup to backup.json: no space left on device. The file that was there is left unchanged.",
+    });
+    await toPassphraseStep();
+    setInputValue("backup-export-passphrase", PASSPHRASE);
+    setInputValue("backup-export-confirm", PASSPHRASE);
+    await click("backup-export-submit");
+
+    expect(saveBackupFile).toHaveBeenCalledWith("/media/usb/backup.json", BACKUP_JSON);
+    expect(writeTextFile).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalled();
+    // The dialog stays open with the reason in place.
+    expect(query("backup-export-title")).not.toBeNull();
+    const error = query("backup-export-error");
+    expect(error?.getAttribute("role")).toBe("alert");
+    expect(error?.textContent).toMatch(/no space left on device/);
+    expect(error?.textContent).toMatch(/left unchanged/);
   });
 
   it("tells the user what an export left out", async () => {
@@ -459,6 +496,7 @@ describe("BackupRestoreSettings", () => {
     expect(vi.mocked(exportBackup).mock.calls[0][0].includeCredentials).toBe(true);
     expect(vi.mocked(exportBackup).mock.calls[0][2]).toBe("master-pw");
     // Cancelling the save dialog writes nothing.
+    expect(saveBackupFile).not.toHaveBeenCalled();
     expect(writeTextFile).not.toHaveBeenCalled();
   });
 
