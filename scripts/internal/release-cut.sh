@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Release driver for the maintainer (#6274): prepare -> gate -> print the tag
-# command -> watch -> backmerge.
+# command -> watch -> verify -> backmerge.
 #
-# Usage: scripts/internal/release-cut.sh <prepare|gate|watch|backmerge> <X.Y.Z>
+# Usage: scripts/internal/release-cut.sh <prepare|gate|watch|verify|backmerge> <X.Y.Z>
 #                                        [--dry-run] [--pr <N>]
 #                                        [--override "<reason>"]
 #
@@ -43,7 +43,15 @@
 #   watch <X.Y.Z>    Follow the Release run of tag vX.Y.Z and summarise Verify
 #                    Integration Lanes, Verify Release Assets, Publish Release, the
 #                    five install smokes and Mark Latest Release. On a green run
-#                    it prints the after-release steps, the back-merge first.
+#                    it prints the after-release steps, the first-hour checks first.
+#   verify <X.Y.Z>   The first-hour checks of the published release (#7641),
+#                    read-only (release-verify.mjs): the Release run is green,
+#                    vX.Y.Z is published, not a prerelease and has notes, every
+#                    expected asset is attached, each agent matches its .sha256,
+#                    latest.json is right and its signatures verify against the
+#                    updater key, every asset passes `gh attestation verify`, and
+#                    releases/latest plus the updater endpoint serve vX.Y.Z.
+#                    Add --attestations installers|none to check fewer assets.
 #   backmerge <X.Y.Z>
 #                    After the release: on a clean develop that equals
 #                    origin/develop, merge origin/main into
@@ -55,6 +63,9 @@
 #   --dry-run        Run every read-only check and print each change instead of
 #                    making it. Never waits: gate and watch report one pass.
 #   --pr <N>         gate: use PR <N> instead of looking up chore/release-X.Y.Z.
+#   --attestations all|installers|none
+#                    verify: which assets `gh attestation verify` checks
+#                    (default all, about 600 MB of downloads).
 #   --override "<reason>"
 #                    prepare only, for an emergency (maintainer decision
 #                    2026-12-11): cut even though entry conditions of
@@ -84,7 +95,8 @@ POLL="${RELEASE_CUT_POLL:-60}"
 TIMEOUT="${RELEASE_CUT_TIMEOUT:-21600}"
 
 usage() {
-  sed -n '3,75p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  # The header comment, from line 3 to the first line that is not a comment.
+  awk 'NR < 3 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"
 }
 
 die() {
@@ -620,15 +632,26 @@ cmd_watch() {
 print_after_release() {
   echo ""
   echo "Next (after the release):"
-  echo "  1. Merge main back into develop (merge commit, never squash or rebase):"
+  echo "  1. The first-hour checks (read-only): scripts/internal/release-cut.sh verify ${VERSION}"
+  echo "  2. Merge main back into develop (merge commit, never squash or rebase):"
   echo "       scripts/internal/release-cut.sh backmerge ${VERSION}"
   echo "     then merge the PR it opens: gh pr merge <PR> --merge"
-  echo "  2. Start the next cycle on develop: CHANGELOG.md keeps an empty '## [Unreleased]'"
+  echo "  3. Start the next cycle on develop: CHANGELOG.md keeps an empty '## [Unreleased]'"
   echo "     above '## [${VERSION}]', and new work goes into docs/changes fragments."
-  echo "  3. If main's pending branch protection was applied for this release, promote it in"
+  echo "  4. If main's pending branch protection was applied for this release, promote it in"
   echo "     .github/branch-protection.json (move branches.main.pending.protection to"
   echo "     branches.main.protection, delete branches.main.pending) in a PR into develop."
-  echo "  4. Post-Release Verification: docs/contributing.md"
+  echo "  5. Post-Release Verification: docs/contributing.md"
+}
+
+# ---------------------------------------------------------------------------
+# verify
+
+# Read-only, so --dry-run changes nothing: the checks run either way.
+cmd_verify() {
+  local args=(--version "$VERSION")
+  [ -z "$ATTESTATIONS" ] || args+=(--attestations "$ATTESTATIONS")
+  node scripts/internal/release-verify.mjs "${args[@]}"
 }
 
 # ---------------------------------------------------------------------------
@@ -732,6 +755,7 @@ DRY_RUN=false
 PR=""
 OVERRIDE_REASON=""
 OVERRIDDEN=""
+ATTESTATIONS=""
 SUBCOMMAND=""
 VERSION=""
 while [ "$#" -gt 0 ]; do
@@ -765,7 +789,12 @@ while [ "$#" -gt 0 ]; do
       [ -n "$OVERRIDE_REASON" ] \
         || die "--override needs a non-empty reason: --override \"<why this cut cannot wait>\""
       ;;
-    prepare | gate | watch | backmerge)
+    --attestations)
+      [ -n "${2:-}" ] || die "--attestations needs all, installers or none"
+      ATTESTATIONS="$2"
+      shift 2
+      ;;
+    prepare | gate | watch | verify | backmerge)
       [ -z "$SUBCOMMAND" ] || die "only one subcommand at a time"
       SUBCOMMAND="$1"
       shift
@@ -788,6 +817,8 @@ fi
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
   || die "'${VERSION}' is not a version like 0.1.0"
 [ -z "$PR" ] || [ "$SUBCOMMAND" = gate ] || die "--pr only applies to gate"
+[ -z "$ATTESTATIONS" ] || [ "$SUBCOMMAND" = verify ] \
+  || die "--attestations only applies to verify"
 [ -z "$OVERRIDE_REASON" ] || [ "$SUBCOMMAND" = prepare ] \
   || die "--override only applies to prepare (gate grades the merged commit itself)"
 [ "$DRY_RUN" = false ] || info "dry run: nothing will be changed"
@@ -797,5 +828,6 @@ case "$SUBCOMMAND" in
   prepare) cmd_prepare ;;
   gate) cmd_gate ;;
   watch) cmd_watch ;;
+  verify) cmd_verify ;;
   backmerge) cmd_backmerge ;;
 esac
