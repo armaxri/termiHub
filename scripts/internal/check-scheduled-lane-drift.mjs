@@ -282,7 +282,7 @@ export function gitMainReader(ref) {
   };
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = { mainRef: "origin/main", strict: false, summary: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];

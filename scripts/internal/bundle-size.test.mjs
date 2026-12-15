@@ -54,6 +54,15 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["--nope"])).toThrow();
     expect(() => parseArgs(["--budget-mib", "0"])).toThrow();
   });
+
+  it("keeps its argv wording and accepts --flag=value and repeats (#7563)", () => {
+    expect(() => parseArgs(["--nope"])).toThrow("unknown or incomplete argument: --nope");
+    expect(() => parseArgs(["extra"])).toThrow("unknown or incomplete argument: extra");
+    expect(() => parseArgs(["--dist"])).toThrow("unknown or incomplete argument: --dist");
+    expect(() => parseArgs(["--budget-mib", "x"])).toThrow("invalid --budget-mib: x");
+    expect(parseArgs(["--budget-mib=2"]).budget).toBe(2 * MIB);
+    expect(parseArgs(["--dist=/tmp/a", "--dist", "/tmp/b"]).dist).toBe(path.resolve("/tmp/b"));
+  });
 });
 
 describe("CLI", () => {
