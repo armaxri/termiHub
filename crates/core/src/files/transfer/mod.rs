@@ -71,3 +71,13 @@ pub use retry::{
 };
 pub use scheduler::{Admission, SessionScheduler, DEFAULT_MAX_CONCURRENT};
 pub use state::{InvalidTransition, TransferEvent, TransferState, TransferStateTag, MAX_RETRIES};
+
+// A new file carries its source's permission bits (#7727).
+#[cfg(all(
+    test,
+    unix,
+    feature = "ssh",
+    feature = "docker",
+    feature = "local-transfer"
+))]
+mod mode_tests;
