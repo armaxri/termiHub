@@ -8,7 +8,7 @@
  * the shared core DTO and asserts the re-encoded JSON is byte-identical — so a
  * key the DTO does not know, a wrong JSON type, or a `null` where the DTO means
  * "omit" fails `cargo test`, and any change to what the builders emit fails this
- * test until the fixture is regenerated (`pnpm exec vitest run -u <this file>`)
+ * test until the fixture is regenerated (`pnpm vitest run -u <this file>`)
  * and the Rust side re-validates it.
  */
 import { describe, it, expect } from "vitest";

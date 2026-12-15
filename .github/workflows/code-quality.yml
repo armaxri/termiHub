@@ -2094,7 +2094,8 @@ jobs:
           BLOB: .vitest-reports/blob-${{ matrix.shard }}.json
           COVERAGE: ${{ github.event_name != 'pull_request' }}
         run: >-
-          pnpm exec vitest run --coverage.enabled="$COVERAGE" --shard="$SHARD"
+          pnpm exec vitest run --config app/vitest.config.ts
+          --coverage.enabled="$COVERAGE" --shard="$SHARD"
           --reporter=default --reporter=github-actions --reporter=blob
           --outputFile.blob="$BLOB"
 
@@ -2172,7 +2173,7 @@ jobs:
       # Enforces the vitest coverage floors (#2066): the merge checks the
       # thresholds against the combined coverage of every shard.
       - name: Merge the shards and check the coverage floors
-        run: pnpm exec vitest --merge-reports --coverage --reporter=default
+        run: pnpm exec vitest --config app/vitest.config.ts --merge-reports --coverage --reporter=default
 
       # Publish the vitest coverage report (html + lcov + text) as a downloadable
       # CI artifact. The merge writes it to coverage/ (see

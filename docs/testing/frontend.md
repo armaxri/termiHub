@@ -5,7 +5,7 @@ Component and unit tests for the React frontend run under
 `app/src/test/setup.ts`). Tests sit next to the code as `*.test.ts` / `*.test.tsx`.
 
 ```bash
-pnpm exec vitest run --maxWorkers=2 app/src/components/TransferQueue  # one area
+pnpm vitest run --maxWorkers=2 app/src/components/TransferQueue  # one area
 pnpm test                 # the whole suite (slow and memory-hungry locally)
 pnpm test:watch           # watch mode while you work
 pnpm test:coverage        # whole suite with coverage and the vitest floors
@@ -91,7 +91,7 @@ regrowing:
 The suite prints no "not wrapped in act(...)" warnings. When checking
 for them, run vitest with `--reporter=default`: when vitest detects a coding
 agent (for example `AI_AGENT` or `CLAUDECODE` is set) it picks a reporter that
-hides console output from passing tests, so a plain `pnpm exec vitest run <file>`
+hides console output from passing tests, so a plain `pnpm vitest run <file>`
 can show zero warnings for a file that does emit them.
 
 Output a test silences on purpose (`vi.spyOn(console, "error").mockImplementation(…)`)
