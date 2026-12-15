@@ -200,6 +200,12 @@ gate_plugin_fuzz() {
     (cd crates/plugin-runner/fuzz && cargo fmt -- --check && cargo clippy --all-targets -- -D warnings)
 }
 
+# agent-fuzz-check: the same for the agent wire fuzz crate (#7665).
+gate_agent_fuzz() {
+  cp Cargo.lock crates/agent/fuzz/Cargo.lock &&
+    (cd crates/agent/fuzz && cargo fmt -- --check && cargo clippy --all-targets -- -D warnings)
+}
+
 gate_shellcheck() { node scripts/internal/ci-local.mjs shellcheck; }
 gate_script_parity() { ./scripts/internal/check-script-parity.sh; }
 gate_script_headless() { ./scripts/internal/check-script-headless.sh; }
@@ -293,6 +299,7 @@ if [ "$MODE" = "full" ]; then
 
   run_gate "Rust: rustdoc (-D warnings)" gate_rustdoc
   run_gate "Plugin IPC fuzz crate (fmt + clippy)" gate_plugin_fuzz
+  run_gate "Agent wire fuzz crate (fmt + clippy)" gate_agent_fuzz
 
   # Shell Script Quality + Workflow Lint.
   if have shellcheck; then

@@ -594,3 +594,15 @@ fn a_resource_wins_over_a_session_less_lane() {
         route_of("connection.write", json!({"session_id": "a"}))
     );
 }
+
+/// #7665: a request spelled in the positional form or with `\u` escapes is
+/// routed by the method jsonrpsee dispatches, not run alone.
+#[test]
+fn a_positional_or_escaped_request_is_routed_by_its_method() {
+    let plain = RequestScope::of(&request("tool.run", json!({})));
+    let positional = r#"["2.0",1,"tool.run",{}]"#;
+    assert_eq!(RequestScope::of(positional), plain);
+    let escaped = r#"{"jsonrpc":"2.0","id":1,"method":"tool.run","params":{}}"#;
+    assert_eq!(RequestScope::of(escaped), plain);
+    assert_eq!(plain.route(), &Route::Independent);
+}

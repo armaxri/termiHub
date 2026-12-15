@@ -102,6 +102,7 @@ call :run_gate "Frontend: rendered visual checks" g_visual_checks
 
 call :run_gate "Rust: rustdoc (-D warnings)" g_rustdoc
 call :run_gate "Plugin IPC fuzz crate (fmt + clippy)" g_plugin_fuzz
+call :run_gate "Agent wire fuzz crate (fmt + clippy)" g_agent_fuzz
 
 REM Shell Script Quality + Workflow Lint. The parity and headless checkers are
 REM bash scripts (CI runs them on Ubuntu); here they need Git Bash.
@@ -338,6 +339,15 @@ rem The workspace-excluded fuzz crate, seeded from the workspace lockfile like
 rem CI (its own Cargo.lock is gitignored).
 copy /y Cargo.lock crates\plugin-runner\fuzz\Cargo.lock >nul || exit /b 1
 pushd crates\plugin-runner\fuzz
+call cargo fmt -- --check && call cargo clippy --all-targets -- -D warnings
+set "RC=!errorlevel!"
+popd
+exit /b !RC!
+
+:g_agent_fuzz
+rem The same for the agent wire fuzz crate (#7665).
+copy /y Cargo.lock crates\agent\fuzz\Cargo.lock >nul || exit /b 1
+pushd crates\agent\fuzz
 call cargo fmt -- --check && call cargo clippy --all-targets -- -D warnings
 set "RC=!errorlevel!"
 popd
