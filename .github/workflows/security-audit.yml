@@ -42,7 +42,6 @@ on:
       - 'rdp-sidecar/deny.toml'
       - 'rdp-sidecar/.cargo/audit.toml'
       - '.cargo/about.toml'
-      - 'THIRD_PARTY_LICENSES.md'
       - 'licenses/**'
       # Bundled fonts: notices:check fails on a font with no license entry (#4357).
       - 'src/**/*.woff2'

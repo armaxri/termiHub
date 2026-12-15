@@ -323,7 +323,7 @@ describe("bundled fonts in the real tree", () => {
   });
 
   it("documents every bundled font in THIRD_PARTY_LICENSES.md", () => {
-    const md = read("THIRD_PARTY_LICENSES.md");
+    const md = read("licenses/THIRD_PARTY_LICENSES.md");
     expect(md).toContain("## Bundled fonts");
     expect(md).toContain("Geist");
     expect(md).toContain("MesloLGS Nerd Font Mono");

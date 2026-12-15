@@ -15,7 +15,7 @@
 //   - npm: `pnpm licenses list --prod --json` (production deps only — what ships
 //     in the frontend bundle), with each package's own LICENSE/NOTICE files.
 //   - External programs, bundled native binaries and bundled fonts:
-//     THIRD_PARTY_LICENSES.md (the X servers termiHub installs but does not
+//     licenses/THIRD_PARTY_LICENSES.md (the X servers termiHub installs but does not
 //     bundle, the Windows ConPTY host and the Geist / DejaVuSansM and MesloLGS
 //     Nerd Font files it bundles) plus their texts under licenses/ (EXTERNAL_TEXTS).
 //
@@ -351,8 +351,8 @@ export function runCheck(root) {
   for (const { file } of EXTERNAL_TEXTS) {
     if (!existsSync(path.join(root, file))) problems.push(`missing external license text ${file}`);
   }
-  if (!existsSync(path.join(root, "THIRD_PARTY_LICENSES.md")))
-    problems.push("missing THIRD_PARTY_LICENSES.md");
+  if (!existsSync(path.join(root, "licenses", "THIRD_PARTY_LICENSES.md")))
+    problems.push("missing licenses/THIRD_PARTY_LICENSES.md");
   problems.push(...fontNoticeProblems(listFontFiles(root), EXTERNAL_TEXTS));
   const workflowDir = path.join(root, ".github", "workflows");
   if (existsSync(workflowDir)) {
@@ -435,7 +435,7 @@ export function runGenerate(root, outRel) {
   const version = JSON.parse(readText(root, "package.json")).version;
   const text = builder.render({
     version,
-    externalNotice: externalNoticeBody(readText(root, "THIRD_PARTY_LICENSES.md")),
+    externalNotice: externalNoticeBody(readText(root, "licenses/THIRD_PARTY_LICENSES.md")),
   });
   const out = path.resolve(root, outRel);
   mkdirSync(path.dirname(out), { recursive: true });
