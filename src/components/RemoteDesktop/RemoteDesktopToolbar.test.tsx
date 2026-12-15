@@ -244,23 +244,30 @@ describe("RemoteDesktopToolbar", () => {
       expect(query("remote-desktop-files-warning")).toBeNull();
     });
 
-    it("is disabled with the reason as tooltip when there is no route", () => {
+    it("is unavailable with the reason as tooltip when there is no route", () => {
       const onToggleFiles = vi.fn();
       render({ filesButton: "disabled", filesTitle: "Enable the SSH tunnel", onToggleFiles });
       const btn = query("remote-desktop-files-btn") as HTMLButtonElement;
-      expect(btn.disabled).toBe(true);
-      // The reason is in its name and in the shared tooltip on its anchor,
-      // which a disabled button cannot open itself (rd-tab-1, #7524).
-      expect(btn.getAttribute("aria-label")).toBe("Files: Enable the SSH tunnel");
-      const anchor = btn.closest(".rd-toolbar__files") as HTMLElement;
-      act(() => {
-        anchor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-      });
+      // aria-disabled, not disabled: it stays keyboard-reachable (#7622).
+      expect(btn.disabled).toBe(false);
+      expect(btn.getAttribute("aria-disabled")).toBe("true");
+      // The reason is its description and the tooltip its own focus opens.
+      expect(btn.getAttribute("aria-label")).toBe("Files");
+      expect(btn.getAttribute("aria-description")).toBe("Enable the SSH tunnel");
+      act(() => btn.focus());
+      expect(document.activeElement).toBe(btn);
       expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain(
         "Enable the SSH tunnel"
       );
       act(() => btn.click());
       expect(onToggleFiles).not.toHaveBeenCalled();
+    });
+
+    it("has no description and opens the popover while a route exists", () => {
+      render({ filesButton: "active", filesTitle: "Files", onToggleFiles: vi.fn() });
+      const btn = query("remote-desktop-files-btn") as HTMLButtonElement;
+      expect(btn.hasAttribute("aria-description")).toBe(false);
+      expect(btn.hasAttribute("aria-disabled")).toBe(false);
     });
 
     it("names each icon-only action in a tooltip (rd-tab-1, #7524)", () => {

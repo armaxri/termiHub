@@ -5,6 +5,7 @@ import {
   DropdownMenuContent,
   DropdownMenuRoot,
   DropdownMenuTrigger,
+  MenuGroup,
   MenuLabel,
   MenuSeparator,
   Tooltip,
@@ -20,6 +21,12 @@ export type FileBrowserActionGroup = "navigate" | "terminal" | "create" | "view"
 
 /** Section order of the overflow menu. */
 const GROUP_ORDER: FileBrowserActionGroup[] = ["navigate", "terminal", "create", "view", "open"];
+
+/**
+ * The small label over a menu section whose entries only make sense together
+ * (#7622): the two terminal-folder commands, one per direction.
+ */
+const GROUP_LABELS: Partial<Record<FileBrowserActionGroup, string>> = { terminal: "Terminal" };
 
 /**
  * One action of the file browser's header (#5520). An action with an `inline`
@@ -209,10 +216,13 @@ export function FileBrowserActions({
   const menuOnly = actions.filter((a) => a.inline === undefined || a.menuNode !== undefined);
 
   // The menu: collapsed inline actions first, then each section in turn.
-  const sections: FileBrowserAction[][] = [
-    collapsed,
-    ...GROUP_ORDER.map((g) => menuOnly.filter((a) => a.group === g)),
-  ].filter((s) => s.length > 0);
+  const sections: Array<{ label?: string; actions: FileBrowserAction[] }> = [
+    { actions: collapsed },
+    ...GROUP_ORDER.map((g) => ({
+      label: GROUP_LABELS[g],
+      actions: menuOnly.filter((a) => a.group === g),
+    })),
+  ].filter((s) => s.actions.length > 0);
 
   return (
     <div
@@ -277,11 +287,22 @@ export function FileBrowserActions({
             </MenuLabel>
           )}
           {sections.map((section, i) => (
-            <Fragment key={section[0].id}>
+            <Fragment key={section.actions[0].id}>
               {(i > 0 || folder) && <MenuSeparator />}
-              {section.map((action) => (
-                <ActionMenuEntry key={action.id} action={action} />
-              ))}
+              {section.label ? (
+                <MenuGroup aria-label={section.label}>
+                  <MenuLabel
+                    data-testid={`file-browser-menu-section-${section.label.toLowerCase()}`}
+                  >
+                    {section.label}
+                  </MenuLabel>
+                  {section.actions.map((action) => (
+                    <ActionMenuEntry key={action.id} action={action} />
+                  ))}
+                </MenuGroup>
+              ) : (
+                section.actions.map((action) => <ActionMenuEntry key={action.id} action={action} />)
+              )}
             </Fragment>
           ))}
         </DropdownMenuContent>

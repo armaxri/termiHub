@@ -124,8 +124,13 @@ describe("PuttyImportDialog: files and ports not on this computer (#7196)", () =
       "Serial port COM3 isn't on this computer."
     );
     expect(q("putty-import-missing-keys")?.textContent).toContain(
-      "1 session uses key files from C:\\Users\\me\\.ssh, which isn't on this computer."
+      "1 session uses key files from a folder that isn't on this computer:"
     );
+    // The folder on its own line, cut in its middle, the whole path in its
+    // tooltip (#7622).
+    const folder = q("putty-import-missing-keys-folder")!;
+    expect(folder.textContent).toBe("C:\\Users\\me\\.ssh");
+    expect(folder.querySelector(".ui-truncate")).not.toBeNull();
     expect(q("putty-import-submit")?.textContent).toBe("Import 2");
 
     await click("putty-import-submit");

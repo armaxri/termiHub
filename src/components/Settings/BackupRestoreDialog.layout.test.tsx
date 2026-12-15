@@ -17,6 +17,7 @@ import type { BackupRestorePreview, BackupSectionPreview } from "@/types/backup"
 import {
   BackupRestoreDialog,
   buildRestoreRequest,
+  credentialsEmptyInBackup,
   defaultChoices,
   emptyInBackupLine,
   emptyInBackupTooltip,
@@ -238,6 +239,57 @@ describe("BackupRestoreDialog layout (#5935)", () => {
     expect(query("backup-restore-submit")!.className).toMatch(/ui-btn--primary/);
     expect(query("backup-restore-preview-origin")?.textContent).toMatch(
       /^Created .* · termiHub 0\.1\.0 · termihub-backup\.json$/
+    );
+  });
+});
+
+describe("restore preview with no credentials in the backup (#7622)", () => {
+  const NO_CREDENTIALS: BackupRestorePreview = {
+    ...PREVIEW,
+    credentials: {
+      ...PREVIEW.credentials!,
+      preview: { ...PREVIEW.credentials!.preview!, totalCount: 0, newCount: 0 },
+    },
+  };
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState(useAppStore.getInitialState());
+    vi.clearAllMocks();
+    vi.mocked(openFileDialog).mockResolvedValue("/tmp/termihub-backup.json");
+    vi.mocked(readTextFile).mockResolvedValue('{"format":"termihub-backup"}');
+    vi.mocked(readBackupHeader).mockResolvedValue({
+      createdAt: "2026-11-13T00:00:00Z",
+      appVersion: "0.1.0",
+      encrypted: true,
+      needsPassphrase: true,
+    });
+    vi.mocked(previewBackupRestore).mockResolvedValue(NO_CREDENTIALS);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("treats only available credentials with 0 items as empty", () => {
+    expect(credentialsEmptyInBackup(NO_CREDENTIALS.credentials)).toBe(true);
+    expect(credentialsEmptyInBackup(PREVIEW.credentials)).toBe(false);
+    expect(credentialsEmptyInBackup(null)).toBe(false);
+    expect(
+      credentialsEmptyInBackup({ available: false, unavailableReason: "off", preview: null })
+    ).toBe(false);
+  });
+
+  it("folds empty credentials into the empty-kinds line instead of a ticked row", async () => {
+    await openPreview();
+    expect(query("backup-restore-section-credentials")).toBeNull();
+    const line = query("backup-restore-empty-sections")!;
+    expect(line.textContent).toBe("4 other kinds are empty in this backup.");
+    expect(line.getAttribute("title")).toBe(
+      "Empty in this backup: tunnels, macros, trusted SSH host keys, credentials"
     );
   });
 });

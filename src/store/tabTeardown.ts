@@ -36,6 +36,7 @@ export const PER_TAB_STATE_KEYS = [
   "terminalConnectDeadline",
   "terminalStartContainerOnConnect",
   "terminalViewMode",
+  "terminalReconnectStopped",
   "terminalAgentDisconnected",
   "terminalReattaching",
   "terminalAutoRetryCount",

@@ -214,15 +214,16 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
     {
       id: "go-to-cwd",
       // A command, so a command's name: "Follow …" read as a toggle (#5832).
-      // It names the direction (terminal -> browser) so it cannot be read as
-      // the cd-here entry below, which works the other way (#6698).
-      label: "Show the terminal's folder here",
+      // It sits beside the cd-here entry under the menu's "Terminal" label,
+      // and each label names its own direction (#6698, #7622): this one moves
+      // the browser, cd-here moves the terminal.
+      label: "Go to the terminal's folder",
       tooltip: "Go to the terminal's working directory",
       icon: <FolderSync size={ICON_SIZE.sm} />,
       onClick: input.onNavigateToCwd,
       disabled: !input.hasCwd,
       testId: "file-browser-go-to-cwd",
-      group: "navigate",
+      group: "terminal",
     },
     {
       id: "copy-path",
@@ -242,9 +243,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
     },
     {
       id: "cd-here",
-      label: input.canCd
-        ? "Switch the terminal to this folder"
-        : "Switch the terminal to this folder (no active terminal)",
+      label: input.canCd ? "cd the terminal here" : "cd the terminal here (no active terminal)",
       icon: <Terminal size={ICON_SIZE.sm} />,
       onClick: input.onCdHere,
       disabled: !input.canCd,

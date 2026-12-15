@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useAppStore } from "@/store/appStore";
 import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
+import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { TerminalTab } from "@/types/terminal";
 import type { WindowInfo } from "@/types/window";
 import { listWindows, focusWindow } from "@/services/api";
@@ -68,6 +69,10 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   const { terminalExitedTabs, terminalSpawnErrors } = statusMaps;
   // An ended agent setup tab shows its outcome (#5980, #5992).
   const setupTabs = useAgentSetupStatus((s) => s.tabs);
+  // An installed agent's setup tab follows the agent's live state (#7622).
+  const { remoteAgents } = useProjectedAgents();
+  const agentStateOf = (agentId: string | undefined): string | undefined =>
+    agentId ? remoteAgents.find((a) => a.id === agentId)?.connectionState : undefined;
   // Broadcast participation (#1957): the badge shows on every tab in the target
   // set, active or not, so participation is visible at a glance. Sourced from the
   // authoritative `broadcast` region (#2242).
@@ -240,7 +245,8 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
         ? withSetupOutcome(
             deriveTabStatus(statusMaps, tab.id),
             setupTabs[tab.id],
-            terminalEnds[tab.id]?.exit
+            terminalEnds[tab.id]?.exit,
+            agentStateOf(setupTabs[tab.id]?.agentId)
           )
         : serviceTabState(tab, serviceMaps)?.status;
   // A service tab's state in the service's own words ("Error"), not a terminal's;

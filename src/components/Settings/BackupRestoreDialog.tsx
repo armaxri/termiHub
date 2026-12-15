@@ -10,6 +10,7 @@ import {
   restartAfterBackupRestore,
 } from "@/services/api";
 import type {
+  BackupCredentialsPreview,
   BackupHeader,
   BackupRestorePreview,
   BackupRestoreRequest,
@@ -75,6 +76,17 @@ export function isEmptyInBackup(section: BackupSectionPreview): boolean {
   );
 }
 
+/**
+ * Credentials the store could take but the backup holds none of (#7622): an
+ * empty kind like the empty sections, folded into their line, not listed and
+ * ticked.
+ */
+export function credentialsEmptyInBackup(
+  credentials: BackupCredentialsPreview | null | undefined
+): boolean {
+  return !!credentials?.available && credentials.preview?.totalCount === 0;
+}
+
 /** "3 other kinds are empty in this backup." — the empty sections as one line (#5935). */
 export function emptyInBackupLine(count: number): string {
   return count === 1
@@ -82,9 +94,13 @@ export function emptyInBackupLine(count: number): string {
     : `${count} other kinds are empty in this backup.`;
 }
 
-/** The empty-kinds line's tooltip, naming them: "Empty in this backup: tunnels, macros". */
-export function emptyInBackupTooltip(sections: BackupSectionPreview[]): string {
-  return `Empty in this backup: ${sections.map((s) => midSentence(s.label)).join(", ")}`;
+/**
+ * The empty-kinds line's tooltip, naming them: "Empty in this backup: tunnels, macros".
+ * Takes the sections, or their labels when a kind is no section (Credentials).
+ */
+export function emptyInBackupTooltip(kinds: Array<BackupSectionPreview | string>): string {
+  const labels = kinds.map((k) => midSentence(typeof k === "string" ? k : k.label));
+  return `Empty in this backup: ${labels.join(", ")}`;
 }
 
 /**
@@ -223,7 +239,9 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       const result = await previewBackupRestore(fileContent, passphrase || null);
       setPreview(result);
       setChoices(defaultChoices(result));
-      setRestoreCredentials(result.credentials?.available ?? false);
+      setRestoreCredentials(
+        (result.credentials?.available ?? false) && !credentialsEmptyInBackup(result.credentials)
+      );
     } catch (err) {
       setError(isVaultError(err) ? err.message : errorMessage(err));
       throw err;
@@ -239,7 +257,9 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
     try {
       const result = await previewBackupRestore(fileContent, passphrase || null);
       setPreview((prev) => (prev ? { ...prev, credentials: result.credentials } : result));
-      setRestoreCredentials(result.credentials?.available ?? false);
+      setRestoreCredentials(
+        (result.credentials?.available ?? false) && !credentialsEmptyInBackup(result.credentials)
+      );
     } catch (err) {
       setError(isVaultError(err) ? err.message : errorMessage(err));
     }
@@ -298,7 +318,12 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const listed = preview?.sections.filter((s) => !isEmptyInBackup(s)) ?? [];
   const firstSections = listed.filter((s) => s.id === "connections");
   const otherSections = listed.filter((s) => s.id !== "connections");
-  const emptySections = preview?.sections.filter(isEmptyInBackup) ?? [];
+  // Credentials the backup holds none of count as one more empty kind (#7622).
+  const credentialsEmpty = credentialsEmptyInBackup(preview?.credentials);
+  const emptyKinds: Array<BackupSectionPreview | string> = [
+    ...(preview?.sections.filter(isEmptyInBackup) ?? []),
+    ...(credentialsEmpty ? ["Credentials"] : []),
+  ];
   const renderSection = (s: BackupSectionPreview) => (
     <BackupSectionRow
       key={s.id}
@@ -418,7 +443,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
             </p>
             <ul className="backup-restore__list" data-testid="backup-restore-sections">
               {firstSections.map(renderSection)}
-              {preview.credentials && (
+              {preview.credentials && !credentialsEmpty && (
                 <BackupCredentialsRow
                   credentials={preview.credentials}
                   include={restoreCredentials}
@@ -430,13 +455,13 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
               )}
               {otherSections.map(renderSection)}
             </ul>
-            {emptySections.length > 0 && (
+            {emptyKinds.length > 0 && (
               <p
                 className="backup-restore__detail backup-restore__folded"
-                title={emptyInBackupTooltip(emptySections)}
+                title={emptyInBackupTooltip(emptyKinds)}
                 data-testid="backup-restore-empty-sections"
               >
-                {emptyInBackupLine(emptySections.length)}
+                {emptyInBackupLine(emptyKinds.length)}
               </p>
             )}
             <BackupSwitchedOff entries={startsOfChoice(preview.switchedOff, choices)} />

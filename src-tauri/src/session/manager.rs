@@ -2037,6 +2037,17 @@ impl SessionManager {
             .collect()
     }
 
+    /// The agent id and the agent's own session id of the agent-hosted desktop
+    /// session `session_id`; `None` for a direct or unknown session (#7622).
+    pub async fn agent_route_of_session(&self, session_id: &str) -> Option<(String, String)> {
+        let sessions = self.sessions.lock().await;
+        let entry = sessions.get(session_id)?;
+        Some((
+            entry.info.agent_id.clone()?,
+            entry.remote_session_id.clone()?,
+        ))
+    }
+
     /// Explicit **Reclaim** of an evicted agent tab (single-attach): send
     /// a takeover `connection.attach` for the tab's remote session, so this desktop
     /// controls it again and the desktop that took it over is evicted in turn.

@@ -35,11 +35,12 @@ export function sectionSummary(section: BackupSectionPreview, included = true): 
 
 /**
  * Under a replace-only section left out of the restore (the default, #5824):
- * what happens now, and what ticking it would do.
+ * what happens now, and what ticking it would do. The one sentence that says
+ * so: the summary beside the name only says the backup holds them (#7622).
  */
 export function keepCurrentText(section: BackupSectionPreview): string {
   const name = section.label.charAt(0).toLowerCase() + section.label.slice(1);
-  return `Your current ${name} stay as they are. Tick to replace them with the backup's.`;
+  return `Your current ${name} stay as they are. Tick to replace all of them with the backup's (no merge).`;
 }
 
 /** One section in the restore preview: include, merge/replace, conflicts. */

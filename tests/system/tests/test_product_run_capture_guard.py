@@ -259,3 +259,28 @@ def test_wrong_screen_failure_captures_stay_out_of_the_review(tmp_path):
     assert is_wrong_screen_failure(shots[0], steps[0])
     assert not is_wrong_screen_failure(shots[1], steps[0])
     assert not is_wrong_screen_failure(shots[2], steps[1])
+
+
+# ── steps that close their own screen capture it first ───────────────────────
+def test_the_keychain_confirmation_is_captured_before_it_is_cancelled():
+    """#7622: the keychain step's capture showed the Settings page.
+
+    The step cancels the "Move … to the OS Keychain?" dialog in its own body,
+    so the end-of-step capture saw the page behind it. The step now names the
+    dialog as its expected screen and takes its main capture before Cancel.
+    """
+    import ast
+
+    path = Path(__file__).with_name("test_product_run_credential_feedback.py")
+    module = ast.parse(path.read_text(encoding="utf-8"))
+    step = next(
+        node
+        for node in ast.walk(module)
+        if isinstance(node, ast.FunctionDef) and node.name == "test_30_keychain_switch_confirmation"
+    )
+    source = ast.get_source_segment(path.read_text(encoding="utf-8"), step) or ""
+    assert 'expect_testid="confirm-switch-dialog"' in source
+    shot = source.index("self.shot()")
+    assert shot < source.index('self.driver.click("confirm-switch-cancel-btn")')
+    assert shot > source.index('self.wait(lambda: self.driver.exists("confirm-switch-dialog")')
+

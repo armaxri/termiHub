@@ -64,6 +64,7 @@ use tauri::{AppHandle, Manager};
 use termihub_core::connection::SessionEndCause;
 use termihub_core::reconnect_backoff::ReconnectPhase;
 
+use crate::agents_projection::projection::fold_agent_transition;
 use crate::commands::projection::ProjectionState;
 use crate::projection::{
     compute_ops, optional_str, perf006_divergence, pick_keys, report_perf006_divergence,
@@ -688,6 +689,11 @@ pub fn register_session_intents(registry: &mut HandlerRegistry, app_handle: AppH
 /// Close the agent session of a tab whose agent-side reconnect the user stopped
 /// (#5396), so the agent stops reopening its port. Off-path when the session
 /// manager is not managed.
+///
+/// A close the agent confirmed also drops the session from the agent's list in
+/// the agents region (#7622), as the sidebar's Stop session does: nothing else
+/// asks the agent for its list again, so the ended session would otherwise stay
+/// under "Active sessions" while its tab says "Session ended".
 pub(crate) fn close_agent_reconnecting_session<R: tauri::Runtime>(
     app_handle: &AppHandle<R>,
     backend_session_id: String,
@@ -696,10 +702,19 @@ pub(crate) fn close_agent_reconnecting_session<R: tauri::Runtime>(
         return;
     };
     let manager = (*manager).clone();
+    let handle = app_handle.clone();
     // Not app-owned (#3105): a one-shot close for a single user Stop.
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = manager.close_session(&backend_session_id).await {
-            tracing::warn!("closing a stopped agent reconnect failed: {e}");
+        let route = manager.agent_route_of_session(&backend_session_id).await;
+        match manager.close_session(&backend_session_id).await {
+            Ok(()) => {
+                if let Some((agent_id, remote_session_id)) = route {
+                    fold_agent_transition(&handle, |store| {
+                        store.remove_session(&agent_id, &remote_session_id);
+                    });
+                }
+            }
+            Err(e) => tracing::warn!("closing a stopped agent reconnect failed: {e}"),
         }
     });
 }

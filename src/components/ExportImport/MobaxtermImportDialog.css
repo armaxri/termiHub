@@ -103,10 +103,20 @@
 }
 
 .mobaxterm-import__missing-keys-text {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
   font-size: var(--font-size-sm);
-  overflow-wrap: anywhere;
+}
+
+/* The key folder: one line, cut in its middle like the source path (#7622). */
+.mobaxterm-import__missing-keys-folder {
+  display: flex;
+  min-width: 0;
+  font-family: var(--font-mono);
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .mobaxterm-import__skipped {

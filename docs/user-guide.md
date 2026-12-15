@@ -492,9 +492,10 @@ The sidebar file browser operates in different modes based on the active tab:
 
 **Header:** Back and Forward, **Go up one folder**, **Refresh file list**, **New** (**File** or
 **Folder**), **Upload file** and **Paste**. As the sidebar narrows, these move into the ⋯ menu,
-which also holds **Show the terminal's folder here**, **Copy path**, **Bookmarks**, **Show hidden
-files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your system's file
-manager and **Open folder in VS Code**.
+which also holds **Copy path**, **Bookmarks**, the **Terminal** pair (**Go to the terminal's
+folder** shows the shell's folder here, **cd the terminal here** moves the shell to this folder),
+**Show hidden files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your
+system's file manager and **Open folder in VS Code**.
 
 **Right-click** a file or folder for its actions (see **Editing** above).
 

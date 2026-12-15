@@ -212,6 +212,13 @@ export interface TerminalSessionStateSlice {
   intentionallyKilledSessions: Record<string, boolean>;
   /** True when the disconnect overlay was dismissed — session is dead but user is browsing scrollback. */
   terminalViewMode: Record<string, boolean>;
+  /**
+   * Tabs whose agent-side reconnect the user stopped (#7622). The Stop closes
+   * the agent session, whose exit reads as a user kill; this one-shot mark keeps
+   * that exit from jumping to view mode, so the tab shows the same "Session
+   * ended" strip as an SSH or telnet tab whose reconnect was stopped.
+   */
+  terminalReconnectStopped: Record<string, boolean>;
   /** True while cached scrollback is being fetched and written after a persistent session reattach. */
   terminalReattaching: Record<string, boolean>;
   /**
@@ -567,15 +574,20 @@ export const createTerminalSessionStateSlice: StateCreator<
   terminalForceFreshReconnect: {},
   intentionallyKilledSessions: {},
   terminalViewMode: {},
+  terminalReconnectStopped: {},
   terminalReattaching: {},
   setTerminalExited: (tabId, info, endCause) => {
     // A user-initiated kill goes straight to view mode: the session is dead
     // and scrollback is preserved, but no "unexpected disconnect" overlay is
-    // shown for something the user asked for (#1121).
+    // shown for something the user asked for (#1121). The close behind a
+    // stopped agent reconnect is no such kill: its tab keeps the end strip the
+    // Stop showed (#7622).
     if (info?.reason === "killed") {
-      set((state) => ({
-        terminalViewMode: { ...state.terminalViewMode, [tabId]: true },
-      }));
+      set((state) =>
+        state.terminalReconnectStopped[tabId]
+          ? { terminalReconnectStopped: omitKey(state.terminalReconnectStopped, tabId) }
+          : { terminalViewMode: { ...state.terminalViewMode, [tabId]: true } }
+      );
     }
     // Stop monitoring the dying tab's host — its stats are no longer updated
     // and the overlay hides the terminal anyway. Other hosts keep monitoring.
@@ -779,6 +791,7 @@ export const createTerminalSessionStateSlice: StateCreator<
       // `regionExited` goes false, so no client clear is needed here.
       return {
         terminalViewMode: omitKey(state.terminalViewMode, tabId),
+        terminalReconnectStopped: omitKey(state.terminalReconnectStopped, tabId),
         terminalAgentDisconnected: omitKey(state.terminalAgentDisconnected, tabId),
         terminalAutoRetryCount: omitKey(state.terminalAutoRetryCount, tabId),
         terminalAutoRetryNextAt: omitKey(state.terminalAutoRetryNextAt, tabId),
@@ -814,7 +827,15 @@ export const createTerminalSessionStateSlice: StateCreator<
   cancelAutoReconnect: (tabId, error) => {
     // The reconnect loop lives entirely in the region now (#2205 PR-B). No active
     // loop → nothing to cancel (avoid spuriously forcing the overlay).
-    if (currentSessionView()[tabId]?.status !== "reconnecting") return;
+    const session = currentSessionView()[tabId];
+    if (session?.status !== "reconnecting") return;
+    // A loop on the agent (#5396) stops by closing its session, whose exit
+    // follows: keep that exit on the end strip, not view mode (#7622).
+    if (session.agentReconnect) {
+      set((state) => ({
+        terminalReconnectStopped: { ...state.terminalReconnectStopped, [tabId]: true },
+      }));
+    }
     // The user stopped the loop: fold the region out of reconnecting
     // (`session.cancelReconnect` → disconnected, `endReason: user`) — the backend
     // is the sole reconnect authority.

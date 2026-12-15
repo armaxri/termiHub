@@ -721,7 +721,7 @@ and they are greyed out when there is none. While the browser or the pane has fo
 | The mouse's back / forward buttons                                                              | Back / forward              |
 
 Every way of changing folders counts: opening a folder row, a breadcrumb, the typed
-path, a bookmark, **Up** and **Show the terminal's folder here**. When the browser
+path, a bookmark, **Up** and **Go to the terminal's folder**. When the browser
 follows the terminal's folder on its own, that adds nothing, so **Back** returns to
 where you went, not where the shell went. Each terminal session has its own history,
 and a transfer pane starts a fresh one when you pick another session. The history is

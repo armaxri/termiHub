@@ -897,6 +897,9 @@ const en = {
   "agentSetup.strip.setUpAgain": "Set up again",
   // An installed agent on its way up: {state} is a connection.state.* word.
   "agentSetup.strip.agentState": '"{agent}": {state}.',
+  // The heading of an installed agent that is not up (#7622): {state} is the
+  // agent row's word, so the heading never reads as plain success.
+  "agentSetup.strip.installedState": "Agent installed · {state}",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",
   "drop.cause.userLocal": "You ended this session.",
@@ -1890,8 +1893,8 @@ const en = {
   // Settings is replace-only. Unticked, the row says the backup holds them and
   // what ticking does: "Not included" read as "this backup has none" (#7248).
   "backupRestore.settings.selected": "Replaces your current settings",
-  "backupRestore.settings.unselected":
-    "In this backup · replaces all your settings if ticked (no merge)",
+  // What ticking does is said once, in the line below (#7622).
+  "backupRestore.settings.unselected": "In this backup",
   "restore.prompt.title": "Reopen your last tabs?",
   "restore.prompt.description": "Choose which tabs to reopen.",
   "restore.prompt.message.one": "termiHub closed with 1 tab open:",
