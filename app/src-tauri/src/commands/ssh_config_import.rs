@@ -471,58 +471,75 @@ Host bastion
         );
     }
 
-    /// A fixture file written into the real `$HOME/.ssh/` directory, removed on
-    /// drop (even on panic). This is how the Include test stays cross-platform:
-    /// ssh2-config's `resolve_include_path` treats an `Include` path as absolute
-    /// only when it starts with the platform separator (`\` on Windows), so an
-    /// absolute temp path (`C:\...` / `C:/...`) is misclassified as *relative* on
-    /// Windows and resolved against `$HOME\.ssh`. A **relative** `Include` name,
-    /// by contrast, resolves to `$HOME/.ssh/<name>` identically on every platform
-    /// — so the only portable way to exercise Include end-to-end is to drop the
-    /// included fixture there and reference it by its bare name.
-    struct SshDirFixture {
-        path: PathBuf,
+    /// The `Include` argument that ssh2-config treats as absolute and that
+    /// resolves to `path`, so the Include test never touches the real
+    /// `~/.ssh` (#7756).
+    ///
+    /// ssh2-config resolves a *relative* `Include` against `$HOME/.ssh`, and
+    /// treats a path as absolute only when it starts with the platform
+    /// separator. On Unix an absolute temp path qualifies as-is. On Windows a
+    /// drive path (`C:\...`) does not, so the drive is dropped to give a
+    /// root-relative `\...` path, which Windows resolves on the current drive.
+    #[cfg(unix)]
+    fn absolute_include_arg(path: &Path) -> String {
+        path.display().to_string()
     }
 
-    impl SshDirFixture {
-        /// Write `contents` to a uniquely-named file under `$HOME/.ssh/` (creating
-        /// the directory if absent) and return the guard plus the bare file name
-        /// to use in a relative `Include`. The name is unique per process and call
-        /// so parallel test threads never collide.
-        fn new(contents: &str) -> (Self, String) {
-            use std::sync::atomic::{AtomicU32, Ordering};
-            static COUNTER: AtomicU32 = AtomicU32::new(0);
-
-            let ssh_dir = dirs::home_dir()
-                .expect("home dir must resolve in the test environment")
-                .join(".ssh");
-            std::fs::create_dir_all(&ssh_dir).expect("create ~/.ssh");
-            let name = format!(
-                "termihub_include_test_{}_{}.conf",
-                std::process::id(),
-                COUNTER.fetch_add(1, Ordering::Relaxed)
-            );
-            let path = ssh_dir.join(&name);
-            let mut f = File::create(&path).expect("create include fixture in ~/.ssh");
-            f.write_all(contents.as_bytes())
-                .expect("write include fixture");
-            (Self { path }, name)
+    #[cfg(windows)]
+    fn absolute_include_arg(path: &Path) -> String {
+        use std::path::Component;
+        let mut out = String::new();
+        for component in path.components() {
+            match component {
+                Component::Prefix(_) => {}
+                Component::RootDir => out.push('\\'),
+                other => {
+                    if !out.ends_with('\\') {
+                        out.push('\\');
+                    }
+                    out.push_str(&other.as_os_str().to_string_lossy());
+                }
+            }
         }
+        out
     }
 
-    impl Drop for SshDirFixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_file(&self.path);
+    /// A scratch directory whose root-relative path resolves to itself.
+    ///
+    /// On Windows a root-relative path resolves on the *current* drive, and the
+    /// temp dir may sit on another one (CI checks out on `D:`, `%TEMP%` is on
+    /// `C:`). Then the directory is created under the current directory (the
+    /// crate dir under `cargo test`) instead; it is removed on drop.
+    fn include_scratch_dir() -> TempDir {
+        #[cfg(windows)]
+        {
+            use std::path::Component;
+            fn drive(path: &Path) -> Option<std::ffi::OsString> {
+                match path.components().next() {
+                    Some(Component::Prefix(p)) => Some(p.as_os_str().to_ascii_uppercase()),
+                    _ => None,
+                }
+            }
+            let cwd = std::env::current_dir().expect("current dir");
+            if drive(&std::env::temp_dir()) != drive(&cwd) {
+                return tempfile::Builder::new()
+                    .prefix(".termihub-include-test-")
+                    .tempdir_in(cwd)
+                    .expect("create include scratch dir");
+            }
         }
+        TempDir::new().expect("create include scratch dir")
     }
 
-    // Cross-platform (#1724): a *relative* `Include` resolves to `$HOME/.ssh/<name>`
-    // on Unix and Windows alike, so this replaces the old `#[cfg(unix)]`-gated
-    // fixture (which pointed `Include` at an absolute temp path ssh2-config could
-    // not resolve on Windows) and now verifies Include consumption on Windows CI.
+    // Cross-platform (#1724) and hermetic (#7756): the included fixture lives in
+    // a scratch dir and is referenced by an absolute path, so the test neither
+    // reads nor writes the developer's real `~/.ssh`.
     #[test]
     fn include_pulls_hosts_from_referenced_file() {
-        let (_fixture, include_name) = SshDirFixture::new(
+        let dir = include_scratch_dir();
+        let included = write_file(
+            &dir,
+            "included.conf",
             "\
 Host target
     ProxyJump bastion
@@ -532,10 +549,11 @@ Host bastion
     User b
 ",
         );
-        // The main config can live anywhere (a temp dir); ssh2-config resolves the
-        // relative `Include` against `$HOME/.ssh/`, not against this file's dir.
-        let dir = TempDir::new().unwrap();
-        let path = write_file(&dir, "config", &format!("Include {include_name}\n"));
+        let path = write_file(
+            &dir,
+            "config",
+            &format!("Include {}\n", absolute_include_arg(&included)),
+        );
 
         let hosts = parse_ssh_config_hosts(&path).unwrap();
         let target = hosts.iter().find(|h| h.name == "target");
@@ -757,5 +775,133 @@ Host direct
             .find(|c| c.name == "direct")
             .expect("a `ProxyJump none` host is still importable as a direct connection");
         assert!(direct.proxy_jump.is_empty());
+    }
+
+    // ── Directives termiHub can't carry (#7756) ──────────────────────────────
+
+    fn connection(config: &str, name: &str) -> ImportableConnection {
+        let dir = TempDir::new().unwrap();
+        let path = write_file(&dir, "config", config);
+        parse_ssh_config_connections(&path)
+            .unwrap()
+            .into_iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("{name} present"))
+    }
+
+    fn directives(conn: &ImportableConnection) -> Vec<&str> {
+        conn.warnings.iter().map(|w| w.directive.as_str()).collect()
+    }
+
+    #[test]
+    fn plain_host_has_no_warnings() {
+        let conn = connection(
+            "\
+Host web
+    HostName web.internal
+    User alice
+    IdentityFile /home/me/.ssh/id_web
+",
+            "web",
+        );
+        assert!(conn.warnings.is_empty(), "{:?}", conn.warnings);
+        assert!(conn.proxy_command.is_none());
+    }
+
+    #[test]
+    fn proxy_command_is_surfaced_and_warned() {
+        let conn = connection(
+            "\
+Host corp
+    HostName corp.internal
+    ProxyCommand ssh -W %h:%p gateway.example.com
+",
+            "corp",
+        );
+        assert_eq!(
+            conn.proxy_command.as_deref(),
+            Some("ssh -W %h:%p gateway.example.com")
+        );
+        assert_eq!(directives(&conn), vec!["ProxyCommand"]);
+        let message = &conn.warnings[0].message;
+        assert!(
+            message.contains("ssh -W %h:%p gateway.example.com"),
+            "{message}"
+        );
+        assert!(message.contains("directly"), "{message}");
+    }
+
+    #[test]
+    fn proxy_command_none_is_not_warned() {
+        let conn = connection(
+            "\
+Host plain
+    HostName plain.internal
+    ProxyCommand none
+",
+            "plain",
+        );
+        assert!(conn.proxy_command.is_none());
+        assert!(conn.warnings.is_empty(), "{:?}", conn.warnings);
+    }
+
+    #[test]
+    fn host_key_alias_and_known_hosts_files_are_warned() {
+        let conn = connection(
+            "\
+Host pinned
+    HostName 10.0.0.5
+    HostKeyAlias pinned-box
+    UserKnownHostsFile ~/.ssh/known_hosts_lab
+    GlobalKnownHostsFile /etc/ssh/lab_known_hosts
+",
+            "pinned",
+        );
+        assert_eq!(
+            directives(&conn),
+            vec!["HostKeyAlias", "UserKnownHostsFile", "GlobalKnownHostsFile"]
+        );
+        assert!(conn.warnings[0].message.contains("pinned-box"));
+        assert!(conn.warnings[1].message.contains("known_hosts_lab"));
+        assert!(conn.warnings[2].message.contains("lab_known_hosts"));
+    }
+
+    #[test]
+    fn extra_identity_files_are_warned_and_the_first_is_used() {
+        let conn = connection(
+            "\
+Host multi
+    HostName multi.internal
+    IdentityFile /home/me/.ssh/id_first
+    IdentityFile /home/me/.ssh/id_second
+    IdentityFile /home/me/.ssh/id_third
+",
+            "multi",
+        );
+        assert_eq!(conn.key_path.as_deref(), Some("/home/me/.ssh/id_first"));
+        assert_eq!(directives(&conn), vec!["IdentityFile"]);
+        let message = &conn.warnings[0].message;
+        assert!(message.contains("id_second"), "{message}");
+        assert!(message.contains("id_third"), "{message}");
+    }
+
+    #[test]
+    fn jump_host_directives_are_warned_on_the_target() {
+        let conn = connection(
+            "\
+Host target
+    HostName target.internal
+    ProxyJump bastion
+
+Host bastion
+    HostName bastion.example.com
+    HostKeyAlias bastion-key
+",
+            "target",
+        );
+        assert_eq!(directives(&conn), vec!["HostKeyAlias"]);
+        let message = &conn.warnings[0].message;
+        assert!(message.contains("bastion"), "{message}");
+        assert!(message.contains("bastion-key"), "{message}");
     }
 }
