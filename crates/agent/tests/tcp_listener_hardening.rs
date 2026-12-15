@@ -146,7 +146,9 @@ fn initialize(stream: &mut TcpStream, id: i64, within: Duration) -> serde_json::
         ),
         id
     );
-    stream.write_all(request.as_bytes()).expect("write initialize");
+    stream
+        .write_all(request.as_bytes())
+        .expect("write initialize");
     loop {
         let line = read_line_raw(stream)
             .unwrap_or_else(|e| panic!("no initialize answer within {within:?}: {e}"))

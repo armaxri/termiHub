@@ -96,9 +96,19 @@ fn hostnames_other_than_localhost_are_refused() {
 
 #[test]
 fn malformed_addresses_are_refused() {
-    for raw in ["", "127.0.0.1", "127.0.0.1:", "127.0.0.1:99999", ":7685", "[::1"] {
+    for raw in [
+        "",
+        "127.0.0.1",
+        "127.0.0.1:",
+        "127.0.0.1:99999",
+        ":7685",
+        "[::1",
+    ] {
         let err = parse_listen_addr(raw, true).unwrap_err();
-        assert!(matches!(err, ListenAddrError::Invalid(_)), "{raw:?}: {err:?}");
+        assert!(
+            matches!(err, ListenAddrError::Invalid(_)),
+            "{raw:?}: {err:?}"
+        );
     }
 }
 
@@ -122,7 +132,12 @@ fn listen_addr_arg_skips_flags() {
 #[test]
 fn listen_addr_arg_takes_the_positional_address() {
     assert_eq!(
-        listen_addr_arg(&args(&["agent", "--listen", "127.0.0.1:9000", INSECURE_REMOTE_FLAG])),
+        listen_addr_arg(&args(&[
+            "agent",
+            "--listen",
+            "127.0.0.1:9000",
+            INSECURE_REMOTE_FLAG
+        ])),
         Some("127.0.0.1:9000")
     );
 }
@@ -147,7 +162,12 @@ fn insecure_remote_flag_is_detected_anywhere() {
 #[test]
 fn listen_addr_arg_finds_the_address_after_the_flag() {
     assert_eq!(
-        listen_addr_arg(&args(&["agent", "--listen", INSECURE_REMOTE_FLAG, "0.0.0.0:7685"])),
+        listen_addr_arg(&args(&[
+            "agent",
+            "--listen",
+            INSECURE_REMOTE_FLAG,
+            "0.0.0.0:7685"
+        ])),
         Some("0.0.0.0:7685")
     );
 }
