@@ -47,6 +47,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use jsonrpsee::types::Request;
 use serde::Deserialize;
 
 use crate::protocol::messages::JsonRpcNotification;
@@ -104,15 +105,6 @@ impl<'de> Deserialize<'de> for LaneId {
             _ => LaneId::Unreadable,
         })
     }
-}
-
-/// The parts of a request line that say what it concerns.
-#[derive(Deserialize)]
-struct Peek {
-    #[serde(default)]
-    method: Option<String>,
-    #[serde(default)]
-    params: Option<PeekParams>,
 }
 
 /// A request's by-name params, of which only the resource ids matter here.
@@ -349,25 +341,34 @@ pub(super) struct RequestScope {
 }
 
 impl RequestScope {
-    /// The scope of the request `line`.
+    /// The scope of the request `line`: read by the method and params
+    /// jsonrpsee dispatches on, in any spelling it accepts (#7665). A line
+    /// jsonrpsee refuses, or whose params this module cannot read, runs
+    /// alone.
     pub(super) fn of(line: &str) -> Self {
-        let Ok(peek) = serde_json::from_str::<Peek>(line) else {
+        let Ok(request) = serde_json::from_str::<Request<'_>>(line) else {
             return Self::alone();
         };
-        let mut params = peek.params.unwrap_or_default();
+        let mut params = match request.params.as_deref() {
+            None => PeekParams::default(),
+            Some(raw) => match serde_json::from_str::<PeekParams>(raw.get()) {
+                Ok(params) => params,
+                Err(_) => return Self::alone(),
+            },
+        };
         let keys = std::mem::take(&mut params.keys);
-        match peek.method.as_deref() {
-            None | Some(INITIALIZE | AGENT_SHUTDOWN) => Self::alone(),
-            Some(CONNECTION_CREATE) => Self {
+        match request.method.as_ref() {
+            INITIALIZE | AGENT_SHUTDOWN => Self::alone(),
+            CONNECTION_CREATE => Self {
                 route: Route::Independent,
                 concerns: Concerns::NewSessions(HashSet::new()),
             },
             // A collect-and-return tool run keeps no state on the agent.
-            Some(TOOL_RUN) => Self {
+            TOOL_RUN => Self {
                 route: Route::Independent,
                 concerns: Concerns::Resources(keys),
             },
-            Some(method) => Self {
+            method => Self {
                 route: match keys.first() {
                     Some(key) => Route::Ordered(Lane::Resource(key.clone()), Access::Exclusive),
                     None => Route::session_less(method, &params),
