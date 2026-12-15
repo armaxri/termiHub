@@ -83,6 +83,11 @@ echo "stub release-check $*"
 exit "\${VERSIONS_EXIT:-0}"
 `;
 
+// Logs its arguments; VERIFY_EXIT sets the exit status.
+const STUB_VERIFY = `console.log("stub verify " + process.argv.slice(2).join(" "));
+process.exit(Number(process.env.VERIFY_EXIT || 0));
+`;
+
 const STUB_GATE = `console.log("stub gate on " + process.env.RELEASE_SHA + " " + process.env.RELEASE_REF_NAME);
 process.exit(Number(process.env.GATE_EXIT || 0));
 `;
@@ -150,6 +155,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
     write("scripts/release-check.sh", STUB_RELEASE_CHECK);
     chmodSync(path.join(work, "scripts/release-check.sh"), 0o755);
     write("scripts/internal/release-integration-gate.mjs", STUB_GATE);
+    write("scripts/internal/release-verify.mjs", STUB_VERIFY);
     mkdirSync(path.join(work, "scripts/internal"), { recursive: true });
     copyFileSync(SCRIPT, path.join(work, "scripts/internal/release-cut.sh"));
     chmodSync(path.join(work, "scripts/internal/release-cut.sh"), 0o755);
@@ -291,7 +297,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       const r = run(["--help"]);
       expect(r.status).toBe(0);
       expect(r.stdout).toContain(
-        "Usage: scripts/internal/release-cut.sh <prepare|gate|watch|backmerge> <X.Y.Z>"
+        "Usage: scripts/internal/release-cut.sh <prepare|gate|watch|verify|backmerge> <X.Y.Z>"
       );
       // The whole header comment, through its last line.
       expect(r.stdout).toContain("RELEASE_CUT_DATE (CHANGELOG date, default today).");
@@ -1209,10 +1215,11 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.stdout).toMatch(/skipped\s+Mark Latest Release/);
       expect(r.stdout).not.toContain("Build app (linux)");
       expect(r.stdout).not.toContain("gh run rerun");
-      // The back-merge is the first step after a green release.
+      // The first-hour checks come first after a green release, then the back-merge.
       expect(r.stdout).toContain("Next (after the release):");
+      expect(r.stdout).toMatch(/1\. The first-hour checks[^\n]*release-cut\.sh verify 1\.2\.3/);
       expect(r.stdout).toMatch(
-        /1\. Merge main back into develop[^\n]*\n\s+scripts\/internal\/release-cut\.sh backmerge 1\.2\.3/
+        /2\. Merge main back into develop[^\n]*\n\s+scripts\/internal\/release-cut\.sh backmerge 1\.2\.3/
       );
       expect(r.stdout).toContain("'## [Unreleased]'");
     });
@@ -1236,6 +1243,26 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.status, r.stdout + r.stderr).toBe(0);
       expect(r.stdout).toContain("[dry-run] would wait for the Release run of v1.2.3");
       expect(r.calls.filter((c) => c.startsWith("run list"))).toHaveLength(1);
+    });
+  });
+
+  // The first-hour checks (#7641) live in release-verify.mjs (its own tests);
+  // here only the delegation and the flag handling.
+  describe("verify", () => {
+    it("runs release-verify.mjs for the version and passes its exit status on", () => {
+      let r = run(["verify", "v1.2.3"]);
+      expect(r.status, r.out).toBe(0);
+      expect(r.stdout).toContain("stub verify --version 1.2.3");
+      r = run(["verify", "1.2.3", "--attestations", "installers"], { VERIFY_EXIT: "1" });
+      expect(r.status).toBe(1);
+      expect(r.stdout).toContain("stub verify --version 1.2.3 --attestations installers");
+      expect(r.calls).toEqual([]);
+    });
+
+    it("--attestations only applies to verify", () => {
+      const r = run(["watch", "1.2.3", "--attestations", "none"]);
+      expect(r.status).toBe(1);
+      expect(r.out).toContain("--attestations only applies to verify");
     });
   });
 

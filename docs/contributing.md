@@ -1519,6 +1519,7 @@ scripts/internal/release-cut.sh prepare X.Y.Z   # preflight, date CHANGELOG, ope
 scripts/internal/release-cut.sh gate X.Y.Z      # push runs + rehearsal + Release Candidate + gate, prints tag commands
 # run the two printed tag commands (git tag -a vX.Y.Z <sha> ... / git push origin vX.Y.Z)
 scripts/internal/release-cut.sh watch X.Y.Z     # follow the Release run, summarise its key jobs
+scripts/internal/release-cut.sh verify X.Y.Z    # first-hour checks of the published release (read-only)
 scripts/internal/release-cut.sh backmerge X.Y.Z # after the release: open the PR that merges main back into develop
 ```
 
@@ -2126,23 +2127,35 @@ through the install folder's inherited "ALL RESTRICTED APPLICATION PACKAGES" ent
 
 ### Post-Release Verification
 
-After the workflow completes:
+After the workflow completes, run the first-hour checks:
 
-- [ ] Check the [GitHub Actions](https://github.com/armaxri/termiHub/actions) page — all jobs should be green
-- [ ] Confirm the five install smokes above are green (Linux x64, Linux arm64,
-      macOS arm64 + x64, Windows x64, Windows arm64 agent) and, for a stable release,
-      that `mark-latest` ran
-- [ ] Visit the [Releases page](https://github.com/armaxri/termiHub/releases) — verify the release exists with correct notes
-- [ ] Confirm all platform artifacts are attached (macOS x64, macOS ARM64, Windows x64, Linux x64, Linux ARM64),
-      plus the `termiHub-X.Y.Z-debug-symbols-*.tar.gz` archives
-      ([Symbolizing a Crash Report](#symbolizing-a-crash-report))
+```bash
+scripts/internal/release-cut.sh verify X.Y.Z
+```
+
+It is read-only
+([`release-verify.mjs`](../scripts/internal/release-verify.mjs)) and checks everything users
+and installed copies get. It confirms that:
+
+- the Release run is green;
+- `vX.Y.Z` is published, is not a prerelease and has notes;
+- every asset that Verify Release Assets expects is attached;
+- each agent binary matches its `.sha256`;
+- `latest.json` covers every updater target, and each signature verifies against the updater
+  key and is bound to `X.Y.Z`;
+- every asset passes `gh attestation verify` for `release.yml` at `refs/tags/vX.Y.Z`;
+- `releases/latest` is `vX.Y.Z`, and the updater endpoint serves the release's `latest.json`.
+
+The attestation check downloads every asset, about 600 MB. Use `--attestations installers` to
+check only the installers and agents.
+
+Then:
+
+- [ ] `release-cut.sh verify X.Y.Z` passes
+- [ ] Read the release notes on the [Releases page](https://github.com/armaxri/termiHub/releases)
 - [ ] Download and smoke-test at least one artifact on your platform
-- [ ] Once the [updater key](#updater-signing-key) is set up: `latest.json` is attached and
-      `https://github.com/armaxri/termiHub/releases/latest/download/latest.json` serves this
-      version (only after `mark-latest`; pre-releases never change it). Then let one installed
-      older copy update itself through **Settings ▸ Updates ▸ Download and install**
-- [ ] Spot-check provenance on the downloaded artifact:
-      `gh attestation verify <file> --repo armaxri/termiHub`
+- [ ] Let one installed older copy update itself through
+      **Settings ▸ Updates ▸ Download and install**
 - [ ] **Merge `main` back into `develop`**: `scripts/internal/release-cut.sh backmerge X.Y.Z`
       opens the PR; merge it with a merge commit (`gh pr merge <PR> --merge`), never squash
       or rebase. Without it `develop` keeps `## [X.Y.Z] - Unreleased`, and the next
