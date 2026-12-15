@@ -1,0 +1,156 @@
+//! The debug log never carries file contents, and never one huge line
+//! (#7729).
+
+use std::io;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use base64::Engine;
+use termihub_core::protocol::methods as pm;
+use tracing_subscriber::fmt::MakeWriter;
+
+use super::*;
+
+/// File bytes no log line may contain, in either form.
+const SECRET: &[u8] = b"-----BEGIN OPENSSH PRIVATE KEY----- hunter2 secret contents";
+
+fn secret_b64() -> String {
+    base64::engine::general_purpose::STANDARD.encode(SECRET)
+}
+
+fn write_request(method: &str) -> String {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": method,
+        "params": {
+            "connection_id": "c1",
+            "path": "/home/u/.ssh/id_ed25519",
+            "offset": 0,
+            "data": secret_b64(),
+        }
+    })
+    .to_string()
+}
+
+fn assert_no_payload(logged: &str) {
+    assert!(
+        !logged.contains(&secret_b64()),
+        "base64 body logged: {logged}"
+    );
+    assert!(!logged.contains("hunter2"), "file bytes logged: {logged}");
+}
+
+#[test]
+fn a_files_write_request_logs_its_path_and_size_but_not_its_body() {
+    for method in [pm::CONNECTION_FILES_WRITE, pm::CONNECTION_FILES_WRITE_RANGE] {
+        let logged = request_for_log(&write_request(method)).into_owned();
+        assert_no_payload(&logged);
+        assert!(logged.contains(method), "method kept: {logged}");
+        assert!(
+            logged.contains("/home/u/.ssh/id_ed25519"),
+            "path kept: {logged}"
+        );
+        assert!(
+            logged.contains(&format!("{} bytes", SECRET.len())),
+            "byte count logged: {logged}"
+        );
+    }
+}
+
+#[test]
+fn a_files_read_response_logs_its_size_but_not_its_body() {
+    let response = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": { "data": secret_b64(), "size": SECRET.len(), "eof": true }
+    })
+    .to_string();
+    let logged = response_for_log(&response).into_owned();
+    assert_no_payload(&logged);
+    assert!(
+        logged.contains(&format!("{} bytes", SECRET.len())),
+        "{logged}"
+    );
+    assert!(logged.contains("\"id\":7"), "id kept: {logged}");
+}
+
+#[test]
+fn other_lines_are_logged_as_they_are() {
+    let line = r#"{"jsonrpc":"2.0","id":1,"method":"connection.files.list","params":{"path":"/"}}"#;
+    assert_eq!(request_for_log(line), line);
+    let response = r#"{"jsonrpc":"2.0","id":1,"result":{"entries":[]}}"#;
+    assert_eq!(response_for_log(response), response);
+}
+
+#[test]
+fn a_long_line_is_capped() {
+    let line = format!("{{\"x\":\"{}\"}}", "é".repeat(100_000));
+    let logged = capped(&line);
+    assert!(
+        logged.len() <= MAX_LOGGED_LINE + 64,
+        "capped: {}",
+        logged.len()
+    );
+    assert!(
+        logged.contains(&format!("{} bytes", line.len())),
+        "total noted"
+    );
+    assert_eq!(capped("short"), "short");
+}
+
+/// A `MakeWriter` that appends into a shared buffer.
+#[derive(Clone, Default)]
+struct Buf(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Buf {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.lock().expect("buf").extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> MakeWriter<'a> for Buf {
+    type Writer = Buf;
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+/// Everything `run` logs at debug level, through the transport's own calls.
+fn debug_output(run: impl FnOnce()) -> String {
+    use tracing::subscriber::NoSubscriber;
+    use tracing::Dispatch;
+    // Pin two no-op dispatchers so a parallel test cannot cache a shared
+    // callsite's interest as `never` for this subscriber.
+    static PINNED: OnceLock<[Dispatch; 2]> = OnceLock::new();
+    PINNED.get_or_init(|| {
+        [
+            Dispatch::new(NoSubscriber::default()),
+            Dispatch::new(NoSubscriber::default()),
+        ]
+    });
+    let buf = Buf::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(buf.clone())
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .finish();
+    tracing::subscriber::with_default(subscriber, run);
+    let bytes = buf.0.lock().expect("buf").clone();
+    String::from_utf8(bytes).expect("utf-8")
+}
+
+#[test]
+fn the_transport_debug_log_never_carries_a_files_write_body() {
+    let output = debug_output(|| {
+        crate::io::transport::log_received(&write_request(pm::CONNECTION_FILES_WRITE));
+    });
+    assert!(
+        output.contains("Received"),
+        "the request was logged: {output}"
+    );
+    assert_no_payload(&output);
+}

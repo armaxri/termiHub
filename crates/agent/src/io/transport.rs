@@ -337,7 +337,7 @@ async fn call<H: RequestHandler>(
 }
 
 /// Log a received line — redacted when it carries prompt answers.
-fn log_received(line: &str) {
+pub(crate) fn log_received(line: &str) {
     if is_secret_bearing_request(line) {
         debug!("Received: <redacted {}>", SSH_KEYBOARD_INTERACTIVE_RESPOND);
     } else if crate::io::update_auth::carries_update_auth_token(line) {

@@ -1100,6 +1100,10 @@ pub use replace::{ReplacePlan, POSIX_RENAME};
 mod shared_fs_tests;
 
 #[cfg(test)]
+#[path = "file_browser_delete_tests.rs"]
+mod delete_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

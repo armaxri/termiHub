@@ -1,6 +1,7 @@
 pub mod auth;
 mod connect_cancels;
 mod in_flight;
+mod log_redaction;
 pub mod notification_queue;
 pub(crate) mod process_probe;
 mod request_lanes;
