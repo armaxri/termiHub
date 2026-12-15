@@ -83,6 +83,7 @@ import {
   seedLocalEcho,
 } from "@/services/serialLocalEcho";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
+import { createTerminalLinkHandler } from "./terminalLinks";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { findSerialPortHolderTab } from "@/store/tabQueries";
 import {
@@ -1952,6 +1953,11 @@ export function Terminal({
       ),
       allowProposedApi: true,
     });
+    // OSC 8 hyperlinks (#7759): without a linkHandler xterm opens them with a
+    // native confirm() and window.open(), skipping the scheme allowlist below.
+    // This handler routes them through safeOpenExternal and, when the link text
+    // is not its target, asks first with the real target.
+    xterm.options.linkHandler = createTerminalLinkHandler(xterm);
 
     const fitAddon = new FitAddon();
     xterm.loadAddon(fitAddon);
