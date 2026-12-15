@@ -613,7 +613,8 @@ fn hostile_bridge_frames_are_violations() {
         )
         .is_err());
     // A duplicate in-flight request id.
-    lock(&h.shared.bridge.in_flight).insert(42);
+    let now = std::time::Instant::now();
+    h.shared.bridge.track_for_test(42, now, now);
     assert!(h.request(42, id, stat("/".into())).is_err());
     // Stream frames for a connection that was never handed out.
     for conn_id in [0, 1, u64::MAX] {
@@ -656,7 +657,14 @@ fn too_many_requests_in_flight_are_refused_with_resource_limit() {
     {
         let mut in_flight = lock(&h.shared.bridge.in_flight);
         for n in 0..MAX_IN_FLIGHT as u64 {
-            in_flight.insert(1000 + n);
+            let now = std::time::Instant::now();
+            in_flight.insert(
+                1000 + n,
+                InFlight {
+                    started: now,
+                    deadline: now,
+                },
+            );
         }
     }
     h.request(1, id, BridgeOp::Stat { path: "/".into() })

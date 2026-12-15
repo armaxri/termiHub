@@ -43,10 +43,10 @@
 //! [`MAX_IN_FLIGHT`] at a time per runner; beyond that a request is refused
 //! with `ResourceLimit`.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use termihub_plugin_api::{AbiVersion, PluginStatus, PluginWriteMode};
 use termihub_plugin_runner::ipc::{
@@ -84,6 +84,21 @@ const MAX_PATH_LEN: usize = 32 * 1024;
 /// Characters of a requested target kept in a denial event.
 const MAX_DENIAL_TARGET_CHARS: usize = 256;
 
+/// How long a filesystem bridge request may hold off the hang watchdog's
+/// verdict (#7680). One chunk of local I/O; a request still running past it
+/// no longer counts.
+pub(super) const FS_REQUEST_DEADLINE: Duration = Duration::from_secs(30);
+
+/// Time the runner allows beyond the host's dial deadline for the reply.
+const CONNECT_REPLY_SLACK: Duration = Duration::from_secs(5);
+
+/// When a bridge request started and how long it may take (#7680).
+#[derive(Debug, Clone, Copy)]
+struct InFlight {
+    started: Instant,
+    deadline: Instant,
+}
+
 /// What a session is allowed through the bridge: its permissions and its
 /// connection policy. Captured when the session is created.
 #[derive(Debug, Clone)]
@@ -103,14 +118,13 @@ impl BridgeGrant {
     }
 
     /// How long the runner should wait for one `open_connection` answer: the
-    /// policy's connect timeout per resolved address (bounded) plus slack for
-    /// name resolution.
+    /// host's own dial deadline (name lookup plus every connect attempt,
+    /// #7680) plus slack for the reply.
     #[must_use]
     pub(crate) fn connect_deadline(&self) -> Duration {
         self.policy
-            .connect_timeout()
-            .saturating_mul(4)
-            .saturating_add(Duration::from_secs(10))
+            .dial_deadline()
+            .saturating_add(CONNECT_REPLY_SLACK)
     }
 }
 
@@ -216,7 +230,7 @@ pub(super) struct BridgeHost {
     sessions: Mutex<HashMap<u32, Arc<SessionBridge>>>,
     conns: Mutex<HashMap<u64, HostConn>>,
     next_conn: AtomicU64,
-    in_flight: Mutex<HashSet<u64>>,
+    in_flight: Mutex<HashMap<u64, InFlight>>,
     listings: Mutex<HashMap<u64, Listing>>,
     next_listing: AtomicU64,
     denials: Mutex<VecDeque<BridgeDenial>>,
@@ -233,7 +247,7 @@ impl BridgeHost {
             sessions: Mutex::new(HashMap::new()),
             conns: Mutex::new(HashMap::new()),
             next_conn: AtomicU64::new(1),
-            in_flight: Mutex::new(HashSet::new()),
+            in_flight: Mutex::new(HashMap::new()),
             listings: Mutex::new(HashMap::new()),
             next_listing: AtomicU64::new(1),
             denials: Mutex::new(VecDeque::new()),
@@ -340,9 +354,15 @@ impl BridgeHost {
             self.check_listing(request.session_id, path, *cursor)?;
         }
         let request_id = request.request_id;
+        let session = lock(&self.sessions).get(&request.session_id).cloned();
+        let started = Instant::now();
+        let allowed = match (&request.op, &session) {
+            (BridgeOp::OpenConnection { .. }, Some(session)) => session.grant.connect_deadline(),
+            _ => FS_REQUEST_DEADLINE,
+        };
         {
             let mut in_flight = lock(&self.in_flight);
-            if in_flight.contains(&request_id) {
+            if in_flight.contains_key(&request_id) {
                 return Err(format!("duplicate bridge request id {request_id}"));
             }
             if in_flight.len() >= MAX_IN_FLIGHT {
@@ -351,9 +371,14 @@ impl BridgeHost {
                 self.reply_status(request_id, PluginStatus::ResourceLimit);
                 return Ok(());
             }
-            in_flight.insert(request_id);
+            in_flight.insert(
+                request_id,
+                InFlight {
+                    started,
+                    deadline: started + allowed,
+                },
+            );
         }
-        let session = lock(&self.sessions).get(&request.session_id).cloned();
         let Some(session) = session else {
             // A retired session: its plugin objects may still be winding down.
             lock(&self.in_flight).remove(&request_id);
@@ -371,12 +396,31 @@ impl BridgeHost {
         Ok(())
     }
 
-    /// Whether a bridge request is being served. The plugin call that made it
-    /// is blocked on the runner's request thread until the reply, so the hang
-    /// watchdog defers its verdict meanwhile (#4184): each request has its own
-    /// deadline (the policy's connect timeout).
-    pub(super) fn has_in_flight(&self) -> bool {
-        !lock(&self.in_flight).is_empty()
+    /// Whether a bridge request may be what keeps the runner from answering a
+    /// ping whose verdict is `due`, at `now`: one started no later than `due`
+    /// and still within its own deadline (#4184, #7680). A plugin call blocked
+    /// on such a request holds the runner's request thread until the reply.
+    ///
+    /// Requests started after `due`, or past their deadline, do not count:
+    /// plugins may call the bridge from any thread, so a background thread's
+    /// steady traffic must not keep a wedged request thread alive.
+    pub(super) fn defers_verdict(&self, due: Instant, now: Instant) -> bool {
+        lock(&self.in_flight)
+            .values()
+            .any(|r| r.started <= due && now < r.deadline)
+    }
+
+    /// Record request `id` as in flight from `started` until `deadline`
+    /// (watchdog tests).
+    #[cfg(test)]
+    pub(super) fn track_for_test(&self, id: u64, started: Instant, deadline: Instant) {
+        lock(&self.in_flight).insert(id, InFlight { started, deadline });
+    }
+
+    /// Forget request `id` (watchdog tests).
+    #[cfg(test)]
+    pub(super) fn untrack_for_test(&self, id: u64) {
+        lock(&self.in_flight).remove(&id);
     }
 
     /// A `BridgeRelease`: the plugin dropped a connection.

@@ -31,7 +31,7 @@ use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use termihub_plugin_api::{PluginFileMetadata, PluginStatus, PluginWriteMode};
 use termihub_plugin_runner::ipc::{
@@ -141,6 +141,16 @@ impl ConnectionPolicy {
         self.connect_timeout
     }
 
+    /// The longest one dial-out may take in all (#7680): the name lookup plus
+    /// every connect attempt. A name that resolves to many addresses shares
+    /// this budget rather than spending a connect timeout on each.
+    #[must_use]
+    pub(crate) fn dial_deadline(&self) -> Duration {
+        self.connect_timeout
+            .saturating_mul(DIAL_ATTEMPT_BUDGET)
+            .saturating_add(RESOLVE_TIMEOUT)
+    }
+
     /// Whether dial-outs may reach loopback and private-network addresses.
     #[must_use]
     pub fn allow_local_network(&self) -> bool {
@@ -210,20 +220,57 @@ enum DialError {
     Io,
 }
 
-/// Resolve `host:port` once and return only the addresses the blocked-address
-/// guard ([`crate::network::address_guard`]) allows under `allow_local_network`.
+/// Longest a name lookup may take before the dial-out gives up (#7680).
+/// `getaddrinfo` has no timeout of its own.
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How many connect timeouts one dial-out may spend in all, across every
+/// resolved address (#7680).
+const DIAL_ATTEMPT_BUDGET: u32 = 4;
+
+/// Resolve `host:port` with `resolve`, giving up after `timeout`. An IP
+/// literal is parsed in place; a name is looked up on a worker thread, which
+/// is left to finish on its own when the lookup hangs.
+fn resolve_within<R>(
+    host: &str,
+    port: u16,
+    timeout: Duration,
+    resolve: R,
+) -> Result<Vec<SocketAddr>, DialError>
+where
+    R: FnOnce(&str, u16) -> std::io::Result<Vec<SocketAddr>> + Send + 'static,
+{
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return Ok(vec![SocketAddr::new(ip, port)]);
+    }
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let name = host.to_owned();
+    std::thread::Builder::new()
+        .name("plugin-bridge-resolve".to_owned())
+        .spawn(move || {
+            let _ = tx.send(resolve(&name, port));
+        })
+        .map_err(|_| DialError::Io)?;
+    match rx.recv_timeout(timeout) {
+        Ok(Ok(addrs)) => Ok(addrs),
+        _ => Err(DialError::Io),
+    }
+}
+
+/// The system resolver.
+fn system_resolve(host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
+    Ok((host, port).to_socket_addrs()?.collect())
+}
+
+/// Keep only the addresses the blocked-address guard
+/// ([`crate::network::address_guard`]) allows under `allow_local_network`.
 ///
 /// The caller connects to exactly these addresses, so a hostname cannot rebind
 /// to a refused address between the check and the connection.
 fn vetted_addrs(
-    host: &str,
-    port: u16,
+    resolved: Vec<SocketAddr>,
     allow_local_network: bool,
 ) -> Result<Vec<SocketAddr>, DialError> {
-    let resolved: Vec<SocketAddr> = (host, port)
-        .to_socket_addrs()
-        .map_err(|_| DialError::Io)?
-        .collect();
     if resolved.is_empty() {
         return Err(DialError::Io);
     }
@@ -238,19 +285,40 @@ fn vetted_addrs(
 }
 
 /// Resolve `host:port`, keep only the addresses `policy` allows, and connect,
-/// bounding each attempt by the policy's timeout.
-///
-/// Each vetted address is tried with [`TcpStream::connect_timeout`] so a
-/// black-holed host cannot hang the connect indefinitely; the dial-out fails if
-/// every address fails. `timeout` comes from the session's [`ConnectionPolicy`]
-/// (#2028).
+/// all within the policy's [`ConnectionPolicy::dial_deadline`].
 fn connect_vetted(
     host: &str,
     port: u16,
     policy: &ConnectionPolicy,
 ) -> Result<TcpStream, DialError> {
-    for addr in vetted_addrs(host, port, policy.allow_local_network)? {
-        if let Ok(stream) = TcpStream::connect_timeout(&addr, policy.connect_timeout) {
+    connect_vetted_within(host, port, policy, policy.dial_deadline(), system_resolve)
+}
+
+/// [`connect_vetted`] with an explicit overall `deadline` and resolver.
+///
+/// One deadline covers the name lookup and every connect attempt (#7680):
+/// each vetted address is tried with [`TcpStream::connect_timeout`], bounded
+/// by the policy's timeout and by what is left of the deadline, so neither a
+/// hanging lookup nor a name resolving to many black-holed addresses can hold
+/// the dial-out (and the bridge request behind it) for longer.
+fn connect_vetted_within<R>(
+    host: &str,
+    port: u16,
+    policy: &ConnectionPolicy,
+    deadline: Duration,
+    resolve: R,
+) -> Result<TcpStream, DialError>
+where
+    R: FnOnce(&str, u16) -> std::io::Result<Vec<SocketAddr>> + Send + 'static,
+{
+    let give_up = Instant::now() + deadline;
+    let resolved = resolve_within(host, port, deadline.min(RESOLVE_TIMEOUT), resolve)?;
+    for addr in vetted_addrs(resolved, policy.allow_local_network)? {
+        let left = give_up.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        if let Ok(stream) = TcpStream::connect_timeout(&addr, policy.connect_timeout.min(left)) {
             return Ok(stream);
         }
     }
@@ -719,6 +787,56 @@ mod tests {
             elapsed < Duration::from_secs(10),
             "configured 300ms timeout should bound the connect, took {elapsed:?}"
         );
+    }
+
+    #[test]
+    fn a_hanging_name_lookup_is_bounded_by_the_dial_deadline() {
+        // #7680: `getaddrinfo` has no timeout of its own. A lookup that never
+        // returns must not keep the bridge request (and the watchdog's
+        // deferral) in flight past the overall dial deadline.
+        fn never_resolves(_: &str, _: u16) -> std::io::Result<Vec<SocketAddr>> {
+            std::thread::sleep(Duration::from_secs(3600));
+            Ok(Vec::new())
+        }
+        let policy = ConnectionPolicy::new(1, Duration::from_secs(5));
+        let deadline = Duration::from_millis(300);
+        let start = std::time::Instant::now();
+        let err = connect_vetted_within("slow.invalid", 9, &policy, deadline, never_resolves)
+            .unwrap_err();
+        let elapsed = start.elapsed();
+        assert!(matches!(err, DialError::Io), "{err:?}");
+        assert!(
+            elapsed < deadline + Duration::from_secs(2),
+            "lookup should give up at the deadline, took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn many_unanswered_addresses_share_one_dial_deadline() {
+        // #7680: each address used to get the full connect timeout, so a name
+        // resolving to many black holes took addresses x timeout. Loopback
+        // sockets that never listen stand in for black holes (macOS drops the
+        // SYN; Linux and Windows refuse at once, which only makes it faster).
+        let (_held, addr) = crate::util::test_net::unconnectable_tcp_addr();
+        let resolve = move |_: &str, _: u16| Ok(vec![addr; 16]);
+        let policy = ConnectionPolicy::new(1, Duration::from_secs(2)).with_local_network(true);
+        let deadline = Duration::from_millis(500);
+        let start = std::time::Instant::now();
+        let err =
+            connect_vetted_within("blackhole.invalid", addr.port(), &policy, deadline, resolve)
+                .unwrap_err();
+        let elapsed = start.elapsed();
+        assert!(matches!(err, DialError::Io), "{err:?}");
+        assert!(
+            elapsed < deadline + Duration::from_secs(2),
+            "all attempts should share the deadline, took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn the_dial_deadline_covers_resolution_and_several_attempts() {
+        let policy = ConnectionPolicy::new(1, Duration::from_secs(5));
+        assert!(policy.dial_deadline() > policy.connect_timeout() * 2);
     }
 
     #[test]
