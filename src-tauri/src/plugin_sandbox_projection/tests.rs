@@ -4,8 +4,8 @@ use serde_json::json;
 use termihub_core::connection::ConnectionTypeRegistry;
 use termihub_core::plugin::sandbox::PluginRunnerConfig;
 use termihub_core::plugin::{
-    native_library_hash, parse_manifest, InstalledPlugin, NativeTrustStore, PluginHost,
-    PluginState, TrustBinding,
+    host_target_triple, native_library_hash, parse_manifest, InstalledPlugin, NativeTrustStore,
+    PluginHost, PluginState, TrustBinding,
 };
 
 use super::*;
@@ -25,7 +25,8 @@ const MANIFEST: &str = r#"{
         "terminalBackend": {
             "connectionType": "acme",
             "displayName": "Acme",
-            "configSchema": {}
+            "configSchema": {},
+            "libraries": { "HOST_TRIPLE": "backend/HOST_TRIPLE/lib.bin" }
         }
     }
 }"#;
@@ -33,16 +34,15 @@ const MANIFEST: &str = r#"{
 /// Install a trusted native plugin whose library is a dummy file (the runner
 /// never gets far enough to open it).
 fn trusted_plugin(root: &std::path::Path) -> InstalledPlugin {
-    let backend = root.join("acme").join("backend");
+    let host = host_target_triple();
+    let manifest_src = MANIFEST.replace("HOST_TRIPLE", host);
+    let dir = root.join("acme");
+    let backend = dir.join("backend").join(host);
     std::fs::create_dir_all(&backend).unwrap();
-    let lib = format!(
-        "{}acme{}",
-        std::env::consts::DLL_PREFIX,
-        std::env::consts::DLL_SUFFIX
-    );
-    std::fs::write(backend.join(lib), b"not a real library").unwrap();
+    std::fs::write(backend.join("lib.bin"), b"not a real library").unwrap();
+    std::fs::write(dir.join("manifest.json"), &manifest_src).unwrap();
     let hash = native_library_hash(root, "acme").unwrap();
-    let manifest = parse_manifest(MANIFEST).unwrap();
+    let manifest = parse_manifest(&manifest_src).unwrap();
     let mut trust = NativeTrustStore::load(root);
     trust.set_native_enabled(true).unwrap();
     trust

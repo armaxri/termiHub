@@ -236,9 +236,9 @@ pub enum PluginPackageError {
 }
 
 /// Refuse a package that carries no native library for this host's target
-/// triple, with a clear "not available for this platform" error. Packages
-/// without a native backend always pass. A native backend without a
-/// `libraries` map never reaches this check: [`validate_package`] refuses it.
+/// triple, with a clear "not available for this platform" error, or whose
+/// native backend has no `libraries` map at all. Packages without a native
+/// backend always pass.
 ///
 /// Deliberately **not** part of [`validate_package`]: the packer validates (and
 /// merges) packages for platforms other than the one it runs on.
@@ -246,8 +246,13 @@ pub fn check_host_platform(manifest: &PluginManifest) -> Result<(), PluginPackag
     let Some(backend) = &manifest.extensions.terminal_backend else {
         return Ok(());
     };
+    if backend.libraries.is_empty() {
+        return Err(PluginPackageError::MissingLibraryMap {
+            id: manifest.id.clone(),
+        });
+    }
     let host = super::platform::host_target_triple();
-    if backend.libraries.is_empty() || backend.libraries.contains_key(host) {
+    if backend.libraries.contains_key(host) {
         return Ok(());
     }
     Err(PluginPackageError::PlatformUnavailable {
