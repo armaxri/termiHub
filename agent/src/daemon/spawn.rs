@@ -121,7 +121,7 @@ pub fn spawn_detached(command: &mut std::process::Command) -> std::io::Result<st
 /// while its worker is still alive (shell exits, `MSG_KILL`, crash) would sit as
 /// a **zombie** in the worker's process table with no one to `wait()` it. A
 /// long-lived worker cycling many persistent sessions would accumulate zombies
-/// (AGT-018 / #2580).
+/// (#2580).
 ///
 /// A double-fork would sidestep this (reparent to init), but it is incompatible
 /// with the session-daemon spawn: the worker polls the *real* daemon's exit
@@ -197,7 +197,7 @@ mod tests {
     }
 
     /// A spawned, then-exited child handed to the reaper must be `wait()`ed —
-    /// i.e. reaped, never left a zombie (AGT-018 / #2580). Joining the reaper
+    /// i.e. reaped, never left a zombie (#2580). Joining the reaper
     /// thread returns the child's exit status, proving `wait()` completed.
     #[cfg(any(unix, windows))]
     #[test]

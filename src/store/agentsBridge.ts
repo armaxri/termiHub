@@ -147,7 +147,7 @@ let lastView: AgentsView = EMPTY_AGENTS_VIEW;
 // re-delivering the same view with a fresh object identity) does not churn the
 // view identity or re-notify subscribers — which would trigger needless re-renders.
 let lastViewSignature: string = JSON.stringify(EMPTY_AGENTS_VIEW);
-// The monotonic region-version guard for `lastView` (FES-006): a projected view
+// The monotonic region-version guard for `lastView`: a projected view
 // older than the last applied is stale (e.g. an initial subscribe snapshot
 // delivered late, after a newer diff has already landed) and is ignored, so it can
 // never clobber the current view.

@@ -182,7 +182,7 @@ impl RemoteProxy {
         })
         .await
         .map_err(|e| SessionError::SpawnFailed(format!("spawn_blocking join: {e}")))?;
-        // Parse the reply into the shared `ConnectionTypesResult` DTO (DUP-001)
+        // Parse the reply into the shared `ConnectionTypesResult` DTO
         // and pick this session type's typed `Capabilities` — replacing the
         // hand-rolled `get("types")`/`get("typeId")`/`get("capabilities")`
         // indexing. A malformed reply leaves the defaults in place.
@@ -275,7 +275,7 @@ impl RemoteProxy {
                         agent_outdated: !is_local && !agent_monitors_session,
                     }));
                     // A host that can be monitored can also have its processes
-                    // listed/killed (PROD-0028). For a local agent session the
+                    // listed/killed. For a local agent session the
                     // "self"-hosted manager runs on the agent; the agent scopes
                     // by the connection id it receives (None for local). An
                     // SSH/Docker/WSL session is scoped to its remote session id,

@@ -1,5 +1,5 @@
 /**
- * Which connection a file-browser bookmark belongs to (PROD-007, #3558).
+ * Which connection a file-browser bookmark belongs to (#3558).
  *
  * Bookmarks are persisted per connection under an opaque scope key. The key
  * must stay stable across reconnects and app restarts, so it is derived from

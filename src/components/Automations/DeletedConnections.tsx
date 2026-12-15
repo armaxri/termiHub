@@ -17,7 +17,7 @@ export interface DeletedConnectionsProps {
 
 /**
  * The connections a trigger or a schedule still names although they were deleted
- * (A-025, #6024): each is said to be gone, and can be removed. Without this a
+ * (#6024): each is said to be gone, and can be removed. Without this a
  * list of unticked connections hides that something was chosen.
  */
 export function DeletedConnections({ ids, onRemove, testIdPrefix }: DeletedConnectionsProps) {

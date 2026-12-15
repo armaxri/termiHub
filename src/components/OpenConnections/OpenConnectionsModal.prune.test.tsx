@@ -1,6 +1,6 @@
 /**
  * Tests for the "Prune dead agents" footer action of the Open Connections
- * panel (G6, #1239): a manual escape hatch that sweeps backend agent entries
+ * panel (#1239): a manual escape hatch that sweeps backend agent entries
  * whose I/O task has already died (`alive=false`) but which linger in the
  * manager map. Routing is already safe, so this is pure resource hygiene.
  */

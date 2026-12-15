@@ -122,8 +122,8 @@ describe("AppearanceSettings — numeric fields", () => {
 
   it("shows the effective default as full-contrast field text when unset (#5632)", () => {
     renderWith(defaultSettings);
-    // The value in effect is real text, not placeholder grey (R-045), and the
-    // line height is formatted like its hint ("1.0", R-124).
+    // The value in effect is real text, not placeholder grey, and the
+    // line height is formatted like its hint ("1.0").
     expect(fieldInput("Font size").value).toBe("14");
     expect(fieldInput("Font size").placeholder).toBe("");
     expect(fieldInput("Line height").value).toBe("1.0");

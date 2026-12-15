@@ -8,7 +8,7 @@ import {
   type RateEstimate,
 } from "./byteRate";
 
-describe("blendRate (PROD-038)", () => {
+describe("blendRate", () => {
   it("seeds with the instantaneous rate when there is no previous rate", () => {
     expect(blendRate(null, 1000, 1000)).toBe(1000);
   });
@@ -42,7 +42,7 @@ describe("blendRate (PROD-038)", () => {
   });
 });
 
-describe("sampleRate (PROD-038)", () => {
+describe("sampleRate", () => {
   it("needs two samples before reporting a rate", () => {
     const first = sampleRate(null, 0, 0);
     expect(first.rate).toBeNull();
@@ -88,7 +88,7 @@ describe("sampleRate (PROD-038)", () => {
   });
 });
 
-describe("etaFromRate (PROD-038)", () => {
+describe("etaFromRate", () => {
   it("divides the remaining bytes by the rate, rounding up", () => {
     expect(etaFromRate(1000, 300)).toBe(4);
   });

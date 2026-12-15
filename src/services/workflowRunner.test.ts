@@ -126,7 +126,7 @@ describe("executeStep", () => {
       expect(send.mock.calls.map((c) => c[0])).toEqual(["fromdisk1\n", "fromdisk2\n"]);
     });
 
-    // #4310 (FEC2-001): a sourcePath the user never picked or confirmed on this
+    // #4310: a sourcePath the user never picked or confirmed on this
     // machine is never read — an imported file must not be able to make a step
     // type ~/.ssh/id_ed25519 into a remote shell.
     it("refuses to read a sourcePath the user never confirmed", async () => {
@@ -606,7 +606,7 @@ describe("runWorkflow", () => {
   });
 });
 
-describe("parameter interpolation (PROD-0040)", () => {
+describe("parameter interpolation", () => {
   const values: WorkflowParamValues = { host: "example.com", port: 22, verbose: true };
 
   describe("interpolateParams", () => {
@@ -720,7 +720,7 @@ describe("parameter interpolation (PROD-0040)", () => {
   });
 });
 
-// ── Conditional steps (PROD-0044, slice 1) ──────────────────────────────────
+// ── Conditional steps (slice 1) ─────────────────────────────────────────────
 
 const cond = (left: string, op: WorkflowComparisonOp, right: string): WorkflowCondition => ({
   left,

@@ -1,7 +1,7 @@
 /**
  * A key-order-independent serialization of a form draft, for telling whether an
  * editor holds unsaved changes by comparing its live draft to the values it was
- * opened with (UX2-004, #4314).
+ * opened with (#4314).
  *
  * Object keys are sorted at every level, so a draft rebuilt in a different key
  * order still compares equal; array order is kept, since reordering steps is a

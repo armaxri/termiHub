@@ -561,7 +561,7 @@ fn build_shell_command_with(
 /// **OSC 133** semantic-prompt marks (`A` prompt start, `B` input start,
 /// `C` output start, `D;<exit>` command finished) that drive prompt
 /// navigation, command-output selection and the exit-status gutter in the
-/// terminal (issue #3415, PROD-059).
+/// terminal (issue #3415).
 pub fn osc7_setup_command(shell_type: &str) -> Option<&'static str> {
     let shell_type = shell_kind(shell_type);
     if shell_type.starts_with("wsl:") {
@@ -828,7 +828,7 @@ fn unix_shell_path(
 ///   **OSC 133 `D;<exit>`** (command finished), **OSC 7** (CWD, used by the
 ///   file browser) and **OSC 133 `A`** (prompt start), and finally returns the
 ///   captured status so later prompt hooks and `$?`-aware prompts still see the
-///   real value (issue #3415, PROD-059).
+///   real value (issue #3415).
 /// - **OSC 133 `C`** (command output starts) is emitted from bash's `PS0`
 ///   (printed after a command line is read, before it runs) and from a zsh
 ///   `preexec` hook.
@@ -1053,7 +1053,7 @@ pub fn bash_env_setup_script() -> &'static str {
 /// never has an empty host. Works identically for Windows PowerShell 5
 /// (`powershell.exe`) and PowerShell 7 (`pwsh`) on any OS.
 ///
-/// It also emits **OSC 133** command marks (issue #3415, PROD-059): `D;<exit>`
+/// It also emits **OSC 133** command marks (issue #3415): `D;<exit>`
 /// (derived from `$?` / `$LASTEXITCODE`, captured as the prompt's first
 /// statement) and `A` before the prompt text, `B` appended after it, and `C`
 /// from a `PSConsoleHostReadLine` wrapper (PSReadLine) once a command line has
@@ -1099,7 +1099,7 @@ fn powershell_osc7_command() -> &'static str {
 /// Shell-integration setup command for fish.
 ///
 /// fish emits OSC 7 natively, so this only adds **OSC 133** command marks
-/// (issue #3415, PROD-059) via fish's event system: `A` on `fish_prompt`,
+/// (issue #3415) via fish's event system: `A` on `fish_prompt`,
 /// `C` on `fish_preexec` and `D;<exit>` on `fish_postexec`. Nothing touches
 /// the user's `fish_prompt` function. fish 4.0+ emits OSC 133 natively
 /// (`A;click_events=1`, `B`, `C;cmdline_url=…`, `D;<exit>`), so the handlers
@@ -1823,7 +1823,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // UTF-8 locale defaulting (#4336, I18N2-002)
+    // UTF-8 locale defaulting (#4336)
     // -----------------------------------------------------------------------
 
     fn no_parent(_: &str) -> Option<String> {
@@ -2368,7 +2368,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // OSC 133 command marks (#3415, PROD-059)
+    // OSC 133 command marks (#3415)
     // -----------------------------------------------------------------------
 
     /// Every POSIX variant (bash, zsh, gitbash, ssh, WSL) shares the same hook.

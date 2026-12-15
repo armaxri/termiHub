@@ -1,5 +1,5 @@
 /**
- * Shared parsing for versioned import files (#4386, LIBFE2-007).
+ * Shared parsing for versioned import files (#4386).
  *
  * Workflow, macro and keyboard-shortcut exports all share one envelope shape —
  * `{ version, <list>: [...] }` — and one set of envelope-level error messages.

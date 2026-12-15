@@ -156,7 +156,7 @@ pub struct EmbeddedServerManager<R: Runtime = Wry> {
     deleted: Mutex<HashMap<String, Deleted>>,
     /// The single periodic agent `service.status` poller (#2214). Runs while at
     /// least one agent-hosted server exists, self-reaping once none remain; the
-    /// shared [`AgentStatusPoller`] owns the task lifecycle (DUP-020).
+    /// shared [`AgentStatusPoller`] owns the task lifecycle.
     agent_status_poller: AgentStatusPoller,
     app_handle: AppHandle<R>,
     recovery_warnings: Mutex<Vec<RecoveryWarning>>,
@@ -185,7 +185,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             refusals: Mutex::new(HashMap::new()),
             applied: Mutex::new(HashMap::new()),
             deleted: Mutex::new(HashMap::new()),
-            // App-owned (ARCH-007, #3105): teardown cancels + awaits the poller.
+            // App-owned (#3105): teardown cancels + awaits the poller.
             agent_status_poller: AgentStatusPoller::with_tasks(AppTasks::for_app(app_handle)),
             app_handle: app_handle.clone(),
             recovery_warnings: Mutex::new(result.warnings),
@@ -891,7 +891,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
     }
 
     /// Read a **desktop-hosted** server's access log (entries newer than
-    /// `since`) plus its detailed statistics (PROD-034, PROD-036).
+    /// `since`) plus its detailed statistics.
     ///
     /// `None` when the server has never run on this desktop. An agent-hosted
     /// server's log is read over the agent RPC instead — see
@@ -955,7 +955,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
 
     /// Surface a failed automatic start (e.g. port busy at boot) as an Error
     /// state so the sidebar shows the server red with a reason, instead of
-    /// silently leaving it stopped (GAP G7, #1145).
+    /// silently leaving it stopped (#1145).
     fn record_failed_auto_start(&self, server_id: &str, error: &TerminalError) {
         // A refusal was announced with its reason already (#6028).
         if self.lock_refusals().contains_key(server_id) {
@@ -968,7 +968,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
     /// Ensure the single periodic agent `service.status` poller is running
     /// (#2214). Idempotent; the shared [`AgentStatusPoller`] owns the task
     /// lifecycle and the [`EmbeddedServerPoll`] delegate supplies the
-    /// service-specific poll + write-back/emit (DUP-020).
+    /// service-specific poll + write-back/emit.
     /// Ask the agents of `configs` whether they still run them; a stop owed from
     /// the last run is polled too (#6051).
     fn expect_hosted(&self, configs: &[EmbeddedServerConfig]) {
@@ -1348,8 +1348,8 @@ pub(super) fn upsert_server(
 /// falls back to synthesizing one from the lifecycle `status` when no event has
 /// been emitted yet. Pure, so it is unit-testable without an agent mock.
 fn server_state_from_start_reply(server_id: &str, reply: &serde_json::Value) -> ServerState {
-    // Deserialize the reply into the shared `ServiceStartResult` wire DTO
-    // (DUP-001). A reply that doesn't even carry a lifecycle status degrades to
+    // Deserialize the reply into the shared `ServiceStartResult` wire DTO.
+    // A reply that doesn't even carry a lifecycle status degrades to
     // `Stopped`, matching the old parser's null-status fallback.
     match serde_json::from_value::<ServiceStartResult>(reply.clone()) {
         Ok(result) => result
@@ -1364,7 +1364,7 @@ fn server_state_from_start_reply(server_id: &str, reply: &serde_json::Value) -> 
 /// Read an agent `service.status` reply (#2214). Pure, so the parse is
 /// unit-testable without an agent mock.
 fn read_status_reply(server_id: &str, reply: &serde_json::Value) -> Reading<ServerState> {
-    // Deserialize into the shared `ServiceStatusResult` wire DTO (DUP-001).
+    // Deserialize into the shared `ServiceStatusResult` wire DTO.
     let Ok(result) = serde_json::from_value::<ServiceStatusResult>(reply.clone()) else {
         return Reading::Unreadable;
     };
@@ -1403,7 +1403,7 @@ fn server_state_from_value(server_id: &str, state: &serde_json::Value) -> Option
 /// full state payload is available.
 ///
 /// Projects the lifecycle status onto the embedded-server `(ServerStatus, error)`
-/// pair via the single shared conversion (DUP-022) — so the variant relationship
+/// pair via the single shared conversion — so the variant relationship
 /// between the two enums is defined in one place, not hand-matched here as well.
 fn synth_state_from_service_status(server_id: &str, status: &ServiceStatus) -> ServerState {
     let (server_status, error) = ServerStatus::from_service_status(status);
@@ -1420,7 +1420,7 @@ fn synth_state_from_service_status(server_id: &str, status: &ServiceStatus) -> S
     }
 }
 
-/// The embedded-server side of the shared agent status poller (DUP-020).
+/// The embedded-server side of the shared agent status poller.
 ///
 /// Asks the agents what they host, sends the stops they owe, and lets the
 /// manager start what waited, and publishes live traffic every tick while a
@@ -1586,7 +1586,7 @@ mod tests {
     }
 
     /// Every non-failed lifecycle state synthesizes its matching `ServerStatus`
-    /// with no error (DUP-022 — the reverse bridge routes through the shared
+    /// with no error (the reverse bridge routes through the shared
     /// conversion).
     #[test]
     fn synth_state_maps_each_lifecycle_state() {
@@ -1612,7 +1612,7 @@ mod tests {
         assert!(state.error.is_none());
     }
 
-    /// DUP-001: the `service.*` request params serialize byte-for-byte to the
+    /// The `service.*` request params serialize byte-for-byte to the
     /// pre-migration hand-built `json!` — a change is a WIRE BREAK, the agent
     /// deserializes them into `ServiceStart/Stop/StatusParams`.
     #[test]
@@ -1674,7 +1674,7 @@ mod tests {
         assert_eq!(state.stats.total_connections, 3);
     }
 
-    // ── access log routing (PROD-034) ─────────────────────────────────────────
+    // ── access log routing ────────────────────────────────────────────────────
 
     #[test]
     fn read_activity_returns_desktop_service_log() {

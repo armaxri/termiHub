@@ -3,9 +3,9 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw a low-contrast "Locked"/"Unlocked" text as the only
-lock indicator (R-071, R-121), host-key trust and the auth method reachable
-only by hovering the SSH chip (R-089, R-112), no positive "encrypted" cue
-(R-103), and an empty status bar on a local shell (R-172).
+lock indicator, host-key trust and the auth method reachable
+only by hovering the SSH chip, no positive "encrypted" cue,
+and an empty status bar on a local shell.
 
 Now the lock is an outlined button named with its state and action
 ("Unlocked, lock the credential store now"); the SSH chip is a button with a
@@ -67,7 +67,7 @@ def _label_in_name(text: str, name: str) -> bool:
 
 
 def lock_button_problems(lock: Reading) -> list[str]:
-    """Problems with the status-bar lock button reading (#5839, R-071, R-121).
+    """Problems with the status-bar lock button reading (#5839).
 
     ``lock`` holds ``type``, ``text``, ``aria_label``, ``state`` and ``class``.
     """
@@ -92,7 +92,7 @@ def lock_button_problems(lock: Reading) -> list[str]:
 
 
 def ssh_chip_problems(chip: Reading) -> list[str]:
-    """Problems with the SSH chip reading (#5839, R-089, R-103, R-112).
+    """Problems with the SSH chip reading (#5839).
 
     ``chip`` holds ``type``, ``text``, ``aria_label``, ``haspopup``, ``trust``
     and ``shield`` (whether the trust icon is rendered).
@@ -168,7 +168,7 @@ def ssh_algorithm_problems(rows: dict[str, str], chip_text: str) -> list[str]:
 
 
 def local_chip_problems(chip: Reading) -> list[str]:
-    """Problems with the local-shell chip (``text``, ``title``) (#5839, R-172)."""
+    """Problems with the local-shell chip (``text``, ``title``) (#5839)."""
     problems = []
     text = (chip.get("text") or "").strip()
     if not text:

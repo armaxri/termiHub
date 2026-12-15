@@ -144,7 +144,7 @@ describe("how to use it, per type", () => {
     expect(files("tftp")).toContain("TFTP client");
   });
 
-  it("follows where the address can be reached, never 'here' for another machine (#6117, F-003)", () => {
+  it("follows where the address can be reached, never 'here' for another machine (#6117)", () => {
     const web = (address: Parameters<typeof howToUse>[0]["address"]) =>
       howToUse({ type: "http", address });
     expect(web({ copy: "http://localhost:8080", open: false, reach: "" })).toBe(

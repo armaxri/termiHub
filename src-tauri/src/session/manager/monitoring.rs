@@ -1,4 +1,4 @@
-//! Session-monitoring seam for [`SessionManager`] (ARCH-002 / TAURI-009).
+//! Session-monitoring seam for [`SessionManager`].
 //!
 //! Carved out of `session/manager.rs` as a behavior-preserving prod slice: the
 //! cohesive monitoring-lifecycle family (`monitoring`,

@@ -24,7 +24,7 @@ interface NetworkToolHistoryProps {
 }
 
 /**
- * Collapsible "History" section at the foot of a network-tool panel (PROD-032):
+ * Collapsible "History" section at the foot of a network-tool panel:
  * the tool's recorded runs, newest first, each openable read-only, re-runnable
  * with the same params, and deletable; plus export-all (JSON) and clear.
  *

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Scheduled-lane drift guard (#4277, audit CI2-001 / WA-CI2-001).
+// Scheduled-lane drift guard (#4277).
 //
 // GitHub reads `schedule:` and `workflow_run:` only from the default branch
 // (`main`). A workflow that has one of them but exists only on `develop` is

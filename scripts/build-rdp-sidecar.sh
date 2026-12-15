@@ -138,7 +138,7 @@ if [ "$EXTERNALBIN" -eq 1 ]; then
     case "$TARGET" in
     *-apple-darwin)
         # The macOS release re-signs every Mach-O in the bundle ad hoc
-        # (release.yml / dev-build.yml, PKG-005), which rewrites the linker's
+        # (release.yml / dev-build.yml), which rewrites the linker's
         # signature and so the file's SHA-256: the bundled helper would no
         # longer match the digest core/build.rs embedded, and the app would
         # refuse it as tampered (#4222). Re-signing code that is already

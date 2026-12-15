@@ -1,4 +1,4 @@
-//! Types shared by biometric unlock (PROD-064, #3433 / #3534): the error
+//! Types shared by biometric unlock (#3433 / #3534): the error
 //! taxonomy, the key-protection kind and the status reported to the UI.
 
 use serde::{Deserialize, Serialize};

@@ -27,7 +27,7 @@ export interface SelectOption {
  * The common case is the declarative `options` API. For richer items (icons,
  * groups) pass `children` instead, composed from the exported {@link SelectItem},
  * {@link SelectGroup}, {@link SelectSeparator} and {@link SelectLabel} — callers
- * never import `@radix-ui/react-select` directly (UISF2-009).
+ * never import `@radix-ui/react-select` directly.
  */
 export interface SelectProps {
   /** Controlled selected value. */

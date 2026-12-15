@@ -73,7 +73,7 @@ export interface AddStepMenuProps {
   /** Path of the nested list it adds to; absent for the automation's own steps. */
   nestedIn?: string;
   /**
-   * Add before the step at this index (a "+" between two rows, A-029) instead of
+   * Add before the step at this index (a "+" between two rows) instead of
    * at the end. The keyboard has "Add step below" in the row's menu.
    */
   before?: number;

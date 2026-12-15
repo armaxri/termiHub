@@ -1,5 +1,5 @@
 /**
- * Terminal output flow control (PERF2-002, #4307).
+ * Terminal output flow control (#4307).
  *
  * xterm.js parses writes asynchronously. A program that floods output (`yes`,
  * `cat` of a huge file) can deliver bytes faster than xterm parses them, and

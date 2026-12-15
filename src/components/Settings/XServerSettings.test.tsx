@@ -1,8 +1,8 @@
 /**
- * XServerSettings (UX-029): the managed local X-server section split out of the old
+ * XServerSettings: the managed local X-server section split out of the old
  * "General" category. These tests pin that both toggles render, reflect their
  * values, drive the function-updater onChange, and that `visibleFields` can hide
- * either toggle or the whole section. Part of TFE-007 coverage (#2934).
+ * either toggle or the whole section. Part of #2934.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Mock } from "vitest";

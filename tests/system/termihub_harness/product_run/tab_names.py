@@ -1,8 +1,8 @@
 """Grade the default names of shell tabs (#5829), without an app.
 
 The UI review of run ``20261123T215628Z`` saw every local tab, and its
-"Closed …" reopen toast, read "Terminal" (R-152), and an agent's shell tab read
-"Shell: /bin/bash" with its session called "local session" (R-014). New tabs
+"Closed …" reopen toast, read "Terminal", and an agent's shell tab read
+"Shell: /bin/bash" with its session called "local session". New tabs
 are now named by ``src/utils/defaultTabTitle.ts``: a local tab after its shell,
 numbered when the name is taken (``zsh``, ``zsh 2``); an agent's shell tab
 ``<agent> · bash``.

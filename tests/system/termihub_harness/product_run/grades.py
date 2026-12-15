@@ -139,8 +139,8 @@ _SETUP_NOISE = re.compile(r"(^|[;&|]\s*)(rm -f|rmdir)\s")
 def setup_output_problems(buffer: str, *, expect_success: bool = True) -> list[str]:
     """What is wrong with the agent setup terminal's output (#5822).
 
-    The output must carry no raw octal escapes (``\\360\\237…``, R-002), no
-    ``rm -f``/``rmdir`` cleanup commands as content (R-057), and end in one
+    The output must carry no raw octal escapes (``\\360\\237…``), no
+    ``rm -f``/``rmdir`` cleanup commands as content, and end in one
     plain summary line: ``Agent v<x> installed at <path>. You can close
     this tab.`` on success, ``Agent setup failed: <reason>`` on failure.
     Empty when it is right.
@@ -372,7 +372,7 @@ def leading_name(texts: "list[str]", name: str, *, verbs: "tuple[str, ...]" = ()
     "72c59ff5", #6461), so the name spans several text pieces. Pieces are
     joined until they are as long as ``name``, ignoring whitespace (the bridge
     trims each piece). A leading piece listed in ``verbs`` (the palette's
-    "Run", A-048) is skipped first. The caller compares the result with
+    "Run") is skipped first. The caller compares the result with
     :func:`same_text`.
     """
     pieces = list(texts)

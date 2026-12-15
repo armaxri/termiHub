@@ -62,7 +62,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     const scope = this.props.label ? ` (${this.props.label})` : "";
     // Route the caught render crash into the user-openable LogViewer (never the
     // DevTools console, which users cannot reach). The component stack pinpoints
-    // the failing subtree (OBS-005).
+    // the failing subtree.
     const stack = error.stack ? `\n${error.stack}` : "";
     const componentStack = info.componentStack ? `\n${info.componentStack}` : "";
     frontendError("react", `render error${scope}: ${error.message}${stack}${componentStack}`);

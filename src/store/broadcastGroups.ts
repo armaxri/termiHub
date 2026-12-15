@@ -1,5 +1,5 @@
 /**
- * Persistent named broadcast groups — store-side glue (PROD-061, #3443).
+ * Persistent named broadcast groups — store-side glue (#3443).
  *
  * Groups live in the persisted settings document (`AppSettings.broadcastGroups`)
  * so they survive restarts, sync across windows through the authoritative

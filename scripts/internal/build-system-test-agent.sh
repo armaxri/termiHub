@@ -12,7 +12,7 @@
 #   --features test-hooks: compiles in the env-gated pending-update hook the
 #       armed containers drive (#1546) and the TEST-ONLY update-signing key the
 #       real-swap container signs its staged update with (#4083). Without it the
-#       armed suites cannot arm and the real swap fails at AGT-005. The binary
+#       armed suites cannot arm and the real swap fails at the signature check. The binary
 #       is checked for the key after the build (assert-no-test-signing-key.sh,
 #       inverted), so a build that silently lost the feature fails here.
 #   Linux musl target for the host architecture: the binary runs inside a Linux

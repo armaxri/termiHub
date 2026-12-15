@@ -1,4 +1,4 @@
-"""Telnet infrastructure system tests (ported from tests/e2e/infrastructure/telnet.test.js).
+"""Telnet infrastructure system tests.
 
 Drives the real app over the test bridge against the Docker telnet container
 (``telnet-server`` — ``in.telnetd`` via xinetd, published on 2301). The

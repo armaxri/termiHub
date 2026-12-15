@@ -95,7 +95,7 @@ pub(super) struct Worker {
 pub(super) enum Attach {
     /// Handshake done; carries the buffer replay (empty when there was none).
     Ready(Vec<u8>),
-    /// Refused because a live worker holds the session (AGT-015).
+    /// Refused because a live worker holds the session.
     Refused,
 }
 

@@ -1,5 +1,5 @@
 /**
- * Tests for the explicit "Disconnect" tab context-menu command (UX-015).
+ * Tests for the explicit "Disconnect" tab context-menu command.
  *
  * A terminal tab holding a live session gains a "Disconnect" item that drops the
  * backend connection while keeping the tab open (distinct from Close). The item
@@ -65,7 +65,7 @@ function openMenu() {
   });
 }
 
-describe("Tab — Disconnect command (UX-015)", () => {
+describe("Tab — Disconnect command", () => {
   let root: Root | null = null;
 
   beforeEach(() => {

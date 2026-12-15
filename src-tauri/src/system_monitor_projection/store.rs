@@ -1,5 +1,5 @@
 //! The authoritative, shared system-monitor state behind the
-//! `system-monitors` projection region (#2224, Phase 5 of #2139).
+//! `system-monitors` projection region (#2224, #2139).
 //!
 //! Models the per-host/session monitoring slice the frontend currently drives in
 //! `appStore` (`monitors: Record<MonitorKey, MonitoringEntry>` and the
@@ -49,7 +49,7 @@ pub const DEFAULT_MONITORING_INTERVAL_MS: u64 = 2000;
 /// bounded by the live monitors, and the UI draws exactly this many points.
 pub const MONITOR_HISTORY_CAPACITY: usize = 90;
 
-/// How many **closed** monitors keep their last-known stats (#7329, REL-28).
+/// How many **closed** monitors keep their last-known stats (#7329).
 ///
 /// The cache primes a reconnect: a monitor that is opened again under its key
 /// shows the last sample at once. The key is the session id, which is new for
@@ -167,11 +167,11 @@ struct Inner {
     /// The keys of `stats_cache` that have no live monitor, oldest first: the
     /// retained entries [`RETAINED_STATS_CACHE`] bounds (#7329).
     retained_cache: VecDeque<String>,
-    /// Keys of `monitors` touched since the last [`SystemMonitorStore::drain_delta`]
-    /// (PERF-006). A superset of the actually-changed keys is always safe: an
+    /// Keys of `monitors` touched since the last [`SystemMonitorStore::drain_delta`].
+    /// A superset of the actually-changed keys is always safe: an
     /// unchanged key contributes an empty sub-diff and never reorders the rest.
     dirty_monitors: HashSet<String>,
-    /// Keys of `stats_cache` touched since the last drain (PERF-006).
+    /// Keys of `stats_cache` touched since the last drain.
     dirty_cache: HashSet<String>,
     /// The bounded per-monitor history ring (#3204), oldest first. Only live
     /// monitors (keys of `monitors`) carry one, so its memory is bounded by
@@ -304,7 +304,7 @@ pub enum HistoryDelta {
 
 /// A serialized description of the region entries touched since the previous
 /// [`SystemMonitorStore::drain_delta`] — the input to the region's incremental
-/// publish (PERF-006). Built in O(touched entries), not O(whole region). A
+/// publish. Built in O(touched entries), not O(whole region). A
 /// `None` value marks an entry that is now **absent** (removed), so the
 /// projection emits a `remove` for it.
 #[derive(Debug, Default)]
@@ -523,8 +523,8 @@ impl SystemMonitorStore {
     ) {
         let mut inner = self.lock();
         // Mark every key that could differ dirty: the old set (removals /
-        // changes) and the incoming set (adds / changes), for both maps
-        // (PERF-006). A whole-map replace is the one intrinsically O(region)
+        // changes) and the incoming set (adds / changes), for both maps.
+        // A whole-map replace is the one intrinsically O(region)
         // fold; the reduced diff then equals the whole-region diff exactly.
         let old_monitors: Vec<String> = inner.monitors.keys().cloned().collect();
         inner.dirty_monitors.extend(old_monitors);
@@ -562,7 +562,7 @@ impl SystemMonitorStore {
 
     /// Drain the dirty-key sets, serializing each touched entry's current value
     /// (or `None` if it was removed) — the input to the region's incremental
-    /// publish (PERF-006). O(number of touched entries).
+    /// publish. O(number of touched entries).
     ///
     /// Draining and serializing under the single store lock keeps the returned
     /// [`RegionDelta`] a consistent view of the touched entries at one instant.
@@ -576,7 +576,7 @@ impl SystemMonitorStore {
     /// [`Self::drain_delta`] plus a whole-region [`Self::snapshot`], both taken
     /// under **one** store lock so no fold can land between them (#3788, the
     /// #3780 pattern). The snapshot is therefore exactly the state the drained
-    /// delta brings the region to — the ground truth for the debug PERF-006
+    /// delta brings the region to — the ground truth for the debug
     /// cross-check in [`crate::system_monitor_projection::projection`]. A fresh
     /// `snapshot()` taken after the drain would also contain any fold that raced
     /// in afterwards (still dirty, published next), failing the check spuriously.

@@ -4,7 +4,7 @@ The harness profile turns automatic update checks off for every test app
 (:mod:`termihub_harness.profile_defaults`), and this suite points the app's
 update client at an in-process feed with ``TERMIHUB_TEST_HTTP_BASE`` (a
 test-bridge-only seam: ``https://api.github.com/<path>`` is fetched from
-``<base>/api.github.com/<path>``). It grades both halves of TST-005:
+``<base>/api.github.com/<path>``). It grades both halves of the contract:
 
 * no automatic update request reaches the feed after launch, even past the
   frontend's 5-second startup check (the backend honours ``autoCheck=false``);
@@ -15,7 +15,7 @@ The feed answers both channels: ``releases/latest`` (stable) and the rolling
 ``dev-develop-latest`` pre-release (develop builds). A build that does not
 check at all says "Not checked for this build" and must not call the feed.
 
-A second suite serves no stable release at all (#7325, audit T-04): GitHub
+A second suite serves no stable release at all (#7325): GitHub
 answers ``releases/latest`` with 404 while only pre-releases are published, and
 the page must then read "No stable release yet" (#7233), not "Check failed" and
 not "Up to date". The feed stand-in itself is graded without an app.

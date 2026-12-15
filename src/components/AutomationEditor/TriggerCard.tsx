@@ -26,7 +26,7 @@ export interface TriggerCardProps {
   onRemove: () => void;
 }
 
-/** One automatic trigger with its own settings right under it (R-158). */
+/** One automatic trigger with its own settings right under it. */
 export function TriggerCard({
   trigger,
   index,

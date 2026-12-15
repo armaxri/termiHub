@@ -1,5 +1,5 @@
 /**
- * Live theme recolouring for the uPlot charts (UI2-004, #4356).
+ * Live theme recolouring for the uPlot charts (#4356).
  *
  * A `<canvas>` cannot read `var(--token)`, so both charts resolve their colours
  * to concrete values when the plot is built. They used to build it only when

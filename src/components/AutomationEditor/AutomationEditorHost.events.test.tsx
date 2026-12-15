@@ -21,7 +21,7 @@ const automation = (id: string): Automation => ({
   updatedAt: "",
 });
 
-describe("the buttons of a failed run's toast (A-037)", () => {
+describe("the buttons of a failed run's toast", () => {
   let container: HTMLDivElement;
   let root: Root;
 

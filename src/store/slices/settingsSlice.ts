@@ -22,7 +22,7 @@ import { toast } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 
 /**
- * Settings domain slice (ARCH-001/FES-011, appStore god-module split via #2881):
+ * Settings domain slice (appStore god-module split via #2881):
  * the two settings setters, `updateSettings` and `updateShellIntegration`. The
  * persisted `AppSettings` document is region-authoritative (#2404) — it lives only
  * in the shared `settings` projection region, read via `useProjectedSettings()` /

@@ -31,7 +31,7 @@
  *
  * Diffs are RFC 6902 (`add` / `remove` / `replace`), the mirror of the Rust
  * reference applier `projection::apply_ops`. They are applied with **immer**'s
- * copy-on-write `applyPatches` (PERF-005): the new baseline shares every
+ * copy-on-write `applyPatches`: the new baseline shares every
  * untouched subtree by reference with the previous view and re-identifies only
  * the touched paths — O(diff) allocation instead of the O(whole-region) deep
  * clone `fast-json-patch`'s non-mutating mode did. `fast-json-patch` is retained
@@ -89,7 +89,7 @@ function toImmerPatch(op: PatchOp): Patch {
  * Apply an ordered RFC 6902 op list to `base`, returning a NEW document that
  * shares every untouched subtree by reference with `base` (copy-on-write via
  * immer). `base` is never mutated, so any previously-emitted view aliasing its
- * subtrees stays intact (PERF-005). Only `add`/`remove`/`replace` reach here —
+ * subtrees stays intact. Only `add`/`remove`/`replace` reach here —
  * the backend's `json_patch::diff` emits no move/copy/test, and `semantic` ops
  * are resynced upstream — all of which immer's `applyPatches` represents
  * faithfully.
@@ -162,7 +162,7 @@ export class ProjectionClient {
   private snapshotAdopted = false;
   /**
    * Frames that arrived on the transport channel *before* the initial snapshot
-   * was adopted (CONC-012). The channel is wired before `subscribe` resolves, so
+   * was adopted. The channel is wired before `subscribe` resolves, so
    * a diff can reach {@link onFrame} while `version` is still `-1`; buffering it
    * and flushing after {@link adoptSnapshot} keeps ordering without falling into
    * a redundant resync.
@@ -260,7 +260,7 @@ export class ProjectionClient {
       // A frame reached the channel before the initial snapshot was adopted
       // (the transport wires the handler before `subscribe` resolves). Buffer it
       // and apply it in order once the baseline is set, instead of treating it
-      // as a gap and forcing a redundant resync (CONC-012).
+      // as a gap and forcing a redundant resync.
       this.preSnapshotBuffer.push(frame);
       return;
     }
@@ -284,8 +284,8 @@ export class ProjectionClient {
 
   private adoptSnapshot(snapshot: SnapshotFrame): void {
     // Never regress: a late/racing snapshot (e.g. a resync that resolves after a
-    // newer diff already advanced the cache) must not roll the version backwards
-    // (CONC-012). The initial adoption always proceeds (`snapshotAdopted` false).
+    // newer diff already advanced the cache) must not roll the version backwards.
+    // The initial adoption always proceeds (`snapshotAdopted` false).
     if (this.snapshotAdopted && snapshot.version < this.version) return;
     this.snapshotAdopted = true;
     this.version = snapshot.version;
@@ -314,7 +314,7 @@ export class ProjectionClient {
     }
     // Authoritative diffs always apply to the baseline, never the overlay.
     // Copy-on-write: the new baseline shares untouched subtrees with the prior
-    // view and never mutates it (PERF-005).
+    // view and never mutates it.
     this.baseView = applyDiffOps(this.baseView, diff.ops);
     this.version = diff.version;
     this.pruneConfirmed();

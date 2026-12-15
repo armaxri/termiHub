@@ -176,7 +176,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   // The group's other panels for "Move to panel ▸" (#6750), shared by every tab.
   const moveTargets = useMemo(() => panelMoveTargets(rootPanel, panelId), [rootPanel, panelId]);
 
-  // Keyboard alternative to dragging a tab (A11Y2-003, #4329). The moved tab
+  // Keyboard alternative to dragging a tab (#4329). The moved tab
   // keeps focus: React re-inserts its node, which can blur it, so focus is
   // restored once the reordered strip renders.
   const tabListRef = useRef<HTMLDivElement>(null);

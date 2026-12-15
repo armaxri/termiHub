@@ -35,7 +35,7 @@ const PATTERN_ERROR: Record<OutputPatternError, MessageId> = {
   "unsafe-regex": "workflow.trigger.pattern.error.unsafeRegex",
 };
 
-/** The field a step cannot do without: its value, and what to say when it is empty (A-022). */
+/** The field a step cannot do without: its value, and what to say when it is empty. */
 function requiredField({ step }: StepDraft): { name: string; value: string; error: string } | null {
   switch (step.kind) {
     case "send-command":
@@ -170,7 +170,7 @@ export interface StepProblem {
   message: string;
 }
 
-/** The phrase of the save hint that asks for a name, also the text of its link (R-008). */
+/** The phrase of the save hint that asks for a name, also the text of its link. */
 export const NAME_FIX_PHRASE = "give it a name";
 
 /** The phrase of the save hint that names a step, also the text of its link. */
@@ -208,7 +208,7 @@ export function firstStepProblem(
 }
 
 /**
- * What is missing, in a few words for the footer (A-023); `null` when nothing
+ * What is missing, in a few words for the footer; `null` when nothing
  * is. With `problem` it names the step to fix and what is wrong with it,
  * instead of "complete the steps" (#6183, editor-4).
  */
@@ -240,7 +240,7 @@ export function missingSummary(
 
 /**
  * What the unsaved-changes prompt adds when the draft cannot be saved: closing
- * then means losing it, so it names what to fix first (#6249, R-010). `null`
+ * then means losing it, so it names what to fix first (#6249). `null`
  * when nothing is missing.
  */
 export function unsavedNote(missing: string | null): string | null {

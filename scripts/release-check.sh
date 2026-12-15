@@ -14,7 +14,7 @@
 #                            optional expected version, Tauri npm/crate drift) and
 #                            exit. No tests, no git/branch checks. This is the mode
 #                            the tag-triggered release workflow runs as its
-#                            verify-version gate (PKG-007).
+#                            verify-version gate.
 #   --expect-version <ver>   Also require every version source to equal <ver>
 #                            (e.g. the release tag without its leading "v").
 #   --only <section>         Run just one release gate and print the summary:
@@ -85,7 +85,7 @@ check_integration() {
     echo "=== Integration / System Tests (CI lanes on this commit) ==="
 
     # The unit tests above never touch the Python bridge integration lane, the
-    # Docker fixture suites or the agent live tests (TOOL-011, #3750). Running them
+    # Docker fixture suites or the agent live tests (#3750). Running them
     # here is not reliable: they need Docker fixtures, a real display and a quiet
     # machine, and on macOS the container VMs pin the CPU and stall the WKWebView.
     # So the gate is the same one the Release workflow enforces: the newest run of
@@ -132,8 +132,8 @@ check_markers() {
     echo "=== TODO/FIXME/HACK Scan ==="
 
     # A TODO/FIXME/HACK comment in shipped source BLOCKS the release unless it is
-    # listed, with a reason, in scripts/release-marker-allowlist.json (TOOL-011,
-    # #3750; WA-CI-030). Only markers that open a comment count, so string literals
+    # listed, with a reason, in scripts/release-marker-allowlist.json
+    # (#3750). Only markers that open a comment count, so string literals
     # and test fixtures that mention the words do not trip it. The scan is one Node
     # script so this and release-check.cmd run the identical check.
     if MARKER_OUTPUT=$(node scripts/internal/release-marker-scan.mjs 2>&1); then
@@ -153,7 +153,7 @@ check_bundle() {
     # Build the real installable bundle with the same recipe as the installers
     # (scripts/build.sh: RDP sidecar + plugin runner + notices + 'pnpm tauri build'),
     # check the bundled plugin runner, then launch it
-    # with scripts/smoke-test.sh (TOOL-011, #3750). Without this, release-check could
+    # with scripts/smoke-test.sh (#3750). Without this, release-check could
     # report READY for a commit that does not produce a working app. It runs last
     # because it is the slowest step and needs a desktop session (a display) to launch
     # the app. On headless Linux it uses xvfb-run when available.
@@ -258,7 +258,7 @@ cargo_pkg_version() {
 
 # The plugin runner and the RDP sidecar ship inside every installer
 # (tauri.sidecar.conf.json externalBin) and report their own version at runtime
-# and in the release SBOMs, so they move in lockstep with the app (DOC2-007).
+# and in the release SBOMs, so they move in lockstep with the app.
 PLUGIN_RUNNER_VER=$(cargo_pkg_version plugin-runner/Cargo.toml)
 RDP_SIDECAR_VER=$(cargo_pkg_version rdp-sidecar/Cargo.toml)
 
@@ -393,8 +393,8 @@ fi
 echo ""
 echo "=== Coverage Ratchet ==="
 
-# Whole-app coverage — frontend + Rust (TOOL-001) — graded against the committed
-# per-platform baseline in scripts/coverage-baseline.json (TOOL-011, #3740): a
+# Whole-app coverage — frontend + Rust — graded against the committed
+# per-platform baseline in scripts/coverage-baseline.json (#3740): a
 # per-component line-coverage drop beyond the tolerance FAILS the release gate,
 # the same ratchet coverage.yml enforces on main pushes and on the nightly develop
 # dispatch (scheduled-dispatch.yml, #4277). cargo-llvm-cov is

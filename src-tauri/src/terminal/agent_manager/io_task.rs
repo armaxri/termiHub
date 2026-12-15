@@ -1,4 +1,4 @@
-//! The per-agent async I/O task (ARCH-002 / TAURI-009 final slice, #3794).
+//! The per-agent async I/O task (#3794).
 //!
 //! [`agent_io_task`] owns one agent's russh session and channel: it routes
 //! JSON-RPC responses and notifications, serves the manager's
@@ -100,7 +100,7 @@ fn start_write<L>(
     });
 }
 
-/// Decide which queued I/O commands survive an agent reconnect (CONC-014).
+/// Decide which queued I/O commands survive an agent reconnect.
 ///
 /// While the transport is down the I/O task cannot drain its command channel, so
 /// input/resize/control commands issued during the outage buffer up. Replaying
@@ -170,7 +170,7 @@ pub(super) fn filter_reconnect_backlog(drained: Vec<AgentIoCommand>) -> Vec<Agen
     kept
 }
 
-/// Structured reconnect-lifecycle log vocabulary (OBS-004).
+/// Structured reconnect-lifecycle log vocabulary.
 ///
 /// Each line carries `agent_id` (and the failure `error`) as a `tracing`
 /// **field** rather than interpolating it into the message, so a supporter can
@@ -191,7 +191,7 @@ pub(super) fn log_agent_reconnect_failed(agent_id: &str, error: &str) {
 
 /// Settle an agent whose in-task reconnect budget is exhausted.
 ///
-/// Order matters (CONC2-005, #4304): `alive` is stopped **first**, so no
+/// Order matters (#4304): `alive` is stopped **first**, so no
 /// observer of the hosted tabs' `Failed` fold or of the `disconnected` event can
 /// still read the agent as connected, nor route new work to it. Then:
 ///
@@ -202,9 +202,9 @@ pub(super) fn log_agent_reconnect_failed(agent_id: &str, error: &str) {
 ///   Folded before the agent-state event so the overlay / tab-dot readers see
 ///   the failed region.
 /// * the agent-state event announces `disconnected` with the error;
-/// * G6 (#1239): the task self-reaps its own map entry — and only its own, see
+/// * the task self-reaps its own map entry — and only its own, see
 ///   [`reap_agent`] — instead of leaving a zombie for lazy eviction on the next
-///   `connect_agent`.
+///   `connect_agent` (#1239).
 pub(super) async fn give_up_after_exhausted_reconnect<R: Runtime>(
     app_handle: &AppHandle<R>,
     agent_id: &str,
@@ -225,7 +225,7 @@ pub(super) async fn give_up_after_exhausted_reconnect<R: Runtime>(
 /// JSON-RPC responses to waiting callers and notifications to registered
 /// session output channels.
 ///
-/// Wrapped in an `agent_io` span (OBS-004) keyed by `agent_id`, so every nested
+/// Wrapped in an `agent_io` span keyed by `agent_id`, so every nested
 /// log event — handshake, parse errors, reconnect attempts — is groupable and
 /// filterable by the agent it belongs to when a `termihub.log` interleaves many
 /// concurrent agents.
@@ -261,7 +261,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
     // The gated sender the ssh-agent relay's pump tasks use (#1727). They run
     // as their own tasks, so awaiting credit there never blocks this loop.
     let relay_tx = AgentIoSender::new(command_tx.clone(), io_budget.clone(), reconnecting.clone());
-    // AGT-003 (#3213): refreshed from every (re)connect's `initialize`, since a
+    // #3213: refreshed from every (re)connect's `initialize`, since a
     // re-launched agent is a new instance with a new token file.
     let mut update_auth_token_path = update_auth_token_path;
     // Agent stdout framing (#4303): capped, UTF-8-safe, linear.
@@ -410,7 +410,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                         }
                         AgentIoCommand::SessionInput { session_id, data } => {
                             request_id += 1;
-                            // DUP-001: build the request from the shared param DTO.
+                            // Build the request from the shared param DTO.
                             let input = SessionInputParams {
                                 session_id,
                                 data: b64.encode(&data),
@@ -740,7 +740,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
         // graphical session re-dials through a fresh one once the agent is back.
         agent_forward.clear();
 
-        // CONC-014: the transport is down and this task will not drain `command_rx`
+        // The transport is down and this task will not drain `command_rx`
         // again until the reconnect resolves. Flag it so `send_session_input` drops
         // terminal input at the source for the duration of the outage rather than
         // letting it pile up unbounded and replay stale keystrokes into the
@@ -748,7 +748,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
         // below (or left set on the failure path, where the entry is reaped anyway).
         reconnecting.store(true, Ordering::SeqCst);
         // #3018: wake every producer waiting for data credit so it sees the
-        // outage and gives up (input is dropped per CONC-014) instead of parking
+        // outage and gives up (input is dropped) instead of parking
         // its caller for the whole reconnect window.
         io_budget.interrupt();
 
@@ -779,7 +779,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
         );
         log_agent_connection_lost(&agent_id);
 
-        // CONC-003: fail every in-flight request the moment the link drops, so
+        // Fail every in-flight request the moment the link drops, so
         // its caller (and the `spawn_blocking` thread it pins) unblocks now
         // rather than parking for the entire reconnect window. New requests
         // issued during the outage are bounded separately by the
@@ -843,7 +843,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                     );
                 }
 
-                // G7 (#1239): reconcile the output/monitoring senders against the
+                // #1239: reconcile the output/monitoring senders against the
                 // sessions the agent actually recovered. Senders keyed by ids that
                 // did not come back are stale — drop them so the maps don't leak.
                 // #2556/#2564: the same recovered-id set resolves each hosted
@@ -853,7 +853,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                 // Fetch it once when there is either a sender to reconcile or a hosted
                 // tab to resolve; skip the extra round-trip when neither applies.
                 let hosted = hosted_sessions_for_agent(&app_handle, &agent_id).await;
-                // SM-003: sessions the fresh worker found held by another desktop
+                // Sessions the fresh worker found held by another desktop
                 // (`connection.evicted`, reason `heldByPeer`, emitted during its
                 // start-up recovery) fold the explicit `Evicted` state *before* the
                 // resolve below, so a peer-held — alive — session is never
@@ -865,7 +865,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                     || !monitoring_outputs.is_empty()
                     || !hosted.is_empty()
                 {
-                    // SM-001: the transport is back, but the hosted tabs are still
+                    // The transport is back, but the hosted tabs are still
                     // folded to `Reconnecting(Idle)` (no timer armed — the in-task
                     // loop owns the break). They are resolved off `Reconnecting`
                     // ONLY from the `connection.list` result here, so this call must
@@ -893,7 +893,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                     )
                     .await;
                     if let Some(ref live_ids) = live_ids {
-                        // SM-003: keep the output sender of every evicted hosted
+                        // Keep the output sender of every evicted hosted
                         // session too — it is alive on another desktop, and an
                         // explicit Reclaim re-attaches it through the same channel.
                         let mut keep = live_ids.clone();
@@ -924,7 +924,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                     // Always resolve: `Some` → recovered/lost per the listed ids;
                     // `None` (list unavailable after the bounded budget) → settle every
                     // hosted tab to the terminal `SessionLost` state rather than leaving
-                    // it stuck `Reconnecting` forever (SM-001).
+                    // it stuck `Reconnecting` forever.
                     resolve_hosted_sessions_after_reconnect(
                         &app_handle,
                         &hosted,
@@ -933,7 +933,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                     .await;
                 }
 
-                // CONC-014: filter the command backlog that accumulated in the
+                // Filter the command backlog that accumulated in the
                 // narrow window between the transport dying and `reconnecting` being
                 // set (the send-side gate drops the bulk of it, but a few frames can
                 // slip in). Terminal `SessionInput` is dropped so stale keystrokes

@@ -5,6 +5,6 @@
  *
  * The default shape is an RFC 6902 JSON-Patch subset (`add` / `remove` /
  * `replace`). [`DiffOp::Semantic`] is the per-domain compact-op escape hatch
- * reserved by the design; it is **unused** in Phase 1.
+ * reserved by the design; it is currently **unused**.
  */
 export type DiffOp = { "op": "replace", path: string, value: unknown, } | { "op": "add", path: string, value: unknown, } | { "op": "remove", path: string, } | { "op": "semantic", name: string, data: unknown, };

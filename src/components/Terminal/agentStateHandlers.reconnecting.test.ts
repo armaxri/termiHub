@@ -1,5 +1,5 @@
 /**
- * Tests for the agent `reconnecting` state handler (G8, #1242).
+ * Tests for the agent `reconnecting` state handler (#1242).
  *
  * REGRESSION / GAP: When the agent link drops while a tab is still mid
  * `connection.create` (no `sessionId` yet), the old `reconnecting` branch in
@@ -63,7 +63,7 @@ function findAgentTerminalTabs(agentId: string) {
   });
 }
 
-describe("applyAgentReconnecting (G8, #1242)", () => {
+describe("applyAgentReconnecting (#1242)", () => {
   // The transient-break reconnecting fold moved fully **server-side** (#2556):
   // `agent_io_task` folds a live-session tab's `session-lifecycle` region entry to
   // `reconnecting` at the source, so `applyAgentReconnecting` no longer mirrors it

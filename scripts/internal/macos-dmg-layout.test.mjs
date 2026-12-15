@@ -1,5 +1,5 @@
-// Guards for keeping Tauri's DMG layout through the macOS re-sign (PKG2-009,
-// #4361).
+// Guards for keeping Tauri's DMG layout through the macOS re-sign
+// (#4361).
 //
 // release.yml and dev-build.yml re-sign the .app ad-hoc and used to rebuild
 // the DMG with `hdiutil create -srcfolder <app>`, which dropped Tauri's

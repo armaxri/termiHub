@@ -3,8 +3,8 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw the current folder of a deep path truncated
-("… > 5-a-rather-long-folder-name-for-the-…", R-034 / R-036), no affordance
-on the "…" fold, and "Copy path" buried in a menu (R-118). The path bar now
+("… > 5-a-rather-long-folder-name-for-the-…"), no affordance
+on the "…" fold, and "Copy path" buried in a menu. The path bar now
 folds earlier segments into the "…" menu first, so a current folder that fits
 the bar shows whole; the "…" menu lists the folded folders and navigates; a
 "Copy path" button sits at the bar's end. The bar is one line since #6387: only
@@ -93,7 +93,7 @@ def test_grade_wrapped_whole_leaf_passes():
 
 
 def test_grade_ellipsized_leaf_fails():
-    # The R-034 / R-036 shape: the leaf's text is wider than its box.
+    # The failing shape: the leaf's text is wider than its box.
     leaf = _measured(34.0, 150.0, text=LEAF, sw=360.0)
     problems = breadcrumb_problems(_bar(leaf=leaf), full="/deep/" + LEAF, leaf=LEAF)
     assert any("cut off sideways" in p for p in problems)

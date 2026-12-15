@@ -177,7 +177,7 @@ describe("ImportDialog", () => {
       hasEncryptedCredentials: true,
     });
     // The backend rejects with a structured error carrying a stable `kind`,
-    // NOT an English message the dialog must parse (I18N-010). The message it
+    // NOT an English message the dialog must parse. The message it
     // does carry is deliberately non-English here to prove the dialog never
     // reads it for classification.
     mockedImport.mockRejectedValueOnce({

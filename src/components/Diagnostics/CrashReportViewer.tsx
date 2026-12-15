@@ -12,7 +12,7 @@ import { openDiagnosticsExport, useDiagnosticsDialogStore } from "./diagnosticsD
 import "./Diagnostics.css";
 
 /**
- * Read-only view of one crash report (OBS-010): a local one (already redacted
+ * Read-only view of one crash report: a local one (already redacted
  * on disk), or one on a connected remote agent (#3593), read over the existing
  * connection and redacted again on this computer. Shown as-is so the user sees
  * exactly what an export would contain. Copy puts it on the clipboard through

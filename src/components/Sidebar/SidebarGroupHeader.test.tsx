@@ -1,5 +1,5 @@
 /**
- * Unit tests for the shared sidebar group-header chrome (UISF-019).
+ * Unit tests for the shared sidebar group-header chrome.
  *
  * These lock in the DOM parity contract for the two `ConnectionList` section
  * headers: the shared `connection-list__group-*` classes, the chevron direction,

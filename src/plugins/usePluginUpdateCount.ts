@@ -1,6 +1,6 @@
 /**
  * How many installed plugins have an update waiting (#6901), from either
- * source the plugin update check records (PROD-051): the plugin's own
+ * source the plugin update check records: the plugin's own
  * `updateUrl` or the plugin index. The activity bar's Plugins badge, the
  * status-bar plugins chip and the palette's "Review plugin updates" read it.
  */

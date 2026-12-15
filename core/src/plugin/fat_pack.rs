@@ -1,4 +1,4 @@
-//! Multi-platform ("fat") package **building** (PLG-011): the packer side of
+//! Multi-platform ("fat") package **building**: the packer side of
 //! the `backend/<target-triple>/` layout that [`super::platform`] describes.
 //!
 //! Three operations back the `termihub-plugin-pack` binary and the

@@ -19,7 +19,7 @@ export type { TransferQueueState };
 /**
  * The transfer direction, a Transfer Queue row ({@link TransferEntry}, #1337)
  * and its registration-time seed ({@link TransferSeed}, #1632) are generated via
- * ts-rs (audit DUP-030, #3088) from the authoritative transfer projection in
+ * ts-rs (#3088) from the authoritative transfer projection in
  * `src-tauri/src/transfers_projection/store.rs`.
  */
 export type { TransferDirection, TransferEntry, TransferSeed };
@@ -40,7 +40,7 @@ export function isTerminalTransferState(state: TransferQueueState): boolean {
  * EMA weight applied to a fresh, delta-derived ETA sample when blending it with
  * the previous row's ETA. The delta-derived `speedBytesPerSec` is instantaneous
  * and jumpy, so a raw bytes-remaining / speed estimate flickers second-to-second;
- * a light exponential moving average (UX-019) keeps the readout steady while
+ * a light exponential moving average keeps the readout steady while
  * still tracking real changes. Lower = smoother/laggier.
  */
 const ETA_SMOOTHING_ALPHA = 0.4;
@@ -66,7 +66,7 @@ export interface EtaInput {
 }
 
 /**
- * Estimate the time remaining for a transfer, in whole seconds (UX-019).
+ * Estimate the time remaining for a transfer, in whole seconds.
  *
  * Returns `null` whenever a meaningful estimate cannot be produced: the transfer
  * is not actively moving, the total size is unknown, the throughput is
@@ -182,7 +182,7 @@ export function transferEntryFromProgress(
       speedBytesPerSec = progress.speed;
     } else if (prev && prev.state === "active") {
       // Delta-derived fallback, blended into the previous rate with a
-      // time-weighted EMA (PROD-038) so bursty events don't make it jump. A
+      // time-weighted EMA so bursty events don't make it jump. A
       // non-`active` prev (paused / retried) restarts the estimate.
       const blended = blendRate(
         prev.speedBytesPerSec,
@@ -225,7 +225,7 @@ export function transferEntryFromProgress(
   };
 }
 
-/** Aggregate throughput + ETA across the whole queue (PROD-038 footer). */
+/** Aggregate throughput + ETA across the whole queue (shown in the footer). */
 export interface QueueThroughput {
   /** Number of rows currently moving (`active`). */
   activeCount: number;
@@ -241,7 +241,7 @@ export interface QueueThroughput {
 }
 
 /**
- * Summarize the queue's overall throughput and ETA (PROD-038). Paused and
+ * Summarize the queue's overall throughput and ETA. Paused and
  * terminal rows are excluded from the rate; queued rows count toward the
  * remaining bytes (they will run after the active ones), so the ETA covers the
  * whole pending batch.
@@ -267,7 +267,7 @@ export function summarizeQueueThroughput(entries: readonly TransferEntry[]): Que
  * Format a byte/sec throughput as a compact human-readable rate (e.g. `112 KB/s`).
  *
  * Thin wrapper over the shared, locale-aware {@link formatRate} so the transfer
- * queue and every other byte-rate readout share one implementation (LIBFE-002).
+ * queue and every other byte-rate readout share one implementation.
  */
 export function formatThroughput(bytesPerSec: number | null): string {
   return formatRate(bytesPerSec);

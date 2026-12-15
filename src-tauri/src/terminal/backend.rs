@@ -283,8 +283,7 @@ impl RemoteAgentConfig {
     /// secret material, not a template, and expanding it would silently corrupt
     /// the secret and leak desktop-process environment values into the
     /// credential sent to the remote host. `key_path` is a *path* to a key
-    /// file, not the key itself, so it still expands. (CORE-031 / SEC-001 /
-    /// PER-007.)
+    /// file, not the key itself, so it still expands.
     ///
     /// Applied on every agent path that opens an SSH connection from this config
     /// (#3661): the manager's connect (command + redrive re-establish, and the
@@ -305,7 +304,7 @@ impl RemoteAgentConfig {
     ///
     /// `Immediate` (hard shutdown + redeploy) and `Coordinated` (staged
     /// `agent.request_update` on Unix; the desktop-push deploy trigger, #1616)
-    /// both have a dispatch path. `Deferred` (SI-6) has none yet, so it falls
+    /// both have a dispatch path. `Deferred` has none yet, so it falls
     /// back to `Immediate` — the configured preference is still persisted so it
     /// takes effect once that subsystem lands. See #1354.
     ///
@@ -360,7 +359,7 @@ pub struct ConnectionConfig {
     // interface used `Record<string, unknown>` (not `any`) — keep that exactly.
     //
     // The legacy `resilientReconnect` key is accepted on read and rewritten to the
-    // unified `autoReconnect` key (PARITY-008) — for connections.json, external
+    // unified `autoReconnect` key — for connections.json, external
     // connection files, imports and inline tab configs alike.
     #[serde(rename = "config")]
     #[cfg_attr(test, ts(type = "Record<string, unknown>"))]
@@ -612,7 +611,7 @@ mod tests {
         // A password is opaque secret material: `$`, `${VAR}`, and a leading `~`
         // are all valid password characters and must survive `expand()`
         // byte-for-byte — no env/tilde expansion, no env-var value leaking into
-        // the credential (CORE-031 / SEC-001 / PER-007).
+        // the credential.
         const SECRET: &str = "~p@$$${TERMIHUB_TEST_AGENT_SECRET_LEAK}w0rd";
         temp_env::with_var(
             "TERMIHUB_TEST_AGENT_SECRET_LEAK",
@@ -1267,7 +1266,7 @@ mod tests {
     }
 
     /// Immediate and Coordinated both have a dispatch path (#1616); Deferred
-    /// still falls back to Immediate until SI-6 lands. Coordinated resolving to
+    /// still falls back to Immediate. Coordinated resolving to
     /// itself is what lets `run_update_agent` route the desktop-push deploy
     /// through the staged `agent.request_update` path (the per-OS Windows
     /// fallback is applied later, at deploy time).

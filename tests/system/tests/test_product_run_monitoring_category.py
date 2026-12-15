@@ -5,7 +5,7 @@ Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 metrics used to sit under Settings ▸ External files ▸ Advanced, where nobody
 looked for them. Since #5775 they have their own Monitoring category, in the
 Terminal nav group until #5860 and in the Connections group since (monitoring
-is about hosts, R-125); the setting keys did not change. (The File browser toggle
+is about hosts); the setting keys did not change. (The File browser toggle
 moved to General in #5786; ``test_product_run_file_browser_setting.py`` grades
 that.)
 
@@ -90,7 +90,7 @@ def test_the_new_placement_passes():
 
 
 def test_the_old_placement_is_named():
-    # Before #5860 it sat in the Terminal group (R-125).
+    # Before #5860 it sat in the Terminal group.
     problems = placement_problems("terminal", (), MONITORING_FIELDS)
     assert problems[0] == "Monitoring sits in nav group 'terminal', want 'connections'"
     assert "'toggle-power-monitoring' missing from Monitoring" in problems

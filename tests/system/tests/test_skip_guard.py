@@ -1,4 +1,4 @@
-"""Machinery tests for the nightly skip guard (#4315, TIN2-001 / WA-CI2-003).
+"""Machinery tests for the nightly skip guard (#4315).
 
 The guard's decision is pure, so it runs against fake collections here; one
 pytester-free end-to-end check runs a throwaway pytest session in a subprocess

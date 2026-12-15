@@ -116,7 +116,7 @@ export function WaitingRunBar() {
               >
                 Stop
               </Button>
-              {/* Continue types into a terminal: only with that terminal in view (B-001). */}
+              {/* Continue types into a terminal: only with that terminal in view. */}
               {hidden ? (
                 <Button
                   variant="primary"

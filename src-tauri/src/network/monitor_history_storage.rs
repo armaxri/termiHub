@@ -37,7 +37,7 @@ impl HttpMonitorHistoryStorage {
     /// Load with recovery via the shared schema-migration layer.
     ///
     /// A current/older file is used as-is (or migrated forward), a **newer** file
-    /// is left untouched and reported as a warning (never reset — PER-004), and
+    /// is left untouched and reported as a warning (never reset), and
     /// only a genuinely unparseable file is backed up to `.bak` and reset.
     pub fn load_with_recovery(&self) -> Result<RecoveryResult<HttpMonitorHistoryStore>> {
         load_store_with_recovery::<HttpMonitorHistoryStore>(&self.file_path, FILE_NAME)
@@ -48,8 +48,8 @@ impl HttpMonitorHistoryStorage {
     /// Written as **compact** JSON (unlike the small config stores): a time
     /// series is thousands of tiny records, and pretty-printing would roughly
     /// double the file. The write is atomic (temp file + rename) so an
-    /// interrupted save cannot truncate the history (PER-003), and
-    /// [`guard_not_newer`] refuses to overwrite a newer schema's file (PER-004).
+    /// interrupted save cannot truncate the history, and
+    /// [`guard_not_newer`] refuses to overwrite a newer schema's file.
     pub fn save(&self, store: &HttpMonitorHistoryStore) -> Result<()> {
         guard_not_newer(
             &self.file_path,
@@ -145,7 +145,7 @@ mod tests {
         assert!(storage.file_path.with_extension("json.bak").exists());
     }
 
-    /// PER-004 granular salvage: one corrupt series is dropped, the rest survive.
+    /// Granular salvage: one corrupt series is dropped, the rest survive.
     #[test]
     fn corrupt_series_is_dropped_and_rest_survive() {
         let dir = TempDir::new().unwrap();
@@ -162,7 +162,7 @@ mod tests {
         assert_eq!(result.warnings.len(), 1);
     }
 
-    /// Downgrade safety (PER-004): a file from a newer schema is neither reset
+    /// Downgrade safety: a file from a newer schema is neither reset
     /// on load nor overwritten on save.
     #[test]
     fn newer_file_is_left_intact() {

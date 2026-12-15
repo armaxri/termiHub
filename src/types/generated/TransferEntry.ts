@@ -59,7 +59,7 @@ percent: number | null,
  */
 speedBytesPerSec: number | null, 
 /**
- * Estimated whole seconds remaining (UX-019 / PROD-038), or `null` when it
+ * Estimated whole seconds remaining, or `null` when it
  * cannot be known: not `active`, unknown total, zero/unknown throughput, or
  * nothing left. `#[serde(default)]` keeps older persisted rows readable.
  */

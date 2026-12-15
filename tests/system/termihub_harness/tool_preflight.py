@@ -1,4 +1,4 @@
-"""Session-start runner-tool preflight for the system-test lanes (#5340, TST-010).
+"""Session-start runner-tool preflight for the system-test lanes (#5340).
 
 The integration suites shell out to host tools the harness does not own:
 ``openbox`` / ``xprop`` / ``xdotool`` / ``xsettingsd`` on the Xvfb display,

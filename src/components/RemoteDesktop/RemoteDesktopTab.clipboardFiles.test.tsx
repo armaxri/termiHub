@@ -210,7 +210,7 @@ describe("RemoteDesktopTab — remote clipboard files (#1804/#1814/#1815)", () =
   });
 });
 
-describe("RemoteDesktopTab — clipboard text box name (UISF2-010, #4351)", () => {
+describe("RemoteDesktopTab — clipboard text box name (#4351)", () => {
   it("renders the clipboard text through ui/Textarea with an accessible name", async () => {
     await openPanel([]);
     const textbox = getByRole("textbox", "Remote clipboard text", container);

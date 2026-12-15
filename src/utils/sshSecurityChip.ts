@@ -2,8 +2,8 @@
  * The security facts behind the status-bar SSH chip (#5839): whether the
  * target's host key is trusted, that the session is encrypted, and the rows
  * of the chip's details popover. Before this the facts lived only in the
- * chip's tooltip, so trust was discoverable by hovering alone (R-089, R-112)
- * and "encrypted" could not be told apart from "unknown" (R-103).
+ * chip's tooltip, so trust was discoverable by hovering alone
+ * and "encrypted" could not be told apart from "unknown".
  *
  * Pure so the wording is unit-tested; `SshStatus` only renders it.
  */

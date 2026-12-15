@@ -1,6 +1,6 @@
 /**
- * The file browser's "Open Dual-Pane Transfer View" toolbar action (PROD-007,
- * #3558) opens the transfer view attached to the tab that owns the browsed
+ * The file browser's "Open Dual-Pane Transfer View" toolbar action
+ * (#3558) opens the transfer view attached to the tab that owns the browsed
  * session, seeded with the folder shown in the sidebar.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";

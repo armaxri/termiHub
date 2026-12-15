@@ -1,6 +1,6 @@
 name: "Setup uv (pinned version)"
 description: >-
-  Install the ONE uv version every CI job uses (WA-CI-017). The version is read
+  Install the ONE uv version every CI job uses. The version is read
   from `.github/uv-version` — the single source of truth — so a bump touches one
   file instead of every workflow. uv is pinned at all (issue #1552) because
   without an explicit version astral-sh/setup-uv resolves "latest" through the

@@ -1,4 +1,4 @@
-//! Tests for plugin discovery against a local fixture server (PROD-048).
+//! Tests for plugin discovery against a local fixture server.
 
 use sha2::{Digest, Sha256};
 use termihub_core::plugin::index_signature_test_support::{sign_index, test_index_key};

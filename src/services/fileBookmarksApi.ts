@@ -1,5 +1,5 @@
 /**
- * Tauri command wrappers for the file-browser bookmarks (PROD-007, #3558).
+ * Tauri command wrappers for the file-browser bookmarks (#3558).
  *
  * The backend owns the store (`file-browser-bookmarks.json`) and validates and
  * bounds every record, so these are thin wrappers.

@@ -2,7 +2,7 @@
  * ConnectionAppearanceSettings: the tab-color + icon pickers in the connection
  * editor. These tests pin the prop-driven button labels ("Set …" vs "Change"), the
  * conditional color preview / icon and Clear buttons, and that Clear invokes the
- * matching callback with `undefined`. Part of TFE-007 coverage (#2934).
+ * matching callback with `undefined`. Part of #2934.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";

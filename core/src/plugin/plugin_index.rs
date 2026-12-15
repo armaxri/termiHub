@@ -1,5 +1,4 @@
-//! Curated plugin **index** — the network-free half of in-app plugin discovery
-//! (PROD-048).
+//! Curated plugin **index** — the network-free half of in-app plugin discovery.
 //!
 //! A plugin index is a small JSON document, hosted by the termiHub maintainer
 //! (or, if the user points the setting elsewhere, by someone they chose), that
@@ -124,7 +123,7 @@ pub struct PluginIndexEntry {
     /// Whether the plugin ships native code (run in a sandboxed plugin process).
     #[serde(default)]
     pub native: bool,
-    /// The build-toolchain record of the native library (ABI 1.1, PLG-013).
+    /// The build-toolchain record of the native library (ABI 1.1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub toolchain: Option<IndexToolchain>,

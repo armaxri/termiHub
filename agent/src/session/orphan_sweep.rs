@@ -1,10 +1,9 @@
-//! One-time sweep of pre-existing orphan session files (#2807, AGT-019
-//! follow-up).
+//! One-time sweep of pre-existing orphan session files (#2807).
 //!
 //! Session recovery reclaims a dead session's `session-<id>.sock` /
 //! `-agent.sock` / `-ki.sock` / `.log` at the point it drops the session's
-//! `state.json` entry (AGT-019), so no *new* orphans are created. Files whose
-//! state entry was lost too (the AGT-017 compounding case) have nothing for
+//! `state.json` entry, so no *new* orphans are created. Files whose
+//! state entry was lost too (the compounding case) have nothing for
 //! recovery to iterate, so they would linger forever. This module finds them.
 //!
 //! It is only the **filesystem** half: [`scan`] groups the session files in a
@@ -50,7 +49,7 @@ pub struct OrphanSweepConfig {
 /// The production sweep: the per-user socket dir, with `DEFAULT_MIN_AGE` (unix only).
 ///
 /// `None` on windows, where a session's named pipes vanish with its daemon and
-/// no files are left to reclaim (AGT-019 is unix-only).
+/// no files are left to reclaim (unix-only).
 pub fn default_config() -> Option<OrphanSweepConfig> {
     #[cfg(unix)]
     {

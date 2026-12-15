@@ -74,7 +74,7 @@ export interface ContentOverlayProps {
 }
 
 /**
- * The single shared content-overlay body skeleton (UISF-008). The terminal
+ * The single shared content-overlay body skeleton. The terminal
  * connect/disconnect overlays, the remote-desktop overlay, and the agent-error
  * tab all rendered the same centred `icon → heading → message → actions` column
  * with per-component class names; this primitive owns that structure once so the

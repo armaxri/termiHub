@@ -122,7 +122,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     setBaselineGroups((prev) => remapWorkspaceTabGroups(prev, remap));
   });
   // The rest of the values the editor was opened with: the draft differing from
-  // the baseline marks the tab dirty (UX2-004).
+  // the baseline marks the tab dirty.
   const [baselineFields, setBaselineFields] = useState<{
     name: string;
     description: string;
@@ -317,7 +317,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
   ]);
 
   // Report unsaved edits like ConnectionEditor does, so the tab-bar close guard
-  // and every bulk close (panel, group, window) see this tab as dirty (UX2-004).
+  // and every bulk close (panel, group, window) see this tab as dirty.
   // A draft carried in from another window is unsaved even before the saved
   // workspace has loaded to compare against (#4500).
   const isDirty = loading
@@ -355,7 +355,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     if (leaf) closeTab(tabId, leaf.id);
   }, [rootPanel, tabId, closeTab]);
 
-  // Cancel shares the tab-bar close guard (UX2-004): with unsaved edits it
+  // Cancel shares the tab-bar close guard: with unsaved edits it
   // raises the unsaved-changes prompt via pendingCloseRequest; otherwise the
   // tab closes at once.
   const handleCancel = useCallback(() => {

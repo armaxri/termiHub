@@ -37,10 +37,10 @@ pub mod tool {
     pub const DNS: &str = "dns";
     /// Wake-on-LAN (one-shot).
     pub const WOL: &str = "wol";
-    /// Open (listening) ports (one-shot, PROD-033). Routed to an agent it lists
+    /// Open (listening) ports (one-shot). Routed to an agent it lists
     /// the **agent host's** listening ports.
     pub const OPEN_PORTS: &str = "open_ports";
-    /// Ping sweep (streamed, PROD-033).
+    /// Ping sweep (streamed).
     pub const PING_SWEEP: &str = "ping_sweep";
     /// HTTP monitor — **not** a registry tool. As of #2592 a monitor *can* run on
     /// an agent, but through the per-monitor `service.*` hosting path

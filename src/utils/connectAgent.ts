@@ -95,7 +95,7 @@ export async function connectAgentWithCredentials(
     await connectRemoteAgent(agent.id, password);
   } catch (err) {
     // Gate the stored-credential replacement on the typed, locale-independent
-    // auth signal (I18N-001), never on the English text of an error.
+    // auth signal, never on the English text of an error.
     if (!resolution.usedStoredCredential || !isAuthFailure(err)) throw err;
     // The saved password is KEPT (#5156): a rejection can be transient, so only
     // the user replaces it, and only after the retry connects.

@@ -74,7 +74,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   // (#4576).
   const listeners = useListenerGroup();
   // Bumped by every Start, so a start that resolves after a newer one began (or
-  // after unmount) can tell it is stale and stop its own task (#4576, FES2-006).
+  // after unmount) can tell it is stale and stop its own task (#4576).
   const runRef = useRef(0);
   // Routes events to the run that owns them (#6362); one gate per Start.
   const gateRef = useRef<TaskEventGate | null>(null);
@@ -214,7 +214,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
     await exportNetworkResults(`ping-${host || "results"}`, pingResultsToCsv(results));
   }, [host, results]);
 
-  // Record every finished run to the local history (PROD-032).
+  // Record every finished run to the local history.
   // The tab shows whether the ping is going, done or failed (#7088).
   useReportNetworkRunState(status);
   useRecordRunOnFinish("ping", status, () => ({

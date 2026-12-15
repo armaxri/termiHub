@@ -81,7 +81,7 @@ export function AgentHeader({
           {/* One row: the toggle (state, name, description, compact markers)
               plus the agent's actions as icons at its end — Connect,
               Reconnect, Set up agent or Cancel; "+" and "…" once connected
-              (R-010 #5702, R-013/R-015 #5851). The name takes the free width. */}
+              (#5702 #5851). The name takes the free width. */}
           <div
             className={`connection-list__group-row${agent.description ? " connection-list__group-row--described" : ""}`}
           >
@@ -101,7 +101,7 @@ export function AgentHeader({
               <Server size={ICON_SIZE.sm} />
               {/* The name and the user's description (#5770) share one text
                   column, so the description starts exactly under the name,
-                  like a connection row's (R-047, #5851). */}
+                  like a connection row's (#5851). */}
               <Tooltip
                 side="right"
                 align="start"

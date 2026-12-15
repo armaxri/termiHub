@@ -1,4 +1,4 @@
-//! Single source of truth for the built-in network-tool Tauri events (DUP-027).
+//! Single source of truth for the built-in network-tool Tauri events.
 //!
 //! The desktop surfaces streaming network diagnostics (port scan, ping,
 //! traceroute, ping sweep) to the frontend as Tauri events. A tool runs from a

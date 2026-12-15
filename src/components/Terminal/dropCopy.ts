@@ -252,7 +252,7 @@ export function sessionEndSeparator(input: {
 
 /**
  * The marker written after a successful reconnect (#5660). It says what the new
- * session lost (#5831, R-101): SSH and an agent open a new remote shell (#5953),
+ * session lost (#5831): SSH and an agent open a new remote shell (#5953),
  * telnet a new telnet session and any other session starts afresh, so running
  * programs are gone; a serial device is reopened and keeps the plain marker. A
  * local process was restarted, not reconnected (#5955): its marker says so.

@@ -1,7 +1,7 @@
 name: Release MSI Prerelease Dry Run
 
 # Prove a semver-prerelease version builds the Windows MSI (#4442, follow-up to
-# #4283 / PKG2-003). Tauri's WiX bundler rejects an app version such as
+# #4283). Tauri's WiX bundler rejects an app version such as
 # 0.0.0-beta.1, so release.yml's Windows leg maps every tag with
 # scripts/internal/msi-version.mjs and merges the result as
 # bundle.windows.wix.version through a generated --config fragment. A release dry

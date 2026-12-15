@@ -1,4 +1,4 @@
-//! Shared intent-payload extraction helpers (TAURI-010).
+//! Shared intent-payload extraction helpers.
 //!
 //! Every projection domain (`src-tauri/src/*_projection/projection.rs`) parses
 //! the same primitive fields out of an [`Intent`]'s JSON `payload` — a required

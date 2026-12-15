@@ -1171,7 +1171,7 @@ impl ConnectionManager {
     }
 
     /// Rewrite legacy plugin connection-type ids in freshly imported connections
-    /// to their stable `plugin:<plugin-id>:<type>` form (PLG-007, #3343), so an
+    /// to their stable `plugin:<plugin-id>:<type>` form (#3343), so an
     /// export written before the namespacing binds to the installed plugin. Same
     /// rules as the `connections.json` load pass: an id whose plugin is not
     /// installed is kept unchanged.
@@ -1981,7 +1981,7 @@ fn load_single_external_file(
 /// `file_scope` (#3591).
 ///
 /// With a `resolver`, legacy plugin connection-type ids are rewritten to their
-/// stable `plugin:<plugin-id>:<type>` form (PLG-007, #3343) and the file is
+/// stable `plugin:<plugin-id>:<type>` form (#3343) and the file is
 /// rewritten (best-effort) so the resolution sticks. An id whose plugin is not
 /// installed is kept unchanged, exactly as in `connections.json`.
 pub(crate) fn try_load_external_file(
@@ -1994,7 +1994,7 @@ pub(crate) fn try_load_external_file(
     let data = std::fs::read_to_string(file_path)
         .with_context(|| format!("Failed to read external file: {}", file_path))?;
 
-    // Version gate (PER2-005): a file written by a newer termiHub is refused
+    // Version gate: a file written by a newer termiHub is refused
     // here — never parsed into this build's shape and rewritten below.
     let ext_store = ExternalConnectionStore::parse_gated(&data)
         .with_context(|| format!("Failed to parse external file: {}", file_path))?;
@@ -2042,8 +2042,8 @@ pub(crate) fn try_load_external_file(
         // The file's own folders are kept so foldered connections survive the
         // rewrite.
         let cleaned_tree = build_tree(&connections, &folders);
-        // The file's own version and unknown top-level fields are kept
-        // (PER2-005), not re-stamped as "2" and dropped.
+        // The file's own version and unknown top-level fields are kept,
+        // not re-stamped as "2" and dropped.
         let cleaned_store = ExternalConnectionStore {
             children: cleaned_tree,
             ..ext_store
@@ -2792,7 +2792,7 @@ mod tests {
     // Regression: a thread that panics while holding the store mutex must not
     // cascade that panic to every later connection access. The lock guards use
     // `.unwrap_or_else(|e| e.into_inner())`, so a poisoned lock degrades to its
-    // inner value instead of re-panicking (ERR-001 / TAURI-004).
+    // inner value instead of re-panicking.
     #[test]
     fn poisoned_lock_recovers_instead_of_cascading() {
         let dir = tempfile::tempdir().unwrap();
@@ -3627,7 +3627,7 @@ mod tests {
         );
     }
 
-    // ── PLG-007 legacy plugin type ids in external files + imports (#3343) ──
+    // ── Legacy plugin type ids in external files + imports (#3343) ──
 
     /// A connection of `type_id` named `name` (id = name), optionally foldered.
     fn typed_conn(name: &str, type_id: &str, folder: Option<&str>) -> SavedConnection {

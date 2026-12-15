@@ -263,7 +263,7 @@ pub async fn network_dns_lookup(
 // ── Open Ports ───────────────────────────────────────────────────────────────
 
 /// List listening ports as a bare `OpenPort[]` — this computer's, or the
-/// **agent host's** when the tool runs on an agent (PROD-033).
+/// **agent host's** when the tool runs on an agent.
 #[tauri::command]
 pub async fn network_open_ports(
     manager: State<'_, Arc<NetworkManager>>,
@@ -461,7 +461,7 @@ fn optional_label(value: Option<String>) -> Option<String> {
 }
 
 /// Build the config for a new monitor from the start command's arguments,
-/// applying the defaults. `allow_private_network` is the SEC-008 opt-in the
+/// applying the defaults. `allow_private_network` is the opt-in the
 /// panel's "Private network" checkbox sends (#4017); absent means blocked.
 fn http_monitor_start_config(
     url: String,
@@ -555,7 +555,7 @@ pub fn network_http_monitor_list(
     Ok(manager.list_http_monitors())
 }
 
-// ── Run history (PROD-032) ───────────────────────────────────────────────────
+// ── Run history ──────────────────────────────────────────────────────────────
 
 /// List recorded network-tool runs, newest first — every tool, or one `tool`.
 #[tauri::command]
@@ -621,7 +621,7 @@ pub fn clear_http_monitor_history(
 mod tests {
     use super::*;
 
-    /// Regression (#4017): the start command dropped the SEC-008 opt-in, so a
+    /// Regression (#4017): the start command dropped the opt-in, so a
     /// monitor could never target loopback/private hosts from the UI.
     #[test]
     fn http_monitor_start_config_forwards_the_private_network_opt_in() {

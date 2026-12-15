@@ -71,7 +71,7 @@ pub async fn run_stdio_loop(
     // Test-only (#1546): arm the deferred-update E2E hook when the env gate is
     // set. Seeded AFTER `SessionManager::new` so the #1551 startup prune has
     // already run and cannot sweep the record we just staged. Compiled out of
-    // release builds entirely (AGT-008): `TestUpdateHook` is an inert no-op that
+    // release builds entirely: `TestUpdateHook` is an inert no-op that
     // never reads the environment there, so this is a completely untouched code
     // path in production.
     let test_update = crate::update::TestUpdateHook::from_env();
@@ -90,7 +90,7 @@ pub async fn run_stdio_loop(
         shutdown.child_token(),
     ));
 
-    // Per-process update auth token (AGT-003, #3213): the update RPCs require
+    // Per-process update auth token (#3213): the update RPCs require
     // it on top of the release signature. A failure to write it is not fatal
     // for the session transport — the handler then simply refuses every update
     // RPC (fail closed), which is logged here.

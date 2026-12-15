@@ -4,7 +4,7 @@ import { join, dirname, relative, sep } from "path";
 import { fileURLToPath } from "url";
 
 /**
- * Takeover audit (#3395, SM-003 single-attach — maintainer decision
+ * Takeover audit (#3395 single-attach — maintainer decision
  * 2026-09-26): taking over another desktop's session must always be explicit.
  * The frontend may reach the backend's takeover attach only through the two
  * explicit, user-initiated actions — the evicted tab's **Reclaim** button and

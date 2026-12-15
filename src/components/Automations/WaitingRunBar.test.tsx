@@ -154,9 +154,9 @@ describe("the bar", () => {
 
   it("leads to the terminal that waits when it does not show, and says it once", async () => {
     const wait = startWait("b");
-    // The bar is enough: no message beside it (C-009).
+    // The bar is enough: no message beside it.
     expect(toast.info).not.toHaveBeenCalled();
-    // Shown first: Continue would type into a terminal nobody sees (B-001).
+    // Shown first: Continue would type into a terminal nobody sees.
     expect(query("automation-wait-continue-b")).toBeNull();
     expect(query("automation-wait-show-b")?.textContent).toBe("Show db-1");
     expect(query("automation-wait-message-b")?.textContent).toBe(
@@ -416,7 +416,7 @@ describe("Continue", () => {
     prompt = "$ ";
     act(() => store().recheckWaitingPrompts());
     expect(query("automation-wait-continue-a")?.textContent).toBe("Continue");
-    // Else a doubting user types it again, into a shell (C-006).
+    // Else a doubting user types it again, into a shell.
     expect(query("automation-wait-message-a")?.textContent).toBe(
       "No password prompt any more. Press Continue to go on."
     );
@@ -426,7 +426,7 @@ describe("Continue", () => {
     expect(wait.result).toBeUndefined();
   });
 
-  it("from anywhere else only shows the terminal that waits (B-001)", async () => {
+  it("from anywhere else only shows the terminal that waits", async () => {
     const wait = startWait("b");
     const shown: string[] = [];
     const listen = (e: Event) => shown.push((e as CustomEvent<{ tabId: string }>).detail.tabId);

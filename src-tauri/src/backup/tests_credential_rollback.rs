@@ -1,5 +1,5 @@
 //! A restore whose startup swap fails must also revert the credentials it
-//! imported (PER2-006, #4295): the stores are rolled back at the next start,
+//! imported (#4295): the stores are rolled back at the next start,
 //! so the credential vault is put back from the copy the restore took before
 //! importing, and the warning only promises unchanged data when that is true.
 

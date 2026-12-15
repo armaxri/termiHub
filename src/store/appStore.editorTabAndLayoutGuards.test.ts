@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 /**
- * Branch-coverage suite (#3027, TFE-005 follow-up) for guard / focus-existing
+ * Branch-coverage suite (#3027) for guard / focus-existing
  * branches in `appStore.ts` that the existing error-branch suites leave dark:
  *
  *  - `openTunnelEditorTab` / `openWorkspaceEditorTab`: the "an editor for this id
@@ -146,7 +146,7 @@ describe("appStore — openServerEditorTab (#6028)", () => {
   });
 });
 
-describe("appStore — openTunnelEditorTab connection prefill (PROD-023)", () => {
+describe("appStore — openTunnelEditorTab connection prefill", () => {
   function editorMetas() {
     return allTabs()
       .filter((t) => t.contentType === "tunnel-editor")

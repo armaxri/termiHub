@@ -4,7 +4,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 
 /**
- * Register an async Tauri listener with the disposed guard (FEC-017, FEC2-005).
+ * Register an async Tauri listener with the disposed guard.
  *
  * `register` resolves to the listener's unlisten fn some time after it is
  * called. The returned dispose fn may run before that happens (React

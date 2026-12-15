@@ -1,9 +1,8 @@
-//! Thin process-operations facade over a session's process-manager capability
-//! (PROD-0028).
+//! Thin process-operations facade over a session's process-manager capability.
 //!
 //! Mirrors [`FileOps`](super::file_ops) but, because a `list_processes` /
 //! `kill_process` may be a slow exec / SSH round-trip, it follows the monitoring
-//! discipline (CONC-007) rather than the file-ops one: the owned
+//! discipline rather than the file-ops one: the owned
 //! [`ProcessManager`] handle is cloned out from **under** the `sessions` lock,
 //! the lock is released, and only then is the possibly-slow call awaited — so a
 //! process refresh never stalls every other session operation.

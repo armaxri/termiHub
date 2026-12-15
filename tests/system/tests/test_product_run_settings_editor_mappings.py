@@ -58,7 +58,7 @@ def test_the_grade_filters_on_a_real_built_in_term():
 
 
 def test_an_unfolded_table_fails():
-    # R-029: the ~2600 px built-in table dominating the page.
+    # The ~2600 px built-in table dominating the page.
     m = _good()
     m["disclosure"]["expanded"] = "true"
     m["collapsed_table"] = True
@@ -123,7 +123,7 @@ def test_a_filter_with_no_rows_fails():
 
 
 def test_a_free_text_language_fails():
-    # R-102: a typo silently saves an unknown language.
+    # A typo silently saves an unknown language.
     m = _good()
     m["legacy_language_input"] = True
     m["language_select"] = False

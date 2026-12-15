@@ -134,7 +134,7 @@ describe("import", () => {
     expect(query("automation-import-copies")).toBeNull();
   });
 
-  it("says per automation what is off, runs programs, was removed and is missing (A-049)", async () => {
+  it("says per automation what is off, runs programs, was removed and is missing", async () => {
     await importJson({
       version: 1,
       automations: [
@@ -180,7 +180,7 @@ describe("import", () => {
     ).toBeTruthy();
   });
 
-  it("counts what it did not take from a newer build, and names each part (A-050)", async () => {
+  it("counts what it did not take from a newer build, and names each part", async () => {
     await importJson({
       version: 1,
       automations: [

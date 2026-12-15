@@ -1,5 +1,5 @@
 /**
- * The root store's startup subscriptions (ARCH-001/FES-011, #2881): the
+ * The root store's startup subscriptions (#2881): the
  * active-workspace name sync, the split-mark tracker, the region→store layout
  * mirror with its dangling-layout reconcile, the initial region seed, the
  * projected restore-summary renderer, and the reconnect observer. Moved verbatim
@@ -70,7 +70,7 @@ function wireSessionReconnectObserver(): void {
           // terminal and drop its scrollback (#7394).
           if (life.agentReconnect) continue;
           // The region is shared across windows, so it carries other windows'
-          // tabs too. Only re-drive a tab this window owns (FES2-004, #4388):
+          // tabs too. Only re-drive a tab this window owns (#4388):
           // re-driving a foreign tab would arm a connecting deadline and bump
           // per-tab maps for a tab id this window never closes or prunes. The
           // owning window's observer handles its own tabs.
@@ -137,7 +137,7 @@ function trackSplitMarks(): void {
 // emits synchronously) and the non-intent writers reseed the region; this handler
 // copies the resulting view into `layoutView`, from which every read composes.
 //
-// Reconcile, never freeze (SM-024, #3336). An absent/empty view has nothing to
+// Reconcile, never freeze (#3336). An absent/empty view has nothing to
 // derive a tree from and is ignored (logged). A view referencing tabs absent from
 // `tabContent` is still **applied** — `getComposedLayout` drops the dangling tabs
 // when it composes — so `appStore` always follows the authoritative structure
@@ -182,7 +182,7 @@ function scheduleDanglingLayoutReconcile(): void {
 
 /**
  * Converge the region when `appStore`'s applied view still references tabs this
- * client has no content for once the turn has settled (SM-024): the rendered tree
+ * client has no content for once the turn has settled: the rendered tree
  * already omits them (see {@link getComposedLayout}); reseed the region to that
  * reconciled tree so the authoritative layout drops the unrenderable refs too, and
  * log the dropped ids so the recovery is visible in the LogViewer. A no-op when
@@ -252,7 +252,7 @@ function renderProjectedRestoreSummary(settlement: ProjectedSettlement): void {
  */
 /**
  * Forget module state keyed by a session or tab id once that session or tab
- * left this window (#7329, REL-28): see {@link createDepartedWatcher}. Only a
+ * left this window (#7329): see {@link createDepartedWatcher}. Only a
  * change of the layout view or of the tab content can change which tabs and
  * sessions the window shows, so every other store update is skipped.
  */

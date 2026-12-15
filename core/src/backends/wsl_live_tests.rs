@@ -22,7 +22,7 @@
 //!   a plain file is staged, a cancel keeps it byte for byte, the swap moves
 //!   the partial over it and keeps its mode, and a symbolic link or a file
 //!   with a second hard link is written in place.
-//! - **Queued folder copy (#3567, PARITY-004)** — a folder with a file above the
+//! - **Queued folder copy (#3567)** — a folder with a file above the
 //!   direct-copy threshold round-trips Windows → WSL → Windows through the
 //!   local transfer queue, using the `//wsl$/<distro>/…` paths the frontend
 //!   passes.

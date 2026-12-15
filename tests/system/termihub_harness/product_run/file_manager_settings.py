@@ -28,11 +28,11 @@ TITLE = "Open in termiHub"
 SETTINGS_PATH = f"Settings ▸ {TITLE}"
 #: The separator the rest of the app uses; the offer used "›" before #5845.
 OLD_SEPARATOR = "›"
-#: Jargon the page must not use any more (R-032).
+#: Jargon the page must not use any more.
 OLD_WORDS = ("Fallback", "Not registered", "Reinstall", "Uninstall", "File manager integration")
-#: The nav icon is 16px; below this it reads as a dot (R-105, R-138).
+#: The nav icon is 16px; below this it reads as a dot.
 MIN_ICON_SIZE = 14.0
-#: Most space allowed between "Not now" and the primary button (R-035).
+#: Most space allowed between "Not now" and the primary button.
 MAX_BUTTON_GAP = 24.0
 
 NAV = "settings-nav-shell-integration"
@@ -262,7 +262,7 @@ def offer_problems(m: dict, place: Optional[str] = None) -> list[str]:
 
 
 def later_note_problems(text: Optional[str]) -> list[str]:
-    """Problems with the note "Not now" leaves (R-108): it must say where the offer lives."""
+    """Problems with the note "Not now" leaves: it must say where the offer lives."""
     if not text:
         return ["nothing says where to find the offer after Not now"]
     if SETTINGS_PATH not in text:

@@ -1,4 +1,4 @@
-"""SSH baseline system tests (ported from infrastructure/ssh-baseline.test.js).
+"""SSH baseline system tests.
 
 Covers key auth, graceful disconnect, command output, immediate input, and a
 connection-failure case against the Docker SSH containers.

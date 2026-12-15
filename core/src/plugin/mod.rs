@@ -174,7 +174,7 @@ pub use signature::{
 pub use signer_change::{
     classify_signer_change, InstalledSigner, PackageSigner, SignerChange, SignerChangeKind,
 };
-/// The one authoritative plugin version: the native plugin ABI (PLG-002).
+/// The one authoritative plugin version: the native plugin ABI.
 pub use termihub_plugin_api::{
     AbiIncompatibility, AbiVersion, PanicStrategy, Toolchain, ToolchainIncompatibility, ABI_1_1,
     CURRENT_PLUGIN_ABI_VERSION,

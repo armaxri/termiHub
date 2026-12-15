@@ -1,5 +1,5 @@
 //! The **build-toolchain record** a plugin reports and the host enforces
-//! (PLG-013, added in ABI **1.1**).
+//! (added in ABI **1.1**).
 //!
 //! # Why the toolchain matters when the ABI is `#[repr(C)]`
 //!

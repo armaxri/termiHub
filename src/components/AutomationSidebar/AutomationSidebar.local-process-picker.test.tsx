@@ -156,7 +156,7 @@ describe("run picker and the local-process gate (#5988)", () => {
     await flushAsync();
   }
 
-  it("off: the row says that it cannot run, and nothing offers to (A-016)", async () => {
+  it("off: the row says that it cannot run, and nothing offers to", async () => {
     seedSettings({ experimentalFeaturesEnabled: false });
     await act(async () => root.render(withTooltip(<AutomationSidebar />)));
     await flushAsync();

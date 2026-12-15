@@ -17,7 +17,7 @@ appended (different bytes and SHA-256, still a launchable agent), signs it the
 way release CI does but with the committed TEST-ONLY key
 (``agent/keys/test-only/``), and arms the env hook with the staged path and
 digest. Only a ``test-hooks`` agent trusts that key; the apply runs the unchanged
-production confinement (AGT-003), digest (AGT-004) and signature (AGT-005)
+production confinement, digest and signature
 gates. Shipped agents never embed the key (CI:
 ``scripts/internal/assert-no-test-signing-key.sh``).
 
@@ -69,7 +69,7 @@ from termihub_harness.shell import ShellCommands
 pytestmark = pytest.mark.integration
 
 # The installed agent, the staged signed update (inside the agent's own
-# ``<config>/updates`` staging root, so AGT-003 confinement accepts it) and the
+# ``<config>/updates`` staging root, so confinement accepts it) and the
 # agent's ``state.json`` are paths on the fixture's :class:`AgentSwapHost`: the
 # ``update-swap`` container, or the native ``swap`` variant on macOS (#5444).
 

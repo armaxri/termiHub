@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Summarize a `pnpm audit --json` payload for the full-tree audit step in
-// security-audit.yml (SUP-008, #3755 / CI-012). Dev-dependency advisories do not
+// security-audit.yml (#3755). Dev-dependency advisories do not
 // ship, so in general they only warn: the step writes a per-severity count to the
 // job summary and emits a GitHub warning annotation when any high or critical
 // advisory is present.

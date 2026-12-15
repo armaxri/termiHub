@@ -21,7 +21,7 @@ const automation = (over: Partial<Automation> = {}): Automation => ({
 const runs = (command: string) => automation({ steps: [{ kind: "send-command", command }] });
 const nobody = () => undefined;
 
-describe("values nobody is there to enter (A-047)", () => {
+describe("values nobody is there to enter", () => {
   it("a required value without a default keeps it from running", () => {
     const asks = automation({ parameters: [{ name: "env", type: "string", required: true }] });
     expect(unattendedParamValues(asks.parameters!)).toEqual({ missing: "env" });
@@ -66,7 +66,7 @@ describe("values nobody is there to enter (A-047)", () => {
   });
 });
 
-describe("a password nobody is there to enter (A-047)", () => {
+describe("a password nobody is there to enter", () => {
   const note = (a: Automation, resolve: (id: string) => Automation | undefined = nobody) =>
     unattendedPasswordNote(a, resolve);
 

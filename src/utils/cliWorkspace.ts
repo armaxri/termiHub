@@ -17,7 +17,7 @@ export interface LaunchWorkspaceByNameOptions {
   reload?: boolean;
   /**
    * Route through the guarded `requestLaunchWorkspace`, which asks before ending
-   * live sessions (UX2-002). Set for a forwarded launch into a running instance;
+   * live sessions. Set for a forwarded launch into a running instance;
    * the startup path leaves it off, since nothing is live at boot.
    */
   confirmIfLive?: boolean;

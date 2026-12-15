@@ -797,7 +797,7 @@ fn replace_sigsys_handler() -> Result<String, String> {
     Err("no seccomp trap on this platform".to_owned())
 }
 
-/// Watch `path` with inotify (#4342, SEC2-006): a sandboxed plugin must not
+/// Watch `path` with inotify (#4342): a sandboxed plugin must not
 /// learn the names of files the user creates or opens outside its folders.
 #[cfg(target_os = "linux")]
 fn inotify_watch(path: &str) -> Result<String, String> {
@@ -831,8 +831,8 @@ fn inotify_watch(_path: &str) -> Result<String, String> {
     Err("no inotify on this platform".to_owned())
 }
 
-/// macOS probes: the platform certificate verifier (must work, #4342
-/// PLG2-004) and other processes' information (must not, SEC2-008).
+/// macOS probes: the platform certificate verifier (must work, #4342)
+/// and other processes' information (must not).
 #[cfg(target_os = "macos")]
 mod macos {
     use std::ffi::{c_char, c_int, c_long, c_uint, c_void};

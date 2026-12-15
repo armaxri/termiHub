@@ -50,7 +50,7 @@ export interface EmptyWindowStateProps {
 }
 
 /**
- * First-class empty-window call-to-action (#1902, epic #1899; onboarding UX-003).
+ * First-class empty-window call-to-action (#1902, epic #1899).
  *
  * A native window can exist with **zero tabs** — right after *New Window*, or
  * after its last tab is moved or closed. Rather than an accidental blank pane,
@@ -64,10 +64,10 @@ export interface EmptyWindowStateProps {
  *
  * - **≥1 saved connection:** up to five of them, most recently opened first,
  *   as one-click buttons that connect exactly like the sidebar. No generic
- *   "Open connection…" and no "New connection" (the sidebar has one, R-107).
+ *   "Open connection…" and no "New connection" (the sidebar has one).
  * - **No saved connection** (a fresh or wiped profile): a welcome that says what
  *   termiHub is for, with **one** primary button, "New connection" (#6578);
- *   "New terminal" and "Restore from backup…" (R-085) are secondary. Under them,
+ *   "New terminal" and "Restore from backup…" are secondary. Under them,
  *   the import route ({@link FirstRunImportActions}): a MobaXterm configuration
  *   or `~/.ssh/config` hosts found on this computer, or a link to Settings ▸
  *   Import & migration. Last, one muted line says termiHub checks GitHub for

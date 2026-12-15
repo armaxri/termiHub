@@ -94,7 +94,7 @@ function revealAction(filePath: string): NonNullable<ToastOptions["action"]> {
 }
 
 /**
- * Back up to one file (PROD-068), step by step (#5847): choose the parts, set
+ * Back up to one file, step by step (#5847): choose the parts, set
  * the backup passphrase that locks the whole file, and — only when credentials
  * from the master-password vault are included — enter the master password.
  * Only ciphertext of any secret ever reaches the frontend or the disk.

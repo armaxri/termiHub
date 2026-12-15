@@ -1,5 +1,5 @@
 /**
- * The root store as seen by the helper modules (ARCH-001/FES-011, #2881).
+ * The root store as seen by the helper modules (#2881).
  *
  * A few helpers read the live store (e.g. {@link import("./reconnectHelpers").isResilientReconnectTabId}),
  * but they are imported by the slices that `appStore.ts` composes, so they must

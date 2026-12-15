@@ -58,7 +58,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
     <>
       <div className="settings-panel__category">
         <SettingsSectionHeading>Terminal</SettingsSectionHeading>
-        {/* Looked for here first; it lives with the theme (#5860, G-010). */}
+        {/* Looked for here first; it lives with the theme (#5860). */}
         {!visibleFields && (
           <p
             className="settings-panel__description settings-panel__link-line"

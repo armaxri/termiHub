@@ -170,7 +170,7 @@ describe("stepSummary (#5637)", () => {
         then: [{ kind: "wait", delayMs: 1 }],
       })
     ).toBe("If ${x} equals 1 · 1 step");
-    // The other branch counts too (B-020).
+    // The other branch counts too.
     expect(
       stepSummary({
         kind: "conditional",
@@ -185,7 +185,7 @@ describe("stepSummary (#5637)", () => {
     expect(stepSummary({ kind: "wait-for-output", pattern: "^ok$", isRegex: true })).toBe("/^ok$/");
   });
 
-  it("shows durations in seconds (R-167)", () => {
+  it("shows durations in seconds", () => {
     expect(stepSummary({ kind: "wait", delayMs: 1200 })).toBe("1.2 s");
     expect(stepSummary({ kind: "wait-for-output", pattern: "ok", timeoutMs: 30000 })).toBe(
       "ok · 30 s"

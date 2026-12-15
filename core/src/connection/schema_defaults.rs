@@ -5,7 +5,7 @@
 //! derive defaults, evaluate visibility conditions, and detect password-prompt
 //! requirements.
 //!
-//! During the stateless-UI migration (#2139, Phase 0) the TypeScript version
+//! During the stateless-UI migration (#2139) the TypeScript version
 //! stays authoritative; this port runs behind it and is proven equivalent via
 //! golden-vector fixtures (`core/tests/fixtures/golden/schema_defaults/`) that
 //! are extracted from the authoritative TS suite (`schemaDefaults.test.ts`), so

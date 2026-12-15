@@ -1,5 +1,5 @@
 //! The authoritative, shared session-lifecycle state machine behind the
-//! `session-lifecycle` projection region (#2152, Phase 4 step 1 of #2139).
+//! `session-lifecycle` projection region (#2152, #2139).
 //!
 //! Models the connect / reconnect / disconnect / error state machine the
 //! frontend currently drives per session (`appStore` `terminalConnecting`,
@@ -19,7 +19,7 @@
 //! in "view mode") are *not* lifecycle and stay a frontend concern under partial
 //! projection.
 //!
-//! # Keyed per tab, single-attach across desktops (SM-003)
+//! # Keyed per tab, single-attach across desktops
 //!
 //! The region is keyed by the frontend **tab id**, which is per desktop — it is
 //! *not* a cross-desktop view of a daemon session. Two desktops attached to the
@@ -53,11 +53,11 @@ use termihub_core::reconnect_backoff::{
 };
 
 /// The retry policy of a terminal tab's reconnect loop — the shared
-/// `RECONNECT_POLICY` (SM-020, #3730), the same one the agent transport,
+/// `RECONNECT_POLICY` (#3730), the same one the agent transport,
 /// tunnels, graphical sessions and monitoring follow.
 pub const TERMINAL_RECONNECT_POLICY: BackoffConfig = policy_for(ReconnectKind::Terminal);
 
-/// The canonical session-lifecycle status now lives in `core` (SM-020 slice 0)
+/// The canonical session-lifecycle status now lives in `core`
 /// so monitoring / graphical consumers can share one vocabulary; it is
 /// re-exported here so every existing session call site is unchanged. See
 /// [`termihub_core::connection::lifecycle`] for the definition and the
@@ -276,7 +276,7 @@ struct Inner {
     config: BackoffConfig,
     rand: RandFn,
     /// Keys of `sessions` touched since the last [`SessionLifecycleStore::drain_delta`]
-    /// (PERF-006, rollout of #2878). A superset of the actually-changed keys is
+    /// (rollout of #2878). A superset of the actually-changed keys is
     /// always safe: an unchanged key contributes an empty sub-diff and never
     /// reorders the rest.
     dirty: HashSet<String>,
@@ -293,7 +293,7 @@ struct Inner {
 
 /// A serialized description of the region entries touched since the previous
 /// [`SessionLifecycleStore::drain_delta`] — the input to the region's incremental
-/// publish (PERF-006, rollout of #2878). Built in O(touched entries), not
+/// publish (rollout of #2878). Built in O(touched entries), not
 /// O(whole region). A `None` value marks a session that is now **absent**
 /// (removed), so the projection emits a `remove` for it.
 #[derive(Debug, Default)]
@@ -380,7 +380,7 @@ impl SessionLifecycleStore {
     /// engine a `Success` so the attempt counter resets.
     pub fn connected(&self, session_id: &str) {
         let mut inner = self.lock();
-        // SM-003: an evicted tab is resolved only by an explicit Reclaim
+        // An evicted tab is resolved only by an explicit Reclaim
         // ([`reclaimed`](Self::reclaimed)); a stray `connected` (e.g. an agent
         // recovery resolve) must not silently re-claim it.
         if is_evicted(&inner, session_id) {
@@ -396,7 +396,7 @@ impl SessionLifecycleStore {
         } else {
             INITIAL_RECONNECT_STATE
         };
-        // No-op for an unknown/removed session (SM-006): only `connect` creates an
+        // No-op for an unknown/removed session: only `connect` creates an
         // entry, so a late `connected` for a tab the user already closed can never
         // resurrect a phantom one.
         if let Some(entry) = inner.sessions.get_mut(session_id) {
@@ -422,14 +422,14 @@ impl SessionLifecycleStore {
         apply_connect_failed(&mut self.lock(), session_id, error);
     }
 
-    /// The initial connect was **rejected by authentication** (SM-005). Folds the
+    /// The initial connect was **rejected by authentication**. Folds the
     /// distinct terminal [`SessionStatus::AuthFailed`] with the message. Identical
     /// to [`connect_failed`](Self::connect_failed) except for the terminal status:
     /// an auth rejection is non-retryable, so — like the initial-connect failure —
     /// the reconnect engine stays idle (no loop was ever armed for an initial
     /// connect) and the frontend surfaces a "fix credentials & manually reconnect"
     /// treatment rather than a transient "reconnect failed". Same no-op-on-unknown
-    /// guard (SM-006): only `connect` creates an entry.
+    /// guard: only `connect` creates an entry.
     pub fn connect_auth_failed(&self, session_id: &str, error: Option<String>) {
         let mut inner = self.lock();
         inner.dirty.insert(session_id.to_string());
@@ -475,7 +475,7 @@ impl SessionLifecycleStore {
         inner.dirty.insert(session_id.to_string());
     }
 
-    /// A reconnect attempt was **rejected by authentication** (SM-005). Unlike
+    /// A reconnect attempt was **rejected by authentication**. Unlike
     /// [`reconnect_failed`](Self::reconnect_failed) — whose transient failure arms
     /// the next backoff window until the attempt budget is exhausted — an auth
     /// rejection is non-retryable, so this stops the loop **immediately** and folds
@@ -488,14 +488,14 @@ impl SessionLifecycleStore {
     /// secret-scrub ([`crate::session_projection::redrive`]) fires exactly as an
     /// exhausted loop would — no resolved secret outlives the terminated loop.
     ///
-    /// Keeps the same still-current-run guard as `reconnect_failed` (TBE-011): a
+    /// Keeps the same still-current-run guard as `reconnect_failed`: a
     /// stale auth failure arriving after the loop was cancelled / settled /
     /// superseded (phase no longer `Connecting`) is a no-op, so it never resurrects
     /// a user-stopped tab.
     pub fn reconnect_auth_failed(&self, session_id: &str, error: Option<String>) {
         let mut inner = self.lock();
         let current = reconnect_of(&inner, session_id);
-        // Still-current-run guard (TBE-011): only settle an attempt actually in
+        // Still-current-run guard: only settle an attempt actually in
         // flight. Mirrors `reconnect_failed`'s phase guard.
         if current.phase != ReconnectPhase::Connecting {
             return;
@@ -550,7 +550,7 @@ impl SessionLifecycleStore {
     /// disconnect overlay and the resilient-reconnect loop are distinct).
     pub fn dropped(&self, session_id: &str, error: Option<String>) {
         let mut inner = self.lock();
-        // SM-003: a drop of an evicted tab is not a reason to reconnect — a
+        // A drop of an evicted tab is not a reason to reconnect — a
         // follow-up `reconnect` would re-take control from the other desktop.
         if is_evicted(&inner, session_id) {
             return;
@@ -562,7 +562,7 @@ impl SessionLifecycleStore {
             return;
         }
         inner.dirty.insert(session_id.to_string());
-        // No-op for an unknown/removed session (SM-006): a drop only fires for a
+        // No-op for an unknown/removed session: a drop only fires for a
         // tab that already folded `connect`, so a late `dropped` arriving after the
         // user closed the tab (`remove`) must not resurrect a phantom entry.
         if let Some(entry) = inner.sessions.get_mut(session_id) {
@@ -587,7 +587,7 @@ impl SessionLifecycleStore {
     /// no-op in the engine (the loop is already running).
     pub fn reconnect(&self, session_id: &str) {
         let mut inner = self.lock();
-        // SM-003: Evicted is terminal until user action. Arming the reconnect
+        // Evicted is terminal until user action. Arming the reconnect
         // loop would re-attach (a takeover) and ping-pong control between two
         // desktops, so the loop never starts from Evicted.
         if is_evicted(&inner, session_id) {
@@ -610,7 +610,7 @@ impl SessionLifecycleStore {
         agent_reconnect::leave(&mut inner, session_id);
         let current = reconnect_of(&inner, session_id);
         let reconnect = inner.reconnect_event(current, ReconnectEvent::Drop);
-        // No-op for an unknown/removed session (SM-006): a reconnect loop only arms
+        // No-op for an unknown/removed session: a reconnect loop only arms
         // for a tab that already folded `connect`, so a late `reconnect` for a tab
         // the user already closed must not resurrect a phantom entry.
         if let Some(entry) = inner.sessions.get_mut(session_id) {
@@ -661,7 +661,7 @@ impl SessionLifecycleStore {
     /// backoff loop when the live session did not survive — the region is never
     /// left stuck reconnecting. Creates the entry lazily (mirrors the other folds).
     ///
-    /// Only a live tab enters it (SM2-002, #4305): `Connecting`, `Connected`, an
+    /// Only a live tab enters it (#4305): `Connecting`, `Connected`, an
     /// already-`Reconnecting` tab, or one the store does not know yet. A tab that
     /// has ended — user-stopped, failed, auth-failed, session-lost — or is
     /// `Evicted` is left alone: folding it back to `Reconnecting` would let the
@@ -770,7 +770,7 @@ impl SessionLifecycleStore {
     pub fn reconnect_failed(&self, session_id: &str, error: Option<String>) {
         let mut inner = self.lock();
         let current = reconnect_of(&inner, session_id);
-        // Still-current-run guard (TBE-011): a `Failure` only settles an attempt
+        // Still-current-run guard: a `Failure` only settles an attempt
         // that is actually in flight (`Connecting`). A stale failure arriving
         // after the loop was cancelled, settled, or superseded by a newer run
         // finds the reducer a no-op — but without this guard the `else` branch
@@ -993,7 +993,7 @@ impl SessionLifecycleStore {
 
     /// The session's sandboxed plugin process failed (#4188): record why, for
     /// the crash overlay. Pure metadata — the accompanying drop fold settles
-    /// the status. A no-op for an unknown/removed session (SM-006).
+    /// the status. A no-op for an unknown/removed session.
     pub fn plugin_exited(&self, session_id: &str, exit: PluginSessionExit) {
         let mut inner = self.lock();
         let Some(entry) = inner.sessions.get_mut(session_id) else {
@@ -1007,7 +1007,7 @@ impl SessionLifecycleStore {
     /// interactive shell while SFTP works, and kept the session up for files.
     /// Pure metadata: the status stays as it is (the session is live) and the
     /// reconnect engine is untouched, so nothing reconnects or loops. A no-op for
-    /// an unknown/removed session (SM-006) — a late fold for a tab the user
+    /// an unknown/removed session — a late fold for a tab the user
     /// already closed must not resurrect it.
     pub fn files_only(&self, session_id: &str) {
         let mut inner = self.lock();
@@ -1027,7 +1027,7 @@ impl SessionLifecycleStore {
     /// replacement shell. Resets the reconnect loop to idle, clears the
     /// re-attach id (the backend session is gone), and records `Unexpected` as the
     /// end reason (the live process was lost, not user-ended). A no-op for an
-    /// unknown/removed session (SM-006): it never creates the entry and must not
+    /// unknown/removed session: it never creates the entry and must not
     /// resurrect a removed one. Unconditional otherwise — the agent-recovery
     /// callers use [`session_lost_if_reconnecting`](Self::session_lost_if_reconnecting)
     /// so a tab the user stopped or that already ended is never relabelled.
@@ -1037,7 +1037,7 @@ impl SessionLifecycleStore {
 
     /// [`session_lost`](Self::session_lost), applied only while the tab is
     /// `Reconnecting` — the one status in which a tab is awaiting the outcome of an
-    /// agent transport recovery (SM2-002, #4305). A tab the user stopped
+    /// agent transport recovery (#4305). A tab the user stopped
     /// (`Disconnected(User)`), one that already ended, an `Evicted` tab and an
     /// unknown id are left untouched. Returns whether the fold applied, so the
     /// caller can tear down the agent session of a tab it skipped. The check and
@@ -1052,7 +1052,7 @@ impl SessionLifecycleStore {
     }
 
     /// [`connect_failed`](Self::connect_failed), applied only while the tab is
-    /// `Reconnecting` (SM2-002, #4305): the agent's in-task reconnect loop gave up,
+    /// `Reconnecting` (#4305): the agent's in-task reconnect loop gave up,
     /// which is news only for a tab still awaiting it. A user-stopped or already
     /// ended tab keeps its status. Returns whether the fold applied.
     pub fn connect_failed_if_reconnecting(&self, session_id: &str, error: Option<String>) -> bool {
@@ -1069,8 +1069,8 @@ impl SessionLifecycleStore {
         true
     }
 
-    /// Another desktop (or window) **took over** this tab's session (SM-003,
-    /// single-attach). Folds the explicit [`SessionStatus::Evicted`] state with
+    /// Another desktop (or window) **took over** this tab's session
+    /// (single-attach). Folds the explicit [`SessionStatus::Evicted`] state with
     /// `error` as the human-readable "taken over by …" note. The session is alive
     /// elsewhere, so the re-attach id is **kept** (a Reclaim re-takes the same
     /// session) and the reconnect engine is reset to idle — the backend timer arms
@@ -1079,8 +1079,8 @@ impl SessionLifecycleStore {
     /// `agentTransportReconnecting` / `sessionLost` / `connectFailed`); only
     /// [`reclaimed`](Self::reclaimed), a fresh [`connect`](Self::connect), a user
     /// [`disconnect`](Self::disconnect) / [`cancel_reconnect`](Self::cancel_reconnect)
-    /// or [`remove`](Self::remove) leave it. A no-op for an unknown/removed session
-    /// (SM-006): an eviction only resolves a tab the store already tracks.
+    /// or [`remove`](Self::remove) leave it. A no-op for an unknown/removed session:
+    /// an eviction only resolves a tab the store already tracks.
     pub fn evicted(&self, session_id: &str, error: Option<String>) {
         let mut inner = self.lock();
         inner.dirty.insert(session_id.to_string());
@@ -1096,12 +1096,12 @@ impl SessionLifecycleStore {
         }
     }
 
-    /// The user **reclaimed** an evicted session (SM-003): the explicit takeover
+    /// The user **reclaimed** an evicted session: the explicit takeover
     /// attach succeeded, so this tab controls the session again (and the other
     /// desktop is evicted in turn). Settles `Connected`. Only leaves the `Evicted`
     /// state — a no-op for any other status (a stale reclaim result for a tab the
     /// user meanwhile closed, disconnected or reconnected fresh must not resurrect
-    /// it) and for an unknown session (SM-006).
+    /// it) and for an unknown session.
     pub fn reclaimed(&self, session_id: &str) {
         let mut inner = self.lock();
         if !is_evicted(&inner, session_id) {
@@ -1132,7 +1132,7 @@ impl SessionLifecycleStore {
 
     /// Drain the dirty-key set, serializing each touched session's current value
     /// (or `None` if it was removed) — the input to the region's incremental
-    /// publish (PERF-006, rollout of #2878). O(number of touched sessions).
+    /// publish (rollout of #2878). O(number of touched sessions).
     ///
     /// Draining and serializing under the single store lock keeps the returned
     /// [`RegionDelta`] a consistent view of the touched entries at one instant. A
@@ -1146,7 +1146,7 @@ impl SessionLifecycleStore {
     /// [`Self::drain_delta`] plus a whole-region [`Self::snapshot`], both taken
     /// under **one** store lock so no fold can land between them (#3780). The
     /// snapshot is therefore exactly the state the drained delta brings the
-    /// region to — the ground truth the debug PERF-006 cross-check in
+    /// region to — the ground truth the debug cross-check in
     /// [`crate::session_projection::projection`] compares against. A fresh
     /// `snapshot()` taken after the drain would also contain any fold that raced
     /// in afterwards (still dirty, published next), failing the check spuriously.
@@ -1172,7 +1172,7 @@ impl SessionLifecycleStore {
 
     /// The tab's current lifecycle status, or `None` if the session is unknown
     /// (never registered or already removed). Read by the agent-task recover
-    /// resolve to guard the user-cancel race (SM-002): the agent transport
+    /// resolve to guard the user-cancel race: the agent transport
     /// reconnect leaves the reconnect engine `Idle` with the status `Reconnecting`
     /// (unlike the redrive's `Connecting` sub-phase), so the guard keys on the
     /// status rather than the engine phase. A tab the user Stopped mid-reconnect
@@ -1226,7 +1226,7 @@ fn drain_delta_of(inner: &mut Inner) -> RegionDelta {
     RegionDelta { sessions }
 }
 
-/// Whether a session is in the sticky [`SessionStatus::Evicted`] state (SM-003).
+/// Whether a session is in the sticky [`SessionStatus::Evicted`] state.
 /// Whether the tab sits in a status the reconnect loop must never leave on its
 /// own (#4459): `Disconnected(User)`, `AuthFailed`, `SessionLost`, or `Failed`
 /// from an agent reconnect give-up (#4713).
@@ -1257,7 +1257,7 @@ fn agent_gave_up(inner: &Inner, session_id: &str) -> bool {
 fn apply_disconnect(inner: &mut Inner, session_id: &str) {
     inner.dirty.insert(session_id.to_string());
     agent_reconnect::leave(inner, session_id);
-    // No-op for an unknown/removed session (SM-006): a user disconnect only
+    // No-op for an unknown/removed session: a user disconnect only
     // fires for a live tab that already folded `connect`, so a late/duplicate
     // `disconnect` for a removed tab must not resurrect a phantom entry.
     if let Some(entry) = inner.sessions.get_mut(session_id) {
@@ -1286,7 +1286,7 @@ fn is_evicted(inner: &Inner, session_id: &str) -> bool {
 /// The `session.connectFailed` transition on the locked store (see
 /// [`SessionLifecycleStore::connect_failed`]).
 fn apply_connect_failed(inner: &mut Inner, session_id: &str, error: Option<String>) {
-    // SM-003: an automatic failure fold (e.g. the agent transport giving up)
+    // An automatic failure fold (e.g. the agent transport giving up)
     // never overwrites Evicted — control belongs to the other desktop.
     if is_evicted(inner, session_id) {
         return;
@@ -1296,7 +1296,7 @@ fn apply_connect_failed(inner: &mut Inner, session_id: &str, error: Option<Strin
     // A plain connect failure is not an agent give-up (#4713); the agent
     // give-up fold re-marks the tab after this.
     inner.agent_gave_up.remove(session_id);
-    // No-op for an unknown/removed session (SM-006): the initial connect always
+    // No-op for an unknown/removed session: the initial connect always
     // folds `connect` first (`commands::session`), so a late `connectFailed`
     // for a tab the user already closed must not resurrect a phantom entry.
     if let Some(entry) = inner.sessions.get_mut(session_id) {
@@ -1316,14 +1316,14 @@ fn apply_connect_failed(inner: &mut Inner, session_id: &str, error: Option<Strin
 /// The `session.sessionLost` transition on the locked store (see
 /// [`SessionLifecycleStore::session_lost`]).
 fn apply_session_lost(inner: &mut Inner, session_id: &str, error: Option<String>) {
-    // SM-003: an evicted session is alive (held by another desktop), so a
+    // An evicted session is alive (held by another desktop), so a
     // "not recovered here" resolve must not relabel it as lost.
     if is_evicted(inner, session_id) {
         return;
     }
     inner.dirty.insert(session_id.to_string());
     agent_reconnect::leave(inner, session_id);
-    // No-op for an unknown/removed session (SM-006): a late fold arriving after
+    // No-op for an unknown/removed session: a late fold arriving after
     // the user closed the tab must not resurrect a phantom entry. The status
     // guard lives in `session_lost_if_reconnecting` (agent recovery) and in the
     // redrive's own `still_connecting` check.
@@ -1342,7 +1342,7 @@ fn apply_session_lost(inner: &mut Inner, session_id: &str, error: Option<String>
     }
 }
 
-/// Whether a session is `Reconnecting` — awaiting an agent recovery (SM2-002).
+/// Whether a session is `Reconnecting` — awaiting an agent recovery.
 fn is_reconnecting(inner: &Inner, session_id: &str) -> bool {
     inner
         .sessions

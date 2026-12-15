@@ -1,4 +1,4 @@
-//! Vault import: parse, decrypt, preview and apply an export (PROD-063).
+//! Vault import: parse, decrypt, preview and apply an export.
 
 use std::collections::{HashMap, HashSet};
 

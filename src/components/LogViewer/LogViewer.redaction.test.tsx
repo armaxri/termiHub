@@ -1,5 +1,5 @@
 /**
- * OBS-008 / #7017 — every way logs leave the Log Viewer (Save logs, Copy entry,
+ * #7017 — every way logs leave the Log Viewer (Save logs, Copy entry,
  * Copy all logs) goes through the shared export redaction: the frontend secret
  * layer, then the backend diagnostics redactor that also masks host names, IP
  * addresses, usernames and home paths. A failed redaction lets nothing out.
@@ -121,7 +121,7 @@ function expectMasked(out: string): void {
   expect(out).toContain("~/.ssh/id_ed25519");
 }
 
-describe("LogViewer redaction on the way out (OBS-008, #7017)", () => {
+describe("LogViewer redaction on the way out (#7017)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

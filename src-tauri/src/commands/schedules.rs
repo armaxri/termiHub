@@ -1,4 +1,4 @@
-//! Tauri commands for scheduled automations (PROD-043).
+//! Tauri commands for scheduled automations.
 
 use std::sync::Arc;
 

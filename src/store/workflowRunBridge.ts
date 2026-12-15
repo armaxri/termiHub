@@ -154,7 +154,7 @@ export type WorkflowRunViewListener = (view: WorkflowRunView) => void;
 
 const viewListeners = new Set<WorkflowRunViewListener>();
 let lastView: WorkflowRunView = EMPTY_VIEW;
-// The monotonic region-version guard for `lastView` (FES-006): a projected view
+// The monotonic region-version guard for `lastView`: a projected view
 // strictly older than the last applied is a stale, out-of-order delivery and is
 // ignored, so it can never clobber a newer view.
 const versionGuard = makeVersionGuard();
@@ -497,7 +497,7 @@ export function setWorkflowRunViewForTest(view: WorkflowRunViewInput): void {
 
 /** Commit a projected view at an explicit region `version` through the same guarded
  * path a real diff takes, so a test can drive the stale-drop / apply behaviour
- * (FES-006) without a transport double. Never call from production code.
+ * without a transport double. Never call from production code.
  *
  * @internal Test-only hook; no production code calls it.
  */

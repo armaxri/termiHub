@@ -789,7 +789,7 @@ mod tests {
         assert_eq!(
             baked.get("connect-src"),
             shipped.get("connect-src"),
-            "TIN-004: `connect-src` drifted between {name} (test_bridge.rs) and {source}. \
+            "`connect-src` drifted between {name} (test_bridge.rs) and {source}. \
              {name}={:?} shipped={:?}. Reconcile {name} to the shipped value.",
             baked.get("connect-src"),
             shipped.get("connect-src"),
@@ -811,14 +811,14 @@ mod tests {
                 })
                 .collect();
             panic!(
-                "TIN-004: production CSP drifted between {name} (test_bridge.rs) and {source}. \
+                "production CSP drifted between {name} (test_bridge.rs) and {source}. \
                  Reconcile {name} to the shipped value. Drifted directives:\n{}",
                 drifted.join("\n")
             );
         }
     }
 
-    /// TIN-004 drift guard: `PROD_CSP` / `PROD_CSP_WINDOWS` (baked into this
+    /// Drift guard: `PROD_CSP` / `PROD_CSP_WINDOWS` (baked into this
     /// test module so the relaxation tests validate the *current* production
     /// policy) must stay equivalent to the CSP actually enforced by the shipped
     /// bundle on each platform. The two are hand-mirrored, so without this test

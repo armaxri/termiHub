@@ -1,6 +1,6 @@
 /**
- * The New Tab Group button's hint comes from the keybinding service (#4374,
- * WA-FE2-003): it used to always read "Ctrl+Shift+T", even on macOS and after a
+ * The New Tab Group button's hint comes from the keybinding service (#4374):
+ * it used to always read "Ctrl+Shift+T", even on macOS and after a
  * user rebinding.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";

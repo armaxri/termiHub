@@ -44,7 +44,7 @@ containerImage?: string,
 containerMount?: string, 
 /**
  * The kind of session this entry opens — the Session Picker's "Remember this
- * choice" writes the picked section here (SI-3, #1366 / #1561).
+ * choice" writes the picked section here (#1366 / #1561).
  *
  * [`SpawnKind::Auto`] (the default, and what every pre-#1561 `settings.json`
  * deserializes to) means "no remembered choice": the entry keeps the legacy

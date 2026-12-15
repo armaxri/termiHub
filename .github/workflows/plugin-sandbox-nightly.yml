@@ -103,7 +103,7 @@ jobs:
 
       - name: Install the pinned nightly toolchain
         # libFuzzer's sanitizer flags are nightly-only; the date is pinned in
-        # plugin-runner/fuzz/nightly-toolchain (CI-005: no floating toolchain).
+        # plugin-runner/fuzz/nightly-toolchain (no floating toolchain).
         run: |
           toolchain="$(scripts/internal/plugin-ipc-fuzz.sh --print-toolchain)"
           rustup toolchain install "$toolchain" --profile minimal

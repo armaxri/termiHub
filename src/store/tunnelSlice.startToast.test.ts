@@ -1,5 +1,5 @@
 /**
- * Start/reconnect toast lifecycle for the tunnel slice (UX-023).
+ * Start/reconnect toast lifecycle for the tunnel slice.
  *
  * After the projection migration (#2150) `tunnel.start` / `tunnel.reconnect` are
  * fire-and-forget. The success toast must NOT resolve on the intent ack (which
@@ -110,7 +110,7 @@ function pushView(states: Record<string, TunnelState>, tunnels: TunnelConfig[]):
 
 const accepted: IntentAck = { intentId: "intent-test", status: "accepted", produced: [] };
 
-describe("tunnelSlice — start/reconnect toast resolves on connected, not on ack (UX-023)", () => {
+describe("tunnelSlice — start/reconnect toast resolves on connected, not on ack", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     clientHooks.listener = null;

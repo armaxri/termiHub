@@ -125,7 +125,7 @@ import {
 
 /**
  * The Editor settings category (file types, language packages, custom grammars)
- * is code-split out of the main bundle (PERF-001): it is the only Settings
+ * is code-split out of the main bundle: it is the only Settings
  * category that pulls in Monaco / Shiki. Loading it lazily keeps that machinery
  * out of the eager Settings/entry chunk — it is fetched only when the user opens
  * the Editor category (or searches for an editor setting).
@@ -448,7 +448,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Choosing a page ends a search: the page is what was asked for (#5860, G-002).
+  // Choosing a page ends a search: the page is what was asked for (#5860).
   const handleCategoryChange = useCallback((category: SettingsCategory) => {
     setActiveCategory(category);
     setSearchQuery("");
@@ -817,7 +817,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
         </Suspense>
       </>
     ),
-    // What is installed and what can be installed first, then the gates (#5860, G-008).
+    // What is installed and what can be installed first, then the gates (#5860).
     plugins: (fields) => (
       <>
         <PluginSettingsSection focusPluginId={focusPluginId} />
@@ -870,7 +870,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       <>
         {matched.map((c) => (
           <Fragment key={c.id}>
-            {/* Where the result lives, and the way there (#5860, G-002). */}
+            {/* Where the result lives, and the way there (#5860). */}
             <div
               className="settings-panel__result-path"
               data-testid={`settings-result-path-${c.id}`}

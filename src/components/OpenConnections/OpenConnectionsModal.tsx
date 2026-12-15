@@ -153,7 +153,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   const stopTunnel = useAppStore((s) => s.stopTunnel);
   const startTunnel = useAppStore((s) => s.startTunnel);
   const startEmbeddedServer = useAppStore((s) => s.startEmbeddedServer);
-  // Focus lands on Close, never on a destructive action (#6117, F-001).
+  // Focus lands on Close, never on a destructive action (#6117).
   const closeRef = useRef<HTMLButtonElement>(null);
   const tunnels = useAppStore((s) => s.tunnels);
   // What each service row says and offers, as in Services (#6028, slice 10).
@@ -210,7 +210,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   // `embeddedServers` config list + keyed `embeddedServerStates` runtime map and
   // the `stopEmbeddedServer` action; the panel reads them directly (single
   // source of truth) so this "kill everything" surface can see and stop the
-  // servers a user would otherwise miss here (SM-017).
+  // servers a user would otherwise miss here.
   const embeddedServers = useAppStore((s) => s.embeddedServers);
   const embeddedServerStates = useAppStore((s) => s.embeddedServerStates);
   const stopEmbeddedServer = useAppStore((s) => s.stopEmbeddedServer);
@@ -307,8 +307,8 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
 
   // Agents still establishing (connecting) or recovering (reconnecting) their
   // transport. Previously hidden — the panel only listed "connected" agents — so
-  // a stuck connect or a failing reconnect had no visible, killable surface (G2,
-  // #1235). Connecting → cancel the in-flight handshake; reconnecting → kill the
+  // a stuck connect or a failing reconnect had no visible, killable surface
+  // (#1235). Connecting → cancel the in-flight handshake; reconnecting → kill the
   // backoff loop by disconnecting.
   const establishingAgents = remoteAgents.filter(
     (a) => a.connectionState === "connecting" || a.connectionState === "reconnecting"
@@ -447,7 +447,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
 
   const handleCancelConnecting = async (tabId: string, panelId: string) => {
     // Surface a failed cancel: the in-flight handshake may still be running
-    // backend-side even though we close the tab (UX-033 / FEC-009).
+    // backend-side even though we close the tab.
     try {
       await cancelConnecting(tabId);
     } catch (err) {
@@ -552,9 +552,9 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       setLocalSessions((prev) => prev.filter((s) => s.id !== id));
     } catch (err) {
       // The session is still live — surface the failure and keep the row so the
-      // user is not misled into believing a leaked session is gone (UX-033), and
+      // user is not misled into believing a leaked session is gone, and
       // clear the stale kill marker so a later genuine drop is not misread as a
-      // user kill (FES2-003).
+      // user kill.
       consumeSessionKilled(id);
       frontendError("open_connections", `Failed to kill local session ${id}: ${errorMessage(err)}`);
       toast.failure({
@@ -567,7 +567,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
 
   // Kill a set of backend-local sessions at once, marking each kill intentional
   // (#1121). Only rows whose kill actually succeeded are dropped — a failed kill
-  // left the session live, so its row stays visible and killable (UX-033).
+  // left the session live, so its row stays visible and killable.
   const killSessions = async (sessions: LocalSessionInfo[]) => {
     sessions.forEach((s) => markSessionKilled(s.id));
     const results = await Promise.allSettled(sessions.map((s) => closeTerminal(s.id, true)));
@@ -575,7 +575,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     results.forEach((r, i) => {
       if (r.status === "rejected") {
         failedIds.add(sessions[i].id);
-        // Still live: drop the stale intentional-kill marker (FES2-003).
+        // Still live: drop the stale intentional-kill marker.
         consumeSessionKilled(sessions[i].id);
         frontendError(
           "open_connections",
@@ -610,7 +610,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   };
 
   // Disconnect — drop the transport but leave persistent daemon-backed
-  // remote sessions running so they re-list on the next connect (G9, #1237).
+  // remote sessions running so they re-list on the next connect (#1237).
   // Mirrors the agent header's Disconnect intent. The store action rejects on
   // failure and leaves the toast to us (#5278): report it once here, keep the
   // session rows (the transport is still up), and re-throw so the Button —
@@ -676,7 +676,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   /**
    * Sweep any backend agent whose I/O task has already died (`alive=false`) but
    * whose entry lingered in the manager map. Pure resource hygiene — routing is
-   * already safe (G6, #1239).
+   * already safe (#1239).
    */
   const handlePruneDeadAgents = async () => {
     try {
@@ -704,7 +704,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         [agentId]: (prev[agentId] ?? []).filter((s) => s.id !== id),
       }));
     } catch (err) {
-      // Still live: drop the stale intentional-kill marker (FES2-003).
+      // Still live: drop the stale intentional-kill marker.
       consumeSessionKilled(id);
       frontendError(
         "open_connections",
@@ -726,7 +726,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     results.forEach((r, i) => {
       if (r.status === "rejected") {
         failedIds.add(sessions[i].id);
-        // Still live: drop the stale intentional-kill marker (FES2-003).
+        // Still live: drop the stale intentional-kill marker.
         consumeSessionKilled(sessions[i].id);
         frontendError(
           "open_connections",
@@ -734,7 +734,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         );
       }
     });
-    // Keep only the rows whose kill failed; the successful ones are gone (UX-033).
+    // Keep only the rows whose kill failed; the successful ones are gone.
     setProxySessions((prev) => ({
       ...prev,
       [agentId]: (prev[agentId] ?? []).filter((s) => failedIds.has(s.id)),
@@ -781,7 +781,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         );
       }
     });
-    // Keep only the rows whose kill failed; the successful ones are gone (UX-033).
+    // Keep only the rows whose kill failed; the successful ones are gone.
     setAgentSessions((prev) => ({
       ...prev,
       [agentId]: (prev[agentId] ?? []).filter((s) => failedIds.has(s.sessionId)),
@@ -834,7 +834,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       await xServerStop();
       setXServer(null);
     } catch (err) {
-      // Keep the X server row: a failed stop means it is still running (UX-033).
+      // Keep the X server row: a failed stop means it is still running.
       frontendError("open_connections", `Failed to stop X server: ${errorMessage(err)}`);
       toast.failure({
         title: "Couldn't stop X server",
@@ -884,7 +884,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
 
   // Stop a running embedded server, reusing the store action the Services
   // sidebar drives (single source of truth) and toasting on the outcome to match
-  // the other sections' feedback (SM-017).
+  // the other sections' feedback.
   const handleStopEmbeddedServer = async (serverId: string) => {
     try {
       await stopEmbeddedServer(serverId);
@@ -1163,7 +1163,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                 }
                 actions={
                   // Two distinct teardown intents mirroring the agent row's menu
-                  // (G9, #1237/#1277). Disconnect drops the link; background
+                  // (#1237/#1277). Disconnect drops the link; background
                   // sessions keep running. Shut down agent also stops the agent,
                   // after the shared confirm that counts what ends (#7123).
                   <div className="oc-row__actions">
@@ -1335,7 +1335,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                 : isCompanion(t)
                   ? `chained · ${hostText}`
                   : hostText;
-              // The reason decides the next step: its own line, not cut (F-001).
+              // The reason decides the next step: its own line, not cut.
               const reason =
                 model?.reason ?? serviceReason(tunnelServiceState(status), state?.error);
               const stop = () => handleKillTunnel(t.id);
@@ -1715,7 +1715,7 @@ function Section({
   "data-testid": testId,
   children,
 }: SectionProps) {
-  // The button asks, so it ends in "…"; what the confirm does does not (F-001).
+  // The button asks, so it ends in "…"; what the confirm does does not.
   const action = killAllLabel.replace(/…$/, "");
   // Bulk teardown is irreversible — confirm before running it (#1343).
   const noun = count === 1 ? "item" : "items";
@@ -1833,7 +1833,7 @@ interface ConnectionRowProps {
   /** Secondary line of context (e.g. the X display number). */
   detail?: string;
   badge: BadgeVariant;
-  /** The badge's word when the row has its own, e.g. a service's state word (F-001). */
+  /** The badge's word when the row has its own, e.g. a service's state word. */
   badgeLabel?: string;
   /** Why it is in its state: on its own line, up to two lines, all of it on hover. */
   reason?: string;
@@ -2140,12 +2140,12 @@ function serviceLines(model: ServiceModel | undefined): React.ReactNode[] {
   return lines;
 }
 
-/** Whether a service row offers Stop: only where it applies (F-001); unknown ones do. */
+/** Whether a service row offers Stop: only where it applies; unknown ones do. */
 function stops(model: ServiceModel | undefined): boolean {
   return !model || model.actions.some((a) => a.id === "stop" || a.id === "stopWaiting");
 }
 
-/** Whether a service row offers Retry instead, as its row in Services does (F-001). */
+/** Whether a service row offers Retry instead, as its row in Services does. */
 function retries(model: ServiceModel | undefined): boolean {
   return model?.actions.some((a) => a.id === "retry") ?? false;
 }

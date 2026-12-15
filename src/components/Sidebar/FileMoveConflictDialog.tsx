@@ -214,7 +214,7 @@ function BatchItemConflictDialog({
 /**
  * Confirms a request that would replace items already in the destination
  * folder — or that targets a folder that could not be listed to check: a
- * drag-to-move / Move to… / Paste (PROD-006), and a rename, upload or New File
+ * drag-to-move / Move to… / Paste, and a rename, upload or New File
  * (#5157). Nothing is overwritten without this confirmation. An upload also
  * offers "Keep both" (write under a free name), and its cancel reads "Skip".
  * A multi-file upload or drop asks one question for all its existing names,

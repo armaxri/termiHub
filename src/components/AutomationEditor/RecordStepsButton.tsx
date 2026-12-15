@@ -22,7 +22,7 @@ export interface RecordStepsButtonProps {
 /**
  * "Record steps" (#5818, slice 8): records into the open draft in a terminal the
  * user picks. With one connected terminal there is nothing to pick; with none it
- * opens a local one (A-034).
+ * opens a local one.
  */
 export const RecordStepsButton = forwardRef<HTMLButtonElement, RecordStepsButtonProps>(
   function RecordStepsButton({ onRecord }, ref) {

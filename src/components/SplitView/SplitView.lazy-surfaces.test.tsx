@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it, expect } from "vitest";
 
-// PERF-003: the non-terminal tab surfaces are code-split out of the eager entry
+// The non-terminal tab surfaces are code-split out of the eager entry
 // chunk via `React.lazy(() => import(path).then((m) => ({ default: m.Name })))`
 // in SplitView. That contract has two silent failure modes once a barrel/path is
 // refactored: the dynamic-import path drifting, or the named export being renamed
@@ -66,9 +66,9 @@ function exportsFunction(file: string, name: string, depth = 0): boolean {
 
 const loaders = readLazyLoaders();
 
-describe("SplitView lazy tab surfaces (PERF-003)", () => {
+describe("SplitView lazy tab surfaces", () => {
   it("finds every lazy surface loader in SplitView", () => {
-    // FileEditor plus the eleven PERF-003 surfaces. If a loader is reshaped so the
+    // FileEditor plus the eleven other lazy surfaces. If a loader is reshaped so the
     // pattern no longer matches, this fails instead of silently checking fewer.
     const lazyCallCount = readLoaderSources().match(/\blazy\(/g)?.length ?? 0;
     expect(loaders.length).toBe(lazyCallCount);

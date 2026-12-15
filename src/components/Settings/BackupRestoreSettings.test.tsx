@@ -319,7 +319,7 @@ describe("BackupRestoreSettings", () => {
     container.remove();
   });
 
-  it("says the backup holds the saved passwords and how they are locked (#5860, G-004)", () => {
+  it("says the backup holds the saved passwords and how they are locked (#5860)", () => {
     render("os_keychain");
     expect(document.querySelector("[data-testid='backup-restore-description']")?.textContent).toBe(
       "Save your connections, settings and saved passwords to one passphrase-locked file, and restore it on any computer."

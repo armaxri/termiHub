@@ -186,17 +186,17 @@ export function TerminalReconnectStrip({
     : inLoop
       ? reconnectHeadingFor(transport, cause)
       : RECONNECTING;
-  // Retry now (#5831, R-164): only while a backoff window is open and the
+  // Retry now (#5831): only while a backoff window is open and the
   // desktop times the loop — an agent reopening its own port runs its attempts
   // itself. A wait for the device checks every second on its own (#7111).
   const canRetryNow = waiting && !waitingForDevice && !identity?.viaAgent;
-  // What happens after the last attempt (#5831, R-164); an unbounded loop has
+  // What happens after the last attempt (#5831); an unbounded loop has
   // no last attempt, and a wait for the device uses none up (#7111).
   const afterLastAttempt =
     inLoop && !waitingForDevice && auto.maxAttempts > 0
       ? tf("drop.afterLastAttempt", { max: auto.maxAttempts })
       : null;
-  // A serial device reads by its short name, the full path in a tooltip (R-072),
+  // A serial device reads by its short name, the full path in a tooltip,
   // also when it hangs off a remote agent.
   const devicePath = identity?.sessionType === "serial" ? identity?.target : undefined;
   // An agent-hosted device that went away is a device drop, not an agent link

@@ -30,11 +30,11 @@ function renderAgentForm(settings: Record<string, unknown>) {
 }
 
 /**
- * WA-FE-002: the connection editor must not render the non-functional
+ * The connection editor must not render the non-functional
  * "Allow agent self-update" toggle, and must still load configs that were saved
  * while it existed.
  */
-describe("AGENT_SCHEMA connection form (WA-FE-002)", () => {
+describe("AGENT_SCHEMA connection form", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

@@ -59,7 +59,7 @@ def test_wait_for_port_times_out_on_a_closed_port(monkeypatch):
         wait_for_port("127.0.0.1", _closed_port(), timeout=0.75)
 
 
-# ── Strict-mode readiness timeouts (#4315, WA-CI2-003) ────────────────────────
+# ── Strict-mode readiness timeouts (#4315) ────────────────────────────────────
 # A fixture that starts but never opens its port / greets / answers RDP, or a
 # compose call that times out, ran against a working runtime: under CI it must
 # error (ComposeFixtureFailed escapes the suites' skip handlers), not skip.
@@ -120,7 +120,7 @@ def test_container_control_timeout_on_ci_fails(monkeypatch):
         control.start()
 
 
-# ── Pre-run stale-fixture reaper (finding TIN-011) ────────────────────────────
+# ── Pre-run stale-fixture reaper ──────────────────────────────────────────────
 # The safety property under test is *scoping*: the reaper must select and remove
 # only containers carrying THIS checkout's compose-project label, never a sibling
 # checkout's or an unrelated workload's. These tests mock the container CLI so
@@ -225,7 +225,7 @@ def test_reap_once_runs_a_single_time_per_run(monkeypatch):
     assert seen == ["termihub-test-6"]  # reaped exactly once
 
 
-# ── App-backend container reaper (TIN-011 follow-up, #3049) ───────────────────
+# ── App-backend container reaper (#3049) ──────────────────────────────────────
 # The app's own ``termihub-<ts>-<pid>`` containers a crashed run leaks are reaped
 # by the ``com.termihub.checkout`` label the backend stamps with this checkout's
 # project — never by the shared ``termihub-`` name prefix, which would also match
@@ -734,7 +734,7 @@ def test_embeds_test_signing_key_detects_a_test_hooks_build(tmp_path):
 
 def test_stale_build_without_the_test_key_is_rebuilt_off_ci(agent_tree, monkeypatch):
     """The #4092 stale-binary case: a reused non-test-hooks build would fail the
-    real swap at AGT-005, so it is rebuilt instead."""
+    real swap at the signature check, so it is rebuilt instead."""
     monkeypatch.delenv("CI", raising=False)
     agent_tree.built.write_bytes(b"\x7fELF stale release build")
     staged = fx.stage_remote_agent_binary()

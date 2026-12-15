@@ -89,7 +89,7 @@ pub const STATUS_EVENT_KIND: &str = "status";
 
 /// How long the service waits for a server thread to confirm its bind before
 /// treating the start as failed. Binding a local socket is near-instant, so a
-/// generous timeout only guards against a wedged thread (GAP G3, #1145).
+/// generous timeout only guards against a wedged thread (#1145).
 const BIND_CONFIRM_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The core [`service_id`](Service::service_id) for a [`ServerType`].
@@ -116,7 +116,7 @@ pub fn display_name_for(server_type: &ServerType) -> &'static str {
 /// The service holds the receiving end and only reports `Running` once
 /// [`BindSignal::confirm`] arrives; a [`BindSignal::fail`] (or a dropped sender)
 /// keeps the server out of the active slot so it never shows a stuck "Running"
-/// before flipping to `Error` (GAP G3, #1145).
+/// before flipping to `Error` (#1145).
 pub struct BindSignal {
     tx: SyncSender<BindResult>,
 }
@@ -166,7 +166,7 @@ enum BindOutcome {
 
 /// Map a server thread's bind signal (received over the confirm channel) to the
 /// service's next action, so `Running` is only ever produced after a *confirmed*
-/// bind (GAP G3, #1145).
+/// bind (#1145).
 ///
 /// Pure and `AppHandle`-free so the start-flow decision can be unit-tested.
 fn decide_bind_outcome(signal: Result<BindResult, RecvTimeoutError>) -> BindOutcome {
@@ -218,7 +218,7 @@ pub struct EmbeddedServerService {
     status: ServiceStatus,
     /// Core event channel status transitions are emitted through.
     events: EventChannel,
-    /// Access log + detailed stats (PROD-034/036). Lives as long as the
+    /// Access log + detailed stats. Lives as long as the
     /// service, so the log survives a stop/start of the server.
     activity: Arc<ServerActivity>,
 }
@@ -236,8 +236,8 @@ impl EmbeddedServerService {
         }
     }
 
-    /// Read access-log entries newer than `since` plus detailed statistics
-    /// (PROD-034, PROD-036). Works whether or not the server is running; the
+    /// Read access-log entries newer than `since` plus detailed statistics.
+    /// Works whether or not the server is running; the
     /// live connection/byte counters are zero while stopped.
     pub fn activity_snapshot(&self, since: Option<u64>) -> ActivitySnapshot {
         let live = self
@@ -264,8 +264,8 @@ impl EmbeddedServerService {
     ///
     /// The [`ServerStatus`]/`error` pair is derived from `status` via the single
     /// [`ServerStatus::from_service_status`] projection, so the two enums that
-    /// model this one lifecycle can never drift apart at a transition site
-    /// (DUP-022). The emit is skipped before the first start (no config yet);
+    /// model this one lifecycle can never drift apart at a transition site.
+    /// The emit is skipped before the first start (no config yet);
     /// `self.status` is always updated.
     fn set_status_and_emit(
         &mut self,
@@ -291,7 +291,7 @@ impl EmbeddedServerService {
     /// The returned error is the shared, user-facing "port in use" message a
     /// start surfaces as a *recoverable* error — the user picked and persisted
     /// that exact port, so it must be honoured or clearly rejected, never
-    /// silently rebound elsewhere (SM-018).
+    /// silently rebound elsewhere.
     pub fn check_port_config(config: &EmbeddedServerConfig) -> Result<(), EmbeddedServerError> {
         let addr = format!("{}:{}", config.bind_host, config.port);
         match config.server_type {
@@ -325,7 +325,7 @@ impl EmbeddedServerService {
     /// here.
     pub fn start_with(&mut self, config: EmbeddedServerConfig) -> Result<(), EmbeddedServerError> {
         // A live server genuinely blocks a second start; a dead husk from a prior
-        // runtime failure does not (so a start acts as a Retry — GAP G2/G9).
+        // runtime failure does not (so a start acts as a Retry).
         if self.is_live() {
             return Err(EmbeddedServerError::new(format!(
                 "Server {} is already running",
@@ -362,7 +362,7 @@ impl EmbeddedServerService {
 
         // One-slot channel the server thread uses to confirm (or reject) its real
         // bind. `Running` is only emitted after this confirmation, so a late bind
-        // failure never leaves the item stuck green (GAP G3, #1145).
+        // failure never leaves the item stuck green (#1145).
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<BindResult>(1);
 
         let cfg = config.clone();
@@ -376,7 +376,7 @@ impl EmbeddedServerService {
             let ready = BindSignal { tx: ready_tx };
             let result = match cfg.server_type {
                 // Every server awaits the event-driven signal directly — none
-                // polls a flag (WA-RS-001, #2782).
+                // polls a flag (#2782).
                 ServerType::Http => start_http_server(&cfg, shutdown_clone, stats_clone, ready),
                 ServerType::Ftp => start_ftp_server(&cfg, shutdown_clone, stats_clone, ready),
                 ServerType::Tftp => start_tftp_server(&cfg, shutdown_clone, stats_clone, ready),
@@ -440,7 +440,7 @@ impl EmbeddedServerService {
     /// A `Stopping` status is emitted *before* the teardown begins, so the
     /// lifecycle (and the UI) reflects the in-progress stop instead of jumping
     /// straight from `Running` to `Stopped` — mirroring the `Starting` →
-    /// `Running` pair on start (SM-016). Triggering the [`ShutdownSignal`] wakes
+    /// `Running` pair on start. Triggering the [`ShutdownSignal`] wakes
     /// the HTTP, FTP and TFTP listeners (and any in-flight TFTP transfer)
     /// immediately; the server thread then exits on its own (we do not join, to
     /// avoid blocking the caller). Synchronous counterpart of the trait's async
@@ -448,7 +448,7 @@ impl EmbeddedServerService {
     pub fn shutdown(&mut self) {
         if let Some(active) = self.active.take() {
             // Announce the in-progress stop before tearing the listener down so
-            // subscribers observe Running → Stopping → Stopped (SM-016).
+            // subscribers observe Running → Stopping → Stopped.
             self.set_status_and_emit(ServiceStatus::Stopping, ServerStats::default(), None);
             active.shutdown.trigger();
             if let Some(id) = self.config.as_ref().map(|c| c.id.clone()) {
@@ -476,7 +476,7 @@ impl EmbeddedServerService {
 
     /// Whether the server is currently live (running, with no recorded runtime
     /// error). A dead husk left by a runtime failure is not live, so a fresh
-    /// start acts as a Retry (GAP G2/G9, #1145).
+    /// start acts as a Retry (#1145).
     pub fn is_live(&self) -> bool {
         self.active
             .as_ref()
@@ -702,7 +702,7 @@ fn field(
 /// Assemble the [`ServerState`] broadcast on `embedded-server-status-changed`.
 ///
 /// Kept as a free function so the payload contract (real stats + `started_at`
-/// carried through, not zeroed — GAP G6, #1145) can be unit-tested.
+/// carried through, not zeroed — #1145) can be unit-tested.
 /// Announce on `events` the moment the server's first client arrives or its
 /// last one leaves, with the live counters, so a host shows it at once instead
 /// of on its next poll (#6429). A stopped server announces nothing more: the
@@ -769,7 +769,7 @@ fn bound_address(config: &EmbeddedServerConfig, local_addr: Option<SocketAddr>) 
 ///
 /// A live entry (empty error slot) must block a second concurrent start; a
 /// failed entry (error slot set) must NOT, so a subsequent start acts as a Retry
-/// rather than being rejected as "already running" (GAP G2/G9, #1145).
+/// rather than being rejected as "already running" (#1145).
 fn active_entry_is_live(error: &Arc<Mutex<Option<String>>>) -> bool {
     // If the lock is poisoned we cannot prove the server is healthy, so treat it
     // as not-live and allow a fresh start to recover.
@@ -813,7 +813,7 @@ mod tests {
         serde_json::from_value(event.payload).expect("payload is a ServerState")
     }
 
-    // ── bind-outcome decision (GAP G3, #1145) ─────────────────────────────────
+    // ── bind-outcome decision (#1145) ─────────────────────────────────────────
 
     #[test]
     fn bind_success_signal_yields_running() {
@@ -852,7 +852,7 @@ mod tests {
         ));
     }
 
-    // ── port pre-flight clear error (SM-018) ──────────────────────────────────
+    // ── port pre-flight clear error ───────────────────────────────────────────
     //
     // A manually-started server has an explicit, persisted port, so — unlike
     // quick-share, which falls back across ports because it uses an unchosen
@@ -903,7 +903,7 @@ mod tests {
         );
     }
 
-    // ── liveness (GAP G2/G9) ──────────────────────────────────────────────────
+    // ── liveness ──────────────────────────────────────────────────────────────
 
     #[test]
     fn active_entry_without_error_is_live() {
@@ -918,7 +918,7 @@ mod tests {
         assert!(!active_entry_is_live(&error));
     }
 
-    // ── status payload contract (GAP G6) ──────────────────────────────────────
+    // ── status payload contract ───────────────────────────────────────────────
 
     #[test]
     fn status_state_carries_real_stats_and_started_at() {
@@ -1076,7 +1076,7 @@ mod tests {
         assert_eq!(svc.status(), ServiceStatus::Stopped);
         assert!(!svc.is_live());
         // Stop emits a `Stopping` transition before the terminal `Stopped`, so
-        // the UI reflects the in-progress teardown (SM-016), mirroring the
+        // the UI reflects the in-progress teardown, mirroring the
         // Starting → Running pair on start.
         let stopping = recv_state(&mut rx).await;
         assert_eq!(stopping.status, ServerStatus::Stopping);
@@ -1086,7 +1086,7 @@ mod tests {
 
     #[tokio::test]
     async fn stop_emits_stopping_then_stopped_not_a_state_jump() {
-        // Regression for SM-016: the stop path must announce `Stopping` before
+        // Regression: the stop path must announce `Stopping` before
         // the terminal `Stopped`, rather than jumping Running → Stopped in one
         // step, so a server that takes a moment to tear down shows the
         // transition instead of appearing frozen then suddenly gone.
@@ -1145,7 +1145,7 @@ mod tests {
         assert!(matches!(err, Err(ServiceError::InvalidConfig(_))));
     }
 
-    // ── access log / detailed stats (PROD-034, PROD-036) ───────────────────────
+    // ── access log / detailed stats ────────────────────────────────────────────
 
     #[test]
     fn activity_log_survives_restart_and_is_readable_when_stopped() {

@@ -1,5 +1,5 @@
-//! Restore-cohort authority — Phase 4 step 5 of the stateless-UI
-//! migration (#2206, part of #2152 / #2139).
+//! Restore-cohort authority of the stateless UI
+//! (#2206, part of #2152 / #2139).
 //!
 //! Moves the startup **restore-cohort** state machine the frontend drives
 //! (`appStore` `restoreCohort` + `failedRestoreTabIds`, #1146 / #1227) into a

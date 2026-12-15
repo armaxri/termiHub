@@ -1,5 +1,5 @@
 //! Data-safety tests for the plugin stores on the shared persistence layer
-//! (#4334, DUP2-003 / PER2-004): unique fsynced temp files, the version gate
+//! (#4334): unique fsynced temp files, the version gate
 //! and the corrupt-file backup for `plugin-state.json`, the plugin settings
 //! store, the native-plugin trust file and the publisher trust store.
 
@@ -78,7 +78,7 @@ fn corrupt_root() -> TempDir {
 
 // ── plugin-state.json ───────────────────────────────────────────────────────
 
-/// PER2-004: a corrupt `plugin-state.json` is backed up and rebuilt from the
+/// A corrupt `plugin-state.json` is backed up and rebuilt from the
 /// installed plugin directories instead of being a hard error; every rebuilt
 /// plugin is disabled (fail safe), the native one needs re-acknowledgment.
 #[test]
@@ -151,7 +151,7 @@ fn an_unparseable_newer_state_file_is_left_alone() {
     assert!(NativeTrustStore::load(root).ack("nat").is_some());
 }
 
-/// PER2-004: concurrent auto-disables (the host's crash handling) serialize,
+/// Concurrent auto-disables (the host's crash handling) serialize,
 /// so no update is lost, and no shared temp file is left behind.
 #[test]
 fn concurrent_auto_disables_lose_no_update() {

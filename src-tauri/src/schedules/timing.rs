@@ -1,4 +1,4 @@
-//! Pure next-run computation and rule validation for schedules (PROD-043).
+//! Pure next-run computation and rule validation for schedules.
 //!
 //! Everything here is a pure function of the rule, an instant and a
 //! [`TimeZone`], so it is exhaustively testable against synthetic DST zones

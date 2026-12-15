@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "Register of in-tree forks of third-party crates (SUP-005). A path / [patch] fork is invisible",
+    "Register of in-tree forks of third-party crates. A path / [patch] fork is invisible",
     "to cargo update, Dependabot, cargo-audit and cargo-deny, so this file is what lets CI watch the",
     "upstream crate instead: scripts/internal/vendored-fork-drift.mjs (weekly, Vendored Forks",
     "workflow) compares each entry against crates.io, the upstream repo and OSV/RustSec, and",

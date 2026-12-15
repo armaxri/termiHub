@@ -1,4 +1,4 @@
-//! Desktop side of a user-visible local copy (PARITY-004 #3567, folders #3605):
+//! Desktop side of a user-visible local copy (#3567, folders #3605):
 //! route a file or a folder onto the direct path or the local transfer queue.
 //!
 //! - A **file** at or below the direct-copy threshold is copied directly; a

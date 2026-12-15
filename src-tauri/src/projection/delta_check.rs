@@ -1,4 +1,4 @@
-//! The PERF-006 cross-check shared by the incremental (`publish_delta`) regions
+//! The debug cross-check shared by the incremental (`publish_delta`) regions
 //! — session-lifecycle, transfers and system-monitors (#3780 / #3788).
 //!
 //! Debug builds take a whole-region snapshot atomically with each drain (one
@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::projection::{compute_ops, DiffOp};
 
-/// The PERF-006 cross-check: `None` when the incremental `ops` equal the
+/// The cross-check: `None` when the incremental `ops` equal the
 /// whole-region diff `old_full → truth` and the spliced `view` equals `truth`;
 /// otherwise a description of the mismatch.
 pub(crate) fn perf006_divergence(
@@ -32,7 +32,7 @@ pub(crate) fn perf006_divergence(
     None
 }
 
-/// Surface a PERF-006 cross-check failure on `region`: a real dirty-tracking or
+/// Surface a cross-check failure on `region`: a real dirty-tracking or
 /// ordering bug in the incremental publish, already healed by a resync. Logged
 /// loudly and never a panic mid-publish (#3780: a panic there dropped the frame
 /// after the view was spliced, and once aborted the whole debug app). Unit tests
@@ -40,9 +40,9 @@ pub(crate) fn perf006_divergence(
 pub(crate) fn report_perf006_divergence(region: &str, reason: &str) {
     tracing::error!(
         region,
-        "PERF-006: incremental publish diverged from the store; \
+        "incremental publish diverged from the store; \
          resynced to the whole-region diff: {reason}"
     );
     #[cfg(test)]
-    panic!("PERF-006: incremental {region} publish diverged: {reason}");
+    panic!("incremental {region} publish diverged: {reason}");
 }

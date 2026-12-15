@@ -1,4 +1,4 @@
-//! On-disk storage for the file-browser bookmarks (PROD-007, #3558).
+//! On-disk storage for the file-browser bookmarks (#3558).
 
 use std::fs;
 use std::path::PathBuf;
@@ -33,7 +33,7 @@ impl FileBookmarkStorage {
     }
 
     /// Load with recovery via the shared schema-migration layer: a newer file is
-    /// left untouched and reported (PER-004), a corrupt entry is dropped, and
+    /// left untouched and reported, a corrupt entry is dropped, and
     /// only a genuinely unparseable file is backed up to `.bak` and reset.
     pub fn load_with_recovery(&self) -> Result<RecoveryResult<FileBookmarkStore>> {
         load_store_with_recovery::<FileBookmarkStore>(&self.file_path, FILE_NAME)

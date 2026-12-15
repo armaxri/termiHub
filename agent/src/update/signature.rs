@@ -1,4 +1,4 @@
-//! Ed25519 signature verification for agent self-updates (AGT-005, #3213).
+//! Ed25519 signature verification for agent self-updates (#3213).
 //!
 //! The implementation lives in `termihub_core::agent_update_signature` so the
 //! desktop verifies agent binaries with exactly the same code and trusted key
@@ -13,8 +13,8 @@
 //! `agent/keys/test-only/update-signing-TEST-ONLY.pub.pem`, so the full-app
 //! deferred-update E2E can stage a binary it signed itself and watch a
 //! release-built agent really swap it in. Nothing else changes: the same
-//! [`SignaturePolicy::verify`] runs, with the same digest (AGT-004) and
-//! signature (AGT-005) gates — there is no "skip signature" path. Without
+//! [`SignaturePolicy::verify`] runs, with the same digest and
+//! signature gates — there is no "skip signature" path. Without
 //! `test-hooks` (every shipped build) the key is not compiled in at all, which
 //! `scripts/internal/assert-no-test-signing-key.sh` checks on the built
 //! binaries in CI.

@@ -1,4 +1,4 @@
-//! Tests for the RDP sidecar stderr forwarder (#4320, OBS2-003).
+//! Tests for the RDP sidecar stderr forwarder (#4320).
 
 use std::sync::{Arc, Mutex};
 

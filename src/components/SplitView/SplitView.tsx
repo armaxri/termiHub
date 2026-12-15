@@ -137,7 +137,7 @@ import "./SplitView.css";
 /**
  * Normalize a dnd-kit id to a string. dnd-kit types ids as `string | number`;
  * termiHub tab/panel ids are strings, so normalize defensively rather than
- * asserting with an unchecked cast (FEC-018).
+ * asserting with an unchecked cast.
  */
 export function dndId(id: string | number): string {
   return String(id);
@@ -146,7 +146,7 @@ export function dndId(id: string | number): string {
 /**
  * Safely read a string `panelId` from dnd-kit `data.current`, which is typed
  * `unknown` (any draggable/droppable can attach arbitrary data). Returns
- * `undefined` for any shape that does not carry a string `panelId` (FEC-018).
+ * `undefined` for any shape that does not carry a string `panelId`.
  */
 export function readDndPanelId(data: unknown): string | undefined {
   if (data && typeof data === "object") {
@@ -159,8 +159,7 @@ export function readDndPanelId(data: unknown): string | undefined {
 /**
  * Narrow a dnd-kit `activatorEvent` to a `PointerEvent`, or `null` for any other
  * input source (a keyboard/touch sensor). Callers only read pointer coordinates
- * when this returns a real `PointerEvent`, instead of asserting the type
- * (FEC-018).
+ * when this returns a real `PointerEvent`, instead of asserting the type.
  */
 export function asPointerEvent(event: unknown): PointerEvent | null {
   return typeof PointerEvent !== "undefined" && event instanceof PointerEvent ? event : null;
@@ -169,7 +168,7 @@ export function asPointerEvent(event: unknown): PointerEvent | null {
 /**
  * Safely read a string `sessionType` from a remote-session connection config,
  * which is an untyped bag on the tab config. Returns `""` when absent or the
- * wrong shape, instead of an unchecked cast (FEC-018).
+ * wrong shape, instead of an unchecked cast.
  */
 export function readSessionType(config: unknown): string {
   if (config && typeof config === "object") {
@@ -183,7 +182,7 @@ export { copyTerminalSelection } from "./TerminalContextMenu";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
- * The file editor is code-split out of the main bundle (PERF-001). It statically
+ * The file editor is code-split out of the main bundle. It statically
  * pulls in Monaco (`monaco-editor` + `@monaco-editor/react`) and, transitively,
  * Shiki — several MB of editor machinery. SplitView is always mounted, so a static
  * import would drag all of that into the eager entry chunk even for the common
@@ -199,7 +198,7 @@ const FileEditor = lazy(() =>
 
 /**
  * The remaining non-terminal tab surfaces are code-split out of the eager entry
- * chunk the same way (PERF-003). Each renders only when a tab of its content type
+ * chunk the same way. Each renders only when a tab of its content type
  * exists, and none is needed on first paint — the common session opens straight to a
  * terminal — yet a static import would pull every one (Settings and its whole
  * registry, the schema-driven ConnectionEditor + DynamicForm, the network-diagnostic
@@ -619,7 +618,7 @@ export function SplitView() {
           <PanelErrorBoundary label={`zoom ${zoomedTabId}`} tabTitle={zoomedTabTitle}>
             {/* The zoom overlay shows exactly one tab, so a single Suspense
                     boundary covers whichever lazy surface (settings, editors, network
-                    tools, remote desktop, …) is fetched on first open (PERF-003). */}
+                    tools, remote desktop, …) is fetched on first open. */}
             <Suspense fallback={<LazyPanelFallback />}>
               {zoomedTab.contentType === "terminal" &&
               (terminalSpawnErrors[zoomedTabId] ||
@@ -1067,7 +1066,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                     // FileEditor for it (`keepModel`). This in-panel copy stays mounted to
                     // own the shared Monaco model's lifecycle, but goes dormant so it does
                     // not run a second OS file watch or fight the overlay for the global
-                    // editor status bar (FEC-018).
+                    // editor status bar.
                     supersededByZoom={zoomedTabId === tab.id}
                   />
                 </RemoteEditorGate>
@@ -1247,7 +1246,7 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
   // #2625: the overlay/view-mode mount gate, derived purely from the region's
   // terminal statuses / `exit` metadata (the per-client slice was deleted).
   const isExited = lifecycle.exited;
-  // SM-003: another desktop/window took this session over — show the sticky
+  // Another desktop/window took this session over — show the sticky
   // "Taken over" overlay with Reclaim (it supersedes every disconnect variant).
   const isDesktopEvicted = lifecycle.evicted;
   // #3368: another *window* of this app took the session over — the same sticky
@@ -1285,7 +1284,7 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
       return !!termEl;
     };
 
-    // Shared teardown for both adoption paths (FEC-012): cancel any pending RAF
+    // Shared teardown for both adoption paths: cancel any pending RAF
     // retry AND park the element back to the parking node if this slot currently
     // holds it. The RAF-retry branch previously only cancelled the RAF and never
     // parked the element back, so an element adopted inside the retry was left

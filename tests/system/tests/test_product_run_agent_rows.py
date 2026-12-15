@@ -2,12 +2,12 @@
 
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
-``20261123T215628Z`` saw agent names cut short by a text "Connect" button
-(R-015, R-047), a description indented unlike connection descriptions
-(R-047), a connected agent's four bare icons over "No sessions. Right-click to
-create one." (R-013), the Remote agents section left collapsed after saving a
-new agent (R-081), and a red error triangle with focus on Close for the
-routine "agent not installed yet" first run (R-094, R-095).
+``20261123T215628Z`` saw agent names cut short by a text "Connect" button,
+a description indented unlike connection descriptions,
+a connected agent's four bare icons over "No sessions. Right-click to
+create one.", the Remote agents section left collapsed after saving a
+new agent, and a red error triangle with focus on Close for the
+routine "agent not installed yet" first run.
 
 The grade, against the run's native sshd:
 
@@ -109,7 +109,7 @@ def test_grade_full_name_and_icon_actions_pass():
 
 
 def test_grade_text_button_cutting_the_name_fails():
-    # The R-015 shape: a worded "Connect" takes a third of the row, the name ellipsizes.
+    # The failing shape: a worded "Connect" takes a third of the row, the name ellipsizes.
     old = _row(name=_box(40.0, 90.0, scroll=150.0, text=NAME),
                buttons=[_button("Connect", "Connect")])
     problems = row_width_problems(old, NAME)
@@ -118,7 +118,7 @@ def test_grade_text_button_cutting_the_name_fails():
 
 
 def test_grade_too_many_icons_and_misaligned_description_fail():
-    # R-013 / R-047: four bare icons, and a description indented by a guess.
+    # Four bare icons, and a description indented by a guess.
     crowded = _row(
         buttons=[_button(x) for x in ("New folder", "New connection", "Disconnect", "Shutdown")],
         description=_box(52.0, 120.0, text="Lab bench"),
@@ -147,7 +147,7 @@ def test_grade_empty_states():
 def test_grade_not_installed_row():
     neutral = _row(dot_label="Agent not installed", has_setup=True)
     assert not_installed_row_problems(neutral) == []
-    # The R-095 shape: red dot + Reconnect for an expected first run.
+    # The failing shape: red dot + Reconnect for an expected first run.
     red = _row(dot_class="status-dot status-dot--disconnected", dot_label="Connection failed",
                has_reconnect=True)
     problems = not_installed_row_problems(red)
@@ -421,7 +421,7 @@ class TestProductRunAgentRows(
         with self.step(
             "agent-rows.name-width",
             "A fresh agent's long name shows in full; Connect is an icon; the description "
-            "starts under the name (#5851, R-015, R-047)",
+            "starts under the name (#5851)",
             expect="#5851: Remote agents: the 'sys-pr-agent-…-long-name' row shows the whole "
             "name, a grey dot and a play icon at the end; 'Lab bench' muted directly under "
             "the name's first letter",
@@ -441,7 +441,7 @@ class TestProductRunAgentRows(
         with self.step(
             "agent-rows.reveal",
             "Saving a new agent expands a collapsed Remote agents and shows its row "
-            "(#5851, R-081)",
+            "(#5851)",
             expect="#5851: Remote agents expanded right after Save, the new 'Reveal agent …' "
             "row visible in the sidebar",
         ):
@@ -476,7 +476,7 @@ class TestProductRunAgentRows(
         with self.step(
             "agent-rows.not-installed",
             "An agent whose host has no agent yet: a neutral row whose one next step is Set "
-            "up agent, no Show error and no dialog opened by itself (#5851, R-094, R-095, "
+            "up agent, no Show error and no dialog opened by itself (#5851,"
             "#6184, #6692, #7262)",
             expect="#5851/#6692: the row with a grey dot and 'The termiHub agent is not "
             "installed on 127.0.0.1.' over Set up agent (no Show error), said once with one Set "
@@ -532,7 +532,7 @@ class TestProductRunAgentRows(
         with self.step(
             "agent-rows.connected",
             "A connected agent shows '+' and one '…' menu; with nothing saved, 'No "
-            "connections yet. New connection' (#5851, R-013)",
+            "connections yet. New connection' (#5851)",
             expect="#5851: the connected 'Rows connected …' row with a green dot, '+' and '…' "
             "at the end of the name line; under it 'No connections yet. New connection' as a "
             "link; the open '…' menu lists New folder, Refresh sessions, Running sessions, "

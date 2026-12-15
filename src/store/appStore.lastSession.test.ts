@@ -68,7 +68,7 @@ vi.mock("@/utils/restoreMode", () => ({
   filterSessionBySelection: vi.fn(async (session: unknown) => session),
 }));
 
-// Spy on the shared toast hub so restore-failure feedback (G3, #1146) is observable.
+// Spy on the shared toast hub so restore-failure feedback (#1146) is observable.
 vi.mock("@/components/ui", () => ({
   toast: {
     success: vi.fn(),
@@ -315,12 +315,12 @@ describe("last session persistence", () => {
 
       expect(restored).toBe(false);
       expect(layoutState().tabGroups).toBe(before);
-      // A genuinely empty/absent session is not a failure — stay silent (G3, #1146).
+      // A genuinely empty/absent session is not a failure — stay silent (#1146).
       expect(mockToast.error).not.toHaveBeenCalled();
       expect(mockToast.info).not.toHaveBeenCalled();
     });
 
-    // G3 (#1146): a corrupt/failed load must not leave the user at a blank
+    // #1146: a corrupt/failed load must not leave the user at a blank
     // window with no explanation — surface an error toast.
     it("surfaces an error toast when the load fails", async () => {
       mockLoad.mockRejectedValue(new Error("corrupt last-session.json"));
@@ -332,7 +332,7 @@ describe("last session persistence", () => {
       expect(mockToast.error.mock.calls[0][0]).toMatch(/restore/i);
     });
 
-    // G3 (#1146): a stored session whose tabs all fail to build (e.g. every
+    // #1146: a stored session whose tabs all fail to build (e.g. every
     // referenced connection was deleted) must be surfaced, not silently dropped.
     it("surfaces a notice when a stored session builds no launchable tabs", async () => {
       mockLoad.mockResolvedValue({
@@ -378,7 +378,7 @@ describe("last session persistence", () => {
       expect(tabs.map((t) => t.title).sort()).toEqual(["Shell A", "Shell B"]);
       // Active group/panel point at the restored group.
       expect(state.activeTabGroupId).toBe(state.tabGroups[0].id);
-      // A successful restore must stay silent — no failure/notice toast (G3, #1146).
+      // A successful restore must stay silent — no failure/notice toast (#1146).
       expect(mockToast.error).not.toHaveBeenCalled();
       expect(mockToast.info).not.toHaveBeenCalled();
     });

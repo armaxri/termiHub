@@ -1,4 +1,4 @@
-"""Environment-variable expansion in SSH (ported from infrastructure/ssh-env-vars.test.js).
+"""Environment-variable expansion in SSH.
 
 The app expands ``${env:VAR}`` in connection fields at connect time but stores
 the literal token. These tests assert the literal is persisted and that

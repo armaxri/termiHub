@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Integration-overlay freshness gate (#5346, audit COV-022).
+// Integration-overlay freshness gate (#5346).
 //
 // The Coverage workflow merges two nightly lcov overlays into the unified
 // report: the Docker fixtures lane (integration-fixtures.yml) and the Python

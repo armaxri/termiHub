@@ -1,4 +1,4 @@
-"""SSH monitoring system tests (ported from infrastructure/ssh-monitoring.test.js).
+"""SSH monitoring system tests.
 
 Covers monitoring auto-connect, the status-bar stats/refresh/stop-monitoring controls,
 and hide-on-non-SSH behavior. Monitoring opens its own SSH session for stats, so

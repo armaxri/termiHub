@@ -15,7 +15,7 @@ export interface DownloadedPackageReview {
   filePath: string;
   manifest: PluginManifest;
   trust: PluginTrustInfo;
-  /** This computer's target triple (PLG-011, #3507). */
+  /** This computer's target triple (#3507). */
   hostPlatform: string;
   /** Whether the package ships a native library for this computer. */
   platformSupported: boolean;

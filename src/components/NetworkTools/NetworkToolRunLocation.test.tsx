@@ -151,7 +151,7 @@ describe("NetworkToolRunLocation", () => {
     ["ping-sweep", "ping_sweep"],
     ["open-ports", "open_ports"],
   ] as const)(
-    "offers an agent for %s and routes it under backend key %s (PROD-033)",
+    "offers an agent for %s and routes it under backend key %s",
     async (tool, backendKey) => {
       render(<NetworkToolRunLocation tool={tool} />);
       const control = document.querySelector(

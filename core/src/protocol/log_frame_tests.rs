@@ -1,4 +1,4 @@
-//! Tests for the stderr log framing wire format (#2854, OBS-004).
+//! Tests for the stderr log framing wire format (#2854).
 
 use super::*;
 

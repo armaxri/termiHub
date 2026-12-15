@@ -1,4 +1,4 @@
-//! Cancellation plumbing for in-flight agent deploy/setup (G10, #1242).
+//! Cancellation plumbing for in-flight agent deploy/setup (#1242).
 //!
 //! Deploy and setup run a sequence of blocking network steps (resolve binary,
 //! SFTP upload, install/inject, verify). Without a way to abort them, the

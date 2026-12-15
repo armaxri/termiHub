@@ -1,5 +1,5 @@
 /**
- * UI state for the diagnostics dialogs (OBS-010): the "Export diagnostics"
+ * UI state for the diagnostics dialogs: the "Export diagnostics"
  * dialog and the crash-report viewer. Kept in its own tiny store rather than the
  * app store — it is transient, per-window UI state that several entry points
  * (the settings menu, General settings, the crash notice) open.

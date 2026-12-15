@@ -25,7 +25,7 @@ function dot(): HTMLElement | null {
   return container.querySelector('[data-testid="dot"]');
 }
 
-describe("PersistentStateDot — non-colour accessible name (A11Y-004)", () => {
+describe("PersistentStateDot — non-colour accessible name", () => {
   it.each([
     ["stopped", "Stopped"],
     ["starting", "Starting"],
@@ -49,7 +49,7 @@ describe("PersistentStateDot — non-colour accessible name (A11Y-004)", () => {
   });
 });
 
-describe("PersistentStateDot — renders via the shared StatusDot (UISF-003)", () => {
+describe("PersistentStateDot — renders via the shared StatusDot", () => {
   it("renders the shared status-dot primitive at the small size", () => {
     act(() =>
       root.render(<PersistentStateDot runState="running" connectionId="c1" dotTestId="dot" />)

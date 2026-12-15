@@ -1,12 +1,12 @@
 /**
  * Run one workflow against one terminal target — the per-target half of
- * `AppState.runWorkflow` (#1852, extracted for PROD-047 so a manual run can fan
+ * `AppState.runWorkflow` (#1852, separate so a manual run can fan
  * out across several sessions). Builds the step seams bound to the target tab
  * (send / local-process / wait-for-output), runs it through the automation
  * runner (#5818: the stored automation behind the workflow view, so a
  * `run-automation` step runs the called automation inline), drives the
- * `workflow-run` projection region, records the run in history (PROD-0046),
- * and surfaces progress, retries (PROD-045), and the outcome as a toast.
+ * `workflow-run` projection region, records the run in history,
+ * and surfaces progress, retries, and the outcome as a toast.
  */
 import { markAutomationInput } from "@/services/automationTypingMarks";
 import { stepKindLabel, stepSummary } from "@/components/AutomationEditor/stepText";
@@ -135,7 +135,7 @@ function decisionKey(
   return JSON.stringify([callChain, program, args]);
 }
 
-/** Hooks a multi-target (fan-out) run passes to each target (PROD-047, #3418).
+/** Hooks a multi-target (fan-out) run passes to each target (#3418).
  * A fan-out target raises no toasts of its own: it reports to these hooks and
  * the fan-out renders one shared per-target status toast. */
 export interface WorkflowFanoutHooks {
@@ -163,16 +163,16 @@ export interface WorkflowTargetRun {
   targetTabId: string;
   /** The backend session id backing the tab (for `wait-for-output`). */
   targetSessionId: string;
-  /** Collected parameter values (PROD-0040). */
+  /** Collected parameter values. */
   paramValues: WorkflowParamValues;
-  /** What launched the run, recorded in history (PROD-0046). */
+  /** What launched the run, recorded in history. */
   triggeredBy: AutomationRunOrigin;
   /** A human-readable name for the target (its tab title), for the progress list. */
   targetLabel?: string;
-  /** Set when this target is one of several in a fan-out run (PROD-047, #3418). */
+  /** Set when this target is one of several in a fan-out run (#3418). */
   fanout?: WorkflowFanoutHooks;
   /**
-   * An unattended (scheduled, PROD-043) run: it must never prompt. A
+   * An unattended (scheduled) run: it must never prompt. A
    * `run-local-process` step whose program is not already allowlisted is
    * refused instead of asking.
    */
@@ -191,7 +191,7 @@ function stepWhat(step: AutomationStep): string {
   return ` (${[stepKindLabel(step.kind), stepSummary(step)].filter(Boolean).join(": ")})`;
 }
 
-/** "Step 1 was run." / "Steps 1 to 3 were run.": what a failed run did before (B-010). */
+/** "Step 1 was run." / "Steps 1 to 3 were run.": what a failed run did before. */
 function ranBefore(failedIndex: number, result: WorkflowRunResult): string {
   if (result.notStarted || failedIndex === 0) return "";
   return failedIndex === 1 ? "Step 1 was run." : `Steps 1 to ${failedIndex} were run.`;
@@ -218,7 +218,7 @@ export function toastRunOutcome(
     toast.dismiss(toastId);
   } else if (result.status === "completed") {
     // Completed, but some steps failed and were tolerated via continue-on-error
-    // (PROD-045) — say so rather than reporting a clean success.
+    // — say so rather than reporting a clean success.
     const first = tolerated[0];
     // toast-policy: explains-outcome — a clean-looking run hid tolerated step failures
     toast.info(
@@ -232,7 +232,7 @@ export function toastRunOutcome(
     keepWorkflowRunFailure(toastId);
   } else if (result.status === "cancelled") {
     const at = automation?.steps[result.stepsCompleted];
-    // Something of the step it was at may have been typed (C-004); when keys are
+    // Something of the step it was at may have been typed; when keys are
     // left on the command line, the next thing typed there is appended (#6926).
     const left = lineLeftAt(result);
     const history = automation ? failedRunActions(automation.id).cancel : undefined;
@@ -478,7 +478,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     // Not yet trusted — ask the user, once, via the confirmation dialog, about the
     // file that would start. The approval is for that file only.
     const { path, remember, imported, interpreter } = verdict;
-    // The question is what it waits for; a spinner beside it would lie on it (B-004).
+    // The question is what it waits for; a spinner beside it would lie on it.
     if (!fanout) toast.dismiss(toastId);
     const decision = await new Promise<LocalProcessAuthDecision>((resolve) => {
       set({
@@ -648,7 +648,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     }
   };
 
-  // The `wait-for-output` seam (PROD-044): subscribe to the target session's
+  // The `wait-for-output` seam: subscribe to the target session's
   // terminal-output events, accumulate a bounded, ANSI-stripped buffer, and
   // resolve on the first match, the timeout, or a run cancel. The runner has
   // already resolved `${param}` in the pattern and clamped the timeout.
@@ -713,7 +713,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
 
   // A "Wait for you" step (#6025): the run stops here until the user continues.
   const waitForUser: WorkflowWaitForUserSeam = (message, { signal }) => {
-    // The bar above the terminals says it (B-004); the next step brings the toast back.
+    // The bar above the terminals says it; the next step brings the toast back.
     if (fanout) fanout.onProgress?.(0, t("automation.wait.note"));
     else toast.dismiss(toastId);
     return get().waitForUser(
@@ -731,14 +731,14 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
 
   // A single-target run keeps its own toast; a fan-out target raises none and
   // reports to the fan-out's hooks, which render one shared status toast
-  // (PROD-047, #3418).
+  // (#3418).
   const toastId = `workflow-run-${workflowId}-${targetTabId}`;
   const total = workflow.steps.length;
   const tabTitle =
     targetLabel || collectLiveTabs(get()).find((x) => x.id === targetTabId)?.title || "Terminal";
   const stepNote = (completed: number): string =>
     `${stepProgress(completed, total)} in ${tabTitle}`;
-  // Captured at the start so the persisted history record (PROD-0046) carries the
+  // Captured at the start so the persisted history record carries the
   // real run duration; `triggeredBy` defaults to a manual launch.
   let startedAt = "";
   // This run's history id, known from the start so the runs it starts can name
@@ -749,7 +749,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     send,
     resolveAutomation: (id) => automationForRun(get(), id),
     readScriptFile: localReadFile,
-    // #4310 (FEC2-001): a run-script sourcePath is read only when the user
+    // #4310: a run-script sourcePath is read only when the user
     // picked or confirmed it on this machine. The allowlist lives in the
     // machine-local settings, never in workflow data, so an imported file
     // cannot vouch for its own path.
@@ -834,7 +834,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         description: stepNote(completed),
       });
     },
-    // Per-step error handling (PROD-045): surface each retry in the progress
+    // Per-step error handling: surface each retry in the progress
     // toast and the LogViewer, and log every tolerated failure.
     onStepRetry: (event) => {
       frontendLog(
@@ -877,7 +877,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
   const settle = async (ended: WorkflowRunResult): Promise<TargetRunResult> => {
     const result: TargetRunResult =
       ended.status === "cancelled" && lineLeft ? { ...ended, lineLeftAt: lineStep } : ended;
-    // Persist a metadata-only record of this run (PROD-0046). Fire-and-forget:
+    // Persist a metadata-only record of this run. Fire-and-forget:
     // a history-write failure must NEVER fail or block the run, so it is logged
     // (never rethrown) and the returned, capped list is mirrored into the store.
     const runRecord: AutomationRun = {
@@ -919,7 +919,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       result.status === "failed" ? result.error : undefined
     );
 
-    // A fan-out run summarises all targets once at the end instead (PROD-047).
+    // A fan-out run summarises all targets once at the end instead.
     if (!fanout) {
       toastRunOutcome(
         workflow.name,

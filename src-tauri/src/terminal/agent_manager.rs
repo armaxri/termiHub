@@ -54,7 +54,7 @@ use crate::terminal::jsonrpc;
 use crate::utils::errors::TerminalError;
 use crate::utils::ssh_auth::connect_and_authenticate_cancellable;
 
-/// Wall-clock cap on a single agent JSON-RPC round-trip (CONC-003).
+/// Wall-clock cap on a single agent JSON-RPC round-trip.
 ///
 /// Without it, [`send_request`](AgentConnectionManager::send_request) parks its
 /// `spawn_blocking` thread on the response channel for the entire reconnect
@@ -68,7 +68,7 @@ const AGENT_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_sec
 
 /// Bound on the post-auth agent handshake — channel open, agent exec, the
 /// `initialize` write and the wait for its answer — of a connect or of one
-/// reconnect attempt (CONC2-004, #4304). Matches the SSH connect timeout
+/// reconnect attempt (#4304). Matches the SSH connect timeout
 /// ([`DEFAULT_SSH_CONNECT_TIMEOUT_SECS`]) that already bounds the step before
 /// it, so an agent that execs but never answers fails the attempt instead of
 /// parking it in `connecting` / `reconnecting` forever.
@@ -79,14 +79,14 @@ const AGENT_HANDSHAKE_TIMEOUT: std::time::Duration =
 /// connect gives up after 10 s, so this only adds headroom for the round trip.
 const FORWARD_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 
-/// Pure data types and wire-format parse helpers (ARCH-002 / TAURI-009).
+/// Pure data types and wire-format parse helpers.
 ///
 /// Carved into a sibling module and re-exported below so every existing
 /// `crate::terminal::agent_manager::…` path stays valid.
 mod types;
 pub use types::*;
 
-/// Agent notification/event dispatch (ARCH-002 / TAURI-009 slice 9, #3772).
+/// Agent notification/event dispatch (#3772).
 ///
 /// Carved into a sibling module; the I/O task ([`io_task`]) calls these entry points.
 mod notifications;
@@ -99,8 +99,7 @@ use notifications::{
 };
 
 /// Agent I/O task, `agent-state-change` emission, in-task transport reconnect
-/// and post-reconnect recovery/eviction folds (ARCH-002 / TAURI-009 final slice,
-/// #3794).
+/// and post-reconnect recovery/eviction folds (#3794).
 ///
 /// Carved verbatim into sibling modules; the manager below spawns
 /// [`agent_io_task`] and emits through [`emit_agent_state`].
@@ -325,7 +324,7 @@ impl AgentRpcFailure {
     }
 
     /// The typed desktop error for this failure. A plain attach refused because
-    /// another desktop holds the session (`SESSION_HELD_BY_OTHER`, SM-003) maps
+    /// another desktop holds the session (`SESSION_HELD_BY_OTHER`) maps
     /// to [`TerminalError::SessionHeldByPeer`]; an agent lacking the capability
     /// (`METHOD_NOT_FOUND` from an older agent, or `PROCESS_NOT_SUPPORTED`) maps
     /// to [`TerminalError::AgentUnsupported`] (#3408); everything else stays a
@@ -473,7 +472,7 @@ pub(crate) enum AgentIoCommand {
         request_id: String,
         responses: KiResponses,
     },
-    /// Read this agent instance's update auth token (AGT-003, #3213) from the
+    /// Read this agent instance's update auth token (#3213) from the
     /// file its latest `initialize` advertised, over the I/O task's current SSH
     /// session. Replies `None` when the agent advertised no file (an older agent)
     /// or the read failed.
@@ -509,10 +508,10 @@ struct AgentConnection {
     /// True while the I/O task is inside its reconnect path (transport down).
     /// Shared with the task so the send-side (`send_session_input`) can drop
     /// terminal input at the source during an outage instead of queuing it for a
-    /// post-reconnect replay (CONC-014) — bounding the otherwise-unbounded input
+    /// post-reconnect replay — bounding the otherwise-unbounded input
     /// backlog and keeping stale keystrokes out of the recovered session.
     reconnecting: Arc<AtomicBool>,
-    /// Force-stop handle for the per-agent I/O task (CONC-009). The normal
+    /// Force-stop handle for the per-agent I/O task. The normal
     /// shutdown remains the cooperative `Disconnect` command; this is the
     /// guaranteed fallback so `disconnect_agent`, connect-time eviction, and prune
     /// can abort a task that is wedged (e.g. parked in a blocking reconnect) and
@@ -571,7 +570,7 @@ pub trait AgentRpcClient: Send + Sync + 'static {
     ) -> Result<AgentConnectResult, TerminalError>;
 
     /// Cancel an in-flight (still connecting) agent connect. Returns whether a
-    /// connecting agent was found (G1, #1235).
+    /// connecting agent was found (#1235).
     fn cancel_connect(&self, agent_id: &str) -> bool;
 
     /// Disconnect an agent; for an agent that is still connecting, cancel the
@@ -652,7 +651,7 @@ pub trait AgentRpcClient: Send + Sync + 'static {
     }
 
     /// Sweep every agent whose I/O task has already died (`alive == false`),
-    /// returning the swept ids. Manual resource-hygiene escape hatch (G6, #1239).
+    /// returning the swept ids. Manual resource-hygiene escape hatch (#1239).
     fn prune_dead_agents(&self) -> Vec<String> {
         Vec::new()
     }
@@ -733,7 +732,7 @@ pub trait AgentRpcClient: Send + Sync + 'static {
         Ok(Vec::new())
     }
 
-    /// Read the connected agent instance's update auth token (AGT-003, #3213),
+    /// Read the connected agent instance's update auth token (#3213),
     /// to send as `authToken` on `agent.request_update` /
     /// `agent.request_deferred_update`. `None` when the agent advertised no
     /// token file (it predates protocol 0.13.0 and needs none) or it could not
@@ -889,7 +888,7 @@ pub trait AgentRpcClient: Send + Sync + 'static {
     /// Attach to a session on the agent.
     fn attach_session(&self, agent_id: &str, remote_session_id: &str) -> Result<(), TerminalError>;
 
-    /// Explicit **Reclaim** (SM-003, single-attach): `connection.attach` with
+    /// Explicit **Reclaim** (single-attach): `connection.attach` with
     /// `takeover: true`, taking control of the session back from whichever
     /// desktop holds it (which is evicted in turn). Defaults to a plain attach so
     /// test doubles need not implement it.
@@ -1088,13 +1087,13 @@ pub trait AgentRpcClient: Send + Sync + 'static {
 
 /// Registry of cancellation tokens for in-flight (still connecting) agents,
 /// keyed by `agent_id`. Lets a Cancel while connecting abort the blocking
-/// handshake promptly instead of waiting out the connect timeout (G1, #1235).
+/// handshake promptly instead of waiting out the connect timeout (#1235).
 type ConnectingRegistry = Arc<Mutex<HashMap<String, ConnectingEntry>>>;
 
 /// One in-flight connect's entry in the [`ConnectingRegistry`].
 #[derive(Clone)]
 struct ConnectingEntry {
-    /// The token a Cancel / Disconnect fires (G1, #1235).
+    /// The token a Cancel / Disconnect fires (#1235).
     token: CancellationToken,
     /// Set by a user Disconnect/Shutdown that cancelled this connect (#4678):
     /// that end emits the one "disconnected" event itself, listing the tabs it
@@ -1126,7 +1125,7 @@ impl From<MonitoringSender> for MonitoringRoute {
 /// Register a cancellation token for an in-flight agent connect.
 ///
 /// The registration doubles as the per-agent "connecting" reservation
-/// (CONC2-001, #4304): it succeeds only when no connect for `agent_id` is in
+/// (#4304): it succeeds only when no connect for `agent_id` is in
 /// flight, so the check and the insert are one atomic step and two concurrent
 /// connects to the same agent can never both run their handshake. Returns
 /// `None` (registering nothing) when a connect is already in flight, else the
@@ -1187,7 +1186,7 @@ fn fire_connect_token(registry: &ConnectingRegistry, agent_id: &str, claim: bool
 }
 
 /// Run the blocking connect + initialize handshake future, aborting promptly
-/// when the cancellation token fires (G1, #1235).
+/// when the cancellation token fires (#1235).
 ///
 /// The connect body owns the russh session/channel; on cancel the future is
 /// dropped (dropping the channel with it) and a cancellation error is returned
@@ -1241,20 +1240,20 @@ pub(crate) struct InFlightConnectForTest {
 /// Shared, reference-countable map of connected agents keyed by `agent_id`.
 ///
 /// Held in an `Arc` so the async I/O task can hold a [`Weak`] back-reference and
-/// self-reap its own entry on an exhausted reconnect (G6, #1239) instead of
+/// self-reap its own entry on an exhausted reconnect (#1239) instead of
 /// leaving a zombie behind for lazy eviction on the next `connect_agent`.
 type AgentMap = Arc<Mutex<HashMap<String, AgentConnection>>>;
 
 /// Weak back-reference to the [`AgentMap`], held by the async I/O task so it can
-/// self-reap its own entry without keeping the manager alive (G6, #1239).
+/// self-reap its own entry without keeping the manager alive (#1239).
 type WeakAgentMap = std::sync::Weak<Mutex<HashMap<String, AgentConnection>>>;
 
 /// Weak back-reference to the [`IoBudgetMap`], held by the I/O task beside the
 /// [`WeakAgentMap`] so a self-reap clears its budget entry too (#4304).
 type WeakIoBudgetMap = std::sync::Weak<Mutex<HashMap<String, Arc<IoBudget>>>>;
 
-/// What an I/O task needs to self-reap its own manager entry (G6 #1239,
-/// CONC2-005 #4304): weak references to the agent map and to the paired
+/// What an I/O task needs to self-reap its own manager entry (#1239
+/// #4304): weak references to the agent map and to the paired
 /// per-agent I/O budgets, so the task never keeps the manager alive.
 #[derive(Clone)]
 struct AgentReaper {
@@ -1268,7 +1267,7 @@ struct AgentReaper {
 /// removed **only if it is the one this task owns** — identified by its `alive`
 /// flag ([`Arc::ptr_eq`] against `own_alive`) — so a late reap from an old
 /// connection's task can never evict a newer connection that a concurrent
-/// `connect_agent` has since published under the same id (CONC2-005, #4304).
+/// `connect_agent` has since published under the same id (#4304).
 /// The matching I/O budget is cleared under the same condition and the same
 /// `agents` lock (lock order `agents` → `io_budgets`). A dropped manager (dead
 /// `Weak`) or poisoned lock is treated as a no-op — there is nothing left to
@@ -1300,14 +1299,14 @@ fn reap_agent(reaper: &AgentReaper, agent_id: &str, own_alive: &Arc<AgentAlive>)
 }
 
 /// Remove every `alive == false` entry from the agent map, returning the
-/// removed ids. Backs the **Prune dead agents** escape hatch (G6, #1239).
+/// removed ids. Backs the **Prune dead agents** escape hatch (#1239).
 fn prune_dead_agents_from_map(agents: &Mutex<HashMap<String, AgentConnection>>) -> Vec<String> {
     let mut removed = Vec::new();
     if let Ok(mut guard) = agents.lock() {
         guard.retain(|id, conn| {
             let alive = conn.alive.is_alive();
             if !alive {
-                // CONC-009: force-stop as a fallback. A dead entry's task has
+                // Force-stop as a fallback. A dead entry's task has
                 // usually already returned (abort is a no-op), but a wedged task
                 // that flipped `alive` false without exiting is force-stopped here.
                 conn.io_task.abort();
@@ -1332,7 +1331,7 @@ fn prune_dead_agents_from_map(agents: &Mutex<HashMap<String, AgentConnection>>) 
 /// parameter is threaded through.
 pub struct AgentConnectionManager<R: Runtime = Wry> {
     agents: AgentMap,
-    /// Cancellation tokens for in-flight connects, keyed by agent id (G1, #1235).
+    /// Cancellation tokens for in-flight connects, keyed by agent id (#1235).
     connecting: ConnectingRegistry,
     /// Retained SSH transport configs for agents that opted into backend-driven
     /// reconnect reattach, keyed by agent id (#2472). Survives a transport reap
@@ -1395,7 +1394,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
     /// Prune every agent whose I/O task has already died (`alive == false`),
     /// returning the ids that were swept. Pure resource hygiene — routing is
     /// already safe because `is_connected()` reports `false` for such entries
-    /// (G6, #1239).
+    /// (#1239).
     pub fn prune_dead_agents(&self) -> Vec<String> {
         let pruned = prune_dead_agents_from_map(&self.agents);
         // Scrub the reattach config of every pruned agent: a manual prune of a
@@ -1411,14 +1410,14 @@ impl<R: Runtime> AgentConnectionManager<R> {
     ///
     /// Fires the registered cancellation token so a blocking connect+handshake
     /// aborts promptly; the connect path then emits `disconnected`. Returns
-    /// `true` if a matching connect was in flight (G1, #1235).
+    /// `true` if a matching connect was in flight (#1235).
     pub fn cancel_connect(&self, agent_id: &str) -> bool {
         cancel_connect_token(&self.connecting, agent_id)
     }
 
     /// Reserve `agent_id` for a connect (#4304): refuse an agent that is
     /// already connected or already connecting, evict a dead entry, and
-    /// register `cancel_token` as the connect's Cancel signal (G1, #1235). The
+    /// register `cancel_token` as the connect's Cancel signal (#1235). The
     /// returned guard releases the reservation when dropped.
     fn reserve_connect(
         &self,
@@ -1442,7 +1441,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
         }
 
         // Reserve the agent for this connect (#4304) and register the
-        // cancellation token a Cancel fires (G1, #1235) in one atomic step.
+        // cancellation token a Cancel fires (#1235) in one atomic step.
         // A second connect to the same agent while this one is in flight is
         // refused as already connected instead of running a duplicate
         // handshake. Reserved under the `agents` lock (lock order `agents` →
@@ -1457,7 +1456,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
             )));
         };
 
-        // CONC-009: force-stop the outgoing task as a fallback. A "dead" entry
+        // Force-stop the outgoing task as a fallback. A "dead" entry
         // usually means the task already returned (abort is then a harmless
         // no-op), but a task wedged in a blocking op would otherwise leak its
         // SSH session behind the fresh connection replacing it here. Its
@@ -1481,7 +1480,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
         })
     }
 
-    /// Emit the "disconnected" a cancelled connect owes (G1, #1235) — unless a
+    /// Emit the "disconnected" a cancelled connect owes (#1235) — unless a
     /// user Disconnect/Shutdown claimed it (#4678): that end emits the one event
     /// itself, listing the tabs it ended, so a Disconnect while connecting
     /// presents exactly like one of a connected agent.
@@ -1538,7 +1537,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
         let expanded = config.clone().expand();
         let config = &expanded;
 
-        // CONC2-001 (#4304): the `agents` lock is held only for this short
+        // #4304: the `agents` lock is held only for this short
         // check-evict-reserve step and again to publish the finished connection
         // — never across the SSH connect, its auth prompts or the `initialize`
         // handshake, so connecting one agent no longer freezes every other
@@ -1569,7 +1568,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
         let settings_clone = settings_ref.clone();
         // Weak back-references so the spawned I/O task can self-reap its own map
         // entry (and budget) on an exhausted reconnect without keeping the
-        // manager alive (G6, #4304).
+        // manager alive (#4304).
         let reaper = AgentReaper {
             agents: Arc::downgrade(&self.agents),
             io_budgets: Arc::downgrade(&self.io_budgets),
@@ -1579,7 +1578,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
 
         // Run the async connect+handshake on the current tokio runtime, wrapped
         // in a `tokio::select!` against the cancellation token so a Cancel aborts
-        // the blocking handshake promptly and drops the russh channel (G1, #1235).
+        // the blocking handshake promptly and drops the russh channel (#1235).
         let handle = tokio::runtime::Handle::current();
         let cancel_for_task = cancel_token.clone();
         let result = handle.block_on(run_connect_cancellable(&cancel_for_task, async {
@@ -1591,8 +1590,8 @@ impl<R: Runtime> AgentConnectionManager<R> {
                         emit_agent_state(&app_handle_clone, &agent_id_str, "disconnected");
                     })?;
 
-            // 2-3. The post-auth handshake, bounded as one step (CONC2-004,
-            // #4304): an agent that opens, execs and then never answers
+            // 2-3. The post-auth handshake, bounded as one step
+            // (#4304): an agent that opens, execs and then never answers
             // `initialize` fails the connect after `handshake_timeout` instead of
             // leaving it in `connecting` forever. A Cancel still aborts it at
             // once through the enclosing `run_connect_cancellable`.
@@ -1680,8 +1679,8 @@ impl<R: Runtime> AgentConnectionManager<R> {
 
                         match jsonrpc::classify_handshake_message(msg, request_id) {
                             jsonrpc::HandshakeOutcome::Response(result) => {
-                                // Parse into the shared `InitializeResult` DTO (DUP-001,
-                                // #3226), with the desktop's own capabilities type so
+                                // Parse into the shared `InitializeResult` DTO
+                                // (#3226), with the desktop's own capabilities type so
                                 // `connectionTypes` stays pass-through JSON for the
                                 // frontend. Missing versions read as "unknown" and a
                                 // missing `client_id` (pre-0.3.0 agent) as empty.
@@ -1689,7 +1688,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
                                     emit_agent_state(&app_handle_clone, &agent_id_str, "disconnected");
                                     TerminalError::RemoteError(e)
                                 })?;
-                                // AGT-003 (#3213): where this instance's update auth token
+                                // #3213: where this instance's update auth token
                                 // lives (protocol 0.13.0+; absent on older agents).
                                 let update_auth_token_path = token_path_from_initialize(&init);
                                 let InitializeResult {
@@ -1832,7 +1831,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
             // explicit `Disconnect`, so a task-held clone does not mask it.
             let command_tx_task = command_tx.clone();
             let io_budget_task = io_budget.clone();
-            // Retain the task's abort handle (CONC-009): the self-held `command_tx`
+            // Retain the task's abort handle: the self-held `command_tx`
             // clone means an all-external-senders-dropped condition can never close
             // the loop, so a guaranteed force-stop is the only escape hatch for a
             // wedged task. Kept in the `AgentConnection` and fired only on teardown.
@@ -1881,7 +1880,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
 
         // On cancel the connect future above is dropped before any I/O task is
         // spawned, so no backend `disconnected` is emitted from there — emit it
-        // here so the agent returns to `disconnected` (single writer, G1 #1235).
+        // here so the agent returns to `disconnected` (single writer #1235).
         // Other error paths already emit `disconnected` inline before returning.
         let (
             capabilities,
@@ -2066,7 +2065,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
             // returns, dropping its russh session/channel.
             let _ = conn.command_tx.send(AgentIoCommand::Disconnect);
             conn.alive.stop();
-            // CONC-009: guaranteed force-stop fallback. A task parked in a blocking
+            // Guaranteed force-stop fallback. A task parked in a blocking
             // reconnect can never observe `Disconnect` (it holds its own
             // `command_tx` clone, so the channel never closes either); the abort is
             // the only escape hatch. Safe here because the agent is being torn down
@@ -2328,8 +2327,8 @@ impl<R: Runtime> AgentConnectionManager<R> {
             termihub_core::protocol::methods::AGENT_LIST_CONNECTIONS,
             empty_params(),
         )?;
-        // Deserialize the reply into the shared `ConnectionListResult` wire DTO
-        // (DUP-001); a malformed reply degrades to "no other hosts", matching the
+        // Deserialize the reply into the shared `ConnectionListResult` wire DTO;
+        // a malformed reply degrades to "no other hosts", matching the
         // old hand-parser's tolerance (it silently dropped unparseable entries).
         let connections = serde_json::from_value::<ConnectionListResult>(result)
             .map(|r| r.connections)
@@ -2351,7 +2350,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
         Ok(hosts)
     }
 
-    /// Read the connected agent instance's update auth token (AGT-003, #3213).
+    /// Read the connected agent instance's update auth token (#3213).
     ///
     /// The I/O task reads it over its current SSH session from the file the
     /// agent's latest `initialize` advertised. Blocking, like
@@ -2376,7 +2375,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
     ///
     /// Bounded by [`AGENT_REQUEST_TIMEOUT`] so a request never parks its
     /// `spawn_blocking` thread for the whole reconnect window when the link
-    /// drops mid-RPC (CONC-003).
+    /// drops mid-RPC.
     pub fn send_request(
         &self,
         agent_id: &str,
@@ -2390,7 +2389,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
     ///
     /// The blocking wait on the response oneshot is capped by `timeout`: a real
     /// [`tokio::time::timeout`], not the old channel-close-only path that
-    /// returned a "timed out" error which never actually timed out (CONC-003).
+    /// returned a "timed out" error which never actually timed out.
     /// When it elapses the caller gets a genuine timeout error and its
     /// `spawn_blocking` thread is freed, instead of hanging for the entire
     /// (up to multi-minute) reconnect window. `timeout` is a parameter so tests
@@ -2459,7 +2458,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
         // Bounded wait: a fired timeout returns a typed agent-timeout error and
         // frees this thread; a dropped sender (io_task gone / pending drained on drop)
         // surfaces as a connection-lost error rather than the old misleading
-        // "timed out" string (CONC-003).
+        // "timed out" string.
         match wait_here(async { tokio::time::timeout(timeout, resp_rx).await }) {
             // No reply within the deadline while the transport was up: typed as
             // an agent timeout, not an agent-reported error (#3959).
@@ -2636,7 +2635,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
         self.send_attach(agent_id, remote_session_id, false)
     }
 
-    /// Explicit Reclaim (SM-003): `connection.attach` with `takeover: true`.
+    /// Explicit Reclaim: `connection.attach` with `takeover: true`.
     pub fn reclaim_session(
         &self,
         agent_id: &str,
@@ -2694,7 +2693,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
             empty_params(),
         )?;
         // Deserialize each entry into the shared `SessionListEntry` wire DTO
-        // (DUP-001) and convert to the frontend `AgentSessionInfo`.
+        // and convert to the frontend `AgentSessionInfo`.
         // `filter_map(... .ok())` keeps the old per-entry tolerance: a malformed
         // entry is dropped, not fatal to the whole list.
         let sessions = result["sessions"]
@@ -2736,7 +2735,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
             empty_params(),
         )?;
         // Deserialize each entry into the shared `ConnectionDefinition` /
-        // `FolderDefinition` wire DTO (DUP-001) and convert to the frontend
+        // `FolderDefinition` wire DTO and convert to the frontend
         // camelCase DTO. `filter_map(... .ok())` preserves the old hand-parser's
         // tolerance: a malformed entry is dropped, not fatal to the whole list.
         let connections = result["connections"]
@@ -3250,7 +3249,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
     ) -> Result<(), TerminalError> {
         let sender = self.io_sender(agent_id, TerminalError::WriteFailed)?;
 
-        // CONC-014: drop terminal input while the transport is down. The I/O task
+        // Drop terminal input while the transport is down. The I/O task
         // is not draining `command_rx` during a reconnect, so anything queued now
         // would (a) sit in the queue for the whole outage and (b) replay stale
         // keystrokes into the recovered remote session once it reconnects. The tab
@@ -3285,7 +3284,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
             match sent {
                 Ok(()) => {}
                 // The transport broke while this write waited for credit: the rest
-                // is dropped like any other input typed during an outage (CONC-014).
+                // is dropped like any other input typed during an outage.
                 Err(GateError::Reconnecting) => return Ok(()),
                 Err(GateError::Closed) => {
                     return Err(TerminalError::WriteFailed(
@@ -3827,12 +3826,12 @@ impl<R: Runtime> AgentRpcClient for AgentConnectionManager<R> {
 const DESKTOP_PROTOCOL_VERSION: &str = "0.24.0";
 
 /// Build the `initialize` JSON-RPC params including agent runtime settings and
-/// external files, as the shared [`InitializeParams`] DTO (DUP-001, #3226).
+/// external files, as the shared [`InitializeParams`] DTO (#3226).
 fn build_initialize_params(settings: &AgentSettings, external_files: &[&str]) -> Value {
     let params = InitializeParams {
         protocol_version: DESKTOP_PROTOCOL_VERSION.to_string(),
         client: "termihub-desktop".to_string(),
-        // AGT-014: report the desktop crate's real version rather than a stale
+        // Report the desktop crate's real version rather than a stale
         // literal. The agent records this in its per-process client registry and
         // echoes it via `agent.list_connections` (the connected-client update
         // guard, #1349), so a hardcoded constant makes every client look identical
@@ -3859,7 +3858,7 @@ fn build_initialize_params(settings: &AgentSettings, external_files: &[&str]) ->
 }
 
 /// The `{}` params of a request that takes none (the shared [`EmptyParams`]
-/// DTO, DUP-001 #3226).
+/// DTO #3226).
 /// What a `connection.close` reply means for the caller (#7410).
 ///
 /// The agent's `SESSION_NOT_FOUND` answer means the session already ended on
@@ -3884,7 +3883,7 @@ fn empty_params() -> Value {
 }
 
 /// Parse an `initialize` result into the shared [`InitializeResult`] DTO with
-/// the desktop's [`AgentCapabilities`] (DUP-001, #3226).
+/// the desktop's [`AgentCapabilities`] (#3226).
 fn parse_initialize_result(result: Value) -> Result<InitializeResult<AgentCapabilities>, String> {
     serde_json::from_value(result).map_err(|e| format!("Parse initialize response: {}", e))
 }
@@ -3937,7 +3936,7 @@ fn serialize_request(id: u64, method: &str, params: Value) -> Result<String, Str
 }
 
 /// Build `connection.create` params from the shared DTO. `correlation_id` is
-/// the desktop's session id (#3085, OBS-004): the agent logs the session under
+/// the desktop's session id (#3085): the agent logs the session under
 /// it so both sides' log lines join on one id. Omitted from the wire when
 /// `None`, and an agent older than protocol 0.16.0 ignores it. `unattended`
 /// (#3877) is omitted when `false`, keeping the attended wire shape unchanged.
@@ -3962,7 +3961,7 @@ fn session_create_params(
     })
 }
 
-/// Test-only `tracing` capture used by the OBS-004 span/field assertions in this
+/// Test-only `tracing` capture used by the span/field assertions in this
 /// crate (see `session::manager` and this module's tests). A minimal capturing
 /// [`Layer`] that records each event's fields plus the fields inherited from its
 /// enclosing spans, so a test can assert that a session/agent identity is carried

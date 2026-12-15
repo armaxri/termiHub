@@ -3,10 +3,10 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` found two "+" side by side on the toolbar, the tab-group
-strip's next to a lone "Main" pill and the new-terminal one (R-023); four
+strip's next to a lone "Main" pill and the new-terminal one; four
 look-alike outline glyphs for new terminal, split right, split down and the
-sidebar toggle (R-067); and no on/off state on the "…" menu's logging and
-record rows (R-066).
+sidebar toggle; and no on/off state on the "…" menu's logging and
+record rows.
 
 Now a single tab group shows no chip and its add control reads "New tab group"
 with a stack glyph; the split icons are split-square glyphs and the sidebar
@@ -78,7 +78,7 @@ def test_grade_shipped_toolbar_has_one_plus():
 
 
 def test_grade_two_pluses_fail():
-    # The R-023 shape: the tab-group "+" beside a lone "Main" chip.
+    # The failing shape: the tab-group "+" beside a lone "Main" chip.
     icons = {**SHIPPED_ICONS, GROUP_ADD: "plus"}
     problems = plus_problems(icons, ["tab-group-chip-main"], 1, "")
     assert any("'+' controls" in p for p in problems)
@@ -101,7 +101,7 @@ def test_grade_distinct_separated_layout_icons_pass():
 
 
 def test_grade_look_alike_or_unseparated_icons_fail():
-    # The R-067 shape: split right and the sidebar toggle share a panel glyph.
+    # The failing shape: split right and the sidebar toggle share a panel glyph.
     icons = {**SHIPPED_ICONS, "terminal-view-split-horizontal": "sidebar"}
     problems = layout_icon_problems(icons, sidebar_separated=False)
     assert any("same glyph" in p for p in problems)
@@ -125,7 +125,7 @@ def test_grade_menu_checkbox_rows_pass():
 
 
 def test_grade_stateless_menu_rows_fail():
-    # The R-066 shape: plain rows with no checked state.
+    # The failing shape: plain rows with no checked state.
     problems = menu_toggle_problems(_rows(None, role="menuitem"), {RECORD: True})
     assert any("not a checkbox row" in p for p in problems)
     assert any("aria-checked=None, want 'true'" in p for p in problems)
@@ -192,7 +192,7 @@ class TestProductRunTabbarControls(
             "toolbar.one-plus",
             "With one tab group the toolbar shows one '+' (new terminal) and a "
             "'New tab group' control instead of a 'Main' pill with its own '+'",
-            expect="#5849 (R-023): no 'Main' pill; left of the toolbar a stack icon reading "
+            expect="#5849: no 'Main' pill; left of the toolbar a stack icon reading"
             "'New tab group'; the only '+' is new terminal, right of it",
         ):
             self.ensure_terminal()
@@ -215,7 +215,7 @@ class TestProductRunTabbarControls(
             "toolbar.layout-icons.distinct",
             "New terminal, split right, split down and the sidebar toggle draw four "
             "different glyphs, and a divider sets the sidebar toggle apart",
-            expect="#5849 (R-067): '+', two split-square glyphs (a vertical and a horizontal "
+            expect="#5849: '+', two split-square glyphs (a vertical and a horizontal"
             "split), a divider, then the panel-left sidebar icon",
         ):
             self.ensure_terminal()
@@ -256,7 +256,7 @@ class TestProductRunTabbarControls(
             "toolbar.more-menu.toggle-state",
             "'Log session output' and 'Record automation' are checkbox rows: unticked while off, "
             "'Record automation' ticked while recording",
-            expect="#5849 (R-066): the '…' menu shows a tick before 'Record automation' while a "
+            expect="#5849: the '…' menu shows a tick before 'Record automation' while a"
             "recording runs, and the 'Recording' chip shows beside the layout icons",
         ):
             self.ensure_terminal()

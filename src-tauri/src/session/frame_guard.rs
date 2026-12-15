@@ -1,4 +1,4 @@
-//! Shared frame-bounds guard for graphical (remote-desktop) sessions (MOCK-011).
+//! Shared frame-bounds guard for graphical (remote-desktop) sessions.
 //!
 //! Every graphical backend — mock, VNC, RDP sidecar — delivers its frames on a
 //! [`FrameReceiver`](termihub_core::connection::FrameReceiver) that the

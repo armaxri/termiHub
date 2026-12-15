@@ -234,7 +234,7 @@ describe("waitForBackendAgentReconnectOutcome", () => {
     expect(outcome).toEqual({ kind: "sessionLost", error: undefined });
   });
 
-  it("settles as evicted (never a reattach/give-up) when another desktop takes over (SM-003)", async () => {
+  it("settles as evicted (never a reattach/give-up) when another desktop takes over", async () => {
     const pending = waitForBackendAgentReconnectOutcome("tab-10", "agent-old", never);
     await flush();
     transport.setSession("tab-10", reconnecting());

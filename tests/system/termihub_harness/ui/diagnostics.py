@@ -1,4 +1,4 @@
-"""Crash-report notice helpers (OBS-010, #3571 / #3593; automated in #4009).
+"""Crash-report notice helpers (#3571 / #3593; automated in #4009).
 
 ``CrashReportUi`` seeds crash reports where the app and a remote agent look for
 them, and drives the two non-blocking notices plus the shared report viewer:

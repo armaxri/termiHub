@@ -1,4 +1,4 @@
-"""Machinery tests for the egress probe (#5388, TST-005).
+"""Machinery tests for the egress probe (#5388).
 
 Classification, diffing, allowlist matching and the modes are pure, so they run
 against fakes here. One end-to-end check runs a throwaway pytest session in a

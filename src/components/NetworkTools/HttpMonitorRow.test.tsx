@@ -92,7 +92,7 @@ describe("HttpMonitorRow", () => {
     expect(text("monitor-reason-m")).toBeUndefined();
   });
 
-  it("its actions say what they do, on one line of their own (F-009)", () => {
+  it("its actions say what they do, on one line of their own", () => {
     render(monitor({ status: "running" }));
     const actions = container.querySelector('[data-testid="monitor-actions-m"]')!;
     const words = [...actions.querySelectorAll("button")].map((b) => b.textContent);
@@ -124,7 +124,7 @@ describe("HttpMonitorRow", () => {
     expect(steps).toHaveBeenCalledWith("setUpAgain", "m");
   });
 
-  it("a failing one reads Down, with the last check as its reason (F-009 round 2)", () => {
+  it("a failing one reads Down, with the last check as its reason (round 2)", () => {
     render(
       monitor({
         status: "running",
@@ -151,7 +151,7 @@ describe("HttpMonitorRow", () => {
     expect(container.textContent!.split(/last check failed/i)).toHaveLength(2);
   });
 
-  it("is titled by its name, with its URL in the meta line (R-032)", () => {
+  it("is titled by its name, with its URL in the meta line", () => {
     render(
       monitor({
         config: { ...monitor().config, name: "Shop health" },

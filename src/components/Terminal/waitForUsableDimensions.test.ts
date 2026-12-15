@@ -24,7 +24,7 @@ function fakeTerminal(initial: { cols: number; rows: number } | undefined) {
   };
 }
 
-describe("waitForUsableDimensions (#4381, WA-FE2-008)", () => {
+describe("waitForUsableDimensions (#4381)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     // A hidden / occluded window: requestAnimationFrame is registered but never fires.

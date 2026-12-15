@@ -1,6 +1,6 @@
 //! Deferred credential import of a backup restore (#4414).
 //!
-//! A restore that is applied at the next start (PROD-068) imports its
+//! A restore that is applied at the next start imports its
 //! credentials right away when the store keeps a single vault file (the
 //! master-password vault): a failed swap puts that file back (#4295). A store
 //! without such a file (the OS keychain) cannot be reverted, so its import is

@@ -1,4 +1,4 @@
-//! SSH process listing + termination (PROD-0028).
+//! SSH process listing + termination.
 //!
 //! A remote host reachable over SSH is a Linux-like target, so its process
 //! table and kills are gathered exactly like the SSH monitoring stats — running

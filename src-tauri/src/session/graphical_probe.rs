@@ -1,5 +1,5 @@
 //! Test connection's verdict for graphical backends that establish **after**
-//! `connect()` returns (#4320, PARITY2-001).
+//! `connect()` returns (#4320).
 //!
 //! VNC does the whole RFB handshake and auth inside `connect()`, so its Test
 //! verdict is the connect result. The RDP sidecar only *starts* there: its TCP

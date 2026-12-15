@@ -211,7 +211,7 @@ export interface FileMoveTransfer {
 
 /**
  * Move or copy file-browser entries into another folder of the same pane — the
- * engine behind drag-to-move and the "Move to… / Copy to…" dialog (PROD-006).
+ * engine behind drag-to-move and the "Move to… / Copy to…" dialog.
  *
  * The request is planned by {@link planFileDrop} (refusing a folder into its own
  * subtree or a read-only destination), then the destination is listed so a name

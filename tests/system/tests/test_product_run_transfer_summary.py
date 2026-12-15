@@ -2,8 +2,8 @@
 
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
-``20261123T215628Z`` saw one download reported in three places at once
-(R-033): a "Downloaded copy-me.txt" toast, "3 transfers done" at the bottom
+``20261123T215628Z`` saw one download reported in three places at once:
+a "Downloaded copy-me.txt" toast, "3 transfers done" at the bottom
 of the file sidebar and "3 finished ③" in the status bar, and none of them
 offered "Show in Finder".
 

@@ -5,7 +5,7 @@
 .DESCRIPTION
     Tauri's WiX bundler takes the MSI ProductVersion from
     bundle.windows.wix.version when it is set, and release.yml sets it from
-    scripts/internal/msi-version.mjs (PKG2-003, #4283): X.Y.Z-beta.N maps to
+    scripts/internal/msi-version.mjs (#4283): X.Y.Z-beta.N maps to
     X.Y.Z.(10000 + N), -rc.N to X.Y.Z.(20000 + N) and a final X.Y.Z to
     X.Y.Z.30000. This script reads the Property table of a built MSI through
     the WindowsInstaller COM API (read-only: nothing is installed) and prints

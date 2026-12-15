@@ -29,7 +29,7 @@ function parseOptions(raw: string): string[] {
 }
 
 /**
- * Editor for the values an automation asks for when it runs (PROD-0040): a list
+ * Editor for the values an automation asks for when it runs: a list
  * of rows, each defining a parameter's name, optional label, value type, default,
  * whether it is required, and — for an `enum` — its options. A `${name}`
  * reference in a step's text is replaced by the value given at run time.

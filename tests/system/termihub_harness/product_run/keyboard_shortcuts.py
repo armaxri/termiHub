@@ -26,7 +26,7 @@ CONFLICT_KEY = ("Tab", {"ctrl": True})
 CONFLICT_OWNER_LABEL = "Next tab"
 #: Rows whose Change label and (absent) Default tag are measured.
 SAMPLE_ROWS = (RECORD_ACTION, CONFLICT_ACTION, "next-tab", "zoom-panel")
-#: The pair the review read as near-duplicates (R-137).
+#: The pair the review read as near-duplicates.
 HELP_PAIR = ("show-shortcuts", "show-shortcuts-outside-terminal")
 #: Recording commits a single combo after this chord window (the app uses 800 ms).
 CHORD_WINDOW_S = 1.2

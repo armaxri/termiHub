@@ -2,7 +2,7 @@
 
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
-``20261123T215628Z`` (R-133) found the Plugins sidebar row with an unlabelled
+``20261123T215628Z`` found the Plugins sidebar row with an unlabelled
 sliders icon and a green dot with no meaning given, and the status bar's plugin
 item reading ``1 · 1``. Now the dot names its state (Enabled, Disabled, Error,
 or Not running while the plugin waits for a switch or trust, #6922) and the type icon names the plugin's type (a protocol parser shows the binary

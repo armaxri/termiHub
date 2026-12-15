@@ -92,7 +92,7 @@ export function serviceAddress(
   }
   const known = listener.on === "here" ? listener.network : listener.host;
   const host = isWideBind(bind) ? known : bind.trim();
-  // Bound to one address: who reaches that address (V-010).
+  // Bound to one address: who reaches that address.
   const reach = isWideBind(bind)
     ? reachOf(listener, true)
     : tf("service.reach.anyoneOn", { machine: host ?? "" });

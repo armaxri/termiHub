@@ -3,14 +3,14 @@
 Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 ``--product-run``). Usability review of run ``20261123T215628Z``:
 
-* **Pause vs Stop (R-039).** The host menu offers both; each now carries a
+* **Pause vs Stop.** The host menu offers both; each now carries a
   description line saying what it does, and Stop uses a stop icon instead of
   the empty-checkbox square that read as an unticked option.
-* **No metrics, but why? (R-040).** A connected monitor without a sample shows
+* **No metrics, but why?.** A connected monitor without a sample shows
   exactly one state chip — "Waiting for stats…", a muted "Monitoring
   unavailable" with the reason in its tooltip, or the unsupported state —
   never a bare host chip.
-* **One name for the host (R-099).** The menu is headed by the host as
+* **One name for the host.** The menu is headed by the host as
   configured (the chip's text); the machine's resolved hostname is a muted
   detail row, left out when it is the same name.
 

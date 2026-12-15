@@ -19,8 +19,8 @@ export function errorMessage(e: unknown): string {
   if (typeof e === "string") {
     return e;
   }
-  // Structured IPC error envelope `{ code, message, details? }` (ARCH-006 /
-  // TAURI-008): Tauri rejects a command error as a plain object, not an `Error`,
+  // Structured IPC error envelope `{ code, message, details? }`:
+  // Tauri rejects a command error as a plain object, not an `Error`,
   // so surface its human `message` instead of the useless "[object Object]".
   if (typeof e === "object" && e !== null && "message" in e) {
     const message = (e as { message: unknown }).message;

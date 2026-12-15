@@ -23,7 +23,7 @@ export interface ConnectionsNewMenuProps {
 }
 
 /**
- * The Saved header's one "New ▾" menu (#5848, R-022/R-096).
+ * The Saved header's one "New ▾" menu (#5848).
  *
  * It replaces three bare icons (new folder, "+", import) that a first-time
  * user could not tell apart without hovering each one. The trigger reads

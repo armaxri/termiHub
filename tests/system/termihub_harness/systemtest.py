@@ -154,10 +154,10 @@ class SystemTest:
     #: a staged copy of the app that must find its own ``data/`` dir.
     portable_mode: ClassVar[Optional[str]] = None
 
-    #: Redirect the installed-mode profile of a normal launch into the
-    #: instance's scratch dir (Linux XDG only; see ``AppInstance``). Suites that
-    #: make the app write per-user OS state, such as shell-integration
-    #: registration (#3691, SI-5/6/7), set it so a local run stays sandboxed.
+    #: Redirect the installed-mode profile of a normal launch into the:
+    #instance's scratch dir (Linux XDG only; see ``AppInstance``). Suites that:
+    #make the app write per-user OS state, such as shell-integration:
+    #registration (#3691), set it so a local run stays sandboxed.
     sandbox_profile: ClassVar[bool] = False
 
     #: Leave the one-time "Open in termiHub" file-manager offer pending in the

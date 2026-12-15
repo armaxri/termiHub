@@ -31,7 +31,7 @@ activeGroupIndex: number,
  */
 windows?: Array<WorkspaceWindowDef>, 
 /**
- * Id of the workspace whose settings overrides (PROD-052) were active when
+ * Id of the workspace whose settings overrides were active when
  * the session was saved, so a restart re-activates it (#3517). Stamped by
  * the backend from `WorkspaceManager` on every save — the frontend value is
  * ignored — and kept in sync when the active workspace changes or is

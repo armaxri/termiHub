@@ -122,7 +122,7 @@ fn unreadable_source_error(current_mode: &StorageMode, detail: &str) -> String {
 
 /// Collect every credential from the current store for migration to the new one.
 ///
-/// This is the data-safety gate for [`switch_credential_store`] (TAURI-011). The
+/// This is the data-safety gate for [`switch_credential_store`]. The
 /// source store must be readable **in full** before the backend is switched:
 ///
 /// - If enumerating keys (`list_keys`) fails, or reading any individual
@@ -200,7 +200,7 @@ fn read_for_migration(
 }
 
 /// Migrate collected credentials into the freshly-switched store, logging the
-/// outcome to the durable tracing pipeline (OBS-007).
+/// outcome to the durable tracing pipeline.
 ///
 /// Observability contract:
 /// - **Every per-credential failure is logged at WARN** with the credential
@@ -359,7 +359,7 @@ fn count_listed(listed: anyhow::Result<usize>) -> Result<u32, String> {
 
 /// Error returned to the frontend by [`unlock_credential_store`].
 ///
-/// The `corrupted` flag (G8, #1144) lets the UnlockDialog choose the right
+/// The `corrupted` flag (#1144) lets the UnlockDialog choose the right
 /// recovery: a plain retry for a wrong password vs. a "reset store" affordance
 /// when the credentials file is unreadable/corrupt.
 #[derive(Debug, Serialize)]
@@ -377,8 +377,8 @@ pub struct UnlockError {
 impl From<UnlockFailure> for UnlockError {
     fn from(failure: UnlockFailure) -> Self {
         // Only a genuinely corrupt/too-old file gets the destructive "reset
-        // store" affordance. A `NewerVersion` failure (auto-update-then-rollback,
-        // PER-008) is deliberately NOT flagged corrupted: the file is intact and
+        // store" affordance. A `NewerVersion` failure (auto-update-then-rollback)
+        // is deliberately NOT flagged corrupted: the file is intact and
         // readable by a newer build, so offering a reset would destroy recoverable
         // data — the message tells the user to update termiHub instead.
         let corrupted = matches!(failure, UnlockFailure::Corrupted(_));
@@ -392,9 +392,9 @@ impl From<UnlockFailure> for UnlockError {
 /// Unlock a master-password store, treating an already-unlocked store as a
 /// benign no-op and classifying failures as wrong-password vs. corrupt.
 ///
-/// - Idempotent (G6, #1144): a second racing unlock returns `Ok(())` instead of
+/// - Idempotent (#1144): a second racing unlock returns `Ok(())` instead of
 ///   a spurious "already unlocked" error.
-/// - Classified (G8, #1144): a wrong password yields `corrupted: false`; an
+/// - Classified (#1144): a wrong password yields `corrupted: false`; an
 ///   unreadable/malformed file yields `corrupted: true`.
 fn unlock_store_classified(store: &MasterPasswordStore, password: &str) -> Result<(), UnlockError> {
     if store.is_unlocked() {
@@ -404,12 +404,12 @@ fn unlock_store_classified(store: &MasterPasswordStore, password: &str) -> Resul
 }
 
 /// User-facing message shown when the master-password store cannot be unlocked
-/// because the auto-lock timer is unavailable (WA-RS-004).
+/// because the auto-lock timer is unavailable.
 const AUTO_LOCK_UNAVAILABLE_MSG: &str =
     "Auto-lock is unavailable, so the credential store cannot be unlocked safely. \
      Restart the application and try again.";
 
-/// Fail-safe gate (WA-RS-004): the master-password store must not be unlocked
+/// Fail-safe gate: the master-password store must not be unlocked
 /// while the auto-lock timer is absent. Without a live timer nothing would lock
 /// the store after inactivity, leaving credentials unlocked indefinitely — the
 /// opposite of fail-safe. Returns `Err` to refuse the unlock (keeping the store
@@ -507,7 +507,7 @@ pub async fn unlock_credential_store(
 }
 
 /// Reset (delete) a corrupt master-password credential store so the user can
-/// set it up again, instead of being stuck in a wrong-password loop (G8, #1144).
+/// set it up again, instead of being stuck in a wrong-password loop (#1144).
 #[tauri::command]
 pub async fn reset_credential_store(
     app_handle: AppHandle,
@@ -542,7 +542,7 @@ pub fn lock_credential_store(
     manager.notify_auto_lock_locked();
 
     // Manual lock: auto=false so the frontend does not toast (the indicator
-    // already confirms the manual lock) — avoids a double-toast (G7, #1144).
+    // already confirms the manual lock) — avoids a double-toast (#1144).
     if let Err(e) = app_handle.emit(EVENT_STORE_LOCKED, LockedEventPayload { auto: false }) {
         warn!("Failed to emit {}: {}", EVENT_STORE_LOCKED, e);
     }
@@ -565,7 +565,7 @@ pub async fn change_master_password(
 ) -> Result<(), String> {
     info!("Changing master password");
 
-    // Also drops a biometric-unlock enrollment bound to the old key (PROD-064).
+    // Also drops a biometric-unlock enrollment bound to the old key.
     manager
         .change_master_password(&current_password, &new_password)
         .map_err(|e| e.to_string())?;
@@ -609,7 +609,7 @@ pub async fn switch_credential_store(
     // Collect credentials from the current store for migration. Aborts the
     // switch (leaving the source untouched) if the source cannot be read in
     // full, so an unreadable store never silently becomes an empty new store
-    // that looks like total credential loss (TAURI-011).
+    // that looks like total credential loss.
     //
     // The OS keychain lists its keys from termiHub's key index; every key
     // derivable from saved connections, agents, embedded servers and shared
@@ -805,7 +805,7 @@ where
     // Move the credentials: migrate them into the new store, or — for `none`,
     // whose NullStore would silently "accept" them — remove them from the
     // previous store. Each failure is logged at WARN (key only, never the
-    // secret value) and an INFO summary is emitted unconditionally (OBS-007).
+    // secret value) and an INFO summary is emitted unconditionally.
     let result = if target_mode == StorageMode::None {
         clear_previous_store(&pending, credentials)
     } else {
@@ -1089,7 +1089,7 @@ mod tests {
     use super::*;
     use crate::credential::{CredentialStore, CredentialType, MasterPasswordStore};
 
-    // --- OBS-007: credential-migration failures must leave a durable trace. ---
+    // --- Credential-migration failures must leave a durable trace. ---
 
     /// A sentinel secret used only in the migration-logging tests. It must NEVER
     /// appear in any emitted log line — see the assertions below.
@@ -1107,7 +1107,7 @@ mod tests {
         mgr
     }
 
-    /// OBS-007: every per-credential migration failure must be logged at WARN,
+    /// Every per-credential migration failure must be logged at WARN,
     /// and the INFO summary must be emitted UNCONDITIONALLY — even in the worst,
     /// most-silent case where every credential fails (`migrated_count == 0`).
     ///
@@ -1163,7 +1163,7 @@ mod tests {
         );
     }
 
-    /// OBS-007 secret hygiene, checked against the durable file-log format: the
+    /// Secret hygiene, checked against the durable file-log format: the
     /// per-failure WARN must carry the credential *key* (`connection_id:type`)
     /// so a failure is reconstructable, while the secret *value* must never be
     /// formatted into any log line. This mirrors what the INFO+ file log writes
@@ -1229,7 +1229,7 @@ mod tests {
         );
     }
 
-    // --- TAURI-011: switch must abort (not silently switch to empty) when the
+    // --- Switch must abort (not silently switch to empty) when the
     // source store is unreadable, but succeed for a readable source. ---
 
     /// A locked master-password source must ABORT the migration collection with
@@ -1425,7 +1425,7 @@ mod tests {
 
     #[test]
     fn auto_lock_permits_unlock_gate() {
-        // WA-RS-004: the gate refuses an unlock when no auto-lock timer is
+        // The gate refuses an unlock when no auto-lock timer is
         // installed (thread-spawn failure) and permits it when one is present.
         assert!(auto_lock_permits_unlock(true).is_ok());
         assert!(auto_lock_permits_unlock(false).is_err());
@@ -1433,7 +1433,7 @@ mod tests {
 
     #[test]
     fn guarded_unlock_refused_when_no_auto_lock_timer_keeps_store_locked() {
-        // WA-RS-004 regression: with no auto-lock timer installed (mirroring a
+        // Regression: with no auto-lock timer installed (mirroring a
         // startup thread-spawn failure) the unlock MUST be refused and the store
         // MUST remain locked — never unlocked with no mechanism to auto-lock it.
         let dir = tempfile::tempdir().unwrap();
@@ -1453,7 +1453,7 @@ mod tests {
         );
     }
 
-    /// Regression test for #1144 (G6): unlocking an already-unlocked store
+    /// Regression test for #1144: unlocking an already-unlocked store
     /// must be a benign no-op (`Ok`), not an error, so racing connect flows
     /// don't surface a spurious "already unlocked" failure.
     #[test]
@@ -1500,7 +1500,7 @@ mod tests {
         assert!(store.is_unlocked());
     }
 
-    // --- G8 (#1144): wrong password vs corrupt-file unlock classification ---
+    // --- (#1144): wrong password vs corrupt-file unlock classification ---
 
     /// A wrong password maps to a non-corruption `UnlockError` so the UI shows
     /// the retry (wrong password) affordance, not the reset-store one.

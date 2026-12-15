@@ -62,7 +62,7 @@ function activateExisting(
 }
 
 /**
- * Tab-openers slice (ARCH-001/FES-011, appStore god-module split via #2881): the
+ * Tab-openers slice (appStore god-module split via #2881): the
  * actions that open (or focus) a singleton or content tab on behalf of another
  * domain — settings, log viewer, network diagnostics, transfer view, editors,
  * connection / agent-definition / tunnel / workspace editors, plugin detail,
@@ -183,7 +183,7 @@ export interface TabOpenersSlice {
 
   /**
    * Open (or focus) the dual-pane local ↔ remote transfer view for the terminal
-   * tab `remoteTabId` (PROD-007, #3558); `null` opens it with no remote chosen.
+   * tab `remoteTabId` (#3558); `null` opens it with no remote chosen.
    */
   openTransferViewTab: (meta: import("@/types/terminal").TransferViewMeta) => void;
 
@@ -246,8 +246,8 @@ export interface TabOpenersSlice {
   // shared `agents` projection region, read via `useProjectedAgents()` /
   // `currentAgentsView()`. The lifecycle / definition / folder actions and the
   // per-client update sub-slices (`agentUpdates` / `agentUpdatesDismissed` /
-  // `agentUpdatePending`) are provided by AgentsSlice (ARCH-001/FES-011,
-  // extracted under #2077 via #2881). `resolveAgentErrorTabs` lives in this slice
+  // `agentUpdatePending`) are provided by AgentsSlice
+  // (extracted under #2077 via #2881). `resolveAgentErrorTabs` lives in this slice
   // because it rewrites the tab trees (tabs/layout domain).
   /** Convert all agent-error tabs for the given agent into live terminal tabs after reconnect. */
   resolveAgentErrorTabs: (agentId: string) => void;
@@ -262,7 +262,7 @@ export interface TabOpenersSlice {
   /**
    * Open (or focus) the tunnel-editor tab for `tunnelId` (`null` = new tunnel).
    * `options.sshConnectionId` pre-selects the SSH connection of a NEW tunnel —
-   * used by the connection editor's "SSH tunnels" section (PROD-023).
+   * used by the connection editor's "SSH tunnels" section.
    */
   openTunnelEditorTab: (
     tunnelId: string | null,
@@ -282,7 +282,7 @@ export interface TabOpenersSlice {
   // Workspaces — the list/CRUD surface (`workspaces`, `activeWorkspaceName`,
   // `loadWorkspaces` / `saveWorkspaceToBackend` / `deleteWorkspaceFromBackend` /
   // `duplicateWorkspaceInBackend`) is provided by createWorkspacesSlice
-  // (ARCH-001/FES-011, extracted under #2077 via #2881). The workspace-editor
+  // (extracted under #2077 via #2881). The workspace-editor
   // tab opener lives here; launch / save live in LayoutPersistenceSlice.
   /**
    * Open (or focus) the workspace editor. `focusRequest` focuses one of its
@@ -954,7 +954,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
     openTunnelEditorTab: (tunnelId, options) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
-        // A new tunnel pre-bound to a connection (PROD-023) is only the "same"
+        // A new tunnel pre-bound to a connection is only the "same"
         // editor as an open new-tunnel tab pre-bound to that same connection.
         const prefillConnectionId = tunnelId === null ? options?.sshConnectionId : undefined;
         const prefillType = tunnelId === null ? options?.tunnelType : undefined;

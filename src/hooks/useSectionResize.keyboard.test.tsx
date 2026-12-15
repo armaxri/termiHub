@@ -1,5 +1,5 @@
 /**
- * Keyboard operability of the sidebar section separator (A11Y2-003, #4329).
+ * Keyboard operability of the sidebar section separator (#4329).
  *
  * The handle between two sidebar sections was a bare `<div onMouseDown>`.
  * It is now a focusable horizontal separator whose value is the upper

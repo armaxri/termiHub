@@ -121,7 +121,7 @@ describe("StatusBar — dropdown-trigger tooltip adoption (#1163)", () => {
   });
 });
 
-describe("StatusBar landmark (A11Y2-012, #4351)", () => {
+describe("StatusBar landmark (#4351)", () => {
   let container: HTMLDivElement;
   let root: Root;
 

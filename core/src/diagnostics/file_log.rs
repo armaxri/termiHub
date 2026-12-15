@@ -2,10 +2,9 @@
 //!
 //! Both termiHub processes keep a size-rotating, count-capped log file — the
 //! desktop's `termihub.log` (#1570) and the agent's per-process
-//! `termihub-agent-<role>-<pid>.log` (audit OBS-003). Each crate owns only *where*
+//! `termihub-agent-<role>-<pid>.log`. Each crate owns only *where*
 //! its log lives and which env var overrides its filter; the writer, the
-//! rotation, the per-directory budget and the `russh` clamp live here, once
-//! (audit DUP2-006).
+//! rotation, the per-directory budget and the `russh` clamp live here, once.
 //!
 //! # Design notes
 //!
@@ -27,14 +26,14 @@
 //!   documented `termihub.1.log` names.
 //! - None of them handles another process (or another writer) renaming or
 //!   deleting the live file underneath an open handle, which is the bug class
-//!   behind audit OBS2-002.
+//!   this writer guards against.
 //!
 //! So the rotator stays custom, but in one place.
 //!
 //! **Per-process files.** Several agent processes run at once on one host
 //! (`--stdio` workers, one `--daemon` per persistent session, the
 //! `--registry-daemon`). Sharing one rotating file across them sent lines into
-//! renamed or deleted archives (OBS2-002), so every agent process now writes its
+//! renamed or deleted archives, so every agent process now writes its
 //! own file ([`per_process_stem`]), and a [`FamilyBudget`] bounds the whole
 //! directory. As a second line of defence the writer re-checks, before every
 //! event, that its handle still is the file at its path and reopens it if not —

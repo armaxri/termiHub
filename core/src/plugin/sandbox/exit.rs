@@ -112,7 +112,7 @@ impl RunnerExitCause {
 }
 
 /// Whether a reaped runner ended the way a clean shutdown ends it: exit code
-/// 0 and, on Unix, no terminating signal (TBE2-004, #4341). `None` (no status
+/// 0 and, on Unix, no terminating signal (#4341). `None` (no status
 /// could be collected) is not clean. A host-initiated stop records
 /// [`RunnerExitCause::Stopped`] whatever the process did, so this is what tells
 /// a runner that crashed or hung during its own teardown from a clean exit.

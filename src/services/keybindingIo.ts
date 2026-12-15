@@ -1,5 +1,5 @@
 /**
- * Import/export of keyboard-shortcut overrides as portable JSON files (PROD-055).
+ * Import/export of keyboard-shortcut overrides as portable JSON files.
  *
  * These are pure helpers: serialising the current keybinding overrides into a
  * small versioned envelope, and validating/parsing such an envelope back into

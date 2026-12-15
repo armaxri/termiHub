@@ -1,5 +1,5 @@
-//! The shared persistence-safety layer for every JSON store (DUP2-003,
-//! PER2-004, #4334): atomic writes, the schema-version gate and the
+//! The shared persistence-safety layer for every JSON store
+//! (#4334): atomic writes, the schema-version gate and the
 //! corrupt-file backup.
 //!
 //! The desktop (`src-tauri::utils::{fs, migrate}`), the agent
@@ -19,7 +19,7 @@
 //!   downgrade gate: a file written by a newer schema is never overwritten.
 //! * [`backup_corrupt`] / [`backup_corrupt_file`] — copy a corrupt store to the
 //!   first free `<file>.bak`, `<file>.bak.1`, … so no earlier backup is ever
-//!   clobbered (ERR2-002).
+//!   clobbered.
 //! * [`prepare_overwrite`] — the one check a store runs before it replaces
 //!   its file: refuse a newer file, refuse a corrupt file that could not be
 //!   backed up, and back up a corrupt file before it is replaced.
@@ -42,7 +42,7 @@ pub const ASSUMED_VERSION: u32 = 1;
 /// How many corrupt-store backups (`<name>.bak`, `<name>.bak.1`, …) are kept
 /// per file. Once every slot is taken a new corruption cannot be backed up,
 /// and callers then leave the live file untouched rather than overwrite an
-/// earlier backup (ERR2-002).
+/// earlier backup.
 pub const MAX_CORRUPT_BACKUPS: usize = 20;
 
 /// A persisted store was written by a **newer** schema version than this
@@ -355,7 +355,7 @@ pub fn guard_not_newer(
 ///
 /// Each slot is claimed with `create_new`, so an earlier backup is never
 /// overwritten, not even by a concurrent backup. Callers may overwrite the
-/// store only once this has succeeded (ERR2-002, #3931).
+/// store only once this has succeeded (#3931).
 ///
 /// # Errors
 ///
@@ -408,7 +408,7 @@ pub fn backup_corrupt_file(path: &Path) -> std::io::Result<PathBuf> {
 /// Files whose corrupt original could not be backed up this session. While a
 /// path is listed, [`prepare_overwrite`] (and the desktop's save guard)
 /// refuse every save to it, so the only copy of the user's data is never
-/// overwritten (ERR2-002).
+/// overwritten.
 static UNBACKED_CORRUPT: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 fn unbacked_corrupt() -> MutexGuard<'static, Vec<PathBuf>> {
@@ -647,7 +647,7 @@ mod tests {
         assert_eq!(names_in(tmp.path()), vec!["data.json".to_owned()]);
     }
 
-    /// PER2-004: concurrent writers each use their own temp file, so every
+    /// Concurrent writers each use their own temp file, so every
     /// rename installs one writer's complete document — never interleaved
     /// bytes — and no temp file is left behind.
     #[test]

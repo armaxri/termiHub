@@ -264,7 +264,7 @@ describe("AgentSetupDialog Windows support", () => {
   });
 });
 
-describe("AgentSetupDialog control names (UISF2-010, #4351)", () => {
+describe("AgentSetupDialog control names (#4351)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

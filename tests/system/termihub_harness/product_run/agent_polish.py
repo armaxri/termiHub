@@ -3,24 +3,24 @@
 The UI review of run ``20261124T155441Z`` (surface agent, grade 4) left five
 P3s:
 
-- R-003, update strip: the secondary "Close" sat beside "Waits for 1 session
+- Update strip: the secondary "Close" sat beside "Waits for 1 session
   (…) to close." and read as "close the session"; nothing said what "Restart
   agent and update" does to that session; the session name broke at
   " · bash)". The button is now "Later"; the apply button says when the
   update happens ("Update when sessions close" while sessions are open, #7039:
   agent updates wait, they never cut a session off), and each session name in
   the strip's session list stays on one line.
-- R-004, disconnected banner: the screen-reader text promised "a new session"
+- Disconnected banner: the screen-reader text promised "a new session"
   while Reconnect may resume it (#5953). The live region now announces the
   banner's own visible text ("Agent disconnected. Press Enter to reconnect."),
   which promises neither (#5989).
-- R-001, tab titles: tabs stopped growing at 240px, so "sys-pr-agent-24ef8d… ·
+- Tab titles: tabs stopped growing at 240px, so "sys-pr-agent-24ef8d… ·
   bash" was cut with the strip half empty. Tabs grow to 360px first; the
   tooltip always carries the full title.
-- R-002, setup tab: an installed agent's setup tab kept the red disconnected
+- Setup tab: an installed agent's setup tab kept the red disconnected
   plug and the SSH chip stayed in the status bar. The tab now shows its outcome
   (#5992: never the exit code alone) and the chip hides.
-- R-005, agent row: a disconnected agent offered the row's Connect icon and a
+- Agent row: a disconnected agent offered the row's Connect icon and a
   "Not connected. Connect" link. The empty line now reads "Not connected."
   (graded by :func:`.agent_rows.empty_state_problems`).
 
@@ -57,7 +57,7 @@ def _flat(text: Optional[str]) -> str:
     return " ".join((text or "").split())
 
 
-# ── update strip (R-003) ──────────────────────────────────────────────────
+# ── update strip ──────────────────────────────────────────────────────────
 def update_strip_problems(
     *,
     dismiss: Optional[str],
@@ -85,7 +85,7 @@ def update_strip_problems(
     return problems
 
 
-# ── disconnected banner (R-004) ───────────────────────────────────────────
+# ── disconnected banner ───────────────────────────────────────────────────
 def banner_announcement_problems(
     *, visible: str, announcement: str, agent_disconnected: bool
 ) -> list[str]:
@@ -104,7 +104,7 @@ def banner_announcement_problems(
     return problems
 
 
-# ── tab titles (R-001) ────────────────────────────────────────────────────
+# ── tab titles ────────────────────────────────────────────────────────────
 def tab_growth_problems(tab: dict[str, Any], *, strip_free: float) -> list[str]:
     """A tab's title is truncated only when the tab is at its max width or the
     strip is full; its tooltip is the full title.
@@ -128,7 +128,7 @@ def tab_growth_problems(tab: dict[str, Any], *, strip_free: float) -> list[str]:
     return problems
 
 
-# ── finished setup tab (R-002) ────────────────────────────────────────────
+# ── finished setup tab ────────────────────────────────────────────────────
 def setup_tab_icon_problems(
     *, outcome: str, dot_class: str, dot_label: Optional[str], ssh_chip: bool
 ) -> list[str]:

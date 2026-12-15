@@ -1,4 +1,4 @@
-//! Shared named credentials (#3557, PROD-065).
+//! Shared named credentials (#3557).
 //!
 //! A **named credential** is a first-class secret — a password or an SSH key
 //! passphrase — with a stable id and a display name, which any number of saved
@@ -126,7 +126,7 @@ pub struct NamedCredentialStore {
     pub version: String,
     #[serde(default)]
     pub credentials: Vec<NamedCredential>,
-    /// Unknown top-level keys, preserved on save (PER-010).
+    /// Unknown top-level keys, preserved on save.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, Value>,
 }
@@ -374,7 +374,7 @@ impl NamedCredentialRegistry {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Persist `doc` (refusing to overwrite a newer file, PER-004).
+    /// Persist `doc` (refusing to overwrite a newer file).
     fn persist(&self, doc: &NamedCredentialStore) -> Result<()> {
         let Some(path) = &self.path else {
             return Ok(());

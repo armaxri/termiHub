@@ -67,7 +67,7 @@ export function HttpMonitorEditor({
   onSave,
   onCancel,
 }: HttpMonitorEditorProps) {
-  // The URL says it is wrong once it was left, not before it was typed (F-009).
+  // The URL says it is wrong once it was left, not before it was typed.
   const [urlLeft, setUrlLeft] = useState(false);
   const errors = draftErrors(draft, urlLeft);
   const editing = mode.kind === "edit" ? mode.monitor : null;

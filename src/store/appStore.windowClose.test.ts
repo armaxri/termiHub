@@ -170,7 +170,7 @@ describe("appStore — closing a window with a recording (#5818)", () => {
     expect(store().pendingWindowClose?.runs?.map((r) => r.key)).toEqual(["t", "u"]);
   });
 
-  it("says which run waits for the user (B-008)", () => {
+  it("says which run waits for the user", () => {
     setWorkflowRunViewForTest({
       run: {
         runId: "r1",
@@ -292,7 +292,7 @@ describe("appStore — close-with-live-tabs decision (#1903)", () => {
     });
   });
 
-  describe("prepareWindowClose — unsaved editors (UX2-003)", () => {
+  describe("prepareWindowClose — unsaved editors", () => {
     /** Seed an editor tab (no backend session) and optionally mark it dirty. */
     function seedEditorTab(
       title: string,
@@ -361,7 +361,7 @@ describe("appStore — close-with-live-tabs decision (#1903)", () => {
       expect(closeTerminal).toHaveBeenCalledWith("s2");
     });
 
-    it("surfaces a failed teardown to the LogViewer instead of swallowing it (UX-033)", async () => {
+    it("surfaces a failed teardown to the LogViewer instead of swallowing it", async () => {
       seedLiveTab({ title: "build", connectionType: "local", sessionId: "s2" });
       // The backend close rejects — previously `.catch(() => {})` hid this, so a
       // leaked session vanished with no trace. It must now hit frontendError.

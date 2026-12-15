@@ -26,7 +26,7 @@ type CsvValue = string | number | boolean | null | undefined;
 
 /**
  * A tool's results as a plain table — the one shape both the CSV export and
- * the run history (PROD-032) use, so a recorded run exports exactly like a
+ * the run history use, so a recorded run exports exactly like a
  * live one.
  */
 export interface ResultTable {
@@ -45,7 +45,7 @@ const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
  *
  * String cells that start with a formula trigger (`=`, `+`, `-`, `@`, TAB, CR)
  * get a leading `'` so a spreadsheet shows them as text instead of evaluating
- * them (OWASP CSV injection; LIBFE2-002). Exported tables carry strings that
+ * them (OWASP CSV injection). Exported tables carry strings that
  * remote parties control — DNS TXT values, PTR hostnames, process names, HTTP
  * error strings. Only strings are touched, so negative numbers stay numeric.
  * RFC 4180 quoting (when the cell holds `,`, `"`, CR or LF) is applied after.

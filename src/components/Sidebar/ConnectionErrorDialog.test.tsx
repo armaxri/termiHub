@@ -243,7 +243,7 @@ describe("ConnectionErrorDialog", () => {
     });
   });
 
-  // R-094 / R-095 (#5851): a host without the agent is a next step, not an error.
+  // #5851: a host without the agent is a next step, not an error.
   describe("agent not installed", () => {
     const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 

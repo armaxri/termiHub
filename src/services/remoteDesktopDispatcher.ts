@@ -1,6 +1,6 @@
 /**
  * Routes the global remote-desktop Tauri events to per-session subscribers
- * (FEC2-002, #4378).
+ * (#4378).
  *
  * Modeled on {@link TerminalOutputDispatcher}: one global listener per event
  * type for the whole window, routed through a `Map` keyed by session id. Before

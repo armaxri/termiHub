@@ -4,7 +4,7 @@ Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 ``--product-run``). The UI review of run ``20261123T215628Z`` (``backup``)
 found the backup dialog hard to follow:
 
-1. **R-019 (P2).** "Back up everything" asked for three secrets in one form
+1. "Back up everything" asked for three secrets in one form
    (current master password, backup passphrase, repeat), next to both
    "Credentials … always encrypted with the passphrase" and a separate
    "Encrypt the whole backup" toggle. Now the dialog walks through steps:
@@ -12,11 +12,11 @@ found the backup dialog hard to follow:
    this file is locked with the backup passphrase."), then the master
    password on its own last step, only when credentials from the
    master-password vault are included, with one line saying why it is needed.
-2. **R-020 (P2).** The section list scrolled inside the dialog and clipped its
+2. The section list scrolled inside the dialog and clipped its
    "Nothing saved yet: …" line mid-word. Now the dialog body is the only
    scroll area, and the empty kinds are one short line ("3 other kinds have
    nothing saved yet.").
-3. **R-140 (P3).** The settings page said "Back up everything…" and listed 15
+3. The settings page said "Back up everything…" and listed 15
    kinds of data in one sentence. Now the button reads "Back up…" and the page
    has a one-line description.
 
@@ -321,7 +321,7 @@ def test_the_empty_kinds_line_must_be_one_short_line():
 
 
 def test_the_settings_page_must_say_back_up_with_one_line():
-    # Since #5860 (G-004) it says the passwords are in it and how they are locked.
+    # Since #5860 it says the passwords are in it and how they are locked.
     one_line = (
         "Save your connections, settings and saved passwords to one passphrase-locked file, "
         "and restore it on any computer."

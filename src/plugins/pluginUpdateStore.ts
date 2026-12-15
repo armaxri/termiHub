@@ -1,10 +1,10 @@
 /**
- * Frontend state for the opt-in plugin update check (PROD-051, #3717).
+ * Frontend state for the opt-in plugin update check (#3717).
  *
  * termiHub never updates a plugin silently. Updates come from two sources:
  *
  * - a plugin's own HTTPS `updateUrl` (checked per plugin), and
- * - the curated plugin index (PROD-048), fetched by the backend.
+ * - the curated plugin index, fetched by the backend.
  *
  * Both are checked manually from the Plugins view / detail panel, or
  * periodically when the user turned that on, and the result is kept here so the

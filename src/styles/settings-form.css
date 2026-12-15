@@ -163,7 +163,7 @@
   gap: var(--spacing-xs);
 }
 
-/* Docker container picker (PROD-017): the runtime's containers listed below the
+/* Docker container picker: the runtime's containers listed below the
    name/ID input, running first; stopped ones are dimmed. */
 .settings-form__container-list {
   list-style: none;
@@ -328,7 +328,7 @@
   vertical-align: middle;
 }
 
-/* === Collapsible settings group (progressive disclosure, UX-008) === */
+/* === Collapsible settings group (progressive disclosure) === */
 
 /* The expander header for a collapsed-by-default group (e.g. SSH "Advanced").
    A real <button> so it is keyboard-focusable and announces aria-expanded;

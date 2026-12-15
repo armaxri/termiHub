@@ -1,4 +1,4 @@
-"""Bridge command-set contract test (MOCK-010).
+"""Bridge command-set contract test.
 
 The test-bridge command vocabulary is declared in five places that nothing
 else ties together:
@@ -9,7 +9,7 @@ else ties together:
 4. the Driver verbs that send commands (``termihub_harness/bridge.py``);
 5. the fake app's handler (``tests/fake_app.py``) — every action is either
    handled or explicitly listed in ``UNHANDLED_ACTIONS``;
-6. the "Command vocabulary" table in ``docs/test-bridge.md`` (TIN2-007, #4369),
+6. the "Command vocabulary" table in ``docs/test-bridge.md`` (#4369),
    which the doc's "Adding a command" guidance treats as the reference.
 
 A command added on one side only (a new TS command with no Driver verb, a

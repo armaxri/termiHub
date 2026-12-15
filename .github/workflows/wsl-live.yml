@@ -90,7 +90,7 @@ concurrency:
   group: wsl-live-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
-# Least-privilege token (CI-010): checkout + build + test only.
+# Least-privilege token: checkout + build + test only.
 permissions:
   contents: read
 
@@ -270,7 +270,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
 
       - name: Setup uv
-        # uv version comes from .github/uv-version (#1552, WA-CI-017).
+        # uv version comes from .github/uv-version (#1552).
         uses: ./.github/actions/setup-uv
         with:
           python-version: "3.12"

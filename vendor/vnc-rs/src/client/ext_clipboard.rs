@@ -1,4 +1,4 @@
-//! RFB Extended Clipboard pseudo-encoding (termiHub fork, #3472 / PROD-021).
+//! RFB Extended Clipboard pseudo-encoding (termiHub fork, #3472).
 //!
 //! The standard `ServerCutText` / `ClientCutText` messages carry Latin-1 text
 //! only. A client that lists pseudo-encoding `0xC0A1E5CE` in `SetEncodings`

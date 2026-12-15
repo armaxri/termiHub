@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static ``data-testid`` drift guard for the Python system-test harness (TIN-012).
+"""Static ``data-testid`` drift guard for the Python system-test harness.
 
 The Python bridge harness (``tests/system/``) drives the app by ``data-testid``
 selectors. When a component's testid is renamed or removed in ``src/**`` but the

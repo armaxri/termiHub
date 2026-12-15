@@ -1,4 +1,4 @@
-"""Unit tests for the harness side of the native sshd fixture (CI-020, TIN-007).
+"""Unit tests for the harness side of the native sshd fixture.
 
 :class:`NativeSshdFixture` wraps the endpoint that
 ``scripts/internal/native-sshd-fixture.sh up`` provisions (the only way to get an

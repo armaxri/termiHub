@@ -35,7 +35,7 @@ describe("launchWorkspaceByName", () => {
     expect(launch).toHaveBeenCalledWith("ws-1");
   });
 
-  it("routes a forwarded launch through the confirm-first entry point (UX2-002)", async () => {
+  it("routes a forwarded launch through the confirm-first entry point", async () => {
     seedWorkspaces(["Dev Box"]);
     const launch = vi.spyOn(useAppStore.getState(), "launchWorkspace").mockResolvedValue();
     const request = vi

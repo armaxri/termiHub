@@ -247,7 +247,7 @@ export function formatClockTime(value: DateInput): string {
 
 /**
  * The time of day of `value` as `HH:MM:SS`: the clock of the Services, which the
- * backend's "Try 3 of 10 at 14:32:08" uses too, so one line has one clock (#6117, F-008).
+ * backend's "Try 3 of 10 at 14:32:08" uses too, so one line has one clock (#6117).
  */
 export function formatServiceClock(value: DateInput): string {
   const date = toValidDate(value);

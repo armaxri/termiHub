@@ -3,9 +3,9 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` found the clapperboard (macros) and the scroll (log
-viewer) hard to place and the Saved header's three bare icons unreadable
-(R-022), a second "New connection" link in the compact empty line (R-096),
-and uppercase sidebar headers against the copy style (R-088).
+viewer) hard to place and the Saved header's three bare icons unreadable,
+a second "New connection" link in the compact empty line,
+and uppercase sidebar headers against the copy style.
 
 Now every activity-bar item names itself and tags its glyph (``data-icon``);
 macros draw a bolt and the log viewer a text file; the Saved header holds one
@@ -72,7 +72,7 @@ def test_grade_shipped_activity_bar_passes():
 
 
 def test_grade_unclear_glyphs_fail():
-    # The R-022 shape: clapperboard for macros, scroll for the log viewer.
+    # The failing shape: clapperboard for macros, scroll for the log viewer.
     bar = [
         {**i, "icon": {"zap": "clapperboard", "file-text": "scroll-text"}.get(i["icon"], i["icon"])}
         for i in SHIPPED_BAR
@@ -113,7 +113,7 @@ def test_grade_the_tree_menu_may_sit_beside_new():
 
 
 def test_grade_three_bare_icons_fail():
-    # The R-022 shape: new folder, "+" and import as unlabelled icons.
+    # The failing shape: new folder, "+" and import as unlabelled icons.
     header = [
         SHIPPED_HEADER[0],
         {"testId": "connection-list-new-folder", "label": "New folder", "text": ""},
@@ -137,7 +137,7 @@ def test_grade_menu_rows():
 def test_grade_heading_case():
     ok = {"panel": ("Connections", "none"), "saved": ("Saved", "none")}
     assert heading_case_problems(ok) == []
-    # The R-088 shape: CSS-uppercased headers.
+    # The failing shape: CSS-uppercased headers.
     problems = heading_case_problems({"saved": ("Saved", "uppercase"), "x": ("SAVED", "none")})
     assert any("saved is uppercased by CSS" in p for p in problems)
     assert any("written in capitals" in p for p in problems)
@@ -180,7 +180,7 @@ class TestProductRunActivityBarSidebarHeaders(
             "activity-bar.glyphs",
             "Every activity-bar item names itself and draws its own glyph; macros a bolt, "
             "the log viewer a text file",
-            expect="#5848 (R-022): a lightning bolt for Macros and a page of text lines for "
+            expect="#5848: a lightning bolt for Macros and a page of text lines for"
             "the log viewer near the gear; hovering any icon shows its name",
         ):
             self._show_connections()
@@ -202,7 +202,7 @@ class TestProductRunActivityBarSidebarHeaders(
             "sidebar.saved.new-menu",
             "The Saved header carries one 'New' menu listing New connection, New folder "
             "and Import connections…, beside the '…' tree menu",
-            expect="#5848 (R-022): right of 'Saved' a '…' (More tree actions, #6842) and a "
+            expect="#5848: right of 'Saved' a '…' (More tree actions, #6842) and a"
             "'+ New ▾' button; opened, New lists 'New connection', 'New folder' and "
             "'Import connections…'",
         ):
@@ -233,7 +233,7 @@ class TestProductRunActivityBarSidebarHeaders(
         with self.step(
             "sidebar.headings.case",
             "The sidebar title and section headers are sentence case, not uppercased",
-            expect="#5848 (R-088): 'Connections' above 'Saved' (and 'Remote agents' when "
+            expect="#5848: 'Connections' above 'Saved' (and 'Remote agents' when"
             "shown), in normal case at a muted weight",
         ):
             self._show_connections()
@@ -251,7 +251,7 @@ class TestProductRunActivityBarSidebarHeaders(
         with self.step(
             "sidebar.saved.empty-line",
             "The compact empty line does not repeat the New menu's 'New connection'",
-            expect="#5848 (R-096): with agents listed and nothing saved, the line reads "
+            expect="#5848: with agents listed and nothing saved, the line reads"
             "'No saved connections. Add one with “New” above.' with no link",
         ):
             self._show_connections()

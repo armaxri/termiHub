@@ -63,7 +63,7 @@ const MAX_GRAPHICAL_SESSIONS: usize = 16;
 
 /// Default bound on the initial graphical connect — TCP connect (or SSH
 /// tunnel / agent forward), TLS and the RFB handshake and auth — when the
-/// settings carry no `connectTimeoutSecs` (PARITY2-002, #4298). The same bound
+/// settings carry no `connectTimeoutSecs` (#4298). The same bound
 /// every automatic re-dial already has, so a first connect and a reconnect give
 /// up on an unresponsive host alike.
 pub(crate) const DEFAULT_GRAPHICAL_CONNECT_TIMEOUT: Duration = RECONNECT_DIAL_TIMEOUT;
@@ -255,8 +255,8 @@ pub trait GraphicalEventSink: Clone + Send + Sync + 'static {
 }
 
 /// Emit a graphical event only to the window that controls `session_id`
-/// (#3388, SM-003 single-attach for windows), falling back to a broadcast for an
-/// **unclaimed** session — the same PERF-004 targeting `terminal-output` uses.
+/// (#3388 single-attach for windows), falling back to a broadcast for an
+/// **unclaimed** session — the same targeting `terminal-output` uses.
 ///
 /// Used for the session's *content* (clipboard echo, cert prompts; frames and
 /// cursor take the same scoping on their binary channel, #4291): a window another window has taken the session over from is
@@ -362,7 +362,7 @@ struct GraphicalSession {
     tasks: Vec<JoinHandle<()>>,
     /// The last requested pixel size, re-sent after an auto-reconnect.
     last_size: LastSize,
-    /// The user pinned this session to a fixed resolution (PROD-026) or to a
+    /// The user pinned this session to a fixed resolution or to a
     /// multi-monitor layout (#3696): resize requests are refused, so neither the
     /// live session nor an auto-reconnect (which re-dials with the same
     /// settings) ever leaves the configured size.
@@ -429,7 +429,7 @@ pub struct GraphicalSessionManager {
     /// Persisted per-host RDP certificate trust store (#1767).
     trust_store: Arc<RdpTrustStore>,
     /// Backoff jitter source handed to every session's reconnect loop
-    /// (SM-020, #3730). Production draws from the thread RNG; tests pin it.
+    /// (#3730). Production draws from the thread RNG; tests pin it.
     jitter: fn() -> f64,
     /// Told when an automatic reconnect brings a session of a saved
     /// connection back to `Active` (#4230).
@@ -730,7 +730,7 @@ impl GraphicalSessionManager {
         if !establishes_later {
             emit_state(&sink, &session_id, GraphicalState::Authenticating, 0, None);
         }
-        // Bounded and cancellable (PARITY2-002, #4298): an unresponsive host, or
+        // Bounded and cancellable (#4298): an unresponsive host, or
         // a peer that accepts TCP but never speaks the protocol, fails after
         // the connect timeout instead of hanging the tab, and closing or
         // cancelling the connecting tab aborts it at once. Dropping the
@@ -1205,7 +1205,7 @@ impl GraphicalSessionManager {
             .map_err(|e| TerminalError::InternalError(e.to_string()))
     }
 
-    /// Whether `session_id` was connected with a fixed resolution (PROD-026).
+    /// Whether `session_id` was connected with a fixed resolution.
     async fn is_fixed_resolution(&self, session_id: &str) -> Result<bool, TerminalError> {
         self.sessions
             .lock()
@@ -1217,7 +1217,7 @@ impl GraphicalSessionManager {
 
     /// Request a new session resolution in pixels, with the client's display
     /// scale in percent (#6928; only RDP uses it). A fixed-resolution session
-    /// (PROD-026) ignores the request.
+    /// ignores the request.
     pub async fn resize(
         &self,
         session_id: &str,
@@ -1227,7 +1227,7 @@ impl GraphicalSessionManager {
         sink: impl GraphicalEventSink,
     ) -> Result<(), TerminalError> {
         if self.is_fixed_resolution(session_id).await? {
-            // A fixed-resolution session scales locally instead (PROD-026); the
+            // A fixed-resolution session scales locally instead; the
             // request is dropped before it can reach the backend or be recorded
             // for replay after a reconnect.
             debug!(
@@ -1322,7 +1322,7 @@ impl GraphicalSessionManager {
         Ok(backend.get_clipboard().await)
     }
 
-    /// Whether the session's backend bridges clipboard images (PROD-021) — its
+    /// Whether the session's backend bridges clipboard images — its
     /// advertised `supports_clipboard_image` capability.
     pub async fn supports_clipboard_image(&self, session_id: &str) -> Result<bool, TerminalError> {
         let conn = self.connection_of(session_id).await?;
@@ -1333,7 +1333,7 @@ impl GraphicalSessionManager {
         Ok(backend.graphical_capabilities().supports_clipboard_image)
     }
 
-    /// The image the remote most recently copied (PROD-021), already capped by
+    /// The image the remote most recently copied, already capped by
     /// the backend; `None` when the backend has no image clipboard or the latest
     /// remote copy was not an image.
     pub async fn get_clipboard_image(
@@ -1348,7 +1348,7 @@ impl GraphicalSessionManager {
         Ok(backend.get_clipboard_image().await)
     }
 
-    /// Push a local clipboard image to a session's remote (PROD-021). The image
+    /// Push a local clipboard image to a session's remote. The image
     /// is validated against the clipboard-image caps first; a backend without an
     /// image clipboard (a VNC server without Extended Clipboard `dib`) reports an
     /// error.
@@ -1636,7 +1636,7 @@ async fn establish<S: GraphicalEventSink>(mut e: Establishing<S>) {
 /// Pump frame updates from the backend to the session's frame channel until
 /// the channel closes, reporting how the stream ended.
 ///
-/// Every frame passes the shared [`FrameGuard`] first (MOCK-011), so no backend
+/// Every frame passes the shared [`FrameGuard`] first, so no backend
 /// can push an oversize framebuffer or an out-of-bounds / malformed dirty rect
 /// to the frontend. A persistently invalid stream aborts the pump
 /// ([`PumpEnd::aborted`]); the supervisor then drops the session with
@@ -1864,7 +1864,7 @@ pub(crate) async fn cert_pump<S: GraphicalEventSink>(
 }
 
 /// Hostile-frame tests of the shared frame pump, fed directly (no backend, no
-/// feature gate) so the bound is asserted on every per-PR run (MOCK-011).
+/// feature gate) so the bound is asserted on every per-PR run.
 #[cfg(test)]
 mod frame_pump_tests {
     use super::*;
@@ -2395,7 +2395,7 @@ mod tests {
 
     #[tokio::test]
     async fn fixed_resolution_session_ignores_resize_requests() {
-        // PROD-026: a session pinned to a fixed size never resizes the remote,
+        // A session pinned to a fixed size never resizes the remote,
         // and records nothing an auto-reconnect could replay — the re-dial uses
         // the same fixed settings instead.
         let mgr = manager();

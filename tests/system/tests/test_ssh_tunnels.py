@@ -1,4 +1,4 @@
-"""SSH tunnel operations (ported from ssh-tunnels.test.js + ssh-tunnels-infra).
+"""SSH tunnel operations.
 
 Drives the SSH Tunnels view (always on since #5858). Three kinds of coverage:
 
@@ -10,7 +10,7 @@ Drives the SSH Tunnels view (always on since #5858). Three kinds of coverage:
   and stop it, and assert its state via the store (`get_state("tunnels")` /
   `get_state("tunnelStates")`) — and that the forward really carries traffic
   (an HTTP GET through the local port returns ``TUNNEL_TEST_OK``).
-* **Per-connection port forwards** (PROD-023, #3449): a forward bound to its SSH
+* **Per-connection port forwards** (#3449): a forward bound to its SSH
   connection with "start with connection" comes up when a terminal to that
   connection connects, is not restarted by a second terminal, and stays down once
   the flag is turned off.
@@ -80,7 +80,7 @@ HOST = "127.0.0.1"
 #: What the forwarded HTTP service answers (the ssh-tunnel-target container's
 #: :8080 server, or :class:`_TunnelOkHandler` on the native-sshd path).
 TUNNEL_OK = "TUNNEL_TEST_OK"
-#: The prompt Stop raises while someone is connected (UX-021, #6068).
+#: The prompt Stop raises while someone is connected (#6068).
 TUNNEL_STOP_DIALOG = "confirm-service-lifecycle-dialog"
 TUNNEL_STOP_CONFIRM = "confirm-service-lifecycle-confirm"
 #: macOS runs the live tests against the native loopback sshd, not Docker (#933);
@@ -228,7 +228,7 @@ class TestSshTunnels(
 
     def test_remote_type_shows_reverse_diagram_and_fields(self):
         """TUNNEL-04: Remote forward — Local target → SSH server → Remote clients, open
-        to the SSH server only (U-007)."""
+        to the SSH server only."""
         self._open_new_tunnel_editor("remote")
         diagram = self._show_path()
         for token in ("Local target", "SSH server", "Remote clients"):
@@ -418,7 +418,7 @@ class TestSshTunnels(
         assert self.find_tab(name) is not None
         self._assert_forwards(port)
 
-    # ── Per-connection port forwards (PROD-023, #3449) ───────────────────────────
+    # ── Per-connection port forwards (#3449) ─────────────────────────────────────
 
     def test_per_connection_forward_follows_terminal_sessions(self):
         """A forward flagged "start with connection" comes up with the first
@@ -579,7 +579,7 @@ class TestSshTunnels(
         """Click a tunnel's Stop control and confirm the live-tunnel prompt.
 
         Stopping a *connected* tunnel asks for confirmation first, since it drops
-        every forwarded connection (UX-021, 9ce781584); a still-connecting one
+        every forwarded connection (9ce781584); a still-connecting one
         stops without a prompt. Either way the stop has been requested on return.
         """
         stop = f"tunnel-stop-{tunnel_id}"

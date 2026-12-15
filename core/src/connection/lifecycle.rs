@@ -1,9 +1,8 @@
-//! The canonical session-lifecycle vocabulary shared across the workspace
-//! (SM-020 slice 0).
+//! The canonical session-lifecycle vocabulary shared across the workspace.
 //!
 //! [`SessionStatus`] is the coarse connect / reconnect / disconnect / error
 //! state a session moves through. It originated in the desktop
-//! `session_projection` region (#2152, Phase 4 of #2139) and is re-exported from
+//! `session_projection` region (#2152, #2139) and is re-exported from
 //! there unchanged; it now lives in `core` — next to the pure, timer-free
 //! auto-reconnect engine ([`crate::reconnect_backoff`]) it composes with — so
 //! core-level consumers (monitoring, graphical) can share one canonical
@@ -15,7 +14,7 @@
 //! ([`MonitorStatus`],
 //! [`GraphicalState`], and the
 //! desktop-side `AgentConnectionState` / `TunnelStatus`). This module adds total
-//! `From<…> for SessionStatus` conversions so later SM-020 slices can migrate
+//! `From<…> for SessionStatus` conversions so later changes can migrate
 //! those subsystems onto the canonical vocabulary. The conversions are
 //! **dead-but-tested** here: nothing in a runtime path calls them yet, and no
 //! subsystem's own status handling changes.
@@ -54,7 +53,7 @@ pub enum SessionStatus {
     /// exhausted its attempts. `error` carries the message; the user may
     /// manually reconnect.
     Failed,
-    /// A distinct terminal failure (SM-005): the connect was **rejected by
+    /// A distinct terminal failure: the connect was **rejected by
     /// authentication** — wrong password/passphrase or a refused key. Unlike
     /// [`Failed`](Self::Failed) (a transient failure the reconnect loop may have
     /// exhausted after many attempts), an auth rejection is genuinely
@@ -76,7 +75,7 @@ pub enum SessionStatus {
     /// shell" action. Serialised as `sessionLost` for the frontend to key on.
     #[serde(rename = "sessionLost")]
     SessionLost,
-    /// A distinct state (SM-003, maintainer decision 2026-09-26: single-attach):
+    /// A distinct state (maintainer decision 2026-09-26: single-attach):
     /// the session is **alive** but another desktop (or window) took control of
     /// it, so this tab no longer does. Only one client controls a session at a
     /// time; the daemon evicts the previous owner when another attaches with
@@ -91,8 +90,8 @@ pub enum SessionStatus {
 use crate::connection::graphical::GraphicalState;
 use crate::monitoring::MonitorStatus;
 
-/// Map a [`MonitorStatus`] onto the canonical [`SessionStatus`] (SM-020 slice 0,
-/// additive — not yet wired into any runtime path).
+/// Map a [`MonitorStatus`] onto the canonical [`SessionStatus`]
+/// (additive — not yet wired into any runtime path).
 ///
 /// `Connecting` / `Live` / `Reconnecting` map to their canonical twins; the
 /// budget-exhausted `Offline` maps to the terminal [`Failed`](SessionStatus::Failed).
@@ -117,8 +116,8 @@ impl From<MonitorStatus> for SessionStatus {
     }
 }
 
-/// Map a [`GraphicalState`] onto the canonical [`SessionStatus`] (SM-020 slice 0,
-/// additive — not yet wired into any runtime path).
+/// Map a [`GraphicalState`] onto the canonical [`SessionStatus`]
+/// (additive — not yet wired into any runtime path).
 ///
 /// `Connecting` / `Reconnecting` / `AuthFailed` map to their canonical twins;
 /// `ConnectFailed` maps to the canonical terminal [`Failed`](SessionStatus::Failed),

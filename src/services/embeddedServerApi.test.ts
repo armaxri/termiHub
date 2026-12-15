@@ -119,7 +119,7 @@ describe("embeddedServerApi", () => {
     });
   });
 
-  describe("access log (PROD-034/036)", () => {
+  describe("access log", () => {
     it("reads activity incrementally from a cursor", async () => {
       mockedInvoke.mockResolvedValue(null);
       const result = await getEmbeddedServerActivity("srv-1", 42);

@@ -35,11 +35,11 @@ installCspViolationReporter();
 // Route unhandled promise rejections and uncaught errors into the frontend
 // ERROR channel (the user-openable LogViewer) so the whole fire-and-forget
 // failure class stops vanishing into the unreachable DevTools console. Wired
-// before React mounts so early failures are captured (ERR-002).
+// before React mounts so early failures are captured.
 installGlobalErrorHandlers();
 
 // Preload the editor's TextMate grammars (Shiki) in the background — but via a
-// deferred dynamic import, and only once the app is idle (PERF-001). This keeps
+// deferred dynamic import, and only once the app is idle. This keeps
 // monaco-editor + Shiki out of the eager entry chunk (they are fetched as a
 // separate chunk), so cold start / time-to-interactive no longer pays the
 // editor's download+parse+eval cost up front on the common terminal-only path.

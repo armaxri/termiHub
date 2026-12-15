@@ -46,7 +46,7 @@ describe("serverRowTooltip (#5770)", () => {
     [69, false, "linux", "On Linux, only an administrator may open it"],
     [69, true, "macos", "On Linux, the agent may open it only as an administrator"],
   ] as const)(
-    "says what a TFTP port means to a device: %i, on an agent %s, %s (V-003)",
+    "says what a TFTP port means to a device: %i, on an agent %s, %s",
     (port, onAgent, platform, text) => {
       const note = tftpPortNote(port, onAgent, platform);
       expect(note).toContain(text);

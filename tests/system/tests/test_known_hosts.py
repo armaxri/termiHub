@@ -1,4 +1,4 @@
-"""Unit tests for the harness's per-run known_hosts file (#4339, MOCK2-002).
+"""Unit tests for the harness's per-run known_hosts file (#4339).
 
 The throwaway sshd endpoints pre-trust their host key so the app's strict
 host-key check passes. These tests pin that the trust goes into a per-run temp

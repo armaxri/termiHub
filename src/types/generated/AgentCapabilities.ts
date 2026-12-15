@@ -8,8 +8,8 @@
  * We store them as raw JSON values so the desktop acts as a pass-through
  * to the frontend without needing to parse the nested structure.
  *
- * The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030,
- * #3802). `#[serde(default)]` fields are emitted optional because older
+ * The TypeScript DTO is generated from this struct via ts-rs
+ * (#3802). `#[serde(default)]` fields are emitted optional because older
  * agents omit them; `connectionTypes` is typed as the generated
  * `ConnectionTypeInfo` the entries carry.
  */

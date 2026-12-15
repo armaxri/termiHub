@@ -28,7 +28,7 @@ async function render() {
   act(() => {
     useAppStore.setState({
       schedules: [],
-      // Nothing to pause without a schedule (R-135); a pause left on shows.
+      // Nothing to pause without a schedule; a pause left on shows.
       schedulesPaused: true,
       setSchedulesPaused: vi.fn(() => Promise.resolve()),
       openScheduleEditor: vi.fn(),

@@ -49,7 +49,7 @@ interface AutomationRowMenuProps {
 
 /**
  * The entries of a row's "…" menu and of its right-click menu: every action as
- * text (R-037, R-049), so nothing depends on recognising an icon.
+ * text, so nothing depends on recognising an icon.
  */
 export function AutomationRowMenu({
   automationId: id,

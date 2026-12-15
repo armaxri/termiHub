@@ -361,7 +361,7 @@ pub struct WorkspaceDefinition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub windows: Option<Vec<WorkspaceWindowDef>>,
-    /// Per-workspace settings overrides (PROD-052): theme, terminal font, and
+    /// Per-workspace settings overrides: theme, terminal font, and
     /// defaults for new local shells. Absent → the workspace inherits every
     /// global setting. Added in schema v2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -424,17 +424,17 @@ pub struct WorkspaceStore {
     pub version: String,
     pub workspaces: Vec<WorkspaceDefinition>,
     /// Unknown top-level keys, captured verbatim so an older app preserves
-    /// fields a newer version added rather than dropping them on save (PER-010).
+    /// fields a newer version added rather than dropping them on save.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl crate::utils::migrate::VersionedStore for WorkspaceStore {
     const STORE_NAME: &'static str = "workspaces.json";
-    /// v2 (PROD-052) adds the optional per-workspace `settings` overrides. The
+    /// v2 adds the optional per-workspace `settings` overrides. The
     /// v1 → v2 step is additive (a v1 record simply has no overrides), but the
     /// bump is what makes the change downgrade-safe: an older build refuses to
-    /// overwrite a v2 file (PER-004) instead of silently dropping every
+    /// overwrite a v2 file instead of silently dropping every
     /// workspace's `settings` on its next save.
     const CURRENT_VERSION: u32 = 2;
 
@@ -450,7 +450,7 @@ impl crate::utils::migrate::VersionedStore for WorkspaceStore {
         Ok(value)
     }
 
-    /// Per-entry salvage (PER-004): drop only the individually-corrupt workspace
+    /// Per-entry salvage: drop only the individually-corrupt workspace
     /// definitions instead of resetting every saved workspace.
     fn salvage(value: serde_json::Value, file_name: &str) -> crate::utils::migrate::Salvage<Self> {
         crate::utils::migrate::salvage_list_store::<Self, WorkspaceDefinition>(
@@ -482,7 +482,7 @@ pub struct WorkspaceExportEntry {
     /// Window ids are logical (`"main"`/synthetic) and portable across machines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub windows: Option<Vec<WorkspaceWindowDef>>,
-    /// Per-workspace settings overrides (PROD-052); portable as-is.
+    /// Per-workspace settings overrides; portable as-is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<WorkspaceSettings>,
 }
@@ -546,7 +546,7 @@ pub struct WorkspaceExportResult {
 ///
 /// Carries the number of workspaces actually imported plus any non-fatal
 /// warnings surfaced during the import — most notably dangling connection
-/// references (PER-009), where a workspace tab points at a connection that no
+/// references, where a workspace tab points at a connection that no
 /// longer resolves. The tab is kept regardless; the warning lets the UI tell the
 /// user the imported workspace is partially broken instead of failing silently.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]

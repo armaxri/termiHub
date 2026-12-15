@@ -1,5 +1,5 @@
 /**
- * Transfer-view pane listing (PROD-007, #3558): a refresh while the first
+ * Transfer-view pane listing (#3558): a refresh while the first
  * listing is still in flight must not strand the pane on an empty path (#4910).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";

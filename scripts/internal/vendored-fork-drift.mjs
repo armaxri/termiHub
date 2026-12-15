@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Upstream drift + advisory watch for the vendored forks (SUP-005).
+// Upstream drift + advisory watch for the vendored forks.
 //
 // A path / [patch.crates-io] fork is invisible to `cargo update`, Dependabot,
 // cargo-audit and cargo-deny: none of them will ever tell us that upstream fixed
@@ -216,7 +216,7 @@ export function renderReport(
   out.push("");
   out.push(
     "Forks are consumed by path / `[patch.crates-io]`, so `cargo update`, cargo-audit and " +
-      "cargo-deny never see upstream fixes or advisories for them (SUP-005). Register: " +
+      "cargo-deny never see upstream fixes or advisories for them. Register: " +
       `[\`vendor/vendored-forks.json\`](${repoUrl}/blob/develop/vendor/vendored-forks.json); process: ` +
       `[docs/supply-chain.md → Vendored forks](${repoUrl}/blob/develop/docs/supply-chain.md#vendored-forks).`
   );

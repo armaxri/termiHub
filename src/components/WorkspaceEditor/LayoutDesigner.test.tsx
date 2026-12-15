@@ -297,7 +297,7 @@ describe("LayoutDesigner", () => {
 
     expect(onChange).not.toHaveBeenCalled();
   });
-  describe("Add Connection picker (A11Y2-005 / UISF2-001, #4332)", () => {
+  describe("Add Connection picker (#4332)", () => {
     function openPicker(): HTMLButtonElement {
       const onChange = vi.fn();
       act(() => {

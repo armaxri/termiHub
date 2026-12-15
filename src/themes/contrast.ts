@@ -3,7 +3,7 @@
  *
  * Shared by the built-in palette regression test (`contrast.test.ts`, #2070)
  * and by {@link deriveTextOnAccent}, which picks a readable foreground for the
- * accent surface of custom and plugin themes (UI2-003, #4356).
+ * accent surface of custom and plugin themes (#4356).
  */
 
 /** Dark foreground used on a light accent. */

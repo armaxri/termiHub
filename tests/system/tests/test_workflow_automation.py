@@ -67,7 +67,7 @@ class TestWorkflowEditor(WorkflowUi, SettingsUi, SidebarUi, SystemTest):
         assert self.editor_open()
         assert self.step_count() == 0
         # A workflow with no name and no steps cannot be saved. Save is not greyed
-        # out (A-023): the footer names what is missing, and Save points at it.
+        # out: the footer names what is missing, and Save points at it.
         assert self.driver.exists("automation-editor-no-steps")
         assert self.save_disabled()
         assert self.driver.get_text("automation-editor-footer-note") == (

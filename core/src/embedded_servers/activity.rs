@@ -1,4 +1,4 @@
-//! Per-server access log and detailed activity statistics (PROD-034, PROD-036).
+//! Per-server access log and detailed activity statistics.
 //!
 //! Every embedded HTTP/FTP/TFTP server records one [`AccessLogEntry`] per
 //! request (HTTP request, FTP command, TFTP RRQ/WRQ) into its
@@ -205,7 +205,7 @@ pub struct TransferInfo {
     pub started_at: String,
 }
 
-/// Detailed per-server statistics (PROD-036).
+/// Detailed per-server statistics.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(

@@ -1,5 +1,5 @@
 /**
- * Shared projection-bridge version guard (FES-006). Pins the exact older / equal /
+ * Shared projection-bridge version guard. Pins the exact older / equal /
  * newer / first semantics every bridge relies on, plus the `bump` test-seed helper
  * and `reset` (which each bridge must call on a subscription drop / transport swap).
  */

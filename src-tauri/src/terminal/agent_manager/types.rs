@@ -18,8 +18,8 @@ use termihub_core::protocol::methods::{
 /// We store them as raw JSON values so the desktop acts as a pass-through
 /// to the frontend without needing to parse the nested structure.
 ///
-/// The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030,
-/// #3802). `#[serde(default)]` fields are emitted optional because older
+/// The TypeScript DTO is generated from this struct via ts-rs
+/// (#3802). `#[serde(default)]` fields are emitted optional because older
 /// agents omit them; `connectionTypes` is typed as the generated
 /// `ConnectionTypeInfo` the entries carry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -308,7 +308,7 @@ pub struct AgentConnectionsData {
 
 // The agent replies (`connections.list` / `.create` / `.update` and the
 // `.folders.*` twins) are deserialized into the shared wire DTOs
-// [`ConnectionDefinition`] / [`FolderDefinition`] (DUP-001 — one definition of
+// [`ConnectionDefinition`] / [`FolderDefinition`] (one definition of
 // the snake_case wire, shared with the agent that emits it) and re-serialized to
 // the desktop's camelCase Tauri→frontend DTOs via these `From` conversions. This
 // replaces the old hand-written `serde_json::Value` field indexing.
@@ -345,7 +345,7 @@ impl From<FolderDefinition> for AgentFolderInfo {
 }
 
 /// A freshly-created session reply (`connection.create`) becomes an
-/// [`AgentSessionInfo`] (DUP-001). A brand-new session is never already
+/// [`AgentSessionInfo`]. A brand-new session is never already
 /// attached, so `attached` is `false`; the agent's `created_at` is bookkeeping
 /// the desktop DTO does not carry.
 impl From<SessionCreateResult> for AgentSessionInfo {
@@ -364,7 +364,7 @@ impl From<SessionCreateResult> for AgentSessionInfo {
 }
 
 /// A `connection.list` entry (`SessionListEntry`) becomes an
-/// [`AgentSessionInfo`] (DUP-001), carrying the agent's `attached` flag; the
+/// [`AgentSessionInfo`], carrying the agent's `attached` flag; the
 /// `created_at`/`last_activity` timestamps are bookkeeping the desktop DTO does
 /// not carry.
 impl From<SessionListEntry> for AgentSessionInfo {

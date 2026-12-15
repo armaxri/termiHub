@@ -852,7 +852,7 @@ export function fileServerModel(
     addressStep:
       address && !address.open && config.serverType === "tftp"
         ? { id: "letReach", label: t("service.next.letReach") }
-        : // A folder shared for now that only this computer reaches is for nobody yet (F-004).
+        : // A folder shared for now that only this computer reaches is for nobody yet.
           address && !address.open && config.temporary
           ? { id: "letReach", label: t("service.next.letOthersReach") }
           : undefined,

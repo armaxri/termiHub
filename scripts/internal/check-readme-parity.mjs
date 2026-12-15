@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Keep the user docs' descriptions of the UI in step with the app (MKT2-002/-004/-005, #4924).
+// Keep the user docs' descriptions of the UI in step with the app (#4924).
 //
 // Three passages in docs/user-guide.md and docs/ssh.md restate facts that live
 // in code, and each has drifted

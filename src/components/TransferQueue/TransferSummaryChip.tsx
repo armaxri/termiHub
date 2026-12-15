@@ -34,7 +34,7 @@ function summarizeSessionTransfers(entries: TransferEntry[]): string {
 }
 
 /**
- * The file browser's one-line pointer to the Transfers panel (#5625, R-028).
+ * The file browser's one-line pointer to the Transfers panel (#5625).
  *
  * Transfers are listed in one place, the docked Transfers panel. The sidebar
  * used to repeat that list for the browsed session, which squeezed the file

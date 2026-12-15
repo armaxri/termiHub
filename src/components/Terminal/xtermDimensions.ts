@@ -1,5 +1,5 @@
 /**
- * Typed adapter over xterm.js's PRIVATE render-service dimensions (FEC-001).
+ * Typed adapter over xterm.js's PRIVATE render-service dimensions.
  *
  * The horizontal-scroll layout math in `Terminal` needs the exact sub-pixel
  * cell width the renderer actually uses. That value is not part of xterm's

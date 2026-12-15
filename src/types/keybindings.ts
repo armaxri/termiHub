@@ -1,5 +1,5 @@
 // Generated from the Rust `KeybindingOverrideEntry`
-// (`src-tauri/src/connection/settings.rs`) via ts-rs (audit DUP-030, #3088).
+// (`src-tauri/src/connection/settings.rs`) via ts-rs (#3088).
 export type { KeybindingOverrideEntry } from "./generated/KeybindingOverrideEntry";
 
 /** A single key combination (e.g., Ctrl+Shift+C). */

@@ -1,5 +1,5 @@
 /**
- * Regression tests for FEC2-005 / FES2-005 (#4375): every Tauri listener setup
+ * Regression tests for #4375: every Tauri listener setup
  * must unregister a listener whose registration resolves only *after* the
  * effect was torn down (StrictMode's mount → unmount → mount, a fast phase
  * change). Each mocked registration stays pending until the test resolves it,

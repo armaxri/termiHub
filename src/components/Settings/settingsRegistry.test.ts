@@ -152,7 +152,7 @@ describe("settingsRegistry", () => {
     });
   });
 
-  describe("information architecture (UX-029)", () => {
+  describe("information architecture", () => {
     const categoryOf = (id: string) => SETTINGS_REGISTRY.find((s) => s.id === id)?.category;
 
     it("splits Security by task without renaming a setting (#6677)", () => {
@@ -336,11 +336,11 @@ describe("settingsRegistry", () => {
       }
     });
 
-    it("finds the master-password store, which its card calls a vault (G-012)", () => {
+    it("finds the master-password store, which its card calls a vault", () => {
       expect(filterSettings("vault").map((s) => s.id)).toContain("credentialStorageMode");
     });
 
-    it("finds Host monitoring by its old name (G-011)", () => {
+    it("finds Host monitoring by its old name", () => {
       expect(filterSettings("power monitoring").map((s) => s.id)).toContain("powerMonitoring");
     });
 
@@ -387,7 +387,7 @@ describe("settingsRegistry", () => {
     );
   });
 
-  describe("search follows relocated settings (UX-029)", () => {
+  describe("search follows relocated settings", () => {
     it("still finds serial scanning by keyword and routes it to Serial", () => {
       expect(filterSettings("ttyAMA").some((s) => s.id === "serialPortScanPrefixes")).toBe(true);
       expect(getMatchingCategories("serial port").has("serial")).toBe(true);
@@ -411,7 +411,7 @@ describe("settingsRegistry", () => {
     });
   });
 
-  describe("close-confirmation labels are precise and differentiated (UX-030)", () => {
+  describe("close-confirmation labels are precise and differentiated", () => {
     const labelOf = (id: string) => SETTINGS_REGISTRY.find((s) => s.id === id)?.label;
 
     it("offers one live-session close choice instead of two overlapping toggles (#5844)", () => {

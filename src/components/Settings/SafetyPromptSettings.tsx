@@ -59,7 +59,7 @@ interface SafetyPromptSettingsProps {
 /**
  * Settings panel section for the confirmation and warning prompts that guard
  * destructive or expensive actions. Split out of the former overloaded "General"
- * category (UX-029). The two overlapping close toggles (shortcut vs. pointer)
+ * category. The two overlapping close toggles (shortcut vs. pointer)
  * became one "Ask before closing a live session" choice, so which one wins on
  * the close-tab key is no longer a question (#5844).
  */

@@ -22,7 +22,7 @@ export function resetPluginHostPlatformCache(): void {
 
 /**
  * Return this computer's Rust target triple (as plugin native libraries are
- * keyed, PLG-011), or `null` until the one-time fetch resolves or when it
+ * keyed), or `null` until the one-time fetch resolves or when it
  * fails — consumers then simply do not mark a "this computer" entry (#3507).
  */
 export function usePluginHostPlatform(): string | null {

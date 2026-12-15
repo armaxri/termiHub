@@ -1,5 +1,5 @@
 //! Windows device-independent bitmap (DIB) ↔ RGBA conversion for the
-//! remote-desktop image clipboard (PROD-021).
+//! remote-desktop image clipboard.
 //!
 //! RDP (CLIPRDR) carries clipboard images as `CF_DIB` (a `BITMAPINFO`: header,
 //! optional masks / color table, then the pixel rows) or `CF_DIBV5` (the same

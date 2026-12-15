@@ -19,7 +19,7 @@ interface WorkspaceOverrideNoticeProps {
 }
 
 /**
- * "Overridden in workspace X" indicator for a global setting (PROD-052). Shown
+ * "Overridden in workspace X" indicator for a global setting. Shown
  * only while the active workspace overrides `settingKey`; the global value below
  * it is still editable but does not take effect until the override is reset.
  */

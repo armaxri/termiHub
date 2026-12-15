@@ -1,4 +1,4 @@
-/* Dual-pane local ↔ remote transfer view (PROD-007, #3558). */
+/* Dual-pane local ↔ remote transfer view (#3558). */
 
 .transfer-view {
   display: flex;

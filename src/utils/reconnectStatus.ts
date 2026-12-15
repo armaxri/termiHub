@@ -1,5 +1,5 @@
 /**
- * Shared reconnect status wording (SM-020, #3730).
+ * Shared reconnect status wording (#3730).
  *
  * Every surface that shows an automatic reconnect — terminal tabs, graphical
  * (VNC/RDP) tabs and the monitoring status bar — words it the same way, so a

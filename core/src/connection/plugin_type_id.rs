@@ -1,4 +1,4 @@
-//! Stable, namespaced connection-type ids for plugin-provided backends (PLG-007).
+//! Stable, namespaced connection-type ids for plugin-provided backends.
 //!
 //! A plugin's `terminalBackend.connectionType` is registered under
 //! `plugin:<plugin-id>:<connectionType>` — a pure function of the plugin's own

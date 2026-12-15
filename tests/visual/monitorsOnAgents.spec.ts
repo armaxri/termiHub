@@ -199,7 +199,7 @@ for (const viewport of WINDOWS) {
           "Agent offline"
         );
         await expect(page.locator(id("monitor-row-owed"))).toContainText("will be stopped");
-        // Where it runs, the reason with its next step, nothing to run while stopping (F-009).
+        // Where it runs, the reason with its next step, nothing to run while stopping.
         await expect(page.locator(id("monitor-machine-lab"))).toContainText("Raspberry Pi");
         // Like a Services row, it names its machine only off this computer (live
         // review 2026-11-28), and one state word.
@@ -234,7 +234,7 @@ for (const viewport of WINDOWS) {
       test("panel", async ({ page }) => {
         await boot(page, theme);
         await openPanel(page);
-        // No tab-level Run on, and no URL error before typing (F-009).
+        // No tab-level Run on, and no URL error before typing.
         await expect(page.locator(".network-panel__runbar")).toHaveCount(0);
         await expect(page.locator(".network-panel")).not.toContainText("Enter a valid");
         const lab = page.locator(`.http-monitor-row${id("monitor-row-lab")}`);

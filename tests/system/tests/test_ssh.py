@@ -1,4 +1,4 @@
-"""SSH infrastructure system tests (ported from tests/e2e/infrastructure/ssh.test.js).
+"""SSH infrastructure system tests.
 
 Drives the real app over the test bridge against the Docker SSH containers
 (``ssh-password`` on 2201, ``ssh-keys`` on 2203). The ``ssh_fixtures`` session
@@ -369,7 +369,7 @@ class TestSshServerDisconnect(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptU
             host=HOST,
             port=SSH_PASSWORD_PORT,
             username=SSH_USERNAME,
-            # Auto-Reconnect is on by default (PARITY-008); this scenario verifies
+            # Auto-Reconnect is on by default; this scenario verifies
             # the manual disconnect overlay, so opt out of the automatic redrive.
             auto_reconnect=False,
             connect=True,

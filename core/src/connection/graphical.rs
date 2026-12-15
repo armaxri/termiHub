@@ -107,8 +107,8 @@ fn connect_timeout_field() -> SettingsField {
 /// timeout). Connection holds only the address, so a backend's SSH tunnel group
 /// lands right after Host / Port (#5626, #5835).
 ///
-/// Color depth and a fixed remote resolution are deliberately **not** shared
-/// (PROD-026): only protocols that actually honor them expose them, by
+/// Color depth and a fixed remote resolution are deliberately **not** shared:
+/// only protocols that actually honor them expose them, by
 /// appending their own rows to the **Display** group (RDP does; vnc-rs only
 /// negotiates 32-bit true-color and cannot request a desktop size, so VNC
 /// shows neither).
@@ -336,7 +336,7 @@ pub struct FrameUpdate {
     pub rects: Vec<DirtyRect>,
 }
 
-// ── Shared frame bounds (MOCK-011 / TBE-003) ───────────────────────
+// ── Shared frame bounds ────────────────────────────────────────────
 
 /// Upper bound on either framebuffer dimension, in pixels, for **every**
 /// graphical backend.
@@ -705,7 +705,7 @@ pub struct GraphicalCapabilities {
     pub supports_dynamic_resize: bool,
     /// Whether the backend syncs text clipboard both ways.
     pub supports_clipboard: bool,
-    /// Whether the backend bridges clipboard **images** (PROD-021): RDP yes
+    /// Whether the backend bridges clipboard **images**: RDP yes
     /// (CLIPRDR `CF_DIB`); VNC once the server announces the RFB Extended
     /// Clipboard's `dib` format (#3472) — so it can change after connect.
     /// Defaults to `false` when absent.
@@ -806,7 +806,7 @@ impl GraphicalState {
 }
 
 /// Maximum automatic reconnect attempts after an unexpected drop — the shared
-/// reconnect policy's budget (SM-020, #3730), the same one terminal tabs,
+/// reconnect policy's budget (#3730), the same one terminal tabs,
 /// tunnels, the agent transport and monitoring use.
 pub const MAX_RECONNECT_ATTEMPTS: u32 =
     crate::reconnect_backoff::policy_for(crate::reconnect_backoff::ReconnectKind::Graphical)
@@ -1045,7 +1045,7 @@ pub trait GraphicalBackend: Send + Sync {
     /// Push local clipboard text to the remote.
     async fn set_clipboard(&self, text: String) -> Result<(), SessionError>;
 
-    /// The image the remote most recently copied to its clipboard (PROD-021),
+    /// The image the remote most recently copied to its clipboard,
     /// already converted to RGBA and validated against the clipboard-image caps.
     /// `None` when the backend has no image clipboard, or the remote's latest
     /// copy was not an image. Defaults to `None`.
@@ -1053,7 +1053,7 @@ pub trait GraphicalBackend: Send + Sync {
         None
     }
 
-    /// Push a local clipboard image to the remote (PROD-021). The caller has
+    /// Push a local clipboard image to the remote. The caller has
     /// validated it against the clipboard-image caps. View-only sessions drop it
     /// (`Ok(())`). Backends without an image clipboard (a VNC server without
     /// Extended Clipboard `dib`) return [`SessionError::NotRunning`]. Defaults to
@@ -1505,7 +1505,7 @@ mod tests {
         assert!(!back.multi_monitor.supported);
     }
 
-    // ── Shared frame bounds: hostile frame streams (MOCK-011) ──────────
+    // ── Shared frame bounds: hostile frame streams ─────────────────────
 
     fn rect(x: u32, y: u32, width: u32, height: u32) -> DirtyRect {
         DirtyRect {

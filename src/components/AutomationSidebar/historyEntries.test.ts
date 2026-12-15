@@ -20,7 +20,7 @@ const skipped = (hour: number): ScheduleRunResult => ({
   message: "why",
 });
 
-describe("the one History (A-043)", () => {
+describe("the one History", () => {
   it("lists a scheduled time without a run, newest first among the runs", () => {
     const schedules = [schedule("s1", [skipped(8), skipped(3)]), schedule("s2", [skipped(5)])];
     const gaps = scheduleGaps(schedules, names);

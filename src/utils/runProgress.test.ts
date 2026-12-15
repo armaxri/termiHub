@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { currentStep, stepProgress, typedPercent, typedProgress } from "./runProgress";
 
-describe("how far a run is (B-002)", () => {
+describe("how far a run is", () => {
   it("says the step it is at, not how many are done", () => {
     expect(stepProgress(0, 3)).toBe("Step 1 of 3");
     expect(stepProgress(2, 3)).toBe("Step 3 of 3");

@@ -29,7 +29,7 @@
 //! denied home folder. No other `mach-lookup` rule is needed: dyld's shared
 //! cache and libSystem are mapped before the profile is applied.
 //!
-//! **Default-allowed operations (#4342, SEC2-008).** `(deny default)` does not
+//! **Default-allowed operations (#4342).** `(deny default)` does not
 //! cover every operation: on macOS 26, reading another process's information
 //! (`proc_listallpids`, `proc_pidinfo`, `proc_pidpath` and, through an
 //! unfiltered `sysctl-read`, `kern.proc.*` and `KERN_PROCARGS2` — the argv
@@ -39,7 +39,7 @@
 //! itself, and narrows `sysctl-read` to named values; both are needed (either
 //! alone still let `KERN_PROCARGS2` of the parent through).
 //!
-//! **Trust store (#4342, PLG2-004).** A plugin does TLS itself over the
+//! **Trust store (#4342).** A plugin does TLS itself over the
 //! socket the bridge passes in, so it must be able to verify certificates
 //! against the system and the user's (corporate) roots. Security.framework
 //! evaluates trust in `trustd`: allowing `mach-lookup` of

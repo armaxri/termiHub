@@ -1,4 +1,4 @@
-//! Ed25519 signature verification for agent update binaries (AGT-005, #3213,
+//! Ed25519 signature verification for agent update binaries (#3213,
 //! #3330).
 //!
 //! Shared by both ends of an agent update so they can never drift apart:
@@ -9,7 +9,7 @@
 //!   before *any* deploy path — immediate shutdown + install over SSH, the
 //!   Windows fallback, and the coordinated push (#3330).
 //!
-//! The SHA-256 sidecar (AGT-004) proves a staged binary is the one the
+//! The SHA-256 sidecar proves a staged binary is the one the
 //! *initiator* intended; it does not prove the initiator is trustworthy. This
 //! module adds **authenticity**: a binary is only applied when it carries a
 //! detached signature made by the termiHub release key, whose public half is
@@ -25,7 +25,7 @@
 //! ```
 //!
 //! Signing the digest (which the apply path already re-computes from the
-//! on-disk bytes, AGT-004) keeps verification streaming-friendly, and the
+//! on-disk bytes) keeps verification streaming-friendly, and the
 //! domain-separation prefix guarantees a signature made for this purpose can
 //! never be replayed as — or confused with — any other Ed25519 signature the
 //! same key might ever produce. Release CI produces the same message with
@@ -50,7 +50,7 @@
 //! The agent uses [`SignaturePolicy::for_build`] (keyed on `debug_assertions`);
 //! the desktop uses [`SignaturePolicy::embedded`] keyed on its own dev-build
 //! rule (debug, CI dev build, or `-dev` version — the same rule that relaxes the
-//! AGT-007 checksum requirement). Either way:
+//! checksum requirement). Either way:
 //!
 //! - **Release builds** (`debug_assertions` off — every shipped agent, and the
 //!   `test-hooks` system-test build): a valid signature from an embedded key is
@@ -147,7 +147,7 @@ impl SignaturePolicy {
 
     /// The embedded key(s) with an explicit unsigned allowance. The desktop
     /// passes its dev-build rule (`allow_unsigned = true` only for dev/branch
-    /// builds), mirroring the AGT-007 checksum posture.
+    /// builds), mirroring the checksum posture.
     pub fn embedded(allow_unsigned: bool) -> Self {
         Self::new(
             parse_public_keys_pem(EMBEDDED_PUBLIC_KEYS_PEM),
@@ -195,7 +195,7 @@ impl SignaturePolicy {
     ///
     /// `digest_hex` must be the lowercase/uppercase hex SHA-256 of the binary
     /// that will be applied; the caller is responsible for having bound it to
-    /// the on-disk bytes (AGT-004).
+    /// the on-disk bytes.
     pub fn verify(
         &self,
         digest_hex: &str,
@@ -206,7 +206,7 @@ impl SignaturePolicy {
                 warn!(
                     "!!! DEV BUILD: accepting an UNSIGNED agent binary — signature verification is \
                      skipped only because this is a debug/dev build. A release build refuses this \
-                     binary (AGT-005). !!!"
+                     binary. !!!"
                 );
                 return Ok(SignatureVerdict::UnsignedDevBuild);
             }

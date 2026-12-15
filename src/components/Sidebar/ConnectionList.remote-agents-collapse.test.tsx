@@ -122,7 +122,7 @@ describe("ConnectionList – Remote Agents collapse (#1822)", () => {
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("collapsing hides the agent children; the view's filter stays (R-035)", async () => {
+  it("collapsing hides the agent children; the view's filter stays", async () => {
     await render();
     clickRemoteAgentsToggle();
 

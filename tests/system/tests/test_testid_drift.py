@@ -1,4 +1,4 @@
-"""Unit + integration tests for the static testid-drift guard (TIN-012).
+"""Unit + integration tests for the static testid-drift guard.
 
 Loads ``scripts/check-testid-drift.py`` directly (it is a script, not a package)
 and exercises its pure extraction/classification helpers with synthetic inputs,

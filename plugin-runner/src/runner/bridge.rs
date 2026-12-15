@@ -681,7 +681,7 @@ impl DirListing {
     }
 }
 
-/// The ABI's `list_dir` framing (CORE-035): a `u32_le` count, then each name
+/// The ABI's `list_dir` framing: a `u32_le` count, then each name
 /// as a `u32_le` length and its bytes. Must stay in lockstep with
 /// `PluginHostBridge::list_dir`'s decoder.
 fn encode_dir_entries(names: &[String]) -> Vec<u8> {

@@ -103,7 +103,7 @@ async fn echo_backend_round_trips_through_the_runner() {
         "the runner exits on unload"
     );
     // ... and it exits *cleanly*: tearing down a live session and unmapping
-    // the library must not crash it (TBE2-004, #4341). The recorded cause is
+    // the library must not crash it (#4341). The recorded cause is
     // `Stopped` either way, so check the process status itself.
     assert!(
         wait_until(WAIT, || runner.exited_cleanly().is_some()),
@@ -315,7 +315,7 @@ fn an_unaccepted_abi_1_0_plugin_is_refused_by_the_runner() {
     }
 }
 
-/// #4335 (TBE2-002): a runner that forges its handshake — here a `Loaded`
+/// #4335: a runner that forges its handshake — here a `Loaded`
 /// claiming an ABI this host cannot run, as plugin init code inside the
 /// runner could send — is refused by the host's own re-check: the runner
 /// process is killed (and reaped) and the plugin is not registered.

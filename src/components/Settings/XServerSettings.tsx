@@ -38,7 +38,7 @@ export function providesXServer(settings: AppSettings, platform: Platform): bool
 
 /**
  * Settings panel section for the automatically-managed local X server used for
- * X11 forwarding. Split out of the former overloaded "General" category (UX-029)
+ * X11 forwarding. Split out of the former overloaded "General" category
  * so X-server behavior is discoverable in the nav.
  *
  * "Stop X server when idle" only matters for a server termiHub started, so it

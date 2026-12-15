@@ -37,7 +37,7 @@ impl TunnelStorage {
     }
 
     /// Load through the shared schema-version gate
-    /// ([`load_store_with_recovery`], PER2-002): a newer file is left intact and
+    /// ([`load_store_with_recovery`]): a newer file is left intact and
     /// reported, an older one migrates, and a corrupt one is backed up to a
     /// fresh `.bak` and salvaged per entry — rewritten only once the backup is
     /// safely on disk.
@@ -49,10 +49,10 @@ impl TunnelStorage {
     ///
     /// The write is atomic (temp file in the same directory + rename), so an
     /// interrupted save can never truncate the existing file and lose the saved
-    /// tunnels (same data-loss class as PER-002/PER-003).
+    /// tunnels.
     ///
     /// Before writing, [`guard_not_newer`] refuses to overwrite a file written
-    /// by a newer schema version (PER2-002).
+    /// by a newer schema version.
     pub fn save(&self, store: &TunnelStore) -> Result<()> {
         guard_not_newer(
             &self.file_path,
@@ -116,7 +116,7 @@ mod tests {
         assert!(backup.exists());
     }
 
-    /// PER-004 granular salvage: a file with one valid tunnel and one corrupt
+    /// Granular salvage: a file with one valid tunnel and one corrupt
     /// entry keeps the valid tunnel and drops only the corrupt one.
     #[test]
     fn corrupt_entry_is_dropped_and_rest_survive() {
@@ -238,7 +238,7 @@ mod tests {
         );
         serde_json::from_str::<TunnelStore>(&after).expect("preserved store still parses");
     }
-    /// PER2-002: a tunnels.json written by a NEWER schema is refused, not
+    /// A tunnels.json written by a NEWER schema is refused, not
     /// treated as corrupt: load runs on defaults with a warning, leaves the file
     /// byte-for-byte intact (no backup), and a later save refuses to clobber it.
     #[test]
@@ -260,7 +260,7 @@ mod tests {
         assert!(!storage.file_path.with_extension("json.bak").exists());
     }
 
-    /// PER2-002: unknown top-level fields survive a load → save round-trip.
+    /// Unknown top-level fields survive a load → save round-trip.
     #[test]
     fn unknown_top_level_fields_round_trip() {
         let dir = TempDir::new().unwrap();
@@ -284,7 +284,7 @@ mod tests {
         );
     }
 
-    /// ERR2-002: a second corruption never overwrites the first backup.
+    /// A second corruption never overwrites the first backup.
     #[test]
     fn second_corruption_keeps_earlier_backup() {
         let dir = TempDir::new().unwrap();

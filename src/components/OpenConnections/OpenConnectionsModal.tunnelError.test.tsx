@@ -143,7 +143,7 @@ describe("OpenConnectionsModal — errored tunnels (#1240)", () => {
     expect(rows[0].textContent).toContain("expose-web");
   });
 
-  it("focuses Close, never Stop all…, so Enter stops nothing (#6117, F-001)", async () => {
+  it("focuses Close, never Stop all…, so Enter stops nothing (#6117)", async () => {
     useAppStore.setState({
       tunnels: [tunnelConfig("t1", "expose-web")],
       tunnelStates: { t1: { ...erroredState("t1", ""), status: "connected", error: undefined } },

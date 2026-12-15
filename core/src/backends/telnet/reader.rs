@@ -169,7 +169,7 @@ fn forward(ctx: &ReaderContext, data: Vec<u8>) -> bool {
     // channel), so holding `output_tx` across it would stall any path that
     // needs the same lock (teardown clearing the sender, or a disconnect)
     // behind a reader that is itself blocked — a lockup where the session can
-    // neither drain nor be torn down (CONC-010). Senders are cheap to clone.
+    // neither drain nor be torn down. Senders are cheap to clone.
     let sender = match ctx.output_tx.lock() {
         Ok(guard) => match guard.as_ref() {
             Some(sender) => sender.clone(),

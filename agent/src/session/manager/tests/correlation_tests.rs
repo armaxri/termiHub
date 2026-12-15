@@ -1,5 +1,5 @@
 //! The desktop's `correlation_id` reaches a daemon-backed session's launch
-//! (#3782, OBS-004 follow-up), so the session daemon can log its loop under the
+//! (#3782), so the session daemon can log its loop under the
 //! same `agent_session` span the worker's create path uses. The id is untrusted:
 //! only a well-formed one is handed on.
 

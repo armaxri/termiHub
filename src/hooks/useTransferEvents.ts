@@ -118,7 +118,7 @@ function scheduleOwnersRefresh(refresh: () => void): void {
 /**
  * Cancel any pending coalesced owners-refresh. Called from the hook's effect
  * cleanup so a refresh scheduled moments before unmount cannot fire after the
- * hook is gone (FEC-017). The timer stays module-scoped (a shared imperative
+ * hook is gone. The timer stays module-scoped (a shared imperative
  * resource); clearing on cleanup is safe because the hook is mounted once at the
  * app root, so there is no second live instance whose pending refresh this would
  * cancel.
@@ -155,7 +155,7 @@ export function useTransferEvents(): void {
   useEffect(() => {
     // Each registration goes through `subscribeGuarded`: if the effect tears
     // down before a registration's promise resolves, the listener that lands
-    // moments later is unlistened at once instead of leaking (FEC-017), and a
+    // moments later is unlistened at once instead of leaking, and a
     // failed registration is logged (#4577).
     const disposers: Array<() => void> = [];
 

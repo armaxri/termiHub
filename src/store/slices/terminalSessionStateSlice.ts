@@ -82,9 +82,9 @@ function armConnectDeadline(
 }
 
 /**
- * Per-tab terminal session-state slice (ARCH-001/FES-011, appStore god-module
+ * Per-tab terminal session-state slice (appStore god-module
  * split via #2881): the runtime-only per-tab connect state — spawn errors and
- * their typed kinds (I18N-009 / #3752), retry counters, connect deadlines (#1263),
+ * their typed kinds (#3752), retry counters, connect deadlines (#1263),
  * auto-retry counts and waiting-for-agent parking — plus the session-disconnect /
  * reconnect actions (exit folding, intentional kills, view mode, reattach,
  * reconnect prompt, give-up / session-lost settling, fresh shell). The
@@ -106,7 +106,7 @@ export interface TerminalSessionStateSlice {
   terminalSpawnErrors: Record<string, string>;
   /**
    * Per-tab typed failure kind of the spawn error, from the backend's
-   * locale-independent error code (I18N-009). The overlay selects its hint from
+   * locale-independent error code. The overlay selects its hint from
    * this and the backend family — never from the message text. Absent = `other`.
    */
   terminalSpawnErrorKinds: Record<string, ConnectionErrorKind>;
@@ -282,7 +282,7 @@ export interface TerminalSessionStateSlice {
   /** Dismiss the disconnect overlay into "view mode": scrollback is preserved, a thin banner shows. */
   dismissTerminalDisconnect: (tabId: string) => void;
   /**
-   * Explicit user "Disconnect" (UX-015): drop a tab's live backend connection but
+   * Explicit user "Disconnect": drop a tab's live backend connection but
    * leave the tab open in a reconnectable state — distinct from {@link closeTab},
    * which tears the tab down and discards its scrollback. Reuses the intentional-
    * kill path ({@link markSessionKilled} + close), so the terminal-exit handler
@@ -730,7 +730,7 @@ export const createTerminalSessionStateSlice: StateCreator<
       terminalViewMode: { ...state.terminalViewMode, [tabId]: true },
     })),
   disconnectTerminal: (tabId) => {
-    // Explicit user Disconnect (UX-015): drop the live backend connection but
+    // Explicit user Disconnect: drop the live backend connection but
     // keep the tab open in a reconnectable state — distinct from closeTab, which
     // tears the tab down and loses its scrollback. Reuses the same intentional-
     // kill path the Open Connections panel uses: tag the kill so the terminal-
@@ -746,7 +746,7 @@ export const createTerminalSessionStateSlice: StateCreator<
       ? apiDetachPersistentTab(sessionId, tabId)
       : apiCloseTerminal(sessionId, true);
     // A rejected close/detach leaves the session live, so clear the intentional-
-    // kill marker (FES2-003, #4388): otherwise a later genuine drop would consume
+    // kill marker (#4388): otherwise a later genuine drop would consume
     // it, be folded as a user kill, and silently skip auto-reconnect.
     void Promise.resolve(drop).catch((err: unknown) => {
       get().consumeSessionKilled(sessionId);
@@ -758,7 +758,7 @@ export const createTerminalSessionStateSlice: StateCreator<
   },
   reconnectTerminal: (tabId) =>
     set((state) => {
-      // Backend-driven resilient reconnect (#2476 agent, SM-004 direct SSH): the
+      // Backend-driven resilient reconnect (#2476 agent direct SSH): the
       // backend redrive is the sole reconnect authority for EVERY resilient tab
       // since #2205 PR-B — its park/retry loop legitimately outlasts the fixed
       // 90 s "connecting" deadline on a prolonged drop, and Terminal.tsx's

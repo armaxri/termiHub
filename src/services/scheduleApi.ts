@@ -1,5 +1,5 @@
 /**
- * Tauri command + event wrappers for scheduled runs (PROD-043).
+ * Tauri command + event wrappers for scheduled runs.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";

@@ -211,7 +211,7 @@ test("a full strip keeps the active tab in view and offers the rest in a list", 
     return tab.dataset.testid!;
   });
   // One rule for inactive tabs (#6410): the same colour hovered or not, never
-  // the active tab's, and never dimmed by opacity (UI-026).
+  // the active tab's, and never dimmed by opacity.
   const colours = async () =>
     page.evaluate(() =>
       Array.from(

@@ -116,7 +116,7 @@ impl ConnectionType for MockConnection {
 /// A mock connection whose file browser is a **local** (byte-capable but NOT
 /// FTP-backed) browser. Used to prove the session-based FTP transfer resolver
 /// excludes non-FTP backends, so the queue path stays reserved for backends that
-/// can actually drive it (PROD-010).
+/// can actually drive it.
 #[derive(Default)]
 struct LocalBrowserConnection {
     browser: termihub_core::files::LocalFileBrowser,
@@ -230,7 +230,7 @@ struct MockEventEmitter {
     outputs: std::sync::Arc<std::sync::Mutex<Vec<TerminalOutputEvent>>>,
     exits: std::sync::Arc<std::sync::Mutex<Vec<TerminalExitEvent>>>,
     /// Recorded `fold_connect_failed` calls as `(tab_id, error, auth_failed)`
-    /// (#2439; `auth_failed` added for SM-005).
+    /// (#2439).
     connect_faileds: std::sync::Arc<std::sync::Mutex<Vec<(String, String, bool)>>>,
     /// Recorded `fold_retry_auth_failed` calls as `(tab_id, error)` (#3089).
     retry_auth_faileds: std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>,
@@ -337,7 +337,7 @@ async fn sessions_with_local_browser(
 
 /// A non-FTP (local / byte-based) session must not resolve an FTP transfer
 /// config, so the session-based queue path stays reserved for FTP/SFTP and
-/// Docker/agent/local keep the blocking byte-based fallback (PROD-010).
+/// Docker/agent/local keep the blocking byte-based fallback.
 #[cfg(feature = "ftp")]
 #[tokio::test]
 async fn ftp_transfer_config_rejects_non_ftp_session() {
@@ -372,7 +372,7 @@ async fn ftp_transfer_config_reports_unknown_session() {
 }
 
 /// A non-Docker session must not resolve a Docker transfer target, so the
-/// queued Docker path only ever drives a real container (PARITY-004, #3567).
+/// queued Docker path only ever drives a real container (#3567).
 #[tokio::test]
 async fn docker_transfer_target_rejects_non_docker_session() {
     use crate::session::file_ops::FileOps;
@@ -580,7 +580,7 @@ async fn remove_session() {
     assert!(!sessions_guard.contains_key("sess-1"));
 }
 
-/// OBS-004: closing a session must emit its identity as a **structured
+/// Closing a session must emit its identity as a **structured
 /// `tracing` field** and run inside a lifecycle **span** named `close_session`,
 /// so a supporter can group and filter `termihub.log` by session rather than
 /// grepping message text. Guards against a regression back to string
@@ -765,7 +765,7 @@ async fn run_output_reader_emits_chunks_and_exit() {
     }
 }
 
-/// CONC-011: the detached output-reader task must stop deterministically when
+/// The detached output-reader task must stop deterministically when
 /// its session is torn down, even if the output channel never reaches EOF
 /// (e.g. a lingering/dead transport that never drops its sender). Cancelling
 /// the session's `reader_cancel` token ends the task promptly and still runs
@@ -911,7 +911,7 @@ async fn run_output_reader_stops_on_emitter_failure() {
     assert!(outputs.is_empty());
 }
 
-// ── PERF-012: output-read copy reduction (byte-exact + framing) ──────
+// ── Output-read copy reduction (byte-exact + framing) ──────
 //
 // These lock in the delivery contract of `run_output_reader`'s streaming
 // phase so the zero-copy single-chunk fast path cannot silently alter the
@@ -1388,7 +1388,7 @@ async fn open_agent_tab(manager: &SessionManager, connect_id: &str, resilient: b
 
 #[tokio::test]
 async fn agent_connect_sends_the_desktop_session_id_as_correlation_id() {
-    // #3085 (OBS-004): the agent logs the session under the desktop's own
+    // #3085: the agent logs the session under the desktop's own
     // session id, so `connection.create` must carry exactly that id.
     let mut registry = termihub_core::connection::ConnectionTypeRegistry::new();
     registry.register(
@@ -1925,7 +1925,7 @@ impl ConnectionType for ImmediateFailConnect {
 }
 
 /// A connection whose connect is rejected by **authentication** — returns the
-/// typed `SessionError::AuthFailed` (SM-005), so the fold classifies it as an
+/// typed `SessionError::AuthFailed`, so the fold classifies it as an
 /// auth rejection rather than a transient failure.
 struct AuthFailConnect;
 
@@ -2046,13 +2046,13 @@ async fn create_connection_folds_connect_failed_for_a_genuine_initial_direct_fai
     );
     assert!(
         !folds[0].2,
-        "a transient failure must NOT be classified as an auth rejection (SM-005)"
+        "a transient failure must NOT be classified as an auth rejection"
     );
 }
 
 /// A genuine **auth rejection** on an initial direct connect is classified from
 /// the typed `SessionError::AuthFailed` and threaded into the fold as
-/// `auth_failed == true` (SM-005), so the source folds the non-retryable
+/// `auth_failed == true`, so the source folds the non-retryable
 /// terminal `AuthFailed` state rather than the transient `Failed`.
 #[tokio::test]
 async fn create_connection_classifies_a_genuine_auth_failure_at_the_source() {
@@ -2076,7 +2076,7 @@ async fn create_connection_classifies_a_genuine_auth_failure_at_the_source() {
     assert_eq!(folds[0].0, "tab-a");
     assert!(
         folds[0].2,
-        "a genuine auth rejection must be classified as auth_failed (SM-005)"
+        "a genuine auth rejection must be classified as auth_failed"
     );
 }
 
@@ -2761,7 +2761,7 @@ async fn attach_persistent_tab_reconnects_after_agent_disconnect() {
     assert_eq!(calls[0][1], "remote-1");
 }
 
-// ── Held by another desktop (SM-003, #3404) ─────────────────────────
+// ── Held by another desktop (#3404) ─────────────────────────────────
 
 /// Wait until `emitter` has emitted output containing `needle` for `session_id`.
 async fn wait_for_emitted(emitter: &MockEventEmitter, session_id: &str, needle: &[u8]) -> bool {
@@ -3342,7 +3342,7 @@ impl MonitoringProvider for RecordingMonitoringProvider {
 
 /// A connection that advertises a monitoring capability backed by a
 /// [`RecordingMonitoringProvider`]. The provider is held in an `Arc` so the
-/// connection can expose it via `monitoring_handle` (CONC-007).
+/// connection can expose it via `monitoring_handle`.
 struct MonitoringConnection {
     provider: Arc<RecordingMonitoringProvider>,
 }
@@ -3513,7 +3513,7 @@ async fn stop_and_cancel_monitoring_are_noops_for_unknown_session() {
     manager.cancel_session_monitoring("ghost").await.unwrap();
 }
 
-// ── CONC-007: no `sessions` lock held across a provider network call ──
+// ── No `sessions` lock held across a provider network call ──
 
 /// A monitoring provider whose `unsubscribe` parks until released, firing a
 /// signal once it is in flight — lets a test prove the `sessions` map lock
@@ -3544,7 +3544,7 @@ impl MonitoringProvider for BlockingMonitoringProvider {
 }
 
 /// A connection exposing a [`BlockingMonitoringProvider`] via an owned
-/// handle (CONC-007).
+/// handle.
 struct BlockingMonitoringConnection {
     provider: Arc<BlockingMonitoringProvider>,
 }
@@ -3601,7 +3601,7 @@ impl ConnectionType for BlockingMonitoringConnection {
     }
 }
 
-/// CONC-007: a monitoring provider (network) call must run with no
+/// A monitoring provider (network) call must run with no
 /// `sessions` map lock held. While one session's `unsubscribe` is parked
 /// mid-call, an unrelated op that needs the map lock must still make
 /// progress; under the pre-fix code (lock held across the provider call)
@@ -3653,12 +3653,12 @@ async fn monitoring_provider_call_does_not_hold_sessions_lock() {
         .expect("stop_session_monitoring should succeed");
 }
 
-// ── test_connection: validate without persisting or leaving a session (UX-007) ──
+// ── test_connection: validate without persisting or leaving a session ──
 
 /// A connection whose connect is rejected because the host is **unreachable** —
 /// returns the typed `SessionError::ConnectionFailed` (the transport/timeout
 /// discriminant), so `test_connection` can classify it distinctly from an auth
-/// rejection (I18N-002 / ERR-003).
+/// rejection.
 struct UnreachableConnect;
 
 #[async_trait::async_trait]
@@ -3723,7 +3723,7 @@ impl ConnectionType for UnreachableConnect {
 
 /// A reachable connection validates successfully, is **torn down immediately**
 /// (never left live), and leaves **nothing** in the `sessions` map — the core
-/// validate-and-teardown contract of `test_connection` (UX-007).
+/// validate-and-teardown contract of `test_connection`.
 #[tokio::test]
 async fn test_connection_succeeds_tears_down_and_leaves_no_session() {
     let disconnected = Arc::new(AtomicBool::new(false));
@@ -3899,7 +3899,7 @@ mod blocking_io;
 // A slow file operation must not freeze the other sessions (#4393).
 mod file_ops_lock;
 
-/// Frontend flow control reaches the output reader (PERF2-002, #4307).
+/// Frontend flow control reaches the output reader (#4307).
 mod output_flow;
 
 /// Session → saved-connection bindings for relaunched transfers (#3876).
@@ -4364,7 +4364,7 @@ async fn a_renamed_connections_persistent_session_is_reached_by_its_new_id() {
     assert_eq!(last.state, "stopped");
 }
 
-// ── In-flight create reservations (CONC-004, DUP-010 Slice C) ─────
+// ── In-flight create reservations ───────────────
 
 fn pending_creates_len(manager: &SessionManager) -> usize {
     manager.pending_creates.lock().unwrap().len()
@@ -4720,7 +4720,7 @@ fn probe_manager(outcome: crate::session::graphical_probe::tests::Outcome) -> Se
 }
 
 /// RDP Test connection against a peer that never finishes the negotiation
-/// used to report success as soon as the helper started (PARITY2-001). It now
+/// used to report success as soon as the helper started. It now
 /// waits for the real outcome and times out with the typed `timeout` code
 /// after the connect timeout — leaving no session behind.
 #[tokio::test(start_paused = true)]

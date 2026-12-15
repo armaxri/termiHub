@@ -175,7 +175,7 @@ pub(crate) struct FakeAgent {
     /// I/O task holds them (#5301).
     pub(crate) monitoring_routes: Mutex<Vec<(String, MonitoringSender)>>,
     /// While set, a plain `attach_session` is refused as held by another
-    /// desktop (SM-003, #3404) until a `reclaim_session` takes the session
+    /// desktop (#3404) until a `reclaim_session` takes the session
     /// over.
     pub(crate) held_by_peer: AtomicBool,
     /// Output senders handed to `register_session_output`, held so the

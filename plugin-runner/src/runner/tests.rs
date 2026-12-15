@@ -1,4 +1,4 @@
-//! Teardown order of the session server (TBE2-004, #4341): every session's
+//! Teardown order of the session server (#4341): every session's
 //! backend is closed and destroyed **before** the plugin library's
 //! `plugin_shutdown` runs and the library unmaps. A backend's vtable and state
 //! point into the mapped library, so the reverse order is a use-after-free.

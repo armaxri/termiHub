@@ -120,7 +120,7 @@ pub fn publish_tunnels<R: tauri::Runtime>(app_handle: &AppHandle<R>) {
 }
 
 /// Publish only the live per-tunnel stats onto the `tunnels` region, as an
-/// incremental delta (#4574, the optional half of PERF2-007 / #4344).
+/// incremental delta (#4574, the optional half of #4344).
 ///
 /// The 1 Hz stats tick (the desktop stats emitter and the agent `tunnel.status`
 /// poller) changes nothing but `states.<id>.stats`, so instead of rebuilding,
@@ -148,7 +148,7 @@ pub fn publish_tunnel_stats<R: tauri::Runtime>(app_handle: &AppHandle<R>) {
 /// samples produced by `samples` **under the region lock** (#4574).
 ///
 /// Debug builds cross-check the incremental ops against the whole-region diff
-/// of the old and new views (PERF-006); on a mismatch the frame carries the
+/// of the old and new views; on a mismatch the frame carries the
 /// whole-region ops instead (so subscribers stay exact) and the divergence is
 /// reported after the fan-out. Returns the new version, or `None` when no
 /// projected stats changed (no frame, no version bump).
@@ -322,7 +322,7 @@ pub fn register_tunnel_intents(registry: &mut HandlerRegistry, app_handle: AppHa
         Ok(Vec::new())
     });
 
-    // PROD-023: a terminal session for a saved SSH connection just connected —
+    // A terminal session for a saved SSH connection just connected —
     // bring up the tunnels bound to it with `startWithConnection`. The selection
     // and the skip-if-already-active guard live in the manager, so a repeated
     // dispatch (a second tab, a reconnect) is harmless. Fire-and-forget like

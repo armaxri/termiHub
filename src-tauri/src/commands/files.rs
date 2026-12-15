@@ -22,7 +22,7 @@ pub fn sftp_cancel_transfer(transfer_id: String, registry: State<'_, TransferReg
 // --- Local filesystem commands ---
 
 /// Start a user-visible local copy, through the transfer queue when it is big
-/// enough to be worth tracking (PARITY-004 #3567, folders #3605).
+/// enough to be worth tracking (#3567, folders #3605).
 ///
 /// A file larger than
 /// [`DIRECT_COPY_MAX_BYTES`](crate::files::transfer::local::DIRECT_COPY_MAX_BYTES)
@@ -171,7 +171,7 @@ pub async fn local_read_file(path: String) -> Result<String, TerminalError> {
 
 /// Get metadata (including size) for a single local file.
 ///
-/// Backs the editor's large-file guard (#PROD-014 / #PERF-002): the frontend
+/// Backs the editor's large-file guard: the frontend
 /// stats before reading so it can warn instead of freezing on a huge file.
 /// Fails with a typed `timeout` when the path is still silent after
 /// [`LOCAL_READ_TIMEOUT`].

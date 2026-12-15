@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 /**
- * Branch-coverage suite (TFE-005) for the "no target panel" bail-outs shared by
+ * Branch-coverage suite for the "no target panel" bail-outs shared by
  * every open-in-panel / tab-opening action in appStore.
  *
  * Each of these actions resolves a `targetPanelId` as
@@ -50,7 +50,7 @@ beforeEach(() => {
   seedZeroLeafLayout();
 });
 
-describe("TFE-005 — open-in-panel actions no-op safely with no target panel", () => {
+describe("open-in-panel actions no-op safely with no target panel", () => {
   it("preconditions: the seeded layout has zero leaves and no active panel", () => {
     expect(getAllLeaves(layoutState().rootPanel)).toHaveLength(0);
     expect(layoutState().activePanelId).toBeNull();

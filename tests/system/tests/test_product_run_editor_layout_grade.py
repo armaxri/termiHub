@@ -36,7 +36,7 @@ def test_wide_form_fails():
 
 
 def test_note_between_header_and_host_fails():
-    # The R-144 shape: the note sits below the header divider, above Host's label.
+    # The failing shape: the note sits below the header divider, above Host's label.
     rects = _good()
     rects["header"] = _box(200, 20)
     rects["env_hint"] = _box(232, 18)

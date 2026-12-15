@@ -8,7 +8,7 @@
 //!
 //! [`LocalCollector`] lives in `termihub-core` (`monitoring::local_collector`)
 //! so both the agent's self-monitoring and the desktop's local monitoring
-//! provider share the one sysinfo-backed collector (PROD-0022); it is
+//! provider share the one sysinfo-backed collector; it is
 //! re-exported here so existing `collector::LocalCollector` paths keep working.
 
 use std::time::Instant;

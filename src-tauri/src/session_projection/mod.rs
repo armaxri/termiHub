@@ -1,5 +1,5 @@
-//! Session-lifecycle authority — Phase 4 step 1 of the stateless-UI
-//! migration (#2152, part of #2139).
+//! Session-lifecycle authority of the stateless UI
+//! (#2152, part of #2139).
 //!
 //! Moves the connect / reconnect / disconnect / error state machine the frontend
 //! drives per session into a Rust authority built on the ported auto-reconnect

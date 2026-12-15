@@ -105,7 +105,7 @@ export interface PluginCatalogSettingsProps {
 }
 
 /**
- * Settings → Plugins → Add a plugin (PROD-048, #6678).
+ * Settings → Plugins → Add a plugin (#6678).
  *
  * Every way to add a plugin, side by side: **Browse…** lists the curated plugin
  * index with each plugin's compatibility on this computer, **From file…** picks

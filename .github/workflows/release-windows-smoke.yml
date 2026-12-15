@@ -1,7 +1,7 @@
 name: Release Windows Smoke
 
-# Post-release install + launch smoke for the Windows x64 MSI (PKG-006, TIN-010,
-# #3481) — the Windows counterpart of release-linux-smoke.yml. After the "Release"
+# Post-release install + launch smoke for the Windows x64 MSI
+# (#3481) — the Windows counterpart of release-linux-smoke.yml. After the "Release"
 # workflow finishes publishing a tag's artifacts, this downloads the
 # just-published MSI and, on windows-latest:
 #
@@ -251,7 +251,7 @@ jobs:
           ( cd "$(dirname "$AGENT_U")" && sha256sum -c "$(basename "$AGENT_U").sha256" )
 
       # release.yml builds the MSI with bundle.windows.wix.version from
-      # msi-version.mjs (PKG2-003, #4283): beta.N -> X.Y.Z.(10000+N), rc.N ->
+      # msi-version.mjs (#4283): beta.N -> X.Y.Z.(10000+N), rc.N ->
       # X.Y.Z.(20000+N), final -> X.Y.Z.30000. The install below must carry
       # exactly that version (#4441), so a missing or wrong override fails here.
       - name: Map the release version to the MSI version

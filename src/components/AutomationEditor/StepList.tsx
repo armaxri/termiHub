@@ -33,7 +33,7 @@ const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
 /**
  * An ordered, editable list of steps with its "Add step" menu: the automation's
  * own steps, and the branches of a condition and the body of a loop. A step is
- * reordered by dragging its handle or with the arrow keys on it (R-167), and a
+ * reordered by dragging its handle or with the arrow keys on it, and a
  * deleted one can be brought back with Undo.
  */
 export function StepList({ steps, onChange, nested }: StepListProps) {

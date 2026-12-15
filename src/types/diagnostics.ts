@@ -1,6 +1,6 @@
 /**
- * Local crash-report and diagnostics-export types (OBS-010), generated from
- * their Rust source of truth via ts-rs (audit DUP-030, #3088):
+ * Local crash-report and diagnostics-export types, generated from
+ * their Rust source of truth via ts-rs (#3088):
  * `src-tauri/src/commands/diagnostics.rs`,
  * `src-tauri/src/utils/diagnostics_bundle.rs`,
  * `src-tauri/src/utils/agent_crash_reports.rs`,

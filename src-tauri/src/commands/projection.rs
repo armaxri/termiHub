@@ -6,12 +6,10 @@
 //! stream (efficient per-region push, avoiding a global event fan-in). The
 //! terminal `terminal-output` byte stream is a separate, untouched channel.
 //!
-//! Phase 1 wires an **empty** handler registry (mechanism only; no domain
-//! migrated yet) — the channels exist and round-trip, and intents for
-//! unregistered kinds are rejected with `unknown_intent`. Domains register
-//! routes as they migrate (Phase 2+, #2150).
+//! Each domain registers its intent routes on the handler registry (#2150);
+//! intents for unregistered kinds are rejected with `unknown_intent`.
 //!
-//! # Client identity (TAURI-012, #3444)
+//! # Client identity (#3444)
 //!
 //! The `client_id` on an intent or subscription is asserted by the webview and
 //! is **not trusted**. Every command below takes the invoking
@@ -39,8 +37,8 @@ use crate::projection::{
 pub struct ProjectionState {
     pub projector: Arc<Projector>,
     pub dispatcher: Arc<Dispatcher>,
-    /// Binds each asserted `client_id` to the window that first used it
-    /// (TAURI-012). See the module docs.
+    /// Binds each asserted `client_id` to the window that first used it.
+    /// See the module docs.
     pub identities: Arc<ClientIdentities>,
 }
 
@@ -52,7 +50,7 @@ impl ProjectionState {
     }
 
     /// Build the state around a pre-populated intent handler. Domains register
-    /// their routes on a [`HandlerRegistry`] and pass it here (Phase 2+); the
+    /// their routes on a [`HandlerRegistry`] and pass it here; the
     /// tunnel pilot wires `tunnel.*` this way in `lib.rs` once the tunnel
     /// manager is managed. See [`crate::tunnel::projection`].
     pub fn with_handler(handler: Arc<dyn IntentHandler>) -> Self {
@@ -144,7 +142,7 @@ fn log_denied(command: &str, caller: &str, error: &ClientIdentityError) {
         command,
         window = caller,
         code = error.code(),
-        "Projection call refused: {error} (TAURI-012)"
+        "Projection call refused: {error}"
     );
 }
 
@@ -167,7 +165,7 @@ impl ProjectionSink for ChannelSink {
 
 /// Channel 1 — dispatch a user intent; returns the ack receipt. The result of
 /// an accepted intent arrives separately as a projection diff. The intent's
-/// `clientId` must belong to the invoking window (TAURI-012).
+/// `clientId` must belong to the invoking window.
 #[tauri::command]
 pub fn intent_dispatch(
     intent: Intent,

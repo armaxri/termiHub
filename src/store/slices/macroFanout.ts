@@ -1,5 +1,5 @@
 /**
- * Multi-terminal macro playback helpers (PROD-042, #3443; #5818 slice 5).
+ * Multi-terminal macro playback helpers (#3443; #5818 slice 5).
  *
  * A macro played on several terminals runs as independent per-target runs
  * (`playAutomationKeysOnTargets`, at most 8 at once). Each target types the

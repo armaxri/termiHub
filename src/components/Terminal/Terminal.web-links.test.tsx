@@ -4,9 +4,9 @@ import { createRoot, Root } from "react-dom/client";
 import { Terminal } from "./Terminal";
 import { TerminalPortalProvider } from "./TerminalRegistry";
 
-// PROD-056: URLs in terminal output become clickable via @xterm/addon-web-links.
+// URLs in terminal output become clickable via @xterm/addon-web-links.
 // A clicked link must be handed to the app's scheme-allowlisted external-open
-// path (safeOpenExternal, SEC-012) — never a raw OS opener — so a disallowed
+// path (safeOpenExternal) — never a raw OS opener — so a disallowed
 // scheme (file:, javascript:, …) can never reach the OS handler. These tests
 // lock in that the addon is wired with such a handler, that the handler enforces
 // the allowlist, and that the addon is disposed on teardown.
@@ -156,7 +156,7 @@ function renderTerminal() {
   });
 }
 
-describe("Terminal clickable web links (PROD-056)", () => {
+describe("Terminal clickable web links", () => {
   it("registers the web-links addon with a click handler", () => {
     renderTerminal();
     expect(h.webLinksInstances).toHaveLength(1);

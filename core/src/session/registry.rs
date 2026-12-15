@@ -5,7 +5,7 @@
 //! types and — crucially — the *settle* semantics differ between the tiers: the
 //! desktop removes an entry when its session exits on its own, while the agent
 //! retains it as `Exited`. Those policies are deliberately **not** unified here
-//! (finding DUP-010, #3095).
+//! (#3095).
 //!
 //! [`Sessions`] offers only the mechanical, side-effect-free operations both
 //! tiers share:
@@ -13,7 +13,7 @@
 //! - plain map operations (insert / remove / get / len / iteration),
 //! - a capacity guard ([`Sessions::try_reserve`]) paired with an in-flight
 //!   [`Reservations`] set, so a slow connect that runs *without* holding the
-//!   map's lock still counts toward the session cap (CONC-004), and
+//!   map's lock still counts toward the session cap, and
 //! - a [`Sessions::reconcile`] skeleton that applies a caller-supplied action to
 //!   every entry matching a caller-supplied predicate. The action stays
 //!   tier-specific; the container never decides what "settling" means.

@@ -1,5 +1,5 @@
 /**
- * SplitView component wiring (#5171, COV-012).
+ * SplitView component wiring (#5171).
  *
  * The pure drop routing is covered by `resolveTabDrop.test.ts`; this file covers
  * the component around it:

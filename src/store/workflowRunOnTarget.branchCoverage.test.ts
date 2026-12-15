@@ -1,6 +1,6 @@
 /**
  * Direct tests for the per-target workflow run (`runWorkflowOnTarget`, #2979):
- * the `wait-for-output` seam (PROD-044) — matching, ANSI stripping, the bounded
+ * the `wait-for-output` seam — matching, ANSI stripping, the bounded
  * match buffer, timeout, cancel and a failed subscription — plus sessionless
  * (on-disconnect) runs, the outcome toasts, the shared fan-out authorization and
  * the history-record guards. The bridge dispatches, terminal-output events, the
@@ -187,7 +187,7 @@ beforeEach(() => {
   state = { ...useAppStore.getInitialState(), macros: [], automationRuns: [] };
 });
 
-describe("runWorkflowOnTarget — wait-for-output (PROD-044)", () => {
+describe("runWorkflowOnTarget — wait-for-output", () => {
   it("matches the target session's ANSI-stripped output across chunks", async () => {
     const done = run(workflow([{ kind: "wait-for-output", pattern: "ready>", timeoutMs: 5_000 }]));
     await listenerAttached();
@@ -577,7 +577,7 @@ describe("toastRunOutcome", () => {
     });
   });
 
-  it("names the step that failed and links to the editor and the history (A-037)", () => {
+  it("names the step that failed and links to the editor and the history", () => {
     const automation = workflow([
       { kind: "wait", delayMs: 1 },
       { kind: "send-command", command: "make" },
@@ -610,7 +610,7 @@ describe("toastRunOutcome", () => {
   it.each([
     [0, "Nope"],
     [2, "Steps 1 to 2 were run. Nope"],
-  ])("says what ran before step %i failed (B-010)", (failedStepIndex, description) => {
+  ])("says what ran before step %i failed", (failedStepIndex, description) => {
     toastRunOutcome(
       "wf",
       { status: "failed", stepsCompleted: failedStepIndex, failedStepIndex, error: "nope" },
@@ -660,7 +660,7 @@ describe("runWorkflowOnTarget — a step that waits for the user (#6025)", () =>
       automationName: "wf",
       message: "Type your password",
     });
-    // No spinner while it waits: the bar says it, and the next step brings it back (B-004).
+    // No spinner while it waits: the bar says it, and the next step brings it back.
     const texts = mocks.toast.loading.mock.calls.map(([, options]) => options.description);
     expect(texts[0]).toBe("Step 1 of 3 in prod-web");
     expect(texts).not.toContain("Waiting for you");

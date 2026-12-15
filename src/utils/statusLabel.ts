@@ -5,7 +5,7 @@ import { connectionStateWord } from "@/utils/connectionStateCopy";
  * Screen-reader-facing labels for the various colour-coded status dots across
  * the app. Centralised so the state→label mapping stays consistent and every
  * status dot can expose a non-colour text alternative for assistive technology
- * (WCAG 1.4.1 Use of Color / 1.1.1 Non-text Content). See A11Y-003 / A11Y-004.
+ * (WCAG 1.4.1 Use of Color / 1.1.1 Non-text Content).
  */
 
 /** Connection-style states shared by remote agents and SSH tunnels. */

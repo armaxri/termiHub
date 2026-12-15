@@ -1,4 +1,4 @@
-"""Skip guard for the nightly integration lanes (#4315, TIN2-001 / WA-CI2-003).
+"""Skip guard for the nightly integration lanes (#4315).
 
 A skipped test is green. That is right for an environment gap a lane can never
 close (a Windows-only feature on Linux, no Linux container daemon on the macOS

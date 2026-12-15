@@ -3,13 +3,13 @@
 Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 ``--product-run``). The UI review of run ``20261123T215628Z`` found that:
 
-- R-086: the crash notice's "Don't show again" and "Close" were plain buttons
+- The crash notice's "Don't show again" and "Close" were plain buttons
   of equal weight, "Don't show again" sat first where the eye lands and did
   not say its scope (this notice, or every future one?).
-- R-087 / R-107: after the notice closed, the empty window offered a generic
+- After the notice closed, the empty window offered a generic
   "Open connection…" (and a third "New connection" entry point) although the
   sidebar already listed the saved connections.
-- R-085: after a wipe the app came back empty with no hint that a restore is
+- After a wipe the app came back empty with no hint that a restore is
   possible from here.
 
 Now the crash notice reads View report · **Close** (Close the one outlined
@@ -42,7 +42,7 @@ from termihub_harness.ui.diagnostics import (
     crash_report_name,
 )
 
-#: The opt-out link's wording: it names its real scope (R-086).
+#: The opt-out link's wording: it names its real scope.
 OPT_OUT_LABEL = "Don't tell me about future crashes"
 #: The action row, left to right; the last one is the outlined main action.
 CRASH_ACTIONS = ("View report", "Close")
@@ -54,7 +54,7 @@ EMPTY_NEW_CONNECTION = "empty-window-new-connection"
 EMPTY_RESTORE = "empty-window-restore"
 EMPTY_RECENT = "empty-window-recent"
 EMPTY_RECENT_PREFIX = "empty-window-recent-"
-#: The generic picker button the recent list replaced (R-087).
+#: The generic picker button the recent list replaced.
 OLD_OPEN_CONNECTION_LABEL = "Open connection…"
 RESTORE_TITLE = "backup-restore-title"
 #: Most one-click connections the empty window offers.
@@ -66,7 +66,7 @@ SECOND_CONN = "First launch shell B"
 
 # ── Grades (pure; unit-tested below) ─────────────────────────────────────────
 def crash_notice_problems(m: dict[str, Any]) -> list[str]:
-    """What is wrong with the crash notice's actions, or ``[]`` (R-086).
+    """What is wrong with the crash notice's actions, or ``[]``.
 
     ``m`` holds ``actions`` (the action row, left to right: ``text`` and
     ``class``) and ``link`` (``text``, ``class``, ``in_actions``: whether it
@@ -98,7 +98,7 @@ def crash_notice_problems(m: dict[str, Any]) -> list[str]:
 
 
 def empty_window_problems(m: dict[str, Any]) -> list[str]:
-    """What is wrong with the empty window, or ``[]`` (R-085, R-087, R-107).
+    """What is wrong with the empty window, or ``[]``.
 
     ``m`` holds ``saved`` (names of the saved connections), ``buttons`` (the
     visible button labels, in order), ``recent`` (the one-click connection
@@ -110,7 +110,7 @@ def empty_window_problems(m: dict[str, Any]) -> list[str]:
     recent = list(m.get("recent") or [])
     buttons = list(m.get("buttons") or [])
     if m.get("open_connection") or OLD_OPEN_CONNECTION_LABEL in buttons:
-        problems.append("the empty window still offers the generic 'Open connection…' (R-087)")
+        problems.append("the empty window still offers the generic 'Open connection…'")
     # The first step: New terminal with saved connections, New connection on a
     # fresh profile, where the welcome's one primary is New connection (#6578).
     first = "New terminal" if saved else "New connection"
@@ -126,7 +126,7 @@ def empty_window_problems(m: dict[str, Any]) -> list[str]:
         if unknown:
             problems.append(f"one-click buttons that are no saved connection: {unknown}")
         if m.get("new_connection"):
-            problems.append("a New connection button duplicates the sidebar's (R-107)")
+            problems.append("a New connection button duplicates the sidebar's")
         if m.get("restore"):
             problems.append("Restore from backup… shows although connections exist")
     else:
@@ -135,7 +135,7 @@ def empty_window_problems(m: dict[str, Any]) -> list[str]:
         if not m.get("new_connection"):
             problems.append("a profile without connections offers no New connection")
         if not m.get("restore"):
-            problems.append("a profile without connections offers no Restore from backup… (R-085)")
+            problems.append("a profile without connections offers no Restore from backup…")
     return problems
 
 
@@ -210,7 +210,7 @@ class TestProductRunFirstLaunch(ProductRunUi, CrashReportUi, SystemTest):
         with self.step(
             "first-launch.crash-notice",
             "The crash notice reads View report · Close with a 'Don't tell me about future "
-            "crashes' link (#5856, R-086)",
+            "crashes' link (#5856)",
             expect="the crash banner at the bottom: View report and an outlined Close on the "
             "right, and a small underlined 'Don't tell me about future crashes' under the text",
         ):
@@ -245,7 +245,7 @@ class TestProductRunFirstLaunch(ProductRunUi, CrashReportUi, SystemTest):
         with self.step(
             "first-launch.recent",
             "After Close, the empty window offers the saved connections as one-click buttons "
-            "(#5856, R-087, R-107)",
+            "(#5856)",
             expect="the empty window card with New terminal and, under it, 'Your connections' "
             "listing both saved shells; no 'Open connection…' and no New connection",
         ):
@@ -272,7 +272,7 @@ class TestProductRunFirstLaunch(ProductRunUi, CrashReportUi, SystemTest):
         with self.step(
             "first-launch.restore",
             "A profile without connections offers New connection and Restore from backup… "
-            "(#5856, R-085)",
+            "(#5856)",
             expect="the welcome card with New connection first, New terminal, Restore from "
             "backup… and an import route (#6578)",
         ):
@@ -314,7 +314,7 @@ def test_the_new_crash_notice_passes():
 
 
 def test_the_old_crash_notice_fails():
-    # R-086: three equal buttons, the opt-out first, View report the main one.
+    # Three equal buttons, the opt-out first, View report the main one.
     old = {
         "actions": [
             {"text": "Don't show again", "class": "ui-btn ui-btn--ghost bottom-banner__action"},
@@ -387,7 +387,7 @@ def test_the_fresh_profile_passes():
 
 
 def test_the_old_empty_window_fails():
-    # R-087 / R-107: a generic picker button and no one-click connections.
+    # A generic picker button and no one-click connections.
     old = {
         "saved": [FIRST_CONN, SECOND_CONN],
         "buttons": ["New terminal", "Open connection…"],
@@ -397,7 +397,7 @@ def test_the_old_empty_window_fails():
         "restore": False,
     }
     problems = empty_window_problems(old)
-    assert "the empty window still offers the generic 'Open connection…' (R-087)" in problems
+    assert "the empty window still offers the generic 'Open connection…'" in problems
     assert "0 one-click connections for 2 saved, want 2" in problems
 
 
@@ -412,7 +412,7 @@ def test_a_fresh_profile_led_by_new_terminal_fails():
 def test_a_duplicate_new_connection_fails():
     m = _good_recent()
     m["new_connection"] = True
-    assert "a New connection button duplicates the sidebar's (R-107)" in empty_window_problems(m)
+    assert "a New connection button duplicates the sidebar's" in empty_window_problems(m)
 
 
 def test_more_than_five_saved_offers_five():
@@ -425,12 +425,12 @@ def test_more_than_five_saved_offers_five():
 
 
 def test_a_wiped_profile_without_restore_fails():
-    # R-085: nothing says a restore is possible.
+    # Nothing says a restore is possible.
     m = _good_fresh()
     m["restore"] = False
     m["buttons"] = ["New terminal", "New connection"]
     problems = empty_window_problems(m)
-    assert "a profile without connections offers no Restore from backup… (R-085)" in problems
+    assert "a profile without connections offers no Restore from backup…" in problems
 
 
 def test_restore_beside_saved_connections_fails():

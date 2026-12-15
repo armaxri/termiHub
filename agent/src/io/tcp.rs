@@ -20,7 +20,7 @@ use crate::session::definitions::{ConnectionStore, ConnectionStoreApi};
 use crate::session::manager::SessionManager;
 
 /// How long a freshly-accepted `--listen` client has to complete the auth
-/// handshake (AGT-002 / SEC-004) before it is dropped. Because the listener
+/// handshake before it is dropped. Because the listener
 /// serves one client at a time, a silent peer that never authenticates would
 /// otherwise hold the accept slot open indefinitely; this bounds that.
 const AUTH_HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -106,7 +106,7 @@ pub async fn run_tcp_listener(
     // Test-only (#1546): arm the deferred-update E2E hook when the env gate is
     // set. Seeded AFTER `SessionManager::new` so the #1551 startup prune has
     // already run and cannot sweep the record we just staged. Compiled out of
-    // release builds entirely (AGT-008): `TestUpdateHook` is an inert no-op that
+    // release builds entirely: `TestUpdateHook` is an inert no-op that
     // never reads the environment there, so this is a completely untouched code
     // path in production.
     let test_update = crate::update::TestUpdateHook::from_env();
@@ -120,7 +120,7 @@ pub async fn run_tcp_listener(
     startup_test_delay().await;
 
     // Generate the per-instance auth token and write its 0600 file BEFORE the
-    // listener binds (AGT-002 / SEC-004). Writing it first guarantees the file
+    // listener binds. Writing it first guarantees the file
     // exists by the time the port is connectable, so the legitimate launcher can
     // read it. A failure here is fatal: the `--listen` transport must never come
     // up unauthenticated (fail closed).
@@ -165,7 +165,7 @@ pub async fn run_tcp_listener(
                 let (reader_half, mut writer_half) = stream.into_split();
                 let mut reader = BufReader::new(reader_half);
 
-                // Fail-closed auth gate (AGT-002 / SEC-004): the client must
+                // Fail-closed auth gate: the client must
                 // present the correct per-instance token as its very first
                 // message before ANY RPC is dispatched. A missing/wrong token —
                 // or a peer that stalls past the handshake deadline — is dropped
@@ -204,7 +204,7 @@ pub async fn run_tcp_listener(
                 // anything queued before a client connects is discarded — which
                 // is exactly why a staged update is otherwise never replayed on
                 // attach and the deferred path is unreachable from a live test.
-                // Inert (and compiled out) in release builds — see AGT-008.
+                // Inert (and compiled out) in release builds.
                 test_update.notify_attached(&test_update_tx, env!("CARGO_PKG_VERSION"));
 
                 // As with accept(), a failure to build the per-connection
@@ -220,7 +220,7 @@ pub async fn run_tcp_listener(
                         .with_registry_client(registry_client.clone())
                         .with_notification_sender(tool_tx.clone())
                         .with_ki_prompt_relay(KiPromptHub::global(), priority_tx.clone())
-                        // AGT-003 (#3213): the update RPCs require this
+                        // #3213: the update RPCs require this
                         // instance's token again, on top of the handshake.
                         .with_update_auth(UpdateAuth::new(
                             auth_token.clone(),
@@ -293,7 +293,7 @@ pub async fn run_tcp_listener(
 /// integration test spawns `CARGO_BIN_EXE_termihub-agent`, which cargo builds in
 /// the same (debug) profile as the test, so the hook is present exactly where
 /// that regression test needs it. In `--release` builds the whole hook — env
-/// lookup and all — is gone, replaced by the empty no-op below (WA-RS-009), so
+/// lookup and all — is gone, replaced by the empty no-op below, so
 /// no test scaffolding or env-var-triggered behaviour ships in the release agent.
 #[cfg(debug_assertions)]
 async fn startup_test_delay() {
@@ -307,6 +307,6 @@ async fn startup_test_delay() {
 }
 
 /// Release build of [`startup_test_delay`]: a no-op. The #1579 startup-delay
-/// scaffolding is compiled out of release agent binaries entirely (WA-RS-009).
+/// scaffolding is compiled out of release agent binaries entirely.
 #[cfg(not(debug_assertions))]
 async fn startup_test_delay() {}

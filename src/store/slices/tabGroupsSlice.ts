@@ -65,7 +65,7 @@ import {
 } from "@/utils/editorBufferRegistry";
 
 /**
- * Tab-groups slice (ARCH-001/FES-011, appStore god-module split via #2881): the
+ * Tab-groups slice (appStore god-module split via #2881): the
  * workspace-level named panel trees — add / close / rename / color / activate /
  * reorder a group, move a tab into another group — and the three writers that
  * rebuild the tab trees across windows: `moveTabToWindow`, `hydrateHandoffTab`
@@ -119,7 +119,7 @@ export interface TabGroupsSlice {
 
   // Multi-window ownership (#1900 / #1964 / #3368), hand-off draining,
   // layout reporting (#1925) and the close-with-live-tabs decision (#1903) are
-  // provided by WindowManagementSlice (ARCH-001/FES-011, extracted under #2077 via
+  // provided by WindowManagementSlice (extracted under #2077 via
   // #2881). The tab-tree writers below live in this slice: they reseed the layout
   // region.
   /**
@@ -361,7 +361,7 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       const prev = get();
       const pre = currentLayoutSnapshot(prev);
       const layout = curLayout();
-      // The same soft guard as an in-group edge drop (PROD-060).
+      // The same soft guard as an in-group edge drop.
       if (
         toGroupId === layout.activeTabGroupId &&
         toPanelId !== null &&
@@ -575,7 +575,7 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
 
       // The old tab id now exists in no window (the destination mints a fresh
       // one), so release it from the shared regions — lifecycle record and
-      // broadcast membership — exactly as a close would (#4313, FES2-002).
+      // broadcast membership — exactly as a close would (#4313).
       // Ownership release and close workflow triggers are deliberately skipped:
       // the session is moving, not closing. Its on-connect records are dropped,
       // though — the old tab id no longer exists here (#4784).
@@ -795,7 +795,7 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       }
       // Show the group that was shown in this window (#7057).
       const firstGroup = builtGroups[shownGroupIndex(payload.tabGroups)];
-      // GAP G5 (#1146): raise the guard before placing the layout so this
+      // #1146: raise the guard before placing the layout so this
       // window's auto-report subscription does not report a mid-hydrate tree.
       beginRestoreGuard(set);
       setAndReseed({

@@ -30,7 +30,7 @@ tabGroups: Array<WorkspaceTabGroupDef>,
  */
 windows?: Array<WorkspaceWindowDef>, 
 /**
- * Per-workspace settings overrides (PROD-052): theme, terminal font, and
+ * Per-workspace settings overrides: theme, terminal font, and
  * defaults for new local shells. Absent → the workspace inherits every
  * global setting. Added in schema v2.
  */

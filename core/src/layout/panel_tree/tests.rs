@@ -666,12 +666,12 @@ fn find_adjacent_leaf_uses_last_active_deeply_nested() {
     );
 }
 
-// ── empty-Split robustness (CORE-038) ────────────────────────────────────────
+// ── empty-Split robustness ───────────────────────────────────────────────────
 
 #[test]
 fn find_adjacent_leaf_empty_split_sibling_does_not_panic() {
     // A restored / hand-edited workspace file can carry a degenerate empty
-    // `Split`. Navigating toward it must not panic (CORE-038): before the guard,
+    // `Split`. Navigating toward it must not panic: before the guard,
     // entering the empty split indexed `children[0]` on an empty vector.
     let empty = split_node("empty", Direction::Vertical, vec![]);
     let root = split_node(
@@ -1165,7 +1165,7 @@ proptest! {
     }
 
     /// Closing panels one at a time down to the last must never panic and must
-    /// keep the tree well-formed at every step (CORE-038: the close-sequence
+    /// keep the tree well-formed at every step (the close-sequence
     /// vector into an empty/degenerate `Split`).
     #[test]
     fn prop_closing_all_panels_never_panics(tree in tree_strategy()) {
@@ -1194,7 +1194,7 @@ proptest! {
 
     /// A tree corrupted with an injected empty `Split` (only a restored /
     /// hand-edited file produces this) must survive navigation without panicking,
-    /// and `sanitize_tree` must yield a well-formed tree (CORE-038).
+    /// and `sanitize_tree` must yield a well-formed tree.
     #[test]
     fn prop_injected_empty_split_is_navigable_and_sanitizes(tree in tree_strategy()) {
         let degenerate = PanelNode::Split(SplitContainer {

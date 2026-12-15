@@ -1,4 +1,4 @@
-"""Harness-side coverage collection (TOOL-005 follow-up, #3657).
+"""Harness-side coverage collection (#3657).
 
 Runs against a real bridge server and fake app windows, so no built app is
 needed: the chunked ``readCoverage`` read, the per-window dump files, the

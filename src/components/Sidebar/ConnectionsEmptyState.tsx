@@ -25,7 +25,7 @@ export interface ConnectionsEmptyStateProps {
   /**
    * Render a single compact line instead of the first-run card. Set while
    * another sidebar group (Remote agents) has content, so the card does not
-   * push that group half-way down the sidebar (R-077 / R-122, #5702).
+   * push that group half-way down the sidebar (#5702).
    */
   compact?: boolean;
   /**
@@ -42,7 +42,7 @@ export interface ConnectionsEmptyStateProps {
 }
 
 /**
- * First-run zero-state for the Connections panel (UX-001/UX-002/UX-004).
+ * First-run zero-state for the Connections panel.
  *
  * A brand-new user lands on the Connections view with no saved connections; this
  * gives them a clear call-to-action to create their first connection instead of a
@@ -69,7 +69,7 @@ export function ConnectionsEmptyState({
         role={null}
         className="connections-empty--compact"
         data-testid="connections-empty-state"
-        // No second "New connection" here (#5848, R-096): the header's
+        // No second "New connection" here (#5848): the header's
         // "New ▾" menu right above is the one place to create from.
         title={COMPACT_EMPTY_TEXT}
       />

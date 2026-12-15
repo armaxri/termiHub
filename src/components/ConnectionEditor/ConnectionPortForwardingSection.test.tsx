@@ -1,5 +1,5 @@
 /**
- * The tunnels of an SSH connection in its editor (PROD-023; #6028, slice 13).
+ * The tunnels of an SSH connection in its editor (#6028, slice 13).
  *
  * A view of the same tunnels as Services: each is the Services row with its
  * actions, New tunnel opens the tunnel editor with this connection chosen, and

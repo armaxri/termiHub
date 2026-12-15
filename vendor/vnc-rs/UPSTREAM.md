@@ -87,7 +87,7 @@ Where each fork delta from [`vendor/vendored-forks.json`](../vendored-forks.json
 
 | Fork delta                                                        | Upstream route                                                                                                                                                                                                                                                                                                   |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Encoding-correct, bounded cut text (PROD-021, #3474)              | Receiving side: **patch 1**. Sending side: open #27; it substitutes `?` for characters above U+00FF where the fork sends UTF-8, see below. Size: open #29 clips at 1 MiB where the fork skips anything over 16 MiB.                                                                                              |
+| Encoding-correct, bounded cut text (#3474)                        | Receiving side: **patch 1**. Sending side: open #27; it substitutes `?` for characters above U+00FF where the fork sends UTF-8, see below. Size: open #29 clips at 1 MiB where the fork skips anything over 16 MiB.                                                                                              |
 | Tight 24-bit TPIXEL byte order and alpha (#3545)                  | **Patch 2.**                                                                                                                                                                                                                                                                                                     |
 | VeNCrypt behind `vencrypt` (#1714), CA PEM parsing (#3975)        | **Patch 3**, redesigned for upstream: the caller passes in a rustls `ClientConfig`. So no certificate-verification modes, no `webpki-roots` and no PEM parsing are added to the library; that part moves into termiHub.                                                                                          |
 | Spec-conformant TRLE (#3478)                                      | Open #24, the same fix. One difference: #24 drops the reusable palette at the end of each rectangle (as libvncclient does), while the fork keeps it across rectangles. termiHub does not advertise TRLE, so this does not matter for termiHub.                                                                   |
@@ -150,7 +150,7 @@ File: [`upstream/0001-cut-text-latin1.patch`](upstream/0001-cut-text-latin1.patc
 > tests on the wire bytes. `cargo fmt`, `cargo clippy` (with and without `--all-features`) and
 > `cargo test` pass.
 
-**Rationale:** a correctness fix with no API change. It is the receiving half of PROD-021.
+**Rationale:** a correctness fix with no API change. It is the receiving half of the bounded cut-text fix.
 It does not compete with #27 or #29.
 
 **Verification:** applies to `74c3887` (`git apply --check`); `cargo test --lib` passes

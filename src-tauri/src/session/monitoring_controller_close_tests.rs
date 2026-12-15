@@ -166,7 +166,7 @@ async fn a_close_against_an_agent_that_never_confirms_still_aborts_the_push_task
     assert!(tasks.lock().await.is_empty());
 }
 
-// ── A closed session leaves nothing behind (#7329, REL-28) ───────────────────
+// ── A closed session leaves nothing behind (#7329) ───────────────────────────
 
 /// A session that is closed without the frontend stopping its monitor first:
 /// the push task and the agent override go with it.

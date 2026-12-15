@@ -42,7 +42,7 @@ autoStart: boolean,
 /**
  * Whether to start this tunnel whenever a terminal session for its SSH
  * connection (`ssh_connection_id`) connects — the per-connection
- * `LocalForward`/`RemoteForward`/`DynamicForward` binding of PROD-023.
+ * `LocalForward`/`RemoteForward`/`DynamicForward` binding.
  *
  * Independent of [`auto_start`](Self::auto_start) (app launch). Defaulted on
  * deserialize so tunnels saved before this field existed load unchanged, as

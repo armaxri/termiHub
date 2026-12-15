@@ -1,5 +1,5 @@
 /**
- * Regression (#4017): the SSRF guard (SEC-008) blocks loopback and private
+ * Regression (#4017): the SSRF guard blocks loopback and private
  * targets unless the monitor opts in, but the opt-in was never reachable from
  * the UI — so no HTTP monitor could watch `localhost` or a LAN host. The panel
  * now offers an "Allow private network" checkbox, off by default, and forwards

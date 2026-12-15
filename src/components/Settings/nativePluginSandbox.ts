@@ -258,8 +258,8 @@ export function accessChips(plugin: InstalledPlugin, status?: PluginSandboxStatu
       rule: `Outbound TCP only through termiHub, max ${max} connections`,
       denied: false,
     });
-    // Loopback and private ranges are refused unless the manifest opts in
-    // (SEC2-005); cloud metadata addresses are refused either way.
+    // Loopback and private ranges are refused unless the manifest opts in;
+    // cloud metadata addresses are refused either way.
     chips.push(
       connectionPolicy?.allowLocalNetwork
         ? {

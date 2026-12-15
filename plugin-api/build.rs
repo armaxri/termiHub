@@ -1,4 +1,4 @@
-//! Record the Rust toolchain that compiles this crate (PLG-013, ABI 1.1).
+//! Record the Rust toolchain that compiles this crate (ABI 1.1).
 //!
 //! `termihub-plugin-api` is compiled into **both** the host and every plugin, by
 //! whichever compiler builds that final artifact. Capturing `rustc -vV` here

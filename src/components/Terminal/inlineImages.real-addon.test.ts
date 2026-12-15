@@ -1,6 +1,6 @@
 /**
  * Inline images against the REAL `@xterm/xterm` + `@xterm/addon-image`
- * (PROD-057, PR #3442, #4013).
+ * (PR #3442, #4013).
  *
  * The other inline-image suites mock the addon. Here the real addon is loaded
  * through {@link createInlineImagesController} (the default lazy loader, as

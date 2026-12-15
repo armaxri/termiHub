@@ -3,7 +3,7 @@ import "./ui.css";
 
 /**
  * Semantic tone for a {@link StatusDot}, each mapped to a design token so every
- * surface renders status colour from one source of truth (UISF-003).
+ * surface renders status colour from one source of truth.
  *
  * `notice` is the brighter amber reserved for update/attention cues
  * (`--color-notice`), distinct from the softer `warning` (`--color-warning`).
@@ -11,7 +11,7 @@ import "./ui.css";
  * The `connected` / `connecting` / `disconnected` tones are the dedicated
  * connection/run-state palette (`--state-*`), kept distinct from the semantic
  * `success` / `warning` / `error` tones so connection dots keep their exact
- * colours (UISF-003 follow-up). `disabled` is the muted "off" tone
+ * colours. `disabled` is the muted "off" tone
  * (`--text-disabled`).
  */
 export type StatusTone =
@@ -80,8 +80,8 @@ export interface StatusDotProps {
 /**
  * The single small coloured status dot for the app: sidebars, the status bar,
  * transfer/plugin rows, and update indicators all render this instead of a
- * per-component `__dot` / `__status` span with copy-pasted colour modifiers
- * (UISF-003). Colours come from design tokens via the `--tone` modifier, so the
+ * per-component `__dot` / `__status` span with copy-pasted colour modifiers.
+ * Colours come from design tokens via the `--tone` modifier, so the
  * tone→token map is the one source of status colour.
  *
  * When `label` is supplied the dot becomes an `img`-role graphic named by that

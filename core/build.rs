@@ -37,7 +37,7 @@
 //! dev`, tests) runs the cargo-built runner, never the staged one, so a digest
 //! left behind by an earlier local bundle build must not make it refuse that.
 //!
-//! # Plugin host target triple (PLG-011)
+//! # Plugin host target triple
 //!
 //! The plugin host picks the native backend library matching its own Rust
 //! target triple out of a multi-platform `.termihub-plugin` package

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 /**
- * Branch-coverage suite (#3027, TFE-005 follow-up) for `connectRemoteAgent`
+ * Branch-coverage suite (#3027) for `connectRemoteAgent`
  * branches the existing agent suites leave dark:
  *
  *  - the password-injection branch (`if (password && config.authMethod ===

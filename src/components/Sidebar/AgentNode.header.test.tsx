@@ -7,7 +7,7 @@
  *  2. The agent name lives in the toggle with the state bubble + compact
  *     markers; the actions are icon buttons in a *sibling* container at the end
  *     of the same row, so they can never squeeze the name (#5851). A connected
- *     agent shows only "+" and one "…" menu, not four bare icons (R-013).
+ *     agent shows only "+" and one "…" menu, not four bare icons.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -156,7 +156,7 @@ describe("AgentNode — header presentation (#2524)", () => {
     // The dot renders via the shared StatusDot primitive, so state now maps to
     // the `--state-*` tones: connected → connected, (re)connecting → connecting,
     // a failed/dropped agent → disconnected, a never-connected one → the neutral
-    // disabled tone (UISF-003 follow-up, #5621).
+    // disabled tone (#5621).
     it("shows the connected tone when connected", () => {
       renderAgent(makeAgent({ connectionState: "connected" }));
       const cls = stateDot()?.className ?? "";
@@ -194,7 +194,7 @@ describe("AgentNode — header presentation (#2524)", () => {
       (connectionState, label) => {
         renderAgent(makeAgent({ connectionState, lastError: "boom" }));
         const dot = stateDot();
-        // role=img + aria-label surface the state to AT without hover/colour (A11Y-004).
+        // role=img + aria-label surface the state to AT without hover/colour.
         expect(dot?.getAttribute("role")).toBe("img");
         expect(dot?.getAttribute("aria-label")).toBe(label);
       }
@@ -229,7 +229,7 @@ describe("AgentNode — header presentation (#2524)", () => {
     });
   });
 
-  // R-010 (#5702): the single state action (Connect / Reconnect / Cancel) sits
+  // #5702: the single state action (Connect / Reconnect / Cancel) sits
   // on the agent row itself, beside the name — not on a second header row.
   describe("the state action sits on the agent row", () => {
     const row1 = () => header()?.querySelector<HTMLElement>(":scope > .connection-list__group-row");
@@ -287,7 +287,7 @@ describe("AgentNode — header presentation (#2524)", () => {
       expect(reconnect?.getAttribute("data-tooltip")).toBe("Reconnect — boom");
     });
 
-    it("puts the description in the name's text column (R-047, #5851)", () => {
+    it("puts the description in the name's text column (#5851)", () => {
       renderAgent(makeAgent({ connectionState: "disconnected", description: "Lab bench" }));
       const title = container.querySelector(`[data-testid="agent-name-${AGENT_ID}"]`);
       const desc = container.querySelector(`[data-testid="agent-description-${AGENT_ID}"]`);

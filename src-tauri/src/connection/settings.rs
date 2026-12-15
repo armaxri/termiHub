@@ -18,7 +18,7 @@ const FILE_NAME: &str = "settings.json";
 
 /// Configuration for a single external connection file.
 ///
-/// The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030).
+/// The TypeScript DTO is generated from this struct via ts-rs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -319,7 +319,7 @@ settings_union! {
 }
 
 settings_union! {
-    /// Durable log-file verbosity (OBS-009). Mirrors
+    /// Durable log-file verbosity. Mirrors
     /// [`crate::utils::file_log::SELECTABLE_FILE_LOG_LEVELS`].
     FileLogLevel {
         /// File log disabled.
@@ -337,7 +337,7 @@ settings_union! {
     }
 }
 
-/// A persistent named broadcast group (PROD-061, #3443).
+/// A persistent named broadcast group (#3443).
 ///
 /// Fields are declared in key order: groups used to round-trip through the
 /// (sorted) `extra` map, so this order keeps existing files byte-identical.
@@ -383,8 +383,8 @@ pub struct RememberedSerialDevice {
 
 /// Application-wide settings persisted to disk.
 ///
-/// The TypeScript `AppSettings` is generated from this struct via ts-rs (audit
-/// DUP-030, #3802). Two kinds of ts-rs override keep the generated type equal to
+/// The TypeScript `AppSettings` is generated from this struct via ts-rs
+/// (#3802). Two kinds of ts-rs override keep the generated type equal to
 /// the frontend contract without any change to the persisted JSON:
 ///
 /// - Flags/values with a serde default (`default = "default_true"` etc.) are
@@ -628,7 +628,7 @@ pub struct AppSettings {
     pub show_recent_sessions: bool,
     /// When true (default), every finished network-tool run (ping, traceroute,
     /// port scan, …) is recorded to the local run history
-    /// (`network-tool-history.json`, PROD-032), and every HTTP monitor check to
+    /// (`network-tool-history.json`), and every HTTP monitor check to
     /// the monitor check history (`http-monitor-history.json`, #3462). Turning
     /// it off stops recording (existing entries are kept until cleared).
     #[serde(default = "default_true")]
@@ -710,14 +710,14 @@ pub struct AppSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub frontend_plugins_enabled: Option<bool>,
-    /// Opt-in periodic plugin update check (PROD-051). `None`/`Some(false)` keeps
+    /// Opt-in periodic plugin update check. `None`/`Some(false)` keeps
     /// it off: plugins with an `updateUrl` are only checked when the user asks.
     /// A check never installs anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub plugin_update_check_enabled: Option<bool>,
-    /// URL of the curated plugin index browsed in Settings → Plugins
-    /// (PROD-048). `None` (or empty) uses the maintainer-hosted default. Must be
+    /// URL of the curated plugin index browsed in Settings → Plugins.
+    /// `None` (or empty) uses the maintainer-hosted default. Must be
     /// `https://`; the index is fetched only when the user asks.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -772,7 +772,7 @@ pub struct AppSettings {
     #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub workflow_local_process_allowlist: Vec<String>,
     /// Local script files the user picked or confirmed on this machine for a
-    /// `run-script` workflow step's `sourcePath` (#4310, FEC2-001). The runner
+    /// `run-script` workflow step's `sourcePath` (#4310). The runner
     /// reads a `sourcePath` only when it is on this list. Owned by the frontend
     /// `AppSettings.workflowScriptSourceAllowlist`; persisted here so the
     /// confirmation survives a restart. Independent of workflow data, so an
@@ -790,7 +790,7 @@ pub struct AppSettings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub workspace_import_allowlist: Vec<String>,
-    /// Durable log file verbosity chosen in Settings (OBS-009).
+    /// Durable log file verbosity chosen in Settings.
     ///
     /// One of `"off"`/`"error"`/`"warn"`/`"info"`/`"debug"`/`"trace"` (see
     /// [`crate::utils::file_log::SELECTABLE_FILE_LOG_LEVELS`]). `None` → the
@@ -800,13 +800,13 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<FileLogLevel>", optional))]
     pub file_log_level: Option<FileLogLevel>,
-    /// Show the next-start notice after a crash (OBS-010). `None` → shown (the
+    /// Show the next-start notice after a crash. `None` → shown (the
     /// default); the notice's "Don't show again" persists `false`. Owned by the
     /// frontend `AppSettings.showCrashReportNotice`; the backend only persists it.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub show_crash_report_notice: Option<bool>,
-    /// Persistent named broadcast groups (PROD-061, #3443). Formerly carried in
+    /// Persistent named broadcast groups (#3443). Formerly carried in
     /// [`Self::extra`]; promoted to a typed field for the ts-rs mirror (#3802).
     ///
     /// The three promoted fields sit last, in key order, so a file that held
@@ -819,7 +819,7 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub terminal_command_decorations: Option<bool>,
-    /// Render inline images (SIXEL / iTerm2) in the terminal (PROD-057).
+    /// Render inline images (SIXEL / iTerm2) in the terminal.
     /// `None` → the frontend default (on).
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
@@ -1027,7 +1027,7 @@ impl crate::utils::migrate::VersionedStore for AppSettings {
     /// both (`migrate_services_view`).
     ///
     /// Each bump is also downgrade-safe: an older build refuses to overwrite a
-    /// newer file (PER-004).
+    /// newer file.
     const CURRENT_VERSION: u32 = 5;
 
     fn migrate(
@@ -1230,10 +1230,10 @@ impl SettingsStorage {
     /// Load with recovery via the shared schema-migration layer.
     ///
     /// A current/older file is used as-is (or migrated forward), a **newer** file
-    /// is left untouched and reported as a warning (never reset — PER-004), and
+    /// is left untouched and reported as a warning (never reset), and
     /// only a genuinely unparseable file is backed up to `.bak` and reset.
     /// Partial field corruption is still absorbed by `#[serde(default)]`, and
-    /// unknown keys round-trip through the `extra` catch-all (#2311 / PER-010).
+    /// unknown keys round-trip through the `extra` catch-all (#2311).
     ///
     /// A brand-new profile ([`is_fresh_profile`](Self::is_fresh_profile))
     /// loads [`AppSettings::first_run`]; nothing is written here.
@@ -1306,7 +1306,7 @@ impl SettingsStorage {
     /// Save settings to disk (pretty-printed JSON).
     ///
     /// Before writing, [`guard_not_newer`] refuses to overwrite a file written by
-    /// a newer schema version (PER-004).
+    /// a newer schema version.
     pub fn save(&self, settings: &AppSettings) -> Result<()> {
         guard_not_newer(
             &self.file_path,
@@ -2370,7 +2370,7 @@ mod tests {
 
     #[test]
     fn file_log_level_round_trips_and_defaults_to_none() {
-        // Absent by default and omitted from serialized JSON (OBS-009).
+        // Absent by default and omitted from serialized JSON.
         let defaults = AppSettings::default();
         assert!(defaults.file_log_level.is_none());
         let default_json = serde_json::to_string(&defaults).unwrap();

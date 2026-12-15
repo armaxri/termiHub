@@ -139,7 +139,7 @@ describe("ConnectionSettingsForm — validity reporting", () => {
     expect(container.querySelector("[data-testid='after-port']")).not.toBeNull();
   });
 
-  it("shows the cleared required field's zod error inline (UISF2-003)", async () => {
+  it("shows the cleared required field's zod error inline", async () => {
     const onValidity = vi.fn();
     await act(async () => {
       root.render(
@@ -171,7 +171,7 @@ describe("ConnectionSettingsForm — validity reporting", () => {
     expect(last[1]).toEqual({ host: "Host is required" });
   });
 
-  it("folds a nested list-item issue onto its top-level field key (UISF2-003)", async () => {
+  it("folds a nested list-item issue onto its top-level field key", async () => {
     const listSchema: SettingsSchema = {
       groups: [
         {

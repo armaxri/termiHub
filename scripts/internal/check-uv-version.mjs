@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Keep CI's uv version pinned in exactly one place (WA-CI-017).
+// Keep CI's uv version pinned in exactly one place.
 //
 // Single source of truth: `.github/uv-version` (an exact X.Y.Z version). The
 // `.github/actions/setup-uv` composite action installs exactly that version.

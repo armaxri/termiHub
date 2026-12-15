@@ -24,7 +24,7 @@ const SPARK_HEIGHT = 32;
 const SPARK_WIDTH = 176;
 
 /**
- * Compact, axis-less uPlot sparkline for a single metric series (PROD-0030).
+ * Compact, axis-less uPlot sparkline for a single metric series.
  *
  * A trimmed sibling of {@link import("../NetworkTools/LatencyChart").LatencyChart}:
  * no axes, legend, cursor, or hover read-out — just the line against a fixed

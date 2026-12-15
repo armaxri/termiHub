@@ -578,7 +578,7 @@ impl FilesystemScope {
     /// The path is first collapsed lexically (so a purely textual `..` traversal
     /// is rejected even where the filesystem cannot be consulted), then its
     /// existing prefix is **canonicalized** so a symlink *inside* a root that
-    /// points outside it cannot smuggle access out of scope (CORE-030 / SEC-003):
+    /// points outside it cannot smuggle access out of scope:
     /// a lexical `starts_with` alone follows such a link. The declared roots are
     /// canonicalized the same way, so the containment test compares
     /// symlink-for-symlink. For a not-yet-existing write target the trailing,
@@ -1257,8 +1257,8 @@ mod tests {
         (tmp, file)
     }
 
-    /// Regression test for the `Path::starts_with("")` bypass (PLG2-001 /
-    /// SEC2-001): an empty, `.` or relative root used to normalise to the empty
+    /// Regression test for the `Path::starts_with("")` bypass:
+    /// an empty, `.` or relative root used to normalise to the empty
     /// path, which "contains" every path and so granted the whole disk.
     #[test]
     fn empty_dot_and_relative_roots_never_grant_anything() {

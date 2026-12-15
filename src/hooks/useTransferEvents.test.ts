@@ -11,7 +11,7 @@ const unlisten = vi.fn();
 // `onTransferProgress` / `onSessionOwnershipChanged` resolve their unlisten fn
 // asynchronously; deferring resolution here lets a test control the exact moment
 // registration completes — in particular, unmounting *before* it resolves, to
-// reproduce the FEC-017 leak where the async `setup()` had not yet assigned its
+// reproduce the leak where the async `setup()` had not yet assigned its
 // unlisten handles when the effect tore down.
 let resolveTransferReg: (() => void) | undefined;
 let resolveOwnershipReg: (() => void) | undefined;
@@ -387,7 +387,7 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
   });
 });
 
-describe("useTransferEvents — registration/cleanup lifecycle (FEC-017)", () => {
+describe("useTransferEvents — registration/cleanup lifecycle", () => {
   function Harness() {
     useTransferEvents();
     return null;

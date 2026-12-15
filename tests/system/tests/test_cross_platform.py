@@ -1,7 +1,6 @@
 """Cross-platform terminal + connection-editor behavior.
 
-Ported from ``tests/e2e/cross-platform.test.js`` (MT-LOCAL-09/10, MT-XPLAT-01/02)
-onto the Python bridge harness (#808). The shell-list-per-OS check maps to the
+Covers MT-LOCAL-09/10 and MT-XPLAT-01/02 on the Python bridge harness (#808). The shell-list-per-OS check maps to the
 ``defaultShell`` store value plus the presence of the schema-driven shell field,
 since the bridge cannot enumerate raw ``<option>`` text; the serial check maps to
 the serial port field rendered for the ``serial`` connection type.

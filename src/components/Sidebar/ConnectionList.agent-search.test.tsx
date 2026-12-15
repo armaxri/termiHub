@@ -113,7 +113,7 @@ function typeInto(input: HTMLInputElement, value: string) {
   });
 }
 
-/** The one filter of the view: saved and agent connections alike (R-035). */
+/** The one filter of the view: saved and agent connections alike. */
 function agentFilterInput(): HTMLInputElement {
   return container.querySelector('[data-testid="connection-filter-input"]') as HTMLInputElement;
 }
@@ -220,7 +220,7 @@ describe("ConnectionList — Remote Agents search by agent name (#2485)", () => 
     );
   });
 
-  it("does not say nothing matches while an agent's connection matches (R-035)", async () => {
+  it("does not say nothing matches while an agent's connection matches", async () => {
     seedAgentsRegion({
       remoteAgents: [makeAgent({ id: "agent-a", name: "Alpha" })],
       agentDefinitions: {
@@ -263,7 +263,7 @@ describe("ConnectionList — Remote Agents search by agent name (#2485)", () => 
     expect(noMatch()).toBeNull();
   });
 
-  it("has one filter for saved and agent connections (R-035)", async () => {
+  it("has one filter for saved and agent connections", async () => {
     seedAgentsRegion({ remoteAgents: [makeAgent()] });
     await render();
 

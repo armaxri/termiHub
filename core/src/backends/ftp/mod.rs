@@ -62,7 +62,7 @@ const ANONYMOUS_PASSWORD: &str = "anonymous@termihub";
 /// Lets a session-scoped caller holding only a `&dyn FileBrowser` resolve the
 /// connection settings needed to launch a queued FTP transfer — server-side, so
 /// credentials are never round-tripped through the frontend — without the
-/// concrete `FtpFileBrowser` type leaving this crate (PROD-010). Mirrors how
+/// concrete `FtpFileBrowser` type leaving this crate. Mirrors how
 /// the SFTP path downcasts a `&dyn FileBrowser` to reach its transfer handle.
 pub fn ftp_config_of(browser: &dyn FileBrowser) -> Option<FtpConfig> {
     browser
@@ -593,7 +593,7 @@ impl ConnectionType for Ftp {
     }
 
     /// Connect, aborting the TCP-connect / TLS / login handshake promptly when
-    /// `cancel` fires instead of waiting out the connect timeout (PARITY-007).
+    /// `cancel` fires instead of waiting out the connect timeout.
     /// FTP registers nothing on `self` until [`connect`](Self::connect) fully
     /// succeeds, so dropping the in-flight connect on cancel leaks nothing.
     async fn connect_cancellable(
@@ -680,7 +680,7 @@ mod tests {
     /// `ftp_config_of` recovers the connection settings backing an FTP browser
     /// through a `&dyn FileBrowser`, so a session-scoped caller can launch a
     /// queued FTP transfer server-side without the frontend ever holding the
-    /// credentials (PROD-010).
+    /// credentials.
     #[test]
     fn ftp_config_of_recovers_settings_from_dyn_browser() {
         let config = FtpConfig {
@@ -915,7 +915,7 @@ mod tests {
 
     /// A pre-cancelled token aborts the connect before any TCP/TLS/login I/O is
     /// attempted (the config points at a would-be-real server) and surfaces the
-    /// shared cancellation error, leaving the backend disconnected (PARITY-007).
+    /// shared cancellation error, leaving the backend disconnected.
     #[tokio::test]
     async fn connect_cancellable_precancelled_aborts_before_connecting() {
         let mut ftp = Ftp::new();

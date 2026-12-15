@@ -1,6 +1,5 @@
 //! Platform-independent helpers for creating the WSL shell-integration init
-//! script **inside the distribution** with mode `0600` (#2837, follow-up to
-//! CORE-019).
+//! script **inside the distribution** with mode `0600` (#2837).
 //!
 //! The WSL backend itself is Windows-only, but everything security-relevant
 //! about how the init script is created lives here as pure functions so it is

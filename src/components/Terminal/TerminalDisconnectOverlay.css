@@ -6,7 +6,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  /* Unified content-overlay backdrop (UI-008): shared token instead of an
+  /* Unified content-overlay backdrop: shared token instead of an
      off-token blur(2px) and a one-off color-mix. */
   background: var(--overlay-content-bg);
   backdrop-filter: var(--overlay-blur-sm);
@@ -144,7 +144,7 @@
   background-color: var(--bg-hover);
 }
 
-/* Layout comes from the shared `.ui-content-overlay` primitive (UISF-008); this
+/* Layout comes from the shared `.ui-content-overlay` primitive; this
    only carries the disconnect overlay's own body width cap. */
 .terminal-disconnect-overlay__body {
   max-width: 420px;

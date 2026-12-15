@@ -223,7 +223,7 @@ describe("FileEditor — external on-disk change reload (#1620)", () => {
     expect(unwatchCall).toBeDefined();
   });
 
-  it("unwatches a watch that registers only after a fast unmount, so it never leaks (FEC-013)", async () => {
+  it("unwatches a watch that registers only after a fast unmount, so it never leaks", async () => {
     // Make watch_local_file hang so the editor can unmount while the watch-start
     // is still in flight — the exact race that previously leaked the OS watch.
     let resolveWatch: (() => void) | null = null;

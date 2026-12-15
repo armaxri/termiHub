@@ -320,7 +320,7 @@ def test_live_markdown_has_required_sections():
     assert "| test id | feature | lane | platforms |" in markdown
 
 
-# ── ratchet against the committed baseline (#3755, CI-012) ─────────────────
+# ── ratchet against the committed baseline (#3755) ─────────────────────────
 
 
 def _report(per_pr, total, unmapped=(), fragments=()):
@@ -374,7 +374,7 @@ def test_committed_baseline_matches_the_live_tree():
     assert mod.run_ratchet(mod.collect(), update=False) == 0
 
 
-# ── the ratchet sees new features (#7325, audit T-04) ──────────────────────
+# ── the ratchet sees new features (#7325) ──────────────────────────────────
 
 
 def test_the_december_features_are_tracked_areas():

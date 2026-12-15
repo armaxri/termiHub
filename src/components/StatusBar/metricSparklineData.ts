@@ -1,6 +1,6 @@
 /**
  * Pure inputs for the {@link import("./MetricSparkline").MetricSparkline} uPlot
- * sparkline (PROD-0030). Kept separate from the component so the sample →
+ * sparkline. Kept separate from the component so the sample →
  * point-arrays transform is unit-testable without a DOM/canvas.
  */
 

@@ -4,8 +4,8 @@ The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The first UI review loop round (run
 ``20261124T080801Z``) saw the agent row show the red dot and "Reconnect"
 while the setup terminal installed the agent and right after "Agent
-installed" (R-002, R-006), and a connected agent's row say "No sessions.
-Right-click to create one." beside its open shell tab (R-007).
+installed", and a connected agent's row say "No sessions.
+Right-click to create one." beside its open shell tab.
 
 The grade, against the run's native sshd:
 
@@ -73,7 +73,7 @@ def _row(**over: Any) -> dict[str, Any]:
     return r
 
 
-#: The R-002 / R-006 shape: the failure state of the connect that offered setup.
+#: The failing shape: the failure state of the connect that offered setup.
 RED = _row(dot_class="status-dot status-dot--disconnected", dot_label="Connection failed",
            has_connect=False, has_reconnect=True)
 
@@ -106,7 +106,7 @@ def test_grade_session_list():
     tab = "sys-pr-agent-25f6a537 · bash"
     listed = _row(node_text=f"sys-pr-agent-25f6a537 Active sessions {tab}")
     assert session_list_problems(listed, session_titles=[tab], tab_title=tab) == []
-    # R-007: the open shell is missing and the row says there is none.
+    # The open shell is missing and the row says there is none.
     old = _row(empty_text="No sessions. Right-click to create one.",
                node_text="sys-pr-agent-25f6a537 No sessions. Right-click to create one.")
     problems = session_list_problems(old, session_titles=[], tab_title=tab)
@@ -175,7 +175,7 @@ class TestProductRunAgentLifecycleStates(
         with self.step(
             "agent-lifecycle.installing",
             "While the setup installs the agent, the row reads 'Installing…', never the "
-            "failure state (#5906, R-002)",
+            "failure state (#5906)",
             expect="#5906: the agent row with a busy (amber) dot and 'Installing…' beside the "
             "name, no Reconnect / Connect / Set up agent icon, the setup wizard running",
         ):
@@ -205,7 +205,7 @@ class TestProductRunAgentLifecycleStates(
         with self.step(
             "agent-lifecycle.installed",
             "Once the setup reported success, the row is the neutral 'Not connected' with "
-            "Connect (#5906, R-006)",
+            "Connect (#5906)",
             expect="#5906: the setup tab ending in 'Agent installed …'; the agent row beside "
             "it with a grey dot and a play (Connect) icon, no red dot, no Reconnect",
         ):
@@ -239,7 +239,7 @@ class TestProductRunAgentLifecycleStates(
         with self.step(
             "agent-lifecycle.session-listed",
             "A shell opened on the connected agent is listed under the agent at once "
-            "(#5907, R-007)",
+            "(#5907)",
             expect="#5907: the agent's shell tab open; the agent row expanded with an 'Active "
             "sessions' section listing that shell, no 'No sessions' line",
         ):

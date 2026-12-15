@@ -54,7 +54,7 @@ directoryListing?: boolean,
  */
 ftpAuth?: FtpAuth, 
 /**
- * Optional HTTP Basic authentication (HTTP only, PROD-0035).
+ * Optional HTTP Basic authentication (HTTP only).
  *
  * `None` (the default, and the shape of every config written before this
  * field existed) serves the directory unauthenticated exactly as before;
@@ -66,11 +66,11 @@ httpAuth?: HttpBasicAuth,
  *
  * Currently enforced by the TFTP server (which is unauthenticated by
  * design) to bound the memory/disk an anonymous client can consume in one
- * transfer (CORE-021). `None` falls back to the server's built-in default.
+ * transfer. `None` falls back to the server's built-in default.
  */
 maxTransferBytes?: number, 
 /**
- * Maximum number of concurrent sessions (FTP and HTTP, CORE2-002 / #4292,
+ * Maximum number of concurrent sessions (FTP and HTTP, #4292,
  * #4399).
  *
  * For FTP a session is a control connection, which runs its own libunftp

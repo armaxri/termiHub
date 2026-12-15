@@ -275,8 +275,8 @@ export interface WindowCloseRequest {
   /** Other open windows this window's tabs could be moved to (excludes self). */
   otherWindows: WindowInfo[];
   /**
-   * Editor tabs with unsaved changes that closing the window would discard
-   * (UX2-003). Absent or empty when no editor is dirty.
+   * Editor tabs with unsaved changes that closing the window would discard.
+   * Absent or empty when no editor is dirty.
    */
   dirtyEditors?: WindowCloseDirtyEditor[];
   /**

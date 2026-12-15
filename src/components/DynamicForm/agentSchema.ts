@@ -111,9 +111,9 @@ export const AGENT_SCHEMA: SettingsSchema = {
         },
         // NOTE: The "Allow agent self-update" toggle and the "Deferred" update
         // strategy are intentionally NOT rendered here. Their underlying
-        // mechanisms (SI-8 self-update; deferred apply-on-last-disconnect) are
+        // mechanisms (self-update; deferred apply-on-last-disconnect) are
         // not implemented yet, so exposing them as controls only persisted an
-        // inert preference that silently did nothing (WA-FE-002). The type
+        // inert preference that silently did nothing. The type
         // fields (`allowSelfUpdate`, `updateStrategy: "deferred"`) are kept in
         // RemoteAgentConfig for forward-compat and tolerant loading of existing
         // configs — re-add the controls here once the backend mechanisms land.

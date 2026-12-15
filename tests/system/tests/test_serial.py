@@ -1,13 +1,13 @@
-"""Serial infrastructure system tests (ported from tests/e2e/infrastructure/serial*.test.js).
+"""Serial infrastructure system tests.
 
 Drives the real app over the test bridge to exercise the Serial connection
 editor. No container fixture is needed: these cover the *editor UI* — the port
-field and the config selectors (the WebdriverIO SERIAL-01 / SERIAL-05 cases) —
+field and the config selectors (SERIAL-01 / SERIAL-05) —
 plus, since #854, that an **arbitrary device path** can be typed into the port
 field and persisted.
 
-**Live I/O (SERIAL-02 connect / SERIAL-03 echo / SERIAL-04 disconnect, formerly
-manual ``MT-SER-09``).** :class:`TestSerialLiveEcho` drives a real serial session
+**Live I/O (SERIAL-02 connect / SERIAL-03 echo / SERIAL-04 disconnect, also
+``MT-SER-09``).** :class:`TestSerialLiveEcho` drives a real serial session
 against the host-side ``serial_echo_pair`` fixture (#3682): a ``socat`` PTY pair
 with an echo loop on one end. The app runs host-native, so it can open the PTY
 directly (the old in-container ``serial-echo`` fixture, whose PTYs lived in a

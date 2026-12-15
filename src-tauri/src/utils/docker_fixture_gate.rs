@@ -8,8 +8,8 @@
 //! fixture absent they print a visible `SKIPPED:` line and return (local and
 //! per-PR runs have no containers up), but under `TERMIHUB_REQUIRE_DOCKER=1`
 //! — set by the Docker-provisioned `integration-fixtures.yml` lane — a missing
-//! or broken fixture panics, so the lane can never go green by skipping
-//! (TBE-006). Mirrors `src-tauri/tests/common` and `core/tests/common`.
+//! or broken fixture panics, so the lane can never go green by skipping.
+//! Mirrors `src-tauri/tests/common` and `core/tests/common`.
 
 use std::net::TcpStream;
 use std::time::Duration;
@@ -48,7 +48,7 @@ pub fn require_fixture(service: &str, port: u16, reachable: bool, required: bool
         format_args!(
             "fixture unavailable: {service} container not reachable on port \
              {port} but {REQUIRE_DOCKER_ENV} is set — a missing/broken fixture is a \
-             hard failure here, not a skip (TBE-006)"
+             hard failure here, not a skip"
         ),
     )
 }

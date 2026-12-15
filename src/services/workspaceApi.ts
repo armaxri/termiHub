@@ -27,14 +27,14 @@ export async function saveWorkspace(definition: WorkspaceDefinition): Promise<vo
 }
 
 /**
- * Mark a workspace as active so its settings overrides (PROD-052) apply to new
+ * Mark a workspace as active so its settings overrides apply to new
  * sessions on the backend; `null` clears it.
  */
 export async function setActiveWorkspace(workspaceId: string | null): Promise<void> {
   await invoke("set_active_workspace", { workspaceId });
 }
 
-/** The active workspace whose overrides are in effect, or `null` (PROD-052). */
+/** The active workspace whose overrides are in effect, or `null`. */
 export async function getActiveWorkspace(): Promise<ActiveWorkspaceInfo | null> {
   return await invoke<ActiveWorkspaceInfo | null>("get_active_workspace");
 }

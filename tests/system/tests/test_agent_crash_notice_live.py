@@ -1,4 +1,4 @@
-"""Live "agent crashed since last connect" notice (#3593, OBS-010; automated in #4009).
+"""Live "agent crashed since last connect" notice (#3593, automated in #4009).
 
 The Rust suites cover the pieces: the agent's ``agent.crash_reports.list`` /
 ``read`` handlers (``agent/src/handler/dispatch/tests/crash_reports_tests.rs``),

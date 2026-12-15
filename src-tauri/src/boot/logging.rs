@@ -1,4 +1,4 @@
-//! Logging / tracing initialization (ARCH-002 / TAURI-009, Slice B).
+//! Logging / tracing initialization.
 //!
 //! The subscriber-assembly block that used to live inline at the top of
 //! [`crate::run`], extracted verbatim into [`init_tracing`]. This is a pure
@@ -84,7 +84,7 @@ pub(crate) fn init_tracing() -> TracingInit {
     // without this sink the app leaves no evidence of what it was doing. Kept
     // best-effort: an unwritable log directory must never stop the app booting,
     // so the failure is recorded and startup continues.
-    // File-log verbosity persisted from the in-app control (OBS-009), read
+    // File-log verbosity persisted from the in-app control, read
     // best-effort before the Tauri app (and its path resolver) exist — the
     // standalone resolver detects portable mode itself. `TERMIHUB_FILE_LOG` still
     // wins at startup (handled inside `file_env_filter_with`); an absent or
@@ -101,7 +101,7 @@ pub(crate) fn init_tracing() -> TracingInit {
     let (file_layer, file_reload_handle, file_log_status) = match file_log::open_default_log() {
         Ok(writer) => {
             // Reloadable per-layer filter so the Settings control can change
-            // the file verbosity live, without a restart (OBS-009).
+            // the file verbosity live, without a restart.
             let file_filter = file_log::file_env_filter_with(persisted_file_log_level);
             file_filter_directive = Some(file_filter.to_string());
             let (filter, handle) = tracing_subscriber::reload::Layer::new(file_filter);

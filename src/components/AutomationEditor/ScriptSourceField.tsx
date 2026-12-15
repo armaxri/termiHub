@@ -25,7 +25,7 @@ interface ScriptSourceFieldProps {
 }
 
 /**
- * The "script file" control of a `run-script` step (#4310, FEC2-001).
+ * The "script file" control of a `run-script` step (#4310).
  *
  * A file-backed step reads its body from disk on every run and types it into
  * the target session, so the real path is always shown, never hidden. The

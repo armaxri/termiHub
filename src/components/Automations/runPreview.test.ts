@@ -4,7 +4,7 @@ import { RUN_PREVIEW_STEPS, runPreview, stepCountText } from "./runPreview";
 
 const command = (text: string): AutomationStep => ({ kind: "send-command", command: text });
 
-describe("runPreview (A-035)", () => {
+describe("runPreview", () => {
   it("says what each step does", () => {
     expect(
       runPreview({ steps: [command("make"), { kind: "run-automation", automationId: "b" }] }, [

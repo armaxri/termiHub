@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Release install-smoke: application log + single-instance lifecycle (Windows twin
-  of release-smoke-app-lifecycle.sh; #1570, PER-005, SM-025, #4011).
+  of release-smoke-app-lifecycle.sh; #1570, #4011).
 
 .DESCRIPTION
   Drives an INSTALLED release build through two runs and checks what its durable

@@ -1,5 +1,5 @@
 //! The authoritative, client-scoped restore-cohort state machine behind the
-//! `restore-cohort@<clientId>` region (#2206, Phase 4 step 5 of #2139).
+//! `restore-cohort@<clientId>` region (#2206, #2139).
 //!
 //! Models the aggregate restore/launch feedback (formerly the `appStore`
 //! `restoreCohort` + `failedRestoreTabIds` reducers, #1146 / #1227): a cohort

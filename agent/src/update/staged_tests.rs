@@ -1,4 +1,4 @@
-//! Tests for handle-bound, private update staging (#4287, AGT2-002).
+//! Tests for handle-bound, private update staging (#4287).
 
 use super::*;
 

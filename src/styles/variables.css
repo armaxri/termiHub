@@ -139,7 +139,7 @@
   --text-secondary-on-selection: #8992a3;
   /* Muted: lower emphasis than secondary (badges, counts, incidental labels).
      Per-theme values are supplied by the theme engine; this is the dark default.
-     A11Y-007 / #2070: raised from #656e80 (which failed WCAG AA, ~3.4:1 on the
+     #2070: raised from #656e80 (which failed WCAG AA, ~3.4:1 on the
      sidebar surface) into the same bluish-gray family at an AA-compliant
      luminance — kept in sync with dark.ts and locked by contrast.test.ts. */
   --text-muted: #838c9c;
@@ -233,7 +233,7 @@
   --scrollbar-thumb-hover: rgba(170, 170, 170, 0.85);
   --scrollbar-width: 8px;
 
-  /* Spacing (UI-009). Two half-step tiers (#3170) sit between xs/sm and sm/md:
+  /* Spacing. Two half-step tiers (#3170) sit between xs/sm and sm/md:
      the 6px/10px rhythm is common enough in dense rows/chips to earn a token.
      Anything else snaps to the nearest tier; true geometry (icon clearance,
      indent alignment) lives in a named component custom property instead. */
@@ -250,7 +250,7 @@
   /* Font */
   --font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "Cascadia Code", "Fira Code", Menlo, Monaco, "Courier New", monospace;
-  /* Type scale (UI-005). Covers the caption/badge and display tiers the app
+  /* Type scale. Covers the caption/badge and display tiers the app
      actually uses; near-duplicate raw sizes collapse onto the nearest tier
      (former 8/9px → 2xs 10px, former 15px → xl 16px) to give the scale a
      rhythm. tokenDiscipline.test.ts forbids new raw `font-size: Npx` in
@@ -286,7 +286,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.055);
   /* Focus ring for primitives: a strong double ring (2px backing + 2px solid
      accent) mirroring the global :focus-visible indicator, so a focused control
-     is clearly visible on every surface. A11Y-007 (WCAG 2.4.7 / 1.4.11): the
+     is clearly visible on every surface. (WCAG 2.4.7 / 1.4.11): the
      former 22%-alpha single ring was too faint and failed 3:1 non-text
      contrast. */
   --shadow-focus: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--focus-border);
@@ -337,7 +337,7 @@
      four current themes) */
   --overlay-bg: rgba(6, 7, 10, 0.66);
   --overlay-blur: blur(8px) saturate(120%);
-  /* Content-overlay backdrop (UI-008): the single backdrop language for
+  /* Content-overlay backdrop: the single backdrop language for
      status/action panels drawn over a terminal or remote-desktop surface
      (connecting / reconnecting / disconnected / error). Translucent so the
      content stays faintly visible, paired with the lighter --overlay-blur-sm.
@@ -351,7 +351,7 @@
   /* Foreground on the accent-colored (primary) surface. A theme token
      (ThemeColors.textOnAccent): the built-in themes pin white on their blue
      accents, while custom and plugin themes derive it from the accent by WCAG
-     contrast, so a light accent gets dark text (UI2-003). This :root value is
+     contrast, so a light accent gets dark text. This :root value is
      the dark-theme default for pre-engine rendering. */
   --text-on-accent: #ffffff;
 
@@ -360,7 +360,7 @@
   --transition-normal: 220ms cubic-bezier(0.16, 1, 0.3, 1);
   --transition-slow: 380ms cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* ── Z-index scale (UI-002) ─────────────────────────────────────────────
+  /* ── Z-index scale ──────────────────────────────────────────────────────
      One coherent, strictly-increasing stack. Higher sits closer to the viewer.
      Never introduce a raw z-index literal in a component — add or reuse a tier
      here (tokenDiscipline.test.ts guards both the ordering and the no-raw rule).
@@ -369,7 +369,7 @@
        base < raised < elevated < layer < float < float-top
          < dropdown < sticky < overlay < banner < scrim < modal
          < popover < toast < tooltip < max
-     The guarantee that fixes UI-002: modals sit ABOVE page banners and the
+     The guarantee: modals sit ABOVE page banners and the
      decorative/scrim overlay (they never cover an open dialog); the modal scrim
      sits just below the modal surface; popovers, toasts and tooltips sit at or
      above the modal so Select/menu content, feedback and hints opened inside a

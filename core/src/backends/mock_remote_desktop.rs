@@ -38,7 +38,7 @@ const DEFAULT_HEIGHT: u16 = 240;
 /// A mock-local clamp that keeps synthetic test payloads small. It is *not* the
 /// safety bound: the shared, all-backend cap is
 /// [`MAX_FRAMEBUFFER_DIMENSION`](crate::connection::MAX_FRAMEBUFFER_DIMENSION),
-/// enforced on every frame by [`FrameUpdate::sanitize`] (MOCK-011). The mock
+/// enforced on every frame by [`FrameUpdate::sanitize`]. The mock
 /// must stay within it, which this compile-time check pins.
 const MAX_DIMENSION: u16 = 1920;
 const _: () = assert!(MAX_DIMENSION as u32 <= crate::connection::MAX_FRAMEBUFFER_DIMENSION);
@@ -195,7 +195,7 @@ struct MockRuntime {
     /// that echoes `ServerCutText`, the mock notifies for local sets too, so
     /// the desktop's echo suppression is exercised.
     clipboard_changes: tokio::sync::watch::Sender<String>,
-    /// Echoed clipboard image (PROD-021), so the desktop's image path can be
+    /// Echoed clipboard image, so the desktop's image path can be
     /// exercised without a live RDP server.
     clipboard_image: Mutex<Option<ClipboardImage>>,
     view_only: bool,
@@ -460,7 +460,7 @@ impl ConnectionType for MockRemoteDesktop {
         Ok(())
     }
 
-    /// Connect, honoring the cancellation token (PARITY-007). The mock connect
+    /// Connect, honoring the cancellation token. The mock connect
     /// is instant and synchronous; an *already*-cancelled token short-circuits
     /// before the runtime is created, keeping cancellation uniform across every
     /// backend.
@@ -820,7 +820,7 @@ mod tests {
     }
 
     /// A pre-cancelled token aborts the (instant) connect and surfaces the
-    /// shared cancellation error, leaving the backend disconnected (PARITY-007).
+    /// shared cancellation error, leaving the backend disconnected.
     #[tokio::test]
     async fn connect_cancellable_precancelled_aborts() {
         let mut m = connected();

@@ -1,6 +1,6 @@
 /**
  * State keyed by a session or tab id is dropped once the session or tab left
- * the window (#7329, REL-28): five small add-only maps grew by one entry per
+ * the window (#7329): five small add-only maps grew by one entry per
  * session or tab for the life of the window.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";

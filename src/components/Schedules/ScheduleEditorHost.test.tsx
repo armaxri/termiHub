@@ -168,7 +168,7 @@ describe("ScheduleEditorHost keeps what the user did not change (#5983)", () => 
     expect((await save()).targets).toEqual(targets);
   });
 
-  describe("after Save: is it on? (A-044)", () => {
+  describe("after Save: is it on?", () => {
     async function saveAs(view: Partial<ScheduleView>) {
       saveSchedule.mockResolvedValueOnce({ ...stored, ...view });
       await open();
@@ -203,7 +203,7 @@ describe("ScheduleEditorHost keeps what the user did not change (#5983)", () => 
       dismiss.mockRestore();
     });
 
-    it("Switch on… in that message asks which hosts first (B-030)", async () => {
+    it("Switch on… in that message asks which hosts first", async () => {
       const info = vi.spyOn(toast, "info");
       await saveAs({ enabled: false });
       const { action } = info.mock.calls[0][1] as { action: { onClick: () => void } };

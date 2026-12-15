@@ -1,4 +1,4 @@
-//! Tauri commands for the encrypted credential-vault export / import (PROD-063).
+//! Tauri commands for the encrypted credential-vault export / import.
 //!
 //! The export returns the sealed file **text** (ciphertext + non-secret format
 //! metadata); the frontend writes it to the path the user picked. The import

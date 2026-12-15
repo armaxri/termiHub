@@ -46,7 +46,7 @@ serial2-tokio = { workspace = true, optional = true }
 alphanumeric-sort = { version = "1.5", optional = true }
 portable-pty = { version = "0.9", optional = true }
 # Cross-platform local-host stats (CPU/mem/swap/disk/network) for the local
-# monitoring collector + provider (PROD-0022). Same crate/version the agent
+# monitoring collector + provider. Same crate/version the agent
 # used before the collector moved into core.
 sysinfo = { version = "0.38", optional = true }
 # Encodes the path in the OSC 7 `file://` URI the cwd follower reports (#5009).
@@ -57,7 +57,7 @@ tracing = { version = "0.1", optional = true }
 # Already in the workspace tree via the desktop and the agent.
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter"], optional = true }
 # The shared version parser and agent-compatibility rule (`util::version`,
-# #4363), plus plugin install/update downgrade detection (PLG-012). Always on:
+# #4363), plus plugin install/update downgrade detection. Always on:
 # the desktop and the agent both parse versions through it.
 semver = "1"
 # The single RFC 3339 timestamp formatter (`util::time`, #4363). Always on, but
@@ -133,7 +133,7 @@ zune-jpeg = { version = "0.4", optional = true }
 # the internally-tagged `InputEvent` enum (which `bincode` cannot). Pulls no
 # crypto, so it cannot collide with the SSH RustCrypto pins.
 rmp-serde = { version = "1", optional = true }
-# PATH lookup for the RDP sidecar's bare-name fallback (CORE-011): resolve the
+# PATH lookup for the RDP sidecar's bare-name fallback: resolve the
 # helper to the ABSOLUTE path `Command::new` would execute, so the pre-spawn
 # integrity check hashes the exact file that is spawned instead of a CWD-relative
 # name. The de-facto cross-platform `which` implementation (already in the tree,
@@ -141,12 +141,12 @@ rmp-serde = { version = "1", optional = true }
 # scanning. Behind the optional `rdp-sidecar` feature.
 which = { version = "7", optional = true }
 ringbuf = "0.5.2"
-# Local crash-report / diagnostics redaction (OBS-010): pattern-based masking of
+# Local crash-report / diagnostics redaction: pattern-based masking of
 # credentials, tokens, IPs, hostnames and home paths. Already in the workspace
 # tree (via tracing-subscriber's env-filter), so this adds no new crate.
 regex = "1"
-# The local machine's host name, masked from crash reports and exported logs
-# (OBS-010). Already in the workspace tree, so this adds no new crate.
+# The local machine's host name, masked from crash reports and exported logs.
+# Already in the workspace tree, so this adds no new crate.
 gethostname = "1"
 shellexpand = "3.1"
 # ZIP reader for the `.termihub-plugin` package format (#1989). Used instead of
@@ -204,15 +204,15 @@ unftp-sbe-fs = { version = "0.4.2", optional = true }
 ed25519-dalek = { version = "3", optional = true }
 # Base64 codec used by the `plugin` feature for the 32-byte public key and
 # 64-byte signature in `signature.json` (#2036), and by the `docker` feature to
-# move file content across the `docker exec` boundary (LIBBE-001).
+# move file content across the `docker exec` boundary.
 base64 = { version = "0.22", optional = true }
 # Constant-time equality for the embedded HTTP server's Basic-auth credential
-# check (PROD-0035), so credential verification cannot leak via timing. Already
+# check, so credential verification cannot leak via timing. Already
 # in the workspace tree (a transitive dependency of `argon2`), so this adds no
 # new supply-chain surface. Behind the optional `embedded-servers` feature.
 subtle = { version = "2", optional = true }
 # `http_body::Body` trait, implemented by the embedded HTTP server's access-log
-# body wrapper (PROD-034) to count streamed bytes and time a download to its
+# body wrapper to count streamed bytes and time a download to its
 # last byte. Already in the tree via axum/hyper — adds no new crate. Behind the
 # optional `embedded-servers` feature.
 http-body = { version = "1", optional = true }
@@ -230,7 +230,7 @@ reqwest = { version = "0.12", default-features = false, features = [
 [target.'cfg(unix)'.dependencies]
 # Read the real uid (`getuid`) to verify a local-IPC directory is owned by the
 # current user before binding into it, rather than trusting a squattable
-# `/tmp/termihub` — see `ipc::ensure_private_dir` (AGT-020).
+# `/tmp/termihub` — see `ipc::ensure_private_dir`.
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -242,7 +242,7 @@ sys-locale = "0.3"
 # The shared current-user SID / protected-DACL helper (#4322): the per-user DACL
 # of a security-hardened local-IPC listener (the security analog of the Unix
 # socket's 0o700 permissions, `ipc::ListenerSecurity::CurrentUserOnly`) and the
-# accept-time peer-SID check (AGT-022).
+# accept-time peer-SID check.
 termihub-win-security = { path = "../win-security" }
 # Win32 FFI for the rest of core's Windows code (open-ports listing, console
 # probe, plugin-runner watchdog, socket duplication).
@@ -334,13 +334,12 @@ serial_test = "3"
 # redraw sequence readline/ZLE/fish emit (CSI G/H/P/@, scroll regions, ...).
 # MIT, on alacritty's `vte`. Test-only — never in a shipping build.
 vt100 = "0.18"
-# Generate the TypeScript connection-config DTOs from their Rust source of truth,
-# killing the hand-duplicated TS↔Rust interfaces behind audit findings
-# DUP-030/MOCK-005 (ts-rs rollout, part of #3088). The `#[derive(TS)]` and
-# `#[ts(...)]` attrs are gated behind `#[cfg_attr(test, …)]`, so ts-rs is compiled
-# ONLY under `cargo test` and is entirely absent from the release binary
-# (`cargo build`). Generation = running the emitted `export_bindings_*` tests; a
-# CI gate then fails on stale output. Matches the version wired for `src-tauri`.
+# Generate the TypeScript connection-config DTOs from their Rust source of truth, so the TS↔Rust
+# interfaces are never hand-duplicated (ts-rs, part of #3088). The `#[derive(TS)]` and `#[ts(...)]`
+# attrs are gated behind `#[cfg_attr(test, …)]`, so ts-rs is compiled ONLY under `cargo test` and is
+# entirely absent from the release binary (`cargo build`). Generation = running the emitted
+# `export_bindings_*` tests; a CI gate then fails on stale output. Matches the version wired for
+# `src-tauri`.
 ts-rs = "12"
 # The socket type surge-ping's `Icmpv4Packet::decode` takes, so the ping tests can
 # decode a real raw echo reply and assert its TTL is reported (#4337). Same 0.6 line
@@ -375,16 +374,16 @@ windows-sys = { version = "0.59", features = [
 [features]
 default = []
 # Structured logging for the always-compiled core modules that emit diagnostics
-# (currently the transfer registry's illegal-transition warning, DUP-026). An
+# (currently the transfer registry's illegal-transition warning). An
 # explicit feature — rather than the implicit one, which is suppressed because
 # other features reference `dep:tracing` — so a consumer that wants those logs
 # (the desktop) can opt in, while `cargo test -p termihub-core` (default) compiles
 # them out and stays tracing-free.
 tracing = ["dep:tracing"]
 # The shared rotating log-file writer and russh clamp (`diagnostics::file_log`,
-# #4319, audit DUP2-006), used by both the desktop and the agent.
+# #4319), used by both the desktop and the agent.
 file-log = ["dep:tracing-subscriber", "dep:tracing"]
-# Ed25519 verification of agent update binaries (AGT-005, #3213 / #3330): the
+# Ed25519 verification of agent update binaries (#3213 / #3330): the
 # trusted release key(s) compiled in from `agent/keys/update-signing.pub.pem`,
 # the domain-separated signed message, and the release/dev signature policy.
 # Shared by the agent (self-update apply gate) and the desktop (verify before
@@ -438,13 +437,13 @@ embedded-servers = [
     "dep:tracing",
     "dep:anyhow",
     "tokio/fs",
-    # Optional HTTP Basic auth for the HTTP server (PROD-0035): `base64` decodes
+    # Optional HTTP Basic auth for the HTTP server: `base64` decodes
     # the `Authorization: Basic` header, (always-on) `sha2` reduces credentials
     # to a fixed-length digest, and `subtle` compares those digests in constant
     # time.
     "dep:base64",
     "dep:subtle",
-    # Access-log body wrapper for the HTTP server (PROD-034).
+    # Access-log body wrapper for the HTTP server.
     "dep:http-body",
 ]
 # Plugin package format + manifest schema/validation (#1989), plus the native
@@ -461,7 +460,7 @@ plugin = [
     # `sha2`/`hex` do the digest and key-fingerprint rendering, #4365).
     "dep:ed25519-dalek",
     "dep:base64",
-    # A log line for each confirmed install/update downgrade (PLG-012); the
+    # A log line for each confirmed install/update downgrade; the
     # semver precedence compare itself uses the always-on `semver` dependency.
     "dep:tracing",
 ]
@@ -505,7 +504,7 @@ docker = [
     "dep:futures-util",
     "dep:tracing",
     # base64 codec for moving file content across the `docker exec` boundary
-    # (LIBBE-001) — replaces a hand-rolled encoder/decoder with the battle-tested
+    # — replaces a hand-rolled encoder/decoder with the battle-tested
     # crate. Already compiled into every shipping build (src-tauri + agent both
     # depend on it non-optionally), so this adds no new supply-chain surface.
     "dep:base64",
@@ -516,7 +515,7 @@ docker = [
     "tokio-util/io",
 ]
 wsl = ["dep:portable-pty", "dep:tracing", "dep:uuid"]
-# Queued local-disk file copies (files/transfer/local.rs, PARITY-004 #3567):
+# Queued local-disk file copies (files/transfer/local.rs #3567):
 # the chunked, pausable/resumable copy behind local and local <-> WSL (UNC)
 # copies. Needs `tokio/fs` for the streaming and `tracing` for the shared
 # attempt orchestration's logs.
@@ -562,7 +561,7 @@ rdp-sidecar = [
     # Pre-spawn SHA-256 integrity verification of the bundled sidecar (#1762)
     # uses the always-on `util::sha256` (sha2/hex are no longer optional, #4365).
     # Resolve the bare-name helper fallback to an absolute PATH entry so the
-    # integrity check hashes the exact file that is spawned (CORE-011).
+    # integrity check hashes the exact file that is spawned.
     "dep:which",
 ]
 

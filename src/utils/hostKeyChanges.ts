@@ -2,7 +2,7 @@ import type { SshHostKeyPromptPayload } from "@/types/sshHostKey";
 
 /**
  * What changed about a server's host key, in plain sentences for the
- * changed-key dialog (#5862, R-109): the fingerprint always (that is why the
+ * changed-key dialog (#5862): the fingerprint always (that is why the
  * dialog is up), and the key type when the previously trusted key's type is
  * known. Empty for first contact.
  *

@@ -55,7 +55,7 @@ describe("subscription + fan-out", () => {
   });
 });
 
-describe("version guard (FES-006)", () => {
+describe("version guard", () => {
   it("applies the first snapshot, then a newer one, and drops a stale older one", () => {
     const v1 = transfersView([fakeTransferEntry("t1", { transferred: 100 })]);
     const v2 = transfersView([fakeTransferEntry("t1", { transferred: 500 })]);

@@ -220,7 +220,7 @@ pub(crate) fn claim_session_for(
     if let Err(e) = sink.session_ownership_changed() {
         tracing::warn!("Failed to emit session-ownership-changed on claim: {e}");
     }
-    // SM-026 / #3368: if this claim superseded a *different* window, tell that
+    // #3368: if this claim superseded a *different* window, tell that
     // window it lost the session. It is now *evicted* for that session — its
     // `resize` and `send_input` are denied (`may_resize` / `may_send_input` →
     // false) and it shows "Taken over by another window" with a Reclaim button.
@@ -500,7 +500,7 @@ pub(crate) fn send_handoff_to_window_for(
 /// (#5990). The bytes cross IPC as a base64 (standard alphabet, padded) string,
 /// which the frontend decodes in `src/services/api.ts`: the ~4–6x JSON
 /// number-array bloat on a buffer that can reach the 1 MiB ring-buffer ceiling
-/// is avoided (PERF-009). The backend session is never touched — this is a pure
+/// is avoided. The backend session is never touched — this is a pure
 /// read of the capture buffer.
 #[tauri::command]
 pub async fn replay_session_scrollback(
@@ -610,7 +610,7 @@ pub(crate) fn cancel_quit_for(quit: &QuitCoordinator, sink: &dyn WindowEventSink
 /// The harness calls this (through the bridge's `exitApp` verb) before the
 /// kill whenever it collects backend coverage.
 ///
-/// Test-bridge-only (SEC-005): compiled out of release builds with the rest of
+/// Test-bridge-only: compiled out of release builds with the rest of
 /// the test bridge, and refused unless the app was launched in test-bridge mode.
 #[cfg(feature = "test-bridge")]
 #[tauri::command]
@@ -643,7 +643,7 @@ fn exit_app_gated<F: FnOnce()>(bridge_enabled: bool, do_exit: F) -> Result<(), S
 /// drag, so the release point lies over the window they mean. Production has no
 /// such command (the frontend capability does not allow `setPosition`).
 ///
-/// Test-bridge-only (SEC-005): compiled out of release builds with the rest of
+/// Test-bridge-only: compiled out of release builds with the rest of
 /// the test bridge, and refused unless the app was launched in test-bridge mode.
 #[cfg(feature = "test-bridge")]
 #[tauri::command]

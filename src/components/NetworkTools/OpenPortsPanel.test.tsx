@@ -109,7 +109,7 @@ describe("OpenPortsPanel — Button migration", () => {
     expect(container.textContent).not.toContain("[object Object]");
   });
 
-  it("drops the stale list when Run on switches vantage (PROD-033)", async () => {
+  it("drops the stale list when Run on switches vantage", async () => {
     useRunLocationStore.setState({ networkToolLocations: {} });
     vi.mocked(networkOpenPorts).mockResolvedValue([
       { protocol: "TCP", localAddr: "0.0.0.0:22", pid: 100, process: "sshd" },

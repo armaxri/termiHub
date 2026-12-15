@@ -2,7 +2,7 @@
 
 /**
  * The spawn targets available on this host, as offered by the Session Picker
- * (SI-3, #1366).
+ * (#1366).
  *
  * Every list is "what exists right now" — the picker renders a section per
  * non-empty group. A runtime whose CLI is installed but whose engine is not

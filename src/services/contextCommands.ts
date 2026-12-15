@@ -371,7 +371,7 @@ function closeActiveTabGroup(): void {
   closeAfterProbe(tabs, "shortcut", (probed, waited) => {
     if (waited && !getLayoutTabGroups().some((g) => g.id === activeTabGroupId)) return;
     // A group holding live sessions or unsaved editors gets the count-aware group
-    // confirm (UX2-001), the same one the chip X raises.
+    // confirm, the same one the chip X raises.
     if (requestTabGroupCloseConfirm(activeTabGroupId, "shortcut", probed)) return;
     const state = useAppStore.getState();
     // Nothing in the group holds a session the guard above would ask about, so

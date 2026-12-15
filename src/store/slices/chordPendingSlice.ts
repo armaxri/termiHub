@@ -3,7 +3,7 @@ import { StateCreator } from "zustand";
 import type { AppState } from "../appStore";
 
 /**
- * Chord-pending indicator slice (ARCH-001/FES-011, appStore god-module split via
+ * Chord-pending indicator slice (appStore god-module split via
  * #2881): the runtime-only label of a keyboard chord whose first stroke has been
  * pressed and is awaiting its second, shown by the status bar.
  *

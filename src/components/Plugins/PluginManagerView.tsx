@@ -72,7 +72,7 @@ function pluginNameList(plugins: readonly InstalledPlugin[]): string {
 }
 
 /**
- * "Check for updates" (PROD-051, #7160): checks every plugin, then reports what
+ * "Check for updates" (#7160): checks every plugin, then reports what
  * the rows cannot say on their own. Available updates show on their rows
  * (#5859). Failed checks are reported even when updates were found: the toast
  * names the plugins (the first three, then "and N more"), gives the reason

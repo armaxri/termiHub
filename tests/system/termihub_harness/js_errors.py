@@ -1,4 +1,4 @@
-"""JS error gate for the app under test (#5364, TST-011).
+"""JS error gate for the app under test (#5364).
 
 The real app can throw on every tab open (an unhandled ``Canceled`` rejection,
 a ``console.error`` from a lost handler) and a bridge test still passes. This

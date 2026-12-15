@@ -7,14 +7,14 @@ import { showSchedulesInSidebar } from "@/components/AutomationSidebar/automatio
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { StatusBarCount } from "./StatusBarLabel";
 /**
- * Status-bar indicator for scheduled runs (PROD-043): "N schedules on"
+ * Status-bar indicator for scheduled runs: "N schedules on"
  * while any schedule is enabled — scheduled runs type into remote hosts
  * unattended, so their existence must always be visible — or "Schedules
  * paused" under the global pause. Clicking it opens the Schedules section of
  * the Automations sidebar, where the schedules are managed. Renders nothing when no schedule is enabled.
  */
 export function ScheduleStatus() {
-  // One that will not run is on, but nothing starts (B-016).
+  // One that will not run is on, but nothing starts.
   const { on, blocked, concern } = useScheduleTrouble();
   const enabled = on.length;
   const running = useAppStore((s) => s.schedules.some((x) => x.running));

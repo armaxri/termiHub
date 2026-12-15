@@ -9,7 +9,7 @@
  */
 export type ConnectionUpdateParams = { id: string, name?: string, type?: string, 
 /**
- * Settings bag; accepts the legacy `resilientReconnect` key on read (PARITY-008).
+ * Settings bag; accepts the legacy `resilientReconnect` key on read.
  */
 config?: Record<string, unknown>, persistent?: boolean, 
 /**

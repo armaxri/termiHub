@@ -38,7 +38,7 @@ function fieldToZod(field: SettingsField): z.ZodTypeAny {
   // A cleared required field arrives as `undefined` or `null` (text inputs map
   // "" to `undefined`), which zod would report as "Invalid input: expected
   // string, received undefined". Give that type issue the field's own message,
-  // so the user sees "Host is required" instead (UISF2-003).
+  // so the user sees "Host is required" instead.
   const required = { error: `${field.label} is required` };
 
   switch (ft.type) {

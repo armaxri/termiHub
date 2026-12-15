@@ -17,14 +17,14 @@ export interface TabAutomationBadgeProps {
  * The one "running automation" badge on a tab (#5818, slice 5): it names the
  * automation and its progress, and a click stops the run on this terminal
  * only. Not a nested button (a focusable control inside `role="tab"` is
- * invalid, A11Y2-011): a labelled image, clickable with the pointer; keyboard
+ * invalid): a labelled image, clickable with the pointer; keyboard
  * users stop it through the tab's context menu ("Stop automation").
  */
 export function TabAutomationBadge({ tabId, info, onStop }: TabAutomationBadgeProps) {
   const label = runningAutomationLabel(info);
   return (
     <Tooltip content={onStop ? `${label}. Click to stop it here.` : label} side="bottom">
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- a pointer shortcut on a labelled image inside role="tab" (no nested control, A11Y2-011); keyboard users use the tab's context menu (Stop automation) */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- a pointer shortcut on a labelled image inside role="tab" (no nested control); keyboard users use the tab's context menu (Stop automation) */}
       <span
         className="tab__automation-badge"
         role="img"

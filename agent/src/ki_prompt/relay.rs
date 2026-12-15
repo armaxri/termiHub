@@ -256,7 +256,7 @@ pub fn relayed_connect_failure_kind(error: &SessionError) -> Option<ConnectFailu
     }
 }
 
-/// A connect failure with a typed [`ConnectFailureKind`] (I18N-009, #3751),
+/// A connect failure with a typed [`ConnectFailureKind`] (#3751),
 /// carried through `anyhow` from a session backend bring-up — a session
 /// daemon's report or an in-process connect — to `connection.create`'s error
 /// mapping, which relays the kind to the desktop in the error `data`.

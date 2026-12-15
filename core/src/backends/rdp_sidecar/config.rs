@@ -88,7 +88,7 @@ pub struct RdpConfig {
     pub ignore_cert_errors: bool,
     /// Suppress all keyboard/mouse input when `true`.
     pub view_only: bool,
-    /// Resolution mode select (`"dynamic" | "fixed"`, PROD-026). Only
+    /// Resolution mode select (`"dynamic" | "fixed"`). Only
     /// `"fixed"` makes [`Self::width`] / [`Self::height`] take effect; anything
     /// else (including the empty value of a pre-PROD-026 config) is dynamic.
     pub resolution_mode: String,
@@ -329,7 +329,7 @@ impl RdpConfig {
             .and_then(clamp_desktop_scale_percent)
     }
 
-    /// Whether the user pinned the remote to a fixed resolution (PROD-026).
+    /// Whether the user pinned the remote to a fixed resolution.
     pub fn is_fixed_resolution(&self) -> bool {
         is_fixed_mode(&self.resolution_mode)
     }
@@ -728,7 +728,7 @@ mod tests {
     // characters. If the config layer ran it through shell/env/tilde expansion
     // the `${VAR}` would resolve to the process-environment value (a secret-leak
     // channel) and the leading `~` would become a home path (corruption), so a
-    // verbatim round-trip is the guarantee this locks (TBE-013 / SEC-001).
+    // verbatim round-trip is the guarantee this locks.
     const SECRET_WITH_METACHARS: &str = "~p@$$${TERMIHUB_TEST_SECRET_LEAK}w0rd";
 
     #[test]

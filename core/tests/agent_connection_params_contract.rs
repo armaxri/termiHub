@@ -1,4 +1,4 @@
-//! TS → agent contract test for the `connections.*` RPC params (AGT-028).
+//! TS → agent contract test for the `connections.*` RPC params.
 //!
 //! `tests/fixtures/contract/agent_connection_params.json` is produced by the
 //! frontend's real payload builders (`src/services/agentConnectionPayloads.ts`,

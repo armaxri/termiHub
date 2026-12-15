@@ -1,4 +1,4 @@
-"""How the OS-input step meets its environment (#6148, TST-002 / TST-012).
+"""How the OS-input step meets its environment (#6148).
 
 - :func:`environment_refusal` tells an environment refusal — the same for every
   OS-input test: global input not allowed, another termiHub alive, a host that

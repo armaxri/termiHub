@@ -1,5 +1,5 @@
-//! Shared keyed-map helpers for the incremental (`publish_delta`) regions
-//! (PERF-006). A region whose view holds a **keyed object map** can diff just
+//! Shared keyed-map helpers for the incremental (`publish_delta`) regions.
+//! A region whose view holds a **keyed object map** can diff just
 //! the touched keys: `json_patch::diff` visits object keys in sorted order and
 //! each key's sub-diff depends only on that key's old/new subtrees, so reducing
 //! both sides to the touched keys yields exactly the whole-map ops.

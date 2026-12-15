@@ -419,7 +419,7 @@ describe("TransferEntryRow", () => {
     expect(query("transfer-cancel")).not.toBeNull();
   });
 
-  // UX-020 / #2905: the compact variant is the file-browser sidebar footer row —
+  // #2905: the compact variant is the file-browser sidebar footer row —
   // one component, one data source, shared with the wide panel row.
   describe("compact variant", () => {
     function renderCompact(e: TransferEntry, h = handlers()) {
@@ -465,7 +465,7 @@ describe("TransferEntryRow", () => {
       expect(query("transfer-cancel")).not.toBeNull();
     });
   });
-  // #5625 (R-097): the path column showed only a prefix every row shares. It now
+  // #5625: the path column showed only a prefix every row shares. It now
   // shows the destination folder, truncated in the middle: the folder's own
   // name never shrinks, and the full path is on the tooltip.
   describe("path column", () => {
@@ -495,7 +495,7 @@ describe("TransferEntryRow", () => {
     });
   });
 
-  // #5625 (R-100): file names use the UI font like the file list, not the
+  // #5625: file names use the UI font like the file list, not the
   // terminal's monospace font.
   it("sets file names in the UI font, not monospace", () => {
     const css = readFileSync(

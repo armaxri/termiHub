@@ -36,7 +36,7 @@ function delayCapHint(ms: number): string | undefined {
 export function StepFields({ draft, path, stepNumber, onChange }: StepFieldsProps) {
   const { step } = draft;
   const { errors } = useStepEditor();
-  /** The error of one of this step's own fields (A-022). */
+  /** The error of one of this step's own fields. */
   const errorOf = (field: string) => errors[`steps.${draft.uid}.${field}`];
   const setStep = (next: AutomationStep) => onChange({ ...draft, step: next });
   switch (step.kind) {

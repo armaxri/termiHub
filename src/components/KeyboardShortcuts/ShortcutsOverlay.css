@@ -1,6 +1,6 @@
 /*
  * The overlay shell (backdrop, content, header, title, close, body) now comes
- * from the shared Modal primitive (Phase 4). Only the search field and the
+ * from the shared Modal primitive. Only the search field and the
  * shortcuts table remain component-specific.
  */
 .shortcuts-overlay__search {

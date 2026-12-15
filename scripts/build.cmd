@@ -35,7 +35,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM Third-party license notices (PKG-009): bundled via tauri.notices.conf.json
+REM Third-party license notices: bundled via tauri.notices.conf.json
 REM when the pinned cargo-about is installed (release.yml always generates them).
 set "NOTICES_CONFIG="
 where cargo-about >nul 2>nul

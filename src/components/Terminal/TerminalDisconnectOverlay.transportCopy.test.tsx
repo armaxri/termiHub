@@ -72,7 +72,7 @@ describe("TerminalDisconnectOverlay — transport-specific wording", () => {
     await renderWith(loop);
     const text = container.textContent ?? "";
     expect(text).toContain("Device disconnected — reconnecting…");
-    // #5831 (R-072): the device's short name, the full path in the tooltip.
+    // #5831: the device's short name, the full path in the tooltip.
     expect(text).toContain("Waiting for ttyUSB0 to come back.");
     expect(
       container.querySelector("[data-testid='terminal-reconnect-detail']")?.getAttribute("title")
@@ -107,7 +107,7 @@ describe("TerminalDisconnectOverlay — transport-specific wording", () => {
     seedTab({ type: "ssh", config: { host: "bastion" } });
     await renderWith(withExit(disconnected("unexpected"), { code: null, reason: "dropped" }));
     const text = container.textContent ?? "";
-    // #5831 (R-028): no scrim hides it, so there is nothing to choose first.
+    // #5831: no scrim hides it, so there is nothing to choose first.
     expect(text).toContain("Scrollback is kept.");
     expect(text).not.toContain("choose View scrollback");
     expect(text).not.toContain("preserved below");

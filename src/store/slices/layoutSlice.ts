@@ -71,7 +71,7 @@ import { clampToPinGroup, isPinned, pinnedCount } from "@/utils/pinnedTabs";
 import { hasTabTerminalOptions, tabTerminalOptionsFrom } from "@/utils/tabTerminalOptions";
 
 /**
- * Core tabs/panel layout slice (ARCH-001/FES-011, appStore god-module split via
+ * Core tabs/panel layout slice (appStore god-module split via
  * #2881): the stored layout (`layoutView` / `layoutSplitMarks`, #2562), the by-id
  * `tabContent` map, tab open / close / activate / move / reorder, panel split /
  * remove / focus / resize, drag state, tab renames, the tab's session binding and
@@ -426,7 +426,7 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
         if (!leaf) return raw;
         // A superseded (reconnect, fresh shell) or cleared (session ended) session
         // drops its session-keyed entries unless another tab still shows it
-        // (#4313, FES2-007) — otherwise they grow with every new session id.
+        // (#4313) — otherwise they grow with every new session id.
         const sessionPatch =
           prevSessionId && prevSessionId !== sessionId
             ? prunedSessionState(raw, prevSessionId, tabId)
@@ -525,7 +525,7 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
               void get().runWorkflow(workflowId, { targetTabId, triggeredBy: "on-connect" });
             },
           });
-          // Per-connection port forwards (PROD-023): bring up the tunnels bound
+          // Per-connection port forwards: bring up the tunnels bound
           // to this saved connection with "start with connection". The backend
           // skips any already running, so a second tab or a reconnect is benign.
           void get().startConnectionTunnels(connectedTab.connectionId);
@@ -911,7 +911,7 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       const prev = get();
       const pre = currentLayoutSnapshot(prev);
       const { activePanelId, rootPanel: preRoot } = getComposedLayout(prev);
-      // Soft guard (PROD-060): block a split that would shrink the active pane
+      // Soft guard: block a split that would shrink the active pane
       // below the minimum usable size, rather than producing an unusable sliver.
       if (activePanelId && !canSplitLeaf(preRoot, activePanelId)) {
         toast.error("Pane too small to split further");
@@ -1036,7 +1036,7 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       // the mirror composes the result back.
       const prev = get();
       const pre = currentLayoutSnapshot(prev);
-      // Soft guard (PROD-060): an edge drop splits the target pane; block it when
+      // Soft guard: an edge drop splits the target pane; block it when
       // the target is already too small to split without producing a sliver. A
       // center drop only re-stacks the tab (no new pane) and is never blocked.
       if (edgeToSplit(edge) && !canSplitLeaf(getComposedLayout(prev).rootPanel, targetPanelId)) {

@@ -1,4 +1,4 @@
-/* Unified backup and restore (PROD-068). */
+/* Unified backup and restore. */
 
 /* The dialog body is the one scroll area: the section list never scrolls
    inside it, so nothing in it is clipped (#5847, #5935). */

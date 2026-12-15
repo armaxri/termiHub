@@ -83,7 +83,7 @@ export interface ScheduleEditorDialogProps {
   onSave: (input: ScheduleInput, then: { switchOn: boolean }) => void | Promise<void>;
   /** Open the automation that cannot run on a schedule. */
   onEditAutomation?: (automation: Automation) => void;
-  /** Start at the connections, to repair them (B-017). */
+  /** Start at the connections, to repair them. */
   startAtConnections?: boolean;
   /**
    * Opened in place of another dialog (the automation editor, #7044): Cancel
@@ -92,7 +92,7 @@ export interface ScheduleEditorDialogProps {
   backLabel?: string;
 }
 
-/** What is still to be given before it can be saved, in words (B-032). */
+/** What is still to be given before it can be saved, in words. */
 function missingParts(errors: Partial<Record<keyof ScheduleFormValues, string>>): string[] {
   const parts = (
     ["name", "automationId", "connectionIds", "groupId", "ifClosed", "days", "description"] as const
@@ -101,13 +101,13 @@ function missingParts(errors: Partial<Record<keyof ScheduleFormValues, string>>)
 }
 
 /**
- * Create/edit a schedule (PROD-043): which automation to run (one picker,
+ * Create/edit a schedule: which automation to run (one picker,
  * #5818), on which saved connections (or broadcast group), what to do when one
  * of them is closed (a new schedule must choose, #6024), and when (every N
  * minutes, daily, or on chosen weekdays at a local time). The footer says when
  * and where it would run next, or what is still missing. New schedules are saved
  * **off**; "Save and switch on…" asks for confirmation of the target hosts right
- * after, as the list does (B-030).
+ * after, as the list does.
  *
  * A schedule whose automation was deleted keeps its id: the picker shows it
  * as "Deleted automation" so saving never rewrites the action silently.
@@ -129,7 +129,7 @@ export function ScheduleEditorDialog({
   startAtConnections = false,
   backLabel,
 }: ScheduleEditorDialogProps) {
-  // The shared RHF + zod scaffold (UISF2-003): `watched` is a complete, stable
+  // The shared RHF + zod scaffold: `watched` is a complete, stable
   // snapshot of the form, and `errors` / `canSave` update on the same render as
   // the edit.
   const {
@@ -156,7 +156,7 @@ export function ScheduleEditorDialog({
   // run, or the backend following a connection rename) never clobbers the
   // unsaved edits (#3603).
   const latest = useRef({ schedule, initialAction });
-  // The loaded values, to tell an edited form from an untouched one (UX2-004).
+  // The loaded values, to tell an edited form from an untouched one.
   const [baselineKey, setBaselineKey] = useState<string | null>(null);
   latest.current = { schedule, initialAction };
   const loaded = useRef<ScheduleFormValues | null>(null);
@@ -249,7 +249,7 @@ export function ScheduleEditorDialog({
 
   const handleSave = (switchOn: boolean) => {
     // Save stays enabled while invalid: activating it then points at the problem
-    // instead of saving, and the footer says what is missing (B-032).
+    // instead of saving, and the footer says what is missing.
     if (!canSave) {
       revealAndFocus();
       return;
@@ -298,7 +298,7 @@ export function ScheduleEditorDialog({
               <BreakableToken key={line} text={line} />
             ))}
           </div>
-          {/* Routed through the Modal so a dirty form asks first (UX2-004). */}
+          {/* Routed through the Modal so a dirty form asks first. */}
           <ModalClose>
             <Button
               variant="secondary"

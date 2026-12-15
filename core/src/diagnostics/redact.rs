@@ -1,10 +1,10 @@
-//! Conservative redaction for crash reports and exported diagnostics (OBS-010).
+//! Conservative redaction for crash reports and exported diagnostics.
 //!
 //! Everything that can leave the machine through a diagnostics export — crash
 //! reports and log files — is run through [`Redactor::redact`] first. The bias is
 //! deliberately toward **over-redaction**: masking a harmless value costs a
 //! little debugging context, leaking a password, token, hostname or username
-//! costs the user's trust. The rules mirror the frontend `redactLogText` (OBS-008)
+//! costs the user's trust. The rules mirror the frontend `redactLogText`
 //! for secrets and add the identity-bearing shapes the issue calls out:
 //!
 //! | Shape | Replacement |

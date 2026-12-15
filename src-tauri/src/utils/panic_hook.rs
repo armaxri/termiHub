@@ -1,4 +1,4 @@
-//! Durable panic reporting (OBS-002).
+//! Durable panic reporting.
 //!
 //! A bundled desktop app has nowhere for a panic's stderr message to go, and the
 //! process unwinds without leaving anything in the durable file log — so the one
@@ -9,7 +9,7 @@
 //! and (synchronously) in `termihub.log` before the process dies.
 //!
 //! It also writes a small, redacted crash report into the bounded local
-//! `crash-reports/` directory next to the log (OBS-010), which the next start
+//! `crash-reports/` directory next to the log, which the next start
 //! offers to show or export. Nothing is ever sent over the network.
 //!
 //! The hook chains to the previously-installed hook, so the normal stderr

@@ -18,7 +18,7 @@
 //! extracted from the TS test suite, and gains property tests over the backoff
 //! invariants. Phase 4 (session lifecycle) activates it server-side.
 //!
-//! It is also the home of the one shared retry policy (SM-020, #3730):
+//! It is also the home of the one shared retry policy (#3730):
 //! [`RECONNECT_POLICY`], the per-loop mapping [`policy_for`] with its single
 //! documented override, and the give-up window [`RECONNECT_GIVE_UP_WINDOW_MS`].
 //!
@@ -58,7 +58,7 @@ pub struct BackoffConfig {
 /// towards zero and turn a backoff into a reconnect storm.
 pub const MAX_JITTER_RATIO: f64 = 0.5;
 
-/// The one shared reconnect policy (SM-020, #3730) every reconnect loop in the
+/// The one shared reconnect policy (#3730) every reconnect loop in the
 /// workspace follows: terminal tabs (SSH and agent-hosted), the agent transport's
 /// in-task loop, SSH tunnels, graphical sessions (VNC/RDP) and monitoring.
 ///
@@ -285,7 +285,7 @@ impl Default for ReconnectState {
 /// `attempt < 1` is treated as attempt 1 so a caller never gets a negative or
 /// sub-base delay.
 ///
-/// LIBBE-004: left as-is (NOT routed through
+/// Left as-is (NOT routed through
 /// [`crate::util::backoff::capped_exponential_delay`]). That shared helper is a
 /// different numeric domain — integer `Duration`, a fixed factor of 2, no jitter
 /// — whereas this schedule is `f64` milliseconds with a *configurable* `factor`

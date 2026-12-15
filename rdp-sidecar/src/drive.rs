@@ -409,7 +409,7 @@ impl DriveRedirectBackend {
             return read_error(io, NtStatus::UNSUCCESSFUL);
         };
         // Guard against an unbounded server-supplied length driving an
-        // OOM-sized allocation in `read_at` (SEC-010): reject anything past the
+        // OOM-sized allocation in `read_at`: reject anything past the
         // sane ceiling before allocating rather than trusting the wire value.
         if req.length > MAX_READ_LENGTH {
             warn!(
@@ -714,7 +714,7 @@ impl RdpdrBackend for DriveRedirectBackend {
 /// Convert an optional [`SystemTime`] to a Windows FILETIME (100-ns ticks since
 /// 1601-01-01). Times before the Unix epoch or unavailable collapse to 0; a time
 /// too far in the future to fit an `i64` FILETIME saturates to `i64::MAX` rather
-/// than wrapping (ERR2-005) or panicking under release `overflow-checks`.
+/// than wrapping or panicking under release `overflow-checks`.
 fn to_filetime(time: Option<SystemTime>) -> i64 {
     let Some(time) = time else { return 0 };
     match time.duration_since(UNIX_EPOCH) {
@@ -1376,9 +1376,9 @@ mod tests {
 
     #[test]
     fn to_filetime_saturates_instead_of_overflowing() {
-        // ~year 33,700: 10^12 s * 10^7 ticks/s exceeds i64::MAX. Before ERR2-005
-        // this wrapped to a garbage (negative) FILETIME in release builds and
-        // panicked under overflow-checks; it must now saturate.
+        // ~year 33,700: 10^12 s * 10^7 ticks/s exceeds i64::MAX. It must saturate,
+        // not wrap to a garbage (negative) FILETIME in release builds or
+        // panic under overflow-checks.
         let far = UNIX_EPOCH.checked_add(std::time::Duration::from_secs(1_000_000_000_000));
         if let Some(far) = far {
             assert_eq!(to_filetime(Some(far)), i64::MAX);
@@ -1461,7 +1461,7 @@ mod tests {
 
     #[test]
     fn oversize_read_length_is_rejected_without_allocating() {
-        // SEC-010: a malicious/compromised server can put an enormous value in
+        // A malicious/compromised server can put an enormous value in
         // the DR_READ Length field. It must be refused before any allocation,
         // not honored with a multi-gigabyte buffer.
         let (mut backend, dir) = backend_with_root();

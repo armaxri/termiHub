@@ -17,7 +17,7 @@ import { useAppStore } from "@/store/appStore";
 export const SIDEBAR_MIN_WIDTH = 200;
 const MIN_WIDTH = SIDEBAR_MIN_WIDTH;
 const MAX_WIDTH = 600;
-/** Pixels one arrow-key press moves the sidebar edge (A11Y2-003, #4329). */
+/** Pixels one arrow-key press moves the sidebar edge (#4329). */
 export const SIDEBAR_KEYBOARD_STEP = 16;
 
 const clampWidth = (width: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width));
@@ -97,7 +97,7 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
     [sidebarWidth, handleMouseMove, handleMouseUp]
   );
 
-  // Keyboard resizing (A11Y2-003, #4329). Arrows move the handle the way they
+  // Keyboard resizing (#4329). Arrows move the handle the way they
   // point, so with the sidebar on the right ArrowLeft widens it.
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

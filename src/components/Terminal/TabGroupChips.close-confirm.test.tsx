@@ -1,5 +1,5 @@
 /**
- * Regression tests for UX2-001 (#4306).
+ * Regression tests for #4306.
  *
  * Closing a tab group from its chip X (or the chip's "Close group" item) used to
  * call `closeTabGroup` directly, ending every live session in the group and
@@ -74,7 +74,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("TabGroupChips — closing a group with live sessions (UX2-001)", () => {
+describe("TabGroupChips — closing a group with live sessions", () => {
   it("opens the confirm instead of closing when the group holds a live session", async () => {
     const { groupId } = seedTwoGroups();
     const spy = vi.spyOn(useAppStore.getState(), "closeTabGroup");

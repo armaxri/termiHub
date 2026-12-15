@@ -37,7 +37,7 @@
 //! threading a projector through the host, a small publisher re-snapshots the
 //! host every [`PUBLISH_INTERVAL`]; the projector emits a diff only when the
 //! view actually changed, so an idle app sends nothing. The publisher is an
-//! app-lifetime loop owned by `AppTasks` (ARCH-007): shutdown cancels it and
+//! app-lifetime loop owned by `AppTasks`: shutdown cancels it and
 //! waits for its thread to finish (#4373). There are no intents:
 //! every action (trust, revoke, re-enable) goes through the plugin commands,
 //! whose effect shows up in the next snapshot.
@@ -108,7 +108,7 @@ pub fn seed(app: &AppHandle, projection: &ProjectionState) {
 }
 
 /// Start the background publisher (see the module docs) as an app-lifetime
-/// task owned by [`AppTasks`] (ARCH-007, #4373): it runs until shutdown
+/// task owned by [`AppTasks`] (#4373): it runs until shutdown
 /// cancels the app token, and teardown waits for it. Publishing is cheap and
 /// emits nothing while nothing changes.
 pub fn start_publisher(app: AppHandle) {

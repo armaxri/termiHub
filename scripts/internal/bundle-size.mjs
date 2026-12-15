@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Frontend bundle-size budget for the built `dist/` (audit findings TOOL-013,
-// CI-012; #3757). Measures the total on-disk size of the Vite build output and
+// Frontend bundle-size budget for the built `dist/`
+// (#3757). Measures the total on-disk size of the Vite build output and
 // compares it against a GENEROUS budget picked well above the current build, so
 // only a large regression trips it, never normal growth.
 //

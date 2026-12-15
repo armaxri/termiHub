@@ -95,7 +95,7 @@ function originMark(origin: AutomationRun["origin"]): {
  * together (#7246). A part that does not fit
  * moves to the next line whole, never after a dangling "·". Every outcome is a
  * word with an
- * icon of its own shape, so colour is never the only signal (A-038, #6214);
+ * icon of its own shape, so colour is never the only signal (#6214);
  * runs of one minute in the whole history show seconds. The rest is in the
  * details the row discloses.
  */
@@ -202,7 +202,7 @@ export function HistoryRunRow({
         key: "outcome",
         text: outcome,
         node: (
-          // Always in words: an icon's colour alone says nothing to many (A-038, #6214).
+          // Always in words: an icon's colour alone says nothing to many (#6214).
           <span
             className="automation-history__outcome"
             data-status={run.status}

@@ -9,9 +9,9 @@
 //!
 //! Every resolution is verified before it is handed to a deploy path:
 //!
-//! - **SHA-256 checksum** against the `.sha256` sidecar (AGT-004 / AGT-007);
+//! - **SHA-256 checksum** against the `.sha256` sidecar;
 //! - **Ed25519 signature** against the `.sig` sidecar and the release key
-//!   compiled in from `agent/keys/update-signing.pub.pem` (AGT-005, #3330), using
+//!   compiled in from `agent/keys/update-signing.pub.pem` (#3330), using
 //!   the same `termihub_core::agent_update_signature` code the agent gates its
 //!   own self-updates on.
 //!
@@ -57,7 +57,7 @@ const GITHUB_REPO: &str = "armaxri/termiHub";
 /// `%PROCESSOR_ARCHITECTURE%` (e.g. `"AMD64"`).
 ///
 /// Delegates to the shared [`agent_asset_suffix`] so the deployer and the
-/// agent's self-updater can never drift apart (#4302, DUP2-009).
+/// agent's self-updater can never drift apart (#4302).
 ///
 /// Returns `None` for unsupported OS/architecture combinations.
 pub fn artifact_name_for_os_arch(uname_os: &str, uname_arch: &str) -> Option<&'static str> {
@@ -154,11 +154,11 @@ pub fn compute_branch_build_url(branch: &str, arch_suffix: &str) -> String {
 /// Lowercase-hex SHA-256 of an in-memory byte slice. The coordinated update
 /// path hashes exactly the bytes it uploads to the agent, so it can send the
 /// agent the `expectedSha256` to re-verify the staged binary against before the
-/// swap (AGT-004). Shared core primitive (#4365).
+/// swap. Shared core primitive (#4365).
 pub use termihub_core::util::sha256::sha256_hex_of_bytes;
 
 /// Read the base64 Ed25519 signature from the `.sig` sidecar next to a resolved
-/// agent binary, if one exists (AGT-005, #3213).
+/// agent binary, if one exists (#3213).
 ///
 /// Returned verbatim (trimmed) for the `signature` param of
 /// `agent.request_update`; the agent re-verifies it before the swap (the desktop
@@ -189,13 +189,13 @@ fn fetch_signature_sidecar(url: &str, dest: &Path) {
 
 /// The signature policy for a resolution: the embedded release key(s), with the
 /// unsigned allowance on only when `require_verified` is `false` (dev/branch
-/// builds — the same rule that relaxes the AGT-007 checksum requirement).
+/// builds — the same rule that relaxes the checksum requirement).
 fn signature_policy(require_verified: bool) -> SignaturePolicy {
     SignaturePolicy::embedded(!require_verified)
 }
 
 /// Verify the `.sig` sidecar next to `binary_path` over `digest_hex` — the
-/// SHA-256 of the exact bytes that will be deployed (AGT-005, #3330).
+/// SHA-256 of the exact bytes that will be deployed (#3330).
 ///
 /// Fails closed under a strict (release) policy on a missing, malformed or
 /// non-verifying signature and on the placeholder key; a relaxed (dev) policy
@@ -253,7 +253,7 @@ fn verify_adjacent_signature(binary_path: &Path, policy: &SignaturePolicy) -> Re
 }
 
 /// Verify a resolved binary before it may be deployed: the `.sha256` checksum
-/// (AGT-004 / AGT-007) and then the `.sig` signature (AGT-005, #3330).
+/// and then the `.sig` signature (#3330).
 fn verify_resolved_binary(
     binary_path: &Path,
     require_checksum: bool,
@@ -273,7 +273,7 @@ fn verify_resolved_binary(
 ///     every agent asset) → **fail closed**: a missing sidecar is a hard error,
 ///     so a cache or bundle entry with no published checksum is never installed
 ///     or executed. This closes the substitution hole where an attacker could
-///     strip the `.sha256` to bypass verification (AGT-007).
+///     strip the `.sha256` to bypass verification.
 ///   - `false` (dev/branch builds, which do not publish checksums yet) → tolerate
 ///     with a warning: integrity cannot be verified but local iteration is not
 ///     broken (e.g. a legacy cache entry or an out-of-scope dev/branch build).
@@ -324,7 +324,7 @@ fn verify_with_adjacent_sidecar(binary_path: &Path, require_checksum: bool) -> R
 ///   → a missing sidecar is tolerated with a warning.
 ///
 /// After the checksum passes, the `.sig` sidecar is fetched and verified under
-/// `policy` (AGT-005, #3330); a rejected signature removes the binary and both
+/// `policy` (#3330); a rejected signature removes the binary and both
 /// sidecars, exactly like a checksum mismatch.
 fn download_binary_with_checksum<F>(
     url: &str,
@@ -373,7 +373,7 @@ where
         remove_download(dest);
         return Err(e);
     }
-    // AGT-005 (#3330): the binary must also carry a valid release signature
+    // #3330: the binary must also carry a valid release signature
     // (release builds) before it may become a cache hit or be deployed.
     fetch_signature_sidecar(url, dest);
     if let Err(e) = verify_adjacent_signature(dest, policy) {
@@ -588,9 +588,9 @@ where
 {
     // Release builds must fail closed on a missing checksum on every resolution
     // path (cache, bundle, download) — not just the download. Dev/branch builds
-    // stay relaxed so local iteration is not broken (AGT-007).
+    // stay relaxed so local iteration is not broken.
     let require_checksum = !is_dev_build(version);
-    // The same rule governs the release signature (AGT-005, #3330): a release
+    // The same rule governs the release signature (#3330): a release
     // desktop deploys only an agent binary signed by the embedded release key.
     let policy = signature_policy(require_checksum);
 
@@ -626,7 +626,7 @@ where
                     warn!("Failed to cache bundled checksum sidecar: {}", e);
                 }
             }
-            // Keep the signature with the bytes it covers (AGT-005).
+            // Keep the signature with the bytes it covers.
             let bundled_sig = signature_sidecar_path(&path);
             let cache_sig = signature_sidecar_path(&cache_path);
             let _ = fs::remove_file(&cache_sig);
@@ -820,7 +820,7 @@ mod tests {
 
     #[test]
     fn windows_download_url_requests_the_published_exe_asset() {
-        // PKG2-002: release.yml publishes termihub-agent-windows-<arch>.exe.
+        // Release.yml publishes termihub-agent-windows-<arch>.exe.
         for (suffix, asset) in [
             ("windows-x64", "termihub-agent-windows-x64.exe"),
             ("windows-arm64", "termihub-agent-windows-arm64.exe"),
@@ -1113,7 +1113,7 @@ mod tests {
     #[test]
     fn verify_with_adjacent_sidecar_release_fails_closed_when_sidecar_absent() {
         // Release posture (require_checksum = true): a missing sidecar is a hard
-        // failure so an unverifiable cache/bundle entry is never used (AGT-007).
+        // failure so an unverifiable cache/bundle entry is never used.
         let tmp = tempfile::tempdir().unwrap();
         let binary = tmp.path().join("termihub-agent-linux-x64");
         fs::write(&binary, b"abc").unwrap();
@@ -1324,7 +1324,7 @@ mod tests {
         assert_eq!(fs::read(&dest).unwrap(), b"abc");
     }
 
-    // ── AGT-005: desktop-side signature verification (#3330) ──────────────
+    // ── Desktop-side signature verification (#3330) ───────────────────────
 
     /// Download under the release policy with a valid checksum and the given
     /// `.sig` body; returns the result and whether anything was left on disk.
@@ -1513,7 +1513,7 @@ mod tests {
         assert!(!signature_policy(true).allows_unsigned());
     }
 
-    // ── AGT-005: signature sidecar forwarding (#3213) ─────────────────────
+    // ── Signature sidecar forwarding (#3213) ──────────────────────────────
 
     #[test]
     fn signature_sidecar_path_appends_sig() {

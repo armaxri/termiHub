@@ -1,9 +1,9 @@
-//! In-task agent transport reconnect (ARCH-002 / TAURI-009 final slice, #3794).
+//! In-task agent transport reconnect (#3794).
 //!
 //! [`reconnect_agent`] re-establishes the russh transport and re-initializes the
 //! agent under the shared [`AGENT_RECONNECT_POLICY`] backoff. The backoff wait,
 //! the connect and the handshake all wake the moment the connection's
-//! [`AgentAlive`] stop signal fires (CONC-002, #4366) — no polling.
+//! [`AgentAlive`] stop signal fires (#4366) — no polling.
 //!
 //! Carved out of the parent `agent_manager` module. Since #4304 each attempt's
 //! post-auth handshake ([`reconnect_handshake`]) is bounded too, so an agent
@@ -35,7 +35,7 @@ use crate::terminal::jsonrpc;
 use crate::utils::ssh_auth::connect_and_authenticate_cancellable;
 
 /// The agent transport's in-task reconnect policy — the shared
-/// `RECONNECT_POLICY` (SM-020, #3730): a 1 s first retry doubling to a 30 s
+/// `RECONNECT_POLICY` (#3730): a 1 s first retry doubling to a 30 s
 /// ceiling, 10 attempts, with bounded jitter so a fleet of agents dropped by
 /// the same outage does not re-dial their hosts in lockstep. Driven through the
 /// shared [`reconnect_reducer`] engine.
@@ -97,7 +97,7 @@ impl std::fmt::Debug for ReconnectTuning {
 /// Respects the `alive` stop signal — if it fires during the inter-attempt
 /// delay the function returns at once so the caller can exit cleanly. The
 /// per-attempt SSH connect and handshake are cancelled by the same signal
-/// (CONC-002, #4366), so a Disconnect during a hung connect aborts it without
+/// (#4366), so a Disconnect during a hung connect aborts it without
 /// waiting out the timeout.
 #[allow(clippy::type_complexity)]
 pub(super) async fn reconnect_agent(
@@ -116,7 +116,7 @@ pub(super) async fn reconnect_agent(
     ),
     String,
 > {
-    // SM-020: the reconnect delay, attempt count, and give-up decision are driven
+    // The reconnect delay, attempt count, and give-up decision are driven
     // through the canonical reconnect engine ([`reconnect_backoff`]) on the
     // shared policy ([`AGENT_RECONNECT_POLICY`], #3730, unless a test tuned it),
     // with production jitter.
@@ -152,8 +152,8 @@ pub(super) async fn reconnect_agent(
 
         // 1. Connect — cancellable so a user Disconnect / app shutdown (which
         //    stops `alive`) aborts a hung connect to a black-holed host promptly,
-        //    instead of parking the I/O task for the whole connect timeout
-        //    (CONC-002). The connect itself stays bounded by the 45 s
+        //    instead of parking the I/O task for the whole connect timeout.
+        //    The connect itself stays bounded by the 45 s
         //    `SshConfig::connect_timeout`. The attempt's token is a child of the
         //    stop signal, so it fires the moment the connection is stopped
         //    without an attempt-local cancel ever reaching the parent (#4366).
@@ -164,7 +164,7 @@ pub(super) async fn reconnect_agent(
             Ok(s) => s,
             Err(e) => {
                 // A Disconnect that fired the token aborts the loop now rather
-                // than looping into another backoff (CONC-002).
+                // than looping into another backoff.
                 if !alive.is_alive() {
                     return Err("Reconnect stopped by user".to_string());
                 }
@@ -175,7 +175,7 @@ pub(super) async fn reconnect_agent(
         };
 
         // 2-4. The post-auth handshake, bounded as one step and raced against
-        //    the same stop-signal-driven cancel token (CONC2-004, #4304): an agent
+        //    the same stop-signal-driven cancel token (#4304): an agent
         //    that execs but never answers `initialize` fails this attempt after
         //    the tuned handshake bound, so backoff and give-up proceed instead of
         //    the task hanging in `reconnecting` forever.
@@ -224,11 +224,11 @@ pub(super) async fn reconnect_agent(
 
 /// One reconnect attempt's post-auth handshake: open the exec channel, launch
 /// the agent, write `initialize` and read its answer — the whole of it bounded
-/// by `timeout` and aborted as soon as `cancel` fires (CONC2-004, #4304).
+/// by `timeout` and aborted as soon as `cancel` fires (#4304).
 ///
 /// Returns the ready channel, the notifications the agent sent before
 /// answering (replayed after the channel is handed back, #1660), the new
-/// instance's update auth token path (AGT-003, #3213) and the capabilities it
+/// instance's update auth token path (#3213) and the capabilities it
 /// reported (#4440; `None` when the answer did not parse as the desktop's
 /// capabilities, which keeps the attempt a success as before); or a short
 /// reason the attempt failed, which the caller counts as a
@@ -305,7 +305,7 @@ pub(super) async fn reconnect_handshake(
                     // update or a downgrade), so its capabilities replace the
                     // cached ones (#4440). A result that does not parse as the
                     // desktop's capabilities still counts as a successful
-                    // re-initialize (as before DUP-001, #3226): the token path
+                    // re-initialize (as before #3226): the token path
                     // is then read leniently and the cache is left as it was.
                     let (token_path, capabilities) = match parse_initialize_result(result.clone()) {
                         Ok(init) => (

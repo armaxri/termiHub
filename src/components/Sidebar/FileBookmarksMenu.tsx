@@ -155,8 +155,8 @@ function BookmarkEntries({
 }
 
 /**
- * Toolbar dropdown for the file browser's per-connection bookmarks (PROD-007,
- * #3558): bookmark / un-bookmark the current folder, jump to a bookmark, and
+ * Toolbar dropdown for the file browser's per-connection bookmarks
+ * (#3558): bookmark / un-bookmark the current folder, jump to a bookmark, and
  * open the manage dialog to rename or remove them. The trigger shows a filled
  * bookmark (and `aria-pressed`) while the current folder is bookmarked.
  */

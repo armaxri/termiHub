@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   open: vi.fn().mockResolvedValue(null),
 }));
 
-// Wrap the platform-limitation lookup so the PROD-019 tests can stub a limited
+// Wrap the platform-limitation lookup so the tests can stub a limited
 // field; by default it returns no limitation, like the real (empty) table.
 vi.mock("@/utils/platformFieldSupport", () => ({
   fieldPlatformLimitation: vi.fn(() => null),
@@ -288,11 +288,11 @@ describe("DynamicField", () => {
     });
   });
 
-  // UX-009: extended `helpText` must surface a "?" affordance on *every* field
+  // Extended `helpText` must surface a "?" affordance on *every* field
   // type, not only booleans. Previously non-boolean fields (number, key-value,
   // text such as SSH's Connect Timeout / Environment Variables / On-reconnect
   // Command) silently dropped their authored guidance.
-  describe("help affordance on non-boolean fields (UX-009)", () => {
+  describe("help affordance on non-boolean fields", () => {
     it("shows a help button for a text field with helpText", () => {
       renderField(
         textField("onReconnectCommand", { helpText: "Runs after reconnect." }),
@@ -759,7 +759,7 @@ describe("DynamicField", () => {
     });
   });
 
-  describe("accessibility: labels and error association (A11Y-001/002)", () => {
+  describe("accessibility: labels and error association", () => {
     /**
      * `getByLabelText` equivalent for the raw-DOM harness: find a `<label>`
      * whose text contains `text`, then resolve its `htmlFor` to the control.
@@ -852,13 +852,13 @@ describe("DynamicField", () => {
     });
   });
 
-  // PROD-019: a schema boolean whose backend feature is unavailable on the
+  // A schema boolean whose backend feature is unavailable on the
   // current platform is disabled and annotated, so the user cannot flip a
   // control that does nothing. RDP audio output used to be the one such field
   // (Linux); the sidecar plays it on Linux too now (#6293), so it is a normal,
   // enabled toggle everywhere. The disable-and-annotate path itself is covered
   // with a stubbed limitation.
-  describe("platform-unavailable boolean field (PROD-019)", () => {
+  describe("platform-unavailable boolean field", () => {
     const originalUserAgent = navigator.userAgent;
 
     function setUserAgent(ua: string) {

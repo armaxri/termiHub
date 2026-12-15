@@ -1,5 +1,5 @@
 /**
- * User-facing message catalog (I18N-009).
+ * User-facing message catalog.
  *
  * UI copy that is selected by a structured signal (e.g. the connection-failure
  * hints chosen from a backend error kind) is referenced by a stable message id
@@ -190,7 +190,7 @@ const en = {
   "connection.hint.shellFix.connection": "Check the Shell setting of this connection.",
   "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
   "connection.hint.shellFix.named": "Check the path, or choose another shell.",
-  // A session another termiHub took over (SM-003, #7168): the tab's status
+  // A session another termiHub took over (#7168): the tab's status
   // mark and the overlay over the terminal. "another termiHub", never
   // "another desktop" (#7127).
   "terminal.evicted.status": "Taken over by another termiHub",
@@ -828,7 +828,7 @@ const en = {
   "drop.separator.userLocal": "— ended by you {time} —",
   "drop.separator.remoteClosed": "— connection closed by server {time} —",
   "drop.separator.reconnected": "— reconnected {time} —",
-  // After a reconnect the marker says what the new session lost (#5831, R-101).
+  // After a reconnect the marker says what the new session lost (#5831).
   "drop.separator.reconnectedShell":
     "— reconnected {time} — new remote shell; running programs were lost",
   "drop.separator.reconnectedSession":
@@ -958,7 +958,7 @@ const en = {
   "serialPrefixes.offLinux.hide": "Hide Linux prefixes",
 
   // ── Automation rows and run history (#5680, #5818) ──────────────────────
-  // Sentence case; one empty-state wording for the run history (R-081).
+  // Sentence case; one empty-state wording for the run history.
   "automation.run.target": "Run in {target} ({keys})",
   "automation.run.noTarget": "Run… (no active terminal: choose where)",
   "automation.run.label": "Run {name}",
@@ -1411,7 +1411,7 @@ const en = {
   "service.stopAll": "Stop all services",
   "service.openConnections": "Open connections",
   "service.stopAll.failed": "Not every service could be stopped",
-  // Who a stop cuts off (#6117, F-002): "connected", never "connections", which
+  // Who a stop cuts off (#6117): "connected", never "connections", which
   // names the saved SSH connections everywhere else.
   "service.confirm.inUse.stop.one": "Someone is connected to it now. Stopping cuts them off.",
   "service.confirm.inUse.stop": "{count} are connected to it now. Stopping cuts them all off.",
@@ -1460,7 +1460,7 @@ const en = {
   "service.agent.note.unknown":
     "Services on this agent may still be running; termiHub cannot check until it connects.",
   "service.agent.note.waiting": "Its services start when it connects.",
-  // In one reading (#6117, F-007).
+  // In one reading (#6117).
   "service.agent.note.stopping": "Its services stop when it connects.",
   // The tooltip of the line: which ones, by kind (#6888).
   "service.agent.tip.waiting": "Start when it connects: {services}",
@@ -1529,7 +1529,7 @@ const en = {
     "Set this address as the SOCKS5 proxy of your browser or program.",
   "service.activity.use.http":
     "Open this address in a browser, here or on a device that reaches it.",
-  // The how-to follows where it can be reached (#6117, F-003).
+  // The how-to follows where it can be reached (#6117).
   "service.activity.use.http.here": "Open it in a browser on this computer.",
   "service.activity.use.http.network": "Open it in a browser on any device on your network.",
   "service.activity.use.http.there":
@@ -1577,7 +1577,7 @@ const en = {
   "service.editor.afterRestart": "Changes apply when it restarts.",
   "service.editor.portTaken": 'Port {port} is used by "{name}".',
   "service.editor.save": "Save",
-  // While it runs, Save keeps it running as it is (#6117, F-013).
+  // While it runs, Save keeps it running as it is (#6117).
   "service.editor.saveLater": "Save, apply later",
   "service.editor.unsavedRunning": "It keeps running unchanged.",
   // The start mode beside Save, so one saved at once is not a surprise (#6221).

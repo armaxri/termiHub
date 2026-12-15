@@ -1,6 +1,6 @@
 /**
  * Screen-reader announcement and focus handling of the "Connection failed"
- * overlay (#4331 / A11Y2-002): the failure must land in an assertive live
+ * overlay (#4331): the failure must land in an assertive live
  * region with its error, and focus moves to Retry only in the visible tab.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";

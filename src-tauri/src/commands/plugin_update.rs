@@ -1,4 +1,4 @@
-//! Tauri commands for the opt-in plugin **update check** (PROD-051 / PLG-012).
+//! Tauri commands for the opt-in plugin **update check**.
 //!
 //! termiHub has no plugin registry for 0.1 and never installs anything silently.
 //! A plugin that declares an HTTPS `updateUrl` in its manifest can be checked
@@ -196,7 +196,7 @@ pub async fn download_plugin_update(
 
 /// Validate a downloaded (already checksum-verified) package and require it to
 /// be plugin `expected_id` at `expected_version` — the one that was advertised.
-/// Shared with plugin discovery (PROD-048).
+/// Shared with plugin discovery.
 pub(crate) fn check_downloaded_package(
     manager: &PluginManager,
     path: &Path,

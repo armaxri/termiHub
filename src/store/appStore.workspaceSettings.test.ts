@@ -1,5 +1,5 @@
 /**
- * PROD-052: launching a workspace makes it the backend's active workspace (so
+ * Launching a workspace makes it the backend's active workspace (so
  * its default directory / env reach its new local shells and every window
  * applies its theme / font overrides), and re-capturing the layout over an
  * existing workspace keeps its settings overrides.
@@ -64,7 +64,7 @@ import type { WorkspaceDefinition } from "@/types/workspace";
 
 const mockLoad = vi.mocked(apiLoadWorkspace);
 
-describe("appStore — per-workspace settings (PROD-052)", () => {
+describe("appStore — per-workspace settings", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();

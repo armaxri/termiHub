@@ -141,7 +141,7 @@ describe("KeyboardSettings polish (#5561)", () => {
     await render();
     const label = (action: string) => byTestId(`keybinding-label-${action}`)?.textContent;
     const cell = (action: string) => byTestId(`keybinding-action-${action}`)?.textContent;
-    // #6549: one action, one name; the sub-line says where each key works (R-137).
+    // #6549: one action, one name; the sub-line says where each key works.
     expect(label("show-shortcuts")).toBe("Show keyboard shortcuts");
     expect(label("show-shortcuts-outside-terminal")).toBe("Show keyboard shortcuts");
     expect(byTestId("keybinding-pair-note-show-shortcuts")?.textContent).toBe(

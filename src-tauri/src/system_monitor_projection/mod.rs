@@ -1,4 +1,4 @@
-//! System-monitor authority — Phase 5 of the stateless-UI migration
+//! System-monitor authority of the stateless UI
 //! (#2224, part of #2139).
 //!
 //! Moves the per-host/session monitoring slice the frontend drives in `appStore`

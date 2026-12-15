@@ -32,7 +32,7 @@ export interface DeleteConfirm<T> {
 /**
  * The `pending` → confirm/cancel state machine that every flat sidebar
  * re-implemented for its delete confirmation (Macro, Workflow, Workspace,
- * Tunnel, EmbeddedServer — UISF-020). Holds the target awaiting confirmation and
+ * Tunnel, EmbeddedServer). Holds the target awaiting confirmation and
  * exposes `request` / `confirm` / `cancel` plus a `dialogProps` bundle.
  *
  * `confirm` clears the pending target **before** invoking `onConfirm` (matching

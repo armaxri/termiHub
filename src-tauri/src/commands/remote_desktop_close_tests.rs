@@ -135,7 +135,7 @@ impl crate::session::graphical_upload::AgentRequests for NoAgent {
     }
 }
 
-/// TAURI2-002 (#4384): the stale (taken-over) window closing its tab neither
+/// #4384: the stale (taken-over) window closing its tab neither
 /// disconnects the session nor closes the File Browser side channel the
 /// controlling window opened; the owner's close drops it with the session.
 #[tokio::test]

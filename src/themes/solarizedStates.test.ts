@@ -11,7 +11,7 @@ import { lightTheme } from "./light";
 
 /**
  * Solarized selected rows, success colour and form controls (#5639, UI review
- * of product run 20261113T080834Z: R-053, R-060, R-061, R-129, R-130).
+ * of product run 20261113T080834Z).
  *
  * - The Solarized Light selected row was base2 on the base3 sidebar (1.14:1);
  *   only the 2px bar marked it. It now takes the theme's active tone.
@@ -44,7 +44,7 @@ const hueDistance = (a: string, b: string) => {
   return Math.min(d, 360 - d);
 };
 
-describe("solarized light selected row (#5639 R-053, R-129)", () => {
+describe("solarized light selected row (#5639)", () => {
   const { colors, selection } = solarizedLightTheme;
   if (!selection) throw new Error("solarized light defines no selection surfaces");
 
@@ -95,7 +95,7 @@ describe("solarized light selected row (#5639 R-053, R-129)", () => {
   }
 });
 
-describe("solarized success reads as green, not warning (#5639 R-060)", () => {
+describe("solarized success reads as green, not warning (#5639)", () => {
   const TEXT = ["bgPrimary", "bgSecondary", "sidebarBg", "bgDropdown"] as const;
   const DOTS = ["bgPrimary", "bgSecondary", "sidebarBg"] as const;
 
@@ -138,7 +138,7 @@ describe("solarized success reads as green, not warning (#5639 R-060)", () => {
   });
 });
 
-describe("solarized light form controls (#5639 R-061, R-130)", () => {
+describe("solarized light form controls (#5639)", () => {
   const { colors, controls } = solarizedLightTheme;
   if (!controls) throw new Error("solarized light defines no control overrides");
 

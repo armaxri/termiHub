@@ -111,7 +111,7 @@ export function lastRunAttention(s: ScheduleView): "error" | "warning" | null {
   return kind === "skipped" || kind === "missed" || kind === "partly" ? "warning" : null;
 }
 
-/** "1 failed, 1 not run": both, or the one hides the other (C-002). `""` without any. */
+/** "1 failed, 1 not run": both, or the one hides the other. `""` without any. */
 export function concernText(failed: number, notRun: number): string {
   return [failed > 0 ? `${failed} failed` : "", notRun > 0 ? `${notRun} not run` : ""]
     .filter(Boolean)

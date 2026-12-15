@@ -1,4 +1,4 @@
-"""Unit tests for ``scripts/system-test-timing.py`` (#3660, WA-CI-006).
+"""Unit tests for ``scripts/system-test-timing.py`` (#3660).
 
 Loads the script directly (it is a script, not a package) and feeds it synthetic
 GitHub Actions job logs — no network, no ``gh``.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Keep the cross-rs pin in exactly one place (#4360, WA-CI2-006).
+// Keep the cross-rs pin in exactly one place (#4360).
 //
 // Single source of truth: `.github/cross-version`, holding `version=X.Y.Z` and
 // `sha256=<64 hex>` (the SHA256 of that release's

@@ -145,8 +145,8 @@ export function RemoteDesktopCanvas({
     y: 0,
     visible: false,
   });
-  // Debounce (Match Window) resolution-change requests through the shared hook
-  // (LIBFE-003), preserving the prior 300ms hand-rolled debounce. The callback
+  // Debounce (Match Window) resolution-change requests through the shared hook,
+  // preserving the prior 300ms hand-rolled debounce. The callback
   // reads the container's *current* dimensions when it fires and always calls the
   // latest `onResize`; the pending request is dropped on unmount / mode change.
   const debouncedResize = useDebouncedCallback(() => {
@@ -173,7 +173,7 @@ export function RemoteDesktopCanvas({
   // Whether the draw geometry / visible canvas size must be recomputed before
   // the next repaint (container, scale mode, viewport or framebuffer changed).
   const layoutDirtyRef = useRef(true);
-  // The pending coalesced repaint's requestAnimationFrame id (PERF2-005).
+  // The pending coalesced repaint's requestAnimationFrame id.
   const rafRef = useRef<number | null>(null);
   // Pressed pointer-button bitmask (DOM MouseEvent.buttons convention).
   const buttonsRef = useRef(0);
@@ -211,7 +211,7 @@ export function RemoteDesktopCanvas({
    * device pixels (#6928). Assigning `canvas.width` / `height` resets the 2D
    * context and clears (possibly reallocates) its backing store, so it only
    * happens when the target size really changed — and this only runs when the
-   * layout is dirty, never on a plain repaint (PERF2-005).
+   * layout is dirty, never on a plain repaint.
    */
   const applyLayout = useCallback(
     (canvas: HTMLCanvasElement, container: HTMLDivElement, fb: HTMLCanvasElement) => {
@@ -283,7 +283,7 @@ export function RemoteDesktopCanvas({
   repaintRef.current = repaint;
 
   /**
-   * Coalesce repaints into one per animation frame (PERF2-005): a burst of
+   * Coalesce repaints into one per animation frame: a burst of
    * small updates in one frame is already applied to the offscreen framebuffer
    * in arrival order, so only the final blit is deferred and no rect is lost.
    */
@@ -330,7 +330,7 @@ export function RemoteDesktopCanvas({
     // Paint one frame, in server order, with its JPEG rects already decoded.
     const paint = (frame: DecodedFrame, rects: ReadyRect[]): void => {
       if (disposed) return;
-      // Never size the offscreen canvas from an untrusted, absurd size (MOCK-011).
+      // Never size the offscreen canvas from an untrusted, absurd size.
       if (!isFramebufferSizeValid(frame.width, frame.height)) return;
       const prev = fbRef.current;
       const changed = !prev || prev.width !== frame.width || prev.height !== frame.height;
@@ -429,7 +429,7 @@ export function RemoteDesktopCanvas({
   // `repaint`), on every container resize and when the device pixel ratio
   // changes (the window moved to another display, #6928); for Match Window also
   // request a resolution change. Only these (and a new framebuffer size) resize
-  // the visible canvas (PERF2-005).
+  // the visible canvas.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;

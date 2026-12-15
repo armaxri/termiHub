@@ -1,6 +1,6 @@
 /**
  * The monitor row's info area opens the monitor's detail view; it used to be a
- * click-only `<div>`, unreachable from the keyboard (#4349, audit A11Y2-008).
+ * click-only `<div>`, unreachable from the keyboard (#4349).
  * It is now a real, named `<button>`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -73,7 +73,7 @@ describe("NetworkToolsSidebar — monitor info is a button (#4349)", () => {
     expect(info!.getAttribute("type")).toBe("button");
     expect(info!.getAttribute("aria-label")).toBe("Open monitor https://example.com/health");
     expect(info!.tabIndex).toBe(0);
-    // Every row says its state in a word (F-009 round 2), which describes the button.
+    // Every row says its state in a word (round 2), which describes the button.
     const said = document.getElementById(info!.getAttribute("aria-describedby")!);
     expect(said?.textContent).toBe("Checking");
     // Enter/Space on a native button dispatch click.

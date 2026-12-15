@@ -43,7 +43,7 @@ use termihub_core::session::serial_trace::{self, TracePoint};
 /// finish startup and send `MSG_READY` under CI load is not dropped prematurely.
 const READY_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// Upper bound on a single framed write to the daemon (CONC-013).
+/// Upper bound on a single framed write to the daemon.
 ///
 /// Every write path locks the `writer` [`Mutex`] and holds the guard across the
 /// whole [`protocol::write_frame_async`] — this is **deliberate**: frames must
@@ -62,7 +62,7 @@ const READY_TIMEOUT: Duration = Duration::from_secs(15);
 /// stuck socket reaches it.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Write a single frame to the daemon, bounded by [`WRITE_TIMEOUT`] (CONC-013).
+/// Write a single frame to the daemon, bounded by [`WRITE_TIMEOUT`].
 ///
 /// Preserves the caller's serialization (it is invoked while the `writer` mutex
 /// guard is held, exactly as before), but a stalled socket can no longer hold
@@ -87,7 +87,7 @@ pub(crate) async fn write_frame_timed(
 
 /// Returned by [`DaemonClient::connect_for_recovery`] when the daemon refuses
 /// the connect because a live writer — another attached desktop's worker — is
-/// already holding the session (AGT-015).
+/// already holding the session.
 ///
 /// [`recover_sessions`] treats this as "owned by a live peer": it skips the
 /// session and, unlike a genuine connect failure, leaves it in the shared
@@ -159,13 +159,13 @@ async fn run_exit_hook(slot: &ExitHookSlot, end: DaemonEnd) {
 pub type DaemonWriterHandle = Arc<Mutex<Option<BoxedWriter>>>;
 
 /// `connection.evicted` `reason`: a live takeover — another worker attached with
-/// takeover intent and the daemon evicted this one ([`MSG_EVICTED`], SM-003).
+/// takeover intent and the daemon evicted this one ([`MSG_EVICTED`]).
 pub const EVICTED_REASON_TAKEOVER: &str = "takeover";
 /// `connection.evicted` `reason`: found held at worker start-up — session recovery
-/// was refused because another live worker still owns the session (SM-003).
+/// was refused because another live worker still owns the session.
 pub const EVICTED_REASON_HELD_BY_PEER: &str = "heldByPeer";
 
-/// Build the `connection.evicted` notification (SM-003, single-attach).
+/// Build the `connection.evicted` notification (single-attach).
 pub(crate) fn evicted_notification(session_id: &str, reason: &str) -> JsonRpcNotification {
     JsonRpcNotification::new(
         CONNECTION_EVICTED,
@@ -204,7 +204,7 @@ pub(crate) fn reconnect_notification(
     ))
 }
 
-/// What the reader needs to act on an eviction (SM-003): the shared writer slot
+/// What the reader needs to act on an eviction: the shared writer slot
 /// it clears (so no input is ever written to a session this worker no longer
 /// owns) and the flag it raises (so [`DaemonClient::is_evicted`] reports it).
 #[derive(Clone)]
@@ -229,7 +229,7 @@ pub struct DaemonClient {
     /// Whether this session is alive (daemon running, not exited).
     alive: Arc<AtomicBool>,
     /// Whether the daemon evicted this worker's connection because another
-    /// worker took the session over (SM-003). The session itself is still alive
+    /// worker took the session over. The session itself is still alive
     /// (so [`alive`](Self::alive) stays `true`); a Reclaim ([`begin_reconnect`](Self::begin_reconnect))
     /// clears it by re-taking control.
     evicted: Arc<AtomicBool>,
@@ -475,7 +475,7 @@ impl DaemonClient {
     /// (#3369, tab-less recovery policy).
     ///
     /// Performs a recovery-intent connect (refused while a live writer — another
-    /// desktop's worker — is attached, AGT-015) and, when it succeeds, detaches
+    /// desktop's worker — is attached) and, when it succeeds, detaches
     /// straight away so the session stays running unattached. The handshake's
     /// buffer replay goes to a throwaway channel, never to the desktop.
     ///
@@ -654,7 +654,7 @@ impl DaemonClient {
         Ok(())
     }
 
-    /// Explicit **takeover** re-attach (SM-003 Reclaim / Take over): reconnect
+    /// Explicit **takeover** re-attach (Reclaim / Take over): reconnect
     /// with takeover intent, so the daemon evicts whichever worker (another
     /// desktop) currently holds the session. Only ever reached from a
     /// user-initiated Reclaim — never from a plain attach.
@@ -678,7 +678,7 @@ impl DaemonClient {
     /// The daemon sends a BufferReplay on every new connection, so reconnecting
     /// gives us a fresh buffer replay. A plain re-attach (`takeover == false`,
     /// #3395) declares **recovery** intent: it never evicts another desktop
-    /// (SM-003, single-attach — taking over must always be an explicit user
+    /// (single-attach — taking over must always be an explicit user
     /// action). If another worker holds the session the daemon refuses it and
     /// the job returns an [`OwnedByLivePeer`] error; the client is then left
     /// disconnected and marked [evicted](Self::is_evicted) until an explicit
@@ -770,7 +770,7 @@ impl DaemonClient {
     }
 
     /// Whether the daemon is still alive.
-    /// Whether another worker took this session over (SM-003): the daemon sent
+    /// Whether another worker took this session over: the daemon sent
     /// [`MSG_EVICTED`] and dropped this connection. The session is still alive on
     /// the daemon; a takeover re-attach
     /// ([`begin_reconnect`](Self::begin_reconnect)) takes control back.
@@ -1084,7 +1084,7 @@ impl Reconnected {
 
 /// Fetch the current Tokio runtime handle for a synchronous [`ProcessHandle`]
 /// call, degrading to a recoverable error instead of panicking when there is no
-/// runtime (AGT-025).
+/// runtime.
 ///
 /// The synchronous `ProcessHandle` methods normally run on a `spawn_blocking`
 /// thread, where a runtime handle is in scope and `Handle::current()` is fine.
@@ -1143,7 +1143,7 @@ impl termihub_core::session::traits::ProcessHandle for DaemonClient {
     fn close(&self) -> Result<(), termihub_core::errors::SessionError> {
         // close is best-effort cleanup: without a runtime we cannot send the
         // kill frame, but we can still mark the session dead. Degrade to a
-        // logged no-op instead of panicking (AGT-025).
+        // logged no-op instead of panicking.
         // Dead before the connection drops (#7300): the reader then sees a
         // deliberate close, not a lost daemon, and reports no exit for it.
         self.alive.store(false, Ordering::SeqCst);
@@ -1253,7 +1253,7 @@ struct ConnectMode {
     /// socket (#2476), instead of the long spawn-path one.
     fast_fail: bool,
     /// Declare [`INTENT_RECOVERY`] (refused while another live worker holds the
-    /// session, AGT-015) rather than [`INTENT_TAKEOVER`] (evicts the holder).
+    /// session) rather than [`INTENT_TAKEOVER`] (evicts the holder).
     recovery_intent: bool,
 }
 
@@ -1280,7 +1280,7 @@ async fn connect_and_start_reader(
         transport::connect(endpoint).await?
     };
 
-    // AGT-015: declare our attach intent as the very first frame. A recovery
+    // Declare our attach intent as the very first frame. A recovery
     // connect asks the daemon to refuse (rather than evict) a live writer that
     // another attached desktop's worker still holds; every other path takes over
     // as before. A pre-AGT-015 daemon ignores this frame, so recovery of a
@@ -1337,7 +1337,7 @@ async fn connect_and_start_reader(
                     let code = protocol::decode_exit_code(&frame.payload).unwrap_or(-1);
                     return Err(anyhow::anyhow!("Shell already exited with code {code}"));
                 }
-                // AGT-015: the daemon refused a recovery connect because a live
+                // The daemon refused a recovery connect because a live
                 // writer (another attached desktop) still owns the session. Surface
                 // it as a typed error so recovery skips the session without tearing
                 // it down; any other daemon error keeps the historical handling.
@@ -1367,7 +1367,7 @@ async fn connect_and_start_reader(
     }
 
     // Publish the writer before the reader starts so an eviction observed by the
-    // reader always clears *this* connection's writer (SM-003).
+    // reader always clears *this* connection's writer.
     {
         let mut slot = eviction.writer.lock().await;
         // Output queued over the previous connection may still hold the budget
@@ -1427,7 +1427,7 @@ async fn connect_and_start_reader(
 /// buffered, so it reads at once; this only bounds a peer that is still open.
 const ANSWER_AFTER_FAILED_PREAMBLE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// Send the attach preamble — the attach intent (AGT-015) followed by our
+/// Send the attach preamble — the attach intent followed by our
 /// capabilities (#3140) — as **one** write.
 ///
 /// A daemon that refuses a recovery connect answers as soon as it has read the
@@ -1471,7 +1471,7 @@ async fn send_attach_preamble(
     }
 }
 
-/// Whether the daemon wrote an AGT-015 refusal before the connection failed,
+/// Whether the daemon wrote an refusal before the connection failed,
 /// read from what is still buffered on `reader` (#3917).
 async fn daemon_refused_before_hangup(reader: &mut BoxedReader) -> bool {
     let scan = async {
@@ -1571,7 +1571,7 @@ impl HeartbeatLink<'_> {
     }
 }
 
-/// The reader loop proper. `eviction` receives an [`MSG_EVICTED`] frame (SM-003);
+/// The reader loop proper. `eviction` receives an [`MSG_EVICTED`] frame;
 /// `features` receives [`MSG_PROCESS_RESPONSE`] replies (#3210) and
 /// [`MSG_MONITORING_EVENT`]s (#3871), and is failed when the loop ends, so no
 /// request waits on — and no monitoring stream outlives — a connection that is
@@ -1721,7 +1721,7 @@ async fn read_frames(
                 // #3140: the daemon is probing us — answer, with no side effect.
                 MSG_DAEMON_PING => heartbeat.send(MSG_AGENT_PONG),
                 MSG_EVICTED => {
-                    // SM-003 (single-attach): another worker (another desktop) took
+                    // (single-attach): another worker (another desktop) took
                     // this session over. The session is still alive on the daemon,
                     // so do NOT mark it dead or run the exit hook — surface an
                     // explicit eviction instead and stop writing to it. The daemon
@@ -2194,7 +2194,7 @@ mod tests {
         );
     }
 
-    /// SM-003: an `MSG_EVICTED` frame is an eviction, not an exit — the reader
+    /// An `MSG_EVICTED` frame is an eviction, not an exit — the reader
     /// emits a typed `connection.evicted` notification, clears the writer so no
     /// further input reaches a session another desktop controls, raises the
     /// evicted flag, keeps the session alive and does NOT run the exit hook.
@@ -2510,7 +2510,7 @@ mod tests {
         )
     }
 
-    /// AGT-015 (client half): a recovery connect declares [`INTENT_RECOVERY`] as
+    /// (client half): a recovery connect declares [`INTENT_RECOVERY`] as
     /// its first frame, and when the daemon refuses with the
     /// [`ERR_OWNED_BY_LIVE_PEER`] marker the client surfaces it as the typed
     /// [`OwnedByLivePeer`] error (so recovery can skip the session without
@@ -2579,7 +2579,7 @@ mod tests {
         }
     }
 
-    /// AGT-025: the synchronous `ProcessHandle` methods must **not panic** when
+    /// The synchronous `ProcessHandle` methods must **not panic** when
     /// invoked outside a Tokio runtime. `Handle::current()` panics there; the
     /// fixed methods use `Handle::try_current()` and degrade gracefully — a
     /// recoverable error for the write paths, a logged no-op for `close`.
@@ -2614,7 +2614,7 @@ mod tests {
         );
     }
 
-    /// AGT-015 (client half): a normal (spawn / re-attach) connect declares
+    /// (client half): a normal (spawn / re-attach) connect declares
     /// [`INTENT_TAKEOVER`] as its first frame, preserving evict-on-accept.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn spawn_connect_declares_takeover_intent_first() {
@@ -2658,8 +2658,8 @@ mod tests {
     }
 
     /// A writer whose writes never complete — models a wedged daemon socket
-    /// whose kernel buffer is full because the daemon has stopped reading
-    /// (CONC-013). `poll_write`/`poll_flush` park forever, exactly as a real
+    /// whose kernel buffer is full because the daemon has stopped reading.
+    /// `poll_write`/`poll_flush` park forever, exactly as a real
     /// backpressured socket does once its send buffer fills.
     struct StalledWriter;
 
@@ -2685,7 +2685,7 @@ mod tests {
         }
     }
 
-    /// CONC-013: a write to a wedged daemon socket (one that never accepts
+    /// A write to a wedged daemon socket (one that never accepts
     /// bytes) must time out and return an error instead of holding the writer
     /// lock forever. `start_paused` lets [`WRITE_TIMEOUT`] elapse in virtual
     /// time, so the test is instant yet exercises the real timeout path — the
@@ -2700,7 +2700,7 @@ mod tests {
         );
     }
 
-    /// CONC-013: the timeout wrapper is transparent on a healthy socket —
+    /// The timeout wrapper is transparent on a healthy socket —
     /// frames are written intact and in order, so wrapping the write does not
     /// weaken the frame serialization the writer lock provides.
     #[tokio::test]
@@ -3051,7 +3051,7 @@ mod tests {
         assert_eq!(*writes.lock().unwrap(), vec![expected]);
     }
 
-    /// #3917: a daemon that already wrote its AGT-015 refusal and then hung up
+    /// #3917: a daemon that already wrote its refusal and then hung up
     /// (its bounded linger elapsed under load) makes our preamble write fail
     /// with a broken pipe. The refusal it sent is still readable and is the
     /// answer: report it as `OwnedByLivePeer`, not as an I/O error.

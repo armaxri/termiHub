@@ -1,4 +1,4 @@
-//! Persisted file-browser bookmarks (PROD-007, #3558).
+//! Persisted file-browser bookmarks (#3558).
 //!
 //! A bookmark is a directory the user pinned in the file browser, scoped to the
 //! connection it belongs to. The scope is an opaque string the frontend derives
@@ -38,7 +38,7 @@ pub struct FileBookmarkStore {
     /// Every bookmark, in the order it was added.
     pub bookmarks: Vec<FileBookmark>,
     /// Unknown top-level keys, captured verbatim so an older app preserves
-    /// fields a newer version added rather than dropping them on save (PER-010).
+    /// fields a newer version added rather than dropping them on save.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -62,7 +62,7 @@ impl crate::utils::migrate::VersionedStore for FileBookmarkStore {
     const STORE_NAME: &'static str = "file-browser-bookmarks.json";
     const CURRENT_VERSION: u32 = 1;
 
-    /// Per-entry salvage (PER-004): drop only the individually-corrupt
+    /// Per-entry salvage: drop only the individually-corrupt
     /// bookmarks instead of resetting the whole store.
     fn salvage(value: serde_json::Value, file_name: &str) -> crate::utils::migrate::Salvage<Self> {
         crate::utils::migrate::salvage_list_store::<Self, FileBookmark>(

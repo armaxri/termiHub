@@ -101,11 +101,11 @@ export interface RecordingSlice {
   reserveRecordedPaste: (tabId: string, readPrompt?: PromptReader) => RecordingSlot | null;
   /** Stop, and ask what to do with the take (or hand it to the editor). */
   stopRecording: (ended?: RecordingEnd) => void;
-  /** Stop and keep nothing: a recording into the editor that went wrong (A-010). */
+  /** Stop and keep nothing: a recording into the editor that went wrong. */
   cancelRecording: () => void;
   toggleRecording: () => void;
   /**
-   * Open a local terminal and record in it once it is connected (A-004). Resolves
+   * Open a local terminal and record in it once it is connected. Resolves
    * to whether the recording runs.
    */
   recordInNewTerminal: (options?: Pick<StartRecordingOptions, "intoEditor">) => Promise<boolean>;

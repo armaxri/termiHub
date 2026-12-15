@@ -4,13 +4,13 @@ The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` found:
 
-- R-059: the Solarized Light selected row was a beige band at 1.44:1 on the
+- The Solarized Light selected row was a beige band at 1.44:1 on the
   cream sidebar; only the left bar marked it;
-- R-115: Light's hint and empty-state body text read weak on the sidebar;
-- R-144: Solarized Light's dark teal activity bar pulled the eye from the cream
+- Light's hint and empty-state body text read weak on the sidebar;
+- Solarized Light's dark teal activity bar pulled the eye from the cream
   sidebar and editor;
-- R-145: Solarized Dark links sat at exactly 4.50:1;
-- R-146: the Solarized Light off knob was 4.13:1 on its track, and on/off
+- Solarized Dark links sat at exactly 4.50:1;
+- The Solarized Light off knob was 4.13:1 on its track, and on/off
   differed mainly by colour;
 - #5888: Dark and Light marked a selected row only with an accent tint near
   1.2:1 on the sidebar, with no bar or outline.
@@ -41,9 +41,9 @@ from termihub_harness.ui.theme import BUILTIN_THEMES, HIGH_CONTRAST_THEMES, Them
 
 #: WCAG 2.2 SC 1.4.11: UI components, state indicators and boundaries.
 UI_COMPONENT_MIN = 3.0
-#: Links are thin 12-13px underlined text: a margin over AA (R-145).
+#: Links are thin 12-13px underlined text: a margin over AA.
 LINK_MIN = 5.0
-#: Light's hint / empty-state body text on the sidebar (R-115).
+#: Light's hint / empty-state body text on the sidebar.
 LIGHT_HINT_MIN = 5.8
 #: The surfaces links sit on.
 LINK_SURFACES = ("--bg-primary", "--bg-secondary", "--sidebar-bg", "--bg-dropdown")
@@ -255,7 +255,7 @@ class TestProductRunThemeContrast(
             tinted = theme not in OUTLINED_ROW_THEMES
             with self.step(
                 f"themes.{theme}.selected-row-boundary",
-                f"{theme}: the selected row has a >=3:1 cue on the sidebar (#5853 R-059, #5888)",
+                f"{theme}: the selected row has a >=3:1 cue on the sidebar (#5853 #5888)",
                 expect=f"{theme} with one connection row selected: "
                 + (
                     "an accent-tinted band with an accent left bar, easy to spot at a glance"
@@ -289,7 +289,7 @@ class TestProductRunThemeContrast(
         for theme in BUILTIN_THEMES:
             with self.step(
                 f"themes.{theme}.link-contrast",
-                f"{theme}: links reach 5:1 on every text surface (#5853 R-145)",
+                f"{theme}: links reach 5:1 on every text surface (#5853)",
                 expect=f"the app in {theme}; underlined links read clearly",
             ):
                 self.set_theme(theme)
@@ -301,7 +301,7 @@ class TestProductRunThemeContrast(
                 assert not problems, problems
         with self.step(
             "themes.light.hint-text",
-            "Light: hints and empty-state body text reach 5.8:1 on the sidebar (#5853 R-115)",
+            "Light: hints and empty-state body text reach 5.8:1 on the sidebar (#5853)",
             expect="the app in Light; sidebar hints read as clearly as in the other themes",
         ):
             self.set_theme("light")
@@ -320,7 +320,7 @@ class TestProductRunThemeContrast(
         for theme in SOLARIZED_THEMES:
             with self.step(
                 f"themes.{theme}.activity-bar",
-                f"{theme}: the activity bar sits on the theme's light/dark side (#5853 R-144)",
+                f"{theme}: the activity bar sits on the theme's light/dark side (#5853)",
                 expect=f"the app in {theme}; the icon column blends with the sidebar",
             ):
                 self.set_theme(theme)
@@ -341,7 +341,7 @@ class TestProductRunThemeContrast(
         for theme in BUILTIN_THEMES:
             with self.step(
                 f"themes.{theme}.switch-states",
-                f"{theme}: switch knobs reach 3:1 on their tracks; on shows a check (#5853 R-146)",
+                f"{theme}: switch knobs reach 3:1 on their tracks; on shows a check (#5853)",
                 expect=f"the app in {theme}, Settings open; on switches show a check mark "
                 "in the knob, off switches a plain knob",
             ):

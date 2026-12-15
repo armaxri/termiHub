@@ -54,8 +54,8 @@ import {
 } from "./connectionImportResult";
 
 /**
- * Connection-tree domain slice — a cut of the appStore god-module split
- * (ARCH-001 / FES-011), following the file-browser (#2880), transfers (#2890)
+ * Connection-tree domain slice — a cut of the appStore god-module split,
+ * following the file-browser (#2880), transfers (#2890)
  * and monitoring (#2902) slices.
  *
  * The saved-connection / folder tree is **region-authoritative** (#2401): it
@@ -68,7 +68,7 @@ import {
  * into the region in one backend step, success or failure — while a
  * client-local optimistic overlay gives instant feedback until the persist
  * settles. A rejected persist therefore leaves the region exactly equal to disk
- * with no compensating write (FES-005).
+ * with no compensating write.
  *
  * The referential-integrity sweep after a delete ({@link sweepDeletedConnectionRefs}
  * in the factory) reaches other domains — persistent sessions, open tabs, bookmarks —
@@ -247,7 +247,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
   get
 ) => {
   /**
-   * Referential-integrity sweep after saved connections are deleted (FES-009).
+   * Referential-integrity sweep after saved connections are deleted.
    *
    * `deleteConnection` / `bulkDeleteConnections` remove the entity from the
    * `connections` region and persist the deletion, but several pieces of state are
@@ -477,7 +477,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         `bulkAddConnections: persisting ${newConnections.length} connections`
       );
       // One overlay per item: a partial import failure leaves exactly the rows
-      // that reached disk (FES-005, #2831), and Undo offers exactly those.
+      // that reached disk (#2831), and Undo offers exactly those.
       void Promise.allSettled(
         newConnections.map((c) =>
           persistWithOverlay(upsertConnection(c), () => persistConnection(stripPassword(c)), {
@@ -552,7 +552,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
       // persisted id; the persist command's fold (#2389) lands it in the region
       // under the new id before the overlay settles, so a connect fired after the
       // save resolves reads the correct id (#875). A rejected persist drops the
-      // overlay, leaving the on-disk value (FES-005, #2831).
+      // overlay, leaving the on-disk value (#2831).
       frontendLog("connection_sync", `updateConnection: persisting ${connection.id}`);
       return persistWithOverlay(replaceConnection(connection), () =>
         persistConnection(stripPassword(connection))
@@ -571,14 +571,14 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
       const conn = currentConnectionsView().connections.find((c) => c.id === connectionId);
       frontendLog("connection_sync", `deleteConnection: removing ${connectionId} optimistically`);
       // A rejected on-disk delete drops the overlay: the connection is shown again
-      // exactly where disk has it (FES-005, #2831).
+      // exactly where disk has it (#2831).
       persistWithOverlay(removeConnectionFold(connectionId), () =>
         removeConnection(connectionId, conn?.sourceFile)
       )
         .then(() => {
           frontendLog("connection_sync", `deleteConnection: backend confirmed`);
-          // Referential-integrity sweep (FES-009): only now that the delete is
-          // durable — so a rejected persist (rolled back per FES-005) never tears
+          // Referential-integrity sweep: only now that the delete is
+          // durable — so a rejected persist (rolled back) never tears
           // down a live session for a connection that is coming back.
           sweepDeletedConnectionRefs([connectionId]);
         })
@@ -596,14 +596,14 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         `bulkDeleteConnections: removing ${connectionIds.join(", ")} optimistically`
       );
       // One overlay per item: a partial failure shows exactly the rows still on
-      // disk (FES-005, #2831).
+      // disk (#2831).
       Promise.all(
         toDelete.map((c) => {
           const persistDone = persistWithOverlay(removeConnectionFold(c.id), () =>
             removeConnection(c.id, c.sourceFile)
           );
-          // Sweep per id on its OWN durable success (FES-009): a sibling whose
-          // persist rejected is still on disk (FES-005) and must not be swept, so
+          // Sweep per id on its OWN durable success: a sibling whose
+          // persist rejected is still on disk and must not be swept, so
           // this cannot gate on the whole batch resolving. Kept as a side-effect
           // branch (the unmodified promise is what the batch awaits) so the
           // batch's own rejection timing / error toast is unchanged.
@@ -635,11 +635,11 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         `deleteConnectionsWithUndo: hiding ${toDelete.map((c) => c.id).join(", ")}`
       );
       // One deferred commit + overlay per connection: a commit that fails shows
-      // exactly that row again from disk (FES-005), and its siblings still go.
+      // exactly that row again from disk, and its siblings still go.
       const deferred = toDelete.map((c) => {
         const pending = deferDelete(() => removeConnection(c.id, c.sourceFile));
         const persisted = persistWithOverlay(removeConnectionFold(c.id), () => pending.promise);
-        // Sweep only once this id's delete is durable (FES-009): an undone or
+        // Sweep only once this id's delete is durable: an undone or
         // failed delete keeps its sessions, tabs and bookmarks.
         void persisted.then(
           () => sweepDeletedConnectionRefs([c.id]),

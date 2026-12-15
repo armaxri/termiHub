@@ -1,6 +1,6 @@
 //! Backend-neutral attempt orchestration shared by the offset-resuming transfer
 //! executors — SFTP (`super::sftp`), Docker (`super::docker`) and the local disk
-//! (`super::local`) (PARITY-004, #3567).
+//! (`super::local`) (#3567).
 //!
 //! Lifted out of the SFTP executor so every streaming backend drives the queue
 //! state machine the same way:
@@ -271,7 +271,7 @@ pub(super) async fn close_writer<W: tokio::io::AsyncWrite + Unpin>(
 pub(super) const RELEASE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Resume bookkeeping carried across the attempts and Active stints of one
-/// transfer (PARITY-004, #3567).
+/// transfer (#3567).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ResumeCursor {
     /// Bytes the previous attempt reached — the *requested* resume offset,
@@ -392,7 +392,7 @@ pub(super) fn rebase_cursor(
 }
 
 /// Re-verify the resume point immediately before an attempt appends
-/// (PARITY-004, #3567), using the source fingerprint and destination size just
+/// (#3567), using the source fingerprint and destination size just
 /// read over the attempt's own channel.
 ///
 /// Runs before **every** attempt, not once per stint: a retry after a dropped
@@ -828,7 +828,7 @@ impl RemoteDest {
 }
 
 /// How long an attempt may go without moving a single byte before it is
-/// abandoned as stalled and retried (PARITY-004, #3567).
+/// abandoned as stalled and retried (#3567).
 ///
 /// Pipelined SFTP writes wait for their acknowledgements with **no** timeout
 /// in `russh-sftp`, and a channel that dies mid-upload never resolves them, so

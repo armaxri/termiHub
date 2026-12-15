@@ -61,8 +61,7 @@ fn redacted(secret: &str) -> &'static str {
     }
 }
 
-/// Optional HTTP Basic authentication credentials for an embedded HTTP server
-/// (PROD-0035).
+/// Optional HTTP Basic authentication credentials for an embedded HTTP server.
 ///
 /// When present on an HTTP server's [`EmbeddedServerConfig`], the server
 /// challenges every request with `401 Unauthorized` +
@@ -129,7 +128,7 @@ pub struct EmbeddedServerConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub ftp_auth: Option<FtpAuth>,
-    /// Optional HTTP Basic authentication (HTTP only, PROD-0035).
+    /// Optional HTTP Basic authentication (HTTP only).
     ///
     /// `None` (the default, and the shape of every config written before this
     /// field existed) serves the directory unauthenticated exactly as before;
@@ -141,11 +140,11 @@ pub struct EmbeddedServerConfig {
     ///
     /// Currently enforced by the TFTP server (which is unauthenticated by
     /// design) to bound the memory/disk an anonymous client can consume in one
-    /// transfer (CORE-021). `None` falls back to the server's built-in default.
+    /// transfer. `None` falls back to the server's built-in default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional, type = "number"))]
     pub max_transfer_bytes: Option<u64>,
-    /// Maximum number of concurrent sessions (FTP and HTTP, CORE2-002 / #4292,
+    /// Maximum number of concurrent sessions (FTP and HTTP, #4292,
     /// #4399).
     ///
     /// For FTP a session is a control connection, which runs its own libunftp
@@ -178,7 +177,7 @@ pub struct EmbeddedServerConfig {
 }
 
 /// Default cap on concurrent sessions when a config sets no
-/// `max_concurrent_sessions` (CORE2-002 / #4292, #4399). In line with the TFTP
+/// `max_concurrent_sessions` (#4292, #4399). In line with the TFTP
 /// transfer cap.
 pub(super) const DEFAULT_MAX_CONCURRENT_SESSIONS: usize = 32;
 
@@ -231,7 +230,7 @@ impl ServerStatus {
     /// and must keep their distinct serialized forms (agent RPC's adjacently
     /// tagged `{ "state": … }` vs the frontend's plain string). This is the
     /// single source of truth for the variant relationship between them, so it is
-    /// no longer hand-maintained at each transition site (DUP-022):
+    /// no longer hand-maintained at each transition site:
     ///
     /// | [`ServiceStatus`]        | [`ServerStatus`] | `error`         |
     /// | ------------------------ | ---------------- | --------------- |
@@ -329,7 +328,7 @@ fn legacy_version() -> String {
 impl EmbeddedServerStore {
     /// The schema version this build reads and writes. The single source of
     /// truth for the store's version: the default document and the unified
-    /// backup (PROD-068) both take it from here, so a bump is picked up
+    /// backup both take it from here, so a bump is picked up
     /// everywhere at once.
     ///
     /// Version 2 (#3514): FTP / HTTP Basic passwords are kept in the credential
@@ -361,7 +360,7 @@ pub struct AtomicServerStats {
     pub total_connections: AtomicU64,
     pub bytes_sent: AtomicU64,
     pub bytes_received: AtomicU64,
-    /// Per-request access log + detailed stats (PROD-034, PROD-036). Owned by
+    /// Per-request access log + detailed stats. Owned by
     /// the service across restarts; the counters above are per run.
     pub activity: Arc<ServerActivity>,
     /// Told when [`connection_opened`](Self::connection_opened) /

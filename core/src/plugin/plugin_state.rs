@@ -2,7 +2,7 @@
 //!
 //! One record per installed plugin id: its enabled flag, install time, the
 //! package digest and signer the version / signer gates compare against
-//! (PLG-012, #3489), and — since schema v2 (#2796) — the **install-verified
+//! (#3489), and — since schema v2 (#2796) — the **install-verified
 //! backend binding** the plugin host checks at load time.
 //!
 //! # Why the load binding lives here
@@ -90,7 +90,7 @@ pub(crate) struct PluginStateRecord {
     /// Install time in milliseconds since the Unix epoch.
     pub installed_at: u64,
     /// The `sha256:`-prefixed digest of the package this plugin was installed
-    /// from (PLG-012), so a same-version reinstall can tell an identical package
+    /// from, so a same-version reinstall can tell an identical package
     /// from a different build. Absent for installs that predate it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub package_sha256: Option<String>,
@@ -169,8 +169,8 @@ pub(crate) fn state_path(plugins_root: &Path) -> PathBuf {
 }
 
 /// Serializes every read-modify-write of a `plugin-state.json` in this
-/// process: the manager's updates and the host's crash-handler auto-disable
-/// (PER2-004). One lock for all roots keeps it simple; the critical sections
+/// process: the manager's updates and the host's crash-handler auto-disable.
+/// One lock for all roots keeps it simple; the critical sections
 /// are short file operations.
 static STATE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -238,7 +238,7 @@ fn rebuilt_from_installed(plugins_root: &Path) -> (StateStore, Vec<String>) {
 }
 
 /// Rebuild a corrupt `plugin-state.json` from the installed plugin
-/// directories (PER2-004): every plugin disabled with [`RECOVERED_REASON`],
+/// directories: every plugin disabled with [`RECOVERED_REASON`],
 /// every native plugin's trust acknowledgment revoked, the original backed up
 /// before the rebuilt store replaces it. When the backup fails the rebuilt
 /// store is used in memory only and saves stay refused.
@@ -323,7 +323,7 @@ pub(crate) fn update<R>(
 /// before records existed) gets one.
 ///
 /// The host calls this from its crash handling, outside the manager's lock;
-/// [`update`]'s lock serializes it with the manager's own updates (PER2-004).
+/// [`update`]'s lock serializes it with the manager's own updates.
 pub(crate) fn record_auto_disable(
     plugins_root: &Path,
     id: &str,
@@ -483,7 +483,7 @@ mod tests {
         assert_eq!(raw["plugins"]["p"]["later"], "x");
     }
 
-    /// PER2-004: a corrupt file is recovered (backed up, rebuilt from the
+    /// A corrupt file is recovered (backed up, rebuilt from the
     /// installed plugins — none here), never a hard error.
     #[test]
     fn a_corrupt_file_is_recovered_not_an_error() {

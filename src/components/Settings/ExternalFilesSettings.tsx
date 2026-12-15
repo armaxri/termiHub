@@ -129,7 +129,7 @@ export function ExternalFilesSettings() {
                 />
               }
               onClick={handleReload}
-              // Nothing to reload without a file (#5860, G-011).
+              // Nothing to reload without a file (#5860).
               disabled={reloading || (settings.externalConnectionFiles ?? []).length === 0}
               title="Reload all external files"
               data-testid="external-files-reload"

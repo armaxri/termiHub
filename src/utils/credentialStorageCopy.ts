@@ -279,7 +279,7 @@ function storingOptionLabels(): string {
  * choose macOS Keychain or Master password above to use shared credentials."
  */
 export function credentialStorageOffText(purpose: string): string {
-  // In the words of the option the user picked, "Don't save passwords" (#5860, G-011).
+  // In the words of the option the user picked, "Don't save passwords" (#5860).
   return `Passwords aren't saved — choose ${storingOptionLabels()} above to ${purpose}.`;
 }
 

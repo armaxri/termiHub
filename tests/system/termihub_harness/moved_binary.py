@@ -1,4 +1,4 @@
-"""Moved-binary staging for the shell-integration staleness test (#3691, SI-5/6/7).
+"""Moved-binary staging for the shell-integration staleness test (#3691).
 
 The app shows an "Executable moved — reinstall to update" banner when the
 shell integration was registered from a different executable path than the one

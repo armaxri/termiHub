@@ -20,8 +20,8 @@ portable config export (MT-PORT-04), and adding an external connection file
 (MT-CONN-23). The import half of MT-PORT-04 (#3691) picks a source directory and
 asserts the imported connection after a restart.
 
-Covered (#4011): restoring a credential-vault export (PROD-063, #3432) and
-Export Diagnostics (OBS-010, #3571) with the zip's contents verified
+Covered (#4011): restoring a credential-vault export (#3432) and
+Export Diagnostics (#3571) with the zip's contents verified
 automatically. Since #5860 there is one backup flow: the passwords-only export
 is gone and Backup & restore restores a file an older termiHub exported (the
 overwrite path of #4076 is unit-tested in ``OlderPasswordImport.test.tsx`` and
@@ -661,7 +661,7 @@ class TestNativeDialogs(
             what=f"the external connection {conn_name!r}",
         )
 
-    # ── Restore passwords from an older export (PROD-063, #3432; #5860) ──────
+    # ── Restore passwords from an older export (#3432; #5860) ──────
     def _pick_older_export(self, target: Path, passphrase: str) -> None:
         """Open the older-export restore, pick ``target`` (a stubbed Open dialog), preview."""
         self.driver.click("older-password-import-btn")
@@ -745,7 +745,7 @@ class TestNativeDialogs(
             what="the restore dialog to close",
         )
 
-    # ── Export Diagnostics (OBS-010, #3571) ───────────────────────────────────
+    # ── Export Diagnostics (#3571) ────────────────────────────────────────────
     def test_export_diagnostics_writes_the_previewed_redacted_zip(self):
         """The diagnostics zip holds exactly the previewed files, redacted.
 

@@ -1,6 +1,6 @@
 name: Plugin Packaging
 
-# Per-OS package-then-load for native plugins (PLG-011). Each OS builds the
+# Per-OS package-then-load for native plugins. Each OS builds the
 # `echo-backend` example with the real packer (`--target host`, i.e. the
 # multi-platform format), installs the package through PluginManager and loads
 # it with the real PluginHost in its sandboxed plugin runner
@@ -35,7 +35,7 @@ concurrency:
   group: plugin-packaging-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Least-privilege token (CI-010): checkout, build, test and the artifact API
+# Least-privilege token: checkout, build, test and the artifact API
 # (which does not use the GITHUB_TOKEN's contents scope).
 permissions:
   contents: read

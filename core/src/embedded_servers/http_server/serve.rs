@@ -127,7 +127,7 @@ pub(super) async fn serve(
             },
             Some(_) = connections.join_next(), if !connections.is_empty() => {}
             // Event-driven: park until the signal fires, then stop accepting at
-            // once — no fixed-interval poll (WA-RS-001 / CORE-001).
+            // once — no fixed-interval poll.
             _ = shutdown.wait() => {
                 tracing::info!("HTTP server shutting down");
                 break;

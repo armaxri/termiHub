@@ -132,7 +132,7 @@ concurrency:
   group: windows-ssh-host-${{ github.event_name }}-${{ github.ref }}${{ inputs.mode == 'resize-repro' && format('-repro-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
-# Least-privilege token (CI-010): checkout + build + test only.
+# Least-privilege token: checkout + build + test only.
 permissions:
   contents: read
 

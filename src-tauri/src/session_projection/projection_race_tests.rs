@@ -1,6 +1,6 @@
 //! Concurrency and cross-check tests for the incremental `session-lifecycle`
 //! publish (#3780): folds racing a publish between its drain and its splice must
-//! neither trip the debug PERF-006 cross-check nor leave subscribers stale, and
+//! neither trip the debug cross-check nor leave subscribers stale, and
 //! the cross-check must still catch (and resync) a genuine divergence.
 
 use std::sync::mpsc;
@@ -144,7 +144,7 @@ fn replay(sink: &RecordingSink, mut view: Value, mut version: u64) -> Value {
 
 /// The debug-check TOCTOU of #3780, pinned deterministically: a fold lands on
 /// the store *after* this publish drained its delta. The publish must neither
-/// trip the PERF-006 cross-check nor lose the fold — the next publish carries it.
+/// trip the cross-check nor lose the fold — the next publish carries it.
 #[test]
 fn a_fold_landing_after_the_drain_neither_trips_the_check_nor_is_lost() {
     let (store, projector, sink, view, version) = seeded();

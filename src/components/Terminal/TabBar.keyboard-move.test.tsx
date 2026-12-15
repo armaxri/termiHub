@@ -1,5 +1,5 @@
 /**
- * Keyboard alternatives to dragging a tab (A11Y2-003, #4329).
+ * Keyboard alternatives to dragging a tab (#4329).
  *
  * A focused tab moves left/right with Ctrl/Cmd+Shift+ArrowLeft/Right, and its
  * context menu (reachable with Shift+F10 / the Menu key) offers Move left,

@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // A settable callback the mocked `onSessionOwnershipSuperseded` hands the event
-// to, so a test can drive the superseded push-event directly (SM-026).
+// to, so a test can drive the superseded push-event directly.
 let emitSuperseded: ((payload: { sessionId: string; newOwner: string }) => void) | undefined;
 const unlisten = vi.fn();
 // Defers resolution of the listener-registration promise so a test can control
 // the exact moment registration completes (in particular, unmounting first, to
-// reproduce the FEC-017 late-registration leak).
+// reproduce the late-registration leak).
 let resolveReg: (() => void) | undefined;
 
 vi.mock("@/services/events", () => ({
@@ -35,7 +35,7 @@ import { createRoot } from "react-dom/client";
 import { useSessionOwnershipSuperseded } from "./useSessionOwnershipSuperseded";
 import { toast } from "@/components/ui";
 
-describe("useSessionOwnershipSuperseded (SM-026)", () => {
+describe("useSessionOwnershipSuperseded", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
@@ -83,7 +83,7 @@ describe("useSessionOwnershipSuperseded (SM-026)", () => {
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
   });
 
-  it("unlistens a registration that resolves after teardown (leak guard, FEC-017)", async () => {
+  it("unlistens a registration that resolves after teardown (leak guard)", async () => {
     function Harness() {
       useSessionOwnershipSuperseded();
       return null;

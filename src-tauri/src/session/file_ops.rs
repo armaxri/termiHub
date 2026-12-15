@@ -374,7 +374,7 @@ impl<'a, M: SessionMap> FileOps<'a, M> {
     /// Resolve the [`FtpConfig`](termihub_core::config::FtpConfig) backing an FTP
     /// session's file browser, cloned so a background transfer can run on its own
     /// connection without holding the sessions lock — the FTP analogue of
-    /// [`sftp_browser`](Self::sftp_browser) (PROD-010).
+    /// [`sftp_browser`](Self::sftp_browser).
     ///
     /// The settings are read from the live session server-side (never persisted,
     /// never sent to the frontend), so launching a queued FTP transfer reuses the
@@ -399,7 +399,7 @@ impl<'a, M: SessionMap> FileOps<'a, M> {
     /// Resolve the streaming [`DockerTransferTarget`] behind a Docker session's
     /// file browser, cloned so a background transfer runs its own `docker exec`
     /// without holding the sessions lock — the Docker analogue of
-    /// [`sftp_browser`](Self::sftp_browser) (PARITY-004, #3567).
+    /// [`sftp_browser`](Self::sftp_browser) (#3567).
     ///
     /// Fails with [`TerminalError::RemoteError`] when the session has no file
     /// browser or its browser is not Docker-backed.

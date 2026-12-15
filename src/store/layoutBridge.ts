@@ -355,7 +355,7 @@ export function toMinimalNode(node: PanelNode): MinimalNode {
  *
  * Throws if the projection references a tab absent from **both** sources; the
  * caller ({@link composeLayoutFromView}) catches it and returns `null` (the lenient
- * {@link reconcileLayoutFromView} prunes such tabs first, SM-024).
+ * {@link reconcileLayoutFromView} prunes such tabs first).
  */
 export function reconcileNode(
   node: MinimalNode,
@@ -417,7 +417,7 @@ export function reconcileNode(
  * once ({@link ProjectionClient.dispatchOptimistic}), leaving the region on the
  * backend's view while `appStore` holds the local result.
  *
- * **Transactional coupled rollback (SM-027).** The `ProjectionClient` overlay only
+ * **Transactional coupled rollback.** The `ProjectionClient` overlay only
  * reverts the panel-tree **structure** on rejection. A layout reducer also commits
  * its **coupled non-layout fields** (`tabContent`, `zoomedTabId`, the per-tab maps)
  * to `appStore` synchronously — those live outside the region and would otherwise
@@ -447,7 +447,7 @@ export function mirrorLayoutIntent(
   } catch (err) {
     // No transport (e.g. non-Tauri without a socket): a failed mirror is a
     // resilience event, not a crash — the next reseed re-syncs the region. The
-    // optimistic overlay never applied, so revert the coupled fields too (SM-027)
+    // optimistic overlay never applied, so revert the coupled fields too
     // to leave `appStore` fully on its pre-apply state.
     logBridgeFallback(kind, err);
     onReject?.();
@@ -558,7 +558,7 @@ function logBridgeFallback(kind: string, err: unknown): void {
 // {@link composeLayoutFromView} catches it and returns `null`; `appStore` composes
 // through {@link reconcileLayoutFromView} instead, which drops the dangling tabs so
 // the layout follows the authoritative structure rather than freezing on a stale
-// tree (SM-024), and reseeds the region if the desync outlives the current turn.
+// tree, and reseeds the region if the desync outlives the current turn.
 
 /** Deep structural equality over two minimal projected trees (order-independent
  * on object keys; array order is significant, as it is user-visible tab/panel
@@ -672,7 +672,7 @@ function applyMarksRecord(node: PanelNode, marks: Record<string, string> | undef
  * view, and sources directional marks from `marks`. Content is
  * sourced **solely** from `tabContent` (#2566); a view tab absent from it throws
  * (caught → `null`). `appStore` reconciles such a view via
- * {@link reconcileLayoutFromView} rather than keeping a stale tree (SM-024).
+ * {@link reconcileLayoutFromView} rather than keeping a stale tree.
  * The active group's `rootPanel`/`activePanelId` are the same objects as its
  * `tabGroups` entry, so structural reads and per-group reads never diverge.
  */
@@ -712,7 +712,7 @@ export function composeLayoutFromView(
   }
 }
 
-/** A region view with every tab absent from `tabContent` removed (SM-024). */
+/** A region view with every tab absent from `tabContent` removed. */
 export interface PrunedLayoutView {
   /** The pruned view — the **same object** as the input when nothing dangled. */
   view: LayoutView;
@@ -752,7 +752,7 @@ function pruneNode(
 }
 
 /**
- * Reconcile a region view against the content this client holds (SM-024): drop
+ * Reconcile a region view against the content this client holds: drop
  * every tab the view references that is absent from `tabContent` — it has no
  * content to render — and repair a leaf whose active tab was dropped. Panel ids
  * and tree shape are left untouched (an emptied leaf stays an empty panel), so the
@@ -775,7 +775,7 @@ export function pruneDanglingTabs(
 }
 
 /**
- * Compose a region view **leniently** (SM-024): like {@link composeLayoutFromView},
+ * Compose a region view **leniently**: like {@link composeLayoutFromView},
  * but a view tab absent from `tabContent` is dropped (see {@link pruneDanglingTabs})
  * instead of failing the whole compose — so the layout follows the authoritative
  * structure rather than freezing on a stale tree. Identical to the strict compose
@@ -829,7 +829,7 @@ function preserveSplitMarks(node: PanelNode, marks: Map<string, string>): PanelN
  * and again when the authoritative diff/snapshot arrives. Subscribes the region
  * (idempotent) so the stream is live. Returns an unsubscribe.
  */
-// FES-006: unlike the other projection bridges, this bridge caches no module-level
+// Unlike the other projection bridges, this bridge caches no module-level
 // `lastView` that a stale region snapshot could clobber — its readers compose on
 // demand ({@link composeLayoutFromView}) and this mirror recomposes `appStore`
 // straight from `state.view`. Stale/out-of-order snapshots are already filtered by

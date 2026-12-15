@@ -1,9 +1,9 @@
 """Grade the session-end strip (#5908, #5910), without an app.
 
 The UI review of run ``20261124T080801Z`` saw the disconnected / session-ended
-card float over the terminal and cut the first or last output lines (R-003,
-R-005, R-009), and a local shell that exited with code 3 titled "Session
-disconnected" with a no-wifi icon and "Reconnect" (R-004, R-021).
+card float over the terminal and cut the first or last output lines,
+and a local shell that exited with code 3 titled "Session
+disconnected" with a no-wifi icon and "Reconnect".
 
 :func:`strip_layout_problems` grades the measured strip against its pane and the
 terminal under it: a full-width strip at the pane top, with the terminal

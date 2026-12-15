@@ -85,7 +85,7 @@ describe("serialStatusChip (#5628)", () => {
     const chip = serialStatusChip(
       serial({ port: "/dev/ttyPR0", baudRate: 9600, dataBits: 8, parity: "none", stopBits: 1 })
     );
-    // #5831 (R-072): the device's short name leads, the full path is in the tooltip.
+    // #5831: the device's short name leads, the full path is in the tooltip.
     expect(chip?.label).toBe("ttyPR0 · 9600 8N1");
     expect(chip?.tooltip).toBe("Serial: /dev/ttyPR0 · 9600 8N1");
   });

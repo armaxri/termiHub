@@ -70,7 +70,7 @@ concurrency:
   group: scheduled-dispatch-${{ github.event_name }}-${{ github.event.schedule || github.ref }}
   cancel-in-progress: false
 
-# Least privilege (CI-010): dispatching needs actions: write; the heartbeat only
+# Least privilege: dispatching needs actions: write; the heartbeat only
 # reads runs. Checkout only for the scripts. The red-tracker job sets its own
 # token: it may not dispatch, and it may write issues, which it does only when
 # the repository variable CI_RED_TRACKER_ISSUES is `true` (off by default).

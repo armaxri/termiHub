@@ -69,7 +69,7 @@ import type { WorkspaceDefinition } from "@/types/workspace";
 const mockLoad = vi.mocked(apiLoadWorkspace);
 const mockToast = vi.mocked(toast);
 
-describe("appStore — launchWorkspace failure feedback (GAP G3, #1146)", () => {
+describe("appStore — launchWorkspace failure feedback (#1146)", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();

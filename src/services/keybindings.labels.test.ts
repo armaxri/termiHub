@@ -1,6 +1,6 @@
 /**
- * Shortcut hints in tooltips/labels come from the keybinding service (#4374,
- * WA-FE2-003): they show the effective binding for the current platform —
+ * Shortcut hints in tooltips/labels come from the keybinding service (#4374):
+ * they show the effective binding for the current platform —
  * including a user override — and drop the hint when the action is unbound.
  */
 import { buildCommands } from "./commands";

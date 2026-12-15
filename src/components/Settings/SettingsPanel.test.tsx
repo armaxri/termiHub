@@ -94,7 +94,7 @@ async function clickCheckbox(checkbox: HTMLElement) {
 
 /**
  * Switch the panel to a settings category by clicking its nav item. Needed since
- * X Server provisioning now lives in its own top-level category (UX-029) rather
+ * X Server provisioning now lives in its own top-level category rather
  * than under General, so it only renders once that category is selected.
  */
 function selectCategory(id: string) {

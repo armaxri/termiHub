@@ -282,7 +282,7 @@
   pointer-events: none;
 }
 
-/* A line an automation typed (#6021, R-068). The tint sits below the text
+/* A line an automation typed (#6021). The tint sits below the text
    (xterm's bottom decoration layer), so it never changes what is selected,
    copied or searched; the badge at the row's right end says who typed it (its
    title) and opens the automation's History. It is anchored to the right edge of

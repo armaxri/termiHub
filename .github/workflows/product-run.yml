@@ -1,6 +1,6 @@
 name: Product Run (Linux, unattended)
 
-# The full product run on a runner (#7310, audit 2026-12 T-03).
+# The full product run on a runner (#7310).
 #
 # scripts/internal/product-run.sh grades every automated product step against a
 # fresh test instance (#5518). It used to run only when someone started it by
@@ -122,7 +122,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup uv
-        # uv version comes from .github/uv-version (#1552, WA-CI-017).
+        # uv version comes from .github/uv-version (#1552).
         uses: ./.github/actions/setup-uv
         with:
           python-version: "3.12"

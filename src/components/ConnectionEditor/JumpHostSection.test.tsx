@@ -329,7 +329,7 @@ describe("JumpHostSection", () => {
   it("renders the inline fields via the shared schema-driven DynamicField", () => {
     render([HOP], vi.fn());
     // Each hop field is rendered through DynamicField (wrapper testid), proving
-    // the hop editor is schema-driven rather than hand-rolled (UISF-014).
+    // the hop editor is schema-driven rather than hand-rolled.
     expect(query("dynamic-jump-host-host-0")).toBeTruthy();
     expect(query("dynamic-jump-host-auth-method-0")).toBeTruthy();
     expect(query("dynamic-jump-host-connect-timeout-0")).toBeTruthy();

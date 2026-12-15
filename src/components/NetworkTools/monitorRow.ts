@@ -17,7 +17,7 @@ export function monitorRowName(monitor: HttpMonitorState): string {
   return monitor.config.name?.trim() || shortMonitorUrl(monitor.config.url);
 }
 
-/** The kinds of state word a monitor row shows (F-009 round 2). */
+/** The kinds of state word a monitor row shows (round 2). */
 export type MonitorStateKind =
   | "up"
   | "checking"
@@ -46,7 +46,7 @@ const WORDS: Record<MonitorStateKind, MessageId> = {
 };
 
 /**
- * The one word every monitor row shows for its state (F-009 round 2). A
+ * The one word every monitor row shows for its state (round 2). A
  * monitor is about its site, so the state of its agent being gone is "Agent
  * offline", never "Not reachable", which would read as the site being down.
  */
@@ -83,7 +83,7 @@ function monitorStateKind(monitor: HttpMonitorState, now: number): MonitorStateK
 }
 
 /**
- * The last check in a few words (F-009 round 2): "HTTP 200, 12s ago", or why
+ * The last check in a few words (round 2): "HTTP 200, 12s ago", or why
  * it failed; nothing before the first check.
  */
 export function monitorLastResult(monitor: HttpMonitorState, now: number): string | undefined {
@@ -102,7 +102,7 @@ export function monitorLastResult(monitor: HttpMonitorState, now: number): strin
   });
 }
 
-/** What a monitor row offers to run now (F-009), as a Services row does. */
+/** What a monitor row offers to run now, as a Services row does. */
 export interface MonitorRunActions {
   pause: boolean;
   /** Start it again: a stopped, paused or failed one. */
@@ -134,7 +134,7 @@ export interface MonitorNextStep {
 }
 
 /**
- * What helps with why `monitor` does not check (F-009): connect its agent when
+ * What helps with why `monitor` does not check: connect its agent when
  * that is offline, or set it up again when termiHub cannot read where it runs.
  */
 export function monitorNextSteps(

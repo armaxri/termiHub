@@ -45,7 +45,7 @@ pub fn list_plugins(manager: State<'_, PluginManager>) -> Result<Vec<InstalledPl
 }
 
 /// A package's install preview (#3507): its trusted manifest plus whether it
-/// ships a native library for this computer's platform (PLG-011).
+/// ships a native library for this computer's platform.
 ///
 /// Unlike [`validate_plugin`], a multi-platform package that lacks this host's
 /// target triple is **not** an error here: the install dialog shows it with a
@@ -219,8 +219,8 @@ pub fn assess_plugin_trust(
 
 /// The result of [`install_plugin`]: either the plugin was installed, or the
 /// install would replace the installed copy with an older / different /
-/// uncomparable version and needs the user's explicit confirmation first
-/// (PLG-012). Serialized with a `status` tag so the frontend can switch on it.
+/// uncomparable version and needs the user's explicit confirmation first.
+/// Serialized with a `status` tag so the frontend can switch on it.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -294,7 +294,7 @@ fn install_outcome(
 /// pins the key when `trust_publisher` is set (trust-on-first-use); a verified
 /// publisher installs with no risk gate.
 ///
-/// It is also version-gated (PLG-012): replacing an installed plugin with an
+/// It is also version-gated: replacing an installed plugin with an
 /// older version, a different build of the same version, or an uncomparable
 /// version returns [`InstallPluginResult::ConfirmationRequired`] (nothing
 /// changed) unless `confirm_version_change` is `true`.
@@ -494,8 +494,8 @@ impl NativeAckInfo {
     }
 }
 
-/// The native-plugin trust state for the Settings surface (SEC-002 / PLG-006 /
-/// ARCH-008): the global default-off switch, the informed-consent disclosure to
+/// The native-plugin trust state for the Settings surface:
+/// the global default-off switch, the informed-consent disclosure to
 /// show, and the per-plugin acknowledgments recorded so far.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -724,8 +724,7 @@ pub fn revoke_native_plugin_trust(
 /// Returns the file bytes base64-encoded (standard alphabet, padded) rather than
 /// serde's default JSON number-array for `Vec<u8>` (~4x wire bloat plus a
 /// per-byte JS array allocation); the frontend decodes them in
-/// `src/services/api.ts`. Byte-for-byte faithful; empty input → empty string
-/// (PERF-002).
+/// `src/services/api.ts`. Byte-for-byte faithful; empty input → empty string.
 #[tauri::command]
 pub fn read_plugin_file(
     id: String,
@@ -765,7 +764,7 @@ mod tests {
         }
     }
 
-    /// PLG2-002 (#4294): the Settings surface learns whether a recorded
+    /// #4294: the Settings surface learns whether a recorded
     /// acknowledgment still covers the installed plugin, and what was added.
     #[test]
     fn ack_info_reports_whether_the_ack_is_current() {

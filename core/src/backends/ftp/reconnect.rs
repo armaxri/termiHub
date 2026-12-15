@@ -23,7 +23,7 @@ use crate::reconnect_backoff::{
 };
 
 /// The FTP per-operation retry policy — the one documented override of the
-/// shared reconnect policy (SM-020, #3730): an in-line retry of the file
+/// shared reconnect policy (#3730): an in-line retry of the file
 /// operation the user is waiting on must resolve in about a second, not minutes.
 /// See [`FTP_OPERATION_RETRY_POLICY`].
 const FTP_RETRY_POLICY: BackoffConfig = policy_for(ReconnectKind::FtpOperation);
@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn backoff_is_monotonic_and_capped() {
-        // Exact nominal sequence (DUP-007 bit-identity guard): 100, 200, 400,
+        // Exact nominal sequence (bit-identity guard): 100, 200, 400,
         // 800, 1600.
         assert_eq!(nominal_reconnect_backoff(0), Duration::from_millis(100));
         assert_eq!(nominal_reconnect_backoff(1), Duration::from_millis(200));

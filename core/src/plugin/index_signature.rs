@@ -6,7 +6,7 @@
 //! index itself**: the default index is only accepted when a detached signature
 //! made by the termiHub plugin-index key verifies.
 //!
-//! It reuses the agent-update scheme (AGT-005, #3213 —
+//! It reuses the agent-update scheme (#3213 —
 //! `core/src/agent_update_signature.rs`) with a **separate key** and its own
 //! domain-separation prefix, so a signature made for one purpose can never be
 //! replayed as the other.

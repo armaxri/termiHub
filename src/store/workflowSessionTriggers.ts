@@ -1,5 +1,5 @@
 /**
- * Store glue for the session-driven workflow triggers (PROD-041, #3791):
+ * Store glue for the session-driven workflow triggers (#3791):
  * `on-disconnect` and `on-output-match`, plus the teardown of the on-connect
  * once-per-session-open guard (#4784).
  *

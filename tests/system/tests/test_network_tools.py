@@ -1,4 +1,4 @@
-"""Network Tools panel UI (ported from network-tools.test.js, NT-01..09).
+"""Network Tools panel UI (NT-01..09).
 
 Drives the Network Tools sidebar (always on since #5858) and each diagnostic tool's panel:
 open the panel from a sidebar quick-action and assert its controls render and

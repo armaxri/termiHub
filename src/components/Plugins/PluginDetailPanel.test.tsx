@@ -81,7 +81,7 @@ describe("PluginDetailPanel (#1997)", () => {
     container.remove();
   });
 
-  it("shows the Updates block only for a plugin that publishes an updateUrl (PROD-051)", () => {
+  it("shows the Updates block only for a plugin that publishes an updateUrl", () => {
     useAppStore.setState({ plugins: [plugin("active")] });
     render();
     expect(container.querySelector('[data-testid="plugin-update"]')).toBeNull();

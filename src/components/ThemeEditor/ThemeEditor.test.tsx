@@ -167,7 +167,7 @@ describe("ThemeEditor", () => {
     expect(document.activeElement).toBe(q("theme-editor-name"));
   });
 
-  it("shows 'Name is required.' on the Name field while it is blank (UISF2-003)", () => {
+  it("shows 'Name is required.' on the Name field while it is blank", () => {
     render(createCustomTheme("dark", "Named"));
     const nameError = () => document.getElementById("theme-editor-name-error");
     expect(nameError()).toBeNull();

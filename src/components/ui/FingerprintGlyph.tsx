@@ -37,7 +37,7 @@ export function fingerprintBytes(value: string): number[] {
  * booleans). Every byte of the digest folds into the bits (XOR), so two keys
  * that differ anywhere get different glyphs with near certainty
  * (1 in 2^{@link GLYPH_BITS} collide). A visual aid for telling two
- * fingerprints apart at a glance (#5862, R-109), not a substitute for
+ * fingerprints apart at a glance (#5862), not a substitute for
  * checking the fingerprint itself.
  */
 export function fingerprintGlyphCells(value: string): boolean[] {
@@ -88,7 +88,7 @@ export interface FingerprintGlyphProps {
 }
 
 /**
- * A small mirrored block pattern drawn from a fingerprint (#5862, R-109),
+ * A small mirrored block pattern drawn from a fingerprint (#5862),
  * shown beside the old and the new fingerprint on a changed host key. Two
  * SHA-256 hashes differ in almost every character, so a character diff does
  * not help; two different shapes are obvious at a glance. Decorative

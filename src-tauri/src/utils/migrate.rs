@@ -1,11 +1,11 @@
 //! Schema-version migration + downgrade data-safety for the JSON config stores.
 //!
 //! Every persisted store carries a `version` field. Historically that field was
-//! *written but never read* (PER-001): there was no migration step, no version
+//! *written but never read*: there was no migration step, no version
 //! gate, and the corruption-recovery path could not tell a genuinely-unparseable
 //! file from one written by a **newer** app version — so a downgrade or a staged
-//! auto-update rollback silently reset the newer file to defaults (PER-004) or
-//! dropped its unknown fields on the next save (PER-010). Because termiHub
+//! auto-update rollback silently reset the newer file to defaults or
+//! dropped its unknown fields on the next save. Because termiHub
 //! auto-updates, every one of those is a live data-loss path.
 //!
 //! This module is the shared read/write safety layer:
@@ -83,11 +83,10 @@ pub trait VersionedStore: DeserializeOwned {
     }
 
     /// Attempt granular, per-entry recovery of a readable-but-invalid file,
-    /// dropping only the corrupt entries instead of resetting the whole store
-    /// (PER-004).
+    /// dropping only the corrupt entries instead of resetting the whole store.
     ///
     /// `value` is the file's JSON **after** [`VersionedStore::migrate`] ran
-    /// on it (when it was readable at an older version — PER2-007), so entries
+    /// on it (when it was readable at an older version), so entries
     /// are judged against the current shape exactly as a clean load would.
     ///
     /// The default treats the store as **atomic** — no per-entry salvage — so
@@ -164,7 +163,7 @@ pub fn guard_not_newer(path: &Path, store: &'static str, current: u32) -> Result
 }
 
 /// The top-level fields of the store file at `path` that are **not** in `known`
-/// — the unknown fields a save must carry forward (PER-010).
+/// — the unknown fields a save must carry forward.
 ///
 /// For a store whose save path writes from an in-memory list rather than from
 /// a loaded store value (so it never held the file's `extra` fields), this
@@ -201,7 +200,7 @@ pub enum Salvage<T> {
 
 /// Granular per-entry recovery for a flat, list-shaped store — the
 /// don't-reset-everything counterpart to `connection::storage`'s per-node
-/// recovery (PER-004).
+/// recovery.
 ///
 /// When a store shaped `{ "version": …, "<field>": [ <entries> ], … }` fails a
 /// whole-file parse, this validates each element of the `<field>` array of the
@@ -216,8 +215,7 @@ pub enum Salvage<T> {
 /// (so the breakage is in another field), or the rebuilt store still fails to
 /// deserialize. `Entry` is the *current* entry shape: the caller
 /// ([`load_store_with_recovery`]) runs the store's forward migration first, so
-/// an older file's entries are judged after they were brought up to date
-/// (PER2-007).
+/// an older file's entries are judged after they were brought up to date.
 pub fn salvage_list_store<T, Entry>(mut value: Value, file_name: &str, field: &str) -> Salvage<T>
 where
     T: DeserializeOwned,
@@ -280,7 +278,7 @@ where
 ///   migration runs once
 /// * **newer** version → `T::default()` in memory **plus a warning**, and the
 ///   file is left *completely intact* (never backed up, never overwritten) — the
-///   PER-004 downgrade-safety guarantee. The store's own `save` guards too, so an
+///   downgrade-safety guarantee. The store's own `save` guards too, so an
 ///   in-version change made afterwards cannot clobber the newer file either.
 /// * genuinely unparseable → [`recover_corrupt_store`]: back up to a fresh
 ///   `<name>.bak[.N]`, salvage what parses, and rewrite the file only once the
@@ -355,7 +353,7 @@ where
             })
         }
         LoadOutcome::Newer(err) => {
-            // PER-004: NEVER touch a newer-but-readable file. Run on defaults in
+            // NEVER touch a newer-but-readable file. Run on defaults in
             // memory and warn; the file stays exactly as the newer version left
             // it. (The save path guards against clobbering it later.)
             tracing::error!("{err}");
@@ -374,7 +372,7 @@ where
 /// replaced (#7319) — the usual case: one bad byte inside a name or a note.
 ///
 /// `data` is the store loaded from the lossy text ([`read_store_text`]). The
-/// rule is the shared one (ERR2-002): the original bytes are backed up first
+/// rule is the shared one: the original bytes are backed up first
 /// to a fresh `<name>.bak[.N]`; only then is the file rewritten (`persist`) as
 /// valid text, so the next start loads it cleanly. Without a backup the file
 /// is left untouched, saves are blocked ([`protect_unbacked_corrupt`]) and the
@@ -493,7 +491,7 @@ pub fn newer_version_warning(file_name: &str, err: &NewerVersionError) -> Recove
 
 /// The JSON a corrupt file's salvage should see: the raw document brought up
 /// to the current schema by [`VersionedStore::migrate`] when it is readable at
-/// an older version (PER2-007). `None` when the text is not JSON at all.
+/// an older version. `None` when the text is not JSON at all.
 pub fn salvage_input<T: VersionedStore>(raw: &str) -> Option<Value> {
     let value: Value = serde_json::from_str(raw).ok()?;
     let version = read_version(&value).unwrap_or(ASSUMED_VERSION);
@@ -507,7 +505,7 @@ pub fn salvage_input<T: VersionedStore>(raw: &str) -> Option<Value> {
 
 /// Recover a store whose file is genuinely corrupt (readable bytes that are
 /// not a valid store at/below the current version) — the one shared rule for
-/// every store (ERR2-002):
+/// every store:
 ///
 /// 1. **Back up first, checked.** The original is copied to a fresh
 ///    `<name>.bak[.N]` ([`backup_corrupt_file`]); an earlier backup is never
@@ -546,7 +544,7 @@ where
 {
     let backup = backup(path);
 
-    // Granular recovery first (PER-004): for a list-shaped store, drop only the
+    // Granular recovery first: for a list-shaped store, drop only the
     // individually-corrupt entries and keep the rest, resetting the whole store
     // only when even the container is unparseable. Atomic stores fall straight
     // through to the reset (default `salvage`).
@@ -602,7 +600,7 @@ where
             }
         }
         Err(e) => {
-            // ERR2-002: without a backup the live file is the only copy — never
+            // Without a backup the live file is the only copy — never
             // overwrite it. Run on the recovered data in memory and block saves.
             tracing::error!(
                 "{file_name} is corrupt and could not be backed up ({e}); \
@@ -697,7 +695,7 @@ mod tests {
 
     /// A v2 list store whose v1 -> v2 migration adds a required `seeded` field
     /// to every entry — so an entry only validates against the current shape
-    /// *after* the migration ran (PER2-007).
+    /// *after* the migration ran.
     #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
     struct V2Item {
         name: String,
@@ -742,7 +740,7 @@ mod tests {
         }
     }
 
-    /// PER2-007: salvage of an older-version file runs on the MIGRATED value,
+    /// Salvage of an older-version file runs on the MIGRATED value,
     /// so a valid entry is not dropped merely for lacking a field the
     /// migration would have added.
     #[test]
@@ -773,7 +771,7 @@ mod tests {
         assert_eq!(on_disk.version, "2");
     }
 
-    /// ERR2-002: each corruption gets its own backup — a later one never
+    /// Each corruption gets its own backup — a later one never
     /// overwrites an earlier `.bak`, which may hold entries salvage dropped.
     #[test]
     fn corruption_backup_never_overwrites_an_earlier_backup() {
@@ -899,7 +897,7 @@ mod tests {
         );
     }
 
-    /// ERR2-002: when the backup cannot be made, the live file is NOT
+    /// When the backup cannot be made, the live file is NOT
     /// rewritten — recovery runs in memory only, says so honestly, and arms the
     /// save guard so a later save cannot clobber the only copy either.
     #[test]
@@ -948,7 +946,7 @@ mod tests {
         assert!(guard_not_newer(&path, V1Store::STORE_NAME, V1Store::CURRENT_VERSION).is_ok());
     }
 
-    /// ERR2-002: an unsalvageable file whose backup failed is not reset on disk.
+    /// An unsalvageable file whose backup failed is not reset on disk.
     #[test]
     fn failed_backup_never_resets_the_file() {
         let dir = TempDir::new().unwrap();
@@ -995,7 +993,7 @@ mod tests {
         }
     }
 
-    /// PER-001: an older-version file is migrated to current on load.
+    /// An older-version file is migrated to current on load.
     #[test]
     fn older_version_is_migrated_forward() {
         let raw = r#"{"version":"1","oldName":"legacy"}"#;
@@ -1012,7 +1010,7 @@ mod tests {
         }
     }
 
-    /// PER-004 (core): a newer-version file is refused, not treated as corrupt.
+    /// (core): a newer-version file is refused, not treated as corrupt.
     #[test]
     fn newer_version_is_refused_not_corrupt() {
         let raw = r#"{"version":"99","items":["future"]}"#;
@@ -1025,7 +1023,7 @@ mod tests {
         }
     }
 
-    /// The crux of PER-004: the version gate runs BEFORE the typed parse, so a
+    /// The crux of the newer-file guard: the version gate runs BEFORE the typed parse, so a
     /// newer file whose *shape* this build cannot deserialize is still refused
     /// (Newer) rather than mis-classified as Corrupt — which is what would let
     /// the recovery path wipe it.
@@ -1048,7 +1046,7 @@ mod tests {
         }
     }
 
-    /// PER-010: unknown top-level fields survive a load -> save round-trip.
+    /// Unknown top-level fields survive a load -> save round-trip.
     #[test]
     fn unknown_fields_round_trip_via_flatten() {
         let raw = r#"{"version":"1","items":["a"],"futureField":{"nested":true}}"#;
@@ -1069,7 +1067,7 @@ mod tests {
         );
     }
 
-    /// PER-004 (write side): the save guard refuses to overwrite a newer file
+    /// (write side): the save guard refuses to overwrite a newer file
     /// AND leaves its bytes exactly as they were on disk.
     #[test]
     fn guard_refuses_and_preserves_newer_file() {
@@ -1109,7 +1107,7 @@ mod tests {
         assert!(guard_not_newer(&path, V2Store::STORE_NAME, 2).is_ok());
     }
 
-    /// End-to-end PER-004 through the shared helper: a newer file on disk is
+    /// End-to-end newer-file guard through the shared helper: a newer file on disk is
     /// left intact, load returns defaults + a warning (no backup written).
     #[test]
     fn load_store_with_recovery_preserves_newer_file() {
@@ -1159,7 +1157,7 @@ mod tests {
         assert!(result.data.items.is_empty());
     }
 
-    /// PER-004 granular salvage: a readable store with one valid and one corrupt
+    /// Granular salvage: a readable store with one valid and one corrupt
     /// entry keeps the valid one and drops only the corrupt one.
     #[test]
     fn salvage_list_store_drops_only_corrupt_entry() {
@@ -1205,7 +1203,7 @@ mod tests {
         ));
     }
 
-    /// The salvaged store preserves unknown top-level fields (PER-010) — they
+    /// The salvaged store preserves unknown top-level fields — they
     /// ride through the rebuild via `V1Store`'s flattened `extra`.
     #[test]
     fn salvage_list_store_preserves_unknown_top_level_fields() {

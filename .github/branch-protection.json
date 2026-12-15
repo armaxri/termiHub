@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "Branch protection as code (audit finding CI-017, #3675).",
+    "Branch protection as code (#3675).",
     "This file is the intended protection for each long-lived branch. The weekly",
     "Branch Protection Drift workflow compares it with the live settings",
     "(scripts/internal/check-branch-protection.mjs); an admin applies it with",
@@ -20,7 +20,7 @@
   "branches": {
     "main": {
       "status": "enforced",
-      "note": "Mirrors the live settings as read on 2026-12-11 (audit 2026-12 R-04, #7312; the ten legacy names recorded here before were no longer live). Two contexts cannot be satisfied by a PR from develop: 'Test-ID Drift Guard' is no longer a job (a step of Frontend Code Quality since the lean PR lane, 2026-12-09), so no run ever reports it, and 'Windows cmd Script Smoke' runs post-merge only. With enforce_admins on, the release PR into main therefore cannot merge until an admin applies 'pending', which drops both (#3677). That is a maintainer admin step at cut time; nothing applies it automatically.",
+      "note": "Mirrors the live settings as read on 2026-12-11 (#7312). Two contexts cannot be satisfied by a PR from develop: 'Test-ID Drift Guard' is no longer a job (a step of Frontend Code Quality since the lean PR lane, 2026-12-09), so no run ever reports it, and 'Windows cmd Script Smoke' runs post-merge only. With enforce_admins on, the release PR into main therefore cannot merge until an admin applies 'pending', which drops both (#3677). That is a maintainer admin step at cut time; nothing applies it automatically.",
       "protection": {
         "required_status_checks": {
           "strict": false,

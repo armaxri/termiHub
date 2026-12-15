@@ -1,5 +1,5 @@
 /**
- * NativePluginGateSettings (SEC-002 / PLG-006 / ARCH-008): the default-off gate
+ * NativePluginGateSettings: the default-off gate
  * plus per-plugin trust acknowledgment for native plugins. These
  * tests pin that the disclosure + global toggle render and reflect the fetched
  * state, that flipping the toggle persists via `setNativePluginsEnabled`, that

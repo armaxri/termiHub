@@ -41,7 +41,7 @@ describe("scheduleState", () => {
   });
 });
 
-describe("summarizeAttempt and lastRunText: the whole reason, first (A-041)", () => {
+describe("summarizeAttempt and lastRunText: the whole reason, first", () => {
   it("completed, and completed with some left out", () => {
     expect(text({ message: "Ran on 2 terminals", startedAt: at(1) })).toBe(
       "Last run completed (today 01:00)"
@@ -95,7 +95,7 @@ describe("summarizeAttempt and lastRunText: the whole reason, first (A-041)", ()
   });
 });
 
-describe("lastRunAttention (A-042)", () => {
+describe("lastRunAttention", () => {
   const of = (over: Partial<ScheduleRunResult>, enabled = true) =>
     lastRunAttention(view({ enabled, lastResult: result(over) }));
 

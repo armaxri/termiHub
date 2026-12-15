@@ -56,7 +56,7 @@ export interface AutomationWait {
   askedAgain?: boolean;
   /** Its terminal showed a password prompt since it waits. */
   prompted?: boolean;
-  /** That prompt is gone: the password was typed (C-006). */
+  /** That prompt is gone: the password was typed. */
   answered?: boolean;
 }
 
@@ -192,7 +192,7 @@ export const createAutomationWaitSlice: StateCreator<AppState, [], [], Automatio
       pending.get(runId)?.end("timed-out");
       return null;
     }
-    // Nobody continues into a terminal they do not see (B-001): the first press only
+    // Nobody continues into a terminal they do not see: the first press only
     // shows it, whatever it came from.
     const visible = getActiveTab(get())?.id === wait.tabId;
     show(wait.tabId);
@@ -229,7 +229,7 @@ export const createAutomationWaitSlice: StateCreator<AppState, [], [], Automatio
             { ...request, until: clock.now() + WAIT_FOR_USER_LIMIT_MS, stillAsking: false },
           ],
         });
-        // The bar above the terminals says it, wherever the user is (C-009). One who is
+        // The bar above the terminals says it, wherever the user is. One who is
         // in that terminal types at once; the run may have been started elsewhere.
         if (getActiveTab(get())?.id === tabId) show(tabId);
       });

@@ -158,8 +158,8 @@ pub(crate) fn without_null_fields(settings: serde_json::Value) -> serde_json::Va
 /// (`ssh::auth::connect_and_authenticate_cancellable`), which returns
 /// `SessionError::SpawnFailed("Connection cancelled")`. Returning the same
 /// variant and message from every backend lets the desktop UI classify a
-/// cancelled connect uniformly regardless of connection type (PARITY-007 /
-/// #952).
+/// cancelled connect uniformly regardless of connection type
+/// (#952).
 ///
 /// Gated to the backends that return it (directly, or via `race_connect`).
 /// SSH has its own cancel path, so an `ssh`-only build would otherwise leave

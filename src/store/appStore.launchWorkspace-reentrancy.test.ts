@@ -73,7 +73,7 @@ function makeDeferred<T>(): { promise: Promise<T>; resolve: (value: T) => void }
   return { promise, resolve };
 }
 
-describe("appStore — launchWorkspace re-entrancy guard (GAP G6, #1146)", () => {
+describe("appStore — launchWorkspace re-entrancy guard (#1146)", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();

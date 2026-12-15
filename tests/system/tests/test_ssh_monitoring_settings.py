@@ -1,11 +1,10 @@
-"""Global monitoring / file-browser settings (ported from infrastructure/ssh-monitoring.test.js,
-"Optional monitoring and file browser settings" group).
+"""Global monitoring / file-browser settings.
 
 Drives the Settings toggles (`toggle-power-monitoring` under Monitoring since #5775,
 `toggle-file-browser` under Connection defaults since #5860) and asserts they gate monitoring and the SFTP
 browser.
 
-The per-connection override tests from the original are intentionally not ported:
+There are no per-connection override tests here:
 the `enableMonitoring` / `enableFileBrowser` fields exist only for *agent*
 connections (AgentSettingsForm), not in the SSH connection editor, so the
 originals were soft no-ops (`expect(true).toBe(true)`).

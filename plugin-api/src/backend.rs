@@ -252,7 +252,7 @@ impl Drop for LoadedBackend {
 
 #[cfg(test)]
 mod tests {
-    //! FFI teardown/drop soundness for the backend handle (TBE-010): the wrapper
+    //! FFI teardown/drop soundness for the backend handle: the wrapper
     //! must release its backing FFI resource exactly once — never twice (a
     //! double-free) and never zero times (a leak) — and a panic in the backend's
     //! own `Drop` must be contained rather than unwound across the ABI.

@@ -1,5 +1,5 @@
 /**
- * The unified auto-reconnect connection setting (PARITY-008).
+ * The unified auto-reconnect connection setting.
  *
  * Every connection type that supports automatic reconnect exposes it under one
  * settings key, `autoReconnect`. An absent key means the per-type default: on

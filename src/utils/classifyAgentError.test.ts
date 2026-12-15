@@ -5,7 +5,7 @@ import { getPlatform } from "./platform";
 import { sshAgentStartCommand } from "./sshAgentSetup";
 
 describe("classifyAgentError", () => {
-  // Code-driven classification (ARCH-006 / TAURI-008 / ERR-008 Phase 3): every
+  // Code-driven classification: every
   // agent-connect error the backend produces for these categories carries a
   // stable, locale-independent `IpcErrorCode`, so classification keys off the
   // code alone — no English-substring sniffing.
@@ -126,7 +126,7 @@ describe("classifyAgentError", () => {
     });
   });
 
-  it("classifies a typed auth-failure code regardless of message language (I18N-001)", () => {
+  it("classifies a typed auth-failure code regardless of message language", () => {
     const result = classifyAgentError("[thub-code:auth_failed] Authentifizierung fehlgeschlagen");
     expect(result.category).toBe("auth-failure");
     expect(result.title).toBe("Connection failed");

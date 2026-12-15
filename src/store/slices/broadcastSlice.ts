@@ -8,7 +8,7 @@ import { currentBroadcastView, dispatchBroadcastIntentBestEffort } from "@/store
 import { toast } from "@/components/ui";
 
 /**
- * Broadcast-input domain slice (#1955; ARCH-001/FES-011, appStore god-module
+ * Broadcast-input domain slice (#1955; appStore god-module
  * split via #2881): the start / stop / toggle / target-membership actions that
  * mirror typed input from a source terminal to many. The membership state
  * (`active` / `sourceTabId` / `scope` / `targetTabIds` / `lastScope`) lives in the

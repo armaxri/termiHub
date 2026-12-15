@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Entry conditions for a release cut (#7311, audit 2026-12 R-01 / R-02).
+// Entry conditions for a release cut (#7311).
 //
 // `release-cut.sh prepare` runs this before it changes anything. It refuses the
 // cut unless three things hold on develop:

@@ -1,6 +1,6 @@
 """Guided-manual remote-desktop checks against real hosts and OS clipboards (#913).
 
-Ported from the retired ``tests/manual/remote-desktop.yaml``. The RDP/VNC
+The RDP/VNC
 protocol paths are automated against the Docker xrdp / x11vnc / TigerVNC
 fixtures (``test_rdp.py``, ``test_vnc.py``, ``core/tests/rdp.rs``,
 ``core/tests/vnc.rs``). What stays here needs a real Windows RDP host (NLA with a

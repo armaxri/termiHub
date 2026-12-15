@@ -28,7 +28,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 
 /**
- * Startup slice (ARCH-001/FES-011, appStore god-module split via #2881): the
+ * Startup slice (appStore god-module split via #2881): the
  * connection-type registry, the platform default shell, the `loadFromBackend`
  * startup orchestrator and `refreshConnectionTypes`.
  *
@@ -155,7 +155,7 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
       // settings" in any window resets them live in this one too (#7138).
       void listenForSettingsReset();
       // Register user-installed language packages / custom grammars via a
-      // deferred dynamic import (PERF-001): this keeps monaco-editor + Shiki out
+      // deferred dynamic import: this keeps monaco-editor + Shiki out
       // of the eager appStore/entry chunk. Only users who actually have custom
       // packages or grammars pull the editor chunk here; the common case never
       // touches it. Idempotent with the editor's own registration.
@@ -215,7 +215,7 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
     get().loadWorkspaces();
     // Load the automation library: the macro and workflow views (#5818)
     get().loadAutomations();
-    // Load scheduled runs (PROD-043)
+    // Load scheduled runs
     get().loadSchedules();
     // Load installed plugins (#1997)
     get().loadPlugins();

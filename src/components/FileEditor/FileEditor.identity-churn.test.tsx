@@ -160,7 +160,7 @@ function editContent(value: string): void {
   });
 }
 
-describe("FileEditor — load identity churn / dirty guard (FEC-011)", () => {
+describe("FileEditor — load identity churn / dirty guard", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     container = document.createElement("div");
@@ -186,7 +186,7 @@ describe("FileEditor — load identity churn / dirty guard (FEC-011)", () => {
     vi.useRealTimers();
   });
 
-  // (a) The core FEC-011 case: the SAME file's meta-object identity churns (a
+  // (a) The core case: the SAME file's meta-object identity churns (a
   // fresh `sessionBrowser` ref, same session) while the buffer is dirty. The
   // load effect must NOT re-read disk over the unsaved edits. Against the old
   // object-ref-keyed unconditional load this fails: the churn re-runs the effect

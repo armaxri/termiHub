@@ -101,7 +101,7 @@ pub enum HostMessage {
     },
     /// Ask the sidecar to tear the session down and exit.
     Disconnect,
-    /// Push a local clipboard **image** to the remote over CLIPRDR (PROD-021).
+    /// Push a local clipboard **image** to the remote over CLIPRDR.
     /// The sidecar re-validates it against the clipboard-image caps, advertises
     /// `CF_DIB`, and serves it as a DIB when the remote pastes. Dropped in
     /// view-only sessions. Appended (never reordered) for wire compatibility.
@@ -212,7 +212,7 @@ pub enum SidecarMessage {
         /// Human-readable detail, for logs and the error overlay.
         message: String,
     },
-    /// The remote copied an **image** (PROD-021): its `CF_DIB` / `CF_DIBV5`
+    /// The remote copied an **image**: its `CF_DIB` / `CF_DIBV5`
     /// clipboard data, converted to top-down RGBA and already checked against
     /// the clipboard-image caps by the sidecar (the desktop re-validates).
     /// Appended (never reordered) for wire compatibility.

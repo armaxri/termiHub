@@ -1,4 +1,4 @@
-//! Private, handle-bound staging of an agent update binary (#4287, AGT2-002).
+//! Private, handle-bound staging of an agent update binary (#4287).
 //!
 //! A staged update binary is only as trustworthy as the directory it sits in.
 //! If another local user can write that directory (or the file), they can swap

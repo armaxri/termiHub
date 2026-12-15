@@ -1,6 +1,6 @@
 //! The backup section registry and the pure per-section logic: validate +
 //! migrate a section's data, count and classify its items, merge it into the
-//! current store (PROD-068).
+//! current store.
 //!
 //! Every section is one persisted JSON store in the config directory. Section
 //! data is always passed through the store's own typed model (and, for a

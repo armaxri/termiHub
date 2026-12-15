@@ -420,7 +420,7 @@ enum ChannelCmd {
 /// `channel.data` / `window_change` result.
 ///
 /// On error the interactive session must be **torn down** rather than silently
-/// swallowing the user's input (CORE-007): the caller breaks the task loop,
+/// swallowing the user's input: the caller breaks the task loop,
 /// which clears the shared `alive` flag after the loop, so the failure surfaces
 /// (the terminal stops looking live and input is no longer accepted) instead of
 /// keystrokes vanishing into a dead channel. Returns `true` to keep looping,
@@ -914,7 +914,7 @@ impl SshConnector for RusshSshConnector {
 
         // data_tx: channel task → blocking reader thread. A tokio channel the
         // task only ever `try_send`s into or awaits room in, so a paused tab
-        // never holds a runtime worker (#7294, REL-05).
+        // never holds a runtime worker (#7294).
         let (data_tx, data_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
         // cmd_tx: write/resize closures → channel task. Writes are counted by
         // `input_gauge`, which refuses more once its limit is queued (#7294).
@@ -1347,7 +1347,7 @@ mod tests {
         assert!(should_continue_after_send::<(), &str>(Ok(()), "resize"));
     }
 
-    /// Regression for CORE-007: a failing send must NOT be silently discarded.
+    /// Regression: a failing send must NOT be silently discarded.
     /// The helper returns `false`, telling the task loop to break — which clears
     /// the shared `alive` flag and tears the session down, so a failed write no
     /// longer leaves the terminal looking live while swallowing input.

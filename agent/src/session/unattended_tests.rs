@@ -86,7 +86,7 @@ impl TrustTestServer {
 /// different one first would make these tests observe the wrong policy. They
 /// used to skip in that case, which made them order-dependent: the agent-hosted
 /// tunnel E2E tests registered a trust-all verifier in this same binary, and
-/// whichever ran first won (#4288, TBE2-001). Those tests now run in their own
+/// whichever ran first won (#4288). Those tests now run in their own
 /// binary (`agent/tests/tunnel_integration.rs`), and a foreign verifier here is
 /// a failure, never a skip.
 fn install_verifier() {

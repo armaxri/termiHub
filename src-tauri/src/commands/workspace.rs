@@ -35,7 +35,7 @@ pub fn load_workspace(
 /// Save (add or update) a workspace definition.
 ///
 /// Saving the **active** workspace re-broadcasts its overrides so every window
-/// applies an edited theme/font immediately (PROD-052).
+/// applies an edited theme/font immediately.
 #[tauri::command]
 pub fn save_workspace(
     definition: WorkspaceDefinition,
@@ -69,8 +69,8 @@ fn persist_active_workspace(app_handle: &tauri::AppHandle, manager: &WorkspaceMa
     }
 }
 
-/// The active workspace whose settings overrides are in effect, if any
-/// (PROD-052). A newly opened window reads this once at startup.
+/// The active workspace whose settings overrides are in effect, if any.
+/// A newly opened window reads this once at startup.
 #[tauri::command]
 pub fn get_active_workspace(
     manager: State<'_, WorkspaceManager>,
@@ -78,7 +78,7 @@ pub fn get_active_workspace(
     Ok(manager.active_workspace_info())
 }
 
-/// Mark a workspace as active so its settings overrides (PROD-052) apply to new
+/// Mark a workspace as active so its settings overrides apply to new
 /// sessions; `None` clears it. Called by the frontend when a workspace is
 /// launched or saved from the current layout.
 #[tauri::command]

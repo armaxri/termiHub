@@ -86,7 +86,7 @@ pub enum PluginPackError {
     #[error("the signed package did not verify: {0:?}")]
     SigningRoundTripFailed(PackageVerification),
 
-    /// A multi-platform layout, merge or verification problem (PLG-011).
+    /// A multi-platform layout, merge or verification problem.
     #[error(transparent)]
     MultiPlatform(#[from] MultiPlatformPackError),
 
@@ -143,7 +143,7 @@ impl From<zip::result::ZipError> for PluginPackError {
 ///    parser and validator the host applies), so a broken manifest fails *before*
 ///    any archive is written;
 /// 2. derive the multi-platform `libraries` map from a `backend/<triple>/`
-///    tree, if present, and inject it into the packaged manifest (PLG-011);
+///    tree, if present, and inject it into the packaged manifest;
 /// 3. write a ZIP containing `manifest.json`, an optional `README.md`, and the
 ///    `backend/`, `frontend/` and `themes/` subtrees if present — nothing else;
 /// 4. re-open the written archive with [`validate_package`] and propagate any
@@ -176,8 +176,8 @@ pub fn pack_plugin_with_report(
     let manifest_json = fs::read_to_string(&manifest_path)?;
     let manifest = parse_manifest(&manifest_json)?;
     manifest.validate()?;
-    // A `backend/<target-triple>/` tree becomes the manifest `libraries` map
-    // (PLG-011); a legacy flat `backend/` leaves the manifest untouched.
+    // A `backend/<target-triple>/` tree becomes the manifest `libraries` map;
+    // a legacy flat `backend/` leaves the manifest untouched.
     let manifest_json = inject_library_map(source_dir, &manifest_json)?;
     let manifest = parse_manifest(&manifest_json)?;
     manifest.validate()?;
@@ -523,7 +523,7 @@ mod tests {
         );
     }
 
-    /// The shipped JavaScript example plugins (PROD-051) — the samples
+    /// The shipped JavaScript example plugins — the samples
     /// `docs/plugin-authoring.md` links — must pack and round-trip validate as-is,
     /// carrying their `frontend/` entry point.
     #[test]

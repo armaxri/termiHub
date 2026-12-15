@@ -81,7 +81,7 @@ describe("automation history format (#5818, slice 9)", () => {
     expect(automationRunStarter("hotkey", "Every night")).toBe("Hotkey");
   });
 
-  describe("how it ended (A-039)", () => {
+  describe("how it ended", () => {
     const steps: Automation = {
       id: "a1",
       name: "Deploy",
@@ -164,7 +164,7 @@ describe("automation history format (#5818, slice 9)", () => {
     expect(whyRunEnded({ status: "completed" })).toBeNull();
   });
 
-  it("says what to do about a time at which nothing ran (B-033)", () => {
+  it("says what to do about a time at which nothing ran", () => {
     expect(nextStepAfterGap({ kind: "missed", reason: null })).toContain("If a run is missed");
     expect(
       nextStepAfterGap({

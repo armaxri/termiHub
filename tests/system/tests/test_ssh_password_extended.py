@@ -1,4 +1,4 @@
-"""SSH password-prompt infrastructure tests (ported from infrastructure/ssh-password-extended.test.js).
+"""SSH password-prompt infrastructure tests.
 
 Key auth must not raise a password dialog, and opening the SFTP browser for a
 password-auth SSH session loads it (prompting for the password when none is

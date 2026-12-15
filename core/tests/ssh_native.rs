@@ -1,5 +1,5 @@
 #![cfg(feature = "ssh")]
-//! SSH/SFTP core journeys against a **native** loopback sshd (CI-020, TIN-007).
+//! SSH/SFTP core journeys against a **native** loopback sshd.
 //!
 //! The Docker SSH fixtures only run on Linux. These tests need nothing but an
 //! OpenSSH server, so they run against the platform's own sshd, which

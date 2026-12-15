@@ -349,7 +349,7 @@ fn label_first_hop_error(e: SessionError, first_cfg: &SshConfig) -> SessionError
                 hop_label(1, &first_cfg.host, first_cfg.port)
             );
             // Keep a typed connect-failure kind (a hop timeout, an SSH-agent
-            // failure) so the UI can still pick its hint structurally (I18N-009).
+            // failure) so the UI can still pick its hint structurally.
             match other.connect_failure_kind() {
                 Some(kind) => SessionError::classified(kind, message),
                 None => SessionError::SpawnFailed(message),
@@ -706,7 +706,7 @@ mod tests {
     }
 
     /// A first-hop failure with a typed connect-failure kind keeps that kind
-    /// through the hop label (I18N-009).
+    /// through the hop label.
     #[test]
     fn first_hop_error_keeps_connect_failure_kind() {
         let cfg = hop("bastion", 2200, "u").to_ssh_config();

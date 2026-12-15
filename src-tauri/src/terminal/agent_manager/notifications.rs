@@ -1,9 +1,9 @@
-//! Agent notification/event dispatch for the agent manager (ARCH-002 /
-//! TAURI-009 slice 9, #3772).
+//! Agent notification/event dispatch for the agent manager
+//! (#3772).
 //!
 //! Routes every JSON-RPC notification the remote agent pushes to its consumer:
 //! `connection.output` and `connection.monitoring.*` to the per-session/per-host
-//! channels, `connection.evicted` to the SM-003 eviction fold,
+//! channels, `connection.evicted` to the eviction fold,
 //! `connection.filesOnly` to the session's files-only watch (#4081),
 //! `connection.reconnect` to the agent-side reconnect fold (#5396),
 //! `connection.exit` with an end cause to the session's end (#5732), `agent.forward.*`
@@ -71,7 +71,7 @@ pub(super) struct RemoteAgentUpdatePendingEvent<'a> {
 }
 
 /// Build the `agent-update-available` event payload from the notification's
-/// params via the shared DTO (DUP-001, #3226). `None` for a malformed payload.
+/// params via the shared DTO (#3226). `None` for a malformed payload.
 pub(super) fn agent_update_available_event(agent_id: &str, params: &Value) -> Option<Value> {
     let n: UpdateAvailableNotification = serde_json::from_value(params.clone()).ok()?;
     serde_json::to_value(AgentUpdateAvailableEvent {
@@ -84,7 +84,7 @@ pub(super) fn agent_update_available_event(agent_id: &str, params: &Value) -> Op
 }
 
 /// Build the `remote-agent-update-pending` event payload from the
-/// notification's params via the shared DTO (DUP-001, #3226). `None` for a
+/// notification's params via the shared DTO (#3226). `None` for a
 /// malformed payload. Production emits it from the update reconnect (#4489).
 #[cfg(test)]
 pub(super) fn remote_agent_update_pending_event(agent_id: &str, params: &Value) -> Option<Value> {
@@ -115,7 +115,7 @@ fn emit_agent_update_available<R: Runtime>(
     }
 }
 
-/// Route a live `connection.evicted` notification (SM-003): fold the hosted tab
+/// Route a live `connection.evicted` notification: fold the hosted tab
 /// attached to that remote session to `Evicted`. Resolving the tab needs the
 /// (async) session manager, so the fold runs on a spawned task.
 fn handle_session_evicted_notification<R: Runtime>(
@@ -133,7 +133,7 @@ fn handle_session_evicted_notification<R: Runtime>(
     info!(
         agent_id = %agent_id,
         remote_session_id = %remote_sid,
-        "agent session taken over by another desktop (SM-003)"
+        "agent session taken over by another desktop"
     );
     let app = app_handle.clone();
     let agent_id = agent_id.to_string();

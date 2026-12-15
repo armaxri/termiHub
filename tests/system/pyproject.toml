@@ -19,7 +19,7 @@ dependencies = [
     # lane runs at `--reruns 2` (the documented policy value); the display-critical
     # grades (test_agent_reconnect_ui, test_layout_scrollback_ui) run at
     # `--reruns 0` so an intermittent regression on the reconnect path reds the lane
-    # on first failure rather than being retried away (CI-002). `--reruns` re-runs
+    # on first failure rather than being retried away. `--reruns` re-runs
     # only FAILED tests, so a deterministic regression still fails after its retries.
     # Not used by per-PR CI, which stays strict.
     "pytest-rerunfailures>=14.0",

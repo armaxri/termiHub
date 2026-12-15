@@ -18,7 +18,7 @@ use super::tree::{compute_connection_id, compute_folder_id};
 
 /// One saved connection's id changed from `old_id` to `new_id`.
 ///
-/// The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030).
+/// The TypeScript DTO is generated from this struct via ts-rs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]

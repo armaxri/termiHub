@@ -61,7 +61,7 @@ describe("runQueries", () => {
     ]);
   });
 
-  it("filters a dispatch-only lane by event, so push runs cannot crowd it out (T-10)", () => {
+  it("filters a dispatch-only lane by event, so push runs cannot crowd it out", () => {
     const dispatchOnly = daily({ sources: [{ event: "workflow_dispatch", branch: "develop" }] });
     expect(runQueries("o/r", dispatchOnly)).toEqual([
       `${base}?branch=develop&event=workflow_dispatch&per_page=50`,
@@ -82,7 +82,7 @@ describe("runQueries", () => {
   });
 });
 
-describe("fetchLaneRuns with 50 newer push runs (T-10)", () => {
+describe("fetchLaneRuns with 50 newer push runs", () => {
   it("still sees the green dispatch behind them", () => {
     const lane = daily({ sources: [{ event: "workflow_dispatch", branch: "develop" }] });
     const pushes = Array.from({ length: 50 }, (_, i) => run("push", "develop", i * 0.5));

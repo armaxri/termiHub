@@ -1,4 +1,4 @@
-"""Drag-to-move in the SFTP file browser is a server-side rename (PROD-006, #3454, #4007).
+"""Drag-to-move in the SFTP file browser is a server-side rename (#3454, #4007).
 
 ``FileBrowser.drag-move.test.tsx`` proves a same-session SFTP move reaches the
 backend as one rename with every IPC mocked; the local twin

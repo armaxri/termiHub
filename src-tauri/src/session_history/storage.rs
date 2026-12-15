@@ -38,11 +38,11 @@ impl SessionHistoryStorage {
     /// Load with recovery via the shared schema-migration layer.
     ///
     /// A current/older file is used as-is (or migrated forward), a **newer** file
-    /// is left untouched and reported as a warning (never reset — PER-004), and
+    /// is left untouched and reported as a warning (never reset), and
     /// only a genuinely unparseable file is backed up to `.bak` and reset.
     ///
     /// Legacy plugin connection-type ids in the loaded entries are rewritten to
-    /// their stable `plugin:<plugin-id>:<type>` form (PLG-007).
+    /// their stable `plugin:<plugin-id>:<type>` form.
     pub fn load_with_recovery(&self) -> Result<RecoveryResult<SessionHistoryStore>> {
         let mut result =
             load_store_with_recovery::<SessionHistoryStore>(&self.file_path, FILE_NAME)?;
@@ -57,8 +57,8 @@ impl SessionHistoryStorage {
     ///
     /// The write is atomic (temp file + rename) so an interrupted save cannot
     /// truncate the file into invalid JSON that the recovery path would then
-    /// discard (PER-002 torn-write class). Before writing, [`guard_not_newer`]
-    /// refuses to overwrite a file written by a newer schema version (PER-004).
+    /// discard (torn-write class). Before writing, [`guard_not_newer`]
+    /// refuses to overwrite a file written by a newer schema version.
     pub fn save(&self, store: &SessionHistoryStore) -> Result<()> {
         guard_not_newer(
             &self.file_path,
@@ -85,7 +85,7 @@ impl SessionHistoryStorage {
 
 /// Rewrite legacy plugin type ids in every history entry — its `connectionType`
 /// and its `config.type` — and re-derive the dedup key of an entry that changed,
-/// so a later session on the namespaced type collapses into it (PLG-007).
+/// so a later session on the namespaced type collapses into it.
 fn migrate_entry_type_ids(
     store: &mut SessionHistoryStore,
     resolver: &termihub_core::connection::LegacyTypeIdResolver,
@@ -172,7 +172,7 @@ mod tests {
         assert!(backup.exists());
     }
 
-    /// PER-004 granular salvage: a file with one valid history entry and one
+    /// Granular salvage: a file with one valid history entry and one
     /// corrupt entry keeps the valid entry and drops only the corrupt one.
     #[test]
     fn corrupt_entry_is_dropped_and_rest_survive() {
@@ -205,7 +205,7 @@ mod tests {
     }
 
     /// A successful atomic save must leave only the target file behind — no
-    /// leftover temporary write artifacts in the config directory (PER-002).
+    /// leftover temporary write artifacts in the config directory.
     #[test]
     fn save_leaves_no_stray_files() {
         let dir = TempDir::new().unwrap();
@@ -225,7 +225,7 @@ mod tests {
         );
     }
 
-    /// Regression (PER-002): a save that cannot durably complete must fail
+    /// Regression: a save that cannot durably complete must fail
     /// **without** clobbering the previously-saved store. The old truncate-in-place
     /// `fs::write` succeeds here by overwriting the existing file, so this fails
     /// red on it; the atomic temp+rename write cannot create its temp file in a
@@ -273,7 +273,7 @@ mod tests {
         serde_json::from_str::<SessionHistoryStore>(&after).expect("preserved store still parses");
     }
 
-    /// PLG-007: legacy plugin type ids in history entries are migrated on load,
+    /// Legacy plugin type ids in history entries are migrated on load,
     /// and the dedup key follows the new id.
     #[test]
     fn load_migrates_legacy_plugin_type_ids() {

@@ -56,7 +56,7 @@ interface StripTabProps {
    * does not move across that boundary, and the bulk closes skip them.
    */
   pinnedCount: number;
-  /** It holds a live session, so "Disconnect" is offered (UX-015). */
+  /** It holds a live session, so "Disconnect" is offered. */
   liveSession: boolean;
   horizontalScrolling: boolean;
   isDirty: boolean;
@@ -127,7 +127,7 @@ export const StripTab = memo(function StripTab({
         all: closes.all.keepsPinned,
       }}
       onSetColor={() => actions.setColor(id)}
-      // Explicit Disconnect (UX-015) is only offered when the tab holds a live
+      // Explicit Disconnect is only offered when the tab holds a live
       // session to drop — closing such a tab is the destructive path this
       // action replaces. Persistent tabs (whose close merely detaches) are
       // excluded by `tabHasLiveSession`.

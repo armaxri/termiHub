@@ -60,7 +60,7 @@ fn rdp_route_defaults_to_3389() {
     assert_eq!(r.target_port, 3390);
 }
 
-/// DUP2-008 (#4284): the routed target port is exactly the port the direct
+/// #4284: the routed target port is exactly the port the direct
 /// connection dials — both come from core's `VncConfig` / `RdpConfig`
 /// `effective_port`, for default, custom and display-derived ports, and for
 /// editor-cleared (`null`) fields.
@@ -97,7 +97,7 @@ fn routed_and_direct_ports_agree() {
     }
 }
 
-/// DUP2-008 (#4284): settings the direct connection would reject are
+/// #4284: settings the direct connection would reject are
 /// rejected by the route too, instead of being guessed at — a port given as a
 /// string, or an explicit VNC port 0 (no server listens there).
 #[test]

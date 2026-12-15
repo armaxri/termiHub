@@ -17,7 +17,7 @@ export interface AutomationEditorState {
   open: (automation: Automation, isNew: boolean) => void;
   close: () => void;
   /**
-   * The editor has stepped aside, with its draft, for the settings (A-031). A bar
+   * The editor has stepped aside, with its draft, for the settings. A bar
    * above the terminals brings it back.
    */
   aside: boolean;

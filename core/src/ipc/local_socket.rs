@@ -136,8 +136,8 @@ mod unix_impl {
     pub struct LocalSocketListener {
         listener: UnixListener,
         path: PathBuf,
-        /// Whether to verify each accepted peer is the same local user
-        /// (AGT-022). Set when bound with [`ListenerSecurity::CurrentUserOnly`];
+        /// Whether to verify each accepted peer is the same local user.
+        /// Set when bound with [`ListenerSecurity::CurrentUserOnly`];
         /// the endpoint is already `0o700`, so this is a defence-in-depth check
         /// that a same-uid peer is on the other end of every accepted socket.
         verify_peer_uid: bool,
@@ -207,7 +207,7 @@ mod unix_impl {
         /// Accept the next client connection, returning erased read/write halves.
         ///
         /// On a [`ListenerSecurity::CurrentUserOnly`] endpoint the peer's uid is
-        /// verified (AGT-022): a connection from a *different* local user is
+        /// verified: a connection from a *different* local user is
         /// dropped and logged, and the loop keeps waiting for a legitimate
         /// same-user client — so a foreign-uid peer never surfaces as an error to
         /// the daemon's accept loop. The uid check fails **open**: if the peer
@@ -241,7 +241,7 @@ mod unix_impl {
     }
 
     /// Whether the peer connected on `stream` is the **same local user** as this
-    /// process (AGT-022).
+    /// process.
     ///
     /// Reads the peer's uid from the accepted socket and compares it against our
     /// effective *and* real uid — for a normal (non-setuid) daemon these are
@@ -266,7 +266,7 @@ mod unix_impl {
                     eprintln!(
                         "termihub: rejecting local-IPC peer uid {peer} on a \
                          current-user-only endpoint (our uid {euid}) — refusing a \
-                         foreign-user connection (AGT-022)"
+                         foreign-user connection"
                     );
                     false
                 }
@@ -325,7 +325,7 @@ mod unix_impl {
         Ok(uid)
     }
 
-    /// Build a "refusing to use directory" permission error (AGT-020).
+    /// Build a "refusing to use directory" permission error.
     fn unsafe_dir_error(dir: &Path, reason: String) -> io::Error {
         io::Error::new(
             io::ErrorKind::PermissionDenied,
@@ -334,7 +334,7 @@ mod unix_impl {
     }
 
     /// Assert the per-user endpoint dir's *parent* is not an attacker-squattable
-    /// directory (AGT-020).
+    /// directory.
     ///
     /// The parent may be a shared location (e.g. `/tmp` for the
     /// `/tmp/termihub-<uid>` fallback, see [`crate::ipc::runtime_dir`]). It is safe only
@@ -371,8 +371,7 @@ mod unix_impl {
 
     /// Ensure `dir` exists, is restricted to the current user (`0o700`), and is
     /// genuinely a private directory **we own** — failing closed on a
-    /// pre-existing directory that another local user squatted or symlinked
-    /// (AGT-020).
+    /// pre-existing directory that another local user squatted or symlinked.
     ///
     /// Ownership and the not-a-symlink check are verified with
     /// [`symlink_metadata`](std::fs::symlink_metadata) *before* the directory is
@@ -474,8 +473,8 @@ mod windows_impl {
         security: Option<ProtectedDacl>,
         /// The next pipe instance, waiting for a client to connect.
         next: Option<NamedPipeServer>,
-        /// Whether to verify each accepted peer is the same local user
-        /// (AGT-022). Set when bound with [`ListenerSecurity::CurrentUserOnly`];
+        /// Whether to verify each accepted peer is the same local user.
+        /// Set when bound with [`ListenerSecurity::CurrentUserOnly`];
         /// the pipe already carries a per-user DACL, so this is a defence-in-depth
         /// check that a same-SID peer is on the other end of every accepted pipe,
         /// mirroring the unix `verify_peer_uid`.
@@ -524,7 +523,7 @@ mod windows_impl {
         /// Accept the next client connection, returning erased read/write halves.
         ///
         /// On a [`ListenerSecurity::CurrentUserOnly`] endpoint the connected
-        /// peer's SID is verified (AGT-022): a connection from a *different*
+        /// peer's SID is verified: a connection from a *different*
         /// local user is dropped and logged, and the loop keeps waiting for a
         /// legitimate same-user client — so a foreign-SID peer never surfaces as
         /// an error to the daemon's accept loop. The SID check fails **open**: if
@@ -593,7 +592,7 @@ mod windows_impl {
     }
 
     /// Whether the peer connected on a named-pipe server `pipe_handle` is the
-    /// **same local user** as this process (AGT-022 — the windows analog of the
+    /// **same local user** as this process (the windows analog of the
     /// unix `peer_is_current_user`).
     ///
     /// Resolves the connected client's SID (client PID → process token →
@@ -613,7 +612,7 @@ mod windows_impl {
                     eprintln!(
                         "termihub: rejecting local-IPC peer SID {peer_sid} on a \
                          current-user-only named pipe (our SID {our_sid}) — refusing \
-                         a foreign-user connection (AGT-022)"
+                         a foreign-user connection"
                     );
                     false
                 }
@@ -673,8 +672,8 @@ mod windows_impl {
     /// The current process user's SID in string form (e.g. `S-1-5-21-…`).
     ///
     /// Exposed so a caller naming a machine-global resource (a `\\.\pipe\` name)
-    /// can scope it by the real user identity instead of a spoofable env var
-    /// (AGT-020). The pipe's per-user DACL still enforces access; this only makes
+    /// can scope it by the real user identity instead of a spoofable env var.
+    /// The pipe's per-user DACL still enforces access; this only makes
     /// the *name* itself collision-free across users.
     pub fn current_user_sid_string() -> io::Result<String> {
         termihub_win_security::current_user_sid_string()
@@ -941,7 +940,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// AGT-020: a `CurrentUserOnly` bind must refuse to bind inside a directory
+    /// A `CurrentUserOnly` bind must refuse to bind inside a directory
     /// reached through a symlink (an attacker could plant it to redirect the
     /// endpoint into a directory they control), rather than following it.
     #[cfg(unix)]
@@ -973,13 +972,13 @@ mod tests {
         .await;
         assert!(
             result.is_err(),
-            "bind must refuse a symlinked endpoint directory (AGT-020)"
+            "bind must refuse a symlinked endpoint directory"
         );
 
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// AGT-020: `ensure_private_dir` creates a fresh directory as `0o700` and
+    /// `ensure_private_dir` creates a fresh directory as `0o700` and
     /// accepts it (a directory we own with private perms is the normal path).
     #[cfg(unix)]
     #[test]
@@ -1006,7 +1005,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// AGT-022: a `CurrentUserOnly` listener must still accept a connection from
+    /// A `CurrentUserOnly` listener must still accept a connection from
     /// the **same** local user (the normal, and only, legitimate case: the
     /// desktop/agent and its session daemon all run as one user). The peer-uid
     /// check must never reject or hang a same-user connect — that would break
@@ -1055,7 +1054,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// AGT-022 (windows): a `CurrentUserOnly` named-pipe listener must still
+    /// (windows): a `CurrentUserOnly` named-pipe listener must still
     /// accept a connection from the **same** local user — the normal, and only,
     /// legitimate case (the desktop/agent and its session daemon all run as one
     /// user). The peer-SID check must never reject or hang a same-user connect:
@@ -1156,7 +1155,7 @@ mod tests {
         drop(clients);
     }
 
-    /// AGT-022: the peer-credential helper reads the uid of the process on the
+    /// The peer-credential helper reads the uid of the process on the
     /// other end of a Unix socket. On a same-process socket pair that uid is our
     /// own — this exercises the real `SO_PEERCRED`/`getpeereid` syscall path so a
     /// platform quirk in reading the credential is caught, without needing a

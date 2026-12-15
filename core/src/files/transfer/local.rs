@@ -1,5 +1,5 @@
 //! Local transfer executor — drives the queue state machine around a chunked
-//! host-filesystem copy (PARITY-004, #3567).
+//! host-filesystem copy (#3567).
 //!
 //! The local counterpart of `super::docker::run_docker_transfer` and
 //! `run_sftp_transfer`: the same shared orchestration (`super::attempt`) —
@@ -282,8 +282,8 @@ async fn cleanup_partial(part: &Path) {
 }
 
 /// Drive a queued local file copy `src` → `dest` to a terminal state on the
-/// rich queue model, emitting `transfer-progress` throughout (PARITY-004,
-/// #3567).
+/// rich queue model, emitting `transfer-progress` throughout
+/// (#3567).
 ///
 /// Consumes the handle registered via [`TransferRegistry::enqueue`] (under
 /// [`LOCAL_TRANSFER_SESSION`]); drops the registry entry on completion, so the

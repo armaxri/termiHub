@@ -1,5 +1,5 @@
 /**
- * Regression tests for UX2-004 (#4314): the schedule editor must not drop its
+ * Regression tests for #4314: the schedule editor must not drop its
  * edits on Escape, a scrim click or Cancel. A dirty form asks first; a clean
  * one closes immediately.
  */
@@ -63,7 +63,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("ScheduleEditorDialog — dirty dismiss (UX2-004)", () => {
+describe("ScheduleEditorDialog — dirty dismiss", () => {
   it.each([
     ["Escape", () => pressEscape("schedule-editor-name")],
     ["scrim click", () => clickScrim("schedule-editor-dialog")],

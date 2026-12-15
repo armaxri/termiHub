@@ -1,13 +1,11 @@
-"""Connection-editor form fields per connection type — ported from the
-WebdriverIO ``connection-forms.test.js`` (and the X11/backward-compat check from
-``ssh-agent-warning.test.js``) to the Python bridge harness (#838).
+"""Connection-editor form fields per connection type, including the X11 check,
+on the Python bridge harness (#838).
 
-Each old ``data-testid`` interaction maps to a bridge step and each assertion to
-a check. The editor renders its type-specific fields from the backend
+The editor renders its type-specific fields from the backend
 ``DynamicForm`` schema, so a field's testid is ``field-<schemaKey>`` — the key
 the Rust schema declares (``core/src/backends/*``), not the visible label.
 
-Divergences from the original, by design:
+By design:
 
 * **Folder dropdown** (``connection-editor-folder-select``) was removed from the
   editor (PR #146), so the "common fields" test asserts it is *absent* rather

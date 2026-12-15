@@ -2,11 +2,11 @@
  * Tests for the host-monitoring states and host menu wording (#5840):
  *
  * - Pause and Stop each say what they do, and Stop uses a stop icon, not the
- *   empty-checkbox square that read as an unticked option (R-039).
+ *   empty-checkbox square that read as an unticked option.
  * - A connected monitor with no sample says whether it is waiting, failing or
- *   unsupported, instead of a bare host chip (R-040).
+ *   unsupported, instead of a bare host chip.
  * - The menu is headed by the host as configured; the resolved hostname is a
- *   muted detail (R-099).
+ *   muted detail.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";

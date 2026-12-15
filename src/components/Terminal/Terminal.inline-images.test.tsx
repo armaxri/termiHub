@@ -1,5 +1,5 @@
 /**
- * PROD-057: inline images (SIXEL + iTerm2 IIP) via @xterm/addon-image. These
+ * Inline images (SIXEL + iTerm2 IIP) via @xterm/addon-image. These
  * tests pin that the Terminal loads the addon — lazily, with the conservative
  * memory caps — when the "Inline Images" setting is on (the default), skips it
  * when off, toggles it live, disposes it on teardown, and that the scrollback
@@ -181,7 +181,7 @@ function loadedImageAddons(): unknown[] {
 
 setupSettingsRegion();
 
-describe("Terminal — inline images (PROD-057)", () => {
+describe("Terminal — inline images", () => {
   it("loads the image addon by default with the conservative memory limits", async () => {
     renderTerminal();
     await settle();

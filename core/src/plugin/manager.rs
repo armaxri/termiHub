@@ -250,7 +250,7 @@ pub enum PluginManagerError {
 
     /// Installing the package would replace the installed plugin with an older
     /// version, a different build under the same version, or a version that
-    /// cannot be compared — and the caller did not confirm it (PLG-012).
+    /// cannot be compared — and the caller did not confirm it.
     /// Nothing was changed; re-issue the install with
     /// [`InstallOptions::confirm_version_change`] set once the user has agreed.
     /// Carries both versions for the confirmation prompt.
@@ -309,8 +309,8 @@ pub struct InstallOptions {
     /// Pin a signed-but-unknown publisher key (trust-on-first-use).
     pub trust_publisher: bool,
     /// The user confirmed replacing the installed plugin with an older version,
-    /// a different build of the same version, or an uncomparable version
-    /// (PLG-012). Without it such an install is refused with
+    /// a different build of the same version, or an uncomparable version.
+    /// Without it such an install is refused with
     /// [`PluginManagerError::VersionChangeUnconfirmed`].
     pub confirm_version_change: bool,
     /// The user confirmed replacing the installed plugin with a package signed
@@ -390,7 +390,7 @@ impl PluginManager {
 
     /// Validate a `.termihub-plugin` package without installing it, returning
     /// its trusted manifest. [`validate_package`] plus the host-platform check
-    /// (PLG-011) — so the install preview already reports a multi-platform
+    /// — so the install preview already reports a multi-platform
     /// package that lacks this platform — behind a single command entry point.
     pub fn validate(&self, package_path: &Path) -> Result<PluginManifest, PluginPackageError> {
         let manifest = validate_package(package_path)?;
@@ -552,7 +552,7 @@ impl PluginManager {
     /// flags — see [`install`](Self::install) for the trust gate.
     ///
     /// In addition to the trust gate, an install that would **replace** an
-    /// installed plugin is version-gated (PLG-012): a downgrade, a different
+    /// installed plugin is version-gated: a downgrade, a different
     /// build under the same version, or a version that cannot be compared is
     /// refused with [`PluginManagerError::VersionChangeUnconfirmed`] (carrying
     /// both versions) unless [`InstallOptions::confirm_version_change`] is set.
@@ -601,12 +601,12 @@ impl PluginManager {
 
         let manifest = validate_package(package_path)?;
         // A multi-platform package without this host's platform is refused
-        // before anything is pinned or extracted (PLG-011).
+        // before anything is pinned or extracted.
         check_host_platform(&manifest)?;
         let id = manifest.id.clone();
         let dest = self.plugin_dir(&id);
 
-        // Version gate (PLG-012): replacing an installed plugin with an older or
+        // Version gate: replacing an installed plugin with an older or
         // different same-version build needs explicit confirmation. Checked under
         // the lock so the installed copy cannot change between compare and swap.
         let package_sha256 = signature::sha256_file(package_path)?;
@@ -710,7 +710,7 @@ impl PluginManager {
         }
         std::fs::rename(&staging, &dest)?;
 
-        // Settings migration (PROD-051): replacing an installed copy with a
+        // Settings migration: replacing an installed copy with a
         // different version reconciles the stored settings against the new
         // manifest's declared schema — values that still fit carry over, the rest
         // are dropped so the new defaults apply. A fresh install has nothing
@@ -821,7 +821,7 @@ impl PluginManager {
             tracing::warn!(plugin_id = %id, "could not drop the plugin's settings: {e}");
         }
 
-        // Its native-plugin trust acknowledgment (PLG2-005, #4294): a later
+        // Its native-plugin trust acknowledgment (#4294): a later
         // reinstall under the same id must be trusted again, never inherit it.
         super::native_trust::NativeTrustStore::load(&self.root)
             .revoke(id)
@@ -1268,7 +1268,7 @@ impl PluginManager {
 /// This is the read half of [`PluginManager::get_settings`] exposed without a
 /// [`PluginManager`] instance, so the plugin **host** — which is rooted at the
 /// same `plugins_root` — can deliver a plugin's stored settings to its backend
-/// at session creation (PLG-008) without coupling to a manager.
+/// at session creation without coupling to a manager.
 #[must_use]
 pub fn read_stored_settings(plugins_root: &Path, id: &str) -> Map<String, Value> {
     read_settings_file(&plugins_root.join(SETTINGS_FILE_NAME))
@@ -1278,7 +1278,7 @@ pub fn read_stored_settings(plugins_root: &Path, id: &str) -> Map<String, Value>
 }
 
 /// The **effective** plugin-level settings delivered to a plugin's backend at
-/// session creation (PLG-008): every setting the manifest declares, defaulted
+/// session creation: every setting the manifest declares, defaulted
 /// from its schema, then overlaid with the user's stored overrides.
 ///
 /// Applying the manifest defaults here is what makes a declared setting (e.g.
@@ -1344,7 +1344,7 @@ pub(crate) fn dir_install_time(dir: &Path) -> u64 {
 ///
 /// This reads only the manifests (no library is loaded), so persistence layers
 /// can call it at load time to map legacy, load-order-disambiguated plugin type
-/// ids to their stable namespaced form (PLG-007; see
+/// ids to their stable namespaced form (see
 /// [`LegacyTypeIdResolver`](crate::connection::LegacyTypeIdResolver)). A missing
 /// root or an unreadable entry yields fewer pairs, never an error. The result is
 /// sorted by plugin id.
@@ -1793,7 +1793,7 @@ mod tests {
         manifest_json_v(id, api_version, "1.0.0")
     }
 
-    /// [`manifest_json`] with an explicit plugin `version` (PLG-012 tests).
+    /// [`manifest_json`] with an explicit plugin `version` (tests).
     fn manifest_json_v(id: &str, api_version: &str, version: &str) -> String {
         format!(
             r#"{{
@@ -1844,7 +1844,7 @@ mod tests {
 
     /// A manifest declaring a plugin-level `settings` block (one string setting
     /// with a default) plus a terminal backend so it validates — the shape the
-    /// PLG-008 finding calls out (`defaultNamespace`).
+    /// finding calls out (`defaultNamespace`).
     fn manifest_with_settings(id: &str) -> String {
         format!(
             r#"{{
@@ -1881,7 +1881,7 @@ mod tests {
         let root = tmp.path().join("plugins");
         let manifest = parse_manifest(&manifest_with_settings("s1")).unwrap();
         // No settings store on disk: the declared default is delivered, so the
-        // setting takes effect even though the user never changed it (PLG-008).
+        // setting takes effect even though the user never changed it.
         let effective = resolve_plugin_settings(&root, &manifest);
         assert_eq!(
             effective.get("defaultNamespace"),
@@ -1935,7 +1935,7 @@ mod tests {
         assert!(mgr.list().unwrap().is_empty());
     }
 
-    // --- Multi-platform packages (PLG-011) ---
+    // --- Multi-platform packages ---
 
     /// A native terminal-backend manifest for `id`, with an optional
     /// `libraries` map JSON object (empty string = legacy single-platform).
@@ -2780,7 +2780,7 @@ mod tests {
         assert!(!mgr.read_state_store().unwrap().plugins.contains_key("gone"));
     }
 
-    /// PLG2-005 (#4294): uninstall drops the plugin's native trust
+    /// #4294: uninstall drops the plugin's native trust
     /// acknowledgment, so a reinstall under the same id asks again.
     #[test]
     fn uninstall_revokes_the_native_trust_acknowledgment() {

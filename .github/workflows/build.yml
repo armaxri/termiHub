@@ -30,7 +30,7 @@ concurrency:
   group: build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Least-privilege token (CI-010). The job only checks out and compiles the app
+# Least-privilege token. The job only checks out and compiles the app
 # (no bundle upload, no PR comment, no push) — read-only is sufficient.
 permissions:
   contents: read
@@ -171,7 +171,7 @@ jobs:
           scripts/internal/verify-plugin-runner-bundle.sh \
             --runner "src-tauri/binaries/termihub-plugin-runner-$T" "target/$T/release/termihub"
 
-      # The release binary must carry no test-bridge code (SEC-005), e.g. the
+      # The release binary must carry no test-bridge code, e.g. the
       # native-dialog fs grant of #4122. Same guard as release.yml, so a
       # default-feature regression reds the PR rather than the release.
       - name: Assert the release binary has no test-bridge code
@@ -182,7 +182,7 @@ jobs:
           if [ "${{ runner.os }}" = "Windows" ]; then BIN="${BIN}.exe"; fi
           scripts/internal/assert-no-test-bridge.sh "$BIN"
 
-      # Shell-integration CLI smoke (#4010, SI-5/6/7): the release binary's
+      # Shell-integration CLI smoke (#4010): the release binary's
       # pre-init `install-shell-integration` / `uninstall-shell-integration`
       # must exit 0 as an unprivileged user, never reach for sudo/pkexec, and
       # write then remove the per-user XDG launcher + Nautilus script. The script

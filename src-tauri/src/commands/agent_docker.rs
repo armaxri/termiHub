@@ -1,4 +1,4 @@
-//! Container picker for **agent-hosted** Docker connections (PROD-017, #3424).
+//! Container picker for **agent-hosted** Docker connections (#3424).
 //!
 //! The Docker connection editor lists the local runtime's containers through
 //! [`list_docker_containers`](super::session::list_docker_containers). For an

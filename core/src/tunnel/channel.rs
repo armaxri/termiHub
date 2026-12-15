@@ -207,7 +207,7 @@ pub(crate) mod test_support {
     /// parked in a shared list so it never EOFs. This keeps the relay's
     /// `copy_bidirectional` pending — and therefore its concurrency permit held
     /// — until the test explicitly ends it by clearing the far-ends handle,
-    /// which lets a test drive the concurrency cap deterministically (CORE-027).
+    /// which lets a test drive the concurrency cap deterministically.
     pub(crate) struct HoldingChannelOpener {
         opens: Arc<std::sync::atomic::AtomicUsize>,
         fars: Arc<Mutex<Vec<DuplexStream>>>,

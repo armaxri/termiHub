@@ -25,7 +25,7 @@ export const APPLY_DISCONNECT_WINDOW_MS = 4000;
  * parse the human-readable error message, which was both locale-fragile (a
  * non-English SSH/OS transport error carries none of the English tokens) and too
  * broad (a real failure whose message merely mentioned "connection"/"closed" was
- * misreported as success). See finding I18N-008.
+ * misreported as success).
  *
  * Resolves `true` (treat as the expected disconnect) only when there is positive
  * evidence the transport dropped: the agent is already in a non-`connected` state,

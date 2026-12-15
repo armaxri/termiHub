@@ -98,7 +98,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     expect(setSidebarView).toHaveBeenCalledWith("services");
   });
 
-  it("says a tunnel reconnects, also when nothing else runs (#6117, F-005)", async () => {
+  it("says a tunnel reconnects, also when nothing else runs (#6117)", async () => {
     seedSettings({ experimentalFeaturesEnabled: false });
     useAppStore.setState({
       embeddedServers: [],

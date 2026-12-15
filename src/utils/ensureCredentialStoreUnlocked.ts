@@ -9,7 +9,7 @@
  *
  * Centralising the gate guarantees the check runs *before* `resolveCredential`,
  * so the unlock dialog is the primary trigger rather than the after-the-fact
- * `credential-store-unlock-needed` event (G2).
+ * `credential-store-unlock-needed` event.
  */
 
 import { useAppStore } from "@/store/appStore";

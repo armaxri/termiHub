@@ -214,7 +214,7 @@ impl Shared {
     /// plugin under `RLIMIT_AS` prints `memory allocation of N bytes failed`
     /// and aborts). Runs on its own thread until end of stream.
     ///
-    /// Every line is untrusted plugin output (#4335, PLG2-006): it goes through
+    /// Every line is untrusted plugin output (#4335): it goes through
     /// the plugin's log rate limiter at warn level, tagged with the
     /// host-trusted plugin id, bounded and stripped of control characters —
     /// the same path as a `Log` frame. A reported allocation failure is only
@@ -526,7 +526,7 @@ impl Shared {
     /// Whether the reaped runner process exited cleanly (code 0, no signal),
     /// once it is reaped; `None` before. Independent of the recorded cause: a
     /// host stop is [`RunnerExitCause::Stopped`] even when the runner crashed
-    /// on its way out (TBE2-004, #4341).
+    /// on its way out (#4341).
     pub(super) fn exited_cleanly(&self) -> Option<bool> {
         self.exit.lock().unwrap_or_else(|e| e.into_inner()).clean
     }

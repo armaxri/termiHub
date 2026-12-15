@@ -1,12 +1,11 @@
-"""Encrypted connection export dialog — ported from the WebdriverIO
-``encrypted-export-import.test.js`` to the Python bridge harness (#838).
+"""Encrypted connection export dialog, on the Python bridge harness (#838).
 
 Covers the export dialog's mode switch and password validation: the plain
 default hides the password fields, encrypted mode reveals them plus the
 AES-256-GCM warning, and a too-short or mismatched password surfaces an error
 and disables submit (a matching 8+-char password enables it).
 
-Divergences from the original, by design:
+By design:
 
 * **Addressed by testid, not CSS class.** The old suite reached the mode radios
   and the warning/error via ``.export-dialog__*`` classes; the bridge addresses

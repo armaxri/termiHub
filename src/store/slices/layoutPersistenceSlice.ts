@@ -62,7 +62,7 @@ import { announceSkippedRestoreTabs, shownGroupIndex } from "../restoredLayout";
 /** Debounce timer for auto-saving the last session on layout changes. */
 
 /**
- * Layout-persistence slice (ARCH-001/FES-011, appStore god-module split via
+ * Layout-persistence slice (appStore god-module split via
  * #2881): launching and saving workspaces, and the last-session save / restore /
  * clear lifecycle with its `ask`-mode restore prompt.
  *
@@ -83,7 +83,7 @@ export interface LayoutPersistenceSlice {
 
   /**
    * A workspace launch waiting on the user's confirmation because it would tear
-   * down live sessions (UX-026 / UX2-002). Rendered by the app-level
+   * down live sessions. Rendered by the app-level
    * `ConfirmWorkspaceLaunchDialog`; `count` is the number of open sessions that
    * would end. Null when no confirmation is pending.
    */
@@ -105,8 +105,8 @@ export interface LayoutPersistenceSlice {
    *
    * When `overwriteId` is supplied the current layout is written under that
    * existing workspace's id — a genuine in-place update (the backend upserts by
-   * id) rather than a second, indistinguishable workspace with the same name
-   * (UX-027). Omit it to mint a fresh workspace.
+   * id) rather than a second, indistinguishable workspace with the same name.
+   * Omit it to mint a fresh workspace.
    */
   saveCurrentAsWorkspace: (
     name: string,
@@ -117,7 +117,7 @@ export interface LayoutPersistenceSlice {
 
   // Last session (auto-saved layout restored on startup)
   /**
-   * True while a restore/launch is settling (GAP G5, #1146). While set,
+   * True while a restore/launch is settling (#1146). While set,
    * {@link scheduleLastSessionSave} is a no-op so a mid-restore snapshot — where
    * some tabs are still connecting or in agent-error — cannot be captured and
    * persisted over the previously-good last session. Cleared once the restored
@@ -202,7 +202,7 @@ export const createLayoutPersistenceSlice: StateCreator<
     // Workspaces — `workspaces` / `activeWorkspaceName` state and the
     // `loadWorkspaces` / `saveWorkspaceToBackend` / `deleteWorkspaceFromBackend`
     // / `duplicateWorkspaceInBackend` CRUD actions are provided by
-    // createWorkspacesSlice (ARCH-001/FES-011, extracted under #2077 via #2881).
+    // createWorkspacesSlice (extracted under #2077 via #2881).
     // This slice holds the layout-entangled launch / save actions.
     launchingWorkspaceId: null,
 
@@ -230,7 +230,7 @@ export const createLayoutPersistenceSlice: StateCreator<
     },
 
     launchWorkspace: async (workspaceId) => {
-      // In-flight guard (GAP G6, #1146): launching a workspace awaits several
+      // In-flight guard (#1146): launching a workspace awaits several
       // multi-second phases (credential unlock, agent connects). Without this
       // guard a second double-click / Play press starts a concurrent launch,
       // racing the two `set(...)` calls and orphaning sessions. Ignore any
@@ -298,7 +298,7 @@ export const createLayoutPersistenceSlice: StateCreator<
         // buildTabGroupsFromWorkspace can resolve their tabs to live terminals.
         //
         // `connectRemoteAgent` no longer writes `connectionState` or refreshes
-        // sessions (single-writer rule, G4/#1234) — those now flow through the
+        // sessions (single-writer rule, #1234) — those now flow through the
         // async `agent-state-change` event, which may not have landed by the
         // time this returns. This restore path builds the layout synchronously,
         // so it tracks which agents connected (the request resolved) and drives
@@ -371,7 +371,7 @@ export const createLayoutPersistenceSlice: StateCreator<
         // Re-read agent state so newly-connected agents are reflected in tab
         // resolution. Agents we connected in this pass are treated as connected
         // even if their `agent-state-change` "connected" event has not yet
-        // updated the store (single-writer rule, G4/#1234): a resolved connect
+        // updated the store (single-writer rule, #1234): a resolved connect
         // request means the backend is connected.
         const freshAgentsView = currentAgentsView();
         const agentContext = {
@@ -404,7 +404,7 @@ export const createLayoutPersistenceSlice: StateCreator<
           agentContext,
           outcome
         );
-        // GAP G3 (#1146): a workspace that builds no launchable tabs (e.g. its
+        // #1146: a workspace that builds no launchable tabs (e.g. its
         // referenced connections were all deleted, or it was saved empty) used
         // to return silently, leaving the user with an unchanged window and no
         // explanation. `buildTabGroupsFromWorkspace` maps one group per def, so
@@ -425,15 +425,15 @@ export const createLayoutPersistenceSlice: StateCreator<
         }
         // Show the group that was shown when the workspace was saved (#7057).
         const firstGroup = builtGroups[shownGroupIndex(mainGroups)];
-        // PROD-052: make this the active workspace BEFORE its tabs connect, so the
+        // Make this the active workspace BEFORE its tabs connect, so the
         // backend merges its default directory / env into the new local shells
         // and every window applies its theme / font overrides live.
         await activateWorkspace(definition.id);
-        // GAP G1 (#1146): tear down the currently-open live sessions BEFORE the
+        // #1146: tear down the currently-open live sessions BEFORE the
         // `set` replaces the layout, otherwise their PTY/SSH/agent sessions are
         // dropped from the store and orphaned into the Open Connections panel.
         teardownAllSessions(get());
-        // GAP G5 (#1146): raise the guard BEFORE placing the layout so the
+        // #1146: raise the guard BEFORE placing the layout so the
         // auto-save subscription that fires from this `set` — and the per-tab
         // connects that follow — do not persist a mid-launch snapshot over the
         // previously-good session.
@@ -451,12 +451,12 @@ export const createLayoutPersistenceSlice: StateCreator<
           tabTerminalOptions: { ...get().tabTerminalOptions, ...outcome.tabTerminalOptions },
         });
         announceSkippedRestoreTabs(outcome.skipped);
-        // GAP G4 (#1146): register the placed tabs as a cohort so a single
+        // #1146: register the placed tabs as a cohort so a single
         // summary toast fires once every tab has connected or failed.
         const { pendingTabIds, preFailedCount } = collectRestoreCohort(builtGroups);
         get().beginRestoreCohort(pendingTabIds, preFailedCount);
       } catch (err) {
-        // GAP G3 (#1146): a failed load used to be a silent console.error, so a
+        // #1146: a failed load used to be a silent console.error, so a
         // launch that could not open anything looked like nothing happened.
         frontendLog("workspace", `Failed to launch workspace ${workspaceId}: ${errorMessage(err)}`);
         toast.failure({
@@ -507,10 +507,10 @@ export const createLayoutPersistenceSlice: StateCreator<
           ));
         }
         // Reuse the caller-provided id to overwrite an existing same-named
-        // workspace in place (UX-027); otherwise mint a fresh one.
+        // workspace in place; otherwise mint a fresh one.
         const id = overwriteId ?? newId("ws");
         // Overwriting in place re-captures only the layout: keep the workspace's
-        // settings overrides (PROD-052) instead of silently dropping them.
+        // settings overrides instead of silently dropping them.
         const settings = overwriteId ? await loadExistingWorkspaceSettings(overwriteId) : undefined;
         await apiSaveWorkspace({
           id,
@@ -591,7 +591,7 @@ export const createLayoutPersistenceSlice: StateCreator<
     },
 
     scheduleLastSessionSave: () => {
-      // GAP G5 (#1146): while a restore/launch is settling, a manual tab action
+      // #1146: while a restore/launch is settling, a manual tab action
       // or an in-flight per-tab connect fires this via the layout subscription.
       // Saving now would recapture the whole live tree — including tabs still
       // connecting or in agent-error — over the previously-good session. Skip it
@@ -648,7 +648,7 @@ export const createLayoutPersistenceSlice: StateCreator<
           agentContext,
           outcome
         );
-        // GAP G3 (#1146): a stored session whose tabs all fail to build (e.g.
+        // #1146: a stored session whose tabs all fail to build (e.g.
         // every referenced connection was deleted) used to return silently,
         // leaving the user at an empty window indistinguishable from "nothing
         // was saved". `buildTabGroupsFromWorkspace` maps one group per def, so
@@ -679,11 +679,11 @@ export const createLayoutPersistenceSlice: StateCreator<
         if (sessionWorkspaceId && getActiveWorkspace()?.id !== sessionWorkspaceId) {
           await activateWorkspace(sessionWorkspaceId);
         }
-        // GAP G1 (#1146): tear down any currently-open live sessions BEFORE the
+        // #1146: tear down any currently-open live sessions BEFORE the
         // `set` replaces the layout (e.g. a CLI-opened workspace at startup that
         // runs before restore), otherwise those sessions are orphaned.
         teardownAllSessions(get());
-        // GAP G5 (#1146): raise the guard BEFORE placing the layout so the
+        // #1146: raise the guard BEFORE placing the layout so the
         // auto-save subscription that fires from this very `set` — and the
         // per-tab connects that follow — are skipped until the cohort settles.
         beginRestoreGuard(set);
@@ -699,13 +699,13 @@ export const createLayoutPersistenceSlice: StateCreator<
           tabTerminalOptions: { ...get().tabTerminalOptions, ...outcome.tabTerminalOptions },
         });
         announceSkippedRestoreTabs(outcome.skipped);
-        // GAP G4 (#1146): register the placed tabs as a cohort so a single
+        // #1146: register the placed tabs as a cohort so a single
         // summary toast fires once every tab has connected or failed.
         const { pendingTabIds, preFailedCount } = collectRestoreCohort(builtGroups);
         get().beginRestoreCohort(pendingTabIds, preFailedCount);
         return true;
       } catch (err) {
-        // GAP G3 (#1146): a corrupt/failed last-session load used to be a silent
+        // #1146: a corrupt/failed last-session load used to be a silent
         // console.error, so a user who had a populated session opened to a blank
         // window with no explanation. Surface a recoverable error toast.
         frontendLog("workspace", `Failed to restore last session: ${errorMessage(err)}`);

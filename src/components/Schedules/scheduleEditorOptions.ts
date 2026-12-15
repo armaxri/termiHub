@@ -1,4 +1,4 @@
-/** The choices the schedule editor offers (PROD-043, #6024). */
+/** The choices the schedule editor offers (#6024). */
 import type { SelectOption } from "@/components/ui";
 import { t } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";

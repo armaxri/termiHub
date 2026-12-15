@@ -1,12 +1,11 @@
 """Split-view creation, panel close, nested splits, divider resize and borders.
 
-Ported from ``tests/e2e/split-views.test.js`` (SPLIT-01/03/06) onto the Python
-bridge harness (#808). The old test inferred panel count from the
+Covers SPLIT-01/03/06 on the Python bridge harness (#808). It checks the
 ``terminal-view-close-panel`` button (it renders only when ``allLeaves.length
-> 1``); here we assert that directly *and* count leaves in the ``rootPanel``
+> 1``) *and* counts leaves in the ``rootPanel``
 tree via ``leaf_count()`` for a stronger structural check.
 
-Also automates the legacy manual layout items (#3693): dragging the split divider
+Also automates the manual layout items (#3693): dragging the split divider
 resizes the panels (MT-UI-11 / MT-TAB-16) — asserted on both the stored split
 ``sizes`` and the rendered panel width/height — and the 1px ``--panel-border``
 line between split panels (MT-UI-12/14/15), read as computed styles after a

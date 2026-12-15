@@ -1,6 +1,6 @@
 /**
  * Which open tabs can back the dual-pane transfer view's remote pane
- * (PROD-007, #3558): connected, non-local terminal / file-browser tabs whose
+ * (#3558): connected, non-local terminal / file-browser tabs whose
  * connection type (or, for an agent session, the agent's session type) has the
  * file-browser capability and whose connection did not opt out of it.
  */

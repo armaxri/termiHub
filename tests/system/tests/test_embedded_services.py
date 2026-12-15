@@ -253,7 +253,7 @@ class TestEmbeddedServices(
         self.driver.click(menu_item)
 
         # The share opens the editor (#6028, slice 12): who and what, for this
-        # session. Who can open it is asked, never preset (#6117, F-004).
+        # session. Who can open it is asked, never preset (#6117).
         self.wait(lambda: self.driver.exists(self.DIALOG_NAME), what="the share's editor")
         assert self.driver.get_attribute("server-dialog-temporary", "aria-checked") == "true"
         assert self.driver.get_attribute(self.BIND_HERE, "aria-checked") != "true", (

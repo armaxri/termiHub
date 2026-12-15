@@ -34,7 +34,7 @@ export function shaFieldError(sha: string): string | null {
 }
 
 /**
- * "Install from URL" (PROD-048), opened by Settings ▸ Plugins ▸ Add a plugin ▸
+ * "Install from URL", opened by Settings ▸ Plugins ▸ Add a plugin ▸
  * "From URL…" (#6678): paste an HTTPS package URL and the SHA-256 the
  * publisher states. The backend downloads it, refuses it unless the checksum
  * matches, validates the package, and then the ordinary install dialog opens —

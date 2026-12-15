@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     release.yml builds the Windows MSI with bundle.windows.wix.version set from
-    scripts/internal/msi-version.mjs (PKG2-003, #4283): X.Y.Z-beta.N maps to
+    scripts/internal/msi-version.mjs (#4283): X.Y.Z-beta.N maps to
     X.Y.Z.(10000 + N), -rc.N to X.Y.Z.(20000 + N) and a final X.Y.Z to
     X.Y.Z.30000. The installed "Add/Remove Programs" entry's DisplayVersion is
     the MSI ProductVersion, so release-windows-smoke.yml passes it here with the

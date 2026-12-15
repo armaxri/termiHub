@@ -70,7 +70,7 @@ export interface RunTargetsDialogProps {
 function targetOptions(options: RunTargetOptions): RadioGroupOption[] {
   const list: RadioGroupOption[] = [];
   const titleOf = new Map(options.terminals.map((t) => [t.id, t.title]));
-  // Which ones, not only how many: two choices can reach the same number (B-007).
+  // Which ones, not only how many: two choices can reach the same number.
   const names = (ids: string[]) =>
     ids.length === 0 ? "none live" : ids.map((id) => titleOf.get(id) ?? id).join(", ");
   const active = options.active;
@@ -89,7 +89,7 @@ function targetOptions(options: RunTargetOptions): RadioGroupOption[] {
       "data-testid": "run-targets-target-broadcast",
     });
   }
-  // Without a split the two would be the same choice (C-012).
+  // Without a split the two would be the same choice.
   if (active && !samePanelAsAll(options)) {
     list.push({
       value: "panel",
@@ -113,8 +113,8 @@ function targetOptions(options: RunTargetOptions): RadioGroupOption[] {
 
 /**
  * The run picker (#5818, slice 5): one dialog that runs an automation on one
- * or more terminals. It replaces the macro Play dialog (PROD-042) and the
- * workflow "Run on…" dialog (PROD-047).
+ * or more terminals. It replaces the macro Play dialog and the
+ * workflow "Run on…" dialog.
  *
  * "On" offers this terminal, the broadcast set, this split, the tab group, a
  * saved group, or a hand-picked list that shows which terminals are live.
@@ -122,7 +122,7 @@ function targetOptions(options: RunTargetOptions): RadioGroupOption[] {
  * dialog opens on the last choice made (while it still applies), else this
  * terminal. A choice that reaches more than one terminal turns Run into
  * "Run on N terminals…" and adds a confirmation step that names every
- * terminal with its machine and what will be typed there (A-035); that step
+ * terminal with its machine and what will be typed there; that step
  * ignores Enter, so a double Enter can never type into a fleet by accident.
  * Whether several run at the same time (the default) is asked as soon as there
  * are several.
@@ -353,7 +353,7 @@ export function RunTargetsDialog({
           ))}
         </ul>
       )}
-      {/* A risk decision, so it is not hidden once it applies (A-036). */}
+      {/* A risk decision, so it is not hidden once it applies. */}
       {needsConfirm && (
         <div className="run-targets__option">
           <Checkbox

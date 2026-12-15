@@ -627,7 +627,7 @@ fn server_side_fold_is_a_noop_without_managed_state() {
     fold_monitor_transition(app.handle(), |s| s.stats("s1", stats("h", 1.0)));
 }
 
-// ── Incremental publish equivalence (PERF-006) ────────────────────────────────
+// ── Incremental publish equivalence ───────────────────────────────────────────
 //
 // The incremental publish (`drain_delta` → reduced diff → in-place splice) must
 // emit a diff **byte-identical** to the old whole-region path (re-serialize the

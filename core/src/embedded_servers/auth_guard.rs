@@ -1,5 +1,5 @@
 //! Credential checks shared by the embedded servers: constant-time secret
-//! comparison and a server-wide failed-login throttle (CORE2-003, #4292).
+//! comparison and a server-wide failed-login throttle (#4292).
 //!
 //! # Constant-time comparison
 //!

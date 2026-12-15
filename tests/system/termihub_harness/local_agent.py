@@ -245,7 +245,7 @@ class LocalAgentSshd:
         raise LocalAgentUnavailable(f"sshd did not listen on 127.0.0.1:{self._port} within {timeout}s")
 
 
-# ── native sshd fixture (CI-020, TIN-007) ──────────────────────────────────────
+# ── native sshd fixture ────────────────────────────────────────────────────────
 #
 # On Windows, Win32-OpenSSH cannot be run as a throwaway unprivileged process the
 # way ``LocalAgentSshd`` runs ``/usr/sbin/sshd``: it has to run as LocalSystem to

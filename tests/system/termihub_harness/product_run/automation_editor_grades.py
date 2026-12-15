@@ -20,7 +20,7 @@ ON_REQUEST = (
     "automation-editor-tags",
     "automation-editor-step-policy-0",
 )
-#: The footer, of a new automation and of a stored one; the last is the primary (A-021).
+#: The footer, of a new automation and of a stored one; the last is the primary.
 FOOTER = ("Cancel", "Save and run", "Save")
 #: The tallest a collapsed step row may be, in CSS pixels.
 MAX_ROW_PX = 48.0

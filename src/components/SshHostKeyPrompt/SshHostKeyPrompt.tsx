@@ -19,7 +19,7 @@ import { hostKeyRoleText } from "@/utils/hostKeyRole";
  * When the key *changed* for a previously-trusted host (`changed`), it warns
  * prominently about a possible man-in-the-middle, shows the previously-trusted
  * key(s) above the newly presented one (each with its key type, when known) so
- * the user can compare exactly what changed (UX-034, #5627), and offers to
+ * the user can compare exactly what changed (#5627), and offers to
  * "Replace trusted key". The verdict is routed back to the blocked handshake
  * via `sshHostKeyDecision`.
  *
@@ -35,13 +35,13 @@ import { hostKeyRoleText } from "@/utils/hostKeyRole";
  * The prompt names its connect (`owner`); while it is open, that tab's
  * client-side connect deadline is paused, and it resumes once the prompt is
  * decided or closed (#5243). The owning tab also names the connection the
- * user clicked, shown above the host (#5862, R-111). A prompt with no owning
+ * user clicked, shown above the host (#5862). A prompt with no owning
  * tab (tunnel, SFTP browser, agent, Test) shows the connection name the
  * backend connect put on the event instead (#5943).
  *
  * On a changed key the old and the new fingerprint are grouped in aligned
  * four-character pieces, each with a block glyph drawn from it, and the dialog
- * says in words what changed (#5862, R-109). First contact shows the glyph
+ * says in words what changed (#5862). First contact shows the glyph
  * too (#6699). Every fingerprint is shown in full, wrapped, never cut.
  *
  * On a jump-host connect the backend says where the host sits on the path
@@ -97,7 +97,7 @@ export function SshHostKeyPrompt() {
 
   // On a changed key, the backend sends the key(s) trusted before — from
   // termiHub's own store and/or ~/.ssh/known_hosts — so the user can compare
-  // old vs new (UX-034, #5627). Absent on first contact.
+  // old vs new (#5627). Absent on first contact.
   const priorKeys = current?.previous_keys ?? [];
   const hasPrior = priorKeys.length > 0;
   const hostPort = current ? `${current.host}:${current.port}` : "";

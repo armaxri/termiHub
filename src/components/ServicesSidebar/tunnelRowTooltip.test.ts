@@ -78,7 +78,7 @@ describe("tunnelRowTooltip (#5770)", () => {
       "Dynamic (ssh -D) · localhost:1080",
       "Use the SSH server as a proxy for many destinations.",
     ]);
-    // How a browser uses it (V-005); not said for another machine's port.
+    // How a browser uses it; not said for another machine's port.
     const proxy = "Set your browser's or system's proxy to SOCKS5, host localhost, port 1080.";
     expect(socks).toContain(proxy);
     const there = tunnelRowTooltip(

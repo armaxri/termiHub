@@ -1,5 +1,5 @@
 /**
- * Regression tests for UX2-004 (#4314): the theme editor must not drop its
+ * Regression tests for #4314: the theme editor must not drop its
  * colour picks on Escape, a scrim click or Cancel. A dirty draft asks first; an
  * untouched one cancels immediately.
  */
@@ -41,7 +41,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("ThemeEditor — dirty dismiss (UX2-004)", () => {
+describe("ThemeEditor — dirty dismiss", () => {
   it.each([
     ["Escape", () => pressEscape("theme-editor-name")],
     ["scrim click", () => clickScrim("theme-editor-dialog")],

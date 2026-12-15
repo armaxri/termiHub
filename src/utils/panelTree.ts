@@ -246,7 +246,7 @@ export function simplifyTree(root: PanelNode): PanelNode {
  * a pane must hold at least twice this before it can be split without producing
  * an unusable sliver. Kept below SplitView's per-container resize floor
  * (`minSize={10}`) so ordinary multi-pane layouts are never blocked — only
- * degenerate slivers are. (PROD-060)
+ * degenerate slivers are.
  */
 export const MIN_USABLE_PANE_PERCENT = 5;
 
@@ -278,8 +278,8 @@ export function leafSizePercent(root: PanelNode, leafId: string): number {
  * Whether a leaf can be split without producing a pane below the minimum usable
  * size. A split halves the target's share, so it is blocked when half the leaf's
  * current share would fall below {@link MIN_USABLE_PANE_PERCENT}. A missing leaf
- * is treated as un-splittable. This is the soft guard behind the split actions
- * (PROD-060): callers no-op the split and surface a recoverable notice.
+ * is treated as un-splittable. This is the soft guard behind the split actions:
+ * callers no-op the split and surface a recoverable notice.
  */
 export function canSplitLeaf(root: PanelNode, leafId: string): boolean {
   if (!findLeaf(root, leafId)) return false;

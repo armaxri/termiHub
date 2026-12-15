@@ -1,4 +1,4 @@
-//! Image-clipboard tests for the CLIPRDR backend (PROD-021).
+//! Image-clipboard tests for the CLIPRDR backend.
 
 use super::*;
 use std::sync::mpsc::Receiver;

@@ -1,5 +1,5 @@
 /**
- * UI mirror of the file-browser bookmarks (PROD-007, #3558).
+ * UI mirror of the file-browser bookmarks (#3558).
  *
  * The backend owns the persisted, bounded store (`file-browser-bookmarks.json`);
  * this Zustand store only caches the list and routes add / rename / remove

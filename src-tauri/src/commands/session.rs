@@ -103,7 +103,7 @@ pub async fn create_connection(
         .resolve_jump_host_refs(&mut settings, None)
         .map_err(|e| TerminalError::ConnectionFailed(e.to_string()))?;
 
-    // Per-workspace session defaults (PROD-052): a new direct local shell picks
+    // Per-workspace session defaults: a new direct local shell picks
     // up the active workspace's default working directory and extra environment
     // variables, with the connection's own values winning. Only new sessions are
     // affected — a live session is never re-spawned by a workspace switch.
@@ -244,7 +244,7 @@ fn initial_connect_tab_id(connect_id: Option<&str>) -> Option<String> {
 }
 
 /// Test (validate) a connection configuration **without saving it or leaving a
-/// live session** (UX-007).
+/// live session**.
 ///
 /// Mirrors [`create_connection`]'s setup — resolving saved jump-host references
 /// and routing local vs agent (`agent_id`) connections — but only establishes
@@ -431,7 +431,7 @@ pub async fn rescan_connection_type(
 
 /// Send input data to a session.
 ///
-/// Multi-window single-attach (#3368, SM-003): only the window that controls a
+/// Multi-window single-attach (#3368): only the window that controls a
 /// session may type into it. Input from a window another window has taken the
 /// session over from (it shows "Taken over by another window" + Reclaim) is
 /// dropped here, so the backend — not just the UI — enforces that an evicted
@@ -492,7 +492,7 @@ pub async fn send_held_initial_command(
     Ok(manager.send_held_initial_command(&session_id))
 }
 
-/// Pause or resume a session's output stream (PERF2-002, #4307).
+/// Pause or resume a session's output stream (#4307).
 ///
 /// The terminal sends `paused = true` once xterm.js has too many unparsed
 /// bytes (the write-callback high watermark) and `paused = false` once it has
@@ -662,7 +662,7 @@ pub(crate) async fn close_session_with_disposition(
 }
 
 /// Explicit **Reclaim** of a tab whose agent session another desktop took over
-/// (SM-003, single-attach). Sends a takeover attach so this desktop controls the
+/// (single-attach). Sends a takeover attach so this desktop controls the
 /// session again (the other desktop is evicted in turn), then folds the tab's
 /// region entry `Evicted → Connected`. On failure the tab stays `Evicted` and the
 /// error is returned for the frontend to surface; nothing retries automatically.
@@ -672,10 +672,7 @@ pub async fn reclaim_session(
     app_handle: tauri::AppHandle,
     manager: State<'_, SessionManager>,
 ) -> Result<(), TerminalError> {
-    info!(
-        tab_id,
-        "Reclaiming session taken over by another desktop (SM-003)"
-    );
+    info!(tab_id, "Reclaiming session taken over by another desktop");
     manager.reclaim_session(&tab_id).await?;
     crate::session_projection::projection::fold_agent_session_reclaimed(&app_handle, &tab_id);
     Ok(())
@@ -804,8 +801,8 @@ fn container_list_error(err: termihub_core::errors::SessionError) -> String {
 }
 
 /// List the containers (running first, then stopped) of the selected local
-/// container runtime, for the Docker connection editor's container picker
-/// (PROD-017). `runtime` is the connection's `runtime` setting; the endpoint
+/// container runtime, for the Docker connection editor's container picker.
+/// `runtime` is the connection's `runtime` setting; the endpoint
 /// is resolved exactly as a connect would resolve it.
 #[tauri::command]
 pub async fn list_docker_containers(
@@ -881,7 +878,7 @@ pub async fn session_list_files(
 /// [`session_read_file`] / [`session_write_file`]. base64 mirrors the terminal
 /// output hot path (#2072). Byte-for-byte faithful for all values 0x00–0xFF;
 /// empty input encodes to the empty string. Paired with `base64ToBytes` in
-/// `src/services/events.ts` (PERF-002).
+/// `src/services/events.ts`.
 fn encode_file_bytes(bytes: &[u8]) -> String {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.encode(bytes)
@@ -889,7 +886,7 @@ fn encode_file_bytes(bytes: &[u8]) -> String {
 
 /// Decode a base64 (standard alphabet, padded) file-bytes string received over
 /// IPC back to the exact raw bytes. Exact inverse of [`encode_file_bytes`] and
-/// of `bytesToBase64` in `src/services/events.ts` (PERF-002).
+/// of `bytesToBase64` in `src/services/events.ts`.
 fn decode_file_bytes(data: &str) -> Result<Vec<u8>, TerminalError> {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD
@@ -900,7 +897,7 @@ fn decode_file_bytes(data: &str) -> Result<Vec<u8>, TerminalError> {
 /// Read a file via a session's file browser capability.
 ///
 /// Returns the file bytes base64-encoded (see [`encode_file_bytes`]); the
-/// frontend decodes them in `src/services/api.ts` (PERF-002).
+/// frontend decodes them in `src/services/api.ts`.
 #[tauri::command]
 pub async fn session_read_file(
     session_id: String,
@@ -928,7 +925,7 @@ pub async fn session_stat(
 
 /// Write a file via a session's file browser capability.
 ///
-/// `data` is the file bytes base64-encoded by the frontend (PERF-002); it is
+/// `data` is the file bytes base64-encoded by the frontend; it is
 /// decoded back to raw bytes before the write (see [`decode_file_bytes`]).
 #[tauri::command]
 pub async fn session_write_file(
@@ -1226,7 +1223,7 @@ pub async fn session_has_exec_capability(
 }
 
 /// The concrete executor backing a session-based queued transfer, resolved from
-/// the live session so credentials never cross into the frontend (PROD-010).
+/// the live session so credentials never cross into the frontend.
 enum SessionTransferTarget {
     /// SFTP-backed session (SSH): runs on a cloned browser that shares the SFTP
     /// connection, driving a dedicated per-transfer channel.
@@ -1236,7 +1233,7 @@ enum SessionTransferTarget {
     #[cfg(feature = "ftp")]
     Ftp(termihub_core::config::FtpConfig),
     /// Docker-backed session: streams through its own `docker exec` per attempt
-    /// (PARITY-004, #3567).
+    /// (#3567).
     Docker(termihub_core::backends::docker::DockerTransferTarget),
     /// Agent-hosted session: offset-addressed slices over the agent's
     /// `connection.files.read_range` / `write_range`, one request per chunk
@@ -1257,8 +1254,7 @@ enum SessionTransferTarget {
 /// then the Docker target, then the agent's ranged slices. A backend that
 /// supports none of them (an agent too old for ranged slices, or an
 /// agent-hosted backend without them) surfaces the SFTP "not supported" error,
-/// so the queue path stays reserved for backends that can actually drive it
-/// (PROD-010).
+/// so the queue path stays reserved for backends that can actually drive it.
 async fn resolve_session_transfer_target(
     manager: &SessionManager,
     session_id: &str,
@@ -1394,8 +1390,8 @@ fn spawn_session_transfer(
 /// The shared body of [`session_download`] / [`session_upload`]: it resolves the
 /// SFTP / FTP / Docker executor up front (so an unsupported / unreachable session errors
 /// here rather than silently on the queue), enqueues on the rich queue model,
-/// records durable metadata (paths and references only — never credentials,
-/// PROD-0011), and hands off to [`spawn_session_transfer`]. The copy does not
+/// records durable metadata (paths and references only — never credentials),
+/// and hands off to [`spawn_session_transfer`]. The copy does not
 /// hold the session lock, so listing / navigating stays live during the transfer
 /// (#1245), and the generic `transfer_pause`/`resume`/`retry` commands apply.
 async fn start_session_transfer(
@@ -1501,9 +1497,9 @@ async fn start_session_transfer(
 /// session stays live during the transfer (#1245). Progress and completion are
 /// reported via `transfer-progress` events. Supports SFTP (dedicated channel),
 /// FTP (server-resolved settings, credentials never crossing into the
-/// frontend — PROD-010) and Docker (streaming `docker exec`, #3567);
+/// frontend) and Docker (streaming `docker exec`, #3567);
 /// pause/resume/retry work via the generic `transfer_*` commands, with
-/// byte-verified offset resume for SFTP (PROD-0012) and Docker.
+/// byte-verified offset resume for SFTP and Docker.
 #[tauri::command]
 pub async fn session_download(
     session_id: String,
@@ -1532,7 +1528,7 @@ pub async fn session_download(
 /// Enqueues a `transfer_id` on the rich transfer-queue model and runs it in the
 /// background on its own channel/connection, returning the id immediately
 /// (#1245). Mirrors [`session_download`]: SFTP uses a dedicated channel, FTP a
-/// server-resolved connection (credentials never leaving the backend — PROD-010)
+/// server-resolved connection (credentials never leaving the backend)
 /// and Docker a streaming `docker exec` (#3567).
 #[tauri::command]
 pub async fn session_upload(
@@ -1566,7 +1562,7 @@ pub async fn session_upload(
 /// (#3587); `false` for a byte-based backend (an older agent, or an
 /// agent-hosted backend without ranged access) or an unknown session. The
 /// frontend uses this to route transfers through the queue, leaving the rest
-/// on the byte-based path (PROD-010, #3567).
+/// on the byte-based path (#3567).
 #[tauri::command]
 pub async fn session_supports_transfer_queue(
     session_id: String,
@@ -1608,7 +1604,7 @@ pub async fn session_vscode_open_remote(
 pub struct SessionCapabilities {
     pub monitoring: bool,
     pub file_browser: bool,
-    /// Whether the session can list / terminate processes (PROD-0028). Gates the
+    /// Whether the session can list / terminate processes. Gates the
     /// frontend process table and its kill action.
     pub processes: bool,
 }
@@ -1653,7 +1649,7 @@ pub async fn session_get_capabilities(
     })
 }
 
-/// List the top processes for a session (PROD-0028).
+/// List the top processes for a session.
 ///
 /// Read-only: returns the top processes by CPU (capped by the core
 /// `MAX_PROCESSES`). Runs on whichever backend owns the session — a local shell
@@ -1778,7 +1774,7 @@ fn serial_line_error(err: termihub_core::connection::SerialLineError) -> Termina
     }
 }
 
-/// Terminate a process in a session (PROD-0028).
+/// Terminate a process in a session.
 ///
 /// Destructive. `signal` is limited to SIGTERM / SIGKILL and is delivered to the
 /// **exact** `pid` — never a name-matched sweep. The frontend gates this behind a
@@ -2066,7 +2062,7 @@ pub async fn attach_persistent_tab(
         .attach_persistent_tab(&connection_id, &tab_id, app_handle.clone())
         .await?;
     if attach.held_by_peer {
-        // SM-003 (#3404): another desktop holds the session — the tab rests in
+        // #3404: another desktop holds the session — the tab rests in
         // the explicit `Evicted` state with Reclaim, not an attach error.
         crate::session_projection::projection::fold_agent_session_held_by_peer(
             &app_handle,
@@ -2101,7 +2097,7 @@ pub async fn detach_persistent_tab(
 ///
 /// The bytes cross IPC as a base64 (standard alphabet, padded) string, which the
 /// frontend decodes in `src/services/api.ts`: the ~4–6x JSON number-array bloat
-/// on a buffer that can reach the 1 MiB ring-buffer ceiling is avoided (PERF-009).
+/// on a buffer that can reach the 1 MiB ring-buffer ceiling is avoided.
 #[tauri::command]
 pub async fn get_agent_session_buffer(
     session_id: String,
@@ -2178,7 +2174,7 @@ mod tests {
         );
     }
 
-    /// File bytes cross IPC as base64 (PERF-002): `session_read_file` returns
+    /// File bytes cross IPC as base64: `session_read_file` returns
     /// base64 and `session_write_file` accepts base64. The encode/decode pair
     /// must round-trip arbitrary bytes — including high bytes (>127) and
     /// non-UTF8 sequences — byte-for-byte, or file contents corrupt on save.
@@ -2206,7 +2202,7 @@ mod tests {
     }
 
     /// Malformed base64 on the write path is surfaced as an error, never a panic
-    /// or a silently truncated write (PERF-002).
+    /// or a silently truncated write.
     #[test]
     fn decode_file_bytes_rejects_invalid_base64() {
         assert!(decode_file_bytes("not valid base64!!!").is_err());
@@ -2230,7 +2226,7 @@ mod tests {
         assert_eq!(killed_disconnect_tab_id(false, None), None);
     }
 
-    /// After the ARCH-006/TAURI-008/ERR-008 Phase-2 retype, `is_ssh_key_encrypted`
+    /// After the Phase-2 retype, `is_ssh_key_encrypted`
     /// funnels the inner detector's `String` errors (and the spawn-blocking
     /// `JoinError`) into `TerminalError::InternalError`. The command must still
     /// surface the exact human text it produced before — only gaining the typed

@@ -1,4 +1,4 @@
-//! Wire format of the agent's structured stderr log side-band (#2854, OBS-004).
+//! Wire format of the agent's structured stderr log side-band (#2854).
 //!
 //! In `--stdio` mode the agent's **stdout** carries the JSON-RPC protocol and its
 //! **stderr** is captured by the desktop over the same SSH exec channel. The

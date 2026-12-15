@@ -16,7 +16,7 @@ import type { SavedConnection } from "@/types/connection";
 /**
  * The namespaced connection-type id a terminal-backend plugin registers, or
  * `undefined` for a plugin without a terminal backend. Sessions and saved
- * connections carry this id, not the bare manifest `connectionType` (PLG-007).
+ * connections carry this id, not the bare manifest `connectionType`.
  */
 export function pluginBackendTypeId(plugin: InstalledPlugin | undefined): string | undefined {
   const declared = plugin?.manifest.extensions.terminalBackend?.connectionType;

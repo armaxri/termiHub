@@ -1,4 +1,4 @@
-/** The hotkey of a trigger is pressed, not written, and says who else uses it (A-027). */
+/** The hotkey of a trigger is pressed, not written, and says who else uses it. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 
@@ -90,7 +90,7 @@ describe("the hotkey field", () => {
     expect(valueOf(FIELD)).toBe("");
   });
 
-  it("an empty one blocks Save (A-022)", async () => {
+  it("an empty one blocks Save", async () => {
     await open();
     click("automation-editor-save");
     await flushAsync();

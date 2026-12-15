@@ -1,6 +1,5 @@
 /**
- * Regression tests for the deterministic session-teardown defer (FEC-014 /
- * WA-FE-009).
+ * Regression tests for the deterministic session-teardown defer.
  *
  * On unmount the Terminal defers its backend teardown (persistent detach /
  * session close) so a React StrictMode dev unmount→remount — or any same-tick
@@ -149,7 +148,7 @@ async function settle() {
   });
 }
 
-describe("Terminal — deterministic session teardown (FEC-014)", () => {
+describe("Terminal — deterministic session teardown", () => {
   it("closes the backend session on a genuine unmount", async () => {
     act(() => {
       root.render(
@@ -308,7 +307,7 @@ describe("Terminal — deterministic session teardown (FEC-014)", () => {
   });
 });
 
-describe("Terminal — deterministic persistent-tab detach (FEC-014)", () => {
+describe("Terminal — deterministic persistent-tab detach", () => {
   const PERSISTENT_CONFIG = {
     type: "remote-session" as const,
     config: { agentId: "agent-1" },

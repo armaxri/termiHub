@@ -13,7 +13,7 @@
 #   2. hash to a SHA-256 embedded in <app-binary>. core/build.rs embeds the
 #      staged helper's digest (#1762) and the RDP adapter refuses a helper that
 #      does not match it, so this catches a bundling or signing step (the macOS
-#      ad-hoc re-sign, PKG-005; the AppImage patchelf, #4243) that rewrote the
+#      ad-hoc re-sign, the AppImage patchelf, #4243) that rewrote the
 #      file after staging.
 #
 # Exit status: 0 = all checks passed, 1 = a check failed, 2 = usage error.

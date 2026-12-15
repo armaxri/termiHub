@@ -538,7 +538,7 @@ fn the_drained_history_delta_is_append_only_between_resets() {
     ));
 }
 
-// ── The retained stats cache is bounded (#7329, REL-28) ──────────────────────
+// ── The retained stats cache is bounded (#7329) ──────────────────────────────
 
 /// Open, sample and close one monitor per session id, as closing tabs does.
 fn open_sample_close(store: &SystemMonitorStore, key: &str, cpu: f64) {

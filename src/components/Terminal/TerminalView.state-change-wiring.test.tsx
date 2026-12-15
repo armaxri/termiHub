@@ -1,6 +1,6 @@
 /**
  * Pins the wiring between TerminalView and the backend `agent-state-change`
- * event (TFE2-001, #4309): the `listen` callback hands each payload to the
+ * event (#4309): the `listen` callback hands each payload to the
  * real, separately tested handler in `agentStateHandlers`, and unmount
  * unlistens. The emitter-less `remote-state-change` listener is gone (#4344).
  */

@@ -1,5 +1,5 @@
 /**
- * Stats-line tests for the tunnel list item (PROD-037): an active tunnel surfaces
+ * Stats-line tests for the tunnel list item: an active tunnel surfaces
  * both the live active-connection count and the cumulative total-connection count
  * the stats already carry. Display-only — the counts flow straight from
  * `state.stats`; nothing here changes how they are collected. Since #5770 the
@@ -75,7 +75,7 @@ function connStat(): string | null {
 
 setupAgentsRegion();
 
-describe("TunnelListItem — connection stats (PROD-037)", () => {
+describe("TunnelListItem — connection stats", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -118,7 +118,7 @@ describe("TunnelListItem — connection stats (PROD-037)", () => {
   });
 });
 
-describe("TunnelListItem — live rate (PROD-038)", () => {
+describe("TunnelListItem — live rate", () => {
   beforeEach(() => {
     vi.useFakeTimers({
       toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "performance", "Date"],

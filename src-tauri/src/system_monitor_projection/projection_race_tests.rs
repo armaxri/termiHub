@@ -1,6 +1,6 @@
 //! Concurrency and cross-check tests for the incremental `system-monitors`
 //! publish (#3788, the #3780 pattern): folds racing a publish between its drain
-//! and its splice must neither trip the debug PERF-006 cross-check nor leave
+//! and its splice must neither trip the debug cross-check nor leave
 //! subscribers stale, and the cross-check must still catch (and resync) a
 //! genuine divergence.
 //!
@@ -174,7 +174,7 @@ fn seeded() -> (
 }
 
 /// The fixed publish exactly as a **release** build runs it: drain under the
-/// region lock, no PERF-006 ground truth. The hazard test below uses it so the
+/// region lock, no cross-check ground truth. The hazard test below uses it so the
 /// debug cross-check (which would itself detect — and heal — the stale region)
 /// does not mask what release subscribers would see.
 fn release_publish(projector: &Projector, store: &SystemMonitorStore) -> Option<u64> {
@@ -224,7 +224,7 @@ fn draining_outside_the_region_lock_would_resurrect_a_closed_monitor() {
 
 /// The debug-check TOCTOU, pinned deterministically: a fold lands on the store
 /// *after* this publish drained its delta. The publish must neither trip the
-/// PERF-006 cross-check nor lose the fold — the next publish carries it.
+/// cross-check nor lose the fold — the next publish carries it.
 #[test]
 fn a_fold_landing_after_the_drain_neither_trips_the_check_nor_is_lost() {
     let (store, projector, sink, view, version) = seeded();

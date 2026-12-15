@@ -172,7 +172,7 @@ import {
 
 export type { ConnectionTypeInfo };
 
-// Command DTOs generated from their Rust source via ts-rs (#3088, audit DUP-030/AGT-028).
+// Command DTOs generated from their Rust source via ts-rs (#3088).
 export type {
   AgentConnectionsData,
   AgentCoordinatedUpdateResult,
@@ -280,7 +280,7 @@ export async function createConnection(
 
 /**
  * Test (validate) a connection configuration **without saving it or opening a
- * live session** (UX-007). Establishes the connection to verify reachability +
+ * live session**. Establishes the connection to verify reachability +
  * credentials, then tears it down immediately — nothing is persisted and no tab
  * is opened.
  *
@@ -348,7 +348,7 @@ export function agentSessionSettings(
 
 /**
  * Test a {@link ConnectionConfig} without saving it — the {@link createTerminal}
- * analogue for validation (UX-007). Routes an agent (`remote-session`) config to
+ * analogue for validation. Routes an agent (`remote-session`) config to
  * its `agentId` + `sessionType` exactly as {@link createTerminal} does; a direct
  * config tests its `type` + `config`. See {@link testConnection}.
  */
@@ -622,7 +622,7 @@ export async function createTerminal(
  * image / mount is given, the backend honors the saved per-entry preference of
  * the entry addressed by `entryId` before falling back to the built-in defaults.
  *
- * `runtime` pins Docker or Podman — the Session Picker's choice (SI-3, #1366).
+ * `runtime` pins Docker or Podman — the Session Picker's choice (#1366).
  * Omit it to keep the pre-picker behaviour of auto-detecting whichever runtime
  * is installed.
  */
@@ -654,7 +654,7 @@ export async function resolveContainerSpawn(
  *   target path returned as `cdPath` to `cd` into after connect.
  *
  * `shell` names the specific target within the `kind` — a local shell name, or a
- * WSL distribution — as chosen in the Session Picker (SI-3, #1366). It outranks
+ * WSL distribution — as chosen in the Session Picker (#1366). It outranks
  * the `connection` / system-default fallbacks. Omit it to keep the pre-picker
  * behaviour of opening the system default.
  *
@@ -923,7 +923,7 @@ function decodeScrollback({ data, ...end }: ScrollbackReplay): SessionScrollback
  * JSON number-array — ~4–6x wire bloat plus a per-byte array allocation on a
  * buffer that can reach the 1 MiB ring-buffer ceiling); this wrapper decodes
  * them so callers still get raw bytes, byte-for-byte including high/non-UTF8
- * bytes (PERF-009).
+ * bytes.
  */
 export async function replaySessionScrollback(sessionId: string): Promise<SessionScrollback> {
   return decodeScrollback(
@@ -932,7 +932,7 @@ export async function replaySessionScrollback(sessionId: string): Promise<Sessio
 }
 
 /**
- * Enumerate the spawn targets the Session Picker can offer (SI-3, #1366).
+ * Enumerate the spawn targets the Session Picker can offer (#1366).
  * Called when the picker opens so it reflects the host's live state — shells,
  * WSL distributions and the images of whichever container runtimes respond.
  */
@@ -1002,7 +1002,7 @@ export async function sessionLoggingStatus(sessionId: SessionId): Promise<Sessio
 }
 
 /**
- * Pause or resume a session's output stream (PERF2-002, #4307). The terminal
+ * Pause or resume a session's output stream (#4307). The terminal
  * pauses when xterm.js falls too far behind and resumes once it has drained;
  * while paused the backend stops reading the session's output. Input is not
  * affected.
@@ -1038,7 +1038,7 @@ export async function closeTerminal(sessionId: SessionId, intentional = false): 
 
 /**
  * Explicitly **reclaim** a tab whose agent session another desktop took over
- * (SM-003, single-attach): a takeover attach that evicts the other desktop. The
+ * (single-attach): a takeover attach that evicts the other desktop. The
  * backend folds the tab's region entry `evicted → connected` on success.
  */
 export async function reclaimSession(tabId: string): Promise<void> {
@@ -1169,7 +1169,7 @@ export async function remoteDesktopGetClipboard(sessionId: SessionId): Promise<s
 }
 
 /**
- * Whether the session supports an image clipboard (PROD-021: RDP yes; VNC when
+ * Whether the session supports an image clipboard (RDP yes; VNC when
  * the server offers the Extended Clipboard `dib` format, #3472)
  * and the dimensions of the image the remote most recently copied, if any.
  * Ownership-gated in the backend: a non-owning window never sees the image.
@@ -1183,8 +1183,8 @@ export async function remoteDesktopClipboardImageStatus(
 }
 
 /**
- * Copy the image the remote most recently copied onto the local OS clipboard
- * (PROD-021). Resolves to its dimensions, or null when there is no remote image.
+ * Copy the image the remote most recently copied onto the local OS clipboard.
+ * Resolves to its dimensions, or null when there is no remote image.
  */
 export async function remoteDesktopCopyClipboardImage(
   sessionId: SessionId
@@ -1195,7 +1195,7 @@ export async function remoteDesktopCopyClipboardImage(
 }
 
 /**
- * Send the image on the local OS clipboard to the remote (PROD-021). Resolves to
+ * Send the image on the local OS clipboard to the remote. Resolves to
  * its dimensions, or null when the local clipboard holds no image. Rejects when
  * the image exceeds the size caps or the session has no image clipboard (a VNC
  * server without Extended Clipboard `dib`).
@@ -1491,7 +1491,7 @@ export async function detachPersistentTab(sessionId: SessionId, tabId: string): 
  * JSON number-array — ~4–6x wire bloat plus a per-byte array allocation on a
  * buffer that can reach the 1 MiB ring-buffer ceiling); this wrapper decodes
  * them so callers still get raw bytes, byte-for-byte including high/non-UTF8
- * bytes (PERF-009).
+ * bytes.
  */
 export async function getAgentSessionBuffer(sessionId: string): Promise<SessionScrollback> {
   return decodeScrollback(
@@ -1686,8 +1686,8 @@ export async function checkDockerAvailable(): Promise<boolean> {
 }
 
 /**
- * One container of the local runtime, as listed for the container picker
- * (PROD-017). Generated from the core `ContainerInfo` via ts-rs (#3088).
+ * One container of the local runtime, as listed for the container picker.
+ * Generated from the core `ContainerInfo` via ts-rs (#3088).
  */
 export type { DockerContainerInfo };
 
@@ -1831,7 +1831,7 @@ export async function deleteFolderFromBackend(id: string): Promise<void> {
 // completed-import counts plus the shared named credentials the import
 // carried, #3564) are generated from their Rust source of
 // truth via ts-rs and re-exported here so existing consumers keep importing them
-// from `@/services/api` (DUP-030).
+// from `@/services/api`.
 export type { ImportPreview, ConnectionImportResult };
 
 /** Type guard: whether a caught rejection is a structured {@link ImportError}. */
@@ -1895,7 +1895,7 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
 }
 
 /**
- * Change the durable log file's verbosity live, without a restart (OBS-009).
+ * Change the durable log file's verbosity live, without a restart.
  *
  * `level` is one of `off`/`error`/`warn`/`info`/`debug`/`trace`. Persistence is
  * separate — the caller also writes `fileLogLevel` into the settings document so
@@ -1912,7 +1912,7 @@ export async function getLogFilePath(): Promise<string | null> {
   return await invoke<string | null>("get_log_file_path");
 }
 
-/** The pending crash-report notice, or `null` when nothing crashed since last acknowledged (OBS-010). */
+/** The pending crash-report notice, or `null` when nothing crashed since last acknowledged. */
 export async function getCrashReportNotice(): Promise<CrashReportNotice | null> {
   return await invoke<CrashReportNotice | null>("get_crash_report_notice");
 }
@@ -2074,7 +2074,7 @@ export async function reloadExternalConnections(): Promise<SavedConnection[]> {
 // cancellation (`sftpCancelTransfer`) and the transfer event/queue types remain
 // under the `sftp` name, as they are protocol-agnostic (SFTP and FTP).
 
-// The transfer event/queue DTOs are generated via ts-rs (audit DUP-030, #3088)
+// The transfer event/queue DTOs are generated via ts-rs (#3088)
 // from the projection mirrors in `src-tauri/src/transfers_projection/store.rs`,
 // which deserialize exactly what core's `transfer-progress` payloads emit. The
 // #1336 rich `transfer-progress` fields stay optional.
@@ -2144,7 +2144,7 @@ export async function sftpCancelTransfer(transferId: string): Promise<void> {
  *
  * Resolves `true` when the transfer accepted the pause (a live queued SFTP or
  * FTP transfer) and `false` on a no-op — an unknown or already-finished id.
- * Callers must not report success on `false` (audit FEC-004 / UX-016).
+ * Callers must not report success on `false`.
  */
 export async function transferPause(transferId: string): Promise<boolean> {
   return await invoke<boolean>("transfer_pause", { transferId });
@@ -2260,14 +2260,14 @@ export async function dragOutStart(paths: string[]): Promise<DragOutResult> {
 
 /**
  * The reserved session id queued local copies run under (Rust
- * `LOCAL_TRANSFER_SESSION`, PARITY-004 #3567): they have no live session, so
+ * `LOCAL_TRANSFER_SESSION` #3567): they have no live session, so
  * their Transfer Queue rows are keyed on this instead.
  */
 export const LOCAL_TRANSFER_SESSION = "local";
 
 /**
  * Copy a file or directory on the local filesystem, through the transfer queue
- * when it is big enough to be worth tracking (PARITY-004 #3567, folders #3605).
+ * when it is big enough to be worth tracking (#3567, folders #3605).
  *
  * A file above the backend's direct-copy threshold (8 MiB) registers a queued
  * transfer — progress, pause/resume, cancel, retry — whose id and source path
@@ -2430,7 +2430,7 @@ export async function localReadFile(path: string): Promise<string> {
 /**
  * Get metadata (including size) for a single local file.
  *
- * Backs the editor's large-file guard (#PROD-014 / #PERF-002): the frontend
+ * Backs the editor's large-file guard: the frontend
  * stats before reading so it can warn instead of freezing on a huge file.
  * Mirrors {@link sessionStat} so local and remote share one guard path.
  */
@@ -2519,7 +2519,7 @@ export async function sessionListFiles(sessionId: string, path: string): Promise
  *
  * The backend ships the bytes as a compact base64 string over IPC (instead of a
  * JSON number-array — ~4x wire bloat plus a per-byte array allocation) and this
- * wrapper decodes them, so callers still get raw bytes (PERF-002).
+ * wrapper decodes them, so callers still get raw bytes.
  */
 export async function sessionReadFile(sessionId: string, path: string): Promise<Uint8Array> {
   const b64 = await invoke<string>("session_read_file", { sessionId, path });
@@ -2541,7 +2541,7 @@ export async function sessionStat(sessionId: string, path: string): Promise<File
  *
  * The bytes are base64-encoded before crossing IPC (instead of a JSON
  * number-array — ~4x wire bloat plus a per-byte array allocation); the backend
- * decodes them back to raw bytes before the write (PERF-002).
+ * decodes them back to raw bytes before the write.
  */
 export async function sessionWriteFile(
   sessionId: string,
@@ -2756,8 +2756,7 @@ export async function sessionFileCapabilities(sessionId: string): Promise<FileAt
 /**
  * Report whether a session can drive the rich transfer-queue model — i.e.
  * whether {@link sessionDownload} / {@link sessionUpload} register a tracked,
- * pausable/resumable transfer for it rather than a blocking byte-based fallback
- * (PROD-010).
+ * pausable/resumable transfer for it rather than a blocking byte-based fallback.
  *
  * `true` for an SFTP-backed (SSH) or FTP-backed session, `false` for a byte-based
  * backend (Docker / remote-agent) or an unknown session. The backend resolves the
@@ -2832,7 +2831,7 @@ export async function sessionUpload(
 
 /**
  * Stream a file from one session to another as ONE tracked transfer, with no
- * local staging file (PROD-0013; Docker ends since #3586).
+ * local staging file (Docker ends since #3586).
  *
  * Registers ONE background transfer on the rich queue model — reading the source
  * session (a dedicated SFTP channel, a streaming `docker exec`, or an agent's
@@ -2936,7 +2935,7 @@ export async function cancelAgentDeferredUpdate(agentId: string): Promise<boolea
 }
 
 /**
- * Request a coordinated agent update (#1602 / #1351, SI-5). The agent broadcasts
+ * Request a coordinated agent update (#1602 / #1351). The agent broadcasts
  * an `agent.update_pending` notice to every *other* connected host, gives them a
  * window to disconnect cleanly, then applies through the deferred-apply path —
  * never interrupting active sessions. Omit `binaryPath` to apply the agent's
@@ -3003,8 +3002,8 @@ export async function pruneDeadAgents(): Promise<string[]> {
  * Cancel an in-flight (still connecting) agent connect. Aborts the blocking
  * SSH + initialize handshake promptly instead of waiting out the connect
  * timeout; the backend then emits `disconnected` (single writer). No-op if the
- * connect already finished. Returns whether a connecting agent was found (G1,
- * #1235).
+ * connect already finished. Returns whether a connecting agent was found
+ * (#1235).
  */
 export async function cancelConnectAgent(agentId: string): Promise<boolean> {
   return await invoke<boolean>("cancel_connect_agent", { agentId });
@@ -3029,7 +3028,7 @@ export async function listAgentHostSessions(agentId: string): Promise<AgentHostS
 }
 
 /**
- * Explicitly take over an agent session another desktop holds (#3369, SM-003):
+ * Explicitly take over an agent session another desktop holds (#3369):
  * the other desktop is evicted ("Taken over by another desktop" + Reclaim).
  * Only call this from a confirmed user action; then open a tab bound to it.
  */
@@ -3284,7 +3283,7 @@ export async function serialLineControl(
 }
 
 /**
- * List the top processes on the session's host by CPU (PROD-0028).
+ * List the top processes on the session's host by CPU.
  *
  * Runs on whichever host owns the session (local machine, SSH/Docker/WSL target,
  * or — for an agent-hosted session — the agent). Rejects with a typed error when
@@ -3295,7 +3294,7 @@ export async function listProcesses(sessionId: string): Promise<ProcessInfo[]> {
 }
 
 /**
- * Terminate a process on the session's host (PROD-0028).
+ * Terminate a process on the session's host.
  *
  * Targets the exact `pid` with `signal` (one of the named {@link KillSignal}s,
  * #3209). Rejects with a typed, human-readable error on failure (no such
@@ -3416,7 +3415,7 @@ export async function unlockCredentialStore(password: string): Promise<void> {
 
 /**
  * Reset (delete) a corrupt master password credential store so it can be set up
- * again. Used to recover from an unreadable credentials file (G8, #1144).
+ * again. Used to recover from an unreadable credentials file (#1144).
  */
 export async function resetCredentialStore(): Promise<void> {
   await invoke("reset_credential_store");
@@ -3461,7 +3460,7 @@ export async function setAutoLockTimeout(minutes: number | null): Promise<void> 
   await invoke("set_auto_lock_timeout", { minutes });
 }
 
-// --- OS user verification + biometric unlock (#3433, PROD-064) ---
+// --- OS user verification + biometric unlock (#3433) ---
 
 /** What OS user verification can do here (never prompts). */
 export async function getOsAuthInfo(): Promise<OsAuthInfo> {
@@ -3510,7 +3509,7 @@ export async function unlockCredentialStoreBiometric(): Promise<void> {
   await invoke("unlock_credential_store_biometric");
 }
 
-// --- Credential vault export / import (PROD-063) ---
+// --- Credential vault export / import ---
 
 const VAULT_ERROR_KINDS: ReadonlySet<string> = new Set<VaultError["kind"]>([
   "wrongPassphrase",
@@ -3553,7 +3552,7 @@ export async function importCredentialVault(
   });
 }
 
-// --- Unified backup and restore (PROD-068) ---
+// --- Unified backup and restore ---
 
 /** List every section a backup can carry, with whether it exists here. */
 export async function listBackupSections(): Promise<BackupSectionInfo[]> {
@@ -3850,7 +3849,7 @@ export async function getAppInfo(): Promise<AppInfo> {
 
 /**
  * Return the bundled third-party license notices (THIRD_PARTY_NOTICES.txt), or
- * `null` when this build does not bundle them (dev builds — PKG-009).
+ * `null` when this build does not bundle them (dev builds).
  */
 export async function getThirdPartyNotices(): Promise<string | null> {
   return await invoke<string | null>("get_third_party_notices");
@@ -3944,7 +3943,7 @@ export async function assessPluginTrust(filePath: string): Promise<PluginTrustIn
  *
  * Replacing an installed plugin with an older version, a different build of the
  * same version, or an uncomparable version resolves to `confirmationRequired`
- * (nothing changed) unless `confirmVersionChange` is set (PLG-012).
+ * (nothing changed) unless `confirmVersionChange` is set.
  *
  * Replacing a plugin signed by one key with a package signed by another, or
  * with an unsigned package, resolves to `signerConfirmationRequired` (nothing
@@ -3968,7 +3967,7 @@ export async function installPlugin(
 
 /**
  * Check installed plugins that declare an `updateUrl` (or only `pluginId`) for a
- * newer version (PROD-051). Never downloads or installs anything.
+ * newer version. Never downloads or installs anything.
  */
 export async function checkPluginUpdates(pluginId?: string): Promise<PluginUpdateCheckResult[]> {
   return await invoke<PluginUpdateCheckResult[]>("check_plugin_updates", {
@@ -3986,7 +3985,7 @@ export async function downloadPluginUpdate(pluginId: string): Promise<string> {
 }
 
 /**
- * Fetch the configured curated plugin index (PROD-048) in the backend and
+ * Fetch the configured curated plugin index in the backend and
  * evaluate each entry's compatibility with this computer. Never downloads or
  * installs a plugin.
  */
@@ -4023,7 +4022,7 @@ export async function revokeTrustedPublisher(keyId: string): Promise<void> {
   await invoke("revoke_trusted_publisher", { keyId });
 }
 
-// ─── Native-plugin trust gate (SEC-002 / PLG-006 / ARCH-008) ─────────────────
+// ─── Native-plugin trust gate ────────────────────────────────────────────────
 //
 // Native plugins are third-party native code. They run in a sandboxed plugin
 // process (ADR-19), stay default-OFF, and load only after an explicit

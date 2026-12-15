@@ -98,7 +98,7 @@ describe("TerminalConnectionOverlay — timeouts", () => {
       connectTimeoutMessage("waiting-for-agent")
     );
     // Waiting on the parent agent is not the tab's own backend timing out, so
-    // it carries no typed timeout kind (I18N-009).
+    // it carries no typed timeout kind.
     expect(useAppStore.getState().terminalSpawnErrorKinds[TAB_ID]).toBeUndefined();
   });
 
@@ -129,7 +129,7 @@ describe("TerminalConnectionOverlay — timeouts", () => {
       connectTimeoutMessage("connecting")
     );
     // The client-side connect timeout is typed, so the overlay shows the
-    // backend-appropriate timeout hint without matching the message (I18N-009).
+    // backend-appropriate timeout hint without matching the message.
     expect(useAppStore.getState().terminalSpawnErrorKinds[TAB_ID]).toBe("timeout");
     expect(container.textContent).toContain("Check that the host is reachable");
   });

@@ -20,14 +20,14 @@ const MAX_BUFFER_SIZE: usize = 2000;
 const DEFAULT_LOG_DIRECTIVE: &str = "info,termihub=debug,termihub_lib=debug,termihub_core=debug,termihub_agent=debug,frontend=debug,plugin=debug,russh=warn";
 
 /// Static `tracing` target the desktop re-emits agent `--stdio` log records
-/// under (#2854, OBS-004). A callsite's target must be static, so the agent's
+/// under (#2854). A callsite's target must be static, so the agent's
 /// real target travels in the `agent_target` field; [`LogCaptureLayer`] puts it
 /// back as the LogViewer entry's target. Sits under `termihub_agent` so the
 /// default directive's `termihub_agent=debug` governs it.
 pub const AGENT_REEMIT_TARGET: &str = "termihub_agent::remote";
 
 /// Static `tracing` target the desktop re-emits frontend-forwarded log lines
-/// under (`record_frontend_log`, OBS-001). Such events carry the forwarding
+/// under (`record_frontend_log`). Such events carry the forwarding
 /// window's label in a `window` field, which [`LogCaptureLayer`] surfaces as
 /// [`LogEntry::window`] (#4535).
 pub const FRONTEND_LOG_TARGET: &str = "frontend";

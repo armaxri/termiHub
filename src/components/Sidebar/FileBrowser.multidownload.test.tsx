@@ -1,5 +1,5 @@
 /**
- * Tests for file multi-download (PROD-005).
+ * Tests for file multi-download.
  *
  * Selecting several entries and choosing "Download" from the multi-select
  * context menu must enqueue a download for each selected entry by reusing the
@@ -109,10 +109,10 @@ function argSrcPath(args?: InvokeArgs): string | undefined {
 }
 
 setupFileBrowsersRegion();
-// Size the virtualized list so its rows mount under jsdom (MOCK-008).
+// Size the virtualized list so its rows mount under jsdom.
 setupVirtualListSizing();
 
-describe("FileBrowser — multi-download (PROD-005)", () => {
+describe("FileBrowser — multi-download", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

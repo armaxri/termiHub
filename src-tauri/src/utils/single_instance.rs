@@ -1,9 +1,9 @@
 //! Single-instance enforcement (per user) for installed release builds.
 //!
 //! Running two copies of termiHub at once lets them clobber each other's shared
-//! config and last-session files: neither store takes a cross-process lock
-//! (finding PER-005), and `last_session` writes are last-writer-wins (finding
-//! SM-025, `workspace/last_session.rs`). Enforcing a single instance closes both
+//! config and last-session files: neither store takes a cross-process lock,
+//! and `last_session` writes are last-writer-wins
+//! (`workspace/last_session.rs`). Enforcing a single instance closes both
 //! races at the source — the second launch never writes the shared files at all,
 //! because it focuses the already-running window and exits.
 //!
@@ -62,7 +62,7 @@ pub fn should_enforce_single_instance(mode: &AppMode, is_debug: bool) -> bool {
 ///
 /// Best-effort and never fatal: a platform that refuses unminimize/show/focus
 /// (e.g. some Wayland compositors) still leaves the first instance running and
-/// the second exited, which is the property PER-005/SM-025 rely on.
+/// the second exited, which is the property single-instance enforcement relies on.
 ///
 /// Spawn/open-connection requests (`termiHub spawn …`) are forwarded to the
 /// running instance over a dedicated IPC channel *before* the Tauri builder is

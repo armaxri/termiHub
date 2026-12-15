@@ -83,7 +83,7 @@ function describeKind(failure: RunFailure): RunFailureText {
       return {
         reason: failure.reason ?? tf("runFailure.programRefused", { program: failure.program }),
         next: t("automationHistory.next.allow"),
-        // Nothing is wrong with the automation when its program was refused (C-003).
+        // Nothing is wrong with the automation when its program was refused.
         retryable: true,
       };
     case "programExit":

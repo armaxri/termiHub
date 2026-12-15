@@ -36,7 +36,7 @@ mod tests;
 pub const SPAWN_REQUEST_EVENT: &str = "spawn-request";
 
 /// Tauri event name emitted (to the frontend) for a [`SpawnRequest`] that asked
-/// for the interactive Session Picker via `--pick` (SI-3, #1366).
+/// for the interactive Session Picker via `--pick` (#1366).
 ///
 /// A picking request carries no decision yet, so it is routed away from
 /// [`SPAWN_REQUEST_EVENT`] — whose consumer opens a session immediately — and
@@ -60,11 +60,11 @@ pub const SPAWN_PICKER_REQUESTED_EVENT: &str = "spawn-picker-requested";
 pub enum SpawnKind {
     /// A "new container" spawn (Docker/Podman image + optional mount).
     Container,
-    /// A local-shell spawn (owned by the SI-2 open path).
+    /// A local-shell spawn (owned by the open path).
     Local,
-    /// A WSL spawn (owned by the SI-2 open path).
+    /// A WSL spawn (owned by the open path).
     Wsl,
-    /// An SSH spawn (owned by the SI-2 open path).
+    /// An SSH spawn (owned by the open path).
     Ssh,
     /// Kind not explicitly stated — resolve via presence-based inference. The
     /// default for older payloads and for CLI invocations that carry no
@@ -194,9 +194,9 @@ pub type SpawnHandler = std::sync::Arc<dyn Fn(SpawnRequest) -> SpawnResponse + S
 pub enum Command {
     /// `termiHub spawn ...` — forward or launch-and-handle a spawn request.
     Spawn(SpawnRequest),
-    /// `termiHub install-shell-integration` (stub until SI-5/6/7).
+    /// `termiHub install-shell-integration` (stub until).
     InstallShellIntegration,
-    /// `termiHub uninstall-shell-integration` (stub until SI-5/6/7).
+    /// `termiHub uninstall-shell-integration` (stub until).
     UninstallShellIntegration,
     /// No recognised spawn subcommand — proceed with a normal launch.
     None,

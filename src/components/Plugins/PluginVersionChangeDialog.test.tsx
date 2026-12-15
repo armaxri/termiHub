@@ -1,5 +1,5 @@
 /**
- * Tests for the plugin version-change confirmation copy (PLG-012): each risky
+ * Tests for the plugin version-change confirmation copy: each risky
  * kind names both versions so the user knows what they are replacing.
  */
 import { describe, it, expect } from "vitest";
@@ -17,7 +17,7 @@ function change(overrides: Partial<PluginVersionChange>): PluginVersionChange {
   };
 }
 
-describe("versionChangeCopy (PLG-012)", () => {
+describe("versionChangeCopy", () => {
   it("names both versions for a downgrade", () => {
     const copy = versionChangeCopy(change({}));
     expect(copy.title).toBe("Downgrade Acme?");

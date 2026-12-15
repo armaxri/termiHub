@@ -1,4 +1,4 @@
-"""Extended SSH infrastructure tests (ported from infrastructure/ssh-extended.test.js).
+"""Extended SSH infrastructure tests.
 
 Covers connecting without X11, that passwords are not persisted to the saved
 config, and that a connection is created for tunnel auto-start configuration.

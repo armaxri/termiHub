@@ -3,8 +3,8 @@
 /**
  * The result of [`install_plugin`]: either the plugin was installed, or the
  * install would replace the installed copy with an older / different /
- * uncomparable version and needs the user's explicit confirmation first
- * (PLG-012). Serialized with a `status` tag so the frontend can switch on it.
+ * uncomparable version and needs the user's explicit confirmation first.
+ * Serialized with a `status` tag so the frontend can switch on it.
  */
 export type InstallPluginResult = { "status": "installed", 
 /**

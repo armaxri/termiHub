@@ -1,5 +1,5 @@
 /**
- * Keyboard alternatives to dragging a tab-group chip (A11Y2-003, #4329).
+ * Keyboard alternatives to dragging a tab-group chip (#4329).
  *
  * Group order was drag-only. The chip's context menu (Shift+F10 / Menu key on
  * a focused chip) now offers Move left / Move right, which reorder the groups

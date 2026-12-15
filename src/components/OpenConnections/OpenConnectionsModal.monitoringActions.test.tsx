@@ -1,6 +1,6 @@
 /**
  * Monitoring-row actions of the Open Connections panel driven through the real
- * store actions down to the mocked backend commands (COV-015, #5275): setting
+ * store actions down to the mocked backend commands (#5275): setting
  * the refresh interval, pause/resume, retry, and killing one or every monitor.
  * Each action asserts the backend command it reaches and the toast the user
  * sees, on success and on failure.
@@ -104,7 +104,7 @@ function monitorEntry(key: string, patch: Partial<MonitoringEntry> = {}): Monito
 const KEY = "user@host:22";
 const OTHER = "root@nas:22";
 
-describe("OpenConnectionsModal — monitoring row actions reach the backend (COV-015)", () => {
+describe("OpenConnectionsModal — monitoring row actions reach the backend", () => {
   let container: HTMLDivElement;
   let root: Root;
   let transport: FakeMonitorTransport;

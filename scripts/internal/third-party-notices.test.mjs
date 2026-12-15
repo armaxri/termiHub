@@ -249,7 +249,7 @@ describe("NoticesBuilder", () => {
   });
 });
 
-// #4357 (SUP2-003): bundled fonts come from no lockfile, so the notices only
+// #4357: bundled fonts come from no lockfile, so the notices only
 // cover them through EXTERNAL_TEXTS. `notices:check` fails on an uncovered font.
 describe("fontNoticeProblems", () => {
   const texts = [{ file: "licenses/a.txt", fonts: ["public/fonts/A.ttf"] }, { file: "x.txt" }];

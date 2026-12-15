@@ -27,7 +27,7 @@ Response = dict[str, Any]
 
 # Every ``action`` the bridge understands — the Python mirror of the TypeScript
 # ``BridgeCommand`` union in ``src/testbridge/protocol.ts``. The contract test
-# (tests/test_bridge_protocol_contract.py, MOCK-010) fails when this set, the TS
+# (tests/test_bridge_protocol_contract.py) fails when this set, the TS
 # union, the in-app dispatcher, the Driver verbs in ``bridge.py`` or the fake
 # app's handler drift apart, so add a new command to all of them together.
 BRIDGE_ACTIONS: frozenset[str] = frozenset(
@@ -118,7 +118,7 @@ def decode_response(data: str) -> Optional[tuple[int, Response]]:
     return request_id, response
 
 
-# ── Multi-window routing (TIN-014, #3720) ────────────────────────────────────
+# ── Multi-window routing (#3720) ─────────────────────────────────────────────
 #
 # Each native window of the app is its own page with its own in-app bridge, so
 # each dials its own socket. The window names itself in the connection URL

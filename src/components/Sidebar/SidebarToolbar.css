@@ -1,5 +1,5 @@
 /**
- * Shared sidebar toolbar (actions bar) chrome (UISF-019).
+ * Shared sidebar toolbar (actions bar) chrome.
  *
  * Replaces the per-file `X-sidebar__actions` rule that every management sidebar
  * duplicated (macro / tunnel / workflow / workspace / server / recent-sessions).

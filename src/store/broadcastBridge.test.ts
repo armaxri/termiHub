@@ -121,7 +121,7 @@ describe("broadcast bridge — authoritative region", () => {
     expect(() => dispatchBroadcastIntentBestEffort("broadcast.stop", {})).not.toThrow();
   });
 
-  describe("version guard (FES-006)", () => {
+  describe("version guard", () => {
     it("applies the first snapshot, then a newer one, and drops a stale older one", () => {
       const v1: BroadcastView = { ...EMPTY_BROADCAST_VIEW, active: true, sourceTabId: "a" };
       const v2: BroadcastView = { ...EMPTY_BROADCAST_VIEW, active: true, sourceTabId: "b" };

@@ -1,5 +1,5 @@
 /**
- * The icon size scale (#6157, audit UI-028), in px, for lucide's `size` prop
+ * The icon size scale (#6157), in px, for lucide's `size` prop
  * and any component that draws a glyph at a size.
  *
  * Every icon names a tier — `<Plus size={ICON_SIZE.sm} />` — never a number;

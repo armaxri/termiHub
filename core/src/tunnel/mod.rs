@@ -36,7 +36,7 @@ pub use remote_forward::RemoteForwarder;
 use serde::{Deserialize, Serialize};
 
 /// Upper bound on the number of forwarded connections a single tunnel forwarder
-/// relays concurrently (CORE-027).
+/// relays concurrently.
 ///
 /// Each accepted connection ties up an SSH `direct-tcpip` channel, a relay task,
 /// and per-connection buffers. A local listener (a `-L` forward or a `-D` SOCKS

@@ -1,4 +1,4 @@
-//! The agent I/O task's single stop signal (#4366, WA-RS2-004).
+//! The agent I/O task's single stop signal (#4366).
 //!
 //! An agent connection used to carry an `alive: AtomicBool` that a user
 //! Disconnect, app shutdown or exhausted reconnect cleared, plus a separate

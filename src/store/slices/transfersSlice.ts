@@ -11,8 +11,8 @@ import { windowOwnsTransferSession } from "../windowHelpers";
 import { errorMessage } from "@/utils/errorMessage";
 
 /**
- * SFTP transfer domain slice — a cut of the appStore god-module split
- * (ARCH-001 / FES-011), following the first slice PR #2880.
+ * SFTP transfer domain slice — a cut of the appStore god-module split,
+ * following the first slice PR #2880.
  *
  * Two adjacent concerns live here:
  *

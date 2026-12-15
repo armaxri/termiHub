@@ -168,7 +168,7 @@ function seedTwoLiveGroups(): void {
 setupConnectionsRegion();
 setupAgentsRegion();
 
-describe("appStore — teardown live sessions before restore/launch (GAP G1, #1146)", () => {
+describe("appStore — teardown live sessions before restore/launch (#1146)", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();

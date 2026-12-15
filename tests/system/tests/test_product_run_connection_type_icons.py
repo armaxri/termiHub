@@ -2,13 +2,13 @@
 
 The UI review of run ``20261123T215628Z`` found:
 
-1. **R-069**: SSH rows used a key glyph, the same key the status bar's OS
+1. SSH rows used a key glyph, the same key the status bar's OS
    Keychain indicator and the credential chooser use for saved passwords.
-2. **R-151**: Telnet used a globe, which reads as the web, not a terminal
+2. Telnet used a globe, which reads as the web, not a terminal
    protocol.
-3. **R-130**: RDP used a plain monitor and VNC a screen-share monitor: close
+3. RDP used a plain monitor and VNC a screen-share monitor: close
    but different glyphs for the same concept.
-4. **R-148**: the jump-host row showed an unexplained ``⇆`` at its right end.
+4. The jump-host row showed an unexplained ``⇆`` at its right end.
 
 Run ``20261207T075611Z`` then found (#6697) that VNC's screen-share monitor and
 RDP's cog monitor still could not be told apart at 16px, that Telnet drew the

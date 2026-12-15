@@ -42,7 +42,7 @@ function sameKeys(a: KeyCombo, b: KeyCombo): boolean {
   return key(a) === key(b);
 }
 
-/** Who else answers to the keys, so that this automation does not start, or `null` (A-027). */
+/** Who else answers to the keys, so that this automation does not start, or `null`. */
 export function hotkeyConflict(
   binding: string,
   automations: readonly Automation[]
@@ -74,7 +74,7 @@ function refusal(combo: KeyCombo): string | null {
 }
 
 /**
- * The keys of a hotkey trigger, taken from what is pressed (A-027). Tab still
+ * The keys of a hotkey trigger, taken from what is pressed. Tab still
  * moves on and Escape still closes; Backspace clears. It says who else uses them.
  */
 export function HotkeyField({ index, binding, error, automations, onChange }: HotkeyFieldProps) {

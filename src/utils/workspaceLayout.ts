@@ -335,7 +335,7 @@ export function updateSplitSizes(
 // --- Panel tree building/capture for workspace launch ---
 
 function generatePanelId(): string {
-  // Globally unique by construction (#2868, mirroring the FES-004 tab-id fix): a
+  // Globally unique by construction (#2868, mirroring the tab-id fix): a
   // per-window monotonic counter collides across desktop windows, and panel ids
   // double as layout/session-region keys. The `ws-panel-` prefix stays for
   // debuggability. Old persisted `ws-panel-N` ids remain valid (ids are opaque).
@@ -343,7 +343,7 @@ function generatePanelId(): string {
 }
 
 function generateTabId(): string {
-  // Globally unique by construction (FES-004): a per-window monotonic counter
+  // Globally unique by construction: a per-window monotonic counter
   // collides across desktop windows, and tab ids double as cross-window /
   // shared-region keys. The `ws-tab-` prefix stays for debuggability.
   return newId("ws-tab");

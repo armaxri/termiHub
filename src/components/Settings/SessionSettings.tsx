@@ -26,7 +26,7 @@ interface SessionSettingsProps {
 /**
  * Settings panel section for session lifecycle: startup restore behavior and the
  * Recent Sessions history. Split out of the former overloaded "General" category
- * (UX-029) so users hunting for session/restore behavior can find it in the nav.
+ * so users hunting for session/restore behavior can find it in the nav.
  */
 export function SessionSettings({ settings, onChange, visibleFields }: SessionSettingsProps) {
   const historyCount = useAppStore((s) => s.sessionHistory.length);

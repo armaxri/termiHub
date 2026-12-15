@@ -6,7 +6,7 @@ import { readConfigBoolean, readConfigNumber, readConfigString } from "./connect
 
 /**
  * Validated conversions between the connection editor's form settings bag and
- * the generated {@link RemoteAgentConfig} DTO (FEC-008 follow-up #3162).
+ * the generated {@link RemoteAgentConfig} DTO (follow-up #3162).
  *
  * The remote-agent SSH transport is *not* a backend connection type — its form
  * is rendered from the static `AGENT_SCHEMA`, so the editor holds its state as
@@ -23,7 +23,7 @@ import { readConfigBoolean, readConfigNumber, readConfigString } from "./connect
  * field the form does not render (e.g. `agentPath`, `externalConnectionFiles`).
  *
  * A fully generated union that removes the hand-mirroring entirely is the
- * separate TS↔Rust codegen track (DUP-030).
+ * separate TS↔Rust codegen track.
  */
 
 /** Narrow an unknown value to the `RemoteAgentConfig.authMethod` union, defaulting to `"password"`. */

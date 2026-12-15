@@ -1,5 +1,5 @@
 /**
- * Form-migration tests for the TunnelEditor (UISF-011): after the move to
+ * Form-migration tests for the TunnelEditor: after the move to
  * react-hook-form + zod, a valid config for each tunnel type still submits the
  * exact `tunnelType` payload, switching the type resets its config to that
  * type's defaults, edited fields are persisted, and an invalid host/port blocks
@@ -86,7 +86,7 @@ async function flush() {
 
 setupConnectionsRegion();
 
-describe("TunnelEditor — form migration (UISF-011)", () => {
+describe("TunnelEditor — form migration", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -147,7 +147,7 @@ describe("TunnelEditor — form migration (UISF-011)", () => {
     const saved = vi.mocked(saveTunnel).mock.calls[0][0];
     expect(saved.tunnelType).toEqual({
       type: "remote",
-      // Open to nobody else (U-007).
+      // Open to nobody else.
       config: {
         remoteHost: "localhost",
         remotePort: 8080,

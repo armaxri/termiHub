@@ -35,7 +35,7 @@ pub const MSG_QUERY_BUFFER: u8 = 0x05;
 /// `state.json` is shared per-user across every `--stdio` worker (one per
 /// attached desktop, ADR-11). Without this hint the daemon evicts its current
 /// writer on every `accept`, so a second desktop's worker recovering sessions on
-/// startup silently steals the first desktop's live terminals (AGT-015). A
+/// startup silently steals the first desktop's live terminals. A
 /// worker that is *recovering* declares [`INTENT_RECOVERY`] and the daemon
 /// refuses to evict a still-attached live writer; a deliberate re-attach or the
 /// fresh spawn declares [`INTENT_TAKEOVER`] and keeps the historical behavior.
@@ -126,11 +126,11 @@ pub const OUTPUT_CREDIT_WINDOW: usize = 512 * 1024;
 pub const INTENT_TAKEOVER: u8 = 0x01;
 /// [`MSG_ATTACH_INTENT`] payload: this is a session-recovery connect — the daemon
 /// must REFUSE it (rather than evict) if a live writer is still attached, so a
-/// second worker never steals a peer's live session (AGT-015).
+/// second worker never steals a peer's live session.
 pub const INTENT_RECOVERY: u8 = 0x00;
 
 /// [`MSG_ERROR`] payload the daemon sends when it refuses an [`INTENT_RECOVERY`]
-/// connect because a live writer is already attached (AGT-015). The recovering
+/// connect because a live writer is already attached. The recovering
 /// worker matches this exact marker and leaves the session in the shared state
 /// for its live owner instead of tearing it down.
 pub const ERR_OWNED_BY_LIVE_PEER: &[u8] = b"AGT-015: session owned by a live connection";
@@ -147,8 +147,8 @@ pub const MSG_ERROR: u8 = 0x84;
 /// Daemon → Agent: daemon is ready to receive input.
 pub const MSG_READY: u8 = 0x85;
 /// Daemon → Agent: this connection has been **evicted** — another worker (another
-/// desktop) attached with [`INTENT_TAKEOVER`] and now owns the session (SM-003,
-/// single-attach). Empty payload. Sent to the incumbent writer immediately before
+/// desktop) attached with [`INTENT_TAKEOVER`] and now owns the session
+/// (single-attach). Empty payload. Sent to the incumbent writer immediately before
 /// the daemon drops its connection, so the evicted worker can report an explicit
 /// "taken over" state to its desktop instead of an ambiguous EOF.
 ///
@@ -304,8 +304,8 @@ const MAX_PAYLOAD_SIZE: u32 = 16 * 1024 * 1024;
 /// then wedges reaches it, at which point the caller fails the session so the
 /// normal reconnect/redrive path takes over.
 ///
-/// This is the contained, protocol-change-free half of #3015 (AGT-023
-/// follow-up): it catches the *mid-frame stall* class of wedged-but-connected
+/// This is the contained, protocol-change-free half of #3015: it
+/// catches the *mid-frame stall* class of wedged-but-connected
 /// peer. A peer that goes fully silent (sends no bytes at all) is caught by the
 /// application-level heartbeat instead (#3140, [`crate::daemon::heartbeat`]).
 pub const SESSION_MID_FRAME_TIMEOUT: Duration = Duration::from_secs(30);

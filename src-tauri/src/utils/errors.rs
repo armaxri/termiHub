@@ -6,7 +6,7 @@ use thiserror::Error;
 /// a `[thub-code:<code>] ` marker (see [`with_code`]), so the frontend
 /// classifies connection/agent errors **structurally by code** rather than by
 /// matching English message text — which is one localization or rewording away
-/// from silently misclassifying (I18N-002 / ERR-003).
+/// from silently misclassifying.
 ///
 /// This is the single Rust-side source of truth for the slugs. The frontend no
 /// longer hand-mirrors them: `classifyAgentError.ts` keys off the ts-rs-generated
@@ -81,7 +81,7 @@ fn strip_marker(s: &str) -> String {
 
 /// The stable, locale-independent machine code carried on the structured IPC
 /// error envelope (`{ code, message, details }`) that [`TerminalError`]
-/// serializes to (ARCH-006 / TAURI-008 / ERR-008).
+/// serializes to.
 ///
 /// Supersets the five pre-existing `[thub-code:*]` marker slugs (`auth_failed`,
 /// `unreachable`, `agent_missing`, `agent_outdated`, `already_connected` — see
@@ -132,24 +132,24 @@ pub enum IpcErrorCode {
     /// credential and just ask for a fresh code.
     SecondFactorFailed,
     /// A plain re-attach was refused because another desktop holds the agent
-    /// session (SM-003, #3404). The tab is shown "Taken over by another desktop"
+    /// session (#3404). The tab is shown "Taken over by another desktop"
     /// with Reclaim rather than an error.
     SessionHeldByPeer,
     /// A bounded remote operation (an SSH exec or SFTP transfer on an
     /// established session) hit its deadline because the server stopped
     /// responding (#3698). Also the code of a connect/handshake that timed out
-    /// (a core `ConnectFailureKind::Timeout`, I18N-009).
+    /// (a core `ConnectFailureKind::Timeout`).
     Timeout,
     /// SSH authentication through the SSH agent failed — the agent is not
-    /// running/reachable or could not complete the signature exchange
-    /// (I18N-009). Distinct from `auth_failed`: no credential was rejected, so
+    /// running/reachable or could not complete the signature exchange.
+    /// Distinct from `auth_failed`: no credential was rejected, so
     /// nothing stored may be discarded.
     AgentAuthFailed,
     /// The OS denied access to the connect target (e.g. a serial port), from a
-    /// core `ConnectFailureKind::PermissionDenied` (I18N-009).
+    /// core `ConnectFailureKind::PermissionDenied`.
     PermissionDenied,
     /// The connect target exists but is held by another application (e.g. a
-    /// serial port in use), from a core `ConnectFailureKind::Busy` (I18N-009).
+    /// serial port in use), from a core `ConnectFailureKind::Busy`.
     Busy,
     /// An unattended connect (a scheduled run, #3527) was refused because the
     /// server's host key is not already trusted. Nothing was rejected, so
@@ -163,7 +163,7 @@ pub enum IpcErrorCode {
     /// any reply arrived — as opposed to the agent answering with an
     /// application-level JSON-RPC error (`remote_error`, #2840). The agent
     /// self-update "Apply Now" flow reads this as the expected binary-swap
-    /// disconnect instead of parsing the message text (I18N-008).
+    /// disconnect instead of parsing the message text.
     AgentTransportClosed,
     /// An agent JSON-RPC request got **no reply** within its deadline while the
     /// transport was still up (#3959) — the agent never answered. Distinct from
@@ -271,7 +271,7 @@ impl IpcErrorCode {
         }
     }
 
-    /// Map a core `ConnectFailureKind` slug (I18N-009) to its code, so a typed
+    /// Map a core `ConnectFailureKind` slug to its code, so a typed
     /// connect failure tagged into a message keeps its kind across the IPC
     /// boundary.
     fn from_connect_failure_slug(slug: &str) -> Option<Self> {
@@ -281,7 +281,7 @@ impl IpcErrorCode {
             .map(Self::from_connect_failure_kind)
     }
 
-    /// The code for a typed core connect-failure kind (I18N-009). Exhaustive,
+    /// The code for a typed core connect-failure kind. Exhaustive,
     /// so a new core kind is a compile error here until it is given a code.
     pub fn from_connect_failure_kind(kind: termihub_core::errors::ConnectFailureKind) -> Self {
         use termihub_core::errors::ConnectFailureKind as K;
@@ -357,7 +357,7 @@ pub enum TerminalError {
     /// so the frontend can detect it structurally; the `{0}` payload remains the
     /// human message for display once the marker is stripped. The `auth_failed`
     /// code is mirrored on the frontend as `AUTH_FAILED_CODE` in
-    /// `src/utils/backendErrorCode.ts` (I18N-001 / ERR-003).
+    /// `src/utils/backendErrorCode.ts`.
     #[error("[thub-code:auth_failed] {0}")]
     AuthFailed(String),
 
@@ -424,12 +424,12 @@ pub enum TerminalError {
 
     /// A command's params failed to decode into their typed contract at the
     /// desktop command boundary (e.g. a frontend payload that drifted from the
-    /// shared agent DTO, AGT-028). Raised before anything reaches the agent.
+    /// shared agent DTO). Raised before anything reaches the agent.
     #[error("Invalid params: {0}")]
     InvalidParams(String),
 
     /// A plain (non-takeover) re-attach of an agent session was refused because
-    /// another desktop holds it (SM-003 single-attach, agent error
+    /// another desktop holds it (single-attach, agent error
     /// `SESSION_HELD_BY_OTHER`, #3404). Not a failure: the implicit re-attach
     /// paths fold the tab `Evicted` (with Reclaim) on it and never retry.
     #[error("{0}")]
@@ -500,7 +500,7 @@ pub enum TerminalError {
 impl TerminalError {
     /// A host-unreachable connection failure carrying the locale-independent
     /// [`codes::UNREACHABLE`] marker, so the frontend classifies it structurally
-    /// rather than by matching the "Connection failed" text (I18N-002 / ERR-003).
+    /// rather than by matching the "Connection failed" text.
     pub fn unreachable(message: impl std::fmt::Display) -> Self {
         TerminalError::ConnectionFailed(with_code(codes::UNREACHABLE, message))
     }
@@ -580,7 +580,7 @@ impl TerminalError {
         use IpcErrorCode as C;
         match self {
             TerminalError::SessionNotFound(_) => C::SessionNotFound,
-            // A typed connect-failure kind (I18N-009) rides in the message
+            // A typed connect-failure kind rides in the message
             // marker, set by `from_session_spawn` / `from_session_ssh`.
             TerminalError::SpawnFailed(msg) => marker_slug(msg)
                 .and_then(C::from_slug)
@@ -711,8 +711,8 @@ impl TerminalError {
             // credential rejection — no stored-credential discard (#3376).
             SessionError::SecondFactorFailed => TerminalError::SecondFactorFailed,
             SessionError::ConnectionFailed(msg) => TerminalError::unreachable(msg),
-            // Keep the typed connect-failure kind as the envelope `code`
-            // (I18N-009). Only its own description is tagged (#5183), not the
+            // Keep the typed connect-failure kind as the envelope `code`.
+            // Only its own description is tagged (#5183), not the
             // `Spawn failed:` rendering of the core variant.
             SessionError::Classified { kind, message } => {
                 TerminalError::SpawnFailed(with_code(kind.code(), message))
@@ -754,8 +754,8 @@ impl From<termihub_core::embedded_servers::service::EmbeddedServerError> for Ter
 }
 
 impl serde::Serialize for TerminalError {
-    /// Serialize as the structured IPC error envelope `{ code, message, details }`
-    /// (ARCH-006 / TAURI-008 / ERR-008), superseding the legacy flat string.
+    /// Serialize as the structured IPC error envelope `{ code, message, details }`,
+    /// superseding the legacy flat string.
     ///
     /// - `code` is the stable, locale-independent machine slug ([`IpcErrorCode`]).
     /// - `message` is today's human `Display` text with any `[thub-code:*]` marker
@@ -835,7 +835,7 @@ mod tests {
 
     /// Every typed core connect-failure kind survives both connect chokepoints
     /// as the envelope `code`, with the human message free of the machine
-    /// marker (I18N-009) and of the stacked variant prefixes (#5183) — which
+    /// marker and of the stacked variant prefixes (#5183) — which
     /// the logged `Display` text keeps.
     #[test]
     fn connect_failure_kind_maps_to_envelope_code_on_both_chokepoints() {
@@ -1099,7 +1099,7 @@ mod tests {
     /// A genuine auth rejection maps to the typed `AuthFailed` variant on both
     /// connect chokepoints, and the serialized IPC string carries the stable,
     /// locale-independent `auth_failed` code so the frontend never has to parse
-    /// the human message text (I18N-001).
+    /// the human message text.
     #[test]
     fn auth_failure_maps_to_typed_variant_and_carries_the_code() {
         for terminal_err in [
@@ -1132,7 +1132,7 @@ mod tests {
     /// A transport/protocol failure that merely occurred during the auth
     /// exchange is NOT an auth rejection: it must stay non-`AuthFailed` and must
     /// NOT carry the code, so the destructive credential discard never fires for
-    /// it (the inverse mis-fire I18N-001 warns about).
+    /// it (the inverse mis-fire).
     #[test]
     fn non_auth_session_error_does_not_carry_the_code() {
         let spawn = TerminalError::from_session_spawn(SessionError::SpawnFailed(
@@ -1181,7 +1181,7 @@ mod tests {
     /// Every coded connection/agent-error constructor tags its serialized string
     /// with the matching locale-independent `[thub-code:<code>]` marker, so the
     /// frontend classifies the category structurally regardless of the message
-    /// language (I18N-002 / ERR-003).
+    /// language.
     #[test]
     fn coded_constructors_carry_their_markers() {
         let cases = [
@@ -1234,7 +1234,7 @@ mod tests {
 
     /// The structured IPC envelope carries the stable machine `code` slug and a
     /// marker-stripped human `message` for representative `TerminalError`
-    /// variants (ARCH-006 / TAURI-008 / ERR-008), and reserves a null `details`.
+    /// variants, and reserves a null `details`.
     #[test]
     fn serializes_structured_envelope_with_code_and_stripped_message() {
         let cases = [

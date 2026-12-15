@@ -1,4 +1,4 @@
-"""Multi-window helpers (TIN-014, #3720).
+"""Multi-window helpers (#3720).
 
 ``WindowsUi`` drives the app's native-window journeys through the multi-window
 bridge: open a new window (the real "New Window" shortcut, #1902), move a live

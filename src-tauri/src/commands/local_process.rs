@@ -56,7 +56,7 @@ const DEFAULT_TIMEOUT_MS: u64 = 30_000;
 const MAX_TIMEOUT_MS: u64 = 600_000;
 
 /// Bound on buffered local-process output lines before the reader task applies
-/// backpressure (TAURI-014). Once this many lines are queued the reader `.await`s
+/// backpressure. Once this many lines are queued the reader `.await`s
 /// the send instead of growing the queue, which stalls the pipe read and lets the
 /// OS pipe buffer back the child off — bounding memory with **zero dropped
 /// output**. Output completeness is a correctness requirement here: a dropped line
@@ -450,7 +450,7 @@ where
         };
         let mut lines = BufReader::new(reader).lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            // Backpressure, never drop (TAURI-014): a full queue makes this
+            // Backpressure, never drop: a full queue makes this
             // `.await` rather than grow, throttling the read so the OS pipe backs
             // the child off. `send` errors only when the consumer is gone — the
             // process's output is no longer wanted, so stop reading then.
@@ -692,7 +692,7 @@ pub async fn run_local_process<R: Runtime>(
 
     // Forward streamed output lines to the frontend as events. Bounded so a
     // stalled frontend throttles the process reader (backpressure) rather than
-    // letting the queue grow without limit — TAURI-014. Output is never dropped.
+    // letting the queue grow without limit. Output is never dropped.
     let (tx, mut rx) = mpsc::channel::<(&'static str, String)>(LOCAL_PROCESS_OUTPUT_QUEUE_CAP);
     let emit_task = {
         let app = app_handle.clone();
@@ -1576,7 +1576,7 @@ mod tests {
         );
     }
 
-    /// TAURI-014: the output channel is bounded and applies **backpressure**, not
+    /// The output channel is bounded and applies **backpressure**, not
     /// dropping. A full buffer rejects an eager `try_send` (so the reader would
     /// `.await` instead of growing the queue); once the consumer drains, the held
     /// line is delivered — nothing is lost, and order is preserved.
@@ -1605,7 +1605,7 @@ mod tests {
         assert_eq!(rx.recv().await.unwrap(), ("stdout", "second".to_string()));
     }
 
-    /// TAURI-014: every produced line survives the bounded channel in order, even
+    /// Every produced line survives the bounded channel in order, even
     /// when the buffer is far smaller than the number of lines — the reader is
     /// throttled by backpressure, and no line is skipped or reordered.
     #[tokio::test]

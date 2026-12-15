@@ -122,7 +122,7 @@ export function parsePluginTheme(
     );
   }
   // Optional: a plugin may pin its on-accent foreground; otherwise it is
-  // derived from the accent by WCAG contrast (UI2-003).
+  // derived from the accent by WCAG contrast.
   const onAccent = stored.textOnAccent;
   colors.textOnAccent =
     typeof onAccent === "string" && onAccent.trim() !== ""

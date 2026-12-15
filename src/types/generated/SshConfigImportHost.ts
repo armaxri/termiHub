@@ -8,6 +8,6 @@
  * `proxy_jump` is the ordered, resolved hop chain (outermost → innermost,
  * matching the shipped chain order).
  *
- * Generated to TypeScript as `SshConfigImportHost` via ts-rs (audit DUP-030).
+ * Generated to TypeScript as `SshConfigImportHost` via ts-rs.
  */
 export type SshConfigImportHost = { name: string, proxyJump: Array<import("./JumpHostConfig").JumpHostConfig>, };

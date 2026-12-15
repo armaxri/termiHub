@@ -1,4 +1,4 @@
-//! End-to-end tests for native plugin ABI **1.1** (#3576, PLG-013/PLG-014)
+//! End-to-end tests for native plugin ABI **1.1** (#3576)
 //! with the fixture `cdylib`:
 //!
 //! * **Toolchain enforcement** — a plugin reporting another rustc, another

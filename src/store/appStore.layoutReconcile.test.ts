@@ -1,5 +1,5 @@
 /**
- * SM-024 (#3336) — the layout must reconcile, not freeze on a stale tree, when a
+ * (#3336) — the layout must reconcile, not freeze on a stale tree, when a
  * region view cannot be composed strictly (a view tab absent from `tabContent`).
  *
  * Before the fix the region→appStore mirror skipped any view `composeLayoutFromView`
@@ -141,7 +141,7 @@ afterEach(() => {
   teardown();
 });
 
-describe("SM-024 — rejected intent rollback does not strand appStore on a stale tree", () => {
+describe("rejected intent rollback does not strand appStore on a stale tree", () => {
   it("a rejected closeTab converges appStore back onto the region's tree", async () => {
     transport.reject = true;
     useAppStore.getState().closeTab("t2", "a");
@@ -157,7 +157,7 @@ describe("SM-024 — rejected intent rollback does not strand appStore on a stal
   });
 });
 
-describe("SM-024 — an authoritative view with a dangling tab reconciles", () => {
+describe("an authoritative view with a dangling tab reconciles", () => {
   it("applies the region's structure, dropping the tab it has no content for", async () => {
     // The authoritative region moves on: leaf `a` is reordered AND references a
     // tab (`ghost`) this client has no content for.
@@ -230,7 +230,7 @@ describe("SM-024 — an authoritative view with a dangling tab reconciles", () =
   });
 });
 
-describe("SM-024 — an empty / absent view keeps the last good tree", () => {
+describe("an empty / absent view keeps the last good tree", () => {
   it("ignores a view with no groups", async () => {
     const before = tabIds(layoutState().rootPanel);
     transport.seed({ groups: [], activeGroupId: "" });

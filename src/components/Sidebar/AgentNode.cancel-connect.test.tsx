@@ -1,5 +1,5 @@
 /**
- * Tests for the sidebar Cancel affordance on a connecting agent (G1, #1235).
+ * Tests for the sidebar Cancel affordance on a connecting agent (#1235).
  *
  * A `connecting` agent is no longer a dead-end: an inline Cancel button fires
  * cancel_connect_agent, which aborts the in-flight SSH + initialize handshake.
@@ -79,7 +79,7 @@ function makeAgent(overrides: Partial<RemoteAgentDefinition> = {}): RemoteAgentD
 let container: HTMLDivElement;
 let root: Root;
 
-describe("AgentNode — cancel connect (G1)", () => {
+describe("AgentNode — cancel connect", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

@@ -5,7 +5,7 @@ import { omitKey } from "../layoutHelpers";
 import type { LineEnding, TerminalOptions } from "@/types/terminal";
 
 /**
- * Per-tab runtime state slice (ARCH-001/FES-011, appStore god-module split via
+ * Per-tab runtime state slice (appStore god-module split via
  * #2881): the runtime-only per-tab maps keyed by tab id — the tracked working
  * directory (`tabCwds`), horizontal scrolling, per-connection terminal options and
  * tab color — plus their setters.

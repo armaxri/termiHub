@@ -1,5 +1,5 @@
 /**
- * Bounded rolling-history helpers (PROD-0030).
+ * Bounded rolling-history helpers.
  *
  * A fixed-capacity ring: appending past the cap drops the oldest sample so
  * memory stays bounded no matter how long a stream runs. Kept as pure functions

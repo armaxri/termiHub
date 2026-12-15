@@ -47,7 +47,7 @@ function describeSkipped(skipped: string[]): string {
 }
 
 /**
- * Start a local copy of `srcPath` to `destPath` (PARITY-004 #3567, folders
+ * Start a local copy of `srcPath` to `destPath` (#3567, folders
  * #3605): a large file — or each large file of a folder — runs through the
  * transfer queue with its own row seeded under {@link LOCAL_TRANSFER_SESSION};
  * small files, folders and symlinks are copied directly, and a folder's
@@ -204,7 +204,7 @@ export function useLocalFileSystem() {
     );
     if (!localPath) return;
     // A local Save-as: a large file is a queued copy (the backend also detects a
-    // folder and copies it directly); a direct copy owns its feedback (UX-017).
+    // folder and copies it directly); a direct copy owns its feedback.
     const saveCopy = async (): Promise<void> => {
       await runMaybeTrackedTransfer(`Save "${fileName}"`, () => copyLocal(filePath, localPath), {
         loading: `Saving ${fileName}…`,

@@ -1,5 +1,5 @@
 /**
- * Recognisable activity-bar glyphs (#5848, R-022): every item names itself
+ * Recognisable activity-bar glyphs (#5848): every item names itself
  * (accessible name, which is also its tooltip text) and tags its glyph with
  * `data-icon`; no two items share a glyph; Automations and the log viewer do
  * not draw the clapperboard and the scroll a first-time user could not place.

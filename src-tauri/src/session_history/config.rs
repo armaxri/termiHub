@@ -51,7 +51,7 @@ pub struct SessionHistoryStore {
     /// All recorded history entries (unordered on disk; sorted for display).
     pub entries: Vec<SessionHistoryEntry>,
     /// Unknown top-level keys, captured verbatim so an older app preserves
-    /// fields a newer version added rather than dropping them on save (PER-010).
+    /// fields a newer version added rather than dropping them on save.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, Value>,
 }
@@ -70,7 +70,7 @@ impl crate::utils::migrate::VersionedStore for SessionHistoryStore {
     const STORE_NAME: &'static str = "session-history.json";
     const CURRENT_VERSION: u32 = 1;
 
-    /// Per-entry salvage (PER-004): drop only the individually-corrupt history
+    /// Per-entry salvage: drop only the individually-corrupt history
     /// entries instead of resetting the whole browsable history.
     fn salvage(value: serde_json::Value, file_name: &str) -> crate::utils::migrate::Salvage<Self> {
         crate::utils::migrate::salvage_list_store::<Self, SessionHistoryEntry>(

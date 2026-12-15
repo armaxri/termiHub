@@ -54,7 +54,7 @@
 .panel-drop-zone__preview {
   position: absolute;
   pointer-events: none;
-  /* Track the active theme accent instead of a fixed VS-Code blue (UI-003). */
+  /* Track the active theme accent instead of a fixed VS-Code blue. */
   background-color: color-mix(in srgb, var(--accent-color) 15%, transparent);
   border: 2px solid color-mix(in srgb, var(--accent-color) 50%, transparent);
   border-radius: var(--radius-sm);

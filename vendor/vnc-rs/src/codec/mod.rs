@@ -109,7 +109,7 @@ pub(crate) fn encoded_len(len: u32) -> Result<usize, VncError> {
 
 /// `value << shift`, or `0` when the (server-influenced) shift is out of range.
 /// A plain `<<` panics for `shift >= 32` under overflow checks, which termiHub
-/// enables in release builds (ERR-010).
+/// enables in release builds.
 fn shl_or_zero(value: u32, shift: u8) -> u32 {
     value.checked_shl(u32::from(shift)).unwrap_or(0)
 }

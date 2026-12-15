@@ -77,7 +77,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { bindAppStore } from "./appStoreHandle";
 import { installStoreSubscriptions } from "./storeSubscriptions";
 
-// The module-level helpers live in their own modules (ARCH-001/FES-011, #2881) so
+// The module-level helpers live in their own modules (#2881) so
 // the slices import them without pulling in this root store; they are
 // re-exported here so every existing `@/store/appStore` import keeps working.
 export { collectLiveTabs, getComposedLayout, getActiveTab } from "./layoutHelpers";
@@ -244,7 +244,7 @@ export interface AppState
     LayoutPersistenceSlice {
   /**
    * Explicitly **reclaim** a tab whose session another desktop/window took over
-   * (SM-003, single-attach): the one user action that leaves the sticky `evicted`
+   * (single-attach): the one user action that leaves the sticky `evicted`
    * state. Performs a takeover attach (evicting the other side); the backend folds
    * the region `evicted → connected`. On failure the tab stays evicted and an
    * error toast explains why — nothing retries automatically. Resolves `true` on
@@ -254,8 +254,8 @@ export interface AppState
 }
 
 /**
- * The root store: a composition of the domain slices under `./slices/` (#2077,
- * ARCH-001/FES-011 via #2881), each spread in with the shared `set` / `get`. Only
+ * The root store: a composition of the domain slices under `./slices/` (#2077
+ * via #2881), each spread in with the shared `set` / `get`. Only
  * `reclaimSession` stays inline: the takeover audit (#3395) pins the one
  * takeover-attach call site to this file.
  */

@@ -1,5 +1,5 @@
 /**
- * How far a run is, in the one wording every place uses (B-002): a step-by-step run
+ * How far a run is, in the one wording every place uses: a step-by-step run
  * says the step it is at, a run that types keys says the share that was typed. All
  * **pure**.
  */
@@ -15,7 +15,7 @@ export function stepProgress(completed: number, total: number): string {
   return `Step ${currentStep(completed, total)} of ${total}`;
 }
 
-/** The share that was typed, in percent: the parts of a recording are keys and pastes (A-003). */
+/** The share that was typed, in percent: the parts of a recording are keys and pastes. */
 export function typedPercent(typed: number, total: number): number {
   return total > 0 ? Math.floor((typed / total) * 100) : 0;
 }

@@ -1,6 +1,6 @@
 #![cfg(feature = "docker")]
 //! Live integration tests for the streaming Docker transfer executor
-//! (PARITY-004, #3567).
+//! (#3567).
 //!
 //! Each test starts its own throwaway `alpine:3` container (busybox userland —
 //! the minimal-tools case), streams a multi-MiB file through

@@ -19,7 +19,7 @@ import { typedProgress } from "@/utils/runProgress";
 import { describeFailedRun } from "./runFailureText";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 
-/** Who or what started a run; a schedule by its name (A-039). */
+/** Who or what started a run; a schedule by its name. */
 export function automationRunStarter(origin: AutomationRunOrigin, schedule?: string): string {
   switch (origin) {
     case "manual":
@@ -349,7 +349,7 @@ type RunAutomation = Pick<Automation, "steps" | "triggers" | "parameters" | "leg
 
 /**
  * Whether the run counted what was typed (keys and pastes), not steps: the
- * automation only types. Its numbers mean nothing to a user then (A-003).
+ * automation only types. Its numbers mean nothing to a user then.
  */
 function countsTyped(run: Pick<AutomationRun, "total">, automation: RunAutomation): boolean {
   return (
@@ -410,7 +410,7 @@ export function nextStepAfter(
   return describeFailedRun(run)?.next ?? null;
 }
 
-/** What to do about a scheduled time at which nothing ran (B-033), or `null`. */
+/** What to do about a scheduled time at which nothing ran, or `null`. */
 export function nextStepAfterGap(gap: Pick<AttemptSummary, "kind" | "reason">): string | null {
   if (gap.kind === "missed") return t("schedule.next.missed");
   const closed = t("schedule.skip.noneOpen");

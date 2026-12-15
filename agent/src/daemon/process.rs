@@ -45,7 +45,7 @@ const MAX_PROCESS_REQUESTS_IN_FLIGHT: usize = 4;
 const MAX_SERIAL_LINE_REQUESTS_IN_FLIGHT: usize = 8;
 
 /// Default ring buffer size (1 MiB); derived from the shared core default so the
-/// daemon and core agree on a single value (DUP-006).
+/// daemon and core agree on a single value.
 const DEFAULT_BUFFER_SIZE: usize = DEFAULT_BUFFER_CAPACITY;
 
 /// Env var bounding how long a session daemon may run with **no worker
@@ -94,7 +94,7 @@ fn detached_timeout_from_env() -> Option<Duration> {
 /// The spawning worker exports the already-validated id from
 /// `connection.create` so the daemon's own log lines join the desktop's
 /// `termihub.log` under the same `agent_session` span the worker's create path
-/// uses (OBS-004). Unset means the session was created without one — the
+/// uses. Unset means the session was created without one — the
 /// daemon then logs exactly as before, minus the field.
 pub const CORRELATION_ID_ENV: &str = "TERMIHUB_CORRELATION_ID";
 
@@ -154,7 +154,7 @@ impl DaemonConfig {
     /// connection config carries resolved plaintext secrets (SSH/VNC/RDP/FTP
     /// passwords and key passphrases), and an env var is world-readable for the
     /// same user via `/proc/<pid>/environ` for the process's whole lifetime,
-    /// which the `0o600` on `state.json` cannot cover (AGT-021). Stdin is a
+    /// which the `0o600` on `state.json` cannot cover. Stdin is a
     /// private pipe between the spawning worker and this daemon.
     ///
     /// Required env vars:
@@ -199,7 +199,7 @@ impl DaemonConfig {
 ///
 /// The spawning worker writes the settings JSON to this daemon's stdin pipe and
 /// then closes it; we read the whole stream and parse it. This keeps plaintext
-/// secrets out of the environment (AGT-021) — stdin is a private channel, unlike
+/// secrets out of the environment — stdin is a private channel, unlike
 /// `/proc/<pid>/environ`. An empty stream (no settings supplied) parses to an
 /// empty object, preserving the previous env-absent default; a non-empty but
 /// malformed stream is a hard error so a broken handoff fails the connect
@@ -235,7 +235,7 @@ pub async fn run_daemon(session_id: &str) -> anyhow::Result<()> {
     // Read the connection settings from stdin BEFORE anything else: the
     // spawning worker writes the settings JSON to our stdin and closes it, and
     // we must drain that pipe to EOF. Doing it up front keeps the secret-bearing
-    // config off the environment (AGT-021).
+    // config off the environment.
     let settings = read_settings_from_stdin()?;
     let config = DaemonConfig::from_env(session_id, settings)?;
 
@@ -247,7 +247,7 @@ pub async fn run_daemon(session_id: &str) -> anyhow::Result<()> {
     }
 
     // Log the whole session under the desktop's correlation id when the
-    // worker handed one over (#3782, OBS-004).
+    // worker handed one over (#3782).
     let span = daemon_session_span(&config, correlation_id_from_env().as_deref());
     run_daemon_session(config).instrument(span).await
 }
@@ -997,7 +997,7 @@ async fn daemon_loop_traced(
         else {
             continue;
         };
-        // AGT-015: `state.json` is shared per-user across every `--stdio` worker
+        // `state.json` is shared per-user across every `--stdio` worker
         // (one per attached desktop, ADR-11). A worker recovering sessions on
         // startup must never evict a session another *live* worker is actively
         // attached to — otherwise opening a second desktop steals the first
@@ -1011,14 +1011,14 @@ async fn daemon_loop_traced(
         let decision = decide_attach(agent_writer.is_some(), intent);
         match decision {
             AttachDecision::RefuseOwnedByLivePeer => {
-                // OBS-012: log the ownership decision so a
+                // Log the ownership decision so a
                 // "my session vanished" report is explicable —
                 // here the incumbent live writer keeps it.
                 if intent == Some(INTENT_RECOVERY) {
                     info!(
                         session_id,
                         "Refusing recovery connect: a live writer is still \
-                         attached, leaving the session with its owner (AGT-015)"
+                         attached, leaving the session with its owner"
                     );
                 } else {
                     info!(
@@ -1038,7 +1038,7 @@ async fn daemon_loop_traced(
                 continue;
             }
             AttachDecision::EvictAndTakeover => {
-                // OBS-012: a takeover is about to displace the
+                // A takeover is about to displace the
                 // current live writer (another desktop taking the
                 // session over). Record it at WARN so the loser's
                 // "session disappeared" is traceable to a
@@ -1046,9 +1046,9 @@ async fn daemon_loop_traced(
                 warn!(
                     session_id,
                     "Takeover connect is evicting the current live writer \
-                     for this session (OBS-012)"
+                     for this session"
                 );
-                // SM-003 (single-attach): tell the incumbent it was
+                // (single-attach): tell the incumbent it was
                 // evicted *before* its connection is dropped below,
                 // so its desktop folds an explicit "taken over"
                 // state rather than an ambiguous drop.
@@ -1351,7 +1351,7 @@ fn route_monitoring_request(
     }
 }
 
-/// Longest a refused recovery connect (AGT-015) is held open after its refusal
+/// Longest a refused recovery connect is held open after its refusal
 /// is written, waiting for the refused worker to hang up first.
 ///
 /// A worker writes its capabilities frame right after its attach intent and
@@ -1363,12 +1363,12 @@ fn route_monitoring_request(
 /// stops a worker that never does from holding the connection.
 const REFUSAL_LINGER: Duration = Duration::from_secs(2);
 
-/// Progress bound on the refusal write to a refused worker (AGT-015). The
+/// Progress bound on the refusal write to a refused worker. The
 /// frame is tiny and normally lands in the socket buffer at once; the bound only
 /// stops a worker that is not reading from holding the refusal task.
 const REFUSAL_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// Answer a refused recovery connect (AGT-015) with [`ERR_OWNED_BY_LIVE_PEER`],
+/// Answer a refused recovery connect with [`ERR_OWNED_BY_LIVE_PEER`],
 /// off the loop (#3890), then hold the connection open — discarding whatever
 /// the worker still sends — until the worker hangs up or [`REFUSAL_LINGER`]
 /// passes, so the worker's own handshake writes never meet a closed connection.
@@ -1388,7 +1388,7 @@ async fn refuse_connection(mut read_half: BoxedReader, mut write_half: BoxedWrit
 }
 
 /// Send [`MSG_EVICTED`] to the current writer, if any, as a takeover drops it
-/// (SM-003, single-attach). The frame joins the end of the incumbent's queue,
+/// (single-attach). The frame joins the end of the incumbent's queue,
 /// which drains off the loop before its connection closes (#3890).
 ///
 /// The queue drains in full while the incumbent keeps reading (#4409): an
@@ -1496,7 +1496,7 @@ async fn agent_reader_loop(
                         }
                     },
                     MSG_FILE_WRITE_DATA => AgentCommand::FileData(frame.payload),
-                    // AGT-015: an attach-intent hint is only meaningful at accept
+                    // An attach-intent hint is only meaningful at accept
                     // time. On the fast path (no writer was attached) it is read
                     // here as the first frame instead — ignore it.
                     MSG_ATTACH_INTENT => continue,
@@ -1549,7 +1549,7 @@ async fn agent_reader_loop(
 /// What to do with a newly-accepted agent connection, given whether a live
 /// writer is already attached and the newcomer's declared attach intent.
 ///
-/// Extracted so the AGT-015 / OBS-012 ownership decision — refuse a recovery
+/// Extracted so the ownership decision — refuse a recovery
 /// connect vs. evict-and-take-over vs. plain fresh attach — is unit-testable and
 /// has a single, logged decision point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1558,10 +1558,10 @@ enum AttachDecision {
     FreshAttach,
     /// A live writer is attached and the newcomer did not declare a takeover (a
     /// recovery connect, or no or an unknown intent): refuse it and leave the
-    /// session with its current owner (AGT-015, #3932).
+    /// session with its current owner (#3932).
     RefuseOwnedByLivePeer,
     /// A live writer is attached and the newcomer declared a takeover: evict
-    /// the incumbent and hand the session over (OBS-012 logs this).
+    /// the incumbent and hand the session over (and logs it).
     EvictAndTakeover,
 }
 
@@ -1594,8 +1594,8 @@ fn decide_attach(writer_attached: bool, intent: Option<u8>) -> AttachDecision {
 /// `MSG_READY`, so a silent worker hears its refusal before it gives up.
 ///
 /// There is deliberately no fallback for a worker that never sends an intent:
-/// the desktop and agent ship version-matched and no released worker predates
-/// AGT-015, so a silent newcomer is only ever a current worker running late.
+/// the desktop and agent ship version-matched and every released worker sends
+/// one, so a silent newcomer is only ever a current worker running late.
 const ATTACH_INTENT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How long a newly-attached worker has to declare its capabilities
@@ -1809,7 +1809,7 @@ pub(crate) mod tests {
         assert!(restarted > started);
     }
 
-    // ── attach-ownership decision (AGT-015 / OBS-012) ─────────────────
+    // ── attach-ownership decision ─────────────────────────────────────
 
     #[test]
     fn decide_attach_fresh_when_no_writer_attached() {
@@ -1822,7 +1822,7 @@ pub(crate) mod tests {
 
     #[test]
     fn decide_attach_refuses_recovery_when_writer_attached() {
-        // A recovery connect must not steal a live peer's session (AGT-015).
+        // A recovery connect must not steal a live peer's session.
         assert_eq!(
             decide_attach(true, Some(INTENT_RECOVERY)),
             AttachDecision::RefuseOwnedByLivePeer
@@ -1831,7 +1831,7 @@ pub(crate) mod tests {
 
     #[test]
     fn decide_attach_evicts_only_on_a_declared_takeover() {
-        // A declared takeover evicts the incumbent — the OBS-012 eviction that
+        // A declared takeover evicts the incumbent — the eviction that
         // must be logged.
         assert_eq!(
             decide_attach(true, Some(INTENT_TAKEOVER)),
@@ -2174,7 +2174,7 @@ pub(crate) mod tests {
     /// handshake (#4409).
     mod takeover_race_tests;
 
-    // ── AGT-015: owner-scoped recovery guard ────────────────────────────
+    // ── Owner-scoped recovery guard ─────────────────────────────────────
     //
     // These drive the real `daemon_loop` over a real endpoint with real
     // `DaemonClient` connects, proving the daemon never evicts a live writer for
@@ -2314,7 +2314,7 @@ pub(crate) mod tests {
             (handle, out_tx)
         }
 
-        /// The core AGT-015 invariant: while a live writer is attached, a recovery
+        /// The core single-owner invariant: while a live writer is attached, a recovery
         /// connect (a second desktop's worker) is REFUSED — the daemon keeps the
         /// live writer instead of evicting it.
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2389,7 +2389,7 @@ pub(crate) mod tests {
             assert!(client_b.is_alive(), "the taking-over writer must be alive");
         }
 
-        // ── SM-003: single-attach eviction ──────────────────────────────
+        // ── Single-attach eviction ──────────────────────────────────────
 
         type NotificationRx =
             tokio::sync::mpsc::UnboundedReceiver<crate::protocol::messages::JsonRpcNotification>;
@@ -2517,7 +2517,7 @@ pub(crate) mod tests {
                 .expect("the owner controls the session");
         }
 
-        /// Backward compatibility: an incumbent that predates SM-003 sees the new
+        /// Compatibility: an incumbent that does not know the eviction frame sees the new
         /// frame as one unknown type followed by the same EOF it always got, so it
         /// falls back to today's drop handling.
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2564,7 +2564,7 @@ pub(crate) mod tests {
         }
     }
 
-    // ── correlation id in daemon logs (#3782, OBS-004) ────────────────
+    // ── correlation id in daemon logs (#3782) ─────────────────────────
 
     /// A `Write` sink shared with the test, so formatted log lines can be read
     /// back after the daemon code under test ran.

@@ -111,7 +111,7 @@ fn publishing_an_unchanged_host_emits_nothing() {
     );
 }
 
-/// ARCH2-003 (#4373): the publisher is an `AppTasks`-owned loop. It is tracked
+/// #4373: the publisher is an `AppTasks`-owned loop. It is tracked
 /// while it runs, and shutdown cancels it and waits for its thread to end, so
 /// it never publishes after teardown.
 #[tokio::test]

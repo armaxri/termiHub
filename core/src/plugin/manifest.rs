@@ -96,8 +96,8 @@ pub struct ConnectionPolicyManifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional, type = "number"))]
     pub connect_timeout_ms: Option<u64>,
-    /// Opt in to dialling the local machine and private networks (SEC2-005,
-    /// #4367): loopback (`127/8`, `::1`), RFC 1918, shared address space
+    /// Opt in to dialling the local machine and private networks
+    /// (#4367): loopback (`127/8`, `::1`), RFC 1918, shared address space
     /// (`100.64/10`) and IPv6 unique-local (`fc00::/7`). Without it the bridge
     /// refuses those targets. Link-local, unspecified, broadcast and cloud
     /// metadata addresses stay refused either way (see
@@ -213,7 +213,7 @@ pub struct TerminalBackendExtension {
     /// crate — later issues drive the schema-based config form.
     #[cfg_attr(test, ts(type = "import(\"../plugin\").JsonSchema"))]
     pub config_schema: serde_json::Value,
-    /// Multi-platform native libraries (PLG-011): Rust target triple → the
+    /// Multi-platform native libraries: Rust target triple → the
     /// library's `/`-separated path inside the package (under `backend/`,
     /// conventionally `backend/<triple>/<lib>`). The host loads only the entry
     /// for its own triple (see `super::platform`).
@@ -344,8 +344,8 @@ pub struct PluginManifest {
     pub name: String,
     /// Plugin version string. Should be a [semantic version](https://semver.org)
     /// (`"1.4.0"`): the install path compares it against the installed copy
-    /// and requires confirmation for a downgrade or an uncomparable version
-    /// (PLG-012). It is not otherwise interpreted.
+    /// and requires confirmation for a downgrade or an uncomparable version.
+    /// It is not otherwise interpreted.
     pub version: String,
     /// Plugin author.
     pub author: String,
@@ -356,7 +356,7 @@ pub struct PluginManifest {
     /// Declared plugin ABI version, as `"major.minor"`.
     ///
     /// A **mirror** of the one authoritative version — the native plugin ABI
-    /// ([`CURRENT_PLUGIN_ABI_VERSION`], PLG-002) — never an independent number.
+    /// ([`CURRENT_PLUGIN_ABI_VERSION`]) — never an independent number.
     /// It gates install/enable for every plugin (so an incompatible plugin is
     /// shown as incompatible instead of failing at load), and for a native
     /// backend the loader additionally requires it to equal the ABI the library
@@ -389,7 +389,7 @@ pub struct PluginManifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub settings: Option<BTreeMap<String, PluginSettingSchema>>,
-    /// Optional HTTPS URL of the plugin's update document (PROD-051), used by
+    /// Optional HTTPS URL of the plugin's update document, used by
     /// the opt-in "Check for updates" — see `super::update_check`. Absent
     /// means the plugin never reports updates. Never triggers an install by
     /// itself.
@@ -511,24 +511,23 @@ pub enum ManifestValidationError {
     NoExtensions,
     /// `terminalBackend.connectionType` is empty, too long, or contains a
     /// character outside `[A-Za-z0-9._-]` (notably `:`, the separator of the
-    /// namespaced `plugin:<id>:<connectionType>` registry id — PLG-007).
+    /// namespaced `plugin:<id>:<connectionType>` registry id).
     #[error(
         "plugin manifest `terminalBackend.connectionType` must be 1-{MAX_CONNECTION_TYPE_LEN} \
          characters of letters, digits, `.`, `_` or `-` (got `{0}`)"
     )]
     InvalidConnectionType(String),
-    /// `updateUrl` is not an acceptable HTTPS URL (PROD-051).
+    /// `updateUrl` is not an acceptable HTTPS URL.
     #[error("plugin manifest `updateUrl` `{0}` is invalid: {1}")]
     InvalidUpdateUrl(String, String),
-    /// A `terminalBackend.libraries` key is not a well-formed Rust target triple
-    /// (PLG-011).
+    /// A `terminalBackend.libraries` key is not a well-formed Rust target triple.
     #[error(
         "plugin manifest `terminalBackend.libraries` key `{0}` is not a valid target triple \
          (1-{MAX_TARGET_TRIPLE_LEN} characters of lowercase letters, digits, `_`, `.` or `-`)"
     )]
     InvalidTargetTriple(String),
     /// A `terminalBackend.libraries` value is not a safe relative path under
-    /// `backend/` (PLG-011).
+    /// `backend/`.
     #[error(
         "plugin manifest `terminalBackend.libraries[{triple}]` path `{path}` must be a relative \
          `/`-separated path under `backend/`"
@@ -566,7 +565,7 @@ pub enum ManifestValidationError {
         /// The largest accepted value.
         max: u64,
     },
-    /// Two `terminalBackend.libraries` entries point at the same file (PLG-011):
+    /// Two `terminalBackend.libraries` entries point at the same file:
     /// each platform must carry its own library.
     #[error(
         "plugin manifest `terminalBackend.libraries` maps both `{first}` and `{second}` to `{path}`"
@@ -598,7 +597,7 @@ pub fn is_valid_plugin_id(id: &str) -> bool {
     validate_plugin_id(id).is_ok()
 }
 
-/// Validate a `terminalBackend.libraries` map (PLG-011): every key a well-formed
+/// Validate a `terminalBackend.libraries` map: every key a well-formed
 /// target triple, every value a safe relative path under `backend/`, and no two
 /// platforms sharing one file.
 fn validate_libraries(libraries: &BTreeMap<String, String>) -> Result<(), ManifestValidationError> {
@@ -629,7 +628,7 @@ pub const MAX_CONNECTION_TYPE_LEN: usize = 64;
 
 /// A declared `connectionType` must be 1..=[`MAX_CONNECTION_TYPE_LEN`] chars of
 /// `[A-Za-z0-9._-]`. It becomes the last segment of the stable registry id
-/// `plugin:<plugin-id>:<connectionType>` (PLG-007), so it must not contain the
+/// `plugin:<plugin-id>:<connectionType>`, so it must not contain the
 /// `:` separator or anything that could make that id ambiguous.
 fn validate_connection_type(connection_type: &str) -> Result<(), ManifestValidationError> {
     let ok = !connection_type.is_empty()
@@ -880,7 +879,7 @@ mod tests {
     }
 
     /// `valid_manifest_json` with a `libraries` map spliced into its terminal
-    /// backend (PLG-011).
+    /// backend.
     fn with_libraries(map_json: &str) -> String {
         valid_manifest_json().replace(
             "\"connectionType\": \"k8s-exec\",",
@@ -1065,7 +1064,7 @@ mod tests {
         parse_manifest(&json).expect("filesystemPaths is a valid shape")
     }
 
-    /// PLG2-001 / SEC2-001: an empty, `.`, relative, root or traversing
+    /// An empty, `.`, relative, root or traversing
     /// `filesystemPaths` entry is refused when the manifest is validated, so a
     /// package declaring one never installs.
     #[test]
@@ -1271,7 +1270,7 @@ mod tests {
         // Every complete manifest in the guide (a block carrying `apiVersion`)
         // must pass the same checks a real plugin does: strict parsing, semantic
         // validation, and the permission checks `PluginHost::load` runs. An
-        // author who copies the example must get a plugin that loads (PLG2-003).
+        // author who copies the example must get a plugin that loads.
         let manifests: Vec<String> = doc_json_blocks()
             .into_iter()
             .filter(|b| b.contains("\"apiVersion\""))

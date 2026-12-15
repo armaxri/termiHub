@@ -33,7 +33,7 @@ const fire: ScheduleFire = {
   catchUp: false,
 };
 
-describe("handleScheduleFire (PROD-043)", () => {
+describe("handleScheduleFire", () => {
   beforeEach(() => {
     mocks.reportScheduleRun.mockReset();
     mocks.executeScheduledRun.mockReset();

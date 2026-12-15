@@ -1,6 +1,6 @@
 /**
  * The tab-level "Run on" is shown only for a tool it applies to: an HTTP monitor
- * chooses its machine per monitor, so its tab has none (F-009). Where it shows,
+ * chooses its machine per monitor, so its tab has none. Where it shows,
  * it sits right below the tool's heading, never above it (#7089).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

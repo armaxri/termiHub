@@ -8,8 +8,7 @@
 //!    config directory once — folding in the external override, portable mode,
 //!    and any temp-dir fallback — and manages it here, so every storage module
 //!    reads that one explicit value. This is the threaded channel that replaced
-//!    the app mutating a process-global `TERMIHUB_CONFIG_DIR` on itself
-//!    (WA-RS-011);
+//!    the app mutating a process-global `TERMIHUB_CONFIG_DIR` on itself;
 //! 2. an explicit external `TERMIHUB_CONFIG_DIR` override (a public, documented
 //!    knob used by the system-test harness, the README, and power users). It is
 //!    read directly only before the managed override exists — the pre-init CLI
@@ -36,7 +35,7 @@ use super::portable::detect_app_mode;
 ///
 /// This is the explicit channel that replaced the app writing the portable
 /// `data/` directory (or a temp fallback) into its own process-global
-/// `TERMIHUB_CONFIG_DIR` environment variable (WA-RS-011). `run()`'s setup
+/// `TERMIHUB_CONFIG_DIR` environment variable. `run()`'s setup
 /// resolves the directory — external override → portable data dir → OS default,
 /// with a temp-dir fallback — and hands it here via `app.manage(..)`. Every
 /// storage module's [`resolve_config_dir`] then reads this one value instead of
@@ -97,7 +96,7 @@ pub fn resolve_app_config_dir<R: Runtime>(handle: &AppHandle<R>) -> Result<PathB
     //    — folding in the external override, portable mode, and any temp-dir
     //    fallback — and publishes it as managed `ConfigDirOverride` state. When
     //    present it is authoritative: this is the explicit channel that replaced
-    //    the app self-mutating `TERMIHUB_CONFIG_DIR` (WA-RS-011).
+    //    the app self-mutating `TERMIHUB_CONFIG_DIR`.
     if let Some(override_dir) = handle.try_state::<ConfigDirOverride>() {
         return Ok(override_dir.0.clone());
     }
@@ -138,8 +137,8 @@ fn standalone_config_dir(
 
 /// Outcome of [`create_dir_with_fallback`].
 ///
-/// Startup must never panic just because a directory could not be created
-/// (ERR-004 / WA-RS-003): read-only portable media, a locked-down profile, a
+/// Startup must never panic just because a directory could not be created:
+/// read-only portable media, a locked-down profile, a
 /// full disk, or a config path that exists as a file are all realistic. This
 /// reports what happened so the caller can log it and keep going.
 #[derive(Debug)]

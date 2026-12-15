@@ -23,7 +23,7 @@ import type {
   RemoteDesktopCertPromptPayload,
 } from "@/types/remoteDesktop";
 // Wire event payloads generated from their Rust source of truth (the emitting
-// structs in `src-tauri/src/`) via ts-rs (audit DUP-030 / MOCK-010, #3088),
+// structs in `src-tauri/src/`) via ts-rs (#3088),
 // replacing the hand-written mirror interfaces this file used to declare.
 import type { TerminalOutputEvent } from "@/types/generated/TerminalOutputEvent";
 import type { TerminalExitEvent } from "@/types/generated/TerminalExitEvent";
@@ -72,7 +72,7 @@ export function base64ToBytes(b64: string): Uint8Array {
  * 0x00–0xFF (high bytes and non-UTF8 sequences survive intact); an empty array
  * encodes to the empty string. Used to ship file bytes over IPC as a compact
  * base64 string instead of serde's JSON number-array (~4x bloat), on the
- * `session_write_file` write path (PERF-002).
+ * `session_write_file` write path.
  *
  * Chunks the `String.fromCharCode` calls to avoid the argument-count limit that
  * a single spread over a multi-megabyte buffer would hit.
@@ -270,11 +270,11 @@ export async function onPluginsChanged(callback: () => void): Promise<UnlistenFn
   return await listen(TAURI_EVENT.pluginChanged, () => callback());
 }
 
-/** Payload for {@link onSessionOwnershipSuperseded} (SM-026). */
+/** Payload for {@link onSessionOwnershipSuperseded}. */
 export type SessionOwnershipSupersededPayload = OwnershipSupersededPayload;
 
 /**
- * Listen for a **targeted** `session-ownership-superseded` event (SM-026):
+ * Listen for a **targeted** `session-ownership-superseded` event:
  * another window just claimed a session this window was rendering, so this window
  * has silently lost the right to resize that session's terminal (the backend
  * `may_resize` guard now denies it). The backend emits this only to the
@@ -775,7 +775,7 @@ export async function onLogEntry(callback: (entry: LogEntry) => void): Promise<U
  *
  * The callback receives `auto`: `true` when the store auto-locked after
  * inactivity, `false` for a manual/mode-switch lock. This lets callers toast
- * only on auto-lock (G7, #1144) without double-toasting the manual lock.
+ * only on auto-lock (#1144) without double-toasting the manual lock.
  */
 export async function onCredentialStoreLocked(
   callback: (auto: boolean) => void
@@ -1034,7 +1034,7 @@ export async function onSpawnRequest(
 }
 
 /**
- * Subscribe to `spawn-picker-requested` events (SI-3, #1366). Emitted instead of
+ * Subscribe to `spawn-picker-requested` events (#1366). Emitted instead of
  * `spawn-request` when an invocation asked for the interactive Session Picker
  * (`--pick`), so the target is chosen before anything is opened. The payload is
  * the same {@link SpawnRequestPayload}, carrying the request's `location`,

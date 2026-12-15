@@ -70,7 +70,7 @@ const restoreRegion = setupRestoreCohortRegion();
 const mockSave = vi.mocked(saveLastSession);
 const mockLoad = vi.mocked(loadLastSession);
 
-describe("appStore — auto-save mid-restore guard (GAP G5, #1146)", () => {
+describe("appStore — auto-save mid-restore guard (#1146)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLoad.mockResolvedValue(null);

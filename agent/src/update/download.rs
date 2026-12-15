@@ -8,7 +8,7 @@
 //! corrupt binary is never left on disk to be executed.
 //!
 //! On top of that, the `.sig` sidecar must carry a valid Ed25519 signature from
-//! the compiled-in release key (AGT-005, #3213 — see [`super::signature`]). A
+//! the compiled-in release key (#3213 — see [`super::signature`]). A
 //! release-built agent refuses a binary with no signature asset; the verified
 //! signature is returned so the apply path can re-verify it before the swap.
 
@@ -24,9 +24,9 @@ use super::signature::{signature_sidecar_path, SignaturePolicy};
 /// A staged binary that passed both the checksum and the signature check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifiedDownload {
-    /// Lowercase-hex SHA-256 of the staged bytes (AGT-004).
+    /// Lowercase-hex SHA-256 of the staged bytes.
     pub sha256: String,
-    /// The verified base64 signature (AGT-005), or `None` only when a debug
+    /// The verified base64 signature, or `None` only when a debug
     /// build's unsigned allowance let an unsigned binary through.
     pub signature: Option<String>,
 }
@@ -45,7 +45,7 @@ async fn download_to_file(client: &reqwest::Client, url: &str, dest: &Path) -> R
         .with_context(|| format!("failed to read response body for {url}"))?;
     if let Some(parent) = dest.parent() {
         // Owner-only (0700) so no other local user can swap the staged binary
-        // (AGT2-002, #4287).
+        // (#4287).
         super::staged::ensure_private_dir(parent)
             .with_context(|| format!("failed to create staging directory {}", parent.display()))?;
     }
@@ -61,7 +61,7 @@ async fn download_to_file(client: &reqwest::Client, url: &str, dest: &Path) -> R
 /// On success `dest` holds the verified binary and its sidecars sit next to it
 /// (`<dest>.sha256`, `<dest>.sig`), and the verified digest and signature are
 /// returned so the caller can thread them to the apply path for re-verification
-/// before the swap (AGT-004 / AGT-005). On any failure every file is removed and
+/// before the swap. On any failure every file is removed and
 /// an error is returned. A release with no published checksum is rejected, and
 /// under a strict `policy` (every release build) so is one without a valid
 /// signature — self-update never installs an unverifiable binary.
@@ -213,7 +213,7 @@ mod tests {
     }
 
     /// The debug-build policy: the checksum-focused tests below serve no
-    /// signature and rely on the dev allowance, exactly as before AGT-005.
+    /// signature and rely on the dev allowance.
     fn dev_policy() -> SignaturePolicy {
         SignaturePolicy::for_build()
     }
@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(std::fs::read(&dest).unwrap(), b"abc");
         assert!(checksum_sidecar_path(&dest).is_file());
         // The verified digest is returned so it can be threaded to the apply
-        // path for re-verification before the swap (AGT-004).
+        // path for re-verification before the swap.
         assert_eq!(digest, SHA256_OF_ABC);
     }
 
@@ -318,7 +318,7 @@ mod tests {
         );
     }
 
-    // ── AGT-005: signature sidecar (#3213) ────────────────────────────────
+    // ── Signature sidecar (#3213) ─────────────────────────────────────────
 
     #[tokio::test]
     async fn stages_and_returns_a_validly_signed_binary() {

@@ -1,4 +1,4 @@
-//! Efficient byte transport across the Tauri IPC boundary (PERF-009).
+//! Efficient byte transport across the Tauri IPC boundary.
 //!
 //! Tauri IPC is JSON-string based, so a `Vec<u8>` returned from a command is
 //! serialized as serde's default JSON number-array (`[104, 101, ...]`) — one
@@ -9,7 +9,7 @@
 //! serialize and parse.
 //!
 //! [`encode_bytes_base64`] mirrors the terminal-output hot path (#2072) and the
-//! remote file transport (PERF-002): the bytes cross IPC as a compact base64
+//! remote file transport: the bytes cross IPC as a compact base64
 //! (standard alphabet, padded) string that the frontend decodes with
 //! `base64ToBytes` in `src/services/events.ts`. base64 is ~1.33 bytes/byte with
 //! no per-element overhead and is byte-for-byte faithful for **all** values
@@ -33,7 +33,7 @@ mod tests {
     use super::encode_bytes_base64;
     use base64::Engine;
 
-    /// Scrollback / agent-buffer bytes cross IPC as base64 (PERF-009). The
+    /// Scrollback / agent-buffer bytes cross IPC as base64. The
     /// encoding must round-trip arbitrary bytes — including high bytes (>127)
     /// and non-UTF8 sequences — byte-for-byte, or terminal scrollback corrupts
     /// on replay. Decoding here mirrors the frontend's `base64ToBytes`.

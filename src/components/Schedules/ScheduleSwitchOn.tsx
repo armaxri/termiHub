@@ -13,7 +13,7 @@ export interface ScheduleSwitchOnProps {
 }
 
 /**
- * Asks before a schedule is first switched on (PROD-043): which hosts, what is typed
+ * Asks before a schedule is first switched on: which hosts, what is typed
  * there and when. One place for the list's switch and for "Save and switch on…".
  */
 export function ScheduleSwitchOn({ schedule, onDone }: ScheduleSwitchOnProps) {

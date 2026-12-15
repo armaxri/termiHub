@@ -46,7 +46,7 @@ export function useCredentialStoreEvents(): void {
   // proactively — only do so when credentials are actually needed (see the
   // unlock-needed handler below). On an inactivity auto-lock (auto=true),
   // show a low-key toast so the user knows why the next connect re-prompts
-  // (G7, #1144). A manual lock (auto=false) is already confirmed by the
+  // (#1144). A manual lock (auto=false) is already confirmed by the
   // indicator, so it stays silent to avoid a double-toast.
   useTauriSubscription(
     onCredentialStoreLocked,

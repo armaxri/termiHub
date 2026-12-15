@@ -9,7 +9,7 @@ rust-version.workspace = true
 # its missing per-crate license field (the repo is MIT, see /LICENSE).
 publish = false
 
-# Why a separate crate (#4322, DUP2-004): core and the plugin runner each built
+# Why a separate crate (#4322): core and the plugin runner each built
 # their own current-user DACL with duplicated unsafe FFI, and the copies drifted
 # (only the runner's kept the `TOKEN_USER` buffer aligned). The helper cannot
 # live in core, because core's dependency on the runner is optional and the

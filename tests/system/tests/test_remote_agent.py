@@ -1,4 +1,4 @@
-"""Remote-agent infrastructure — ported from ``infrastructure/remote-agent.test.js`` (#974).
+"""Remote-agent infrastructure (#974).
 
 Covers the remote-agent flows that are exercisable without a fully deployed
 agent: creating a remote-agent definition, the connection-error feedback dialog
@@ -12,7 +12,7 @@ The original WebdriverIO suite asserted with ``if (await x.isExisting())`` guard
 so its checks passed vacuously when the dialog/menu never appeared; this port
 **waits** for each dialog/menu, so the assertions are real.
 
-Divergences from the original, by design:
+By design:
 
 * **Remote agents are created via the New Remote Agent (+) button**, not a
   "remote" connection-editor type — that type was removed, and the dedicated

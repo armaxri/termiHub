@@ -1,4 +1,4 @@
-"""Graphical remote-desktop (VNC/RDP) tab helpers (TIN-006).
+"""Graphical remote-desktop (VNC/RDP) tab helpers.
 
 ``RemoteDesktopUi`` creates a VNC connection through the real connection editor,
 reads the shared remote-desktop tab's lifecycle from the overlays it renders,

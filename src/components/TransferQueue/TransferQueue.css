@@ -281,7 +281,7 @@
 }
 
 /*
- * Compact variant (UX-020 / #2905): the file-browser sidebar footer is far
+ * Compact variant (#2905): the file-browser sidebar footer is far
  * narrower (~250–350px) than the docked panel, so the wide multi-column row is
  * restacked as a two-line row — a head line (direction, name, percent/status,
  * controls) over a full-width progress bar — while reusing the same tokens,
@@ -336,7 +336,7 @@
   white-space: nowrap;
 }
 
-/* Overall rate + ETA (PROD-038), pushed to the left of the footer actions. */
+/* Overall rate + ETA, pushed to the left of the footer actions. */
 .transfer-queue__throughput {
   margin-right: auto;
   align-self: center;

@@ -1,4 +1,4 @@
-//! Persisted run history for the one-shot network diagnostic tools (PROD-032).
+//! Persisted run history for the one-shot network diagnostic tools.
 //!
 //! Ping, traceroute, port scan, ping sweep, DNS lookup, open ports and
 //! Wake-on-LAN results used to live only in a panel's React state, so they
@@ -120,7 +120,7 @@ pub struct NetworkToolHistoryStore {
     /// All recorded runs, oldest first (append order). Displayed newest-first.
     pub runs: Vec<NetworkToolRun>,
     /// Unknown top-level keys, captured verbatim so an older app preserves
-    /// fields a newer version added rather than dropping them on save (PER-010).
+    /// fields a newer version added rather than dropping them on save.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -143,7 +143,7 @@ impl crate::utils::migrate::VersionedStore for NetworkToolHistoryStore {
     const STORE_NAME: &'static str = "network-tool-history.json";
     const CURRENT_VERSION: u32 = 1;
 
-    /// Per-entry salvage (PER-004): drop only the individually-corrupt run
+    /// Per-entry salvage: drop only the individually-corrupt run
     /// records instead of resetting the whole history.
     fn salvage(value: serde_json::Value, file_name: &str) -> crate::utils::migrate::Salvage<Self> {
         crate::utils::migrate::salvage_list_store::<Self, NetworkToolRun>(value, file_name, "runs")

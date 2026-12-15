@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Release integration gate (WA-CI-004, WA-CI-024, #3652).
+// Release integration gate (#3652).
 //
 // Per-PR CI deliberately runs a slim lane (#3325/#3326): the Python bridge
 // integration lane, the Docker fixture lane and the agent live/Docker suites do
@@ -38,7 +38,7 @@ import { isMainModule } from "./is-main-module.mjs";
  *   matrix and "Agent Live Tests (Windows, serial)". Only a `push` run counts —
  *   a pull_request run is path-filtered and never keyed to the merge commit.
  * - dev-build.yml's push run is the full cross-platform app build (every
- *   bundle target, CI-015). Build (below) is Linux only and the Release
+ *   bundle target). Build (below) is Linux only and the Release
  *   workflow only builds after create-release, so without this a commit whose
  *   full build is red could still be tagged. It is cancel-in-progress, so a run
  *   superseded by a newer push concludes `cancelled` and fails the gate — re-run

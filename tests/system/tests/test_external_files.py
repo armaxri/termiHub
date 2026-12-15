@@ -1,7 +1,6 @@
 """External connection files & SSH key-path input.
 
-Ported from ``tests/e2e/external-files.test.js`` onto the Python bridge harness
-(#809). Covers MT-CONN-21 (manual SSH key-path entry) and MT-CONN-22 / MT-CONN-31
+Runs on the Python bridge harness (#809). Covers MT-CONN-21 (manual SSH key-path entry) and MT-CONN-22 / MT-CONN-31
 (the External Connection Files settings section and its actions).
 
 The key-path field is a React-controlled ``KeyPathInput``, so its live value is

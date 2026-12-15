@@ -96,7 +96,7 @@ function useRowsBelow(list: HTMLElement | null, rows: unknown): number {
 export const TRANSFER_PANEL_AUTO_COLLAPSE_MS = 3000;
 
 /**
- * Collapse the panel once its work is done (#5625, R-028): a moment after every
+ * Collapse the panel once its work is done (#5625): a moment after every
  * transfer has **completed**, the panel minimizes into the status-bar indicator
  * so it stops taking room from the terminal. Failed or cancelled rows keep it
  * open — they need the user's attention.
@@ -176,7 +176,7 @@ export function TransferQueue() {
   const throughput = useMemo(() => summarizeQueueThroughput(entries), [entries]);
 
   // The per-row control handlers are shared with the file-browser footer so both
-  // surfaces drive one control language (UX-020) with honest FEC-004 / UX-016
+  // surfaces drive one control language with honest
   // feedback (success only on a real state change, info on a no-op, error toast
   // on rejection). See {@link useTransferControls}.
   const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();

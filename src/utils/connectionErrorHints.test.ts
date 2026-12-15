@@ -173,7 +173,7 @@ describe("connectionErrorKindFromCode", () => {
     expect(connectionErrorKindFromCode("made_up")).toBe("other");
   });
 
-  // I18N-009: the kind depends only on the code, so a non-English (here German,
+  // The kind depends only on the code, so a non-English (here German,
   // as a German Windows host would localize it) message still classifies.
   it("classifies a localized message by its code, not its text", () => {
     const parsed = parseBackendError({

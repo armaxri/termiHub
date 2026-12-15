@@ -1,11 +1,11 @@
 /**
- * Tauri event-name contract (TFE2-006, #4344).
+ * Tauri event-name contract (#4344).
  *
  * `invoke` names are cross-checked by `scripts/internal/check-invoke-contract.mjs`,
  * but event channels are plain strings on both sides: a frontend `listen("x")`
  * whose backend `emit("x", ..)` was renamed or removed silently never fires,
  * and a backend `emit` with no listener is dead traffic (the 1 Hz legacy
- * tunnel-stats event, DEAD2-004 / PERF2-007).
+ * tunnel-stats event).
  *
  * The backend side is `src/test/fixtures/wire/events.json`: every event name
  * the production Rust code emits, written by the `ipc_wire_fixtures` test
@@ -273,7 +273,7 @@ const sources = parseSources();
 const { sites, forwardingSeen } = collectListenSites(sources);
 const emitSites = collectEmitSites(sources);
 
-describe("Tauri event-name contract (TFE2-006, #4344)", () => {
+describe("Tauri event-name contract (#4344)", () => {
   it("scans a realistic event surface", () => {
     expect(emitted.size).toBeGreaterThan(30);
     expect(sites.length).toBeGreaterThan(30);

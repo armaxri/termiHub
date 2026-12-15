@@ -534,7 +534,7 @@ value — plus, from ABI 1.1, the build toolchain (see
 ### What plugin backends can and cannot do in 0.1
 
 A native backend in termiHub 0.1 is **terminal-only** (maintainer decision
-2026-09-27, audit PLG-004). Your connection type gets a full interactive terminal
+2026-09-27). Your connection type gets a full interactive terminal
 session and nothing else:
 
 | Surface                                            | Plugin backend in 0.1 | Notes                                                                 |

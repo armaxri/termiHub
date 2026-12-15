@@ -47,13 +47,12 @@ pub const REVERSE_LOOKUP_TIMEOUT: Duration = Duration::from_millis(1500);
 pub const MAX_CONCURRENT_REVERSE_LOOKUPS: usize = 4;
 /// Base UDP destination port. Each probe uses `UDP_DEST_PORT + probe_index` so
 /// the ICMP error a router quotes back can be correlated to the exact probe that
-/// triggered it (CORE-026), the same scheme classic `traceroute(8)` uses.
+/// triggered it, the same scheme classic `traceroute(8)` uses.
 const UDP_DEST_PORT: u16 = 33434;
 
 /// Returns `true` if the ICMP error in `buf` quotes a UDP datagram addressed to
 /// `expected_dst_port` — i.e. it is the reply provoked by *our* probe rather
-/// than unrelated ICMP traffic that happened to arrive on the shared raw socket
-/// (CORE-026).
+/// than unrelated ICMP traffic that happened to arrive on the shared raw socket.
 ///
 /// An ICMP Time Exceeded / Destination Unreachable message embeds the IP header
 /// plus the first 8 bytes (the UDP header) of the datagram that triggered it.
@@ -330,8 +329,8 @@ fn run_trace(
     let mut buf = vec![MaybeUninit::new(0u8); 512];
 
     // Monotonically increasing per-probe offset added to `UDP_DEST_PORT`, so
-    // each datagram carries a distinct destination port for reply correlation
-    // (CORE-026). `max_hops * 3` probes stays well within the u16 range from the
+    // each datagram carries a distinct destination port for reply correlation.
+    // `max_hops * 3` probes stays well within the u16 range from the
     // base port, so saturation only guards the theoretical extreme.
     let mut probe_index: u16 = 0;
 
@@ -463,7 +462,7 @@ async fn resolve(host: &str) -> Result<IpAddr, NetworkError> {
 mod tests {
     use super::*;
 
-    // ── probe-correlation tests (CORE-026) ────────────────────────────────────
+    // ── probe-correlation tests ───────────────────────────────────────────────
 
     // ICMP type numbers.
     const V4_TIME_EXCEEDED: u8 = 11;

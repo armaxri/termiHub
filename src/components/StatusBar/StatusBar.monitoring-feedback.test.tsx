@@ -1,11 +1,11 @@
 /**
- * Tests for the monitoring auto-connect feedback gaps (issue #1148, G7 + G9).
+ * Tests for the monitoring auto-connect feedback gaps (issue #1148 +).
  *
- * G7 — auto-connect failure is a dead-end: the error state must expose a visible
+ * Auto-connect failure is a dead-end: the error state must expose a visible
  *      Retry control that clears the failed-host latch and re-invokes connect.
- * G9 — a stale `monitoringError` must not linger; the Retry control clears it.
+ * A stale `monitoringError` must not linger; the Retry control clears it.
  *
- * (The former G8 "password prompt cancelled" affordance was retired with the
+ * (The former "password prompt cancelled" affordance was retired with the
  * legacy pull path in #1232: monitoring now reuses the already-authenticated
  * terminal session, so there is no monitoring-specific credential prompt.)
  *
@@ -95,7 +95,7 @@ function setActiveMonitor(patch: Partial<MonitoringEntry>) {
   );
 }
 
-describe("StatusBar — monitoring auto-connect feedback (#1148, G7/G8/G9)", () => {
+describe("StatusBar — monitoring auto-connect feedback (#1148)", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -122,7 +122,7 @@ describe("StatusBar — monitoring auto-connect feedback (#1148, G7/G8/G9)", () 
     await flushAsync();
   }
 
-  it("(G7) shows a Retry control when monitoring is in the error state", async () => {
+  it(" shows a Retry control when monitoring is in the error state", async () => {
     // A no-op connect prevents the mount auto-connect effect from mutating the
     // error/cancelled state we set up for the render assertions.
     setActiveMonitor({ error: "Connection refused" });
@@ -136,7 +136,7 @@ describe("StatusBar — monitoring auto-connect feedback (#1148, G7/G8/G9)", () 
     expect(retry).not.toBeNull();
   });
 
-  it("(G7 + G9) Retry clears the lingering error and re-invokes connect", async () => {
+  it(" Retry clears the lingering error and re-invokes connect", async () => {
     const connectSpy = vi.fn(() => Promise.resolve());
     setActiveMonitor({ error: "Connection refused" });
     useAppStore.setState({ connectMonitoring: connectSpy });
@@ -159,9 +159,9 @@ describe("StatusBar — monitoring auto-connect feedback (#1148, G7/G8/G9)", () 
       await Promise.resolve();
     });
 
-    // The stale error must be cleared so it does not linger (G9)…
+    // The stale error must be cleared so it does not linger…
     expect(currentMonitorsView().monitors[MONITOR_KEY].error).toBeNull();
-    // …and a fresh connect attempt must be made (G7).
+    // …and a fresh connect attempt must be made.
     expect(connectSpy.mock.calls.length).toBe(before + 1);
   });
 });

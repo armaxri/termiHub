@@ -124,7 +124,7 @@ describe("CrashReportNotice", () => {
     expect(byTestId("crash-report-notice-dismiss")?.className).toContain("ui-btn--sm");
   });
 
-  it("moves the opt-out to a small link that names its scope (R-086, #5856)", async () => {
+  it("moves the opt-out to a small link that names its scope (#5856)", async () => {
     await render();
     const link = byTestId("crash-report-notice-never");
     expect(link?.textContent).toBe("Don't tell me about future crashes");

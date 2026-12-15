@@ -70,7 +70,7 @@ export function RecordingSaveDialog({
 
   const chunks = keepSecrets ? take.chunks : plain;
   const preview = useMemo(() => recordingPreview(take, keepSecrets), [take, keepSecrets]);
-  // Replayed, it types its last line and stops there (C-013).
+  // Replayed, it types its last line and stops there.
   const noEnter = chunks.length > 0 && !/[\r\n]$/.test(chunks[chunks.length - 1].data);
   const nothingLeft = chunks.length === 0;
   const nameError = to === "new" && name.trim() === "" ? "Name is required." : undefined;
@@ -121,7 +121,7 @@ export function RecordingSaveDialog({
       data-testid="recording-save-dialog"
       footer={
         <>
-          {/* What the X does, by name (A-009). */}
+          {/* What the X does, by name. */}
           <Button
             variant="secondary"
             className="recording-save__keep"

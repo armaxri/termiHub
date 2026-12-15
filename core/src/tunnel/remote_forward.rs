@@ -23,7 +23,7 @@ use super::local_forward::{ActiveConnection, ForwarderStats};
 use super::MAX_CONCURRENT_FORWARDED_CONNECTIONS;
 
 /// Lock the forwarded-channel registry, recovering the guard if the mutex was
-/// poisoned by a panicking forwarder task (CORE-028).
+/// poisoned by a panicking forwarder task.
 ///
 /// The registry is a plain bound-port → sender `HashMap` that stays structurally
 /// valid across a panic, so recovering the guard is safe and — unlike
@@ -159,7 +159,7 @@ impl RemoteForwarder {
     }
 
     /// Stop the forwarder: abort the forward loop and with it every relay it
-    /// started (#7297, REL-20), deregister from the channel registry, and ask
+    /// started (#7297), deregister from the channel registry, and ask
     /// the server to close its listener.
     ///
     /// The server-side listener belongs to the SSH connection, so aborting the
@@ -173,7 +173,7 @@ impl RemoteForwarder {
         };
         handle.abort();
         // Recover the guard on poison so deregistration still runs even after a
-        // sibling forwarder panicked while holding the lock (CORE-028).
+        // sibling forwarder panicked while holding the lock.
         if let Some(registry) = self.registry.upgrade() {
             lock_registry(&registry).remove(&self.bound_port);
         }
@@ -198,14 +198,14 @@ impl RemoteForwarder {
         local_port: u16,
         stats: Arc<ForwarderStats>,
     ) {
-        // Bound the number of concurrently-relayed channels (CORE-027). A permit
+        // Bound the number of concurrently-relayed channels. A permit
         // is acquired before spawning the relay and held inside the task via an
         // owned permit, so it frees automatically when the relay ends.
         let limiter = Arc::new(tokio::sync::Semaphore::new(
             MAX_CONCURRENT_FORWARDED_CONNECTIONS,
         ));
         // Owns the relays: a stop aborts this loop, and dropping the set aborts
-        // every relay in it (#7297, REL-20).
+        // every relay in it (#7297).
         let mut relays = tokio::task::JoinSet::new();
         loop {
             let incoming = tokio::select! {
@@ -389,7 +389,7 @@ mod tests {
         assert_eq!(snap.refused, 1);
     }
 
-    /// CORE-028: a forwarder task panicking while it holds the registry lock
+    /// A forwarder task panicking while it holds the registry lock
     /// must not turn every later registry access into a panic. The production
     /// accessor recovers the poisoned guard, so `start`'s insert and `stop`'s
     /// remove keep working for all the other tunnels sharing the registry.

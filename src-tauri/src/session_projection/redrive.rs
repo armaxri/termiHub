@@ -267,7 +267,7 @@ impl<R: Runtime> ReconnectRedrive for AppReconnectRedrive<R> {
                 Err(e) => {
                     // Fold the failure at the source. A genuine **auth rejection**
                     // (typed `TerminalError::AuthFailed`, classified before the
-                    // error is stringified — SM-005) is non-retryable: fold the
+                    // error is stringified) is non-retryable: fold the
                     // terminal `AuthFailed` and stop the loop now rather than burn
                     // the remaining doomed attempts. A transient failure keeps the
                     // exact existing behaviour: the engine either arms the next
@@ -353,7 +353,7 @@ async fn reattach_or_lose<R: Runtime>(
         .await
     {
         Ok(reattach) if reattach.held_by_peer => {
-            // SM-003 (#3404): the plain re-attach was refused because another
+            // #3404: the plain re-attach was refused because another
             // desktop holds the session. Not a failure and never retried (a retry
             // is another plain attach that can only be refused again): fold the
             // explicit `Evicted` state, keeping the registered desktop entry so an
@@ -401,7 +401,7 @@ async fn reattach_or_lose<R: Runtime>(
             // A transient attach failure re-arms the next backoff window (or gives
             // up), exactly like a failed create — a transport hiccup, distinct
             // from a gone session (which folds session-lost above). A genuine auth
-            // rejection is instead folded terminal + non-retryable (SM-005).
+            // rejection is instead folded terminal + non-retryable.
             fold_reconnect_failure(app, tab_id, e);
             sync_timer(app, tab_id);
             clear_retained_on_giveup(app, tab_id);
@@ -410,9 +410,9 @@ async fn reattach_or_lose<R: Runtime>(
 }
 
 /// Fold a reconnect attempt's failure into the shared store, classifying a genuine
-/// **auth rejection** apart from a transient failure (SM-005). The typed
+/// **auth rejection** apart from a transient failure. The typed
 /// [`TerminalError::AuthFailed`] (set at the connect chokepoints from
-/// `SessionError::AuthFailed`, never by parsing message text — I18N-001) folds the
+/// `SessionError::AuthFailed`, never by parsing message text) folds the
 /// terminal, **non-retryable** [`SessionStatus::AuthFailed`](crate::session_projection::store::SessionStatus::AuthFailed):
 /// the loop stops now rather than burning its remaining doomed attempts against
 /// credentials that can never work. Every other failure keeps the exact transient
@@ -445,7 +445,7 @@ fn still_connecting<R: Runtime>(app: &AppHandle<R>, tab_id: &str) -> bool {
         == Some(ReconnectPhase::Connecting)
 }
 
-/// Whether the tab rests in the sticky SM-003 `Evicted` state.
+/// Whether the tab rests in the sticky `Evicted` state.
 fn is_evicted_tab<R: Runtime>(app: &AppHandle<R>, tab_id: &str) -> bool {
     app.try_state::<Arc<SessionLifecycleStore>>()
         .and_then(|store| store.status(tab_id))

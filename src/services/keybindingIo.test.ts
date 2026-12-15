@@ -1,5 +1,5 @@
 /**
- * Tests for the keyboard-shortcut import/export helpers (PROD-055).
+ * Tests for the keyboard-shortcut import/export helpers.
  *
  * Covers the versioned envelope serialise/parse round-trip through the real
  * keybindings service (export the current overrides, re-import, and confirm the

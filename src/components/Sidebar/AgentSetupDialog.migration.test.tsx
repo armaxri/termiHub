@@ -1,5 +1,5 @@
 /**
- * Migration regression guard for AgentSetupDialog (UI Modernization, Phase 4).
+ * Migration regression guard for AgentSetupDialog.
  *
  * Asserts the dialog renders through the shared `Modal` primitive (`.ui-modal`)
  * and that its primary "Start Setup" action fires the deploy path once the

@@ -1,4 +1,4 @@
-"""RDP end-to-end UI tests through the bridge harness (#4004, TIN-005/TIN-006).
+"""RDP end-to-end UI tests through the bridge harness (#4004).
 
 ``core/tests/rdp.rs`` drives the ``rdp`` backend and its IronRDP sidecar against
 real servers, but nothing covered an RDP session through the app itself: the

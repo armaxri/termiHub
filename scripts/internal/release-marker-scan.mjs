@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Release marker scan (TOOL-011, #3750).
+// Release marker scan (#3750).
 //
 // A TODO / FIXME / HACK comment in shipped source is unfinished work. This scan
 // BLOCKS the release gate (scripts/release-check.sh / .cmd) on every such marker

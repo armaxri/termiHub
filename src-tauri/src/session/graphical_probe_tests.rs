@@ -1,4 +1,4 @@
-//! Test connection's graphical verdict (#4320, PARITY2-001), driven against a
+//! Test connection's graphical verdict (#4320), driven against a
 //! scripted fake backend — no RDP helper or server needed.
 
 use std::sync::{Arc, Mutex as StdMutex};

@@ -3,10 +3,9 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261124T080801Z`` saw the disconnected / session-ended card float over the
-terminal and cut the first or last output lines (#5908: R-003, R-005, R-009),
+terminal and cut the first or last output lines (#5908),
 and a local shell that exited with code 3 titled "Session ended" with a
-no-wifi icon and "Reconnect"; a clean exit 0 also offered "Reconnect" (#5910:
-R-004, R-021).
+no-wifi icon and "Reconnect"; a clean exit 0 also offered "Reconnect" (#5910).
 
 The strip now spans the top of the pane and pushes the terminal down below it,
 so every output line stays readable and selectable. A process exit reads
@@ -69,7 +68,7 @@ def test_grade_a_top_strip_over_a_pushed_down_terminal_passes():
 
 
 def test_grade_the_old_floating_card_fails():
-    # The R-003 / R-009 shape: a 500px card near the pane top, the terminal
+    # The failing shape: a 500px card near the pane top, the terminal
     # still starting at the pane top under it.
     card = _rect(995, 172, 500, 290)
     problems = strip_layout_problems(strip=card, pane=PANE, terminal=PANE)
@@ -94,7 +93,7 @@ def test_grade_a_process_exit_says_so_and_restarts():
 
 
 def test_grade_the_old_process_exit_wording_fails():
-    # The R-004 shape: a local exit 3 read as a lost connection with Reconnect.
+    # The failing shape: a local exit 3 read as a lost connection with Reconnect.
     old = "Session ended The process exited with code 3. Scrollback is kept."
     problems = end_copy_problems(
         text=old, cause="exited", buttons=["Reconnect"], local=True, code=3
@@ -113,7 +112,7 @@ def test_grade_a_clean_exit_restarts_locally_and_reconnects_remotely():
     )
     remote = "Session ended The session ended normally (exit code 0). Scrollback is kept."
     assert end_copy_problems(text=remote, cause="ended", buttons=["Reconnect"], local=False) == []
-    # The R-021 shape: a local exit 0 offering Reconnect.
+    # The failing shape: a local exit 0 offering Reconnect.
     assert end_copy_problems(text=local, cause="ended", buttons=["Reconnect"], local=True, code=0)
     # The #5955 shape: a local exit 0 with its own name.
     old = "Session ended The session ended normally (exit code 0). Scrollback is kept."

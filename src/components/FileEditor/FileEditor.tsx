@@ -101,7 +101,7 @@ const MAX_SUDO_ATTEMPTS = 3;
 export const REMOTE_POLL_INTERVAL_MS = 4000;
 
 /**
- * Large-file guard threshold (#PROD-014 / #PERF-002).
+ * Large-file guard threshold.
  *
  * Opening a file loads its entire contents into a single JS string and hands it
  * to Monaco (which builds its own model/tokenizer state on top); for a remote
@@ -117,7 +117,7 @@ export const REMOTE_POLL_INTERVAL_MS = 4000;
 export const LARGE_FILE_THRESHOLD_BYTES = 10 * 1024 * 1024;
 
 /**
- * FTP editing limits (PROD-015), shown as the FTP badge tooltip and — while the
+ * FTP editing limits, shown as the FTP badge tooltip and — while the
  * server has not told us whether the file is writable — as a dismissible note.
  * Mirrored in the user docs (`docs/user-guide.md`, "Built-in Editor").
  */
@@ -130,7 +130,7 @@ loader.config({ monaco });
 // Route Monaco link clicks through the shared external-URL allowlist so links
 // embedded in edited file content (attacker-influenceable on remote/SFTP files)
 // can only open http(s)/mailto and never hand an arbitrary scheme to the OS
-// opener (SEC-012). `registerLinkOpener` is a global Monaco registration, so it
+// opener. `registerLinkOpener` is a global Monaco registration, so it
 // is installed exactly once regardless of how many editors mount.
 let monacoLinkOpenerRegistered = false;
 function registerSafeMonacoLinkOpener(): void {
@@ -218,14 +218,14 @@ interface FileEditorProps {
    * model's lifecycle, but suppresses its side effects — the OS file watch, the
    * remote re-stat poll, and driving the global editor status bar — so the two
    * mounted instances do not run duplicate watches or fight over the singleton
-   * status/actions (FEC-018).
+   * status/actions.
    */
   supersededByZoom?: boolean;
 }
 
 /**
  * Outcome of a save attempt, used to gate "Save and close" so the tab is only
- * destroyed once the file was actually written (FEC-010):
+ * destroyed once the file was actually written:
  * - `saved` — the write completed; it is safe to close the tab.
  * - `failed` — the save did not happen (a permission/IO error, or a cancelled
  *   Save-As on a scratch buffer); the buffer is kept and any error banner is
@@ -251,7 +251,7 @@ export function FileEditor({
   const setEditorStatus = useAppStore((s) => s.setEditorStatus);
   const setEditorActions = useAppStore((s) => s.setEditorActions);
   // Live mirror of `supersededByZoom` so the stable `handleEditorMount` callback
-  // and its long-lived cursor listener can read the current value (FEC-018).
+  // and its long-lived cursor listener can read the current value.
   const supersededRef = useRef(supersededByZoom);
   supersededRef.current = supersededByZoom;
   const projectedSettings = useProjectedSettings();
@@ -287,7 +287,7 @@ export function FileEditor({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Large-file guard (#PROD-014 / #PERF-002). When the file exceeds
+  // Large-file guard. When the file exceeds
   // LARGE_FILE_THRESHOLD_BYTES its contents are NOT loaded automatically; this
   // holds the stat'd size so the guard screen can warn the user, who may open it
   // anyway. Null for under-threshold files or once the user has confirmed
@@ -311,7 +311,7 @@ export function FileEditor({
   // Monaco theme derived from the active termiHub theme's colorScheme.
   // getCurrentTheme() always returns the resolved theme (built-in, Solarized,
   // custom, or plugin — "system" resolves to dark or light), so every light
-  // theme gets the light editor (UI2-002).
+  // theme gets the light editor.
   const [monacoTheme, setMonacoTheme] = useState(() => getMonacoTheme(getCurrentTheme()));
 
   // Path a scratch buffer was saved to via Save As. Once set, the scratch tab
@@ -341,7 +341,7 @@ export function FileEditor({
   // Whether the user has dismissed the read-only notice banner. The badge is a
   // persistent state indicator; only the banner is dismissible.
   const [readonlyBannerDismissed, setReadonlyBannerDismissed] = useState(false);
-  // Whether the user has dismissed the FTP editing-limits note (PROD-015).
+  // Whether the user has dismissed the FTP editing-limits note.
   const [ftpNoteDismissed, setFtpNoteDismissed] = useState(false);
 
   // Set when the file changed on disk while the buffer had unsaved edits (#1620).
@@ -383,8 +383,8 @@ export function FileEditor({
   const loadIdentityRef = useRef("");
   // Path+transport of the file whose content currently lives in the buffer, and
   // the buffer's live dirty state — both read by the load effect to guard
-  // against clobbering unsaved edits when it re-runs for an identity churn
-  // (FEC-011). Refs (not effect deps) so the guard sees the current values
+  // against clobbering unsaved edits when it re-runs for an identity churn.
+  // Refs (not effect deps) so the guard sees the current values
   // without re-running the load on every keystroke.
   const loadedFileKeyRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
@@ -393,7 +393,7 @@ export function FileEditor({
   // impossible for it to be serialized into persisted tab/workspace state.
   const sudoPasswordRef = useRef<string | null>(null);
   // A close request that must fire only once a deferred elevated (sudo) write
-  // actually succeeds (FEC-010). "Save and close" on the sudo path opens the
+  // actually succeeds. "Save and close" on the sudo path opens the
   // password dialog and returns before the write happens, so the close cannot
   // run synchronously without discarding the buffer. It is stashed here and
   // fired from the sudo completion handler on success; cancelling or failing the
@@ -412,7 +412,7 @@ export function FileEditor({
   // A monotonic per-effect-run counter. Combined with the stable `watchId` it
   // gives every watch registration a unique id, so a slow-to-register watch
   // from a superseded run only ever unwatches *its own* registration and never
-  // the current run's watch that reuses the base id (FEC-013).
+  // the current run's watch that reuses the base id.
   const watchRunRef = useRef(0);
   const fileName = getBasename(effectivePath);
   const detectedLanguage = resolveLanguage(fileName, fileLanguageMappings);
@@ -502,7 +502,7 @@ export function FileEditor({
     });
   }, []);
 
-  // Metadata-only size probe for the tab's transport (#PROD-014 / #PERF-002),
+  // Metadata-only size probe for the tab's transport,
   // shared by the initial-load and external-change large-file guards. A `stat`
   // is a single cheap round-trip. Returns null on any failure so a probe we
   // couldn't complete never blocks opening or reloading the file — the read then
@@ -523,7 +523,7 @@ export function FileEditor({
     }
   }, [meta.isRemote, meta.sessionBrowser, effectivePath]);
 
-  // Stable primitive session identity for the load effect (FEC-011). Keying the
+  // Stable primitive session identity for the load effect. Keying the
   // effect on this string rather than the `meta.sessionBrowser` OBJECT means a
   // mere identity-object churn for the same session (e.g. the projection /
   // agent-reconnect lifecycle handing back a fresh `sessionBrowser` ref for the
@@ -546,7 +546,7 @@ export function FileEditor({
       return;
     }
 
-    // Dirty guard (FEC-011): if the buffer already holds THIS file and has
+    // Dirty guard: if the buffer already holds THIS file and has
     // unsaved edits, do not re-read from disk over the top of them. The effect
     // re-ran for the same file (e.g. the `sessionBrowser` identity churned on an
     // agent-reconnect / projection cycle), and silently loading disk content
@@ -579,7 +579,7 @@ export function FileEditor({
 
     const loadContent = async () => {
       try {
-        // Large-file guard (#PROD-014 / #PERF-002): stat before reading so a huge
+        // Large-file guard: stat before reading so a huge
         // file never silently loads. Above the threshold we warn and hand the
         // decision to the user instead of loading a multi-hundred-MB buffer into
         // Monaco (for remote files it also crosses IPC as a JSON number[]). A
@@ -621,7 +621,7 @@ export function FileEditor({
           }
           // Record which file the buffer now holds so a later identity-churn
           // re-run can tell "same file, keep dirty edits" from "different file,
-          // load it" (FEC-011).
+          // load it".
           loadedFileKeyRef.current = fileKey;
         }
       } catch (err) {
@@ -649,7 +649,7 @@ export function FileEditor({
     // Deps are the curated file-identity signals that must trigger a reload
     // (path / remote flag / session identity / scratch content / nonce). Other
     // `meta` fields and the setters are intentionally omitted so an unrelated
-    // meta churn cannot re-load and blow away in-progress edits (FEC-011).
+    // meta churn cannot re-load and blow away in-progress edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meta.filePath, meta.isRemote, sessionIdentity, meta.scratch, meta.scratchContent, loadNonce]);
 
@@ -741,7 +741,7 @@ export function FileEditor({
   //
   // A byte-based session backend (FTP / Docker / remote-agent) has no write
   // probe, so its tab falls back to the listing's coarse `writable` hint from
-  // `session_stat` (PROD-015): for FTP that is the MLSD `perm` fact (the login's
+  // `session_stat`: for FTP that is the MLSD `perm` fact (the login's
   // own rights) or the LIST mode bits. `false` → read-only (Save disabled);
   // `true` / `null` / a failed stat → as before.
   useEffect(() => {
@@ -800,7 +800,7 @@ export function FileEditor({
   const isDirty =
     content !== null && savedContent !== null && (isUnsavedScratch || content !== savedContent);
   // Mirror the live dirty state into a ref the load effect can read without
-  // depending on it (FEC-011 dirty guard). Assigned every render so the effect,
+  // depending on it (dirty guard). Assigned every render so the effect,
   // which runs after commit, always sees the current value.
   dirtyRef.current = isDirty;
 
@@ -816,10 +816,10 @@ export function FileEditor({
   // offered "Save a copy" (to a writable remote path) or a local download.
   const sftpOnlyReadonly = !!advancedOps && writable === false && !execCapable;
   // Byte-based session backend (FTP / Docker / agent) whose listing reports the
-  // file read-only (PROD-015). There is no probe, sudo, or copy path here, so
+  // file read-only. There is no probe, sudo, or copy path here, so
   // the direct Save is disabled rather than left to fail at write time.
   const listingReadonly = !advancedOps && !!meta.sessionBrowser && writable === false;
-  // FTP editing limits note (PROD-015): whole-file re-upload, no atomic save,
+  // FTP editing limits note: whole-file re-upload, no atomic save,
   // no elevated save. Shown as a banner while writability is unknown; the
   // toolbar badge carries the same text as a tooltip otherwise.
   const isFtpTab = meta.isRemote && meta.sessionBrowser?.connectionType === "ftp";
@@ -895,7 +895,7 @@ export function FileEditor({
     // A scratch buffer that was never saved has no on-disk counterpart.
     if (isUnsavedScratch) return;
 
-    // Large-file guard on the re-read path (#PROD-014 / #PERF-002): a watched
+    // Large-file guard on the re-read path: a watched
     // file that grew past the threshold must not be re-read automatically — that
     // would re-freeze the app on every external change. Skip the auto-reload and
     // surface a banner offering a manual reload instead. A failed probe falls
@@ -1014,7 +1014,7 @@ export function FileEditor({
   reloadFromDiskRef.current = reloadFromDisk;
 
   // Coalesce a burst of local-watch change events into a single reload through
-  // the shared debounced-callback hook (LIBFE-003), matching the prior 150ms
+  // the shared debounced-callback hook, matching the prior 150ms
   // hand-rolled debounce. Stable identity + latest-callback via the ref, and the
   // pending reload is dropped on unmount / when the watch effect re-runs.
   const debouncedReloadFromDisk = useDebouncedCallback(() => {
@@ -1026,7 +1026,7 @@ export function FileEditor({
   // watched here; an unsaved scratch buffer has no on-disk file yet.
   useEffect(() => {
     // Superseded (zoomed) instances stay dormant: the zoom-overlay copy runs the
-    // watch, so a second one here would double-watch the same file (FEC-018).
+    // watch, so a second one here would double-watch the same file.
     if (meta.isRemote || isUnsavedScratch || supersededByZoom) return;
     const filePath = effectivePath;
     const runWatchId = `${watchId}:${watchRunRef.current++}`;
@@ -1037,8 +1037,8 @@ export function FileEditor({
 
     // Idempotently tear down the OS watch — but only once it has actually
     // registered. Calling `unwatchLocalFile` before the matching
-    // `watchLocalFile` resolves would race ahead of it and leak the OS watcher
-    // (FEC-013). `closeWatch` is a no-op until registration completes; the
+    // `watchLocalFile` resolves would race ahead of it and leak the OS watcher.
+    // `closeWatch` is a no-op until registration completes; the
     // start path calls it once registration lands if teardown got there first.
     const closeWatch = () => {
       if (watchClosed || !registered) return;
@@ -1288,7 +1288,7 @@ export function FileEditor({
     // No usable cached/stored password — the interactive prompt is opened here
     // and the write only happens when the user authorizes it. The confirmed
     // success (and any deferred "Save and close") is therefore handled in
-    // handleSudoSubmit, not here (FEC-010).
+    // handleSudoSubmit, not here.
     setSudoAttempt(1);
     setSudoDialogOpen(true);
     return "prompting";
@@ -1324,7 +1324,7 @@ export function FileEditor({
         setSudoDialogOpen(false);
         setSudoAttempt(1);
         // The elevated write actually landed — only now honour a deferred
-        // "Save and close" that opened this prompt (FEC-010).
+        // "Save and close" that opened this prompt.
         const closeReq = pendingSudoCloseRef.current;
         pendingSudoCloseRef.current = null;
         if (closeReq) closeTab(closeReq.tabId, closeReq.panelId);
@@ -1371,7 +1371,7 @@ export function FileEditor({
     setSudoDialogOpen(false);
     setSudoAttempt(1);
     // Cancelling the prompt means no write happened — abandon any deferred
-    // "Save and close" so the tab (and its unsaved buffer) stays open (FEC-010).
+    // "Save and close" so the tab (and its unsaved buffer) stays open.
     pendingSudoCloseRef.current = null;
   }, []);
 
@@ -1494,7 +1494,7 @@ export function FileEditor({
   // particular "Save and close" — can tell an actual write (`saved`) apart from a
   // failure/cancel (`failed`) and from a deferred elevated write whose prompt is
   // still open (`prompting`). This is what stops the tab being closed over a
-  // save that did not happen (FEC-010).
+  // save that did not happen.
   const handleSave = useCallback(async (): Promise<SaveOutcome> => {
     if (content === null || saving) return "failed";
 
@@ -1616,18 +1616,18 @@ export function FileEditor({
     } else if (outcome === "prompting") {
       // A sudo write is pending on the password dialog: defer the close until
       // that write succeeds (handleSudoSubmit). Cancelling the prompt clears
-      // this and leaves the tab open (FEC-010).
+      // this and leaves the tab open.
       pendingSudoCloseRef.current = req;
     }
     // `failed`: the save did not happen (error / cancelled Save-As) — keep the
-    // tab open with its unsaved buffer and any error banner (FEC-010).
+    // tab open with its unsaved buffer and any error banner.
   }, [pendingCloseRequest, setPendingCloseRequest, handleSave, closeTab]);
 
   const handleEditorMount = useCallback(
     (editor: monaco.editor.IStandaloneCodeEditor) => {
       editorRef.current = editor;
 
-      // Gate link opens from file content through the scheme allowlist (SEC-012).
+      // Gate link opens from file content through the scheme allowlist.
       registerSafeMonacoLinkOpener();
 
       // Tag Monaco's hidden input so the test bridge can target it with pressKey
@@ -1649,7 +1649,7 @@ export function FileEditor({
       });
 
       // A dormant (zoom-superseded) instance never drives the global status bar —
-      // the authoritative zoom-overlay copy owns it (FEC-018). The cursor listener
+      // the authoritative zoom-overlay copy owns it. The cursor listener
       // is still registered but reads `supersededRef` so it stays silent while
       // this instance is superseded.
       if (!supersededRef.current) {
@@ -1704,7 +1704,7 @@ export function FileEditor({
   useEffect(() => {
     // A superseded (zoomed) instance leaves the global status bar entirely to the
     // authoritative zoom-overlay copy — it neither pushes nor clears, so it never
-    // nulls or cross-sets the status the overlay is driving (FEC-018).
+    // nulls or cross-sets the status the overlay is driving.
     if (supersededByZoom) return;
     if (isVisible && editorRef.current) {
       setEditorStatus(readEditorStatus(editorRef.current));
@@ -1776,7 +1776,7 @@ export function FileEditor({
     );
   }
 
-  // Large-file guard (#PROD-014 / #PERF-002): the file exceeds the threshold, so
+  // Large-file guard: the file exceeds the threshold, so
   // its contents were NOT loaded. Warn the user and let them open it anyway —
   // nothing was read, so no buffer is at risk and closing the tab costs nothing.
   if (pendingLargeFile) {

@@ -35,7 +35,7 @@ impl ScheduleStorage {
     /// Load with recovery via the shared schema-migration layer.
     ///
     /// A current/older file is used as-is (or migrated forward), a **newer** file
-    /// is left untouched and reported as a warning (never reset — PER-004), and
+    /// is left untouched and reported as a warning (never reset), and
     /// only a genuinely unparseable file is backed up to `.bak` and reset.
     pub fn load_with_recovery(&self) -> Result<RecoveryResult<ScheduleStore>> {
         super::migrate::backup_before_load(&self.file_path)?;
@@ -46,9 +46,9 @@ impl ScheduleStorage {
     ///
     /// The write is atomic (temp file + rename) so an interrupted save cannot
     /// truncate user-authored schedules into invalid JSON that the recovery
-    /// path would discard (PER-003 torn-write class). Before writing,
+    /// path would discard (torn-write class). Before writing,
     /// [`guard_not_newer`] refuses to overwrite a file written by a newer schema
-    /// version (PER-004).
+    /// version.
     pub fn save(&self, store: &ScheduleStore) -> Result<()> {
         guard_not_newer(
             &self.file_path,
@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(loaded.data.schedules.len(), 1);
         assert_eq!(loaded.data.schedules[0].id, "ok");
     }
-    /// PER2-007: salvaging a corrupt v1 file runs on the MIGRATED document, so
+    /// Salvaging a corrupt v1 file runs on the MIGRATED document, so
     /// the surviving schedules get their history seeded exactly as a clean v1
     /// load would (salvage used to rebuild from the un-migrated raw JSON).
     #[test]

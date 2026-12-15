@@ -1,4 +1,4 @@
-//! Applying a deferred agent update (#1352, SI-6).
+//! Applying a deferred agent update (#1352).
 //!
 //! The deferred-update contract: a staged/pending update is applied **strictly**
 //! when the agent has zero active sessions, so swapping the running binary never
@@ -26,7 +26,7 @@ use super::signature::UpdateSignatureError;
 use crate::state::persistence::{AgentState, PendingUpdate};
 use termihub_core::util::version;
 
-/// Why a requested update binary path was refused as an apply source (AGT-003).
+/// Why a requested update binary path was refused as an apply source.
 ///
 /// Every variant is a **fail-closed** rejection: the requested path never
 /// becomes the new agent binary. The typed shape lets callers surface an honest
@@ -48,7 +48,7 @@ pub enum StagingConfinementError {
         path: String,
     },
     /// The canonical path resolves **outside** every trusted staging root — the
-    /// core AGT-003 rejection. Catches absolute paths outside staging, `..`
+    /// core staging-confinement rejection. Catches absolute paths outside staging, `..`
     /// traversal, and symlinks that escape the staging dir alike, because the
     /// check is on the canonicalized path, not a string prefix.
     OutsideStaging {
@@ -56,7 +56,7 @@ pub enum StagingConfinementError {
         path: String,
     },
     /// A component of the requested path **below** the trusted staging root is
-    /// a symlink (AGT2-002, #4287). The staged binary must be named directly,
+    /// a symlink (#4287). The staged binary must be named directly,
     /// never through a link that could be re-pointed between check and use.
     SymlinkInPath {
         /// The path component that is a symlink.
@@ -97,8 +97,8 @@ impl std::error::Error for StagingConfinementError {
     }
 }
 
-/// Confine a requested update `binary_path` to the agent-owned staging locations
-/// (AGT-003). Returns the **canonical** path on success, a typed rejection
+/// Confine a requested update `binary_path` to the agent-owned staging locations.
+/// Returns the **canonical** path on success, a typed rejection
 /// otherwise.
 ///
 /// The security boundary: an arbitrary readable path must not become the new
@@ -115,7 +115,7 @@ impl std::error::Error for StagingConfinementError {
 /// missing staging dir never widens the check — it only ever narrows it.
 ///
 /// A symlink **below** the root — the file itself or any directory between the
-/// root and the file — is refused too (AGT2-002, #4287), even when it points
+/// root and the file — is refused too (#4287), even when it points
 /// back inside the root. The root itself may be reached through a symlink (a
 /// dotfiles-managed `~/.config`, say).
 pub fn confine_to_staging(
@@ -336,7 +336,7 @@ pub trait UpdateApplier: Send + Sync + 'static {
     fn apply(&self, pending: &PendingUpdate) -> anyhow::Result<()>;
 
     /// Check an update's signature against this applier's trust policy before
-    /// it is even staged (AGT-005), so a caller gets an immediate, typed refusal
+    /// it is even staged, so a caller gets an immediate, typed refusal
     /// instead of a deferred update that can never apply. `digest_hex` is the
     /// initiator's expected SHA-256; the apply path re-binds it to the on-disk
     /// bytes and re-verifies the signature immediately before the swap.
@@ -352,8 +352,8 @@ pub trait UpdateApplier: Send + Sync + 'static {
             .map(|_| ())
     }
 
-    /// Check the binary at `binary` against the downgrade policy (SEC-006,
-    /// #3213) before it is staged, so a refused downgrade is reported
+    /// Check the binary at `binary` against the downgrade policy
+    /// (#3213) before it is staged, so a refused downgrade is reported
     /// immediately. `pinned_version` is the desktop's matched-downgrade pin.
     /// The apply path re-checks it immediately before the swap.
     ///
@@ -389,7 +389,7 @@ impl UpdateApplier for SystemUpdateApplier {
 /// immediately.
 ///
 /// Before the swap the currently-running binary is preserved as a sibling
-/// backup so a **failed re-exec** can restore it (AGT-006): if the newly-swapped
+/// backup so a **failed re-exec** can restore it: if the newly-swapped
 /// binary cannot be `execve`d, this function restores the previously-working
 /// binary before returning the error, so the on-disk agent is always left in a
 /// runnable state — never a path with no working binary. A *successful* re-exec
@@ -414,9 +414,9 @@ fn apply_update_binary(
 }
 
 /// The agent-owned staging location a self-update binary may legitimately live
-/// in (AGT-003): `<config>/updates`. It holds both the self-update downloads and
+/// in: `<config>/updates`. It holds both the self-update downloads and
 /// the desktop's coordinated-push uploads, which arrive in a fresh private
-/// `upload.XXXXXX` dir inside it (AGT2-002, #4287). No world-shared path such
+/// `upload.XXXXXX` dir inside it (#4287). No world-shared path such
 /// as `/tmp` is ever trusted. A nonexistent root is skipped by
 /// [`confine_to_staging`].
 #[cfg(unix)]
@@ -424,18 +424,18 @@ fn production_staging_roots() -> Vec<PathBuf> {
     vec![AgentState::config_dir().join("updates")]
 }
 
-/// Swap-and-re-exec, but refuse a source outside `staging_roots` (AGT-003
-/// defense-in-depth), whose bytes do not match `expected_sha256` (AGT-004), or
-/// whose `signature` does not verify under `policy` (AGT-005) first.
+/// Swap-and-re-exec, but refuse a source outside `staging_roots`
+/// (defense-in-depth), whose bytes do not match `expected_sha256`, or
+/// whose `signature` does not verify under `policy` first.
 ///
 /// This is the last gate before the running binary is replaced. Three guards
 /// run, in order, **before any copy or re-exec**:
 ///
-/// 1. **Confinement (AGT-003, #3214).** Even though `request_deferred_update`
+/// 1. **Confinement (#3214).** Even though `request_deferred_update`
 ///    already confined the path when the update was staged, the apply path
 ///    re-asserts it here so a source outside the trusted staging locations is
 ///    refused — it must never rely solely on the upstream check.
-/// 2. **Private staging + integrity (AGT2-002, AGT-004).** The confined file is
+/// 2. **Private staging + integrity.** The confined file is
 ///    opened once (`O_NOFOLLOW`), refused unless it and its directories are
 ///    private to this user, and copied into a private temp file next to the
 ///    executable while being SHA-256-hashed. That digest must equal
@@ -443,11 +443,11 @@ fn production_staging_roots() -> Vec<PathBuf> {
 ///    reject. Because every later guard and the final rename use this copy,
 ///    the bytes installed are exactly the bytes verified — swapping the staged
 ///    file after it was opened changes nothing.
-/// 3. **Authenticity (AGT-005, #3213).** The now-verified digest must carry an
+/// 3. **Authenticity (#3213).** The now-verified digest must carry an
 ///    Ed25519 signature from a key compiled into this agent. Integrity alone
 ///    only proves the bytes are what the *initiator* intended; the signature
 ///    proves they are a genuinely published termiHub agent build.
-/// 4. **Downgrade policy (SEC-006, #3213).** The version embedded in the
+/// 4. **Downgrade policy (#3213).** The version embedded in the
 ///    now-authentic binary must not be older than the running agent unless it
 ///    equals the desktop's matched-downgrade pin (see [`VersionPolicy`]).
 ///
@@ -472,7 +472,7 @@ fn apply_update_binary_confined(
     // All guards run — confinement, private staging, digest, signature,
     // downgrade policy — before the running binary is ever touched. They all
     // work on one private copy made from a single open of the staged file, and
-    // that same copy is what gets renamed into place (AGT2-002). Extracted so
+    // that same copy is what gets renamed into place. Extracted so
     // the tamper-vector tests can exercise the gate without driving the
     // (destructive) swap+re-exec.
     let verified = confine_and_verify(
@@ -536,8 +536,8 @@ fn apply_update_binary_confined(
     }
 }
 
-/// Run the apply-time guards — confinement (AGT-003), private staging
-/// (AGT2-002), integrity (AGT-004), then authenticity (AGT-005) — and return a
+/// Run the apply-time guards — confinement, private staging,
+/// integrity, then authenticity — and return a
 /// private copy of the verified bytes in `dest_dir`. None touches the running
 /// binary, so this is the non-destructive gate the swap depends on (and the
 /// seam the tamper-vector tests drive without a real swap+re-exec).
@@ -606,7 +606,7 @@ fn confine_and_verify_with_hook(
     Ok(copy)
 }
 
-/// The downgrade-policy guard (SEC-006, #3213), run on the verified private
+/// The downgrade-policy guard (#3213), run on the verified private
 /// copy only after [`confine_and_verify`] has proven it authentic — so the
 /// version it embeds can be trusted. Reads through the copy's open handle,
 /// never by path. Keeps the typed [`VersionPolicyError`] in the chain.
@@ -625,7 +625,7 @@ fn check_version_policy(
 }
 
 /// Compare the `actual` SHA-256 of the bytes copied from `src` with the
-/// `expected_sha256` the route that staged the update recorded (AGT-004),
+/// `expected_sha256` the route that staged the update recorded,
 /// failing **closed**: a missing digest or a mismatch is rejected. The
 /// comparison ignores case.
 #[cfg(unix)]
@@ -688,7 +688,7 @@ fn back_up_current_binary(current: &Path, backup: &Path) -> anyhow::Result<()> {
 }
 
 /// Restore the backup binary at `backup` over `dst`, atomically, to revert a
-/// failed re-exec (AGT-006).
+/// failed re-exec.
 ///
 /// `backup` is a sibling of `dst`, so the rename is a same-directory move: `dst`
 /// transitions atomically from the bad new binary back to the previously-working
@@ -746,7 +746,7 @@ fn apply_update_binary(
 /// Uses [`tempfile::NamedTempFile`] (the same idiom [`crate::fs::write_atomic`]
 /// uses) so each apply gets a **collision-resistant, unique** name in the target
 /// directory — replacing the old fixed `.termihub-agent.update.tmp`, which two
-/// concurrent or retried updates could clobber (AGT-006). Staging in `dir` (the
+/// concurrent or retried updates could clobber. Staging in `dir` (the
 /// target's own directory) keeps the final rename on one filesystem and thus
 /// atomic.
 #[cfg(unix)]
@@ -759,10 +759,10 @@ pub(super) fn new_staging_temp(dir: &Path) -> anyhow::Result<tempfile::NamedTemp
 
 /// Atomically replace the executable at `dst` with the `verified` private
 /// copy, marking it executable. The copy was made in `dst`'s directory under a
-/// **unique** name (AGT-006) and already flushed to disk, so the final rename is
+/// **unique** name and already flushed to disk, so the final rename is
 /// atomic: the target always holds either the complete old binary or the
 /// complete new one. The mode is set through the open handle, so the file
-/// renamed into place is the very file whose bytes were verified (AGT2-002).
+/// renamed into place is the very file whose bytes were verified.
 #[cfg(unix)]
 fn install_verified(verified: tempfile::NamedTempFile, dst: &Path) -> anyhow::Result<()> {
     use anyhow::Context;
@@ -1064,7 +1064,7 @@ mod tests {
         );
     }
 
-    // ── AGT-006: unique temp name, backup + revert on failed re-exec ──────
+    // ── Unique temp name, backup + revert on failed re-exec ──────
 
     #[cfg(unix)]
     #[test]
@@ -1189,7 +1189,7 @@ mod tests {
         assert!(exe.exists());
     }
 
-    // ── AGT-003: staging-dir confinement of the update binary path ────────
+    // ── Staging-dir confinement of the update binary path ─────────────────
 
     #[test]
     fn confine_accepts_a_file_inside_the_staging_dir() {
@@ -1267,7 +1267,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn confine_refuses_a_symlink_inside_staging() {
-        // AGT2-002: even a symlink that stays inside staging is refused — the
+        // Even a symlink that stays inside staging is refused — the
         // staged binary must be the file itself, never a name for another one.
         let dir = tempfile::tempdir().unwrap();
         let staging = dir.path().join("updates");
@@ -1420,7 +1420,7 @@ mod tests {
         );
     }
 
-    // ── AGT-004: apply-time SHA-256 integrity verification ────────────────
+    // ── Apply-time SHA-256 integrity verification ─────────────────────────
 
     #[cfg(unix)]
     use crate::update::signature::test_support::{sign_digest, test_signing_key};
@@ -1591,7 +1591,7 @@ mod tests {
         assert!(check_expected_digest(bin, &good, Some(&good.to_ascii_uppercase())).is_ok());
     }
 
-    // ── AGT-005: apply-time Ed25519 signature verification (#3213) ──────
+    // ── Apply-time Ed25519 signature verification (#3213) ──────
 
     /// Drive the gate with a staged, digest-correct binary and `signature`,
     /// returning the error (the gate must refuse).
@@ -1710,7 +1710,7 @@ mod tests {
         );
     }
 
-    // ── SEC-006: apply-time downgrade policy (#3213) ─────────────────────
+    // ── Apply-time downgrade policy (#3213) ──────────────────────────────
 
     /// Stage a digest-correct, test-key-signed binary that embeds build version
     /// `version`, returning `(staging_root, staged_path, digest, signature)`.
@@ -1802,7 +1802,7 @@ mod tests {
             .expect("an upgrade is always allowed");
     }
 
-    // ── AGT2-002: handle-bound verification, private staging (#4287) ─────
+    // ── Handle-bound verification, private staging (#4287) ─────
 
     #[cfg(unix)]
     #[test]

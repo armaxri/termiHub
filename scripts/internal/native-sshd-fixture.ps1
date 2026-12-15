@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Native loopback Win32-OpenSSH fixture for the SSH/SFTP live suites (CI-020, TIN-007).
+    Native loopback Win32-OpenSSH fixture for the SSH/SFTP live suites.
 
 .DESCRIPTION
     Windows twin of native-sshd-fixture.sh (which forwards here from Git Bash).

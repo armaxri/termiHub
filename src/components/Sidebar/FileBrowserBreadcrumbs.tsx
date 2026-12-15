@@ -33,8 +33,8 @@ export interface CollapsingBreadcrumbsProps {
   /** Accessible name of the breadcrumb `nav` (default "Path"). */
   label?: string;
   /**
-   * Whether segments are drag-to-move drop targets (the sidebar file browser,
-   * PROD-006). The transfer view's panes copy between sides instead, so their
+   * Whether segments are drag-to-move drop targets (the sidebar file browser).
+   * The transfer view's panes copy between sides instead, so their
    * breadcrumbs opt out (default `true`).
    */
   dropTargets?: boolean;
@@ -128,8 +128,8 @@ interface CrumbProps {
 /**
  * One breadcrumb segment. An ancestor navigates on click; the leaf (the folder
  * being shown) opens the path editor instead, when the bar has one (#5540).
- * In the sidebar each segment is also a drop target for drag-to-move
- * (PROD-006), so a row can be dragged "up" into any ancestor folder; it
+ * In the sidebar each segment is also a drop target for drag-to-move,
+ * so a row can be dragged "up" into any ancestor folder; it
  * highlights valid vs refused drops.
  */
 function Crumb({

@@ -1,4 +1,4 @@
-"""Rerun report and per-lane rerun budget for the nightly lanes (#5167, TST-003).
+"""Rerun report and per-lane rerun budget for the nightly lanes (#5167).
 
 The nightly integration lanes run ``--reruns 2`` (#2698): a test that fails and
 then passes on a retry is green. That absorbs runner noise, but it also hides

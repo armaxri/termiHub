@@ -1,4 +1,4 @@
-//! `docker.list_containers` (PROD-017, #3424): the desktop lists this host's
+//! `docker.list_containers` (#3424): the desktop lists this host's
 //! containers for the Docker connection-editor picker. Covers the init gate,
 //! params parsing, that the method is registered (never "method not found"),
 //! and the reply mapping without needing a live container daemon.

@@ -1,4 +1,4 @@
-// Unified backup and restore DTOs (PROD-068), generated from their Rust source
+// Unified backup and restore DTOs, generated from their Rust source
 // of truth (`src-tauri/src/backup`) via ts-rs. Errors reuse the credential
 // vault's `VaultError` (`kind` + `message`), see `isVaultError` in api.ts.
 export type { BackupCredentialsPreview } from "./generated/BackupCredentialsPreview";

@@ -1,5 +1,4 @@
-//! The home-folder mask of the namespace layer (#4342; audit SEC2-003 and
-//! SEC2-006).
+//! The home-folder mask of the namespace layer (#4342).
 //!
 //! landlock decides who may *open* a path, but not who may `stat`,
 //! `readlink` or `access` it, so a confined plugin could still probe which

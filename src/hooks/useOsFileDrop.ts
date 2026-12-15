@@ -63,7 +63,7 @@ export function useOsFileDrop(
       return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
     };
 
-    // Disposed guard (FES2-005): an unmount before registration resolves still
+    // Disposed guard: an unmount before registration resolves still
     // unregisters the listener once it does.
     const dispose = subscribeGuarded(
       () =>

@@ -7,7 +7,7 @@
  *     stored error),
  *   - render the persisted error text inline, and
  *   - carry the red `status-dot--error` resting dot (the shared shell maps the
- *     tunnel's error status onto the `error` tone, issue #1383 / UISF-003).
+ *     tunnel's error status onto the `error` tone, issue #1383).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -99,7 +99,7 @@ describe("TunnelListItem — errored resting state (#1240)", () => {
 
     const dot = container.querySelector('[data-testid="tunnel-status-tun-1"]');
     expect(dot?.className).toContain("status-dot--error");
-    // The dot carries a non-colour accessible name for the state (A11Y-003).
+    // The dot carries a non-colour accessible name for the state.
     expect(dot?.getAttribute("role")).toBe("img");
     expect(dot?.getAttribute("aria-label")).toBe("Error");
     expect(container.textContent).toContain("SSH session closed by peer (bastion.corp)");

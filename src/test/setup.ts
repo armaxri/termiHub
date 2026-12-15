@@ -7,7 +7,7 @@ import { installConsoleGuard } from "./consoleGuard";
 import { installLazyImportGuard } from "./lazyImportGuard";
 
 // Register the jest-axe accessibility matcher globally so any test can assert
-// `expect(await checkA11y()).toHaveNoViolations()` (audit finding TFE-012). The
+// `expect(await checkA11y()).toHaveNoViolations()`. The
 // audit helper + the "how to add an a11y test" pattern live in `src/test/axe.ts`.
 // The matcher is framework-agnostic (a plain `{ pass, message }` result), so it
 // plugs straight into Vitest's `expect.extend`.
@@ -106,7 +106,7 @@ if (typeof Element !== "undefined") {
 // Mock monaco-editor so tests don't need a browser environment.
 // NOTE: the hard-coded `getLanguages()` list below includes termiHub's built-in
 // custom languages (cmake, toml, nginx, nix). It is kept in sync with the real
-// registration by `monacoCustomLanguages.setup-sync.test.ts` (guards MOCK-007) —
+// registration by `monacoCustomLanguages.setup-sync.test.ts` —
 // if you add/remove a built-in language in `utils/monacoCustomLanguages.ts`,
 // update this list too or that guard test will fail.
 vi.mock("monaco-editor", () => ({

@@ -210,7 +210,7 @@ pub enum FieldType {
     /// that is currently unplugged can still be preserved in settings.
     SerialPort,
     /// Container picker — renders a searchable list populated from the
-    /// container runtime's `list_containers` (PROD-017), while still accepting
+    /// container runtime's `list_containers`, while still accepting
     /// a typed container name or ID.
     ///
     /// The value is stored as a plain string (name or ID) so a container that

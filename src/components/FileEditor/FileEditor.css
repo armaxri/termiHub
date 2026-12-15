@@ -231,7 +231,7 @@
 }
 
 /*
- * Large-file guard screen (#PROD-014 / #PERF-002): shown in place of the editor
+ * Large-file guard screen: shown in place of the editor
  * when an over-threshold file's contents were deliberately not loaded. Mirrors
  * the loading/error centered layout; warning-toned (informational, not a
  * failure) and tokens only.

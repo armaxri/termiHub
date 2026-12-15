@@ -16,7 +16,7 @@ export interface AgentHeaderInlineActionsProps {
 /**
  * The agent's actions as icons at its header row's end: Abort, Stop
  * reconnecting, Reconnect, Connect, Set up agent or the "Installing…" marker,
- * and "+" and "…" once connected (R-010 #5702, R-013/R-015 #5851).
+ * and "+" and "…" once connected (#5702 #5851).
  */
 export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderInlineActionsProps) {
   const {
@@ -47,7 +47,7 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
     <>
       {isConnecting && (
         // Inline Abort so a stuck connect is abortable without opening the
-        // context menu (G1, #1235).
+        // context menu (#1235).
         <div className="connection-list__group-actions connection-list__group-actions--inline">
           <Tooltip content={connectionVerb("abort")} side="top">
             <Button
@@ -81,11 +81,11 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
       )}
       {isDisconnected && rowPresentation.action === "reconnect" && (
         // First-class Reconnect after a failure, a drop or auto-reconnect
-        // exhaustion (G3, #1236). Its tooltip carries the stored last
+        // exhaustion (#1236). Its tooltip carries the stored last
         // error so the user learns *why* the agent went down; clicking re-runs the
         // normal connect path (disconnected → connecting). The async Button
         // gives pending/success feedback and a toast on failure. An icon,
-        // so the agent's name keeps the row's width (R-015, #5851).
+        // so the agent's name keeps the row's width (#5851).
         // The tooltip shows on keyboard focus as on hover (#6526).
         <div className="connection-list__group-actions connection-list__group-actions--inline">
           <Tooltip
@@ -108,7 +108,7 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
         // Nothing has failed yet (never connected, or the user ended the
         // last connection): a plain Connect, not a Reconnect (#5621). An
         // icon with a tooltip, so it never cuts the name short (#5851).
-        // A plug, as Connect is elsewhere: a triangle reads as Run (R-034).
+        // A plug, as Connect is elsewhere: a triangle reads as Run.
         <div className="connection-list__group-actions connection-list__group-actions--inline">
           <Tooltip content="Connect" side="top">
             <Button
@@ -158,7 +158,7 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
       {isConnected && (
         // A connected agent's actions: "+" and one "…" menu, on the
         // name row, so four bare icons no longer take a row of their
-        // own (R-013, #5851). Muted at rest, not hidden until a hover,
+        // own (#5851). Muted at rest, not hidden until a hover,
         // so they are there to find, as Connect is (#7548).
         <div className="connection-list__group-actions connection-list__group-actions--inline connection-list__group-actions--muted">
           <Tooltip content="New connection" side="top">

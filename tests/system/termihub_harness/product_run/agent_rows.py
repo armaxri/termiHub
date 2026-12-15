@@ -1,10 +1,10 @@
 """Measure and grade the Remote agents rows (#5851).
 
 The second product run's UI review saw agent names cut short by a text
-"Connect" button (R-015, R-047), a description indented unlike connection
-descriptions (R-047), a connected agent's four bare icons over "No sessions.
-Right-click to create one." (R-013), and a red error triangle with focus on
-Close for the routine "agent not installed yet" first run (R-094, R-095).
+"Connect" button, a description indented unlike connection
+descriptions, a connected agent's four bare icons over "No sessions.
+Right-click to create one.", and a red error triangle with focus on
+Close for the routine "agent not installed yet" first run.
 
 Now every agent action is an icon button (Connect, Reconnect, Set up agent,
 Cancel; "+" and one "…" menu once connected), the description shares the
@@ -218,7 +218,7 @@ def read_agent_row(driver: Any, agent_id: str) -> dict[str, Any]:
 
 
 def row_width_problems(row: dict[str, Any], name: str) -> list[str]:
-    """What keeps the agent's name from having the row (R-015, R-047); empty when it has.
+    """What keeps the agent's name from having the row; empty when it has.
 
     The name shows in full (no ellipsis), every action beside it is an icon
     without visible text, at most :data:`MAX_ROW_ACTIONS` of them, and a
@@ -256,7 +256,7 @@ DISCONNECTED_EMPTY = "Not connected."
 
 
 def empty_state_problems(text: Optional[str], *, state: str, host: str = "") -> list[str]:
-    """What is wrong with an expanded agent's empty line (R-013); empty when fine.
+    """What is wrong with an expanded agent's empty line; empty when fine.
 
     ``state`` is ``"connected"`` (nothing saved yet: a New connection link),
     ``"not-installed"`` (names ``host`` and Set up agent) or ``"disconnected"``
@@ -284,7 +284,7 @@ def empty_state_problems(text: Optional[str], *, state: str, host: str = "") -> 
 
 
 def not_installed_row_problems(row: dict[str, Any]) -> list[str]:
-    """What makes "agent not installed" look like an error (R-095); empty when neutral."""
+    """What makes "agent not installed" look like an error; empty when neutral."""
     problems: list[str] = []
     if "status-dot--disconnected" in row.get("dot_class", ""):
         problems.append("the row's dot is red for an agent that is just not installed yet")
@@ -333,7 +333,7 @@ def not_installed_steps_problems(*, has_error_step: bool, setup_opens_wizard: bo
 
     A host without the agent is the normal first run, not an error (#6692): its
     reason line offers Set up agent and no "Show error" leading to an error
-    dialog (R-094, R-095). ``has_error_step`` is whether the line offers Show
+    dialog. ``has_error_step`` is whether the line offers Show
     error; ``setup_opens_wizard`` whether its Set up agent opened the wizard.
     """
     problems: list[str] = []
@@ -345,7 +345,7 @@ def not_installed_steps_problems(*, has_error_step: bool, setup_opens_wizard: bo
 
 
 def connected_actions_problems(row: dict[str, Any], menu_entries: list[str]) -> list[str]:
-    """A connected agent shows "+" and "…" only, the rest in the menu (R-013)."""
+    """A connected agent shows "+" and "…" only, the rest in the menu."""
     problems: list[str] = []
     labels = [b.get("label") or "" for b in row.get("buttons") or []]
     actions = [lbl for lbl in labels if lbl == "New connection" or lbl.startswith("More actions")]

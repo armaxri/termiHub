@@ -11,7 +11,7 @@
 //! * confirms the plugin's manifest `configSchema` surfaced as the type's
 //!   `settings_schema` (so the dynamic form renders with no bespoke UI),
 //! * confirms two plugins declaring the same `connectionType` register under
-//!   distinct, load-order-independent `plugin:<id>:<type>` ids (PLG-007), and
+//!   distinct, load-order-independent `plugin:<id>:<type>` ids, and
 //! * confirms sessions are independent — closing one leaves the other running.
 //!
 //! It builds the real `cdylib` fixture with `cargo`; the host runs it in the
@@ -38,13 +38,13 @@ fn runner() -> termihub_core::plugin::sandbox::PluginRunnerConfig {
     termihub_core::plugin::sandbox::PluginRunnerConfig::new(plugin_runner_support::runner_binary())
 }
 
-/// Stable registry ids of the two colliding `echo` fixture plugins (PLG-007).
+/// Stable registry ids of the two colliding `echo` fixture plugins.
 const ECHO_A: &str = "plugin:echo-a:echo";
 const ECHO_B: &str = "plugin:echo-b:echo";
 
 /// Enable native plugins globally and acknowledge trust for `id`, bound to the
 /// exact backend library on disk — the setup a real user performs before a native
-/// plugin will load past the trust gate (SEC-002 / PLG-006 / ARCH-008). Every
+/// plugin will load past the trust gate. Every
 /// `install`/`install_with_manifest` call wires this up so the existing
 /// happy-path assertions hold under the default-off gate.
 fn trust_native(root: &Path, id: &str) {
@@ -134,7 +134,7 @@ fn install(
 }
 
 /// A manifest like [`manifest_json`], but additionally declaring a plugin-level
-/// `settings` block (the `defaultNamespace` shape from the PLG-008 finding).
+/// `settings` block (the `defaultNamespace` shape).
 fn manifest_json_with_settings(id: &str, name: &str, connection_type: &str) -> String {
     format!(
         r#"{{
@@ -266,7 +266,7 @@ async fn plugin_type_is_creatable_and_listed_through_the_registry() {
     let host = PluginHost::new(root.clone(), Arc::clone(&registry)).with_runner(runner());
 
     // Load two plugins that BOTH declare connectionType "echo". Each registers
-    // under its own stable namespaced id (PLG-007) — neither takes the bare name.
+    // under its own stable namespaced id — neither takes the bare name.
     let plugin_a = install(&root, &lib, "echo-a", "Echo A", "echo");
     let plugin_b = install(&root, &lib, "echo-b", "Echo B", "echo");
     host.load(&plugin_a).expect("first plugin should load");
@@ -323,7 +323,7 @@ async fn plugin_type_is_creatable_and_listed_through_the_registry() {
     assert!(!after.contains(&ECHO_B.to_string()));
 }
 
-/// PLG-007: the registry id a plugin's type gets is a pure function of its own
+/// The registry id a plugin's type gets is a pure function of its own
 /// manifest. Loading the same colliding plugins in either order — and loading a
 /// plugin whose `connectionType` equals a built-in's — yields identical ids, and
 /// the built-in is never shadowed.
@@ -491,7 +491,7 @@ async fn sessions_are_independent_so_closing_one_leaves_the_other_running() {
 
 #[tokio::test]
 async fn declared_plugin_settings_are_delivered_to_the_backend_at_connect() {
-    // PLG-008: a plugin that declares plugin-level `settings` (e.g.
+    // A plugin that declares plugin-level `settings` (e.g.
     // `defaultNamespace`) must have those settings — manifest defaults overlaid
     // with the user's stored overrides — delivered to its native backend at
     // session creation. Before the fix, only the per-connection config reached

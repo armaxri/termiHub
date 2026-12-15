@@ -9,7 +9,7 @@
 //! This module owns only the pure request → config mapping (image / mount
 //! resolution and bind construction). Session creation and tab tracking live in
 //! the session manager; the interactive picker that chooses "new container"
-//! (SI-3) is out of scope.
+//! is out of scope.
 
 use serde::Serialize;
 use termihub_core::config::{ContainerRuntime, DockerConfig, VolumeMount};
@@ -84,7 +84,7 @@ pub fn resolve_host_directory(location: &str) -> String {
 /// session stops — but does not remove — the container.
 ///
 /// `runtime` pins the container runtime — the Session Picker's Docker/Podman
-/// choice (SI-3, #1366). [`ContainerRuntime::Auto`] keeps the pre-picker
+/// choice (#1366). [`ContainerRuntime::Auto`] keeps the pre-picker
 /// behaviour of detecting whichever runtime is present.
 pub fn build_spawn_docker_config(
     host_dir: &str,

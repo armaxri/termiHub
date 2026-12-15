@@ -1,4 +1,4 @@
-// Structural guard for the release SBOM jobs (SUP2-002, #4280).
+// Structural guard for the release SBOM jobs (#4280).
 //
 // The SBOM generators are third-party code, so they must never run next to a
 // write, OIDC or attestation token. release.yml splits the work: sbom-generate

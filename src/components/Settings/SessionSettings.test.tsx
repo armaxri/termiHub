@@ -1,9 +1,9 @@
 /**
- * SessionSettings (UX-029): the session-lifecycle section (startup restore + Recent
+ * SessionSettings: the session-lifecycle section (startup restore + Recent
  * Sessions history) split out of the old "General" category. These tests pin the
  * restore-mode dropdown value, the history toggles/limit and their function-updater
  * onChange, the Clear-History button's enabled/disabled gating on the live history
- * count, and `visibleFields` gating. Part of TFE-007 coverage (#2934).
+ * count, and `visibleFields` gating. Part of #2934.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Mock } from "vitest";
@@ -239,7 +239,7 @@ describe("SessionSettings", () => {
     expect(query("settings-clear-session-history")).toBeNull();
   });
 
-  describe("network tool history (PROD-032)", () => {
+  describe("network tool history", () => {
     it("defaults the recording toggle on and emits the flipped value", () => {
       const onChange = renderWith(defaultSettings);
       const toggle = query("settings-network-tool-history-enabled")!;

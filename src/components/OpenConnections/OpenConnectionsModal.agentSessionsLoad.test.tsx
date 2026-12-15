@@ -1,6 +1,6 @@
 /**
  * Regression tests for the agent-session load path of the Open Connections
- * panel (WA-FE-011). `loadData` used to depend on a hand-built joined-id key to
+ * panel. `loadData` used to depend on a hand-built joined-id key to
  * avoid recreating on every render; it now depends on a memoized
  * `connectedAgents` list. These tests pin the observable behaviour that change
  * must preserve: opening the panel fetches each connected agent's sessions
@@ -65,7 +65,7 @@ async function flush(): Promise<void> {
 
 setupAgentsRegion();
 
-describe("OpenConnectionsModal — agent session load (WA-FE-011)", () => {
+describe("OpenConnectionsModal — agent session load", () => {
   let container: HTMLDivElement;
   let root: Root;
 

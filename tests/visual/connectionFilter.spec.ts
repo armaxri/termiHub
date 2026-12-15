@@ -197,7 +197,7 @@ test("a match inside a cut name is highlighted and the cut keeps its end", async
   await sidebarAtMinimum(page, Math.max(0, Math.ceil(shortfall)) + MATCH_TAIL_MARGIN);
 
   // Two saved connections and the harness's "Edge gateway in the Frankfurt
-  // datacenter rack" agent: one count for the one filter (R-035).
+  // datacenter rack" agent: one count for the one filter.
   await expect(page.getByTestId("connection-filter-count")).toHaveText("3 matches");
   const painted = await page.evaluate(highlightedText);
   expect(painted.join("|").toLowerCase()).toContain("frankfurt");

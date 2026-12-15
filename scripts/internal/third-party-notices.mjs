@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Generate termiHub's third-party notices from the real dependency graph
-// (audit finding PKG-009).
+// Generate termiHub's third-party notices from the real dependency graph.
 //
 // The shipped binaries statically link hundreds of Rust crates and the frontend
 // bundle carries npm packages. Their licenses (MIT, BSD, Apache-2.0, ...) require
@@ -37,7 +36,7 @@
 //             list matches deny.toml's allowlist, every npm production dependency
 //             has an allowlisted license, the external-program inputs exist, and
 //             every font file under src/ and public/ has an EXTERNAL_TEXTS entry
-//             (#4357, SUP2-003).
+//             (#4357).
 //             Rust crate licenses are gated by cargo-deny's `licenses` check.
 //
 // The pure helpers are exported for unit testing (third-party-notices.test.mjs).
@@ -102,7 +101,7 @@ export const EXTERNAL_TEXTS = [
     id: "MIT",
     users: ["Microsoft ConPTY host - conpty.dll, OpenConsole.exe (Windows installer, #4121)"],
   },
-  // Bundled fonts (#4357, SUP2-003). Both ship inside the frontend bundle.
+  // Bundled fonts (#4357). Both ship inside the frontend bundle.
   {
     file: "licenses/OFL-1.1-geist.txt",
     id: "OFL-1.1",
@@ -188,7 +187,7 @@ export function listFontFiles(root, roots = FONT_ROOTS) {
 
 /**
  * Bundled fonts carry their own licenses but come from no lockfile, so the
- * generated notices only cover them through EXTERNAL_TEXTS (#4357, SUP2-003).
+ * generated notices only cover them through EXTERNAL_TEXTS (#4357).
  * Report each shipped font file no entry covers, and each covered path that no
  * longer exists (a stale entry).
  *

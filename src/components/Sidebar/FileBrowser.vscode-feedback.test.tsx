@@ -132,7 +132,7 @@ function row(name: string): HTMLElement {
 const q = (testId: string) => document.querySelector(`[data-testid="${testId}"]`) as HTMLElement;
 
 setupFileBrowsersRegion();
-// Size the virtualized list so its rows mount under jsdom (MOCK-008).
+// Size the virtualized list so its rows mount under jsdom.
 setupVirtualListSizing();
 
 describe("FileBrowser — VS Code action feedback (#1342)", () => {

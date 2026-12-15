@@ -7,7 +7,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 
 /**
- * Editor-integration domain slice (ARCH-001/FES-011, appStore god-module split
+ * Editor-integration domain slice (appStore god-module split
  * via #2881): the file-editor / VS Code glue that is otherwise self-contained.
  *
  * Two cohesive pieces live here:

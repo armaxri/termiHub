@@ -1,5 +1,5 @@
 //! Packaging-time check that a native plugin's manifest `apiVersion` mirrors
-//! the ABI its library actually exports (#3372, PLG-002).
+//! the ABI its library actually exports (#3372).
 //!
 //! The host already refuses a mismatch at **load** time
 //! (`HostError::ManifestAbiMismatch`), but by then the package has been built,

@@ -98,7 +98,7 @@ def test_grade_the_exit_line_after_the_last_output_passes():
 
 
 def test_grade_the_exit_line_above_the_last_output_fails():
-    # The R-013 shape: the exit line above "none found.".
+    # The failing shape: the exit line above "none found.".
     scrollback = "Deleting expired sessions...\n[Process exited with code 3]\nnone found.\n"
     problems = exit_line_order_problems(scrollback=scrollback, last_output="none found.")
     assert any("below the exit line" in p for p in problems)
@@ -133,7 +133,7 @@ def test_grade_one_strip_layout_for_every_kind():
 
 
 def test_grade_the_old_ssh_strip_fails():
-    # The R-010 / R-012 shape: no Enter hint and "View scrollback" beside the x.
+    # The failing shape: no Enter hint and "View scrollback" beside the x.
     old = "Session ended The network connection was lost. Scrollback is kept."
     problems = end_notice_problems(
         text=old, action="reconnect", buttons=["Reconnect", "View scrollback"], dismiss_controls=1
@@ -172,7 +172,7 @@ def test_grade_the_ssh_chip_greys_while_down():
 
 
 def test_grade_the_green_chip_on_a_dropped_session_fails():
-    # The R-011 shape: the chip looks live while the session is down.
+    # The failing shape: the chip looks live while the session is down.
     live = "SSH: arne@127.0.0.1:22400, encrypted, host key trusted. Show connection security"
     problems = ssh_chip_problems(
         session_down=True, data_down=None, classes=["status-bar__item"], aria_label=live

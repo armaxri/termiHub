@@ -42,7 +42,7 @@ export const INSTALLED_PLUGINS = [
           connectionType: "kube-exec",
           displayName: "Kubernetes Exec",
           configSchema: {},
-          // Multi-platform (PLG-011), so the tab lists every shipped platform.
+          // Multi-platform, so the tab lists every shipped platform.
           libraries: {
             "x86_64-unknown-linux-gnu": "backend/x86_64-unknown-linux-gnu/libkube_exec.so",
             "aarch64-apple-darwin": "backend/aarch64-apple-darwin/libkube_exec.dylib",

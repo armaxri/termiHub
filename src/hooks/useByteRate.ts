@@ -12,7 +12,7 @@ function monotonicNow(): number {
 
 /**
  * Live, smoothed bytes/sec derived from a **cumulative** byte counter
- * (PROD-038) — e.g. a tunnel's `bytesSent` total.
+ * — e.g. a tunnel's `bytesSent` total.
  *
  * The counter is sampled on a fixed {@link BYTE_RATE_SAMPLE_MS} tick against a
  * monotonic clock rather than on every update, so the estimate is independent

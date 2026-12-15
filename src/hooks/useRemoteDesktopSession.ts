@@ -89,11 +89,11 @@ export interface RemoteDesktopSession {
   viewOnly: boolean;
   /**
    * Configured scale mode (Fit / 1:1 / Match Window). Never "match" for a
-   * fixed-resolution session — that falls back to "fit" (PROD-026).
+   * fixed-resolution session — that falls back to "fit".
    */
   scaleMode: ScaleMode;
   /**
-   * Whether the connection pins the remote to a fixed resolution (PROD-026) or
+   * Whether the connection pins the remote to a fixed resolution or
    * to a multi-monitor layout (#3696): the canvas then only scales locally and
    * {@link resize} is a no-op.
    */
@@ -234,7 +234,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   // it before the live session is disconnected. The re-run's effect body flips
   // `cancelled` synchronously (below); the microtask drains only after that, so
   // the distinction between a StrictMode remount and a real unmount is a
-  // deterministic ordering fact, not a wall-clock guess (FEC-014 / WA-FE-009).
+  // deterministic ordering fact, not a wall-clock guess.
   const pendingCloseRef = useRef<{ cancelled: boolean } | null>(null);
   // Session id to adopt from a cross-window move, resolved once at first render
   // (#1904). A tab hydrated by `moveTabToWindow` carries `pendingScrollbackReplay`
@@ -462,7 +462,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   // Subscribe to lifecycle state for the tab's whole life, not per session
   // (#4017): a connect's own events fire before it returns the session id, so
   // events for a not-yet-known session are buffered while a connect is pending.
-  // Routed through the window's one shared listener (FEC2-002, #4378).
+  // Routed through the window's one shared listener (#4378).
   useEffect(() => {
     let disposed = false;
     const dispose = subscribeGuarded(
@@ -486,7 +486,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
 
   // Subscribe to clipboard + cert-prompt events for this session, routed by
   // session id through the window's one shared listener per event type
-  // (FEC2-002, #4378) instead of a global listener per tab.
+  // (#4378) instead of a global listener per tab.
   useEffect(() => {
     if (!sessionId) return;
     let disposed = false;
@@ -618,7 +618,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   const resize = useCallback(
     (width: number, height: number, scalePercent?: number) => {
       const id = sessionIdRef.current;
-      // A fixed-resolution session never asks the remote to resize (PROD-026);
+      // A fixed-resolution session never asks the remote to resize;
       // nothing is recorded either, so a Reclaim does not re-assert a size.
       if (!id || fixedResolution || width <= 0 || height <= 0) return;
       const size = { width: Math.round(width), height: Math.round(height), scalePercent };

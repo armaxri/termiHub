@@ -12,7 +12,7 @@ import type { AppState } from "../appStore";
  * the user submits (with a {@link PasswordPromptAnswer}: the password and that
  * prompt's own "Save password" choice, #4474) or dismisses (with `null`) the
  * prompt, or rejects when the caller aborts it. Concurrent requests queue instead of
- * replacing each other, so no request's promise is ever orphaned (FES2-001).
+ * replacing each other, so no request's promise is ever orphaned.
  * Extracted verbatim from the monolithic root store as a behavior-preserving
  * Zustand slice — every action still receives the shared `set`/`get` typed
  * against the full {@link AppState}, so the public store shape and behavior are
@@ -25,7 +25,7 @@ import type { AppState } from "../appStore";
 /**
  * Which kind of secret the prompt is asking for. An SSH **key passphrase**
  * unlocks a private key file; it is not the remote account's login password, so
- * the prompt must be labeled accordingly (UX-010). `"password"` covers the
+ * the prompt must be labeled accordingly. `"password"` covers the
  * ordinary account/host password.
  */
 export type PasswordPromptKind = "password" | "key_passphrase";
@@ -171,7 +171,7 @@ export interface PasswordPromptSlice {
   passwordPromptUsername: string;
   /**
    * Optional context line explaining *why* the prompt appeared — e.g. a stored
-   * credential that the server just rejected (UX-013). Rendered as a subtitle in
+   * credential that the server just rejected. Rendered as a subtitle in
    * the prompt so a re-prompt is never unexplained. Empty string when the prompt
    * opened for an ordinary first-time credential entry.
    */
@@ -179,8 +179,8 @@ export interface PasswordPromptSlice {
   /** Technical details behind the notice of the prompt on screen, or `""` (#7183). */
   passwordPromptNoticeDetails: string;
   /**
-   * Which secret is being requested, so the prompt can label itself correctly
-   * (UX-010): a key passphrase is not the account password. Defaults to
+   * Which secret is being requested, so the prompt can label itself correctly:
+   * a key passphrase is not the account password. Defaults to
    * `"password"`.
    */
   passwordPromptKind: PasswordPromptKind;

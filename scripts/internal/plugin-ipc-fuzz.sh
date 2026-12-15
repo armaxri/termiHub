@@ -25,7 +25,7 @@
 #
 # Needs the pinned nightly (plugin-runner/fuzz/nightly-toolchain; libFuzzer's
 # sanitizer flags are nightly-only, and a dated pin keeps CI reproducible, the
-# CI-005 rule) and cargo-fuzz:
+# rule) and cargo-fuzz:
 #   rustup toolchain install "$(scripts/internal/plugin-ipc-fuzz.sh --print-toolchain)" \
 #     --profile minimal
 #   cargo install cargo-fuzz --locked

@@ -40,7 +40,7 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
     expect(row.label).toBe(word);
   });
 
-  it("the marker is the state word; the reason has its own line (F-009)", () => {
+  it("the marker is the state word; the reason has its own line", () => {
     const why = "Its agent is not connected. It may still run there; termiHub cannot tell.";
     expect(monitorRowMarker(monitor({ status: "notReachable", reason: why }), NOW).label).toBe(
       "Agent offline"
@@ -92,7 +92,7 @@ describe("where it checks from (#6039)", () => {
   });
 });
 
-describe("what a row offers in each state (F-009)", () => {
+describe("what a row offers in each state", () => {
   const offers = (
     over: Partial<HttpMonitorState>,
     host: Parameters<typeof monitorRunActions>[1] = { kind: "thisComputer" }
@@ -130,7 +130,7 @@ describe("what a row offers in each state (F-009)", () => {
   });
 });
 
-describe("the next step a reason comes with (F-009)", () => {
+describe("the next step a reason comes with", () => {
   it("cannot read where it runs: set it up again", () => {
     expect(
       monitorNextSteps(monitor({ status: "error", running: false }), { kind: "unreadable" }, false)
@@ -151,7 +151,7 @@ describe("the next step a reason comes with (F-009)", () => {
   });
 });
 
-describe("the last check, in a few words (F-009 round 2)", () => {
+describe("the last check, in a few words (round 2)", () => {
   it("a good one: its status and age", () => {
     expect(monitorLastResult(monitor(), NOW)).toBe("last check HTTP 200, just now");
   });

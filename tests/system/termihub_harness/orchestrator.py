@@ -205,8 +205,8 @@ def _file_has_marker(path: Path) -> bool:
 def require_test_bridge_build(path: Path) -> None:
     """Fail fast if the app at ``path`` was built without the test bridge.
 
-    The bridge (``--features test-bridge``) is compiled out of normal builds
-    (SEC-005). An app built without it boots fine but never dials the bridge,
+    The bridge (``--features test-bridge``) is compiled out of normal builds.
+    An app built without it boots fine but never dials the bridge,
     so every suite used to burn its full 30s connect budget and error with
     "no app connected to the bridge". That hid a broken nightly build for two
     weeks (#3664). Scanning the binary once per path makes the cause explicit
@@ -222,7 +222,7 @@ def require_test_bridge_build(path: Path) -> None:
             f"{path} was built without the test bridge, so it can never connect "
             "to the harness. Rebuild it with "
             "`scripts/internal/build-system-test-app.sh --debug` (or `--release`), "
-            "which sets `--features test-bridge` and `VITE_TEST_BRIDGE=1` (SEC-005)."
+            "which sets `--features test-bridge` and `VITE_TEST_BRIDGE=1`."
         )
 
 
@@ -413,7 +413,7 @@ class AppInstance:
         :func:`termihub_harness.portable.profile_env`), for both the app and
         :meth:`run_cli`. On Linux that keeps per-user OS writes such as the
         shell-integration XDG launchers out of the real ``~/.local/share``
-        (#3691, SI-5/6/7). It is a no-op on macOS and Windows.
+        (#3691). It is a no-op on macOS and Windows.
         """
         binary = app_launch_path()
         self._unset_env = tuple(unset_env)

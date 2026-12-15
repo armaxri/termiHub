@@ -1,6 +1,6 @@
 """Grade the run control and status dot of tunnel and service rows (#5852), without an app.
 
-The UI review of run ``20261123T215628Z`` (R-046) found tunnel and service
+The UI review of run ``20261123T215628Z`` found tunnel and service
 rows with no visible Start / Stop: the controls were revealed on hover only,
 so starting a tunnel had no affordance on the row, and the grey dot did not say
 what it meant. Now each row keeps its run control visible at rest on the

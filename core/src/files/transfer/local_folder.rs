@@ -1,5 +1,5 @@
 //! Folder copies on the local transfer queue — plan, lay out, and group the
-//! per-file transfers of one local folder copy (#3605, follow-up to PARITY-004).
+//! per-file transfers of one local folder copy (#3605).
 //!
 //! A local folder copy (paste / Save-as of a directory in the local file
 //! browser, including local ↔ WSL) used to be one blocking recursive copy with

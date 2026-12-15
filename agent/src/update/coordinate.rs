@@ -1,5 +1,5 @@
 //! Coordinated update: tell every other host, wait for them to leave, proceed
-//! (#1351, SI-5 / Approach 3 of the remote-agent update strategy).
+//! (#1351, Approach 3 of the remote-agent update strategy).
 //!
 //! The [`UpdateStrategy::Coordinated`](super::UpdateStrategy::Coordinated) half
 //! of the update story. `agent.request_update` broadcasts an
@@ -75,7 +75,7 @@ pub const ACK_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// How many *consecutive* polls must report the peer set empty before the update
-/// treats it as the ack and proceeds (AGT-027).
+/// treats it as the ack and proceeds.
 ///
 /// A peer's registry record drops not only on a deliberate leave but also when
 /// its socket momentarily closes — a transient blip it reconnects from within a
@@ -218,7 +218,7 @@ async fn wait_for_peers(
     let mut last_seen: Vec<String> = peers;
     // Consecutive polls that have reported the peer set empty. Only once this
     // reaches `EMPTY_POLLS_TO_CONFIRM` do we trust the disappearance as a real
-    // disconnect rather than a transient blip (AGT-027, fail-safe).
+    // disconnect rather than a transient blip (fail-safe).
     let mut empty_streak: u32 = 0;
 
     loop {
@@ -470,11 +470,11 @@ mod tests {
             6,
             "must poll through both blind polls and the peer's last sighting \
              rather than reading an unanswered poll as a disconnect \
-             (+1 confirmation poll for the empty streak, AGT-027)"
+             (+1 confirmation poll for the empty streak)"
         );
     }
 
-    /// AGT-027 (fail-safe): a peer that momentarily drops off the host view for
+    /// (fail-safe): a peer that momentarily drops off the host view for
     /// a single poll — its registry record vanishing on a transient socket blip
     /// — then reappears must **not** be read as having consented to be cut off.
     ///
@@ -554,7 +554,7 @@ mod tests {
 
         // census + a present sighting + two empty polls to confirm the
         // disconnect — proof the loop re-reads instead of waiting once, and
-        // that an empty poll is confirmed before proceeding (AGT-027).
+        // that an empty poll is confirmed before proceeding.
         assert_eq!(host.polls(), 4);
     }
 

@@ -1,5 +1,5 @@
 /**
- * Frontend half of scheduled runs (PROD-043): execute a `schedule-fire` in
+ * Frontend half of scheduled runs: execute a `schedule-fire` in
  * this window and report the outcome back to the backend scheduler.
  *
  * The backend decides *when* a schedule runs; this window decides *where*,

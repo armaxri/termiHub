@@ -1,6 +1,6 @@
-//! An **older-minor plugin on a newer host** (#3367 PLG-003, #3576).
+//! An **older-minor plugin on a newer host** (#3367 #3576).
 //!
-//! This crate is now at ABI **1.1** (PLG-013 toolchain record, PLG-014 host
+//! This crate is now at ABI **1.1** (toolchain record host
 //! context). This test proves the 1.1 additions are genuinely append-only by
 //! driving the real 1.1 host-side types with a **1.0-shaped plugin**: code that
 //! only knows the 1.0 layouts, reproduced here verbatim from the 1.0 freeze

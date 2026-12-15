@@ -1,4 +1,4 @@
-//! Connections-tree authority — Phase 5 of the stateless-UI migration
+//! Connections-tree authority of the stateless UI
 //! (#2225, part of #2139 and #2153).
 //!
 //! Moves the saved-connection / folder tree the frontend drives in `appStore`

@@ -26,7 +26,7 @@ let isForwarding = false;
 
 /**
  * Forward an ERROR/WARN entry to the backend so it lands in the durable
- * `termihub.log` (OBS-001). Fire-and-forget and fully guarded: DEBUG/INFO stay
+ * `termihub.log`. Fire-and-forget and fully guarded: DEBUG/INFO stay
  * client-only (unless `force`d by {@link frontendDurableInfo}), non-Tauri environments are skipped, and any failure is swallowed
  * so logging can never disrupt the UI or loop.
  */
@@ -165,7 +165,7 @@ function emitFrontendLog(
       cb(entry);
     }
   }
-  // Durability path (OBS-001): mirror ERROR/WARN to the backend so they reach
+  // Durability path: mirror ERROR/WARN to the backend so they reach
   // `termihub.log`. Independent of the LogViewer listeners above.
   forwardToDurableLog(entry, durable);
 }

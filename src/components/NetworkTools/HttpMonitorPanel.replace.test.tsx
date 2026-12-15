@@ -1,5 +1,5 @@
 /**
- * "Save and start" on a monitor set up again (F-009 round 2) edits it in place
+ * "Save and start" on a monitor set up again edits it in place
  * and starts it (#6347): its id, and so its recorded checks, stay. Nothing is
  * created or deleted.
  */
@@ -76,7 +76,7 @@ afterEach(() => {
 
 const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-describe("save and start (F-009 round 2)", () => {
+describe("save and start (round 2)", () => {
   it("sets it up again in place where chosen, then starts it", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([ODD]);
     // The backend lists it running once resumed; the line reads that (#6696).

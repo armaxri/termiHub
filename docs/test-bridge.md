@@ -123,7 +123,7 @@ ws://127.0.0.1:<port>/?window=win-1
 
 The runner reads the label at the handshake, before any frame, so there is no
 racy "hello" message and the `{ id, command }` / `{ id, response }` envelope is
-unchanged (TIN-014, #3720). The rules are backward compatible:
+unchanged (#3720). The rules are backward compatible:
 
 - **Only the main window takes part in the connection-generation contract.**
   `waitForApp()` / `awaitNextApp()` (TS) and `wait_for_app()` (Python) only ever
@@ -179,7 +179,7 @@ the WebSocket client alongside the in-process bridge.
 
 ## Enabling test mode
 
-> **Compiled out of release builds (SEC-005).** The entire bridge — the backend
+> **Compiled out of release builds.** The entire bridge — the backend
 > `utils::test_bridge` module, its CSP relaxation, and the frontend activation —
 > is gated so it cannot ship in, or be switched on within, a release binary:
 >
@@ -389,7 +389,7 @@ The scenario runner (#800) exposes these as the `scrollTerminal` step and the
 
 Two pieces of terminal state never reach the reconstructed text: the **OSC 133
 command marks** (#3415) a shell with termiHub's shell integration emits around
-every command, and the **inline images** (SIXEL / iTerm2, PROD-057) the image
+every command, and the **inline images** (SIXEL / iTerm2) the image
 addon stores beside the text buffer. Nor does xterm's **selection**, which the
 canvas paints. `{ action: "inspectTerminal", tabId? }` returns all three
 (#4013, #6267):
@@ -593,7 +593,7 @@ element, a non-canvas element, a canvas without a 2D context, or a point that is
 fractional or outside the canvas. Like the other query verbs it only reads the
 DOM.
 
-The VNC suite (`tests/system/tests/test_vnc.py`, TIN-006) uses it to check that
+The VNC suite (`tests/system/tests/test_vnc.py`) uses it to check that
 each quadrant of the fixture's test pattern shows the server's colour. It maps
 framebuffer points to canvas pixels with the same Fit / Match / 1:1 geometry the
 canvas draws with (`termihub_harness/ui/remote_desktop.py`).
@@ -828,7 +828,7 @@ no DOM verb can see.
   allows.
 - `{ action: "moveWindow", x, y }` moves this window's outer top-left corner to
   the integer physical position `(x, y)` through the test-bridge-only
-  `test_move_window` command (SEC-005: compiled out of release builds, refused
+  `test_move_window` command (compiled out of release builds, refused
   outside test-bridge mode). The production capability does not allow
   `setPosition`, so nothing else can move a window.
 
@@ -962,7 +962,7 @@ native OS drag pipeline (see [Not covered](#not-covered)).
   keys for the whole gesture: every pointer event from the press to the release
   carries the matching `*Key` flag, as a real held key would. The file browser
   reads `altKey` off the drag's pointer events, so `{ alt: true }` turns a
-  drag-to-move into a copy (PROD-006). Python: `driver.drag_to(a, b, alt=True)`.
+  drag-to-move into a copy. Python: `driver.drag_to(a, b, alt=True)`.
 
 - **Mid-drag observations** — the drop-target highlight and the floating drag
   chip exist only while the drag is held, so no verb issued after `dragTo` can

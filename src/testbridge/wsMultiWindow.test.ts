@@ -12,7 +12,7 @@ import {
 } from "./wsProtocol";
 
 /**
- * Multi-window routing for the WebSocket bridge (TIN-014, #3720): every native
+ * Multi-window routing for the WebSocket bridge (#3720): every native
  * window dials its own runner socket tagged with its label, the runner can
  * address each window, and a secondary window never disturbs the main-window
  * connection single-window tests rely on.

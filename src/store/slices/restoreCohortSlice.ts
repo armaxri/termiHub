@@ -11,8 +11,8 @@ import {
 import { frontendLog } from "@/utils/frontendLog";
 
 /**
- * Restore-cohort slice (ARCH-001/FES-011, appStore god-module split via #2881):
- * the aggregate partial-restore feedback (#1146, audit G4) and the bulk retry of
+ * Restore-cohort slice (appStore god-module split via #2881):
+ * the aggregate partial-restore feedback (#1146) and the bulk retry of
  * failed restore tabs (#1227, M2). The cohort itself is region-authoritative
  * (#2206); these actions are thin dispatchers to that region.
  *
@@ -26,7 +26,7 @@ import { frontendLog } from "@/utils/frontendLog";
  */
 export interface RestoreCohortSlice {
   /**
-   * Register the cohort of tabs placed by a restore/launch (#1146, audit G4).
+   * Register the cohort of tabs placed by a restore/launch (#1146).
    * When a restore or workspace launch places N tabs, each reconnects
    * independently inside its own Terminal.tsx mount, so failures are otherwise
    * only visible per-tab. This dispatches `restore.beginCohort` to the
@@ -62,7 +62,7 @@ export const createRestoreCohortSlice: StateCreator<AppState, [], [], RestoreCoh
   _set,
   get
 ) => ({
-  // Aggregate partial-restore feedback (#1146, audit G4) + bulk retry (#1227,
+  // Aggregate partial-restore feedback (#1146) + bulk retry (#1227,
   // M2). Region-authoritative (#2206): the `restore-cohort@<clientId>` store
   // owns the cohort, the captured failed-tab set and the settlement summary; the
   // actions below are thin dispatchers, and the summary toast fires from the

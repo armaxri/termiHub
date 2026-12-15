@@ -199,7 +199,7 @@ fn ssh_node_with_password() -> serde_json::Value {
     })
 }
 
-/// PER2-005: an external file written by a newer termiHub is refused on load
+/// An external file written by a newer termiHub is refused on load
 /// and by every write path, and is left byte-for-byte intact.
 #[test]
 fn a_newer_external_file_is_refused_and_left_intact() {
@@ -224,7 +224,7 @@ fn a_newer_external_file_is_refused_and_left_intact() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), newer);
 }
 
-/// PER2-005: the load-time rewrite (password strip) keeps the file's unknown
+/// The load-time rewrite (password strip) keeps the file's unknown
 /// top-level fields and its own version instead of hard-coding "2".
 #[test]
 fn external_rewrite_keeps_unknown_top_level_fields_and_version() {

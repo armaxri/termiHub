@@ -136,7 +136,7 @@ afterEach(() => {
 });
 
 describe("both kinds in one list", () => {
-  it("says how many run once when one group holds every service (R-030, #6320)", async () => {
+  it("says how many run once when one group holds every service (#6320)", async () => {
     seed([[tunnel("a"), "disconnected"]], []);
     await render();
     // The group's line says it; the counts above would say it again.
@@ -337,7 +337,7 @@ describe("Stop all (#6028, slice 11)", () => {
     await click("services-stop-all");
     expect(stopTunnel).not.toHaveBeenCalled();
     expect(q("confirm-service-lifecycle-dialog")?.textContent).toContain("Stop all services?");
-    // It names the service in use and who it cuts off (#6117, F-002).
+    // It names the service in use and who it cuts off (#6117).
     expect(q("confirm-service-lifecycle-dialog")?.textContent).toContain(
       "Tunnel a (2 connected) is in use. Stopping cuts off who is connected."
     );
@@ -526,7 +526,7 @@ describe("an offline agent", () => {
     expect(q("tunnel-item-hop")?.getAttribute("aria-level")).toBe("3");
   });
 
-  it("says once what a stop that waits for it will do, and takes them all back (V-004)", async () => {
+  it("says once what a stop that waits for it will do, and takes them all back", async () => {
     const pending = { ...AWAY, status: "stopping" };
     seed(
       [

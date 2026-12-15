@@ -1,11 +1,11 @@
 /**
  * Connection-mutation atomicity — the persist command is the single region
- * writer (FES-005, #2831).
+ * writer (#2831).
  *
  * Every connection/folder mutation used to perform two uncoupled backend writes:
  * a granular `connection.*` intent (applied to the region at once) and a separate
  * persist command (writing `connections.json`). A failed persist left the region
- * ahead of disk, and the FES-005 fix papered over it with a client-side
+ * ahead of disk, and the fix papered over it with a client-side
  * compensating intent — a second write that re-appended a reverted delete, so
  * the exact position drifted until the next reseed.
  *

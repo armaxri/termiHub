@@ -3,10 +3,10 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw the disconnect overlay hide the scrollback behind a
-dark scrim without saying why the session dropped (R-028), telnet say "The
+dark scrim without saying why the session dropped, telnet say "The
 connection was lost" when the server had closed it, with no word on why it did
-not retry (R-062), and a reconnect marker that did not say running programs
-were lost (R-101).
+not retry, and a reconnect marker that did not say running programs
+were lost.
 
 The live grade uses no containers: the run's own telnet server closes the
 connection from the server side (telnet starts with auto-reconnect off), and a
@@ -93,7 +93,7 @@ def test_grade_an_auto_reconnect_note_without_a_way_to_turn_it_on_fails():
 
 
 def test_grade_the_old_telnet_overlay_fails():
-    # The R-062 shape: "lost" for a server close, no word on auto-reconnect.
+    # The failing shape: "lost" for a server close, no word on auto-reconnect.
     old = (
         "Session ended The connection was lost. Your scrollback is kept — "
         "choose View scrollback to read it. Reconnect View scrollback"
@@ -108,7 +108,7 @@ def test_grade_the_old_telnet_overlay_fails():
 
 
 def test_grade_a_card_over_the_output_fails():
-    # The #5908 shape (R-005): a card near the pane top, the terminal under it.
+    # The #5908 shape: a card near the pane top, the terminal under it.
     card = {"x": 995, "y": 172, "width": 500, "height": 290}
     problems = _overlay(layout={"strip": card, "pane": PANE_BOX, "terminal": PANE_BOX})
     assert any("does not span the pane" in p for p in problems)
@@ -128,7 +128,7 @@ def test_grade_a_process_exit_needs_its_code():
         )
         == []
     )
-    # The #5910 shape (R-004): a process exit titled as a lost connection.
+    # The #5910 shape: a process exit titled as a lost connection.
     old = "Session ended Process exited (code 3). Scrollback is kept."
     assert notice_problems(
         variant="disconnected", text=old, cause="exited", expected_cause="exited"

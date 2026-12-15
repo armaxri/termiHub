@@ -3,9 +3,9 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw a "Closed “Terminal” · Reopen" toast over the
-connection editor's Initial command field (R-064), a success toast over the
-status bar's lock indicator (R-163), and stale "Ran automation…" / "Disabled
-schedule…" toasts lingering next to a new confirm dialog (R-168).
+connection editor's Initial command field, a success toast over the
+status bar's lock indicator, and stale "Ran automation…" / "Disabled
+schedule…" toasts lingering next to a new confirm dialog.
 
 Now the status bar is a toast keep-clear zone, so the stack always starts
 above it; while an editor's form sits where the stack would go, the stack is

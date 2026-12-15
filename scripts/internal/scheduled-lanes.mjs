@@ -86,7 +86,7 @@ export const LANES = [
   {
     // Main-resident, but dispatched (#4449): only a dispatched run executes
     // develop's YAML, and only it is instrumented and uploads the
-    // `integration-coverage` lcov that coverage.yml overlays (TOOL-005). Its
+    // `integration-coverage` lcov that coverage.yml overlays. Its
     // own schedule grades main only (weekly), so scheduled runs do not count.
     file: "integration-fixtures.yml",
     cadence: "daily",

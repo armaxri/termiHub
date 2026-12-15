@@ -1,7 +1,7 @@
-//! Domain-separated detached Ed25519 verification (#4365, audit DUP2-007).
+//! Domain-separated detached Ed25519 verification (#4365).
 //!
 //! The mechanics shared by every detached signature termiHub verifies — the
-//! agent self-update binary (`agent_update_signature`, AGT-005) and the curated
+//! agent self-update binary (`agent_update_signature`) and the curated
 //! plugin index (`plugin::index_signature`, #3716):
 //!
 //! ```text

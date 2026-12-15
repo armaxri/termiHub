@@ -1,4 +1,4 @@
-//! The sessions lock is never held across daemon I/O (#4286, CONC2-003).
+//! The sessions lock is never held across daemon I/O (#4286).
 //!
 //! Re-attaching a daemon-backed session (detach + reconnect + handshake) and
 //! querying its buffer talk to the daemon over its socket and can take tens of

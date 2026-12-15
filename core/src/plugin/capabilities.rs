@@ -70,7 +70,7 @@ pub const DEFAULT_MAX_CONNECTIONS: usize = 8;
 /// lowered per plugin through the manifest's `connectionPolicy`
 /// ([`ConnectionPolicyManifest`]).
 ///
-/// It also decides which addresses a dial-out may reach (SEC2-005, #4367): the
+/// It also decides which addresses a dial-out may reach (#4367): the
 /// shared blocked-address guard ([`crate::network::address_guard`]) always
 /// refuses link-local, unspecified, broadcast and cloud metadata targets, and
 /// refuses loopback and private ranges unless the manifest opts in with
@@ -214,7 +214,7 @@ enum DialError {
 /// guard ([`crate::network::address_guard`]) allows under `allow_local_network`.
 ///
 /// The caller connects to exactly these addresses, so a hostname cannot rebind
-/// to a refused address between the check and the connection (SEC2-005).
+/// to a refused address between the check and the connection.
 fn vetted_addrs(
     host: &str,
     port: u16,
@@ -305,7 +305,7 @@ fn anchored_status(err: AnchoredError) -> PluginStatus {
 /// allows. The returned guard holds the slot until dropped.
 ///
 /// A missing `network` permission, or a target that resolves only to refused
-/// addresses (SEC2-005), is [`PluginStatus::PermissionDenied`]; a
+/// addresses, is [`PluginStatus::PermissionDenied`]; a
 /// session at its concurrent-connection ceiling is
 /// [`PluginStatus::ResourceLimit`] (#2030); a failed dial-out is
 /// [`PluginStatus::Io`] (and frees the slot again).
@@ -504,7 +504,7 @@ mod tests {
         );
     }
 
-    /// SEC2-005: without the manifest's `allowLocalNetwork` opt-in a plugin
+    /// Without the manifest's `allowLocalNetwork` opt-in a plugin
     /// cannot dial a loopback service — the host refuses before connecting.
     #[test]
     fn loopback_is_denied_without_the_local_network_opt_in() {
@@ -529,7 +529,7 @@ mod tests {
         );
     }
 
-    /// SEC2-005 / SEC2-007: link-local, unspecified, broadcast and cloud
+    /// Link-local, unspecified, broadcast and cloud
     /// metadata targets are refused as a permission denial (never dialled), by
     /// default.
     #[test]
@@ -558,7 +558,7 @@ mod tests {
         }
     }
 
-    /// SEC2-005: with `allowLocalNetwork` a plugin may reach loopback, but the
+    /// With `allowLocalNetwork` a plugin may reach loopback, but the
     /// always-blocked metadata / link-local targets stay refused.
     #[test]
     fn local_network_opt_in_allows_loopback_but_not_metadata() {
@@ -753,7 +753,7 @@ mod tests {
             "local network is refused by default"
         );
 
-        // The local-network opt-in carries over (SEC2-005).
+        // The local-network opt-in carries over.
         let local = ConnectionPolicyManifest {
             allow_local_network: true,
             ..ConnectionPolicyManifest::default()
@@ -955,7 +955,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn list_dir_name_with_newline_is_one_entry() {
-        // CORE-035: a Unix filename may legally contain a newline. It must come
+        // A Unix filename may legally contain a newline. It must come
         // back as a single entry (the runner's length-prefixed framing then
         // carries it to the plugin intact).
         let dir = tempfile::TempDir::new().unwrap();

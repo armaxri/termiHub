@@ -1,4 +1,4 @@
-//! "A remote agent crashed since it was last connected" notice (#3593, OBS-010).
+//! "A remote agent crashed since it was last connected" notice (#3593).
 //!
 //! After an agent connects — the first connect and every in-task reconnect —
 //! the desktop asks it once for `agent.crash_reports.list` over the **existing**

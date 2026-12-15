@@ -7,14 +7,14 @@ import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 
 /**
- * Credential-store domain slice (ARCH-001/FES-011, appStore god-module split via
+ * Credential-store domain slice (appStore god-module split via
  * #2881): the credential-store status snapshot plus the promise-based master-
  * password unlock dialog — the open/closed flag, the list of pending
  * {@link CredentialStoreSlice.requestUnlock} resolvers, and the
  * load/set/request/resolve actions that drive them. `requestUnlock` returns a
  * promise that settles `true` when the store is unlocked or `false` when the
  * user cancels/skips the dialog; multiple concurrent connect flows can await it
- * and all settle on the single dialog exit (G1). Extracted verbatim from the
+ * and all settle on the single dialog exit. Extracted verbatim from the
  * monolithic root store as a behavior-preserving Zustand slice — every action
  * still receives the shared `set`/`get` typed against the full {@link AppState},
  * so the public store shape and behavior are unchanged. Mirrors the SSH tunnel
@@ -84,7 +84,7 @@ export interface CredentialStoreSlice {
    * Pending resolvers for in-flight requestUnlock() calls. Internal — settled by
    * resolveUnlock(). Held as a list so that concurrent connect flows each awaiting
    * requestUnlock() all settle on a single dialog exit; a single resolver would
-   * be overwritten by the second caller, wedging the first connect forever (G1).
+   * be overwritten by the second caller, wedging the first connect forever.
    */
   unlockResolvers: ((outcome: UnlockOutcome) => void)[];
   /**
@@ -188,7 +188,7 @@ export const createCredentialStoreSlice: StateCreator<AppState, [], [], Credenti
     new Promise<UnlockOutcome>((resolve) => {
       // Append rather than replace: two concurrent connect flows may both await
       // requestUnlock() before the dialog resolves. Every awaiting caller must
-      // settle on the single dialog exit (G1) — overwriting a single resolver
+      // settle on the single dialog exit — overwriting a single resolver
       // would leave the earlier connect wedged forever.
       // The fall-through is offered while any waiting connect can take it; a
       // waiter that cannot (e.g. a Settings action) reads "skipped" as a cancel.

@@ -48,7 +48,7 @@ Skips cleanly when the app / agent binary is not built or no ``sshd`` is present
 — except on CI with ``TERMIHUB_LIVE_AGENT=1``, where the lane provisioned the
 endpoint, so an unavailable one is a hard failure, never a silent skip.
 
-**Windows (CI-020, TIN-007).** Win32-OpenSSH cannot be spawned as a throwaway
+**Windows.** Win32-OpenSSH cannot be spawned as a throwaway
 unprivileged process, so the Windows leg provisions a native sshd service up
 front (``scripts/internal/native-sshd-fixture.sh up`` → ``.ps1``) and the grade
 drives it through :func:`local_agent_endpoint`. The agent's shell there is
@@ -195,7 +195,7 @@ class TestAgentReconnectUi(TabsUi, TerminalUi, ConfigRecoveryUi, SidebarUi, Syst
         except LocalAgentUnavailable as exc:
             if _ON_CI and _LIVE_AGENT_OPT_IN:
                 # The lane opted in, so it provisioned the endpoint: a missing one
-                # is a broken fixture, not a reason to go green (CI-020).
+                # is a broken fixture, not a reason to go green.
                 pytest.fail(f"live agent endpoint unavailable on an opted-in CI leg: {exc}")
             pytest.skip(str(exc))
         sshd.start()

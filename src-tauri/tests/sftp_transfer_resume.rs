@@ -1,4 +1,4 @@
-//! Live SFTP resume-correctness tests for the transfer queue (PARITY-004, #3567).
+//! Live SFTP resume-correctness tests for the transfer queue (#3567).
 //!
 //! Against the `sftp-stress` fixture (Docker Compose `stress` profile) these
 //! prove the queue's SFTP executor recovers without corrupting the file:

@@ -1282,8 +1282,8 @@ def remote_agent_update_swap_fixtures():
 
     The ``update-swap`` build target of the ``remote-agent`` image (#4083): the
     hook stages a distinguishable copy of the agent signed with the committed
-    TEST-ONLY key, with its digest, so the apply passes the production AGT-004 /
-    AGT-005 gates and swaps the installed binary for real. A run mutates the
+    TEST-ONLY key, with its digest, so the apply passes the production digest
+    and signature gates and swaps the installed binary for real. A run mutates the
     container, so it is force-recreated from the image — per *test attempt*, not
     per session (#4092): the lane re-runs a failed test (``--reruns``), and a
     session-scoped container stays swapped after the first attempt, so every

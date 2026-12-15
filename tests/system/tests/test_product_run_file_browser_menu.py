@@ -3,9 +3,9 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw the "…" menu mix toggles with commands and no checked
-state (R-011), "Sort by" duplicate the column headers without the current
-direction (R-079, R-122), look-alike New file / New folder icons beside Up /
-Upload (R-011), and no hint which folder the menu acts on (R-123).
+state, "Sort by" duplicate the column headers without the current
+direction, look-alike New file / New folder icons beside Up /
+Upload, and no hint which folder the menu acts on.
 
 The grade opens the local file browser in a folder with a hidden file, files
 with sizes and dates, then:
@@ -99,7 +99,7 @@ def test_grade_menu_state_passes():
 
 
 def test_grade_toggle_without_state_fails():
-    # The R-011 shape: a plain entry, or a checkbox whose tick lies.
+    # The failing shape: a plain entry, or a checkbox whose tick lies.
     plain = _menu(hidden_role="menuitem", hidden_checked=None)
     problems = menu_state_problems(plain, folder=f"/tmp/{FOLDER}", hidden_on=True)
     assert any("not a checkbox" in p for p in problems)
@@ -123,7 +123,7 @@ def test_grade_sort_only_while_headers_hidden():
     assert sort_control_problems(_menu(), ALL, sort_key="name", sort_dir="asc") == []
     shown = _menu(sort_present=True, sort_label="Sort by: Name, ascending", sort_current="Name")
     assert sort_control_problems(shown, NARROW, sort_key="name", sort_dir="asc") == []
-    # R-079: a second sort control beside every header.
+    # A second sort control beside every header.
     dup = sort_control_problems(shown, ALL, sort_key="name", sort_dir="asc")
     assert any("duplicates" in p for p in dup)
     # Hidden headers and no menu entry: no way to sort by them.
@@ -132,7 +132,7 @@ def test_grade_sort_only_while_headers_hidden():
 
 
 def test_grade_sort_without_current_state_fails():
-    # R-122: the menu does not say what is sorted, or which way.
+    # The menu does not say what is sorted, or which way.
     m = _menu(sort_present=True, sort_label="Sort by", sort_current="")
     problems = sort_control_problems(m, NARROW, sort_key="size", sort_dir="desc")
     assert any("not the current 'Size'" in p for p in problems)

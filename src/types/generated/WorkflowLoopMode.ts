@@ -2,7 +2,7 @@
 import type { WorkflowCondition } from "./WorkflowCondition";
 
 /**
- * How a [`WorkflowStep::Loop`] is bounded (PROD-044). Either a fixed iteration
+ * How a [`WorkflowStep::Loop`] is bounded. Either a fixed iteration
  * `count`, or a structured `while` condition re-evaluated before each
  * iteration. Both are bounded by the runner's max-iteration safety cap so a
  * loop can never run forever. Tagged by `kind` (`count` / `while`), mirroring

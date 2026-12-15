@@ -450,7 +450,7 @@ impl<'a> PersistentController<'a> {
     /// any frontend state update.
     ///
     /// When that re-attach is refused because **another desktop holds the
-    /// session** (SM-003, #3404) the desktop entry is still re-created and the
+    /// session** (#3404) the desktop entry is still re-created and the
     /// tab bound to it (so an explicit Reclaim can take the session over and
     /// resume output), and the result reports
     /// [`PersistentAttach::held_by_peer`] for the caller to fold the tab
@@ -532,7 +532,7 @@ impl<'a> PersistentController<'a> {
                     let output_rx = proxy.subscribe_output();
 
                     // Deterministic-teardown handle for the output reader spawned
-                    // below (CONC-011), so `close_session` can stop it directly.
+                    // below, so `close_session` can stop it directly.
                     let reader_cancel = CancellationToken::new();
 
                     // Flow control for the re-created session (#4416), as on create.
@@ -581,7 +581,7 @@ impl<'a> PersistentController<'a> {
                     );
 
                     if held_by_peer {
-                        // SM-003 (#3404): bind the tab to the re-created entry so an
+                        // #3404: bind the tab to the re-created entry so an
                         // explicit Reclaim (`reclaim_session`, resolved through this
                         // identity bridge) can take the session over. Only when no
                         // tab is bound yet — an existing binding is left alone.
@@ -598,7 +598,7 @@ impl<'a> PersistentController<'a> {
                         info!(
                             connection_id,
                             session_id = %session_id,
-                            "Persistent session re-attach refused: held by another desktop (SM-003)"
+                            "Persistent session re-attach refused: held by another desktop"
                         );
                     } else {
                         info!(

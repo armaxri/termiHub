@@ -1,10 +1,7 @@
 /**
- * agent-error tabs in the by-id `tabContent` map (#2539, folded into #2283 slice
- * D').
+ * agent-error tabs in the by-id `tabContent` map (#2539, part of #2283).
  *
- * Slice C brought every tab type into `appStore.tabContent` **except**
- * `agent-error` — those still rendered via the in-tree fallback. #2539 closes that
- * gap: agent-error tabs are tracked in the map at their creation site (workspace
+ * Agent-error tabs are tracked in the map at their creation site (workspace
  * restore) and every content mutation is instrumented — most notably the in-place
  * `agent-error → terminal` conversion after reconnect — so a tracked entry is
  * never stale. This pins that: the map holds a content-identical entry for an
@@ -163,7 +160,7 @@ describe("appStore — agent-error tabs tracked in tabContent (#2539)", () => {
     expect(useAppStore.getState().tabContent["ae1"]).toBeUndefined();
   });
 
-  // ── resolveAgentErrorTabs guard branches (TFE-005 / #3217) ──────────
+  // ── resolveAgentErrorTabs guard branches (#3217) ────────────────────
 
   it("keeps the error tab when the agent's definition is still missing (!def)", () => {
     seedAgentErrorLayout();

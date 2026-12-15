@@ -3,7 +3,7 @@
 //! Frame updates used to cross IPC as `remote-desktop-frame` JSON events, where
 //! the RGBA payload of every dirty rect became a JSON array with one number per
 //! byte: roughly 4x the bytes, plus a large JS number array to copy on the other
-//! side (PERF2-001). They now ride a per-session `tauri::ipc::Channel` carrying
+//! side. They now ride a per-session `tauri::ipc::Channel` carrying
 //! [`InvokeResponseBody::Raw`](tauri::ipc::InvokeResponseBody::Raw) messages,
 //! which the webview receives as an `ArrayBuffer`. Cursor updates (which can
 //! carry an RGBA shape) share the same channel, tagged by a message kind.

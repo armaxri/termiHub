@@ -1,6 +1,6 @@
 /**
  * Nonce runtime `<style>` elements so the shipped CSP needs no
- * `style-src 'unsafe-inline'` (SEC-013 follow-up, #3115).
+ * `style-src 'unsafe-inline'` (#3115).
  *
  * The production CSP lets `<style>` elements apply only when they come from the
  * app's own bundle (`'self'`) or carry the per-load nonce Tauri mints. Tauri's

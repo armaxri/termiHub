@@ -1,4 +1,4 @@
-// Tests for the nightly rerun budget's repeat-offender rule (#7322, audit T-11).
+// Tests for the nightly rerun budget's repeat-offender rule (#7322).
 import { describe, it, expect } from "vitest";
 import {
   ARTIFACT_RE,

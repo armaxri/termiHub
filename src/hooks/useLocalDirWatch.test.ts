@@ -146,7 +146,7 @@ describe("useLocalDirWatch", () => {
     expect(watchLocalDir.mock.calls[1][1]).toBe("/home/u/sub");
   });
 
-  it("unwatches the previous watch by its own id when the path changes (FEC-005)", async () => {
+  it("unwatches the previous watch by its own id when the path changes", async () => {
     const onChange = vi.fn();
     await renderHarness({ enabled: true, path: "/home/u", onChange });
     const firstId = watchLocalDir.mock.calls[0][0];
@@ -160,7 +160,7 @@ describe("useLocalDirWatch", () => {
     expect(unwatchLocalDir).toHaveBeenCalledWith(firstId);
   });
 
-  it("unwatches a watch that registers only after a fast unmount, so it never leaks (FEC-005)", async () => {
+  it("unwatches a watch that registers only after a fast unmount, so it never leaks", async () => {
     // Defer watchLocalDir so the effect can be torn down while the watch-start
     // is still in flight — the exact race that previously leaked the OS watch.
     let resolveWatch: (() => void) | null = null;

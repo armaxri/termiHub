@@ -938,7 +938,7 @@ describe("useRemoteDesktopSession", () => {
     expect(useAppStore.getState().isSessionMoving("rd-1")).toBe(false);
   });
 
-  // ── Deterministic on-unmount teardown (FEC-014 / WA-FE-009) ──
+  // ── Deterministic on-unmount teardown ──
 
   it("disconnects the owned session on a genuine unmount (deferred to a microtask)", async () => {
     const tabId = addTab();
@@ -1064,7 +1064,7 @@ describe("useRemoteDesktopSession — window takeover (#3388)", () => {
   });
 });
 
-describe("useRemoteDesktopSession — fixed resolution (PROD-026)", () => {
+describe("useRemoteDesktopSession — fixed resolution", () => {
   const FIXED = { resolutionMode: "fixed", width: 1920, height: 1080 };
 
   it("is dynamic by default and keeps Match Window", async () => {
@@ -1207,7 +1207,7 @@ describe("useRemoteDesktopSession — multi-monitor (#3696)", () => {
   });
 });
 
-describe("useRemoteDesktopSession — shared event listeners (FEC2-002, #4378)", () => {
+describe("useRemoteDesktopSession — shared event listeners (#4378)", () => {
   /** Render one hook per tab in the same root. */
   function renderSessions(tabIds: string[]): Array<() => RemoteDesktopSession> {
     const latest: Array<RemoteDesktopSession | null> = tabIds.map(() => null);

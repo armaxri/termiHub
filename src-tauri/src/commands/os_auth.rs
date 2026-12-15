@@ -1,5 +1,5 @@
 //! Tauri commands for OS user verification and biometric unlock
-//! (#3433, PROD-064).
+//! (#3433).
 //!
 //! OS prompts block until the user answers, so the prompting commands are
 //! async (they run off the main thread). No secret crosses the IPC boundary:
@@ -78,8 +78,8 @@ pub fn disable_biometric_unlock(
 
 /// Unlock the master-password store with Touch ID / Windows Hello.
 ///
-/// Subject to the same auto-lock fail-safe gate as a password unlock
-/// (WA-RS-004): refused when no auto-lock timer is installed.
+/// Subject to the same auto-lock fail-safe gate as a password unlock:
+/// refused when no auto-lock timer is installed.
 #[tauri::command]
 pub async fn unlock_credential_store_biometric(
     app_handle: AppHandle,
@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn biometric_unlock_refused_without_auto_lock_timer() {
-        // WA-RS-004 applies to biometric unlock too: without a live auto-lock
+        // Applies to biometric unlock too: without a live auto-lock
         // timer the store must stay locked, and no prompt is shown.
         let verifier = std::sync::Arc::new(MockVerifier::succeeding(2, None));
         let dir = tempfile::tempdir().unwrap();

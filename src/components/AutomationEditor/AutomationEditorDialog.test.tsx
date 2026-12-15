@@ -153,7 +153,7 @@ describe("fields and steps", () => {
     expect(label?.classList).toContain("ui-menu__label");
   });
 
-  it("adds a step between two others, and right below one (A-029)", async () => {
+  it("adds a step between two others, and right below one", async () => {
     await open(stored);
     await chooseFrom("automation-editor-insert-step-1", "automation-editor-add-step-wait");
     const kinds = () =>
@@ -218,7 +218,7 @@ describe("fields and steps", () => {
     ]);
   });
 
-  it("deletes a step, moves the focus to its neighbor and offers Undo (R-167)", async () => {
+  it("deletes a step, moves the focus to its neighbor and offers Undo", async () => {
     await open(stored);
     await chooseStep("1", "delete");
     expect(query("automation-editor-step-2")).toBeNull();
@@ -327,7 +327,7 @@ describe("the primary action (#5755, #5810)", () => {
   it.each([
     ["a new automation", true],
     ["an existing one", false],
-  ])("is Save for %s, and Enter only ever saves (A-021)", async (_what, isNew) => {
+  ])("is Save for %s, and Enter only ever saves", async (_what, isNew) => {
     await open(stored, isNew);
     expect(footer()).toEqual(["Cancel", "Save and run…", "Save"]);
     expect(isPrimary("automation-editor-save")).toBe(true);
@@ -367,7 +367,7 @@ describe("validation timing (#5917)", () => {
       "To save: give it a name and fix step 1 (Type keys): enter the keys to type."
     );
     // The footer note and the buttons agree: both say it cannot be saved yet. Still
-    // reachable, so a press shows what is missing (A-023).
+    // reachable, so a press shows what is missing.
     expect(saveButton().disabled).toBe(false);
     expect(saveButton().getAttribute("aria-disabled")).toBe("true");
     expect(query("automation-editor-save-run")?.getAttribute("aria-disabled")).toBe("true");
@@ -393,7 +393,7 @@ describe("validation timing (#5917)", () => {
     expect(field?.getAttribute("aria-invalid")).toBe("true");
   });
 
-  it("links the missing name; the link focuses the Name field (#6249, R-008)", async () => {
+  it("links the missing name; the link focuses the Name field (#6249)", async () => {
     await open(automationWith([{ kind: "send-command", command: "ls" }], { name: "" }), true);
     expect(missing()).toBe("To save: give it a name.");
     expect(query("automation-editor-footer-name")?.textContent).toBe("give it a name");
@@ -410,7 +410,7 @@ describe("validation timing (#5917)", () => {
     expect(query("automation-editor-save-run")?.getAttribute("aria-disabled")).not.toBe("true");
   });
 
-  it("flags an empty command together with the name (A-022)", async () => {
+  it("flags an empty command together with the name", async () => {
     await open(automationWith([{ kind: "send-command", command: " " }], { name: "" }), true);
     click("automation-editor-save");
     await flushAsync();

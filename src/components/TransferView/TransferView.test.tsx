@@ -1,5 +1,5 @@
 /**
- * Dual-pane transfer view (PROD-007, #3558): local and remote listings side by
+ * Dual-pane transfer view (#3558): local and remote listings side by
  * side, copy via buttons / F5 / drag between panes (through the transfer engine),
  * a replace confirmation on name clashes, keyboard navigation, and the remote
  * session's transfer queue rows with their controls.
@@ -285,7 +285,7 @@ describe("TransferView", () => {
     );
   });
 
-  it("selects all by the physical A key on a non-QWERTY layout (#4374, I18N2-005)", async () => {
+  it("selects all by the physical A key on a non-QWERTY layout (#4374)", async () => {
     await render({ remoteTabId: "tab-ssh" });
     const list = q("transfer-pane-local-list") as HTMLElement;
     list.focus();

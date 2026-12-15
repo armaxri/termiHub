@@ -665,7 +665,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "security",
       "encryption",
       "password",
-      // The Master password card calls its store a vault (#5860, G-012).
+      // The Master password card calls its store a vault (#5860).
       "vault",
     ],
   },
@@ -728,7 +728,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     description: "Saved passwords are backed up with your other data in Backup & restore",
     category: "security",
     keywords: [
-      // Its name and actions until #5860 (one backup flow, R-052).
+      // Its name and actions until #5860 (one backup flow).
       "credential vault backup",
       "export vault",
       "import vault",
@@ -1234,7 +1234,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     id: "nativePluginsEnabled",
     label: "Enable native plugins",
     description:
-      "Off by default: native plugins run in a separate, sandboxed process. Each must be trusted individually before it loads (PLG-006).",
+      "Off by default: native plugins run in a separate, sandboxed process. Each must be trusted individually before it loads.",
     category: "plugins",
     keywords: [
       "plugin",
@@ -1619,7 +1619,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     // "advanced" / "external" keep the pre-#5775 home (External files ▸ Advanced) findable;
     // "agent" keeps the pre-#5930 hint ("via SSH agent connections") findable.
     keywords: [
-      // Its name until #5860 (G-011).
+      // Its name until #5860.
       "power monitoring",
       "power",
       "monitoring",

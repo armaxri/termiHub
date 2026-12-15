@@ -3,7 +3,7 @@ import { useAppStore } from "@/store/appStore";
 
 /**
  * App-level confirmation shown before a workspace launch tears down live
- * sessions (UX-026 / UX2-002). Renders the store's `pendingWorkspaceLaunch`,
+ * sessions. Renders the store's `pendingWorkspaceLaunch`,
  * raised by `requestLaunchWorkspace` — the one guarded entry point the sidebar,
  * command palette and forwarded `--workspace` all call — so no launch path can
  * skip it. Renders nothing when no launch is pending.

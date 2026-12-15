@@ -1,4 +1,4 @@
-//! Tests for the per-user runtime directory (#7298 / SEC-02).
+//! Tests for the per-user runtime directory (#7298).
 //!
 //! A second local user is simulated by injecting a different `uid` and base
 //! directories through [`RuntimeDirEnv`]; no root or real second account is
@@ -98,7 +98,7 @@ fn own_dir_left_open_by_umask_is_tightened_to_0700() {
     assert_eq!(mode_of(&dir), 0o700);
 }
 
-/// The SEC-02 regression: the old layout put every user under one shared
+/// The multi-user regression: the old layout put every user under one shared
 /// parent (`/tmp/termihub`) that the first user created and owned, so the
 /// second user's `uid-<n>` dir could not be created. The new layout gives each
 /// user a directory whose parent is a pre-existing base (their home, or the

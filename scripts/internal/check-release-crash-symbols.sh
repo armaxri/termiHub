@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Prove a release-profile build writes a crash report whose backtrace names
-# termiHub functions (#4316, audit OBS2-001).
+# termiHub functions (#4316).
 #
 # The desktop and agent panic hooks write a crash report with a std backtrace.
 # std can only name a frame from the binary's own symbol table, so while the

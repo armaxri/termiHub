@@ -13,7 +13,7 @@
  * host that is unreachable or not found offers Ping host / Look up host (#6833).
  *
  * A host without the agent yet is an expected first-run step, not a failure
- * (R-094/R-095, #5851): that dialog names the host, shows a neutral info icon
+ * (#5851): that dialog names the host, shows a neutral info icon
  * instead of the red warning triangle, and starts focused on "Set up agent".
  */
 

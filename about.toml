@@ -1,4 +1,4 @@
-# cargo-about configuration (PKG-009): drives the Rust half of the generated
+# cargo-about configuration: drives the Rust half of the generated
 # third-party notices (THIRD_PARTY_NOTICES.txt), which collect the full license
 # text of every crate compiled into the desktop app, the agent and the RDP
 # sidecar. Generate with `pnpm notices:generate` (see docs/licensing.md).

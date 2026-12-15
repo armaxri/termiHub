@@ -2,7 +2,7 @@
 //! `ssh-tunnel-target` Docker fixture: local (`-L`), remote (`-R`) and dynamic
 //! (`-D`, SOCKS5) forwards driven through the real [`AgentTunnelRegistry`].
 //!
-//! These tests live in their own integration-test binary (#4288, TBE2-001) for
+//! These tests live in their own integration-test binary (#4288) for
 //! two reasons:
 //!
 //! - **A CI lane runs them.** The fixtures lane (`integration-fixtures.yml`)

@@ -7,7 +7,7 @@ import { parentDir } from "@/utils/paths";
 import { fileManagerActionLabel } from "@/utils/platform";
 
 /**
- * "Reveal in Finder" for a finished download (#5834, R-033).
+ * "Reveal in Finder" for a finished download (#5834).
  *
  * A download the user saved somewhere records that destination on its Transfer
  * Queue row (`localPath`). Once the row is `completed`, the transfer feedback

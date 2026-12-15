@@ -1,5 +1,5 @@
 /**
- * UI mirror of the network-tool run history (PROD-032).
+ * UI mirror of the network-tool run history.
  *
  * The backend owns the persisted, bounded store (`network-tool-history.json`);
  * this Zustand store only caches the newest-first list for the history views

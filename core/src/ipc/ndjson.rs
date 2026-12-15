@@ -250,7 +250,7 @@ pub enum LineError {
 
 /// Push-based NDJSON line splitter for transports that deliver raw byte chunks
 /// rather than an [`AsyncBufRead`] — e.g. an SSH channel's `Data` messages
-/// (#4303, DUP2-002).
+/// (#4303).
 ///
 /// It is the chunk-driven sibling of [`read_line_resumable`] and shares its
 /// semantics: the cap bounds line *content* (the trailing `\n` is not
@@ -259,11 +259,11 @@ pub enum LineError {
 ///
 /// Properties:
 ///
-/// - **UTF-8-safe across chunk boundaries (AGT2-001).** Bytes are buffered raw
+/// - **UTF-8-safe across chunk boundaries.** Bytes are buffered raw
 ///   and only a *complete* line is decoded, so a multi-byte character split
 ///   across two chunks is reassembled before decoding instead of turning into
 ///   two U+FFFD replacement characters.
-/// - **Bounded (AGT2-003).** An unterminated line never grows the buffer past
+/// - **Bounded.** An unterminated line never grows the buffer past
 ///   the cap: a newline-free chunk that would cross it is rejected before it is
 ///   copied in, so resident memory stays at about `max_len` plus one chunk.
 /// - **Linear.** A scan offset means each byte is searched for `\n` once, and
@@ -469,7 +469,7 @@ mod tests {
         // task is parked. The first flush wakes the reader, so it consumes the
         // partial "hel" (exercising the reassembly path) and parks waiting for
         // more before the clock advances and the remainder is written. This
-        // sequences the two chunks without a real-time delay (TBE-012).
+        // sequences the two chunks without a real-time delay.
         let (client, server) = tokio::io::duplex(64);
         let writer = tokio::spawn(async move {
             use tokio::io::AsyncWriteExt;
@@ -738,7 +738,7 @@ mod tests {
         // `start_paused` keeps this deterministic and instant: the read future
         // parks (no newline yet) and the sleep is the only live timer, so the
         // virtual clock auto-advances and the sleep branch always wins — no
-        // real 100ms wall-clock wait, no timing flake (TBE-012).
+        // real 100ms wall-clock wait, no timing flake.
         let (mut client, server) = tokio::io::duplex(1024);
         let mut reader = BufReader::new(server);
         let mut pending = Vec::new();
@@ -783,7 +783,7 @@ mod tests {
 
     #[test]
     fn splitter_decodes_multibyte_char_split_across_chunks() {
-        // "Ü" is 0xC3 0x9C; split the line inside it (AGT2-001).
+        // "Ü" is 0xC3 0x9C; split the line inside it.
         let line = "{\"name\":\"Übersicht\"}\n".as_bytes();
         let split = line.iter().position(|&b| b == 0xC3).expect("Ü lead byte") + 1;
         let mut splitter = LineSplitter::new();
@@ -923,7 +923,7 @@ mod tests {
 
     #[test]
     fn splitter_processes_many_small_chunks_of_one_long_line_linearly() {
-        // AGT2-003: a long line in small chunks must not rescan the buffer per
+        // A long line in small chunks must not rescan the buffer per
         // chunk. 4 MiB in 1-byte-ish chunks would take minutes if quadratic.
         let len = 4 * 1024 * 1024;
         let mut splitter = LineSplitter::new();
@@ -944,7 +944,7 @@ mod tests {
 
     #[test]
     fn splitter_processes_many_lines_in_one_chunk_linearly() {
-        // AGT2-003: many short lines in one large chunk must not copy the tail
+        // Many short lines in one large chunk must not copy the tail
         // once per line.
         let count = 200_000;
         let chunk: Vec<u8> = b"{\"m\":1}\n".repeat(count);

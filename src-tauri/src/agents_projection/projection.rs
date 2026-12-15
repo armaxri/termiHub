@@ -81,7 +81,7 @@ pub const AGENTS_REGION: &str = "agents";
 /// subscriber and returning the advanced region for the intent ack (empty when
 /// the view did not change).
 ///
-/// # Incremental publish (PERF-006, #2888)
+/// # Incremental publish (#2888)
 ///
 /// The store hands over only what a fold touched ([`AgentsStore::drain_delta`]):
 /// the whole ordered `agents` list if it changed, plus the touched agent ids'
@@ -99,7 +99,7 @@ pub fn publish_agents(projector: &Projector, store: &AgentsStore) -> Vec<Produce
     let mut divergence = None;
     let published = projector.publish_delta(AGENTS_REGION, |view| {
         // Debug builds also take the whole-region snapshot atomically with the
-        // drain, as the ground truth for the PERF-006 cross-check.
+        // drain, as the ground truth for the cross-check.
         let (delta, truth) = if cfg!(debug_assertions) {
             let (delta, truth) = store.drain_delta_with_snapshot();
             (delta, Some(truth))

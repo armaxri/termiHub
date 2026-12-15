@@ -3,7 +3,7 @@
 /**
  * The stable, locale-independent machine code carried on the structured IPC
  * error envelope (`{ code, message, details }`) that [`TerminalError`]
- * serializes to (ARCH-006 / TAURI-008 / ERR-008).
+ * serializes to.
  *
  * Supersets the five pre-existing `[thub-code:*]` marker slugs (`auth_failed`,
  * `unreachable`, `agent_missing`, `agent_outdated`, `already_connected` — see

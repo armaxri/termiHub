@@ -23,11 +23,11 @@ pub mod ndjson;
 pub mod runtime_dir;
 
 /// Current-user SID string (windows) — scopes a machine-global pipe name by the
-/// real user identity rather than a spoofable env var (AGT-020).
+/// real user identity rather than a spoofable env var.
 #[cfg(windows)]
 pub use local_socket::current_user_sid_string;
 /// Fail-closed private-directory helper (unix) — creates and verifies a
-/// user-owned `0o700` IPC directory, refusing a squatted/symlinked one (AGT-020).
+/// user-owned `0o700` IPC directory, refusing a squatted/symlinked one.
 #[cfg(unix)]
 pub use local_socket::ensure_private_dir;
 pub use local_socket::{

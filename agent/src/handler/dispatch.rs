@@ -61,7 +61,7 @@ use crate::protocol::methods::{
 };
 use termihub_core::protocol::methods::{DockerListContainersParams, DockerListContainersResult};
 use termihub_core::protocol::methods::{KbdInteractiveRespondParams, KbdInteractiveRespondResult};
-// Shared method-name constants (DUP-002); referenced as `pm::CONNECTION_CREATE`
+// Shared method-name constants; referenced as `pm::CONNECTION_CREATE`
 // in the `register_async_method` calls so agent and desktop cannot drift.
 use crate::protocol::methods as pm;
 use crate::registry_daemon::client::RegistryClient;
@@ -115,8 +115,8 @@ use termihub_core::monitoring::{
 /// `toolStreaming` capability (0.9.0+), so an older agent gets a clear
 /// "update the agent" message rather than a missing-method failure.
 /// Bumped to 0.13.0 because the update RPCs now **require** the per-instance
-/// `authToken` (AGT-003) and honour a matched-downgrade `pinnedVersion`
-/// (SEC-006), and `initialize` advertises `update_auth_token_path` (#3213). An
+/// `authToken` and honour a matched-downgrade `pinnedVersion`,
+/// and `initialize` advertises `update_auth_token_path` (#3213). An
 /// older desktop that does not send the token can no longer update this agent.
 /// Bumped to 0.14.0 for the additive `docker.list_containers` method (#3424):
 /// the desktop's container picker for agent-hosted Docker connections. An older
@@ -125,7 +125,7 @@ use termihub_core::monitoring::{
 /// `composeService` fields of `docker.list_containers` entries (#3425): the
 /// picker groups by Compose project. An older agent omits them and still parses.
 /// Bumped to 0.16.0 for the additive optional `correlation_id` member of
-/// `connection.create` params (#3085, OBS-004): the agent logs the session under
+/// `connection.create` params (#3085): the agent logs the session under
 /// the desktop's id. An older agent ignores it; an older desktop omits it.
 /// Bumped to 0.17.0 for the additive `agent.forward.connect` request (#3241):
 /// a desktop-initiated TCP stream over the `agent.forward.*` relay, carrying a
@@ -425,7 +425,7 @@ struct HandlerState {
     /// own `<config>/logs` is used; tests point it at a temp dir via
     /// [`AgentHandler::with_log_dir`].
     log_dir: Arc<OnceLock<PathBuf>>,
-    /// This agent instance's update auth token (AGT-003, #3213), wired by the
+    /// This agent instance's update auth token (#3213), wired by the
     /// transport via [`AgentHandler::with_update_auth`]. Empty ⇒ every update
     /// RPC is refused (fail closed).
     update_auth: Arc<OnceLock<UpdateAuth>>,
@@ -592,8 +592,8 @@ impl AgentHandler {
         })
     }
 
-    /// Require this instance's update auth token on the update RPCs (AGT-003,
-    /// #3213) and advertise its file path in `initialize`.
+    /// Require this instance's update auth token on the update RPCs
+    /// (#3213) and advertise its file path in `initialize`.
     ///
     /// Called by the transport loops right after construction. A handler that
     /// never gets one refuses every update RPC (fail closed).
@@ -724,7 +724,7 @@ impl AgentHandler {
                 pm::SSH_KEYBOARD_INTERACTIVE_RESPOND
             );
         } else if carries_update_auth_token(request) {
-            // Carries the update auth token (AGT-003): never log the body.
+            // Carries the update auth token: never log the body.
             debug!("Dispatching: <redacted update request>");
         } else {
             debug!("Dispatching: {}", request);
@@ -888,7 +888,7 @@ fn map_file_error(e: FileError) -> ErrorObjectOwned {
         FileError::PermissionDenied(msg) => (errors::PERMISSION_DENIED, msg),
         FileError::AlreadyExists(msg) => (errors::FILE_ALREADY_EXISTS, msg),
         FileError::OperationFailed(msg) => (errors::FILE_OPERATION_FAILED, msg),
-        // A rejected oversized read (CORE-013) surfaces as an operation failure
+        // A rejected oversized read surfaces as an operation failure
         // carrying the clean "file too large" message rather than a crash.
         FileError::TooLarge { .. } => (errors::FILE_OPERATION_FAILED, e.to_string()),
         FileError::NotSupported => (errors::FILE_BROWSING_NOT_SUPPORTED, e.to_string()),
@@ -898,8 +898,7 @@ fn map_file_error(e: FileError) -> ErrorObjectOwned {
 }
 
 /// Map a [`ProcessError`] to a JSON-RPC error, preserving the message and
-/// distinguishing "not supported" (a capability gap) from every other failure
-/// (PROD-0028).
+/// distinguishing "not supported" (a capability gap) from every other failure.
 fn map_process_error(e: ProcessError) -> ErrorObjectOwned {
     match e {
         ProcessError::NotSupported => rpc_err(errors::PROCESS_NOT_SUPPORTED, e.to_string()),
@@ -913,8 +912,8 @@ fn map_process_error(e: ProcessError) -> ErrorObjectOwned {
 /// `persistent_scrollback_buffer_size_mb` (a `u32`) inside the agent settings
 /// carried on `initialize` / connection requests — and `RingBuffer::new`
 /// eagerly heap-allocates the full capacity. Without a ceiling a malicious or
-/// buggy peer could request an enormous capacity and exhaust agent memory
-/// (AGT-024). The desktop UI caps the field at 64 MiB; this hard cap sits
+/// buggy peer could request an enormous capacity and exhaust agent memory.
+/// The desktop UI caps the field at 64 MiB; this hard cap sits
 /// comfortably above legitimate use while bounding abuse. Clamping happens
 /// where the wire value is first turned into a byte count, before any buffer
 /// is allocated.
@@ -923,7 +922,7 @@ const MAX_PERSISTENT_SCROLLBACK_BUFFER_BYTES: usize = 256 * 1_048_576;
 /// Convert a megabyte count (from agent settings) to a byte count, clamped to
 /// `[64 KiB, MAX_PERSISTENT_SCROLLBACK_BUFFER_BYTES]`. The floor avoids a
 /// zero-length buffer; the ceiling bounds the wire-controlled capacity so an
-/// oversized request cannot drive an unbounded allocation (AGT-024).
+/// oversized request cannot drive an unbounded allocation.
 fn mb_to_bytes(mb: u32) -> usize {
     (mb as usize)
         .saturating_mul(1_048_576)
@@ -1329,7 +1328,7 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
         let serial_port = serial_port_of(type_id, &p.config);
 
         // Scope this session's agent-side logs under the desktop's correlation
-        // id (#3085, OBS-004) so they join the desktop's `termihub.log` lines.
+        // id (#3085) so they join the desktop's `termihub.log` lines.
         let span = session_create_span(type_id, p.correlation_id.as_deref());
 
         // An unattended create (a desktop's scheduled run, #3877) never
@@ -1488,7 +1487,7 @@ async fn stamp_definition_used(ctx: &Mutex<HandlerState>, definition_id: &str) {
     }
 }
 
-/// The `tracing` span a `connection.create` runs under (#3085, OBS-004).
+/// The `tracing` span a `connection.create` runs under (#3085).
 ///
 /// Carries the desktop's `correlation_id` (its own session id) when it sent a
 /// well-formed one, the connection `type_id`, and — recorded once the create
@@ -1601,7 +1600,7 @@ fn register_connection_attach(module: &mut RpcModule<Mutex<HandlerState>>) -> an
             .parse()
             .map_err(|e| invalid_params("connection.attach", e))?;
 
-        // SM-003: an explicit Reclaim (`takeover: true`) may adopt a session this
+        // An explicit Reclaim (`takeover: true`) may adopt a session this
         // worker does not hold, evicting the worker (desktop) that does.
         let attached = if p.takeover {
             session_manager.reclaim(&p.session_id).await
@@ -1623,8 +1622,8 @@ fn register_connection_attach(module: &mut RpcModule<Mutex<HandlerState>>) -> an
 
 /// The JSON-RPC error code for a failed `connection.attach`.
 ///
-/// A plain attach refused because another desktop holds the session (SM-003,
-/// #3395) carries the dedicated [`errors::SESSION_HELD_BY_OTHER`] code so the
+/// A plain attach refused because another desktop holds the session
+/// (#3395) carries the dedicated [`errors::SESSION_HELD_BY_OTHER`] code so the
 /// desktop classifies it structurally — folding the tab `Evicted` with Reclaim —
 /// rather than parsing the message (#3404). Every other failure keeps
 /// [`errors::SESSION_NOT_FOUND`].
@@ -2198,7 +2197,7 @@ async fn resolve_file_browser(
     }
 }
 
-/// Resolve the [`ProcessManager`] for a process operation (PROD-0028, #3210).
+/// Resolve the [`ProcessManager`] for a process operation (#3210).
 ///
 /// - No `connection_id`: the agent host itself.
 /// - A session of this client: that session's own context, via
@@ -3184,13 +3183,13 @@ fn map_deferred_update_error(e: DeferredUpdateError) -> ErrorObjectOwned {
             errors::DEFERRED_UPDATE_FAILED,
             format!("Failed to apply update: {err:#}"),
         ),
-        // AGT-005 (#3213): a dedicated code so the desktop can tell "this update
+        // #3213: a dedicated code so the desktop can tell "this update
         // is not a genuine signed termiHub build" apart from a swap/exec failure.
         DeferredUpdateError::SignatureRejected(err) => rpc_err(
             errors::UPDATE_SIGNATURE_REJECTED,
             format!("Update signature rejected: {err}"),
         ),
-        // SEC-006 (#3213): a refused downgrade gets its own code too.
+        // #3213: a refused downgrade gets its own code too.
         DeferredUpdateError::DowngradeRefused(err) => rpc_err(
             errors::UPDATE_DOWNGRADE_REFUSED,
             format!("Update refused by the downgrade policy: {err}"),
@@ -3198,8 +3197,8 @@ fn map_deferred_update_error(e: DeferredUpdateError) -> ErrorObjectOwned {
     }
 }
 
-/// Authorize an update RPC beyond the `initialized` flag (AGT-003 / SEC-006,
-/// #3213), under the handler lock. Fails closed:
+/// Authorize an update RPC beyond the `initialized` flag
+/// (#3213), under the handler lock. Fails closed:
 ///
 /// 1. The caller must present this agent instance's update auth token. A
 ///    handler with no token configured refuses every update.
@@ -3243,7 +3242,7 @@ fn authorize_update(
 /// only so the notice can show restart progress; nothing waits on it.
 const ESTIMATED_RESTART_SECS: u64 = 5;
 
-/// `agent.request_update` — a coordinated update (#1351, SI-5).
+/// `agent.request_update` — a coordinated update (#1351).
 ///
 /// Tells every *other* host on this machine that an update is coming, gives them
 /// [`ACK_TIMEOUT`] to disconnect cleanly, then hands the actual swap to the same
@@ -3266,7 +3265,7 @@ fn register_agent_request_update(
             if !s.initialized {
                 return Err(not_initialized());
             }
-            // AGT-003 / SEC-006 (#3213): token + matched-pin gate, before the
+            // #3213: token + matched-pin gate, before the
             // courtesy broadcast — an unauthorized caller must not even be able
             // to make other hosts disconnect.
             authorize_update(&s, p.auth_token.as_ref(), p.pinned_version.as_deref())?;
@@ -3368,7 +3367,7 @@ fn register_agent_request_deferred_update(
                 .parse()
                 .map_err(|e| invalid_params("agent.request_deferred_update", e))?;
 
-            // AGT-003 / SEC-006 (#3213): token + matched-pin gate.
+            // #3213: token + matched-pin gate.
             let session_manager = {
                 let s = ctx.lock().await;
                 authorize_update(&s, p.auth_token.as_ref(), p.pinned_version.as_deref())?;
@@ -3410,7 +3409,7 @@ fn register_agent_request_deferred_update(
 ///
 /// The staged update is kept but put on hold, so the last session closing no
 /// longer applies it; the next update request releases it. Gated like the
-/// other update RPCs (AGT-003): `initialize` plus this instance's update auth
+/// other update RPCs: `initialize` plus this instance's update auth
 /// token, since it decides whether the agent restarts.
 fn register_agent_cancel_deferred_update(
     module: &mut RpcModule<Mutex<HandlerState>>,
@@ -3600,7 +3599,7 @@ fn register_agent_crash_reports(module: &mut RpcModule<Mutex<HandlerState>>) -> 
 
 mod agent_logs;
 
-// ── docker.list_containers (PROD-017, #3424) ─────────────────────────
+// ── docker.list_containers (#3424) ───────────────────────────────────
 
 /// `docker.list_containers` — list the containers of **this host's** container
 /// runtime for the desktop's Docker connection-editor picker, so an
@@ -3793,10 +3792,10 @@ const DOCKER_PROBE_TIMEOUT_ENV: &str = "TERMIHUB_DOCKER_PROBE_TIMEOUT_MS";
 /// CI-runner oversubscription behind the Windows 10060 flake. Unset in
 /// production, where the real probe runs.
 ///
-/// **Not honoured by release builds** (audit finding WA-CI-028): the env lookup is
+/// **Not honoured by release builds**: the env lookup is
 /// only consulted under `debug_assertions` (every `cargo test` / dev build, which
 /// is how the integration tests spawn the agent) or with the `test-hooks` cargo
-/// feature — the same gate as the AGT-008 self-update test hook. A shipping
+/// feature — the same gate as the self-update test hook. A shipping
 /// `cargo build --release` agent always runs the real probe, so a stray variable
 /// in a user's environment can never silently hide Docker support.
 const DOCKER_PROBE_SKIP_ENV: &str = "TERMIHUB_AGENT_SKIP_DOCKER_PROBE";
@@ -3895,7 +3894,7 @@ async fn run_docker_probe(
 /// when [`DOCKER_PROBE_SKIP_ENV`] opts out — in test/dev builds only (see
 /// [`DOCKER_PROBE_SKIP_ENV_HONOURED`]).
 ///
-/// Unit tests skip unconditionally (CI-013, #3350): ~100 dispatch tests call
+/// Unit tests skip unconditionally (#3350): ~100 dispatch tests call
 /// `initialize`, and on a host with Docker each spawned `docker info` plus
 /// `docker images`, oversubscribing CI runners. No unit test depends on the
 /// real probe; the probe itself is tested directly via `run_docker_probe`.
@@ -3906,7 +3905,7 @@ fn docker_probe_skipped() -> bool {
 }
 
 /// Whether this build honours [`DOCKER_PROBE_SKIP_ENV`] at all: debug builds and
-/// the `test-hooks` feature only, never a default release build (WA-CI-028).
+/// the `test-hooks` feature only, never a default release build.
 const DOCKER_PROBE_SKIP_ENV_HONOURED: bool = cfg!(any(debug_assertions, feature = "test-hooks"));
 
 /// Whether a [`DOCKER_PROBE_SKIP_ENV`] value opts out of the Docker probe.
@@ -3970,7 +3969,7 @@ mod tests {
     use serde_json::json;
     use std::path::Path;
 
-    // ── to_result_value helper tests (WA-RS-007) ───────────────────
+    // ── to_result_value helper tests ───────────────────────────────
 
     /// A type whose `Serialize` always fails, standing in for the
     /// (practically impossible) real serialization failure so we can prove the
@@ -4002,7 +4001,7 @@ mod tests {
         assert!(err.message().contains("Failed to serialize response"));
     }
 
-    // ── Persistent scrollback buffer sizing (AGT-024) ──────────────
+    // ── Persistent scrollback buffer sizing ────────────────────────
 
     #[test]
     fn mb_to_bytes_passes_in_range_values_through_unchanged() {
@@ -4023,7 +4022,7 @@ mod tests {
     #[test]
     fn mb_to_bytes_clamps_absurd_wire_value_to_max() {
         // A malicious/buggy peer requesting an enormous capacity must be
-        // clamped to the hard cap, not allocated verbatim (AGT-024).
+        // clamped to the hard cap, not allocated verbatim.
         assert_eq!(
             mb_to_bytes(u32::MAX),
             MAX_PERSISTENT_SCROLLBACK_BUFFER_BYTES
@@ -4059,7 +4058,7 @@ mod tests {
     }
 
     /// Unit tests never spawn a real `docker info` / `docker images` child
-    /// (CI-013, #3350): ~100 dispatch tests call `initialize`, and on a runner
+    /// (#3350): ~100 dispatch tests call `initialize`, and on a runner
     /// with Docker installed each one spawned two docker CLI processes,
     /// oversubscribing the cores. The probe itself stays covered by the
     /// `/bin/sh -c` tests below, which call `run_docker_probe` directly.
@@ -5172,7 +5171,7 @@ mod tests {
 
     // ── Full protocol flow integration test ────────────────────────
 
-    /// SM-003: `connection.attach` with `takeover: true` is the explicit Reclaim —
+    /// `connection.attach` with `takeover: true` is the explicit Reclaim —
     /// it re-takes a session this worker holds, and a session no worker state
     /// knows about still fails cleanly with SESSION_NOT_FOUND.
     #[tokio::test]
@@ -6522,7 +6521,7 @@ mod tests {
 
     #[tokio::test]
     async fn tool_run_ping_sweep_contract_matches_desktop_proxy() {
-        // PROD-033: the desktop runs an agent ping sweep through `tool.run`
+        // The desktop runs an agent ping sweep through `tool.run`
         // (`ping_sweep`) with camelCase tool params and parses
         // `{events: [{kind: "result", payload}], result: summary}`. Pin that
         // contract here. Loopback plus an empty sweep keep it deterministic.
@@ -7946,7 +7945,7 @@ mod tests {
         assert_eq!(conns[0].name, "My SSH");
     }
 
-    // ── AGT-005: signature refusal error code (#3213) ────────────────────
+    // ── Signature refusal error code (#3213) ─────────────────────────────
 
     #[test]
     fn signature_rejection_maps_to_its_own_error_code() {
@@ -7981,7 +7980,7 @@ mod tests {
     /// `host.addresses` — init gate, reply, capability (#6086).
     mod host_addresses_tests;
 
-    /// Update-RPC auth token + matched-downgrade pin (AGT-003 / SEC-006, #3213).
+    /// Update-RPC auth token + matched-downgrade pin (#3213).
     mod update_auth_tests;
 
     /// `connection.create` correlation id on the session's log span (#3085).

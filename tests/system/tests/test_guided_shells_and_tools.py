@@ -1,6 +1,5 @@
 """Guided-manual shell, SSH-X11 and network-tool checks (#913).
 
-Ported from the retired ``tests/manual/{local-shell,ssh,network-tools}.yaml``.
 Each item needs something CI cannot judge: a real WSL distribution, a real
 Git-for-Windows install, a native X window on the operator's desktop, or the
 readability of a canvas chart.

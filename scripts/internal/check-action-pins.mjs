@@ -2,7 +2,7 @@
 // Keep third-party GitHub Actions pinned to ONE full commit SHA each (#4360).
 //
 // Every `uses: owner/repo[/path]@ref` in a workflow or composite action must
-// pin a full 40-hex commit SHA (CI-004 / WA-CI-034: a tag or branch can be
+// pin a full 40-hex commit SHA (a tag or branch can be
 // moved under us), carry a `# <version>` comment saying what that SHA is, and
 // use the same SHA as every other use of that action. Pins are bumped by hand
 // (no update bot: maintainer decision, #5011), SHA and comment together; this

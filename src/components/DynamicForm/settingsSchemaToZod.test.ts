@@ -292,7 +292,7 @@ describe("settingsSchemaToZod", () => {
   // fields (e.g. SSH Advanced `shell` / `connectTimeoutSecs`) failed validation
   // as "Invalid input", leaving Save and connect permanently disabled for SSH.
   // Optional fields must therefore also accept `null`.
-  it("a required dockerContainer field rejects an empty value (PROD-017)", () => {
+  it("a required dockerContainer field rejects an empty value", () => {
     const zod = settingsSchemaToZod(
       makeSchema([
         {
@@ -437,7 +437,7 @@ describe("settingsSchemaToZod", () => {
     });
   });
 
-  describe("cleared required fields (UISF2-003)", () => {
+  describe("cleared required fields", () => {
     const messageFor = (field: SettingsField, value: unknown) => {
       const result = settingsSchemaToZod(makeSchema([field])).safeParse({ [field.key]: value });
       return result.success ? undefined : result.error.issues[0].message;

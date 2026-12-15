@@ -54,7 +54,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
   const openLogViewerTab = useAppStore((s) => s.openLogViewerTab);
 
   // Resolve the log file location once so the control can point a user/supporter
-  // straight at the file to read or attach to a bug report (OBS-011).
+  // straight at the file to read or attach to a bug report.
   useEffect(() => {
     getLogFilePath()
       .then(setLogFilePath)
@@ -62,7 +62,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
   }, []);
 
   // Changing the log level both persists it (through the normal settings
-  // document, via onChange) and applies it live to the running app (OBS-009).
+  // document, via onChange) and applies it live to the running app.
   const handleLogLevelChange = useCallback(
     (value: FileLogLevel) => {
       onChange((prev) => ({ ...prev, fileLogLevel: value }));

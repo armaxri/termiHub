@@ -16,7 +16,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import type { AppState } from "../appStore";
 
 /**
- * Scheduled automations (PROD-043): the frontend mirror of the
+ * Scheduled automations: the frontend mirror of the
  * backend scheduler's state. The backend is authoritative — every action goes
  * through a command and then adopts the returned state; `schedules-changed`
  * events (a run settled, a next run moved) trigger {@link loadSchedules}.

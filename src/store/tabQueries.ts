@@ -1,5 +1,5 @@
 /**
- * Tab lookups over the composed layout (ARCH-001/FES-011, #2881): editor-tab
+ * Tab lookups over the composed layout (#2881): editor-tab
  * identity, broadcast target resolution, the connected-terminal filter and the
  * monitor key. Moved verbatim out of `appStore.ts` (which re-exports them) so
  * slices import them without pulling in the root store.
@@ -172,10 +172,10 @@ export function resolveBroadcastTargetTabIds(
 /**
  * The subset of `tabIds` that are *connected* terminal tabs able to receive
  * input right now — live, terminal content, backed by a session, status
- * `connected`, and not taken over by another desktop/window (SM-003 / #3368).
+ * `connected`, and not taken over by another desktop/window (#3368).
  * Order follows `tabIds`. The single connected-terminal filter shared by the
  * broadcast fan-out ({@link AppState.getBroadcastTargetTabIds}) and multi-target
- * macro playback (PROD-042, #3443), so both skip exactly the same tabs.
+ * macro playback (#3443), so both skip exactly the same tabs.
  */
 export function filterConnectedTerminalTabIds(state: AppState, tabIds: Iterable<string>): string[] {
   // Connect / reconnect / disconnect-error / exited status is sourced from the
@@ -188,7 +188,7 @@ export function filterConnectedTerminalTabIds(state: AppState, tabIds: Iterable<
     terminalSpawnErrors: state.terminalSpawnErrors,
     terminalDisconnectErrors: effectiveDisconnectErrorMap(sessionView),
     terminalExitedTabs: effectiveExitedMap(sessionView),
-    // SM-003: a tab another desktop took over must never receive input.
+    // A tab another desktop took over must never receive input.
     terminalEvicted: effectiveEvictedMap(sessionView),
   };
   const tabsById = new Map(collectLiveTabs(state).map((t) => [t.id, t]));

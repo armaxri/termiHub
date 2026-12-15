@@ -1,5 +1,5 @@
 //! Docker transfer executor — drives the queue state machine around a
-//! streaming `docker exec` copy (PARITY-004, #3567).
+//! streaming `docker exec` copy (#3567).
 //!
 //! The Docker counterpart of `super::sftp::run_sftp_transfer`:
 //! the same shared orchestration (`super::attempt`) — per-session slot,
@@ -484,7 +484,7 @@ async fn plan_upload(
 }
 
 /// Drive a queued Docker transfer to a terminal state on the rich queue
-/// model, emitting `transfer-progress` throughout (PARITY-004, #3567).
+/// model, emitting `transfer-progress` throughout (#3567).
 ///
 /// Consumes the handle registered via [`TransferRegistry::enqueue`]; drops the
 /// registry entry on completion, so the generic `transfer_pause` / `resume` /

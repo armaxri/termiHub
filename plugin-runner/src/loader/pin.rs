@@ -2,7 +2,7 @@
 //!
 //! The loader used to hash the library **by path** and then `dlopen` the same
 //! path, so a file swapped in between the two was loaded unverified (the
-//! check→open race of the verify-then-load TOCTOU, CORE-034). A
+//! check→open race of the verify-then-load TOCTOU). A
 //! [`PinnedLibrary`] instead opens the file **once**, hashes the bytes through
 //! **that handle**, keeps the handle open across the load, and re-checks it
 //! afterwards — the same approach #2835 took for the RDP sidecar

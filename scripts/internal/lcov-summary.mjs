@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Summarize one or more concatenated lcov tracefiles into a single repo-wide
 // coverage number. Shared by scripts/coverage.sh and scripts/coverage.cmd so the
-// unified number is computed identically on every platform (TOOL-001), and by
+// unified number is computed identically on every platform, and by
 // release-coverage-summary.mjs (#3658) through the exported helpers.
 //
 // lcov records carry per-file totals: LF/LH (lines found/hit), FNF/FNH

@@ -19,7 +19,7 @@
 //! registry that already exists is both smaller and keeps a single source of
 //! truth.
 //!
-//! **The writer itself is shared with the agent** (#4319, audit DUP2-006): the
+//! **The writer itself is shared with the agent** (#4319): the
 //! size-rotating, count-capped [`RotatingLogFile`] and the `russh` WARN clamp
 //! live in [`termihub_core::diagnostics::file_log`], which also explains why
 //! they are synchronous and size-based rather than `tracing-appender`'s. This
@@ -63,13 +63,13 @@ const MAX_FILES: usize = 3;
 /// launched. Overrides keep the shared [`RUSSH_CLAMP`].
 const FILE_LOG_ENV: &str = "TERMIHUB_FILE_LOG";
 
-/// Log-level names selectable from the in-app Settings control (OBS-009),
+/// Log-level names selectable from the in-app Settings control,
 /// ordered least→most verbose. `"off"` disables the file sink entirely; the
 /// others map to the matching `tracing` level. Kept in sync with the frontend
 /// `AppSettings.fileLogLevel` union.
 pub const SELECTABLE_FILE_LOG_LEVELS: &[&str] = &["off", "error", "warn", "info", "debug", "trace"];
 
-/// Build a file-sink filter directive from a simple level name (OBS-009).
+/// Build a file-sink filter directive from a simple level name.
 ///
 /// Returns `None` for an unrecognized level. Every level except `"off"` keeps
 /// the [`RUSSH_CLAMP`], so raising verbosity from the UI can never leak russh's
@@ -103,7 +103,7 @@ pub fn env_filter_for_level(level: &str) -> Option<EnvFilter> {
 ///
 /// 1. the [`FILE_LOG_ENV`] env var — an explicit directive, the startup
 ///    override for a support case that needs a bespoke filter;
-/// 2. `persisted_level` — the level chosen in Settings (OBS-009), resolved via
+/// 2. `persisted_level` — the level chosen in Settings, resolved via
 ///    [`directive_for_level`] (so it carries the [`RUSSH_CLAMP`]);
 /// 3. the shared INFO default ([`shared::DEFAULT_FILE_DIRECTIVE`]).
 ///
@@ -126,7 +126,7 @@ pub fn file_log_env_directive() -> Option<String> {
         .filter(|directive| !directive.trim().is_empty())
 }
 
-/// Reload handle for the file sink's per-layer [`EnvFilter`] (OBS-009).
+/// Reload handle for the file sink's per-layer [`EnvFilter`].
 ///
 /// Lets the `set_file_log_level` command swap the file verbosity live —
 /// [`reload::Handle::reload`] rebuilds tracing's interest cache so the change
@@ -228,8 +228,8 @@ pub fn log_file_path() -> Option<PathBuf> {
 
 /// Every log file of termiHub's own app-log family in `dir` — `termihub.log`,
 /// its archives, and any `termihub-…` per-process file — live files first.
-/// Never the `sessions/` transcripts that live beside them (OBS-010
-/// diagnostics export).
+/// Never the `sessions/` transcripts that live beside them
+/// (diagnostics export).
 pub fn existing_log_files_in(dir: &Path) -> Vec<PathBuf> {
     shared::family_files(dir, LOG_STEM)
 }
@@ -400,7 +400,7 @@ mod tests {
         use tracing_subscriber::layer::SubscriberExt;
         use tracing_subscriber::Layer as _;
 
-        // OBS-009: raising the file level to DEBUG must surface termiHub's own
+        // Raising the file level to DEBUG must surface termiHub's own
         // debug detail (the point of the control) while russh stays clamped —
         // packet-level SSH internals must never reach the user-shared file.
         let dir = tempfile::tempdir().unwrap();
@@ -454,7 +454,7 @@ mod tests {
             !app_debug_reaches_file(file_env_filter_with(None)),
             "the default file level must not admit DEBUG"
         );
-        // A persisted "debug" raises the file to admit app DEBUG (OBS-009).
+        // A persisted "debug" raises the file to admit app DEBUG.
         assert!(
             app_debug_reaches_file(file_env_filter_with(Some("debug"))),
             "a persisted debug level must admit app DEBUG"

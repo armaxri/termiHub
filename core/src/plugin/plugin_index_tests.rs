@@ -1,4 +1,4 @@
-//! Tests for the plugin index parser and compatibility evaluation (PROD-048).
+//! Tests for the plugin index parser and compatibility evaluation.
 
 use super::*;
 

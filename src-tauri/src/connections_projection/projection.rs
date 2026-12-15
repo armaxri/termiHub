@@ -20,7 +20,7 @@
 //! the persist commands' `commit` choke point after every write, success or
 //! failure. There are deliberately **no** `connection.*` intents. The former
 //! per-transition intents were a second, uncoupled region write: when the
-//! persist behind one failed, the region sat ahead of disk (FES-005). The
+//! persist behind one failed, the region sat ahead of disk. The
 //! client now shows optimistic transitions in a local overlay only, dropped
 //! once the persist settles and the region has caught up with disk.
 //!
@@ -43,7 +43,7 @@ pub const CONNECTIONS_REGION: &str = "connections";
 /// subscriber and returning the advanced region (empty when the view did not
 /// change).
 ///
-/// # Deliberately whole-snapshot, not incremental (PERF-006, #2888)
+/// # Deliberately whole-snapshot, not incremental (#2888)
 ///
 /// Unlike `transfers`, `session-lifecycle`, `system-monitors` and `agents`, this
 /// region stays on the whole-snapshot-then-diff path, by decision:

@@ -157,8 +157,8 @@ export async function pickPathsOrReport(
 /**
  * Run a **blocking** transfer that produces NO `transfer-progress` events — a
  * local Save-as copy or a byte-based (Docker / FTP / remote-agent)
- * download/upload round-trip — with self-contained feedback (audit UX-017:
- * "every action gives feedback").
+ * download/upload round-trip — with self-contained feedback
+ * ("every action gives feedback").
  *
  * Unlike {@link runTransfer}, which defers the terminal *success* toast to the
  * event path (`useTransferEvents`), this helper owns the whole

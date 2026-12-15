@@ -76,7 +76,7 @@ pub fn parse_compose_target(value: &str) -> Result<ComposeTarget, SessionError> 
 /// validation fails.
 pub fn validate_docker_config(config: &DockerConfig) -> Result<(), SessionError> {
     match config.container_mode {
-        // Exec-into-existing (PROD-016): the image is irrelevant (no container is
+        // Exec-into-existing: the image is irrelevant (no container is
         // created), but a running container must be named to target.
         ContainerMode::Existing => {
             let name = config.existing_container.as_deref().unwrap_or("").trim();
@@ -144,7 +144,7 @@ mod tests {
 
     #[test]
     fn validate_docker_config_existing_mode_requires_container_name() {
-        // PROD-016: existing mode with no container name is rejected up front.
+        // Existing mode with no container name is rejected up front.
         let config = DockerConfig {
             container_mode: ContainerMode::Existing,
             existing_container: None,
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn validate_docker_config_existing_mode_ignores_empty_image() {
-        // PROD-016: image is not required when exec-ing into an existing
+        // Image is not required when exec-ing into an existing
         // container — only the container name matters.
         let config = DockerConfig {
             container_mode: ContainerMode::Existing,

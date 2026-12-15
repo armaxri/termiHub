@@ -1,5 +1,5 @@
 //! One rule for every embedded file server: **never leave the shared folder**
-//! (#7315, audit SEC-04).
+//! (#7315).
 //!
 //! The user shares one folder. Whatever a request names, the file that is read
 //! or written must lie inside that folder *after* every symbolic link on the

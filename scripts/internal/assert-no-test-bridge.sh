@@ -2,7 +2,7 @@
 #
 # Fail if a desktop app binary was built with the `test-bridge` cargo feature.
 #
-# The test bridge (SEC-005) is test scaffolding: a scriptable WebSocket bridge, a
+# The test bridge is test scaffolding: a scriptable WebSocket bridge, a
 # relaxed CSP, and test-only commands such as test_allow_dialog_path (the fs
 # grant for stubbed native dialogs, #4122) and test_exit_app. All of it is
 # compiled in only with `--features test-bridge`, and so is the byte marker
@@ -63,7 +63,7 @@ for bin in "$@"; do
     fi
     if grep -qaF -- "$marker" "$bin"; then
         echo "::error::$bin was built with the test-bridge feature (it carries" \
-            "TEST_BRIDGE_BUILD_MARKER) and must never ship (SEC-005)" >&2
+            "TEST_BRIDGE_BUILD_MARKER) and must never ship" >&2
         found=1
     elif grep -qaF -- "$http_base_env" "$bin"; then
         echo "::error::$bin reads the test-only env var $http_base_env (#5388)" \

@@ -271,7 +271,7 @@ describe("ProjectionClient · catch-up barrier (#2831)", () => {
   });
 });
 
-// ── Subscribe-race frame buffering (CONC-012) ──────────────────────────────────
+// ── Subscribe-race frame buffering ─────────────────────────────────────────────
 
 /**
  * A transport that reproduces the TauriTransport channel-vs-command race: it
@@ -310,7 +310,7 @@ class RacingTransport implements Transport {
   }
 }
 
-describe("ProjectionClient · subscribe-race buffering (CONC-012)", () => {
+describe("ProjectionClient · subscribe-race buffering", () => {
   it("buffers a diff that arrives before the snapshot is adopted, then applies it in order", async () => {
     const earlyDiff: DiffFrame = {
       region: "items",
@@ -504,7 +504,7 @@ describe("ProjectionClient · optimistic folding (#2533)", () => {
   });
 });
 
-// ── Structural-sharing diff apply (PERF-005) ───────────────────────────────────
+// ── Structural-sharing diff apply ──────────────────────────────────────────────
 
 /**
  * A representative region view carrying the substrate's real shapes: a keyed
@@ -567,7 +567,7 @@ function makeSharingHarness() {
   };
 }
 
-describe("ProjectionClient · structural-sharing diff apply (PERF-005)", () => {
+describe("ProjectionClient · structural-sharing diff apply", () => {
   it("stays byte-for-byte equal to the deep-clone applier across a sequence of diffs", async () => {
     const h = makeSharingHarness();
     await h.client.start();

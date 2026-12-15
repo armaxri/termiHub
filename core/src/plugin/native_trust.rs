@@ -1,6 +1,5 @@
 //! The **native-plugin trust gate**: a default-OFF global switch plus a
-//! per-plugin, library-hash-bound trust acknowledgment (SEC-002 / PLG-006 /
-//! ARCH-008).
+//! per-plugin, library-hash-bound trust acknowledgment.
 //!
 //! # Why this exists
 //!
@@ -45,7 +44,7 @@
 //! # Out of scope
 //!
 //! The OS-level native sandbox (deferred to pre-v1.0) and the per-plugin
-//! capability ceiling (PLG-004) are **not** implemented here — this module is the
+//! capability ceiling are **not** implemented here — this module is the
 //! trust *decision* only, not runtime confinement.
 
 use std::collections::BTreeMap;
@@ -691,7 +690,7 @@ impl NativeTrustStore {
 ///
 /// Resolves the plugin's backend library the same way the host loader does
 /// ([`super::host::select_backend_library`]) under `plugins_root/<id>/`: for a
-/// multi-platform package (PLG-011) that is the entry for **this host's** target
+/// multi-platform package that is the entry for **this host's** target
 /// triple from the installed manifest, so the acknowledgment binds to the
 /// library that will actually be loaded — never another platform's. A plugin
 /// dir without a `manifest.json` falls back to the legacy extension scan. Fails

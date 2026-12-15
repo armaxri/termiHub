@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Git pre-push hook (issue TOOL-007). Runs the FAST subset of the local CI gate
+# Git pre-push hook. Runs the FAST subset of the local CI gate
 # (scripts/ci-local.sh --quick: formatting, lint, clippy, tsc, cargo fmt,
 # commitlint) before a push, so the common CI reds are caught locally. It is
 # deliberately NOT the full gate (no cargo test / coverage / audits) — those are

@@ -1,4 +1,4 @@
-// Tests for the Windows MSI version mapping (#4283, PKG2-003).
+// Tests for the Windows MSI version mapping (#4283).
 //
 // Tauri's WiX bundler rejects an app version whose prerelease is not numeric
 // (X.Y.Z-beta.1), so release.yml maps every release tag to a numeric

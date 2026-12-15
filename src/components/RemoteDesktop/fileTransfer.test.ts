@@ -245,7 +245,7 @@ describe("uploadToRemoteDesktop", () => {
     expect(hoisted.toast.success).not.toHaveBeenCalled();
   });
 
-  describe("the summary always resolves (#4348, FEC2-004)", () => {
+  describe("the summary always resolves (#4348)", () => {
     beforeEach(() => {
       vi.useFakeTimers();
       resetBatchTransfersForTest();

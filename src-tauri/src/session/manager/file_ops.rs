@@ -1,4 +1,4 @@
-//! File-operation seam for [`SessionManager`] (ARCH-002 / TAURI-009).
+//! File-operation seam for [`SessionManager`].
 //!
 //! Carved out of `session/manager.rs` as a behavior-preserving prod slice: the
 //! cohesive SFTP / file-browser family (`list_files`, `read_file`, `stat_file`,
@@ -284,7 +284,7 @@ impl SessionManager {
 
     /// Resolve the streaming Docker transfer target behind a Docker session so a
     /// background transfer can run its own `docker exec`, mirroring
-    /// [`sftp_transfer_browser`](Self::sftp_transfer_browser) (PARITY-004, #3567).
+    /// [`sftp_transfer_browser`](Self::sftp_transfer_browser) (#3567).
     /// See [`FileOps::docker_transfer_target`](crate::session::file_ops).
     pub async fn docker_transfer_target(
         &self,
@@ -334,8 +334,8 @@ impl SessionManager {
     /// mirroring [`sftp_transfer_browser`](Self::sftp_transfer_browser).
     ///
     /// The settings are resolved server-side from the live session's file
-    /// browser, so FTP credentials are never round-tripped through the frontend
-    /// (PROD-010). See [`FileOps::ftp_transfer_config`](crate::session::file_ops).
+    /// browser, so FTP credentials are never round-tripped through the frontend.
+    /// See [`FileOps::ftp_transfer_config`](crate::session::file_ops).
     #[cfg(feature = "ftp")]
     pub async fn ftp_transfer_config(
         &self,

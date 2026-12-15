@@ -38,7 +38,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
  * Copy a terminal selection to the OS clipboard, clearing the selection only
  * once the write succeeds. A failed clipboard IPC must not silently drop the
- * selection and let the user believe they copied (FEC-018) — it is surfaced via
+ * selection and let the user believe they copied — it is surfaced via
  * `reportError` with the caught error, matching the other copy paths
  * ({@link reportCopySelectionFailure} raises the toast).
  */

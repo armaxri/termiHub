@@ -17,7 +17,7 @@
  * hint can no longer be silently attached to the wrong backend. New backends or
  * situations extend the table rather than adding another inline string.
  *
- * ## Structured selection (I18N-009)
+ * ## Structured selection
  *
  * The hint is chosen from `(backend family, error kind)` only. The kind comes
  * from the backend's locale-independent error code — never from matching the
@@ -51,7 +51,7 @@ export type BackendFamily =
 
 /**
  * The typed category of a connection failure, derived **only** from the
- * backend's locale-independent error code (I18N-009) — never from the human
+ * backend's locale-independent error code — never from the human
  * message text, which is English today and OS-localized for serial errors.
  * `other` is every failure without a curated category.
  */

@@ -543,8 +543,8 @@ pub fn simplify_tree(root: &PanelNode) -> PanelNode {
 /// (workspace save/restore), and a file that was hand-edited, truncated, or
 /// written by an older/buggy build can carry an empty `Split` (`children: []`)
 /// or a single-child `Split`. Directional navigation then walks into the empty
-/// child vector and panics the layout thread — a crash-on-open on restored state
-/// (CORE-038). Run this on any externally-sourced tree before storing it:
+/// child vector and panics the layout thread — a crash-on-open on restored state.
+/// Run this on any externally-sourced tree before storing it:
 ///
 /// - an empty `Split` collapses to a fresh empty leaf,
 /// - a single-child `Split` collapses to that child,
@@ -822,7 +822,7 @@ pub fn mark_active_leaf(root: &PanelNode, leaf_id: &str) -> PanelNode {
 ///
 /// Returns `None` for a degenerate empty `Split` (no children). The algebra
 /// never produces such a node, but a restored or hand-edited workspace file can
-/// carry one (CORE-038); returning `None` here — rather than indexing an empty
+/// carry one; returning `None` here — rather than indexing an empty
 /// child vector — keeps directional navigation panic-free.
 fn edge_leaf(node: &PanelNode, side: EdgeSide) -> Option<&LeafPanel> {
     match node {
@@ -840,7 +840,7 @@ fn edge_leaf(node: &PanelNode, side: EdgeSide) -> Option<&LeafPanel> {
 /// Return the preferred leaf when entering a subtree: if the node remembers a
 /// `last_active_leaf_id` that still exists, return that leaf; otherwise fall
 /// back to the edge leaf (first or last). `None` when the subtree holds no leaf
-/// (a degenerate empty `Split`, CORE-038).
+/// (a degenerate empty `Split`).
 fn preferred_leaf(node: &PanelNode, fallback_side: EdgeSide) -> Option<&LeafPanel> {
     match node {
         PanelNode::Leaf(leaf) => Some(leaf),
@@ -898,7 +898,7 @@ pub fn find_adjacent_leaf<'a>(
         }
         // A degenerate (empty) sibling subtree yields no leaf; keep walking up
         // the ancestors rather than aborting, so navigation can still find a
-        // reachable pane beyond it (CORE-038).
+        // reachable pane beyond it.
     }
 
     None

@@ -58,8 +58,8 @@ import type { RunFailure } from "./runFailure";
 import { clock } from "@/utils/clock";
 
 /**
- * Maximum nesting depth of `conditional` steps the runner will descend into
- * (PROD-0044). A conditional whose `then`/`else` reaches this depth fails its
+ * Maximum nesting depth of `conditional` steps the runner will descend into.
+ * A conditional whose `then`/`else` reaches this depth fails its
  * run rather than recursing further, bounding an authoring loop (a conditional
  * that nests itself) so it can never blow the stack. Top-level steps are depth
  * 0; each conditional branch entered adds 1.
@@ -67,7 +67,7 @@ import { clock } from "@/utils/clock";
 export const MAX_CONDITIONAL_DEPTH = 10;
 
 /**
- * Maximum nesting depth of `loop` steps the runner will descend into (PROD-044),
+ * Maximum nesting depth of `loop` steps the runner will descend into,
  * the loop analogue of {@link MAX_CONDITIONAL_DEPTH}. A loop whose `body` nests
  * this deep fails its run rather than recursing further, bounding an authoring
  * loop (a loop that nests itself) so it can never blow the stack. Shares the
@@ -121,7 +121,7 @@ export function typeKeysTiming(step: TypeKeysStep): MacroPlaybackOptions {
 }
 
 /**
- * Maximum number of iterations a single `loop` step will run (PROD-044). A
+ * Maximum number of iterations a single `loop` step will run. A
  * `count` loop is clamped to this; a `while` loop that reaches it **fails** the
  * run rather than spinning forever, so a mis-authored always-true condition can
  * never hang a run (ventilator-grade). A named constant so the cap is explicit.
@@ -130,8 +130,8 @@ export const MAX_LOOP_ITERATIONS = 1000;
 
 /**
  * The reserved parameter name a `loop` step exposes to its `body` and (for a
- * `while` loop) its condition: the current 0-based iteration index, as a string
- * (PROD-044). It is interpolated like any `${name}` reference, so a body step
+ * `while` loop) its condition: the current 0-based iteration index, as a string.
+ * It is interpolated like any `${name}` reference, so a body step
  * can echo `${iteration}` and a while-condition can compare `${iteration}` — the
  * dynamic operand a structured while-loop needs, since a run's declared
  * parameters are otherwise fixed for the whole run.
@@ -140,20 +140,20 @@ const LOOP_ITERATION_PARAM = "iteration";
 
 /**
  * Maximum number of retries a single step's {@link WorkflowStepRetry} policy may
- * request (PROD-045). A larger `count` is clamped to this, so a step runs at most
+ * request. A larger `count` is clamped to this, so a step runs at most
  * `MAX_STEP_RETRIES + 1` times — a mis-authored policy can never retry forever.
  */
 export const MAX_STEP_RETRIES = 10;
 
 /**
- * Maximum delay (ms) the runner waits between two attempts of a retried step
- * (PROD-045). Both the authored `delayMs` and every exponential-backoff step are
+ * Maximum delay (ms) the runner waits between two attempts of a retried step.
+ * Both the authored `delayMs` and every exponential-backoff step are
  * clamped to this, so a retry policy can never stall a run for hours.
  */
 export const MAX_RETRY_DELAY_MS = 60_000;
 
 /**
- * The number of retries a step's policy actually grants (PROD-045): the
+ * The number of retries a step's policy actually grants: the
  * authored `count` floored and clamped to `[0, MAX_STEP_RETRIES]`; an absent
  * policy or a non-finite count grants none. A **pure** helper.
  */
@@ -163,8 +163,8 @@ export function effectiveRetryCount(retry: WorkflowStepRetry | undefined): numbe
 }
 
 /**
- * The delay (ms) to wait before retry number `retryNumber` (1-based) of a step
- * (PROD-045). `fixed` backoff always waits `delayMs`; `exponential` doubles it
+ * The delay (ms) to wait before retry number `retryNumber` (1-based) of a step.
+ * `fixed` backoff always waits `delayMs`; `exponential` doubles it
  * per retry (`delayMs × 2^(retryNumber-1)`). The result is clamped to
  * `[0, MAX_RETRY_DELAY_MS]`, and an absent/non-finite delay means "retry
  * immediately". A **pure** helper.
@@ -213,7 +213,7 @@ export interface WaitForOutputMatcher {
 
 /**
  * Test whether accumulated terminal `text` satisfies a `wait-for-output` matcher
- * (PROD-044) — a **pure**, total predicate. A substring matcher uses
+ * — a **pure**, total predicate. A substring matcher uses
  * `String.includes`; a regex matcher tests a fresh `RegExp` and treats an
  * invalid pattern as a non-match (the runner rejects an invalid regex up front,
  * so this is only a defensive fallback).
@@ -230,7 +230,7 @@ export function matchesOutput(text: string, matcher: WaitForOutputMatcher): bool
 }
 
 /**
- * Evaluate a {@link WorkflowCondition} to the branch it selects (PROD-0044).
+ * Evaluate a {@link WorkflowCondition} to the branch it selects.
  *
  * A **pure**, total comparison over the operands *as already resolved* — any
  * `${param}` references are interpolated by {@link resolveStepParams} before the
@@ -278,7 +278,7 @@ export type WorkflowRunStatus = "completed" | "cancelled" | "failed";
 
 /**
  * A step failure the run tolerated because the step was marked
- * `continueOnError` (PROD-045).
+ * `continueOnError`.
  */
 export interface WorkflowToleratedFailure {
   /** The 0-based index of the top-level step the failure occurred in. */
@@ -297,7 +297,7 @@ export interface WorkflowRunResult {
   status: WorkflowRunStatus;
   /**
    * Number of top-level steps the run got past before it ended. A step whose
-   * failure was tolerated via `continueOnError` counts as got-past (PROD-045).
+   * failure was tolerated via `continueOnError` counts as got-past.
    */
   stepsCompleted: number;
   /** For `failed`: the 0-based index of the step that failed. */
@@ -309,12 +309,12 @@ export interface WorkflowRunResult {
   /** It was refused before its first step: nothing was typed. */
   notStarted?: true;
   /**
-   * Id of the persisted run-history record (PROD-0046) of this run. Set by the
+   * Id of the persisted run-history record of this run. Set by the
    * store-level runner once the record is written; the engine never sets it.
    */
   historyRunId?: string;
   /**
-   * Step failures tolerated via `continueOnError` (PROD-045), in the order they
+   * Step failures tolerated via `continueOnError`, in the order they
    * happened. Absent when no failure was tolerated, so a run of a workflow that
    * uses no error handling reports exactly the same result shape as before.
    */
@@ -351,7 +351,7 @@ export type WorkflowReadFileSeam = (path: string) => Promise<string>;
 
 /**
  * Reports whether the user picked or confirmed a `run-script` `sourcePath` on
- * this machine (#4310, FEC2-001). Backed by a machine-local allowlist that lives
+ * this machine (#4310). Backed by a machine-local allowlist that lives
  * outside the workflow data, so an imported workflow file can never mark its own
  * path as trusted. Absent → no path is trusted and a step with a `sourcePath`
  * fails rather than reading the file.
@@ -383,7 +383,7 @@ export type WorkflowWaitForUserSeam = (
 
 /**
  * Waits until the target session's terminal output matches `matcher`, or
- * `timeoutMs` elapses, or the run is cancelled (PROD-044). Injectable so the
+ * `timeoutMs` elapses, or the run is cancelled. Injectable so the
  * runner stays pure and unit-testable — the real seam (wired in the store)
  * subscribes to the existing `terminal-output` event for the target session and
  * tests the accumulated text with {@link matchesOutput}.
@@ -484,7 +484,7 @@ export interface WorkflowRunnerDeps {
   runLocalProcess?: WorkflowRunLocalProcessSeam;
   /**
    * Waits for the target session's terminal output to match a pattern, or a
-   * timeout (PROD-044). Absent → a `wait-for-output` step fails loudly.
+   * timeout. Absent → a `wait-for-output` step fails loudly.
    */
   waitForOutput?: WorkflowWaitForOutputSeam;
   /** Waits for the user (#6025). Absent → a `wait-for-user` step ends the run. */
@@ -498,13 +498,13 @@ export interface WorkflowStepSignal {
   /**
    * Optional promise that resolves the moment the run is cancelled. A retry
    * back-off wait races it so a cancel interrupts the wait immediately instead
-   * of after the full delay (PROD-045). Absent → the wait runs to completion and
+   * of after the full delay. Absent → the wait runs to completion and
    * the cancel is observed right after it.
    */
   whenCancelled?: Promise<void>;
 }
 
-/** A retry of a failing step is about to be attempted (PROD-045). */
+/** A retry of a failing step is about to be attempted. */
 export interface WorkflowStepRetryEvent {
   /** The 0-based index of the top-level step this (possibly nested) step is in. */
   stepIndex: number;
@@ -520,7 +520,7 @@ export interface WorkflowStepRetryEvent {
   delayMs: number;
 }
 
-/** A failing step was tolerated via `continueOnError` (PROD-045). */
+/** A failing step was tolerated via `continueOnError`. */
 export interface WorkflowStepContinuedEvent {
   /** The 0-based index of the top-level step this (possibly nested) step is in. */
   stepIndex: number;
@@ -565,16 +565,16 @@ export interface WorkflowRunHooks {
   onNestedRunFinished?: (event: WorkflowNestedRunEvent) => void;
   /** Fired after each step completes, with the 1-based count, total, and step. */
   onProgress?: (completed: number, total: number, step: RunnableStep) => void;
-  /** Fired before a failing step is retried (PROD-045). */
+  /** Fired before a failing step is retried. */
   onStepRetry?: (event: WorkflowStepRetryEvent) => void;
-  /** Fired when a failing step is tolerated via `continueOnError` (PROD-045). */
+  /** Fired when a failing step is tolerated via `continueOnError`. */
   onStepContinued?: (event: WorkflowStepContinuedEvent) => void;
 }
 
 /**
  * Per-run bookkeeping threaded through {@link executeStep} so the error-handling
- * policy of nested steps (inside a conditional/loop) reports into the same run
- * (PROD-045). Optional: an isolated `executeStep` call runs without it.
+ * policy of nested steps (inside a conditional/loop) reports into the same run.
+ * Optional: an isolated `executeStep` call runs without it.
  */
 export interface WorkflowPolicyContext {
   /** The 0-based index of the top-level step currently executing. */
@@ -666,7 +666,7 @@ async function sleepFor(
 }
 
 /**
- * Sleep for `ms` unless the run is cancelled first (PROD-045 retry back-off).
+ * Sleep for `ms` unless the run is cancelled first (retry back-off).
  * Races the timer seam against {@link WorkflowStepSignal.whenCancelled} so a
  * cancel interrupts the wait immediately. Resolves `true` when the run was
  * cancelled (before, during, or right after the wait), `false` otherwise.
@@ -700,8 +700,8 @@ function splitScriptLines(script: string): string[] {
 /**
  * Resolve a `run-script` step's body. Without a `sourcePath` the step's visible
  * embedded `script` is the body. With one, the file is read fresh — but only
- * when the user picked or confirmed that exact path on this machine (#4310,
- * FEC2-001): an imported workflow must never be able to make a step type an
+ * when the user picked or confirmed that exact path on this machine (#4310):
+ * an imported workflow must never be able to make a step type an
  * arbitrary local file (an SSH key, cloud credentials) into a remote shell. An
  * unconfirmed path, a missing read seam, or a failed read all fail the step
  * with a clear error instead of silently running the embedded copy.
@@ -739,7 +739,7 @@ async function resolveScriptBody(
 }
 
 /**
- * Run-time values for a workflow's declared parameters (PROD-0040), keyed by
+ * Run-time values for a workflow's declared parameters, keyed by
  * parameter name. An empty map means "no parameters" — {@link resolveStepParams}
  * is then a strict identity pass, so a workflow that declares no parameters
  * behaves byte-identically to before this feature.
@@ -750,7 +750,7 @@ export type WorkflowParamValues = Record<string, string | number | boolean>;
 const PARAM_TOKEN = /\$\$\{|\$\{([^}]*)\}/g;
 
 /**
- * Interpolate `${name}` parameter references in `text` (PROD-0040).
+ * Interpolate `${name}` parameter references in `text`.
  *
  * Substitution rules — this is a **pure** transform:
  *  - `$${` is an escape for a literal `${` (never a reference); it is emitted
@@ -779,7 +779,7 @@ export function interpolateParams(
 }
 
 /**
- * Apply parameter substitution to a step's text fields (PROD-0040), returning a
+ * Apply parameter substitution to a step's text fields, returning a
  * new step with `${name}` references resolved. A **pure** transform, applied as
  * a distinct pass ahead of {@link executeStep}'s dispatch switch.
  *
@@ -1037,7 +1037,7 @@ async function runNestedAutomation(
  * `signal` lets a long or multi-part step abort when the run is cancelled; it is
  * optional so a step can be unit-tested in isolation without a run around it.
  *
- * `paramValues` (PROD-0040) feeds a distinct parameter-substitution pass applied
+ * `paramValues` feeds a distinct parameter-substitution pass applied
  * before the dispatch switch: `${name}` references in the step's text fields are
  * resolved against it. It is optional and defaults to empty, which makes the
  * pass a strict identity so a parameter-free workflow is unaffected.
@@ -1333,7 +1333,7 @@ export async function executeStep(
 }
 
 /**
- * Execute a step under its per-step error-handling policy (PROD-045).
+ * Execute a step under its per-step error-handling policy.
  *
  * - **Retry.** A failing attempt is re-run up to {@link effectiveRetryCount}
  *   more times, waiting {@link retryDelayMs} before each retry. The wait is
@@ -1431,10 +1431,10 @@ export async function executeStepWithPolicy(
  * the step kind is not yet executable — the run stops immediately with status
  * `failed` and records the offending step.
  *
- * `paramValues` (PROD-0040) is forwarded to each step's substitution pass. Absent
+ * `paramValues` is forwarded to each step's substitution pass. Absent
  * or empty, the run is byte-identical to a parameter-free run.
  *
- * Each step runs under its error-handling policy (PROD-045, see
+ * Each step runs under its error-handling policy (see
  * {@link executeStepWithPolicy}): a step with a `retry` policy is re-attempted
  * before the run fails, and a step marked `continueOnError` records its failure
  * in {@link WorkflowRunResult.continuedFailures} and lets the run carry on. A

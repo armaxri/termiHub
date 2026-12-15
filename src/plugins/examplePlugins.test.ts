@@ -1,6 +1,6 @@
 /**
  * Loads the shipped example JavaScript plugins (`examples/plugins/`) through the
- * sandbox runtime exactly as the worker does (PROD-051), so the samples that
+ * sandbox runtime exactly as the worker does, so the samples that
  * `docs/plugin-authoring.md` points authors at can never silently rot.
  *
  * Each sample's `frontend/index.js` is wrapped in the same per-plugin loader

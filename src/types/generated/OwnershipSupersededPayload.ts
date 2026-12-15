@@ -2,7 +2,7 @@
 
 /**
  * Payload for the `session-ownership-superseded` event pushed to a window that
- * just lost ownership of a session because another window claimed it (SM-026).
+ * just lost ownership of a session because another window claimed it.
  */
 export type OwnershipSupersededPayload = { 
 /**

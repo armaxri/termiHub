@@ -1,4 +1,4 @@
-//! Plugin update check — the pure, network-free half (PROD-051 / PLG-012).
+//! Plugin update check — the pure, network-free half.
 //!
 //! termiHub has no plugin registry for 0.1 and never updates a plugin silently.
 //! A plugin may instead opt in to an **update check** by declaring an HTTPS

@@ -1,5 +1,5 @@
 /**
- * Save-feedback tests for the TunnelEditor (UX-022): a plain Save now confirms
+ * Save-feedback tests for the TunnelEditor: a plain Save now confirms
  * with a success toast (matching Duplicate/Delete/Start) instead of only closing
  * the tab, and Save is blocked while the name is blank rather than silently
  * persisting the tunnel as "Untitled Tunnel". Save & Start defers its feedback to
@@ -101,7 +101,7 @@ function click(el: HTMLElement) {
 
 setupConnectionsRegion();
 
-describe("TunnelEditor — save feedback (UX-022)", () => {
+describe("TunnelEditor — save feedback", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -163,7 +163,7 @@ describe("TunnelEditor — save feedback (UX-022)", () => {
     expect(toastMock.success).not.toHaveBeenCalled();
   });
 
-  it("shows 'Name is required.' on the Name field while it is blank (UISF2-003)", async () => {
+  it("shows 'Name is required.' on the Name field while it is blank", async () => {
     await render();
     const nameError = () => document.getElementById(`tunnel-name-${TAB_ID}-error`);
     // A new tunnel opens without errors (#5909); Save is still gated.

@@ -326,7 +326,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.calls.some((c) => /^(pr merge|api)/.test(c))).toBe(false);
     });
 
-    // #7312 (R-07): the maintainer records the X11 licensing sign-off in the
+    // #7312: the maintainer records the X11 licensing sign-off in the
     // release PR. The wording is fixed and docs/licensing.md quotes it.
     it("puts the X11 sign-off and the admin protection step into the release PR body", () => {
       const r = run(["prepare", "1.2.3", "--dry-run"]);
@@ -431,7 +431,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.calls.some((c) => c.startsWith("pr create"))).toBe(true);
     });
 
-    // #7311 / R-01, R-02: the publishing half of release.yml must not meet a new
+    // #7311: the publishing half of release.yml must not meet a new
     // signing path, a red nightly or an unproven updater on the real tag.
     describe("entry conditions (#7311)", () => {
       const refused = (r) => {
@@ -526,7 +526,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
         expect(r.stderr).toContain("the secret TAURI_SIGNING_PRIVATE_KEY changed");
       });
 
-      it("refuses a red nightly System Integration on develop (R-02)", () => {
+      it("refuses a red nightly System Integration on develop", () => {
         setJsonRuns("system-integration.yml", ghRun({ databaseId: 501, conclusion: "failure" }));
         const r = run(["prepare", "1.2.3"]);
         refused(r);
@@ -736,9 +736,9 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       });
     });
 
-    // R-12: the push runs the pre-push hook; a failure used to leave the release
+    // The push runs the pre-push hook; a failure used to leave the release
     // branch checked out with an unpushed commit that the re-run refused.
-    describe("push failure recovery (R-12)", () => {
+    describe("push failure recovery", () => {
       const hook = () => path.join(work, ".git/hooks/pre-push");
       function failingPrePush() {
         mkdirSync(path.dirname(hook()), { recursive: true });
@@ -998,7 +998,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.calls.some((c) => c.startsWith("workflow run"))).toBe(false);
     });
 
-    // R-11: the gate requires build.yml; waiting for only four lanes found a red
+    // The gate requires build.yml; waiting for only four lanes found a red
     // Build after the hours-long candidate.
     it("waits for all six lanes the integration gate requires, the candidate last", () => {
       mergeReleaseIntoMain();
@@ -1020,7 +1020,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(waited.at(-1)).toBe("release-candidate.yml");
     });
 
-    it("stops on a red Build push run before the candidate is dispatched (R-11)", () => {
+    it("stops on a red Build push run before the candidate is dispatched", () => {
       mergeReleaseIntoMain();
       greenPushRuns();
       setRuns("build.yml", "4 completed failure");
@@ -1209,7 +1209,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.stdout).toMatch(/skipped\s+Mark Latest Release/);
       expect(r.stdout).not.toContain("Build app (linux)");
       expect(r.stdout).not.toContain("gh run rerun");
-      // R-06: the back-merge is the first step after a green release.
+      // The back-merge is the first step after a green release.
       expect(r.stdout).toContain("Next (after the release):");
       expect(r.stdout).toMatch(
         /1\. Merge main back into develop[^\n]*\n\s+scripts\/internal\/release-cut\.sh backmerge 1\.2\.3/
@@ -1239,7 +1239,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
     });
   });
 
-  // R-06: nothing merged main back into develop after a release, which is how
+  // Nothing merged main back into develop after a release, which is how
   // #6273 arose (seven commits on main missing from develop).
   describe("backmerge", () => {
     it("merges origin/main into a branch with a merge commit, pushes it and opens the PR", () => {

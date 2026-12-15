@@ -1,4 +1,4 @@
-// TOOL-010: enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
+// Enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
 // policy (see `.claude/CLAUDE.md` → Rust). Denied for non-test builds; test code
 // (`#[cfg(test)]` modules and `tests/` crates) is exempt via `not(test)`.
 #![cfg_attr(
@@ -8,14 +8,14 @@
 
 /// Shared "desktop controls a service hosted on a remote agent" control layer:
 /// the periodic agent `*.status` poller lifecycle reused by the embedded-server,
-/// HTTP-monitor, and tunnel managers (DUP-020).
+/// HTTP-monitor, and tunnel managers.
 mod agent_service;
-/// Agents authority (#2226, Phase 5 of #2139): the shared `agents`
+/// Agents authority (#2226, #2139): the shared `agents`
 /// projection region + `agent.*` intents modeling the agents slice
 /// (the ordered agent list + per-agent sessions/definitions/folders). Drives the
 /// live UI (stateless-UI inversion complete, #2283) — see [`agents_projection`].
 mod agents_projection;
-/// Owned background-task tracking for deterministic shutdown (ARCH-007): an
+/// Owned background-task tracking for deterministic shutdown: an
 /// app-wide [`tokio_util::task::TaskTracker`] + [`tokio_util::sync::CancellationToken`]
 /// held in managed state, so long-lived background tasks are cancelled and
 /// awaited (bounded) at teardown instead of outliving it — see [`app_tasks`].
@@ -24,11 +24,11 @@ mod app_tasks;
 /// migration from the legacy macro and workflow files (#5818).
 pub mod automations;
 mod backup;
-/// Ordered application boot phases (ARCH-002 / TAURI-009): the wiring the
+/// Ordered application boot phases: the wiring the
 /// Tauri `setup()` callback runs, extracted from the former god-closure into
 /// phase functions called in the identical order — see [`boot`].
 mod boot;
-/// Broadcast-membership authority (#2242, Phase 4 step 5b of #2139, part of
+/// Broadcast-membership authority (#2242, #2139, part of
 /// #2206 / #2152): the client-scoped `broadcast@<clientId>` projection region +
 /// `broadcast.*` intents modeling the `appStore` broadcast-input membership slice
 /// (which tabs receive mirrored input, #1955 / #1956 / #1958). Drives the live UI
@@ -39,14 +39,14 @@ mod broadcast_projection;
 mod cli;
 mod commands;
 mod connection;
-/// Connections-tree authority (#2225, Phase 5 of #2139/#2153): the shared
+/// Connections-tree authority (#2225, #2139/#2153): the shared
 /// `connections` projection region + `connection.*` intents, wrapping the
 /// existing saved-connection authority (`crate::connection`). Drives the live UI
 /// (stateless-UI inversion complete, #2283) — see [`connections_projection`].
 mod connections_projection;
 mod credential;
 mod embedded_servers;
-/// File-browser view authority (#2228, Phase 5 of #2139/#2153): the
+/// File-browser view authority (#2228, #2139/#2153): the
 /// client-scoped `file-browser@<clientId>` region + `fileBrowser.*` intents
 /// modeling the file-browser UI state (browser panes, active mode, clipboard).
 /// Drives the live UI (stateless-UI inversion complete, #2283). See
@@ -56,7 +56,7 @@ mod file_browser_projection;
 /// transfer subsystem (public so integration tests can drive the transfer
 /// subsystem / `TransferRegistry` directly — issue #1245).
 pub mod files;
-/// Layout authority (#2151, Phase 3 of #2139): the client-scoped
+/// Layout authority (#2151, #2139): the client-scoped
 /// `layout@<clientId>` projection region + `layout.*` intents, built on the
 /// ported panel-tree algebra (#2143). Authoritative for panel-tree structure and
 /// driving the live UI (inversion #2543/#2544, appStore mirror fields deleted in
@@ -87,7 +87,7 @@ mod plugin_sandbox_projection;
 /// versioned diff channels with multi-subscriber fan-out. Public so integration
 /// tests can drive the projector directly.
 pub mod projection;
-/// Authoritative restore-cohort state machine (#2206, Phase 4 step 5 of #2139):
+/// Authoritative restore-cohort state machine (#2206, #2139):
 /// the client-scoped `restore-cohort@<clientId>` projection region + `restore.*`
 /// intents, modelling the startup restore/launch cohort aggregation (#1146 /
 /// #1227) on top of the ported restore-decision engine (`termihub_core::restore_mode`,
@@ -95,30 +95,30 @@ pub mod projection;
 /// (reducer removal) — see [`restore_cohort_projection`].
 mod restore_cohort_projection;
 pub mod run_location;
-/// Scheduled workflows and macros (PROD-043): the backend-owned scheduler.
+/// Scheduled workflows and macros: the backend-owned scheduler.
 mod schedules;
 mod session;
 mod session_history;
-/// Session-lifecycle authority (#2152, Phase 4 step 1 of #2139): the
+/// Session-lifecycle authority (#2152, #2139): the
 /// shared `session-lifecycle` projection region + `session.*` intents, built on
 /// the ported auto-reconnect engine (#2144). Drives the live UI (stateless-UI
 /// inversion complete, #2283) — see [`session_projection`].
 mod session_projection;
-/// App-settings authority (#2227, Phase 5 of #2139/#2153): the shared
+/// App-settings authority (#2227, #2139/#2153): the shared
 /// `settings` projection region + `settings.*` intents modeling the
 /// `AppSettings` document (the persisted user-preferences slice), held as an
 /// opaque JSON document. Drives the live UI (stateless-UI inversion complete,
 /// #2283) — see [`settings_projection`].
 mod settings_projection;
 mod spawn;
-/// System-monitor authority (#2224, Phase 5 of #2139): the shared
+/// System-monitor authority (#2224, #2139): the shared
 /// `system-monitors` projection region + `monitor.*` intents, built on the
 /// monitoring types shared with the agent crate (`termihub_core::monitoring`).
 /// Drives the live UI (stateless-UI inversion complete, #2283) — see
 /// [`system_monitor_projection`].
 mod system_monitor_projection;
 mod terminal;
-/// Transfer-queue authority (#2229, Phase 5 of #2139 / #2153): the shared
+/// Transfer-queue authority (#2229, #2139 / #2153): the shared
 /// `transfers` projection region + `transfer.*` intents modeling the
 /// Transfer Queue slice (per-transfer queue-row lifecycle + panel-minimized
 /// flag). Drives the live UI (stateless-UI inversion complete, #2283). See
@@ -133,7 +133,7 @@ mod window;
 /// into local apps with delayed rendering (`CF_HDROP`, #1814). Windows-only.
 #[cfg(windows)]
 mod windows_clipboard;
-/// Workflow-run authority (#2243, Phase 4 step 5c of #2139, part of
+/// Workflow-run authority (#2243, #2139, part of
 /// #2206 / #2152): the client-scoped `workflow-run@<clientId>` projection region
 /// + `workflow.*` intents modeling the workflow-run state machine
 /// (in-flight run progress + the dismissible local-process output panel, #1852 /
@@ -357,7 +357,7 @@ async fn run_async_app_teardown(handle: &tauri::AppHandle) {
             .await;
     }
 
-    // Deterministic owned-task shutdown (ARCH-007). After the managers above
+    // Deterministic owned-task shutdown. After the managers above
     // have signalled their own resources to stop, cancel the app-wide token
     // and wait — bounded — for every task spawned via `AppTasks` to finish,
     // so no tracked background task outlives teardown. This teardown task is
@@ -367,11 +367,11 @@ async fn run_async_app_teardown(handle: &tauri::AppHandle) {
     if let Some(tasks) = handle.try_state::<app_tasks::AppTasks>() {
         match tasks.shutdown(app_tasks::DEFAULT_SHUTDOWN_TIMEOUT).await {
             app_tasks::ShutdownOutcome::Completed => {
-                info!("All owned background tasks finished on teardown (ARCH-007)")
+                info!("All owned background tasks finished on teardown")
             }
             app_tasks::ShutdownOutcome::TimedOut => warn!(
                 timeout = ?app_tasks::DEFAULT_SHUTDOWN_TIMEOUT,
-                "Owned-task shutdown timed out; proceeding with exit (ARCH-007)"
+                "Owned-task shutdown timed out; proceeding with exit"
             ),
         }
     }
@@ -401,7 +401,7 @@ fn wait_for_app_teardown(app_handle: &tauri::AppHandle) {
 
 /// Which startup storage location is being prepared. Selects the wording of the
 /// [`RecoveryWarning`] and the degrade-on-total-failure behavior when the
-/// directory cannot be created (ERR-004 / TAURI-005).
+/// directory cannot be created.
 #[derive(Clone, Copy)]
 enum StartupStorage {
     /// The portable `data/` directory. On total failure the override is dropped
@@ -434,7 +434,7 @@ impl StartupStorage {
 /// directory (before any creation is attempted).
 ///
 /// Split out so the "resolve failed -> temporary fallback + warn the user" path
-/// is unit-testable without a Tauri `AppHandle` (ERR-004 / TAURI-005).
+/// is unit-testable without a Tauri `AppHandle`.
 fn config_resolve_failure_warning(error: &str, fallback: &Path) -> RecoveryWarning {
     RecoveryWarning {
         file_name: StartupStorage::Config.file_name().to_string(),
@@ -452,7 +452,7 @@ fn config_resolve_failure_warning(error: &str, fallback: &Path) -> RecoveryWarni
 ///
 /// This is what turns an unwritable config/data location into a user-visible
 /// warning (surfaced via `get_recovery_warnings`) instead of only a log line,
-/// while never panicking (ERR-004 / TAURI-005). `preferred` is the originally
+/// while never panicking. `preferred` is the originally
 /// intended directory — used in the warning detail and as the best-effort path
 /// when even the temporary fallback cannot be created.
 ///
@@ -569,12 +569,11 @@ pub fn run() -> anyhow::Result<()> {
     let (_data_dir_lock, early_lock_log) =
         boot::early_log::run_buffered(utils::data_dir_lock::lock_portable_data_dir_or_exit);
 
-    // Build and install the global tracing subscriber (ARCH-002 / TAURI-009,
-    // Slice B). The ring buffer, durable file sink, reloadable per-layer filter,
-    // and the load-bearing subscriber layer-attachment order all live in
-    // `boot::logging::init_tracing` now; it returns the values threaded into the
-    // builder below. The startup log lines and the panic hook stay here so they
-    // still run, in order, right after the subscriber is live.
+    // Build and install the global tracing subscriber. The ring buffer, durable file sink,
+    // reloadable per-layer filter, and the load-bearing subscriber layer-attachment order all live
+    // in `boot::logging::init_tracing` now; it returns the values threaded into the builder below.
+    // The startup log lines and the panic hook stay here so they still run, in order, right after
+    // the subscriber is live.
     let boot::logging::TracingInit {
         log_buffer,
         file_reload_handle,
@@ -605,11 +604,11 @@ pub fn run() -> anyhow::Result<()> {
     // Re-emit the data-dir lock's own log lines into the now-live sinks.
     early_lock_log.replay();
 
-    // Durable panic reporting (OBS-002). Installed right after the subscriber is
+    // Durable panic reporting. Installed right after the subscriber is
     // live so a crash lands in the ring buffer and the synchronous file sink
     // before the process unwinds — the highest-value post-mortem event, which
     // otherwise leaves no trace in `termihub.log`.
-    // It also leaves a redacted local crash report (OBS-010).
+    // It also leaves a redacted local crash report.
     utils::panic_hook::install(
         file_log::log_dir().map(|d| termihub_core::diagnostics::crash_report::crash_dir_in(&d)),
     );
@@ -635,7 +634,7 @@ pub fn run() -> anyhow::Result<()> {
 
     // Assemble the Tauri builder prelude — plugins, eagerly-constructed managed
     // state, the conditional single-instance / test-bridge plugins, and the
-    // plugin URI-scheme protocol (ARCH-002 / TAURI-009, Slice C). The terminal
+    // plugin URI-scheme protocol. The terminal
     // `.setup(..).invoke_handler(..).build(..).run(..)` chain stays here verbatim.
     let builder = boot::builder::build(
         &x_server_manager,
@@ -723,12 +722,12 @@ pub fn run() -> anyhow::Result<()> {
             commands::plugin::assess_plugin_trust,
             commands::plugin::list_trusted_publishers,
             commands::plugin::revoke_trusted_publisher,
-            // Native-plugin trust gate: default-off + per-plugin ack (SEC-002/PLG-006/ARCH-008)
+            // Native-plugin trust gate: default-off + per-plugin ack
             commands::plugin::get_native_plugin_trust,
             commands::plugin::set_native_plugins_enabled,
             commands::plugin::acknowledge_native_plugin,
             commands::plugin::revoke_native_plugin_trust,
-            // Opt-in plugin update check; downloads verify, never install (PROD-051)
+            // Opt-in plugin update check; downloads verify, never install
             commands::plugin_update::check_plugin_updates,
             commands::plugin_update::download_plugin_update,
             commands::plugin_index::fetch_plugin_index,
@@ -808,7 +807,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::session::session_monitoring_set_paused,
             commands::session::session_monitoring_set_interval,
             commands::session::session_monitoring_cancel,
-            // Process list + kill (PROD-0028)
+            // Process list + kill
             commands::session::list_processes,
             commands::session::get_ssh_algorithms,
             commands::session::get_directory_fallback,
@@ -909,7 +908,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::agent::cancel_connect_agent,
             commands::agent::disconnect_agent,
             commands::agent::cancel_agent_update_reconnect,
-            // Test-bridge-only (SEC-005): registered only when the bridge is
+            // Test-bridge-only: registered only when the bridge is
             // compiled in, so release builds expose no transport-sever command.
             #[cfg(feature = "test-bridge")]
             commands::agent::test_sever_agent_transport,
@@ -1003,15 +1002,15 @@ pub fn run() -> anyhow::Result<()> {
             commands::window::request_app_quit,
             commands::window::set_window_appearance,
             commands::window::set_window_title,
-            // Test-bridge-only (SEC-005, #3657): a normal quit so an
+            // Test-bridge-only (#3657): a normal quit so an
             // LLVM-instrumented test build writes its coverage profile.
             #[cfg(feature = "test-bridge")]
             commands::window::test_exit_app,
-            // Test-bridge-only (SEC-005, #7064): lay windows out for the
+            // Test-bridge-only (#7064): lay windows out for the
             // tear-off grades.
             #[cfg(feature = "test-bridge")]
             commands::window::test_move_window,
-            // Test-bridge-only (SEC-005, #4122): fs access for a stubbed
+            // Test-bridge-only (#4122): fs access for a stubbed
             // native-dialog path, the grant a real dialog pick makes.
             #[cfg(feature = "test-bridge")]
             commands::test_dialog::test_allow_dialog_path,
@@ -1031,7 +1030,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::automations::list_automation_runs,
             commands::automations::record_automation_run,
             commands::automations::clear_automation_run_history,
-            // Scheduled runs (PROD-043)
+            // Scheduled runs
             commands::schedules::list_schedules,
             commands::schedules::save_schedule,
             commands::schedules::delete_schedule,
@@ -1127,7 +1126,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::os_auth::unlock_credential_store_biometric,
             commands::credential_vault::preview_credential_vault_import,
             commands::credential_vault::import_credential_vault,
-            // Unified backup and restore (PROD-068)
+            // Unified backup and restore
             commands::backup::list_backup_sections,
             commands::backup::export_backup,
             commands::backup::read_backup_header,
@@ -1147,7 +1146,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::portable::list_config_files,
             commands::portable::export_config_to_portable,
             commands::portable::import_config_from_portable,
-            // About screen: bundled third-party license notices (PKG-009)
+            // About screen: bundled third-party license notices
             commands::about::get_third_party_notices,
             commands::open_external::open_external_url,
             // Update checker
@@ -1173,7 +1172,7 @@ pub fn run() -> anyhow::Result<()> {
             // `generate_context!()` macro, so a fresh build does not compile
             // this crate twice (#3916). The generated code `.unwrap()`s and
             // `.expect()`s internally, exactly as the macro's output did (same
-            // tauri-codegen). Macro output was exempt from TOOL-010's lints as
+            // tauri-codegen). Macro output was exempt from the no-panic lints as
             // external-macro code; `include!`d code is not, so allow them for
             // this one generated statement only.
             #[allow(clippy::unwrap_used, clippy::expect_used)]
@@ -1194,7 +1193,7 @@ pub fn run() -> anyhow::Result<()> {
             // CSP — otherwise WebKit rejects the socket with `SecurityError` and the
             // automated full-app system-test lane never connects (#2480).
             //
-            // Test-bridge-only (SEC-005): the relaxation is compiled out of release
+            // Test-bridge-only: the relaxation is compiled out of release
             // builds entirely, so no shipped binary can widen its CSP at runtime —
             // the released CSP is byte-identical to `tauri.conf.json`.
             #[cfg(feature = "test-bridge")]
@@ -1352,7 +1351,7 @@ pub fn run() -> anyhow::Result<()> {
                     wm.forget_layout(label);
                 }
                 // Release the destroyed window's projection client identities
-                // and detach their subscriptions (TAURI-012, #3444), so a later
+                // and detach their subscriptions (#3444), so a later
                 // window can never inherit them and dead sinks do not linger.
                 if let Some(ps) = app_handle.try_state::<commands::projection::ProjectionState>() {
                     ps.release_principal(label);

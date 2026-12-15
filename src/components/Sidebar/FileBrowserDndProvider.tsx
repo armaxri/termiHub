@@ -99,7 +99,7 @@ function announcements(copy: () => boolean): Announcements {
 const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
 
 /**
- * The drag-to-move context for the file browser (PROD-006): a pointer drag of a
+ * The drag-to-move context for the file browser: a pointer drag of a
  * row (or the selection it belongs to) released over a directory row or a path
  * breadcrumb moves the entries there; holding Alt/Option copies instead. The
  * floating chip follows the pointer and says which of the two will happen.

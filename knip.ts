@@ -1,6 +1,6 @@
 import type { KnipConfig } from "knip";
 
-// Two report modes (DEAD2-006, #4371), both advisory in CI:
+// Two report modes (#4371), both advisory in CI:
 //
 // - `pnpm knip` (default) also treats the test files as entries, so it reports
 //   code that nothing at all uses — not even a test — plus value exports that

@@ -2,7 +2,7 @@
 import type { WorkflowComparisonOp } from "./WorkflowComparisonOp";
 
 /**
- * A structured comparator evaluated by the workflow runner (PROD-0044, slice 1).
+ * A structured comparator evaluated by the workflow runner (slice 1).
  *
  * `left` and `right` are plain strings that may reference declared parameters
  * as `${name}`; they go through the same interpolation pass as a step's text

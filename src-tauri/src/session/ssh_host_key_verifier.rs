@@ -54,8 +54,8 @@ use super::ssh_trust_store::{SshTrustStore, TrustLookup};
 /// `previous_keys` carries the key(s) that were trusted for this host before
 /// when the presented key *changed* — remembered in termiHub's own trust store
 /// and/or recorded in the user's `~/.ssh/known_hosts` — so the prompt can show
-/// the previously-trusted key beside the new one for comparison (UX-034,
-/// #5627). It is `null` for first contact.
+/// the previously-trusted key beside the new one for comparison
+/// (#5627). It is `null` for first contact.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -343,7 +343,7 @@ impl SshHostKeyVerifier {
     /// is dropped before a reply (e.g. the connect timed out).
     ///
     /// `previous_keys` are the keys trusted for this host before when the
-    /// presented key is a *changed* one (UX-034, #5627); `None` for first
+    /// presented key is a *changed* one (#5627); `None` for first
     /// contact.
     async fn prompt(
         &self,
@@ -416,7 +416,7 @@ impl HostKeyVerifier for SshHostKeyVerifier {
 
         let host_port = info.host_port();
         // On a changed key the prompt shows what was trusted before beside the
-        // new key (UX-034, #5627): what termiHub's own store remembered and/or
+        // new key (#5627): what termiHub's own store remembered and/or
         // what the user's `~/.ssh/known_hosts` recorded.
         let changed = match self.trust_store.lookup(&host_port, &info.fingerprint) {
             // Already trusted → accept without prompting.
@@ -1067,7 +1067,7 @@ mod tests {
     }
 
     /// A changed key with several remembered fingerprints (a rotated host)
-    /// surfaces every previously-trusted fingerprint for comparison (UX-034).
+    /// surfaces every previously-trusted fingerprint for comparison.
     #[tokio::test]
     async fn changed_key_carries_all_remembered_fingerprints() {
         let store = Arc::new(SshTrustStore::in_memory());

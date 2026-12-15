@@ -2,7 +2,7 @@
 //!
 //! Hosts the backend-agnostic **transfer queue model** (#1336): per-session
 //! bounded concurrency, pause/resume, auto-retry with exponential backoff, and
-//! offset-based resume, driving both SFTP (PROD-0012) and FTP uploads and
+//! offset-based resume, driving both SFTP and FTP uploads and
 //! downloads. The original cancel-only SFTP copy path (#1245) was retired in
 //! #3188 once every SFTP transfer ran through `run_sftp_transfer`.
 //!
@@ -10,13 +10,13 @@
 //!
 //! - [`state`] — the pure `Queued/Active/Paused/Completed/Failed/Cancelled`
 //!   state machine (no I/O, fully unit-tested). Now lives in
-//!   [`termihub_core::files::transfer::state`] (DUP-026) and is re-exported here
+//!   [`termihub_core::files::transfer::state`] and is re-exported here
 //!   so the desktop paths keep their `super::state` / `transfer::state` imports.
 //! - [`scheduler`] — pure per-session slot accounting (`max_concurrent`), moved
-//!   to [`termihub_core::files::transfer::scheduler`] (DUP-026) and re-exported.
+//!   to [`termihub_core::files::transfer::scheduler`] and re-exported.
 //! - [`retry`] — pure backoff schedule, `REST` resume-offset math, and a
 //!   throughput/ETA meter, moved to [`termihub_core::files::transfer::retry`]
-//!   (DUP-026) and re-exported.
+//!   and re-exported.
 //! - [`registry`] — the [`TransferRegistry`] Tauri state: the queue model's
 //!   per-transfer handles and per-session schedulers.
 //! - [`sftp`] / [`ftp`] — the SFTP and FTP (feature-gated behind `ftp`)
@@ -41,7 +41,7 @@ pub(crate) mod relaunch_docker;
 pub(crate) mod relaunch_graphical;
 pub(crate) mod relaunch_session;
 
-// The FTP/SFTP transfer executors moved to `termihub-core` (DUP-026 slice 2b):
+// The FTP/SFTP transfer executors moved to `termihub-core`:
 // `run_ftp_transfer`, `run_sftp_transfer`, `run_sftp_remote_copy`, plus SFTP's
 // `ResumeMode` / `DEFAULT_RESUME_MODE`. Re-export them under their original
 // `transfer::sftp::*` / `transfer::ftp::*` submodule paths so every desktop call
@@ -68,8 +68,8 @@ pub mod ftp {
     pub use termihub_core::files::transfer::ftp::*;
 }
 
-// The pure, backend-agnostic transfer machinery moved to `termihub-core`
-// (DUP-026): the state machine / scheduler / retry math (slice 1), and the
+// The pure, backend-agnostic transfer machinery moved to `termihub-core`:
+// the state machine / scheduler / retry math (slice 1), and the
 // in-flight registry + progress model (slice 2a). Re-export them under their
 // original names so every desktop path — `super::registry`, `super::state`,
 // `super::{ProgressSink, TransferProgress, CHUNK_SIZE, …}`, and the external
@@ -110,7 +110,7 @@ pub fn app_progress_sink(app: AppHandle) -> ProgressSink {
         // store transition matches it exactly. Best-effort: skipped when the
         // store/projection is unmanaged (e.g. a collector-sink integration test).
         crate::transfers_projection::projection::fold_transfer_progress(&app, progress);
-        // Durable queue (PROD-0011): fold every lifecycle/progress transition
+        // Durable queue: fold every lifecycle/progress transition
         // into the persisted queue at the same choke point. Fire-and-forget and
         // debounced inside the manager (status change / coarse checkpoint only),
         // so it never slows the copy. Best-effort: skipped when persistence is

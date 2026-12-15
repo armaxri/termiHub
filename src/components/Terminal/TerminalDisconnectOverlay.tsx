@@ -48,12 +48,12 @@ interface TerminalDisconnectOverlayProps {
 }
 
 /**
- * The scrollback stays readable around the notice (#5831, R-028): the overlay
+ * The scrollback stays readable around the notice (#5831): the overlay
  * has no scrim, so it only has to say the scrollback is kept.
  */
 const SCROLLBACK_KEPT = t("drop.overlay.scrollbackKept");
 
-/** The connection editor's Auto-reconnect switch (PARITY-008). */
+/** The connection editor's Auto-reconnect switch. */
 const AUTO_RECONNECT_FIELD = "autoReconnect";
 
 /** The strip tint per kind of end: a process end is calm, a drop a warning. */
@@ -159,7 +159,7 @@ export function TerminalDisconnectOverlay({
   // so the trigger error is region-owned rather than read from appStore directly.
   const lifecycle = useProjectedSessionLifecycle(tabId);
   const disconnectError = lifecycle.disconnectError;
-  // Terminal, non-retryable auth rejection (SM-005): same error overlay treatment
+  // Terminal, non-retryable auth rejection: same error overlay treatment
   // as a plain failure, but with auth-specific heading/subheading wording.
   const isAuthFailed = lifecycle.authFailed;
   const isReconnecting = lifecycle.reconnecting;
@@ -181,7 +181,7 @@ export function TerminalDisconnectOverlay({
   // give-up overlay can still say why the session dropped.
   const { transport, cause, device } = disconnectCauseForTab(tabId, exitInfo, lifecycle.endCause);
   // A dropped link on a connection with auto-reconnect off says so and where to
-  // turn it on (#5831, R-061/R-062), so the manual overlay is never a surprise.
+  // turn it on (#5831), so the manual overlay is never a surprise.
   const autoReconnectOff = isLinkDrop(cause) && isAutoReconnectOffTabId(tabId);
   // With a saved connection, the note links straight to its Auto-reconnect
   // switch (#7545); without one there is no editor to open, so the note says
@@ -273,7 +273,7 @@ export function TerminalDisconnectOverlay({
 
   // A plugin tab whose sandboxed plugin process failed (#4188): the plugin
   // crash overlay with the cause and a manual Restart session (plugin types
-  // have no auto-reconnect, PLG-004).
+  // have no auto-reconnect).
   if (lifecycle.pluginExit) {
     return (
       <TerminalPluginExitOverlay tabId={tabId} exit={lifecycle.pluginExit} isActive={isActive} />
@@ -357,7 +357,7 @@ export function TerminalDisconnectOverlay({
               </span>
             </div>
           )}
-          {/* A rejected credential (SM-005): offer to enter a new one inline
+          {/* A rejected credential: offer to enter a new one inline
                 rather than only re-sending the rejected one (#3089), as the
                 primary action (#6485). */}
           {isAuthFailed && <CredentialReentry tabId={tabId} primary={reentryPrimary} />}

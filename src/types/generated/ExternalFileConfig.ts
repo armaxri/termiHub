@@ -3,6 +3,6 @@
 /**
  * Configuration for a single external connection file.
  *
- * The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030).
+ * The TypeScript DTO is generated from this struct via ts-rs.
  */
 export type ExternalFileConfig = { path: string, enabled: boolean, };

@@ -1,5 +1,5 @@
 /**
- * "If this step fails" (PROD-045): stop or continue, bounded retries, on every
+ * "If this step fails": stop or continue, bounded retries, on every
  * step including nested ones, and the runner's caps as the Save gate.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";

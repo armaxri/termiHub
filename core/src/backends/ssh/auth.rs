@@ -146,7 +146,7 @@ where
     let russh_config = Arc::new(russh::client::Config {
         // SSH-level keepalives: send every `keepalive_interval` (default 30 s),
         // abort after `keepalive_max_count` unanswered (default 3). Both are
-        // configurable per connection (PROD-024) and fall back to the historical
+        // configurable per connection and fall back to the historical
         // defaults when unset, so existing connections are unchanged. On
         // exhaustion russh ends the session task and fires the handler's
         // `disconnected`, which drives the native liveness watch (#1297).
@@ -405,7 +405,7 @@ where
         // Genuine credential rejection (wrong password/passphrase or refused
         // key). Surface the typed, locale-independent discriminant so the
         // frontend can gate the destructive stored-credential discard on the
-        // machine-stable signal rather than on English message text (I18N-001).
+        // machine-stable signal rather than on English message text.
         // A transport/protocol error *during* the auth exchange is a different
         // failure and keeps its `SpawnFailed` mapping above.
         Continuation::Rejected => Err(SessionError::AuthFailed),

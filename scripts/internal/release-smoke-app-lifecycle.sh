@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Release install-smoke: application log + single-instance lifecycle (#1570,
-# PER-005, SM-025, #4011).
+# #4011).
 #
 # Drives an INSTALLED release build through two runs and checks what its durable
 # log (src-tauri/src/utils/file_log.rs) and the single-instance plugin

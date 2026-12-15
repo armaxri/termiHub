@@ -5,7 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { installVirtualListSizing, setElementSize } from "./virtualListSize";
 
 /**
- * Tests for the opt-in jsdom virtual-list sizing helper (audit finding MOCK-008)
+ * Tests for the opt-in jsdom virtual-list sizing helper
  * and a regression guard that `@tanstack/virtual-core` clears its scroll-reset
  * debounce timer on unmount without any global `onscrollend` shim (#3056).
  */
@@ -72,7 +72,7 @@ function render(node: React.ReactElement): HTMLElement {
   return container;
 }
 
-describe("virtualListSize helper (MOCK-008)", () => {
+describe("virtualListSize helper", () => {
   it("sizes only class-matched elements and restores prototypes on uninstall", () => {
     install({ listClass: "probe-list", innerClass: "probe-inner", height: 1234, width: 56 });
 
@@ -97,7 +97,7 @@ describe("virtualListSize helper (MOCK-008)", () => {
     expect(list.scrollTop).toBe(42);
 
     // A non-matching element keeps jsdom's real zero size — the size is scoped,
-    // not a hidden global applied to every element under test (the MOCK-008 fix).
+    // not a hidden global applied to every element under test.
     const other = document.createElement("div");
     document.body.appendChild(other);
     expect(other.clientHeight).toBe(0);

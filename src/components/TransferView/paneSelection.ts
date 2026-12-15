@@ -1,6 +1,6 @@
 /**
  * Keyboard cursor and range-selection helpers for a transfer-view pane
- * (PROD-007, #3558).
+ * (#3558).
  */
 
 import type { FileEntry } from "@/types/connection";

@@ -1,5 +1,4 @@
-//! Shared capped-exponential-backoff MATH for reconnect/retry loops (DUP-007 /
-//! LIBBE-004).
+//! Shared capped-exponential-backoff MATH for reconnect/retry loops.
 //!
 //! Several reconnect and retry loops across the workspace independently
 //! hand-rolled the same `delay = base * 2^attempt` (clamped to a cap)
@@ -102,7 +101,7 @@ mod tests {
     // ── Per-site exact-sequence guards ────────────────────────────────────
     // Each of the following asserts the migrated site's delay sequence is
     // bit-identical to what its hand-rolled computation produced before the
-    // consolidation (DUP-007). The pre-consolidation formulas are reproduced in
+    // consolidation. The pre-consolidation formulas are reproduced in
     // each test's comment.
 
     /// `core::monitoring::status::BackoffSchedule::next_delay` (0-based):

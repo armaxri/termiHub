@@ -1,7 +1,7 @@
 /**
- * The automation editor's footer note (A-023). The parts of the save hint that
+ * The automation editor's footer note. The parts of the save hint that
  * point at something to fix are links that go there: the step to fix (#6183,
- * editor-4) and the name (#6249, R-008).
+ * editor-4) and the name (#6249).
  */
 import { Fragment, type ReactNode } from "react";
 

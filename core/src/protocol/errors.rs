@@ -72,17 +72,16 @@ pub const TUNNEL_START_FAILED: i64 = -32017;
 /// port bind failure, or an unknown service type).
 pub const SERVICE_START_FAILED: i64 = -32018;
 
-/// A process operation (list / kill) failed (exec error, non-zero kill, etc.)
-/// (PROD-0028).
+/// A process operation (list / kill) failed (exec error, non-zero kill, etc.).
 pub const PROCESS_OPERATION_FAILED: i64 = -32019;
 
 /// Process listing / termination is not supported for this connection type
-/// (e.g., serial, telnet) (PROD-0028).
+/// (e.g., serial, telnet).
 pub const PROCESS_NOT_SUPPORTED: i64 = -32020;
 
 /// An agent update was refused because its Ed25519 signature is missing,
 /// malformed, or does not verify against the agent's compiled-in release key
-/// (or the agent was built with the placeholder key) (AGT-005, #3213).
+/// (or the agent was built with the placeholder key) (#3213).
 pub const UPDATE_SIGNATURE_REJECTED: i64 = -32021;
 
 /// A streaming `tool.start` was refused: unknown tool, a duplicate or invalid
@@ -90,7 +89,7 @@ pub const UPDATE_SIGNATURE_REJECTED: i64 = -32021;
 pub const TOOL_RUN_REJECTED: i64 = -32022;
 
 /// A plain (non-takeover) `connection.attach` was refused because another
-/// desktop currently holds the session (SM-003 single-attach, #3395/#3404). The
+/// desktop currently holds the session (single-attach, #3395/#3404). The
 /// holder is left undisturbed; only an explicit takeover (`takeover: true`) may
 /// evict it. The desktop folds the refused tab to `Evicted` (with Reclaim)
 /// instead of treating this as a failure or retrying.
@@ -110,10 +109,10 @@ pub const SECOND_FACTOR_FAILED: i64 = -32025;
 /// An agent update RPC (`agent.request_update` / `agent.request_deferred_update`)
 /// was refused because it did not carry this agent instance's per-instance
 /// update auth token (missing or wrong), or the agent has none configured
-/// (AGT-003, #3213). Fails closed: nothing is staged or applied.
+/// (#3213). Fails closed: nothing is staged or applied.
 pub const UPDATE_UNAUTHORIZED: i64 = -32026;
 
-/// An agent update was refused by the downgrade policy (SEC-006, #3213): the
+/// An agent update was refused by the downgrade policy (#3213): the
 /// binary is older than the running agent without a matched pin, the pin does
 /// not match the requesting desktop's version or the binary's embedded version,
 /// or the binary's version cannot be determined.
@@ -127,7 +126,7 @@ pub const FORWARD_CONNECT_FAILED: i64 = -32028;
 /// The `--listen` TCP transport's pre-RPC auth handshake was refused: the
 /// first line was not an `auth` request carrying this agent instance's token
 /// (missing, malformed, or wrong). The agent closes the connection right after
-/// sending it (AGT-002, #3745).
+/// sending it (#3745).
 pub const LISTEN_AUTH_REJECTED: i64 = -32029;
 
 /// An exclusive create (`connection.files.write_range` with `create_new`,

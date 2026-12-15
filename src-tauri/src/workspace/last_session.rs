@@ -42,7 +42,7 @@ pub struct LastSession {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub windows: Option<Vec<WorkspaceWindowDef>>,
-    /// Id of the workspace whose settings overrides (PROD-052) were active when
+    /// Id of the workspace whose settings overrides were active when
     /// the session was saved, so a restart re-activates it (#3517). Stamped by
     /// the backend from `WorkspaceManager` on every save — the frontend value is
     /// ignored — and kept in sync when the active workspace changes or is
@@ -52,7 +52,7 @@ pub struct LastSession {
     #[cfg_attr(test, ts(optional))]
     pub active_workspace_id: Option<String>,
     /// Unknown top-level keys, captured verbatim so an older app preserves
-    /// fields a newer version added rather than dropping them on save (PER-010).
+    /// fields a newer version added rather than dropping them on save.
     #[serde(flatten, default)]
     #[cfg_attr(test, ts(skip))]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -95,10 +95,10 @@ impl LastSessionStorage {
     /// **newer** schema version — a corrupt, stale, or too-new last-session file
     /// should never block startup, so it is treated as "no session to restore".
     /// Crucially, a newer file is only *ignored*, never overwritten: the save
-    /// path guards against clobbering it (PER-004).
+    /// path guards against clobbering it.
     ///
     /// A genuinely corrupt file is *preserved* — moved aside to a `<name>.bak`
-    /// sidecar — before load proceeds as "no session" (SM-023). Otherwise the
+    /// sidecar — before load proceeds as "no session". Otherwise the
     /// corrupt-but-maybe-recoverable bytes are lost the moment the next layout
     /// change saves over them (the save path's [`guard_not_newer`] deliberately
     /// allows overwriting a file with no readable version, i.e. a corrupt one).
@@ -124,7 +124,7 @@ impl LastSessionStorage {
         match load_versioned::<LastSession>(&data) {
             LoadOutcome::Loaded { mut data, .. } => {
                 // Rewrite legacy plugin connection-type ids in inline tab configs
-                // to their stable namespaced form (PLG-007).
+                // to their stable namespaced form.
                 if let Some(config_dir) = self.file_path.parent() {
                     let resolver = crate::connection::plugin_type_ids::legacy_resolver(config_dir);
                     crate::connection::plugin_type_ids::migrate_tab_groups(
@@ -148,7 +148,7 @@ impl LastSessionStorage {
 
     /// Move a corrupt last-session file aside to a `<name>.bak` sidecar so its
     /// bytes are preserved for recovery instead of being silently overwritten by
-    /// the next save (SM-023).
+    /// the next save.
     ///
     /// Best-effort: a failure here must never block startup, so it only logs. The
     /// corrupt file is left in place on failure (never deleted without a backup),
@@ -184,7 +184,7 @@ impl LastSessionStorage {
     /// an atomic replace guarantees the previous session survives an interrupted
     /// save instead of being silently discarded on next startup (#2318). Before
     /// writing, [`guard_not_newer`] refuses to overwrite a file written by a newer
-    /// schema version (PER-004).
+    /// schema version.
     pub fn save(&self, session: &LastSession) -> Result<()> {
         guard_not_newer(
             &self.file_path,
@@ -508,7 +508,7 @@ mod tests {
         );
     }
 
-    /// SM-023: a corrupt last-session file must be preserved to a `.bak` sidecar
+    /// A corrupt last-session file must be preserved to a `.bak` sidecar
     /// on load, not silently discarded. Without the backup the corrupt-but-maybe-
     /// recoverable data is lost the moment the next layout change overwrites it
     /// (the save path's `guard_not_newer` explicitly allows overwriting a file
@@ -706,7 +706,7 @@ mod tests {
         assert!(manager.load().unwrap().is_none());
     }
 
-    /// PLG-007: a legacy plugin type id in the last session's inline tab config
+    /// A legacy plugin type id in the last session's inline tab config
     /// is migrated to the namespaced id on load.
     #[test]
     fn load_migrates_legacy_plugin_type_ids() {

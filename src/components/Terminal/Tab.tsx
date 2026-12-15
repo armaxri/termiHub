@@ -138,7 +138,7 @@ interface TabProps {
   onSetColor?: () => void;
   /**
    * Disconnect the tab's live backend session while keeping the tab open in a
-   * reconnectable state (UX-015). Provided only for terminal tabs that currently
+   * reconnectable state. Provided only for terminal tabs that currently
    * hold a live session; when omitted, the "Disconnect" item is hidden.
    */
   onDisconnect?: () => void;
@@ -173,8 +173,8 @@ interface TabProps {
   onRunAutomation?: () => void;
   /**
    * The window that currently controls this tab's session, when it is a
-   * *different* window than the one rendering the tab (#2872, follow-up to
-   * SM-026). When set, a persistent badge is shown explaining that resize is
+   * *different* window than the one rendering the tab (#2872).
+   * When set, a persistent badge is shown explaining that resize is
    * disabled here; clicking it focuses the owning window. Null/undefined in
    * single-window mode or when this window owns the session.
    */
@@ -328,7 +328,7 @@ export function Tab({
   //   activation: arrows (TabBar) only move focus. No dnd-kit KeyboardSensor is
   //   registered, so these keys are not a drag gesture; they stop here so they
   //   never reach the terminal or a global shortcut handler.
-  // - Delete/Backspace close it (A11Y2-011): the close glyph is a pointer-only
+  // - Delete/Backspace close it: the close glyph is a pointer-only
   //   affordance (a nested button inside `role="tab"` is invalid), so this goes
   //   through the same guarded path as the X.
   // - Shift+F10 / the ContextMenu key open its context menu (#5182), which
@@ -451,10 +451,10 @@ export function Tab({
           content={`Taken over by ${controlledByWindow.name} — input and resize are disabled here. Click to focus that window.`}
           side="bottom"
         >
-          {/* Not a nested button (A11Y2-011): a labelled image inside the tab,
+          {/* Not a nested button: a labelled image inside the tab,
               clickable with the pointer; keyboard users reach "Focus <window>"
               through the tab's context menu. */}
-          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- a pointer shortcut on a labelled image inside role="tab" (no nested control, A11Y2-011); keyboard users use the tab's context menu (Focus the window) */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- a pointer shortcut on a labelled image inside role="tab" (no nested control); keyboard users use the tab's context menu (Focus the window) */}
           <span
             className="tab__controlled-badge"
             role="img"
@@ -521,7 +521,7 @@ export function Tab({
           </span>
         </Tooltip>
       ) : (
-        /* Pointer-only close glyph (A11Y2-011). A focusable button nested in
+        /* Pointer-only close glyph. A focusable button nested in
           `role="tab"` is invalid and folded its label into the tab's name, so
           it is hidden from assistive tech; keyboard users close the focused
           tab with Delete/Backspace or the "Close tab" context-menu item

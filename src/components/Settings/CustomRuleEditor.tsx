@@ -147,7 +147,7 @@ export function CustomRuleEditor({ rule, config, onSave, onCancel }: CustomRuleE
   // across re-renders and the preview/save keep the same identity.
   const initialRule = useMemo(() => rule ?? createCustomRule(), [rule]);
 
-  // The shared RHF + zod scaffold (UISF2-003): `draft` is a complete, stable
+  // The shared RHF + zod scaffold: `draft` is a complete, stable
   // snapshot of the rule, and `errors` / `canSave` update on the same render as
   // the edit.
   const {

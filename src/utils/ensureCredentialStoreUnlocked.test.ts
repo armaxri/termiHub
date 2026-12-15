@@ -22,7 +22,7 @@ import {
 /**
  * The shared unlock gate that every connect path calls before resolving a stored
  * credential. Collapses the duplicated `needsStoredCredential + locked + requestUnlock`
- * pattern (G1/G2/G3) into one helper.
+ * pattern into one helper.
  */
 describe("ensureCredentialStoreUnlocked", () => {
   beforeEach(() => {

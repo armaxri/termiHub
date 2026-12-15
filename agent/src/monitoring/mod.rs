@@ -42,7 +42,7 @@ use self::collector::{LocalCollector, SshCollector, StatsCollector};
 ///
 /// Shared (`Arc`) so the monitoring task can invoke it both for the initial
 /// connect and for each bounded reconnect attempt after a sustained drop
-/// (#1230, gap G2). Each call runs on a blocking thread (SSH connect is
+/// (#1230). Each call runs on a blocking thread (SSH connect is
 /// blocking).
 type CollectorFactory = Arc<dyn Fn() -> Result<Box<dyn StatsCollector>> + Send + Sync + 'static>;
 
@@ -53,7 +53,7 @@ const MIN_INTERVAL_MS: u64 = 500;
 ///
 /// Bounds a stalled SSH collect (half-dropped TCP, unresponsive remote) so the
 /// task returns to its `select!` — where cancellation is honored — instead of
-/// awaiting the collect forever (#1228, gap G3). The sequential loop is the
+/// awaiting the collect forever (#1228). The sequential loop is the
 /// in-flight guard: the next tick's collect never starts until this one
 /// resolves or times out. Shared with the desktop via core, which sizes its
 /// `Stale` bound from it (#3321).
@@ -152,7 +152,7 @@ impl MonitoringManager {
         self.remove(host).await;
 
         // Build a collector *factory* so the monitoring task can re-dial the
-        // transport in place after a sustained drop (#1230, gap G2). The
+        // transport in place after a sustained drop (#1230). The
         // factory captures the connection details; each call opens a fresh
         // collector (a new SSH session for remote hosts). It is `Arc`-shared so
         // both the initial open and later reconnects can run it inside
@@ -185,7 +185,7 @@ impl MonitoringManager {
         };
 
         // Open the first collector up front so a connect failure surfaces as an
-        // `Err` from `subscribe` (honest connect, #1228 gap G4) rather than a
+        // `Err` from `subscribe` (honest connect, #1228) rather than a
         // task that silently retries.
         let first = {
             let factory = factory.clone();
@@ -198,7 +198,7 @@ impl MonitoringManager {
         let host_label = host.to_string();
         let tx = self.notification_tx.clone();
 
-        // The shared reconnect policy (SM-020, #3730), jittered.
+        // The shared reconnect policy (#3730), jittered.
         let reconnect_backoff = BackoffSchedule::default();
 
         let join_handle = tokio::spawn(monitoring_task(
@@ -367,7 +367,7 @@ async fn collect_tick(
     });
 
     // Bound the collect so a stalled remote cannot pin the loop and keep it
-    // from ever re-checking cancellation (#1228, G3).
+    // from ever re-checking cancellation (#1228).
     match tokio::time::timeout(COLLECT_TIMEOUT, collect).await {
         Ok(Ok(Ok(stats))) => CollectOutcome::Sample(Box::new(stats)),
         Ok(Ok(Err(CoreError::Unparseable(e)))) => {
@@ -393,7 +393,7 @@ async fn collect_tick(
     }
 }
 
-/// Re-open the collector under a bounded exponential backoff (#1230, gap G2).
+/// Re-open the collector under a bounded exponential backoff (#1230).
 ///
 /// Returns the fresh collector on the first successful re-dial, or `None` when
 /// the [`BackoffSchedule`] budget is exhausted (or the task is cancelled),
@@ -455,7 +455,7 @@ fn emit_status(tx: &NotificationSender, host: &str, loop_state: &CollectLoopStat
 /// [`DEFAULT_STALE_THRESHOLD`](termihub_core::monitoring::DEFAULT_STALE_THRESHOLD)
 /// consecutive failures the task re-dials the transport via `factory` under a
 /// bounded exponential backoff, resolving to a recovered stream or stopping
-/// once the reconnect budget is exhausted (#1230, gap G2).
+/// once the reconnect budget is exhausted (#1230).
 async fn monitoring_task(
     host: String,
     collector: Box<dyn StatsCollector>,
@@ -531,7 +531,7 @@ async fn monitoring_task(
                 }
 
                 // A sustained drop triggers a bounded reconnect campaign that
-                // re-dials the transport in place (#1230, gap G2).
+                // re-dials the transport in place (#1230).
                 if loop_state.should_begin_reconnect() {
                     if loop_state.begin_reconnect().is_some() {
                         emit_status(&tx, &host, &loop_state);
@@ -625,7 +625,7 @@ mod tests {
         assert_eq!(manager.subscriptions.lock().await.len(), 0);
     }
 
-    // ── Reconnect behavior (#1230, gap G2) ─────────────────────────────
+    // ── Reconnect behavior (#1230) ─────────────────────────────
 
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use termihub_core::monitoring::{MonitorStatusReason, SystemStats};

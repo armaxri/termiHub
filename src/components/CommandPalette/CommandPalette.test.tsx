@@ -426,7 +426,7 @@ describe("CommandPalette", () => {
     const row = (id: string) =>
       document.querySelector(`[data-testid="command-palette-item-automation:${id}"]`);
 
-    it("leads with the name and ends with what Enter does, and where (A-048, #6700)", () => {
+    it("leads with the name and ends with what Enter does, and where (#6700)", () => {
       seed();
       typeInto("deploy");
       expect(activeLabel()).toBe("Deploy");
@@ -476,7 +476,7 @@ describe("CommandPalette", () => {
       expect(useAppStore.getState().commandPaletteOpen).toBe(false);
     });
 
-    it("says what is typed, whether triggers are off, and what cannot run (A-048)", () => {
+    it("says what is typed, whether triggers are off, and what cannot run", () => {
       const target = (id: string) =>
         row(id)?.querySelector(".command-palette__target")?.textContent;
       seed();
@@ -535,7 +535,7 @@ describe("CommandPalette", () => {
       window.addEventListener(OPEN_RUN_AUTOMATION_EVENT, listen);
       seed(null);
       typeInto("deploy");
-      // Nothing is open, so there is nothing to choose from (C-024).
+      // Nothing is open, so there is nothing to choose from.
       expect(row("wf-1")?.querySelector(".command-palette__target")?.textContent).toBe(
         "open a terminal first"
       );
@@ -571,7 +571,7 @@ describe("CommandPalette", () => {
     expect(activeLabel()).toBe("Dev Layout");
   });
 
-  it("asks to confirm a workspace launch that would end live sessions (UX2-002)", () => {
+  it("asks to confirm a workspace launch that would end live sessions", () => {
     const launchWorkspace = vi.fn(() => Promise.resolve());
     setStore({
       launchWorkspace,
@@ -907,7 +907,7 @@ describe("CommandPalette", () => {
     });
   });
 
-  describe("WAI-ARIA combobox pattern (#4330 / A11Y2-004)", () => {
+  describe("WAI-ARIA combobox pattern (#4330)", () => {
     function listbox(): HTMLElement {
       const el = document.querySelector<HTMLElement>('[role="listbox"]');
       if (!el) throw new Error("listbox not found");

@@ -1,9 +1,9 @@
-//! Post-reconnect recovery and SM-003 eviction folds for the agent manager
-//! (ARCH-002 / TAURI-009 final slice, #3794).
+//! Post-reconnect recovery and single-attach eviction folds for the agent
+//! manager (#3794).
 //!
 //! The backend-source `session-lifecycle` folds the agent I/O task runs around an
 //! in-task transport reconnect (enter `Reconnecting`, exhausted `Failed`, the
-//! post-reconnect resolve and its `SessionLost`/unconfirmed settle), the SM-003
+//! post-reconnect resolve and its `SessionLost`/unconfirmed settle), the
 //! eviction helpers, and the bounded post-reconnect `connection.list` probe.
 //!
 //! Carved verbatim out of the parent `agent_manager` module: no behaviour,
@@ -136,7 +136,7 @@ pub(crate) async fn resolve_agent_hosted_sessions<R: tauri::Runtime>(
 ) {
     for h in hosted {
         if live_ids.contains(&h.remote_session_id) {
-            // Guard the user-cancel race (SM-002). The agent recovered this session
+            // Guard the user-cancel race. The agent recovered this session
             // in place, but if the user hit Stop while the transport was
             // re-establishing, `cancel_reconnect` (store.rs) has already folded the
             // tab to `Disconnected(User)` — or the tab was removed. Silently folding
@@ -151,7 +151,7 @@ pub(crate) async fn resolve_agent_hosted_sessions<R: tauri::Runtime>(
                 close_abandoned_session(app_handle, h).await;
             }
         } else if !fold_agent_session_lost(app_handle, &h.tab_id) {
-            // SM2-002: the tab was not awaiting recovery (the user stopped it, or
+            // The tab was not awaiting recovery (the user stopped it, or
             // it already ended), so it keeps its status instead of being relabelled
             // `SessionLost`.
             close_abandoned_session(app_handle, h).await;
@@ -160,13 +160,13 @@ pub(crate) async fn resolve_agent_hosted_sessions<R: tauri::Runtime>(
 }
 
 /// Tear down the agent session of a hosted tab that a recovery fold skipped
-/// because the tab was no longer awaiting recovery (SM-002 / SM2-002, #4305).
+/// because the tab was no longer awaiting recovery (#4305).
 ///
 /// Only a tab the user ended (`Disconnected`) or closed (no region entry) is torn
 /// down, so nothing outlives the tab the user abandoned and it leaves
 /// `agent_hosted_sessions` — no later transport break can find it again. Every
 /// other status is left alone:
-///  - `Evicted` (SM-003): the session is controlled by, or was just released by,
+///  - `Evicted`: the session is controlled by, or was just released by,
 ///    another desktop — tearing it down would kill that desktop's live process,
 ///    and it is never silently re-claimed either: the tab waits for a Reclaim;
 ///  - `Failed` / `AuthFailed` / `SessionLost`: the tab already shows its ending
@@ -187,14 +187,14 @@ async fn close_abandoned_session<R: tauri::Runtime>(
     }
 }
 
-/// Whether the tab is in the sticky SM-003 `Evicted` state.
+/// Whether the tab is in the sticky `Evicted` state.
 pub(crate) fn is_evicted_tab<R: Runtime>(app: &AppHandle<R>, tab_id: &str) -> bool {
     app.try_state::<Arc<SessionLifecycleStore>>()
         .and_then(|store| store.status(tab_id))
         == Some(SessionStatus::Evicted)
 }
 
-/// The remote session ids of every hosted session whose tab is `Evicted` (SM-003).
+/// The remote session ids of every hosted session whose tab is `Evicted`.
 pub(super) fn evicted_remote_ids<R: Runtime>(
     app: &AppHandle<R>,
     hosted: &[AgentHostedSession],
@@ -206,7 +206,7 @@ pub(super) fn evicted_remote_ids<R: Runtime>(
         .collect()
 }
 
-/// The session ids named by `connection.evicted` notifications (SM-003).
+/// The session ids named by `connection.evicted` notifications.
 pub(crate) fn evicted_session_ids(
     notifications: &[(String, Value)],
 ) -> std::collections::HashSet<String> {
@@ -222,7 +222,7 @@ pub(crate) fn evicted_session_ids(
 }
 
 /// Fold every hosted tab whose remote session is in `evicted` to the explicit
-/// `Evicted` state (SM-003, single-attach): another desktop controls it now.
+/// `Evicted` state (single-attach): another desktop controls it now.
 pub(crate) fn fold_evicted_hosted_sessions<R: Runtime>(
     app: &AppHandle<R>,
     hosted: &[AgentHostedSession],
@@ -236,8 +236,8 @@ pub(crate) fn fold_evicted_hosted_sessions<R: Runtime>(
 }
 
 /// Whether the tab is still in the `Reconnecting` status — the guard the agent-task
-/// recover resolve uses to avoid flipping a user-Stopped tab back to `Connected`
-/// (SM-002). The agent transport reconnect leaves the reconnect engine `Idle` with
+/// recover resolve uses to avoid flipping a user-Stopped tab back to `Connected`.
+/// The agent transport reconnect leaves the reconnect engine `Idle` with
 /// the status `Reconnecting` (unlike the redrive's `Connecting` sub-phase), so the
 /// guard keys on the status, not the engine phase. A cancelled tab has folded to
 /// `Disconnected(User)` and a removed tab has no entry — both fail the check and take
@@ -250,19 +250,19 @@ fn still_reconnecting<R: Runtime>(app: &AppHandle<R>, tab_id: &str) -> bool {
 
 /// Resolve every hosted session's region entry after the agent's in-task transport
 /// reconnect, given the post-reconnect `connection.list` result — the single point
-/// that lifts a hosted tab out of `Reconnecting` (SM-001).
+/// that lifts a hosted tab out of `Reconnecting`.
 ///
 ///  - `Some(live_ids)`: delegate to [`resolve_agent_hosted_sessions`] — a session the
 ///    agent recovered in place folds back to `Connected`, one it did not folds the
 ///    terminal `SessionLost` state (#2564).
-///  - Either way, only a tab still `Reconnecting` is folded (SM2-002, #4305): a tab
+///  - Either way, only a tab still `Reconnecting` is folded (#4305): a tab
 ///    the user stopped during the break, or one that already ended, keeps its
 ///    status, and a stopped tab's agent session is torn down.
 ///  - `None`: the transport came back but `connection.list` never answered within the
 ///    bounded retry budget, so which sessions survived cannot be confirmed. Settle
 ///    **every** hosted tab to the terminal `SessionLost` state via
 ///    [`fold_agent_session_unconfirmed`]. Leaving them `Reconnecting` here is the
-///    SM-001 no-exit state: the fold keeps the reconnect loop `Idle`, the backend
+///    no-exit state: the fold keeps the reconnect loop `Idle`, the backend
 ///    timer arms only on `Waiting`, and no other task drives the machine — so nothing
 ///    would ever move the tab again except a manual Stop. Settling instead surfaces an
 ///    honest, actionable failure (the "session lost" overlay with a manual restart).
@@ -276,7 +276,7 @@ pub(crate) async fn resolve_hosted_sessions_after_reconnect<R: tauri::Runtime>(
         None => {
             for h in hosted {
                 if !fold_agent_session_unconfirmed(app_handle, &h.tab_id) {
-                    // SM2-002: a tab the user stopped during the break keeps its
+                    // A tab the user stopped during the break keeps its
                     // status, and its agent session is torn down like the live
                     // branch's.
                     close_abandoned_session(app_handle, h).await;
@@ -290,7 +290,7 @@ pub(crate) async fn resolve_hosted_sessions_after_reconnect<R: tauri::Runtime>(
 ///
 /// Used after a successful reconnect to reconcile the I/O task's per-session
 /// sender maps against the sessions the agent actually recovered, so senders
-/// for sessions that did not survive the reconnect are released (G7, #1239).
+/// for sessions that did not survive the reconnect are released (#1239).
 pub(super) fn reconcile_output_senders(
     session_outputs: &mut HashMap<String, OutputSender>,
     monitoring_outputs: &mut HashMap<String, MonitoringRoute>,
@@ -328,22 +328,22 @@ impl RecoveredSessions {
 }
 
 /// Number of `connection.list` attempts after an in-task transport reconnect before
-/// giving up and settling the hosted tabs (SM-001). The transport is already back, so a
+/// giving up and settling the hosted tabs. The transport is already back, so a
 /// first failure is usually transient; a small bounded retry recovers it while still
 /// guaranteeing the loop always terminates.
 const RECOVERY_LIST_ATTEMPTS: u32 = 3;
 
-/// Wall-clock cap per post-reconnect `connection.list` attempt (SM-001).
+/// Wall-clock cap per post-reconnect `connection.list` attempt.
 /// [`list_recovered_session_ids`] reads via [`read_handshake_line`], which has **no
 /// timeout of its own** — so without this a reconnected-but-unresponsive agent that never
 /// answers `connection.list` would block `agent_io_task`, and every hosted tab, forever.
 /// Bounding each attempt guarantees the resolve path is always reached.
 const RECOVERY_LIST_ATTEMPT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Delay between bounded `connection.list` retry attempts (SM-001).
+/// Delay between bounded `connection.list` retry attempts.
 const RECOVERY_LIST_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
 
-/// Bounded, per-attempt-timed wrapper over [`list_recovered_session_ids`] (SM-001).
+/// Bounded, per-attempt-timed wrapper over [`list_recovered_session_ids`].
 ///
 /// Retries the list up to [`RECOVERY_LIST_ATTEMPTS`] times, each attempt capped at
 /// [`RECOVERY_LIST_ATTEMPT_TIMEOUT`], so a transient failure right after reconnect
@@ -384,7 +384,7 @@ pub(super) async fn list_recovered_session_ids_bounded(
 }
 
 /// List the session ids the agent currently reports over the (freshly
-/// reconnected) channel, for post-reconnect reconciliation (G7, #1239).
+/// reconnected) channel, for post-reconnect reconciliation (#1239).
 ///
 /// Sends `connection.list` and reads until the matching response arrives,
 /// skipping any interleaved notifications. Returns `None` on any I/O or parse
@@ -414,7 +414,7 @@ async fn list_recovered_session_ids(
             .ok()?;
         match jsonrpc::parse_message(&resp) {
             Ok(jsonrpc::JsonRpcMessage::Response { id, result }) if id == req_id => {
-                // Parse the reply into the shared `SessionListResult` DTO (DUP-001);
+                // Parse the reply into the shared `SessionListResult` DTO;
                 // a malformed reply degrades to an empty id set.
                 let recovered = serde_json::from_value::<SessionListResult>(result)
                     .map(RecoveredSessions::from_list)

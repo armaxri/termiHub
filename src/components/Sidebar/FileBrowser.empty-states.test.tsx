@@ -1,6 +1,6 @@
 /**
  * The File Browser's placeholder separates "no tab open" from "this connection
- * type has no file system" (#5299, audit UX-019 / UI-019).
+ * type has no file system" (#5299).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";

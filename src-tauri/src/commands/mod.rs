@@ -30,7 +30,7 @@ pub mod plugin_update;
 pub mod portable;
 pub mod projection;
 pub mod putty_import;
-// Test-bridge-only diagnostic projection region (#2164). Gated (SEC-005) so it
+// Test-bridge-only diagnostic projection region (#2164). Gated so it
 // is compiled out of release builds along with the rest of the test bridge.
 #[cfg(feature = "test-bridge")]
 pub mod projection_diag;
@@ -49,7 +49,7 @@ pub mod ssh_config_import;
 pub mod ssh_host_key;
 pub mod ssh_keygen;
 // Test-bridge-only fs grant for stubbed native dialogs (#4122). Gated
-// (SEC-005) so release builds have no command that widens the fs scope.
+// so release builds have no command that widens the fs scope.
 #[cfg(feature = "test-bridge")]
 pub mod test_dialog;
 #[cfg(test)]

@@ -21,8 +21,8 @@ import type { UpdateSettings } from "./UpdateSettings";
 /**
  * Application-wide settings persisted to disk.
  *
- * The TypeScript `AppSettings` is generated from this struct via ts-rs (audit
- * DUP-030, #3802). Two kinds of ts-rs override keep the generated type equal to
+ * The TypeScript `AppSettings` is generated from this struct via ts-rs
+ * (#3802). Two kinds of ts-rs override keep the generated type equal to
  * the frontend contract without any change to the persisted JSON:
  *
  * - Flags/values with a serde default (`default = "default_true"` etc.) are
@@ -200,7 +200,7 @@ showRecentSessions?: boolean,
 /**
  * When true (default), every finished network-tool run (ping, traceroute,
  * port scan, …) is recorded to the local run history
- * (`network-tool-history.json`, PROD-032), and every HTTP monitor check to
+ * (`network-tool-history.json`), and every HTTP monitor check to
  * the monitor check history (`http-monitor-history.json`, #3462). Turning
  * it off stops recording (existing entries are kept until cleared).
  */
@@ -279,14 +279,14 @@ experimentalFeaturesEnabled?: boolean,
  */
 frontendPluginsEnabled?: boolean, 
 /**
- * Opt-in periodic plugin update check (PROD-051). `None`/`Some(false)` keeps
+ * Opt-in periodic plugin update check. `None`/`Some(false)` keeps
  * it off: plugins with an `updateUrl` are only checked when the user asks.
  * A check never installs anything.
  */
 pluginUpdateCheckEnabled?: boolean, 
 /**
- * URL of the curated plugin index browsed in Settings → Plugins
- * (PROD-048). `None` (or empty) uses the maintainer-hosted default. Must be
+ * URL of the curated plugin index browsed in Settings → Plugins.
+ * `None` (or empty) uses the maintainer-hosted default. Must be
  * `https://`; the index is fetched only when the user asks.
  */
 pluginIndexUrl?: string, 
@@ -335,7 +335,7 @@ workflowLocalProcessEnabled?: boolean,
 workflowLocalProcessAllowlist?: Array<string>, 
 /**
  * Local script files the user picked or confirmed on this machine for a
- * `run-script` workflow step's `sourcePath` (#4310, FEC2-001). The runner
+ * `run-script` workflow step's `sourcePath` (#4310). The runner
  * reads a `sourcePath` only when it is on this list. Owned by the frontend
  * `AppSettings.workflowScriptSourceAllowlist`; persisted here so the
  * confirmation survives a restart. Independent of workflow data, so an
@@ -353,7 +353,7 @@ workflowScriptSourceAllowlist?: Array<string>,
  */
 workspaceImportAllowlist?: Array<string>, 
 /**
- * Durable log file verbosity chosen in Settings (OBS-009).
+ * Durable log file verbosity chosen in Settings.
  *
  * One of `"off"`/`"error"`/`"warn"`/`"info"`/`"debug"`/`"trace"` (see
  * [`crate::utils::file_log::SELECTABLE_FILE_LOG_LEVELS`]). `None` → the
@@ -363,13 +363,13 @@ workspaceImportAllowlist?: Array<string>,
  */
 fileLogLevel?: FileLogLevel, 
 /**
- * Show the next-start notice after a crash (OBS-010). `None` → shown (the
+ * Show the next-start notice after a crash. `None` → shown (the
  * default); the notice's "Don't show again" persists `false`. Owned by the
  * frontend `AppSettings.showCrashReportNotice`; the backend only persists it.
  */
 showCrashReportNotice?: boolean, 
 /**
- * Persistent named broadcast groups (PROD-061, #3443). Formerly carried in
+ * Persistent named broadcast groups (#3443). Formerly carried in
  * [`Self::extra`]; promoted to a typed field for the ts-rs mirror (#3802).
  *
  * The three promoted fields sit last, in key order, so a file that held
@@ -382,7 +382,7 @@ broadcastGroups?: Array<BroadcastGroup>,
  */
 terminalCommandDecorations?: boolean, 
 /**
- * Render inline images (SIXEL / iTerm2) in the terminal (PROD-057).
+ * Render inline images (SIXEL / iTerm2) in the terminal.
  * `None` → the frontend default (on).
  */
 terminalInlineImages?: boolean, 

@@ -1,4 +1,4 @@
-//! Tests for the stderr log framing (#2854, OBS-004).
+//! Tests for the stderr log framing (#2854).
 
 use std::io;
 use std::sync::{Arc, Mutex, OnceLock};

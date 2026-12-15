@@ -23,7 +23,7 @@
 //!
 //! # Gating
 //!
-//! This whole module is compiled out of release builds (audit finding AGT-008):
+//! This whole module is compiled out of release builds:
 //! it exists only under `debug_assertions` (every `cargo test` / dev build) or
 //! when the `test-hooks` cargo feature is explicitly enabled. See the gate on
 //! `mod test_hook;` and on [`super::TestUpdateHook`] in `update/mod.rs`. A
@@ -52,12 +52,12 @@
 //!
 //! # A real swap (#4083)
 //!
-//! The apply path runs every production gate — confinement (AGT-003), the
-//! SHA-256 digest (AGT-004) and the Ed25519 signature (AGT-005) — and this hook
+//! The apply path runs every production gate — confinement, the
+//! SHA-256 digest and the Ed25519 signature — and this hook
 //! bypasses none of them. To let a release-built `test-hooks` agent really swap:
 //!
 //! - [`TEST_PENDING_UPDATE_SHA256_ENV`] carries the staged binary's expected
-//!   digest into the record (without it the apply fails closed at AGT-004);
+//!   digest into the record (without it the apply fails closed);
 //! - the signature is read from the `<binary>.sig` sidecar next to the staged
 //!   binary, as a published release asset carries it. The armed
 //!   `remote-agent-update-swap` image signs with the committed TEST-ONLY key,
@@ -117,7 +117,7 @@ pub const TEST_PENDING_UPDATE_ENV: &str = "TERMIHUB_AGENT_TEST_PENDING_UPDATE";
 pub const TEST_PENDING_UPDATE_BINARY_ENV: &str = "TERMIHUB_AGENT_TEST_PENDING_UPDATE_BINARY";
 
 /// Optional expected SHA-256 (hex) of the staged binary, recorded as the
-/// pending update's `expected_sha256` so a real apply passes the AGT-004 digest
+/// pending update's `expected_sha256` so a real apply passes the digest
 /// gate (#4083). Unset, the record carries no digest and an apply fails closed.
 pub const TEST_PENDING_UPDATE_SHA256_ENV: &str = "TERMIHUB_AGENT_TEST_PENDING_UPDATE_SHA256";
 
@@ -135,7 +135,7 @@ pub struct TestPendingUpdate {
     /// Path recorded as the staged binary. Does not exist unless the test
     /// pointed it at a real one.
     pub binary_path: String,
-    /// Expected SHA-256 of the staged binary (AGT-004), if the test supplied
+    /// Expected SHA-256 of the staged binary, if the test supplied
     /// one through [`TEST_PENDING_UPDATE_SHA256_ENV`].
     pub expected_sha256: Option<String>,
 }
@@ -171,7 +171,7 @@ impl TestPendingUpdate {
     /// 2. `current_exe` hashes to the recorded [`expected_sha256`](Self::expected_sha256).
     ///
     /// The digest is what still holds once the staged file is gone: the
-    /// re-execed agent removes the applied upload at startup (AGT2-002, #4287),
+    /// re-execed agent removes the applied upload at startup (#4287),
     /// so every later worker would otherwise find no staged file and re-stage
     /// an update that is already installed (#4526). Without a digest, a missing
     /// staged file (the default path) is never "applied".
@@ -188,7 +188,7 @@ impl TestPendingUpdate {
 
     /// The detached signature published next to the staged binary
     /// (`<binary>.sig`), if there is one. Missing → `None`, which a release
-    /// build's apply refuses (AGT-005).
+    /// build's apply refuses.
     fn sidecar_signature(&self) -> Option<String> {
         let sidecar = signature_sidecar_path(Path::new(&self.binary_path));
         std::fs::read_to_string(sidecar)
@@ -228,7 +228,7 @@ impl TestPendingUpdate {
     pub async fn seed(&self, session_manager: &SessionManager) {
         // The digest and signature are carried only when the test supplied
         // them (#4083). Without them — the default — the apply fails closed at
-        // AGT-004/AGT-005 (and, for the default path, already at confinement),
+        // the digest/signature gates (and, for the default path, already at confinement),
         // so the hook only surfaces the banner / deferred RPC. With them, the
         // apply still runs every production gate before it swaps.
         let signature = self.sidecar_signature();
@@ -285,7 +285,7 @@ mod tests {
     /// the pure [`TestPendingUpdate::parse`] — must be disarmed when the gate is
     /// absent. Clears the env first (mirroring the live suite's hygiene) so a
     /// developer who happens to export the var cannot make this pass spuriously.
-    /// This is the arm the AGT-008 gate compiles out of release builds; here we
+    /// This is the arm the gate compiles out of release builds; here we
     /// pin that, when it IS compiled in, an unset gate arms nothing.
     #[test]
     fn from_env_is_disarmed_when_the_gate_is_absent() {

@@ -190,7 +190,7 @@ describe("layoutBridge — render-from-projection helpers (#2151 step 3)", () =>
   });
 });
 
-describe("layoutBridge — dangling-tab reconcile (SM-024)", () => {
+describe("layoutBridge — dangling-tab reconcile", () => {
   function view(root: PanelNode = tree()): LayoutView {
     return {
       groups: [{ id: "g1", name: "Main", root: toMinimalNode(root), activePanelId: "a" }],

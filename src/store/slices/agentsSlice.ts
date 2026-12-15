@@ -53,7 +53,7 @@ import { clock } from "@/utils/clock";
 import { reconcileAgentFavorites } from "@/utils/agentFavoriteDetails";
 
 /**
- * Remote-agents domain slice (ARCH-001/FES-011, appStore god-module split via
+ * Remote-agents domain slice (appStore god-module split via
  * #2881): the agent lifecycle actions (add / update / reorder / delete / toggle,
  * connect / disconnect / shutdown, connection-state + capabilities + settings),
  * the agent-hosted connection-definition and folder CRUD, and the per-client
@@ -488,8 +488,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
     const agent = currentAgentsView().remoteAgents.find((a) => a.id === agentId);
     if (agent && agent.connectionState !== "disconnected") {
       // Best-effort transport teardown during delete — a failure leaks the
-      // connection, so log it to the LogViewer rather than swallowing it
-      // (WA-FE-005).
+      // connection, so log it to the LogViewer rather than swallowing it.
       apiDisconnectAgent(agentId).catch((err) => {
         frontendError(
           "app_store",
@@ -530,7 +529,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
     // A manual connect supersedes a running coordinated-update reconnect; the
     // backend stops it and tells every window (#4489).
 
-    // Single-writer rule (G4/#1234): `connectionState` is written ONLY by the
+    // Single-writer rule (#1234): `connectionState` is written ONLY by the
     // backend `agent-state-change` event (via `setAgentConnectionState`). This
     // action just kicks off the request and consumes the returned
     // `capabilities` — it writes no `connecting`/`connected`/`disconnected`
@@ -561,7 +560,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
 
       // The session/definition refresh is owned by the "connected" event
       // (`setAgentConnectionState`), so it runs exactly once per connect and
-      // also covers the reconnect path — do not refresh here (de-dup, G4).
+      // also covers the reconnect path — do not refresh here (de-dup).
     } catch (err) {
       frontendLog("app_store", `Failed to connect agent ${agentId}: ${backendErrorMessage(err)}`);
       // No optimistic "disconnected" write: the backend emits "disconnected"
@@ -618,7 +617,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
   },
 
   setAgentConnectionState: (agentId, connectionState, error) => {
-    // Single writer for `connectionState` (G4/#1234): only the backend
+    // Single writer for `connectionState` (#1234): only the backend
     // `agent-state-change` event reaches this setter. Read the previous state
     // from the authoritative region to guard the once-per-connect refresh below.
     const previous = currentAgentsView().remoteAgents.find(
@@ -626,14 +625,14 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
     )?.connectionState;
 
     // Optimistically set the connection state in the region (#2409). This is the
-    // single writer for `connectionState` (G4/#1234); the store's `set_status`
-    // tracks `lastError` across auto-reconnect exhaustion (G3/#1236) with the same
+    // single writer for `connectionState` (#1234); the store's `set_status`
+    // tracks `lastError` across auto-reconnect exhaustion (#1236) with the same
     // rules the frontend used — record it on `disconnected` (falling back to the
     // stored one), clear it on `connecting`/`connected`, leave it otherwise.
     mirrorAgentIntent("agent.status", { id: agentId, state: connectionState, error });
 
     // The refresh of sessions/definitions is owned by the transition INTO
-    // "connected" — this is the single, de-duped refresh per connect (G4).
+    // "connected" — this is the single, de-duped refresh per connect.
     // Guarding on the previous state keeps a redundant/duplicate "connected"
     // event from triggering a second refresh, and it also covers the
     // reconnect path (reconnecting → connected) which never runs

@@ -1,5 +1,5 @@
 /**
- * Guards the slice → root-store import cycle (ARCH-001/FES-011, #2881).
+ * Guards the slice → root-store import cycle (#2881).
  *
  * The slices under `./` are composed by `../appStore`. When a slice imported its
  * helpers from `../appStore`, importing that slice *first* evaluated the root

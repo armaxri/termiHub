@@ -1,5 +1,5 @@
 /**
- * Real xterm.js integration contract (TFE-003).
+ * Real xterm.js integration contract.
  *
  * Every `Terminal.*.test.tsx` fully mocks `@xterm/xterm` with a hand-written
  * `MockXTerm`, so the ACTUAL xterm wiring the component depends on — the real
@@ -46,7 +46,7 @@ function lineText(term: XTerm, row: number): string {
   return term.buffer.active.getLine(row)?.translateToString(true) ?? "";
 }
 
-describe("real xterm integration (TFE-003)", () => {
+describe("real xterm integration", () => {
   let term: XTerm;
   let host: HTMLDivElement;
 

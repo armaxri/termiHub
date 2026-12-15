@@ -1,5 +1,5 @@
 /**
- * OBS-009 — the in-app log-file verbosity control.
+ * The in-app log-file verbosity control.
  *
  * Choosing a level must (1) persist it through the normal settings document
  * (`onChange` with `fileLogLevel`) so it survives a restart, and (2) apply it
@@ -89,7 +89,7 @@ function change(el: HTMLSelectElement, value: string) {
   });
 }
 
-describe("GeneralSettings — log file verbosity (OBS-009)", () => {
+describe("GeneralSettings — log file verbosity", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

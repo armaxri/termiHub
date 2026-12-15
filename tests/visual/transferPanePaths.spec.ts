@@ -11,7 +11,7 @@
  * #6404: two root cells (`/`, `C:/`) hold a disabled Up. Every disabled ghost
  * button must read as unavailable, not pressed: flat (transparent background
  * and border), dimmed through the `--text-disabled` colour rather than element
- * opacity (UI-026), and inert to the pointer.
+ * opacity, and inert to the pointer.
  */
 
 import { join } from "node:path";
@@ -171,7 +171,7 @@ test("transfer panes keep long paths legible with the current folder visible", a
       expect.soft(g.background, `${where}: no raised background`).toBe(TRANSPARENT);
       expect.soft(g.borders, `${where}: no border`).toEqual(Array(4).fill(TRANSPARENT));
       expect.soft(g.color, `${where}: dimmed to --text-disabled`).toBe(g.disabledColor);
-      expect.soft(g.opacity, `${where}: no stacked opacity (UI-026)`).toBe(1);
+      expect.soft(g.opacity, `${where}: no stacked opacity`).toBe(1);
       expect.soft(g.pointerEvents, `${where}: no hover or click`).toBe("none");
     }
 

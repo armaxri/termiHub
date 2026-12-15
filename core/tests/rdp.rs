@@ -1,5 +1,5 @@
 #![cfg(feature = "rdp-sidecar")]
-//! RDP Integration Tests (RDP-01 through RDP-19, #3609 / TIN-005).
+//! RDP Integration Tests (RDP-01 through RDP-19, #3609).
 //!
 //! Exercises termiHub's `rdp` graphical backend — the IronRDP sidecar
 //! (`termihub-rdp-helper`) spawned and bridged by [`SidecarRdp`] — against a
@@ -1228,7 +1228,7 @@ async fn rdp_19_input_without_fast_path_reaches_the_server() {
     assert_input_reaches_the_server(port_rdp_slow_path(), "RDP-19").await;
 }
 
-// ── RDP-13: clipboard images (CLIPRDR CF_DIB) both ways (PROD-021) ──
+// ── RDP-13: clipboard images (CLIPRDR CF_DIB) both ways ──
 
 /// A 4x2 test image, one distinct colour per pixel, as RGBA rows top-down.
 const DIB_PIXELS: [[u8; 3]; 8] = [

@@ -62,7 +62,7 @@ describe("isTestBridgeEnabled", () => {
     expect(isTestBridgeEnabled()).toBe(false);
   });
 
-  describe("production build gate (SEC-005)", () => {
+  describe("production build gate", () => {
     afterEach(() => {
       vi.unstubAllEnvs();
     });

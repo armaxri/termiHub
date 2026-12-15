@@ -68,7 +68,7 @@ export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagno
     if (tabId) setEdited(tabId, true);
   }, [tabId, setEdited]);
 
-  // An HTTP monitor chooses its machine per monitor (F-009), so has no run bar.
+  // An HTTP monitor chooses its machine per monitor, so has no run bar.
   const runBar = NETWORK_TOOL_LOCATION[meta.tool]?.perItem ? null : (
     <NetworkToolRunLocation tool={meta.tool} tabId={tabId} tabLocation={meta.runLocation} />
   );

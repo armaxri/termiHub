@@ -1,4 +1,4 @@
-//! Owned background-task tracking for deterministic shutdown (ARCH-007).
+//! Owned background-task tracking for deterministic shutdown.
 //!
 //! The desktop spawns many long-lived background tasks (poll loops, IPC
 //! accept loops, watchers). Historically each used the free

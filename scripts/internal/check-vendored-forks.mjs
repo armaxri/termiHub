@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Keep the vendored-fork register and the untrusted-input parser watchlist honest
-// (SUP-005, SUP-012). Offline and dependency-free; runs in the Vendored Forks
+// Keep the vendored-fork register and the untrusted-input parser watchlist honest.
+// Offline and dependency-free; runs in the Vendored Forks
 // workflow whenever vendor/**, a lockfile or docs/supply-chain.md changes.
 //
 // Vendored forks (vendor/vendored-forks.json). Fails if:

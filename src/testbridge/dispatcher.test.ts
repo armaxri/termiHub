@@ -835,7 +835,7 @@ describe("dispatchCommand", () => {
 
     it("holds the requested modifiers on every pointer event of the gesture", async () => {
       // The file browser reads `altKey` off the drag's pointer events to turn a
-      // move into a copy (PROD-006), so the held key must be on press, moves and
+      // move into a copy, so the held key must be on press, moves and
       // release alike — as a real held key would be.
       const { deps, container } = setup(`<div data-testid="a"></div><div data-testid="b"></div>`);
       const a = container.querySelectorAll("div")[0];

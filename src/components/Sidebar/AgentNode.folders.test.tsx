@@ -1,5 +1,5 @@
 /**
- * Agent folder paths in the Remote agents tree (#5322, COV-027).
+ * Agent folder paths in the Remote agents tree (#5322).
  *
  * - Search filter: matched folders are force-expanded (even when stored
  *   collapsed), folders and definitions without a match are hidden, and folder

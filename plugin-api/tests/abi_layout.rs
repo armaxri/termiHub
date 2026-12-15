@@ -1,5 +1,5 @@
-//! Layout freeze for native plugin ABI **1.0** (#3367, PLG-003), plus the
-//! **1.1** appends (#3576, PLG-013/PLG-014).
+//! Layout freeze for native plugin ABI **1.0** (#3367), plus the
+//! **1.1** appends (#3576).
 //!
 //! The ABI is `major.minor` with an **append-only** rule for minors (see
 //! `termihub_plugin_api::version`). This test is what makes that rule
@@ -126,7 +126,7 @@ fn host_owned_structs_keep_their_1_0_prefix() {
 
 #[test]
 fn abi_1_1_appends_sit_after_the_1_0_prefix() {
-    // PLG-013: the toolchain record is appended to the host-allocated
+    // The toolchain record is appended to the host-allocated
     // PluginInfo, after `api_version` (padded to pointer alignment).
     assert_eq!(offset_of!(PluginInfo, rustc), 13 * P);
     assert_eq!(offset_of!(PluginInfo, panic_strategy), 17 * P);
@@ -135,7 +135,7 @@ fn abi_1_1_appends_sit_after_the_1_0_prefix() {
     assert_eq!(PanicStrategy::WIRE_UNWIND, 1);
     assert_eq!(PanicStrategy::WIRE_ABORT, 2);
 
-    // PLG-014: the host-context pointer is appended to the session config.
+    // The host-context pointer is appended to the session config.
     assert_eq!(offset_of!(PluginSessionConfig, host_context), 4 * P);
     assert!(size_of::<PluginSessionConfig>() >= 5 * P);
 

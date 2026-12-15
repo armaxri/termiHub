@@ -1,6 +1,6 @@
 /**
  * Table tests for the pure tab drag-and-drop routing extracted from
- * `SplitView.handleDragEnd` (TFE2-004, #4329).
+ * `SplitView.handleDragEnd` (#4329).
  */
 import { describe, it, expect, vi } from "vitest";
 import type { LeafPanel, PanelNode, TerminalTab } from "@/types/terminal";

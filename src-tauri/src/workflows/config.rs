@@ -22,7 +22,7 @@ pub enum WorkflowStep {
     /// trailing newline). The everyday building block — "run `git status`".
     #[serde(rename_all = "camelCase")]
     SendCommand {
-        /// Per-step error handling (PROD-045): retry / continue-on-error.
+        /// Per-step error handling: retry / continue-on-error.
         #[serde(flatten)]
         error_handling: WorkflowStepErrorHandling,
         /// The command line to send (a trailing newline is added on execution).
@@ -33,7 +33,7 @@ pub enum WorkflowStep {
     /// with an optional per-line delay. Executed by #1853.
     #[serde(rename_all = "camelCase")]
     RunScript {
-        /// Per-step error handling (PROD-045): retry / continue-on-error.
+        /// Per-step error handling: retry / continue-on-error.
         #[serde(flatten)]
         error_handling: WorkflowStepErrorHandling,
         /// The script body (one command per line).
@@ -52,7 +52,7 @@ pub enum WorkflowStep {
     /// mode. Executed by #1853 (dispatches back into macro playback).
     #[serde(rename_all = "camelCase")]
     RunMacro {
-        /// Per-step error handling (PROD-045): retry / continue-on-error.
+        /// Per-step error handling: retry / continue-on-error.
         #[serde(flatten)]
         error_handling: WorkflowStepErrorHandling,
         /// The id of the stored macro to replay.
@@ -63,7 +63,7 @@ pub enum WorkflowStep {
     /// by #1853.
     #[serde(rename_all = "camelCase")]
     Wait {
-        /// Per-step error handling (PROD-045): retry / continue-on-error.
+        /// Per-step error handling: retry / continue-on-error.
         #[serde(flatten)]
         error_handling: WorkflowStepErrorHandling,
         /// How long to pause, in milliseconds.
@@ -76,7 +76,7 @@ pub enum WorkflowStep {
     /// Executed by #1857 — kept in the model now so no later child edits it.
     #[serde(rename_all = "camelCase")]
     RunLocalProcess {
-        /// Per-step error handling (PROD-045): retry / continue-on-error.
+        /// Per-step error handling: retry / continue-on-error.
         #[serde(flatten)]
         error_handling: WorkflowStepErrorHandling,
         /// The local program to spawn.
@@ -86,7 +86,7 @@ pub enum WorkflowStep {
         args: Vec<String>,
     },
 
-    /// Branch on a structured condition (PROD-0044, slice 1). When the
+    /// Branch on a structured condition (slice 1). When the
     /// [`WorkflowCondition`] holds, the runner recurses into `then`; otherwise
     /// into `else` (a no-op when `else` is empty — a false condition with no
     /// `else` never fails the run). `then`/`else` are ordinary step lists, so
@@ -95,7 +95,7 @@ pub enum WorkflowStep {
     /// JSON when empty so an existing workflows.json round-trips byte-identically.
     #[serde(rename_all = "camelCase")]
     Conditional {
-        /// Per-step error handling (PROD-045): retry / continue-on-error.
+        /// Per-step error handling: retry / continue-on-error.
         #[serde(flatten)]
         error_handling: WorkflowStepErrorHandling,
         /// The structured comparison that selects the branch.
@@ -110,7 +110,7 @@ pub enum WorkflowStep {
     },
 
     /// Repeat a `body` of steps either a fixed number of times or while a
-    /// structured condition holds (PROD-044). The [`WorkflowLoopMode`] selects
+    /// structured condition holds. The [`WorkflowLoopMode`] selects
     /// which; both are bounded by the runner's max-iteration safety cap so a
     /// loop can never run forever (ventilator-grade). `body` is an ordinary
     /// step list, so loops nest (bounded by the runner). Purely persisted here;
@@ -118,7 +118,7 @@ pub enum WorkflowStep {
     /// `${iteration}` variable to the body and the while-condition.
     #[serde(rename_all = "camelCase")]
     Loop {
-        /// Per-step error handling (PROD-045): retry / continue-on-error.
+        /// Per-step error handling: retry / continue-on-error.
         #[serde(flatten)]
         error_handling: WorkflowStepErrorHandling,
         /// How the loop is bounded: a fixed count, or a while-condition.
@@ -130,7 +130,7 @@ pub enum WorkflowStep {
     },
 
     /// Pause the run until the target session's terminal output matches
-    /// `pattern`, or `timeout_ms` elapses (PROD-044). `pattern` is a literal
+    /// `pattern`, or `timeout_ms` elapses. `pattern` is a literal
     /// substring by default (the safer choice); set `is_regex` to treat it as a
     /// regular expression. A named default timeout applies when `timeout_ms` is
     /// omitted so the step can never hang forever. Purely persisted here;
@@ -138,7 +138,7 @@ pub enum WorkflowStep {
     /// existing terminal-output event seam).
     #[serde(rename_all = "camelCase")]
     WaitForOutput {
-        /// Per-step error handling (PROD-045): retry / continue-on-error.
+        /// Per-step error handling: retry / continue-on-error.
         #[serde(flatten)]
         error_handling: WorkflowStepErrorHandling,
         /// The pattern matched against the session's terminal output.
@@ -157,7 +157,7 @@ pub enum WorkflowStep {
     },
 }
 
-/// How the delay between retries of a failing step grows (PROD-045). Mirrors
+/// How the delay between retries of a failing step grows. Mirrors
 /// the TypeScript `WorkflowRetryBackoff` (lowercase strings over the wire).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -170,7 +170,7 @@ pub enum WorkflowRetryBackoff {
     Exponential,
 }
 
-/// A bounded retry policy for one step (PROD-045). Purely persisted here; the
+/// A bounded retry policy for one step. Purely persisted here; the
 /// frontend runner clamps `count` and the delay to its named safety caps.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -193,8 +193,8 @@ pub struct WorkflowStepRetry {
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
-/// Optional per-step error handling shared by every [`WorkflowStep`] kind
-/// (PROD-045), flattened into the step's JSON object next to its `kind`. As the
+/// Optional per-step error handling shared by every [`WorkflowStep`] kind,
+/// flattened into the step's JSON object next to its `kind`. As the
 /// one part every step kind has, it also keeps the step's unknown keys. Both
 /// fields are omitted when absent, so a step authored before this feature
 /// round-trips byte-identically and keeps today's behaviour (no retry, the
@@ -218,7 +218,7 @@ pub struct WorkflowStepErrorHandling {
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
-/// How a [`WorkflowStep::Loop`] is bounded (PROD-044). Either a fixed iteration
+/// How a [`WorkflowStep::Loop`] is bounded. Either a fixed iteration
 /// `count`, or a structured `while` condition re-evaluated before each
 /// iteration. Both are bounded by the runner's max-iteration safety cap so a
 /// loop can never run forever. Tagged by `kind` (`count` / `while`), mirroring
@@ -250,7 +250,7 @@ pub enum WorkflowLoopMode {
     },
 }
 
-/// The comparison operator of a [`WorkflowCondition`] (PROD-0044). Serialised
+/// The comparison operator of a [`WorkflowCondition`]. Serialised
 /// lowercase (`eq`, `ne`, `gt`, `lt`, `gte`, `lte`, `contains`) to match the
 /// TypeScript `WorkflowComparisonOp` union byte-for-byte over the wire.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -274,7 +274,7 @@ pub enum WorkflowComparisonOp {
     Contains,
 }
 
-/// A structured comparator evaluated by the workflow runner (PROD-0044, slice 1).
+/// A structured comparator evaluated by the workflow runner (slice 1).
 ///
 /// `left` and `right` are plain strings that may reference declared parameters
 /// as `${name}`; they go through the same interpolation pass as a step's text
@@ -334,7 +334,7 @@ pub enum WorkflowTrigger {
     },
 
     /// Fires once when a session for one of the named connections ends
-    /// (PROD-041, #3791). `when` picks which endings count; absent means
+    /// (#3791). `when` picks which endings count; absent means
     /// [`WorkflowDisconnectCause::Drop`] (unexpected drops only).
     #[serde(rename_all = "camelCase")]
     OnDisconnect {
@@ -352,7 +352,7 @@ pub enum WorkflowTrigger {
     },
 
     /// Fires when a session for one of the named connections prints output
-    /// matching `pattern` (PROD-041, #3791). The pattern is matched on the
+    /// matching `pattern` (#3791). The pattern is matched on the
     /// frontend against bounded, ANSI-stripped output; the limits below are
     /// persisted here and clamped at dispatch.
     #[serde(rename_all = "camelCase")]
@@ -413,7 +413,7 @@ pub enum WorkflowDisconnectCause {
     Any,
 }
 
-/// The value type of a [`WorkflowParameter`] (PROD-0040). Serialised lowercase
+/// The value type of a [`WorkflowParameter`]. Serialised lowercase
 /// (`string`, `number`, `boolean`, `enum`) to match the TypeScript
 /// `WorkflowParameterType` union.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -431,7 +431,7 @@ pub enum WorkflowParameterType {
     Enum,
 }
 
-/// A named parameter a workflow declares (PROD-0040).
+/// A named parameter a workflow declares.
 ///
 /// Parameter references of the form `${name}` in a step's text fields
 /// (`send-command.command`, `run-script.script`, and
@@ -500,7 +500,7 @@ pub struct Workflow {
     /// The triggers that can launch this workflow.
     #[serde(default)]
     pub triggers: Vec<WorkflowTrigger>,
-    /// Optional declared parameters (PROD-0040) interpolated into step text
+    /// Optional declared parameters interpolated into step text
     /// fields via `${name}`. Empty and omitted from JSON for a workflow that
     /// uses no parameters, so existing files round-trip byte-identically.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -545,7 +545,7 @@ pub struct WorkflowStore {
     /// All stored workflows.
     pub workflows: Vec<Workflow>,
     /// Unknown top-level keys, captured verbatim so an older app preserves
-    /// fields a newer version added rather than dropping them on save (PER-010).
+    /// fields a newer version added rather than dropping them on save.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -565,7 +565,7 @@ impl crate::utils::migrate::VersionedStore for WorkflowStore {
     /// v2 (#3791) adds the `on-disconnect` and `on-output-match` trigger kinds.
     /// Every v1 trigger is valid v2 unchanged, so the v1 → v2 step only stamps
     /// the version. The bump is what makes the change downgrade-safe: a v1
-    /// build refuses to overwrite a v2 file (PER-004) instead of discarding
+    /// build refuses to overwrite a v2 file instead of discarding
     /// the workflows whose triggers it cannot parse.
     ///
     /// v3 (#5674) adds the per-workflow `triggersEnabled` flag (absent =
@@ -586,7 +586,7 @@ impl crate::utils::migrate::VersionedStore for WorkflowStore {
         Ok(value)
     }
 
-    /// Per-entry salvage (PER-004): drop only the individually-corrupt workflows
+    /// Per-entry salvage: drop only the individually-corrupt workflows
     /// instead of resetting all of the user's authored automation.
     fn salvage(value: serde_json::Value, file_name: &str) -> crate::utils::migrate::Salvage<Self> {
         crate::utils::migrate::salvage_list_store::<Self, Workflow>(value, file_name, "workflows")
@@ -625,8 +625,7 @@ mod tests {
 
     #[test]
     fn step_without_error_handling_round_trips_byte_identically() {
-        // A step authored before PROD-045 carries neither key and must not gain
-        // one on save.
+        // A step without either key must not gain one on save.
         for json in [
             r#"{"kind":"wait","delayMs":250}"#,
             r#"{"kind":"loop","loop":{"kind":"count","count":2},"body":[{"kind":"send-command","command":"x"}]}"#,
@@ -956,7 +955,7 @@ mod tests {
 
     #[test]
     fn workflow_without_parameters_omits_the_key() {
-        // Byte-identical persistence (PROD-0040): an empty parameters list is
+        // Byte-identical persistence: an empty parameters list is
         // skipped entirely so existing workflows.json round-trips unchanged.
         let wf = Workflow {
             id: "wf-1".to_string(),

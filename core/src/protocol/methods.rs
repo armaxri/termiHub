@@ -1,8 +1,8 @@
 //! JSON-RPC request/response DTOs and method-name constants for the termiHub
 //! desktop↔agent protocol.
 //!
-//! This is the single shared home for the wire types (DUP-001) and the method
-//! names (DUP-002): both the agent (dispatch side) and the desktop (`src-tauri`,
+//! This is the single shared home for the wire types and the method
+//! names: both the agent (dispatch side) and the desktop (`src-tauri`,
 //! call side) depend on `termihub-core`, so the structs and the `&str` method
 //! constants are defined once here and referenced from both. The agent crate
 //! re-exports this module (`termihub_agent::protocol::methods`) for backwards
@@ -37,7 +37,7 @@ pub type SshSessionConfig = SshConfig;
 pub type DockerEnvVar = EnvVar;
 pub type DockerVolumeMount = VolumeMount;
 
-// ── Method-name constants (DUP-002) ──────────────────────────────────
+// ── Method-name constants ────────────────────────────────────────────
 //
 // Single source of truth for the JSON-RPC method strings, referenced by the
 // agent dispatch (registration) and the desktop call sites so the two cannot
@@ -97,7 +97,7 @@ pub const CONNECTION_FILES_TRUNCATE: &str = "connection.files.truncate";
 pub const CONNECTION_MONITORING_SUBSCRIBE: &str = "connection.monitoring.subscribe";
 pub const CONNECTION_MONITORING_UNSUBSCRIBE: &str = "connection.monitoring.unsubscribe";
 
-// Connection-scoped process listing + termination (PROD-0028).
+// Connection-scoped process listing + termination.
 pub const CONNECTION_PROCESSES_LIST: &str = "connection.processes.list";
 pub const CONNECTION_PROCESSES_KILL: &str = "connection.processes.kill";
 
@@ -133,7 +133,7 @@ pub const AGENT_REQUEST_DEFERRED_UPDATE: &str = "agent.request_deferred_update";
 /// update stays staged but the last session closing no longer applies it. An
 /// older agent answers "method not found".
 pub const AGENT_CANCEL_DEFERRED_UPDATE: &str = "agent.cancel_deferred_update";
-/// List the agent's own local crash reports (OBS-010 follow-up, #3574). Added
+/// List the agent's own local crash reports (#3574). Added
 /// append-only: an older agent answers "method not found".
 pub const AGENT_CRASH_REPORTS_LIST: &str = "agent.crash_reports.list";
 /// Read one of the agent's crash reports by a name from the listing (#3574).
@@ -181,7 +181,7 @@ pub const EMBEDDED_SERVER_ACTIVITY: &str = "embedded_server.activity";
 pub const EMBEDDED_SERVER_CLEAR_ACTIVITY: &str = "embedded_server.clear_activity";
 /// List the containers of the **agent host's** container runtime, for the
 /// Docker connection editor's picker on agent-hosted Docker connections
-/// (PROD-017, #3424). Params: [`DockerListContainersParams`]; result:
+/// (#3424). Params: [`DockerListContainersParams`]; result:
 /// [`DockerListContainersResult`]. Added append-only in protocol 0.14.0: an
 /// older agent answers "method not found" and the desktop falls back to a typed
 /// container name/ID.
@@ -238,7 +238,7 @@ pub const REQUEST_CANCEL: &str = "request.cancel";
 pub const CONNECTION_OUTPUT: &str = "connection.output";
 pub const CONNECTION_EXIT: &str = "connection.exit";
 /// A session this worker was attached to was **taken over** by another desktop
-/// (SM-003, single-attach): the daemon evicted this worker's connection because a
+/// (single-attach): the daemon evicted this worker's connection because a
 /// different worker attached with takeover intent, or — at worker start-up — the
 /// session was found held by another live worker. Params:
 /// `{ "session_id": String, "reason": "takeover" | "heldByPeer" }`. The session is
@@ -272,7 +272,7 @@ pub const CONNECTION_MONITORING_STATUS: &str = "connection.monitoring.status";
 ///
 /// `Serialize` is used by the desktop, which converts its own persisted
 /// `AgentSettings` into this wire DTO when it builds [`InitializeParams`]
-/// (DUP-001, #3226). `defaultShell` is omitted when unset, matching the
+/// (#3226). `defaultShell` is omitted when unset, matching the
 /// desktop's historical wire shape.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -581,7 +581,7 @@ pub struct KbdInteractiveClosedNotification {
 
 /// Result of the `initialize` request (agent → desktop).
 ///
-/// Generic over the capabilities payload (DUP-001, #3226): the agent
+/// Generic over the capabilities payload (#3226): the agent
 /// serializes the typed [`Capabilities`] (the default), while the desktop
 /// deserializes into its own capabilities type, which keeps
 /// `connectionTypes` as pass-through JSON for the frontend. The envelope's
@@ -615,7 +615,7 @@ pub struct InitializeResult<C = Capabilities> {
     pub client_id: String,
     pub capabilities: C,
     /// Path (on the agent host) of this agent instance's owner-only (`0600`)
-    /// update auth token file (AGT-003, #3213). The desktop reads the token from
+    /// update auth token file (#3213). The desktop reads the token from
     /// it out of band — over its SSH session, so only a peer able to read the
     /// agent owner's files can obtain it — and sends it as `authToken` on the
     /// update RPCs. Absent from agents older than protocol 0.13.0, which do not
@@ -684,7 +684,7 @@ fn unknown_version() -> String {
 /// Params of a request that takes no parameters; serializes to `{}`.
 ///
 /// Used by the desktop for `agent.list_connections`, `connection.list`,
-/// `connection.list_host_sessions` and `connections.list` (DUP-001, #3226).
+/// `connection.list_host_sessions` and `connections.list` (#3226).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EmptyParams {}
 
@@ -836,7 +836,7 @@ pub struct SessionCreateParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition_id: Option<String>,
     /// Desktop-side correlation id of the logical session this create is for
-    /// (#3085, OBS-004; protocol 0.16.0). The desktop sends its own
+    /// (#3085, protocol 0.16.0). The desktop sends its own
     /// `session_id`; the agent attaches it as a `correlation_id` field on the
     /// `tracing` span of this session, so desktop and agent log lines for one
     /// session can be joined on a single id. Diagnostics only — it never
@@ -970,7 +970,7 @@ pub struct SessionCloseParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAttachParams {
     pub session_id: String,
-    /// Explicit **Reclaim** (SM-003, single-attach): take control of the session
+    /// Explicit **Reclaim** (single-attach): take control of the session
     /// even when this worker does not hold it — adopting it from the shared
     /// per-user session state and evicting whichever worker (another desktop)
     /// currently holds it. The evicted side receives `connection.evicted`.
@@ -1016,7 +1016,7 @@ pub struct ConnectionOutputNotification {
     pub replay_id: Option<u64>,
 }
 
-/// Payload of a [`CONNECTION_EVICTED`] notification (agent → desktop, SM-003).
+/// Payload of a [`CONNECTION_EVICTED`] notification (agent → desktop).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ConnectionEvictedNotification {
     pub session_id: String,
@@ -1214,7 +1214,7 @@ pub struct HealthCheckResult {
 // ── connections.create ──────────────────────────────────────────────
 //
 // The `connections.*` / `connections.folders.*` params below are the single typed
-// contract for the connection-management verbs (AGT-028): the agent deserializes
+// contract for the connection-management verbs: the agent deserializes
 // them, the desktop (`src-tauri/src/commands/agent.rs`) decodes the frontend's
 // payload into them at the command boundary and re-serializes them onto the wire,
 // and the frontend builds them against the ts-rs-generated TypeScript types in
@@ -1235,7 +1235,7 @@ pub struct ConnectionCreateParams {
     #[serde(rename = "type")]
     pub session_type: String,
     /// Settings bag. The legacy `resilientReconnect` key is accepted on read and
-    /// rewritten to `autoReconnect` (PARITY-008) so an older desktop interoperates.
+    /// rewritten to `autoReconnect` so an older desktop interoperates.
     #[serde(default, with = "crate::connection::auto_reconnect::settings_bag")]
     #[cfg_attr(test, ts(type = "Record<string, unknown>"))]
     pub config: serde_json::Value,
@@ -1278,7 +1278,7 @@ pub struct ConnectionUpdateParams {
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub session_type: Option<String>,
-    /// Settings bag; accepts the legacy `resilientReconnect` key on read (PARITY-008).
+    /// Settings bag; accepts the legacy `resilientReconnect` key on read.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1396,7 +1396,7 @@ pub struct FolderDeleteParams {
 // `connections.update` (and `connections.folders.*`). They ARE the wire shape:
 // the agent serializes them directly (re-exported as `ConnectionSnapshot` /
 // `FolderSnapshot`) and the desktop deserializes them, so both sides share one
-// definition (DUP-001). The field names are snake_case ON PURPOSE — that is the
+// definition. The field names are snake_case ON PURPOSE — that is the
 // wire — so do NOT add `#[serde(rename_all = "camelCase")]`: it would change the
 // bytes the agent emits and the desktop parses. The desktop re-serializes these
 // to its camelCase Tauri→frontend DTOs (`AgentDefinitionInfo` / `AgentFolderInfo`)
@@ -1418,7 +1418,7 @@ pub struct ConnectionDefinition {
     /// Session-specific configuration (shell path, serial params, etc.).
     ///
     /// The legacy `resilientReconnect` key an older agent may still report is
-    /// accepted on read and rewritten to `autoReconnect` (PARITY-008).
+    /// accepted on read and rewritten to `autoReconnect`.
     #[serde(default, with = "crate::connection::auto_reconnect::settings_bag")]
     pub config: Value,
     /// Whether sessions created from this definition are persistent.
@@ -1767,7 +1767,7 @@ pub struct FilesWriteRangeParams {
     pub create_new: bool,
 }
 
-// ── connection.processes.* (PROD-0028) ──────────────────────────────
+// ── connection.processes.* ──────────────────────────────────────────
 
 /// Params for `connection.processes.list`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1860,10 +1860,10 @@ pub struct AgentShutdownResult {
     pub detached_sessions: u32,
 }
 
-// ── update auth token (AGT-003, #3213) ──────────────────────────────
+// ── update auth token (#3213) ───────────────────────────────────────
 
 /// The per-instance update auth token carried on `agent.request_update` /
-/// `agent.request_deferred_update` (AGT-003, #3213).
+/// `agent.request_deferred_update` (#3213).
 ///
 /// A transparent string on the wire; its only purpose as a newtype is a
 /// **redacted** `Debug`, so a logged params struct never leaks the secret.
@@ -1899,26 +1899,26 @@ pub struct AgentRequestDeferredUpdateParams {
     /// Expected lowercase-hex SHA-256 digest of the binary at `binary_path`,
     /// computed by the initiator (the desktop hashes the bytes it uploads). The
     /// agent re-verifies the staged bytes against this immediately before the
-    /// swap (AGT-004). Sent whenever `binary_path` is; omitted for a self-staged
+    /// swap. Sent whenever `binary_path` is; omitted for a self-staged
     /// "Apply Now", where the agent uses the digest it recorded at download.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_sha256: Option<String>,
     /// Detached Ed25519 signature (standard base64 of the 64 raw bytes — the
     /// contents of the published `<binary>.sig` sidecar) over
-    /// `b"termihub-agent-update-v1\0" || SHA-256(binary)` (AGT-005, #3213). A
+    /// `b"termihub-agent-update-v1\0" || SHA-256(binary)` (#3213). A
     /// release-built agent refuses to apply a binary without a signature that
     /// verifies against its compiled-in release key. Omitted for a self-staged
     /// "Apply Now", where the agent uses the signature it recorded at download.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature: Option<String>,
-    /// The agent instance's per-instance update auth token (AGT-003, #3213).
+    /// The agent instance's per-instance update auth token (#3213).
     /// Required — in addition to the `signature` — before the agent stages or
     /// applies any binary; a missing or wrong token is refused with
     /// `UPDATE_UNAUTHORIZED`. The desktop reads it from the owner-only file whose
     /// path the agent advertises as `update_auth_token_path` in `initialize`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auth_token: Option<UpdateAuthToken>,
-    /// Explicit version pin for a **matched downgrade** (SEC-006, #3213). The
+    /// Explicit version pin for a **matched downgrade** (#3213). The
     /// agent refuses a binary older than itself unless this is set, equals the
     /// requesting desktop's own `client_version`, and equals the binary's
     /// embedded build version. Also refuses any binary whose version differs from
@@ -1943,7 +1943,7 @@ pub struct AgentRequestDeferredUpdateResult {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentCancelDeferredUpdateParams {
-    /// The agent instance's per-instance update auth token (AGT-003, #3213),
+    /// The agent instance's per-instance update auth token (#3213),
     /// required as for the other update RPCs: a missing or wrong token is
     /// refused with `UPDATE_UNAUTHORIZED`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1961,7 +1961,7 @@ pub struct AgentCancelDeferredUpdateResult {
 
 // ── agent.request_update ────────────────────────────────────────────
 
-/// Params for `agent.request_update` — a coordinated update (#1351, SI-5).
+/// Params for `agent.request_update` — a coordinated update (#1351).
 ///
 /// Same staging inputs as [`AgentRequestDeferredUpdateParams`], because the
 /// binary swap itself *is* the deferred path: coordination decides when it is
@@ -1980,26 +1980,26 @@ pub struct AgentRequestUpdateParams {
     /// Expected lowercase-hex SHA-256 digest of the binary at `binary_path`,
     /// computed by the initiator (the desktop hashes the bytes it uploads). The
     /// agent re-verifies the staged bytes against this immediately before the
-    /// swap (AGT-004). Sent whenever `binary_path` is; omitted for a self-staged
+    /// swap. Sent whenever `binary_path` is; omitted for a self-staged
     /// "Apply Now", where the agent uses the digest it recorded at download.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_sha256: Option<String>,
     /// Detached Ed25519 signature (standard base64 of the 64 raw bytes — the
     /// contents of the published `<binary>.sig` sidecar) over
-    /// `b"termihub-agent-update-v1\0" || SHA-256(binary)` (AGT-005, #3213). A
+    /// `b"termihub-agent-update-v1\0" || SHA-256(binary)` (#3213). A
     /// release-built agent refuses to apply a binary without a signature that
     /// verifies against its compiled-in release key. Omitted for a self-staged
     /// "Apply Now", where the agent uses the signature it recorded at download.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature: Option<String>,
-    /// The agent instance's per-instance update auth token (AGT-003, #3213).
+    /// The agent instance's per-instance update auth token (#3213).
     /// Required — in addition to the `signature` — before the agent stages or
     /// applies any binary; a missing or wrong token is refused with
     /// `UPDATE_UNAUTHORIZED`. The desktop reads it from the owner-only file whose
     /// path the agent advertises as `update_auth_token_path` in `initialize`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auth_token: Option<UpdateAuthToken>,
-    /// Explicit version pin for a **matched downgrade** (SEC-006, #3213). The
+    /// Explicit version pin for a **matched downgrade** (#3213). The
     /// agent refuses a binary older than itself unless this is set, equals the
     /// requesting desktop's own `client_version`, and equals the binary's
     /// embedded build version. Also refuses any binary whose version differs from
@@ -2093,7 +2093,7 @@ pub struct MonitoringUnsubscribeParams {
 /// This is the core [`SystemStats`] field set plus the monitored `host`
 /// identifier. The stats are flattened so the wire shape stays a flat object
 /// (`{host, hostname, uptimeSeconds, …}`), while the field set is defined once
-/// on [`SystemStats`] rather than hand-maintained here (DUP-015).
+/// on [`SystemStats`] rather than hand-maintained here.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MonitoringData {
@@ -2517,7 +2517,7 @@ pub struct EmbeddedServerClearActivityResult {
     pub cleared: bool,
 }
 
-// ── docker.list_containers (PROD-017, #3424) ────────────────────────
+// ── docker.list_containers (#3424) ──────────────────────────────────
 //
 // A `docker ps -a`-style listing of the agent host's container runtime, so the
 // connection editor can offer a picker for an agent-hosted Docker connection's
@@ -2707,7 +2707,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// PARITY-008: every connection-definition DTO accepts the legacy
+    /// Every connection-definition DTO accepts the legacy
     /// `resilientReconnect` key on read (explicit value preserved) and carries
     /// only the unified `autoReconnect` key afterwards, so a mixed-version
     /// desktop/agent pair interoperates in both directions.
@@ -2782,7 +2782,7 @@ mod tests {
         assert_eq!(forward.remote_port, 5432);
     }
 
-    // ── connections.* result DTOs (DUP-001) ─────────────────────────────
+    // ── connections.* result DTOs ───────────────────────────────────────
 
     /// The `ConnectionDefinition` wire bytes must stay snake_case and in a stable
     /// field order — the agent serializes this type directly and the desktop
@@ -3386,7 +3386,7 @@ mod tests {
             .as_array()
             .unwrap()
             .is_empty());
-        // AGT-003 (#3213): the token path is omitted when the agent has none.
+        // #3213: the token path is omitted when the agent has none.
         assert!(v.get("updateAuthTokenPath").is_none());
     }
 
@@ -3831,13 +3831,13 @@ mod tests {
         let json = json!({"session_id": "abc-123"});
         let params: SessionAttachParams = serde_json::from_value(json).unwrap();
         assert_eq!(params.session_id, "abc-123");
-        // SM-003: a legacy attach (no `takeover`) defaults to a plain attach.
+        // A legacy attach (no `takeover`) defaults to a plain attach.
         assert!(!params.takeover);
     }
 
     #[test]
     fn session_attach_params_takeover_is_append_only() {
-        // SM-003: an explicit Reclaim carries `takeover: true` on the wire...
+        // An explicit Reclaim carries `takeover: true` on the wire...
         let reclaim = SessionAttachParams {
             session_id: "abc-123".to_string(),
             takeover: true,
@@ -3981,7 +3981,7 @@ mod tests {
         assert_eq!(serde_json::to_value(&decoded).unwrap(), json);
     }
 
-    // AGT-028: the desktop now decodes the frontend payload into these DTOs and
+    // The desktop now decodes the frontend payload into these DTOs and
     // re-serializes it onto the wire, so a decode → re-encode round trip must be
     // exact for canonical payloads (agents in the field see identical JSON).
 
@@ -4763,7 +4763,7 @@ mod tests {
 
     #[test]
     fn monitoring_data_serializes_camel_case() {
-        // Built from a core `SystemStats` (DUP-015): the flattened stats must
+        // Built from a core `SystemStats`: the flattened stats must
         // still serialize as a flat camelCase object identical to the previous
         // hand-maintained shape — `host` plus every `SystemStats` field.
         let data = MonitoringData::new(
@@ -5025,7 +5025,7 @@ mod tests {
         assert_eq!(back, params);
     }
 
-    // ── Method-name constants (DUP-002) ─────────────────────────────
+    // ── Method-name constants ───────────────────────────────────────
     //
     // These lock every shared method constant to its exact wire string. A
     // rename that would break the desktop↔agent contract fails here rather
@@ -5183,7 +5183,7 @@ mod tests {
         );
     }
 
-    // ── agent_manager request/response wire (DUP-001) ───────────────────
+    // ── agent_manager request/response wire ─────────────────────────────
     //
     // The desktop's `agent_manager` builds these requests and parses these
     // replies. Each request test compares `to_value(<Params>)` byte-for-byte with
@@ -5338,7 +5338,7 @@ mod tests {
         );
     }
 
-    // ── agent-update request/response wire (DUP-001) ────────────────────
+    // ── agent-update request/response wire ──────────────────────────────
     //
     // The desktop commands (request_agent_update / request_agent_deferred_update /
     // the coordinated-deploy path) build these requests and parse these replies.
@@ -5379,7 +5379,7 @@ mod tests {
         );
     }
 
-    /// AGT-003 / SEC-006 (#3213): the auth token and the matched-downgrade pin
+    /// #3213: the auth token and the matched-downgrade pin
     /// travel as `authToken` / `pinnedVersion`, and the token never leaks
     /// through `Debug`.
     #[test]
@@ -5473,7 +5473,7 @@ mod tests {
         assert!(parsed.remaining_clients.is_empty());
     }
 
-    // ── remote_proxy reply DTOs (DUP-001) ───────────────────────────────
+    // ── remote_proxy reply DTOs ─────────────────────────────────────────
     //
     // The desktop's remote_proxy parses these agent replies into the shared
     // result DTOs. Each test proves the DTO deserializes the exact wire the agent
@@ -5516,7 +5516,7 @@ mod tests {
         assert!(parsed.processes.is_empty());
     }
 
-    // ── agent_manager I/O-task + definition/folder builders (DUP-001) ────
+    // ── agent_manager I/O-task + definition/folder builders ────
     //
     // The desktop I/O task builds the session.* / agent.forward.* write requests,
     // and the manager builds the connections.* delete / folders.create+delete
@@ -5704,7 +5704,7 @@ mod tests {
         assert_eq!(old.details, None);
     }
 
-    // ── DUP-001 (#3226): desktop-side DTOs keep the historical wire shape ──
+    // ── (#3226): desktop-side DTOs keep the historical wire shape ──
 
     #[test]
     fn initialize_params_serialize_to_the_legacy_desktop_shape() {

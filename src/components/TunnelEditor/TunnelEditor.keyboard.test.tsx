@@ -112,7 +112,7 @@ describe("TunnelEditor — keyboard interaction (#1341)", () => {
     expect(useAppStore.getState().startTunnel).toHaveBeenCalledTimes(1);
   });
 
-  it("does not save on Enter while the name is blank (UX-022)", async () => {
+  it("does not save on Enter while the name is blank", async () => {
     render();
     await flush();
     // Name starts empty — Save is disabled, so Enter is a no-op.

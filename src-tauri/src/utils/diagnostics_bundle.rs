@@ -1,4 +1,4 @@
-//! "Export diagnostics" bundle (OBS-010).
+//! "Export diagnostics" bundle.
 //!
 //! Builds a zip the user can attach to a bug report: the recent application log
 //! files, the local crash reports, and a version/platform summary — every text

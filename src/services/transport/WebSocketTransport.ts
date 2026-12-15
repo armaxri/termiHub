@@ -34,7 +34,7 @@ export class WebSocketTransport implements Transport {
    * Frame handlers keyed by region, each region holding a *set* of subscribers.
    * Multiple consumers may attach to one region (matching {@link TauriTransport},
    * which keys a distinct channel per `subscriptionId`); every frame fans out to
-   * all of them, and each unsubscribe removes only its own handler (FEC-007).
+   * all of them, and each unsubscribe removes only its own handler.
    */
   private readonly handlers = new Map<string, Set<FrameHandler>>();
   private notificationHandle?: () => void;

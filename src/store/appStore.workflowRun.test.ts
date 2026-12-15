@@ -1229,7 +1229,7 @@ describe("appStore — workflow run slice (#1852)", () => {
     expect(() => useAppStore.getState().cancelWorkflowRun()).not.toThrow();
   });
 
-  describe("run-script sourcePath trust (#4310, FEC2-001)", () => {
+  describe("run-script sourcePath trust (#4310)", () => {
     const script = (body: string, sourcePath?: string): WorkflowStep => ({
       kind: "run-script",
       script: body,
@@ -1305,7 +1305,7 @@ describe("appStore — workflow run slice (#1852)", () => {
     });
   });
 
-  describe("run history recording (PROD-0046)", () => {
+  describe("run history recording", () => {
     it("records a completed run with the outcome, timing and provenance", async () => {
       seedConnectedTerminal();
       useAppStore.setState({ workflows: [workflow("w1", [cmd("a"), cmd("b")])] });
@@ -1655,7 +1655,7 @@ describe("appStore — workflow run slice (#1852)", () => {
     });
   });
 
-  describe("error handling and multi-target runs (PROD-045 / PROD-047)", () => {
+  describe("error handling and multi-target runs", () => {
     /** Seed two terminal tabs in one leaf; `b` may be disconnected. */
     function seedTwoTerminals(bSessionId: string | null = "sess-b") {
       const mk = (id: string, sessionId: string | null, title: string): TerminalTab => ({
@@ -2560,7 +2560,7 @@ describe("appStore — on-connect trigger dispatch (#1855)", () => {
   });
 });
 
-describe("appStore — scheduled runs (PROD-043)", () => {
+describe("appStore — scheduled runs", () => {
   let injected: { tabId: string; data: string }[];
   let transport: WorkflowStoreTransport;
   const sessionHarness = installSessionLifecycleHarness();
@@ -3046,7 +3046,7 @@ describe("appStore — scheduled runs (PROD-043)", () => {
       expect(report).toMatchObject({ outcome: "failed", targetsRun: 2 });
       expect(report.runIds).toHaveLength(2);
       await vi.waitFor(() => expect(recordedMacroRuns).toHaveLength(2));
-      // The same words as the run's own record in the History (A-043).
+      // The same words as the run's own record in the History.
       const broken = recordedMacroRuns.find((r) => r.status === "failed")!;
       expect(report.message).toBe(`${broken.targetLabels![0]}: ${broken.error}`);
       expect(recordedMacroRuns.map((r) => r.status).sort()).toEqual(["completed", "failed"]);

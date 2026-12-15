@@ -1,5 +1,5 @@
 /**
- * Unit tests for the shared sidebar tree-row primitives (UISF-017).
+ * Unit tests for the shared sidebar tree-row primitives.
  *
  * These lock in the DOM parity contract the extraction relies on: for a given
  * set of props the rows must render the exact classes, ARIA, indentation, and

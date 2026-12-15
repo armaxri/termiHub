@@ -57,7 +57,7 @@ export function tunnelRowTooltip(tunnel: TunnelConfig, input: TunnelRowTooltipIn
     serviceStartMode(tunnel.autoStart, tunnel.startWithConnection ? input.sshLabel : undefined)
       .line,
   ];
-  // What a browser needs to use a proxy (V-005).
+  // What a browser needs to use a proxy.
   if (tunnel.tunnelType.type === "dynamic" && !input.host.onAgent) {
     const { localHost, localPort } = tunnel.tunnelType.config;
     const host = isPrivateBind(localHost) ? "localhost" : localHost.trim();

@@ -1,4 +1,4 @@
-//! File-browser view authority — Phase 5 of the stateless-UI migration
+//! File-browser view authority of the stateless UI
 //! (#2228, part of #2153 / #2139).
 //!
 //! Moves the file-browser **UI state** the frontend drives in `appStore.ts` —

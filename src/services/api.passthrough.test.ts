@@ -1569,7 +1569,7 @@ describe("api pass-through wrappers (#2975)", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("disable_plugin", { id: "p1" });
     });
 
-    it("checkPluginUpdates checks every plugin, or only the given one (PROD-051)", async () => {
+    it("checkPluginUpdates checks every plugin, or only the given one", async () => {
       mockedInvoke.mockResolvedValue([]);
 
       await checkPluginUpdates();
@@ -1588,7 +1588,7 @@ describe("api pass-through wrappers (#2975)", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("download_plugin_update", { pluginId: "p1" });
     });
 
-    it("fetchPluginIndex invokes the backend index fetch with no arguments (PROD-048)", async () => {
+    it("fetchPluginIndex invokes the backend index fetch with no arguments", async () => {
       const result = {
         url: "https://e.com/i.json",
         isDefault: false,

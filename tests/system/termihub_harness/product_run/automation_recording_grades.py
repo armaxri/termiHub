@@ -65,7 +65,7 @@ def chip_problems(shown: Optional[str], want: Optional[str]) -> list[str]:
 
 
 def save_dialog_problems(summary: str, name: str, typed: str, want_name: str) -> list[str]:
-    """The dialog shows what was typed, counts nothing (A-003), and offers it as the name."""
+    """The dialog shows what was typed, counts nothing, and offers it as the name."""
     problems = []
     if "Recorded in" not in summary or typed not in summary:
         problems.append(f"the dialog says {summary!r}, not that {typed!r} was recorded")

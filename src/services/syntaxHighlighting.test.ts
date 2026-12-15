@@ -502,7 +502,7 @@ describe("SyntaxHighlightingEngine lifecycle", () => {
   });
 });
 
-describe("SyntaxHighlightingEngine after the scrollback is full (#4354, PERF2-003)", () => {
+describe("SyntaxHighlightingEngine after the scrollback is full (#4354)", () => {
   let term: Terminal;
   const errorRule = rule({ id: "err", pattern: "ERROR", style: { color: "#f44747" } });
 

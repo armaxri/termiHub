@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 /**
- * UX-027 — `saveCurrentAsWorkspace` id handling.
+ * `saveCurrentAsWorkspace` id handling.
  *
  * Saving the current layout must mint a fresh workspace id by default, but when
  * the caller supplies an `overwriteId` (the user chose to overwrite an existing
@@ -72,7 +72,7 @@ function savedDefinition(): SavedDefinition {
   return apiSaveWorkspace.mock.calls[0][0];
 }
 
-describe("saveCurrentAsWorkspace — id handling (UX-027)", () => {
+describe("saveCurrentAsWorkspace — id handling", () => {
   it("mints a fresh ws-prefixed id when no overwriteId is given", async () => {
     await useAppStore.getState().saveCurrentAsWorkspace("Fresh", "all", undefined);
 

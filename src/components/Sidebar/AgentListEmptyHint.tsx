@@ -63,7 +63,7 @@ export function AgentListEmptyHint({
       </p>
     );
   }
-  // Empty state: the action as a link, not a right-click hint (R-013, #5851).
+  // Empty state: the action as a link, not a right-click hint (#5851).
   return (
     <p
       className="agent-node__hint"

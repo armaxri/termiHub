@@ -526,7 +526,7 @@ describe("state, reason and next step", () => {
     expect(web.addressStep).toBeUndefined();
   });
 
-  it("a folder shared for now that only this computer reaches offers to let others (#6117, F-004)", () => {
+  it("a folder shared for now that only this computer reaches offers to let others (#6117)", () => {
     const share = (bindHost: string) =>
       fileServerModel(server({ bindHost, temporary: true }), serverIn("running"), {
         ...CONTEXT,
@@ -546,7 +546,7 @@ describe("state, reason and next step", () => {
       CONTEXT
     );
     const short = withoutAgent(pending);
-    // Its state and the agent's line say it (V-004).
+    // Its state and the agent's line say it.
     expect(short.reason).toBeUndefined();
     expect(short.stateLabel).toBe("Stopping");
     expect(steps(short)).toEqual(["Keep running"]);

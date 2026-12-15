@@ -1,4 +1,4 @@
-//! Multi-platform ("fat") plugin packages (PLG-011): target triples and the
+//! Multi-platform ("fat") plugin packages: target triples and the
 //! host-side selection of a native backend library.
 //!
 //! A `.termihub-plugin` may carry its native backend for **several platforms**

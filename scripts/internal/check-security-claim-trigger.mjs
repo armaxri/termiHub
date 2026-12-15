@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prompt a docs review when the plugin security model changes (MKT2-001, #4924).
+// Prompt a docs review when the plugin security model changes (#4924).
 //
 // docs/features.md's plugin trust warning restates what the plugin ADRs in
 // docs/architecture.md and SECURITY.md's plugin sections promise. When one of

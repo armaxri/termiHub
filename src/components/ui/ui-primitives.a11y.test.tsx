@@ -1,6 +1,6 @@
 /**
  * Accessibility (a11y) regression net for the shared `ui/` primitives and two
- * key composed dialogs (audit finding TFE-012).
+ * key composed dialogs.
  *
  * These are the building blocks every dialog and form in the app composes from,
  * so guarding their roles/labels/`aria-*` here catches an accessibility
@@ -45,7 +45,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("ui primitives — accessibility (TFE-012)", () => {
+describe("ui primitives — accessibility", () => {
   it("Button has no a11y violations", async () => {
     render(<Button>Save</Button>);
     expect(await checkA11y()).toHaveNoViolations();

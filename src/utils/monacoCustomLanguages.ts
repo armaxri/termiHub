@@ -52,7 +52,7 @@ export const MONACO_LIGHT_THEME = "light-plus";
  * Return the Monaco/Shiki theme name that matches the given termiHub theme.
  * Keyed on the theme's `colorScheme` (not its id), so every light theme —
  * built-in Light, Solarized Light, and light custom or plugin themes — gets the
- * light editor, and everything else gets the dark one (UI2-002, #4356).
+ * light editor, and everything else gets the dark one (#4356).
  */
 export function getMonacoTheme(theme: Pick<ThemeDefinition, "colorScheme">): string {
   return theme.colorScheme === "light" ? MONACO_LIGHT_THEME : MONACO_DARK_THEME;

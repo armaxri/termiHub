@@ -47,20 +47,20 @@ if errorlevel 1 set FAILED=1
 
 echo.
 echo === Rust toolchain pin / rust-version consistency ===
-REM .github/rust-version vs workspace + rdp-sidecar rust-version (CI-005, SUP-011).
+REM .github/rust-version vs workspace + rdp-sidecar rust-version.
 node scripts\internal\check-rust-version.mjs
 if errorlevel 1 set FAILED=1
 
 echo.
 echo === First-party crate policy (release profile + no-panic lints) ===
 REM rdp-sidecar release overflow-checks/strip mirror the root; every crate root
-REM denies unwrap/expect/panic (ERR-010, TOOL-010, #4343).
+REM denies unwrap/expect/panic (#4343).
 node scripts\internal\check-crate-policy.mjs
 if errorlevel 1 set FAILED=1
 
 echo.
 echo === pnpm overrides documented and live ===
-REM Every pnpm.overrides entry has a row in docs/supply-chain.md; none dead (WA-CI-020).
+REM Every pnpm.overrides entry has a row in docs/supply-chain.md; none dead.
 node scripts\internal\check-pnpm-overrides.mjs
 if errorlevel 1 set FAILED=1
 
@@ -73,7 +73,7 @@ if errorlevel 1 set FAILED=1
 
 echo.
 echo === uv version pin consistency ===
-REM .github/uv-version is the only uv pin; no direct astral-sh/setup-uv (WA-CI-017).
+REM .github/uv-version is the only uv pin; no direct astral-sh/setup-uv.
 node scripts\internal\check-uv-version.mjs
 if errorlevel 1 set FAILED=1
 

@@ -1,6 +1,6 @@
 name: "Release Candidate: Full Integration"
 
-# The release gate's integration run (#3652, WA-CI-004, WA-CI-024).
+# The release gate's integration run (#3652).
 #
 # Per-PR CI is the slim lane (#3325/#3326): it never runs the bridge integration
 # lane, runs the Docker fixture lane only on a path filter, and leaves the agent
@@ -27,7 +27,7 @@ name: "Release Candidate: Full Integration"
 #
 #   gh workflow run release-candidate.yml --ref main       # or --ref vX.Y.Z
 #
-# ADVISORY coverage summary (#3658, TOOL-005): the fixtures lane runs instrumented
+# ADVISORY coverage summary (#3658): the fixtures lane runs instrumented
 # here (measure_coverage), and the "Release coverage summary" job merges its lcov
 # with the unit lcov of the Coverage run on the same commit. The bridge harness
 # lane stays uninstrumented here so the gate tests the shipped bundle and binary;
@@ -47,7 +47,7 @@ concurrency:
   group: release-candidate-${{ github.ref }}
   cancel-in-progress: false
 
-# Least-privilege token (CI-010). The called lanes only check out, build, test and
+# Least-privilege token. The called lanes only check out, build, test and
 # upload artifacts; a called workflow can never get more than this.
 permissions:
   contents: read

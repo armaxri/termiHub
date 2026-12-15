@@ -18,7 +18,7 @@ displayName: string,
  */
 configSchema: import("../plugin").JsonSchema, 
 /**
- * Multi-platform native libraries (PLG-011): Rust target triple → the
+ * Multi-platform native libraries: Rust target triple → the
  * library's `/`-separated path inside the package (under `backend/`,
  * conventionally `backend/<triple>/<lib>`). The host loads only the entry
  * for its own triple (see `super::platform`).

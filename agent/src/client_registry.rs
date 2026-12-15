@@ -75,7 +75,7 @@ impl ConnectionRegistry {
             connected_since: Utc::now(),
         };
         let mut guard = self.clients.lock().unwrap_or_else(|e| e.into_inner());
-        // OBS-012: log ownership transitions so a "who is connected" change is
+        // Log ownership transitions so a "who is connected" change is
         // never invisible. A re-register on the same id replaces the previous
         // entry (a client taking the connection over).
         if let Some(prev) = guard.get(&entry.client_id) {
@@ -101,7 +101,7 @@ impl ConnectionRegistry {
     pub fn remove(&self, client_id: &str) -> Option<ConnectedClient> {
         let mut guard = self.clients.lock().unwrap_or_else(|e| e.into_inner());
         let removed = guard.remove(client_id);
-        // OBS-012: a client leaving the registry is an ownership transition too.
+        // A client leaving the registry is an ownership transition too.
         if let Some(ref client) = removed {
             info!(
                 client_id = %client_id,
@@ -215,12 +215,12 @@ mod tests {
         );
     }
 
-    // OBS-012: `register` (fresh connect and re-register/takeover) and `remove`
+    // `register` (fresh connect and re-register/takeover) and `remove`
     // (disconnect) each emit an `info!` ownership-transition log. Asserting on
     // captured tracing output here proved order-dependent (tracing caches
     // callsite interest process-wide, so another test in this binary poisons the
     // capture), which would make the suite flaky. The transition *behaviour* the
     // logs annotate is covered by `re_register_same_id_replaces_entry` and
     // `add_then_remove_leaves_registry_empty`; the daemon-side eviction decision
-    // that OBS-012 logs is unit-tested via `decide_attach` in `daemon::process`.
+    // that logs is unit-tested via `decide_attach` in `daemon::process`.
 }

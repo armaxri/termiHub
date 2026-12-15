@@ -1,5 +1,4 @@
-//! User-selectable remote resolution for graphical remote-desktop sessions
-//! (PROD-026).
+//! User-selectable remote resolution for graphical remote-desktop sessions.
 //!
 //! A graphical connection either follows the window (**dynamic**, the default
 //! and the pre-PROD-026 behavior: the remote starts at the backend's default
@@ -44,7 +43,7 @@ pub const DEFAULT_FIXED_HEIGHT: u16 = 1080;
 
 /// Whether `mode` (a resolution-mode select value) selects a fixed resolution.
 /// Anything other than `"fixed"` — including empty / unknown / absent — is
-/// dynamic, so connections saved before PROD-026 keep their behavior.
+/// dynamic, so a connection saved without a mode stays dynamic.
 pub fn is_fixed_mode(mode: &str) -> bool {
     mode.trim().eq_ignore_ascii_case(RESOLUTION_MODE_FIXED)
 }

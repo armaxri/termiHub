@@ -109,7 +109,7 @@ interface MonitorRowProps {
   onEdit: (id: string) => void;
   /** The machine it checks from, by name; none for this computer (#6039). */
   runsOn?: string;
-  /** Where it runs, as stored (F-009). */
+  /** Where it runs, as stored. */
   host: HostChoice;
   /** Whether the agent it runs on is connected. */
   agentConnected: boolean;
@@ -126,7 +126,7 @@ function monitorStatus(
   const { running, paused, lastResult } = monitor;
   // On an agent, the states of a service (#6052).
   const state = monitorServiceState(monitor);
-  // Its agent is gone: nothing is known, grey, unlike Stopping (F-009 round 2).
+  // Its agent is gone: nothing is known, grey, unlike Stopping (round 2).
   if (state === "notReachable") {
     return { tone: "neutral", label: t("monitor.state.agentOffline"), hollow: true };
   }
@@ -175,7 +175,7 @@ function MonitorRow({
   onNextStep,
 }: MonitorRowProps) {
   const { config, lastResult } = monitor;
-  // Only what can be done now, and what helps with why it does not check (F-009).
+  // Only what can be done now, and what helps with why it does not check.
   const runs = monitorRunActions(monitor, host);
   const nextSteps = monitorNextSteps(monitor, host, agentConnected);
   const state = monitorServiceState(monitor);
@@ -542,7 +542,7 @@ export function NetworkToolsSidebar() {
     );
   };
 
-  /** A reason's next step (F-009): connect its agent, or open it to set it up again. */
+  /** A reason's next step: connect its agent, or open it to set it up again. */
   const handleNextStep = (step: MonitorNextStep["id"], id: string) => {
     const monitor = httpMonitors.find((m) => m.config.id === id);
     const host = monitor ? hostChoice(monitor.config.host) : undefined;

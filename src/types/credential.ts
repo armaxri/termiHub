@@ -1,5 +1,5 @@
 // Full status information about the credential store, generated from the Rust
-// `CredentialStoreStatusInfo` via ts-rs (audit DUP-030, ts-rs rollout #3088).
+// `CredentialStoreStatusInfo` via ts-rs (ts-rs rollout #3088).
 import type { CredentialStoreStatusInfo } from "./generated/CredentialStoreStatusInfo";
 
 export type { CredentialStoreStatusInfo };
@@ -35,7 +35,7 @@ export interface SwitchCredentialStoreResult {
   rolledBack: boolean;
 }
 
-// Credential-vault export/import DTOs (PROD-063), generated from their Rust
+// Credential-vault export/import DTOs, generated from their Rust
 // source of truth (`credential::vault`) via ts-rs.
 export type { ConflictStrategy as VaultConflictStrategy } from "./generated/ConflictStrategy";
 export type { VaultConflict } from "./generated/VaultConflict";
@@ -43,7 +43,7 @@ export type { VaultError } from "./generated/VaultError";
 export type { VaultImportPreview } from "./generated/VaultImportPreview";
 export type { VaultImportResult } from "./generated/VaultImportResult";
 
-// OS user verification + biometric unlock DTOs (#3433, PROD-064), generated
+// OS user verification + biometric unlock DTOs (#3433), generated
 // from `credential::os_auth` / `credential::biometric_unlock` via ts-rs.
 export type { OsAuthInfo } from "./generated/OsAuthInfo";
 export type { BiometricUnlockError } from "./generated/BiometricUnlockError";

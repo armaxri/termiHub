@@ -32,7 +32,7 @@ async fn start_hosts_http_server_and_reports_running() {
         .await
         .expect("http server starts on the agent");
     // The core service only emits `Running` after its listener thread has
-    // confirmed a real socket bind (GAP G3, #1145), so a `Running` snapshot
+    // confirmed a real socket bind (#1145), so a `Running` snapshot
     // proves the agent is hosting a live, bound server without the test
     // needing to know the ephemeral port.
     assert_eq!(snap.status, ServiceStatus::Running);

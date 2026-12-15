@@ -73,7 +73,7 @@ fn display_name() {
 fn capabilities() {
     let telnet = Telnet::new();
     let caps = telnet.capabilities();
-    // Resize is propagated via NAWS (RFC 1073, PROD-027).
+    // Resize is propagated via NAWS (RFC 1073).
     assert!(caps.resize);
     assert!(!caps.monitoring);
     assert!(!caps.file_browser);
@@ -164,7 +164,7 @@ fn schema_port_field_properties() {
 #[test]
 fn schema_connect_timeout_field_properties() {
     // Mirrors the SSH `connectTimeoutSecs` field so the connect-timeout
-    // surface is consistent across backends (PARITY-006): optional, numeric,
+    // surface is consistent across backends: optional, numeric,
     // no default (empty falls back to the backend default).
     let telnet = Telnet::new();
     let schema = telnet.settings_schema();
@@ -379,7 +379,7 @@ async fn connect_empty_host_fails() {
 
 /// A pre-cancelled token aborts the (blocking) DNS-resolve + TCP-connect
 /// before it is even started — no socket work happens — and surfaces the
-/// shared cancellation error, leaving the backend disconnected (PARITY-007).
+/// shared cancellation error, leaving the backend disconnected.
 #[tokio::test]
 async fn connect_cancellable_precancelled_aborts_before_connecting() {
     let mut telnet = Telnet::new();
@@ -457,7 +457,7 @@ async fn connect_enables_tcp_keepalive() {
     );
 }
 
-/// Regression test for CORE-015: connecting by **hostname** (not a bare IP
+/// Regression test: connecting by **hostname** (not a bare IP
 /// literal) must succeed. The old path parsed `host:port` straight into a
 /// `SocketAddr`, which only accepts numeric IPs, so any hostname failed with
 /// "Invalid address". The connect path now resolves via DNS first.
@@ -484,7 +484,7 @@ async fn connect_by_hostname_resolves_and_succeeds() {
     assert!(telnet.is_connected());
 }
 
-// --- Drop guard (CORE-020) --------------------------------------------
+// --- Drop guard -------------------------------------------------------
 
 /// Bind a loopback listener, connect a client stream, and accept the peer.
 /// Returns `(client, peer)` — a genuinely connected TCP pair for exercising
@@ -498,7 +498,7 @@ fn connected_pair() -> (TcpStream, TcpStream) {
     (client, peer)
 }
 
-/// Regression for CORE-020. Dropping a connected telnet state WITHOUT a
+/// Regression test. Dropping a connected telnet state WITHOUT a
 /// graceful `disconnect()` must still mark the session dead (so the reader
 /// thread — which owns its own cloned socket — stops instead of leaking) and
 /// shut the socket down, via the `Drop` guard.
@@ -519,7 +519,7 @@ async fn drop_without_disconnect_marks_dead_and_closes_socket() {
 
     assert!(
         !alive.load(Ordering::SeqCst),
-        "Drop must mark the session dead so the reader thread stops (CORE-020)"
+        "Drop must mark the session dead so the reader thread stops"
     );
     // The peer observes EOF now that the socket has been shut down/closed —
     // the OS-level resource was released rather than left dangling.
@@ -528,7 +528,7 @@ async fn drop_without_disconnect_marks_dead_and_closes_socket() {
     assert_eq!(n, 0, "peer must see EOF once the socket is torn down");
 }
 
-/// Double-teardown guard for CORE-020. A graceful `disconnect()` already
+/// Double-teardown guard. A graceful `disconnect()` already
 /// shut the socket down and set `disconnected = true`; the subsequent drop of
 /// the taken state must be a pure no-op — it must not touch `alive` or the
 /// socket again.
@@ -552,7 +552,7 @@ async fn drop_after_disconnect_flag_is_noop() {
     );
 }
 
-// --- Schema: terminal type + auto-login (PROD-025) ---------------------
+// --- Schema: terminal type + auto-login --------------------------------
 
 fn schema_field(key: &str) -> SettingsField {
     Telnet::new()

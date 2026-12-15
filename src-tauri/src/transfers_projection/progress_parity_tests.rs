@@ -1,5 +1,5 @@
 //! Parity lock for the direct `files::transfer::TransferProgress` → store
-//! [`TransferProgress`] conversion (#2973, PERF-007 follow-up).
+//! [`TransferProgress`] conversion (#2973).
 //!
 //! The server fold used to JSON round-trip every progress sample
 //! (`serde_json::to_value` + `serde_json::from_value`) so it parsed the event

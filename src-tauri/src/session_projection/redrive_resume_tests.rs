@@ -70,7 +70,7 @@ impl ReconnectScheduler for ManualScheduler {
 /// Its `attach_session` / `reclaim_session` calls are recorded, so a test can
 /// prove a single reconnect performs exactly one re-attach (via
 /// `reconnect_existing`) and never double-attaches; `held_by_peer` refuses a
-/// plain attach until a reclaim (SM-003, #3404).
+/// plain attach until a reclaim (#3404).
 fn attaches(agent: &FakeAgent) -> usize {
     agent.calls_to("attach_session").len()
 }
@@ -529,7 +529,7 @@ fn transient_agent_break_folds_region_server_side_without_arming_the_timer() {
     );
 }
 
-/// SM-002: a user Stop that races the agent-task in-place recovery must win — the
+/// A user Stop that races the agent-task in-place recovery must win — the
 /// recover resolve must NOT silently resurrect a tab the user explicitly Stopped,
 /// and it must tear the freshly recovered agent session down instead of adopting it.
 ///
@@ -617,7 +617,7 @@ fn user_cancel_wins_over_agent_recover_fold_and_tears_the_session_down() {
     assert_eq!(
         cancelled.status,
         SessionStatus::Disconnected,
-        "a Stopped tab must NOT be silently resurrected to Connected by the recover fold (SM-002)"
+        "a Stopped tab must NOT be silently resurrected to Connected by the recover fold"
     );
     assert_eq!(
         cancelled.end_reason,
@@ -765,7 +765,7 @@ fn fully_failed_agent_break_folds_region_failed_at_the_source() {
     }
 }
 
-/// SM-001 (state-machine-ux/0001): the **unconfirmed-session** resolve of the transient
+/// (state-machine-ux/0001): the **unconfirmed-session** resolve of the transient
 /// agent-transport-break lifecycle — the agent re-established its transport, but the
 /// post-reconnect `connection.list` never answered within the bounded retry budget, so
 /// which hosted sessions survived cannot be confirmed.
@@ -869,7 +869,7 @@ fn unconfirmed_agent_break_settles_region_off_reconnecting_at_the_source() {
 
     // Resolve with `live_ids == None`: the transport is back but `connection.list` never
     // answered after the bounded budget. Every hosted tab MUST leave `Reconnecting` for the
-    // terminal `SessionLost` state (SM-001). Without the fix this call is a no-op and the
+    // terminal `SessionLost` state. Without the fix this call is a no-op and the
     // tabs below would still read `Reconnecting` — the stuck state.
     tauri::async_runtime::block_on(resolve_hosted_sessions_after_reconnect(
         &handle, &hosted, None,
@@ -880,12 +880,12 @@ fn unconfirmed_agent_break_settles_region_off_reconnecting_at_the_source() {
         assert_ne!(
             settled.status,
             SessionStatus::Reconnecting,
-            "{tab} must not stay stuck Reconnecting when the session cannot be confirmed (SM-001)"
+            "{tab} must not stay stuck Reconnecting when the session cannot be confirmed"
         );
         assert_eq!(
             settled.status,
             SessionStatus::SessionLost,
-            "{tab} settles the terminal SessionLost state at the backend source (SM-001)"
+            "{tab} settles the terminal SessionLost state at the backend source"
         );
         assert_eq!(
             settled.error.as_deref(),
@@ -1074,7 +1074,7 @@ fn dropped_exit_is_pure_metadata_and_leaves_the_timer_untouched() {
     );
 }
 
-/// SM-003 (single-attach): a `connection.evicted` for a hosted session folds that
+/// (single-attach): a `connection.evicted` for a hosted session folds that
 /// tab's region entry to the explicit `Evicted` state; a later transient
 /// agent-transport break and its post-reconnect resolve leave it `Evicted` (never
 /// `Reconnecting` / `SessionLost` / `Connected`), never close the session (it is
@@ -1197,7 +1197,7 @@ fn evicted_agent_tab_never_auto_reconnects_and_reclaim_flips_ownership() {
     assert!(tauri::async_runtime::block_on(manager_ref.reclaim_session("ghost")).is_err());
 }
 
-/// SM-003 (#3404): the redrive's implicit plain re-attach refused because
+/// #3404: the redrive's implicit plain re-attach refused because
 /// another desktop holds the live session folds the tab to the explicit
 /// `Evicted` state — not a reconnect failure: no retry is armed, no reconnect
 /// error is recorded, exactly one plain attach is sent (and no takeover). The
@@ -1305,7 +1305,7 @@ fn held_by_peer_reattach_folds_evicted_without_retry_and_reclaims() {
     assert_eq!(life.backend_session_id.as_deref(), Some(held_sid.as_str()));
 }
 
-/// SM-003 (#3404): a persistent tab re-attached through `attach_persistent_tab`
+/// #3404: a persistent tab re-attached through `attach_persistent_tab`
 /// never folded a `connect`, so the held-by-peer fold creates its region entry
 /// first — otherwise the eviction would be dropped as an unknown session and the
 /// tab would show neither the overlay nor Reclaim.
@@ -1323,14 +1323,14 @@ fn held_by_peer_fold_creates_the_entry_for_a_persistent_tab() {
     assert_eq!(life.status, SessionStatus::Evicted);
     assert_eq!(life.backend_session_id.as_deref(), Some("sess-p"));
 
-    // Without `ensure_entry` an unknown tab stays unknown (SM-006).
+    // Without `ensure_entry` an unknown tab stays unknown.
     fold_agent_session_held_by_peer(&handle, "tab-ghost", None, false);
     assert!(store.get("tab-ghost").is_none());
 }
 
 /// #3794 pin: the post-reap region-fold ORDER `agent_io_task` runs on a transient
 /// agent-transport break — enter fold (`fold_agent_hosted_reconnecting`) BEFORE the
-/// reconnect, then, once the transport is back, the SM-003 eviction fold from the
+/// reconnect, then, once the transport is back, the eviction fold from the
 /// buffered pre-`initialize` notifications BEFORE the post-reconnect resolve
 /// (`resolve_hosted_sessions_after_reconnect`). Unlike the Connected-then-evicted pin
 /// above, the eviction here arrives while the tab is already `Reconnecting`: the fold
@@ -1568,7 +1568,7 @@ fn agent_reattach_keeps_the_saved_connection_and_fires_resume_triggers() {
     );
 }
 
-/// SM2-002 (#4305): the agent-recovery folds respect the tab's current status.
+/// #4305: the agent-recovery folds respect the tab's current status.
 #[path = "agent_recovery_status_tests.rs"]
 mod agent_recovery_status;
 

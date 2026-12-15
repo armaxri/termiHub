@@ -8,7 +8,7 @@ import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 
-// SEC-012: on mount the editor installs a global Monaco link opener that routes
+// On mount the editor installs a global Monaco link opener that routes
 // link clicks in edited file content through the external-URL scheme allowlist.
 // `registerLinkOpener` exists in production Monaco (>= 0.44) but not in older
 // Monaco or in the lightweight test mock, so the call is guarded — it must
@@ -107,7 +107,7 @@ async function flush() {
   });
 }
 
-describe("FileEditor — safe Monaco link opener (SEC-012)", () => {
+describe("FileEditor — safe Monaco link opener", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

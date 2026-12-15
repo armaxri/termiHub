@@ -1,5 +1,5 @@
 /**
- * SM-003 (single-attach): while another desktop/window controls a tab's session
+ * (single-attach): while another desktop/window controls a tab's session
  * (region status `evicted`), typed input must never be sent — and after an
  * explicit Reclaim (`evicted → connected`) input flows again and this terminal
  * re-asserts its PTY size (the other desktop may have resized it).
@@ -165,7 +165,7 @@ async function mountTerminal() {
   expect(capturedOnData).toBeDefined();
 }
 
-describe("Terminal — no input while evicted (SM-003)", () => {
+describe("Terminal — no input while evicted", () => {
   it("drops typed input while the tab is evicted and resumes after Reclaim", async () => {
     await ensureSessionSubscribed();
     harness.transport.setSession("tab-1", connected());

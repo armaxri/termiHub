@@ -75,7 +75,7 @@ def _middle(rect: Rect) -> float:
 def row_layout_problems(m: Mapping[str, Any]) -> list[str]:
     """Run sits on the name's line, the trigger sentence and its switch share the line under it.
 
-    The sentence needs the row's width (#6026); R-077's point, that one sees which
+    The sentence needs the row's width (#6026); the point is that one sees which
     switch belongs to which row and it stays reachable, holds on its own line too.
 
     ``m`` holds rects: ``sidebar``, ``name``, ``run`` and, for a triggered

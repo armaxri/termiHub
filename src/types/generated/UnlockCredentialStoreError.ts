@@ -3,7 +3,7 @@
 /**
  * Error returned to the frontend by [`unlock_credential_store`].
  *
- * The `corrupted` flag (G8, #1144) lets the UnlockDialog choose the right
+ * The `corrupted` flag (#1144) lets the UnlockDialog choose the right
  * recovery: a plain retry for a wrong password vs. a "reset store" affordance
  * when the credentials file is unreadable/corrupt.
  */

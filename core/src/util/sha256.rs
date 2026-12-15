@@ -1,4 +1,4 @@
-//! The single streaming SHA-256 primitive (#4365, audit DUP2-005).
+//! The single streaming SHA-256 primitive (#4365).
 //!
 //! Every "hash this file / reader / byte slice to lowercase hex" in core goes
 //! through here: the agent release-asset checksum gate

@@ -15,7 +15,7 @@ REM
 REM Every built binary gets a "<binary>.sha256" sidecar ("<hex>  <name>", the
 REM sha256sum format release.yml publishes, #1350). A target whose sidecar cannot
 REM be written FAILS, and a final gate re-checks every built binary has a
-REM non-empty sidecar (WA-CI-036, same as build-agents.sh).
+REM non-empty sidecar (same as build-agents.sh).
 REM
 REM Every built agent is also checked for test-only artifacts (#4554, same as
 REM build-agents.sh): the TEST-ONLY update-signing key and, outside --dev, the
@@ -137,8 +137,8 @@ echo   --features ^<list^>  Comma-separated cargo features to enable (passed thr
 echo                      `--features ^<list^>`), e.g. test-hooks for the system-test
 echo                      harness; OFF for every real release build.
 echo   --sign-key ^<pem^>   Also write a ^<binary^>.sig update signature with this Ed25519
-echo                      private key (must match agent\keys\update-signing.pub.pem;
-echo                      AGT-005). Runs scripts/internal/agent-update-signing.sh via
+echo                      private key (must match agent\keys\update-signing.pub.pem).
+echo                      Runs scripts/internal/agent-update-signing.sh via
 echo                      Git Bash + OpenSSL 3. Without it any stale .sig is removed.
 echo   --help, -h         Show this help message
 echo.
@@ -353,7 +353,7 @@ for %%T in (%TARGETS%) do call :build_one %%T cross required
 goto :finish
 
 REM ------------------------------------------------------------------ REM
-REM Checksum sidecar gate (WA-CI-036) + summary                           REM
+REM Checksum sidecar gate + summary                           REM
 REM ------------------------------------------------------------------ REM
 :finish
 REM Every binary reported as built must carry a non-empty .sha256 sidecar.
@@ -509,7 +509,7 @@ if not exist "%~1" exit /b 1
 if %~z1 equ 0 exit /b 1
 exit /b 0
 
-REM Write (or clear) the "<binary>.sig" update-signature sidecar (AGT-005).
+REM Write (or clear) the "<binary>.sig" update-signature sidecar.
 REM With --sign-key, sign via scripts/internal/agent-update-signing.sh -- the same
 REM pipeline release.yml uses (the key must match agent\keys\update-signing.pub.pem).
 REM Without it, remove any stale .sig so an old signature is never paired with

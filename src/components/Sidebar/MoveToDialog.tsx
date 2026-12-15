@@ -26,7 +26,7 @@ interface MoveToDialogProps {
 }
 
 /**
- * The keyboard-reachable alternative to drag-to-move (PROD-006): "Move to…" /
+ * The keyboard-reachable alternative to drag-to-move: "Move to…" /
  * "Copy to…" on a row or a multi-selection opens this dialog to type the
  * destination folder, and submits through the same guarded move/copy path as a
  * drop.

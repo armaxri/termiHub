@@ -1,10 +1,6 @@
 """Local shell connections: spawn, input, starting directory, splits, exit.
 
-Ported from ``tests/e2e/local-shell.test.js`` and
-``local-shell-extended.test.js`` onto the Python bridge harness (#809).
-
-Where the old WebdriverIO tests could only assert "the xterm container still
-exists" (they couldn't read the GPU canvas), the bridge reads the reconstructed
+Runs on the Python bridge harness (#809). The bridge reads the reconstructed
 terminal text, so these assert the **actual** behavior: that ``pwd`` lands in the
 configured directory, that input is delivered, and that the shell exits. Starting
 -directory and home checks use a shell-level marker built by ``ShellCommands``

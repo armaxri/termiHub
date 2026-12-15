@@ -1,5 +1,5 @@
 /**
- * Client-side validation for a step's error-handling policy (PROD-045):
+ * Client-side validation for a step's error-handling policy:
  * `continueOnError` and the bounded `retry` policy. The editor blocks Save on
  * {@link stepPolicyErrors} and shows them inline, so a policy outside the
  * runner's safety caps can never be saved from the UI. (The runner clamps regardless — this is UX

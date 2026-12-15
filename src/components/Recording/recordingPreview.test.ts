@@ -6,7 +6,7 @@ const take = {
   secrets: [{ start: 1, end: 3, prompt: "Password:" }],
 };
 
-it("marks the place a password was left out of, and never shows it (A-001)", () => {
+it("marks the place a password was left out of, and never shows it", () => {
   expect(recordingPreview(take, false)).toEqual(["sudo -v Enter  [password left out]", "ls"]);
   expect(recordingPreview(take, true)).toEqual(["sudo -v Enter  [password, stored]", "ls"]);
   expect(

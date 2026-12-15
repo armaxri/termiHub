@@ -1,4 +1,4 @@
-//! The shared **blocked-address guard** (SEC-008, SEC2-005, SEC2-007, #4367).
+//! The shared **blocked-address guard** (#4367).
 //!
 //! One classifier decides which IP addresses an outbound connection made *on
 //! someone else's behalf* may reach. Two callers use it:
@@ -38,7 +38,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// Cloud metadata endpoints outside link-local space, refused regardless of the
-/// local-network opt-in (SEC2-007).
+/// local-network opt-in.
 ///
 /// `169.254.169.254` (AWS/GCP/Azure/OpenStack) needs no entry: all of
 /// `169.254.0.0/16` is always blocked.

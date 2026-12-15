@@ -1,5 +1,5 @@
 //! The authoritative, client-scoped file-browser **view** state behind the
-//! `file-browser@<clientId>` region (#2228, Phase 5 of #2139 / #2153).
+//! `file-browser@<clientId>` region (#2228, #2139 / #2153).
 //!
 //! Models the file-browser UI state the frontend currently drives in
 //! `appStore.ts`: the two browser panes a client can open — **local**
@@ -366,8 +366,7 @@ impl FileBrowserStore {
     /// re-listing: clear its `error`, leaving the last-good path/listing and the
     /// `loading` flag untouched. The client-originated twin of the system
     /// monitor's `clear_error` — it has no backend command (nothing to re-fetch),
-    /// it only dismisses the banner so the browser returns to a usable state
-    /// (SM-008).
+    /// it only dismisses the banner so the browser returns to a usable state.
     pub fn clear_error(&self, client_id: &str, pane: FileBrowserKind) {
         let mut clients = self.lock();
         clients

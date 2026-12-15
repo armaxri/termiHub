@@ -1,4 +1,4 @@
-//! The scheduler loop (PROD-043): ticks the [`ScheduleManager`] on a fixed
+//! The scheduler loop: ticks the [`ScheduleManager`] on a fixed
 //! period while the app runs and hands fired runs to the app windows.
 //!
 //! The loop reads the **wall clock** on every tick (through [`Clock`]), so a
@@ -117,7 +117,7 @@ pub async fn run_loop<Tz>(
     }
 }
 
-/// Spawn [`run_loop`] on the app-owned task registry (ARCH-007, #3105).
+/// Spawn [`run_loop`] on the app-owned task registry (#3105).
 ///
 /// The scheduler is an app-lifetime loop: it breaks on the app cancellation
 /// token between ticks — a tick itself ([`tick_once`]) is synchronous, so a
@@ -138,7 +138,7 @@ where
         tokio::select! {
             _ = run_loop(manager, clock, tz, sink, period) => {}
             _ = cancel.cancelled() => {
-                tracing::info!("schedule runner cancelled on shutdown (ARCH-007)");
+                tracing::info!("schedule runner cancelled on shutdown");
             }
         }
     })

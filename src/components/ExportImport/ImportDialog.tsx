@@ -134,7 +134,7 @@ export function ImportDialog() {
       } catch (err) {
         // Classify by the backend's stable error `kind`, never by the English
         // message — so a localized or reworded backend string still yields the
-        // tailored wrong-password affordance (I18N-010).
+        // tailored wrong-password affordance.
         if (isImportError(err)) {
           setError(
             err.kind === "wrongPassword" ? "Wrong password. Please try again." : err.message

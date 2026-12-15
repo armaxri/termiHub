@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Maintainer setup and planned rotation of the agent self-update signing key
-# (AGT-005, #3213; rotation #3329).
+# (#3213; rotation #3329).
 #
 # Modes (default: initial setup):
 #   (none)         Initial setup. Generates an Ed25519 keypair with OpenSSL, writes
@@ -286,7 +286,7 @@ if [ "$MODE" = "rotate" ]; then
     } >"$PUB_FILE.tmp"
 else
     {
-        echo "# termiHub agent self-update signing key (AGT-005, #3213)."
+        echo "# termiHub agent self-update signing key (#3213)."
         echo "#"
         echo "# Ed25519 public key(s) (PEM SubjectPublicKeyInfo) compiled into every agent and"
         echo "# desktop via include_str! (core/src/agent_update_signature.rs). Release CI signs"

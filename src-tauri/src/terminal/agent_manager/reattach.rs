@@ -10,7 +10,7 @@
 //! After the post-reconnect `connection.list`, the I/O task therefore sends a
 //! plain (non-takeover) `connection.attach` for each hosted session the new
 //! worker lists as unattached, over the raw channel before the I/O loop resumes.
-//! A plain attach never takes a session away from another desktop (SM-003).
+//! A plain attach never takes a session away from another desktop.
 
 use std::collections::HashSet;
 
@@ -30,7 +30,7 @@ use crate::terminal::jsonrpc;
 /// Re-attach this desktop's unattached hosted sessions after a reconnect and
 /// return the session ids to treat as recovered plus the notifications read on
 /// the way. `None` in means `connection.list` never answered: nothing is
-/// attached and `None` goes out, so the caller settles every hosted tab (SM-001).
+/// attached and `None` goes out, so the caller settles every hosted tab.
 ///
 /// A session that fails to re-attach is dropped from the recovered set, so its
 /// tab settles to "session lost" instead of a silently frozen `Connected`. One
@@ -71,7 +71,7 @@ const REATTACH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 const MAX_SKIPPED: u32 = 1000;
 
 /// The hosted sessions to re-attach: those the new worker lists as unattached,
-/// excluding tabs in the SM-003 `Evicted` state (another desktop controls them;
+/// excluding tabs in the `Evicted` state (another desktop controls them;
 /// only an explicit Reclaim may take them back).
 pub(super) fn sessions_to_reattach(
     hosted: &[AgentHostedSession],

@@ -102,7 +102,7 @@ export function TunnelListItem({
     restart: onReconnect,
   });
   const running = model.state === "running";
-  // Live up/down throughput (PROD-038), smoothed from the cumulative counters.
+  // Live up/down throughput, smoothed from the cumulative counters.
   const sampling = running && !!state?.stats;
   const upRate = useByteRate(state?.stats?.bytesSent, sampling);
   const downRate = useByteRate(state?.stats?.bytesReceived, sampling);

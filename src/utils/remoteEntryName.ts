@@ -1,6 +1,6 @@
 /**
- * Whether a file name from a remote listing is one safe path component (#7293,
- * SEC-01) — the frontend mirror of `core/src/files/entry_name.rs`
+ * Whether a file name from a remote listing is one safe path component (#7293)
+ * — the frontend mirror of `core/src/files/entry_name.rs`
  * (`check_entry_name`).
  *
  * The copy engines join a listed name onto the folder the user chose. A name

@@ -373,7 +373,7 @@ async fn shutdown_fails_waiting_producers() {
 // ── Reconnect during a full queue ────────────────────────────────────
 
 /// The transport breaks while the data queue is full and producers wait:
-/// the waiters give up (input is dropped per CONC-014), the post-reconnect
+/// the waiters give up (input is dropped), the post-reconnect
 /// backlog drop releases the dropped input's credit, survivors keep theirs and
 /// re-queue through the ingress without waiting (no self-deadlock), and the
 /// resumed loop serves them in order and returns every credit.
@@ -749,8 +749,8 @@ async fn send_session_input_backpressures_until_drained() {
     assert_eq!(joined, expected);
 }
 
-/// A terminal write parked on a full budget returns promptly — input dropped,
-/// per CONC-014 — when the transport starts reconnecting.
+/// A terminal write parked on a full budget returns promptly (its input
+/// dropped) when the transport starts reconnecting.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn waiting_input_is_dropped_when_reconnect_starts() {
     let (manager, mut rx, budget, reconnecting) = manager_with_agent(numbered_cost());

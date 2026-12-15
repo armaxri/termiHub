@@ -507,7 +507,7 @@ describe("resolveBackendRedriveOutcome", () => {
         it(`outcome=${outcome.kind}(err=${"error" in outcome ? outcome.error : "-"}), isCanceled=${isCanceled}`, () => {
           const action = resolveBackendRedriveOutcome({ outcome, isCanceled });
           if (isCanceled || outcome.kind === "canceled" || outcome.kind === "evicted") {
-            // SM-003: a tab taken over by another desktop rests in `evicted`
+            // A tab taken over by another desktop rests in `evicted`
             // awaiting an explicit Reclaim — the client drives nothing.
             expect(action).toEqual<BackendRedriveAction>({ kind: "abandon" });
           } else if (outcome.kind === "giveup") {

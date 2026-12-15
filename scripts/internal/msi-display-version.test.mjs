@@ -1,5 +1,5 @@
 // Tests for the Windows install smoke's exact MSI DisplayVersion gate (#4441,
-// follow-up to #4283 / PKG2-003).
+// follow-up to #4283).
 //
 // release.yml builds the MSI with bundle.windows.wix.version from
 // scripts/internal/msi-version.mjs. release-windows-smoke.yml must require the

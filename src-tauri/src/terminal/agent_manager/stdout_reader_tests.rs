@@ -1,5 +1,4 @@
-//! Tests for the desktop's agent-stdout reader (#4303, AGT2-001 / AGT2-003 /
-//! DUP2-002).
+//! Tests for the desktop's agent-stdout reader (#4303).
 //!
 //! The end-to-end tests run against the in-process [`FakeAgentSshd`], which
 //! writes its replies one byte per SSH data message, so every chunk boundary
@@ -93,7 +92,7 @@ fn frame_treats_an_over_cap_line_as_fatal() {
 
 // ── read_handshake_line over a real russh channel ──────────────────────────
 
-/// AGT2-001: a reply whose multi-byte characters are split across SSH data
+/// A reply whose multi-byte characters are split across SSH data
 /// messages decodes to exactly the text the agent sent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn handshake_read_reassembles_multibyte_text_split_across_chunks() {
@@ -120,7 +119,7 @@ async fn handshake_read_reassembles_multibyte_text_split_across_chunks() {
     assert_eq!(reply["id"], 5);
 }
 
-/// AGT2-003: an agent that streams past the cap with no newline fails the read
+/// An agent that streams past the cap with no newline fails the read
 /// with a typed frame error, and the reader never holds more than the cap.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn handshake_read_rejects_an_over_cap_line_with_bounded_memory() {
@@ -178,7 +177,7 @@ async fn request(
     .expect("request join")
 }
 
-/// AGT2-001 on the connect handshake: the `initialize` answer arrives one byte
+/// On the connect handshake: the `initialize` answer arrives one byte
 /// per data message and its non-ASCII agent version survives intact.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn connect_decodes_a_byte_split_initialize_answer() {
@@ -192,7 +191,7 @@ async fn connect_decodes_a_byte_split_initialize_answer() {
     manager.disconnect_agent("agent-a").expect("disconnect");
 }
 
-/// AGT2-001 + DUP2-002 on the steady-state I/O loop: NDJSON keeps streaming
+/// On the steady-state I/O loop: NDJSON keeps streaming
 /// end to end — a notification and a response, both split one byte per data
 /// message, several requests in a row — with multi-byte text intact.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -214,7 +213,7 @@ async fn steady_state_streams_byte_split_ndjson_end_to_end() {
     manager.disconnect_agent("agent-a").expect("disconnect");
 }
 
-/// AGT2-003 on the steady-state I/O loop: an agent that streams past the line
+/// On the steady-state I/O loop: an agent that streams past the line
 /// cap with no newline breaks the connection — the in-flight request fails —
 /// instead of growing the desktop's buffer without bound.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

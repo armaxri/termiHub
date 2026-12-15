@@ -303,7 +303,7 @@ export function WolPanel() {
   );
 }
 
-/** Record one magic-packet send to the local run history (PROD-032). */
+/** Record one magic-packet send to the local run history. */
 function recordWol(
   startedAt: string,
   mac: string,

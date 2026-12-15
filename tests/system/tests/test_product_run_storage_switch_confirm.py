@@ -2,13 +2,13 @@
 
 The UI review of run ``20261123T215628Z`` found:
 
-1. **R-027 / R-043**: one click on "Don't save passwords" could remove saved
+1. One click on "Don't save passwords" could remove saved
    passwords, and the result read "Switched to None — 1 credential removed.".
-2. **R-113**: right after confirming, the screen still showed Master password
+2. Right after confirming, the screen still showed Master password
    selected with its options.
-3. **R-114**: success read "1 credential migrated", and nothing said the vault
+3. Success read "1 credential migrated", and nothing said the vault
    was kept.
-4. **R-097 / R-156**: the "Switched to …" banner stayed on the page for good.
+4. The "Switched to …" banner stayed on the page for good.
 
 The grades are pure functions (:mod:`termihub_harness.product_run.storage_switch`);
 the module-level tests below run them without an app in the per-PR lane. The
@@ -58,7 +58,7 @@ def test_a_counted_delete_confirmation_passes():
 
 
 def test_no_confirmation_before_a_delete_is_named():
-    # Before #5837 (R-027): nothing asked before passwords were removed.
+    # Before #5837: nothing asked before passwords were removed.
     assert confirm_problems("none", "master_password", 1, title=None, text=None) == [
         "no confirmation before a switch that touches 1 saved password"
     ]
@@ -99,7 +99,7 @@ def test_the_plain_results_pass():
 
 
 def test_the_old_internal_result_is_named():
-    # Before #5837 (R-043 / R-114).
+    # Before #5837.
     problems = result_problems(
         "none", "master_password", 1, result="Switched to None — 1 credential removed.", toasts=""
     )
@@ -125,7 +125,7 @@ def test_a_missing_result_is_named():
 def test_selection_follows_the_choice():
     cards = {"storage-mode-master-password": False, "storage-mode-none": True}
     assert selection_problems("storage-mode-none", cards) == []
-    # Before #5837 (R-113): the old card stayed selected while the switch ran.
+    # Before #5837: the old card stayed selected while the switch ran.
     stale = {"storage-mode-master-password": True, "storage-mode-none": False}
     assert selection_problems("storage-mode-none", stale) == [
         "after confirming, the selected card is ['storage-mode-master-password'], "

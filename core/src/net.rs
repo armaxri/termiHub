@@ -8,7 +8,7 @@
 //! eventually fail the socket, which surfaces to the reader as an error and
 //! drives the normal disconnect path (`terminal-exit` -> disconnect overlay).
 //!
-//! # Per-backend liveness/keepalive policy (PARITY-012)
+//! # Per-backend liveness/keepalive policy
 //!
 //! Liveness detection is deliberately **not** identical across every backend —
 //! different transports need different mechanisms — but the shared surface and
@@ -347,8 +347,8 @@ mod tests {
     use super::*;
     use std::net::TcpListener;
 
-    /// The shared policy exposes the documented liveness defaults (PARITY-012,
-    /// relaxed by #7302 so one lost probe no longer kills an idle session).
+    /// The shared policy exposes the documented liveness defaults
+    /// (relaxed by #7302 so one lost probe no longer kills an idle session).
     #[test]
     fn tcp_keepalive_policy_has_expected_defaults() {
         assert_eq!(TcpKeepalivePolicy::IDLE, Duration::from_secs(15));

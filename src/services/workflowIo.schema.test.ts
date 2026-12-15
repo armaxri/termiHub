@@ -1,6 +1,5 @@
 /**
- * Regression tests for the zod-based workflow import validation (#4386,
- * LIBFE2-007).
+ * Regression tests for the zod-based workflow import validation (#4386).
  *
  * - **No dropped optional fields:** the maximal fixtures below are typed with
  *   `Required<…>` per step / trigger kind, so a new field on any kind is a

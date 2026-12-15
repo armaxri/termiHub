@@ -43,7 +43,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("WorkspaceOverrideNotice (PROD-052)", () => {
+describe("WorkspaceOverrideNotice", () => {
   it("renders nothing without an active workspace", () => {
     render();
     expect(container.querySelector('[data-testid="workspace-override-theme"]')).toBeNull();

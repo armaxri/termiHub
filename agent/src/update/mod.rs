@@ -17,7 +17,7 @@
 //! # Auto-apply on idle (#1401)
 //!
 //! Once a verified binary is staged, this timer hands it to the shared
-//! deferred-apply mechanism (SI-6, #1352) via
+//! deferred-apply mechanism (#1352) via
 //! [`SessionManager::request_deferred_update`]. Because staging only happens
 //! when the agent is already idle, the update is applied immediately
 //! (exec-replace via the daemon survive-restart model) — but strictly gated on
@@ -37,10 +37,10 @@
 //! [`test_hook`] for the gate, the safety argument, and how it stays clear of
 //! the #1551 startup prune.
 //!
-//! **The hook is compiled OUT of release builds (audit finding AGT-008).** It
+//! **The hook is compiled OUT of release builds.** It
 //! exists only when `debug_assertions` is on (every `cargo test` / dev build) or
 //! the `test-hooks` cargo feature is explicitly enabled — the same shape as the
-//! #1579 `startup_test_delay` gate in `io/tcp.rs` (WA-RS-009). A default
+//! #1579 `startup_test_delay` gate in `io/tcp.rs`. A default
 //! `cargo build --release` contains neither the hook nor the env lookup that arms
 //! it, so the self-update path cannot be redirected at an arbitrary binary via an
 //! environment variable on a shipped agent. The transport loops reach the hook
@@ -95,7 +95,7 @@ pub use test_hook::TestPendingUpdate;
 /// hook is present (`debug_assertions`, or the `test-hooks` feature) this holds
 /// the armed [`TestPendingUpdate`] — or `None` when the env gate is unset — and
 /// forwards `seed` / `notify_attached` to it. In a default `--release` build the
-/// hook is compiled out entirely (audit finding AGT-008): this collapses to the
+/// hook is compiled out entirely: this collapses to the
 /// zero-sized no-op below, which never reads the environment.
 #[cfg(any(feature = "test-hooks", debug_assertions))]
 #[derive(Default)]
@@ -140,8 +140,8 @@ impl TestUpdateHook {
     }
 }
 
-/// Release build of [`TestUpdateHook`]: the #1546 test hook is compiled out
-/// (AGT-008), so this is a zero-sized, do-nothing stand-in that never consults
+/// Release build of [`TestUpdateHook`]: the #1546 test hook is compiled out,
+/// so this is a zero-sized, do-nothing stand-in that never consults
 /// the environment. Keeping the same surface lets the transport loops stay
 /// identical across builds without any `.unwrap()`/`.expect()`.
 #[cfg(not(any(feature = "test-hooks", debug_assertions)))]
@@ -157,10 +157,10 @@ impl TestUpdateHook {
         Self
     }
 
-    /// Inert in release — the hook was compiled out (AGT-008).
+    /// Inert in release — the hook was compiled out.
     pub async fn seed(&self, _session_manager: &SessionManager) {}
 
-    /// Inert in release — the hook was compiled out (AGT-008).
+    /// Inert in release — the hook was compiled out.
     pub fn notify_attached(&self, _notification_tx: &NotificationSender, _current_version: &str) {}
 }
 
@@ -181,8 +181,8 @@ pub enum UpdateStrategy {
     /// Apply as soon as the agent is idle (the default).
     #[default]
     Immediate,
-    /// Broadcast to connected hosts and wait for an explicit coordinated apply
-    /// (SI-5). A staged self-update is recorded but never auto-applied on idle.
+    /// Broadcast to connected hosts and wait for an explicit coordinated apply.
+    /// A staged self-update is recorded but never auto-applied on idle.
     Coordinated,
     /// Apply when the last session disconnects.
     Deferred,
@@ -202,7 +202,7 @@ impl UpdateStrategy {
     /// Whether a staged self-update may be auto-applied once the agent is idle.
     ///
     /// `immediate` and `deferred` both converge to "apply when no sessions are
-    /// active"; `coordinated` waits for an explicit coordinated apply (SI-5) and
+    /// active"; `coordinated` waits for an explicit coordinated apply and
     /// must never auto-apply.
     pub fn auto_applies_when_idle(self) -> bool {
         matches!(self, Self::Immediate | Self::Deferred)
@@ -242,7 +242,7 @@ pub struct UpdateConfig {
     /// Configured update strategy — gates whether a staged self-update
     /// auto-applies on idle (#1401).
     pub update_strategy: UpdateStrategy,
-    /// Which signing keys a downloaded binary must be signed by (AGT-005).
+    /// Which signing keys a downloaded binary must be signed by.
     /// Always [`signature::agent_policy`] in production; tests substitute a
     /// strict policy trusting a test key.
     pub signature_policy: SignaturePolicy,
@@ -429,7 +429,7 @@ async fn run_check_once(
     let active_sessions = session_manager.active_count().await;
     // The staged binary path together with the SHA-256 digest and signature the
     // download path verified it against — threaded to the apply path so the
-    // staged bytes are re-verified before the swap (AGT-004 / AGT-005).
+    // staged bytes are re-verified before the swap.
     let mut staged_binary: Option<(String, download::VerifiedDownload)> = None;
     if active_sessions == 0 {
         if let (Some(suffix), Some(urls)) = (config.asset_suffix.as_deref(), asset_urls.as_ref()) {
@@ -711,7 +711,7 @@ mod tests {
     }
 
     /// Like [`mount_update_release`], additionally publishing `signature` as the
-    /// `.sig` sidecar asset when given (AGT-005).
+    /// `.sig` sidecar asset when given.
     async fn mount_update_release_with(server: &MockServer, signature: Option<String>) {
         let sig_asset = if signature.is_some() {
             format!(
@@ -920,11 +920,11 @@ mod tests {
             let log = applied.lock().unwrap();
             assert_eq!(log.len(), 1, "staged self-update applied exactly once");
             assert_eq!(log[0].version, "0.3.0");
-            // AGT-004: the digest the download path verified is carried onto the
+            // The digest the download path verified is carried onto the
             // pending update handed to apply (SHA-256 of the served `b"abc"`).
             assert_eq!(log[0].expected_sha256.as_deref(), Some(SHA256_OF_ABC));
-            // The staged path is confined + canonicalized before being recorded
-            // (AGT-003), so compare against the canonical form of the staging path.
+            // The staged path is confined + canonicalized before being recorded,
+            // so compare against the canonical form of the staging path.
             assert_eq!(
                 log[0].binary_path,
                 std::fs::canonicalize(&staged_path)
@@ -979,7 +979,7 @@ mod tests {
                 .join("termihub-agent-linux-x64")
                 .to_string_lossy()
         );
-        // AGT-004: the verified digest is recorded for the later coordinated apply.
+        // The verified digest is recorded for the later coordinated apply.
         assert_eq!(pending.expected_sha256.as_deref(), Some(SHA256_OF_ABC));
     }
 
@@ -1042,7 +1042,7 @@ mod tests {
         spawn_self_update_task(config, session_manager, tx, CancellationToken::new());
     }
 
-    // ── AGT-005: signed releases (#3213) ─────────────────────────────────
+    // ── Signed releases (#3213) ──────────────────────────────────────────
 
     #[tokio::test]
     async fn signed_release_threads_the_signature_to_apply() {

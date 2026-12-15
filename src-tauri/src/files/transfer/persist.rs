@@ -1,12 +1,12 @@
-//! Persisted transfer-queue records (PROD-0011).
+//! Persisted transfer-queue records.
 //!
 //! The transfer queue ([`super::registry::TransferRegistry`]) is entirely
 //! in-memory: a restart loses every in-flight, queued, or paused transfer. This
 //! module holds the **metadata-only** on-disk record that makes the queue durable
 //! across restarts, mirroring the persisted workflow run-history store
-//! (`crate::automations::history`, PROD-0046) in shape and recovery discipline.
+//! (`crate::automations::history`) in shape and recovery discipline.
 //!
-//! # Security — metadata only, never secrets (the point of PROD-0011's care-zone)
+//! # Security — metadata only, never secrets (the point of 's care-zone)
 //!
 //! A persisted record carries only what is needed to *describe and re-locate* a
 //! transfer: its id, the owning session id (a **reference** used to re-open the
@@ -71,7 +71,7 @@ impl From<TransferStateTag> for PersistedTransferStatus {
     }
 }
 
-/// A single persisted, **metadata-only** transfer-queue record (PROD-0011).
+/// A single persisted, **metadata-only** transfer-queue record.
 ///
 /// Every field is camelCase on disk (matching the rest of the JSON stores). It
 /// carries only references and progress metadata — never credentials or secrets
@@ -102,7 +102,7 @@ pub struct PersistedTransfer {
     pub total: u64,
     /// The byte offset a resume should restart from. Kept alongside
     /// `transferred` so a rehydrated transfer knows where to continue; the live
-    /// resume path (PROD-0012) still byte-verifies the destination before using
+    /// resume path still byte-verifies the destination before using
     /// it.
     pub resume_offset: u64,
     /// Epoch-millis wall clock when the record was first created.
@@ -260,7 +260,7 @@ pub struct PersistedDockerTarget {
 impl PersistedTransfer {
     /// A copy of this record forced to [`PersistedTransferStatus::Paused`], for
     /// rehydration: an incomplete transfer always comes back paused so the user
-    /// explicitly resumes it (never auto-resume — PROD-0011 decision).
+    /// explicitly resumes it (never auto-resume decision).
     pub fn as_paused(&self) -> Self {
         Self {
             status: PersistedTransferStatus::Paused,
@@ -349,7 +349,7 @@ pub const MAX_PERSISTED_FOLDER_PASTES: usize = 20;
 /// (never-resumed) rehydrated transfers accumulate across restarts.
 pub const MAX_PERSISTED_TRANSFERS: usize = 100;
 
-/// Top-level schema for the `transfers.json` file (PROD-0011).
+/// Top-level schema for the `transfers.json` file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistedTransferStore {
     /// Schema version, read on load and gated by the migration layer.
@@ -365,7 +365,7 @@ pub struct PersistedTransferStore {
     )]
     pub folder_pastes: Vec<PersistedFolderPaste>,
     /// Unknown top-level keys, captured verbatim so an older app preserves
-    /// fields a newer version added rather than dropping them on save (PER-010).
+    /// fields a newer version added rather than dropping them on save.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -478,7 +478,7 @@ impl crate::utils::migrate::VersionedStore for PersistedTransferStore {
     const STORE_NAME: &'static str = "transfers.json";
     const CURRENT_VERSION: u32 = 1;
 
-    /// Per-entry salvage (PER-004): drop only the individually-corrupt transfer
+    /// Per-entry salvage: drop only the individually-corrupt transfer
     /// records instead of resetting the whole persisted queue.
     fn salvage(value: serde_json::Value, file_name: &str) -> crate::utils::migrate::Salvage<Self> {
         crate::utils::migrate::salvage_list_store::<Self, PersistedTransfer>(
@@ -731,7 +731,7 @@ mod tests {
         assert_eq!(parsed.docker, None);
     }
 
-    /// SECURITY (the point of PROD-0011): a persisted record must never contain
+    /// SECURITY: a persisted record must never contain
     /// credential/secret material — only references and metadata.
     #[test]
     fn no_credential_fields_are_serialized() {

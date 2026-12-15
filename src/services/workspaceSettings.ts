@@ -1,5 +1,5 @@
 /**
- * Per-workspace settings overrides (PROD-052).
+ * Per-workspace settings overrides.
  *
  * A workspace may override a curated subset of the global settings (theme,
  * terminal font family / size) and carry defaults for new local shells (working

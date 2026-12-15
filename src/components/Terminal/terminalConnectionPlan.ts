@@ -160,7 +160,7 @@ export type AgentSpawnAction =
 
 /**
  * The retry budget of an agent tab's first connect (#5397): the shared
- * `RECONNECT_POLICY` every reconnect loop follows (SM-020), so the overlay reads
+ * `RECONNECT_POLICY` every reconnect loop follows, so the overlay reads
  * "Attempt n of 10" like every other reconnect. `attempt` counts the retries
  * after the first connect failed, exactly like a reconnect loop counts the
  * attempts after a drop. (Before #5397: 5 retries, each after a fixed 5.5 s.)
@@ -195,7 +195,7 @@ export interface AgentSpawnActionInput {
   maxAttempts: number;
   /**
    * Whether the failure is a typed credential rejection (the `auth_failed`
-   * backend code, never message text — I18N-001). Retrying the same
+   * backend code, never message text). Retrying the same
    * credentials can never succeed (#3089).
    */
   authFailed?: boolean;
@@ -315,7 +315,7 @@ export function resolveBackendRedriveOutcome(
 ): BackendRedriveAction {
   const { outcome, isCanceled } = input;
 
-  // A torn-down effect, or a tab another desktop took over (SM-003 — it rests in
+  // A torn-down effect, or a tab another desktop took over (it rests in
   // the explicit `evicted` state until the user reclaims): drive nothing.
   if (isCanceled || outcome.kind === "canceled" || outcome.kind === "evicted") {
     return { kind: "abandon" };

@@ -62,7 +62,7 @@ import { CutName } from "@/components/ui/TruncatedText";
  * All-persistent and empty windows never reach this dialog; they close with a
  * toast (or silently) from {@link AppState.prepareWindowClose}.
  *
- * A window holding an editor with unsaved changes always reaches it (UX2-003),
+ * A window holding an editor with unsaved changes always reaches it,
  * so the close is never silent. "Move tabs" carries dirty file editors with
  * their unsaved buffer (#4412), and unsaved connection, tunnel and workspace
  * editors and an unsaved Settings panel with their form values (#4500, #4758),

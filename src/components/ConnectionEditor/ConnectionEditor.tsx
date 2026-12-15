@@ -276,7 +276,7 @@ interface ConnectionEditorProps {
 }
 
 /**
- * Top-level connection metadata backed by react-hook-form + zod (UISF-011): the
+ * Top-level connection metadata backed by react-hook-form + zod: the
  * fields the editor owns directly, separate from the schema-driven per-type
  * config (which lives on ConnectionSettingsForm / DynamicForm). `icon`,
  * `terminalOptions`, and `agentSettings` are rendered by dedicated
@@ -439,8 +439,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     defaultShell,
   ]);
 
-  // Top-level connection metadata migrated to react-hook-form + zod (UISF-011,
-  // #3073, #3081): the fields the editor owns directly — connection name,
+  // Top-level connection metadata migrated to react-hook-form + zod
+  // (#3073, #3081): the fields the editor owns directly — connection name,
   // storage-file target, the agent-definition "persistent" flag, the icon, the
   // per-connection terminal options, and the remote-agent runtime settings. The
   // schema-driven per-type config below stays on ConnectionSettingsForm /
@@ -921,7 +921,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   /** The name the connection is saved under: the typed one, else the suggestion. */
   const name = nameIsDerived ? suggestedName : typedName;
 
-  // Zod schema for the top-level metadata (UISF-011): a non-blank name that is
+  // Zod schema for the top-level metadata: a non-blank name that is
   // unique among the right peer set (`takenNames`). `sourceFile`, `persistent`,
   // `icon`, `terminalOptions`, and `agentSettings` ride along unvalidated (they
   // had no validation before; `z.custom` without a check accepts any value). A
@@ -960,7 +960,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     [takenNames, duplicateNameIssue]
   );
 
-  // Deterministic, synchronous validity from the shared hook (UISF2-003), so
+  // Deterministic, synchronous validity from the shared hook, so
   // errors and the Save gate update on the same render as the edit and stay
   // testable without awaiting. The schema depends on state declared after the
   // form (the editing mode), so this uses the validity half of
@@ -1735,7 +1735,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     }
   }, [saveAndConnect, name]);
 
-  // ── Test Connection (UX-007) ─────────────────────────────────────
+  // ── Test Connection ──────────────────────────────────────────────
   // Validate the current form's connection without saving it or opening a tab:
   // establish it, confirm reachability + credentials, then tear it down. The
   // in-flight `connectId` (null when idle) both drives the Cancel affordance and
@@ -1938,7 +1938,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // Escape key and tab close (TabBar): when the form is dirty, open the
   // confirmation dialog via pendingCloseRequest; otherwise close immediately.
   // The visible Cancel button, Escape, and tab-close all share this one path so
-  // none of them can silently discard unsaved edits (UX-006).
+  // none of them can silently discard unsaved edits.
   const handleCancel = useCallback(() => {
     if (useAppStore.getState().editorDirtyTabs[tabId]) {
       const leaf = findLeafByTab(rootPanel, tabId);
@@ -2092,14 +2092,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     <>
       <div className="settings-panel__category">
         <h3 className="settings-panel__category-title">General</h3>
-        {/* Type first: it decides every field below (#5835, R-063). */}
+        {/* Type first: it decides every field below (#5835). */}
         {!isAgentTransportMode && (
           <Field
             variant="settings"
             label="Type"
             htmlFor={typeSelectId}
             // A preview (experimental) type says what that means and its known
-            // limits in one line, instead of an unexplained suffix (#5873, R-166).
+            // limits in one line, instead of an unexplained suffix (#5873).
             hint={
               selectedTypeIsPreview ? (
                 <span data-testid="connection-editor-preview-note">
@@ -2277,7 +2277,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             // An editor helper, not an import (#5195): it fills in *this* form
             // from one ~/.ssh/config host and saves nothing on its own. Whole-
             // config imports live under Settings → Import & Migration. A
-            // compact link beside Host, not a block above it (#5835, R-060).
+            // compact link beside Host, not a block above it (#5835).
             showSshConfigImport
               ? {
                   key: "host",
@@ -2409,7 +2409,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       )}
 
       {showJumpHostSection && (
-        // Per-connection port forwards (PROD-023): same SSH, non-agent gate as
+        // Per-connection port forwards: same SSH, non-agent gate as
         // the jump-host section. Bound tunnels need a saved connection id.
         <ConnectionPortForwardingSection connectionId={existingConnection?.id} />
       )}

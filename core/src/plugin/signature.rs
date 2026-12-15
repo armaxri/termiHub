@@ -722,7 +722,7 @@ mod tests {
 
     #[test]
     fn weak_key_forgery_is_rejected_by_strict_verification() {
-        // Regression for CORE-033: package verification must use
+        // Regression: package verification must use
         // `verify_strict`, not plain `verify`.
         //
         // Plain ed25519 `verify` uses the cofactored group equation, which accepts

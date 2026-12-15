@@ -1,4 +1,4 @@
-//! Desktop [`OutputSink`] adapter for the shared core output pump (DUP-011).
+//! Desktop [`OutputSink`] adapter for the shared core output pump.
 //!
 //! [`TerminalOutputSink`] is the desktop runtime's implementation of the core
 //! [`OutputSink`] trait: it mirrors each forwarded batch into the session's
@@ -11,7 +11,7 @@
 //!
 //! The sink covers **only** output delivery. Session exit remains the reader's
 //! `emit_and_cleanup` responsibility (the exit event + genuine-drop fold, #2439
-//! — the DUP-010 seam), so [`OutputSink::send_exit`] and
+//! — the seam), so [`OutputSink::send_exit`] and
 //! [`OutputSink::send_error`] are inert here.
 
 use std::io;
@@ -86,7 +86,7 @@ impl<E: EventEmitter> OutputSink for TerminalOutputSink<E> {
     }
 
     fn send_exit(&self, _session_id: &str, _exit_code: Option<i32>) -> Result<(), SessionError> {
-        // Exit is settled by the reader's `emit_and_cleanup` (the DUP-010 seam),
+        // Exit is settled by the reader's `emit_and_cleanup` (the seam),
         // not by the pump — inert here.
         Ok(())
     }

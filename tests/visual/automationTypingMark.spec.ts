@@ -1,5 +1,5 @@
 /**
- * #6021 (R-068): a line an automation typed is marked in the terminal, in both
+ * #6021: a line an automation typed is marked in the terminal, in both
  * themes, at the minimum window and the usual one; the user's own line is not.
  *
  * The shots land in `test-results/screens/automation-mark/` with `index.json`:

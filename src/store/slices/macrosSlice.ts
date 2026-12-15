@@ -48,7 +48,7 @@ export interface MacroPlaybackState {
   played: number;
   /**
    * Every terminal receiving the macro when it plays into several at once
-   * (PROD-042, #3443); `undefined` for a single-terminal run. `tabId` is the
+   * (#3443); `undefined` for a single-terminal run. `tabId` is the
    * first of these. Narrowed as the run progresses to the targets still
    * receiving input, so a dropped target's tab-strip marker clears (#3446).
    */
@@ -65,7 +65,7 @@ export interface PlayMacroOptions {
   /** Tab to inject into; defaults to the active terminal tab. */
   targetTabId?: string;
   /**
-   * Play into several terminals at once (PROD-042, #3443). With more than one
+   * Play into several terminals at once (#3443). With more than one
    * id, each connected target runs the macro on its own (#5818, slice 5), at
    * most 8 at once; targets that are not connected are skipped and reported in
    * the summary. Takes precedence over {@link targetTabId}.
@@ -166,7 +166,7 @@ export interface MacrosSlice {
    * time — a fresh call cancels any in-flight playback first. Surfaces a
    * recoverable toast when the macro is missing/empty or the target terminal is
    * not connected. Resolves with the playback's final status, or `null` when
-   * playback never started (a scheduled run reports it, PROD-043).
+   * playback never started (a scheduled run reports it).
    */
   playMacro: (macroId: string, opts?: PlayMacroOptions) => Promise<MacroPlaybackStatus | null>;
   /** Cancel the in-flight macro playback, if any. Idempotent. */
@@ -187,7 +187,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
   };
 
   /**
-   * Multi-target playback (PROD-042, #3443; #5818 slice 5): play `macro` on
+   * Multi-target playback (#3443; #5818 slice 5): play `macro` on
    * every connected terminal in `requested` as independent per-target runs,
    * at most 8 at once (or one after another when `parallel` is false).
    * Uses the broadcast fan-out's connected-terminal filter before every chunk,

@@ -5,8 +5,8 @@ REM
 REM Produces ONE repo-wide coverage number spanning the React/TypeScript
 REM frontend and the Rust backend/agent/core crates, plus a merged lcov file.
 REM Flagship tooling: a full-coverage (frontend + backend, unified) picture.
-REM Addresses audit findings TOOL-001 (unified number), TOOL-002 (the .tsx glob
-REM fix lives in vitest.config.ts), and TOOL-003 (Rust coverage via llvm-cov).
+REM It gives one unified number, includes .tsx files (the glob lives in
+REM vitest.config.ts) and covers Rust via llvm-cov.
 REM
 REM Run from the repo root: scripts\coverage.cmd  [--dry-run] [--update-baseline]
 REM                         [--no-ratchet] [--split]
@@ -23,7 +23,7 @@ REM drop beyond the tolerance fails the script. --update-baseline instead raises
 REM this platform's baseline to the measured values (never lowers). Mirrors
 REM coverage.sh.
 REM
-REM Nightly integration coverage (TOOL-005, #3656): when TERMIHUB_INTEGRATION_LCOV
+REM Nightly integration coverage (#3656): when TERMIHUB_INTEGRATION_LCOV
 REM names an lcov from the nightly integration-fixtures lane, it is merged into
 REM the unified report per source file (lcov-merge.mjs); TERMIHUB_INTEGRATION_STALE
 REM optionally lists files changed since that nightly commit (skipped). Unset
@@ -112,7 +112,7 @@ if "%DRY_RUN%"=="1" (
     if errorlevel 1 exit /b 1
 )
 
-REM RDP sidecar coverage (#4341, TOOL2-003): workspace-excluded (own lockfile),
+REM RDP sidecar coverage (#4341): workspace-excluded (own lockfile),
 REM so a second pass measures it; the filter keeps only its own sources (the
 REM pass also reports core and the vendored IronRDP forks). Mirrors coverage.sh.
 echo === RDP sidecar coverage (cargo llvm-cov --manifest-path rdp-sidecar) ===

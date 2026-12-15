@@ -226,7 +226,7 @@ fi
 
 # Reap this checkout's stale fixture containers left by a crashed/killed prior
 # run (or an earlier --keep-infra) before bringing the infra up, so a normal run
-# self-heals instead of colliding with a wedged leftover (finding TIN-011). The
+# self-heals instead of colliding with a wedged leftover. The
 # EXIT trap above only fires on a clean exit, so a crash/kill bypasses it. Scoped
 # STRICTLY to this checkout via the compose-project label, so the up-to-ten
 # parallel checkouts never touch each other's containers.

@@ -1,6 +1,6 @@
 /**
  * Honest annotations for schema-driven connection fields whose backend feature
- * is not implemented on the current platform (audit PROD-019).
+ * is not implemented on the current platform.
  *
  * Some connection settings can map to an OS-specific capability that simply does
  * nothing on other platforms. Rather than let the user toggle a control that has

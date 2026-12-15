@@ -1,5 +1,5 @@
 /**
- * One "+" on the toolbar (#5849, R-023): the tab-group strip no longer shows a
+ * One "+" on the toolbar (#5849): the tab-group strip no longer shows a
  * lone "Main" pill (it read as a tab above an empty tab row) and its add
  * control is a stack glyph named "New tab group", never a second "+".
  */

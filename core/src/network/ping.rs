@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn ipv4_reply_ttl_is_reported() {
-        // Regression for #4337 (LIBBE2-003): the reply TTL was dropped.
+        // Regression for #4337: the reply TTL was dropped.
         let local = std::net::Ipv4Addr::LOCALHOST;
         let packet = surge_ping::Icmpv4Packet::decode(
             &ipv4_echo_reply(57),

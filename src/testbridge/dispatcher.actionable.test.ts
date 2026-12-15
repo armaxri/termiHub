@@ -1,5 +1,5 @@
 /**
- * A bridge click acts like a user's (#6149, TST-004): it waits briefly for the
+ * A bridge click acts like a user's (#6149): it waits briefly for the
  * target, then refuses a control a user could not click — disabled,
  * aria-disabled, inert, without a size, or covered at its centre — and names
  * the reason. `force: true` skips the checks, for a test that clicks an

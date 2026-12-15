@@ -1,4 +1,4 @@
-//! Regression tests for #4304 (CONC2-001 / CONC2-004 / CONC2-005): the agent
+//! Regression tests for #4304: the agent
 //! connect handshake runs off the `agents` lock, every handshake step is
 //! bounded, and reaping is race-free against a concurrent connect.
 //!
@@ -73,7 +73,7 @@ fn has_budget(manager: &Manager, agent_id: &str) -> bool {
     manager.io_budgets.lock().unwrap().contains_key(agent_id)
 }
 
-/// CONC2-001: while agent A sits in its handshake (the agent never answers
+/// While agent A sits in its handshake (the agent never answers
 /// `initialize`), every operation on agent B — and listing agents — returns at
 /// once, and a duplicate connect to A is refused instead of queueing behind it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -147,7 +147,7 @@ async fn connecting_agent_does_not_block_other_agents() {
     assert!(connecting_ids(&manager).is_empty(), "reservation released");
 }
 
-/// CONC2-001 + CONC2-004: an agent that execs but never answers `initialize`
+/// An agent that execs but never answers `initialize`
 /// fails the connect after the handshake bound, leaving no entry, no budget and
 /// no reservation behind.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -201,7 +201,7 @@ async fn answered_handshake_publishes_the_connection() {
     assert!(!has_budget(&manager, "agent-a"));
 }
 
-/// CONC2-005: a reap from the old connection's I/O task — whether it fires
+/// A reap from the old connection's I/O task — whether it fires
 /// while the new connect is in its handshake or after the new connection is
 /// published — never evicts the new connection or its budget. Only the new
 /// connection's own task can reap it.
@@ -271,7 +271,7 @@ async fn open_session(server: &FakeAgentSshd) -> SshSession {
     .expect("password auth to the fake agent")
 }
 
-/// CONC2-004: a reconnect attempt whose agent execs but never answers
+/// A reconnect attempt whose agent execs but never answers
 /// `initialize` fails after the handshake bound — the caller then counts it as
 /// a failed attempt — instead of parking the I/O task in `reconnecting`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -303,7 +303,7 @@ async fn reconnect_handshake_times_out_when_the_agent_never_answers() {
     assert_eq!(request_id, 8, "the attempt used a fresh request id");
 }
 
-/// CONC2-004: a Disconnect (the `alive`-driven cancel token) aborts a reconnect
+/// A Disconnect (the `alive`-driven cancel token) aborts a reconnect
 /// handshake at once, without waiting out its bound.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn reconnect_handshake_aborts_on_cancel() {
@@ -368,7 +368,7 @@ async fn reconnect_handshake_succeeds_when_the_agent_answers() {
     );
 }
 
-/// CONC2-005: an exhausted reconnect clears `alive` before anyone can observe
+/// An exhausted reconnect clears `alive` before anyone can observe
 /// the `disconnected` event, then reaps only its own entry.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn give_up_clears_alive_before_disconnected_is_observed() {

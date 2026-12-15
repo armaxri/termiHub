@@ -20,7 +20,7 @@ function historyKey(connection: SavedConnection): string {
 }
 
 /**
- * Pick the saved connections the empty window offers (#5856, R-087): those
+ * Pick the saved connections the empty window offers (#5856): those
  * used most recently first, then the rest in sidebar order.
  *
  * A saved connection's recency is its own `lastUsedAt`, which the backend

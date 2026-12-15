@@ -116,13 +116,12 @@ pub struct Ssh {
     ///
     /// Held in an `Arc` so [`monitoring_handle`](ConnectionType::monitoring_handle)
     /// can hand out an owned clone; the session manager subscribes / unsubscribes
-    /// on that clone without holding its `sessions` lock across the SSH connect
-    /// (CONC-007).
+    /// on that clone without holding its `sessions` lock across the SSH connect.
     monitoring_provider: Option<Arc<SshMonitoringProvider>>,
     /// File browser provider (SFTP), created on connect.
     file_browser_provider: Option<Arc<SftpFileBrowser>>,
-    /// Process manager (list / kill via SSH exec), created on connect
-    /// (PROD-0028). Held in an `Arc` so [`process_manager`](ConnectionType::process_manager)
+    /// Process manager (list / kill via SSH exec), created on connect.
+    /// Held in an `Arc` so [`process_manager`](ConnectionType::process_manager)
     /// hands out an owned clone that keeps the cached exec session alive across
     /// process-table refreshes.
     process_manager: Option<Arc<ExecProcessManager>>,
@@ -176,7 +175,7 @@ struct ConnectedState {
 }
 
 impl Drop for ConnectedState {
-    /// Best-effort synchronous teardown for CORE-020: guarantees the SSH channel
+    /// Best-effort synchronous teardown: guarantees the SSH channel
     /// is closed (EOF sent to the shell) and the session marked dead even when
     /// the connected state is dropped WITHOUT a graceful
     /// [`disconnect()`](ConnectionType::disconnect) — a panic between spawn and
@@ -239,7 +238,7 @@ impl Default for Ssh {
 /// **rejected** rather than silently rewritten: the numeric branch uses a
 /// checked [`u16::try_from`] instead of a wrapping `as` cast, so a numeric
 /// `70000` falls back to the default `22` exactly as the string `"70000"`
-/// already did — the two branches now agree (CORE-006). Previously `n as u16`
+/// already did — the two branches now agree. Previously `n as u16`
 /// truncated (`65536` → `0`, `70000` → `4464`), silently targeting the wrong
 /// port.
 fn parse_port_setting(port: Option<&serde_json::Value>) -> u16 {
@@ -510,7 +509,7 @@ impl ConnectionType for Ssh {
                     ],
                 },
                 SettingsGroup {
-                    // Progressive disclosure (UX-008): a basic SSH connection
+                    // Progressive disclosure: a basic SSH connection
                     // needs only Host/Port/Username + an auth method, so the
                     // Advanced group starts collapsed behind an expander.
                     collapsed: true,
@@ -975,7 +974,7 @@ impl ConnectionType for Ssh {
                         // the same lock (teardown clearing the sender, or a
                         // disconnect) behind a reader that is itself blocked —
                         // a lockup where the session can neither drain nor be
-                        // torn down (CONC-010). Senders are cheap to clone.
+                        // torn down. Senders are cheap to clone.
                         let sender = match output_tx_clone.lock() {
                             Ok(guard) => match guard.as_ref() {
                                 Some(sender) => sender.clone(),
@@ -1053,7 +1052,7 @@ impl ConnectionType for Ssh {
         if let Some(mut state) = self.state.take() {
             // Mark the graceful path so the `Drop` guard on `state` (which runs
             // when it goes out of scope at the end of this block) does not close
-            // the channel a second time (CORE-020 double-teardown guard).
+            // the channel a second time (double-teardown guard).
             state.disconnected = true;
             state.alive.store(false, Ordering::SeqCst);
             let _ = (state.close)();
@@ -1240,7 +1239,7 @@ mod tests {
         should_fail: bool,
         /// When set, the shell reader streams data continuously (never idle) so
         /// the output channel fills and the reader parks in `blocking_send` —
-        /// used by the CONC-010 lock-release regression test.
+        /// used by the lock-release regression test.
         flood: bool,
         /// When set, the shell ends at once flagged as refused by the host
         /// (#4078), as an SFTP-only host's shell does.
@@ -1491,7 +1490,7 @@ mod tests {
 
     /// Streams a chunk of data on every `read` while `alive`, then returns EOF.
     /// Used to drive the output channel to a full/backpressured state so the
-    /// reader thread parks in `blocking_send` (CONC-010 regression test).
+    /// reader thread parks in `blocking_send` (regression test).
     struct FloodingReader {
         alive: Arc<AtomicBool>,
     }
@@ -1590,7 +1589,7 @@ mod tests {
         assert!(schema.groups[3].collapsed, "proxy must be collapsed");
     }
 
-    /// Progressive disclosure (UX-008): the Advanced (and Proxy) groups are
+    /// Progressive disclosure: the Advanced (and Proxy) groups are
     /// collapsed by default; the essential Connection and Authentication groups
     /// stay open.
     #[test]
@@ -1741,7 +1740,7 @@ mod tests {
 
     #[test]
     fn schema_auto_reconnect_is_unified_and_defaults_on() {
-        // PARITY-008: SSH shares the graphical `autoReconnect` key, label and
+        // SSH shares the graphical `autoReconnect` key, label and
         // default-on policy (it was `resilientReconnect`, default off).
         let ssh = Ssh::new();
         let schema = ssh.settings_schema();
@@ -2419,7 +2418,7 @@ mod tests {
         assert_eq!(config.port, 2222);
     }
 
-    // --- Port parsing (CORE-006): checked conversion, no wrapping ---
+    // --- Port parsing: checked conversion, no wrapping ---
 
     #[test]
     fn parse_port_setting_valid_numeric() {
@@ -2436,7 +2435,7 @@ mod tests {
         assert_eq!(parse_port_setting(None), 22);
     }
 
-    /// Regression for CORE-006: a numeric port above `u16::MAX` must NOT wrap
+    /// Regression: a numeric port above `u16::MAX` must NOT wrap
     /// (`65536` → `0`, `70000` → `4464`). It is rejected and falls back to the
     /// default 22, exactly as the string branch already handled `"70000"`.
     #[test]
@@ -2448,7 +2447,7 @@ mod tests {
     }
 
     /// The numeric and string branches must agree: both an out-of-range numeric
-    /// port and its string form fall back to 22 (CORE-006 consistency).
+    /// port and its string form fall back to 22 (consistency).
     #[test]
     fn parse_port_setting_out_of_range_numeric_and_string_agree() {
         assert_eq!(
@@ -2896,7 +2895,7 @@ mod tests {
         assert!(!*ssh.files_only.borrow(), "disconnect clears files-only");
     }
 
-    /// Regression for CONC-010. The reader thread must NOT hold the `output_tx`
+    /// Regression test. The reader thread must NOT hold the `output_tx`
     /// mutex while parked in `blocking_send` under backpressure (a full output
     /// channel with a slow/absent consumer). If it did, any other path needing
     /// that lock — teardown clearing the sender, or a `disconnect()` — would
@@ -2937,7 +2936,7 @@ mod tests {
         assert!(
             acquired,
             "output_tx must be acquirable while the reader is parked in \
-             blocking_send — the lock must not be held across the send (CONC-010)"
+             blocking_send — the lock must not be held across the send"
         );
 
         // Teardown: dropping the receiver unblocks the parked send so the reader
@@ -3125,7 +3124,7 @@ mod tests {
         ssh.disconnect().await.unwrap();
     }
 
-    // --- Drop guard (CORE-020) --------------------------------------------
+    // --- Drop guard -------------------------------------------------------
 
     /// Build a `ConnectedState` with inert closures except `close`, which bumps
     /// the shared counter so a test can observe whether the channel was closed.
@@ -3155,7 +3154,7 @@ mod tests {
         }
     }
 
-    /// Regression for CORE-020. Dropping a connected SSH state WITHOUT a graceful
+    /// Regression test. Dropping a connected SSH state WITHOUT a graceful
     /// `disconnect()` must still close the channel (send EOF to the shell) and
     /// mark the session dead via the `Drop` guard, so the channel never leaks.
     #[tokio::test]
@@ -3170,7 +3169,7 @@ mod tests {
         assert_eq!(
             close_count.load(Ordering::SeqCst),
             1,
-            "Drop must close the SSH channel best-effort when disconnect() was skipped (CORE-020)"
+            "Drop must close the SSH channel best-effort when disconnect() was skipped"
         );
         assert!(
             !alive.load(Ordering::SeqCst),
@@ -3178,7 +3177,7 @@ mod tests {
         );
     }
 
-    /// Double-teardown guard for CORE-020. A graceful `disconnect()` already
+    /// Double-teardown guard. A graceful `disconnect()` already
     /// closed the channel and set `disconnected = true`; the subsequent drop of
     /// the taken state must be a pure no-op — it must NOT close again nor touch
     /// `alive`.

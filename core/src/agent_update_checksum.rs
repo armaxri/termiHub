@@ -1,7 +1,7 @@
-//! SHA-256 checksum gate for agent release assets (AGT-004 / AGT-007, #1350).
+//! SHA-256 checksum gate for agent release assets (#1350).
 //!
 //! The one fail-closed `.sha256` sidecar check, shared by both ends of an agent
-//! update so they can never drift apart (#4365, audit DUP2-005):
+//! update so they can never drift apart (#4365):
 //!
 //! - the **desktop** verifies every resolved agent binary (cache, bundle,
 //!   download) before any deploy path;

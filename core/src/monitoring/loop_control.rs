@@ -1,5 +1,5 @@
 //! Shared, event-driven stop / pause / interval plumbing for the periodic
-//! monitoring collect loops (#4366, WA-RS2-004).
+//! monitoring collect loops (#4366).
 //!
 //! The local, exec and SSH monitoring providers all run the same shape of
 //! loop: collect, wait the (live-updatable) interval, repeat — idling while

@@ -86,9 +86,9 @@ describe("events service", () => {
     });
   });
 
-  // File bytes cross IPC as base64 on the write path (PERF-002); the encoder
+  // File bytes cross IPC as base64 on the write path; the encoder
   // must be the exact inverse of base64ToBytes for arbitrary bytes.
-  describe("bytesToBase64 (file-write encode, PERF-002)", () => {
+  describe("bytesToBase64 (file-write encode)", () => {
     it("encodes a zero-length array to the empty string", () => {
       expect(bytesToBase64(new Uint8Array(0))).toBe("");
       expect(bytesToBase64([])).toBe("");

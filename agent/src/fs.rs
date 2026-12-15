@@ -40,8 +40,7 @@ pub fn lock_path_for(path: &Path) -> PathBuf {
 /// prevents a torn *file*, but two `--stdio` workers sharing a per-user
 /// `state.json` or `connections.json` can still lost-update each other (worker
 /// A loads, B loads, A saves, B saves → A's entry vanishes). Serialising a
-/// locked read → modify → write over the shared file closes that window
-/// (AGT-016, PER2-001).
+/// locked read → modify → write over the shared file closes that window.
 ///
 /// Built on [`std::fs::File::lock`] / [`std::fs::File::lock_shared`]
 /// (`flock` on unix, `LockFileEx` on windows). These are OS locks, so a
@@ -138,7 +137,7 @@ mod tests {
     }
 
     /// The lock must actually serialise two concurrent read-modify-write cycles
-    /// against the same file so neither clobbers the other (AGT-016). Each thread
+    /// against the same file so neither clobbers the other. Each thread
     /// holds the lock across a read → brief pause → increment → write; without a
     /// working cross-process lock the interleaving loses updates and the final
     /// counter is < the number of increments.

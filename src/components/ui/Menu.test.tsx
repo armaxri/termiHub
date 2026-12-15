@@ -1,5 +1,5 @@
 /**
- * Shared Menu primitive (UISF2-008, #4383): token-styled skins over Radix
+ * Shared Menu primitive (#4383): token-styled skins over Radix
  * ContextMenu / DropdownMenu. The item parts read the menu kind from the
  * enclosing content, so one item tree renders in either family.
  */

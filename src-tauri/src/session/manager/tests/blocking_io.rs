@@ -1,5 +1,5 @@
-//! One stalled session must not freeze the others (#4300, TAURI2-001 /
-//! CONC2-002): a backend write that blocks (a PTY whose child stopped reading
+//! One stalled session must not freeze the others (#4300):
+//! a backend write that blocks (a PTY whose child stopped reading
 //! stdin, a half-open telnet socket, an agent waiting for queue credit) must not
 //! hold the app-wide session-map lock, so input, resize, list and close on every
 //! other session — and resize / close of the stalled one — still complete.

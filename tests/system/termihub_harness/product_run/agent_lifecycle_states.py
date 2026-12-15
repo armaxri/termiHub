@@ -2,9 +2,9 @@
 
 The first UI review loop round (run ``20261124T080801Z``) saw the agent row
 show the red dot and "Reconnect" while the setup terminal was installing the
-agent and right after "Agent installed" (R-002, R-006), and the row of a
+agent and right after "Agent installed", and the row of a
 connected agent say "No sessions. Right-click to create one." while a shell
-on that agent was open in a tab (R-007).
+on that agent was open in a tab.
 
 Now a running setup reads "Installing…" (a busy dot and the word beside the
 name, no action), a finished one the neutral "Not connected" with Connect,
@@ -55,7 +55,7 @@ def _red(row: dict[str, Any]) -> list[str]:
 
 
 def installing_row_problems(row: dict[str, Any]) -> list[str]:
-    """What keeps the row from saying a setup is installing (R-002); empty when it does."""
+    """What keeps the row from saying a setup is installing; empty when it does."""
     problems = _red(row)
     if row.get("dot_label") != INSTALLING:
         problems.append(f"the dot reads {row.get('dot_label')!r}, not {INSTALLING!r}")
@@ -67,7 +67,7 @@ def installing_row_problems(row: dict[str, Any]) -> list[str]:
 
 
 def installed_row_problems(row: dict[str, Any]) -> list[str]:
-    """What keeps the row neutral after a successful setup (R-006); empty when it is."""
+    """What keeps the row neutral after a successful setup; empty when it is."""
     problems = _red(row)
     if row.get("dot_label") != "Not connected":
         problems.append(f"the dot reads {row.get('dot_label')!r}, not 'Not connected'")
@@ -83,7 +83,7 @@ def installed_row_problems(row: dict[str, Any]) -> list[str]:
 def session_list_problems(
     row: dict[str, Any], *, session_titles: list[str], tab_title: str
 ) -> list[str]:
-    """What hides a live agent shell from its agent's row (R-007); empty when listed.
+    """What hides a live agent shell from its agent's row; empty when listed.
 
     ``session_titles`` are the sessions the app's agents region lists for the
     agent, ``tab_title`` the open shell tab's title.

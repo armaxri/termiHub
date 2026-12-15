@@ -1,5 +1,5 @@
 /**
- * Coverage guard for the command palette (UX-028).
+ * Coverage guard for the command palette.
  *
  * `buildCommands` silently skips any keybinding action that has no runner, so a
  * newly-declared action can quietly never appear in the palette. This test makes
@@ -38,7 +38,7 @@ import { useAppStore } from "@/store/appStore";
  *
  * The clipboard actions (`copy` / `paste` / `select-all`) are surfaced through
  * `CONTEXT_COMMANDS`, which routes them to the focused terminal via the
- * terminal command bridge (PROD-054).
+ * terminal command bridge.
  */
 const PALETTE_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
   "command-palette",

@@ -21,7 +21,7 @@ interface JumpHostSectionProps {
   savedConnections?: SavedConnectionOption[];
   /**
    * The SSH connection schema, used to drive each hop's inline fields through
-   * the same schema-driven renderer as the primary connection form (UISF-014).
+   * the same schema-driven renderer as the primary connection form.
    */
   sshSchema?: SettingsSchema;
   /** Blocking validation messages (save is prevented while present). */
@@ -80,7 +80,7 @@ export function JumpHostSection({
   const hops = useMemo(() => value ?? [], [value]);
   const enabled = hops.length > 0;
   const [importOpen, setImportOpen] = useState(false);
-  // Inline-hop fields sourced from the SSH connection schema (UISF-014).
+  // Inline-hop fields sourced from the SSH connection schema.
   const inlineFields = useMemo(() => jumpHostInlineFields(sshSchema), [sshSchema]);
 
   /** Replace the chain with an imported one (enables the section if it was off). */

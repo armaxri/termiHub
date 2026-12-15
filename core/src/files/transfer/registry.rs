@@ -116,7 +116,7 @@ impl TransferHandle {
             Err(e) => {
                 // Diagnostic only; logged when the consumer opts into the core
                 // `tracing` feature (the desktop does), compiled out otherwise so
-                // always-compiled core stays tracing-free (DUP-026 slice 2a).
+                // always-compiled core stays tracing-free.
                 #[cfg(feature = "tracing")]
                 tracing::warn!(transfer_id = %self.transfer_id, %e, "ignored illegal transition");
                 #[cfg(not(feature = "tracing"))]
@@ -245,8 +245,8 @@ struct RegistryState {
 pub struct TransferRegistry {
     state: Arc<Mutex<RegistryState>>,
     max_concurrent: usize,
-    /// Set while the app-quit teardown's cancel-all sweep is running
-    /// (PROD-0011); see [`Self::is_queue_teardown`].
+    /// Set while the app-quit teardown's cancel-all sweep is running;
+    /// see [`Self::is_queue_teardown`].
     ///
     /// Held per registry (shared by its clones) rather than as a process-wide
     /// static, so a [`Self::cancel_all`] on one registry can never leak into
@@ -306,7 +306,7 @@ impl TransferRegistry {
     /// *before* sessions are closed, so no half-written file keeps a channel
     /// open during teardown. Returns the number of transfers signalled.
     pub fn cancel_all(&self) -> usize {
-        // Mark the teardown sweep so the persistence layer (PROD-0011) keeps the
+        // Mark the teardown sweep so the persistence layer keeps the
         // in-flight records it is about to cancel, rather than pruning them — they
         // rehydrate as paused on the next launch.
         self.teardown.store(true, Ordering::SeqCst);
@@ -318,8 +318,7 @@ impl TransferRegistry {
         state.rich.len()
     }
 
-    /// Whether this registry's app-quit teardown cancel-all sweep has begun
-    /// (PROD-0011).
+    /// Whether this registry's app-quit teardown cancel-all sweep has begun.
     ///
     /// [`Self::cancel_all`] flips this on entry so the persistence layer can
     /// tell a *teardown-induced* cancellation (which must leave in-flight

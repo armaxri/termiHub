@@ -156,7 +156,7 @@ export function ServiceEditorShell({
 
 /**
  * "New service · Web server (HTTP)", or what a saved one is. While it runs it
- * says so (#6117, F-013), and that saved changes wait for a restart only when
+ * says so (#6117), and that saved changes wait for a restart only when
  * they do (#6774).
  */
 export function editorSubtitle(

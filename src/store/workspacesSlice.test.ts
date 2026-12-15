@@ -1,5 +1,5 @@
 /**
- * Unit coverage for the workspaces store slice (TFE-006).
+ * Unit coverage for the workspaces store slice.
  *
  * The cleanly-separable CRUD surface of the workspaces slice (load / save /
  * delete / duplicate) was almost entirely untested (branch coverage ~37%): the
@@ -81,7 +81,7 @@ function definition(id: string, name: string): WorkspaceDefinition {
   };
 }
 
-describe("workspaces slice (TFE-006)", () => {
+describe("workspaces slice", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();
@@ -145,7 +145,7 @@ describe("workspaces slice (TFE-006)", () => {
       expect(useAppStore.getState().workspaces.map((w) => w.id)).toEqual(["ws-2"]);
     });
 
-    it("rethrows and keeps the workspace when the backend delete fails (GAP G7)", async () => {
+    it("rethrows and keeps the workspace when the backend delete fails", async () => {
       useAppStore.setState({ workspaces: [summary("ws-1", "A")] });
       vi.mocked(apiDeleteWorkspace).mockRejectedValueOnce(new Error("delete failed"));
 

@@ -16,7 +16,7 @@ export interface BroadcastGroupSaveRowProps {
 }
 
 /**
- * "Save as group" row under the broadcast custom picker (PROD-061, #3443):
+ * "Save as group" row under the broadcast custom picker (#3443):
  * stores the current selection's saved connections as a named, persistent
  * broadcast group. Saving under an existing name updates that group. Enter in
  * the name field saves (and is consumed, so it never starts the broadcast).

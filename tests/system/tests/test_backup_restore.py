@@ -1,5 +1,5 @@
 """Unified backup and restore through the native file dialogs, with the restart
-(PROD-068, #3509; automated in #4127 — was the manual MT-APP-01).
+(#3509; automated in #4127 — was the manual MT-APP-01).
 
 The Rust suites (``src-tauri/src/backup/tests*.rs``) prove the format, the
 encryption and the staged restore that the next start swaps in. What they do not

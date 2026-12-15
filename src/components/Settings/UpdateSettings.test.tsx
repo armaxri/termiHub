@@ -290,7 +290,7 @@ describe("UpdateSettings", () => {
     expect(container.textContent).toContain("\u201cCheck now\u201d always works.");
   });
 
-  it("does not hand a disallowed-scheme release URL to the OS opener (SEC-012)", async () => {
+  it("does not hand a disallowed-scheme release URL to the OS opener", async () => {
     useAppStore.setState({
       updateCheckState: "available",
       updateInfo: {

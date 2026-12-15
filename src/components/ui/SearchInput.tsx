@@ -41,7 +41,7 @@ export interface SearchInputProps extends Omit<
  * a leading lucide search icon and a trailing clear button that appears while
  * the field is non-empty. Consolidates the wrapper + absolutely-positioned
  * `Search` icon + left-padded `Input` pattern that the sidebars and pickers each
- * hand-rolled (UISF-004).
+ * hand-rolled.
  *
  * It renders a native `type="search"` field (implicit `role="searchbox"`); the
  * browser's built-in clear affordance is suppressed via CSS in favour of the

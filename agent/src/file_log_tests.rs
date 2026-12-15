@@ -41,7 +41,7 @@ fn each_role_writes_its_own_per_process_file() {
 
 #[test]
 fn concurrent_agent_processes_never_share_or_lose_lines() {
-    // OBS2-002 regression: the roles of several processes write and rotate at
+    // Regression: the roles of several processes write and rotate at
     // the same time. Per-process files mean no process's rotation can move
     // another's live file, so each one's newest lines are all in its own file.
     let dir = tempfile::tempdir().unwrap();
@@ -102,7 +102,7 @@ fn stderr_capture_files_are_named_by_role() {
 
 #[test]
 fn the_daemon_stderr_capture_appends_and_is_capped() {
-    // OBS2-007: the capture file keeps the previous run's output (it is no
+    // The capture file keeps the previous run's output (it is no
     // longer truncated on every spawn) but never stays above the cap.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(daemon_stderr_name("s1"));

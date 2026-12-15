@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Keep the pinned CI Rust toolchain and the crates' declared MSRV in lockstep
-// (CI-005, SUP-011, WA-CI-016).
+// Keep the pinned CI Rust toolchain and the crates' declared MSRV in lockstep.
 //
 // Single source of truth: `.github/rust-version` (an exact X.Y.Z version). The
 // `.github/actions/setup-rust` composite action installs exactly that version

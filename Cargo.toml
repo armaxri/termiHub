@@ -43,7 +43,7 @@ exclude = [
 ]
 resolver = "2"
 
-# Minimum supported Rust version (SUP-011), inherited by every first-party member
+# Minimum supported Rust version, inherited by every first-party member
 # via `rust-version.workspace = true`. Kept EQUAL to the CI toolchain pinned in
 # `.github/rust-version` — the only compiler CI verifies — and to rdp-sidecar's
 # own `rust-version`; scripts/internal/check-rust-version.mjs fails CI if they
@@ -86,7 +86,7 @@ debug = 0
 # that would panic in debug/tests silently *wraps* to a wrong value in the
 # shipped binary. termiHub is a safety-critical build (ventilator-grade): a
 # silent wrap to a corrupt value is strictly worse than a fail-fast panic. So we
-# opt release into the same overflow checks debug already runs (ERR-010).
+# opt release into the same overflow checks debug already runs.
 #
 # Intended wrap-around (tftp block counters, mock frame index, backoff/hash math)
 # already uses explicit `wrapping_*` / `saturating_*` / `checked_*`, so it is
@@ -100,7 +100,7 @@ overflow-checks = true
 # Strip debug info but KEEP the symbol table (#4316). The panic hooks
 # (src-tauri/src/utils/panic_hook.rs, agent/src/panic_hook.rs) write a crash
 # report with a std backtrace, and that backtrace can only name functions from
-# the binary's own symbol table. `strip = true` (PKG-010) removed it, so every
+# the binary's own symbol table. `strip = true` removed it, so every
 # frame of a shipped build's crash report read `<unknown>` at an ASLR-shifted
 # address. Frames get function names in the binary; source lines do not ship.
 #

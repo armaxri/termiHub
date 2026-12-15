@@ -1,5 +1,5 @@
 /**
- * Restore / launch helpers (ARCH-001/FES-011, #2881): the restore-in-progress
+ * Restore / launch helpers (#2881): the restore-in-progress
  * guard (#1146), the restore prompt's reachability probe (#1931), session
  * teardown before a restore, the restore cohort and its summary toast. Moved
  * verbatim out of `appStore.ts` (which re-exports them) so slices import them
@@ -28,7 +28,7 @@ import { clock } from "@/utils/clock";
 
 export const LAST_SESSION_SAVE_DEBOUNCE_MS = 500;
 /**
- * Safety timeout for the restore-in-progress guard (GAP G5, #1146; #4387).
+ * Safety timeout for the restore-in-progress guard (#1146; #4387).
  * After a restore/launch places its layout, per-tab connects keep mutating the
  * tree until every tab has connected or failed; we hold
  * {@link AppState.restoreInProgress} until then so those transient
@@ -65,7 +65,7 @@ function lowerRestoreGuard(reason: "settled" | "timeout"): void {
 }
 
 /**
- * Raise the restore-in-progress guard (GAP G5, #1146). Call immediately before a
+ * Raise the restore-in-progress guard (#1146). Call immediately before a
  * restore/launch places its layout (and before it begins its restore cohort) so
  * the auto-save subscription and any in-flight per-tab connects are skipped until
  * the cohort settles. The guard lowers when the most recently begun cohort
@@ -123,8 +123,8 @@ export async function probeRestorePromptReachability(
 }
 
 /**
- * Tear down every live backend session currently held by the store (GAP G1,
- * #1146). `launchWorkspace` / `restoreLastSession` replace the whole layout with
+ * Tear down every live backend session currently held by the store
+ * (#1146). `launchWorkspace` / `restoreLastSession` replace the whole layout with
  * a single `set(...)`; without this, the prior tabs' PTY/SSH/agent sessions are
  * dropped from the store and orphaned into the Open Connections panel with no
  * tab to reach them. Call this BEFORE placing the new groups.
@@ -146,7 +146,7 @@ export function teardownAllSessions(state: LayoutViewState): void {
     if (tab.persistentConnectionId) {
       // Persistent session — detach so the background process keeps running.
       // A failed detach may leak the backend session, so surface it at ERROR
-      // (bulk teardown — LogViewer visibility, no per-item toast) (UX-033).
+      // (bulk teardown — LogViewer visibility, no per-item toast).
       fireAndForget(
         apiDetachPersistentTab(sessionId, tab.id),
         `detach persistent session ${sessionId} during workspace teardown`,
@@ -172,7 +172,7 @@ export function teardownAllSessions(state: LayoutViewState): void {
 
 /**
  * Partition the tabs of freshly-built restore/launch groups into the cohort that
- * feeds the aggregate partial-restore summary (GAP G4, #1146). Only `terminal`
+ * feeds the aggregate partial-restore summary (#1146). Only `terminal`
  * tabs will attempt a live connect (settling via {@link setTabSessionId} /
  * {@link setTerminalDisconnectWithError}); `agent-error` tabs are resolved as
  * failed at build time and never emit a settle signal, so they are pre-counted

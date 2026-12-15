@@ -1,4 +1,4 @@
-"""Coverage collection from harness-launched apps (TOOL-005 follow-up, #3657).
+"""Coverage collection from harness-launched apps (#3657).
 
 Opt-in and advisory. Nothing here runs unless ``TERMIHUB_HARNESS_COVERAGE_DIR``
 names an output directory, and no failure in here ever fails a test: a coverage

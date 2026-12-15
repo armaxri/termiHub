@@ -2,7 +2,7 @@ import { availableMonitors, primaryMonitor } from "@tauri-apps/api/window";
 import type { MonitorRect } from "@/types/remoteDesktop";
 
 /**
- * Multi-monitor remote-desktop sessions (#3696, audit PROD-018).
+ * Multi-monitor remote-desktop sessions (#3696).
  *
  * UX: a multi-monitor session renders in **one tab** as the combined desktop
  * (the remote framebuffer is the bounding box of every monitor). The toolbar's

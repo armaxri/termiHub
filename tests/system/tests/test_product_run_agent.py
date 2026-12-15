@@ -456,7 +456,7 @@ class TestProductRunAgent(
         """Grade the #5621 follow-ups (#5702) on the live sidebar."""
         with self.step(
             "agent.connect-inline",
-            "A disconnected agent's Connect sits on the agent's name row (#5702, R-010)",
+            "A disconnected agent's Connect sits on the agent's name row (#5702)",
             expect="the fresh agent row with 'Connect' at the end of the name line",
         ):
             name = str(self.state.get("fresh_agent") or "")
@@ -481,7 +481,7 @@ class TestProductRunAgent(
 
         with self.step(
             "connections.empty-compact",
-            "With remote agents listed, the empty Saved group is one compact line (#5702, R-077)",
+            "With remote agents listed, the empty Saved group is one compact line (#5702)",
             expect="'No saved connections. Add one with “New” above.' as one line above the agents (#5848)",
         ):
             if self.driver.exists("connections-empty-state"):
@@ -495,7 +495,7 @@ class TestProductRunAgent(
 
         with self.step(
             "themes.solarized-dark.link-contrast",
-            "Solarized Dark: empty-state links meet 4.5:1 on the sidebar (#5702, R-139)",
+            "Solarized Dark: empty-state links meet 4.5:1 on the sidebar (#5702)",
             expect="the app in Solarized Dark",
         ):
             previous = self.current_theme()

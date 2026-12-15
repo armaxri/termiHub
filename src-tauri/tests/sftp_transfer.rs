@@ -221,7 +221,7 @@ async fn browsing_stays_live_during_transfer() {
     let _ = std::fs::remove_file(&dest);
 }
 
-// --- Resume primitives + rich-executor pause/resume (PROD-0012) ---
+// --- Resume primitives + rich-executor pause/resume ---
 
 /// `open_read_at` returns exactly the tail of the file from `offset` onward, and
 /// `remote_file_size` reports the true size — the read half of resume.
@@ -313,7 +313,7 @@ async fn open_write_at_appends_without_truncating() {
 
 /// End-to-end rich-executor resume: upload a known file, then download it while
 /// pausing and resuming mid-flight — the result is byte-exact. Proves
-/// `transfer_pause`/`resume` now drive the SFTP path (PROD-0012).
+/// `transfer_pause`/`resume` now drive the SFTP path.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn download_pause_resume_is_byte_exact() {
     let port = sftp_stress_port();
@@ -407,12 +407,12 @@ async fn download_pause_resume_is_byte_exact() {
     let _ = cleanup.remove_file(&remote).await;
 }
 
-// --- Direct remote→remote copy (PROD-0013) ---
+// --- Direct remote→remote copy ---
 
 /// End-to-end remote→remote copy: seed a known file on the source session, copy
 /// it directly to a destination path — streamed through the desktop with **no
 /// local staging file** — and assert it lands byte-exact as ONE completed
-/// transfer (PROD-0013).
+/// transfer.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn remote_to_remote_copy_is_byte_exact() {
     let port = sftp_stress_port();
@@ -493,8 +493,7 @@ async fn remote_to_remote_copy_is_byte_exact() {
 }
 
 /// Cancel-mid-copy: a large remote→remote copy is cancelled while in flight; the
-/// partial destination file is removed and the terminal `cancelled` event fires
-/// (PROD-0013).
+/// partial destination file is removed and the terminal `cancelled` event fires.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn remote_to_remote_cancel_removes_partial_destination() {
     let port = sftp_stress_port();

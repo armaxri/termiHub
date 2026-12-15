@@ -16,11 +16,11 @@ vi.mock("@/themes", () => ({
 import { useAppStore } from "./appStore";
 
 /**
- * G1 — every requestUnlock() promise must settle exactly once on any dialog exit,
+ * Every requestUnlock() promise must settle exactly once on any dialog exit,
  * including the fragile paths: wrong-password-then-dismiss and two concurrent
  * unlock requests. A promise that never resolves wedges the awaiting connect forever.
  */
-describe("appStore unlock gating — requestUnlock() settlement (G1)", () => {
+describe("appStore unlock gating — requestUnlock() settlement", () => {
   beforeEach(() => {
     useAppStore.setState({
       unlockDialogOpen: false,
@@ -64,7 +64,7 @@ describe("appStore unlock gating — requestUnlock() settlement (G1)", () => {
     const second = useAppStore.getState().requestUnlock();
 
     // A single unlock (or a single dismissal) must settle every awaiting caller —
-    // otherwise the first connect wedges forever (the G1 hang).
+    // otherwise the first connect wedges forever (the hang).
     useAppStore.getState().resolveUnlock(true);
 
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);

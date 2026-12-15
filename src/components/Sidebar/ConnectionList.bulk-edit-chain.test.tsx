@@ -1,5 +1,5 @@
 /**
- * "Edit N connections…" end to end (#7325, audit T-04): the dialog, the store
+ * "Edit N connections…" end to end (#7325): the dialog, the store
  * side and the persist path in one chain.
  *
  * The other two suites each mock the other half: `ConnectionList.bulk-edit`

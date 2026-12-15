@@ -1,5 +1,5 @@
 //! Forward the RDP sidecar's stderr into the desktop's tracing pipeline
-//! (#4320, OBS2-003).
+//! (#4320).
 //!
 //! The sidecar writes every `tracing` record to stderr as one plain line
 //! (`LEVEL target: message fields`, no colour, no timestamp) and reports a

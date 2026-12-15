@@ -8,7 +8,7 @@
 //! `writeTextFile` / `readTextFile` call is allowed. This command makes the
 //! same grant for a stubbed path.
 //!
-//! Compiled only with the `test-bridge` feature (SEC-005) and refused unless the
+//! Compiled only with the `test-bridge` feature and refused unless the
 //! app was launched in test-bridge mode, so a release build has no command that
 //! widens the fs scope. `scripts/internal/assert-no-test-bridge.sh` checks a
 //! release binary carries no test-bridge code at all.

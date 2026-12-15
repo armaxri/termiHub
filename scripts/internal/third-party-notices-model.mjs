@@ -1,5 +1,5 @@
-// Pure, I/O-free model behind scripts/internal/third-party-notices.mjs
-// (PKG-009): SPDX allowlist evaluation, license-text normalization and the
+// Pure, I/O-free model behind scripts/internal/third-party-notices.mjs:
+// SPDX allowlist evaluation, license-text normalization and the
 // NoticesBuilder that merges cargo-about reports, npm packages and external
 // texts into one deduplicated plain-text THIRD_PARTY_NOTICES.txt.
 //

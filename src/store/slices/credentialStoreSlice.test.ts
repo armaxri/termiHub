@@ -82,7 +82,7 @@ describe("credentialStoreSlice", () => {
     expect(logs.some((m) => m.includes("plain string failure"))).toBe(true);
   });
 
-  it("requestUnlock opens the dialog and settles all waiters on resolveUnlock (G1)", async () => {
+  it("requestUnlock opens the dialog and settles all waiters on resolveUnlock", async () => {
     const first = store.getState().requestUnlock();
     const second = store.getState().requestUnlock();
     expect(store.getState().unlockDialogOpen).toBe(true);

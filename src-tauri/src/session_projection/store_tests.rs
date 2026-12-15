@@ -85,7 +85,7 @@ fn connect_failed_is_terminal_with_the_message() {
     assert_eq!(s.error.as_deref(), Some("auth denied"));
 }
 
-// ── Non-retryable auth failure (SM-005) ──────────────────────────────────────
+// ── Non-retryable auth failure ───────────────────────────────────────────────
 //
 // An authentication rejection (wrong password/key) is genuinely non-recoverable
 // without new credentials, so it must NOT arm the reconnect loop the way a
@@ -96,7 +96,7 @@ fn connect_failed_is_terminal_with_the_message() {
 fn connect_auth_failed_folds_terminal_authfailed_without_arming_a_loop() {
     // An initial connect rejected by auth folds straight to terminal `AuthFailed`
     // — never `Reconnecting`, never a backoff window — so the doomed loop that a
-    // transient failure would spin is never started (SM-005).
+    // transient failure would spin is never started.
     let store = deterministic_store();
     store.connect("s1");
     store.connect_auth_failed("s1", Some("Authentication failed".to_string()));
@@ -192,7 +192,7 @@ fn transient_reconnect_failure_still_backs_off_unchanged_by_the_auth_path() {
 
 #[test]
 fn stale_reconnect_auth_failed_after_cancel_does_not_resurrect_the_loop() {
-    // The still-current-run guard applies to the auth fold too (TBE-011): a user
+    // The still-current-run guard applies to the auth fold too: a user
     // Stop mid-attempt, then a superseded in-flight connect finally errors with an
     // auth rejection — it must not flip the user-cancelled `Disconnected` tab to
     // `AuthFailed`.
@@ -224,7 +224,7 @@ fn reconnect_auth_failed_on_an_unknown_session_is_a_noop() {
 #[test]
 fn auth_failed_serializes_as_auth_failed_for_the_frontend() {
     // The frontend keys off the serialized status string; pin it so the renderer
-    // and this backend state stay in agreement (SM-005).
+    // and this backend state stay in agreement.
     let store = deterministic_store();
     store.connect("tab-1");
     store.connect_auth_failed("tab-1", Some("Authentication failed".to_string()));
@@ -848,7 +848,7 @@ fn exit_is_omitted_from_the_snapshot_when_absent() {
     assert_eq!(exit["code"], 0);
 }
 
-// ── Reconnect / cancellation race guards (TBE-011) ───────────────────────────
+// ── Reconnect / cancellation race guards ─────────────────────────────────────
 //
 // Fast, deterministic coverage for the "still-current-run" guard and the
 // double-cancel / cancel-after-complete no-ops the reconnect state machine must
@@ -861,7 +861,7 @@ fn exit_is_omitted_from_the_snapshot_when_absent() {
 
 #[test]
 fn stale_reconnect_failed_after_cancel_does_not_resurrect_the_loop() {
-    // Regression (TBE-011): user hits Stop mid-attempt, then the superseded
+    // Regression: user hits Stop mid-attempt, then the superseded
     // in-flight connect finally errors and the redrive folds `reconnectFailed`.
     // A `Failure` from a non-`Connecting` loop is a reducer no-op; the store must
     // honour that and leave the user-cancelled `Disconnected` state intact rather
@@ -887,7 +887,7 @@ fn stale_reconnect_failed_after_cancel_does_not_resurrect_the_loop() {
 
 #[test]
 fn stale_reconnect_failed_after_a_successful_connect_is_a_noop() {
-    // Regression (TBE-011): a newer attempt already reconnected the tab
+    // Regression: a newer attempt already reconnected the tab
     // (`Connected`) when an older, superseded attempt errors late. The stale
     // failure must not knock a live session back into `Reconnecting`.
     let store = deterministic_store();
@@ -956,7 +956,7 @@ fn double_cancel_reconnect_is_idempotent() {
     assert_eq!(s.reconnect.phase, ReconnectPhase::Idle);
 }
 
-// ── Phantom-resurrection guard after remove (SM-006) ─────────────────────────
+// ── Phantom-resurrection guard after remove ──────────────────────────────────
 //
 // Only the `connect` fold creates a region entry. Every post-lifecycle fold must
 // be a no-op for an id the store no longer tracks, so a late/async event arriving
@@ -966,7 +966,7 @@ fn double_cancel_reconnect_is_idempotent() {
 #[test]
 fn a_late_dropped_after_remove_does_not_resurrect_a_phantom_entry() {
     // The user closed the tab (`remove`); a genuine link drop for that gone tab
-    // lands late. It must not re-create the entry (SM-006).
+    // lands late. It must not re-create the entry.
     let store = deterministic_store();
     store.connect("s1");
     store.connected("s1");
@@ -985,7 +985,7 @@ fn a_late_dropped_after_remove_does_not_resurrect_a_phantom_entry() {
 fn a_late_session_lost_after_remove_does_not_resurrect_a_phantom_entry() {
     // A resilient agent tab was closed (`remove`) while its recovery was still in
     // flight; the agent later reports the live session unrecoverable. The
-    // `session_lost` fold must not re-create a phantom entry (SM-006).
+    // `session_lost` fold must not re-create a phantom entry.
     let store = deterministic_store();
     store.connect("tab-1");
     store.connected("tab-1");
@@ -1002,7 +1002,7 @@ fn a_late_session_lost_after_remove_does_not_resurrect_a_phantom_entry() {
 
 #[test]
 fn late_post_lifecycle_folds_after_remove_never_resurrect_the_entry() {
-    // The full set of post-lifecycle folds SM-006 converts to no-op-on-unknown:
+    // The full set of post-lifecycle folds that are a no-op on an unknown session:
     // each, arriving after `remove`, must leave the session absent. (`connect` is
     // deliberately excluded — it is the one fold that legitimately creates.)
     for fold in [
@@ -1071,7 +1071,7 @@ fn cancel_reconnect_after_giveup_lands_the_user_dismissed_idle_state() {
     assert_eq!(s.end_reason, Some(EndReason::User));
 }
 
-// ── Single-attach eviction (SM-003) ──────────────────────────────────────────
+// ── Single-attach eviction ───────────────────────────────────────────────────
 //
 // Maintainer decision (2026-09-26): only one desktop controls a daemon session at
 // a time. The desktop that loses control folds the explicit, sticky `Evicted`
@@ -1304,7 +1304,7 @@ fn a_plugin_exit_for_an_unknown_session_is_a_noop() {
     assert!(store.get("ghost").is_none());
 }
 
-// ── SM2-002 (#4305): agent-recovery folds respect the current status ────────
+// ── (#4305): agent-recovery folds respect the current status ────────────────
 
 /// Every status a recovery fold may find a tab in, built from a fresh entry.
 fn store_with_status(id: &str, status: SessionStatus) -> SessionLifecycleStore {

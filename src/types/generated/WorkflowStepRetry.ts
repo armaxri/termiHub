@@ -2,7 +2,7 @@
 import type { WorkflowRetryBackoff } from "./WorkflowRetryBackoff";
 
 /**
- * A bounded retry policy for one step (PROD-045). Purely persisted here; the
+ * A bounded retry policy for one step. Purely persisted here; the
  * frontend runner clamps `count` and the delay to its named safety caps.
  */
 export type WorkflowStepRetry = { 

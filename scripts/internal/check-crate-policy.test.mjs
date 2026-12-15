@@ -123,7 +123,7 @@ describe("findProblems", () => {
     expect(problems.some((p) => p.startsWith("Cargo.toml [profile.release]"))).toBe(true);
   });
 
-  it("fails when the sidecar release profile omits overflow-checks (PKG2-008)", () => {
+  it("fails when the sidecar release profile omits overflow-checks", () => {
     const sidecar = SIDECAR.replace("overflow-checks = true\n", "");
     const problems = findProblems(repo({ standaloneManifests: { "rdp-sidecar": sidecar } }));
     expect(problems).toEqual([
@@ -139,7 +139,7 @@ describe("findProblems", () => {
     expect(problems[0]).toContain("strip");
   });
 
-  it("fails when a crate root lacks the no-panic header (TOOL2-002)", () => {
+  it("fails when a crate root lacks the no-panic header", () => {
     const problems = findProblems(
       repo({
         crateRoots: {

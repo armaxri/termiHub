@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fail when a skip still cites a tracker that is closed (#7322, audit T-09).
+// Fail when a skip still cites a tracker that is closed (#7322).
 //
 // A skip or an expected failure that waits for a fix names the issue it waits
 // for. When that issue closes, the skip has to go, and nothing checked that:

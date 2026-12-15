@@ -38,8 +38,8 @@ pub fn is_port_reachable(port: u16) -> bool {
         .unwrap_or(false)
 }
 
-/// Env var that flips a missing fixture from a silent skip to a hard failure
-/// (TBE-006). A CI lane that brings the sftp-stress fixture up sets it (`=1`)
+/// Env var that flips a missing fixture from a silent skip to a hard failure.
+/// A CI lane that brings the sftp-stress fixture up sets it (`=1`)
 /// so an absent/broken container reds the lane instead of skipping to a false
 /// green.
 pub const REQUIRE_DOCKER_ENV: &str = termihub_core::test_fixtures::REQUIRE_DOCKER_ENV;
@@ -53,7 +53,7 @@ pub fn docker_required() -> bool {
 /// `termihub_core::test_fixtures::require_reported` (#4544). Returns `true` to
 /// run; `false` after a visible `SKIPPED:` line when the fixture is absent and
 /// not required; **panics** when absent but required (`TERMIHUB_REQUIRE_DOCKER`
-/// set), so a Docker-backed lane reds instead of going falsely green (TBE-006).
+/// set), so a Docker-backed lane reds instead of going falsely green.
 pub fn require_fixture(reachable: bool, required: bool, port: u16) -> bool {
     termihub_core::test_fixtures::require_reported(
         reachable,
@@ -65,7 +65,7 @@ pub fn require_fixture(reachable: bool, required: bool, port: u16) -> bool {
         format_args!(
             "fixture unavailable: sftp-stress container not reachable on \
              port {port} but {REQUIRE_DOCKER_ENV} is set — a missing/broken \
-             fixture is a hard failure here, not a skip (TBE-006)"
+             fixture is a hard failure here, not a skip"
         ),
     )
 }
@@ -106,8 +106,8 @@ pub fn trust_fixture_host_keys() {
 /// Skip *or hard-fail* the current test based on the sftp-stress container's
 /// port. Not reachable normally prints a visible `SKIPPED:` line and returns —
 /// but under `TERMIHUB_REQUIRE_DOCKER=1` it panics instead, so an absent/broken
-/// fixture reds a Docker-backed lane rather than skipping to a false green
-/// (TBE-006). See [`require_fixture`].
+/// fixture reds a Docker-backed lane rather than skipping to a false green.
+/// See [`require_fixture`].
 macro_rules! require_sftp_stress {
     ($port:expr) => {
         // Trust the loopback fixture host key before connecting, so the strict
@@ -160,7 +160,7 @@ impl RecordingSink {
     }
 
     /// Whether any recorded event carried the given rich queue state — used to
-    /// confirm a pause actually landed mid-transfer (PROD-0012).
+    /// confirm a pause actually landed mid-transfer.
     pub fn saw_state(&self, state: TransferStateTag) -> bool {
         self.events
             .lock()

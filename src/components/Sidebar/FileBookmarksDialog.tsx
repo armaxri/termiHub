@@ -18,7 +18,7 @@ export interface FileBookmarksDialogProps {
 }
 
 /**
- * Manage one connection's file-browser bookmarks (PROD-007, #3558): open,
+ * Manage one connection's file-browser bookmarks (#3558): open,
  * rename inline (Enter saves, Escape or leaving the field cancels) and remove.
  */
 export function FileBookmarksDialog({

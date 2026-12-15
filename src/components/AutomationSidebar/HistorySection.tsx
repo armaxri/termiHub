@@ -251,7 +251,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 disabled={clearDisabled}
                 onClick={() => setConfirmClear(true)}
               >
-                {/* It names what it clears (#6247, R-016): the shown runs, or all. */}
+                {/* It names what it clears (#6247): the shown runs, or all. */}
                 {automationId
                   ? t("automationHistory.clear.filtered")
                   : t("automationHistory.clear.all")}
@@ -262,7 +262,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
       />
       {last ? (
         // On a line of its own, as the Schedules' trouble: the header keeps its
-        // words however narrow (C-002, C-022). It opens the runs.
+        // words however narrow. It opens the runs.
         <button
           type="button"
           className="automation-history__last"
@@ -323,7 +323,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
         message={clearWords.message}
         confirmLabel={clearWords.confirm}
         // The clear the header action named is the dialog's one danger action
-        // (#6247, R-015); nothing wider sits beside it (#6318).
+        // (#6247); nothing wider sits beside it (#6318).
         confirmVariant="danger-filled"
         testIdBase="automation-history-clear-confirm"
         onConfirm={handleConfirm}

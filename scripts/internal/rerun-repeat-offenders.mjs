@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Repeat-offender rule for the nightly rerun budget (#7322, audit T-11).
+// Repeat-offender rule for the nightly rerun budget (#7322).
 //
 // The bulk integration lanes run `--reruns 2`, and a test that passes on a
 // retry is green. The per-lane budget (tests/system/rerun-budget.d/) bounds

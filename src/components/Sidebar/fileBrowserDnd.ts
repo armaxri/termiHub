@@ -4,7 +4,7 @@ import type { FileEntry } from "@/types/connection";
 import { planFileDrop } from "@/utils/fileDragMove";
 
 /**
- * dnd-kit payloads for file-browser drag-to-move (PROD-006). Pointer-driven
+ * dnd-kit payloads for file-browser drag-to-move. Pointer-driven
  * dnd-kit is used (as for the connection tree and tabs) rather than HTML5 drag
  * events, because Tauri's native OS-file drop handler swallows HTML5 drag events
  * on some platforms — OS→app uploads keep using `useOsFileDrop`.

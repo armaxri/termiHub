@@ -1,4 +1,4 @@
-//! Report a sidecar panic as one `ERROR` log line (#4320, OBS2-003).
+//! Report a sidecar panic as one `ERROR` log line (#4320).
 //!
 //! The sidecar's stderr is piped into the desktop log, which reads it one line
 //! at a time. Rust's default panic output spans several lines (a header, the

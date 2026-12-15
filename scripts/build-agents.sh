@@ -63,7 +63,7 @@ set_agent_build_env() {
 # `shasum -a 256` (macOS). Runs in the binary's directory so the sidecar records
 # a bare file name rather than a full path.
 #
-# Returns non-zero -- and the caller FAILS the target (WA-CI-036) -- when no
+# Returns non-zero -- and the caller FAILS the target -- when no
 # hashing tool exists, the write fails, or the sidecar ends up empty: the
 # sidecar feeds core/build.rs (#1762), the update checksum, and the .sig flow,
 # so a silently missing one must never pass as a successful build.
@@ -89,7 +89,7 @@ write_checksum() {
     }
 }
 
-# Post-build gate (WA-CI-036): every binary reported as built must have a
+# Post-build gate: every binary reported as built must have a
 # non-empty "<binary>.sha256" sidecar. Prints one line per missing sidecar and
 # returns the number missing (0 = all present).
 verify_checksum_sidecars() {
@@ -103,7 +103,7 @@ verify_checksum_sidecars() {
     return "$missing"
 }
 
-# Write (or clear) the "<binary>.sig" update-signature sidecar (AGT-005, #3213).
+# Write (or clear) the "<binary>.sig" update-signature sidecar (#3213).
 # With --sign-key, sign via scripts/internal/agent-update-signing.sh (the same
 # pipeline release.yml uses; the key must match agent/keys/update-signing.pub.pem).
 # Without it, remove any stale .sig so an old signature is never paired with
@@ -244,8 +244,8 @@ Options:
                      release agent that still carries the env-gated update test hook
                      (`--features test-hooks`); OFF for every real release build.
   --sign-key <pem>   Also write a <binary>.sig update signature with this Ed25519
-                     private key (must match agent/keys/update-signing.pub.pem;
-                     AGT-005). Without it any stale .sig next to the binary is removed.
+                     private key (must match agent/keys/update-signing.pub.pem).
+                     Without it any stale .sig next to the binary is removed.
   --help, -h         Show this help message
 
 Every built agent is checked for test-only artifacts (#4554): the TEST-ONLY
@@ -624,7 +624,7 @@ else
     done
 fi
 
-# --- Checksum sidecar gate (WA-CI-036) ---
+# --- Checksum sidecar gate ---
 if [ "${#produced[@]}" -gt 0 ]; then
     missing_sidecars=0
     verify_checksum_sidecars "${produced[@]}" || missing_sidecars=$?

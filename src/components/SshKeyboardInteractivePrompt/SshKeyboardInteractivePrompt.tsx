@@ -19,7 +19,7 @@ function promptLabel(prompt: string, index: number): string {
 }
 
 /**
- * Global SSH keyboard-interactive dialog (#3371, PARITY-010): answers OTP / 2FA
+ * Global SSH keyboard-interactive dialog (#3371): answers OTP / 2FA
  * / PAM challenge prompts sent by an SSH server during authentication.
  *
  * The SSH auth exchange emits `ssh-keyboard-interactive-prompt` with the

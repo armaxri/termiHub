@@ -1,9 +1,9 @@
 //! The one current-user SID / protected-DACL helper for termiHub's per-user
-//! Windows endpoints (#4322, DUP2-004).
+//! Windows endpoints (#4322).
 //!
 //! Every local endpoint that must be reachable by the current user only — the
-//! core local-IPC named pipes (AGT-022), the agent's ssh-agent relay pipe
-//! (AGT2-005) and the plugin runner's private channel pipe (#4201) — gets its
+//! core local-IPC named pipes, the agent's ssh-agent relay pipe
+//! and the plugin runner's private channel pipe (#4201) — gets its
 //! security descriptor from here, so a hardening fix lands in all of them at once.
 //!
 //! * [`dacl_sddl`] builds the SDDL for a **protected** DACL (`D:P`, so nothing is
@@ -18,7 +18,7 @@
 //!   per-user policy compares; [`DaclSummary`] reads a DACL back so tests can
 //!   assert exactly which ACEs an object carries.
 
-// TOOL-010: enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
+// Enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
 // policy (see `.claude/CLAUDE.md` -> Rust). Denied for non-test builds; test code
 // (`#[cfg(test)]` modules and `tests/` crates) is exempt via `not(test)`.
 // scripts/internal/check-crate-policy.mjs fails CI if a crate root drops it.

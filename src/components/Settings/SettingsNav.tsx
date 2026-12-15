@@ -104,7 +104,7 @@ export function SettingsNav<T extends string = string>({
     const isActive = cat.id === activeCategory;
     const isHighlighted = highlightedCategories ? highlightedCategories.has(cat.id as T) : true;
     // During a search the matches are what stands out, not the page shown before
-    // it: a kept selection read as "your result is here" (#5860, G-001).
+    // it: a kept selection read as "your result is here" (#5860).
     const showsActive = isActive && !highlightedCategories;
     const mark = attention?.[cat.id as T];
     // The dot is hidden from assistive tech; the tab's name says it instead,
@@ -256,7 +256,7 @@ export function SettingsNav<T extends string = string>({
                   />
                   <span className="settings-nav__group-name">
                     {group.label}
-                    {/* Folded, it says what it holds (#5860, G-007). */}
+                    {/* Folded, it says what it holds (#5860). */}
                     {!open && (
                       <span
                         className="settings-nav__group-contents"

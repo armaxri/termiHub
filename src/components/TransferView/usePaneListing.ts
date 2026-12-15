@@ -56,7 +56,7 @@ function resolveListedPath(requested: string, entries: FileEntry[]): string {
 }
 
 /**
- * The listing of one transfer-view pane (PROD-007, #3558). The local pane
+ * The listing of one transfer-view pane (#3558). The local pane
  * lists the local disk; the remote pane lists `sessionId` through the session
  * file browser and resets when the session changes. A slower, older listing
  * never overwrites a newer one. The pane keeps a Back/Forward history of the

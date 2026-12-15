@@ -174,7 +174,7 @@ mod ffi_safety_check {
     const _: PluginStatPathFn = _stat_path;
     const _: PluginListDirFn = _list_dir;
 
-    // Host-services callback shapes (ABI 1.1, PLG-014).
+    // Host-services callback shapes (ABI 1.1).
     unsafe extern "C" fn _services_ref(_c: *mut core::ffi::c_void) {}
     unsafe extern "C" fn _services_log(
         _c: *mut core::ffi::c_void,

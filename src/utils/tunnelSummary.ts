@@ -1,7 +1,7 @@
 /**
  * Shared, pure tunnel presentation helpers used by every surface that lists
  * tunnels — the Services view and the connection editor's "SSH tunnels"
- * section (PROD-023) — so both describe and guard a tunnel identically.
+ * section — so both describe and guard a tunnel identically.
  */
 import { t, tf } from "@/i18n/catalog";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";

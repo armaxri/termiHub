@@ -38,7 +38,7 @@ const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
  *
  * Chips are pill-shaped to distinguish them from file-tab-shaped terminal tabs.
  * With a single group there is nothing to switch to, so no chip renders: a lone
- * "Main" pill read as a tab above an empty tab row (#5849, R-023). The add
+ * "Main" pill read as a tab above an empty tab row (#5849). The add
  * control then reads "New tab group" in words, and once chips show it is an
  * icon after them. Either way its glyph is a stack, never a "+": the toolbar's
  * only "+" opens a new terminal. The control stays rendered in both states
@@ -94,7 +94,7 @@ export function TabGroupChips() {
   );
 
   // Both the chip X and the "Close group" item go through the shared guard, which
-  // confirms before ending the group's live sessions or unsaved editors (UX2-001).
+  // confirms before ending the group's live sessions or unsaved editors.
   const handleClose = useCallback((groupId: string, e: React.SyntheticEvent) => {
     e.stopPropagation();
     closeTabGroupGuarded(groupId);
@@ -317,7 +317,7 @@ function TabGroupChip({
     id: group.id,
   });
 
-  // Keyboard close (A11Y2-011): the X is a pointer-only glyph (a button nested
+  // Keyboard close: the X is a pointer-only glyph (a button nested
   // in the chip button is invalid), so Delete/Backspace on the focused chip
   // closes the group through the same guarded path.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -390,7 +390,7 @@ function TabGroupChip({
             {/* Above the chip: beside it, it would lie on the next chips. */}
             <CutName text={group.name} siblings={siblingNames} tooltip side="top" />
           </span>
-          {/* Pointer-only close glyph, hidden from assistive tech (A11Y2-011):
+          {/* Pointer-only close glyph, hidden from assistive tech:
               keyboard users press Delete on the chip or use "Close group". */}
           {canClose && (
             <span

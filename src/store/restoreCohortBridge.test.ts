@@ -36,7 +36,7 @@ describe("restoreCohortRegion", () => {
   });
 });
 
-describe("version guard (FES-006)", () => {
+describe("version guard", () => {
   afterEach(() => {
     // Reset the module-level cached view + version guard so the emit tests below do
     // not leak state into other cases.

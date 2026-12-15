@@ -1,5 +1,5 @@
 //! SFTP transfer executor — drives the queue state machine around a dedicated
-//! [`SftpTransferChannel`] copy (product feature PROD-0012).
+//! [`SftpTransferChannel`] copy.
 //!
 //! This is the SFTP counterpart to the FTP executor (`run_ftp_transfer`). It
 //! replaced the desktop's original single-shot, cancel-only chunked copy
@@ -12,7 +12,7 @@
 //! [`SftpFileBrowser`], so the browsing session stays live during a transfer
 //! and a broken channel is re-established transparently on retry.
 //!
-//! **Resume (PROD-0012, hardened by PARITY-004 / #3567).** A paused or retried
+//! **Resume (hardened by #3567).** A paused or retried
 //! transfer resumes from the byte offset already at the destination. Before
 //! **every** attempt the resume point is re-verified on that attempt's own
 //! channel (`apply_resume_gate` over the pure
@@ -48,7 +48,7 @@ use crate::files::copy::CopyPhase;
 /// Log label for the shared attempt orchestration.
 const BACKEND: &str = "SFTP";
 
-/// Core-internal error type for the SFTP transfer executor (DUP-026 slice 2b).
+/// Core-internal error type for the SFTP transfer executor.
 ///
 /// It never escapes: all three public executors return `()`, and this type only
 /// carries phase/context text into the throttled `transfer-progress` message via
@@ -61,7 +61,7 @@ enum SftpTransferError {
     Ssh(String),
 }
 
-/// The resume protocol (PROD-0012), shared with the remote→remote copy.
+/// The resume protocol, shared with the remote→remote copy.
 pub use super::remote_copy::{ResumeMode, DEFAULT_RESUME_MODE};
 
 /// Map a chunked-copy phase error to a [`SftpTransferError`], preserving the text.
@@ -265,7 +265,7 @@ async fn run_attempts(
             }
         };
 
-        // Re-verify the resume point on this attempt's channel (PARITY-004).
+        // Re-verify the resume point on this attempt's channel.
         if resume_mode == ResumeMode::RestartOnly {
             cursor.offset = 0;
         } else {
@@ -456,7 +456,7 @@ async fn plan_upload(
 }
 
 /// Drive a queued SFTP transfer to a terminal state on the rich queue model,
-/// emitting `transfer-progress` throughout (PROD-0012).
+/// emitting `transfer-progress` throughout.
 ///
 /// Consumes the handle registered via [`TransferRegistry::enqueue`]; drops the
 /// registry entry on completion. Mirrors the FTP executor `run_ftp_transfer`, so
@@ -497,7 +497,7 @@ pub async fn run_sftp_transfer(
     };
     handle.set_in_place(remote.in_place() && direction == TransferDirection::Upload);
     // Establish the source identity + total up front so progress/ETA are
-    // meaningful and a later resume can detect a changed source (PARITY-004).
+    // meaningful and a later resume can detect a changed source.
     // The probe is cancel-aware and bounded (#4672): a cancel or a dead
     // connection leaves the source unknown and falls through to
     // `drive_transfer`, which settles a cancel exactly once.
@@ -561,7 +561,7 @@ pub async fn run_sftp_transfer(
 }
 
 /// Drive a queued **remote→remote** SFTP copy to a terminal state on the rich
-/// queue model (product feature PROD-0013).
+/// queue model.
 ///
 /// A thin wrapper over the generic
 /// [`run_remote_copy`](super::remote_copy::run_remote_copy) with an SFTP session

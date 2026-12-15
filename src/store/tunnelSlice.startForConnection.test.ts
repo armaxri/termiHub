@@ -1,5 +1,5 @@
 /**
- * Per-connection port forwards (PROD-023): `startConnectionTunnels` and the
+ * Per-connection port forwards: `startConnectionTunnels` and the
  * on-connect hook that calls it.
  *
  * - The slice dispatches `tunnel.startForConnection` only when at least one
@@ -132,7 +132,7 @@ function seedTab(connectionId: string | undefined, contentType: TerminalTab["con
   seedLayoutState({ rootPanel: leaf, activePanelId: "leaf-1" });
 }
 
-describe("tunnelSlice — startConnectionTunnels (PROD-023)", () => {
+describe("tunnelSlice — startConnectionTunnels", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     clientHooks.listener = null;

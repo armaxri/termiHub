@@ -510,7 +510,7 @@ mod tests {
         );
     }
 
-    /// Regression for CORE-004/TBE-001: a command killed by a signal (SSH sends
+    /// Regression: a command killed by a signal (SSH sends
     /// `exit-signal`, never `exit-status`) must be reported as a **failure**,
     /// not the default exit `0` that would read as success on the elevated-write
     /// / probe paths.
@@ -585,7 +585,7 @@ mod tests {
         assert_eq!(exit_status_to_i32(u32::MAX), i32::MAX);
     }
 
-    /// Regression for CORE-005: a server that opens the channel but never sends
+    /// Regression: a server that opens the channel but never sends
     /// EOF/Close must not hang the exec forever — the bound returns an error.
     #[tokio::test]
     async fn bounded_exec_times_out_on_a_stalled_channel() {

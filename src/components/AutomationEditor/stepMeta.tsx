@@ -95,7 +95,7 @@ export function offeredStepKinds(experimental: boolean, nested = false): Offered
 }
 
 /**
- * The comparison operators of a workflow condition (PROD-0044), in the order
+ * The comparison operators of a workflow condition, in the order
  * they appear in the operator picker.
  */
 export const WORKFLOW_CONDITION_OPS: readonly WorkflowComparisonOp[] = [
@@ -127,7 +127,7 @@ export function stepKindIcon(kind: AutomationStepKind): ComponentType<{ size?: n
   return isKnownStepKind(kind) ? STEP_ICONS[kind] : CircleHelp;
 }
 
-/** What each kind does, in the words of the "Add step" menu (A-028). */
+/** What each kind does, in the words of the "Add step" menu. */
 const STEP_DESCRIPTIONS: Record<AutomationStepKind, string> = {
   "type-keys": "Types keys exactly as you press them",
   "send-command": "Types a command and presses Enter",
@@ -151,7 +151,7 @@ export const UNKNOWN_STEP_REASON =
   "Will not run: a newer version of termiHub made this step, and this one does not know it. " +
   "Nothing of the automation runs until you update termiHub or delete the step.";
 
-/** Why a "Run local process" step does not run while the switch is off (A-031). */
+/** Why a "Run local process" step does not run while the switch is off. */
 export const LOCAL_PROCESS_STEP_REASON =
   "Will not run: local programs are experimental and switched off. " +
   `Nothing of the automation runs until you turn on ${EXPERIMENTAL_SETTING_PATH} or delete the step.`;
@@ -251,7 +251,7 @@ function typingNotes(step: Extract<AutomationStep, { kind: "type-keys" }>): stri
 
 /**
  * Short notes for a collapsed row: a Type keys step's keys and speed, and the
- * step's failure policy (PROD-045) when it has one.
+ * step's failure policy when it has one.
  */
 export function stepNotes(step: AutomationStep): string[] {
   const notes = step.kind === "type-keys" ? typingNotes(step) : [];

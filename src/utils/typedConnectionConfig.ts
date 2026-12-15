@@ -3,7 +3,7 @@ import type { JumpHostConfig } from "@/types/connection";
 
 /**
  * A frontend-typed *view* over a {@link ConnectionConfig}'s schema-driven
- * settings bag (FEC-008 follow-up, #3083).
+ * settings bag (#3083).
  *
  * The persisted {@link ConnectionConfig} is generated from the Rust source of
  * truth (`src-tauri/src/terminal/backend.rs`) as
@@ -11,7 +11,7 @@ import type { JumpHostConfig } from "@/types/connection";
  * plain string and the per-type settings are unstructured JSON, because the
  * concrete field set is driven by the backend's JSON schemas (`DynamicForm`) and
  * plugins can register arbitrary types. A **generated** discriminated union of
- * every per-type shape (audit DUP-030) would need the backend to stop storing
+ * every per-type shape would need the backend to stop storing
  * the bag as unstructured JSON, so it stays out of scope here.
  *
  * What *is* typeable without drift is the fixed set of **built-in** connection
@@ -112,7 +112,7 @@ export interface DockerConnectionConfigFields {
   /**
    * How the session gets its container: `"new"` (default) creates and runs a
    * fresh container from `image`; `"existing"` execs into the already-running
-   * container named by `existingContainer` (PROD-016); `"compose"` execs into
+   * container named by `existingContainer`; `"compose"` execs into
    * the running container of the Compose service named by `composeService`
    * (#3784).
    */

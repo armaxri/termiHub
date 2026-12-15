@@ -1,4 +1,4 @@
-//! Committing a prepared restore (PROD-068): stage the chosen store files,
+//! Committing a prepared restore: stage the chosen store files,
 //! import the credentials as one batch, then commit with a single directory
 //! rename. Any failure before the commit discards the staging directory and
 //! puts the credentials back. The committed files are swapped into place on

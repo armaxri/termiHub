@@ -1,11 +1,11 @@
 /**
- * Branch-coverage suite (TFE-005 / #3217) for the missing-entity and
+ * Branch-coverage suite (#3217) for the missing-entity and
  * pane-too-small guard branches in `appStore`'s panel-tree mutation actions that
  * the existing layout suites leave dark:
  *
  *  - `moveTab`: the `!sourceLeaf` (stale drag-source panel) and `!tab` (stale
  *    drag tab id) early returns, plus the same-panel no-op.
- *  - `splitPanel` / `splitPanelWithTab`: the PROD-060 "pane too small to split"
+ *  - `splitPanel` / `splitPanelWithTab`: the "pane too small to split"
  *    soft guard (toast + no-op) on both the keyboard split and the edge-drop.
  *  - `splitPanelWithTab`: the center-drop and edge-drop `!sourceLeaf` / `!tab`
  *    early returns.
@@ -129,7 +129,7 @@ describe("appStore.moveTab — missing-entity guards", () => {
   });
 });
 
-describe("appStore.splitPanel — pane-too-small soft guard (PROD-060)", () => {
+describe("appStore.splitPanel — pane-too-small soft guard", () => {
   it("refuses to split a pane already below the minimum share and surfaces a toast", () => {
     // pSmall holds only 5% of the width — half of that is below MIN_USABLE_PANE_PERCENT.
     const root: PanelNode = {

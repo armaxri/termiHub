@@ -63,7 +63,7 @@ export function biometricConditionsText(method: string): string {
 }
 
 /**
- * Settings ▸ Passwords ▸ "Unlock with Touch ID / Windows Hello" (PROD-064).
+ * Settings ▸ Passwords ▸ "Unlock with Touch ID / Windows Hello".
  *
  * Only rendered where the OS supports biometric verification. Turning it on
  * needs the master password **and** a successful OS verification; turning it

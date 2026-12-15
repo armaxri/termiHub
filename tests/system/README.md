@@ -316,14 +316,14 @@ Point at an arbitrary binary (e.g. a bundle in a non-standard location) with
 > bridge fails at once with `MissingTestBridgeError` instead of timing out with
 > "no app connected to the bridge".
 >
-> - **`--features test-bridge` + `VITE_TEST_BRIDGE=1` (SEC-005):** the WebSocket
+> - **`--features test-bridge` + `VITE_TEST_BRIDGE=1`:** the WebSocket
 >   bridge and its CSP relaxation are compiled out of release builds, and the
 >   frontend ignores the activation signals in a production build unless
 >   `VITE_TEST_BRIDGE=1`. Both are required for the bridge to connect. The
 >   bridge's CSP relaxation re-adds, at startup, only the loopback `ws://` its
 >   client needs (the production CSP drops it, #2059); there is no separate
 >   `--config` CSP overlay any more (#3628).
-> - **`--features mock-remote-desktop` (DEAD-001):** a test/demo backend must not
+> - **`--features mock-remote-desktop`:** a test/demo backend must not
 >   ship in a release, so a hand-run `pnpm tauri build` no longer registers the
 >   "Mock Remote Desktop" connection type; this opts it back in.
 >
@@ -786,7 +786,7 @@ ids that are not stable. Tab lookups use the `TabsUi` mixin's
   dir. `run_cli(args, binary=…)` runs another copy of the app against the same
   config dir. `termihub_harness.moved_binary` stages such a copy and only allows
   real registration on Linux or on CI; see `tests/test_shell_integration_moved.py`
-  (#3691, SI-5/6/7). `termihub_harness.shell_artifacts` reads back the
+  (#3691). `termihub_harness.shell_artifacts` reads back the
   registration itself (HKCU keys, Quick Action bundles, Linux file-manager
   surfaces), guards real-HKCU writes and serialises real registration across
   xdist workers; see `tests/test_shell_integration_artifacts.py` (#4963).

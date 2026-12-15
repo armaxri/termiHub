@@ -1,4 +1,4 @@
-//! The unified **auto-reconnect** connection setting (PARITY-008).
+//! The unified **auto-reconnect** connection setting.
 //!
 //! Every connection type that supports automatically recovering a dropped
 //! connection exposes it under **one** settings key, [`AUTO_RECONNECT_KEY`]
@@ -79,7 +79,7 @@ pub const TERMINAL_AUTO_RECONNECT_TYPES: &[&str] = &["ssh", "serial", "telnet"];
 ///   network device, so retrying a closed session unasked is surprising. It is
 ///   opt-in per connection.
 /// - **Every other type is on** ([`AUTO_RECONNECT_DEFAULT`]): SSH and the
-///   graphical types as before (PARITY-008), and **`serial`**, which reopens its
+///   graphical types as before, and **`serial`**, which reopens its
 ///   port after a USB adapter drops — Tera Term's COM-port auto-reconnect.
 ///
 /// Telnet never auto-reconnected before #5390, so its new default keeps every

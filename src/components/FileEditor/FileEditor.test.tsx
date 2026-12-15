@@ -78,7 +78,7 @@ function installBackend(handlers: CommandHandlers = {}): FakeBackend {
 
 /**
  * Encode text the way `session_read_file` returns it over IPC: base64 of the
- * file's raw bytes (PERF-002 — file bytes cross IPC as a compact base64 string,
+ * file's raw bytes (file bytes cross IPC as a compact base64 string,
  * not a JSON number-array).
  */
 function toB64(text: string): string {
@@ -1648,7 +1648,7 @@ describe("FileEditor — SFTP-backed session tab reaches SFTP parity (#2420)", (
   });
 });
 
-describe("FileEditor — FTP writability hint + editing limits (PROD-015)", () => {
+describe("FileEditor — FTP writability hint + editing limits", () => {
   const FTP_META: EditorTabMeta = {
     filePath: "/pub/readme.txt",
     isRemote: true,

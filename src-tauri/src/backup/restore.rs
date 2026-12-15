@@ -1,4 +1,4 @@
-//! Backup restore: parse, decrypt, preview, and stage a restore (PROD-068).
+//! Backup restore: parse, decrypt, preview, and stage a restore.
 //!
 //! Restoring is all-or-nothing across every chosen section:
 //!
@@ -67,7 +67,7 @@ const NOT_A_BACKUP: &str = "The file is not a termiHub backup.";
 pub enum OtherFileKind {
     /// A connections export (Export connections), or a connections store file.
     ConnectionsExport,
-    /// A password file from Export vault in an older termiHub (PROD-063).
+    /// A password file from Export vault in an older termiHub.
     VaultExport,
 }
 

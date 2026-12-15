@@ -1,5 +1,5 @@
 /**
- * Test Connection credential resolution (#3284, UX-007 follow-up).
+ * Test Connection credential resolution (#3284).
  *
  * Test probes a connection without saving it. When the live form does not carry
  * the secret (a stored-vault password, or a passphrase-protected key), Test must

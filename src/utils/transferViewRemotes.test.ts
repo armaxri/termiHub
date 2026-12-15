@@ -1,4 +1,4 @@
-/** Which open tabs can back the transfer view's remote pane (PROD-007, #3558). */
+/** Which open tabs can back the transfer view's remote pane (#3558). */
 import { describe, it, expect } from "vitest";
 import type { ConnectionTypeInfo } from "@/services/api";
 import type { TabContent } from "@/types/terminal";

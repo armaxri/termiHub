@@ -462,7 +462,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     );
   });
 
-  describe("unsaved editors (UX2-003)", () => {
+  describe("unsaved editors", () => {
     const dirtyEditors = [{ tabId: "e1", title: "nginx.conf" }];
 
     it("lists each unsaved editor as discarded when there is no window to move to", () => {

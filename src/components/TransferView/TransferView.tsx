@@ -67,7 +67,7 @@ function useQueueCapable(sessionId: string | null): boolean {
 const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 4 } };
 
 /**
- * The dual-pane local ↔ remote transfer view (PROD-007, #3558). The local disk
+ * The dual-pane local ↔ remote transfer view (#3558). The local disk
  * on the left, one remote session on the right; copy between them with the
  * arrow buttons, F5 in a focused list, or by dragging rows onto the other pane.
  * Copies run through the transfer queue (progress, pause, cancel, retry shown

@@ -40,11 +40,11 @@ import {
 import { lastSessionInputAt, whenSessionInputOpen } from "@/services/sessionInputGate";
 
 /**
- * Regression for FES-003: `closeTab` prunes ~15 parallel per-tab `Record<tabId,…>`
+ * Regression: `closeTab` prunes ~15 parallel per-tab `Record<tabId,…>`
  * maps, but `terminalForceFreshReconnect` was absent from the prune list, so its
  * entry was stranded when the tab closed. This asserts the entry is removed.
  */
-describe("closeTab prunes per-tab maps (FES-003)", () => {
+describe("closeTab prunes per-tab maps", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
   });
@@ -93,7 +93,7 @@ describe("closeTab prunes per-tab maps (FES-003)", () => {
 });
 
 /**
- * #7329 (REL-28): module state keyed by the tab or its session lives outside
+ * #7329: module state keyed by the tab or its session lives outside
  * the store, so `closeTab`'s prune list cannot reach it. The store's departed
  * watcher drops it once the tab stayed closed.
  */

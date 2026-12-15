@@ -1,5 +1,5 @@
 //! The authoritative, shared agents state behind the `agents` projection
-//! region (#2226, Phase 5 of #2139).
+//! region (#2226, #2139).
 //!
 //! Models the agents slice the frontend currently drives in `appStore`: the
 //! ordered `remoteAgents` list (each agent's persisted config/settings plus its
@@ -37,9 +37,9 @@ use crate::connection::config::FavoriteConnectionDetails;
 /// The live connection state of a configured agent — mirrors the frontend
 /// `RemoteAgentDefinition["connectionState"]` union. Written only by the
 /// backend-authoritative `agent.status` transition (the single-writer rule the
-/// frontend documents as G4/#1234).
+/// frontend documents as #1234).
 ///
-/// SM-020 slice 4 unified this onto the canonical
+/// Unified this onto the canonical
 /// [`SessionStatus`](termihub_core::connection::lifecycle::SessionStatus): the
 /// four states the agent uses (`disconnected` / `connecting` / `connected` /
 /// `reconnecting`) are exactly four of the canonical variants, so the two enums
@@ -53,10 +53,10 @@ use crate::connection::config::FavoriteConnectionDetails;
 /// projection payload and every frontend badge (`connectionStateLabel` /
 /// `agentStateTone`) are unchanged.
 ///
-/// The agent never emits the canonical terminal error states (`failed` /
-/// `authFailed` / `sessionLost`) or the per-session `evicted` state (SM-003); those fold into the session region
-/// ([`crate::session_projection`] via `fold_agent_session_lost`), so only the
-/// four states above ever reach this field.
+/// The agent never emits the canonical terminal error states (`failed` / `authFailed` /
+/// `sessionLost`) or the per-session `evicted` state; those fold into the session region
+/// ([`crate::session_projection`] via `fold_agent_session_lost`), so only the four states above
+/// ever reach this field.
 pub type AgentConnectionState = termihub_core::connection::lifecycle::SessionStatus;
 
 /// The authoritative record for one configured agent — the render-ready
@@ -96,7 +96,7 @@ pub struct AgentEntry {
     /// Negotiated capabilities once connected; absent until then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<Value>,
-    /// Last terminal error after auto-reconnect exhausted (G3/#1236); absent when
+    /// Last terminal error after auto-reconnect exhausted (#1236); absent when
     /// clear. Surfaced as the Reconnect-button tooltip.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
@@ -226,14 +226,14 @@ struct Inner {
     pending_folders: HashMap<String, Vec<AgentFolder>>,
     pending_definitions: HashMap<String, Vec<AgentDefinition>>,
     /// Whether the ordered `agents` list changed since the last
-    /// [`AgentsStore::drain_delta`] (PERF-006, #2888). The list is a
+    /// [`AgentsStore::drain_delta`] (#2888). The list is a
     /// position-ordered array — `json_patch` diffs arrays index by index, so an
     /// insert / remove / reorder shifts every later index — and is therefore
     /// always republished and diffed **whole** when touched. Over-marking is safe:
     /// an unchanged list diffs to no ops.
     dirty_agents: bool,
     /// Agent ids whose `sessions` / `definitions` / `folders` map entries were
-    /// touched since the last drain (PERF-006, #2888). One set covers all three
+    /// touched since the last drain (#2888). One set covers all three
     /// keyed maps: an id's entry is re-serialized in each of them, so a fold that
     /// touches only one map costs O(that agent's sub-state), never O(region). A
     /// superset of the changed ids is always safe (unchanged entries diff to no
@@ -247,7 +247,7 @@ impl Inner {
         self.agents.iter_mut().find(|a| a.id == id)
     }
 
-    /// Find one agent by id and mark the ordered list dirty (PERF-006) — the
+    /// Find one agent by id and mark the ordered list dirty — the
     /// accessor every per-agent field write goes through, so a field change can
     /// never skip the dirty mark.
     fn touch_agent(&mut self, id: &str) -> Option<&mut AgentEntry> {
@@ -379,7 +379,7 @@ impl AgentsStore {
     }
 
     /// Drain the dirty marks into an [`AgentsDelta`] — the input to the region's
-    /// incremental publish (PERF-006, #2888). Serializes the whole ordered
+    /// incremental publish (#2888). Serializes the whole ordered
     /// `agents` list only if it was touched, plus each touched agent id's entry in
     /// the three keyed maps (`None` when absent, so the diff emits a `remove`).
     /// O(touched sub-state + list-if-touched), not O(region).
@@ -390,7 +390,7 @@ impl AgentsStore {
     /// [`Self::drain_delta`] plus a whole-region [`Self::snapshot`], both taken
     /// under **one** store lock so no fold can land between them (the #3788 /
     /// #3780 pattern). The snapshot is exactly the state the drained delta brings
-    /// the region to — the ground truth for the debug PERF-006 cross-check in
+    /// the region to — the ground truth for the debug cross-check in
     /// [`crate::agents_projection::delta`].
     pub fn drain_delta_with_snapshot(&self) -> (AgentsDelta, Value) {
         let mut inner = self.lock();
@@ -441,7 +441,7 @@ impl AgentsStore {
     /// with the still-present client `agent.*` mirror without drift.
     pub fn reflect_saved_agents(&self, seeds: Vec<SavedAgentSeed>) {
         let mut inner = self.lock();
-        // PERF-006: the list is rebuilt, and any map key may be dropped below.
+        // The list is rebuilt, and any map key may be dropped below.
         inner.dirty_agents = true;
         inner.touch_all_map_keys();
         // Index the current entries by id so surviving agents keep their live status.
@@ -582,7 +582,7 @@ impl AgentsStore {
         }
     }
 
-    // ── Connection status (backend-authoritative single writer, G4/#1234) ─────
+    // ── Connection status (backend-authoritative single writer, #1234) ─────
 
     /// `agent.status` — set one agent's connection state, tracking `lastError`
     /// exactly as `setAgentConnectionState`: record the error on `disconnected`
@@ -605,7 +605,7 @@ impl AgentsStore {
                 AgentConnectionState::Failed
                 | AgentConnectionState::AuthFailed
                 | AgentConnectionState::SessionLost
-                // SM-003: `evicted` is a per-session state (session region), never
+                // `evicted` is a per-session state (session region), never
                 // an agent connection state; same non-clobbering fallback.
                 | AgentConnectionState::Evicted => error.or_else(|| agent.last_error.clone()),
             };
@@ -895,7 +895,7 @@ impl AgentsStore {
         folders: HashMap<String, Vec<AgentFolder>>,
     ) {
         let mut inner = self.lock();
-        // PERF-006: mark every key that could differ — the old set (removals /
+        // Mark every key that could differ — the old set (removals /
         // changes) and the incoming set (adds / changes). A whole-slice replace is
         // the one intrinsically O(region) fold.
         inner.dirty_agents = true;
@@ -949,7 +949,7 @@ impl AgentsStore {
 }
 
 /// The drained, serialized change set of the `agents` region since the previous
-/// [`AgentsStore::drain_delta`] (PERF-006, #2888).
+/// [`AgentsStore::drain_delta`] (#2888).
 #[derive(Debug, Default)]
 pub struct AgentsDelta {
     /// The whole serialized ordered `agents` list, present only if it was

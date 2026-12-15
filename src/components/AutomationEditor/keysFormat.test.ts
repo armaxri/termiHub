@@ -105,7 +105,7 @@ describe("parseMacroStepText", () => {
     expect(parseMacroStepText("a\\\\b")).toEqual({ ok: true, data: "a\\b" });
   });
 
-  it("reads a glyph as its key, and an escaped one as the character itself (A-030)", () => {
+  it("reads a glyph as its key, and an escaped one as the character itself", () => {
     expect(parseMacroStepText("ls⏎⇥⎋")).toEqual({ ok: true, data: "ls\r\t\x1b" });
     expect(parseMacroStepText("\\⏎\\⇥\\⎋")).toEqual({ ok: true, data: "⏎⇥⎋" });
     expect(parseMacroStepText("⌃C⌃d")).toEqual({ ok: true, data: "\x03\x04" });

@@ -91,7 +91,7 @@ struct Control {
     resizes: StdMutex<Vec<(u32, u16, u16)>>,
     /// `(dial number, event)` of every input event a backend received (#3402).
     inputs: StdMutex<Vec<(u32, InputEvent)>>,
-    /// The settings every dial connected with (PROD-026).
+    /// The settings every dial connected with.
     dial_settings: StdMutex<Vec<serde_json::Value>>,
     /// A typed reason the live generation (by dial number) reports on
     /// `fatal_error` once it ended mid-session (#3479).
@@ -497,7 +497,7 @@ async fn drop_reconnects_reattaches_pumps_and_resends_size() {
 
 #[tokio::test(start_paused = true)]
 async fn fixed_resolution_survives_reconnect_without_any_resize() {
-    // PROD-026: a fixed session refuses resize requests, so an auto-reconnect
+    // A fixed session refuses resize requests, so an auto-reconnect
     // has no size to replay and re-dials with the same fixed settings.
     let fixed = serde_json::json!({ "resolutionMode": "fixed", "width": 1024, "height": 768 });
     let h = open(fixed.clone(), vec![Dial::Ok]).await;

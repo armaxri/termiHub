@@ -1,4 +1,4 @@
-//! Agents authority — Phase 5 of the stateless-UI migration
+//! Agents authority of the stateless UI
 //! (#2226, part of #2139).
 //!
 //! Moves the agents slice the frontend drives in `appStore` (the ordered

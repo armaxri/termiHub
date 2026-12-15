@@ -11,8 +11,7 @@
  * drops these straight into the editor's SSH fields, which the user reviews and
  * edits before saving.
  *
- * Generated to TypeScript as `SshConfigImportConnection` via ts-rs (audit
- * DUP-030).
+ * Generated to TypeScript as `SshConfigImportConnection` via ts-rs.
  */
 export type SshConfigImportConnection = { name: string, host: string, port: number, username: string, 
 /**

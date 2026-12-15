@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { autoReconnectDefaultFor, isAutoReconnectEnabled } from "./autoReconnect";
 
-describe("isAutoReconnectEnabled (PARITY-008)", () => {
+describe("isAutoReconnectEnabled", () => {
   it("defaults to on when neither key is present", () => {
     expect(isAutoReconnectEnabled({ host: "h" })).toBe(true);
     expect(isAutoReconnectEnabled(undefined)).toBe(true);

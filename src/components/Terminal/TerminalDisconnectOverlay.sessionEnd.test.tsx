@@ -2,9 +2,9 @@
  * The session-end strip (#5908) and the process-exit model (#5910).
  *
  * The UI review of run 20261124T080801Z saw the session-ended card float over
- * the terminal and cut the first or last output lines (R-003, R-005, R-009),
+ * the terminal and cut the first or last output lines,
  * and a local shell that exited with code 3 titled "Session ended" with
- * a no-wifi icon and "Reconnect" (R-004, R-021). These pin the strip at the top
+ * a no-wifi icon and "Reconnect". These pin the strip at the top
  * of the slot that publishes its height so the terminal is pushed below it, and
  * one wording per kind of end: a process exit is not a lost connection.
  */

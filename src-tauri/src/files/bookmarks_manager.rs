@@ -1,4 +1,4 @@
-//! Bounded, persisted file-browser bookmarks (PROD-007, #3558).
+//! Bounded, persisted file-browser bookmarks (#3558).
 //!
 //! The frontend adds, renames and removes bookmarks through the
 //! `*_file_browser_bookmark*` commands; this manager owns the store, validates

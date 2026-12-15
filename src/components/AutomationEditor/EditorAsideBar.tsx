@@ -5,7 +5,7 @@ import { useAutomationEditor } from "./automationEditorStore";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-/** The way back to the automation editor while it has stepped aside (A-031). */
+/** The way back to the automation editor while it has stepped aside. */
 export function EditorAsideBar() {
   const editing = useAutomationEditor((s) => s.editing);
   const aside = useAutomationEditor((s) => s.aside);
@@ -13,7 +13,7 @@ export function EditorAsideBar() {
   const back = useRef<HTMLButtonElement>(null);
   const shown = editing !== null && aside;
   // Else the closing editor gives the focus to the row's button, whose tooltip then
-  // covers Run (B-021).
+  // covers Run.
   useEffect(() => {
     if (!shown) return;
     const timer = clock.setTimeout(() => back.current?.focus());

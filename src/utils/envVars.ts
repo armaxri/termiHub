@@ -1,6 +1,6 @@
 /**
  * Environment variable rules shared by every editor that collects name/value
- * pairs for a shell: the workspace editor's variables (PROD-052) and a
+ * pairs for a shell: the workspace editor's variables and a
  * connection's own list (local shell, WSL, Docker; #6995). One rule set, so
  * both editors accept and reject the same names, mirroring the backend
  * (`is_valid_env_name` in the workspace settings and core).

@@ -11,7 +11,7 @@ fn unknown_host_prompts() {
     assert_eq!(store.lookup("host:22", FP_A), TrustLookup::Unknown);
 }
 
-/// Regression (ERR-001 / TAURI-004): a thread that panics while holding the
+/// Regression: a thread that panics while holding the
 /// entries mutex poisons it, but the store must keep serving by recovering
 /// the inner guard rather than panicking on every subsequent operation —
 /// otherwise one localized panic cascades into a permanently unusable

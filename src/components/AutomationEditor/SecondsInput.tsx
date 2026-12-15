@@ -10,7 +10,7 @@ export interface SecondsInputProps extends Omit<InputProps, "value" | "onChange"
 }
 
 /**
- * A duration edited in seconds (R-167: "users think in seconds") and stored in
+ * A duration edited in seconds ("users think in seconds") and stored in
  * milliseconds. Milliseconds stay whole, as the backend requires. A negative
  * value is kept for validation to name.
  */

@@ -61,7 +61,7 @@ describe("ExternalFilesSettings", () => {
     vi.clearAllMocks();
   });
 
-  it("offers Reload only when there is a file to reload (#5860, G-011)", () => {
+  it("offers Reload only when there is a file to reload (#5860)", () => {
     seedSettings({ externalConnectionFiles: [] });
     render();
     expect(buttonByText("Reload")?.disabled).toBe(true);

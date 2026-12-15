@@ -50,7 +50,7 @@ describe("EditorSettingsSection", () => {
   });
 
   // This wrapper is the single lazy chunk boundary the SettingsPanel loads for the
-  // Editor category (PERF-001). It exists so Monaco/Shiki can be code-split out of
+  // Editor category. It exists so Monaco/Shiki can be code-split out of
   // the main bundle; the regression it guards is that all three Editor-category
   // panels are still composed by it (a dropped panel would silently vanish from
   // Settings even though the bundle-split "works").

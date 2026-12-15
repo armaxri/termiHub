@@ -62,7 +62,7 @@ const MAX_HISTORY = 120;
  */
 export function HttpMonitorPanel() {
   // The form's values and what it does: a new monitor (#6341), a saved one
-  // edited in place (#6343), or one set up again (F-009).
+  // edited in place (#6343), or one set up again.
   const [draft, setDraft] = useState<HttpMonitorDraft>(NEW_DRAFT);
   const [mode, setMode] = useState<HttpMonitorEditorMode>({ kind: "new" });
   // Bumped to give the form a fresh start (its "URL was left" state).
@@ -463,7 +463,7 @@ export function HttpMonitorPanel() {
   );
 
   /**
-   * A reason's next step (F-009): connect the monitor's agent, or set up again
+   * A reason's next step: connect the monitor's agent, or set up again
    * one whose machine cannot be read: its settings fill the form, where Run on
    * is chosen, and the old one can then be deleted.
    */

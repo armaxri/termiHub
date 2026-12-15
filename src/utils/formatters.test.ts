@@ -69,7 +69,7 @@ describe("formatBytes", () => {
     expect(formatBytes(1536, { maxUnit: "MB" })).toBe("1.5 KB");
   });
 
-  it("applies locale digit grouping to the numeric part (I18N-015)", () => {
+  it("applies locale digit grouping to the numeric part", () => {
     // Just under 1 MiB scales to ~1024 KB, which crosses the grouping threshold:
     // en-US groups thousands with a comma.
     expect(formatBytes(1000 * 1024)).toBe("1,000.0 KB");
@@ -287,7 +287,7 @@ describe("formatDateTime / formatBuildDate (#5652, #7040)", () => {
   });
 });
 
-describe("UI-locale date helpers (#4374, I18N2-004)", () => {
+describe("UI-locale date helpers (#4374)", () => {
   const originalLanguage = Object.getOwnPropertyDescriptor(navigator, "language");
   const originalLanguages = Object.getOwnPropertyDescriptor(navigator, "languages");
   afterEach(() => {

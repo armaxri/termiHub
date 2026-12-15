@@ -1,8 +1,8 @@
 import { ThemeDefinition } from "./types";
 
 /**
- * Built-in dark theme — the canonical MODERN design-system palette (UI-001,
- * maintainer-approved). Every core surface/accent/text/border/state token here
+ * Built-in dark theme — the canonical MODERN design-system palette
+ * (maintainer-approved). Every core surface/accent/text/border/state token here
  * mirrors the modern dark `:root` values in `src/styles/variables.css`, which is
  * the source of truth (see `docs/design-system.md#tokens`). The theme engine writes
  * these over `:root` via COLOR_TO_CSS_VAR, so what renders now equals the design
@@ -46,7 +46,7 @@ export const darkTheme: ThemeDefinition = {
     // 4.44:1 on bgHover and 4.06:1 on bgActive; deriveTextSecondaryOnSelection
     // nudges it towards white (4.93:1 / 4.51:1). Locked by contrast.test.ts.
     textSecondaryOnSelection: "#8992a3",
-    // A11Y-007 / #2070: the raw design-system muted (#656e80) fails WCAG AA
+    // #2070: the raw design-system muted (#656e80) fails WCAG AA
     // (~3.4:1 on the sidebar surface). Lightened within the same modern
     // bluish-gray family to meet AA (5.0:1 on #161b24, 5.5:1 on #0f1117) —
     // locked by contrast.test.ts. variables.css --text-muted matches.

@@ -62,7 +62,7 @@ function isCorruptStoreError(err: unknown): boolean {
  * Dialog shown on app startup when the credential store is locked.
  * Prompts the user for their master password to unlock saved credentials.
  *
- * If the credentials file is corrupt (G8, #1144) the dialog surfaces a
+ * If the credentials file is corrupt (#1144) the dialog surfaces a
  * "reset store" affordance instead of an endless "wrong password" loop.
  *
  * A user who simply *forgot* their master password is offered the same recovery
@@ -71,7 +71,7 @@ function isCorruptStoreError(err: unknown): boolean {
  * wiping the store, so a forgotten password is a guarded reset rather than a
  * dead-end.
  *
- * When biometric unlock is turned on (PROD-064) the dialog offers it first:
+ * When biometric unlock is turned on the dialog offers it first:
  * the Touch ID / Windows Hello prompt opens automatically once per opening,
  * and the master password field stays available as the fallback (cancelling
  * the OS prompt, or choosing "Use Master Password" in it, lands there).

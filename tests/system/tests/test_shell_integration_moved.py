@@ -1,4 +1,4 @@
-"""Moved installed binary: stale banner, and Reinstall clears it (#3691, SI-5/6/7).
+"""Moved installed binary: stale banner, and Reinstall clears it (#3691).
 
 The staleness rule is unit-tested (``commands/shell_integration.rs``), and the
 headless twin ``src-tauri/tests/shell_integration_moved_binary.rs`` proves on
@@ -43,7 +43,7 @@ def _same_path(a: object, b: Path) -> bool:
 
 
 class TestMovedInstalledBinary(SettingsUi, SystemTest):
-    """SI-5/6/7: an installed binary registered elsewhere is flagged, then fixed."""
+    """An installed binary registered elsewhere is flagged, then fixed."""
 
     sandbox_profile = True
 

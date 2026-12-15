@@ -1,5 +1,5 @@
 /**
- * App lifecycle wiring (#5173, COV-014).
+ * App lifecycle wiring (#5173).
  *
  * The store halves are unit-tested on their own (`appStore.windowClose*.test.ts`,
  * the restore/handoff slices); what was left untested is the glue in `App.tsx`

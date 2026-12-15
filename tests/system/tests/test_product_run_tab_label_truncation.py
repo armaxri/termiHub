@@ -2,9 +2,9 @@
 
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
-``20261123T215628Z`` saw the "(2)" counter of a duplicate tab cut off (R-008),
+``20261123T215628Z`` saw the "(2)" counter of a duplicate tab cut off,
 the two tabs of one connection apart in the strip, and two telnet tabs both
-reading "sys-pr-tel… Unencrypted" (R-009, R-070). Tab titles are now
+reading "sys-pr-tel… Unencrypted". Tab titles are now
 middle-truncated: the end of the name and the counter always stay visible, a
 duplicate session opens beside its sibling, and the telnet marker is an icon
 (graded on the telnet tab in ``test_product_run_telnet_unencrypted.py``).
@@ -117,7 +117,7 @@ def test_grade_counter_in_its_own_slot_passes():
 
 
 def test_grade_end_truncated_titles_fail():
-    # The R-009 shape: no tail, so both tabs read the same prefix.
+    # The failing shape: no tail, so both tabs read the same prefix.
     tabs = [_tab("sys-pr-telnet-1a2b3c4d", None), _tab("sys-pr-telnet-9f8e7d6c", None, x=120.0)]
     problems = tab_label_problems(tabs)
     assert any("no always-visible tail" in p for p in problems)
@@ -125,7 +125,7 @@ def test_grade_end_truncated_titles_fail():
 
 
 def test_grade_cut_counter_fails():
-    # The R-008 shape: the counter is cut from the tail.
+    # The failing shape: the counter is cut from the tail.
     problems = tab_label_problems([_tab("sys-pr-ssh-dup-0d8db725 (2)", "0d8db725 (")])
     assert any("want '0d8db725 (2)'" in p for p in problems)
 

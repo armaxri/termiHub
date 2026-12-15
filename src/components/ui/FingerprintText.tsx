@@ -6,7 +6,7 @@ const FINGERPRINT_GROUP = 4;
 
 /**
  * Split one fingerprint chunk into display groups of
- * {@link FINGERPRINT_GROUP} characters (#5862, R-109), so an old and a new
+ * {@link FINGERPRINT_GROUP} characters (#5862), so an old and a new
  * fingerprint stacked under each other line up group by group and the eye can
  * compare them piece by piece. Short chunks (a hex byte, `SHA256:`) stay one
  * group. Joining the groups gives back the chunk unchanged; the groups are

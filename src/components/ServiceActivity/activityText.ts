@@ -81,7 +81,7 @@ const HOW_TO_USE: Record<ServiceModel["type"], MessageId> = {
   tftp: "service.activity.use.tftp",
 };
 
-/** The how-to of each type where it is reached only on another machine (F-003). */
+/** The how-to of each type where it is reached only on another machine. */
 const HOW_TO_USE_THERE: Partial<Record<ServiceModel["type"], MessageId>> = {
   local: "service.activity.use.local.there",
   dynamic: "service.activity.use.dynamic.there",
@@ -97,7 +97,7 @@ const HOW_TO_USE_SCOPED: Partial<Record<ServiceModel["type"], [MessageId, Messag
 
 /**
  * How to use the address, in one line per type; none while there is none. It
- * follows where the address can be reached (#6117, F-003): one that works only on
+ * follows where the address can be reached (#6117): one that works only on
  * an agent's machine never says "here".
  */
 export function howToUse(model: Pick<ServiceModel, "type" | "address">): string | undefined {

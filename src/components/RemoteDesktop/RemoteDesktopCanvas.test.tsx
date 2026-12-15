@@ -148,7 +148,7 @@ function makeFrame(width: number, height: number, sessionId = SESSION): TestFram
   };
 }
 
-// Repaints are coalesced into one requestAnimationFrame (PERF2-005, #4378);
+// Repaints are coalesced into one requestAnimationFrame (#4378);
 // a manual queue lets each test decide when the animation frame runs.
 let rafQueue = new Map<number, FrameRequestCallback>();
 let rafSeq = 0;
@@ -225,7 +225,7 @@ describe("RemoteDesktopCanvas", () => {
     vi.unstubAllGlobals();
   });
 
-  describe("RAF-batched drawing (PERF2-005, #4378)", () => {
+  describe("RAF-batched drawing (#4378)", () => {
     it("coalesces several frames in one tick into one draw with every rect in order", () => {
       render({ scaleMode: "pixel" });
       emitFrame(makeFrame(100, 50));
@@ -370,7 +370,7 @@ describe("RemoteDesktopCanvas", () => {
     expect(canvasStub.contextFor(canvasEl()).drawImage).not.toHaveBeenCalled();
   });
 
-  // MOCK-011: the backend frame pump enforces the shared bound, but the canvas
+  // The backend frame pump enforces the shared bound, but the canvas
   // must not trust the wire either — it sizes an offscreen canvas from these.
   it("ignores a frame whose framebuffer exceeds the shared cap without resizing", () => {
     const { onDimensions, onFirstFrame } = render();
@@ -437,8 +437,8 @@ describe("RemoteDesktopCanvas", () => {
   });
 
   it("1:1 mode draws the framebuffer at native size regardless of the container", () => {
-    // The other half of a fixed-resolution session's Fit ↔ 1:1 toggle
-    // (PROD-026): the canvas is the framebuffer size and the container scrolls.
+    // The other half of a fixed-resolution session's Fit ↔ 1:1 toggle:
+    // the canvas is the framebuffer size and the container scrolls.
     render({ scaleMode: "pixel" });
     setContainerSize(200, 100);
     emitFrame(makeFrame(400, 300));

@@ -1,5 +1,4 @@
-//! Backend-agnostic transfer progress model (issues #1245, #1336; audit finding
-//! DUP-026).
+//! Backend-agnostic transfer progress model (issues #1245, #1336).
 //!
 //! These are the pure value types every transfer executor produces and every
 //! consumer (the desktop's Tauri event/persistence/projection glue, and the
@@ -20,7 +19,7 @@ use super::state::TransferStateTag;
 
 /// Chunk size for the copy loop. Sourced from the single canonical
 /// [`crate::files::copy::CHUNK_SIZE`] so the SFTP and FTP transfer paths share
-/// one 256 KiB tuning value (audit finding DUP-025) rather than each declaring
+/// one 256 KiB tuning value rather than each declaring
 /// their own.
 pub const CHUNK_SIZE: usize = crate::files::copy::CHUNK_SIZE;
 

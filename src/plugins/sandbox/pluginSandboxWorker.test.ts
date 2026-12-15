@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Tests for the plugin sandbox **worker** message loop (#2136, #4385 / TFE2-007).
+ * Tests for the plugin sandbox **worker** message loop (#2136, #4385).
  *
  * The worker module runs its side effects at import time against the worker
  * global (`self`): it installs the plugin API, wires the runtime-core event

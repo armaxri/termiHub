@@ -19,11 +19,11 @@ export function restoredOffText(count: number): string {
 }
 
 /**
- * Settings → Backup & restore (PROD-068): back up all app data — connections,
+ * Settings → Backup & restore: back up all app data — connections,
  * settings (incl. themes and keyboard shortcuts), workspaces, macros,
  * workflows, tunnels, embedded servers, network tools and, optionally, the
  * saved passwords — to one file, and restore it. It is the one backup flow
- * (#5860, R-052): Security links here, and an older passwords-only export is
+ * (#5860): Security links here, and an older passwords-only export is
  * restored here too ({@link OlderPasswordImport}).
  */
 export function BackupRestoreSettings() {

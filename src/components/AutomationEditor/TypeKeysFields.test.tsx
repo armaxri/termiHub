@@ -1,5 +1,5 @@
 /**
- * The Type keys step editor (PROD-039, #3440, #5818): escape notation, byte
+ * The Type keys step editor (#3440, #5818): escape notation, byte
  * exactness, per-row delays and the typing speed saved with the step (#5820).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -62,14 +62,14 @@ describe("the keys", () => {
     expect(query("automation-editor-keys-hint-0")?.textContent).toContain("⏎");
   });
 
-  it("keeps the escapes behind More keys (A-030)", async () => {
+  it("keeps the escapes behind More keys", async () => {
     await open();
     expect(query("automation-editor-keys-more-text-0")).toBeNull();
     click("automation-editor-keys-more-0");
     expect(query("automation-editor-keys-more-text-0")?.textContent).toContain("\\xHH");
   });
 
-  it("inserts a key where the caret was, else at the end of the last row (B-013)", async () => {
+  it("inserts a key where the caret was, else at the end of the last row", async () => {
     await open({ kind: "type-keys", chunks: [{ data: "abc", delayMs: 0 }], timing: "recorded" });
     click("automation-editor-keys-more-0");
     click("automation-editor-keys-key-0-Tab");
@@ -139,7 +139,7 @@ describe("the keys", () => {
     expect(enter(1).getAttribute("aria-hidden")).toBeNull();
   });
 
-  it("shows Special keys as a button that says it opens (#6249, R-009)", async () => {
+  it("shows Special keys as a button that says it opens (#6249)", async () => {
     await open();
     const more = query("automation-editor-keys-more-0")!;
     expect(more.classList).toContain("ui-btn--secondary");
@@ -238,7 +238,7 @@ describe("the keys", () => {
 
   it("cannot delete the only row", async () => {
     await open({ ...recorded, chunks: [recorded.chunks[0]] });
-    // Nothing to move it past, nothing to time (B-012).
+    // Nothing to move it past, nothing to time.
     expect(query("automation-editor-keys-delete-0-0")).toBeNull();
     expect(query("automation-editor-keys-up-0-0")).toBeNull();
     expect(query("automation-editor-step-speed-0")).toBeNull();

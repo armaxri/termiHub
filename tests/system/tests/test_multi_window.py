@@ -1,4 +1,4 @@
-"""Multi-window journeys, driven end-to-end over the multi-window bridge (TIN-014).
+"""Multi-window journeys, driven end-to-end over the multi-window bridge.
 
 Each native window runs its own page, store, and bridge socket, so a suite can
 address any window by label (``self.driver.window("win-1")``). This drives the

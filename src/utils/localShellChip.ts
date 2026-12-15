@@ -1,5 +1,5 @@
 /**
- * The status-bar chip for a local shell tab (#5839, R-172): the shell's name,
+ * The status-bar chip for a local shell tab (#5839): the shell's name,
  * so the bar says what session the user is in instead of sitting empty (local
  * shells have no host metrics, #5754). The tooltip adds the configured start
  * directory.

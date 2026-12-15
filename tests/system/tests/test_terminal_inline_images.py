@@ -1,4 +1,4 @@
-"""Terminal inline images: SIXEL and iTerm2 (PROD-057, PR #3442, #4013).
+"""Terminal inline images: SIXEL and iTerm2 (PR #3442, #4013).
 
 A local shell ``cat``s a tiny SIXEL and a tiny iTerm2 inline image. The image
 lives in the image addon's store beside the text buffer, so the tests read it

@@ -38,8 +38,7 @@ export interface RadioGroupOption {
  *   the whole card is the radio, and the selected card gets the accent border
  *   plus an accent tint. A radio mark (circle, filled when selected) leads each
  *   card, so the choice is also shown by shape, not by colour alone (#5560).
- *   This is the one shared "pick one of N described options" selector
- *   (UISF2-002 / UI2-006).
+ *   This is the one shared "pick one of N described options" selector.
  */
 export type RadioGroupVariant = "default" | "cards";
 

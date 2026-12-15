@@ -6,7 +6,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 
 /**
- * Portable-mode domain slice (ARCH-001/FES-011, appStore god-module split via
+ * Portable-mode domain slice (appStore god-module split via
  * #2881): whether the app is running in portable mode (launched from a directory
  * containing a `data/` folder — see `src-tauri/src/utils/portable.rs`) and, if so,
  * the resolved portable data directory, plus the one action that probes the

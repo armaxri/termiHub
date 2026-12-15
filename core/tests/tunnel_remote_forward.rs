@@ -3,7 +3,7 @@
 //! container (port 2207, `GatewayPorts yes`, `AllowTcpForwarding yes`).
 //!
 //! These drive the shared [`RemoteForwarder`] engine (`termihub_core::tunnel`)
-//! end to end over a real SSH connection (#5169, COV-009) — the engine both the
+//! end to end over a real SSH connection (#5169) — the engine both the
 //! desktop tunnel manager and an agent-hosted tunnel run. The twin of
 //! `tunnel_local_forward.rs`:
 //!

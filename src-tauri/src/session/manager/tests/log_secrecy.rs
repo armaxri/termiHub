@@ -202,7 +202,7 @@ fn credential_store_unlock_keeps_the_passphrase_and_secrets_out_of_the_app_log()
 
     let config_dir = tempfile::tempdir().expect("temp config dir");
     let manager = CredentialManager::new(StorageMode::MasterPassword, config_dir.path().into());
-    // The unlock command refuses without an auto-lock timer (WA-RS-004).
+    // The unlock command refuses without an auto-lock timer.
     let timer = AutoLockTimer::spawn_with(Arc::new(TestClock), Some(60), || {})
         .expect("spawn the auto-lock timer");
     manager.set_auto_lock_timer(timer);

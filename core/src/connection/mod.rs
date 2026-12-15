@@ -176,8 +176,8 @@ pub struct Capabilities {
     pub terminal: bool,
     /// Whether this connection type can host SSH-style port forwards (tunnels).
     ///
-    /// Replaces the old hardcoded `type_id == "ssh"` gate in the tunnel manager
-    /// (PARITY-001): a backend that can build a port forward advertises this, so
+    /// Replaces the old hardcoded `type_id == "ssh"` gate in the tunnel manager:
+    /// a backend that can build a port forward advertises this, so
     /// the gate is capability-driven rather than a brittle name comparison. Only
     /// SSH sets it today — the forward is built on an SSH session, and agent-hosted
     /// tunnels relocate *where* that SSH forward runs but still require an SSH
@@ -347,7 +347,7 @@ pub trait ConnectionType: Send + Sync {
     /// network `subscribe` / `unsubscribe` / `set_interval`) **without** holding
     /// the lock that guards this connection. The session manager clones the
     /// handle out from under its `sessions` map lock, releases the lock, then
-    /// performs the network call (CONC-007): holding a map-wide lock across a
+    /// performs the network call: holding a map-wide lock across a
     /// provider network call would stall every other session operation for the
     /// call's duration and risks a lock-ordering deadlock.
     ///
@@ -373,7 +373,7 @@ pub trait ConnectionType: Send + Sync {
     /// [`monitoring_handle`](Self::monitoring_handle): an agent session
     /// daemon and the agent's in-process sessions clone it out from under the
     /// lock that guards the connection, then `await` a possibly slow SFTP /
-    /// FTP / `docker exec` round-trip without holding that lock (CONC-007).
+    /// FTP / `docker exec` round-trip without holding that lock.
     ///
     /// **Contract:** a backend that returns `Some` from
     /// [`file_browser`](Self::file_browser) and can be hosted by an agent
@@ -384,14 +384,14 @@ pub trait ConnectionType: Send + Sync {
         None
     }
 
-    /// An owned, shareable handle to this connection's process manager
-    /// (PROD-0028), if the type supports listing / terminating processes.
+    /// An owned, shareable handle to this connection's process manager,
+    /// if the type supports listing / terminating processes.
     ///
     /// Returned as an [`Arc`] — the analogue of
     /// [`monitoring_handle`](Self::monitoring_handle) — so the session manager
     /// can clone it out from under its `sessions` lock and `await` a possibly
     /// slow `list_processes` / `kill_process` (an exec / SSH round-trip) without
-    /// holding that lock (CONC-007). The default returns `None`, matching a
+    /// holding that lock. The default returns `None`, matching a
     /// backend with no process capability (serial, telnet, graphical); the
     /// local-shell, SSH, Docker, and WSL backends override it. A backend that
     /// returns `None` here has no process capability and the desktop surfaces
@@ -435,7 +435,7 @@ pub trait ConnectionType: Send + Sync {
     /// a serial session is connected, `None` otherwise and for every other
     /// backend (the default). Returned as an [`Arc`] so the session owner can
     /// clone it out from under its lock and await a timed BREAK or DTR pulse
-    /// without holding that lock (CONC-007).
+    /// without holding that lock.
     fn serial_line_control(&self) -> Option<Arc<SerialLineControl>> {
         None
     }

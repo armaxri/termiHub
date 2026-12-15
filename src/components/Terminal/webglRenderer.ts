@@ -1,5 +1,5 @@
 /**
- * WebGL renderer lifecycle for terminals (#4308, audit PERF2-004).
+ * WebGL renderer lifecycle for terminals (#4308).
  *
  * Browser engines cap active WebGL contexts per page — 16 in both WebKit
  * (WKWebView / WebKitGTK) and Chromium (WebView2). Creating one more makes the

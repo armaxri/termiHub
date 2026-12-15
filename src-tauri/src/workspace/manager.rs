@@ -21,8 +21,8 @@ pub struct WorkspaceManager {
     store: Mutex<WorkspaceStore>,
     storage: WorkspaceStorage,
     recovery_warnings: Mutex<Vec<RecoveryWarning>>,
-    /// Id of the workspace whose settings overrides are currently in effect
-    /// (PROD-052). Set by the frontend when a workspace is launched/saved and
+    /// Id of the workspace whose settings overrides are currently in effect.
+    /// Set by the frontend when a workspace is launched/saved and
     /// cleared when it is deleted. Persisted in the last session (#3517), not
     /// here, and re-activated from it at startup.
     active_id: Mutex<Option<String>>,
@@ -357,8 +357,8 @@ impl WorkspaceManager {
     /// name already exists.
     ///
     /// Returns a [`WorkspaceImportResult`] carrying the number of workspaces
-    /// imported and any non-fatal warnings (e.g. dangling connection references,
-    /// PER-009) so the caller can surface them to the user.
+    /// imported and any non-fatal warnings (e.g. dangling connection references)
+    /// so the caller can surface them to the user.
     ///
     /// A name that `name_to_id` marks ambiguous (several connections carry it,
     /// #3625) is never guessed: the tab keeps the raw name and a warning is
@@ -377,7 +377,7 @@ impl WorkspaceManager {
             .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
 
         // Resolve legacy plugin connection-type ids in imported inline tab
-        // configs (PLG-007, #3343), as the `workspaces.json` load pass does.
+        // configs (#3343), as the `workspaces.json` load pass does.
         let resolver = self.storage.legacy_type_resolver();
 
         let mut count = 0;
@@ -421,7 +421,7 @@ impl WorkspaceManager {
             };
             if normalize_settings(&mut definition).is_err() {
                 // An imported file is untrusted input: keep the layout, drop only
-                // the invalid settings overrides, and tell the user (PROD-052).
+                // the invalid settings overrides, and tell the user.
                 definition.settings = None;
                 warnings.push(format!(
                     "Workspace \"{}\": its settings overrides were invalid and were not imported",
@@ -441,7 +441,7 @@ impl WorkspaceManager {
             }
 
             // Surface any dangling connection references instead of silently
-            // keeping them (PER-009). The tab and its raw ref are preserved above;
+            // keeping them. The tab and its raw ref are preserved above;
             // here we record a warning (both into the recovery-warning list and
             // in the returned result) so the user learns the workspace is
             // partially broken. Never auto-delete the tab or the reference.
@@ -470,7 +470,7 @@ impl WorkspaceManager {
 }
 
 /// Record a recovery-style warning for each connection name that a workspace
-/// referenced but that no longer resolves to a known connection (PER-009).
+/// referenced but that no longer resolves to a known connection.
 ///
 /// De-duplicates the names, logs each one (so it is visible at runtime), and
 /// appends a [`RecoveryWarning`] to the manager's warning list — reusing the same
@@ -544,7 +544,7 @@ fn record_dangling_ref_warnings(
 /// Connection references an import could not bind to an id.
 #[derive(Debug, Default)]
 struct UnresolvedRefs {
-    /// Names no connection carries (PER-009).
+    /// Names no connection carries.
     missing: Vec<String>,
     /// Names several connections carry, with the files they live in (#3625).
     ambiguous: Vec<(String, String)>,
@@ -601,8 +601,8 @@ fn replace_connection_ids_with_names(
 ///
 /// A name that does not resolve to a known connection is **kept verbatim** (no
 /// data is dropped) and its name is recorded in `unresolved` so the caller can
-/// surface a warning instead of silently swallowing the dangling reference
-/// (PER-009). A name several connections carry is kept verbatim the same way
+/// surface a warning instead of silently swallowing the dangling reference.
+/// A name several connections carry is kept verbatim the same way
 /// and recorded as ambiguous — never bound to one of them (#3625).
 fn resolve_connection_names_to_ids(
     layout: &WorkspaceLayoutNode,
@@ -1431,7 +1431,7 @@ mod tests {
         assert_eq!(setup_b.tab_groups[1].name, "Deploy");
     }
 
-    /// PER-009: importing a workspace whose tab references a connection name that
+    /// Importing a workspace whose tab references a connection name that
     /// no longer resolves must NOT silently swallow the dangling reference. The
     /// tab is kept (no data loss) with its raw name retained, and a recovery-style
     /// warning naming the workspace + missing connection is produced.
@@ -1497,7 +1497,7 @@ mod tests {
         );
     }
 
-    /// PER-009 (negative case): a resolvable reference resolves to its id as before
+    /// (negative case): a resolvable reference resolves to its id as before
     /// and produces no warning.
     #[test]
     fn import_resolvable_ref_produces_no_warning() {
@@ -1536,7 +1536,7 @@ mod tests {
 
     #[test]
     fn import_resolves_legacy_plugin_type_ids_in_inline_configs() {
-        // PLG-007 follow-up (#3343): an export written before the namespacing
+        // follow-up (#3343): an export written before the namespacing
         // carries legacy plugin type ids in inline tab configs.
         let dir = TempDir::new().unwrap();
         crate::connection::plugin_type_ids::write_backend_plugin_manifest(

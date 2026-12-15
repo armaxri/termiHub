@@ -1,4 +1,4 @@
-//! Shared clipboard-image payload and bounds for graphical sessions (PROD-021).
+//! Shared clipboard-image payload and bounds for graphical sessions.
 //!
 //! A remote-desktop clipboard image travels between the protocol backend (the
 //! RDP sidecar's CLIPRDR channel) and the desktop's OS clipboard as a

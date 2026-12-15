@@ -83,7 +83,7 @@ pub struct TunnelConfig {
     pub auto_start: bool,
     /// Whether to start this tunnel whenever a terminal session for its SSH
     /// connection (`ssh_connection_id`) connects — the per-connection
-    /// `LocalForward`/`RemoteForward`/`DynamicForward` binding of PROD-023.
+    /// `LocalForward`/`RemoteForward`/`DynamicForward` binding.
     ///
     /// Independent of [`auto_start`](Self::auto_start) (app launch). Defaulted on
     /// deserialize so tunnels saved before this field existed load unchanged, as
@@ -147,8 +147,8 @@ pub enum TunnelStatus {
 }
 
 /// Map a [`TunnelStatus`] onto the canonical
-/// [`SessionStatus`](termihub_core::connection::lifecycle::SessionStatus) (SM-020
-/// slice 0, additive — not yet wired into any runtime path). Total: `Error` maps
+/// [`SessionStatus`](termihub_core::connection::lifecycle::SessionStatus)
+/// (additive — not yet wired into any runtime path). Total: `Error` maps
 /// to the canonical terminal [`Failed`](termihub_core::connection::lifecycle::SessionStatus::Failed)
 /// (the tunnel carries the message in its own `error` field); every other variant
 /// has an exact canonical twin. Defined here rather than in `core` because `core`
@@ -283,8 +283,7 @@ impl TunnelState {
 pub struct TunnelStore {
     pub version: String,
     pub tunnels: Vec<TunnelConfig>,
-    /// Unknown top-level keys, preserved verbatim for forward compatibility
-    /// (PER2-002).
+    /// Unknown top-level keys, preserved verbatim for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -318,7 +317,7 @@ impl TunnelStore {
 
     /// The schema version this build reads and writes. The single source of
     /// truth for the store's version: the default document and the unified
-    /// backup (PROD-068) both take it from here, so a bump is picked up
+    /// backup both take it from here, so a bump is picked up
     /// everywhere at once.
     pub const CURRENT_VERSION: u32 = 1;
 }
@@ -333,7 +332,7 @@ impl Default for TunnelStore {
     }
 }
 
-/// `tunnels.json` joins the shared schema-version gate (PER2-002): a newer
+/// `tunnels.json` joins the shared schema-version gate: a newer
 /// file is refused instead of reset, and a corrupt one is salvaged per tunnel.
 impl crate::utils::migrate::VersionedStore for TunnelStore {
     const STORE_NAME: &'static str = "tunnels.json";

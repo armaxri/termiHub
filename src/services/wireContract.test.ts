@@ -1,5 +1,5 @@
 /**
- * Runtime wire-contract tests for the IPC layer (audit MOCK-005, #3837).
+ * Runtime wire-contract tests for the IPC layer (#3837).
  *
  * The ts-rs bindings in `src/types/generated/` make `tsc` catch a *renamed*
  * Rust field, but not a serde-only change to what the backend actually puts on

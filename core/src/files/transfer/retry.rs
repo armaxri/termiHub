@@ -7,7 +7,7 @@
 //! - [`resume_offset`] — the `REST` byte offset for resuming a partial transfer.
 //! - [`ThroughputMeter`] — an EMA of bytes/sec plus an ETA estimate.
 //! - [`SourceFingerprint`] / [`decide_resume`] — the safe-resume gate shared by
-//!   the offset-resuming executors (PARITY-004).
+//!   the offset-resuming executors.
 
 use std::time::Duration;
 
@@ -32,7 +32,7 @@ pub fn backoff_delay(failed_attempts: u32) -> Option<Duration> {
         return None;
     }
     // `BASE_BACKOFF * 2^(failed_attempts - 1)` via the shared capped-exponential
-    // MATH (DUP-007 / LIBBE-004). Attempts are 1-based here, so `failed_attempts
+    // MATH. Attempts are 1-based here, so `failed_attempts
     // - 1` is passed to the 0-based helper. There is no delay cap (the retry
     // budget above bounds it), so `Duration::MAX` is passed as the cap; the
     // helper's saturating arithmetic keeps a large attempt from overflowing.
@@ -128,7 +128,7 @@ impl Default for ThroughputMeter {
 }
 
 /// Identity of a transfer's **source** file at a point in time: its size plus
-/// (when the backend reports one) its modification time (PARITY-004, #3567).
+/// (when the backend reports one) its modification time (#3567).
 ///
 /// A resume may only append the not-yet-copied tail when the source is still
 /// the *same* file it was when the earlier bytes were copied — otherwise the
@@ -188,7 +188,7 @@ impl ResumeDecision {
     }
 }
 
-/// Decide where a resumed attempt may safely start (PARITY-004, #3567). Pure.
+/// Decide where a resumed attempt may safely start (#3567). Pure.
 ///
 /// - `requested` — the offset the previous attempt reached (`0` → [`Fresh`]).
 /// - `baseline` / `current` — the source fingerprint when the transfer started

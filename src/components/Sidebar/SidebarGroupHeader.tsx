@@ -5,7 +5,7 @@ import type { ToolbarAction } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
- * Shared collapsible group header for the connection sidebar (UISF-019).
+ * Shared collapsible group header for the connection sidebar.
  *
  * The Connections and Remote Agents section headers in `ConnectionList` were
  * near-identical markup: a `connection-list__group-header` row holding a

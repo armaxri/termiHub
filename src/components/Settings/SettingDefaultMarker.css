@@ -27,7 +27,7 @@
 }
 
 /* An unset text setting's placeholder names the default; italic keeps it from
-   reading as an entered value (R-052). */
+   reading as an entered value. */
 .settings-default-text__input::placeholder {
   font-style: italic;
 }

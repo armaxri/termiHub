@@ -113,7 +113,7 @@ export interface TriggerState {
   /**
    * Set when the text is the one-line form ("Triggers off · Hotkey F9"): how
    * many characters at its end name the triggers. The row keeps those whole
-   * (#6249, R-012) and wraps the line between words when it is narrow (#6431).
+   * (#6249) and wraps the line between words when it is narrow (#6431).
    */
   triggersLength?: number;
   /**
@@ -150,7 +150,7 @@ export interface TriggerStateContext {
 /**
  * The row's trigger line (#6026): which hotkey and what else starts it, or, while its
  * triggers are off, what does not start it any more. A trigger that can never start it
- * is not among them, and says why (C-001). `null` when nothing could: no trigger, or
+ * is not among them, and says why. `null` when nothing could: no trigger, or
  * only ones without keys or connections.
  */
 export function triggerState(
@@ -199,7 +199,7 @@ export function triggerState(
 
 /**
  * When a schedule runs it next (#6026), over every schedule of it that is on and can
- * run, or why none will (B-016); `null` without one that is on. `triggersOff` says
+ * run, or why none will; `null` without one that is on. `triggersOff` says
  * that the schedule goes on although the triggers do not.
  */
 export function nextScheduledRun(

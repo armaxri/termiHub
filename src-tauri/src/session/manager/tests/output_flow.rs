@@ -1,4 +1,4 @@
-//! Frontend flow control (PERF2-002, #4307): the frontend's pause/resume
+//! Frontend flow control (#4307): the frontend's pause/resume
 //! reaches the session's output reader, which then stops reading the output
 //! channel so the PTY reader is backpressured.
 

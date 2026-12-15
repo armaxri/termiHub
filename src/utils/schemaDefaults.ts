@@ -53,7 +53,7 @@ function collectFieldDefaults(fields: SettingsField[], out: Record<string, unkno
  * itself renders (e.g. a Boolean toggle shows `value ?? default`).
  *
  * Used for `visibleWhen` evaluation: without it a field gated on a default-on
- * toggle (e.g. SSH `onReconnectCommand` on `autoReconnect`, PARITY-008) would
+ * toggle (e.g. SSH `onReconnectCommand` on `autoReconnect`) would
  * stay hidden for a connection saved before that toggle existed, even though
  * the toggle is shown as on. `undefined` values do not mask a default.
  */

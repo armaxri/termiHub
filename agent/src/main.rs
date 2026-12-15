@@ -1,4 +1,4 @@
-// TOOL-010: enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
+// Enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
 // policy (see `.claude/CLAUDE.md` → Rust). Denied for non-test builds; test code
 // (`#[cfg(test)]` modules and `tests/` crates) is exempt via `not(test)`.
 #![cfg_attr(
@@ -25,7 +25,7 @@ mod session;
 mod state;
 mod store_version;
 // Test-harness scaffolding: compiled only into debug builds and `test-hooks`
-// system-test builds, never into a default `--release` agent (WA-RS2-003).
+// system-test builds, never into a default `--release` agent.
 #[cfg(any(debug_assertions, feature = "test-hooks"))]
 mod test_parent_watchdog;
 mod transport;
@@ -130,7 +130,7 @@ fn start_test_parent_watchdog() {
 
 /// Default release build: a no-op. The parent-death watchdog — module, env
 /// lookup and hard `exit(1)` — is compiled out of shipped agents entirely, so
-/// no environment variable can arm it (WA-RS2-003, same gate as WA-RS-009).
+/// no environment variable can arm it (the same gate as the test hooks).
 #[cfg(not(any(debug_assertions, feature = "test-hooks")))]
 fn start_test_parent_watchdog() {}
 
@@ -187,7 +187,7 @@ async fn run() -> anyhow::Result<()> {
         "--stdio" => {
             // Tracing goes to stderr so it never interferes with the protocol on
             // stdout — as framed records the desktop re-emits at their real
-            // level and target (#2854, OBS-004).
+            // level and target (#2854).
             init_tracing(StderrLogFormat::Framed, file_log::AgentRole::Stdio);
 
             let shutdown = setup_shutdown_signal();
@@ -253,7 +253,7 @@ enum StderrLogFormat {
     Plain,
     /// One structured [`termihub_agent::log_frame`] record per line — for the
     /// `--stdio` role, whose stderr the desktop captures and re-emits at each
-    /// record's real level and target (#2854, OBS-004).
+    /// record's real level and target (#2854).
     Framed,
 }
 
@@ -283,7 +283,7 @@ fn stderr_env_filter(format: StderrLogFormat) -> EnvFilter {
 /// Whether `role` mirrors tracing to stderr, given whether its log file opened.
 ///
 /// A detached daemon's stderr is only a capped capture file; mirroring every
-/// record there would duplicate the log file line for line (audit OBS2-007), so
+/// record there would duplicate the log file line for line, so
 /// it is used only as the fallback when the log file could not be opened.
 fn mirror_to_stderr(role: file_log::AgentRole, file_opened: bool) -> bool {
     !(role.is_detached() && file_opened)
@@ -291,7 +291,7 @@ fn mirror_to_stderr(role: file_log::AgentRole, file_opened: bool) -> bool {
 
 /// Initialize the tracing subscriber for `role`.
 ///
-/// Installs up to two layers on one registry (audit OBS-003):
+/// Installs up to two layers on one registry:
 ///
 /// - a **durable rotating file** layer ([`file_log`]) written for *every* role,
 ///   into this process's own `termihub-agent-<role>-<pid>.log` (#4319), so the
@@ -303,7 +303,7 @@ fn mirror_to_stderr(role: file_log::AgentRole, file_opened: bool) -> bool {
 ///   desktop parses; for `--listen` plain `fmt` lines. The detached daemon
 ///   roles' stderr is only a capture file, so they get this layer only when
 ///   the log file could not be opened — otherwise it would just duplicate the
-///   file line for line (audit OBS2-007).
+///   file line for line.
 ///
 /// Opening the log file is best-effort: if it cannot be opened (read-only home,
 /// no config dir), the agent logs a warning to stderr and runs with the stderr
@@ -360,12 +360,12 @@ fn init_tracing(format: StderrLogFormat, role: file_log::AgentRole) {
         }
     }
 
-    // A detached daemon's stderr is a capture file; keep it bounded (OBS2-007).
+    // A detached daemon's stderr is a capture file; keep it bounded.
     if role.is_detached() {
         file_log::spawn_stderr_cap_watchdog();
     }
 
-    // Local, redacted crash reports next to the log (OBS-010).
+    // Local, redacted crash reports next to the log.
     panic_hook::install(panic_hook::crash_dir());
 }
 
@@ -511,7 +511,7 @@ mod tests {
     #[test]
     fn detached_daemons_mirror_to_stderr_only_without_a_log_file() {
         use file_log::AgentRole;
-        // OBS2-007: with the log file open, a daemon's stderr capture must not
+        // With the log file open, a daemon's stderr capture must not
         // duplicate it.
         assert!(!mirror_to_stderr(AgentRole::Daemon, true));
         assert!(!mirror_to_stderr(AgentRole::Registry, true));

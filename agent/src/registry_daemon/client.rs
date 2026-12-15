@@ -352,7 +352,7 @@ fn spawn_registry_daemon() -> std::io::Result<()> {
     // does NOT reparent it to init — this worker stays its parent until the
     // worker exits. Hand the child to a reaper so that if the registry daemon
     // terminates while this worker is still alive it is `wait()`ed rather than
-    // left a zombie (AGT-018 / #2580). Once the worker exits, init inherits and
+    // left a zombie (#2580). Once the worker exits, init inherits and
     // reaps the surviving daemon as before.
     let child = crate::daemon::spawn::spawn_detached(&mut command)?;
     let _ = crate::daemon::spawn::reap_detached_child(child);

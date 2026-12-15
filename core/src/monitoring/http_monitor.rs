@@ -87,7 +87,7 @@ pub fn register_http_monitor(registry: &mut ServiceRegistry) {
 /// Configuration for a single HTTP monitor.
 ///
 /// This and [`HttpCheckResult`] / [`HttpMonitorState`] generate the frontend
-/// DTOs via ts-rs (audit DUP-030, #3802); see `crate::network::types` for the
+/// DTOs via ts-rs (#3802); see `crate::network::types` for the
 /// `Option` → `field?: T | null` convention used.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -114,7 +114,7 @@ pub struct HttpMonitorConfig {
     pub expected_status: u16,
     #[cfg_attr(test, ts(type = "number"))]
     pub timeout_ms: u64,
-    /// Opt-in escape hatch for monitoring an internal host (SEC-008).
+    /// Opt-in escape hatch for monitoring an internal host.
     ///
     /// When `true`, the monitor is allowed to reach loopback (`127/8`, `::1`),
     /// RFC 1918 private ranges (`10/8`, `172.16/12`, `192.168/16`), shared address
@@ -313,7 +313,7 @@ impl HttpMonitorService {
     /// [`shutdown`](Self::shutdown) — and the loop's dedicated thread holds a
     /// [`TaskTracker::token`] on `tracker` until its runtime is torn down, so
     /// the host's `tracker.wait()` awaits it. The desktop passes its app-wide
-    /// shutdown token and tracker (ARCH-007); hosts that call nothing keep the
+    /// shutdown token and tracker; hosts that call nothing keep the
     /// standalone behaviour. Applies from the next start/resume onwards.
     pub fn set_owner(&mut self, parent: CancellationToken, tracker: TaskTracker) {
         self.owner = Some(LoopOwner { parent, tracker });
@@ -524,8 +524,8 @@ impl HttpMonitorService {
     /// Construct a service pre-loaded with `config` but **stopped** — no poll
     /// loop is spawned and no network work happens.
     ///
-    /// Used to list a persisted monitor on launch without auto-starting it
-    /// (PERF-008): the monitor appears as `running: false` and does zero network
+    /// Used to list a persisted monitor on launch without auto-starting it:
+    /// the monitor appears as `running: false` and does zero network
     /// work until the user resumes it (which re-spawns the loop with the same
     /// config, via [`resume`](Self::resume)). The event channel is live, so a host
     /// can subscribe a bridge up front and events flow the moment it is resumed.
@@ -694,7 +694,7 @@ fn build_client_outcome(
     }
 }
 
-// ── SSRF protection (SEC-008) ────────────────────────────────────────────────
+// ── SSRF protection ──────────────────────────────────────────────────────────
 //
 // The monitor fetches a user/config-supplied URL and can run **agent-side**, so
 // without guards it is an SSRF primitive: pointing it at `http://169.254.169.254/`
@@ -811,7 +811,7 @@ fn failed_result(config: &HttpMonitorConfig, error: String, timestamp_ms: u64) -
     }
 }
 
-/// Maximum failure-backoff multiplier (SM-015).
+/// Maximum failure-backoff multiplier.
 ///
 /// A consecutively-failing monitor backs off geometrically up to this many times
 /// its base interval, so a dead host is probed at most once per
@@ -819,7 +819,7 @@ fn failed_result(config: &HttpMonitorConfig, error: String, timestamp_ms: u64) -
 /// The delay resets to the base interval on the first success.
 const BACKOFF_MAX_MULTIPLIER: u32 = 30;
 
-/// Fixed-cadence scheduler with exponential failure backoff (SM-015).
+/// Fixed-cadence scheduler with exponential failure backoff.
 ///
 /// Split out from the async loop so the cadence/backoff policy is unit-tested
 /// without real timers or network. `interval` is the configured base period; the
@@ -856,7 +856,7 @@ impl PollSchedule {
         } else {
             self.consecutive_failures.saturating_add(1)
         };
-        // Capped exponential backoff via the shared MATH (DUP-007 / LIBBE-004):
+        // Capped exponential backoff via the shared MATH:
         // `interval * 2^failures`, clamped to `interval * BACKOFF_MAX_MULTIPLIER`.
         // This is bit-identical to the old `interval * min(2^failures, cap)`
         // multiplier form because `interval * min(2^f, m) == min(interval*2^f,
@@ -940,7 +940,7 @@ async fn run_monitor(
 /// Whether the poll loop should perform an HTTP check this tick.
 ///
 /// Skips when paused (Pause keeps the loop alive but idle) or when nothing is
-/// subscribed to the monitor's events (PERF-008): with no listener the check is
+/// subscribed to the monitor's events: with no listener the check is
 /// pure waste — no result would reach anyone — so an unobserved monitor does no
 /// network work until something subscribes. The loop still wakes each interval to
 /// re-evaluate, so a monitor resumes checking within one base interval of a
@@ -963,7 +963,7 @@ fn should_check(paused: bool, subscriber_count: usize) -> bool {
 /// on `events` after every performed check — the host bridges that channel to its
 /// own emitter — and caches the latest result in `last_result`.
 ///
-/// # Scheduling (SM-015)
+/// # Scheduling
 ///
 /// The next tick's deadline is derived from the previous deadline plus the delay,
 /// never from "now, after the check completes", so a slow check does not push the
@@ -991,7 +991,7 @@ async fn poll_loop<C: MonitorCheck>(
 
         let is_paused = paused.load(Ordering::SeqCst);
         let delay = if !should_check(is_paused, events.subscriber_count()) {
-            // Idle tick: paused, or nobody is subscribed to the results (PERF-008).
+            // Idle tick: paused, or nobody is subscribed to the results.
             // Either way the check would be pure waste — a result would reach no
             // one — so do no network work and re-check one base interval later,
             // without disturbing the failure backoff.
@@ -1131,7 +1131,7 @@ fn human_timeout(ms: u64) -> String {
 mod tests {
     use super::*;
 
-    // ── SSRF guard (SEC-008) ──────────────────────────────────────────────────
+    // ── SSRF guard ────────────────────────────────────────────────────────────
 
     #[test]
     fn always_blocks_metadata_link_local_and_unspecified() {
@@ -1145,7 +1145,7 @@ mod tests {
             ("::", "ipv6 unspecified"),
             ("fe80::1", "ipv6 link-local"),
             ("::ffff:169.254.169.254", "ipv4-mapped metadata"),
-            // SEC2-007: metadata endpoints outside link-local space.
+            // Metadata endpoints outside link-local space.
             ("100.100.100.200", "alibaba cloud metadata"),
             ("fd00:ec2::254", "aws ipv6 imds"),
             ("::ffff:100.100.100.200", "ipv4-mapped alibaba metadata"),
@@ -1181,7 +1181,7 @@ mod tests {
             "::ffff:127.0.0.1", // ipv4-mapped loopback
             "fc00::1",          // ipv6 unique-local
             "fd12:3456::1",     // ipv6 unique-local
-            // SEC2-007: shared address space (RFC 6598, 100.64/10) is internal.
+            // Shared address space (RFC 6598, 100.64/10) is internal.
             "100.64.0.1",
             "100.127.255.254",
             // NAT64 forms of loopback / private targets.
@@ -1375,7 +1375,7 @@ mod tests {
         assert_eq!(cfg.interval_ms, 5_000);
     }
 
-    // ── Poll scheduling: fixed cadence + failure backoff (SM-015) ─────────────
+    // ── Poll scheduling: fixed cadence + failure backoff ──────────────────────
 
     #[test]
     fn poll_schedule_healthy_delay_is_the_interval() {
@@ -1478,7 +1478,7 @@ mod tests {
             calls: Arc::clone(&calls),
         };
         let events = EventChannel::new();
-        // Keep a live subscriber so the subscriber-gate (PERF-008) lets checks run.
+        // Keep a live subscriber so the subscriber-gate lets checks run.
         let _rx = events.subscribe();
         poll_loop(
             "m".into(),
@@ -1502,7 +1502,7 @@ mod tests {
     async fn poll_loop_holds_fixed_cadence_despite_check_latency() {
         // With a 1s interval and a 300ms-latency check, successive checks must
         // start ~1s apart (fixed cadence), NOT 1.3s apart — the period must not
-        // drift by the request duration (SM-015).
+        // drift by the request duration.
         let interval = Duration::from_secs(1);
         let gaps = run_recorded_loop(interval, vec![true; 4], Duration::from_millis(300), 4).await;
         assert_eq!(gaps.len(), 3);
@@ -1514,7 +1514,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn poll_loop_backs_off_while_the_host_keeps_failing() {
         // A perpetually-failing host is probed at a growing interval, not hammered
-        // every interval (SM-015). Gaps after each failure: 2×, 4×, 8×.
+        // every interval. Gaps after each failure: 2×, 4×, 8×.
         let interval = Duration::from_secs(1);
         let gaps = run_recorded_loop(interval, vec![false; 4], Duration::ZERO, 4).await;
         assert_eq!(
@@ -1530,7 +1530,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn poll_loop_resets_cadence_after_recovery() {
         // Fail twice (backing off), then recover: the delay after the success
-        // snaps back to the base interval (SM-015).
+        // snaps back to the base interval.
         let interval = Duration::from_secs(1);
         // checks: fail, fail, ok, ok → gaps reflect the delay chosen AFTER each
         // check: 2× (fail1), 4× (fail2), 1× (success resets), then stop.
@@ -1546,14 +1546,14 @@ mod tests {
         );
     }
 
-    // ── Subscriber gating: no work without a listener (PERF-008) ──────────────
+    // ── Subscriber gating: no work without a listener ─────────────────────────
 
     #[test]
     fn should_check_requires_running_and_a_subscriber() {
         // A check runs only while not paused AND at least one subscriber listens.
         assert!(should_check(false, 1), "running + subscriber → check");
         assert!(should_check(false, 3), "multiple subscribers still checks");
-        assert!(!should_check(false, 0), "no subscriber → skip (PERF-008)");
+        assert!(!should_check(false, 0), "no subscriber → skip");
         assert!(
             !should_check(true, 1),
             "paused → skip even with a subscriber"
@@ -1579,7 +1579,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn poll_loop_does_no_checks_without_a_subscriber() {
-        // A launched-but-unobserved monitor must fire zero HTTP checks (PERF-008):
+        // A launched-but-unobserved monitor must fire zero HTTP checks:
         // with no subscriber the loop only idles.
         let interval = Duration::from_secs(1);
         let cancel = CancellationToken::new();
@@ -1609,7 +1609,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn poll_loop_resumes_checks_once_a_subscriber_appears() {
         // While unsubscribed the loop idles; the moment a subscriber appears it
-        // resumes checking (PERF-008).
+        // resumes checking.
         let interval = Duration::from_secs(1);
         let cancel = CancellationToken::new();
         let calls = Arc::new(Mutex::new(Vec::new()));
@@ -1868,7 +1868,7 @@ mod tests {
 
     #[test]
     fn stopped_with_lists_as_not_running_and_does_no_work() {
-        // PERF-008: a persisted monitor loaded on launch is listed but stopped —
+        // A persisted monitor loaded on launch is listed but stopped —
         // no poll loop, no network work — until the user resumes it.
         let cfg = sample_config();
         let id = cfg.id.clone();
@@ -1884,7 +1884,7 @@ mod tests {
     #[test]
     fn stopped_with_can_be_resumed_into_a_running_loop() {
         // The user opting the monitor in re-spawns the loop with the same config
-        // (PERF-008: work is on-demand, not on launch).
+        // (work is on-demand, not on launch).
         let mut svc = HttpMonitorService::stopped_with(sample_config());
         assert!(!svc.is_running());
         svc.resume();

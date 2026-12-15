@@ -230,7 +230,7 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
     expect(container.querySelector("[data-testid='schedules-settings']")).not.toBeNull();
   });
 
-  it("says which page each result is on, and goes there (#5860, G-002)", async () => {
+  it("says which page each result is on, and goes there (#5860)", async () => {
     await render();
     await searchSettled("default user");
     const path = container.querySelector(
@@ -247,7 +247,7 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
     expect(container.querySelector("[data-testid^='settings-result-path-']")).toBeNull();
   });
 
-  it("opens Plugins with the installed plugins, then browsing, then the gates (G-008)", async () => {
+  it("opens Plugins with the installed plugins, then browsing, then the gates", async () => {
     await render();
     await act(async () => navItem("plugins")!.click());
     // The page's own hidden h2 (#6598) names the category, not a section.

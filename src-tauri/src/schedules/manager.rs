@@ -1,4 +1,4 @@
-//! The schedule authority (PROD-043): CRUD, the enable/confirm/pause safety
+//! The schedule authority: CRUD, the enable/confirm/pause safety
 //! rules, and the pure-given-a-clock [`ScheduleManager::tick`] that decides
 //! which schedules fire.
 //!

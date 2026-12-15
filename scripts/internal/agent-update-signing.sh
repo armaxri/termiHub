@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Agent self-update signing helper (AGT-005, #3213).
+# Agent self-update signing helper (#3213).
 #
 # Produces and checks the detached `<binary>.sig` sidecar that a release-built
 # termiHub agent requires before it applies a self-update. The signature is an

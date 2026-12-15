@@ -14,33 +14,32 @@ import type { ThemeDefinition } from "./types";
 
 /**
  * Selected rows, activity bar, links and switches in every built-in theme
- * (#5853, UI review of product run 20261123T215628Z: R-059, R-115, R-144,
- * R-145, R-146).
+ * (#5853, UI review of product run 20261123T215628Z).
  *
- * - R-059: the Solarized Light selected row was a beige band at 1.44:1 on the
+ * - The Solarized Light selected row was a beige band at 1.44:1 on the
  *   cream sidebar; only the left bar marked it. An opaque selection now needs a
  *   row boundary (fill or 1px outline) at the WCAG 1.4.11 minimum of 3:1.
  *   #5888: Dark and Light paint only an accent tint (~1.2:1), so their rows
  *   now carry the accent left bar by default, at 3:1 on sidebar and row.
- * - R-115: Light's hint and empty-state body text (`--text-secondary`) read
+ * - Light's hint and empty-state body text (`--text-secondary`) read
  *   weak on the #f3f3f3 sidebar. It now reaches 5.8:1 there.
- * - R-144: Solarized Light's activity bar was dark teal beside a cream sidebar
+ * - Solarized Light's activity bar was dark teal beside a cream sidebar
  *   and editor. Solarized activity bars now follow the theme's light/dark side.
- * - R-145: links sat at exactly 4.50:1. Every built-in link reaches 5:1 on the
+ * - Links sat at exactly 4.50:1. Every built-in link reaches 5:1 on the
  *   surfaces links sit on.
- * - R-146: switches told on from off mainly by colour. The knob reaches 3:1 on
+ * - Switches told on from off mainly by colour. The knob reaches 3:1 on
  *   its track in both states, and the on knob carries a check glyph.
  *
- * Also the terminal's OSC 133 command marks (#5563, #5854 R-078): both marks
+ * Also the terminal's OSC 133 command marks (#5563, #5854): both marks
  * reach 3:1 on the terminal background, and failure differs by shape too.
  */
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const UI_COMPONENT_MIN = 3;
 const AA_NORMAL_TEXT = 4.5;
-/** Links are thin, often 12-13px text: a margin over AA (R-145). */
+/** Links are thin, often 12-13px text: a margin over AA. */
 const LINK_MIN = 5;
-/** Light's hint text must read as clearly as the review asked (R-115). */
+/** Light's hint text must read as clearly as the review asked. */
 const LIGHT_HINT_MIN = 5.8;
 
 const BUILT_IN_THEMES: ThemeDefinition[] = [
@@ -64,7 +63,7 @@ function ruleBody(source: string, selector: string): string | undefined {
   return new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(source)?.[1];
 }
 
-describe("links reach 5:1 on every text surface (#5853 R-145)", () => {
+describe("links reach 5:1 on every text surface (#5853)", () => {
   for (const theme of BUILT_IN_THEMES) {
     for (const surface of LINK_SURFACES) {
       const fg = theme.colors.textLink;
@@ -76,7 +75,7 @@ describe("links reach 5:1 on every text surface (#5853 R-145)", () => {
   }
 });
 
-describe("light hint text reads clearly on the sidebar (#5853 R-115)", () => {
+describe("light hint text reads clearly on the sidebar (#5853)", () => {
   const { colors } = lightTheme;
 
   it(`textSecondary (${colors.textSecondary}) reaches ${LIGHT_HINT_MIN}:1 on the sidebar`, () => {
@@ -151,7 +150,7 @@ function selectedRows(theme: ThemeDefinition) {
   ];
 }
 
-describe("every selected row has a 3:1 cue (#5853 R-059, #5888)", () => {
+describe("every selected row has a 3:1 cue (#5853 #5888)", () => {
   for (const theme of BUILT_IN_THEMES) {
     for (const row of selectedRows(theme)) {
       const { where, surface, bg, bgHover, indicator, outline } = row;
@@ -225,7 +224,7 @@ describe("every selected row has a 3:1 cue (#5853 R-059, #5888)", () => {
   });
 });
 
-describe("solarized activity bars match the theme's side (#5853 R-144)", () => {
+describe("solarized activity bars match the theme's side (#5853)", () => {
   for (const theme of [solarizedDarkTheme, solarizedLightTheme]) {
     const { activityBarBg, sidebarBg } = theme.colors;
     it(`${theme.id}: the activity bar (${activityBarBg}) is on the sidebar's light/dark side`, () => {
@@ -255,7 +254,7 @@ describe("solarized activity bars match the theme's side (#5853 R-144)", () => {
   });
 });
 
-describe("switches show on/off without relying on colour (#5853 R-146)", () => {
+describe("switches show on/off without relying on colour (#5853)", () => {
   for (const theme of BUILT_IN_THEMES) {
     const { colors, controls } = theme;
     // variables.css defaults: off track --bg-active, off knob --text-secondary.
@@ -295,7 +294,7 @@ describe("switches show on/off without relying on colour (#5853 R-146)", () => {
   });
 });
 
-describe("command marks read on the terminal in every theme (#5563, #5854 R-078)", () => {
+describe("command marks read on the terminal in every theme (#5563, #5854)", () => {
   // The success/failure gutter mark is a non-text indicator on the terminal
   // background (WCAG 2.2 SC 1.4.11). #5563 dropped its 75% opacity, which took
   // Dark's failure red to ~3.7:1; #5854 widened it, and #6697 broke the

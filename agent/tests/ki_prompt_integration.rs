@@ -747,7 +747,7 @@ fn old_desktop_without_the_capability_gets_no_prompt_and_a_clear_error() {
 
 /// The PIDs of `agent`'s session daemons for `session_id`, read from the
 /// process table by parent PID and argument list (unix only; a daemon is a
-/// direct child of its worker, AGT-018).
+/// direct child of its worker).
 #[cfg(unix)]
 fn session_daemon_pids(agent: &StdioAgent, session_id: &str) -> Vec<u32> {
     let out = Command::new("ps")

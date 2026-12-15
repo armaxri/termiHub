@@ -21,7 +21,7 @@
 
 /* The registration status dot renders via the shared StatusDot primitive
    (src/components/ui/StatusDot.tsx): `success` when registered, `disabled` when
-   not (UISF-003 follow-up). */
+   not. */
 
 .shell-integration__stale {
   margin-left: auto;

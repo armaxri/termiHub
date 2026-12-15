@@ -11,7 +11,7 @@ import {
   type ImageAddonLoader,
 } from "./inlineImages";
 
-// PROD-057: the inline-images controller lazily loads @xterm/addon-image with
+// The inline-images controller lazily loads @xterm/addon-image with
 // conservative memory caps and must never leave a stray addon attached after a
 // fast toggle or a teardown that races the lazy import.
 

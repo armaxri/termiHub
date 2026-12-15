@@ -1,5 +1,5 @@
 /**
- * Progressive disclosure and layout of the automation editor (#5818, R-076):
+ * Progressive disclosure and layout of the automation editor (#5818):
  * who only records and replays keys sees no triggers, values or step internals
  * unless they ask; one scroll container, one line per collapsed step (#5637).
  */
@@ -104,7 +104,7 @@ describe("what a power user asks for", () => {
     expect(query("automation-params-add")).not.toBeNull();
   });
 
-  it("names stored values in the closed heading, also of keys-only automations (A-024)", async () => {
+  it("names stored values in the closed heading, also of keys-only automations", async () => {
     await open({
       ...keys,
       parameters: [
@@ -158,7 +158,7 @@ describe("what a power user asks for", () => {
   });
 });
 
-describe("layout (#5637, R-076)", () => {
+describe("layout (#5637)", () => {
   it("opens stored steps as one line each, and expands them all at once", async () => {
     await open(steps);
     const all = () => query("automation-editor-steps-toggle-all")!;

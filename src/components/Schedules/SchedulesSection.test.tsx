@@ -83,7 +83,7 @@ async function render(
   await flushAsync();
 }
 
-describe("SchedulesSection (PROD-043)", () => {
+describe("SchedulesSection", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -146,7 +146,7 @@ describe("SchedulesSection (PROD-043)", () => {
         false,
         closed
       );
-      // Both: the one must not hide the other (C-002), and the header keeps its words.
+      // Both: the one must not hide the other, and the header keeps its words.
       expect(query("schedules-concern")!.textContent).toBe("1 failed, 1 not run");
       expect(query("schedules-section-toggle")!.textContent).toBe("Schedules (2)");
       expect(query("schedules-pause-toggle")!.textContent).toBe("Pause all");
@@ -172,7 +172,7 @@ describe("SchedulesSection (PROD-043)", () => {
       expect(onChange).toHaveBeenCalledWith(false);
     });
 
-    it("says on the header that a scheduled run failed, open too (B-034)", async () => {
+    it("says on the header that a scheduled run failed, open too", async () => {
       const failed = {
         at: new Date().toISOString(),
         outcome: "failed",
@@ -189,7 +189,7 @@ describe("SchedulesSection (PROD-043)", () => {
       expect(query("schedules-concern")!.textContent).toBe("1 failed");
     });
 
-    it("offers Pause all only with something to pause, or to undo a pause (R-135)", async () => {
+    it("offers Pause all only with something to pause, or to undo a pause", async () => {
       await render([], false, closed);
       expect(query("schedules-pause-toggle")).toBeNull();
       await render([], true, closed);
@@ -222,7 +222,7 @@ describe("SchedulesSection (PROD-043)", () => {
     ...over,
   });
 
-  describe("a row answers when, what, where and how it went (A-040 to A-042)", () => {
+  describe("a row answers when, what, where and how it went", () => {
     const on = (over: Partial<ScheduleView> = {}) =>
       view({ enabled: true, confirmedAt: "x", nextRunAt: tomorrow(), ...over });
 
@@ -375,7 +375,7 @@ describe("SchedulesSection (PROD-043)", () => {
       expect(line("blocked", "gone")).toBe(
         "Will not run: its connections were deleted. Choose a connection"
       );
-      // The way to repair it, where the reason stands (B-017).
+      // The way to repair it, where the reason stands.
       act(() => query("schedule-repair-gone")!.click());
       expect(openScheduleEditor).toHaveBeenCalledWith({
         scheduleId: "gone",
@@ -386,7 +386,7 @@ describe("SchedulesSection (PROD-043)", () => {
       expect(line("blocked", "noauto")).toBe("Will not run: its automation was deleted.");
     });
 
-    it("says that an automation asking for a value cannot run by itself (A-047)", async () => {
+    it("says that an automation asking for a value cannot run by itself", async () => {
       await render([on()]);
       act(() => {
         useAppStore.setState((state) => ({
@@ -399,7 +399,7 @@ describe("SchedulesSection (PROD-043)", () => {
       expect(line("blocked")).toContain("it asks for “env”");
     });
 
-    it("opens the History on the automation's runs (A-043)", async () => {
+    it("opens the History on the automation's runs", async () => {
       await render([on()]);
       await chooseFrom("schedule-more-s1", "schedule-menu-history-s1");
       expect(useAutomationSections.getState()).toMatchObject({

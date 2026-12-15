@@ -167,7 +167,7 @@
 }
 
 /* The plugin state dot renders via the shared StatusDot primitive
-   (src/components/ui/StatusDot.tsx); see pluginDotTone (UISF-003 follow-up). */
+   (src/components/ui/StatusDot.tsx); see pluginDotTone. */
 
 /* ── Detail panel (main area) ─────────────────────────────────────────── */
 .plugin-detail {
@@ -720,7 +720,7 @@
   color: var(--text-primary);
 }
 
-/* ── Detail panel — update check (PROD-051) ───────────────────────────── */
+/* ── Detail panel — update check ──────────────────────────────────────── */
 .plugin-update__line {
   display: flex;
   align-items: flex-start;

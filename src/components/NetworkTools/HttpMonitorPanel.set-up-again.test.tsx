@@ -1,6 +1,6 @@
 /**
- * A monitor whose machine termiHub cannot read is set up again from its row
- * (F-009): its settings fill the form, where Run on is chosen next.
+ * A monitor whose machine termiHub cannot read is set up again from its row:
+ * its settings fill the form, where Run on is chosen next.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -72,7 +72,7 @@ async function openRepair() {
   await act(async () => q("monitor-step-setUpAgain-odd")!.click());
 }
 
-describe("set it up again (F-009)", () => {
+describe("set it up again", () => {
   it("fills the form with its settings for Run on to be chosen", async () => {
     await openRepair();
     expect(value("http-monitor-url")).toBe("https://status.cloud/");

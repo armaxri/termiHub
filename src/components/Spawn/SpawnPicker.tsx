@@ -58,7 +58,7 @@ export interface SpawnPickerProps {
 }
 
 /**
- * The interactive Session Picker (SI-3, #1366).
+ * The interactive Session Picker (#1366).
  *
  * Shown when a spawn asks for a decision (`--pick`, or an entry configured to
  * show the picker): groups this host's real spawn targets into Local shells /

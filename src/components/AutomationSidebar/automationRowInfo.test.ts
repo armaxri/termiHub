@@ -75,7 +75,7 @@ describe("triggers", () => {
     );
   });
 
-  describe("what starts it, in the row's words (A-013)", () => {
+  describe("what starts it, in the row's words", () => {
     const a = automation({
       triggers: [
         { kind: "hotkey", binding: "Ctrl+Alt+D" },
@@ -96,7 +96,7 @@ describe("triggers", () => {
       });
     });
 
-    it("says how much of its one line names the triggers (#6249, R-012)", () => {
+    it("says how much of its one line names the triggers (#6249)", () => {
       const hot = automation({
         triggers: [{ kind: "hotkey", binding: "Ctrl+Alt+Shift+F9" }],
         triggersEnabled: false,
@@ -116,7 +116,7 @@ describe("triggers", () => {
       expect(off.text).not.toMatch(/still run it/);
     });
 
-    describe("what can never start it is not among them (C-001)", () => {
+    describe("what can never start it is not among them", () => {
       const waits = { steps: [{ kind: "wait-for-user" as const }] };
       const output = { kind: "on-output-match" as const, connectionIds: ["c1"], pattern: "x" };
 
@@ -178,7 +178,7 @@ describe("triggers", () => {
     });
   });
 
-  it("says when a schedule runs it next (A-011)", () => {
+  it("says when a schedule runs it next", () => {
     const now = new Date(2026, 9, 1, 18, 0);
     const at = (day: number, hour: number) => new Date(2026, 9, day, hour).toISOString();
     const schedule = (over: Partial<ScheduleView>) =>
@@ -203,11 +203,11 @@ describe("triggers", () => {
     );
     expect(next([schedule({})], true)).toBe("Schedules paused");
     expect(next([schedule({ nextRunAt: undefined })])).toBe("Schedule on");
-    // The triggers' switch is not the schedule's (B-029).
+    // The triggers' switch is not the schedule's.
     expect(next([schedule({})], false, () => null, true)).toBe(
       "Schedule still on: next run tomorrow 02:00"
     );
-    // One that cannot run promises nothing (B-016), and does not count.
+    // One that cannot run promises nothing, and does not count.
     const gone = schedule({ nextRunAt: at(1, 19), id: "gone" });
     const blocked = (s: ScheduleView) => (s.id === "gone" ? "its connections were deleted" : null);
     expect(next([gone], false, blocked)).toBe(
@@ -300,7 +300,7 @@ describe("summarizeRuns", () => {
     }
   });
 
-  it("marks a failed run the user started too, until one completes (A-037)", () => {
+  it("marks a failed run the user started too, until one completes", () => {
     for (const origin of ["manual", "palette", "hotkey", "run-by-automation"] as const) {
       const failed = run({ origin, status: "failed", endedAt: at(2) });
       expect(summarizeRuns([failed]).get("a1")?.failed).toBe(true);

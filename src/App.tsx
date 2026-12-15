@@ -149,7 +149,7 @@ function App() {
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
     let unlistenLayoutChanged: (() => void) | null = null;
-    // Disposed guard (FEC2-005): the restore below is long and async; a cleanup
+    // Disposed guard: the restore below is long and async; a cleanup
     // that runs first must not leave a store subscription or listener behind.
     let disposed = false;
 
@@ -310,7 +310,7 @@ function App() {
     "app"
   );
 
-  // Per-workspace settings (PROD-052): follow the backend's active workspace so a
+  // Per-workspace settings: follow the backend's active workspace so a
   // workspace switch (from any window) applies its theme / font overrides live.
   useEffect(() => subscribeGuarded(initActiveWorkspaceSync, "app", "active workspace changes"), []);
 
@@ -322,7 +322,7 @@ function App() {
     return subscribeGuarded(
       () =>
         listen<string>(CLI_WORKSPACE_REQUESTED_EVENT, (event) => {
-          // Confirm first if the launch would end live sessions (UX2-002).
+          // Confirm first if the launch would end live sessions.
           void launchWorkspaceByName(event.payload, { reload: true, confirmIfLive: true });
         }),
       "app",
@@ -343,7 +343,7 @@ function App() {
   // silently killed. `prepareWindowClose` decides: an empty or all-persistent
   // window closes straight away (persistent sessions detach, with a toast),
   // while a window that would lose a non-persistent session or an unsaved
-  // editor (UX2-003) raises the close decision dialog, which destroys the
+  // editor raises the close decision dialog, which destroys the
   // window itself once the user resolves it. The backend applies the per-OS quit policy when the
   // window is actually destroyed.
   useEffect(() => {

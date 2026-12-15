@@ -4,7 +4,7 @@
 //! ```text
 //! runner → host  Hello
 //! host → runner  Configure
-//! runner         pin the library     (digest through a held handle, CORE-034)
+//! runner         pin the library     (digest through a held handle)
 //! runner         resource limits     (setrlimit, #4184)
 //! runner         OS sandbox          (Configure.sandbox: Seatbelt on macOS, #4186;
 //!                                     landlock + seccomp on Linux, #4185)

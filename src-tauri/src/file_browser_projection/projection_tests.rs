@@ -182,7 +182,7 @@ fn a_clear_error_intent_dismisses_the_error_and_keeps_the_listing() {
     let snap = projector.subscribe(&region, "sub", "A", sink.clone());
     let mut cache = ClientCache::from_snapshot(&snap);
 
-    // A committed listing that then fails, then a dismiss (SM-008).
+    // A committed listing that then fails, then a dismiss.
     for (kind, payload) in [
         (
             "fileBrowser.loadSucceeded",

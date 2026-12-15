@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseMacroStepText } from "./keysFormat";
 import { MoreKeys } from "./MoreKeys";
 
-describe("the keys that have no letter (B-013)", () => {
+describe("the keys that have no letter", () => {
   let container: HTMLDivElement;
   let root: Root;
   const onInsert = vi.fn();

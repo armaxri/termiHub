@@ -1,4 +1,4 @@
-//! Window-ownership gates on the image-clipboard commands (PROD-021, #3388),
+//! Window-ownership gates on the image-clipboard commands (#3388),
 //! driven through the `gated_*` helpers the Tauri commands call, against the
 //! mock remote-desktop backend (which echoes a pushed image back as the remote
 //! image). No Tauri runtime is needed.

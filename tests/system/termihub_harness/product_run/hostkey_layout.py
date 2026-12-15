@@ -9,9 +9,9 @@ prompt / rejected-key screen in the product run's SSH phase.
   keeps a visible gap before its copy button. Since #6699 a fingerprint wraps
   onto as many lines as it needs, so a line break between two whole pieces
   (after a ``:`` or between two groups of four, #5862) is fine. A piece split
-  inside itself is still named (R-102), and so is a piece cut off or hidden.
+  inside itself is still named, and so is a piece cut off or hidden.
 - :func:`rejected_screen_problems` — the rejected-key screen says "rejected"
-  once (R-103): the heading, not a red error box and a paragraph repeating it.
+  once: the heading, not a red error box and a paragraph repeating it.
 """
 
 from __future__ import annotations

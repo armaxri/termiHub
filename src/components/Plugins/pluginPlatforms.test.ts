@@ -1,4 +1,4 @@
-/** Tests for the supported-platform presentation helpers (PLG-011, #3507). */
+/** Tests for the supported-platform presentation helpers (#3507). */
 import { describe, it, expect } from "vitest";
 import type { PluginManifest, TerminalBackendExtension } from "@/types/plugin";
 import { platformLabel, pluginPlatformSupport } from "./pluginPlatforms";

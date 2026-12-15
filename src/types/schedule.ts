@@ -1,11 +1,11 @@
 /**
- * Scheduled automations (PROD-043, schema v3 since #5818). The wire types are generated from
+ * Scheduled automations (schema v3 since #5818). The wire types are generated from
  * the Rust types in `src-tauri/src/schedules/{config,wire}.rs`.
  */
 
 // The scheduler DTOs are generated from their Rust source of truth
-// (`src-tauri/src/schedules/{config,wire}.rs`) via ts-rs (audit DUP-030,
-// ts-rs rollout #3088). `ScheduleWeekday` is also used locally below.
+// (`src-tauri/src/schedules/{config,wire}.rs`) via ts-rs
+// (ts-rs rollout #3088). `ScheduleWeekday` is also used locally below.
 import type { ScheduleWeekday } from "./generated/ScheduleWeekday";
 
 export type { ScheduleWeekday };

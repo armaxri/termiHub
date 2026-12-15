@@ -116,7 +116,7 @@ describe("transferEntryFromProgress", () => {
     expect(entry.speedBytesPerSec).toBe(1024);
   });
 
-  it("EMA-smooths the delta-derived throughput instead of jumping on a burst (PROD-038)", () => {
+  it("EMA-smooths the delta-derived throughput instead of jumping on a burst", () => {
     const a = transferEntryFromProgress(progress({ transferred: 0 }), undefined, 0);
     const b = transferEntryFromProgress(progress({ transferred: 1000 }), a, 1000);
     expect(b.speedBytesPerSec).toBe(1000);
@@ -322,7 +322,7 @@ describe("formatThroughput", () => {
   });
 });
 
-describe("summarizeQueueThroughput (PROD-038)", () => {
+describe("summarizeQueueThroughput", () => {
   function row(overrides: Partial<TransferEntry>): TransferEntry {
     return {
       id: "t",

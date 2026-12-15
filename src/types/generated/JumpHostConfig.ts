@@ -8,10 +8,10 @@
  *
  * Core only uses the inline connection fields here. A hop sourced from a saved
  * connection (referenced by `connection_id`) is resolved to these inline values
- * by the desktop layer *before* the config reaches core (Phase 4) — `connection_id`
+ * by the desktop layer *before* the config reaches core — `connection_id`
  * is carried only so the stored config round-trips.
  *
- * The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030).
+ * The TypeScript DTO is generated from this struct via ts-rs.
  * The `skip_serializing_if` fields are absent (not `null`) on the wire, so they
  * are emitted as optional `field?: T`.
  */

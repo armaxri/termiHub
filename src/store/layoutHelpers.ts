@@ -1,6 +1,6 @@
 /**
  * Layout and tab helpers shared by the root store and its slices
- * (ARCH-001/FES-011, #2881): the region-derived layout composition (#2562), the
+ * (#2881): the region-derived layout composition (#2562), the
  * by-id tab content map, and the pure panel-tree / tab builders. Moved verbatim
  * out of `appStore.ts` (which re-exports them) so slices import them without
  * pulling in the root store.
@@ -179,7 +179,7 @@ const composedLayoutCache = new WeakMap<
 >();
 /** Last successful composition — reused **only** when the view has nothing to
  * derive a tree from (absent, or no groups). A view that references tabs absent
- * from `tabContent` is reconciled instead (SM-024): the dangling tabs are dropped
+ * from `tabContent` is reconciled instead: the dangling tabs are dropped
  * and the tree is derived from the view, never frozen on this stale copy. */
 let lastComposedLayout: ComposedLayoutState = EMPTY_COMPOSED;
 
@@ -189,7 +189,7 @@ let lastComposedLayout: ComposedLayoutState = EMPTY_COMPOSED;
  * requires. Every layout read (reducers, selectors, snapshots) flows through here.
  *
  * A view tab absent from `tabContent` (a view/content desync) is dropped from the
- * composed tree rather than failing the compose (SM-024, #3336): the result is
+ * composed tree rather than failing the compose (#3336): the result is
  * always derived from the current inputs, and a tab whose content catches up
  * reappears on the next read (the cache is keyed on `tabContent` identity). */
 export function getComposedLayout(state: LayoutViewState): ComposedLayoutState {
@@ -249,7 +249,7 @@ function isPlainRecord(v: unknown): v is Record<string, unknown> {
 
 /**
  * The value one coupled field should take when a rejected optimistic layout apply
- * is rolled back (SM-027, #3256): `before` is its pre-apply value, `written` what
+ * is rolled back (#3256): `before` is its pre-apply value, `written` what
  * the apply wrote, `current` what the store holds now. A field a newer write has
  * since superseded is left alone. A by-id map is reverted per entry, so only the
  * entries the apply changed — and that still hold its value — go back; entries a

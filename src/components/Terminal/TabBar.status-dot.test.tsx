@@ -135,7 +135,7 @@ describe("TabBar — per-tab connection status dot", () => {
   it("exposes a non-colour accessible name for the connected state", async () => {
     await render([makeTerminalTab("t1", true)]);
     const dot = dotFor("t1");
-    // role=img + aria-label surface the status to AT without hover/colour (A11Y-004).
+    // role=img + aria-label surface the status to AT without hover/colour.
     expect(dot?.getAttribute("role")).toBe("img");
     expect(dot?.getAttribute("aria-label")).toBe("Connected");
   });

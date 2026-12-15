@@ -24,7 +24,7 @@ use crate::utils::migrate::{
 
 const HTTP_MONITORS_FILE: &str = "http-monitors.json";
 
-/// On-disk shape of `http-monitors.json` (also read by the unified backup, PROD-068).
+/// On-disk shape of `http-monitors.json` (also read by the unified backup).
 #[derive(Serialize, Deserialize)]
 pub(crate) struct HttpMonitorsFile {
     /// Schema version. Files written before versioning have none and are read
@@ -32,7 +32,7 @@ pub(crate) struct HttpMonitorsFile {
     #[serde(default = "current_version")]
     pub(crate) version: String,
     pub(crate) monitors: Vec<HttpMonitorConfig>,
-    /// Unknown top-level fields, carried through a save verbatim (PER-010).
+    /// Unknown top-level fields, carried through a save verbatim.
     #[serde(flatten, default)]
     pub(crate) extra: Map<String, Value>,
 }
@@ -54,7 +54,7 @@ impl Default for HttpMonitorsFile {
 impl VersionedStore for HttpMonitorsFile {
     const STORE_NAME: &'static str = HTTP_MONITORS_FILE;
     /// Bump together with a `migrate` step if the shape ever changes; the
-    /// unified backup (PROD-068) takes the version from here.
+    /// unified backup takes the version from here.
     const CURRENT_VERSION: u32 = 1;
 
     fn salvage(value: serde_json::Value, file_name: &str) -> Salvage<Self> {

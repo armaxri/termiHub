@@ -1,6 +1,6 @@
 /**
  * Machine-local trust for `run-script` workflow steps that load their body from
- * a local file (`sourcePath`) — #4310, FEC2-001.
+ * a local file (`sourcePath`) — #4310.
  *
  * A step's `sourcePath` makes the runner read that file and type it into the
  * target session. An imported workflow must never choose that file, so the

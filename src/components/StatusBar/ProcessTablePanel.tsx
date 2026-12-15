@@ -50,7 +50,7 @@ export interface ProcessTablePanelProps {
 }
 
 /** Auto-refresh cadence while the table is visible (ms) — a separate, on-demand
- * loop from the 2s stats sampling, torn down when the panel closes (PROD-0028). */
+ * loop from the 2s stats sampling, torn down when the panel closes. */
 const PROCESS_REFRESH_INTERVAL_MS = 5000;
 
 /** Which column the table is sorted by. */
@@ -63,7 +63,7 @@ type SortKey = "cpu" | "mem";
 const AGENT_OUTDATED_CODE = "process_agent_outdated";
 
 /**
- * The process table (PROD-0028): the top processes on the active session's host
+ * The process table: the top processes on the active session's host
  * by CPU, with a mandatory-confirm kill action.
  *
  * Reads on open and auto-refreshes every {@link PROCESS_REFRESH_INTERVAL_MS}

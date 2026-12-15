@@ -165,7 +165,7 @@ function deferConnectionRemoval(
 ): PendingRemoval {
   const pending = deferDelete(() => removeConnectionFromDisk(conn.id, conn.sourceFile));
   const persisted = persistWithOverlay(removeConnectionFold(conn.id), () => pending.promise);
-  // Sweep sessions, tabs and bookmarks only once the delete is durable (FES-009).
+  // Sweep sessions, tabs and bookmarks only once the delete is durable.
   void persisted.then(
     () => sweep([conn.id]),
     () => {}

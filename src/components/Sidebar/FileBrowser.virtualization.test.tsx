@@ -108,7 +108,7 @@ async function renderLocalBrowser(entries: FileEntry[]) {
 }
 
 setupFileBrowsersRegion();
-// Give the virtualized list an explicit measured viewport under jsdom (MOCK-008):
+// Give the virtualized list an explicit measured viewport under jsdom:
 // 40 rows fit inside a 2000px window, so small directories mount in full while
 // large synthetic directories still window down to a visible subset.
 setupVirtualListSizing();

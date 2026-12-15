@@ -116,8 +116,8 @@ interface TunnelFormState {
  * Client-side validation schema (UX gate only; the same checks the editor
  * previously ran by hand, translated 1:1 into zod):
  *
- * - `name` must be non-empty once trimmed (UX-022). Save is disabled outright
- *   here, so the message renders inline as the reason (UISF2-003).
+ * - `name` must be non-empty once trimmed. Save is disabled outright
+ *   here, so the message renders inline as the reason.
  * - `sshConnectionId` must resolve to a saved SSH connection; its message shows
  *   on the SSH Connection field when no more specific error applies.
  * - the forwarding host/port fields are validated by the shared
@@ -161,8 +161,8 @@ const tunnelFormSchema = z
   });
 
 /**
- * The three tunnel kinds, offered as one shared radio-card selector
- * (UISF2-002). Each card says in plain words what the type does and explains
+ * The three tunnel kinds, offered as one shared radio-card selector.
+ * Each card says in plain words what the type does and explains
  * it on hover and keyboard focus, for the machine the tunnel runs on (#6027).
  */
 function tunnelTypeOptions(host: HostChoice, agentName?: string): RadioGroupOption[] {
@@ -225,10 +225,10 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   );
   const pickableSshConnections = sshConnections.filter((c) => !ambiguousIds.has(c.id));
 
-  // The shared RHF + zod scaffold (UISF2-003): `form` is a complete, stable
+  // The shared RHF + zod scaffold: `form` is a complete, stable
   // snapshot of the values (it reflects `setValue` at once), and `formErrors` /
   // `canSave` update on the same render as the edit.
-  // The ports the services of this computer are set to (V-002).
+  // The ports the services of this computer are set to.
   const { usedPorts } = useServiceContext(false);
   const free = (port: number) => freePort(port, { usedPorts });
 
@@ -243,7 +243,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       name: existingTunnel?.name ?? "",
       description: existingTunnel?.description ?? "",
       // A new tunnel opened from a connection's "SSH tunnels" section
-      // (PROD-023) pre-selects that connection when it is a saved SSH one.
+      // pre-selects that connection when it is a saved SSH one.
       sshConnectionId:
         existingTunnel?.sshConnectionId ??
         (meta.sshConnectionId && pickableSshConnections.some((c) => c.id === meta.sshConnectionId)
@@ -257,10 +257,10 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       host: hostChoice(existingTunnel?.host),
       autoStart: existingTunnel?.autoStart ?? false,
       // Opened from a connection's section: binding it to that connection's
-      // sessions is the point, so default the flag on (PROD-023).
+      // sessions is the point, so default the flag on.
       startWithConnection:
         existingTunnel?.startWithConnection ?? (!existingTunnel && !!meta.sshConnectionId),
-      // As connections do (maintainer decision 2026-09-26, V-007).
+      // As connections do (maintainer decision 2026-09-26).
       reconnectOnDisconnect: existingTunnel?.reconnectOnDisconnect ?? true,
     },
   });
@@ -276,7 +276,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   // unsaved edits — the draft follows renames itself below (#3603).
   const existingTunnelId = existingTunnel?.id;
   // The values the editor was opened (or last reloaded) with: the draft differing
-  // from them is what marks the tab dirty (UX2-004).
+  // from them is what marks the tab dirty.
   const [baselineKey, setBaselineKey] = useState(() => draftKey(getValues()));
   // Unsaved values carried in from another window by "Move tabs" (#4500). They
   // replace the working copy once it is loaded, while the baseline stays the
@@ -313,7 +313,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   const { tunnelType, host } = form;
 
   // Report unsaved edits like ConnectionEditor does, so the tab-bar close guard
-  // and every bulk close (panel, group, window) see this tab as dirty (UX2-004).
+  // and every bulk close (panel, group, window) see this tab as dirty.
   const isDirty = draftKey(form) !== baselineKey;
   const tab = useEditorTab(tabId, isDirty);
 
@@ -373,7 +373,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   // built tunnel links to the same row Save creates.
   const buildConfig = (values: TunnelFormState): TunnelConfig => ({
     id: existingTunnel?.id ?? newId("tun"),
-    // Save refuses to save while the name is blank (UX-022, #5284), so this
+    // Save refuses to save while the name is blank (#5284), so this
     // fallback only ever guards the non-Save caller (chaining a hop).
     name: values.name.trim() || "Untitled Tunnel",
     description: normalizeItemDescription(values.description),
@@ -405,7 +405,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
         });
       }
       // A plain save closes the editor and the tunnel's row shows in the
-      // sidebar; that is the confirmation (#5859, superseding UX-022).
+      // sidebar; that is the confirmation (#5859).
       tab.close();
     } catch (err) {
       frontendLog("tunnel_editor", `Failed to save tunnel: ${errorMessage(err)}`);
@@ -526,7 +526,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
     chainCompanion.tunnelType.type === "local" ? chainCompanion.tunnelType.config : undefined;
 
   // What one came for has the focus: over a preset of a new tunnel one types at once,
-  // a saved value is not lost by it (U-008).
+  // a saved value is not lost by it.
   const { ref: fieldsRef } = rootProps;
   const selects = useRef(!existingTunnel);
   useEffect(() => {
@@ -583,7 +583,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   const bind = bindField(tunnelType);
   const warning = openWarning(tunnelType, machines);
   const context = useServiceContext(isWideBind(bindOf(tunnelType)));
-  // A port of this computer that another service is set to (V-002).
+  // A port of this computer that another service is set to.
   const taken =
     tunnelType.type !== "remote" && host.kind === "thisComputer"
       ? portTaken(tunnelType.config.localPort, existingTunnel?.id, context)
@@ -597,7 +597,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   const failing = existingTunnel
     ? tunnelModel(existingTunnel, tunnelStates[existingTunnel.id], context).failing
     : undefined;
-  // Asked only when the New menu did not (U-008).
+  // Asked only when the New menu did not.
   const [choosing, setChoosing] = useState(!existingTunnel && !meta.tunnelType);
   const [showsPath, setShowsPath] = useState(false);
 

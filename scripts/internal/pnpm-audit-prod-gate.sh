@@ -21,7 +21,7 @@
 # The gate therefore stays genuinely blocking for real high/critical production
 # advisories while tolerating transient registry outages.
 #
-# Strict mode (WA-CI-008): a soft-pass means the tree was NOT audited. That is an
+# Strict mode: a soft-pass means the tree was NOT audited. That is an
 # acceptable trade on develop and PRs, but not for what ships. On `main`,
 # `release/*` branches and tags, strict mode turns "registry unreachable" into a
 # hard failure. Whenever the gate soft-passes it also writes an
@@ -166,7 +166,7 @@ while :; do
         "unaudited tree: re-run the job once the registry is reachable."
       fail "pnpm audit could not reach the npm registry after ${MAX_ATTEMPTS} attempts; \
 strict mode (${ref}) refuses to pass an unaudited production tree. Re-run once the registry \
-is reachable. See WA-CI-008."
+is reachable."
       exit 1
     fi
     summary "### :warning: AUDIT SKIPPED — registry unreachable"

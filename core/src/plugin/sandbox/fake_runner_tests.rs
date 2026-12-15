@@ -1,5 +1,5 @@
-//! The host's process-level startup checks on an untrusted runner (#4335,
-//! TBE2-002), on every OS (#4550): a fake runner *process*
+//! The host's process-level startup checks on an untrusted runner (#4335),
+//! on every OS (#4550): a fake runner *process*
 //! (`termihub-plugin-fake-runner`, a test-only workspace binary) is spawned
 //! through the real spawn path — fd 3 on Unix, the inherited named-pipe handle
 //! on Windows — and reports what the host handed it.

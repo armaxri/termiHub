@@ -1,7 +1,7 @@
 import type { ConnectionTypeInfo } from "@/services/api";
 
 /**
- * Why the File Browser has nothing to list (#5299, audit UX-019 / UI-019).
+ * Why the File Browser has nothing to list (#5299).
  *
  * The sidebar used to show "No filesystem available for this connection type"
  * for every reason it had no browser — including when no tab was open at all.

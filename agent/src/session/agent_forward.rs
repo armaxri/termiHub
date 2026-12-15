@@ -373,9 +373,9 @@ impl AgentForwardRelay {
     /// (#2038) — the Windows analog of the unix relay socket.
     ///
     /// The pipe is bound through the same current-user-only transport as every
-    /// other agent endpoint (AGT2-005): each instance, the first and every
+    /// other agent endpoint: each instance, the first and every
     /// re-armed one, carries the protected per-user DACL, and each accepted peer
-    /// is SID-checked (AGT-022). The default named-pipe DACL would let other
+    /// is SID-checked. The default named-pipe DACL would let other
     /// local users open it. The first instance is bound up front so a name
     /// collision surfaces synchronously, before the daemon is told to use it.
     #[cfg(windows)]
@@ -487,7 +487,7 @@ impl AgentForwardRelay {
     {
         let (read_half, write_half) = tokio::io::split(conn);
 
-        // TAURI-014: unbounded, and safe for this relay — ssh-agent traffic is
+        // Unbounded, and safe for this relay — ssh-agent traffic is
         // request/response with small messages, so no window is needed.
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
         self.streams.lock().await.insert(
@@ -1142,7 +1142,7 @@ mod tests {
         relay.stop_listener(&session_id).await;
     }
 
-    /// AGT2-005 (#4322): the relay pipe is restricted to the current user. Both
+    /// #4322: the relay pipe is restricted to the current user. Both
     /// the first instance and the one re-armed after an accept carry the shared
     /// protected DACL (current user + `LocalSystem`, nothing inherited), read
     /// back through each connected client handle, and the same-user clients are

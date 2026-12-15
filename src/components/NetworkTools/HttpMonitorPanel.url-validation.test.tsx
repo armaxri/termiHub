@@ -81,7 +81,7 @@ describe("HttpMonitorPanel — URL validation", () => {
     expect(startButton().disabled).toBe(true);
   });
 
-  it("says nothing about the URL before it was typed (F-009)", async () => {
+  it("says nothing about the URL before it was typed", async () => {
     await render();
     expect(container.textContent).not.toContain("Enter a valid http(s) URL");
     // Leaving the bare "https://" it starts with is not a wrong answer either.

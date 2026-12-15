@@ -4,18 +4,18 @@ Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 ``--product-run``). The UI review of run ``20261123T215628Z`` (``backup``)
 found the restore preview one click from overwriting the user's settings:
 
-1. **R-004 (P1).** Settings, which can only be replaced, defaulted to ticked
+1. Settings, which can only be replaced, defaulted to ticked
    on "Replace" (anything not in the backup is removed, no undo), while
    Connections and Host keys defaulted to "Merge". Now no section starts on
    Replace: mergeable sections start ticked on Merge, and Settings starts
    unticked with "Your current settings stay as they are. Tick to replace
    them with the backup's." Restore is then the plain filled primary, and no
    replace warning shows until the user ticks Settings.
-2. **R-084 (P3).** The Merge/Replace selects had different widths and right
+2. The Merge/Replace selects had different widths and right
    edges, and the preview did not say which backup it was showing. Now every
    select shares one width and right edge, and the preview opens with
    "Created … · termiHub … · <file>".
-3. **R-131 (P3).** Nothing warned that restored passwords come back locked in
+3. Nothing warned that restored passwords come back locked in
    the master-password vault. The Credentials row now says so.
 
 The class runs in its own fresh profile: it sets a master-password store up,

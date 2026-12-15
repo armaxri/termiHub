@@ -71,7 +71,7 @@ export async function handleScheduleFire(fire: ScheduleFire): Promise<void> {
 }
 
 /**
- * Wire this window into the backend scheduler (PROD-043): run fired schedules
+ * Wire this window into the backend scheduler: run fired schedules
  * on this window's connected targets and keep the schedule list current.
  */
 export function useScheduledRuns(): void {

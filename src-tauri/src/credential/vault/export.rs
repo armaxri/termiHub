@@ -1,4 +1,4 @@
-//! Vault export: collect credentials from a store and seal them (PROD-063).
+//! Vault export: collect credentials from a store and seal them.
 
 use std::collections::HashSet;
 

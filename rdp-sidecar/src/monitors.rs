@@ -1,4 +1,4 @@
-//! Multi-monitor RDP sessions (#3696, audit PROD-018).
+//! Multi-monitor RDP sessions (#3696).
 //!
 //! Two wire paths carry the client's monitor layout:
 //!

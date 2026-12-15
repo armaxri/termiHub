@@ -262,7 +262,7 @@ describe("fireAndForget", () => {
   });
 });
 
-describe("durable-log forwarding (OBS-001)", () => {
+describe("durable-log forwarding", () => {
   // Emulate the Tauri webview so the durability forward is active.
   beforeEach(() => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
@@ -337,7 +337,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-// #4327 (OBS2-004): the Log Viewer replays the frontend history on mount so it
+// #4327: the Log Viewer replays the frontend history on mount so it
 // never needs the backend's echo of a forwarded WARN/ERROR to show it.
 describe("frontendLog history replay (#4327)", () => {
   it("replays every retained entry to a replaying subscriber, even after a flush", async () => {

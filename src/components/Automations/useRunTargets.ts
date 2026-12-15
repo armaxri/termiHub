@@ -22,9 +22,8 @@ import { terminalWhere } from "@/utils/terminalWhere";
 import type { RunTargetOptions } from "./runTargetChoice";
 
 /**
- * What the run picker can offer right now (#5818, slice 5; replaces the macro
- * playback targets of PROD-042 and the workflow "Run on…" candidates of
- * PROD-047): the active terminal, the live broadcast set, the active
+ * What the run picker can offer right now (#5818):
+ * the active terminal, the live broadcast set, the active
  * terminal's panel, all terminals of the tab group, each saved broadcast
  * group, and every terminal of this window for a hand-picked list. Every set
  * goes through the broadcast fan-out's connected-terminal filter, so a count

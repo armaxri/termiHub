@@ -1,8 +1,8 @@
-//! Persisted model of scheduled runs (PROD-043): `schedules.json`.
+//! Persisted model of scheduled runs: `schedules.json`.
 //!
 //! Every struct is camelCase over the wire. The TypeScript DTOs in
-//! `src/types/schedule.ts` are generated from these types via ts-rs (audit
-//! DUP-030, #3088); `skip_serializing_if` fields are absent (not `null`) on the
+//! `src/types/schedule.ts` are generated from these types via ts-rs
+//! (#3088); `skip_serializing_if` fields are absent (not `null`) on the
 //! wire, so they are emitted as optional `field?: T`.
 
 use serde::{Deserialize, Serialize};
@@ -278,7 +278,7 @@ pub struct Schedule {
     #[serde(default)]
     pub updated_at: String,
     /// Keys of this schedule that this build does not know, kept verbatim
-    /// (PER-010, #5983): an edit, an enable or a run rewrites the file.
+    /// (#5983): an edit, an enable or a run rewrites the file.
     #[serde(flatten, default)]
     #[cfg_attr(test, ts(skip))]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -297,8 +297,7 @@ pub struct ScheduleStore {
     /// All schedules.
     #[serde(default)]
     pub schedules: Vec<Schedule>,
-    /// Unknown top-level keys, preserved verbatim for forward compatibility
-    /// (PER-010).
+    /// Unknown top-level keys, preserved verbatim for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -319,7 +318,7 @@ impl crate::utils::migrate::VersionedStore for ScheduleStore {
     /// v2 (#3528) adds the per-schedule attempt `history`. The v1 → v2 step
     /// seeds each schedule's history with its `lastResult`; the bump is what
     /// makes the change downgrade-safe: a v1 build refuses to overwrite a v2
-    /// file (PER-004) instead of silently dropping every schedule's history.
+    /// file instead of silently dropping every schedule's history.
     ///
     /// v3 (#5818 slice 10) runs automations: the macro and workflow actions
     /// become `automation` and the two run-id lists merge into `runIds`. A v2
@@ -343,7 +342,7 @@ impl crate::utils::migrate::VersionedStore for ScheduleStore {
         Ok(value)
     }
 
-    /// Per-entry salvage (PER-004): drop only the corrupt schedules.
+    /// Per-entry salvage: drop only the corrupt schedules.
     fn salvage(value: serde_json::Value, file_name: &str) -> crate::utils::migrate::Salvage<Self> {
         crate::utils::migrate::salvage_list_store::<Self, Schedule>(value, file_name, "schedules")
     }

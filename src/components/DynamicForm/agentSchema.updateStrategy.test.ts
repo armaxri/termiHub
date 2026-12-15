@@ -6,8 +6,8 @@ import type { RemoteAgentConfig } from "@/types/terminal";
 /**
  * Tests for the remote-agent update settings exposed in AGENT_SCHEMA (#1354).
  *
- * WA-FE-002: the "Allow agent self-update" toggle (SI-8) and the "Deferred"
- * update strategy (SI-6) are not implemented, so they were removed from the
+ * The "Allow agent self-update" toggle and the "Deferred"
+ * update strategy are not implemented, so they were removed from the
  * rendered form — a persisted-but-inert preference is a trust defect. Only the
  * active options remain. The type fields are kept for forward-compat + tolerant
  * loading of existing configs that already persisted the removed values.
@@ -42,7 +42,7 @@ describe("AGENT_SCHEMA update settings", () => {
     expect(words).not.toMatch(/&|deploy|\bhosts?\b/i);
   });
 
-  it("does NOT expose the non-functional allowSelfUpdate toggle (WA-FE-002)", () => {
+  it("does NOT expose the non-functional allowSelfUpdate toggle", () => {
     expect(allowSelfUpdate).toBeUndefined();
   });
 

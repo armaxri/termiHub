@@ -1,7 +1,7 @@
 name: 'Setup Rust (pinned toolchain)'
 description: >-
-  Install the ONE Rust toolchain every CI job uses (CI-005, SUP-011,
-  WA-CI-016). The version is read from `.github/rust-version` — the single
+  Install the ONE Rust toolchain every CI job uses.
+  The version is read from `.github/rust-version` — the single
   source of truth — so build, test, lint, release and coverage jobs all compile
   with the same rustc instead of whatever `stable` is on the day. This pins CI
   only: there is deliberately no repo-root rust-toolchain.toml (#2549), so local

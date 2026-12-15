@@ -12,7 +12,7 @@ REM
 REM   --versions-only         Run only the version checks (7-file consistency, the
 REM                           optional expected version, Tauri npm/crate drift) and
 REM                           exit. Mirrors release-check.sh --versions-only, the
-REM                           release workflow's verify-version gate (PKG-007).
+REM                           release workflow's verify-version gate.
 REM   --expect-version VER    Also require every version source to equal VER.
 REM   --only SECTION          Run just one release gate and print the summary:
 REM                           integration (CI lanes green on HEAD), markers
@@ -123,7 +123,7 @@ for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " core\Cargo.toml
 :got_core_ver
 
 REM The plugin runner and the RDP sidecar ship inside every installer and move in
-REM lockstep with the app (DOC2-007). plugin-api is independently versioned on
+REM lockstep with the app. plugin-api is independently versioned on
 REM purpose (the plugin ABI contract, #3367): reported below, never compared.
 set "PLUGIN_RUNNER_VER="
 for /f "tokens=2 delims== " %%a in ('findstr /r /c:"^version = " plugin-runner\Cargo.toml') do (
@@ -279,8 +279,8 @@ REM === Coverage Ratchet ===
 echo.
 echo === Coverage Ratchet ===
 
-REM Whole-app coverage — frontend + Rust (TOOL-001) — graded against the committed
-REM per-platform baseline in scripts\coverage-baseline.json (TOOL-011, #3740): a
+REM Whole-app coverage — frontend + Rust — graded against the committed
+REM per-platform baseline in scripts\coverage-baseline.json (#3740): a
 REM per-component drop beyond the tolerance FAILS the release gate, the same
 REM ratchet coverage.yml enforces. cargo-llvm-cov is required. Mirrors release-check.sh.
 cargo llvm-cov --version >nul 2>&1
@@ -373,7 +373,7 @@ echo.
 echo === Integration / System Tests (CI lanes on this commit) ===
 
 REM The unit tests above never touch the bridge integration lane, the Docker
-REM fixture suites or the agent live tests (TOOL-011, #3750), and running them
+REM fixture suites or the agent live tests (#3750), and running them
 REM locally is not reliable (Docker fixtures, a real display, a quiet machine).
 REM So, like the Release workflow, require the newest 'Release Candidate: Full
 REM Integration' run, the Update Rehearsal and the post-merge Code Quality,
@@ -435,8 +435,8 @@ echo.
 echo === TODO/FIXME/HACK Scan ===
 
 REM A TODO/FIXME/HACK comment in shipped source BLOCKS the release unless it is
-REM listed, with a reason, in scripts\release-marker-allowlist.json (TOOL-011,
-REM #3750; WA-CI-030). Only markers that open a comment count. The scan is one
+REM listed, with a reason, in scripts\release-marker-allowlist.json
+REM (#3750). Only markers that open a comment count. The scan is one
 REM Node script, so this and release-check.sh run the identical check.
 node scripts\internal\release-marker-scan.mjs
 if errorlevel 1 (
@@ -455,7 +455,7 @@ echo === Release Bundle Build + Smoke Test ===
 REM Build the real installable bundle with the installers' recipe (build.cmd:
 REM RDP sidecar + plugin runner + notices + 'pnpm tauri build'), check the
 REM bundled plugin runner, then launch it with
-REM smoke-test.cmd (TOOL-011, #3750). Runs last: slowest step, needs a desktop
+REM smoke-test.cmd (#3750). Runs last: slowest step, needs a desktop
 REM session. Mirrors release-check.sh.
 set "SMOKE_APP=target\release\termihub.exe"
 call scripts\build.cmd

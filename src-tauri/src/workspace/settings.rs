@@ -1,4 +1,4 @@
-//! Per-workspace settings overrides (PROD-052).
+//! Per-workspace settings overrides.
 //!
 //! A workspace may override a curated subset of the global `AppSettings`
 //! (theme, terminal font family/size) and carry session defaults for **new**
@@ -66,7 +66,7 @@ pub struct WorkspaceSettings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<WorkspaceEnvVar>>", optional))]
     pub env_vars: Vec<WorkspaceEnvVar>,
-    /// Unknown keys written by a newer build, preserved verbatim on save (PER-010).
+    /// Unknown keys written by a newer build, preserved verbatim on save.
     #[serde(flatten, default)]
     #[cfg_attr(test, ts(skip))]
     pub extra: serde_json::Map<String, Value>,

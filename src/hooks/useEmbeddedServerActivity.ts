@@ -73,7 +73,7 @@ export interface EmbeddedServerActivityState {
 
 /**
  * Keep an incrementally-polled copy of one server's access log and detailed
- * stats (PROD-034/036). Reads once on mount and then every
+ * stats. Reads once on mount and then every
  * {@link ACTIVITY_POLL_INTERVAL_MS} while `live` (the server is running).
  */
 export function useEmbeddedServerActivity(

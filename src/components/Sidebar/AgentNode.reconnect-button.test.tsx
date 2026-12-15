@@ -1,5 +1,5 @@
 /**
- * G3 (#1236): a disconnected agent header exposes a first-class Reconnect
+ * #1236: a disconnected agent header exposes a first-class Reconnect
  * affordance.
  *
  * After auto-reconnect exhausts its retries the backend emits `disconnected`
@@ -131,7 +131,7 @@ function reconnectButton(): HTMLButtonElement | null {
 
 setupAgentsRegion();
 
-describe("AgentNode — Reconnect button (G3, #1236)", () => {
+describe("AgentNode — Reconnect button (#1236)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

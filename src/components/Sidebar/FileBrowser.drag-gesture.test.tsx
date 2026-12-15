@@ -1,5 +1,5 @@
 /**
- * Drag-to-move journeys (PROD-006) through the REAL FileBrowser, the REAL dnd-kit
+ * Drag-to-move journeys through the REAL FileBrowser, the REAL dnd-kit
  * PointerSensor and the REAL test-bridge `dragTo` verb — the jsdom twin of the
  * live bridge tests in `tests/system/tests/test_file_browser_local.py` (#4007).
  *

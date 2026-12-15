@@ -1,5 +1,5 @@
 /**
- * Test Connection button tests for the connection editor (UX-007).
+ * Test Connection button tests for the connection editor.
  *
  * The editor exposes a secondary "Test" button beside Save and connect that
  * validates the current form's connection WITHOUT saving it: it invokes the
@@ -130,7 +130,7 @@ setupSettingsRegion();
 setupConnectionsRegion();
 setupAgentsRegion();
 
-describe("ConnectionEditor — Test Connection (UX-007)", () => {
+describe("ConnectionEditor — Test Connection", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

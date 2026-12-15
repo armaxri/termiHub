@@ -24,7 +24,7 @@ function formatDimensions(info: ClipboardImageInfo): string {
 }
 
 /**
- * Image section of the remote-desktop clipboard panel (PROD-021).
+ * Image section of the remote-desktop clipboard panel.
  *
  * Shows whether the remote copied an image (with its dimensions) and offers
  * "Copy image" (remote → local OS clipboard) and "Send local image" (local OS

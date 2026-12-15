@@ -140,7 +140,7 @@ Unlike the X servers, the Rust crates and npm packages termiHub is built from **
 redistributed — compiled into the desktop app, the agent and the RDP sidecar, or
 bundled into the frontend. Most of their licenses (MIT, BSD, Apache-2.0, ISC, ...)
 require the copyright notice and license text to accompany the binary. termiHub meets
-that with one generated, plain-text `THIRD_PARTY_NOTICES.txt` (audit finding PKG-009):
+that with one generated, plain-text `THIRD_PARTY_NOTICES.txt`:
 
 ```mermaid
 flowchart LR

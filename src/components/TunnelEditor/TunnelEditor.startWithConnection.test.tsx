@@ -1,5 +1,5 @@
 /**
- * TunnelEditor + per-connection port forwards (PROD-023): a new tunnel opened
+ * TunnelEditor + per-connection port forwards: a new tunnel opened
  * from a connection's "SSH tunnels" section is pre-bound to that SSH
  * connection with "start with connection" on, the flag round-trips on save, and
  * an existing tunnel keeps (and can clear) its saved flag.
@@ -128,7 +128,7 @@ const EXISTING: TunnelConfig = {
   reconnectOnDisconnect: false,
 };
 
-describe("TunnelEditor — start with connection (PROD-023)", () => {
+describe("TunnelEditor — start with connection", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);

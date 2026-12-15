@@ -174,7 +174,7 @@ impl WorkerSink {
 
 impl WorkerSink {
     /// Stop accepting frames, let every queued frame reach the worker, then
-    /// close the socket (SM-003 eviction, #4409).
+    /// close the socket (#4409).
     ///
     /// Bounded by progress, not by wall-clock time: the writer task gives up only
     /// when one write goes [`WRITE_STALL_TIMEOUT`] without the worker taking a

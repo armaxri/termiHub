@@ -43,7 +43,7 @@ describe("runningAutomationOnTab (#5818 slice 5)", () => {
   it("marks a running workflow with a stop for that run", () => {
     expect(runningAutomationOnTab(null, [run], "b")).toEqual({
       name: "Health",
-      // The step it is at, not the steps that are done (B-002).
+      // The step it is at, not the steps that are done.
       progress: "2/2",
       progressText: "step 2 of 2",
       waiting: false,

@@ -1,4 +1,4 @@
-"""Egress probe for the app under test (#5388, TST-005).
+"""Egress probe for the app under test (#5388).
 
 The app under test should never reach the internet: the harness profile turns
 the update and plugin-index checks off (:mod:`termihub_harness.profile_defaults`)

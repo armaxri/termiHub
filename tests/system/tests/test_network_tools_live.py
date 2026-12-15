@@ -1,4 +1,4 @@
-"""Network Tools — live diagnostic cases (ported from ``network-tools-live.test.js``, #946).
+"""Network Tools — live diagnostic cases (#946).
 
 These drive the diagnostic tools with **real network I/O** and assert on the
 results that stream back. Diagnostic results are DOM-only (component-local state

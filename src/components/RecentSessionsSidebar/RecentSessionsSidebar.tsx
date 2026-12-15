@@ -25,7 +25,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * Searchable text of a recent session: its title, dedup key, and connection
  * type. Passed to {@link useListFilter} — the recent-sessions entries carry
  * title/dedupKey/connectionType rather than the default name/description/tags
- * shape (UISF-020).
+ * shape.
  */
 function entryFields(entry: SessionHistoryEntry): string[] {
   return [entry.title, entry.dedupKey, entry.connectionType];

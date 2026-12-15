@@ -8,7 +8,7 @@
  * when the file gives no label). `port`/`username` are *optional per-host
  * overrides* — `None` means "inherit the template's value".
  *
- * The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030).
+ * The TypeScript DTO is generated from this struct via ts-rs.
  * The overrides are omitted from the wire when unset so the generated
  * `port?: number` / `username?: string` shape matches what the frontend
  * receives (and what it builds itself for scan-result rows).

@@ -20,11 +20,10 @@ use crate::utils::errors::TerminalError;
 /// Pause an in-flight transfer.
 ///
 /// Returns `true` when the transfer accepted the pause (a live *rich* transfer —
-/// FTP *and*, since PROD-0012, SFTP), and `false` when it was a no-op: an
+/// FTP *and*, since SFTP), and `false` when it was a no-op: an
 /// unknown/finished id, or a transfer on a non-streaming path that cannot pause
 /// (Docker/FTP-listing/agent byte-based copies). The frontend uses this to give
-/// honest feedback instead of a blanket success toast (#1336; audit
-/// FEC-004 / UX-016).
+/// honest feedback instead of a blanket success toast (#1336).
 #[tauri::command]
 pub fn transfer_pause(
     transfer_id: String,
@@ -46,7 +45,7 @@ pub fn transfer_pause(
 ///
 /// - A **live** in-memory paused transfer — the registry still holds its handle,
 ///   so this just signals it to continue.
-/// - A **rehydrated** paused row persisted by a previous run (PROD-0011) — it has
+/// - A **rehydrated** paused row persisted by a previous run — it has
 ///   no live handle, session, or credentials, so this **relaunches** it:
 ///   re-attaches the session from the stored reference (re-sourcing credentials
 ///   from the live session at resume time — never from the persisted queue),
@@ -172,8 +171,8 @@ pub async fn session_supports_remote_copy(
 }
 
 /// Copy a file directly from one session to another, streaming the bytes
-/// **through the desktop with no local staging file** (product feature
-/// PROD-0013; Docker ends since #3586).
+/// **through the desktop with no local staging file**
+/// (Docker ends since #3586).
 ///
 /// Enqueues ONE rich transfer that reads from `src_session` and writes to
 /// `dst_session` — each an SFTP session (a dedicated channel per attempt), a
@@ -276,7 +275,7 @@ pub(crate) async fn ensure_remote_copy_allowed(
     }
 }
 
-/// Persist a remote-to-remote copy for the durable queue (PROD-0011): metadata
+/// Persist a remote-to-remote copy for the durable queue: metadata
 /// only (references and paths, never credentials), so a restart rehydrates it
 /// as paused. It has no local endpoint, so `local_path` is None; its source
 /// session reference + path are kept so it can relaunch (#3206), with the saved

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarise observed system-test harness timings from CI logs (#3660, WA-CI-006).
+"""Summarise observed system-test harness timings from CI logs (#3660).
 
 The per-operation deadlines in ``tests/system/termihub_harness/deadlines.py`` are
 sized from *observed* timings, not guessed. This script is how those timings are
