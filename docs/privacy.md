@@ -166,8 +166,9 @@ uploaded; you decide whether to share it.
 **Portable mode.** When termiHub runs in portable mode (a `portable.marker` file or `data/`
 folder next to the program; for the Linux AppImage, next to the `.AppImage` file), everything termiHub writes on its own stays in that `data/` folder:
 the config files, the logs, crash reports and transcripts (`data/logs`), the caches (`data/cache`),
-the web view's data on Windows and Linux (`data/webview`) and temporary files such as files opened
-in VS Code (`data/tmp`, emptied when termiHub starts and quits). On macOS the web view's data
+the web view's data on Windows and Linux (`data/webview`) and temporary files such as X server
+cookies (`data/tmp`, emptied when termiHub starts and quits). Copies of remote files opened in VS
+Code are kept in `data/cache/vscode-edit` until they are saved to the server. On macOS the web view's data
 folder cannot be moved, so a portable copy keeps web view data in memory only; macOS itself may
 still keep its own per-app state, such as saved window state, under `~/Library`. Saved passwords
 in the system keychain and system integrations you add yourself (such as the shell integration)

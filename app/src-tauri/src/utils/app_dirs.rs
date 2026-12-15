@@ -9,7 +9,7 @@
 //! | ------------------------------- | -------------------------- |
 //! | Config (connections, settings)  | `data/`                    |
 //! | Logs, transcripts, crash reports| `data/logs/`               |
-//! | Caches (plugin downloads, drag-out staging) | `data/cache/`  |
+//! | Caches (plugin downloads, drag-out staging, VS Code edit copies) | `data/cache/` |
 //! | Agent binary cache              | `data/cache/agent-binaries/` |
 //! | Web view data (Windows, Linux)  | `data/webview/`            |
 //! | Temporary / staging files       | `data/tmp/` (emptied at start and exit) |
