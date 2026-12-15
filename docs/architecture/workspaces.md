@@ -22,7 +22,7 @@ A `WorkspaceDefinition` (`src-tauri/src/workspace/config.rs`, stored in `workspa
   confirmation on this machine before it runs (`src-tauri/src/workspace/import_trust.rs`).
 - **`settings`**: the per-workspace overrides below.
 
-**Launching from the command line.** `termiHub --workspace <name>` (`-w`) opens a saved
+**Launching from the command line.** `termihub --workspace <name>` (`-w`) opens a saved
 workspace at startup (`get_cli_workspace`). `--workspace-file <path>` imports a definition from a
 JSON file first, with its commands and inline configs held until confirmed; a name wins over a
 file. A second launch forwards the same flags to the running instance

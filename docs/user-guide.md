@@ -16,7 +16,7 @@ termiHub uses a VS Code-inspired three-column layout:
   </picture>
 </p>
 
-- **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds Settings, Keyboard shortcuts, Customize layout, Open connections, connection import/export, Updates, **Export diagnostics…** and About. Click an active icon to toggle the sidebar; right-click the bar to hide or show views.
+- **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds **Settings**, **Customize layout…**, **Open connections** and **Updates**; under **Help**, **Command palette…**, **Keyboard shortcuts**, **Documentation**, **Release notes**, **Log viewer**, **Export diagnostics…**, **Report a problem…** and **About termiHub**; and **New window**, plus **Quit termiHub** on Windows and Linux. Click an active icon to toggle the sidebar; right-click the bar to hide or show views.
 - **Sidebar** — Shows the view selected in the Activity Bar.
 - **Terminal View** — The main area with a tab bar, terminal content, toolbar (New terminal, Split, Close panel), and status bar.
 
@@ -434,8 +434,8 @@ Open the **Workspaces** view in the Activity Bar.
   connections in an imported workspace are never run until you confirm them on this computer
   (in the workspace editor, under **Imported commands and connections**).
 - With **Reopen last tabs on startup** on, the active workspace stays active after a restart.
-- From the command line: `termihub --workspace <name>` (or `-w`) opens a saved workspace,
-  `termihub --workspace-file <file.json>` opens one from a file, and
+- From the [command line](#command-line): `termihub --workspace <name>` (or `-w`) opens a saved
+  workspace, `termihub --workspace-file <file.json>` opens one from a file, and
   `termihub --list-workspaces` lists the saved ones.
 
 ## Recent Sessions and Session Restore
@@ -488,11 +488,16 @@ The sidebar file browser operates in different modes based on the active tab:
 | Editor               | —         | Follows the file's origin (local or remote)                      |
 | Settings             | None      | File browser unavailable                                         |
 
-**Toolbar:** Up (parent dir), Refresh, Upload (SFTP), New File, New Folder, Disconnect (SFTP).
+**Header:** Back and Forward, **Go up one folder**, **Refresh file list**, **New** (**File** or
+**Folder**), **Upload file** and **Paste**. As the sidebar narrows, these move into the ⋯ menu,
+which also holds **Show the terminal's folder here**, **Copy path**, **Bookmarks**, **Show hidden
+files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your system's file
+manager and **Open folder in VS Code**.
 
-**Context menu:** Files — Edit, Open in VS Code, Download (SFTP), Rename, Delete. Directories — Open, Rename, Delete.
+**Right-click** a file or folder for its actions (see **Editing** above).
 
-**Drag-and-drop upload:** In SFTP mode, drag files from your OS file manager onto the browser to upload.
+**Drag and drop:** drop files from your system's file manager onto the browser to upload them into
+the folder shown; drag rows out of the window onto your file manager to copy them there.
 
 ## Built-in Editor
 
@@ -586,7 +591,7 @@ Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys
 ## Themes and Layout
 
 **Settings → Appearance → Theme** picks the color theme: **Dark**, **Light**, **Solarized Dark**,
-**Solarized Light**, **System** (follows the operating system's dark or light mode, also when it
+**Solarized Light**, **High contrast dark**, **High contrast light**, **System** (follows the operating system's dark or light mode, also when it
 changes while termiHub runs), your own themes and themes installed by plugins. Hovering a theme
 in the list previews its colors. The theme changes every open terminal at once and never
 interrupts a session.
@@ -636,10 +641,12 @@ computer, include them in **Settings → Backup & restore** (the backup is passp
 
 Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved.
 
-termiHub stores configuration in a platform-specific directory. Override with the `TERMIHUB_CONFIG_DIR` environment variable:
+termiHub stores its configuration in a per-system folder (listed in
+[Privacy](privacy.md#deleting-it-all)). To use another folder, start termiHub from the
+[command line](#command-line) with the `TERMIHUB_CONFIG_DIR` environment variable set:
 
 ```bash
-TERMIHUB_CONFIG_DIR=./my-project/termihub-config pnpm tauri dev
+TERMIHUB_CONFIG_DIR=~/my-project/termihub-config termihub
 ```
 
 The **Schedules** section of the Automations view shows every scheduled automation run with its rule, target hosts, next run and last result. Turn a schedule off or on, pause all schedules with one button, edit or delete a schedule. **Settings → Automation → Schedules** says how many there are and opens that list, also when the Automations view is hidden from the activity bar.
@@ -664,17 +671,30 @@ The session picker opens inside termiHub, starting it first if it is not running
 shells, WSL distributions, and **New container…** under Docker and Podman (pick an image and the
 mount path). **Remember choice** makes the pick the default.
 
-From a terminal, `termiHub spawn` does the same:
+From a terminal, `termihub spawn` does the same (see [Command line](#command-line)):
 
 ```bash
-termiHub spawn --location ~/projects/app          # the default entry, in the running termiHub
-termiHub spawn --location . --pick                # show the session picker
-termiHub spawn --location . --kind container --container-image ubuntu:24.04
-termiHub spawn --location . --new-window
+termihub spawn --location ~/projects/app          # the default entry, in the running termiHub
+termihub spawn --location . --pick                # show the session picker
+termihub spawn --location . --kind container --container-image ubuntu:24.04
+termihub spawn --location . --new-window
 ```
 
-`--kind` takes `local`, `wsl`, `container`, `ssh` or `auto`. `termiHub install-shell-integration`
-and `termiHub uninstall-shell-integration` add or remove the file-manager entries from a script.
+`--kind` takes `local`, `wsl`, `container`, `ssh` or `auto`. `termihub install-shell-integration`
+and `termihub uninstall-shell-integration` add or remove the file-manager entries from a script.
+
+## Command Line
+
+The examples in this guide call the program `termihub`. Where it is depends on the system:
+
+| System                 | Program                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| Linux (`.deb`, `.rpm`) | `termihub`, installed as `/usr/bin/termihub`                                        |
+| Linux AppImage         | the `.AppImage` file itself, for example `./termiHub-0.1.0-linux-x64.AppImage`      |
+| macOS                  | `/Applications/termiHub.app/Contents/MacOS/termihub`                                |
+| Windows                | `"C:\Program Files\termiHub\termihub.exe"`; the installer does not add it to `PATH` |
+
+On macOS and Windows, use the full path, or add the folder to your `PATH`.
 
 ## Updates
 

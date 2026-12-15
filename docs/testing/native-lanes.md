@@ -973,7 +973,7 @@ Its second job, `wsl-spawn-grades`, drives the desktop app through the
 Python harness against **two** distributions: it imports Alpine's minirootfs
 (pinned by SHA-256) next to Debian and runs
 `tests/system/tests/test_external_spawn.py::TestWslSpawnGrades`. MT-SHI-01:
-`termiHub spawn --pick` lists every distribution and the picked non-default one
+`termihub spawn --pick` lists every distribution and the picked non-default one
 opens at the `/mnt/` form of the location. MT-SHI-03: `spawn --kind wsl` opens
 the default distribution (the first `wsl.exe --list` reports) at `/mnt/c/…`,
 and `--connection <id>` of a saved WSL connection opens that connection's

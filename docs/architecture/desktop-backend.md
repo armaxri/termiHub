@@ -99,17 +99,17 @@ Three channels connect the WebView and the backend:
 
 ## Open in termiHub
 
-The shell integration (`src-tauri/src/spawn/`) lets a file-manager context-menu entry or `termiHub spawn --location <path>` open a session tab in
+The shell integration (`src-tauri/src/spawn/`) lets a file-manager context-menu entry or `termihub spawn --location <path>` open a session tab in
 the running window, or start the app if none runs. Decision record: [ADR-13](../architecture.md#adr-13-single-instance-per-installation-with-a-spawn-ipc-rendezvous).
 
 ```mermaid
 sequenceDiagram
     participant OS as File manager / CLI
-    participant New as termiHub spawn (new process)
+    participant New as termihub spawn (new process)
     participant IPC as Per-user pipe/socket
     participant Run as Running instance
     participant UI as Frontend
-    OS->>New: termiHub spawn --location <path>
+    OS->>New: termihub spawn --location <path>
     New->>New: classify_command → SpawnRequest
     New->>IPC: connect + send JSON
     alt a running instance is listening

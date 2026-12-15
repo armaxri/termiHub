@@ -29,7 +29,7 @@ The full [Releases list](https://github.com/armaxri/termiHub/releases) also carr
 
    macOS remembers the approval, so later launches work normally.
 
-4. **Saved passwords and the macOS keychain:** once release builds carry termiHub's own signing identity, passwords termiHub saved in the macOS keychain stay readable after an update; until then, macOS may ask again after an update (see [macOS Signing Identity](contributing.md#macos-signing-identity)). If macOS asks whether termiHub may use a keychain item, choose **Always Allow**. To avoid OS keychain prompts altogether, use the master-password credential store instead (Settings → Passwords).
+4. **Saved passwords and the macOS keychain:** after each update, macOS asks once more whether termiHub may use its keychain items. Choose **Always Allow**. To avoid these prompts altogether, use the master-password credential store instead (**Settings → Passwords**).
 
 ## Windows x64
 
@@ -100,8 +100,8 @@ termiHub runs portably from a folder, for example on a USB drive. Put an empty f
 ## First steps
 
 1. Open a local terminal with **New terminal** in the toolbar, or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\`</kbd> (Windows/Linux) / <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>\`</kbd> (macOS). It uses your detected shell (zsh or bash on macOS and Linux; PowerShell, cmd or Git Bash on Windows).
-2. Save a server: click **Connections** in the Activity Bar, then **New** → **New connection**, pick **SSH**, fill in host, username and authentication, and click **Save**. See [SSH configuration](ssh.md) for keys and jump hosts.
-3. Double-click the connection to open it. Its files appear in the **File browser**.
+2. Save a server: click **Connections** in the Activity Bar, then **New** → **New connection**, pick **SSH**, fill in host, username and authentication, and click **Save and connect**. See [SSH configuration](ssh.md) for keys and jump hosts.
+3. Its files appear in the **File browser**. Later, double-click the connection to open it again.
 
 See the [user guide](user-guide.md) for everything else.
 
