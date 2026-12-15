@@ -19,6 +19,7 @@ vi.mock("@/services/api", () => ({
   sessionSupportsRemoteCopy: vi.fn(() => Promise.resolve(false)),
   sessionSupportsTransferQueue: vi.fn(() => Promise.resolve(false)),
   sessionUpload: vi.fn(() => Promise.resolve(0)),
+  sessionUploadLocalFile: vi.fn(() => Promise.resolve()),
   sessionWriteFile: vi.fn(() => Promise.resolve()),
 }));
 
