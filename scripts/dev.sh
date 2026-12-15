@@ -19,7 +19,7 @@
 # Dev agent: when dev_agent_port is set, a local sshd starts on 127.0.0.1:<port>
 # and is killed automatically when dev.sh exits. Add a termiHub agent connection once:
 #   host=127.0.0.1  port=<dev_agent_port>  user=$USER  key=~/.ssh/id_rsa
-#   agent binary: <repo>/agent/target/debug/termihub-agent
+#   agent binary: <repo>/target/debug/termihub-agent (built by this script)
 #
 # Multiple instances can run in parallel by using different ports.
 set -euo pipefail
