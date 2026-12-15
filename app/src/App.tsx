@@ -515,6 +515,14 @@ function App() {
                     }
                   : undefined
               }
+              onConfirmWithoutControlChars={
+                largePasteDialog.onConfirmWithoutControlChars
+                  ? () => {
+                      largePasteDialog.onConfirmWithoutControlChars?.();
+                      closeLargePasteDialog();
+                    }
+                  : undefined
+              }
               onDisableMultiLineWarning={() =>
                 updateSettingsWith((s) => ({ ...s, warnMultiLinePaste: false }))
               }

@@ -39,6 +39,8 @@ export interface DialogsSlice {
     details?: PasteConfirmDetails;
     /** Paste with line breaks replaced by spaces ("Paste as one line", #6748). */
     onConfirmOneLine?: () => void;
+    /** Paste with control characters removed ("Paste without control characters", #7758). */
+    onConfirmWithoutControlChars?: () => void;
   };
   /**
    * Ask before pasting. `broadcastTargetCount` (> 1) marks a multi-line
@@ -51,7 +53,11 @@ export interface DialogsSlice {
     onConfirm: () => void,
     broadcastTargetCount?: number,
     onCancel?: () => void,
-    extra?: { details: PasteConfirmDetails; onConfirmOneLine?: () => void }
+    extra?: {
+      details: PasteConfirmDetails;
+      onConfirmOneLine?: () => void;
+      onConfirmWithoutControlChars?: () => void;
+    }
   ) => void;
   closeLargePasteDialog: () => void;
 
@@ -94,6 +100,9 @@ export const createDialogsSlice: StateCreator<AppState, [], [], DialogsSlice> = 
         ...(onCancel ? { onCancel } : {}),
         ...(extra ? { details: extra.details } : {}),
         ...(extra?.onConfirmOneLine ? { onConfirmOneLine: extra.onConfirmOneLine } : {}),
+        ...(extra?.onConfirmWithoutControlChars
+          ? { onConfirmWithoutControlChars: extra.onConfirmWithoutControlChars }
+          : {}),
       },
     }),
   closeLargePasteDialog: () =>

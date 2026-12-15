@@ -23,3 +23,9 @@
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
 }
+
+/* A control character in the preview, shown as ␛ / ^C (#7758). */
+.large-paste__control {
+  color: var(--color-warning);
+  font-weight: 600;
+}
