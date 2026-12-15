@@ -11,7 +11,10 @@
 //! What it does, in order:
 //!
 //! 1. sends `Hello` (with its own pid);
-//! 2. reads the host's `Configure`;
+//! 2. reads the host's `Configure`. Like the real runner, it refuses one
+//!    without an expected digest (#7709): it sends an empty `SandboxReport`
+//!    and a `LoadFailed` with the loader's message, then exits with the
+//!    runner's load-failure code 3;
 //! 3. writes two report files into its *output folder* — the sandbox policy's
 //!    data folder when the host sent one that exists (the only folder a
 //!    confined runner may write), else the folder holding this executable:
@@ -42,8 +45,9 @@ use std::time::Duration;
 
 use termihub_plugin_api::{AbiVersion, CURRENT_PLUGIN_ABI_VERSION};
 use termihub_plugin_runner::ipc::{
-    Configure, FrameReader, Hello, Loaded, Message, SandboxReport, PROTOCOL_VERSION,
+    Configure, FrameReader, Hello, LoadFailed, Loaded, Message, SandboxReport, PROTOCOL_VERSION,
 };
+use termihub_plugin_runner::loader::LoadError;
 use termihub_plugin_runner::sandbox::required_layers;
 
 /// A file name containing this makes the fake forge `Loaded` with an ABI the
@@ -53,9 +57,13 @@ const FORGE_ABI_MARKER: &str = "forge-abi";
 /// How long the fake waits after its handshake before exiting by itself.
 const LINGER: Duration = Duration::from_secs(30);
 
+/// The real runner's exit code after a `LoadFailed`.
+const EXIT_LOAD_FAILED: u8 = 3;
+
 fn main() -> ExitCode {
     match run() {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(Outcome::Served) => ExitCode::SUCCESS,
+        Ok(Outcome::Refused) => ExitCode::from(EXIT_LOAD_FAILED),
         Err(error) => {
             eprintln!("termihub-plugin-fake-runner: {error}");
             ExitCode::from(2)
@@ -63,7 +71,15 @@ fn main() -> ExitCode {
     }
 }
 
-fn run() -> Result<(), String> {
+/// How a run that kept to the protocol ended.
+enum Outcome {
+    /// The handshake completed and the fake lingered.
+    Served,
+    /// The `Configure` was refused with `LoadFailed`.
+    Refused,
+}
+
+fn run() -> Result<Outcome, String> {
     let exe = std::env::current_exe().map_err(|e| format!("locating myself: {e}"))?;
     let forge_abi = exe
         .file_stem()
@@ -79,6 +95,10 @@ fn run() -> Result<(), String> {
         }),
     )?;
     let configure = read_configure(&channel)?;
+    if configure.expected_digest.is_none() {
+        refuse_unpinned(&channel, &configure)?;
+        return Ok(Outcome::Refused);
+    }
 
     let out = output_folder(&configure, &exe)?;
     let stdout = if platform::stdout_is_null() {
@@ -120,7 +140,24 @@ fn run() -> Result<(), String> {
 
     std::thread::sleep(LINGER);
     drop(channel);
-    Ok(())
+    Ok(Outcome::Served)
+}
+
+/// Refuse a `Configure` without an expected digest the way the real runner
+/// does: an (empty) sandbox report, then `LoadFailed` with the loader's own
+/// message.
+fn refuse_unpinned(channel: &platform::Channel, configure: &Configure) -> Result<(), String> {
+    send(channel, &Message::SandboxReport(SandboxReport::default()))?;
+    let error = LoadError::MissingExpectedDigest {
+        path: PathBuf::from(&configure.library_path),
+    };
+    send(
+        channel,
+        &Message::LoadFailed(LoadFailed {
+            incompatible: false,
+            message: error.to_string(),
+        }),
+    )
 }
 
 fn send(channel: &platform::Channel, message: &Message) -> Result<(), String> {
