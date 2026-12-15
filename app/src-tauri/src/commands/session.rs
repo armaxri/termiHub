@@ -2020,21 +2020,25 @@ pub async fn session_monitoring_cancel(
 ///
 /// `path` is the destination; when omitted a default
 /// `<connection>-<timestamp>.log` under the platform log directory's `sessions`
-/// subfolder is used. `timestamps` prefixes each line with a wall-clock stamp.
-/// Returns the resolved transcript path.
+/// subfolder is used, after that folder is swept with the retention limits
+/// from the settings (#7761). `timestamps` prefixes each line with a
+/// wall-clock stamp. Returns the resolved transcript path.
 #[tauri::command]
 pub async fn session_logging_start(
     session_id: String,
     path: Option<String>,
     timestamps: Option<bool>,
     manager: State<'_, SessionManager>,
+    conn_manager: State<'_, ConnectionManager>,
 ) -> Result<String, TerminalError> {
     info!(session_id, timestamps = ?timestamps, "Starting session logging");
+    let retention = crate::session::session_log::retention_policy(&conn_manager.get_settings());
     let resolved = manager
         .start_session_logging(
             &session_id,
             path.map(std::path::PathBuf::from),
             timestamps.unwrap_or(false),
+            &retention,
         )
         .await?;
     Ok(resolved.to_string_lossy().into_owned())
