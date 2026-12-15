@@ -142,8 +142,11 @@ sequenceDiagram
 - **Stop** (disable, revoke, uninstall, quit): every session is closed, then `Shutdown`, each
   with a 2 s deadline, then the runner is killed. The host never waits on a plugin without a
   deadline.
-- **The runner never outlives the host**: it exits on EOF of its channel; Linux adds
-  `PR_SET_PDEATHSIG`, Windows a kill-on-close job object.
+- **The runner never outlives the host**, even while a plugin call blocks its main loop. It exits
+  on EOF of its channel; EOF also arms a 2 s grace timer on the reader thread that ends the
+  process hard (`_exit`, `TerminateProcess` on Windows) if the main loop has not finished by
+  then. Linux adds `PR_SET_PDEATHSIG`, Windows a kill-on-close job object, and macOS a thread
+  that waits on a `kqueue` `NOTE_EXIT` for the host (polling `getppid()` as a fallback).
 - **Hang and crash**: the host pings every 5 s; no answer within 10 s counts as a crash. A crash
   ends only that plugin's sessions with the crash overlay; sessions are not recreated
   automatically. The fourth crash within 10 minutes disables the plugin until it is re-enabled.
