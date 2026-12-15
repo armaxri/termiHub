@@ -35,10 +35,28 @@
 //! [`SessionLogConfig::max_bytes`] it is rolled to a single `<name>.1` archive,
 //! bounding on-disk use at roughly `2 × max_bytes` per session without depending
 //! on how long the session runs.
+//!
+//! **Transcripts are private to the owner (#7761).** A transcript holds
+//! everything the remote side printed, secrets included. On Unix every file
+//! the logger creates (the transcript and the file reopened after a rotation)
+//! is created `0600`, and every folder it creates is `0700`, at creation time
+//! rather than by a later `chmod`, so there is no window in which another
+//! local user can open them. An existing file keeps the mode its owner chose.
+//! [`ensure_private_dir`] also tightens an existing folder (the desktop uses it
+//! for the default `sessions` folder). On Windows the files inherit the ACLs of
+//! the per-user profile folder they live in.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
+
+/// Mode for transcript files the logger creates (owner read/write).
+#[cfg(unix)]
+const PRIVATE_FILE_MODE: u32 = 0o600;
+
+/// Mode for folders the logger creates (owner only).
+#[cfg(unix)]
+const PRIVATE_DIR_MODE: u32 = 0o700;
 
 /// Default size at which the active log file is rolled to an archive (50 MiB).
 pub const DEFAULT_MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
@@ -103,12 +121,11 @@ impl SessionLogger {
     pub fn open(config: SessionLogConfig, clock: Clock) -> io::Result<Self> {
         if let Some(parent) = config.path.parent() {
             if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent)?;
+                create_private_dir_all(parent)?;
             }
         }
 
-        let mut opts = OpenOptions::new();
-        opts.create(true).write(true);
+        let mut opts = private_open_options();
         if config.append {
             opts.append(true);
         } else {
@@ -228,11 +245,7 @@ impl SessionLogger {
             return Ok(());
         }
 
-        let file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&self.path)?;
+        let file = private_open_options().truncate(true).open(&self.path)?;
         self.writer = BufWriter::new(file);
         self.bytes_written = 0;
         self.at_line_start = true;
@@ -245,6 +258,53 @@ impl Drop for SessionLogger {
         // Best-effort final flush so a closed session's tail is not lost.
         let _ = self.writer.flush();
     }
+}
+
+/// `OpenOptions` for writing that create a missing file owner-only on Unix.
+///
+/// The mode applies only when the file is created; an existing file keeps its
+/// mode. The rotation archive is a rename of the active file, so it keeps the
+/// active file's mode.
+fn private_open_options() -> OpenOptions {
+    let mut opts = OpenOptions::new();
+    opts.create(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(PRIVATE_FILE_MODE);
+    }
+    opts
+}
+
+/// Create `dir` and any missing parents, each new folder owner-only on Unix.
+fn create_private_dir_all(dir: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(PRIVATE_DIR_MODE);
+    }
+    builder.create(dir)
+}
+
+/// Make sure `dir` exists and, on Unix, that only its owner can enter it.
+///
+/// Missing folders are created `0700`. An existing `dir` that group or others
+/// can access (for example a folder an older build created with the umask
+/// default `0755`) is tightened to `0700`. On Windows this only creates the
+/// folder; it inherits the per-user profile ACLs.
+pub fn ensure_private_dir(dir: &Path) -> io::Result<()> {
+    create_private_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(dir)?.permissions().mode();
+        if mode & 0o077 != 0 {
+            fs::set_permissions(dir, fs::Permissions::from_mode(PRIVATE_DIR_MODE))?;
+        }
+    }
+    Ok(())
 }
 
 /// Compute the archive path for `path` by inserting `.1` before the extension
@@ -499,6 +559,94 @@ mod tests {
         let archive = rotated_path(&path);
         assert_eq!(fs::read(&archive).unwrap(), b"12345678");
         assert_eq!(fs::read(&path).unwrap(), b"9");
+    }
+
+    /// Permission bits (`rwxrwxrwx`) of `path`.
+    #[cfg(unix)]
+    fn mode_of(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn new_transcript_is_private_to_the_owner() {
+        // #7761: transcripts hold whatever the session printed (secrets
+        // included), so they must not inherit a 0644 umask default.
+        let dir = temp_dir();
+        let path = dir.join("private.log");
+        let mut logger =
+            SessionLogger::open(SessionLogConfig::new(&path, false), fixed_clock("T")).unwrap();
+        logger.write(b"secret\n").unwrap();
+        assert_eq!(mode_of(&path), 0o600);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn created_parent_directories_are_private_to_the_owner() {
+        let dir = temp_dir();
+        let path = dir.join("nested/sub/out.log");
+        SessionLogger::open(SessionLogConfig::new(&path, false), fixed_clock("T")).unwrap();
+        assert_eq!(mode_of(&dir.join("nested")), 0o700);
+        assert_eq!(mode_of(&dir.join("nested/sub")), 0o700);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rotated_active_file_and_archive_are_private_to_the_owner() {
+        let dir = temp_dir();
+        let path = dir.join("rot-private.log");
+        let mut config = SessionLogConfig::new(&path, false);
+        config.max_bytes = 4;
+        let mut logger = SessionLogger::open(config, fixed_clock("T")).unwrap();
+        logger.write(b"1234").unwrap(); // rotate
+        logger.write(b"5").unwrap();
+        assert_eq!(mode_of(&rotated_path(&path)), 0o600);
+        assert_eq!(mode_of(&path), 0o600);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn existing_user_file_keeps_its_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        // A file the user created and chose a mode for is neither loosened
+        // nor silently rewritten.
+        let dir = temp_dir();
+        let path = dir.join("mine.log");
+        fs::write(&path, b"old\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        let mut logger =
+            SessionLogger::open(SessionLogConfig::new(&path, false), fixed_clock("T")).unwrap();
+        logger.write(b"new\n").unwrap();
+        assert_eq!(mode_of(&path), 0o640);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ensure_private_dir_creates_missing_dir_private() {
+        let dir = temp_dir();
+        let target = dir.join("logs/sessions");
+        ensure_private_dir(&target).unwrap();
+        assert_eq!(mode_of(&target), 0o700);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ensure_private_dir_tightens_an_existing_open_dir() {
+        use std::os::unix::fs::PermissionsExt;
+        // A `sessions` folder created by an older build with the umask default.
+        let dir = temp_dir();
+        let target = dir.join("sessions");
+        fs::create_dir(&target).unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+        ensure_private_dir(&target).unwrap();
+        assert_eq!(mode_of(&target), 0o700);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
