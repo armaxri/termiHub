@@ -33,9 +33,10 @@ const config: KnipConfig = {
   // Generated from Rust by ts-rs; the full set is emitted whether or not the
   // frontend uses every binding, so unused files/exports there are expected.
   ignore: ["src/types/generated/**"],
-  // Used only by the CI policy gates under scripts/internal/ (TOML parsing,
-  // #7560), which lie outside the analysed `project` above.
-  ignoreDependencies: ["smol-toml"],
+  // Used only by scripts under scripts/internal/, which lie outside the
+  // analysed `project` above: the CI policy gates (TOML parsing, #7560) and
+  // the app icon generator (#7576).
+  ignoreDependencies: ["smol-toml", "@resvg/resvg-js"],
   ignoreIssues: {
     // The shared UI primitive kit (UI Modernization) exports each primitive's
     // props/variant types from its barrel as part of the documented import
