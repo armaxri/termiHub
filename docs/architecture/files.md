@@ -67,6 +67,15 @@ flowchart LR
   (`app/src/hooks/sessionFolderPaste.ts`) record a folder-paste manifest in `transfers.json` until the
   whole folder lands. A manifest left over at launch becomes a notice whose Retry resumes the
   paste, skipping files the destination already holds with the same size.
+- **Symbolic links to folders are never followed** by a folder copy between this computer and a
+  session (upload, download, pane copy, folder paste; `app/src/services/folderWalkGuard.ts`).
+  Following one would copy what it points at, which can lie outside the chosen folder, and a
+  `loop -> .` link would never end. An upload recreates the link on a session that can hold
+  links (SFTP, an agent); otherwise, and always on a download, the link is skipped and listed in
+  one failure toast, and a move keeps its source. A file link is still copied as its file. As a
+  backstop for a backend that cannot tell a link from a folder (FTP `MLSD`), the walk stops with
+  an error past 32 folder levels or 100,000 entries. Drag-out staging and the server-side SFTP
+  copy follow the same rule.
 
 ### Transfer state machine
 
