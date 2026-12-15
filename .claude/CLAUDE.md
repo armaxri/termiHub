@@ -53,9 +53,9 @@ app/src/                    # React frontend (TypeScript)
   store/                # Zustand stores (appStore.ts) and projection bridges
   testbridge/           # In-app WebSocket test bridge (test builds only)
   types/                # Shared TS types; types/generated/ comes from ts-rs
-  i18n/ themes/ styles/ utils/ docs/plugin-index/ security/ assets/ data/ test/
+  i18n/ themes/ styles/ utils/ plugins/ security/ assets/ data/ test/
 app/src-tauri/              # Tauri desktop app
-  app/src/                  # Rust backend: commands/ (IPC), connection/, session/, terminal/,
+  src/                  # Rust backend: commands/ (IPC), connection/, session/, terminal/,
                         # files/, tunnel/, credential/, workspace/, *_projection/ regions, ...
   packaging/            # Per-platform bundle config (linux/, windows/, macos/entitlements/)
 crates/core/                   # Shared Rust core (termihub-core): backends/, protocol/, session/,
@@ -67,7 +67,7 @@ crates/rdp-sidecar/            # RDP helper sidecar; outside the workspace, own 
 crates/win-security/           # Windows-only security helpers shared by the Rust crates
 crates/vendor/                 # In-tree crate forks + vendored-forks.json register
 docs/plugin-index/                # Signed plugin index + trusted keys (path compiled into the app)
-examples/               # Example plugins (docs/plugin-index/) + virtual serial loopback (serial/)
+examples/               # Example plugins (plugins/) + virtual serial loopback (serial/)
 tests/
   system/               # Python bridge system/E2E harness (WebSocket-driven)
   visual/               # Playwright rendered visual checks

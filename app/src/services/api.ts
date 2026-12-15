@@ -4130,7 +4130,7 @@ export async function updatePluginSettings(
 
 /**
  * Read a file from inside an installed plugin's directory (theme JSON, JS entry
- * point, …). `path` is relative to `docs/plugin-index/<id>/`; the backend refuses
+ * point, …). `path` is relative to `plugins/<id>/`; the backend refuses
  * traversal. Returns the raw bytes; text consumers decode as UTF-8.
  */
 export async function readPluginFile(pluginId: string, path: string): Promise<Uint8Array> {

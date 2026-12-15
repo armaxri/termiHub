@@ -718,7 +718,7 @@ pub fn revoke_native_plugin_trust(
 }
 
 /// Read a file from inside an installed plugin's directory (theme JSON, JS
-/// entry point, …). `path` is relative to `docs/plugin-index/<id>/`; traversal is
+/// entry point, …). `path` is relative to `plugins/<id>/`; traversal is
 /// refused.
 ///
 /// Returns the file bytes base64-encoded (standard alphabet, padded) rather than

@@ -142,7 +142,7 @@ class PluginsUi(HarnessMixin):
     def write_sandbox_plugin(self) -> None:
         """Write the fixture plugin's files into the suite app's config dir.
 
-        Lays out ``docs/plugin-index/<id>/manifest.json`` + ``docs/plugin-index/<id>/frontend/index.js``
+        Lays out ``plugins/<id>/manifest.json`` + ``plugins/<id>/frontend/index.js``
         and marks the plugin **enabled** in ``plugins/plugin-state.json`` (the flag
         the manager reads to load and activate it on startup). Intended to run in
         the restart down-window via :meth:`seed_sandbox_plugin`.

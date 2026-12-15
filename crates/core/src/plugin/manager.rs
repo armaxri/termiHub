@@ -512,7 +512,7 @@ impl PluginManager {
     /// Install a plugin from a `.termihub-plugin` package.
     ///
     /// Validates the package (format + API compatibility), extracts it into
-    /// `docs/plugin-index/<id>/` (replacing any prior install of the same id), records it
+    /// `plugins/<id>/` (replacing any prior install of the same id), records it
     /// as enabled, and runs the enable hook. Serialized against other
     /// install/uninstall operations.
     ///
@@ -1047,7 +1047,7 @@ impl PluginManager {
     }
 
     /// Read a file from inside an installed plugin's directory. `relative` is a
-    /// path *within* `docs/plugin-index/<id>/`; absolute or `..`-escaping paths are
+    /// path *within* `plugins/<id>/`; absolute or `..`-escaping paths are
     /// refused. This is the helper the (later) theme/JS loaders use to pull
     /// asset bytes out of an installed plugin.
     pub fn read_file(&self, id: &str, relative: &str) -> Result<Vec<u8>, PluginManagerError> {
@@ -2092,7 +2092,7 @@ mod tests {
         assert_eq!(installed.state, PluginState::Installed);
         assert!(installed.installed_at > 0);
 
-        // Extracted to docs/plugin-index/<id>/ with its files.
+        // Extracted to plugins/<id>/ with its files.
         let plugin_dir = mgr.root().join("my-theme");
         assert!(plugin_dir.join(MANIFEST_FILE_NAME).exists());
         assert!(plugin_dir.join("themes/dark.json").exists());

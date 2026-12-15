@@ -109,7 +109,7 @@ export interface PluginBackendType {
 
 /**
  * Injected reader of a file inside an installed plugin's directory (`path`
- * relative to `docs/plugin-index/<id>/`), returning the raw bytes. This is the shape of
+ * relative to `plugins/<id>/`), returning the raw bytes. This is the shape of
  * the `readPluginFile` service wrapper; the theme and frontend-plugin loaders
  * take it as a dependency so their parse/register logic stays free of any
  * Tauri/IPC import and unit-testable.
