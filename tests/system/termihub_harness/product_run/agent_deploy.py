@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -23,9 +24,15 @@ from termihub_harness.orchestrator import REPO_ROOT
 DEPLOY_TIMEOUT = 300.0
 
 
-def agent_binary() -> Path | None:
+def agent_file_name(platform: str = sys.platform) -> str:
+    """The agent build's file name: ``termihub-agent.exe`` on Windows (#7651)."""
+    return "termihub-agent.exe" if platform == "win32" else "termihub-agent"
+
+
+def agent_binary(root: Path = REPO_ROOT, platform: str = sys.platform) -> Path | None:
     """The locally built agent for this machine, newest of debug/release."""
-    found = [REPO_ROOT / "target" / kind / "termihub-agent" for kind in ("debug", "release")]
+    name = agent_file_name(platform)
+    found = [root / "target" / kind / name for kind in ("debug", "release")]
     found = [p for p in found if p.is_file()]
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 

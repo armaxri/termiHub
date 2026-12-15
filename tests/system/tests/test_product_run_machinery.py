@@ -23,6 +23,8 @@ from termihub_harness.colors import parse_color
 from termihub_harness.product_run import InputError, Recorder, load_inputs, parse_inputs
 from termihub_harness.product_run.agent_deploy import (
     _executable_of,
+    agent_binary,
+    agent_file_name,
     agent_state_dir,
     reset_host_agent,
 )
@@ -31,7 +33,9 @@ from termihub_harness.product_run.hosts import (
     HostUnavailable,
     NativeSshd,
     RunHosts,
+    native_sshd_up,
     parse_exports,
+    provisioned_exports,
     target_from_exports,
 )
 from termihub_harness.product_run.grades import (
@@ -316,6 +320,101 @@ def test_the_agent_state_dir_is_where_the_fixture_points_xdg_config_home():
     )
     assert '"XDG_CONFIG_HOME=%s"' in script and '"$h" "$h/.config"' in script
     assert agent_state_dir(Path("/s/home")) == Path("/s/home/.config/termihub-agent")
+
+
+# ── A fixture the CI job provisioned (#7651) ─────────────────────────────────
+_PROVISIONED_ENV = {
+    "TERMIHUB_NATIVE_SSHD": "1",
+    "TERMIHUB_NATIVE_SSHD_PORT": "22400",
+    "TERMIHUB_NATIVE_SSHD_USER": "termihubssh",
+    "TERMIHUB_NATIVE_SSHD_KEY": "C:/ProgramData/termihub-native-sshd/client_ed25519",
+    "TERMIHUB_NATIVE_SSHD_HOST_PUBKEY": "C:/ProgramData/termihub-native-sshd/host.pub",
+    "TERMIHUB_NATIVE_SSHD_DIR": "C:/ProgramData/termihub-native-sshd",
+    "TERMIHUB_NATIVE_SSHD_HOME": "C:/Users/termihubssh",
+    "TERMIHUB_NATIVE_SSHD_JUMP_PORT": "22401",
+    "PATH": "/usr/bin",
+}
+
+
+def _refuse_fixture_calls(monkeypatch):
+    """Fail the test if the run would start or stop a fixture itself."""
+    import termihub_harness.product_run.hosts as hosts_mod
+
+    def boom(*args, **kwargs):
+        raise AssertionError(f"the run ran the fixture itself: {args}")
+
+    monkeypatch.setattr(hosts_mod, "_fixture", boom)
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
+def test_a_provisioned_fixture_is_used_as_it_is_on_every_platform(tmp_path, monkeypatch, platform):
+    # The Windows product run's job brings the fixture up (elevated, with its
+    # test user) and exports it: the run uses it, jump host included, and
+    # starts nothing of its own.
+    _refuse_fixture_calls(monkeypatch)
+    native = native_sshd_up(tmp_path / "sshd", env=_PROVISIONED_ENV, platform=platform)
+    assert native.provisioned
+    assert (native.target.port, native.target.username) == (22400, "termihubssh")
+    assert native.target.jump_port == 22401
+    assert native.client_key == Path(_PROVISIONED_ENV["TERMIHUB_NATIVE_SSHD_KEY"])
+    assert native.session_home == Path("C:/Users/termihubssh")
+    assert "PATH" not in native.exports
+
+
+def test_without_a_provisioned_fixture_windows_is_refused_with_the_reason(tmp_path, monkeypatch):
+    _refuse_fixture_calls(monkeypatch)
+    for env in ({}, {**_PROVISIONED_ENV, "TERMIHUB_NATIVE_SSHD": ""}):
+        with pytest.raises(HostUnavailable, match="elevated shell and a local test user"):
+            native_sshd_up(tmp_path / "sshd", env=env, platform="win32")
+
+
+def test_without_a_provisioned_fixture_posix_starts_its_own(tmp_path, monkeypatch):
+    import termihub_harness.product_run.hosts as hosts_mod
+
+    calls = []
+
+    def fake_fixture(action, state_dir, *extra):
+        calls.append((action, state_dir, extra))
+        return _FIXTURE_OUT
+
+    monkeypatch.setattr(hosts_mod, "_fixture", fake_fixture)
+    native = native_sshd_up(tmp_path / "sshd", env={}, platform="darwin")
+    assert not native.provisioned
+    assert calls == [("up", tmp_path / "sshd", ("--jump-host", "--scratch-home"))]
+
+
+def test_a_flagged_but_incomplete_provisioned_fixture_names_what_is_missing():
+    env = {k: v for k, v in _PROVISIONED_ENV.items() if k != "TERMIHUB_NATIVE_SSHD_KEY"}
+    with pytest.raises(HostUnavailable, match="TERMIHUB_NATIVE_SSHD_KEY"):
+        provisioned_exports(env)
+    assert provisioned_exports({"TERMIHUB_NATIVE_SSHD_PORT": "22400"}) is None
+
+
+def test_the_run_leaves_a_provisioned_fixture_to_the_job(tmp_path, monkeypatch):
+    import termihub_harness.product_run.hosts as hosts_mod
+
+    downs = []
+    monkeypatch.setattr(hosts_mod, "native_sshd_down", lambda state_dir: downs.append(state_dir))
+    exports = dict(_PROVISIONED_ENV)
+    provisioned = NativeSshd(target=target_from_exports(exports), exports=exports, provisioned=True)
+    RunHosts(native=provisioned).close(tmp_path / "sshd")
+    assert downs == []
+    own = NativeSshd(target=target_from_exports(exports), exports=exports)
+    RunHosts(native=own).close(tmp_path / "sshd")
+    assert downs == [tmp_path / "sshd"]
+
+
+@pytest.mark.parametrize(
+    ("platform", "name"), [("win32", "termihub-agent.exe"), ("linux", "termihub-agent")]
+)
+def test_the_agent_build_is_found_by_its_platform_file_name(tmp_path, platform, name):
+    assert agent_file_name(platform) == name
+    assert agent_binary(tmp_path, platform) is None
+    built = tmp_path / "target" / "release" / name
+    built.parent.mkdir(parents=True)
+    built.write_bytes(b"agent")
+    (tmp_path / "target" / "release" / "other-name").write_bytes(b"x")
+    assert agent_binary(tmp_path, platform) == built
 
 
 @pytest.mark.skipif(sys.platform.startswith("win"), reason="the run's sshd is POSIX-only")

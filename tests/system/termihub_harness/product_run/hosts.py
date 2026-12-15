@@ -16,12 +16,20 @@ the run and torn down at its end:
   (``ssh-mfa``, keyboard-interactive one-time code). Without a runtime their
   steps are *not tested* with the reason; the run never starts a VM.
 
+On Windows the fixture needs an elevated shell and a local test user, so the
+run never brings it up itself there. A CI job that provisioned one first
+(``native-sshd-fixture.sh up --github-env --jump-host``, as the Windows product
+run does, #7651) hands it over through the exported ``TERMIHUB_NATIVE_SSHD_*``:
+the run then uses that fixture, on any platform, and leaves its teardown to the
+job (:func:`provisioned_exports`).
+
 The export parser and the leg bookkeeping are pure and unit-tested in the
 normal lane (``tests/test_product_run_machinery.py``).
 """
 
 from __future__ import annotations
 
+import os
 import shlex
 import subprocess
 import sys
@@ -86,6 +94,9 @@ class NativeSshd:
 
     target: NativeSshTarget
     exports: dict[str, str] = field(default_factory=dict)
+    #: The fixture came from the job's environment (:func:`provisioned_exports`):
+    #: the job, not the run, tears it down.
+    provisioned: bool = False
 
     @property
     def host_pubkey(self) -> Optional[Path]:
@@ -138,17 +149,58 @@ def _fixture(action: str, state_dir: Path, *extra: str) -> str:
     return result.stdout
 
 
-def native_sshd_up(state_dir: Path) -> NativeSshd:
-    """Start the run's native sshd and bastion in ``state_dir``.
+#: The exports a provisioned fixture must carry for the run to use it.
+_PROVISIONED_REQUIRED = (
+    "TERMIHUB_NATIVE_SSHD_PORT",
+    "TERMIHUB_NATIVE_SSHD_USER",
+    "TERMIHUB_NATIVE_SSHD_DIR",
+    "TERMIHUB_NATIVE_SSHD_KEY",
+)
 
-    Raises :class:`HostUnavailable` with the reason when the platform cannot
-    (Windows needs an elevated shell and a dedicated user, so the run does not
-    try there).
+
+def provisioned_exports(env: Mapping[str, str]) -> Optional[dict[str, str]]:
+    """The ``TERMIHUB_NATIVE_SSHD_*`` of a fixture the job brought up, or ``None``.
+
+    A job that ran ``native-sshd-fixture.sh up --github-env`` before the run
+    exports ``TERMIHUB_NATIVE_SSHD=1`` with the fixture's port, user, state dir
+    and client key (the run's SSH steps log in with that key). Without the flag
+    there is no provisioned fixture; with the flag but an export missing,
+    :class:`HostUnavailable` names it, so a job that meant to hand one over
+    does not quietly fall back to "not tested".
     """
-    if sys.platform == "win32":
+    if env.get("TERMIHUB_NATIVE_SSHD", "").strip() != "1":
+        return None
+    missing = [name for name in _PROVISIONED_REQUIRED if not env.get(name)]
+    if missing:
+        raise HostUnavailable(
+            "TERMIHUB_NATIVE_SSHD=1 but the provisioned native sshd fixture did not export "
+            + ", ".join(missing)
+        )
+    return {name: value for name, value in env.items() if name.startswith("TERMIHUB_NATIVE_SSHD")}
+
+
+def native_sshd_up(
+    state_dir: Path,
+    *,
+    env: Optional[Mapping[str, str]] = None,
+    platform: str = sys.platform,
+) -> NativeSshd:
+    """The run's native sshd and bastion.
+
+    A fixture the job provisioned (:func:`provisioned_exports` of ``env``,
+    default ``os.environ``) is used as it is, on any platform. Otherwise the
+    run starts its own in ``state_dir``, except on Windows, which needs an
+    elevated shell and a dedicated user, so the run does not try there and
+    raises :class:`HostUnavailable` with the reason.
+    """
+    exports = provisioned_exports(os.environ if env is None else env)
+    if exports is not None:
+        return NativeSshd(target=target_from_exports(exports), exports=exports, provisioned=True)
+    if platform == "win32":
         raise HostUnavailable(
             "the native sshd fixture needs an elevated shell and a local test user on "
-            "Windows; the product run does not create one"
+            "Windows; the product run does not create one (a CI job provisions it with "
+            "`native-sshd-fixture.sh up --github-env --jump-host`)"
         )
     state_dir.parent.mkdir(parents=True, exist_ok=True)
     out = _fixture("up", state_dir, "--jump-host", "--scratch-home")
@@ -263,7 +315,9 @@ class RunHosts:
             self.agent.close()  # type: ignore[attr-defined]
             self.agent = None
         if self.native is not None:
-            native_sshd_down(state_dir)
+            # A provisioned fixture is the job's to tear down (it outlives the run).
+            if not self.native.provisioned:
+                native_sshd_down(state_dir)
             self.native = None
 
 
