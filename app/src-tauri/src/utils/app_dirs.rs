@@ -124,17 +124,37 @@ fn ephemeral_webview_store_for(mode: &AppMode, is_macos: bool) -> bool {
 
 /// The agent binary cache directory for `mode`.
 ///
-/// Portable: `data/cache/agent-binaries/`. Installed: unchanged from before,
-/// `<os cache>/termihub/agent-binaries/` (`os_cache` is `dirs::cache_dir()`;
-/// `/tmp` when it cannot be resolved).
+/// Portable: `data/cache/agent-binaries/`. Installed:
+/// `<os cache>/termihub/agent-binaries/` (`os_cache` is `dirs::cache_dir()`).
+/// When the OS cache directory cannot be resolved, a per-user directory under
+/// the OS temp dir (`termihub-<uid>/agent-binaries/` on Unix) — never the
+/// world-shared `/tmp/termihub` another local user could pre-create (#7674).
+/// The agent-binary resolver creates it owner-only and refuses one it does not
+/// own.
 pub fn agent_binary_cache_dir(mode: &AppMode, os_cache: Option<PathBuf>) -> PathBuf {
     match mode.data_dir() {
         Some(data_dir) => AppOwnedDir::AgentBinaryCache.portable_path(data_dir),
-        None => os_cache
-            .unwrap_or_else(|| PathBuf::from("/tmp"))
-            .join("termihub")
-            .join(AGENT_BINARIES_SUBDIR),
+        None => match os_cache {
+            Some(os_cache) => os_cache.join("termihub").join(AGENT_BINARIES_SUBDIR),
+            None => std::env::temp_dir()
+                .join(per_user_temp_name())
+                .join(AGENT_BINARIES_SUBDIR),
+        },
     }
+}
+
+/// `termihub-<uid>` on Unix, where the OS temp dir is shared between users.
+#[cfg(unix)]
+fn per_user_temp_name() -> String {
+    // SAFETY: `getuid` has no preconditions and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    format!("termihub-{uid}")
+}
+
+/// `termihub` on Windows, where the OS temp dir is already per user.
+#[cfg(not(unix))]
+fn per_user_temp_name() -> String {
+    "termihub".to_string()
 }
 
 /// The portable temp directory, or `None` in installed mode (where the OS temp
