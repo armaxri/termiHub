@@ -2383,7 +2383,7 @@ jobs:
       - name: Validate PR commits
         run: |
           BASE=$(git merge-base HEAD origin/${{ github.base_ref }})
-          pnpm exec commitlint --from "$BASE" --to ${{ github.sha }} --verbose
+          pnpm exec commitlint --config .config/commitlint.config.js --from "$BASE" --to ${{ github.sha }} --verbose
 
   # What is red on develop, job by job (#7309). Develop is graded after the
   # merge, so a red run is the alarm; with several jobs red for different

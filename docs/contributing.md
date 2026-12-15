@@ -904,7 +904,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 **Types**: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `chore`, `ci`, `revert`
 
-This list is enforced by `commitlint.config.js` — a subject using any other type fails the
+This list is enforced by `.config/commitlint.config.js` — a subject using any other type fails the
 Lint Commit Messages check.
 
 **Subject**: must be **lowercase**. The `subject-case` rule inherited from

@@ -404,7 +404,7 @@ for /f "delims=" %%b in ('git merge-base HEAD origin/develop 2^>nul') do set "BA
 if not defined BASE for /f "delims=" %%b in ('git merge-base HEAD develop 2^>nul') do set "BASE=%%b"
 if not defined BASE (
     echo no develop base found to lint against; linting HEAD only
-    call pnpm exec commitlint --from HEAD~1 --to HEAD --verbose
+    call pnpm exec commitlint --config .config/commitlint.config.js --from HEAD~1 --to HEAD --verbose
     exit /b !errorlevel!
 )
 for /f "delims=" %%h in ('git rev-parse HEAD') do set "HEADSHA=%%h"
@@ -412,5 +412,5 @@ if "%BASE%"=="%HEADSHA%" (
     echo no commits ahead of develop; nothing to lint
     exit /b 0
 )
-call pnpm exec commitlint --from %BASE% --to HEAD --verbose
+call pnpm exec commitlint --config .config/commitlint.config.js --from %BASE% --to HEAD --verbose
 exit /b %errorlevel%

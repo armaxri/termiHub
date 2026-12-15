@@ -161,9 +161,9 @@ const FRONTEND_FILES = new Set([
 ]);
 
 // Files that change nothing any CI job checks (commit-lint always runs on a PR
-// regardless, so commitlint.config.js needs no area of its own).
+// regardless, so .config/commitlint.config.js needs no area of its own).
 const INERT_ROOTS = [".claude/", ".vscode/"];
-const INERT_FILES = new Set([".gitignore", "LICENSE", "commitlint.config.js"]);
+const INERT_FILES = new Set([".gitignore", "LICENSE", ".config/commitlint.config.js"]);
 
 // Files outside tests/system/ that the per-PR machinery suite reads (#4358).
 // test_dev_local.py is the only gate for the per-checkout port
