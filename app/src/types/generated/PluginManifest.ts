@@ -71,6 +71,15 @@ permissions: Array<PluginPermission>,
  */
 filesystemPaths?: Array<string>, 
 /**
+ * Filesystem paths the plugin may only **read** (#7698). Same entry rules,
+ * placeholders and load-time protected-folder checks as
+ * [`filesystem_paths`](Self::filesystem_paths), and likewise only
+ * meaningful with the [`Filesystem`](PluginPermission::Filesystem)
+ * permission; the host refuses every write, create, truncate or append
+ * below these roots unless a `filesystemPaths` root also covers it.
+ */
+filesystemReadPaths?: Array<string>, 
+/**
  * The extension points the plugin provides.
  */
 extensions: PluginExtensions, 

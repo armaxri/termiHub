@@ -611,13 +611,17 @@ async fn a_read_only_root_is_readable_and_never_writable() {
     );
     let path = |p: &Path| p.to_str().unwrap().to_owned();
     let probe = |kind: &str, p: &Path| serde_json::json!({ "probe": kind, "probePath": path(p) });
-    let write = |kind: &str, p: &Path| {
-        serde_json::json!({ "probe": kind, "probePath": path(p), "probeData": "x" })
-    };
+    let write = |kind: &str, p: &Path| serde_json::json!({ "probe": kind, "probePath": path(p), "probeData": "x" });
 
-    assert_eq!(plugin.probe(probe("readfile", &log)).await, "READ_OK:line one");
+    assert_eq!(
+        plugin.probe(probe("readfile", &log)).await,
+        "READ_OK:line one"
+    );
     assert_eq!(plugin.probe(probe("statpath", &log)).await, "STAT_FILE:8");
-    assert_eq!(plugin.probe(probe("listdir", &logs)).await, "LIST_OK:app.log");
+    assert_eq!(
+        plugin.probe(probe("listdir", &logs)).await,
+        "LIST_OK:app.log"
+    );
 
     let fresh = logs.join("fresh.log");
     for (kind, target) in [

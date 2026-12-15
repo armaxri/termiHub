@@ -719,7 +719,7 @@ mod tests {
     fn check(root: &Path, path: &Path) -> ScopedPath {
         let roots = vec![root.to_str().unwrap().to_owned()];
         PermissionSet::from_parts([PluginPermission::Filesystem], &roots)
-            .check_path_anchored(path)
+            .check_path_anchored(path, crate::plugin::FilesystemAccess::Write)
             .expect("in scope at check time")
     }
 

@@ -1556,7 +1556,10 @@ async fn a_read_only_root_is_reached_only_through_the_bridge_and_only_for_readin
             ("write", direct.to_str().unwrap()),
         ] {
             let (allowed, line) = probe(conn.as_ref(), &mut rx, op, arg).await;
-            assert!(!allowed, "the sandbox let the plugin reach a declared root: {line}");
+            assert!(
+                !allowed,
+                "the sandbox let the plugin reach a declared root: {line}"
+            );
         }
         assert!(!direct.exists(), "the direct write created nothing");
     }

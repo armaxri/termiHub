@@ -66,6 +66,14 @@ pub enum PermissionError {
     #[error("plugin does not hold the `{0:?}` permission")]
     Denied(PluginPermission),
 
+    /// A write lies inside a root the plugin declared read-only
+    /// (`filesystemReadPaths`, #7698) and inside no read-write root.
+    #[error("path `{path}` is in a folder the plugin may only read")]
+    ReadOnlyPath {
+        /// The offending path (as requested, before normalization).
+        path: PathBuf,
+    },
+
     /// A filesystem path lies outside every root the plugin declared.
     #[error("path `{path}` is outside the plugin's declared filesystem scope")]
     PathOutsideScope {
@@ -93,8 +101,11 @@ pub enum PermissionError {
     /// below a filesystem root (see [`check_declared_filesystem_path`]). Such an
     /// entry could resolve against the host's working directory or, once
     /// normalised to the empty path, match every path on the disk (#4293).
-    #[error("plugin `filesystemPaths` entry `{path}` is invalid: it {reason}")]
+    #[error("plugin `{field}` entry `{path}` is invalid: it {reason}")]
     InvalidFilesystemPath {
+        /// The manifest field holding the entry: `filesystemPaths` or
+        /// `filesystemReadPaths` (#7698).
+        field: &'static str,
         /// The offending entry, verbatim.
         path: String,
         /// What is wrong with it.
@@ -106,13 +117,26 @@ pub enum PermissionError {
     /// folder (settings, credentials, other plugins and their data) (#4293),
     /// termiHub's install folder or a location whose files run as code
     /// outside the sandbox (#7683).
-    #[error("plugin `filesystemPaths` entry `{path}` is not allowed: it {reason}")]
+    #[error("plugin `{field}` entry `{path}` is not allowed: it {reason}")]
     OverBroadFilesystemPath {
+        /// The manifest field holding the entry: `filesystemPaths` or
+        /// `filesystemReadPaths` (#7698).
+        field: &'static str,
         /// The offending entry, as declared.
         path: String,
         /// Why it is too broad.
         reason: &'static str,
     },
+}
+
+/// The kind of access a host-mediated filesystem operation needs (#7698).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilesystemAccess {
+    /// Read, stat or list: allowed below any declared root.
+    Read,
+    /// Write, create, truncate or append: allowed only below a read-write
+    /// (`filesystemPaths`) root.
+    Write,
 }
 
 /// The set of permissions a plugin holds, plus its filesystem scope.
@@ -138,9 +162,10 @@ impl PermissionSet {
     /// explicit `bases` instead of this host's folders.
     #[must_use]
     pub fn from_manifest_with_bases(manifest: &PluginManifest, bases: &PlaceholderBases) -> Self {
-        Self::from_parts_with_bases(
+        Self::from_scoped_parts_with_bases(
             manifest.permissions.iter().copied(),
             &manifest.filesystem_paths,
+            &manifest.filesystem_read_paths,
             bases,
         )
     }
@@ -168,10 +193,39 @@ impl PermissionSet {
         filesystem_paths: &[String],
         bases: &PlaceholderBases,
     ) -> Self {
+        Self::from_scoped_parts_with_bases(permissions, filesystem_paths, &[], bases)
+    }
+
+    /// [`from_parts`](Self::from_parts) with read-only roots as well
+    /// (`filesystemReadPaths`, #7698).
+    #[must_use]
+    pub fn from_scoped_parts(
+        permissions: impl IntoIterator<Item = PluginPermission>,
+        read_write_paths: &[String],
+        read_only_paths: &[String],
+    ) -> Self {
+        Self::from_scoped_parts_with_bases(
+            permissions,
+            read_write_paths,
+            read_only_paths,
+            &PlaceholderBases::host(),
+        )
+    }
+
+    /// [`from_scoped_parts`](Self::from_scoped_parts), expanding placeholders
+    /// against explicit `bases`.
+    #[must_use]
+    pub fn from_scoped_parts_with_bases(
+        permissions: impl IntoIterator<Item = PluginPermission>,
+        read_write_paths: &[String],
+        read_only_paths: &[String],
+        bases: &PlaceholderBases,
+    ) -> Self {
         let granted: BTreeSet<PluginPermission> = permissions.into_iter().collect();
         let filesystem = FilesystemScope::new(
             granted.contains(&PluginPermission::Filesystem),
-            filesystem_paths,
+            read_write_paths,
+            read_only_paths,
             bases,
         );
         Self {
@@ -203,19 +257,35 @@ impl PermissionSet {
         &self.filesystem
     }
 
-    /// Resolve and authorize a plugin-supplied filesystem path against the
-    /// plugin's declared scope. Convenience for `self.filesystem().check(path)`.
+    /// Resolve and authorize a plugin-supplied filesystem path for reading
+    /// against the plugin's declared scope. Convenience for
+    /// `self.filesystem().check(path)`.
     pub fn check_path(&self, requested: &Path) -> Result<PathBuf, PermissionError> {
         self.filesystem.check(requested)
     }
 
-    /// [`check_path`](Self::check_path), also returning the canonical root the
-    /// path lies under, for opening it through a root-anchored handle (#4391).
+    /// [`check_path`](Self::check_path) for the given kind of `access`: a
+    /// [`Write`](FilesystemAccess::Write) below a read-only root only fails
+    /// with [`PermissionError::ReadOnlyPath`] (#7698).
+    pub fn check_path_for(
+        &self,
+        requested: &Path,
+        access: FilesystemAccess,
+    ) -> Result<PathBuf, PermissionError> {
+        self.filesystem
+            .check_anchored(requested, access)
+            .map(|scoped| scoped.resolved)
+    }
+
+    /// [`check_path_for`](Self::check_path_for), also returning the canonical
+    /// root the path lies under, for opening it through a root-anchored handle
+    /// (#4391).
     pub(crate) fn check_path_anchored(
         &self,
         requested: &Path,
+        access: FilesystemAccess,
     ) -> Result<ScopedPath, PermissionError> {
-        self.filesystem.check_anchored(requested)
+        self.filesystem.check_anchored(requested, access)
     }
 
     /// Validate that the plugin's declared permissions are consistent with the
@@ -229,8 +299,9 @@ impl PermissionSet {
         if extensions.terminal_backend.is_some() && !self.grants(PluginPermission::Terminal) {
             return Err(PermissionError::TerminalWithoutPermission);
         }
-        if let Some((path, reason)) = self.filesystem.rejected.first() {
+        if let Some((field, path, reason)) = self.filesystem.rejected.first() {
             return Err(PermissionError::InvalidFilesystemPath {
+                field,
                 path: path.clone(),
                 reason,
             });
@@ -265,9 +336,10 @@ impl PermissionSet {
     /// such as `~/.kube -> /etc` cannot turn a home-relative declaration into
     /// access elsewhere.
     ///
-    /// Every root is read-write, so a root that is, contains or lies inside a
-    /// location where writing runs code outside the sandbox is refused too
-    /// (#7683): the code-execution locations [`ProtectedLocations::new`]
+    /// A read-write root that is, contains or lies inside a location where
+    /// writing runs code outside the sandbox is refused too (#7683), and so
+    /// is a read-only root (#7698), which would still read the credentials
+    /// and configuration kept there: the code-execution locations [`ProtectedLocations::new`]
     /// derives from `home`. [`check_protected_folders_with`] also takes
     /// termiHub's install folder; the host passes
     /// [`ProtectedLocations::for_host`].
@@ -310,13 +382,14 @@ impl PermissionSet {
             .iter()
             .flat_map(|d| forms(d))
             .collect();
-        for ((declared, root), anchor) in self
+        for ((field, declared, root), anchor) in self
             .filesystem
             .declared_roots()
             .zip(self.filesystem.anchors.iter())
         {
             let root_forms = forms(root);
             let over_broad = |reason| PermissionError::OverBroadFilesystemPath {
+                field,
                 path: declared.to_owned(),
                 reason,
             };
@@ -562,14 +635,18 @@ pub struct FilesystemScope {
     roots: Vec<PathBuf>,
     /// The declared entry each of [`roots`](Self::roots) came from, in order.
     declared_for_root: Vec<String>,
+    /// Whether each of [`roots`](Self::roots) is read-only
+    /// (`filesystemReadPaths`, #7698).
+    read_only: Vec<bool>,
     /// For each of [`roots`](Self::roots), the lexically normalised folder its
     /// placeholder expanded from (#4533), or `None` for a plain absolute entry.
     anchors: Vec<Option<PathBuf>>,
     /// How many paths were declared (valid or not, for this OS or another).
     declared: usize,
     /// Declared entries refused by [`check_declared_filesystem_path`], with
-    /// the reason. They never become roots; a non-empty list fails the load.
-    rejected: Vec<(String, &'static str)>,
+    /// their manifest field and the reason. They never become roots; a
+    /// non-empty list fails the load.
+    rejected: Vec<(&'static str, String, &'static str)>,
 }
 
 impl FilesystemScope {
@@ -583,16 +660,30 @@ impl FilesystemScope {
     /// entry in another OS's form (`C:\…` on Unix, `/…` on Windows) grants
     /// nothing on this host. Roots are lexically normalized so scope checks do
     /// not depend on the filesystem's state.
-    fn new(granted: bool, declared: &[String], bases: &PlaceholderBases) -> Self {
+    ///
+    /// `read_write` roots come from `filesystemPaths`, `read_only` roots from
+    /// `filesystemReadPaths` (#7698).
+    fn new(
+        granted: bool,
+        read_write: &[String],
+        read_only: &[String],
+        bases: &PlaceholderBases,
+    ) -> Self {
         let mut roots = Vec::new();
         let mut declared_for_root = Vec::new();
+        let mut root_read_only = Vec::new();
         let mut anchors = Vec::new();
         let mut rejected = Vec::new();
-        for raw in declared {
+        let entries = read_write
+            .iter()
+            .map(|raw| (false, raw))
+            .chain(read_only.iter().map(|raw| (true, raw)));
+        for (is_read_only, raw) in entries {
+            let field = field_name(is_read_only);
             let resolved = match path_placeholders::resolve(raw, bases) {
                 Ok(resolved) => resolved,
                 Err(reason) => {
-                    rejected.push((raw.clone(), reason));
+                    rejected.push((field, raw.clone(), reason));
                     continue;
                 }
             };
@@ -602,11 +693,12 @@ impl FilesystemScope {
             }
             let root = normalize_lexical(path);
             if root.as_os_str().is_empty() || root.parent().is_none() {
-                rejected.push((raw.clone(), "is the filesystem root"));
+                rejected.push((field, raw.clone(), "is the filesystem root"));
                 continue;
             }
             roots.push(root);
             declared_for_root.push(raw.clone());
+            root_read_only.push(is_read_only);
             anchors.push(
                 resolved
                     .anchor
@@ -617,24 +709,37 @@ impl FilesystemScope {
             granted,
             roots,
             declared_for_root,
+            read_only: root_read_only,
             anchors,
-            declared: declared.len(),
+            declared: read_write.len() + read_only.len(),
             rejected,
         }
     }
 
-    /// Each root paired with the entry it was declared as.
-    fn declared_roots(&self) -> impl Iterator<Item = (&str, &Path)> {
-        self.declared_for_root
+    /// Each root with its manifest field and the entry it was declared as.
+    fn declared_roots(&self) -> impl Iterator<Item = (&'static str, &str, &Path)> {
+        self.read_only
             .iter()
-            .map(String::as_str)
-            .zip(self.roots.iter().map(PathBuf::as_path))
+            .zip(self.declared_for_root.iter())
+            .zip(self.roots.iter())
+            .map(|((ro, declared), root)| (field_name(*ro), declared.as_str(), root.as_path()))
     }
 
-    /// The normalized roots this scope permits.
+    /// The normalized roots this scope permits, read-write and read-only.
     #[must_use]
     pub fn roots(&self) -> &[PathBuf] {
         &self.roots
+    }
+
+    /// The normalized roots this scope permits for reading only (#7698).
+    #[must_use]
+    pub fn read_only_roots(&self) -> Vec<PathBuf> {
+        self.roots
+            .iter()
+            .zip(&self.read_only)
+            .filter(|(_, ro)| **ro)
+            .map(|(root, _)| root.clone())
+            .collect()
     }
 
     /// Authorize access to `requested`, returning the **canonical** (symlink-
@@ -654,8 +759,13 @@ impl FilesystemScope {
     /// symlink-for-symlink. For a not-yet-existing write target the trailing,
     /// absent components are appended to the canonical existing prefix; a dangling
     /// symlink is refused, since its target cannot be proven in-scope.
+    ///
+    /// This authorizes reading; a write goes through
+    /// [`PermissionSet::check_path_for`] with [`FilesystemAccess::Write`],
+    /// which a read-only root alone does not satisfy (#7698).
     pub fn check(&self, requested: &Path) -> Result<PathBuf, PermissionError> {
-        self.check_anchored(requested).map(|scoped| scoped.resolved)
+        self.check_anchored(requested, FilesystemAccess::Read)
+            .map(|scoped| scoped.resolved)
     }
 
     /// [`check`](Self::check), also returning the **canonical root** the
@@ -664,7 +774,16 @@ impl FilesystemScope {
     /// The guarded bridge operations open the path through a handle anchored at
     /// that root (`plugin::anchored_fs`, #4391), so a component swapped for a
     /// symlink *after* this check cannot carry the open out of scope.
-    pub(crate) fn check_anchored(&self, requested: &Path) -> Result<ScopedPath, PermissionError> {
+    ///
+    /// For a [`Write`](FilesystemAccess::Write) only read-write roots count:
+    /// a path inside a read-only root and no read-write one fails with
+    /// [`PermissionError::ReadOnlyPath`] (#7698). The root returned for a
+    /// write is always a read-write one, so the anchored open stays inside it.
+    pub(crate) fn check_anchored(
+        &self,
+        requested: &Path,
+        access: FilesystemAccess,
+    ) -> Result<ScopedPath, PermissionError> {
         if !self.granted {
             return Err(PermissionError::Denied(PluginPermission::Filesystem));
         }
@@ -680,7 +799,8 @@ impl FilesystemScope {
         // traversal before any filesystem lookup.
         let lexical = normalize_lexical(requested);
         let resolved = resolve_existing_prefix(&lexical).ok_or_else(outside)?;
-        for root in &self.roots {
+        let mut read_only_match = false;
+        for (root, read_only) in self.roots.iter().zip(&self.read_only) {
             // `Path::starts_with` holds for every path when the base is empty,
             // so an empty or relative root must never take part (#4293).
             // `new` admits neither; this keeps `check` sound on its own.
@@ -699,13 +819,31 @@ impl FilesystemScope {
                 continue;
             }
             if resolved == canonical_root || resolved.starts_with(&canonical_root) {
+                if *read_only && access == FilesystemAccess::Write {
+                    read_only_match = true;
+                    continue;
+                }
                 return Ok(ScopedPath {
                     root: canonical_root,
                     resolved,
                 });
             }
         }
+        if read_only_match {
+            return Err(PermissionError::ReadOnlyPath {
+                path: requested.to_path_buf(),
+            });
+        }
         Err(outside())
+    }
+}
+
+/// The manifest field a root was declared in.
+fn field_name(read_only: bool) -> &'static str {
+    if read_only {
+        super::manifest::FILESYSTEM_READ_PATHS_FIELD
+    } else {
+        super::manifest::FILESYSTEM_PATHS_FIELD
     }
 }
 

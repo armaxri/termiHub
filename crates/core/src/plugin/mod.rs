@@ -170,9 +170,9 @@ pub use protected_locations::{
     refused_filesystem_paths, ProtectedLocations, RefusedFilesystemPath,
 };
 pub use security::{
-    assess_trust, check_declared_filesystem_path, FilesystemScope, PermissionError, PermissionSet,
-    RecoveryAction, RecoveryState, RestartTracker, TrustAssessment, TrustLevel,
-    MAX_RESTART_ATTEMPTS,
+    assess_trust, check_declared_filesystem_path, FilesystemAccess, FilesystemScope,
+    PermissionError, PermissionSet, RecoveryAction, RecoveryState, RestartTracker, TrustAssessment,
+    TrustLevel, MAX_RESTART_ATTEMPTS,
 };
 pub use settings_migration::{migrate_settings, SettingsMigration};
 pub use signature::{

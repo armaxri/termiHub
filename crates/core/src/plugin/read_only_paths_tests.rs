@@ -100,7 +100,11 @@ fn read(permissions: &PermissionSet, path: &Path) -> Result<Vec<u8>, PluginStatu
     guarded_read_chunk(permissions, path.to_str().unwrap(), 0, 1 << 20).map(|(bytes, _)| bytes)
 }
 
-fn write(permissions: &PermissionSet, path: &Path, mode: PluginWriteMode) -> Result<(), PluginStatus> {
+fn write(
+    permissions: &PermissionSet,
+    path: &Path,
+    mode: PluginWriteMode,
+) -> Result<(), PluginStatus> {
     guarded_write(permissions, path.to_str().unwrap(), b"written", mode)
 }
 
@@ -109,7 +113,10 @@ fn write(permissions: &PermissionSet, path: &Path, mode: PluginWriteMode) -> Res
 #[test]
 fn the_manifest_parses_and_validates_read_only_paths() {
     let m = manifest(None, Some(r#"["/var/log/app", "${home}/captures"]"#));
-    assert_eq!(m.filesystem_read_paths, ["/var/log/app", "${home}/captures"]);
+    assert_eq!(
+        m.filesystem_read_paths,
+        ["/var/log/app", "${home}/captures"]
+    );
     assert!(m.filesystem_paths.is_empty());
     m.validate().expect("valid read-only entries");
 }
@@ -284,7 +291,10 @@ fn a_symlink_from_a_read_write_root_into_a_read_only_root_cannot_write_there() {
 fn the_bridge_reads_stats_and_lists_a_read_only_root() {
     let tree = Tree::new();
     let set = perms(&[], &[&tree.logs()]);
-    assert_eq!(read(&set, &tree.logs().join("app.log")).unwrap(), b"line one\n");
+    assert_eq!(
+        read(&set, &tree.logs().join("app.log")).unwrap(),
+        b"line one\n"
+    );
     let meta = guarded_stat(&set, tree.logs().join("app.log").to_str().unwrap()).unwrap();
     assert!(meta.exists && !meta.is_dir);
     assert_eq!(
@@ -312,7 +322,11 @@ fn every_bridge_write_into_a_read_only_root_is_a_permission_denial() {
             target.display()
         );
     }
-    assert_eq!(std::fs::read(&existing).unwrap(), b"line one\n", "unchanged");
+    assert_eq!(
+        std::fs::read(&existing).unwrap(),
+        b"line one\n",
+        "unchanged"
+    );
     assert!(!fresh.exists(), "nothing was created");
 }
 
@@ -345,7 +359,9 @@ fn the_protected_folder_checks_apply_to_read_only_roots() {
     ] {
         let set = perms(&[], &[&root]);
         match set.check_protected_folders_with(Some(&home), &[&app], &locations) {
-            Err(PermissionError::OverBroadFilesystemPath { reason: got, path }) => {
+            Err(PermissionError::OverBroadFilesystemPath {
+                reason: got, path, ..
+            }) => {
                 assert!(got.contains(reason), "{}: {got}", root.display());
                 assert_eq!(path, root.to_str().unwrap());
             }
@@ -383,10 +399,16 @@ fn bases() -> PlaceholderBases {
 
 #[test]
 fn trust_binds_read_only_folders_on_their_own() {
-    let m = manifest(Some(r#"["/srv/out"]"#), Some(r#"["${home}/logs/", "/var/log/app"]"#));
+    let m = manifest(
+        Some(r#"["/srv/out"]"#),
+        Some(r#"["${home}/logs/", "/var/log/app"]"#),
+    );
     let access = ApprovedAccess::from_manifest_with_bases(&m, &bases());
     assert_eq!(access.filesystem_paths, ["/srv/out"]);
-    assert_eq!(access.filesystem_read_paths, ["/home/alice/logs", "/var/log/app"]);
+    assert_eq!(
+        access.filesystem_read_paths,
+        ["/home/alice/logs", "/var/log/app"]
+    );
     let added = access.added_since(None);
     assert!(added.contains(&"/srv/out".to_owned()), "{added:?}");
     assert!(
@@ -417,7 +439,10 @@ fn the_access_diff_lists_added_read_only_folders() {
     assert!(diff.added.filesystem_paths.is_empty());
     assert_eq!(diff.added.filesystem_read_paths.len(), 1);
     assert_eq!(diff.added.filesystem_read_paths[0].declared, "${home}/logs");
-    assert_eq!(diff.added.filesystem_read_paths[0].folder, "/home/alice/logs");
+    assert_eq!(
+        diff.added.filesystem_read_paths[0].folder,
+        "/home/alice/logs"
+    );
 }
 
 #[test]
