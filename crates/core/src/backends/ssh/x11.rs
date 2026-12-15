@@ -1,10 +1,21 @@
 //! X11 forwarding via SSH reverse port tunnel (russh implementation).
 //!
-//! Uses russh's `tcpip_forward` to request the SSH server to listen for X11
-//! connections, then routes incoming channels through the [`ForwardedChannelRegistry`]
-//! to async proxy tasks that bridge to the local X server.
+//! The fallback for a server that does not accept `x11-req`, used only when
+//! the connection opts in (`x11FallbackForwarding`, #7752). Uses russh's
+//! `tcpip_forward` to request the SSH server to listen for X11 connections on
+//! its localhost, then routes incoming channels through the
+//! [`ForwardedChannelRegistry`] to async proxy tasks that bridge to the local
+//! X server.
+//!
+//! That listener is reachable by every account on the server, so each channel
+//! goes through the same check as the `x11-req` path
+//! ([`serve_x11_connection`]): its setup must carry the session's random fake
+//! cookie, which is swapped for the real one locally. Anything else is closed
+//! before the local X server sees a byte. Only the fake cookie is typed into
+//! the remote shell; the real one never leaves this machine.
 
-use super::drained_channel::{relay, DrainedChannel};
+use super::drained_channel::DrainedChannel;
+use super::x11_req::{serve_x11_connection, X11Cookies};
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -12,9 +23,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info};
 
-use crate::config::SshConfig;
 use crate::errors::SessionError;
 
 use super::handler::{ForwardedChannelRegistry, IncomingChannel, SshSession};
@@ -227,15 +237,17 @@ impl X11Forwarder {
     /// With a `deadline` (untrusted forwarding, #5585), X11 connections that
     /// arrive after it are closed unserved.
     ///
-    /// Returns `(forwarder, remote_display_number, xauth_cookie)`.
+    /// Returns `(forwarder, remote_display_number, fake_cookie_hex)`. The fake
+    /// cookie is the one to install on the server (`xauth add`); a forwarded
+    /// connection without it is refused (#7752). It is generated even for a
+    /// cookieless local server, so the listener never forwards unauthenticated.
     pub async fn start(
-        _config: &SshConfig,
         session: &mut SshSession,
         registry: ForwardedChannelRegistry,
         alive: Arc<AtomicBool>,
         resolved: Option<ResolvedXServer>,
         deadline: Option<tokio::time::Instant>,
-    ) -> Result<(Self, u32, Option<String>), SessionError> {
+    ) -> Result<(Self, u32, String), SessionError> {
         // Use the provisioner-resolved server as-is; without one, detect a
         // user-run server here (the sole fallback probe on the connect path).
         let ResolvedXServer {
@@ -254,14 +266,17 @@ impl X11Forwarder {
             local_x.display_number
         );
 
-        if xauth_cookie.is_some() {
-            info!("X11 forwarding: read local xauth cookie");
-        } else {
-            warn!(
-                "X11 forwarding: no xauth cookie found for display :{}",
+        if xauth_cookie.is_none() {
+            info!(
+                "X11 forwarding: no local xauth cookie for display :{}; forwarded \
+                 connections still need the session's fake cookie",
                 local_x.display_number
             );
         }
+        // Never the real cookie on the server: a fresh fake one, checked and
+        // swapped locally on every forwarded connection (#7752).
+        let cookies = Arc::new(X11Cookies::generate(xauth_cookie.as_deref()));
+        let fake_cookie = cookies.fake_hex();
 
         // Request the SSH server to listen for X11 connections on a conventional
         // X11 display port. Mirroring OpenSSH (X11DisplayOffset / X11MaxDisplays),
@@ -307,8 +322,16 @@ impl X11Forwarder {
                             Some(ch) => {
                                 debug!("X11 forwarding: accepted new channel");
                                 let local_x = local_x.clone();
+                                let cookies = cookies.clone();
                                 tokio::spawn(async move {
-                                    proxy_x11_channel(ch.channel, &local_x).await;
+                                    // Always read, so an X server that stops
+                                    // reading stalls only this channel (#7297).
+                                    let stream = DrainedChannel::new(ch.channel);
+                                    let severed = stream.severed();
+                                    tokio::select! {
+                                        _ = severed.cancelled() => {}
+                                        _ = serve_x11_connection(stream, &cookies, &local_x) => {}
+                                    }
                                 });
                             }
                             None => break,
@@ -331,7 +354,7 @@ impl X11Forwarder {
                 task_handle: Some(task_handle),
             },
             display_number,
-            xauth_cookie,
+            fake_cookie,
         ))
     }
 }
@@ -343,44 +366,6 @@ impl Drop for X11Forwarder {
             handle.abort();
         }
         info!("X11 forwarder stopped");
-    }
-}
-
-/// Proxy data bidirectionally between an SSH channel and the local X server.
-async fn proxy_x11_channel(
-    channel: russh::Channel<russh::client::Msg>,
-    local_x: &LocalXServerInfo,
-) {
-    // Always read, so an X server that stops reading stalls only this channel
-    // (#7297).
-    let mut channel_stream = DrainedChannel::new(channel);
-    let severed = channel_stream.severed();
-
-    match &local_x.connection {
-        #[cfg(unix)]
-        LocalXConnection::UnixSocket(path) => match tokio::net::UnixStream::connect(path).await {
-            Ok(mut unix_stream) => {
-                if let Err(e) = relay(&mut unix_stream, &mut channel_stream, Some(severed)).await {
-                    debug!("X11 proxy: Unix-socket forwarding stream ended with error: {e}");
-                }
-            }
-            Err(e) => {
-                error!("X11 proxy: failed to connect to Unix socket {path}: {e}");
-            }
-        },
-        LocalXConnection::Tcp(host, port) => {
-            match tokio::net::TcpStream::connect((host.as_str(), *port)).await {
-                Ok(mut tcp_stream) => {
-                    if let Err(e) = relay(&mut tcp_stream, &mut channel_stream, Some(severed)).await
-                    {
-                        debug!("X11 proxy: TCP forwarding stream ended with error: {e}");
-                    }
-                }
-                Err(e) => {
-                    error!("X11 proxy: failed to connect to {host}:{port}: {e}");
-                }
-            }
-        }
     }
 }
 

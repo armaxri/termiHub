@@ -75,6 +75,12 @@ X11 forwarding lets you run graphical applications on a remote server and displa
 
 The SSH server must also have `X11Forwarding yes` in `/etc/ssh/sshd_config` and `xauth` installed.
 
+**When the server refuses X11 forwarding.** With `X11Forwarding no` (the OpenSSH default), or a server that does not answer the request, the session runs without X11. termiHub says so in the terminal and on the session's X11 chip in **Open connections**. If you cannot change the server, the connection's **X11 fallback when the server refuses** option (Advanced group, off by default) forwards X11 anyway: termiHub opens a display port on the server's localhost and types `DISPLAY` and a one-off cookie into the shell. Use it only for a server you trust:
+
+- It overrides the server administrator's `X11Forwarding no`.
+- Every other user on the server can connect to that port. termiHub lets through only connections that present the session's one-off cookie, but anyone who can read your shell or its history on the server can use that cookie while the session is open.
+- Your real X11 cookie never leaves this computer. A Windows server has no `xauth`, so programs there cannot present the cookie and are refused.
+
 **Local X server setup.** termiHub never ships an X server. When an X11 connection opens and no local X server is reachable, termiHub explains what is missing and installs nothing until you choose **Enable**:
 
 - **Windows** — termiHub installs VcXsrv with winget (one time), then starts and stops it as needed. Without winget, the dialog points you to App Installer in the Microsoft Store, with a manual VcXsrv download as fallback.
@@ -119,6 +125,7 @@ termiHub checks every SSH server's host key itself, including jump hosts and the
 | Key path                   | Path to private key (when using key auth)                                                   | —       |
 | Save credentials           | Keep the password or key passphrase in the credential store                                 | Off     |
 | X11 forwarding             | Forward remote GUI apps to local display                                                    | Off     |
+| X11 fallback               | Forward X11 through a port on the server when the server refuses X11 forwarding             | Off     |
 | Command marks (shell hook) | Type a small hook into the remote shell for command marks (OSC 133)                         | Off     |
 | Forward SSH agent          | Make your local SSH agent's keys available on the target                                    | Off     |
 | Initial command            | Command run once after the first connect (e.g. `tmux attach`); not re-run on auto-reconnect | —       |

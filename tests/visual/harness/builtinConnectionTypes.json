@@ -577,6 +577,23 @@
               }
             },
             {
+              "default": false,
+              "description": "Forward X11 anyway when the server does not allow it",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "helpText": "Off by default. When the SSH server refuses X11 forwarding (X11Forwarding no, the OpenSSH default), the session runs without X11 and says so.\n\nWith this on, termiHub forwards X11 anyway: it opens a port on the server's localhost and types DISPLAY and a one-off cookie into the shell. This overrides the server's setting, and the port is reachable by all other users on the server. Only programs that present the session's cookie reach your screen, and your real cookie never leaves this computer, but anyone who can read your shell or its history on the server can use the one-off cookie while the session is open. Turn it on only for a server you trust.",
+              "key": "x11FallbackForwarding",
+              "label": "X11 fallback when the server refuses",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false,
+              "visibleWhen": {
+                "equals": true,
+                "field": "enableX11Forwarding"
+              }
+            },
+            {
               "description": "Seconds to wait for the connection and SSH handshake before giving up",
               "fieldType": {
                 "max": 300.0,
