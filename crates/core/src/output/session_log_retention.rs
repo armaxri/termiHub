@@ -10,6 +10,8 @@
 //! default `sessions` folder, never to a path the user chose. The current time
 //! is injected so tests do not depend on the wall clock.
 
+use std::collections::HashSet;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -72,8 +74,106 @@ pub fn prune_session_logs(
     now: SystemTime,
     active: &[PathBuf],
 ) -> io::Result<PruneReport> {
-    let _ = (dir, policy, now, active);
-    Ok(PruneReport::default())
+    let mut transcripts = match list_transcripts(dir) {
+        Ok(found) => found,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(PruneReport::default()),
+        Err(e) => return Err(e),
+    };
+    let active: HashSet<PathBuf> = active
+        .iter()
+        .filter_map(|p| p.canonicalize().ok())
+        .collect();
+    // Active files are never candidates; their size still counts.
+    transcripts.retain(|t| !t.is_active(&active));
+    let active_bytes = active_size(&active, dir);
+
+    // Oldest first, so the size pass deletes in age order.
+    transcripts.sort_by_key(|t| t.modified);
+    let mut report = PruneReport::default();
+    let mut total: u64 = active_bytes + transcripts.iter().map(|t| t.len).sum::<u64>();
+    let mut kept = Vec::with_capacity(transcripts.len());
+
+    for t in transcripts {
+        let expired = now
+            .duration_since(t.modified)
+            .is_ok_and(|age| age > policy.max_age);
+        if expired && delete(&t, &mut report) {
+            total = total.saturating_sub(t.len);
+        } else {
+            kept.push(t);
+        }
+    }
+    for t in kept {
+        if total <= policy.max_total_bytes {
+            break;
+        }
+        if delete(&t, &mut report) {
+            total = total.saturating_sub(t.len);
+        }
+    }
+    Ok(report)
+}
+
+/// One transcript file found in the folder.
+struct Transcript {
+    path: PathBuf,
+    len: u64,
+    modified: SystemTime,
+}
+
+impl Transcript {
+    fn is_active(&self, active: &HashSet<PathBuf>) -> bool {
+        self.path
+            .canonicalize()
+            .is_ok_and(|canonical| active.contains(&canonical))
+    }
+}
+
+/// Regular `*.log` files directly inside `dir`; symlinks are not followed.
+fn list_transcripts(dir: &Path) -> io::Result<Vec<Transcript>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let Ok(entry) = entry else { continue };
+        let path = entry.path();
+        if path.extension().is_none_or(|ext| ext != "log") {
+            continue;
+        }
+        // `DirEntry::metadata` does not follow symlinks.
+        let Ok(meta) = entry.metadata() else { continue };
+        if !meta.file_type().is_file() {
+            continue;
+        }
+        let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        found.push(Transcript {
+            path,
+            len: meta.len(),
+            modified,
+        });
+    }
+    Ok(found)
+}
+
+/// Total size of the active transcripts that live in `dir`.
+fn active_size(active: &HashSet<PathBuf>, dir: &Path) -> u64 {
+    let Ok(dir) = dir.canonicalize() else {
+        return 0;
+    };
+    active
+        .iter()
+        .filter(|p| p.parent() == Some(dir.as_path()))
+        .filter_map(|p| fs::metadata(p).ok())
+        .map(|m| m.len())
+        .sum()
+}
+
+/// Delete `t`, recording it in `report`; `false` when it could not be deleted.
+fn delete(t: &Transcript, report: &mut PruneReport) -> bool {
+    if fs::remove_file(&t.path).is_err() {
+        return false;
+    }
+    report.freed_bytes += t.len;
+    report.deleted.push(t.path.clone());
+    true
 }
 
 #[cfg(test)]
