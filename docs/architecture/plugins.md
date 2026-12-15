@@ -128,7 +128,9 @@ sequenceDiagram
   toast (`PluginDenialToasts.tsx`).
 - **Trust** (`native_trust.rs`): native plugins are off by default. Enabling one needs an
   acknowledgement bound to the library hash and the approved access; reduced isolation needs a
-  separate acknowledgement.
+  separate acknowledgement. The runner always receives that approved hash and re-checks the
+  library through a pinned handle across its `dlopen`, for signed and unsigned plugins alike, so
+  bytes replaced after the trust check are refused (#7686).
 - **Status**: the shared `plugin-sandbox` region publishes each plugin's isolation badge, process
   state and recent denials (`app/src-tauri/src/plugin_sandbox_projection/`).
 
