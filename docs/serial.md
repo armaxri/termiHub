@@ -56,7 +56,7 @@ When a serial port disappears — a USB adapter is unplugged or re-enumerates �
 
 ## Line Control: Break, DTR and RTS
 
-A connected serial tab has a serial section in the terminal **…** menu and in the terminal's right-click menu. The same actions are in the command palette (they show only while a serial tab is active) and can be given a key in **Settings ▸ Keyboard**; none has a key by default, so every key you type still reaches the device.
+A connected serial tab has a serial section in the terminal **…** menu and in the terminal's right-click menu. The same actions are in the command palette (they show only while a serial tab is active) and can be given a key in **Settings → Keyboard**; none has a key by default, so every key you type still reaches the device.
 
 | Action                      | What it does                                                                                                                         |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -75,7 +75,7 @@ To fix this, set the size on the device side. On a Linux or BSD console, for exa
 
 ## Testing with Virtual Serial Ports
 
-For testing without physical hardware, use the virtual serial port setup in `examples/serial/`:
+**From a source checkout.** For testing without physical hardware, use the virtual serial port setup in `examples/serial/` of the termiHub repository:
 
 ```bash
 # Install socat (macOS: brew install socat, Linux: sudo apt install socat)

@@ -6,13 +6,13 @@ The smoke test script (`scripts/smoke-test.sh` / `.cmd`) provides a quick post-i
 
 ```bash
 # Linux — built binary
-./scripts/smoke-test.sh ./src-tauri/target/release/termihub
+./scripts/smoke-test.sh ./target/release/termihub
 
 # macOS — installed app bundle
 ./scripts/smoke-test.sh /Applications/termiHub.app
 
 # Windows — built binary
-scripts\smoke-test.cmd src-tauri\target\release\termihub.exe
+scripts\smoke-test.cmd target\release\termihub.exe
 ```
 
 ## What It Checks

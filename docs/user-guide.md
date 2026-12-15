@@ -1,9 +1,11 @@
 # User guide
 
 How to work with termiHub day to day: the window, connections, tabs, splits, tab groups and
-windows, workspaces and session history, files, the built-in editor, network tools, themes,
-password storage and the default shortcuts. For what termiHub can do at a glance,
-see [Features](features.md); to install it, see [Installation](installation.md).
+windows, workspaces and session history, files, the built-in editor, network tools, automations,
+plugins, themes, password storage, backups and the default shortcuts. For what termiHub can do at
+a glance, see [Features](features.md); to install it, see [Installation](installation.md). When
+something goes wrong, see [Logs and troubleshooting](logs-and-troubleshooting.md); for every
+connection termiHub makes and everything it stores, see [Privacy](privacy.md).
 
 ## Interface Overview
 
@@ -16,14 +18,14 @@ termiHub uses a VS Code-inspired three-column layout:
   </picture>
 </p>
 
-- **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds Settings, Keyboard shortcuts, Customize layout, Open connections, connection import/export, Updates, **Export diagnostics…** and About. Click an active icon to toggle the sidebar; right-click the bar to hide or show views.
+- **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds **Settings**, **Customize layout…**, **Open connections** and **Updates**; under **Help**, **Command palette…**, **Keyboard shortcuts**, **Documentation**, **Release notes**, **Log viewer**, **Export diagnostics…**, **Report a problem…** and **About termiHub**; and **New window**, plus **Quit termiHub** on Windows and Linux. Click an active icon to toggle the sidebar; right-click the bar to hide or show views.
 - **Sidebar** — Shows the view selected in the Activity Bar.
 - **Terminal View** — The main area with a tab bar, terminal content, toolbar (New terminal, Split, Close panel), and status bar.
 
 ## Managing Connections
 
 1. Click **Connections** in the Activity Bar, then **New** → **New connection**
-2. Fill in Name, Folder, Type (Local shell / SSH / Serial / Telnet / Docker / WSL / FTP / remote agent, plus RDP / VNC when experimental features are enabled), and type-specific settings
+2. Fill in Name, Folder, Type (Local shell / SSH / Serial / Telnet / Docker / WSL / FTP, plus RDP / VNC when experimental features are enabled), and type-specific settings
 3. Click **Save**
 
 **Right-click** a connection for: Connect, **Browse files** and **Open transfer view** (for a type that has a file system; see [Files](#files)), **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately.
@@ -32,7 +34,7 @@ termiHub uses a VS Code-inspired three-column layout:
 
 **Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). The **Import connections…** icon in the Connections header opens that page. To move all app data to a new machine, use **Settings → Backup & restore**. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config.
 
-**External connection files** — Load shared connection configs from external JSON files (e.g., from a git repo). Add them in Settings > External connection files. External connections appear read-only with a git-folder icon.
+**External connection files** — Load shared connection configs from external JSON files (e.g., from a git repo). Add them under **Settings → External files → External connection files**. External connections appear read-only with a git-folder icon.
 
 **Environment Variable Placeholders** — Use `${VAR}` syntax in any connection field to substitute environment variables at connect time (e.g., `${HOME}/.ssh/id_rsa`). Unknown variables expand to an empty string. A leading `~` is also expanded to the user's home directory.
 
@@ -75,7 +77,7 @@ The import lives under **Settings → Import & migration**. It always shows a pr
 - **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only).
 - **FTP / FTPS** — File-transfer connection with a managed transfer queue.
 - **Remote Desktop (RDP / VNC)** — Graphical remote-desktop session. Experimental; enable **Settings → General → Allow experimental features** to use it. VNC carries no audio (RFB has no standard audio channel); use RDP if you need the remote session's sound. Both can reach a server behind a bastion through their **SSH Tunnel** group (SSH host, port, username, and password, key file or ssh-agent authentication): termiHub opens an SSH local forward for the session, checks the SSH host key like any SSH connection's, keeps the SSH password in the credential store, and closes the tunnel with the session. The SSH connection can itself go through a SOCKS4, SOCKS5 or HTTP proxy (the group's Proxy rows); the proxy password is kept in the credential store too. Without the tunnel, a VNC or RDP connection can reach its server directly through a SOCKS4, SOCKS5 or HTTP proxy (its collapsed **Proxy** group, shown only with the tunnel off); the proxy password is kept in the credential store and asked for at connect time when a Proxy User is set. A proxy cannot be combined with connecting through an agent. For RDP, termiHub dials the tunnel or proxy itself and hands the RDP sidecar a local port: NLA and TLS still name the real server, and neither the SSH nor the proxy credentials ever reach the sidecar. An RDP server behind a connection broker or load balancer (a Windows RDS farm) works too: when the server redirects the connection, termiHub follows it to the server it names, up to three hops. The new server's certificate is checked before anything is sent to it, and you are asked about an unknown or changed one just as on a first connect. A redirect loop, a fourth redirect, or a redirect on a connection that runs through an SSH tunnel, proxy or agent ends the session with a message naming the server.
-- **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
+- **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. Experimental; enable **Settings → General → Allow experimental features** to use it. An agent is not a connection type: you add it in its own **Remote agents** section (see [Set up a remote agent](#set-up-a-remote-agent)), then create connections on it. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
 
 **FTP / FTPS details.** Choose the **TLS mode**: **None (plain FTP)**, **Explicit (STARTTLS)** or
 **Implicit** (the port switches to 990). **Use anonymous login** hides the username and password.
@@ -143,6 +145,42 @@ A connection you create **on a remote agent** runs on the agent's host, not on y
 - **Survives an agent restart:** most agent sessions run in a separate session process on the server, so they keep running if the agent itself restarts. Telnet and FTP sessions run inside the agent and end when it restarts.
 
 ## Remote Agents
+
+Remote agents are experimental. The **Remote agents** section of the Connections sidebar shows
+only while **Settings → General → Allow experimental features** is on.
+
+### Set up a remote agent
+
+termiHub installs the agent on the server for you over SSH. You need an SSH login on the server;
+the agent runs as that user.
+
+1. Turn on **Settings → General → Allow experimental features**.
+2. In the **Connections** sidebar, click **New remote agent** (the **+** in the **Remote agents**
+   section header).
+3. On the **Connection** tab, enter the server's SSH host, port, user and authentication, and
+   save.
+4. The new agent's row says the agent is not installed yet. Click **Set up agent** (also in the
+   agent's … menu as **Set up agent…**).
+5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
+   **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
+   **Use local file** sends a binary you already have) and the **Remote install path**, then
+   click **Start setup**.
+
+termiHub uploads the agent over SFTP and runs a setup script in a terminal tab, so you can follow
+each step. When it finishes, termiHub says "Agent installed on …" and the agent's row offers
+**Connect**. Once it is connected, add connections on it with the **+** on its row.
+
+- **Supported servers:** linux-x64, linux-arm64, linux-armv7, macos-x64, macos-arm64, windows-x64
+  and windows-arm64.
+- **Where it goes:** `~/.local/bin/termihub-agent` by default; on Windows always
+  `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe`.
+- **Install systemd service** (Linux only) also registers the agent as a systemd service that
+  starts with the server.
+
+What the agent stores on the server, and how to remove it, is in
+[Privacy](privacy.md#on-servers-running-the-agent).
+
+### Agent settings and updates
 
 **Agent settings.** The editor of a remote agent has two tabs. **Connection** holds how termiHub
 reaches the agent: host, port, user, authentication and the agent binary. **Agent** holds what
@@ -398,8 +436,8 @@ Open the **Workspaces** view in the Activity Bar.
   connections in an imported workspace are never run until you confirm them on this computer
   (in the workspace editor, under **Imported commands and connections**).
 - With **Reopen last tabs on startup** on, the active workspace stays active after a restart.
-- From the command line: `termihub --workspace <name>` (or `-w`) opens a saved workspace,
-  `termihub --workspace-file <file.json>` opens one from a file, and
+- From the [command line](#command-line): `termihub --workspace <name>` (or `-w`) opens a saved
+  workspace, `termihub --workspace-file <file.json>` opens one from a file, and
   `termihub --list-workspaces` lists the saved ones.
 
 ## Recent Sessions and Session Restore
@@ -452,11 +490,16 @@ The sidebar file browser operates in different modes based on the active tab:
 | Editor               | —         | Follows the file's origin (local or remote)                      |
 | Settings             | None      | File browser unavailable                                         |
 
-**Toolbar:** Up (parent dir), Refresh, Upload (SFTP), New File, New Folder, Disconnect (SFTP).
+**Header:** Back and Forward, **Go up one folder**, **Refresh file list**, **New** (**File** or
+**Folder**), **Upload file** and **Paste**. As the sidebar narrows, these move into the ⋯ menu,
+which also holds **Show the terminal's folder here**, **Copy path**, **Bookmarks**, **Show hidden
+files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your system's file
+manager and **Open folder in VS Code**.
 
-**Context menu:** Files — Edit, Open in VS Code, Download (SFTP), Rename, Delete. Directories — Open, Rename, Delete.
+**Right-click** a file or folder for its actions (see **Editing** above).
 
-**Drag-and-drop upload:** In SFTP mode, drag files from your OS file manager onto the browser to upload.
+**Drag and drop:** drop files from your system's file manager onto the browser to upload them into
+the folder shown; drag rows out of the window onto your file manager to copy them there.
 
 ## Built-in Editor
 
@@ -525,6 +568,94 @@ reachable** (its agent is not connected). The row's actions are, in this order: 
 Retry, **Copy address**, **Open in browser**, **Activity**, **Edit**, **Restart**,
 **Duplicate**, **Delete**. **Stop all services** ends everything the view lists.
 
+## Automations
+
+An automation types into a terminal for you: a recording of what you typed, or steps you put
+together. Open the **Automations** view in the Activity Bar.
+
+1. **Record one:** click **Record automation** (in the Automations view, the terminal's … menu or
+   the command palette), type in the terminal, then click the **Stop recording** chip and
+   save the recording as a new automation.
+2. **Run it:** **Run** on its row types it into the active terminal. **Run on…** in the row's menu
+   runs it on several connected terminals at once, after a confirmation that names each one.
+3. **Start it by itself:** add a trigger (a hotkey, connecting, disconnecting or matching output)
+   in the editor, or a schedule with **Schedule…** in the row's menu.
+
+The details:
+
+- **One place** — The Automations view lists every automation, searchable by name, description and tag. Each row shows its name and description and says what starts it by itself (its hotkeys, triggers and next scheduled run), or what does not start it, and why (its triggers are off, or it waits for you and nobody would be there), in which terminal it runs and at which step, that it waits for you, that its last run failed, or why it cannot run. Run, always visible, types into the active terminal (Ctrl/Cmd+Enter on the selected row); a double-click or Enter opens the editor. Edit, Run on…, Schedule…, Recent runs, Duplicate, Export and Delete are in the row's menu (the … button or a right-click)
+- **Record what you type** — **Record automation** (the Automations view, the terminal's … menu, the command palette or a shortcut) records the keys, pastes and dropped paths of one terminal with their timing, until you click its Stop recording chip. Stopping offers a new automation or adding to one you have; closing that dialog keeps the recording. What you type at a password prompt is left out unless you choose to store it unencrypted; the automation then waits there until you have typed it yourself and press **Continue**, which is only offered while that terminal shows, and ends if you do not within 5 minutes
+- **Typed keystrokes** — Or write the keys by hand (Enter adds `⏎`; other keys via `\t` Tab, `\e` Esc, `\xHH`) and choose the typing speed: as recorded, the same delay everywhere, or no delay
+- **Step by step** — Named, ordered steps in one editor; **Record steps** there types the next step in a terminal you choose
+- **Step types** — _Type keys_, _Run command_, _Run script_ (stream a multi-line script), _Run automation_ (run another one in the same terminal), _Wait_, _Wait for you_ (stop until you press Continue, e.g. to type a password), _Run local process_ (run a program on this computer — read the warning under [Automations in Features](features.md#automations) first), plus three control-flow steps:
+  - _Condition_ — compare two values (`eq`, `ne`, `gt`, `lt`, `gte`, `lte`, `contains`; numeric when both sides are numbers) and run the _then_ steps or the optional _else_ steps. Operands can use `${parameter}` references
+  - _Loop_ — repeat a body of steps a fixed number of times or while a condition holds; the body sees the 0-based `${iteration}`. A loop runs at most 1000 iterations: a longer count is clamped, and a while-loop that reaches the cap fails the run instead of spinning forever
+  - _Wait for output_ — pause until the terminal prints matching text (a plain substring by default, or a regular expression), matched against the ANSI-stripped output that arrives after the step starts. It times out after 30 s by default (at most 10 minutes) and a timeout fails the step
+  - Conditionals and loops nest up to 10 levels deep
+- **Parameters** — **Ask for values when it runs** defines named values (text, number, yes/no or a choice from a list, each with an optional default and a required flag) that steps use as `${name}`; a run by hand asks for them first
+- **Triggers** — Every automation can be run by hand: from the Automations view, the command palette (which also finds it as "run macro" or "run workflow") or the terminal's … menu. It can also carry any number of triggers, and one switch (Triggers on / Triggers off) turns all of them off, hotkeys included; it can still be run by hand and by a schedule:
+  - _Hotkey_ — a single key combination (no chords) that runs it on the active terminal. An app shortcut bound to the same keys takes precedence
+  - _On-connect_ — run it automatically, once per session, when a session for one of the chosen saved connections opens
+  - _On-disconnect_ — run it once when a terminal session for one of the chosen saved connections ends. Choose which endings count: unexpected drops only (the default: a lost connection or a non-zero exit), user closes only (closing the tab, killing the session, or a clean logout), or any disconnect. The session is already gone, so the run has no terminal: steps that send to the session fail. Use _Run local process_ and _Wait_ steps
+  - _On-output-match_ — run it in the terminal whose output matches a pattern: plain text by default, or a regular expression. Only sessions of the chosen saved connections are watched, and the pattern is matched against the visible text (colors and other escape codes removed). A pattern is at most 256 characters, and regexes with nested quantifiers such as `(a+)+` or with backreferences are rejected, because they can make matching very slow. Each trigger waits a cooldown between runs (10 s by default, 1 s to 24 h) and runs at most a set number of times per session (5 by default, up to 100)
+  - Automatic triggers (on-disconnect and on-output-match) never prompt and never interrupt a run in progress: parameters use their defaults, a local program must already be on the allowlist, and a trigger that fires while another automation is running is skipped. Time-based runs are not a trigger: they are set up separately under **Schedules** (below)
+- **Error handling** — Per step, retry a failing step (up to 10 retries, fixed or exponential back-off) and/or mark it _continue on error_ so the run carries on past an expected failure; tolerated failures are shown in the run toast and history
+- **Run on many terminals** — "Run on…" runs an automation on a chosen set of connected terminals (this split, if there is one, all terminals of the tab group, the current broadcast set or a saved broadcast group) after a confirmation that names every terminal with its machine, and what is typed, in parallel (up to 8 at a time, or one after another), with per-terminal progress, per-terminal or all-at-once Stop, and a per-terminal summary
+- **Import and export** — One automation, with the ones it runs (its row's menu), or the whole library (**Settings → Import & migration**) as portable JSON. Imported automations arrive with their triggers off, and the result says per automation what was imported, left out, refused or switched off; one that was imported in part says so on its row until you have saved it once
+- **History** — One list of every run, and of every scheduled time at which nothing ran: how it ended, when and where; an opened one names the step that failed, why, what to do, and who or what started it
+- **Schedules** — Run an automation every N minutes, daily, or on chosen weekdays at a local time (DST-aware) on chosen saved connections or a broadcast group, while termiHub is open. Schedules are saved off, or with **Save and switch on…**; the first time one is switched on you confirm the target hosts and what is typed there, the status bar shows how many are active, and one button pauses them all. The **Schedules** section of the Automations view, which the status-bar indicator and **Settings → Automation → Schedules** open, lists every schedule and lets you create, edit and delete one, turn one off, or pause them all. A scheduled run only types into terminals that are already connected, never prompts, never overlaps its previous run, and is recorded in the run history as `scheduled`; runs missed while termiHub was closed or the computer slept are skipped (or made up once, per schedule), and the History says what to do
+
+The **Schedules** section of the Automations view shows every scheduled automation run with its
+rule, target hosts, next run and last result. Turn a schedule off or on, pause all schedules with
+one button, edit or delete a schedule. **Settings → Automation → Schedules** says how many there
+are and opens that list, also when the Automations view is hidden from the activity bar.
+
+## Command Palette
+
+`Cmd+P` / `Ctrl+Shift+P` (or **Command palette…** in the gear menu) opens one search over
+everything you can open or run. With nothing typed, it lists what you picked lately (**Recent**),
+then **Connections**, **Workspaces**, **Automations**, **Commands** and **Services**. A search
+ranks all of these together and lists matching settings below them, so you can jump straight to a
+setting.
+
+Some commands ask a second question in the palette:
+
+- **Browse files on…** picks a saved connection and opens the File browser on it, connecting
+  first if needed.
+- **Open transfer view…** opens the dual-pane transfer view for the active tab's session.
+
+## System Monitoring
+
+While an SSH or Docker session (or a session on a remote agent) is in front, the status bar shows
+the host's CPU, memory and more. Click the figures for **View history** (charts of the recent
+readings), **View processes**, **Pause monitoring** and the refresh interval.
+
+- **Settings → Monitoring → Host monitoring** (on by default) turns monitoring of remote sessions
+  on or off; a connection's own monitoring setting overrides it.
+- **Monitor local shells** (off by default) shows the same for this computer in local shell tabs.
+- **Status bar metrics** picks which figures the status bar shows: CPU, memory, disk, swap and
+  network.
+
+## Plugins
+
+Plugins add connection types and tools. Manage installed plugins in the **Plugins** view of the
+Activity Bar.
+
+1. Open **Settings → Plugins**. Under **Add a plugin**, choose **From file…** for a
+   `.termihub-plugin` file, or **From URL…** for an HTTPS address with its SHA-256 checksum.
+2. termiHub shows what you are installing before anything is installed: the publisher, the
+   platforms it supports, the access it asks for and whether it is signed. For a signed plugin,
+   **Trust this publisher** pins its key so later updates are verified automatically. The button
+   says what happens, for example **Install**, **Trust publisher and install** or **Install
+   anyway** for an unsigned plugin.
+3. A **native** plugin (one that ships compiled code) also needs **Enable native plugins** under
+   **Settings → Plugins**, which is off by default, and runs in its own sandboxed process. Only
+   install native plugins from publishers you trust; see the plugin trust warning in
+   [Features](features.md#security).
+
+**Check for plugin updates automatically** (off by default) checks the installed plugins once a
+day.
+
 ## Keyboard Shortcuts
 
 The most-used default shortcuts:
@@ -545,12 +676,12 @@ The most-used default shortcuts:
 | … outside a terminal           | `F1`                          | `F1`                                |
 | Save file (in editor)          | `Cmd+S`                       | `Ctrl+S`                            |
 
-Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys such as `Ctrl+W` and `Ctrl+B` still reach the terminal. Bare function keys such as `F1` and `F6` go to the program running in a focused terminal (htop, mc, nano, …); their `Ctrl` / `Cmd` variants work there too. Every shortcut can be rebound under **Settings → Keyboard → Keyboard shortcuts**. See [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md) for the reasoning and the prompt-navigation and focus keys.
+Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys such as `Ctrl+W` and `Ctrl+B` still reach the terminal. Bare function keys such as `F1` and `F6` go to the program running in a focused terminal (htop, mc, nano, …); their `Ctrl` / `Cmd` variants work there too. Every shortcut can be rebound under **Settings → Keyboard**. See [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md) for the reasoning and the prompt-navigation and focus keys.
 
 ## Themes and Layout
 
 **Settings → Appearance → Theme** picks the color theme: **Dark**, **Light**, **Solarized Dark**,
-**Solarized Light**, **System** (follows the operating system's dark or light mode, also when it
+**Solarized Light**, **High contrast dark**, **High contrast light**, **System** (follows the operating system's dark or light mode, also when it
 changes while termiHub runs), your own themes and themes installed by plugins. Hovering a theme
 in the list previews its colors. The theme changes every open terminal at once and never
 interrupts a session.
@@ -577,7 +708,7 @@ the activity bar to hide or show single views.
 
 ## Passwords and Credential Storage
 
-**Settings → Passwords → Storage mode** decides where termiHub keeps saved passwords and key
+**Settings → Passwords → Credential storage** decides where termiHub keeps saved passwords and key
 passphrases. The first time you tick a save box, termiHub asks.
 
 - **System store** — macOS Keychain, Windows Credential Manager or the Secret Service keyring on
@@ -596,17 +727,32 @@ Switching between the system store and a master password moves the saved passwor
 to **Don't save passwords** deletes them, after asking. To move saved passwords to another
 computer, include them in **Settings → Backup & restore** (the backup is passphrase-protected).
 
+## Backup and Restore
+
+**Settings → Backup & restore** saves your connections, settings and saved passwords to one
+passphrase-locked file and restores it on any computer.
+
+- **Back up…** chooses what goes in (connections, settings, themes, keyboard shortcuts,
+  workspaces, automations and schedules, tunnels and servers, network tools, trusted host keys and
+  certificates, installed plugins and, if you want, the saved passwords) and the backup
+  passphrase.
+- **Restore…** opens a backup and lets you pick, part by part, whether to restore it and whether
+  to merge it with what you have or replace it. Replace removes what is not in the backup.
+
+Imports from other tools, and import or export of single parts such as connections, are on
+**Settings → Import & migration**.
+
 ## Settings
 
 Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved.
 
-termiHub stores configuration in a platform-specific directory. Override with the `TERMIHUB_CONFIG_DIR` environment variable:
+termiHub stores its configuration in a per-system folder (listed in
+[Privacy](privacy.md#deleting-it-all)). To use another folder, start termiHub from the
+[command line](#command-line) with the `TERMIHUB_CONFIG_DIR` environment variable set:
 
 ```bash
-TERMIHUB_CONFIG_DIR=./my-project/termihub-config pnpm tauri dev
+TERMIHUB_CONFIG_DIR=~/my-project/termihub-config termihub
 ```
-
-The **Schedules** section of the Automations view shows every scheduled automation run with its rule, target hosts, next run and last result. Turn a schedule off or on, pause all schedules with one button, edit or delete a schedule. **Settings → Automation → Schedules** says how many there are and opens that list, also when the Automations view is hidden from the activity bar.
 
 ## Open in termiHub
 
@@ -628,17 +774,30 @@ The session picker opens inside termiHub, starting it first if it is not running
 shells, WSL distributions, and **New container…** under Docker and Podman (pick an image and the
 mount path). **Remember choice** makes the pick the default.
 
-From a terminal, `termiHub spawn` does the same:
+From a terminal, `termihub spawn` does the same (see [Command line](#command-line)):
 
 ```bash
-termiHub spawn --location ~/projects/app          # the default entry, in the running termiHub
-termiHub spawn --location . --pick                # show the session picker
-termiHub spawn --location . --kind container --container-image ubuntu:24.04
-termiHub spawn --location . --new-window
+termihub spawn --location ~/projects/app          # the default entry, in the running termiHub
+termihub spawn --location . --pick                # show the session picker
+termihub spawn --location . --kind container --container-image ubuntu:24.04
+termihub spawn --location . --new-window
 ```
 
-`--kind` takes `local`, `wsl`, `container`, `ssh` or `auto`. `termiHub install-shell-integration`
-and `termiHub uninstall-shell-integration` add or remove the file-manager entries from a script.
+`--kind` takes `local`, `wsl`, `container`, `ssh` or `auto`. `termihub install-shell-integration`
+and `termihub uninstall-shell-integration` add or remove the file-manager entries from a script.
+
+## Command Line
+
+The examples in this guide call the program `termihub`. Where it is depends on the system:
+
+| System                 | Program                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| Linux (`.deb`, `.rpm`) | `termihub`, installed as `/usr/bin/termihub`                                        |
+| Linux AppImage         | the `.AppImage` file itself, for example `./termiHub-0.1.0-linux-x64.AppImage`      |
+| macOS                  | `/Applications/termiHub.app/Contents/MacOS/termihub`                                |
+| Windows                | `"C:\Program Files\termiHub\termihub.exe"`; the installer does not add it to `PATH` |
+
+On macOS and Windows, use the full path, or add the folder to your `PATH`.
 
 ## Updates
 

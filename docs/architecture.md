@@ -196,7 +196,7 @@ Related references: [Remote protocol](remote-protocol.md) (desktop–agent JSON-
 
 ## Architecture decisions
 
-ADR numbers are stable and never reused.
+ADR numbers are stable and never reused. There is no ADR-3.
 
 ### ADR-1: React for the frontend
 
@@ -385,7 +385,7 @@ Details: [Files and transfers](architecture/files.md).
 
 ### ADR-13: Single instance per installation, with a spawn IPC rendezvous
 
-**Context:** a second launch, an "Open in termiHub" file-manager click or a `termiHub spawn` CLI
+**Context:** a second launch, an "Open in termiHub" file-manager click or a `termihub spawn` CLI
 call must reach the running app and open a tab in it. Two copies sharing one config directory
 would clobber each other's stores.
 
@@ -398,7 +398,7 @@ would clobber each other's stores.
   directories; the same portable folder launched twice is refused by an OS lock on
   `data/.termihub.lock` (`utils/data_dir_lock.rs`). Debug builds are never locked, so parallel dev
   checkouts can run side by side.
-- Spawn requests use their own per-user rendezvous: `termiHub spawn …` is classified from raw
+- Spawn requests use their own per-user rendezvous: `termihub spawn …` is classified from raw
   argv before Tauri initialises and sent as a `SpawnRequest` over a per-user named pipe or Unix
   socket. The running app re-emits it as `spawn-request`. If nobody answers, the spawning process
   becomes the app and handles the request once the UI is ready. The context menu, the CLI and a

@@ -65,7 +65,7 @@ ssh-add $env:USERPROFILE\.ssh\id_ed25519
 
 ## X11 Forwarding
 
-X11 forwarding lets you run graphical applications on a remote server and display them locally. Turn it on in the SSH connection editor's Advanced group (**X11 forwarding** toggle, on by default for new connections).
+X11 forwarding lets you run graphical applications on a remote server and display them locally. Turn it on in the SSH connection editor's Advanced group (**X11 forwarding** toggle). It is off by default, because it lets the remote host open windows on your local X server and read what you type into them; **Settings → Connection defaults → X11 forwarding by default** turns it on for new connections.
 
 **Platform requirements:**
 
@@ -104,6 +104,10 @@ A tunnel forwards a port through a saved SSH connection, including its jump host
 
 A tunnel's port is reachable only from the machine it opens on; **Let others reach it** opens it to other hosts. Under **Start**, a tunnel can start when termiHub starts, start when a session to its SSH connection opens (it keeps running after that session closes), and reconnect when the connection drops. Tunnels through the same SSH connection share one SSH session. Each tunnel's **Activity** shows its traffic and, when it fails, why and what to do next (for example, a local port that is already in use).
 
+## Host Keys
+
+termiHub checks every SSH server's host key itself, including jump hosts and the SSH hops of tunnels and file browsing. A key already recorded in your `~/.ssh/known_hosts` is trusted. For any other server, the first connect opens **Unknown host key** with the key's fingerprint: **Accept for host** remembers it, **Accept once** trusts it for this connect only, and **Reject** cancels the connect. If a server later presents a different key, **Host key changed** shows the old and the new fingerprint and warns of a possible man-in-the-middle attack. **Settings → Trusted hosts → Remembered SSH host keys** lists the keys you accepted and lets you remove them.
+
 ## SSH Connection Settings
 
 | Field                      | Description                                                                                 | Default |
@@ -114,7 +118,7 @@ A tunnel's port is reachable only from the machine it opens on; **Let others rea
 | Method                     | SSH key, Password, SSH agent, or Keyboard-interactive (OTP / 2FA)                           | SSH key |
 | Key path                   | Path to private key (when using key auth)                                                   | —       |
 | Save credentials           | Keep the password or key passphrase in the credential store                                 | Off     |
-| X11 forwarding             | Forward remote GUI apps to local display                                                    | On      |
+| X11 forwarding             | Forward remote GUI apps to local display                                                    | Off     |
 | Command marks (shell hook) | Type a small hook into the remote shell for command marks (OSC 133)                         | Off     |
 | Forward SSH agent          | Make your local SSH agent's keys available on the target                                    | Off     |
 | Initial command            | Command run once after the first connect (e.g. `tmux attach`); not re-run on auto-reconnect | —       |
@@ -129,6 +133,6 @@ With a proxy set, the host key is still checked against the SSH host, not the pr
 
 - **"Connection refused"** — Verify the SSH server is running (`systemctl status sshd`), check the port, test with `ssh -p 22 user@host`
 - **"Authentication failed"** — Verify credentials; for key auth, ensure the public key is in `~/.ssh/authorized_keys` and the private key has `600` permissions
-- **"Host key verification failed"** — Connect once with `ssh user@hostname` and accept the key
+- **"Host key changed"** — termiHub found a different key than the one you trusted for this server. Do not accept it until the server administrator confirms the new fingerprint; then choose **Replace trusted key**, or remove the old entry under **Settings → Trusted hosts → Remembered SSH host keys** and reconnect
 - **X11 not working** — Ensure the local X server is installed (XQuartz on macOS, `xauth` on Linux, VcXsrv on Windows) and the SSH server has `X11Forwarding yes`
 - **SFTP fails** — Ensure `Subsystem sftp` is configured in `/etc/ssh/sshd_config`

@@ -164,7 +164,7 @@ before it acts (`isScopeCompatible`, `src/utils/activeContext.ts`):
 The active context (`terminal`, `editor`, `form`, `other`) is derived from the active tab's content
 type through an exhaustive map, so a new tab type does not compile until it is placed. When an
 action does not fit, the handler steps aside without `preventDefault`, so the focused widget (for
-example Monaco's Find on Cmd+F / Ctrl+F) gets the key. Settings ▸ Keyboard ▸ **Let editor tabs
+example Monaco's Find on Cmd+F / Ctrl+F) gets the key. Settings → Keyboard → **Let editor tabs
 handle their own editing shortcuts** (`editorShortcutDelegation`, on by default) turns the check
 off. Zoom panel is handled in the capture phase, before any widget.
 

@@ -1,6 +1,6 @@
 # Scripts
 
-Helper scripts for common development tasks. Each script has a `.sh` (Unix/macOS) and `.cmd` (Windows) variant. All scripts can be run from anywhere in the repo.
+Helper scripts for common development tasks. Most scripts have a `.sh` (Unix/macOS) and a `.cmd` (Windows) variant; `test-system-mac.sh` and `test-system-linux.sh` are `.sh` only, and the Python helpers (`*.py`) run on every platform. All scripts can be run from anywhere in the repo.
 
 | Script                    | What it does                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -23,9 +23,9 @@ Helper scripts for common development tasks. Each script has a `.sh` (Unix/macOS
 | `build-plugin-runner`     | Build the out-of-process plugin runner (`termihub-plugin-runner`); `--tauri-externalbin` stages it (+ `.sha256`) in `src-tauri/binaries/` for bundling, as `build.sh` does                                                                                                                                                                                                                                                   |
 | `release-check`           | Validate release readiness — version consistency, changelog (incl. unconsolidated `docs/changes/` fragments), unit tests, coverage ratchet, quality checks, git state, branch, green CI integration lanes for HEAD (via `gh`), a blocking TODO/FIXME/HACK scan (allowlist: `release-marker-allowlist.json`), and a real bundle build + smoke test. See [docs/contributing.md](../docs/contributing.md#pre-release-checklist) |
 | `smoke-test`              | Post-install smoke test — launches the built app, verifies basic UI functionality, and confirms clean shutdown                                                                                                                                                                                                                                                                                                               |
-| `package-plugin`          | Package a plugin source directory into a validated `.termihub-plugin` archive — builds the backend `cdylib` (if the source is a Rust crate) and stages it, then validates the manifest and zips the package layout. See [docs/plugin-authoring.md](../docs/plugin-authoring.md)                                                                                                                                           |
-| `build-testid-catalog.py` | Scan `src/**` for every `data-testid` into a local, git-ignored catalog (`tests/system/testid-catalog.md`) so test authors confirm a selector without reading components; not committed — CI regenerates and verifies coverage instead of diffing it (#1528)                                                                                                                                                                 |
-| `system-test-timing.py`   | Download recent `system-integration.yml` job logs (needs `gh`) or read `--log-dir`, and print per-OS p50/p95/max tables of the harness's `[termihub-test-timing]` lines, pytest `--durations` and deadline hits — the data the per-operation harness deadlines are sized from (#3660)                                                                                                                                        |
+| `package-plugin`          | Package a plugin source directory into a validated `.termihub-plugin` archive — builds the backend `cdylib` (if the source is a Rust crate) and stages it, then validates the manifest and zips the package layout. See [docs/plugin-authoring.md](../docs/plugin-authoring.md)                                                                                                                                              |
+| `build-testid-catalog.py` | Scan `src/**` for every `data-testid` into a local, git-ignored catalog (`tests/system/testid-catalog.md`) so test authors confirm a selector without reading components; not committed — CI regenerates and verifies coverage instead of diffing it                                                                                                                                                                         |
+| `system-test-timing.py`   | Download recent `system-integration.yml` job logs (needs `gh`) or read `--log-dir`, and print per-OS p50/p95/max tables of the harness's `[termihub-test-timing]` lines, pytest `--durations` and deadline hits — the data the per-operation harness deadlines are sized from                                                                                                                                                |
 
 ## Typical workflow
 
@@ -82,12 +82,12 @@ scripts\test-system-windows.cmd --skip-integration                       REM Uni
 
 # data-testid catalog (for system-test authors)
 # The autoformat PostToolUse hook regenerates this automatically after a source
-# .tsx edit (#1084); run it by hand only when editing outside that flow.
+# .tsx edit; run it by hand only when editing outside that flow.
 python scripts/build-testid-catalog.py            # Regenerate the local (git-ignored) catalog
 python scripts/build-testid-catalog.py --stdout   # Print without writing
 
 # Post-install smoke test
-./scripts/smoke-test.sh ./src-tauri/target/release/termihub       # Linux
+./scripts/smoke-test.sh ./target/release/termihub                  # Linux
 ./scripts/smoke-test.sh /Applications/termiHub.app                 # macOS
 ```
 

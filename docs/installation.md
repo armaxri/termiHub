@@ -29,7 +29,7 @@ The full [Releases list](https://github.com/armaxri/termiHub/releases) also carr
 
    macOS remembers the approval, so later launches work normally.
 
-4. **Saved passwords and the macOS keychain:** once release builds carry termiHub's own signing identity, passwords termiHub saved in the macOS keychain stay readable after an update; until then, macOS may ask again after an update (see [macOS Signing Identity](contributing.md#macos-signing-identity)). If macOS asks whether termiHub may use a keychain item, choose **Always Allow**. To avoid OS keychain prompts altogether, use the master-password credential store instead (Settings → Passwords).
+4. **Saved passwords and the macOS keychain:** after each update, macOS asks once more whether termiHub may use its keychain items. Choose **Always Allow**. To avoid these prompts altogether, use the master-password credential store instead (**Settings → Passwords**).
 
 ## Windows x64
 
@@ -100,8 +100,8 @@ termiHub runs portably from a folder, for example on a USB drive. Put an empty f
 ## First steps
 
 1. Open a local terminal with **New terminal** in the toolbar, or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\`</kbd> (Windows/Linux) / <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>\`</kbd> (macOS). It uses your detected shell (zsh or bash on macOS and Linux; PowerShell, cmd or Git Bash on Windows).
-2. Save a server: click **Connections** in the Activity Bar, then **New** → **New connection**, pick **SSH**, fill in host, username and authentication, and click **Save**. See [SSH configuration](ssh.md) for keys and jump hosts.
-3. Double-click the connection to open it. Its files appear in the **File browser**.
+2. Save a server: click **Connections** in the Activity Bar, then **New** → **New connection**, pick **SSH**, fill in host, username and authentication, and click **Save and connect**. See [SSH configuration](ssh.md) for keys and jump hosts.
+3. Its files appear in the **File browser**. Later, double-click the connection to open it again.
 
 See the [user guide](user-guide.md) for everything else.
 
@@ -135,11 +135,11 @@ See [Verifying release artifacts](contributing.md#verifying-release-artifacts) f
 ## Known limitations (beta)
 
 - **No Developer ID / Authenticode signature** — macOS shows a Gatekeeper prompt (System Settings → Privacy & Security → Open Anyway) and Windows shows a browser download warning (Keep) and a SmartScreen warning (More info → Run anyway); see the per-platform steps above.
-- **No silent auto-update** — termiHub never installs an update on its own. Where a release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), **Settings → Updates → Download and install** downloads the new version and verifies its signature, and **Restart to update** installs it; other installs (`.deb`/`.rpm`, portable copies) take new versions from the [latest release page](https://github.com/armaxri/termiHub/releases/latest). It does **check for updates** on startup (see the privacy note below).
+- **No silent auto-update** — termiHub checks for updates but never installs one on its own; see [Updates](user-guide.md#updates) for how to install a new version.
 - **Linux needs a recent glibc** — older distributions such as Ubuntu 20.04 or Debian 11 cannot run the Linux builds; see [System requirements](#system-requirements) for the exact floor.
 - **Serial port support** requires platform-specific drivers — see [Serial Port Setup](serial.md).
 - **Telnet connections are unencrypted** by protocol design; avoid them over untrusted networks.
 
-> **What phones home:** On startup (and every 24 hours while running) termiHub queries the GitHub Releases API for the latest termiHub release (`api.github.com/repos/armaxri/termiHub/releases/latest`) to notify you of new or security-relevant releases; test builds published as GitHub pre-releases are never offered (develop-branch dev builds instead query the rolling `dev-develop-latest` pre-release on the same API, to tell you when a newer develop build exists). That is the only network call termiHub makes on its own (the plugin index is fetched, by default from `raw.githubusercontent.com/armaxri/termiHub`, only when you click **Settings → Plugins → Add a plugin → Browse…**; if you turn on Settings → Plugins → **Check for plugin updates automatically**, which is off by default, termiHub also checks, once a day, the update URL of each installed plugin that publishes one and the plugin index) — there is no telemetry, analytics or crash reporting. If termiHub crashes, a redacted crash report is kept **only on your computer**; you can view it or export a diagnostics bundle yourself (Settings menu → **Export diagnostics…**), and nothing leaves the machine unless you share that file. It never installs anything automatically: it notifies you, downloads an update from the termiHub GitHub releases only when you click **Download and install**, and can open the Releases page in your browser. Disable the check by turning off **Settings → Updates → Check for updates automatically**. Every connection termiHub makes and everything it stores is listed in the [privacy notice](privacy.md).
+> **What phones home:** only the update check, which you can turn off under **Settings → Updates**, and plugin update checks if you turn them on. There is no telemetry. Every connection termiHub makes and everything it stores is listed in the [privacy notice](privacy.md).
 
 Prefer to build it yourself? See [Development setup](contributing.md#development-setup).

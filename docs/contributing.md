@@ -119,7 +119,7 @@ sudo pacman -S --needed \
 
 1. **Visual Studio Build Tools** — Install the "Desktop development with C++" workload from [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/).
 
-2. **WebView2** — Comes pre-installed on Windows 10 (version 1803+) and Windows 11. If missing, download from [Microsoft](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+2. **WebView2** — Comes pre-installed on Windows 10 (version 1809+) and Windows 11. If missing, download from [Microsoft](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 
 3. **ConPTY** — Required for local terminal support. Available on Windows 10 version 1809 and later.
 
@@ -977,7 +977,8 @@ Dialog titles, buttons, menu items, Settings labels and messages follow the
 [copy style guide](copy-style.md): sentence case, one primary button per footer with Cancel on
 the left, "Close" to acknowledge, "Discard changes" to discard, Delete vs Remove, `…` only and
 US spelling. ESLint enforces the checkable parts; existing violations sit in a baseline that only
-shrinks (see [Enforcement](copy-style.md#enforcement)).
+shrinks (see [Enforcement](copy-style.md#enforcement)). Colors, spacing, type and the shared UI
+components follow the [design system](design-system.md).
 
 ### Rust
 
@@ -1224,11 +1225,26 @@ For example: `target/aarch64-unknown-linux-musl/release/termihub-agent`
 
 ### Deploying the Remote Agent
 
-Once built (or cross-compiled), the `termihub-agent` binary can be deployed to any Linux host (server, Raspberry Pi, NAS, etc.).
+**From the desktop app (the normal path).** The app installs the agent itself: with
+**Allow experimental features** on, add the server under **Remote agents → New remote agent** and
+run **Set up agent** (see [Set up a remote agent](user-guide.md#set-up-a-remote-agent)). To try a
+build of your own, pick **Use local file** as the binary source, or **Branch build** for a
+branch's CI build. The desktop then talks to the agent over an SSH exec channel running
+`termihub-agent --stdio`; it never connects to the agent's TCP listener.
 
-**Install using the provided script:** `agent/install.sh` copies the binary to
-`/usr/local/bin/`, installs the systemd service from `agent/systemd/` and enables it. Pass the
-binary path explicitly, which is the simplest choice for a cross-compiled build:
+**Agent modes:**
+
+- **`--stdio`** — Stdio mode (NDJSON over stdin/stdout). This is how the desktop app runs the
+  agent over SSH.
+- **`--listen [addr]`** — TCP listener mode (default: `127.0.0.1:7685`), for development and the
+  system tests. Sessions persist across client reconnects; monitoring subscriptions persist for a
+  grace period after the last client disconnects (`TERMIHUB_AGENT_MONITORING_ORPHAN_GRACE_SECS`,
+  default 300).
+
+**Manual systemd install (development and test hosts).** `agent/install.sh` copies a binary to
+`/usr/local/bin/`, installs the systemd service from `agent/systemd/` (which runs the agent with
+`--listen 127.0.0.1:7685`) and enables it. Pass the binary path explicitly, which is the simplest
+choice for a cross-compiled build:
 
 ```bash
 cd agent
@@ -1250,7 +1266,7 @@ path. `--dry-run` prints every step without changing anything, and `--destdir DI
 files under `DIR/usr/local/bin` and `DIR/etc/systemd/system` without root and without running
 `systemctl`. Run `./install.sh --help` for the full usage.
 
-**Start and check the service:**
+Start and check the service:
 
 ```bash
 sudo systemctl start termihub-agent
@@ -1258,24 +1274,11 @@ sudo systemctl status termihub-agent
 journalctl -u termihub-agent -f
 ```
 
-**Agent modes:**
+To change the listen address, run `sudo systemctl edit termihub-agent` and override `ExecStart`.
 
-- **`--listen [addr]`** — TCP listener mode (default: `127.0.0.1:7685`). Used for systemd service. Sessions persist across client reconnects; monitoring subscriptions persist for a grace period after the last client disconnects (`TERMIHUB_AGENT_MONITORING_ORPHAN_GRACE_SECS`, default 300).
-- **`--stdio`** — Stdio mode (NDJSON over stdin/stdout). Used when launched over SSH exec channels.
-
-The systemd service uses `--listen` mode by default. To change the listen address:
-
-```bash
-sudo systemctl edit termihub-agent
-# Override ExecStart to change the address
-```
-
-**Connecting from the desktop app:**
-
-- **SSH port forward**: `ssh -L 7685:127.0.0.1:7685 user@host` then connect to `localhost:7685`
-- **Direct LAN**: Start with `--listen 0.0.0.0:7685` and connect to the host's IP address
-
-**Security note:** The TCP listener does not implement authentication or encryption. Always bind to `127.0.0.1` (default) and tunnel via SSH, or run on a trusted local network only.
+**Security note:** The TCP listener does not implement authentication or encryption. Always bind
+to `127.0.0.1` (default) and reach it through an SSH tunnel, or run it on a trusted local network
+only.
 
 ---
 
