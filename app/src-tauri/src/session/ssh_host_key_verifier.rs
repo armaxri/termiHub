@@ -1052,6 +1052,46 @@ mod tests {
         assert!(!verifier.verify_unattended(&other()).await);
     }
 
+    /// A host that known_hosts covers only by an `@cert-authority` line gets a
+    /// first-contact prompt flagged `cert_authority`, so the dialog says its
+    /// admin uses host certificates termiHub does not check (#7769).
+    #[tokio::test]
+    async fn cert_authority_host_prompts_with_the_flag() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+        let ca = HostKeyInfo {
+            known_hosts_cert_authority: true,
+            ..info("db.corp", 22, "SHA256:NEW")
+        };
+
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.verify(&ca).await });
+        resolve_when_ready(&verifier, &sink, false, false).await;
+
+        assert!(!handle.await.unwrap(), "rejecting the key aborts");
+        let prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(!prompt.changed, "a CA-covered host is still first contact");
+        assert!(prompt.cert_authority, "the prompt says a CA is trusted (#7769)");
+        assert!(!prompt.other_key_type);
+    }
+
+    /// A plain unknown host carries no `cert_authority` flag (#7769).
+    #[tokio::test]
+    async fn plain_unknown_host_has_no_cert_authority_flag() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.verify(&info("h", 22, "SHA256:NEW")).await });
+        resolve_when_ready(&verifier, &sink, false, false).await;
+
+        assert!(!handle.await.unwrap());
+        let prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(!prompt.cert_authority);
+    }
+
     /// A key changed in `~/.ssh/known_hosts` carries the key that file had
     /// recorded — with its key type — so the prompt can show what was trusted
     /// before beside what is presented now (#5627).
@@ -1148,6 +1188,7 @@ mod tests {
             changed: true,
             previous_keys: None,
             other_key_type: false,
+            cert_authority: false,
             owner: None,
             connection_name: None,
             role: None,
@@ -1157,6 +1198,31 @@ mod tests {
         event.other_key_type = true;
         let json = serde_json::to_value(&event).unwrap();
         assert_eq!(json["other_key_type"], serde_json::json!(true));
+    }
+
+    /// The cert-authority flag is on the wire only when set, so every other
+    /// prompt keeps its wire shape (#7769).
+    #[test]
+    fn cert_authority_is_serialized_only_when_set() {
+        let mut event = SshHostKeyPromptEvent {
+            prompt_id: "p".to_string(),
+            host: "h".to_string(),
+            port: 22,
+            key_type: "ssh-ed25519".to_string(),
+            fingerprint: "SHA256:NEW".to_string(),
+            changed: false,
+            previous_keys: None,
+            other_key_type: false,
+            cert_authority: false,
+            owner: None,
+            connection_name: None,
+            role: None,
+        };
+        let json = serde_json::to_value(&event).unwrap();
+        assert!(json.get("cert_authority").is_none());
+        event.cert_authority = true;
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["cert_authority"], serde_json::json!(true));
     }
 
     /// A stale/duplicate decision for an unknown prompt id is a no-op.
