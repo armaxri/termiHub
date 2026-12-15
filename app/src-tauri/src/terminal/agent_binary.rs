@@ -814,6 +814,7 @@ mod tests {
     use termihub_core::agent_update_signature::test_support::{
         sign_digest, sign_digest_in_domain, test_signing_key,
     };
+    use termihub_core::agent_update_signature::SigningChannel;
 
     #[test]
     fn artifact_name_linux_x86_64() {
@@ -1916,5 +1917,114 @@ mod tests {
 
         let err = ensure_private_dir(&dir).unwrap_err();
         assert!(format!("{err:#}").contains("symlink"), "got: {err:#}");
+    }
+
+    // ── #7666: dev signing key, channel-keyed cache ──────────────────────
+
+    /// Seed of the stand-in dev signing key (the release one is TEST_KEY_SEED).
+    const DEV_KEY_SEED: u8 = 8;
+
+    /// A policy for `channel` trusting the test release key and the test dev key
+    /// exactly as the embedded policy trusts the real ones.
+    fn channel_policy(channel: SigningChannel, allow_unsigned: bool) -> SignaturePolicy {
+        SignaturePolicy::trusting(
+            channel,
+            vec![test_signing_key(TEST_KEY_SEED).verifying_key()],
+            vec![test_signing_key(DEV_KEY_SEED).verifying_key()],
+            allow_unsigned,
+        )
+    }
+
+    /// Regression (#7666): a release desktop refuses to deploy an agent signed
+    /// with the dev key, from the cache, a bundle or a download alike.
+    #[test]
+    fn release_desktop_rejects_a_dev_signed_agent() {
+        let dev_sig = sign_digest(&test_signing_key(DEV_KEY_SEED), SHA256_OF_ABC);
+        let (_tmp, bin) = resolved_entry(Some(&dev_sig));
+        let release = channel_policy(SigningChannel::Release, false);
+        let err = verify_resolved_binary(&bin, true, &release).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("does not verify"),
+            "got: {err:#}"
+        );
+        // A dev desktop deploys the same dev-signed binary.
+        verify_resolved_binary(&bin, false, &channel_policy(SigningChannel::Dev, true)).unwrap();
+    }
+
+    /// The desktop picks its trusted set by its own channel: release
+    /// resolutions are the release channel, dev resolutions the dev channel.
+    #[test]
+    fn resolution_policy_is_keyed_by_the_build_channel() {
+        assert_eq!(signature_policy(true).channel(), SigningChannel::Release);
+        assert_eq!(signature_policy(false).channel(), SigningChannel::Dev);
+        assert_eq!(
+            deploy_signature_policy("0.1.0-dev.12").channel(),
+            SigningChannel::Dev
+        );
+    }
+
+    /// Dev desktops (a `-dev.N` version) are dev builds, whatever the profile.
+    #[test]
+    fn dev_suffixed_versions_are_dev_builds() {
+        assert!(is_dev_build("0.1.0-dev.12"));
+        assert!(is_dev_build("0.1.0-dev"));
+        assert_eq!(is_dev_build("0.1.0"), is_dev_build("0.2.0-beta.1"));
+    }
+
+    /// Regression (#7666): the cache is keyed by channel, so a dev and a release
+    /// build of the same version never share a cache entry.
+    #[test]
+    fn dev_and_release_cache_entries_never_share_a_path() {
+        assert_eq!(cache_channel(false, "develop"), "release");
+        assert_eq!(cache_channel(false, "main"), "release");
+        assert_eq!(cache_channel(true, "develop"), "dev-develop-latest");
+        assert_eq!(cache_channel(true, "main"), "dev-latest");
+
+        let root = Path::new("/cache");
+        let release = channel_cache_path(root, &cache_channel(false, "develop"), "0.1.0", "linux-x64");
+        for dev_channel in [cache_channel(true, "develop"), cache_channel(true, "main")] {
+            let dev = channel_cache_path(root, &dev_channel, "0.1.0", "linux-x64");
+            assert_ne!(dev, release);
+            assert!(!release.starts_with(dev.parent().unwrap()));
+            assert!(!dev.starts_with(release.parent().unwrap()));
+        }
+        assert_eq!(
+            release,
+            root.join("release/0.1.0/termihub-agent-linux-x64"),
+            "release entries live under release/<version>/"
+        );
+        // This build's own cache path carries its channel.
+        let own = cached_binary_path("0.1.0", "linux-x64");
+        let own_channel = cache_channel(is_dev_build("0.1.0"), env!("TERMIHUB_BUILD_BRANCH"));
+        assert!(
+            own.parent().unwrap().parent().unwrap().ends_with(&own_channel),
+            "{} is not under the {own_channel} channel",
+            own.display()
+        );
+    }
+
+    /// Regression (#7666): a dev desktop's cache entry (validly signed, with a
+    /// matching checksum) is never a release desktop's cache hit.
+    #[test]
+    fn a_dev_cache_entry_is_never_a_release_cache_hit() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev_entry = channel_cache_path(
+            tmp.path(),
+            &cache_channel(true, "develop"),
+            "0.1.0",
+            "linux-x64",
+        );
+        write_signed_abc(&dev_entry);
+        let release_entry =
+            channel_cache_path(tmp.path(), &cache_channel(false, "develop"), "0.1.0", "linux-x64");
+
+        let err = resolve_from_sources(&release_entry, None, true, &release_policy(), || {
+            bail!("downloaded instead")
+        })
+        .unwrap_err();
+
+        assert!(format!("{err:#}").contains("downloaded instead"), "got: {err:#}");
+        assert!(dev_entry.exists(), "the dev entry is left alone");
+        assert!(!release_entry.exists());
     }
 }

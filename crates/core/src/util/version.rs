@@ -255,4 +255,33 @@ mod tests {
         );
         assert!(!is_agent_compatible("invalid", "0.1.0"));
     }
+
+    // ── Dev build versions (#7666) ────────────────────────────────────
+
+    #[test]
+    fn dev_versions_carry_the_dev_suffix() {
+        assert_eq!(dev_version("0.1.0", 42), "0.1.0-dev.42");
+        assert!(is_dev_version("0.1.0-dev.42"));
+        assert!(is_dev_version("v0.1.0-dev.42+abc1234"));
+        // The older plain `-dev` label still reads as dev.
+        assert!(is_dev_version("0.1.0-dev"));
+    }
+
+    #[test]
+    fn release_and_other_pre_release_versions_are_not_dev() {
+        for v in ["0.1.0", "v0.1.0", "0.2.0-beta.1", "0.1.0-rc.1", "0.1.0-devil.1", "nonsense"] {
+            assert!(!is_dev_version(v), "{v} must not read as a dev version");
+        }
+    }
+
+    /// A dev build sorts below the release it leads up to, so it can never pass
+    /// for that release, while it stays agent-compatible with it.
+    #[test]
+    fn a_dev_version_never_equals_or_outranks_its_release() {
+        let dev = dev_version("0.1.0", 7);
+        assert_ne!(dev, "0.1.0");
+        assert!(parse_version(&dev).unwrap() < parse_version("0.1.0").unwrap());
+        assert!(is_agent_compatible(&dev, "0.1.0"));
+        assert!(is_agent_compatible("0.1.0", &dev));
+    }
 }

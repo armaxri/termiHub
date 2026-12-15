@@ -660,4 +660,93 @@ mod tests {
             PathBuf::from("/tmp/updates/termihub-agent-linux-x64.sig")
         );
     }
+
+    // ── Signing channels (#7666) ──────────────────────────────────────
+
+    /// Seeds of the stand-in release and dev keys.
+    const RELEASE_SEED: u8 = 21;
+    const DEV_SEED: u8 = 22;
+
+    fn channel_policy(channel: SigningChannel, allow_unsigned: bool) -> SignaturePolicy {
+        SignaturePolicy::trusting(
+            channel,
+            vec![test_signing_key(RELEASE_SEED).verifying_key()],
+            vec![test_signing_key(DEV_SEED).verifying_key()],
+            allow_unsigned,
+        )
+    }
+
+    /// Regression (#7666): a release build must refuse an agent signed with the
+    /// dev key, signed or not, strict or relaxed.
+    #[test]
+    fn release_channel_rejects_a_dev_signed_binary() {
+        let dev_sig = sign_digest(&test_signing_key(DEV_SEED), DIGEST);
+        for allow_unsigned in [false, true] {
+            let release = channel_policy(SigningChannel::Release, allow_unsigned);
+            assert_eq!(release.channel(), SigningChannel::Release);
+            assert_eq!(
+                release.verify(DIGEST, Some(&dev_sig)),
+                Err(UpdateSignatureError::Invalid)
+            );
+            assert!(!release.trusts(&test_signing_key(DEV_SEED).verifying_key()));
+        }
+        let release_sig = sign_digest(&test_signing_key(RELEASE_SEED), DIGEST);
+        assert_eq!(
+            channel_policy(SigningChannel::Release, false).verify(DIGEST, Some(&release_sig)),
+            Ok(SignatureVerdict::Verified)
+        );
+    }
+
+    #[test]
+    fn dev_channel_trusts_the_dev_and_the_release_key() {
+        let dev = channel_policy(SigningChannel::Dev, false);
+        assert_eq!(dev.channel(), SigningChannel::Dev);
+        for seed in [RELEASE_SEED, DEV_SEED] {
+            let sig = sign_digest(&test_signing_key(seed), DIGEST);
+            assert_eq!(
+                dev.verify(DIGEST, Some(&sig)),
+                Ok(SignatureVerdict::Verified)
+            );
+        }
+        let foreign = sign_digest(&test_signing_key(9), DIGEST);
+        assert_eq!(
+            dev.verify(DIGEST, Some(&foreign)),
+            Err(UpdateSignatureError::Invalid)
+        );
+    }
+
+    /// The channel of a build: a release-profile build of a release version is
+    /// the release channel; a debug build or a dev-suffixed version is dev.
+    #[test]
+    fn build_channel_follows_the_profile_and_the_version_suffix() {
+        assert_eq!(SigningChannel::for_build(false, "0.1.0"), SigningChannel::Release);
+        assert_eq!(SigningChannel::for_build(false, "0.2.0-beta.1"), SigningChannel::Release);
+        assert_eq!(SigningChannel::for_build(false, "0.1.0-dev.5"), SigningChannel::Dev);
+        assert_eq!(SigningChannel::for_build(true, "0.1.0"), SigningChannel::Dev);
+        let release = SignaturePolicy::for_build_version("0.1.0");
+        assert_eq!(release.allows_unsigned(), cfg!(debug_assertions));
+        assert_eq!(
+            SignaturePolicy::for_build_version("0.1.0-dev.5").channel(),
+            SigningChannel::Dev
+        );
+    }
+
+    /// The embedded release policy never trusts an embedded dev key, and the
+    /// dev key file never repeats the release key.
+    #[test]
+    fn embedded_release_policy_never_trusts_the_dev_keys() {
+        let release_keys = parse_public_keys_pem(EMBEDDED_PUBLIC_KEYS_PEM);
+        let release = SignaturePolicy::for_channel(SigningChannel::Release, false);
+        for key in parse_public_keys_pem(EMBEDDED_DEV_PUBLIC_KEYS_PEM) {
+            assert!(!release.trusts(&key), "a release build trusts a dev key");
+            assert!(
+                !release_keys.contains(&key),
+                "update-signing-dev.pub.pem must not hold the release key"
+            );
+        }
+        let dev = SignaturePolicy::for_channel(SigningChannel::Dev, false);
+        for key in release_keys {
+            assert!(dev.trusts(&key), "a dev build must still trust the release key");
+        }
+    }
 }
