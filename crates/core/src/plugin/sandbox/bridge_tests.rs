@@ -691,7 +691,6 @@ fn a_stream_frame_for_a_passed_socket_is_a_violation() {
             session_id: id,
             _slot: slots.try_reserve().unwrap(),
             proxy: None,
-            #[cfg(windows)]
             passed: None,
         },
     );
@@ -947,6 +946,193 @@ fn a_socket_passed_into_a_full_channel_waits_for_room() {
     assert!(!shared.dead.load(Ordering::SeqCst), "the runner was killed");
     assert_eq!(shared.bridge.open_connections(), 1);
     assert_eq!(shared.bridge.handles_passed(), 1);
+}
+
+/// Unix: a runner whose channel carries real descriptors, as the runner
+/// sees it: the host's frames and the sockets passed with them (#7682).
+#[cfg(unix)]
+struct PassingRunner {
+    shared: Arc<Shared>,
+    frames: FrameReader<termihub_plugin_runner::ipc::fd::FdReader>,
+    fds: termihub_plugin_runner::ipc::fd::FdQueue,
+}
+
+#[cfg(unix)]
+impl PassingRunner {
+    fn new() -> Self {
+        use std::os::unix::net::UnixStream;
+        use termihub_plugin_runner::ipc::fd::FdReader;
+
+        let shared = Shared::new(
+            "probe".to_owned(),
+            None,
+            Arc::new(PluginLogLimiter::default()),
+        );
+        let (host_end, runner_end) = UnixStream::pair().unwrap();
+        let writer = Arc::new(ChannelWriter::for_channel(host_end).unwrap());
+        shared
+            .bridge
+            .attach(writer, CURRENT_PLUGIN_ABI_VERSION, Arc::downgrade(&shared));
+        runner_end
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let reader = FdReader::new(runner_end);
+        let fds = reader.fds();
+        Self {
+            shared,
+            frames: FrameReader::new(reader),
+            fds,
+        }
+    }
+
+    /// A network session allowed at most `max` connections at once.
+    fn session(&self, max: usize) -> u32 {
+        let id = self.shared.next_session.fetch_add(1, Ordering::SeqCst);
+        self.shared.bridge.open_session(
+            id,
+            BridgeGrant::new(
+                PermissionSet::from_parts([PluginPermission::Network], &[]),
+                ConnectionPolicy::new(max, Duration::from_secs(5)).with_local_network(true),
+            ),
+        );
+        id
+    }
+
+    /// Ask for a connection to `port`; the reply's result, plus the socket
+    /// passed with it.
+    fn open(
+        &mut self,
+        request_id: u64,
+        session_id: u32,
+        port: u16,
+    ) -> (BridgeResult, Option<TcpStream>) {
+        self.shared
+            .dispatch(Message::BridgeRequest(BridgeRequest {
+                request_id,
+                session_id,
+                op: BridgeOp::OpenConnection {
+                    host: "127.0.0.1".into(),
+                    port,
+                },
+            }))
+            .unwrap();
+        let frame = self.frames.read_frame().unwrap().unwrap();
+        let result = match Message::decode_from_peer(frame, Sender::Runner).unwrap() {
+            Message::BridgeReply(reply) => {
+                assert_eq!(reply.request_id, request_id);
+                reply.result
+            }
+            other => panic!("expected a BridgeReply, got {other:?}"),
+        };
+        let sock = self.fds.pop().map(TcpStream::from);
+        if let Some(sock) = &sock {
+            read_within_seconds(sock);
+        }
+        (result, sock)
+    }
+}
+
+/// Unix: a loopback listener that keeps every connection open; returns its
+/// port and the accepted peer ends, in order.
+#[cfg(unix)]
+fn holding_server() -> (u16, std::sync::mpsc::Receiver<TcpStream>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for sock in listener.incoming().flatten() {
+            read_within_seconds(&sock);
+            if tx.send(sock).is_err() {
+                break;
+            }
+        }
+    });
+    (port, rx)
+}
+
+/// Unix: bound reads on `sock` to a few seconds. Set while the socket is
+/// open: macOS refuses socket options (`EINVAL`) once it was shut down.
+#[cfg(unix)]
+fn read_within_seconds(sock: &TcpStream) {
+    sock.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+}
+
+/// Unix: `sock` (see [`read_within_seconds`]) sees its connection end (EOF
+/// or a reset), rather than staying open.
+#[cfg(unix)]
+fn assert_ended(sock: &mut TcpStream, what: &str) {
+    let mut buf = [0u8; 8];
+    match sock.read(&mut buf) {
+        Ok(0) => {}
+        Err(e)
+            if !matches!(
+                e.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+            ) => {}
+        other => panic!("{what}: the connection is still open ({other:?})"),
+    }
+}
+
+/// Unix (#7682): closing the session ends a passed connection the plugin
+/// still holds. The host used to drop its copy after `SCM_RIGHTS`, so the
+/// plugin kept the TCP connection after the user closed the tab.
+#[cfg(unix)]
+#[test]
+fn closing_the_session_ends_a_passed_socket() {
+    let mut r = PassingRunner::new();
+    let (port, peers) = holding_server();
+    let id = r.session(8);
+    let (result, sock) = r.open(1, id, port);
+    assert!(matches!(
+        result,
+        BridgeResult::Connection {
+            transport: StreamTransport::HandlePassed,
+            ..
+        }
+    ));
+    let mut sock = sock.expect("the passed socket");
+    let mut peer = peers.recv_timeout(Duration::from_secs(5)).unwrap();
+
+    r.shared.bridge.close_session(id);
+    assert_eq!(r.shared.bridge.open_connections(), 0);
+    assert_ended(&mut peer, "the remote peer");
+    assert_ended(&mut sock, "the runner's descriptor");
+}
+
+/// Unix (#7682): a plugin that sends `BridgeRelease` but keeps the descriptor
+/// cannot hold more live connections than `maxConnections`: the release ends
+/// the connection under the runner's copy, so the freed slot is real.
+#[cfg(unix)]
+#[test]
+fn a_released_but_kept_socket_cannot_exceed_max_connections() {
+    let mut r = PassingRunner::new();
+    let (port, peers) = holding_server();
+    let id = r.session(1);
+    let (first, kept) = r.open(1, id, port);
+    let BridgeResult::Connection { conn_id, .. } = first else {
+        panic!("expected a connection, got {first:?}");
+    };
+    let mut kept = kept.expect("the passed socket");
+    let mut first_peer = peers.recv_timeout(Duration::from_secs(5)).unwrap();
+    // The ceiling holds while the slot is in use.
+    let (refused, none) = r.open(2, id, port);
+    assert_eq!(status(&refused), PluginStatus::ResourceLimit);
+    assert!(none.is_none());
+
+    // The plugin claims the release but keeps `kept`.
+    r.shared
+        .dispatch(Message::BridgeRelease(ConnRef { conn_id }))
+        .unwrap();
+    assert_ended(&mut first_peer, "the released connection's peer");
+    assert_ended(&mut kept, "the released connection in the runner");
+
+    // The freed slot buys exactly one live connection again.
+    let (second, sock) = r.open(3, id, port);
+    assert!(matches!(second, BridgeResult::Connection { .. }));
+    assert!(sock.is_some());
+    let (refused, none) = r.open(4, id, port);
+    assert_eq!(status(&refused), PluginStatus::ResourceLimit);
+    assert!(none.is_none());
 }
 
 /// Windows (#4219): a harness that duplicates sockets into "the runner" —

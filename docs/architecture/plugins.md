@@ -161,6 +161,10 @@ sequenceDiagram
   `Input` and `Output` carry a session id and raw bytes; control kinds carry MessagePack.
   Bridge sockets pass as `SCM_RIGHTS` on Unix and `DuplicateHandle` on Windows, with a byte
   proxy as the fallback for a socket that cannot be passed.
+  The host keeps its own handle on every passed socket and shuts it down when the plugin
+  releases it, its session closes or the runner exits. The shutdown ends the runner's copy too, so
+  a session's connections end with the session on every OS, and a plugin cannot hold more live
+  connections than its `maxConnections`.
 - **Asynchronous on the host side**: `write_input` and `resize` are queued with backpressure,
   and a plugin error arrives later as a session error. The plugin itself still sees the
   synchronous ABI.

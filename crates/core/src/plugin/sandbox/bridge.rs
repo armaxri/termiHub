@@ -17,9 +17,13 @@
 //!   handle cannot be passed (a socket that is not a kernel handle, a failed
 //!   duplication) the host keeps the socket and proxies it ([`super::proxy`]).
 //!   Either way the session's connection slot stays reserved until the runner
-//!   sends `BridgeRelease` (or the session / runner ends). On Windows the host
+//!   sends `BridgeRelease` (or the session / runner ends). On every OS the host
 //!   keeps its own handle on a passed socket until then and shuts it down at
-//!   release, which also ends the runner's copy.
+//!   release, session close or runner exit (#5360, #7682). The shutdown acts
+//!   on the shared socket, so it ends the runner's copy too: a session's
+//!   connections end with the session, and a plugin that claims a release but
+//!   keeps the descriptor holds a dead socket, never more live connections
+//!   than `maxConnections`.
 //! * **Filesystem.** Reads and writes move in `MAX_BRIDGE_CHUNK` pieces; the
 //!   path is re-resolved against the scope for every piece. A `list_dir` whose
 //!   names do not fit one frame is paged (#4220): the host reads the directory
@@ -179,9 +183,9 @@ struct HostConn {
     _slot: ConnectionGuard,
     /// The relay, for a proxied connection.
     proxy: Option<Arc<ProxyHost>>,
-    /// The host's own handle on a socket duplicated into the runner
-    /// (Windows): shut down on release, which ends the runner's copy too.
-    #[cfg(windows)]
+    /// The host's own handle on a socket passed to the runner (`SCM_RIGHTS`
+    /// on Unix, duplicated on Windows): shut down on release, session close
+    /// and runner exit, which ends the runner's copy too (#5360, #7682).
     passed: Option<std::net::TcpStream>,
 }
 
@@ -629,12 +633,26 @@ impl BridgeHost {
             #[cfg(windows)]
             Delivery::Duplicated(_) => None,
         };
-        // Windows keeps its handle on a passed socket (shut down at release);
-        // otherwise the host keeps no copy: the runner or the proxy owns it.
+        // The host keeps its own handle on a passed socket (shut down at
+        // release, session close or runner exit); a proxied one is owned by
+        // its proxy.
         #[cfg(windows)]
         let (passed, stream) = match delivery {
             Delivery::Duplicated(_) => (Some(stream), None),
             Delivery::Proxy(_) => (None, Some(stream)),
+        };
+        // Unix: `stream` rides along with the reply below; the host keeps a
+        // duplicate (#7682).
+        #[cfg(unix)]
+        let passed = match &delivery {
+            Delivery::Fd => match stream.try_clone() {
+                Ok(own) => Some(own),
+                Err(_) => {
+                    self.reply_status(request_id, PluginStatus::Io);
+                    return;
+                }
+            },
+            Delivery::Proxy(_) => None,
         };
         lock(&self.conns).insert(
             conn_id,
@@ -642,7 +660,6 @@ impl BridgeHost {
                 session_id,
                 _slot: slot,
                 proxy: proxy.clone(),
-                #[cfg(windows)]
                 passed,
             },
         );
@@ -862,10 +879,9 @@ fn close_conns(conns: Vec<HostConn>) {
         if let Some(proxy) = &conn.proxy {
             proxy.close();
         }
-        // Ends the connection under the runner's duplicate too (later reads
-        // and writes there fail), though a read already pending there only
-        // returns once the runner closes it (see `close_session`).
-        #[cfg(windows)]
+        // Ends the connection under the runner's copy too: later reads and
+        // writes there fail. On Unix a read pending there returns at once; on
+        // Windows only once the runner closes it (see `close_session`).
         if let Some(socket) = &conn.passed {
             let _ = socket.shutdown(std::net::Shutdown::Both);
         }
