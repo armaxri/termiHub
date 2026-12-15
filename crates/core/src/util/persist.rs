@@ -995,4 +995,75 @@ mod tests {
         release_unbacked_corrupt(&path);
         assert!(prepare_overwrite::<Doc>(&path, "d", 1).unwrap().is_some());
     }
+
+    /// #7671: the verify hook sees the finished, flushed temp file — not the
+    /// target — while the target still holds the old bytes.
+    #[test]
+    fn verified_write_checks_the_temp_file_before_replacing_the_target() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("backup.json");
+        std::fs::write(&path, "old").unwrap();
+
+        let mut seen = None;
+        write_atomic_verified(&path, "new", false, |written| {
+            assert_ne!(written, path.as_path(), "verify must read the temp file");
+            assert_eq!(written.parent(), path.parent(), "temp file lives next to the target");
+            assert_eq!(std::fs::read_to_string(&path)?, "old", "target untouched yet");
+            seen = Some(std::fs::read_to_string(written)?);
+            Ok(())
+        })
+        .unwrap();
+
+        assert_eq!(seen.as_deref(), Some("new"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(names_in(tmp.path()), vec!["backup.json"]);
+    }
+
+    /// #7671: a failed verification is a failed write — the existing file is
+    /// left byte-identical and the temp file is removed.
+    #[test]
+    fn a_failed_verification_leaves_the_old_file_byte_identical() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("backup.json");
+        let old: Vec<u8> = (0u8..=255).cycle().take(4096).collect();
+        std::fs::write(&path, &old).unwrap();
+
+        let err = write_atomic_verified(&path, "partial", false, |_| {
+            Err(std::io::Error::other("read-back mismatch"))
+        })
+        .unwrap_err();
+
+        assert!(err.to_string().contains("read-back mismatch"), "{err}");
+        assert_eq!(std::fs::read(&path).unwrap(), old);
+        assert_eq!(names_in(tmp.path()), vec!["backup.json"]);
+    }
+
+    /// #7671: with no file there yet, a failed verification creates nothing.
+    #[test]
+    fn a_failed_verification_without_an_old_file_creates_nothing() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("backup.json");
+
+        write_atomic_verified(&path, "x", false, |_| Err(std::io::Error::other("bad")))
+            .unwrap_err();
+
+        assert!(!path.exists());
+        assert!(names_in(tmp.path()).is_empty());
+    }
+
+    /// #7671: keeping the mode applies to the verified write too.
+    #[cfg(unix)]
+    #[test]
+    fn a_verified_write_can_keep_the_existing_mode() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("backup.json");
+        std::fs::write(&path, "old").unwrap();
+        set_mode(&path, 0o644);
+
+        write_atomic_verified(&path, "new", true, |_| Ok(())).unwrap();
+        assert_eq!(mode_of(&path), 0o644);
+
+        write_atomic_verified(&path, "newer", false, |_| Ok(())).unwrap();
+        assert_eq!(mode_of(&path), 0o600);
+    }
 }
