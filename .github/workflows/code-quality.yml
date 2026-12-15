@@ -1078,7 +1078,7 @@ jobs:
       # scripts/**/*.sh has its Windows .cmd twin (and vice-versa), so the pairs
       # drifted. This BLOCKING check fails when a .sh lacks a .cmd (or a .cmd a
       # .sh), minus the documented single-platform ALLOWLIST inside the script
-      # (per-OS test-system orchestrators + Unix-only internal helpers).
+      # (the Linux/macOS test-system orchestrator + Unix-only internal helpers).
       - name: Check script cross-platform parity (.sh <-> .cmd)
         run: ./scripts/internal/check-script-parity.sh
 

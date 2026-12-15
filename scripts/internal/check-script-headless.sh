@@ -136,8 +136,6 @@ SCRIPTS=(
   "scripts/setup-agent-cross.sh"
   "scripts/smoke-test.sh"
   "scripts/test-system.sh"
-  "scripts/test-system-linux.sh"
-  "scripts/test-system-mac.sh"
   "scripts/test-system-py.sh"
   "scripts/test-system-windows.sh"
 )
