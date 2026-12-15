@@ -18,6 +18,7 @@ pub mod host_key;
 pub mod install_key;
 pub mod jump_host;
 pub mod keyboard_interactive;
+mod known_hosts;
 // In-process keyboard-interactive SSH server for tests (#3371). Exposed to
 // other crates' tests (the agent's OTP end-to-end suite, #3436) behind the
 // `ssh-test-support` feature, which only `[dev-dependencies]` enable.

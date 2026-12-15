@@ -430,3 +430,19 @@ fn no_common_algorithm_is_typed() {
     let refused = host_key_error(&config(), Some(HostKeyRefusal::NotTrusted), no_common());
     assert_eq!(refused.connect_failure_kind(), None, "got {refused:?}");
 }
+
+/// A key revoked in known_hosts is refused with words that say so, typed as
+/// an untrusted host key, so the user is not told to "connect interactively"
+/// to trust it (#7754).
+#[test]
+fn a_revoked_key_is_typed_and_named() {
+    let err = host_key_error(&config(), Some(HostKeyRefusal::Revoked), russh::Error::Kex);
+    assert_eq!(
+        err.connect_failure_kind(),
+        Some(ConnectFailureKind::HostKeyUntrusted),
+        "got {err:?}"
+    );
+    let message = err.user_message();
+    assert!(message.contains("hostkey-5185.invalid:2222"), "{message}");
+    assert!(message.contains("revoked"), "{message}");
+}

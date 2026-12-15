@@ -155,7 +155,9 @@ impl TrustCheck for StoreTrust<'_> {
         match (self.system)(&key.host, key.port, &key.public_key) {
             KnownHostsStatus::Match => return HostKeyTrust::Trusted,
             KnownHostsStatus::Changed => return HostKeyTrust::ConflictSystem,
-            KnownHostsStatus::Unknown => {}
+            KnownHostsStatus::Unknown
+            | KnownHostsStatus::Revoked
+            | KnownHostsStatus::KnownOtherAlgorithm => {}
         }
         match self.store.lookup(&host_port(key), &key.fingerprint) {
             TrustLookup::Trusted => HostKeyTrust::Trusted,

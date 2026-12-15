@@ -247,7 +247,7 @@ fn host_key_error(
         ),
         // The strict headless default refused without asking anybody (#1969):
         // keep the established handshake error.
-        Some(HostKeyRefusal::NotTrusted) | None => {
+        Some(HostKeyRefusal::NotTrusted | HostKeyRefusal::Revoked) | None => {
             SessionError::SpawnFailed(format!("SSH handshake failed: {e}"))
         }
     }

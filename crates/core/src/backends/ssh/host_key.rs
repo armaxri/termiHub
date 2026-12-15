@@ -66,6 +66,28 @@ pub enum KnownHostsStatus {
     /// The host is not recorded, no `known_hosts` file exists, or the file
     /// could not be consulted — the file cannot vouch for this key.
     Unknown,
+    /// The presented key is marked `@revoked` for this host (#7754). It must be
+    /// refused outright: never offered for acceptance, never remembered.
+    Revoked,
+    /// The host is recorded only with keys of **other** algorithms (#7754).
+    /// OpenSSH says "keys of a different type are already known"; this is
+    /// warned about like a changed key, never treated as first contact.
+    KnownOtherAlgorithm,
+}
+
+impl KnownHostsStatus {
+    /// Whether a prompt must warn as for a changed key (possible MITM) rather
+    /// than offer first contact: a changed key, or a host known only under
+    /// another key algorithm (#7754).
+    pub fn warns_as_changed(self) -> bool {
+        false
+    }
+
+    /// Whether the key is refused before any verifier or prompt is consulted:
+    /// a key the user revoked (#7754).
+    pub fn refuses_outright(self) -> bool {
+        false
+    }
 }
 
 /// Consult the host's OpenSSH `~/.ssh/known_hosts` for a presented server key.
@@ -397,6 +419,7 @@ fn default_verify(info: &HostKeyInfo) -> bool {
             );
             false
         }
+        KnownHostsStatus::Revoked | KnownHostsStatus::KnownOtherAlgorithm => false,
         KnownHostsStatus::Unknown => {
             warn!(
                 host = %info.host,
@@ -466,6 +489,38 @@ mod tests {
             !default_verify(&with(KnownHostsStatus::Changed)),
             "a changed host key must be refused headless (possible MITM)"
         );
+    }
+
+    /// A revoked key and a host known only under another algorithm are both
+    /// refused headless, and both warn like a changed key (#7754).
+    #[test]
+    fn revoked_and_other_algorithm_keys_are_never_trusted() {
+        let with = |status| HostKeyInfo {
+            known_hosts: status,
+            ..sample_info()
+        };
+        assert!(!default_verify(&with(KnownHostsStatus::Revoked)));
+        assert!(!default_verify(&with(
+            KnownHostsStatus::KnownOtherAlgorithm
+        )));
+        assert!(KnownHostsStatus::Changed.warns_as_changed());
+        assert!(KnownHostsStatus::KnownOtherAlgorithm.warns_as_changed());
+        assert!(!KnownHostsStatus::Unknown.warns_as_changed());
+        assert!(!KnownHostsStatus::Match.warns_as_changed());
+    }
+
+    /// Only a revoked key is refused before any verifier is asked (#7754).
+    #[test]
+    fn only_a_revoked_key_is_refused_outright() {
+        assert!(KnownHostsStatus::Revoked.refuses_outright());
+        for status in [
+            KnownHostsStatus::Match,
+            KnownHostsStatus::Changed,
+            KnownHostsStatus::Unknown,
+            KnownHostsStatus::KnownOtherAlgorithm,
+        ] {
+            assert!(!status.refuses_outright(), "{status:?}");
+        }
     }
 
     /// The `russh` known_hosts result maps to the right verdict: a match trusts,

@@ -174,6 +174,9 @@ pub(crate) enum HostKeyRefusal {
     /// The connect was aborted or timed out while the prompt was open; the
     /// prompt was dismissed and any later answer is ignored.
     Abandoned,
+    /// The key is marked `@revoked` in known_hosts (#7754): refused before
+    /// any verifier or prompt is consulted.
+    Revoked,
 }
 
 /// The slot the handler records a [`HostKeyRefusal`] in.
