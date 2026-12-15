@@ -158,17 +158,24 @@ Each entry must be:
 - **Below a root**: not `/`, `C:\` or a bare network share
   (`\\server\share`). Windows verbatim and device paths (`\\?\…`, `\\.\…`)
   are rejected.
+- **Off the system pseudo-filesystems**: not `/proc`, `/sys` or `/dev`, nor
+  anything below them (`/proc/self`, `/dev/fd`, `/dev/shm/…`), in any letter
+  case. termiHub opens files for the plugin itself, outside the sandbox, so
+  these would expose termiHub's own memory, environment and open files.
 - **Non-empty**, with no NUL byte.
 
 An entry that breaks one of these rules fails manifest validation, so the
 package does not pack or install. When the plugin loads, termiHub also refuses
 an entry that is, or contains, the user's home folder (such as `/Users` or
-`/home`), and any entry that overlaps termiHub's own config or plugins folder.
+`/home`), any entry that overlaps termiHub's own config or plugins folder, and
+any entry that leads onto a pseudo-filesystem through a symlink.
 Such a plugin fails to load with an error naming the entry. A subfolder of the
 home folder, such as `/Users/me/captures`, is fine.
 
 Requests are checked the same way at run time. A relative path is refused, and
-so is a path that leaves the declared folders through `..` or a symlink.
+so is a path that leaves the declared folders through `..` or a symlink. Only
+regular files and folders are served: a named pipe (FIFO), socket or device
+file inside a declared folder is refused with a permission error.
 
 #### Home and config placeholders
 

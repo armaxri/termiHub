@@ -479,3 +479,92 @@ async fn an_empty_dot_or_relative_root_never_opens_the_disk() {
         panic!("root {root:?} loaded and the plugin read outside its scope: {line}");
     }
 }
+
+/// Escape probe (#7679): the host opens files for the plugin outside the OS
+/// sandbox, so a root on a pseudo-filesystem (`/proc`, `/sys`, `/dev`) would
+/// hand the plugin the host's own memory and descriptors. Such a manifest,
+/// even one that reached the loader unvalidated, never loads.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pseudo_filesystem_root_never_loads() {
+    let work = tempfile::TempDir::new().unwrap();
+    let outside = tempfile::TempDir::new().unwrap();
+    let scoped = outside.path().join("scoped");
+    std::fs::create_dir_all(&scoped).unwrap();
+
+    let lib = fixture_library(Variant::Default, work.path());
+    let manifest = serde_json::json!({
+        "id": "test-echo",
+        "name": "Test Echo",
+        "version": "0.1.0",
+        "author": "termiHub tests",
+        "description": "Bridge-over-IPC fixture",
+        "license": "MIT",
+        "apiVersion": "1.1",
+        "platforms": ["windows", "linux", "macos"],
+        "permissions": ["terminal", "filesystem"],
+        "filesystemPaths": [scoped.to_str().unwrap()],
+        "extensions": {
+            "terminalBackend": {
+                "connectionType": "probe",
+                "displayName": "Probe",
+                "configSchema": { "type": "object", "properties": {} }
+            }
+        }
+    });
+    let installed = install_plugin(work.path(), &lib, &manifest.to_string());
+    for root in ["/proc", "/proc/self", "/sys", "/dev", "/dev/fd"] {
+        let mut tampered = installed.plugin.clone();
+        tampered.manifest.filesystem_paths = vec![root.to_owned()];
+        let (host, _registry) = host_for(&installed);
+        let host = host.with_runner(PluginRunnerConfig::new(runner_binary()));
+        assert!(
+            matches!(
+                host.load(&tampered),
+                Err(HostError::Permission(
+                    PermissionError::InvalidFilesystemPath { .. }
+                        | PermissionError::OverBroadFilesystemPath { .. }
+                ))
+            ),
+            "root {root:?} must not load"
+        );
+        assert!(!host.is_loaded(&tampered.manifest.id));
+    }
+}
+
+/// Escape probe (#7679): a FIFO inside a declared folder is refused promptly
+/// through the bridge, instead of blocking a host worker until a peer opens
+/// the other end.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fifo_in_scope_is_refused_without_blocking_the_bridge() {
+    use std::os::unix::ffi::OsStrExt;
+    let work = tempfile::TempDir::new().unwrap();
+    let outside = tempfile::TempDir::new().unwrap();
+    let scoped = outside.path().join("scoped");
+    std::fs::create_dir_all(&scoped).unwrap();
+    let fifo = scoped.join("fifo");
+    let c = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+    // SAFETY: `c` is a NUL-terminated path that outlives the call.
+    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+    let plugin = load(
+        work.path(),
+        &["terminal", "filesystem"],
+        std::slice::from_ref(&scoped),
+        None,
+    );
+    let path = fifo.to_str().unwrap();
+    assert_eq!(
+        plugin
+            .probe(serde_json::json!({ "probe": "readfile", "probePath": path }))
+            .await,
+        "READ_DENIED"
+    );
+    assert_eq!(
+        plugin
+            .probe(serde_json::json!({
+                "probe": "appendfile", "probePath": path, "probeData": "x"
+            }))
+            .await,
+        "WRITE_DENIED"
+    );
+}

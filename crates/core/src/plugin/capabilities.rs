@@ -291,11 +291,12 @@ fn scoped(permissions: &PermissionSet, requested: &str) -> Result<ScopedPath, Pl
 }
 
 /// Map an anchored-open failure to the status the ABI reports: a path that
-/// escaped the root after the scope check is a permission denial, like any
-/// other out-of-scope path.
+/// escaped the root after the scope check, or that names a FIFO, device or
+/// pseudo-filesystem file (#7679), is a permission denial, like any other
+/// out-of-scope path.
 fn anchored_status(err: AnchoredError) -> PluginStatus {
     match err {
-        AnchoredError::Escape => PluginStatus::PermissionDenied,
+        AnchoredError::Escape | AnchoredError::Special => PluginStatus::PermissionDenied,
         AnchoredError::NotFound | AnchoredError::Io => PluginStatus::Io,
     }
 }

@@ -46,6 +46,7 @@ use std::path::{Component, Path, PathBuf};
 
 use super::manifest::{PluginExtensions, PluginManifest, PluginPermission};
 use super::path_placeholders::{self, PlaceholderBases};
+use super::pseudo_fs;
 use super::signature::{self, PackageVerification, SignatureError};
 use super::trust_store::TrustStore;
 
@@ -246,7 +247,11 @@ impl PermissionSet {
     /// the user's `home` folder or any folder containing it, and anything that
     /// is, contains or lies inside one of termiHub's own folders (`app_dirs`:
     /// the config folder and the plugins folder, which hold settings,
-    /// credentials, and every plugin's files and data).
+    /// credentials, and every plugin's files and data). A root on a system
+    /// pseudo-filesystem (`/proc`, `/sys`, `/dev`, by name or by filesystem
+    /// type) is refused too: the host opens files for the plugin outside the
+    /// OS sandbox, so it would reach the host's own memory and descriptors
+    /// (#7679).
     ///
     /// Compared both lexically and with symlinks resolved, so `/var` and
     /// `/private/var` (macOS) or a differently-cased existing Windows path
@@ -281,6 +286,14 @@ impl PermissionSet {
                 path: declared.to_owned(),
                 reason,
             };
+            // Judged after symlinks resolve, so a link to `/proc` (or a
+            // `//proc/…` entry, which names `/proc/…` on Unix) is caught too.
+            if root_forms
+                .iter()
+                .any(|form| pseudo_fs::path_is_pseudo(form))
+            {
+                return Err(over_broad(pseudo_fs::PSEUDO_FS_REASON));
+            }
             if let Some(anchor) = anchor {
                 if !stays_inside_anchor(root, anchor) {
                     return Err(over_broad(
@@ -345,7 +358,10 @@ fn stays_inside_anchor(root: &Path, anchor: &Path) -> bool {
 ///   a device or stream (a trailing `.` or space, `:`, a reserved name such
 ///   as `CON`; see `check_windows_segment`);
 /// * a filesystem root (`/`, `C:\`) or a bare network share (`\\server\share`),
-///   which would grant everything on that volume.
+///   which would grant everything on that volume;
+/// * in POSIX form, on a system pseudo-filesystem (`/proc`, `/sys`, `/dev`
+///   and anything below them, in any letter case), which would hand the
+///   plugin the host process's memory, environment and descriptors (#7679).
 ///
 /// An entry in another OS's form passes validation but grants nothing on this
 /// host (see [`FilesystemScope`]). Host-specific breadth limits (the home
@@ -386,6 +402,13 @@ pub fn check_declared_filesystem_path(raw: &str) -> Result<(), &'static str> {
     let segments: Vec<&str> = body.split(separators).filter(|s| !s.is_empty()).collect();
     if segments.iter().any(|s| *s == "." || *s == "..") {
         return Err("contains a `.` or `..` segment");
+    }
+    if separators == ['/']
+        && segments
+            .first()
+            .is_some_and(|s| pseudo_fs::is_pseudo_top_level(s))
+    {
+        return Err(pseudo_fs::PSEUDO_FS_REASON);
     }
     if separators == WINDOWS_SEPARATORS {
         for segment in &segments {
@@ -623,7 +646,9 @@ impl FilesystemScope {
             // exist on disk) falls back to its lexical form — nothing can be read
             // or written under a missing root anyway.
             let canonical_root = resolve_existing_prefix(root).unwrap_or_else(|| root.clone());
-            if canonical_root.parent().is_none() {
+            // A root that became a link to a pseudo-filesystem after load
+            // grants nothing there (#7679).
+            if canonical_root.parent().is_none() || pseudo_fs::path_is_pseudo(&canonical_root) {
                 continue;
             }
             if resolved == canonical_root || resolved.starts_with(&canonical_root) {
