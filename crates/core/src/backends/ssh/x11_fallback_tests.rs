@@ -346,6 +346,7 @@ async fn the_real_cookie_is_never_written_to_the_shell() {
         RemoteShell::WindowsPosix,
         RemoteShell::Fish {
             native_integration: false,
+            windows: false,
         },
         RemoteShell::UnixPowerShell,
         RemoteShell::PowerShell,

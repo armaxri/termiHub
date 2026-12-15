@@ -93,6 +93,12 @@ describe("what a saved connection runs by itself (#6065)", () => {
     ]);
     expect(whatRunsByItself(shell().config)).toEqual(["Starts bash on this computer"]);
     expect(whatRunsByItself(ssh().config)).toEqual([]);
+    expect(
+      whatRunsByItself(ssh({ enableX11Forwarding: true, x11FallbackForwarding: true }).config)
+    ).toEqual([
+      "Lets the host open windows here (X11)",
+      "Forwards X11 even where the host refuses it",
+    ]);
   });
 });
 

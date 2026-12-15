@@ -49,6 +49,7 @@ const RUNNABLE_FIELDS = [
   "forwardAgent",
   "enableX11Forwarding",
   "x11Untrusted",
+  "x11FallbackForwarding",
   "proxyJump",
 ] as const;
 
@@ -104,6 +105,9 @@ export function whatRunsByItself(config: ConnectionConfig): string[] {
   if (reconnect) lines.push(`Runs “${reconnect}” after each reconnect`);
   if (bag["forwardAgent"] === true) lines.push("Forwards your SSH agent to the host");
   if (bag["enableX11Forwarding"] === true) lines.push("Lets the host open windows here (X11)");
+  if (bag["enableX11Forwarding"] === true && bag["x11FallbackForwarding"] === true) {
+    lines.push("Forwards X11 even where the host refuses it");
+  }
   return lines;
 }
 

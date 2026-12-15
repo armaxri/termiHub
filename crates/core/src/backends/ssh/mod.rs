@@ -54,6 +54,7 @@ mod side_session;
 mod terminal_reply;
 pub mod unattended;
 pub mod x11;
+pub(crate) mod x11_fallback;
 pub mod x11_req;
 pub mod x11_untrusted;
 
@@ -331,6 +332,7 @@ pub fn parse_ssh_settings(settings: &serde_json::Value) -> SshConfig {
         enable_x11_forwarding: bool_field("enableX11Forwarding", false),
         x11_untrusted: bool_field("x11Untrusted", crate::config::DEFAULT_X11_UNTRUSTED),
         x11_untrusted_timeout_mins: opt_u32("x11UntrustedTimeoutMins"),
+        x11_fallback_forwarding: bool_field("x11FallbackForwarding", false),
         enable_monitoring: opt_bool("enableMonitoring"),
         enable_file_browser: opt_bool("enableFileBrowser"),
         save_password: opt_bool("savePassword"),
@@ -625,6 +627,39 @@ impl ConnectionType for Ssh {
                                     equals: serde_json::json!(true),
                                     ..Default::default()
                                 }],
+                                ..Default::default()
+                            }),
+                        },
+                        SettingsField {
+                            key: "x11FallbackForwarding".to_string(),
+                            label: "X11 fallback when the server refuses".to_string(),
+                            description: Some(
+                                "Forward X11 anyway when the server does not allow it".to_string(),
+                            ),
+                            help_text: Some(
+                                "Off by default. When the SSH server refuses X11 forwarding \
+                                 (X11Forwarding no, the OpenSSH default), the session runs \
+                                 without X11 and says so.\n\n\
+                                 With this on, termiHub forwards X11 anyway: it opens a port \
+                                 on the server's localhost and types DISPLAY and a one-off \
+                                 cookie into the shell. This overrides the server's setting, \
+                                 and the port is reachable by all other users on the server. \
+                                 Only programs that present the session's cookie reach your \
+                                 screen, and your real cookie never leaves this computer, but \
+                                 anyone who can read your shell or its history on the server \
+                                 can use the one-off cookie while the session is open. Turn it \
+                                 on only for a server you trust."
+                                    .to_string(),
+                            ),
+                            field_type: FieldType::Boolean,
+                            required: false,
+                            default: Some(serde_json::json!(false)),
+                            placeholder: None,
+                            supports_env_expansion: false,
+                            supports_tilde_expansion: false,
+                            visible_when: Some(Condition {
+                                field: "enableX11Forwarding".to_string(),
+                                equals: serde_json::json!(true),
                                 ..Default::default()
                             }),
                         },
@@ -2294,10 +2329,7 @@ mod tests {
         for value in [true, false] {
             let mut settings = base.clone();
             settings["x11FallbackForwarding"] = serde_json::json!(value);
-            assert_eq!(
-                parse_ssh_settings(&settings).x11_fallback_forwarding,
-                value
-            );
+            assert_eq!(parse_ssh_settings(&settings).x11_fallback_forwarding, value);
         }
     }
 
