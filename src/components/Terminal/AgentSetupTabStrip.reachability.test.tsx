@@ -11,7 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { AgentSetupTabStrip, agentSetupTabNotice } from "./AgentSetupTabStrip";
+import { AgentSetupTabStrip, agentSetupTabNotice, withSetupOutcome } from "./AgentSetupTabStrip";
 import { withTooltip } from "@/test/tooltip";
 import { useAppStore } from "@/store/appStore";
 import { useAgentSetupStatus, type AgentSetupTab } from "@/store/agentSetupStatus";
@@ -123,5 +123,47 @@ describe("AgentSetupTabStrip reachability (#7546)", () => {
     const dropped = renderWith({ connectionState: "reconnecting" });
     expect(dropped.icon.classList).not.toContain(SUCCESS);
     expect(dropped.strip.textContent).toContain('"build-box": Reconnecting.');
+  });
+
+  // #7622: the bold heading and the tab mark follow the agent's live state too.
+  it.each([
+    ["reconnecting", "Agent installed · Reconnecting"],
+    ["connecting", "Agent installed · Connecting"],
+  ])("the heading of an installed agent that is %s names that state", (state, heading) => {
+    const { strip } = renderWith({ connectionState: state });
+    expect(strip.textContent).toContain(heading);
+  });
+
+  it("the heading of an agent whose connection failed names the row's state", () => {
+    useAgentSetupStatus.setState({ phases: {} });
+    const { strip } = renderWith({ connectionState: "disconnected", lastError: "timeout" });
+    const row = agentRowPresentation("disconnected", true, false, undefined);
+    expect(strip.textContent).toContain(`Agent installed · ${row.label}`);
+  });
+
+  it("a connected or freshly installed agent keeps the plain heading", () => {
+    for (const state of ["connected", "disconnected"]) {
+      const { strip } = renderWith({ connectionState: state });
+      expect(strip.textContent).toContain("Agent installed");
+      expect(strip.textContent).not.toContain("Agent installed ·");
+    }
+  });
+});
+
+describe("withSetupOutcome follows the installed agent's state (#7622)", () => {
+  it.each(["connecting", "reconnecting"])("an installed agent that is %s spins", (state) => {
+    expect(withSetupOutcome("exited", SETUP_TAB, undefined, state)).toBe("connecting");
+  });
+
+  it.each([undefined, "connected", "disconnected"])(
+    "an installed agent that is %s keeps the finished check",
+    (state) => {
+      expect(withSetupOutcome("exited", SETUP_TAB, undefined, state)).toBe("finished");
+    }
+  );
+
+  it("a failed setup keeps its own mark whatever the agent does", () => {
+    const failed: AgentSetupTab = { ...SETUP_TAB, progress: { kind: "failed", message: "x" } };
+    expect(withSetupOutcome("exited", failed, undefined, "reconnecting")).toBe("disconnected");
   });
 });

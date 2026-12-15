@@ -897,6 +897,9 @@ const en = {
   "agentSetup.strip.setUpAgain": "Set up again",
   // An installed agent on its way up: {state} is a connection.state.* word.
   "agentSetup.strip.agentState": '"{agent}": {state}.',
+  // The heading of an installed agent that is not up (#7622): {state} is the
+  // agent row's word, so the heading never reads as plain success.
+  "agentSetup.strip.installedState": "Agent installed · {state}",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",
   "drop.cause.userLocal": "You ended this session.",

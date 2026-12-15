@@ -129,10 +129,16 @@ const OUTCOME_STATUS: Record<AgentSetupOutcome, TabStatus> = {
 export function withSetupOutcome(
   status: TabStatus,
   tab: AgentSetupTab | undefined,
-  exit: TerminalExitInfo | undefined
+  exit: TerminalExitInfo | undefined,
+  agentState?: string
 ): TabStatus {
   if (status !== "disconnected" && status !== "exited") return status;
   const outcome = agentSetupTabOutcome(tab, exit);
+  // An installed agent that is (re)connecting spins like its strip and its
+  // sidebar row (#7622), instead of keeping the green "finished" check.
+  if (outcome === "installed" && (agentState === "connecting" || agentState === "reconnecting")) {
+    return "connecting";
+  }
   return outcome ? OUTCOME_STATUS[outcome] : status;
 }
 
@@ -184,6 +190,26 @@ function installedIcon(row: AgentRowPresentation | undefined): {
     default:
       return { Icon: CheckCircle2, tone: "success" };
   }
+}
+
+/**
+ * The strip's heading. An installed agent that is (re)connecting or whose
+ * connection failed names that state beside "Agent installed" (#7622), so the
+ * strongest text on the strip does not read as plain success.
+ */
+function headingFor(
+  notice: AgentSetupTabNotice,
+  link: AgentLinkState,
+  row: AgentRowPresentation | undefined
+): string {
+  if (notice.kind !== "installed") return HEADINGS[notice.kind];
+  if (link === "connecting" || link === "reconnecting") {
+    return tf("agentSetup.strip.installedState", { state: connectionStateWord(link) });
+  }
+  if (row?.tone === "disconnected") {
+    return tf("agentSetup.strip.installedState", { state: row.label });
+  }
+  return HEADINGS.installed;
 }
 
 /**
@@ -340,7 +366,7 @@ export function AgentSetupTabStrip({
         }
       : null;
 
-  const heading = HEADINGS[notice.kind];
+  const heading = headingFor(notice, link, row);
   const reason = "reason" in notice ? notice.reason : "";
   const installed = notice.kind === "installed" ? installedIcon(row) : undefined;
   const Icon = installed?.Icon ?? ICONS[notice.kind];
