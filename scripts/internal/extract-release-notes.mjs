@@ -127,7 +127,7 @@ export function changelogUrl(version, env) {
   return `${server}/${repo}/blob/v${stripV(version)}/CHANGELOG.md`;
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i];
