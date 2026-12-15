@@ -25,18 +25,6 @@ fn decode(command: &str) -> String {
 }
 
 #[test]
-fn single_quote_doubles_every_quote_form() {
-    assert_eq!(powershell_single_quote("plain"), "'plain'");
-    assert_eq!(powershell_single_quote("it's"), "'it''s'");
-    assert_eq!(
-        powershell_single_quote("a\u{2019}b"),
-        "'a\u{2019}\u{2019}b'"
-    );
-    assert_eq!(powershell_single_quote("$env:X `n"), "'$env:X `n'");
-    assert_eq!(powershell_single_quote(""), "''");
-}
-
-#[test]
 fn encoded_command_round_trips_and_needs_no_shell_quoting() {
     let script = r#"Move-Item -Path "$env:USERPROFILE\a b.exe"; 'it''s' | Out-Null"#;
     let command = powershell_encoded_command(script);

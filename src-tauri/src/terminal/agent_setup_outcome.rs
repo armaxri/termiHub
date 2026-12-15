@@ -21,11 +21,12 @@ use std::time::Duration;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, EventId, Listener, Runtime};
 use termihub_core::backends::ssh::handler::SshSession;
+use termihub_core::util::shell_quote::powershell_quote;
 use tracing::warn;
 
 use crate::terminal::agent_install::{
-    is_termihub_agent_version_output, powershell_encoded_command, powershell_single_quote,
-    WINDOWS_AGENT_EXE, WINDOWS_INSTALL_SUBDIR,
+    is_termihub_agent_version_output, powershell_encoded_command, WINDOWS_AGENT_EXE,
+    WINDOWS_INSTALL_SUBDIR,
 };
 use crate::terminal::agent_setup_windows::{windows_recover_command, RECOVER_BUSY};
 use crate::utils::errors::TerminalError;
@@ -119,7 +120,7 @@ pub(super) fn sha256_hex(bytes: &[u8]) -> String {
 /// hashed through .NET: `Get-FileHash` is missing when Windows PowerShell
 /// inherits PowerShell 7's module path.
 fn check_script() -> String {
-    let path = powershell_single_quote(&format!(r"{WINDOWS_INSTALL_SUBDIR}\{WINDOWS_AGENT_EXE}"));
+    let path = powershell_quote(&format!(r"{WINDOWS_INSTALL_SUBDIR}\{WINDOWS_AGENT_EXE}"));
     format!(
         "$ErrorActionPreference = 'Stop'; \
          try {{ \
