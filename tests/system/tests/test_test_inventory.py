@@ -475,22 +475,22 @@ def test_an_accepted_gap_needs_an_issue_and_a_reason(tmp_path):
 def test_untested_feature_fragments_lists_paths_and_skips_the_readme(tmp_path):
     changes = tmp_path / "docs" / "changes"
     _fragment(tmp_path, "README.md", "### Added\n\n- an example in the docs\n")
-    _fragment(tmp_path, "dev1/feature/1-new.md", "### Added\n\n- New thing (#1).\n")
-    _fragment(tmp_path, "dev2/fix/2-fix.md", "### Fixed\n\n- A fix (#2).\n")
+    _fragment(tmp_path, "1-new.md", "### Added\n\n- New thing (#1).\n")
+    _fragment(tmp_path, "2-fix.md", "### Fixed\n\n- A fix (#2).\n")
     _fragment(
         tmp_path,
-        "dev3/feature/3-gap.md",
+        "3-gap.md",
         "### Added\n\n- Thing (#3).\n\n<!-- system-test-gap: #9 needs real hardware here -->\n",
     )
     assert mod.untested_feature_fragments(changes, tmp_path) == [
-        "docs/changes/dev1/feature/1-new.md"
+        "docs/changes/1-new.md"
     ]
     assert mod.untested_feature_fragments(tmp_path / "missing", tmp_path) == []
 
 
 def test_a_new_feature_fragment_without_a_test_fails_the_ratchet(tmp_path, monkeypatch):
     path = tmp_path / "baseline.json"
-    old, new = "docs/changes/a/old.md", "docs/changes/a/new.md"
+    old, new = "docs/changes/1-old.md", "docs/changes/2-new.md"
     mod.write_baseline(_report([], [], fragments=[old]), path)
     monkeypatch.setattr(mod, "build_report", lambda _r: _report([], [], fragments=[old, new]))
     assert mod.run_ratchet([], update=False, path=path) == 1

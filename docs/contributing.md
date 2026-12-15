@@ -1353,15 +1353,15 @@ the generator does not make. `release.yml` fails a macOS build whose app has no 
 ## Changelog
 
 Day-to-day branches **do not edit `CHANGELOG.md`**, so PRs never conflict on it. Instead,
-each `develop`-targeted branch records its user-facing notes in a **per-branch fragment**
+each `develop`-targeted branch records its user-facing notes in a **change fragment**
 under `docs/changes/`, and the fragments are consolidated into `CHANGELOG.md` at release
 time.
 
-For a user-facing change, add a fragment named after your branch:
+For a user-facing change, add a fragment named after the issue and a short slug. The
+folder is flat, with no subfolders:
 
 ```bash
-mkdir -p "docs/changes/$(dirname "$(git branch --show-current)")"
-$EDITOR "docs/changes/$(git branch --show-current).md"
+$EDITOR docs/changes/1234-new-thing.md   # docs/changes/<issue>-<slug>.md
 ```
 
 Use [Keep a Changelog](https://keepachangelog.com/) categories (`Added`, `Changed`,
@@ -1409,7 +1409,7 @@ Then verify:
 - [ ] No `.unwrap()` calls in Rust production code
 - [ ] No `any` types in TypeScript
 - [ ] Commit messages follow Conventional Commits
-- [ ] Change fragment `docs/changes/<branch>.md` added for user-facing changes (not `CHANGELOG.md`)
+- [ ] Change fragment `docs/changes/<issue>-<slug>.md` added for user-facing changes (not `CHANGELOG.md`)
 - [ ] Tested on your primary platform
 - [ ] PR description explains what changed and how to test
 
@@ -1704,12 +1704,12 @@ Use [Semantic Versioning](https://semver.org/):
 
 ### Finalize Changelog
 
-Releases are where the per-branch fragments in `docs/changes/` (see
+Releases are where the change fragments in `docs/changes/` (see
 [`docs/changes/README.md`](changes/README.md)) become the user-facing changelog. This is a
 **curation** step, not a mechanical concatenation — the released changelog should describe
 the _net_ user-facing change, not the development path:
 
-1. **Review every fragment** under `docs/changes/` (`docs/changes/**/*.md`, excluding
+1. **Review every fragment** under `docs/changes/` (`docs/changes/*.md`, excluding
    `README.md`).
 2. **Curate.** Collapse intermediate `develop`-only churn: if a feature and the fixes made
    against it before it ever shipped all land in this release, write the single net entry

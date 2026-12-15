@@ -63,7 +63,7 @@ describe("which pushes get a test app and a smoke", () => {
 
   it.each([
     [["docs/testing.md"]],
-    [["README.md", "docs/changes/dev5/ci/x.md"]],
+    [["README.md", "docs/changes/1-x.md"]],
     [[".claude/settings.json", ".gitignore"]],
     [[]],
   ])("%j is not", (files) => {

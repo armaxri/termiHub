@@ -361,7 +361,7 @@ fi
 echo ""
 echo "=== Unconsolidated Change Fragments ==="
 
-# Per-branch change fragments live in docs/changes/ (see docs/changes/README.md).
+# Change fragments live in docs/changes/ (see docs/changes/README.md).
 # At release they must be consolidated into CHANGELOG.md and deleted; README.md stays.
 FRAGMENTS=$(find docs/changes -type f -name '*.md' ! -name 'README.md' 2>/dev/null || true)
 

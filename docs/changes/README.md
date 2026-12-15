@@ -1,15 +1,15 @@
 # Change Fragments
 
-This directory holds **per-branch changelog fragments**. Day-to-day work on `develop`
-does **not** touch the shared `CHANGELOG.md`: each branch writes its own fragment, so
-parallel PRs never edit the same `[Unreleased]` lines and never conflict there.
+This directory holds **changelog fragments**, one file per change. Day-to-day work on
+`develop` does **not** touch the shared `CHANGELOG.md`: each branch writes its own fragment,
+so parallel PRs never edit the same `[Unreleased]` lines and never conflict there.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[feature/bugfix branch] -->|writes| F["docs/changes/&lt;branch&gt;.md"]
-    A2[another branch] -->|writes| F2["docs/changes/&lt;other-branch&gt;.md"]
+    A[feature/bugfix branch] -->|writes| F["docs/changes/&lt;issue&gt;-&lt;slug&gt;.md"]
+    A2[another branch] -->|writes| F2["docs/changes/&lt;other-issue&gt;-&lt;slug&gt;.md"]
     F --> M[merge into develop]
     F2 --> M
     M -->|release: develop → main| C[consolidate + curate]
@@ -18,8 +18,8 @@ flowchart LR
 ```
 
 - **On a `develop`-targeted branch** (the normal case): if your change is user-facing, add
-  a fragment for your branch instead of editing `CHANGELOG.md`. Each branch owns its own
-  file, so two branches never conflict.
+  a fragment instead of editing `CHANGELOG.md`. Each change owns its own file, so two
+  branches never conflict.
 - **At release time** (`develop` → `main`): a maintainer **consolidates** all fragments
   into `CHANGELOG.md` as a single curated, user-facing version section, then deletes the
   fragments. See [the release process](../contributing.md#release-process).
@@ -34,21 +34,19 @@ the only release note is "X added" — the ten intermediate fixes are invisible 
 must **not** clutter the changelog. Only a fix against something **already released on
 `main`** is a genuine release-note entry.
 
-Keeping notes in throwaway per-branch fragments makes this curation a deliberate step at
+Keeping notes in throwaway fragments makes this curation a deliberate step at
 release time, instead of accreting every intermediate commit into `CHANGELOG.md`.
 
 ## Creating a fragment
 
-Name the file after your current branch and place it here:
+Name the file after the issue it closes and a short slug, directly in this folder:
 
 ```bash
-mkdir -p "docs/changes/$(dirname "$(git branch --show-current)")"
-$EDITOR "docs/changes/$(git branch --show-current).md"
+$EDITOR docs/changes/1234-new-thing.md
 ```
 
-For branch `feature/1234-new-thing` that is `docs/changes/feature/1234-new-thing.md`. The
-branch path (including the `feature/` or `bugfix/` prefix) is kept verbatim, which
-guarantees a unique path per branch.
+The layout is flat: `docs/changes/<issue>-<slug>.md`, with no subfolders. If the name is
+already taken, add a suffix (`1234-new-thing-2.md`).
 
 > Skip the fragment entirely for changes that are **not** user-facing (refactors, CI,
 > internal docs, test-only work). The changelog is for users.

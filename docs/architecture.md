@@ -58,11 +58,11 @@ drag-and-drop tabs.
 
 ### Constraints
 
-| Constraint                                   | Rationale                                                                                                   |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Tauri 2, React 18 + TypeScript, Rust (tokio) | See [ADR-1](#adr-1-react-for-the-frontend), [ADR-2](#adr-2-tauri-over-electron)                             |
-| Windows 10 1809+                             | ConPTY                                                                                                      |
-| MIT license, GitHub workflow                 | Conventional Commits, merge commits only, per-branch change fragments (see [Contributing](contributing.md)) |
+| Constraint                                   | Rationale                                                                                        |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Tauri 2, React 18 + TypeScript, Rust (tokio) | See [ADR-1](#adr-1-react-for-the-frontend), [ADR-2](#adr-2-tauri-over-electron)                  |
+| Windows 10 1809+                             | ConPTY                                                                                           |
+| MIT license, GitHub workflow                 | Conventional Commits, merge commits only, change fragments (see [Contributing](contributing.md)) |
 
 ## Context
 
