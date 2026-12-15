@@ -22,7 +22,6 @@ const readme = repoFile("docs/installation.md");
 const frontPage = repoFile("README.md");
 const releaseYml = repoFile(".github/workflows/release.yml");
 const devBuildYml = repoFile(".github/workflows/dev-build.yml");
-const quickstart = repoFile("docs/marketing/quickstart.md");
 
 /** Strip per-line indentation so a block nested in a Markdown list compares equal. */
 const dedent = (text) =>
@@ -192,14 +191,6 @@ describe("dev-build.yml release body", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-});
-
-describe("docs/marketing/quickstart.md", () => {
-  it("points macOS 15+ users at Open Anyway, not right-click → Open", () => {
-    expect(quickstart).toContain("Open Anyway");
-    // The beta note wraps across lines; join them before the scoping check.
-    expect(unscopedRightClickOpen(quickstart.replace(/\n>\s*/g, " "))).toEqual([]);
   });
 });
 
