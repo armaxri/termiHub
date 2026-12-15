@@ -104,6 +104,11 @@ fn the_failure_lines_end_in_one_summary_line_and_quote_safely() {
         cmd,
         "printf '%s\\n' '[error] it'\\''s broken' '' 'Agent setup failed: it'\\''s broken'\n"
     );
+    // A NUL would truncate the typed/uploaded line, so it becomes a space too.
+    assert_eq!(
+        failure_printf("a\0b"),
+        "printf '%s\\n' '[error] a b' '' 'Agent setup failed: a b'\n"
+    );
 }
 
 #[test]

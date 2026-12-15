@@ -17,6 +17,7 @@
 use tracing::debug;
 
 use termihub_core::backends::ssh::handler::SshSession;
+use termihub_core::util::shell_quote::powershell_quote;
 
 use crate::utils::errors::TerminalError;
 use crate::utils::remote_exec::{is_windows_arch, probe_output, run_remote_command};
@@ -426,24 +427,6 @@ pub enum WindowsDeployShell {
     EncodedPowerShell,
 }
 
-/// Quote `value` as a PowerShell single-quoted (verbatim) string literal.
-///
-/// Nothing inside single quotes is expanded; the only special characters are
-/// the quotes themselves, which PowerShell also recognises in their typographic
-/// forms (U+2018–U+201B). Each is escaped by doubling it.
-pub fn powershell_single_quote(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('\'');
-    for c in value.chars() {
-        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
-            out.push(c);
-        }
-        out.push(c);
-    }
-    out.push('\'');
-    out
-}
-
 /// A command line that runs `script` in Windows PowerShell from any login
 /// shell: `powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand
 /// <base64 of the UTF-16LE script>`.
@@ -567,7 +550,7 @@ fn encoded_resolve_script() -> String {
     format!(
         "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
          Write-Output (Join-Path -Path $env:LOCALAPPDATA -ChildPath {})",
-        powershell_single_quote(&format!(r"{WINDOWS_INSTALL_SUBDIR}\{WINDOWS_AGENT_EXE}"))
+        powershell_quote(&format!(r"{WINDOWS_INSTALL_SUBDIR}\{WINDOWS_AGENT_EXE}"))
     )
 }
 

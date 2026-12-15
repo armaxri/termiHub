@@ -29,6 +29,7 @@ use tokio::io::AsyncWriteExt;
 use tracing::{debug, warn};
 
 use crate::errors::FileError;
+use crate::util::shell_quote::posix_quote;
 
 use super::exec::ssh_exec_with_stdin;
 use super::handler::SshSession;
@@ -185,10 +186,10 @@ fn sudo_prompt_token() -> String {
 
 /// POSIX-quote a path so it survives the remote login shell as a single word.
 ///
-/// Wraps [`shlex::try_quote`]; fails only on a NUL byte (not a valid path).
+/// Wraps the shared [`posix_quote`]; fails only on a NUL byte (not a valid
+/// path).
 fn shell_quote(path: &str) -> Result<String, FileError> {
-    shlex::try_quote(path)
-        .map(|q| q.into_owned())
+    posix_quote(path)
         .map_err(|e| FileError::OperationFailed(format!("cannot quote path for remote shell: {e}")))
 }
 
@@ -554,7 +555,10 @@ mod tests {
             "command must lead with the C-locale env + sudo + script, got: {cmd}"
         );
         // The paths follow the script as separate argv words.
-        assert!(cmd.ends_with(" /tmp/termihub-abc /etc/hosts"), "got: {cmd}");
+        assert!(
+            cmd.ends_with(" '/tmp/termihub-abc' '/etc/hosts'"),
+            "got: {cmd}"
+        );
         // `mv` must never be used — `cat >` preserves owner/mode/ACLs.
         assert!(!cmd.contains("mv "), "must use `cat >`, not `mv`");
         // `-n` would fail instead of reading the supplied password.
@@ -668,9 +672,9 @@ mod tests {
     #[test]
     fn build_cleanup_command_removes_quoted_temp() {
         let cmd = build_cleanup_command("/tmp/termihub-abc").expect("clean path quotes");
-        assert_eq!(cmd, "rm -f /tmp/termihub-abc");
+        assert_eq!(cmd, "rm -f '/tmp/termihub-abc'");
         // A temp name is termiHub-generated so it never contains metachars, but
-        // the builder still quotes defensively.
+        // the builder always quotes defensively.
         let cmd = build_cleanup_command("/tmp/te mp").expect("quotes");
         assert_eq!(cmd, "rm -f '/tmp/te mp'");
     }

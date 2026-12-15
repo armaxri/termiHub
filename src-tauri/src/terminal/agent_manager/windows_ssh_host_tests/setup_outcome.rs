@@ -24,7 +24,7 @@
 
 use super::rollback::{run_checked, BROKEN_AGENT};
 use super::*;
-use crate::terminal::agent_install::{powershell_single_quote, resolve_windows_install_path};
+use crate::terminal::agent_install::resolve_windows_install_path;
 use crate::terminal::agent_setup_outcome::{
     check_host, recover_and_check_host, sha256_hex, windows_setup_outcome, HostCheck, SetupOutcome,
     ShellEnd, CHECK_TIMEOUT,
@@ -35,6 +35,7 @@ use crate::terminal::agent_setup_windows::{
 use crate::utils::remote_exec::upload_bytes_via_sftp;
 use termihub_core::backends::ssh::handler::SshSession;
 use termihub_core::connection::ConnectionType;
+use termihub_core::util::shell_quote::powershell_quote;
 
 /// The production pause before the setup types into a fresh shell.
 const SHELL_INIT: Duration = Duration::from_secs(2);
@@ -203,7 +204,7 @@ async fn setup_outcome(want: WindowsDeployShell) {
     let away = powershell_encoded_command(&format!(
         "Set-Location (Join-Path $env:LOCALAPPDATA {}); \
          Move-Item -ErrorAction Stop termihub-agent.exe termihub-agent.previous.exe",
-        powershell_single_quote(r"termiHub\agent")
+        powershell_quote(r"termiHub\agent")
     ));
     let recovered = over_ssh(&fixture, move |session| {
         run_checked(session, &away, "renaming the agent away");
@@ -225,7 +226,7 @@ async fn setup_outcome(want: WindowsDeployShell) {
     let away_again = powershell_encoded_command(&format!(
         "Set-Location (Join-Path $env:LOCALAPPDATA {}); \
          Move-Item -ErrorAction Stop termihub-agent.exe termihub-agent.previous.exe",
-        powershell_single_quote(r"termiHub\agent")
+        powershell_quote(r"termiHub\agent")
     ));
     over_ssh(&fixture, move |session| {
         run_checked(session, &away_again, "renaming the agent away");
