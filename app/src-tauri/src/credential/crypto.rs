@@ -784,4 +784,31 @@ mod tests {
         assert_eq!(decrypted, b"production secret");
         assert!(decrypt_with_password("wrong", &envelope).is_err());
     }
+
+    // --- secrets are wiped from memory (#7677) ---
+
+    fn assert_zeroize_on_drop<T: zeroize::ZeroizeOnDrop>(_: &T) {}
+
+    #[test]
+    fn derived_key_is_wiped_on_drop() {
+        let key = derive_key("pw", &[7u8; SALT_LEN]).unwrap();
+        assert_zeroize_on_drop(&key);
+        let key = derive_key_with_cost("pw", &[7u8; SALT_LEN], &Argon2Cost::current()).unwrap();
+        assert_zeroize_on_drop(&key);
+    }
+
+    #[test]
+    fn decrypted_plaintext_is_wiped_on_drop() {
+        let envelope = encrypt_with_password("pw", b"secret").unwrap();
+        let plaintext = decrypt_with_password("pw", &envelope).unwrap();
+        assert_zeroize_on_drop(&plaintext);
+        assert_eq!(plaintext.as_slice(), b"secret");
+    }
+
+    #[test]
+    fn aes_round_keys_are_wiped_on_drop() {
+        // Holds only with the `aes/zeroize` feature enabled in Cargo.toml.
+        let cipher = <aes::Aes256 as aes::cipher::KeyInit>::new(&[0u8; 32].into());
+        assert_zeroize_on_drop(&cipher);
+    }
 }
