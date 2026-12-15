@@ -784,7 +784,7 @@ pnpm test                # Vitest single run
 pnpm test:watch          # Vitest watch mode
 pnpm test:coverage       # Vitest with coverage
 pnpm build               # TypeScript check of the app (no tests) + Vite build
-pnpm exec tsc --noEmit   # TypeScript check of app/src/ including the tests
+pnpm exec tsc -p app/tsconfig.json --noEmit   # TypeScript check of app/src/ including the tests
 
 # Rust workspace (all crates)
 cargo fmt --all -- --check

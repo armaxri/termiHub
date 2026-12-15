@@ -649,7 +649,7 @@ jobs:
 
       - name: Check TypeScript types
         if: env.FE_LINT == 'true'
-        run: pnpm exec tsc --noEmit
+        run: pnpm exec tsc -p app/tsconfig.json --noEmit
 
       # The root tsconfig covers only app/src/; the visual specs and their harness
       # get their own config (#7116).

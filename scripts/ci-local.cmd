@@ -215,7 +215,7 @@ call scripts\check.cmd
 exit /b %errorlevel%
 
 :g_tsc
-call pnpm exec tsc --noEmit
+call pnpm exec tsc -p app\tsconfig.json --noEmit
 if errorlevel 1 exit /b 1
 REM The visual specs and harness have their own tsconfig (#7116).
 call pnpm run typecheck:visual

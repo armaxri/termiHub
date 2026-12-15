@@ -122,7 +122,7 @@ skip_gate() {
 
 # The root tsconfig covers only app/src/; the visual specs and harness have their
 # own (#7116), checked in the same gate so the gate list stays as CI maps it.
-gate_tsc() { pnpm exec tsc --noEmit && pnpm run typecheck:visual; }
+gate_tsc() { pnpm exec tsc -p app/tsconfig.json --noEmit && pnpm run typecheck:visual; }
 gate_markdownlint() { pnpm run markdownlint; }
 
 # rust-quality: clippy termihub-core with each opt-in feature in isolation
