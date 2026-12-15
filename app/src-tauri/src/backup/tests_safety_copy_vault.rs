@@ -11,12 +11,13 @@
 use std::path::Path;
 
 use super::pending::apply_pending_restore;
-use super::safety_copy::{self, SafetyKeyHome, SafetyKeys, StoredSafetyKeys, KEYS_DIR, SAFETY_DIR};
+use super::safety_copy::{self, SafetyKeys, SAFETY_DIR};
+use super::safety_keys::{SafetyKeyHome, StoredSafetyKeys, KEYS_DIR};
 use super::tests::{mp_manager, populate, walk};
 use super::tests_deferred_import::key;
 use super::tests_safety_copy::{
-    backup_json, boot, copies, credential_backup, credential_request, macro_names,
-    replace_macros, restore_with_copy, Keys, ADDED_SECRET, BACKUP_SECRET, PREVIOUS_SECRET,
+    backup_json, boot, copies, credential_backup, credential_request, macro_names, replace_macros,
+    restore_with_copy, Keys, ADDED_SECRET, BACKUP_SECRET, PREVIOUS_SECRET,
 };
 use crate::credential::biometric_slot::MemorySlot;
 use crate::credential::{CredentialManager, CredentialStore, StorageMode};
@@ -119,7 +120,10 @@ fn master_password_mode_keeps_the_key_out_of_the_keychain() {
     safety_copy::undo(dir.path(), Some(&mgr), &keys).unwrap();
     assert_undone(dir.path(), &mgr);
     assert!(safety_copy::notice(dir.path(), &keys).is_some());
-    assert!(key_files(dir.path()).is_empty(), "the applied undo drops the key");
+    assert!(
+        key_files(dir.path()).is_empty(),
+        "the applied undo drops the key"
+    );
     assert_eq!(keychain.count(), 0);
 }
 

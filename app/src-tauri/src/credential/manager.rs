@@ -499,15 +499,25 @@ impl CredentialManager {
         self.biometric.disable()
     }
 
-    /// Change the master password and drop the biometric-unlock enrollment,
-    /// which was bound to the old key.
+    /// Change the master password, re-wrap the restore safety-copy keys and
+    /// drop the biometric-unlock enrollment, which was bound to the old key.
     pub fn change_master_password(&self, current: &str, new: &str) -> Result<()> {
+        let old_key = self
+            .with_master_password_store(|store| store.key_material())
+            .flatten();
         self.with_master_password_store(|store| store.change_password(current, new))
             .unwrap_or_else(|| {
                 Err(anyhow::anyhow!(
                     "Credential store is not in master password mode"
                 ))
             })?;
+        // Restore safety copies are wrapped with the vault key (#7673).
+        let new_key = self
+            .with_master_password_store(|store| store.key_material())
+            .flatten();
+        if let (Some((old_key, _)), Some((new_key, _))) = (old_key, new_key) {
+            crate::backup::safety_keys::rewrap_vault_keys(&self.config_dir, &old_key, &new_key);
+        }
         if let Err(e) = self.biometric.disable() {
             warn!(error = %e, "failed to remove biometric unlock after a master-password change");
         }
