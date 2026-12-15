@@ -65,10 +65,9 @@ semver = "1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 russh = { workspace = true, optional = true }
 russh-sftp = { workspace = true, optional = true }
-# Privilege-elevated SFTP writes (sftp_ops): POSIX-quote the untrusted remote
-# destination path so it can never break out of the `sudo /bin/sh` command, and
-# generate the tool-owned `/tmp/termihub-<uuid>` temp upload path.
-shlex = { version = "1", optional = true }
+# Privilege-elevated SFTP writes (sftp_ops): generate the tool-owned
+# `/tmp/termihub-<uuid>` temp upload path. (The remote paths are quoted by the
+# shared `util::shell_quote::posix_quote`, #7567.)
 uuid = { version = "1", features = ["v4"], optional = true }
 # Wipe SSH keyboard-interactive prompt responses (OTP / password answers) from
 # memory once they have been sent (#3371). Already in the tree via russh.
@@ -317,6 +316,9 @@ async-trait = { workspace = true }
 # (#2192) without binding a real socket.
 tower = { version = "0.5", features = ["util"] }
 temp-env = "0.3"
+# Split built shell commands back into words in tests (sftp_ops), to prove each
+# quoted path stays one argument.
+shlex = "1"
 tokio = { version = "1", features = ["rt", "macros", "time", "sync", "net", "test-util", "process"] }
 serde_json = { workspace = true }
 russh = { workspace = true }
@@ -480,7 +482,6 @@ ssh = [
     "dep:russh",
     "dep:zeroize",
     "dep:russh-sftp",
-    "dep:shlex",
     "dep:uuid",
     "dep:tracing",
     "dep:aes",
