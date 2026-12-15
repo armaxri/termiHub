@@ -2762,7 +2762,7 @@ are set; releases are then signed exactly as described above.
 
 - [`macos-codesign.sh`](../scripts/internal/macos-codesign.sh) signs every binary with the
   hardened runtime, Apple's secure timestamp (`--timestamp`) and its own entitlements from
-  [`scripts/internal/macos-entitlements/`](../scripts/internal/macos-entitlements/):
+  [`src-tauri/packaging/macos/entitlements/`](../src-tauri/packaging/macos/entitlements/):
   - `app.plist` (the app and its main executable): no exceptions;
   - `rdp-helper.plist`: no exceptions;
   - `plugin-runner.plist`: `com.apple.security.cs.disable-library-validation`, because the

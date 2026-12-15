@@ -23,7 +23,7 @@ on:
     branches: [main, develop]
     paths:
       - 'scripts/internal/macos-*'
-      - 'scripts/internal/macos-entitlements/**'
+      - 'src-tauri/packaging/macos/entitlements/**'
       - 'scripts/internal/test-macos-release-signing.sh'
       - 'scripts/internal/verify-rdp-helper-bundle.sh'
       - 'scripts/internal/verify-plugin-runner-bundle.sh'
@@ -33,7 +33,7 @@ on:
     branches: [main, develop]
     paths:
       - 'scripts/internal/macos-*'
-      - 'scripts/internal/macos-entitlements/**'
+      - 'src-tauri/packaging/macos/entitlements/**'
       - 'scripts/internal/test-macos-release-signing.sh'
       - 'scripts/internal/verify-rdp-helper-bundle.sh'
       - 'scripts/internal/verify-plugin-runner-bundle.sh'
