@@ -95,7 +95,7 @@ The remote session management protocol enables the termiHub desktop app to manag
 
 ### Connection Topology & Client Tracking
 
-The desktop opens **one SSH exec channel per connection** and runs `termihub-agent --stdio`, so there is **one agent process per desktop→agent channel**, and that process serves **exactly one client**. Two desktops connecting to the same host do **not** share a running agent process — they run independent `--stdio` workers and share only the deployed binary on disk and the layer of detached **session daemons** (`termihub-agent --daemon <id>`) that outlive each worker. (The alternative `--listen` TCP mode shares a `SessionManager` and its hosted services across connections but still serves one client at a time; the desktop does not use it.)
+The desktop opens **one SSH exec channel per connection** and runs `termihub-agent --stdio`, so there is **one agent process per desktop→agent channel**, and that process serves **exactly one client**. Two desktops connecting to the same host do **not** share a running agent process — they run independent `--stdio` workers and share only the deployed binary on disk and the layer of detached **session daemons** (`termihub-agent --daemon <id>`) that outlive each worker. (The alternative `--listen` TCP mode shares a `SessionManager` and its hosted services across connections but still serves one active client at a time, the last to authenticate; the desktop does not use it.)
 
 Because a process knows exactly one client, each agent process keeps a **per-process `ConnectionRegistry`** (`crates/agent/src/client_registry.rs`) that records the connected client from the `initialize` request — its `client`, `client_version`, an agent-assigned `client_id`, and `connected_since`. The entry is added on `initialize` and removed when the transport connection drops. This is the in-process foundation for the coordinated remote-agent update strategy; cross-client coordination is built on the shared daemon layer rather than a single all-knowing process (see [ADR-11](architecture.md#adr-11-per-process-agent-workers-and-a-host-wide-registry-daemon)).
 
@@ -5350,8 +5350,28 @@ access without it.
   The agent verifies the token with a **constant-time** comparison. On a missing,
   malformed, or wrong token it writes a JSON-RPC error (code
   [`-32029` Listen auth rejected](#application-errors)) and **closes the
-  connection** — fail closed, no session or RPC access. Each sequential client
+  connection** — fail closed, no session or RPC access. Each client
   re-authenticates.
+
+- **Bind address**: the transport is plaintext, so the agent binds a loopback
+  address only (`127.0.0.0/8`, `::1`, `localhost`; default `127.0.0.1:7685`).
+  The address must be an IP literal or `localhost`. Any other address is
+  refused at start, unless `--listen-insecure-remote` is also given; the agent
+  then logs a loud warning that the token and all traffic can be read on the
+  network. Reach a remote `--listen` agent through an SSH tunnel to its
+  loopback port instead.
+- **Concurrent handshakes**: each accepted connection runs its handshake on its
+  own, at most 16 at a time (a 17th evicts the oldest pending one), with a 10 s
+  deadline each. A peer that connects and stays silent never delays another
+  client's handshake.
+- **One active client, last writer wins**: only a successful `auth` makes a
+  connection the active client. If another client is active, the new one
+  replaces it: the old connection is closed and its sessions detach, exactly as
+  on a disconnect, and the new client re-attaches them. A failed `auth` leaves
+  the active client alone.
+- **Keepalive**: accepted sockets use TCP keepalive (first probe after 30 s
+  idle, then every 10 s, 3 probes), so a client that vanished without a FIN
+  (sleep, network change) is dropped in about a minute.
 
 - **Not versioned**: the handshake runs before `initialize`, so no negotiated
   version gates it. A rejection is always an error response followed by a closed
