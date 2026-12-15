@@ -40,6 +40,7 @@ import path from "node:path";
 import { parseCliArgs } from "./cli-args.mjs";
 import { isMainModule } from "./is-main-module.mjs";
 import { DRY_RUN_JOBS, DRY_RUN_SMOKES } from "./release-cut-readiness.mjs";
+import { renderHtml, renderMarkdown } from "./release-evidence-render.mjs";
 
 /** The tag-run install smokes (release.yml, the published release). */
 export const RELEASE_SMOKES = DRY_RUN_SMOKES.map((name) => name.replace(/ \(dry run\)$/, ""));
@@ -343,7 +344,12 @@ export function evaluateNightlies(runs, item, relate) {
   }
   const red = nights.find((r) => r.conclusion !== "success");
   if (red) {
-    return { state: "fail", detail: `${red.databaseId} concluded '${red.conclusion}'`, links, date };
+    return {
+      state: "fail",
+      detail: `${red.databaseId} concluded '${red.conclusion}'`,
+      links,
+      date,
+    };
   }
   const rerun = nights.find((r) => r.attempt > 1);
   if (rerun) {
@@ -423,48 +429,51 @@ export function evaluateGrades(doc, { commit, relate, source }) {
     };
   }
   const surfaces = doc.surfaces && typeof doc.surfaces === "object" ? doc.surfaces : {};
-  const table = Object.entries(surfaces)
-    .map(([surface, g]) => ({
-      surface,
-      grade: typeof g?.grade === "number" ? g.grade : null,
-      previous: typeof g?.previous_grade === "number" ? g.previous_grade : null,
-      reason: Array.isArray(g?.reasons) && g.reasons.length ? String(g.reasons[0]) : "",
-    }))
-    .sort((a, b) => a.surface.localeCompare(b.surface));
-  const run = `run ${doc.run_id ?? "?"}${doc.round ? `, loop round ${doc.round}` : ""}`;
+  const all = Object.entries(surfaces).map(([surface, g]) => ({
+    surface,
+    grade: typeof g?.grade === "number" ? g.grade : null,
+    previous: typeof g?.previous_grade === "number" ? g.previous_grade : null,
+    reason: Array.isArray(g?.reasons) && g.reasons.length ? String(g.reasons[0]) : "",
+  }));
+  // A run lists every surface it captured; the reviewers grade the ones the
+  // coordinator sent them. The gate is about the graded ones.
+  const table = all
+    .filter((r) => r.grade !== null)
+    .sort((a, b) => a.grade - b.grade || a.surface.localeCompare(b.surface));
+  const notGraded = all.length - table.length;
+  const id = doc.run_id ?? source ?? "?";
   let where = "";
-  if (commit) {
-    const rel = relate(commit);
-    if (rel.kind === "earlier") where = `, on ${short(commit)}, ${rel.behind ?? "?"} commit(s) earlier`;
-    else if (rel.kind !== "same") where = `, on ${short(commit)}, NOT an ancestor of this commit`;
-  } else {
-    where = ", commit unknown (no run-info.json)";
-  }
-  const label = `${run}${where}${source ? ` (${source})` : ""}`;
+  const rel = commit ? relate(commit) : null;
+  if (!commit) where = ", commit unknown (no run-info.json)";
+  else if (rel.kind === "earlier")
+    where = `, on ${short(commit)}, ${rel.behind ?? "?"} commit(s) earlier`;
+  else if (rel.kind !== "same") where = `, on ${short(commit)}, NOT in this commit's history`;
+  const label = `run ${id}${doc.round ? ` loop round ${doc.round}` : ""}${where}`;
+  const counted = `${table.length} graded${notGraded ? `, ${notGraded} not reviewed` : ""}`;
   if (table.length === 0) {
     return { state: "missing", detail: `${label}: no surface graded`, links: [], table };
   }
-  const ungraded = table.filter((r) => r.grade === null);
-  const low = table.filter((r) => r.grade !== null && r.grade < MIN_UI_GRADE);
-  const minGrade = Math.min(...table.filter((r) => r.grade !== null).map((r) => r.grade));
-  const unrelated = commit && !["same", "earlier"].includes(relate(commit).kind);
+  const low = table.filter((r) => r.grade < MIN_UI_GRADE);
   if (low.length > 0) {
+    const list = low.map((r) => `${r.surface} ${r.grade}`).join(", ");
     return {
       state: "fail",
-      detail: `${label}: ${low.map((r) => `${r.surface} ${r.grade}`).join(", ")} below ${MIN_UI_GRADE}`,
+      detail: `${label}: ${list} below ${MIN_UI_GRADE} (${counted})`,
       links: [],
       table,
     };
   }
-  if (ungraded.length > 0 || unrelated) {
-    const why = ungraded.length
-      ? `${ungraded.length} surface(s) not graded`
-      : "graded on a commit that is not in this one";
-    return { state: "missing", detail: `${label}: ${why}`, links: [], table };
+  if (rel && !["same", "earlier"].includes(rel.kind)) {
+    return {
+      state: "missing",
+      detail: `${label}: graded on another line of history`,
+      links: [],
+      table,
+    };
   }
   return {
     state: "pass",
-    detail: `${label}: ${table.length} surfaces, lowest grade ${minGrade}`,
+    detail: `${label}: ${counted}, lowest grade ${table[0].grade}`,
     links: [],
     table,
   };
@@ -538,81 +547,87 @@ export function collectEvidence({ sha, gh, git, grades = null, now }) {
     }
     return runCache.get(key);
   };
-  const jobsOf = (id) =>
-    json(["run", "view", String(id), "--json", "jobs", "--jq", ".jobs"]) ?? [];
+  const jobsOf = (id) => json(["run", "view", String(id), "--json", "jobs", "--jq", ".jobs"]) ?? [];
 
   let gradeTable = [];
   const gates = GATES.map((gate) => {
     const items = gate.items.map((item) => {
       let result;
-      switch (item.kind) {
-        case "run":
-          result = evaluateRunItem(runsFor(item), item, relate, jobsOf);
-          break;
-        case "nightlies":
-          result = evaluateNightlies(runsFor(item), item, relate);
-          break;
-        case "labelled":
-          result = evaluateLabelled(
-            json([
-              "issue",
-              "list",
-              "--label",
-              item.issueLabel,
-              "--state",
-              "open",
-              "--limit",
-              "100",
-              "--json",
-              "number,title,url",
-            ]),
-            item
-          );
-          break;
-        case "issue":
-          result = evaluateIssue(
-            json(["issue", "view", String(item.number), "--json", "state,url,closedAt"]),
-            item,
-            gate.who
-          );
-          break;
-        case "fragments":
-          result = evaluateFragments(
-            git(["ls-tree", "-r", "--name-only", sha, "--", "docs/changes"])
-              .split("\n")
-              .filter(Boolean)
-          );
-          break;
-        case "releasePr":
-          result = evaluateReleasePr(
-            json([
-              "pr",
-              "list",
-              "--base",
-              "main",
-              "--state",
-              "all",
-              "--search",
-              "chore: release in:title",
-              "--limit",
-              "20",
-              "--json",
-              "number,title,body,url,state",
-            ])
-          );
-          break;
-        case "grades": {
-          const g = evaluateGrades(grades?.doc ?? null, {
-            commit: grades?.commit ?? null,
-            relate,
-            source: grades?.source,
-          });
-          gradeTable = g.table;
-          result = { state: g.state, detail: g.detail, links: g.links };
-          break;
+      try {
+        switch (item.kind) {
+          case "run":
+            result = evaluateRunItem(runsFor(item), item, relate, jobsOf);
+            break;
+          case "nightlies":
+            result = evaluateNightlies(runsFor(item), item, relate);
+            break;
+          case "labelled":
+            result = evaluateLabelled(
+              json([
+                "issue",
+                "list",
+                "--label",
+                item.issueLabel,
+                "--state",
+                "open",
+                "--limit",
+                "100",
+                "--json",
+                "number,title,url",
+              ]),
+              item
+            );
+            break;
+          case "issue":
+            result = evaluateIssue(
+              json(["issue", "view", String(item.number), "--json", "state,url,closedAt"]),
+              item,
+              gate.who
+            );
+            break;
+          case "fragments":
+            result = evaluateFragments(
+              git(["ls-tree", "-r", "--name-only", sha, "--", "docs/changes"])
+                .split("\n")
+                .filter(Boolean)
+            );
+            break;
+          case "releasePr":
+            result = evaluateReleasePr(
+              json([
+                "pr",
+                "list",
+                "--base",
+                "main",
+                "--state",
+                "all",
+                "--search",
+                "chore: release in:title",
+                "--limit",
+                "20",
+                "--json",
+                "number,title,body,url,state",
+              ])
+            );
+            break;
+          case "grades": {
+            const g = evaluateGrades(grades?.doc ?? null, {
+              commit: grades?.commit ?? null,
+              relate,
+              source: grades?.source,
+            });
+            gradeTable = g.table;
+            result = { state: g.state, detail: g.detail, links: g.links };
+            break;
+          }
+          default:
+            throw new Error(`unknown evidence kind '${item.kind}'`);
         }
-        default:
-          throw new Error(`unknown evidence kind '${item.kind}'`);
+      } catch (err) {
+        if (!err?.stderr) throw err; // a bug, not an unreadable source
+        // One unreadable source (a workflow not yet on the default branch, say)
+        // must not hide the rest of the page.
+        result = { state: "missing", detail: `could not read it: ${firstLine(err)}`, links: [] };
       }
       return { label: item.label, ...result };
     });
@@ -631,142 +646,9 @@ export function collectEvidence({ sha, gh, git, grades = null, now }) {
     generated: now.toISOString(),
     gates,
     grades: gradeTable,
-    counts: Object.fromEntries(
-      STATES.map((s) => [s, gates.filter((g) => g.state === s).length])
-    ),
+    minGrade: MIN_UI_GRADE,
+    counts: Object.fromEntries(STATES.map((s) => [s, gates.filter((g) => g.state === s).length])),
   };
-}
-
-const LABEL = {
-  pass: "PASS",
-  fail: "FAIL",
-  pending: "RUNNING",
-  missing: "MISSING",
-  waiting: "WAITING",
-};
-
-const mdCell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
-const day = (iso) => (iso ? String(iso).slice(0, 10) : "");
-
-/** Render the evidence as one Markdown page. */
-export function renderMarkdown(ev) {
-  const lines = [
-    `# Release evidence for ${short(ev.sha)}`,
-    "",
-    `- Commit: \`${ev.sha}\` (${day(ev.date)}) ${mdCell(ev.subject)}`,
-    `- Generated: ${ev.generated}`,
-    `- Gates: ${STATES.filter((s) => ev.counts[s])
-      .map((s) => `${ev.counts[s]} ${LABEL[s].toLowerCase()}`)
-      .join(", ")}`,
-    "",
-    "| Gate | Result | Evidence | Detail | Run | Date |",
-    "| --- | --- | --- | --- | --- | --- |",
-  ];
-  for (const gate of ev.gates) {
-    gate.items.forEach((item, i) => {
-      const head = i === 0 ? `**${gate.id}** ${mdCell(gate.title)}` : "";
-      const links = item.links
-        .map((l) => (l.url ? `[${mdCell(l.text)}](${l.url})` : mdCell(l.text)))
-        .join(", ");
-      lines.push(
-        `| ${head} | ${LABEL[item.state]} | ${mdCell(item.label)} | ${mdCell(item.detail)} | ` +
-          `${links} | ${day(item.date)} |`
-      );
-    });
-  }
-  lines.push("", "## Product-run UI grades", "");
-  if (ev.grades.length === 0) {
-    lines.push("No merged UI review given.");
-  } else {
-    lines.push("| Surface | Grade | Previous | Reviewer's reason |", "| --- | --- | --- | --- |");
-    for (const g of ev.grades) {
-      lines.push(
-        `| ${mdCell(g.surface)} | ${g.grade ?? "-"} | ${g.previous ?? "-"} | ${mdCell(g.reason)} |`
-      );
-    }
-  }
-  return `${lines.join("\n")}\n`;
-}
-
-const esc = (s) =>
-  String(s ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-
-const safeUrl = (url) => (/^https:\/\//.test(String(url ?? "")) ? esc(url) : "");
-
-/** Render the evidence as one self-contained HTML page. */
-export function renderHtml(ev) {
-  const rows = ev.gates
-    .flatMap((gate) =>
-      gate.items.map((item, i) => {
-        const head =
-          i === 0
-            ? `<th rowspan="${gate.items.length}" scope="rowgroup">${esc(gate.id)}<br>` +
-              `<span class="t">${esc(gate.title)}</span></th>`
-            : "";
-        const links = item.links
-          .map((l) =>
-            safeUrl(l.url) ? `<a href="${safeUrl(l.url)}">${esc(l.text)}</a>` : esc(l.text)
-          )
-          .join(", ");
-        return (
-          `<tr>${head}<td class="s ${item.state}">${LABEL[item.state]}</td>` +
-          `<td>${esc(item.label)}</td><td>${esc(item.detail)}</td><td>${links}</td>` +
-          `<td>${esc(day(item.date))}</td></tr>`
-        );
-      })
-    )
-    .join("\n");
-  const grades =
-    ev.grades.length === 0
-      ? "<p>No merged UI review given.</p>"
-      : "<table><thead><tr><th>Surface</th><th>Grade</th><th>Previous</th>" +
-        "<th>Reviewer's reason</th></tr></thead><tbody>" +
-        ev.grades
-          .map(
-            (g) =>
-              `<tr><td>${esc(g.surface)}</td><td class="s ${
-                g.grade !== null && g.grade >= MIN_UI_GRADE ? "pass" : "fail"
-              }">${g.grade ?? "-"}</td><td>${g.previous ?? "-"}</td><td>${esc(g.reason)}</td></tr>`
-          )
-          .join("") +
-        "</tbody></table>";
-  const summary = STATES.filter((s) => ev.counts[s])
-    .map((s) => `${ev.counts[s]} ${LABEL[s].toLowerCase()}`)
-    .join(", ");
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Release evidence ${esc(short(ev.sha))}</title>
-<style>
-body{font:14px/1.45 system-ui,sans-serif;margin:2rem;color:#1d1d1f;background:#fff}
-table{border-collapse:collapse;margin:1rem 0;width:100%}
-th,td{border:1px solid #d0d0d5;padding:.35rem .5rem;text-align:left;vertical-align:top}
-th .t{font-weight:400}
-.s{font-weight:600;white-space:nowrap}
-.pass{color:#1a7f37}.fail{color:#cf222e}.pending,.missing{color:#9a6700}.waiting{color:#57606a}
-code{font-size:13px}
-</style>
-</head>
-<body>
-<h1>Release evidence for ${esc(short(ev.sha))}</h1>
-<p>Commit <code>${esc(ev.sha)}</code> (${esc(day(ev.date))}) ${esc(ev.subject)}<br>
-Generated ${esc(ev.generated)}. Gates: ${esc(summary)}.</p>
-<table>
-<thead><tr><th>Gate</th><th>Result</th><th>Evidence</th><th>Detail</th><th>Run</th><th>Date</th></tr></thead>
-<tbody>
-${rows}
-</tbody>
-</table>
-<h2>Product-run UI grades</h2>
-${grades}
-</body>
-</html>
-`;
 }
 
 /**
