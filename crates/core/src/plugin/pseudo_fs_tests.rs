@@ -7,9 +7,12 @@
 //! refusals at each layer: manifest validation, the load-time check, the
 //! run-time scope check, and the anchored open.
 
+#[cfg(unix)]
 use std::path::Path;
 
-use super::anchored_fs::{self, AnchoredError, WriteMode};
+#[cfg(unix)]
+use super::anchored_fs::AnchoredError;
+use super::anchored_fs::{self, WriteMode};
 use super::security::{check_declared_filesystem_path, PermissionError, PermissionSet};
 use super::{PluginExtensions, PluginPermission};
 
