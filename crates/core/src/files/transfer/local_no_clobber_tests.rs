@@ -4,7 +4,10 @@
 //! once, without retries, with an "already exists" refusal and leaves the
 //! file as it was. A confirmed Replace overwrites.
 
+use std::sync::Mutex;
+
 use super::*;
+use crate::files::transfer::{TransferDirection, TransferProgress, TransferStateTag};
 
 const KEPT: &[u8] = b"the file the user already had";
 
@@ -31,6 +34,36 @@ fn errors(events: &Events) -> Vec<String> {
         .collect()
 }
 
+fn content(len: usize) -> Vec<u8> {
+    (0..len).map(|i| (i % 251) as u8).collect()
+}
+
+fn s(p: &Path) -> String {
+    p.to_string_lossy().into_owned()
+}
+
+fn enqueue(reg: &TransferRegistry, id: &str, dest: &str) -> Arc<TransferHandle> {
+    reg.enqueue(
+        id,
+        LOCAL_TRANSFER_SESSION,
+        TransferDirection::Download,
+        "f",
+        dest,
+        0,
+    )
+}
+
+/// Poll `cond` (yielding to the executor) until it holds, bounded.
+async fn wait_for(cond: impl Fn() -> bool) {
+    for _ in 0..20_000 {
+        if cond() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    }
+    panic!("condition not reached");
+}
+
 /// Whether `dir` treats `CaseProbe` and `caseprobe` as one name.
 fn folds_case(dir: &Path) -> bool {
     std::fs::write(dir.join("CaseProbe"), b"").expect("probe");
@@ -53,7 +86,7 @@ fn spawn(
     tokio::task::JoinHandle<()>,
 ) {
     let reg = TransferRegistry::new();
-    let handle = enqueue(&reg, id, &s(dest), 0);
+    let handle = enqueue(&reg, id, &s(dest));
     handle.set_no_clobber(no_clobber);
     let (sink, events) = event_sink();
     let task = tokio::spawn(run_local_transfer(
