@@ -16,6 +16,10 @@
 //! A `RETR` whose data connection the client closes early is answered `426`,
 //! like a real server, so ranged reads can prove the control connection stays
 //! in step after cutting a transfer short.
+//!
+//! For the editor's staged save (#7740) it can also report a file's mode and
+//! kind (`MLST` with `UNIX.mode`, a `LIST` long name with the link count),
+//! change the mode (`SITE CHMOD`) and fail an upload half-way.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -46,6 +50,12 @@ pub(crate) struct MockFtpOptions {
     /// `RNTO` onto an existing file replaces it, as POSIX servers do (#7299).
     /// `false` refuses it with `553`, as a server that never overwrites does.
     pub rename_overwrites: bool,
+    /// Answer `MLST` with `type`, `size`, `modify` and `UNIX.mode` (#7740).
+    pub mlst: bool,
+    /// Answer `LIST <file>` with an `ls -l` style long name (#7740).
+    pub list: bool,
+    /// Accept `SITE CHMOD <octal> <path>` (#7740).
+    pub site_chmod: bool,
 }
 
 impl Default for MockFtpOptions {
@@ -57,6 +67,9 @@ impl Default for MockFtpOptions {
             cwd: true,
             refuse_return: false,
             rename_overwrites: false,
+            mlst: false,
+            list: false,
+            site_chmod: false,
         }
     }
 }
@@ -66,6 +79,42 @@ impl Default for MockFtpOptions {
 struct MockFile {
     data: Vec<u8>,
     mtime: String,
+    /// Its permission bits, as `MLST`/`LIST` report them.
+    mode: u32,
+    /// The path is a symbolic link (to a file of the same contents).
+    symlink: bool,
+    /// Its hard-link count, as `LIST` reports it.
+    links: u32,
+}
+
+impl MockFile {
+    fn new(data: Vec<u8>, mtime: &str) -> Self {
+        Self {
+            data,
+            mtime: mtime.to_string(),
+            mode: 0o644,
+            symlink: false,
+            links: 1,
+        }
+    }
+}
+
+/// What [`MockFtpServer::put_with`] stores beside the bytes (#7740).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MockMeta {
+    pub mode: u32,
+    pub symlink: bool,
+    pub links: u32,
+}
+
+impl Default for MockMeta {
+    fn default() -> Self {
+        Self {
+            mode: 0o644,
+            symlink: false,
+            links: 1,
+        }
+    }
 }
 
 /// A data transfer the server ran: the command, its path, and the byte offset
@@ -96,6 +145,9 @@ struct State {
     received: usize,
     /// Successful `RNFR`/`RNTO` pairs, probe files left out.
     renames: Vec<(String, String)>,
+    /// A `STOR` that receives bytes keeps only half of them and answers
+    /// `451`, as an upload cut off half-way does (#7740).
+    fail_stor: bool,
 }
 
 /// Whether `path` is one of the rename probe files a client writes once per
@@ -118,6 +170,9 @@ impl MockFtpServer {
         let port = listener.local_addr().expect("local addr").port();
         let state = Arc::new(Mutex::new(State::default()));
         let shared = state.clone();
+        // A port a finished test's server used may come back: forget what
+        // that server answered to the rename probe.
+        super::replace::forget_server(&Self::config_for(port));
         tokio::spawn(async move {
             while let Ok((control, _)) = listener.accept().await {
                 let state = shared.clone();
@@ -131,9 +186,13 @@ impl MockFtpServer {
 
     /// A plain-FTP config pointing at this server.
     pub(crate) fn config(&self) -> FtpConfig {
+        Self::config_for(self.port)
+    }
+
+    fn config_for(port: u16) -> FtpConfig {
         FtpConfig {
             host: "127.0.0.1".to_string(),
-            port: self.port,
+            port,
             username: "user".to_string(),
             password: Some("pass".to_string()),
             ..FtpConfig::default()
@@ -142,13 +201,28 @@ impl MockFtpServer {
 
     /// Store `data` at `path` with the `MDTM` timestamp `mtime`.
     pub(crate) fn put(&self, path: &str, data: &[u8], mtime: &str) {
-        self.lock().files.insert(
-            path.to_string(),
-            MockFile {
-                data: data.to_vec(),
-                mtime: mtime.to_string(),
-            },
-        );
+        self.lock()
+            .files
+            .insert(path.to_string(), MockFile::new(data.to_vec(), mtime));
+    }
+
+    /// Store `data` at `path` with the mode, kind and link count `meta`.
+    pub(crate) fn put_with(&self, path: &str, data: &[u8], meta: MockMeta) {
+        let mut file = MockFile::new(data.to_vec(), "20240101000000");
+        file.mode = meta.mode;
+        file.symlink = meta.symlink;
+        file.links = meta.links;
+        self.lock().files.insert(path.to_string(), file);
+    }
+
+    /// The permission bits of `path`, if it exists.
+    pub(crate) fn mode(&self, path: &str) -> Option<u32> {
+        self.lock().files.get(path).map(|f| f.mode)
+    }
+
+    /// Cut every later `STOR` that receives bytes off half-way (#7740).
+    pub(crate) fn fail_stor(&self, fail: bool) {
+        self.lock().fail_stor = fail;
     }
 
     /// Register the folder `path`, which `CWD` enters and where `PWD` then
@@ -207,6 +281,19 @@ impl MockFtpServer {
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().expect("mock state")
     }
+}
+
+/// `rwxr-xr-x` for the permission bits `mode`.
+fn rwx(mode: u32) -> String {
+    (0..9)
+        .map(|i| {
+            if mode & (0o400 >> i) == 0 {
+                '-'
+            } else {
+                ['r', 'w', 'x'][i % 3]
+            }
+        })
+        .collect()
 }
 
 async fn reply(w: &mut tokio::net::tcp::OwnedWriteHalf, line: &str) -> std::io::Result<()> {
@@ -405,10 +492,10 @@ async fn serve(
                             offset,
                         });
                     }
-                    let file = st.files.entry(arg.clone()).or_insert_with(|| MockFile {
-                        data: Vec::new(),
-                        mtime: "20240101000000".to_string(),
-                    });
+                    let file = st
+                        .files
+                        .entry(arg.clone())
+                        .or_insert_with(|| MockFile::new(Vec::new(), "20240101000000"));
                     // `APPE` keeps everything; `STOR` keeps the `REST` prefix,
                     // and drops the rest at once, as a real server does.
                     if command == "STOR" {
@@ -419,11 +506,13 @@ async fn serve(
                     }
                 }
                 let mut buf = vec![0u8; 64 * 1024];
+                let mut got = 0usize;
                 loop {
                     let n = conn.read(&mut buf).await.unwrap_or(0);
                     if n == 0 {
                         break;
                     }
+                    got += n;
                     {
                         let mut st = state.lock().expect("mock state");
                         if !is_probe(&arg) {
@@ -437,7 +526,20 @@ async fn serve(
                         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
                     }
                 }
-                reply(&mut w, "226 transfer complete").await?;
+                let cut = {
+                    let mut st = state.lock().expect("mock state");
+                    let cut = st.fail_stor && got > 0 && !is_probe(&arg);
+                    if let Some(file) = st.files.get_mut(&arg).filter(|_| cut) {
+                        let keep = file.data.len() - got + got / 2;
+                        file.data.truncate(keep);
+                    }
+                    cut
+                };
+                if cut {
+                    reply(&mut w, "451 local error: transfer cut off").await?;
+                } else {
+                    reply(&mut w, "226 transfer complete").await?;
+                }
             }
             "RNFR" => {
                 if state.lock().expect("mock state").files.contains_key(&arg) {
@@ -474,6 +576,73 @@ async fn serve(
                     Some(_) => reply(&mut w, "250 deleted").await?,
                     None => reply(&mut w, "550 no such file").await?,
                 }
+            }
+            "MLST" if options.mlst => {
+                let file = state.lock().expect("mock state").files.get(&arg).cloned();
+                match file {
+                    Some(file) => {
+                        let kind = if file.symlink {
+                            "OS.unix=slink"
+                        } else {
+                            "file"
+                        };
+                        let out = format!(
+                            "250-Listing {arg}\r\n type={kind};size={};modify={};UNIX.mode={:04o}; {arg}\r\n250 End\r\n",
+                            file.data.len(),
+                            file.mtime,
+                            file.mode
+                        );
+                        w.write_all(out.as_bytes()).await?;
+                    }
+                    None => reply(&mut w, "550 no such file").await?,
+                }
+            }
+            "LIST" if options.list => {
+                let file = state.lock().expect("mock state").files.get(&arg).cloned();
+                // On a refusal keep the data listener, as for `RETR`.
+                let Some(file) = file else {
+                    reply(&mut w, "550 no such file").await?;
+                    continue;
+                };
+                let Some(listener) = data_listener.take() else {
+                    reply(&mut w, "425 no data connection").await?;
+                    continue;
+                };
+                let name = arg.rsplit('/').next().unwrap_or(&arg);
+                let line = format!(
+                    "{}{} {:>3} user group {:>8} Jan 01  2024 {name}{}\r\n",
+                    if file.symlink { 'l' } else { '-' },
+                    rwx(file.mode),
+                    file.links,
+                    file.data.len(),
+                    if file.symlink { " -> target" } else { "" },
+                );
+                reply(&mut w, "150 opening data connection").await?;
+                let (mut conn, _) = listener.accept().await?;
+                let _ = conn.write_all(line.as_bytes()).await;
+                let _ = conn.shutdown().await;
+                drop(conn);
+                reply(&mut w, "226 transfer complete").await?;
+            }
+            "SITE" if options.site_chmod => {
+                let mut parts = arg.splitn(3, ' ');
+                let verb = parts.next().unwrap_or("").to_ascii_uppercase();
+                let mode = parts.next().and_then(|m| u32::from_str_radix(m, 8).ok());
+                let path = parts.next().unwrap_or("");
+                let answer = match (verb.as_str(), mode) {
+                    ("CHMOD", Some(mode)) => {
+                        let mut st = state.lock().expect("mock state");
+                        match st.files.get_mut(path) {
+                            Some(file) => {
+                                file.mode = mode;
+                                "200 SITE CHMOD command ok"
+                            }
+                            None => "550 no such file",
+                        }
+                    }
+                    _ => "500 unknown SITE command",
+                };
+                reply(&mut w, answer).await?;
             }
             "PWD" | "XPWD" => {
                 reply(&mut w, &format!("257 \"{cwd}\" is the current directory")).await?

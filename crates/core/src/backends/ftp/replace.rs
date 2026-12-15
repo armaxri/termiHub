@@ -47,6 +47,16 @@ fn server_key(config: &FtpConfig) -> ServerKey {
     (config.host.clone(), config.port, config.username.clone())
 }
 
+/// Forget what the server of `config` answered to the rename probe. A test's
+/// mock server can get the port of one an earlier test used.
+#[cfg(test)]
+pub(super) fn forget_server(config: &FtpConfig) {
+    overwrite_memo()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(&server_key(config));
+}
+
 /// The folder of a remote path (`""` for a bare name, `/` for the root).
 fn folder_of(path: &str) -> &str {
     match path.rfind('/') {
