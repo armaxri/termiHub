@@ -374,7 +374,12 @@ fn the_appimage_folder_is_refused() {
     let appimage = apps.join("termiHub.AppImage");
     std::fs::write(&appimage, b"appimage").unwrap();
     // Inside an AppImage the executable runs from a temporary mount.
-    let mount = fake.tmp.path().join(".mount_termiHx").join("usr").join("bin");
+    let mount = fake
+        .tmp
+        .path()
+        .join(".mount_termiHx")
+        .join("usr")
+        .join("bin");
     let exe = mount.join("termihub");
     let locations =
         ProtectedLocations::new(Some(&fake.home()), None).with_install(&exe, Some(&appimage));
@@ -405,8 +410,7 @@ fn a_symlinked_install_protects_the_link_and_its_target() {
     let dir_link = fake.tmp.path().join("install-link");
     std::os::unix::fs::symlink(&real, &dir_link).unwrap();
 
-    let locations =
-        ProtectedLocations::new(Some(&fake.home()), None).with_install(&link_exe, None);
+    let locations = ProtectedLocations::new(Some(&fake.home()), None).with_install(&link_exe, None);
     for root in [bin.clone(), real.clone(), dir_link.clone()] {
         assert_refused(
             check_with(&fake.home(), &root, &locations),
