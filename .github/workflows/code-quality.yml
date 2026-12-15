@@ -542,7 +542,7 @@ jobs:
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           # The sidecar has its own lockfile/target, separate from the workspace.
-          workspaces: rdp-sidecar
+          workspaces: crates/rdp-sidecar
           # Same reader/writer split as the other Rust jobs: only develop/main
           # (push events) write the cache; PRs restore it read-only.
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}

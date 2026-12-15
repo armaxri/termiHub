@@ -18,7 +18,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const WORKFLOWS = ".github/workflows";
 
 /** Top-level repository directories a step can name by a relative path. */
-const REPO_DIRS = ["scripts", "tests", "src-tauri", "src", "docs", "core", "agent", ".github"];
+const REPO_DIRS = ["scripts", "tests", "app", "crates", "docs", "examples", ".github"];
 const REPO_PATH = new RegExp(
   String.raw`(?<![\w$/.~-])(?:\./)?((?:${REPO_DIRS.map((d) => d.replace(".", "\\.")).join("|")})/[\w./*-]*[\w*])`,
   "g"

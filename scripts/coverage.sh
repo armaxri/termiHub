@@ -136,7 +136,7 @@ fi
 #     A second pass measures it; the filter keeps only its own sources, since
 #     the pass also reports its path dependencies (core, the vendored IronRDP
 #     forks) and core is already owned by the workspace report.
-echo "=== RDP sidecar coverage (cargo llvm-cov --manifest-path rdp-sidecar) ==="
+echo "=== RDP sidecar coverage (cargo llvm-cov --manifest-path crates/rdp-sidecar) ==="
 if [ "$DRY_RUN" -eq 1 ]; then
     echo "  [dry-run] skipping: cargo llvm-cov --manifest-path crates/rdp-sidecar/Cargo.toml --no-report"
 else

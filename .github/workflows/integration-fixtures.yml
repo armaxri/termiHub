@@ -204,7 +204,7 @@ jobs:
           # The RDP sidecar is a workspace-excluded crate with its own target dir.
           workspaces: |
             . -> target
-            rdp-sidecar -> target
+            crates/rdp-sidecar -> target
           # Reader/writer split (#3328): only develop/main runs (push, nightly,
           # dispatch) save; a run dispatched on any other branch restores the
           # shared cache but never writes, so it cannot evict the shared ones.
