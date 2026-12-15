@@ -381,7 +381,7 @@ testing spreads across sessions and machines one suite at a time.
 ### 5.1 Session Planning
 
 The manual gate is the **Release-gating manual checklist** in
-[`docs/testing.md`](testing.md#release-gating-manual-checklist): one list of
+[`docs/testing/manual.md`](testing/manual.md#release-gating-manual-checklist): one list of
 guided-manual suites (the YAML corpus was retired in #919). Counts are not
 committed here (#4070) — every test-automation PR would otherwise rewrite the
 same total row and conflict with the next. List the current tests with:

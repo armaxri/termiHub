@@ -297,7 +297,7 @@ fixtures), WSL Live (Windows), Windows SSH Host and Release Check (Windows .cmd)
 touches their path filters (the `paths:` lists in each workflow). **Coverage** (the
 blocking unit-coverage ratchet) runs nightly on `develop` (dispatched, see
 [Scheduled lanes](#scheduled-lanes-stay-dark-until-they-reach-main)), on every push to
-`main` and on demand, not per merge (see [Testing](testing.md)).
+`main` and on demand, not per merge (see [Testing → Coverage](testing/coverage.md)).
 
 On `develop` a run is never cancelled; pushes that arrive while it runs collapse into one
 pending run on the newest commit (see the concurrency rule below), so **a develop run
@@ -313,7 +313,8 @@ lane (a release also requires them green on the exact release commit, see
 ([`wsl-live.yml`](../.github/workflows/wsl-live.yml)) against a real WSL distribution;
 and **Plugin Sandbox Hardening**
 ([`plugin-sandbox-nightly.yml`](../.github/workflows/plugin-sandbox-nightly.yml)), which
-fuzzes the plugin IPC protocol and runs the plugin sandbox performance gate. The weekly
+fuzzes the plugin IPC protocol and runs the plugin sandbox performance gate (see
+[Plugin sandbox hardening](testing/performance.md#plugin-sandbox-hardening-nightly)). The weekly
 **Vendored Forks** upstream-drift job keeps one `supply-chain` tracking issue current (see
 [Vendored forks](supply-chain.md#vendored-forks)).
 
@@ -727,7 +728,7 @@ This starts:
 The dev port comes from the gitignored `dev.local.json` (`dev_port`, default `1420`), so
 several checkouts can run the app at once without competing for the port. `dev.sh` also
 frees a stale port and accepts a one-off override (`./scripts/dev.sh 1499`). A bare
-`pnpm tauri dev` reads the same port but starts no dev agent. See [Testing](testing.md) for
+`pnpm tauri dev` reads the same port but starts no dev agent. See [Testing → Parallel test isolation](testing/parallel-isolation.md) for
 running tests in several checkouts in parallel.
 
 Frontend changes appear instantly. Rust backend changes trigger a recompile and restart.
@@ -1100,13 +1101,13 @@ pnpm build
 # Rust linting (workspace-wide)
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-# System / E2E tests (Python bridge harness — see docs/testing.md for setup)
+# System / E2E tests (Python bridge harness — see docs/testing/system-harness.md for setup)
 ./scripts/test-system-py.sh -m integration
 ```
 
 ### Manual Testing
 
-Manual tests are guided-manual pytests (`@pytest.mark.manual` in `tests/system/tests/`). Adding or deleting one needs no doc update: counts are deliberately not committed anywhere, so test-automation PRs never conflict on them. List them with `./pytest.sh --collect-only -q -m manual` from `tests/system/`.
+Manual tests are guided-manual pytests (`@pytest.mark.manual` in `tests/system/tests/`). Adding or deleting one needs no doc update: counts are deliberately not committed anywhere, so test-automation PRs never conflict on them. List them with `./pytest.sh --collect-only -q -m manual` from `tests/system/`. See [Manual testing](testing/manual.md) for how to run them.
 
 For UI changes, test at minimum:
 
@@ -1592,7 +1593,7 @@ a warning:
 | Versions                      | All seven version files agree and the Tauri npm packages match their Rust crates (`--versions-only` runs just this)                                                                                                                                                                                                            |
 | Changelog                     | A dated `## [X.Y.Z] - YYYY-MM-DD` section; stale `[Unreleased]` items and leftover `docs/changes/` fragments are warnings                                                                                                                                                                                                      |
 | Marketing drafts              | A warning when a `docs/marketing/*.md` draft's "Last verified" commit is behind `HEAD` (commits that touch only `docs/marketing/` do not count): re-verify it before folding it into `README.md` / `CHANGELOG.md`                                                                                                              |
-| Unit tests, coverage, quality | `pnpm test`, `cargo test --workspace`, the [coverage ratchet](testing.md) and `scripts/check.sh`                                                                                                                                                                                                                               |
+| Unit tests, coverage, quality | `pnpm test`, `cargo test --workspace`, the [coverage ratchet](testing/coverage.md#coverage-ratchet) and `scripts/check.sh`                                                                                                                                                                                                     |
 | Git state                     | A clean tree on `main` or `release/*` that contains `origin/main` (`scripts/internal/release-main-ancestry.mjs`; otherwise the release PR into `main` conflicts, so merge `main` back into `develop` first)                                                                                                                    |
 | Integration / system tests    | The [release integration gate](#release-integration-gate), run locally: green Release Candidate, Update Rehearsal, Code Quality, Build, Dev Build and Security Audit runs on `HEAD`. Needs `gh`, logged in, and `HEAD` pushed. On failure it prints the exact `gh workflow run … --ref …` commands                             |
 | TODO/FIXME/HACK markers       | No comment marker in shipped source (`src`, `src-tauri/src`, `core/src`, `agent/src`, `plugin-api/src`, `rdp-sidecar/src`) unless it is listed, with a reason, in [`scripts/release-marker-allowlist.json`](../scripts/release-marker-allowlist.json). An allowlist entry that no longer matches any marker also fails         |
@@ -1910,8 +1911,8 @@ full build on the release commit: fix it and re-tag.
 On `develop`, Dev Build also builds the app with the test bridge (job **Test App**,
 `test-app-build`) when a push changed app or test code, and stages it as the workflow
 artifact `test-app-linux-x64` for the
-[post-merge smoke](testing.md) and the
-[product run](testing.md). It is never a release asset:
+[post-merge smoke](testing/ci.md#post-merge-smoke) and the
+[product run](testing/product-run.md#product-run-in-ci). It is never a release asset:
 Publish Dev Release does not wait for it, downloads only the `app-*` and `agent-*`
 artifacts, and `dev-release-publish.sh` refuses any file that is not a dev installer or an
 agent binary. A failed Test App job still fails the Dev Build run.
@@ -1952,7 +1953,7 @@ integration) and the integration coverage gap for the release commit, and it upl
 a `release-coverage` artifact. It uses the release commit's Coverage push run for the
 unit numbers, so when that run is missing the summary says so and prints the
 `gh workflow run coverage.yml` command. It never blocks the release. See
-[Testing](testing.md).
+[Testing → Release coverage summary](testing/coverage.md#release-coverage-summary-advisory).
 
 **Integration-fixtures push path filter.** The fixture lane never runs on a PR. It runs on
 pushes to `develop` that touch the code its suites drive (the `paths:` list in
@@ -2527,7 +2528,7 @@ the whole path on CI with a throw-away key and a loopback feed: an AppImage, a m
 a Windows MSI update from `N` to `N+1` in place and a tampered `latest.json` is refused (the MSI
 leg relies on a test-bridge-only seam that carries the test identity across the installer
 restart; release builds keep refusing isolated instances) (see
-[Testing](testing.md)). It runs after a
+[Testing → In-app update rehearsal](testing/native-lanes.md#in-app-update-rehearsal)). It runs after a
 `develop` push on the updater path and weekly as a scheduled lane; dispatch it on your
 branch after changing anything on the updater path.
 
