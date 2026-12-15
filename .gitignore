@@ -31,16 +31,6 @@ tests/reports/*
 .claude/*
 !.claude/CLAUDE.md
 !.claude/settings.json
-# graft integration helpers are shared tooling; personal helpers stay local.
-!.claude/helpers
-.claude/helpers/*
-!.claude/helpers/graft-hooks.cjs
-!.claude/helpers/graft-statusline.cjs
-# Project skills are shared; personal skills under .claude/skills/ stay local.
-!.claude/skills
-.claude/skills/*
-!.claude/skills/sync-concept
-!.claude/skills/graft
 # Project agents are shared; personal agents under .claude/agents/ stay local.
 !.claude/agents
 .claude/agents/*
@@ -65,9 +55,6 @@ AUX
 # Lock files from other package managers (we use pnpm)
 package-lock.json
 yarn.lock
-
-# Concept mockup screenshot previews (generated)
-docs/concepts/_assets/.preview/
 
 # Python bytecode (e.g. scripts/*.py imported by tests)
 __pycache__/
@@ -101,15 +88,6 @@ tests/system/test-inventory.json
 
 # Generated when the host-loader round-trip test builds its cdylib fixture (#1995)
 core/tests/fixtures/test-plugin/Cargo.lock
-
-# graft's local graph cache — regenerable, not committed (run `graft build`).
-# NOTE: keep this pattern exactly `graft/` (unanchored). `graft build` re-appends
-# this literal line on every run when it's absent; anchoring it to /graft/ makes
-# graft think it's missing and re-append, dirtying the tree each build.
-graft/
-# The unanchored pattern above also matches the *tracked* skill dir at
-# .claude/skills/graft/ — re-admit it so the graft skill stays under version control.
-!.claude/skills/graft/
 
 # Generated third-party notices (PKG-009): produced at release time by
 # `pnpm notices:generate` and bundled via src-tauri/tauri.notices.conf.json.
