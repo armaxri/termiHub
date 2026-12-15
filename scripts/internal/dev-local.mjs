@@ -10,8 +10,7 @@
  *
  * Precedence for every value: an explicit **environment variable** wins (so
  * `scripts/dev.sh` and CI keep overriding), then the `dev.local.json` key, then
- * a built-in default that reproduces the historical single-checkout behaviour
- * exactly. A missing or malformed file is therefore never an error — it just
+ * the built-in single-checkout defaults. A missing or malformed file is therefore never an error — it just
  * means "use the defaults", which is the fresh-clone / CI case.
  */
 

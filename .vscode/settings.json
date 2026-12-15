@@ -31,11 +31,6 @@
     "editor.defaultFormatter": "rust-lang.rust-analyzer"
   },
 
-  // File associations
-  "files.associations": {
-    "*.css": "css"
-  },
-
   // Exclude build artifacts from search
   "search.exclude": {
     "**/node_modules": true,

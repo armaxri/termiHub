@@ -186,7 +186,6 @@ const HARNESS_READ_FILES = new Set([
   "scripts/test.sh",
   "scripts/test-system-py.sh",
 ]);
-const HARNESS_READ_PATTERN = /^examples\/dev\d+\.dev\.local\.json$/;
 
 const DEP_FILES = new Set([
   "Cargo.lock",
@@ -312,11 +311,7 @@ export function classify(paths, { commentOnly = new Set() } = {}) {
     // computed paths inside the checked modules, so a list derived from the
     // tests would drift; the whole tree (incl. its .md) is the safe set.
     if (path.startsWith("scripts/")) flags.frontend = true;
-    if (
-      startsWithAny(path, HARNESS_READ_ROOTS) ||
-      HARNESS_READ_FILES.has(path) ||
-      HARNESS_READ_PATTERN.test(path)
-    ) {
+    if (startsWithAny(path, HARNESS_READ_ROOTS) || HARNESS_READ_FILES.has(path)) {
       flags.harness = true;
     }
     if (DEP_FILES.has(basename(path)) && !path.startsWith("rdp-sidecar/")) flags.deps = true;

@@ -1,18 +1,13 @@
 # Logs
 logs
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
 pnpm-debug.log*
-lerna-debug.log*
 
 node_modules
 dist
-dist-ssr
 *.local
 dev.local.json
-# Product-run setup input (#5518); the template is product-run.local.json.example.
+# Product-run setup input; the template is product-run.local.json.example.
 product-run.local.json
 .dev-agent/
 coverage
@@ -36,10 +31,6 @@ tests/reports/*
 .claude/agents/*
 !.claude/agents/ui-design.md
 !.claude/agents/state-machine.md
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
 *.sw?
 
 # Cargo workspace target directory
@@ -60,39 +51,30 @@ yarn.lock
 __pycache__/
 *.pyc
 
-# Generated data-testid catalog — a local, regenerated reference for system-test
-# authors, NOT committed. A single global committed file went stale on every
-# open branch whenever any testid changed on develop, breaking unrelated PRs'
-# CI (#1528). CI regenerates and verifies coverage instead of diffing it.
+# Generated data-testid catalog: a local reference for system-test authors. A
+# committed copy would go stale on every branch; CI regenerates it instead.
 tests/system/testid-catalog.md
 
-# Generated test-inventory + coverage-gap report (#1950) — a local, regenerated
-# reference like the testid catalog above, NOT committed: a single committed file
-# goes stale on every branch the moment any test changes on develop (#1528). CI
-# regenerates it in a non-blocking step instead of diffing it.
+# Generated test-inventory + coverage-gap report: local, like the testid catalog.
 tests/system/test-inventory.md
 tests/system/test-inventory.json
 
-# RDP sidecar (#1747) is an excluded crate with its own target dir
+# RDP sidecar is an excluded crate with its own target dir
 /rdp-sidecar/target/
 
-# Sidecar binaries staged for Tauri `externalBin` bundling: the RDP helper
-# (#1754, scripts/build-rdp-sidecar.sh --tauri-externalbin) and the plugin runner
-# (#4202, scripts/build-plugin-runner.sh --tauri-externalbin); never checked in. The
-# sideloaded Windows ConPTY host (binaries/conpty/, #4121) is staged here too, by
-# scripts/internal/fetch-conpty.sh. The
-# directory itself is kept (via .gitkeep) because core/build.rs watches it: a
-# missing watched path makes cargo rebuild termihub-core every time (#3909).
+# Sidecar binaries staged for Tauri `externalBin` bundling (build-rdp-sidecar,
+# build-plugin-runner, internal/fetch-conpty.sh); never checked in. The directory
+# stays (via .gitkeep) because core/build.rs watches it.
 /src-tauri/binaries/*
 !/src-tauri/binaries/.gitkeep
 
-# Generated when the host-loader round-trip test builds its cdylib fixture (#1995)
+# Generated when the host-loader round-trip test builds its cdylib fixture
 core/tests/fixtures/test-plugin/Cargo.lock
 
 # Generated third-party notices: produced at release time by
 # `pnpm notices:generate` and bundled via src-tauri/tauri.notices.conf.json.
 /src-tauri/resources/THIRD_PARTY_NOTICES.txt
 
-# Generated Windows MSI version fragment (#4283): written by
+# Generated Windows MSI version fragment, written by
 # scripts/internal/msi-version.mjs --config-out on the Release workflow's Windows leg.
 /src-tauri/tauri.wix-version.conf.json

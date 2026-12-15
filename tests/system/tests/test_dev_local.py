@@ -418,19 +418,9 @@ def test_dev0_named_config_offset_zero_is_consistent(tmp_path):
     assert dev_local.compose_project(tmp_path) == "termihub-test-0"
 
 
-@pytest.mark.parametrize(
-    "committed",
-    [
-        "default.dev.local.json",
-        "examples/dev0.dev.local.json",
-        "examples/dev1.dev.local.json",
-        "examples/dev2.dev.local.json",
-        "examples/dev3.dev.local.json",
-    ],
-)
-def test_committed_configs_are_self_consistent(tmp_path, committed):
-    """Every shipped config must pass the self-check (guards against over-strictness)."""
-    raw = json.loads((dev_local.REPO_ROOT / committed).read_text(encoding="utf-8"))
+def test_committed_config_is_self_consistent(tmp_path):
+    """The shipped default config must pass the self-check (guards against over-strictness)."""
+    raw = json.loads((dev_local.REPO_ROOT / "default.dev.local.json").read_text(encoding="utf-8"))
     _write(tmp_path, {k: v for k, v in raw.items() if not k.startswith("_")})
     # Must not raise.
     dev_local.port_offset(tmp_path)

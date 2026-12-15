@@ -92,13 +92,6 @@ range). With offset `1000` the SSH containers move to `3201…3211`, telnet to
 `3301`, and the network-tools HTTP target to `9080`; offset `2000` moves them to
 `4201…`, `4301`, `10080`; offset `3000` to `5201…`, `5301`, `11080`.
 
-Rather than hand-editing values, copy a ready-made row from the committed
-examples — one fully-filled, non-colliding file per checkout:
-
-```bash
-cp examples/dev0.dev.local.json dev.local.json   # or dev1 / dev2 / dev3
-```
-
 ## Running the app in a parallel checkout
 
 Both launch paths honour this checkout's `dev_port`, so neither one collides
@@ -244,7 +237,7 @@ stale fixture containers **before** bring-up, so a normal run self-heals:
 
 - the Python harness (`ComposeFixture.ensure` → `reap_stale_fixtures`, run once
   per pytest process), and
-- `scripts/test-system-linux.sh` (just before `compose up`).
+- `scripts/test-system.sh` (just before `compose up`).
 
 The reap is scoped **strictly** to this checkout via the
 `com.docker.compose.project=<compose_project>` label, so with up to ten parallel

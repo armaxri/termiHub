@@ -22,7 +22,7 @@ const config: KnipConfig = {
   entry: [
     ...(production ? ["src/main.tsx!"] : []),
     "src/**/*.test.{ts,tsx}",
-    // Loaded dynamically in E2E/dev builds only (never statically imported).
+    // Loaded dynamically in test/dev builds only (never statically imported).
     "src/testbridge/**/*.{ts,tsx}!",
     // Shared test doubles/harnesses; consumed by the test files above.
     "src/test/**/*.{ts,tsx}",

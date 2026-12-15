@@ -481,7 +481,7 @@ def _runtime_works(cmd: str) -> bool:
 
 # ── Pre-run stale-fixture reaper ──────────────────────────────────────────────
 # A normal run tears its compose containers down via the run script's EXIT trap
-# (``scripts/test-system-linux.sh``) — but a crash, a ``SIGKILL``, or
+# (``scripts/test-system.sh``) — but a crash, a ``SIGKILL``, or
 # ``--keep-infra`` bypasses that trap, leaving this checkout's containers behind
 # to pin the Docker VM. On the *next* run those orphans cause flaky cross-run
 # failures (a wedged sshd the fresh run silently reuses, a name still held). The

@@ -33,10 +33,10 @@ The test infrastructure supports Podman as a drop-in replacement for Docker:
 
 ```bash
 # Auto-detection: the test scripts detect Podman when Docker is not available
-./scripts/test-system-linux.sh
+./scripts/test-system.sh
 
 # Force Podman explicitly
-CONTAINER_CMD=podman ./scripts/test-system-linux.sh
+CONTAINER_CMD=podman ./scripts/test-system.sh
 
 # Or run compose commands directly with Podman
 podman compose -f tests/docker/docker-compose.yml up -d
@@ -296,7 +296,7 @@ Or via the orchestration scripts, which start the `ftp` profile and run the
 suite alongside the other Docker integration tests:
 
 ```bash
-./scripts/test-system-linux.sh   --with-ftp    # or --with-all
+./scripts/test-system.sh         --with-ftp    # or --with-all
 ./scripts/test-system-windows.sh --with-ftp
 ```
 

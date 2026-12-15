@@ -11,8 +11,6 @@
 *.json text eol=lf
 *.html text eol=lf
 *.css text eol=lf
-*.scss text eol=lf
-*.vue text eol=lf
 
 # Documentation
 *.md text eol=lf
@@ -21,8 +19,6 @@
 # Configuration files
 *.yml text eol=lf
 *.yaml text eol=lf
-*.conf text eol=lf
-*.config text eol=lf
 *.ini text eol=lf
 *.gitignore text eol=lf
 *.gitattributes text eol=lf
@@ -30,7 +26,6 @@
 
 # Shell scripts
 *.sh text eol=lf
-*.bash text eol=lf
 
 # Python scripts
 *.py text eol=lf
@@ -40,7 +35,6 @@ Dockerfile text eol=lf
 docker-compose.yml text eol=lf
 
 # Windows-specific files (use CRLF)
-*.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 
@@ -55,7 +49,6 @@ docker-compose.yml text eol=lf
 *.woff binary
 *.woff2 binary
 *.ttf binary
-*.eot binary
 *.exe binary
 *.dll binary
 *.so binary
@@ -66,9 +59,7 @@ docker-compose.yml text eol=lf
 *.tar binary
 *.gz binary
 *.bz2 binary
-*.7z binary
 *.termihub-plugin binary
-*.rar binary
 
 # ts-rs-generated TypeScript DTOs. `cargo test` rewrites these on every platform
 # (incl. the Windows matrix leg), so pin LF explicitly to keep the checked-in
@@ -76,6 +67,5 @@ docker-compose.yml text eol=lf
 src/types/generated/** text eol=lf
 
 # Lock files (preserve exactly as-is)
-package-lock.json binary
 pnpm-lock.yaml -text
 Cargo.lock -text

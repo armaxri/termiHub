@@ -10,7 +10,6 @@
   "scripts": {
     "dev": "vite",
     "build": "node --max-old-space-size=2048 node_modules/typescript/bin/tsc -p tsconfig.build.json && node scripts/internal/vite-build.mjs",
-    "preview": "vite preview",
     "tauri": "node scripts/internal/tauri.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
