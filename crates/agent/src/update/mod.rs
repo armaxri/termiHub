@@ -54,6 +54,8 @@ use termihub_core::agent_update_checksum as checksum;
 mod coordinate;
 mod download;
 mod github;
+#[cfg(unix)]
+mod rollback;
 mod signature;
 mod staged;
 use signature::SignaturePolicy;
@@ -75,9 +77,21 @@ use crate::session::manager::SessionManager;
 use crate::state::persistence::AgentState;
 
 pub use apply::{
-    cleanup_stale_update_backup, confine_to_staging, prune_applied_pending_update,
-    should_apply_deferred_update, StagingConfinementError, SystemUpdateApplier, UpdateApplier,
+    confine_to_staging, prune_applied_pending_update, should_apply_deferred_update,
+    StagingConfinementError, SystemUpdateApplier, UpdateApplier,
 };
+#[cfg(unix)]
+pub use rollback::{cleanup_stale_update_backup, guard_update_boot};
+
+/// Non-Unix: no in-place binary swap, so no backup to clean up.
+#[cfg(not(unix))]
+pub fn cleanup_stale_update_backup(_exe: &std::path::Path) {}
+
+/// Non-Unix: no in-place binary swap, so no update boot to roll back.
+#[cfg(not(unix))]
+pub fn guard_update_boot() -> anyhow::Result<()> {
+    Ok(())
+}
 pub use build_version::{check_pin_matches_desktop, VersionPolicyError};
 #[cfg(test)]
 pub use build_version::{VersionPolicy, MARKER_PREFIX as BUILD_VERSION_MARKER_PREFIX};

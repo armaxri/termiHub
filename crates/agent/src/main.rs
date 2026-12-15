@@ -190,6 +190,7 @@ async fn run() -> anyhow::Result<()> {
             // level and target (#2854).
             init_tracing(StderrLogFormat::Framed, file_log::AgentRole::Stdio);
 
+            update::guard_update_boot()?;
             let shutdown = setup_shutdown_signal();
             let allow_self_update = self_update_enabled(&args);
             let update_strategy = update_strategy_from_args(&args);
@@ -198,6 +199,7 @@ async fn run() -> anyhow::Result<()> {
         }
         "--listen" => {
             init_tracing(StderrLogFormat::Plain, file_log::AgentRole::Listen);
+            update::guard_update_boot()?;
 
             // The listen address is optional; skip it (and any other flags) when
             // resolving the address so `--allow-self-update` is not mistaken for it.

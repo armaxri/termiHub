@@ -36,6 +36,14 @@ pub const AGENT_CHECKSUM_EXT: &str = "sha256";
 /// behind the `agent-update-signing` feature.
 pub const AGENT_SIGNATURE_EXT: &str = "sig";
 
+/// Suffix of the backup that keeps the previous agent binary next to the
+/// installed one while a new binary is proven (`<path>.previous`).
+///
+/// The desktop's deploy and the agent's own self-update both keep the backup
+/// under this one name, so either side can find and restore what the other
+/// left behind (#5207, #7667).
+pub const AGENT_BACKUP_SUFFIX: &str = ".previous";
+
 /// Every platform suffix an agent binary is published for, in release order.
 pub const AGENT_ASSET_SUFFIXES: &[&str] = &[
     "linux-x64",

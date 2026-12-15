@@ -112,7 +112,8 @@ pub struct InstallPlan {
 }
 
 /// Suffix of the previous-binary backup on POSIX hosts (`<path>.previous`).
-pub const POSIX_BACKUP_SUFFIX: &str = ".previous";
+/// The agent's self-update keeps its backup under the same name (#7667).
+pub const POSIX_BACKUP_SUFFIX: &str = termihub_core::agent_release_asset::AGENT_BACKUP_SUFFIX;
 
 /// File name of the previous-binary backup on Windows hosts. It keeps the
 /// `.exe` extension so `cmd`/PowerShell can still run it with `--version`.
