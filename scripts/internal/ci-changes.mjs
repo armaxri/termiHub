@@ -156,7 +156,6 @@ const FRONTEND_FILES = new Set([
   "vitest.config.ts",
   ".config/eslint.config.js",
   ".config/knip.ts",
-  ".prettierrc",
   ".prettierignore",
 ]);
 
