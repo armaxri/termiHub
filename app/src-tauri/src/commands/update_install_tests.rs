@@ -459,3 +459,203 @@ fn the_error_serializes_as_kind_and_message() {
         serde_json::json!({ "kind": "versionMismatch", "message": "Update refused: x" })
     );
 }
+
+// ── network bounds (#7670) ──────────────────────────────────────────────────
+
+mod network_bounds {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use base64::Engine as _;
+    use tauri::test::MockRuntime;
+    use tauri_plugin_updater::{Updater, UpdaterExt};
+
+    use super::super::{bounded_updater, classify_updater_error, UpdateStage, UpdaterTimeouts};
+    use super::AppUpdateErrorKind;
+    use crate::commands::test_http_server::{Route, TestServer};
+
+    /// The public minisign test vector (payload `test`, no signed version),
+    /// as the updater plugin's own tests use it.
+    const PUBLIC_KEY: &str = "untrusted comment: minisign public key E7620F1842B4E81F\nRWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
+    const SIGNATURE: &str = "untrusted comment: signature from minisign secret key\nRUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=\ntrusted comment: timestamp:1633700835\tfile:test\tprehashed\nwLMDjy9FLAuxZ3q4NlEvkgtyhrr0gtTu6KC4KBJdITbbOeAi1zBIYo0v4iTgt8jJpIidRJnp94ABQkJAgAooBQ==";
+    const PAYLOAD: &[u8] = b"test";
+
+    /// Short bounds so the stall tests settle in about a second.
+    const TEST_TIMEOUTS: UpdaterTimeouts = UpdaterTimeouts {
+        connect: Duration::from_secs(2),
+        stall: Duration::from_millis(1000),
+    };
+
+    /// A guard far past the test bounds: every request must settle within it.
+    const GUARD: Duration = Duration::from_secs(15);
+
+    fn encode(value: &str) -> String {
+        base64::engine::general_purpose::STANDARD.encode(value)
+    }
+
+    /// A mock app with the updater plugin registered for the test key, over
+    /// plain loopback HTTP. No request ever leaves the machine.
+    fn mock_updater_app() -> tauri::App<MockRuntime> {
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().plugins.0.insert(
+            "updater".into(),
+            serde_json::json!({
+                "pubkey": encode(PUBLIC_KEY),
+                "endpoints": [],
+                "dangerousInsecureTransportProtocol": true,
+            }),
+        );
+        tauri::test::mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(context)
+            .expect("mock app builds")
+    }
+
+    fn updater(app: &tauri::App<MockRuntime>, endpoint: &str) -> Updater {
+        let builder = app
+            .handle()
+            .updater_builder()
+            .target("test-target")
+            .endpoints(vec![endpoint.parse().expect("endpoint url")])
+            .expect("endpoints accepted");
+        bounded_updater(builder, TEST_TIMEOUTS)
+            .build()
+            .expect("updater builds")
+    }
+
+    fn manifest(bundle_url: &str) -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({
+            "version": "99.0.0",
+            "platforms": {
+                "test-target": { "url": bundle_url, "signature": encode(SIGNATURE) }
+            }
+        }))
+        .expect("manifest json")
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime")
+    }
+
+    #[test]
+    fn default_bounds_are_a_short_connect_and_a_one_minute_stall() {
+        assert_eq!(UpdaterTimeouts::DEFAULT.connect, Duration::from_secs(15));
+        assert_eq!(UpdaterTimeouts::DEFAULT.stall, Duration::from_secs(60));
+    }
+
+    #[test]
+    fn manifest_fetch_times_out_on_a_server_that_accepts_and_goes_silent() {
+        let app = mock_updater_app();
+        runtime().block_on(async {
+            let server = TestServer::start(vec![("/latest.json", Route::Stall)]).await;
+            let updater = updater(&app, &server.url("/latest.json"));
+            let started = Instant::now();
+            let result = tokio::time::timeout(GUARD, updater.check())
+                .await
+                .expect("the manifest fetch must not hang on a silent server");
+            let err = result
+                .err()
+                .expect("a silent server fails the manifest fetch");
+            assert!(started.elapsed() < Duration::from_secs(8));
+            assert_eq!(
+                classify_updater_error(&err, UpdateStage::Manifest),
+                AppUpdateErrorKind::Timeout,
+                "{err}"
+            );
+        });
+    }
+
+    #[test]
+    fn download_that_stalls_midway_times_out() {
+        let app = mock_updater_app();
+        runtime().block_on(async {
+            let server = TestServer::start(vec![(
+                "/bundle",
+                Route::Dribble {
+                    body: PAYLOAD.to_vec(),
+                    interval: Duration::from_millis(1),
+                    stall_after: Some(2),
+                },
+            )])
+            .await;
+            let manifest_server = TestServer::start(vec![(
+                "/latest.json",
+                Route::Body(manifest(&server.url("/bundle"))),
+            )])
+            .await;
+            let updater = updater(&app, &manifest_server.url("/latest.json"));
+            let update = updater
+                .check()
+                .await
+                .expect("manifest read")
+                .expect("an update is offered");
+            let received = Arc::new(AtomicU64::new(0));
+            let seen = Arc::clone(&received);
+            let started = Instant::now();
+            let result = tokio::time::timeout(
+                GUARD,
+                update.download(
+                    move |chunk, _| {
+                        seen.fetch_add(chunk as u64, Ordering::SeqCst);
+                    },
+                    || {},
+                ),
+            )
+            .await
+            .expect("a stalled download must not hang");
+            let err = result.err().expect("a stalled download fails");
+            assert!(started.elapsed() < Duration::from_secs(8));
+            assert_eq!(received.load(Ordering::SeqCst), 2, "it stalled midway");
+            assert_eq!(
+                classify_updater_error(&err, UpdateStage::Download),
+                AppUpdateErrorKind::Timeout,
+                "{err}"
+            );
+        });
+    }
+
+    #[test]
+    fn slow_but_moving_download_completes() {
+        let app = mock_updater_app();
+        runtime().block_on(async {
+            // Each byte arrives well inside the stall bound, but the whole
+            // download takes longer than it: only a stall may fail it.
+            let interval = Duration::from_millis(350);
+            let server = TestServer::start(vec![(
+                "/bundle",
+                Route::Dribble {
+                    body: PAYLOAD.to_vec(),
+                    interval,
+                    stall_after: None,
+                },
+            )])
+            .await;
+            let manifest_server = TestServer::start(vec![(
+                "/latest.json",
+                Route::Body(manifest(&server.url("/bundle"))),
+            )])
+            .await;
+            let updater = updater(&app, &manifest_server.url("/latest.json"));
+            let update = updater
+                .check()
+                .await
+                .expect("manifest read")
+                .expect("an update is offered");
+            let started = Instant::now();
+            let bytes = tokio::time::timeout(GUARD, update.download(|_, _| {}, || {}))
+                .await
+                .expect("the download settles")
+                .expect("a slow but moving download completes and verifies");
+            assert_eq!(bytes, PAYLOAD);
+            assert!(
+                started.elapsed() > TEST_TIMEOUTS.stall,
+                "the download outlasted the stall bound"
+            );
+        });
+    }
+}

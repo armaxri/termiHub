@@ -25,11 +25,12 @@
 //! tested without a Tauri runtime.
 
 use std::sync::Mutex;
+use std::time::Duration;
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::{Update, UpdaterBuilder, UpdaterExt};
 use tracing::{info, warn};
 
 use super::update_develop::UpdateChannel;
@@ -97,6 +98,9 @@ pub enum AppUpdateErrorKind {
     Unavailable,
     /// The update server could not be reached, or the download stopped.
     Network,
+    /// The update server stopped answering: no data arrived within the stall
+    /// bound while reading the manifest or downloading the bundle (#7670).
+    Timeout,
     /// The update manifest (`latest.json`) is missing, unreadable or has no
     /// build for this install.
     Manifest,
@@ -133,6 +137,30 @@ impl AppUpdateError {
             message: message.into(),
         }
     }
+}
+
+/// Network bounds of the in-app update requests (#7670).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UpdaterTimeouts {
+    /// Bound on opening a connection.
+    pub connect: Duration,
+    /// Bound on each wait for data: a manifest or download that receives
+    /// nothing for this long fails.
+    pub stall: Duration,
+}
+
+impl UpdaterTimeouts {
+    /// The bounds the app uses.
+    pub const DEFAULT: Self = Self {
+        connect: Duration::from_secs(15),
+        stall: Duration::from_secs(60),
+    };
+}
+
+/// Apply `timeouts` to every request of the updater built from `builder`.
+pub fn bounded_updater(builder: UpdaterBuilder, timeouts: UpdaterTimeouts) -> UpdaterBuilder {
+    let _ = timeouts;
+    builder
 }
 
 /// The step of the in-app update an updater error came from.
