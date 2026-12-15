@@ -182,6 +182,7 @@ fn responses_round_trip_every_outcome() {
                 name: "a".into(),
                 ..FileEntry::default()
             }],
+            next_cursor: Some("1".into()),
         },
         FileOutcome::Stat {
             entry: FileEntry::default(),
@@ -333,8 +334,8 @@ async fn serve_runs_each_operation_through_the_browser() {
     let (outcome, _) = serve(&browser, FileOp::Stat { path: "/a".into() }, Vec::new()).await;
     assert!(matches!(outcome, FileOutcome::Stat { entry } if entry.size == 2));
 
-    let (outcome, _) = serve(&browser, FileOp::List { path: "/".into() }, Vec::new()).await;
-    assert!(matches!(outcome, FileOutcome::Listed { entries } if entries.len() == 1));
+    let (outcome, _) = serve(&browser, FileOp::list("/"), Vec::new()).await;
+    assert!(matches!(outcome, FileOutcome::Listed { entries, .. } if entries.len() == 1));
 
     let (outcome, _) = serve(
         &browser,
@@ -383,13 +384,15 @@ async fn serve_refuses_a_listing_too_large_for_one_reply() {
     }
     let list = || FileOp::List {
         path: "/huge".into(),
+        cursor: None,
+        limit: None,
     };
     let (outcome, _) = serve(&browser, list(), Vec::new()).await;
     match outcome {
         FileOutcome::Failed { error } => {
             assert_eq!(FileError::from(error).kind(), FileErrorKind::TooLarge);
         }
-        FileOutcome::Listed { entries } => panic!("listed {} entries", entries.len()),
+        FileOutcome::Listed { entries, .. } => panic!("listed {} entries", entries.len()),
         _ => panic!("unexpected outcome"),
     }
 
@@ -399,7 +402,85 @@ async fn serve_refuses_a_listing_too_large_for_one_reply() {
         .unwrap()
         .retain(|p, _| p.as_str() < "/huge/f005000");
     let (outcome, _) = serve(&browser, list(), Vec::new()).await;
-    assert!(matches!(outcome, FileOutcome::Listed { entries } if entries.len() == 5_000));
+    assert!(matches!(outcome, FileOutcome::Listed { entries, .. } if entries.len() == 5_000));
+}
+
+/// A folder of 120,000 entries lists completely across `FileOp::List`
+/// pages (#7736): each frame carries one page and the cursor of the next,
+/// and no page passes the listing bound.
+#[tokio::test]
+async fn serve_lists_a_folder_of_120k_entries_across_pages() {
+    let browser = MemBrowser::default();
+    {
+        let mut files = browser.files.lock().unwrap();
+        for i in 0..120_000 {
+            files.insert(format!("/huge/f{i:06}"), Vec::new());
+        }
+    }
+    let mut listed = Vec::new();
+    let mut cursor = None;
+    let mut pages = 0;
+    loop {
+        let op = FileOp::List {
+            path: "/huge".into(),
+            cursor: cursor.take(),
+            limit: Some(50_000),
+        };
+        let (outcome, _) = serve(&browser, op, Vec::new()).await;
+        let FileOutcome::Listed {
+            entries,
+            next_cursor,
+        } = outcome
+        else {
+            panic!("unexpected outcome");
+        };
+        termihub_core::files::check_listing(&entries).unwrap();
+        listed.extend(entries.into_iter().map(|e| e.path));
+        pages += 1;
+        match next_cursor {
+            Some(next) => cursor = Some(next),
+            None => break,
+        }
+        assert!(pages < 100, "the cursor never ends");
+    }
+    assert_eq!(pages, 3);
+    // The backend lists in its own (hash) order; every entry comes once.
+    listed.sort();
+    let expected: Vec<String> = (0..120_000).map(|i| format!("/huge/f{i:06}")).collect();
+    assert_eq!(listed, expected);
+}
+
+/// A `list` op from an older agent, with no cursor or limit, is a
+/// whole-folder request, and a whole listing's reply carries no cursor on
+/// the wire (#7736).
+#[tokio::test]
+async fn a_list_op_without_paging_keeps_the_whole_listing_contract() {
+    let op: FileOp = serde_json::from_value(serde_json::json!({
+        "op": "list",
+        "path": "/x",
+    }))
+    .unwrap();
+    assert_eq!(
+        op,
+        FileOp::List {
+            path: "/x".into(),
+            cursor: None,
+            limit: None,
+        }
+    );
+    // An older agent reads a page reply's entries and ignores the cursor.
+    let reply = serde_json::to_value(FileOutcome::Listed {
+        entries: Vec::new(),
+        next_cursor: Some("7".into()),
+    })
+    .unwrap();
+    assert_eq!(reply["next_cursor"], "7");
+    let whole = serde_json::to_value(FileOutcome::Listed {
+        entries: Vec::new(),
+        next_cursor: None,
+    })
+    .unwrap();
+    assert!(whole.get("next_cursor").is_none());
 }
 
 /// A backend that never answers is cut off by the daemon's own timeout, as a
@@ -448,7 +529,7 @@ async fn serve_times_out_a_hung_backend() {
             std::future::pending().await
         }
     }
-    let (outcome, _) = serve(&Hung, FileOp::List { path: "/".into() }, Vec::new()).await;
+    let (outcome, _) = serve(&Hung, FileOp::list("/"), Vec::new()).await;
     match outcome {
         // Typed as a timeout across the socket (#6611).
         FileOutcome::Failed {
@@ -550,7 +631,7 @@ fn an_empty_write_and_other_operations_complete_at_once() {
     ));
     let list = FileRequest {
         id: 2,
-        op: FileOp::List { path: "/".into() },
+        op: FileOp::list("/"),
     };
     assert!(matches!(uploads.begin(1, list), UploadStep::Complete(_)));
     assert_eq!(uploads.pending_len(), 0);
@@ -670,7 +751,7 @@ fn only_content_operations_are_transfers() {
         dest: "/b".into()
     }
     .is_transfer());
-    assert!(!FileOp::List { path: "/".into() }.is_transfer());
+    assert!(!FileOp::list("/").is_transfer());
     assert!(!FileOp::Mkdir { path: "/".into() }.is_transfer());
 }
 

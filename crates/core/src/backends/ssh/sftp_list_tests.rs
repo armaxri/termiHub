@@ -59,6 +59,7 @@ struct Handler {
     open: HashMap<String, Vec<File>>,
     next: u64,
     readlinks: Arc<AtomicUsize>,
+    readdirs: Arc<AtomicUsize>,
 }
 
 impl russh_sftp::server::Handler for Handler {
@@ -84,6 +85,7 @@ impl russh_sftp::server::Handler for Handler {
     }
 
     async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
+        self.readdirs.fetch_add(1, Ordering::SeqCst);
         let left = self.open.get_mut(&handle).ok_or(StatusCode::Failure)?;
         if left.is_empty() {
             return Err(StatusCode::Eof);
@@ -117,20 +119,43 @@ impl russh_sftp::server::Handler for Handler {
     }
 }
 
-/// A client session on an in-process server, and its `readlink` count.
-async fn session() -> (RusshSftp, Arc<AtomicUsize>) {
+/// Request counters of one in-process server.
+#[derive(Clone, Default)]
+struct Counters {
+    readlinks: Arc<AtomicUsize>,
+    readdirs: Arc<AtomicUsize>,
+}
+
+/// Serve an in-process server on a fresh duplex stream; the client end.
+async fn serve(counters: &Counters) -> tokio::io::DuplexStream {
     let (client, server) = tokio::io::duplex(1 << 20);
-    let readlinks = Arc::new(AtomicUsize::new(0));
     russh_sftp::server::run(
         server,
         Handler {
             open: HashMap::new(),
             next: 0,
-            readlinks: readlinks.clone(),
+            readlinks: counters.readlinks.clone(),
+            readdirs: counters.readdirs.clone(),
         },
     )
     .await;
-    (RusshSftp::new(client).await.unwrap(), readlinks)
+    client
+}
+
+/// A client session on an in-process server, and its `readlink` count.
+async fn session() -> (RusshSftp, Arc<AtomicUsize>) {
+    let counters = Counters::default();
+    let client = serve(&counters).await;
+    (RusshSftp::new(client).await.unwrap(), counters.readlinks)
+}
+
+/// A raw client session on an in-process server, for paged listings
+/// (#7736), and the server's request counters.
+async fn raw_session() -> (RawSftp, Counters) {
+    let counters = Counters::default();
+    let raw = RawSftp::new(serve(&counters).await);
+    raw.init().await.unwrap();
+    (raw, counters)
 }
 
 /// A folder with more entries than one listing may carry is refused, and no
@@ -160,4 +185,88 @@ async fn an_ordinary_folder_lists_every_entry_with_its_link_targets() {
     }
     assert_eq!(listed[0].symlink_target, None);
     assert_eq!(readlinks.load(Ordering::SeqCst), 5);
+}
+
+// ── paged listings (#7736) ────────────────────────────────────────
+
+/// A folder of 120,000 entries lists completely across pages, in the
+/// server's order, and no page passes the entry or byte bound of one reply.
+#[tokio::test]
+async fn a_folder_of_120k_entries_lists_completely_across_pages() {
+    let (raw, _) = raw_session().await;
+    let mut names = Vec::new();
+    let mut cursor: Option<String> = None;
+    let mut pages = 0;
+    loop {
+        let request = PageRequest::parse(cursor.as_deref(), None).unwrap();
+        let page = list_dir_page(&raw, "/big", request).await.unwrap();
+        pages += 1;
+        assert!(page.entries.len() <= crate::files::MAX_LISTING_ENTRIES);
+        let line = serde_json::to_string(&page.entries).unwrap();
+        assert!(line.len() <= crate::files::MAX_LISTING_BYTES);
+        names.extend(page.entries.into_iter().map(|e| e.name));
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+        assert!(pages < 100, "the cursor never ends");
+    }
+    assert!(pages >= 3, "{pages} pages");
+    let expected: Vec<String> = (0..BIG).map(|i| format!("f{i:06}")).collect();
+    assert_eq!(names, expected);
+}
+
+/// A page stops reading the folder once it is full: the first page of a
+/// 120,000-entry folder never fetches the whole raw listing (#7736).
+#[tokio::test]
+async fn a_page_stops_reading_once_it_is_full() {
+    let (raw, counters) = raw_session().await;
+    let request = PageRequest::parse(None, Some(5_000)).unwrap();
+    let page = list_dir_page(&raw, "/big", request).await.unwrap();
+    assert_eq!(page.entries.len(), 5_000);
+    assert_eq!(page.next_cursor.as_deref(), Some("5000"));
+    let readdirs = counters.readdirs.load(Ordering::SeqCst);
+    assert!(readdirs <= 5_000 / PAGE + 1, "{readdirs} readdir requests");
+}
+
+/// A whole-folder listing on the raw channel refuses a folder over the
+/// bound after reading only up to the bound, not the whole folder (#7736).
+#[tokio::test]
+async fn a_whole_listing_stops_at_the_bound() {
+    let (raw, counters) = raw_session().await;
+    let listed = list_dir_raw(&raw, "/big").await;
+    match listed {
+        Err(ListDirError::TooLarge(e)) => {
+            assert_eq!(e.kind(), crate::errors::FileErrorKind::TooLarge);
+        }
+        other => panic!("unexpected: {other:?}"),
+    }
+    let readdirs = counters.readdirs.load(Ordering::SeqCst);
+    assert!(
+        readdirs <= crate::files::MAX_LISTING_ENTRIES / PAGE + 2,
+        "{readdirs} readdir requests"
+    );
+    assert_eq!(counters.readlinks.load(Ordering::SeqCst), 0);
+}
+
+/// A page resolves the link targets of its own rows, and an ordinary folder
+/// lists whole with no cursor.
+#[tokio::test]
+async fn a_page_resolves_its_link_targets() {
+    let (raw, counters) = raw_session().await;
+    let page = list_dir_page(&raw, "/links", PageRequest::first())
+        .await
+        .unwrap();
+    let names: Vec<&str> = page.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["a.txt", "b.txt", "l0", "l1", "l2", "l3", "l4"]);
+    assert_eq!(page.next_cursor, None);
+    assert_eq!(page.entries[3].symlink_target.as_deref(), Some("/target/1"));
+    assert_eq!(counters.readlinks.load(Ordering::SeqCst), 5);
+
+    // A page that starts mid-folder resolves only its own links.
+    let request = PageRequest::parse(Some("5"), None).unwrap();
+    let page = list_dir_page(&raw, "/links", request).await.unwrap();
+    let names: Vec<&str> = page.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["l3", "l4"]);
+    assert_eq!(counters.readlinks.load(Ordering::SeqCst), 7);
 }

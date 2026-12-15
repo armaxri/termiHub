@@ -22,10 +22,12 @@
 
 use futures_util::stream::{self, StreamExt};
 use russh_sftp::client::error::Error as RusshSftpError;
+use russh_sftp::client::RawSftpSession as RawSftp;
 use russh_sftp::client::SftpSession as RusshSftp;
-use russh_sftp::protocol::FileAttributes;
+use russh_sftp::protocol::{FileAttributes, StatusCode};
 
 use crate::errors::FileError;
+use crate::files::listing::{bounded_page, single_listing, ListPage, PageRequest};
 
 use crate::files::utils::{chrono_from_epoch, format_permissions, writable_from_permissions};
 use crate::files::FileEntry;
@@ -76,6 +78,25 @@ pub async fn open_sftp_subsystem(session: &SshSession) -> Result<RusshSftp, Open
     RusshSftp::new(channel.into_stream())
         .await
         .map_err(OpenSftpError::Init)
+}
+
+/// Open an SFTP channel on `session` for paged folder listings (#7736).
+///
+/// `SftpSession::read_dir` reads a whole folder before it returns. The raw
+/// protocol session reads it one `readdir` batch at a time, so a listing on
+/// it stops once its page is full ([`list_dir_page`]).
+pub async fn open_listing_channel(session: &SshSession) -> Result<RawSftp, OpenSftpError> {
+    let channel = session
+        .channel_open_session()
+        .await
+        .map_err(OpenSftpError::ChannelOpen)?;
+    channel
+        .request_subsystem(true, "sftp")
+        .await
+        .map_err(OpenSftpError::Subsystem)?;
+    let raw = RawSftp::new(channel.into_stream());
+    raw.init().await.map_err(OpenSftpError::Init)?;
+    Ok(raw)
 }
 
 /// Build a [`FileEntry`] from russh-sftp [`FileAttributes`].
@@ -177,6 +198,89 @@ pub async fn list_dir(sftp: &RusshSftp, path: &str) -> Result<Vec<FileEntry>, Li
         .await;
     crate::files::listing::check_listing(&entries).map_err(ListDirError::TooLarge)?;
     Ok(entries)
+}
+
+/// The page `page` of the folder at `path`, read on a raw SFTP channel
+/// (#7736, [`open_listing_channel`]).
+///
+/// The folder is read one `readdir` batch at a time: the rows before the
+/// page are skipped as they arrive, and reading stops at the first listable
+/// row after the page, so no more than one batch past the page is ever held.
+/// Only the page's own links have their target resolved. Rows are filtered
+/// as in [`list_dir`], and the cursor counts listable rows only.
+pub async fn list_dir_page(
+    raw: &RawSftp,
+    path: &str,
+    page: PageRequest,
+) -> Result<ListPage, ListDirError> {
+    let handle = raw.opendir(path).await.map_err(ListDirError::Sftp)?.handle;
+    let read = read_page_rows(raw, &handle, page).await;
+    // Best effort: a failed close leaves only a server-side handle behind.
+    let _ = raw.close(handle).await;
+    let (rows, more_after) = read?;
+
+    let parent = path.trim_end_matches('/');
+    let entries: Vec<FileEntry> = stream::iter(rows)
+        .map(|(name, meta)| async move {
+            let full_path = format!("{parent}/{name}");
+            let symlink_target = if meta.is_symlink() {
+                raw.readlink(full_path.clone())
+                    .await
+                    .ok()
+                    .and_then(|name| name.files.into_iter().next())
+                    .map(|file| file.filename)
+            } else {
+                None
+            };
+            attrs_to_file_entry(name, full_path, &meta, symlink_target)
+        })
+        .buffered(READLINK_CONCURRENCY)
+        .collect()
+        .await;
+    bounded_page(entries, page, more_after).map_err(ListDirError::TooLarge)
+}
+
+/// The listable rows of `page` from the open folder `handle`, and whether a
+/// listable row follows them.
+async fn read_page_rows(
+    raw: &RawSftp,
+    handle: &str,
+    page: PageRequest,
+) -> Result<(Vec<(String, FileAttributes)>, bool), ListDirError> {
+    let mut skipped = 0;
+    let mut rows = Vec::new();
+    loop {
+        let batch = match raw.readdir(handle).await {
+            Ok(name) => name.files,
+            Err(RusshSftpError::Status(status)) if status.status_code == StatusCode::Eof => {
+                return Ok((rows, false));
+            }
+            Err(e) => return Err(ListDirError::Sftp(e)),
+        };
+        for file in batch {
+            // `.`, `..` and any name that is not one path component name no
+            // real entry (#7293).
+            if !crate::files::entry_name::is_listable_name(&file.filename) {
+                continue;
+            }
+            if skipped < page.offset {
+                skipped += 1;
+                continue;
+            }
+            if rows.len() == page.limit {
+                return Ok((rows, true));
+            }
+            rows.push((file.filename, file.attrs));
+        }
+    }
+}
+
+/// The whole folder at `path`, read on a raw SFTP channel: its first page
+/// when that ends the folder, otherwise a refusal as too large, after
+/// reading no more than the listing bound (#7736).
+pub async fn list_dir_raw(raw: &RawSftp, path: &str) -> Result<Vec<FileEntry>, ListDirError> {
+    let page = list_dir_page(raw, path, PageRequest::first()).await?;
+    single_listing(page).map_err(ListDirError::TooLarge)
 }
 
 /// Stat a single remote path, mapping the result into a [`FileEntry`].

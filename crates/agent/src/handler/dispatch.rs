@@ -2346,12 +2346,28 @@ fn register_files_list(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
         let p: FilesListParams = params
             .parse()
             .map_err(|e| invalid_params("connection.files.list", e))?;
+        let paged = p.is_paged();
 
         let browser =
             resolve_file_browser(&session_manager, &connection_store, p.connection_id).await?;
 
-        // The listing goes back in one reply line, which the desktop caps
-        // (#7724): a folder over the listing bound is refused as too large.
+        // A paged request gets one page and the cursor of the next (#7736),
+        // each page within the listing bound.
+        if paged {
+            let request = termihub_core::files::PageRequest::parse(p.cursor.as_deref(), p.limit)
+                .map_err(map_file_error)?;
+            let page = termihub_core::files::list_page(&*browser, &p.path, request)
+                .await
+                .map_err(map_file_error)?;
+            return to_result_value(&FilesListResult {
+                entries: page.entries,
+                next_cursor: page.next_cursor,
+            });
+        }
+
+        // A whole-folder request goes back in one reply line, which the
+        // desktop caps (#7724): a folder over the listing bound is refused as
+        // too large.
         browser
             .list_dir(&p.path)
             .await
@@ -2360,7 +2376,12 @@ fn register_files_list(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
                 Ok(entries)
             })
             .map_err(map_file_error)
-            .and_then(|entries| to_result_value(&FilesListResult { entries }))
+            .and_then(|entries| {
+                to_result_value(&FilesListResult {
+                    entries,
+                    next_cursor: None,
+                })
+            })
     })?;
     Ok(())
 }
