@@ -115,7 +115,7 @@ if "%DRY_RUN%"=="1" (
 REM RDP sidecar coverage (#4341): workspace-excluded (own lockfile),
 REM so a second pass measures it; the filter keeps only its own sources (the
 REM pass also reports core and the vendored IronRDP forks). Mirrors coverage.sh.
-echo === RDP sidecar coverage (cargo llvm-cov --manifest-path rdp-sidecar) ===
+echo === RDP sidecar coverage (cargo llvm-cov --manifest-path crates/rdp-sidecar) ===
 if "%DRY_RUN%"=="1" (
     echo   [dry-run] skipping: cargo llvm-cov --manifest-path crates/rdp-sidecar/Cargo.toml --no-report
 ) else (

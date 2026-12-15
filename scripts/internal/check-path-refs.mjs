@@ -11,6 +11,10 @@
 //   2. A relative Markdown link (to a file or a folder) in a tracked `*.md`
 //      file whose target does not exist. CHANGELOG.md and docs/changes/ are
 //      history and may name paths that are gone, so they are skipped.
+//   3. A path a workflow or composite action step names as an input: a
+//      `working-directory`, a `sparse-checkout` entry, a rust-cache
+//      `workspaces` entry or a `--manifest-path` (#7649). A bare directory name
+//      there is not path-shaped, so a layout move leaves it stale unnoticed.
 //
 // A pattern that matches nothing on purpose (a future-proof trigger) goes in
 // ALLOWED_UNMATCHED below, with the reason.
@@ -179,6 +183,111 @@ export function staleChangeRules(rules, tracked, allowed = ALLOWED_UNMATCHED) {
   return problems;
 }
 
+/** A value that is (or holds) a `${{ }}` expression or a shell variable: not checkable. */
+const DYNAMIC = /\$/;
+
+/**
+ * Collect the repository paths a workflow or composite action names as step
+ * inputs (#7649): `working-directory` (step, `defaults.run`), `actions/checkout`
+ * `sparse-checkout` entries, `Swatinem/rust-cache` `workspaces` entries and
+ * `--manifest-path` arguments in `run:` scripts. A bare directory name there
+ * (`rdp-sidecar` after the move to `crates/rdp-sidecar`) is not path-shaped, so
+ * nothing else notices when it goes stale; GitHub then fails only at run time,
+ * or (rust-cache) silently caches nothing.
+ *
+ * Each entry says whether the path must be a directory, a file, or either.
+ * `--manifest-path` resolves against the step's `working-directory`.
+ *
+ * @param {string} text - the workflow / action YAML.
+ * @returns {{ key: string, value: string, path: string, kind: "dir"|"file"|"any"|"glob" }[]}
+ */
+export function workflowPathInputs(text) {
+  const doc = parseYaml(text) ?? {};
+  const found = [];
+  const add = (key, value, kind, base = "") => {
+    const raw = String(value).trim();
+    if (raw === "" || DYNAMIC.test(raw)) return;
+    // Windows steps write `crates\x\Cargo.toml`; git paths use `/`.
+    const rel = raw.replace(/^!/, "").replace(/\\/g, "/").replace(/^\//, "");
+    const joined = path.posix.normalize(path.posix.join(base || ".", rel));
+    const clean = joined.replace(/\/+$/, "").replace(/^\.$/, "");
+    found.push({ key, value: raw, path: clean, kind: /[*?[]/.test(rel) ? "glob" : kind });
+  };
+  const defaultDir = (node) => node?.defaults?.run?.["working-directory"];
+  const visitSteps = (steps, jobDir) => {
+    for (const step of Array.isArray(steps) ? steps : []) {
+      if (!step || typeof step !== "object") continue;
+      const own = step["working-directory"];
+      if (own !== undefined) add("working-directory", own, "dir");
+      const dir = own ?? jobDir;
+      const uses = typeof step.uses === "string" ? step.uses : "";
+      const inputs = step.with ?? {};
+      if (/^actions\/checkout@/.test(uses) && typeof inputs["sparse-checkout"] === "string") {
+        for (const line of inputs["sparse-checkout"].split(/\r?\n/)) {
+          if (line.trim() && !line.trim().startsWith("#")) add("sparse-checkout", line, "any");
+        }
+      }
+      if (/^Swatinem\/rust-cache@/.test(uses) && typeof inputs.workspaces === "string") {
+        for (const line of inputs.workspaces.split(/\r?\n/)) {
+          const workspace = line.split("->")[0];
+          if (workspace.trim()) add("rust-cache workspaces", workspace, "dir");
+        }
+      }
+      if (typeof step.run === "string" && !(dir !== undefined && DYNAMIC.test(String(dir)))) {
+        for (const m of step.run.matchAll(/--manifest-path[= ]+["']?([^\s"';)]+)/g)) {
+          add("--manifest-path", m[1], "file", dir === undefined ? "" : String(dir));
+        }
+      }
+    }
+  };
+  const topDir = defaultDir(doc);
+  if (topDir !== undefined) add("defaults.run.working-directory", topDir, "dir");
+  for (const job of Object.values(doc.jobs ?? {})) {
+    if (!job || typeof job !== "object") continue;
+    const jobDir = defaultDir(job);
+    if (jobDir !== undefined) add("defaults.run.working-directory", jobDir, "dir");
+    visitSteps(job.steps, jobDir ?? topDir);
+  }
+  visitSteps(doc.runs?.steps, undefined);
+  return found;
+}
+
+/**
+ * Find the step path inputs (see {@link workflowPathInputs}) that name no
+ * tracked file or folder.
+ *
+ * @param {Record<string, string>} workflows - workflow / action path -> YAML text.
+ * @param {string[]} tracked - tracked repo-relative paths.
+ * @returns {string[]} problems.
+ */
+export function staleWorkflowPathInputs(workflows, tracked) {
+  const files = new Set(tracked);
+  const dirs = new Set([""]);
+  for (const f of tracked) {
+    for (let at = f.indexOf("/"); at >= 0; at = f.indexOf("/", at + 1)) dirs.add(f.slice(0, at));
+  }
+  const exists = {
+    dir: (p) => dirs.has(p),
+    file: (p) => files.has(p),
+    any: (p) => dirs.has(p) || files.has(p),
+    glob: (p) => {
+      const re = globToRegExp(p);
+      return tracked.some((f) => re.test(f)) || [...dirs].some((d) => re.test(d));
+    },
+  };
+  const problems = [];
+  for (const [file, text] of Object.entries(workflows)) {
+    for (const { key, value, path: p, kind } of workflowPathInputs(text)) {
+      if (p.startsWith("../") || p === "..") continue;
+      if (!exists[kind](p)) {
+        const what = kind === "dir" ? "no tracked folder" : "nothing tracked";
+        problems.push(`${file}: ${key} '${value}' names ${what} ('${p || "."}')`);
+      }
+    }
+  }
+  return problems;
+}
+
 /**
  * Blank out fenced code blocks, inline code spans and HTML comments so links
  * shown as examples are not checked. Line structure is kept.
@@ -300,12 +409,16 @@ export function checkRepo(root) {
   const workflows = Object.fromEntries(
     tracked.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f)).map((f) => [f, read(f)])
   );
+  const actions = Object.fromEntries(
+    tracked.filter((f) => /^\.github\/actions\/.+\/action\.ya?ml$/.test(f)).map((f) => [f, read(f)])
+  );
   const docs = Object.fromEntries(
     tracked.filter((f) => f.endsWith(".md")).map((f) => [f, read(f)])
   );
   return [
     ...staleWorkflowFilters(workflows, tracked),
     ...staleChangeRules(PATH_RULES, tracked),
+    ...staleWorkflowPathInputs({ ...workflows, ...actions }, tracked),
     ...brokenMarkdownLinks(docs, tracked),
   ];
 }
@@ -319,5 +432,7 @@ if (isMainModule(import.meta.url)) {
     for (const problem of problems) console.error(`  ${problem}`);
     process.exit(1);
   }
-  console.log("Path references OK: workflow path filters and Markdown links resolve.");
+  console.log(
+    "Path references OK: workflow path filters, step path inputs and Markdown links resolve."
+  );
 }

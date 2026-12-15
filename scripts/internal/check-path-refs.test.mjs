@@ -8,7 +8,9 @@ import {
   relativeLinks,
   staleChangeRules,
   staleWorkflowFilters,
+  staleWorkflowPathInputs,
   workflowPathFilters,
+  workflowPathInputs,
 } from "./check-path-refs.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -150,8 +152,123 @@ describe("brokenMarkdownLinks", () => {
   });
 });
 
+describe("workflow step path inputs (#7649)", () => {
+  const workflow = `
+defaults:
+  run:
+    working-directory: crates/core
+jobs:
+  sidecar:
+    defaults:
+      run:
+        working-directory: rdp-sidecar
+    steps:
+      - uses: actions/checkout@abc # v6
+        with:
+          sparse-checkout: |
+            docs
+            src-tauri
+            crates/core/*.toml
+      - uses: Swatinem/rust-cache@abc # v2
+        with:
+          workspaces: |
+            . -> target
+            rdp-sidecar -> target
+      - run: cargo build --manifest-path crates/core/Cargo.toml
+        working-directory: .
+      - run: cargo build --manifest-path Cargo.toml
+        working-directory: \${{ matrix.dir }}
+      - run: cargo build --manifest-path=crates\\core\\Cargo.toml
+  other:
+    steps:
+      - run: cargo test --manifest-path "$DIR/Cargo.toml"
+      - working-directory: crates/gone
+        run: echo hi
+`;
+
+  it("collects working-directory, sparse-checkout, rust-cache workspaces and --manifest-path", () => {
+    expect(workflowPathInputs(workflow)).toEqual([
+      {
+        key: "defaults.run.working-directory",
+        value: "crates/core",
+        path: "crates/core",
+        kind: "dir",
+      },
+      {
+        key: "defaults.run.working-directory",
+        value: "rdp-sidecar",
+        path: "rdp-sidecar",
+        kind: "dir",
+      },
+      { key: "sparse-checkout", value: "docs", path: "docs", kind: "any" },
+      { key: "sparse-checkout", value: "src-tauri", path: "src-tauri", kind: "any" },
+      {
+        key: "sparse-checkout",
+        value: "crates/core/*.toml",
+        path: "crates/core/*.toml",
+        kind: "glob",
+      },
+      { key: "rust-cache workspaces", value: ".", path: "", kind: "dir" },
+      { key: "rust-cache workspaces", value: "rdp-sidecar", path: "rdp-sidecar", kind: "dir" },
+      { key: "working-directory", value: ".", path: "", kind: "dir" },
+      {
+        key: "--manifest-path",
+        value: "crates/core/Cargo.toml",
+        path: "crates/core/Cargo.toml",
+        kind: "file",
+      },
+      {
+        key: "--manifest-path",
+        value: "crates\\core\\Cargo.toml",
+        path: "rdp-sidecar/crates/core/Cargo.toml",
+        kind: "file",
+      },
+      { key: "working-directory", value: "crates/gone", path: "crates/gone", kind: "dir" },
+    ]);
+  });
+
+  it("reports the bare directory names that no longer exist", () => {
+    expect(staleWorkflowPathInputs({ "ci.yml": workflow }, TRACKED)).toEqual([
+      "ci.yml: defaults.run.working-directory 'rdp-sidecar' names no tracked folder ('rdp-sidecar')",
+      "ci.yml: sparse-checkout 'src-tauri' names nothing tracked ('src-tauri')",
+      "ci.yml: rust-cache workspaces 'rdp-sidecar' names no tracked folder ('rdp-sidecar')",
+      "ci.yml: --manifest-path 'crates\\core\\Cargo.toml' names nothing tracked " +
+        "('rdp-sidecar/crates/core/Cargo.toml')",
+      "ci.yml: working-directory 'crates/gone' names no tracked folder ('crates/gone')",
+    ]);
+  });
+
+  it("checks composite action steps and accepts a file, folder or glob that exists", () => {
+    const action = `
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@abc
+      with:
+        sparse-checkout: |
+          README.md
+          crates/core
+          docs/**/*.md
+    - run: cargo check --manifest-path crates/core/Cargo.toml
+      shell: bash
+      working-directory: ./
+`;
+    expect(staleWorkflowPathInputs({ "action.yml": action }, TRACKED)).toEqual([]);
+    expect(
+      staleWorkflowPathInputs({ "action.yml": action.replace("crates/core\n", "core\n") }, TRACKED)
+    ).toEqual(["action.yml: sparse-checkout 'core' names nothing tracked ('core')"]);
+  });
+
+  it("requires a --manifest-path to name a tracked file, not a folder", () => {
+    const wf = "jobs:\n  a:\n    steps:\n      - run: cargo b --manifest-path crates/core\n";
+    expect(staleWorkflowPathInputs({ "w.yml": wf }, TRACKED)).toEqual([
+      "w.yml: --manifest-path 'crates/core' names nothing tracked ('crates/core')",
+    ]);
+  });
+});
+
 describe("the real repository", () => {
-  it("has no stale workflow filters, change rules or Markdown links", () => {
+  it("has no stale workflow filters, step path inputs, change rules or Markdown links", () => {
     expect(checkRepo(REPO_ROOT)).toEqual([]);
   });
 });

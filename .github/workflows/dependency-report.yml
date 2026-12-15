@@ -152,7 +152,7 @@ jobs:
           }
           deny workspace .
           # Run from crates/rdp-sidecar/ so its own deny.toml applies (#4357).
-          deny rdp-sidecar rdp-sidecar
+          deny rdp-sidecar crates/rdp-sidecar
           echo "failed=${failed[*]}" >> "$GITHUB_OUTPUT"
 
       - name: Setup pnpm

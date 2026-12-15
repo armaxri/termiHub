@@ -758,7 +758,7 @@ jobs:
           shared-key: test-app-linux-x64
           workspaces: |
             . -> target
-            rdp-sidecar -> target
+            crates/rdp-sidecar -> target
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
 
       - name: Make apt retry downloads

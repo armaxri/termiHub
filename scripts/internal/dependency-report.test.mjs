@@ -73,7 +73,7 @@ describe("dependency-report.yml is report-only (#5011)", () => {
   it("runs cargo-deny for the workspace and, from crates/rdp-sidecar/, for the sidecar", () => {
     expect(body).toMatch(/cargo deny --color never check advisories bans licenses sources/);
     expect(body).toMatch(/deny workspace \.\n/);
-    expect(body).toMatch(/deny rdp-sidecar rdp-sidecar\n/);
+    expect(body).toMatch(/deny rdp-sidecar crates\/rdp-sidecar\n/);
   });
 
   it("survives a failing check under the runner's `bash -e`", () => {

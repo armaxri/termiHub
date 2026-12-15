@@ -536,7 +536,7 @@ describe("the updater private key never meets third-party build code (#5761)", (
     const uses = [...code.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]);
     for (const u of uses) expect(u, u).toMatch(/^actions\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/);
     expect(code).toMatch(/persist-credentials: false/);
-    expect(code).toMatch(/sparse-checkout: \|\n\s+scripts\/internal\n\s+src-tauri\n/);
+    expect(code).toMatch(/sparse-checkout: \|\n\s+scripts\/internal\n\s+app\/src-tauri\n/);
     expect(code).toContain("scripts/internal/updater-signing.sh install-signer");
     expect(code).toContain("scripts/internal/updater-signing.sh sign");
     expect(code).toContain("--digests updater-digests");
