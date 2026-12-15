@@ -15,7 +15,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { PluginDetailMeta } from "@/types/terminal";
 import { Button, ConfirmDialog, StatusDot, EmptyState } from "@/components/ui";
 import {
-  PERMISSION_DESCRIPTIONS,
+  permissionDescription,
   PERMISSION_LABELS,
   extensionPoints,
   hasSettings,
@@ -168,9 +168,10 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const disabledReason = isError
     ? undefined
     : autoDisabledReason(plugin, sandbox.plugins[manifest.id]);
-  const filesystemPaths = manifest.permissions.includes("filesystem")
-    ? (manifest.filesystemPaths ?? [])
-    : [];
+  const hasFilesystem = manifest.permissions.includes("filesystem");
+  const filesystemPaths = hasFilesystem ? (manifest.filesystemPaths ?? []) : [];
+  const filesystemReadPaths = hasFilesystem ? (manifest.filesystemReadPaths ?? []) : [];
+  const declaresFolders = filesystemPaths.length + filesystemReadPaths.length > 0;
   const connectionPolicy = manifest.connectionPolicy
     ? describeConnectionPolicy(manifest.connectionPolicy)
     : undefined;
@@ -299,9 +300,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
             {manifest.permissions.map((perm) => (
               <div
                 className={`plugin-detail__item${
-                  perm === "filesystem" && filesystemPaths.length > 0
-                    ? " plugin-detail__item--top"
-                    : ""
+                  perm === "filesystem" && declaresFolders ? " plugin-detail__item--top" : ""
                 }`}
                 key={perm}
               >
@@ -312,11 +311,12 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
                 <div>
                   <span className="plugin-detail__item-name">{PERMISSION_LABELS[perm]}</span>{" "}
                   <span className="plugin-detail__item-desc">
-                    — {PERMISSION_DESCRIPTIONS[perm]}
+                    — {permissionDescription(perm, manifest)}
                   </span>
-                  {perm === "filesystem" && filesystemPaths.length > 0 && (
+                  {perm === "filesystem" && declaresFolders && (
                     <PluginFilesystemPaths
                       paths={filesystemPaths}
+                      readOnlyPaths={filesystemReadPaths}
                       resolved={plugin.resolvedFilesystemPaths}
                       testId="plugin-detail-filesystem-paths"
                     />

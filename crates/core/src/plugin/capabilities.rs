@@ -40,7 +40,7 @@ use termihub_plugin_runner::ipc::{
 
 use super::anchored_fs::{self, AnchoredError};
 use super::manifest::ConnectionPolicyManifest;
-use super::security::{PermissionError, PermissionSet, ScopedPath};
+use super::security::{FilesystemAccess, PermissionError, PermissionSet, ScopedPath};
 use super::PluginPermission;
 use crate::network::address_guard::is_blocked_ip;
 
@@ -330,9 +330,9 @@ where
 /// anything else is [`PluginStatus::Other`].
 fn scope_error_status(err: &PermissionError) -> PluginStatus {
     match err {
-        PermissionError::Denied(_) | PermissionError::PathOutsideScope { .. } => {
-            PluginStatus::PermissionDenied
-        }
+        PermissionError::Denied(_)
+        | PermissionError::PathOutsideScope { .. }
+        | PermissionError::ReadOnlyPath { .. } => PluginStatus::PermissionDenied,
         _ => PluginStatus::Other,
     }
 }
@@ -352,9 +352,16 @@ fn scope_error_status(err: &PermissionError) -> PluginStatus {
 /// guarded operation opens the path through a handle anchored at that root
 /// ([`anchored_fs`], #4391), never by name, so a component swapped for a
 /// symlink after this check cannot carry the open out of scope.
-fn scoped(permissions: &PermissionSet, requested: &str) -> Result<ScopedPath, PluginStatus> {
+///
+/// A write needs a read-write root: below a read-only one only
+/// (`filesystemReadPaths`, #7698) it is a permission denial.
+fn scoped(
+    permissions: &PermissionSet,
+    requested: &str,
+    access: FilesystemAccess,
+) -> Result<ScopedPath, PluginStatus> {
     permissions
-        .check_path_anchored(Path::new(requested))
+        .check_path_anchored(Path::new(requested), access)
         .map_err(|e| scope_error_status(&e))
 }
 
@@ -413,7 +420,7 @@ pub(crate) fn guarded_read_chunk(
     max: usize,
 ) -> Result<(Vec<u8>, bool), PluginStatus> {
     use std::io::{Read, Seek, SeekFrom};
-    let scoped = scoped(permissions, path)?;
+    let scoped = scoped(permissions, path, FilesystemAccess::Read)?;
     let mut file =
         anchored_fs::open_read(&scoped.root, &scoped.resolved).map_err(anchored_status)?;
     file.seek(SeekFrom::Start(offset))
@@ -438,7 +445,7 @@ pub(crate) fn guarded_write(
     data: &[u8],
     mode: PluginWriteMode,
 ) -> Result<(), PluginStatus> {
-    let scoped = scoped(permissions, path)?;
+    let scoped = scoped(permissions, path, FilesystemAccess::Write)?;
     let mode = match mode {
         PluginWriteMode::Truncate => anchored_fs::WriteMode::Truncate,
         PluginWriteMode::Append => anchored_fs::WriteMode::Append,
@@ -455,7 +462,7 @@ pub(crate) fn guarded_stat(
     permissions: &PermissionSet,
     path: &str,
 ) -> Result<PluginFileMetadata, PluginStatus> {
-    let scoped = scoped(permissions, path)?;
+    let scoped = scoped(permissions, path, FilesystemAccess::Read)?;
     match anchored_fs::stat(&scoped.root, &scoped.resolved).map_err(anchored_status)? {
         Some(m) => Ok(PluginFileMetadata {
             exists: true,
@@ -478,7 +485,7 @@ pub(crate) fn guarded_list_dir(
     permissions: &PermissionSet,
     path: &str,
 ) -> Result<Vec<String>, PluginStatus> {
-    let scoped = scoped(permissions, path)?;
+    let scoped = scoped(permissions, path, FilesystemAccess::Read)?;
     let entries = anchored_fs::list_dir(&scoped.root, &scoped.resolved).map_err(anchored_status)?;
     collect_bounded(
         entries.map(|name| name.to_string_lossy().into_owned()),

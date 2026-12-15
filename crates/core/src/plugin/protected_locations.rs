@@ -2,7 +2,9 @@
 //! writing there runs code outside the sandbox (#7683).
 //!
 //! Every declared `filesystemPaths` root is read-write. Two kinds of location
-//! turn that write access into unsandboxed code:
+//! turn that write access into unsandboxed code (a read-only
+//! `filesystemReadPaths` root is held to the same list, #7698, since these
+//! locations also hold credentials and configuration):
 //!
 //! * **termiHub's install folder**: the folder of the running executable, the
 //!   whole `.app` bundle on macOS and the folder holding the AppImage on Linux.
@@ -299,7 +301,8 @@ pub fn app_dirs(plugins_root: &Path) -> Vec<&Path> {
         .collect()
 }
 
-/// The `filesystemPaths` entries of `manifest` that the load-time check
+/// The `filesystemPaths` and `filesystemReadPaths` entries of `manifest` that
+/// the load-time check
 /// ([`PermissionSet::check_protected_folders_with`]) refuses, each with its
 /// reason, for a host whose home is `home`, whose plugins live in
 /// `plugins_root` and whose protected locations are `protected`.
@@ -316,13 +319,23 @@ pub fn refused_filesystem_paths(
     protected: &ProtectedLocations,
 ) -> Vec<RefusedFilesystemPath> {
     let app_dirs = app_dirs(plugins_root);
-    manifest
+    let entries = manifest
         .filesystem_paths
         .iter()
-        .filter_map(|declared| {
-            let single = super::PermissionSet::from_parts(
+        .map(|p| (false, p))
+        .chain(manifest.filesystem_read_paths.iter().map(|p| (true, p)));
+    entries
+        .filter_map(|(read_only, declared)| {
+            let one = std::slice::from_ref(declared);
+            let (read_write, read_only) = if read_only {
+                (&[][..], one)
+            } else {
+                (one, &[][..])
+            };
+            let single = super::PermissionSet::from_scoped_parts(
                 manifest.permissions.iter().copied(),
-                std::slice::from_ref(declared),
+                read_write,
+                read_only,
             );
             let err = single
                 .check_protected_folders_with(home, &app_dirs, protected)

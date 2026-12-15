@@ -12,8 +12,10 @@ export function accessDiffIsEmpty(diff: PluginAccessDiff): boolean {
   return (
     diff.added.permissions.length === 0 &&
     diff.added.filesystemPaths.length === 0 &&
+    (diff.added.filesystemReadPaths?.length ?? 0) === 0 &&
     diff.removed.permissions.length === 0 &&
     diff.removed.filesystemPaths.length === 0 &&
+    (diff.removed.filesystemReadPaths?.length ?? 0) === 0 &&
     diff.connectionPolicy === null
   );
 }
@@ -28,6 +30,7 @@ export function accessDiffAddsAccess(diff: PluginAccessDiff): boolean {
   return (
     diff.added.permissions.length > 0 ||
     diff.added.filesystemPaths.length > 0 ||
+    (diff.added.filesystemReadPaths?.length ?? 0) > 0 ||
     (diff.connectionPolicy !== null && diff.connectionPolicy.after !== null)
   );
 }

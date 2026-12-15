@@ -128,7 +128,8 @@ pub struct InstalledPlugin {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub invalid_manifest: bool,
-    /// The manifest's `filesystemPaths` entries that start with a
+    /// The manifest's `filesystemPaths` and `filesystemReadPaths` entries
+    /// that start with a
     /// `${home}`/`${config}` placeholder, each with the folder it resolves to
     /// on this computer (#4533), so the access summary can show both forms.
     /// Derived on every listing, never persisted; omitted when empty.
@@ -1288,7 +1289,7 @@ impl PluginManager {
             _ => None,
         };
         let resolved_filesystem_paths =
-            resolve_filesystem_paths_for_host(&manifest.filesystem_paths);
+            resolve_filesystem_paths_for_host(&manifest.all_filesystem_paths());
         // Only a native plugin has a trust binding; a library that cannot be
         // read leaves it absent, and the host then refuses to trust it.
         let trust_snapshot = manifest.extensions.terminal_backend.as_ref().and_then(|_| {
@@ -1567,6 +1568,7 @@ fn invalid_manifest(id: &str, json: Option<&str>, reason: String) -> InvalidMani
         platforms: Vec::new(),
         permissions: Vec::new(),
         filesystem_paths: Vec::new(),
+        filesystem_read_paths: Vec::new(),
         extensions: Default::default(),
         connection_policy: None,
         settings: None,

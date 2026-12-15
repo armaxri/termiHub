@@ -620,7 +620,7 @@ trust-on-first-use pins; losing the private key needs a new key and new desktop 
   sessions; `RestartTracker` restarts it up to three times, then disables it. Idle runners are
   reaped after five minutes.
 - **Trust acknowledgement** binds to the library hash and the approved access (`permissions`,
-  normalised `filesystemPaths`, `connectionPolicy`); any change refuses the load until the user
+  normalised `filesystemPaths` and `filesystemReadPaths`, `connectionPolicy`); any change refuses the load until the user
   trusts the plugin again. Native plugins are off by default.
 
 **Consequences:** a malicious plugin cannot read termiHub's memory, the user's files outside its

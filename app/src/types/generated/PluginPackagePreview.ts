@@ -23,7 +23,8 @@ hostPlatform: string,
  */
 platformSupported: boolean, 
 /**
- * The manifest's `${home}`/`${config}` `filesystemPaths` entries with the
+ * The manifest's `${home}`/`${config}` `filesystemPaths` and
+ * `filesystemReadPaths` entries with the
  * folder each resolves to on this computer (#4533), so the install dialog
  * shows the real folder next to the declared form. Omitted when none.
  */

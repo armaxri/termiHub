@@ -91,6 +91,8 @@ mod protected_locations_tests;
 mod pseudo_fs;
 #[cfg(test)]
 mod pseudo_fs_tests;
+#[cfg(test)]
+mod read_only_paths_tests;
 pub mod sandbox;
 mod security;
 mod settings_migration;
@@ -168,9 +170,9 @@ pub use protected_locations::{
     refused_filesystem_paths, ProtectedLocations, RefusedFilesystemPath,
 };
 pub use security::{
-    assess_trust, check_declared_filesystem_path, FilesystemScope, PermissionError, PermissionSet,
-    RecoveryAction, RecoveryState, RestartTracker, TrustAssessment, TrustLevel,
-    MAX_RESTART_ATTEMPTS,
+    assess_trust, check_declared_filesystem_path, FilesystemAccess, FilesystemScope,
+    PermissionError, PermissionSet, RecoveryAction, RecoveryState, RestartTracker, TrustAssessment,
+    TrustLevel, MAX_RESTART_ATTEMPTS,
 };
 pub use settings_migration::{migrate_settings, SettingsMigration};
 pub use signature::{
