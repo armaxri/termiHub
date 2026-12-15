@@ -1126,12 +1126,17 @@ impl SteppingStones {
     }
 
     /// The policy of the probe installed under `home`, denying `home`.
+    ///
+    /// It also creates the data folder, as the host does before it spawns
+    /// a runner without a policy override: landlock (and the Linux home
+    /// mask) can only grant a folder that exists when the sandbox is applied,
+    /// and with an override the host leaves the folder to the caller.
     fn policy(&self, installed: &InstalledEcho) -> SandboxPolicy {
-        let mut policy = termihub_core::plugin::sandbox::sandbox_policy(
-            &installed.root,
-            &installed.plugin.manifest.id,
-        )
-        .expect("a policy");
+        let id = &installed.plugin.manifest.id;
+        termihub_core::plugin::prepare_plugin_data_dir(&installed.root, id)
+            .expect("the data folder");
+        let mut policy =
+            termihub_core::plugin::sandbox::sandbox_policy(&installed.root, id).expect("a policy");
         policy.denied_dirs = vec![self.home.display().to_string()];
         policy
     }
