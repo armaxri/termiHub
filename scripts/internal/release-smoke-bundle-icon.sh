@@ -150,7 +150,13 @@ if [ -n "$MACOS_APP" ]; then
       else
         fail "Assets.car has no icon image named '$icon_name'"
       fi
-      if printf '%s\n' "$info" | grep >/dev/null '"AssetType" : "IconGroup"'; then
+      # Layered icons (IconGroup) exist only from macOS 26. An older
+      # macOS's assetutil does not list them, and that macOS shows the
+      # flat icon anyway, so this check only runs on 26 or newer.
+      os_major="$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)"
+      if [ "${os_major:-0}" -lt 26 ]; then
+        pass "icon layers not checked: macOS ${os_major:-unknown} predates layered icons"
+      elif printf '%s\n' "$info" | grep >/dev/null '"AssetType" : "IconGroup"'; then
         pass "Assets.car holds the icon layers (IconGroup)"
       else
         fail "Assets.car has no icon layers (IconGroup): a flat icon, no dark/tinted/clear variants"
