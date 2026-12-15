@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use anyhow::Result;
 
 use super::commit::{CREDENTIALS_COPY_FILE, CREDENTIALS_RECORD_FILE, MANIFEST_FILE};
-use super::pending::{apply_pending_restore, ROLLBACK_DIR};
+use super::pending::{apply_pending_restore, APPLIED_DIR, ROLLBACK_DIR};
 use super::restore::{self, PENDING_DIR};
 use super::tests::{build, choice, mp_manager, options, populate, sealed_vault, PASSPHRASE};
 use super::*;
@@ -146,9 +146,6 @@ fn interrupted_revert_is_finished_on_the_next_start() {
     assert!(warning.message.contains(UNCHANGED), "{}", warning.message);
     assert_vault_is_pre_restore(dst.path());
 }
-
-/// Where a committed restore's pending directory goes before it is cleaned up.
-const APPLIED_DIR: &str = ".backup-restore-applied";
 
 #[test]
 fn crash_during_final_cleanup_keeps_imported_credentials() {

@@ -10,7 +10,7 @@ use termihub_core::plugin::{
     TrustStore, NATIVE_TRUST_FILE_NAME,
 };
 
-use super::pending::{apply_pending_restore, ROLLBACK_DIR};
+use super::pending::{apply_pending_restore, APPLIED_DIR, ROLLBACK_DIR};
 use super::plugins::{self, MAX_PLUGINS_BACKUP_TOTAL_BYTES, MAX_PLUGIN_BACKUP_BYTES};
 use super::restore::{self, MANIFEST_FILE, PENDING_DIR};
 use super::*;
@@ -732,9 +732,6 @@ fn resumed_swap_that_then_fails_rolls_a_new_plugin_back() {
     assert!(!dst.path().join(PENDING_DIR).exists());
     assert!(!dst.path().join(ROLLBACK_DIR).exists());
 }
-
-/// Where a committed restore's pending directory goes before it is cleaned up.
-const APPLIED_DIR: &str = ".backup-restore-applied";
 
 #[test]
 fn crash_during_final_cleanup_keeps_the_restored_plugins() {
