@@ -17,9 +17,13 @@
  *   missing value. Write `--flag=-x` to pass a value that starts with a dash.
  * - A repeated option keeps the last value, unless it has `multiple: true`.
  *
- * With `allowUnknown: true` unknown options are skipped (they do not consume
- * the next token) and `parseArgs` runs with `strict: false`. Only use it for a
- * script whose old loop tolerated unknown flags.
+ * With `allowUnknown: true` unknown options are skipped and `parseArgs` runs
+ * with `strict: false`. Like the old `--key value` loops, an unknown option
+ * without `=value` also skips the next token when that is not a flag. Only use
+ * it for a script whose old loop tolerated unknown flags.
+ *
+ * The result also carries the strict parse's `tokens`, for scripts where the
+ * order of flags matters (`--check --update`: the last one wins).
  *
  * Usage:
  *   import { parseCliArgs } from "./cli-args.mjs";
@@ -46,7 +50,7 @@ function looksLikeOption(value) {
  * @param {(arg: string) => string} config.unknown message for an unknown argument
  * @param {(flag: string) => string} [config.missingValue] message for a string
  *   option without a value (default: the `unknown` message)
- * @returns {{ values: Record<string, any>, positionals: string[] }}
+ * @returns {{ values: Record<string, any>, positionals: string[], tokens: object[] }}
  */
 export function parseCliArgs(argv, config) {
   const {
@@ -63,17 +67,19 @@ export function parseCliArgs(argv, config) {
     allowPositionals: true,
     tokens: true,
   });
-  for (const token of tokens) {
+  const skipped = new Set();
+  tokens.forEach((token, k) => {
     const raw = argv[token.index];
     if (token.kind === "option-terminator") throw new Error(unknown(raw));
     if (token.kind === "positional") {
-      if (!allowPositionals) throw new Error(unknown(raw));
-      continue;
+      if (!allowPositionals && !skipped.has(k)) throw new Error(unknown(raw));
+      return;
     }
     const spec = Object.hasOwn(options, token.name) ? options[token.name] : undefined;
     if (!spec) {
-      if (allowUnknown) continue;
-      throw new Error(unknown(raw));
+      if (!allowUnknown) throw new Error(unknown(raw));
+      if (!token.inlineValue && tokens[k + 1]?.kind === "positional") skipped.add(k + 1);
+      return;
     }
     if (spec.type === "boolean" && token.inlineValue) throw new Error(unknown(raw));
     if (
@@ -82,12 +88,16 @@ export function parseCliArgs(argv, config) {
     ) {
       throw new Error(missingValue(token.rawName));
     }
-  }
-  const { values, positionals } = parseArgs({
+  });
+  const parsed = parseArgs({
     args: argv,
     options,
     strict: !allowUnknown,
-    allowPositionals,
+    allowPositionals: true,
+    tokens: true,
   });
-  return { values, positionals };
+  const positionals = parsed.tokens
+    .filter((token, k) => token.kind === "positional" && !skipped.has(k))
+    .map((token) => token.value);
+  return { values: parsed.values, positionals, tokens: parsed.tokens };
 }

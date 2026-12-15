@@ -72,13 +72,30 @@ describe("parseCliArgs", () => {
     ]);
   });
 
-  it("skips unknown flags without eating the next token when allowUnknown is set", () => {
-    const { values, positionals } = parse(["--nope", "--repo", "a", "pos"], {
+  it("skips unknown flags when allowUnknown is set", () => {
+    const { values, positionals } = parse(["--nope", "--repo", "a"], {
+      allowUnknown: true,
+      allowPositionals: true,
+    });
+    expect(values.repo).toBe("a");
+    expect(positionals).toEqual([]);
+  });
+
+  it("skips an unknown flag's value like a --key value loop when allowUnknown is set", () => {
+    const { values, positionals } = parse(["--other", "v", "--repo", "a", "--x=1", "pos"], {
       allowUnknown: true,
       allowPositionals: true,
     });
     expect(values.repo).toBe("a");
     expect(positionals).toEqual(["pos"]);
+    expect(() => parse(["--other", "v", "stray"], { allowUnknown: true })).toThrow(
+      "unknown argument: stray"
+    );
+  });
+
+  it("returns the tokens in argv order", () => {
+    const { tokens } = parse(["--strict", "--repo", "a"]);
+    expect(tokens.map((t) => t.name)).toEqual(["strict", "repo"]);
   });
 
   it("does not treat inherited object keys as options", () => {
