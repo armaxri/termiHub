@@ -139,6 +139,12 @@ node scripts\internal\check-privacy-notice.mjs
 if errorlevel 1 set FAILED=1
 
 echo.
+echo === Path references (workflow path filters, Markdown links) ===
+REM Workflow paths filters and ci-changes.mjs rules match a tracked file; relative Markdown links resolve (#7645).
+node scripts\internal\check-path-refs.mjs
+if errorlevel 1 set FAILED=1
+
+echo.
 echo === ADR-14 projection region list ===
 REM Every registered projection region is named in ADR-14's status paragraph (#4586).
 node scripts\internal\check-adr14-regions.mjs

@@ -710,6 +710,19 @@ step, so the rust-cache key (`v0-rust-tests-<OS>-<arch>-<env hash>-<lock hash>`)
 same. `ci-changes.test.mjs` fails if they drift. On an exact hit the warm job only looks the key
 up and finishes in under a minute.
 
+### Path references
+
+A moved or deleted file can leave references behind that fail without any error.
+`check-path-refs.mjs` (run by Frontend Code Quality and `./scripts/check.sh`) fails when:
+
+- a workflow `paths:` / `paths-ignore:` pattern, or a path rule in `ci-changes.mjs`, matches no
+  tracked file. Such a filter quietly stops the workflow from starting.
+- a relative Markdown link in a tracked `*.md` file points at a file or folder that does not
+  exist. `CHANGELOG.md` and `docs/changes/` are history and are skipped.
+
+A pattern that is meant to match nothing yet (a future-proof trigger) goes in the check's
+`ALLOWED_UNMATCHED` list, with the reason.
+
 ### apt download retries
 
 apt does not retry a failed download, so every apt download in CI is set to retry. A
@@ -891,7 +904,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 **Types**: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `chore`, `ci`, `revert`
 
-This list is enforced by `commitlint.config.js` — a subject using any other type fails the
+This list is enforced by `.config/commitlint.config.js` — a subject using any other type fails the
 Lint Commit Messages check.
 
 **Subject**: must be **lowercase**. The `subject-case` rule inherited from

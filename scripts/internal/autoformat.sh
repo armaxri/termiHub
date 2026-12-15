@@ -19,7 +19,7 @@ case "$FILE_PATH" in
         ;;
     *.md)
         npx prettier --write "$FILE_PATH" &>/dev/null
-        npx markdownlint-cli2 --fix "$FILE_PATH" &>/dev/null
+        npx markdownlint-cli2 --config "$(git -C "$(dirname "$FILE_PATH")" rev-parse --show-toplevel)/.config/markdownlint.jsonc" --fix "$FILE_PATH" &>/dev/null
         ;;
     *.rs)
         rustfmt "$FILE_PATH" &>/dev/null

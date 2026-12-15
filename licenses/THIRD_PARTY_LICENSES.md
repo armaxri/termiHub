@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-termiHub itself is licensed under the [MIT License](LICENSE).
+termiHub itself is licensed under the [MIT License](../LICENSE).
 
 termiHub's third-party attribution has two parts:
 
@@ -24,12 +24,12 @@ termiHub's third-party attribution has two parts:
 
 > **Scope note.** The external programs are the X servers used for SSH X11
 > forwarding (see the
-> [X server provisioning](docs/architecture/remote-desktop.md#x-server-provisioning-ssh-x11-forwarding)
+> [X server provisioning](../docs/architecture/remote-desktop.md#x-server-provisioning-ssh-x11-forwarding)
 > and Epic #1047). termiHub installs these via a package manager (winget /
 > Homebrew) or the user installs them, and runs them as separate processes;
 > termiHub ships no X-server binary of its own (#1318).
 
-See [`docs/licensing.md`](docs/licensing.md) for the process-boundary rationale
+See [`docs/licensing.md`](../docs/licensing.md) for the process-boundary rationale
 (why installing and invoking these GPL/APSL programs, which termiHub does not
 bundle, does **not** change termiHub's own MIT license) and the compliance
 checklist.
@@ -45,7 +45,7 @@ checklist.
   of both files, in `src-tauri/packaging/windows/conpty.env`
 - **Upstream / source:** <https://github.com/microsoft/terminal>
 - **License:** MIT, © Microsoft Corporation
-- **License text:** [`licenses/MIT-microsoft-terminal.txt`](licenses/MIT-microsoft-terminal.txt)
+- **License text:** [`licenses/MIT-microsoft-terminal.txt`](MIT-microsoft-terminal.txt)
 - **How termiHub uses it:** The Windows installer ships both files, unmodified
   and Microsoft-signed, next to `termihub.exe` (#4121). Local terminals load this
   `conpty.dll`, which starts the bundled `OpenConsole.exe` as the console host,
@@ -69,7 +69,7 @@ font families. `pnpm notices:check` fails when a font file under `src/` or
 - **Upstream / source:** <https://github.com/vercel/geist-font>
 - **License:** SIL Open Font License 1.1 (OFL-1.1), © 2023 Vercel, in
   collaboration with basement.studio
-- **License text:** [`licenses/OFL-1.1-geist.txt`](licenses/OFL-1.1-geist.txt)
+- **License text:** [`licenses/OFL-1.1-geist.txt`](OFL-1.1-geist.txt)
   (the same text sits next to the font as `src/assets/fonts/Geist-OFL.txt`)
 
 ### DejaVuSansM Nerd Font Mono (default terminal font)
@@ -83,7 +83,7 @@ font families. `pnpm notices:check` fails when a font file under `src/` or
 - **Base font license:** Bitstream Vera license (SPDX `Bitstream-Vera`), ©
   2003 Bitstream, Inc.; DejaVu changes in the public domain; Arev glyphs ©
   2006 Tavmjong Bah —
-  [`licenses/Bitstream-Vera-dejavu.txt`](licenses/Bitstream-Vera-dejavu.txt)
+  [`licenses/Bitstream-Vera-dejavu.txt`](Bitstream-Vera-dejavu.txt)
 - **Nerd Fonts patcher and glyph sets:** the same texts as for MesloLGS
   Nerd Font Mono below (the v3.5.1 `license-audit.md` lists the same glyph
   sets and licenses as v3.3.0).
@@ -96,26 +96,26 @@ font families. `pnpm notices:check` fails when a font file under `src/` or
 - **Upstream / source:** <https://github.com/ryanoasis/nerd-fonts> (v3.3.0);
   base font <https://github.com/andreberg/Meslo-Font>
 - **Base font license:** Apache License 2.0, © 2009, 2010, 2013 André Berg —
-  [`licenses/Apache-2.0-meslo-lg.txt`](licenses/Apache-2.0-meslo-lg.txt)
+  [`licenses/Apache-2.0-meslo-lg.txt`](Apache-2.0-meslo-lg.txt)
 - **Nerd Fonts patcher and patched font:** MIT and OFL-1.1, © 2014 Ryan L
-  McIntyre — [`licenses/nerd-fonts-LICENSE.txt`](licenses/nerd-fonts-LICENSE.txt)
+  McIntyre — [`licenses/nerd-fonts-LICENSE.txt`](nerd-fonts-LICENSE.txt)
 - **Glyph sets merged in by the patcher** (from upstream `license-audit.md`):
 
-  | Glyph set                 | License               | License text                                                                                                 |
-  | ------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------ |
-  | Codicons (Microsoft)      | CC-BY-4.0             | [`licenses/nerd-fonts-codicons-CC-BY-4.0.txt`](licenses/nerd-fonts-codicons-CC-BY-4.0.txt)                   |
-  | Devicons                  | MIT                   | [`licenses/nerd-fonts-devicons-MIT.txt`](licenses/nerd-fonts-devicons-MIT.txt)                               |
-  | Font Awesome (Fonticons)  | CC-BY-4.0 and OFL-1.1 | [`licenses/nerd-fonts-font-awesome.txt`](licenses/nerd-fonts-font-awesome.txt)                               |
-  | Font Awesome Extension    | MIT                   | [`licenses/nerd-fonts-font-awesome-extension-MIT.txt`](licenses/nerd-fonts-font-awesome-extension-MIT.txt)   |
-  | Font Logos                | Unlicense             | [`licenses/nerd-fonts-font-logos-Unlicense.txt`](licenses/nerd-fonts-font-logos-Unlicense.txt)               |
-  | IEC Power Symbols         | MIT                   | [`licenses/nerd-fonts-iec-power-symbols-MIT.txt`](licenses/nerd-fonts-iec-power-symbols-MIT.txt)             |
-  | Material Design Icons     | Apache-2.0            | [`licenses/nerd-fonts-material-design-icons.txt`](licenses/nerd-fonts-material-design-icons.txt)             |
-  | Octicons (GitHub)         | MIT                   | [`licenses/nerd-fonts-octicons-MIT.txt`](licenses/nerd-fonts-octicons-MIT.txt)                               |
-  | Pomicons                  | OFL-1.1               | [`licenses/nerd-fonts-pomicons-OFL-1.1.txt`](licenses/nerd-fonts-pomicons-OFL-1.1.txt)                       |
-  | Powerline Extra Symbols   | MIT                   | [`licenses/nerd-fonts-powerline-extra-symbols-MIT.txt`](licenses/nerd-fonts-powerline-extra-symbols-MIT.txt) |
-  | Powerline Symbols         | MIT                   | [`licenses/nerd-fonts-powerline-symbols-MIT.txt`](licenses/nerd-fonts-powerline-symbols-MIT.txt)             |
-  | Seti-UI (Original Source) | MIT                   | [`licenses/nerd-fonts-seti-ui-MIT.txt`](licenses/nerd-fonts-seti-ui-MIT.txt)                                 |
-  | Weather Icons             | OFL-1.1               | [`licenses/nerd-fonts-weather-icons-OFL-1.1.txt`](licenses/nerd-fonts-weather-icons-OFL-1.1.txt)             |
+  | Glyph set                 | License               | License text                                                                                        |
+  | ------------------------- | --------------------- | --------------------------------------------------------------------------------------------------- |
+  | Codicons (Microsoft)      | CC-BY-4.0             | [`licenses/nerd-fonts-codicons-CC-BY-4.0.txt`](nerd-fonts-codicons-CC-BY-4.0.txt)                   |
+  | Devicons                  | MIT                   | [`licenses/nerd-fonts-devicons-MIT.txt`](nerd-fonts-devicons-MIT.txt)                               |
+  | Font Awesome (Fonticons)  | CC-BY-4.0 and OFL-1.1 | [`licenses/nerd-fonts-font-awesome.txt`](nerd-fonts-font-awesome.txt)                               |
+  | Font Awesome Extension    | MIT                   | [`licenses/nerd-fonts-font-awesome-extension-MIT.txt`](nerd-fonts-font-awesome-extension-MIT.txt)   |
+  | Font Logos                | Unlicense             | [`licenses/nerd-fonts-font-logos-Unlicense.txt`](nerd-fonts-font-logos-Unlicense.txt)               |
+  | IEC Power Symbols         | MIT                   | [`licenses/nerd-fonts-iec-power-symbols-MIT.txt`](nerd-fonts-iec-power-symbols-MIT.txt)             |
+  | Material Design Icons     | Apache-2.0            | [`licenses/nerd-fonts-material-design-icons.txt`](nerd-fonts-material-design-icons.txt)             |
+  | Octicons (GitHub)         | MIT                   | [`licenses/nerd-fonts-octicons-MIT.txt`](nerd-fonts-octicons-MIT.txt)                               |
+  | Pomicons                  | OFL-1.1               | [`licenses/nerd-fonts-pomicons-OFL-1.1.txt`](nerd-fonts-pomicons-OFL-1.1.txt)                       |
+  | Powerline Extra Symbols   | MIT                   | [`licenses/nerd-fonts-powerline-extra-symbols-MIT.txt`](nerd-fonts-powerline-extra-symbols-MIT.txt) |
+  | Powerline Symbols         | MIT                   | [`licenses/nerd-fonts-powerline-symbols-MIT.txt`](nerd-fonts-powerline-symbols-MIT.txt)             |
+  | Seti-UI (Original Source) | MIT                   | [`licenses/nerd-fonts-seti-ui-MIT.txt`](nerd-fonts-seti-ui-MIT.txt)                                 |
+  | Weather Icons             | OFL-1.1               | [`licenses/nerd-fonts-weather-icons-OFL-1.1.txt`](nerd-fonts-weather-icons-OFL-1.1.txt)             |
 
   The license texts are the upstream files from the Nerd Fonts 3.3.0
   `src/glyphs/` folders, or, where that folder has none, the glyph project's
@@ -132,7 +132,7 @@ font families. `pnpm notices:check` fails when a font file under `src/` or
   Releases are also mirrored at <https://sourceforge.net/projects/vcxsrv/>.
 - **License:** GNU General Public License, version 3.0 (GPL-3.0-or-later),
   with X.Org components under the MIT/X11 license.
-- **License text:** [`licenses/GPL-3.0.txt`](licenses/GPL-3.0.txt) (retained for
+- **License text:** [`licenses/GPL-3.0.txt`](GPL-3.0.txt) (retained for
   reference)
 - **How termiHub uses it:** On Windows, termiHub **installs VcXsrv via winget**
   (`winget install -e --id marha.VcXsrv …`) — or the user installs it manually —
@@ -165,9 +165,9 @@ The winget install command termiHub runs is defined by
 - **Upstream:** <https://www.xquartz.org/> · source:
   <https://github.com/XQuartz/XQuartz>
 - **License:** MIT/X11 (X.Org components) and the
-  [Apple Public Source License 2.0](licenses/APSL-2.0.txt) (Apple-authored
+  [Apple Public Source License 2.0](APSL-2.0.txt) (Apple-authored
   components).
-- **License text:** [`licenses/APSL-2.0.txt`](licenses/APSL-2.0.txt); the
+- **License text:** [`licenses/APSL-2.0.txt`](APSL-2.0.txt); the
   MIT/X11 terms are reproduced by X.Org upstream.
 - **How termiHub uses it:** On macOS, termiHub does **not** redistribute or host
   XQuartz. It only _detects_ an existing install and, if absent, **guides** the
@@ -195,9 +195,9 @@ When the install command or upstream source for any X server changes:
    winget invocation).
 2. Update the corresponding entry and source link in this file to match.
 3. If the upstream license changed, refresh the text under `licenses/`.
-4. Re-run the compliance checklist in [`docs/licensing.md`](docs/licensing.md).
+4. Re-run the compliance checklist in [`docs/licensing.md`](../docs/licensing.md).
 
 The generated `THIRD_PARTY_NOTICES.txt` needs no manual upkeep: it is rebuilt
 from the lockfiles on every release. See
-[`docs/licensing.md`](docs/licensing.md#generated-third-party-notices) for the
+[`docs/licensing.md`](../docs/licensing.md#generated-third-party-notices) for the
 regeneration command.

@@ -192,7 +192,7 @@ config.plugins.updater.pubkey = key;
 fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
 ' "$CONFIG" "$pubkey"
 # Keep the file in the repo's Prettier style, so the commit only changes the key.
-"$REPO_ROOT/node_modules/.bin/prettier" --config "$REPO_ROOT/.prettierrc" \
+"$REPO_ROOT/node_modules/.bin/prettier" --config "$REPO_ROOT/package.json" \
     --log-level warn --write "$CONFIG" ||
     die "could not format $CONFIG"
 [ "$(node "$MANIFEST_TOOL" pubkey --config "$CONFIG")" = "$pubkey" ] ||

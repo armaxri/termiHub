@@ -4,7 +4,7 @@ The `Security Audit` workflow goes red with no code change to point at in two
 situations:
 
 - A **yanked crate** in `Cargo.lock`. The gate is `cargo deny check advisories`
-  with `yanked = "deny"` in [`deny.toml`](../../deny.toml), so a withdrawn
+  with `yanked = "deny"` in [`.cargo/deny.toml`](../../.cargo/deny.toml), so a withdrawn
   dependency never ships silently. The RDP sidecar's own
   `rdp-sidecar/Cargo.lock` has the same gate
   ([`rdp-sidecar/deny.toml`](../../rdp-sidecar/deny.toml)), run by the
@@ -25,7 +25,7 @@ directly declared crate, a compatible `Cargo.toml` minimum bump).
 **Real, fixable advisories are bumped, not suppressed.** A RUSTSEC advisory with
 an upstream fix is cleared by upgrading to the fixed version, never by adding it
 to the `ignore` list in [`.cargo/audit.toml`](../../.cargo/audit.toml) /
-[`deny.toml`](../../deny.toml). That ignore list is reserved for non-actionable
+[`.cargo/deny.toml`](../../.cargo/deny.toml). That ignore list is reserved for non-actionable
 transitive `unmaintained`/`unsound` advisories with no fix available (the
 documented
 [accepted risks](../supply-chain.md#accepted-risks-rust-advisories-and-pre-release-crates));

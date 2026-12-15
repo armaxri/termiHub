@@ -12,7 +12,7 @@ so does **not** change termiHub's own license.
 > only detects the system X server. In every case the X server is a **separate,
 > independently installed program** that termiHub launches as its own process.
 
-The user-facing attribution index is [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md).
+The user-facing attribution index is [`licenses/THIRD_PARTY_LICENSES.md`](../licenses/THIRD_PARTY_LICENSES.md).
 Full license texts live under [`licenses/`](../licenses/). The notices for the Rust
 crates and npm packages that termiHub **does** compile into its binaries are
 generated from the dependency graph — see
@@ -63,7 +63,7 @@ Because termiHub **does not redistribute** the VcXsrv binary — winget or the u
 fetches it from upstream — GPL-3.0's distribution obligations (ship the license
 text, provide corresponding source or a written offer) do **not** attach to
 termiHub's distribution. This matches
-[`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md), which retains the
+[`licenses/THIRD_PARTY_LICENSES.md`](../licenses/THIRD_PARTY_LICENSES.md), which retains the
 GPL-3.0 text under [`licenses/GPL-3.0.txt`](../licenses/GPL-3.0.txt) and an
 upstream source pointer for **attribution and reference** rather than as a
 redistribution obligation. termiHub's own MIT terms are unaffected.
@@ -78,11 +78,11 @@ redistribution obligation. termiHub's own MIT terms are unaffected.
 
 ## Compliance checklist (run before any release that installs/invokes an X server)
 
-- [ ] `THIRD_PARTY_LICENSES.md` has an attribution entry for every X server
+- [ ] `licenses/THIRD_PARTY_LICENSES.md` has an attribution entry for every X server
       termiHub installs or invokes (VcXsrv, XQuartz), each with an upstream
       source pointer.
 - [ ] The full license text for each such component exists under `licenses/`.
-- [ ] The winget install command in `THIRD_PARTY_LICENSES.md` matches
+- [ ] The winget install command in `licenses/THIRD_PARTY_LICENSES.md` matches
       `WINGET_INSTALL_VCXSRV_COMMAND` in
       `src-tauri/src/terminal/xserver/types.rs`.
 - [ ] The in-app **About → Third-party licenses** viewer shows the bundled
@@ -124,7 +124,7 @@ applies and the stance is decided again before the release.
 ## Adding a new installed/invoked component
 
 1. Add its license text under `licenses/<SPDX-ID>.txt`.
-2. Add an entry to `THIRD_PARTY_LICENSES.md` (component, source link, license,
+2. Add an entry to `licenses/THIRD_PARTY_LICENSES.md` (component, source link, license,
    and how termiHub installs/uses it). If a future component is ever **bundled
    or redistributed** rather than installed via a package manager, also record
    its exact pinned version and — for copyleft — a written source offer. The
@@ -144,9 +144,9 @@ that with one generated, plain-text `THIRD_PARTY_NOTICES.txt`:
 
 ```mermaid
 flowchart LR
-    CL["Cargo.lock<br/>rdp-sidecar/Cargo.lock"] --> CA["cargo-about 0.9.2<br/>(about.toml)"]
+    CL["Cargo.lock<br/>rdp-sidecar/Cargo.lock"] --> CA["cargo-about 0.9.2<br/>(.cargo/about.toml)"]
     PL["pnpm-lock.yaml"] --> PN["pnpm licenses list --prod"]
-    TP["THIRD_PARTY_LICENSES.md<br/>licenses/*.txt"] --> GEN
+    TP["licenses/THIRD_PARTY_LICENSES.md<br/>licenses/*.txt"] --> GEN
     CA --> GEN["scripts/internal/<br/>third-party-notices.mjs"]
     PN --> GEN
     GEN --> N["THIRD_PARTY_NOTICES.txt"]
@@ -156,13 +156,13 @@ flowchart LR
 
 - **Rust:** `cargo about generate --format json --frozen --fail` over `src-tauri`,
   `agent` and `rdp-sidecar` (all target platforms, build/dev dependencies excluded,
-  first-party crates skipped). `about.toml`'s `accepted` list mirrors `deny.toml`'s
+  first-party crates skipped). `.cargo/about.toml`'s `accepted` list mirrors `.cargo/deny.toml`'s
   license allowlist.
 - **npm:** production dependencies only, each with its own `LICENSE`/`NOTICE` files. A
   package that ships no license file gets the standard text of its SPDX license and is
   marked as such.
 - **External programs, bundled native binaries and bundled fonts:** the content of
-  `THIRD_PARTY_LICENSES.md` plus the texts under `licenses/` (`EXTERNAL_TEXTS` in the
+  `licenses/THIRD_PARTY_LICENSES.md` plus the texts under `licenses/` (`EXTERNAL_TEXTS` in the
   generator) — the X servers termiHub installs but does not bundle, the Microsoft ConPTY
   host (`conpty.dll` + `OpenConsole.exe`, MIT) the Windows installer bundles (#4121), and
   the fonts in the frontend bundle: Geist (OFL-1.1), DejaVuSansM Nerd Font Mono (the

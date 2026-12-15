@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+/** ESLint only finds a root config on its own; ours lives in .config/ (#7645). */
+const ESLINT_CONFIG = ".config/eslint.config.js";
 const PROD_PROBE = `${REPO_ROOT}src/components/ClockProbe.tsx`;
 const TEST_PROBE = `${REPO_ROOT}src/components/ClockProbe.test.ts`;
 
@@ -33,7 +35,7 @@ const REAL_SLEEP = /new Promise\b[\s\S]{0,200}?setTimeout/;
 let eslint: ESLint;
 
 beforeAll(() => {
-  eslint = new ESLint({ cwd: REPO_ROOT });
+  eslint = new ESLint({ cwd: REPO_ROOT, overrideConfigFile: ESLINT_CONFIG });
 });
 
 /** Rule ids ESLint reports for `source` linted as if it lived at `filePath`. */

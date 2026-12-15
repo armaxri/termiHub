@@ -113,8 +113,8 @@ describe("configProblems", () => {
   it("holds for the repository's real config files", () => {
     expect(
       configProblems({
-        about: read("about.toml"),
-        deny: read("deny.toml"),
+        about: read(".cargo/about.toml"),
+        deny: read(".cargo/deny.toml"),
         sidecarDeny: read("rdp-sidecar/deny.toml"),
       })
     ).toEqual([]);
@@ -323,7 +323,7 @@ describe("bundled fonts in the real tree", () => {
   });
 
   it("documents every bundled font in THIRD_PARTY_LICENSES.md", () => {
-    const md = read("THIRD_PARTY_LICENSES.md");
+    const md = read("licenses/THIRD_PARTY_LICENSES.md");
     expect(md).toContain("## Bundled fonts");
     expect(md).toContain("Geist");
     expect(md).toContain("MesloLGS Nerd Font Mono");

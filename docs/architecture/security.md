@@ -162,7 +162,7 @@ The webview holds **no opener permission** at all; see "External links" below.
 
 **Guard.** `src/security/capabilityConfig.test.ts` fails on any permission that is not on its
 reviewed allow-list, on any static fs scope and on any opener permission; it also rejects a dynamic
-import of either plugin. ESLint (`no-restricted-imports` in `eslint.config.js`) allows only
+import of either plugin. ESLint (`no-restricted-imports` in `.config/eslint.config.js`) allows only
 `readTextFile` / `writeTextFile` from the fs plugin and nothing from the opener. The nightly
 `tests/system/tests/test_native_dialogs.py` exercises the export / import flows end to end under
 this capability.

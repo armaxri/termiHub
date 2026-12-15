@@ -58,6 +58,11 @@ const config: KnipConfig = {
   vite: {
     config: ["vite.config.ts", "vitest.config.ts"],
   },
+  // The ESLint config lives in .config/ (#7645), outside the root places
+  // knip's eslint plugin looks; point it there explicitly.
+  eslint: {
+    config: [".config/eslint.config.js"],
+  },
 };
 
 export default config;

@@ -28,7 +28,7 @@ prettier_files=()
 eslint_files=()
 for f in "${staged[@]}"; do
   case "$f" in
-    src/*.ts | src/*.tsx | src/*.css | docs/*.md) prettier_files+=("$f") ;;
+    src/*.ts | src/*.tsx | src/*.css | docs/*.md | licenses/*.md) prettier_files+=("$f") ;;
     */*) : ;;             # any other nested path: not in a format:check glob
     *.md) prettier_files+=("$f") ;;  # root-level markdown (README, etc.)
   esac
@@ -44,7 +44,7 @@ fi
 
 if [ ${#eslint_files[@]} -gt 0 ]; then
   echo "pre-commit: eslint (${#eslint_files[@]} file(s))"
-  pnpm exec eslint "${eslint_files[@]}"
+  pnpm exec eslint -c .config/eslint.config.js "${eslint_files[@]}"
 fi
 
 echo "pre-commit: OK"

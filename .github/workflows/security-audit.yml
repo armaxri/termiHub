@@ -29,7 +29,7 @@ on:
     paths:
       - 'Cargo.lock'
       - '**/Cargo.toml'
-      - 'deny.toml'
+      - '.cargo/deny.toml'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'scripts/internal/pnpm-audit-prod-gate.sh'
@@ -41,8 +41,7 @@ on:
       - 'rdp-sidecar/Cargo.lock'
       - 'rdp-sidecar/deny.toml'
       - 'rdp-sidecar/.cargo/audit.toml'
-      - 'about.toml'
-      - 'THIRD_PARTY_LICENSES.md'
+      - '.cargo/about.toml'
       - 'licenses/**'
       # Bundled fonts: notices:check fails on a font with no license entry (#4357).
       - 'src/**/*.woff2'
@@ -157,7 +156,7 @@ jobs:
       - name: Cargo Audit
         run: cargo audit
 
-      # cargo-deny supply-chain gate. Config: deny.toml. Four checks run:
+      # cargo-deny supply-chain gate. Config: .cargo/deny.toml. Four checks run:
       #   - advisories: fails CI when the workspace lockfile pins a YANKED crate
       #     (e.g. the crypto-bigint 0.7.x line pulled via russh) — a silently
       #     withdrawn transitive dep surfaces loudly instead of shipping (#2074).

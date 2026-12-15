@@ -172,7 +172,7 @@ jobs:
         run: cargo audit
 
       # advisories (vulnerabilities + yanked crates), bans, licenses and the
-      # crates.io-only source gate. Config: deny.toml.
+      # crates.io-only source gate. Config: .cargo/deny.toml.
       - name: Cargo Deny (workspace)
         run: cargo deny check advisories bans licenses sources
 

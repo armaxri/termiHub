@@ -236,14 +236,14 @@ gate_commitlint() {
   fi
   if [ -z "$base" ]; then
     echo "no develop base found to lint against; linting HEAD only"
-    pnpm exec commitlint --from "HEAD~1" --to HEAD --verbose
+    pnpm exec commitlint --config .config/commitlint.config.js --from "HEAD~1" --to HEAD --verbose
     return
   fi
   if [ "$base" = "$(git rev-parse HEAD)" ]; then
     echo "no commits ahead of develop; nothing to lint"
     return 0
   fi
-  pnpm exec commitlint --from "$base" --to HEAD --verbose
+  pnpm exec commitlint --config .config/commitlint.config.js --from "$base" --to HEAD --verbose
 }
 
 # --- the gate itself ----------------------------------------------------------

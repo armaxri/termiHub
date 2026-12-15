@@ -10,7 +10,7 @@ import "./ThirdPartyNoticesDialog.css";
 
 /** Online attribution page, shown when a build does not bundle the notices. */
 export const THIRD_PARTY_LICENSES_URL =
-  "https://github.com/armaxri/termiHub/blob/main/THIRD_PARTY_LICENSES.md";
+  "https://github.com/armaxri/termiHub/blob/main/licenses/THIRD_PARTY_LICENSES.md";
 
 /** Load state of the bundled notices file. */
 type NoticesState =

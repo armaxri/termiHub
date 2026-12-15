@@ -6,7 +6,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import { importX } from "eslint-plugin-import-x";
 import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
-import { copyStylePlugin } from "./scripts/internal/eslint-copy-style.mjs";
+import { copyStylePlugin } from "../scripts/internal/eslint-copy-style.mjs";
 
 /** Navigator properties the app must not use (#4327, #4374). */
 const NAVIGATOR_PROPERTIES = [
@@ -63,7 +63,7 @@ const RAW_TIMER_GLOBALS = ["setTimeout", "setInterval"].map((name) => ({
 
 /** The grandfathered raw-timer files and real-sleep tests (#6150); only ever shrink it. */
 const CLOCK_BASELINE = JSON.parse(
-  readFileSync(new URL("./scripts/internal/clock-baseline.json", import.meta.url), "utf8")
+  readFileSync(new URL("../scripts/internal/clock-baseline.json", import.meta.url), "utf8")
 );
 
 /** `new Promise((r) => setTimeout(r, n))`, with or without a block body or `window.`. */
@@ -319,7 +319,7 @@ export default tseslint.config(
       "import-x/parsers": importX.flatConfigs.typescript.settings["import-x/parsers"],
       "import-x/resolver-next": [
         createTypeScriptImportResolver({
-          project: fileURLToPath(new URL("./tsconfig.eslint.json", import.meta.url)),
+          project: fileURLToPath(new URL("../tsconfig.eslint.json", import.meta.url)),
         }),
       ],
     },

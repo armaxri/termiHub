@@ -586,7 +586,7 @@ jobs:
       # in rdp-sidecar/deny.toml. Post-merge only: an
       # advisory or yank is time-based, not caused by the PR, and would red
       # every open sidecar PR at once. A PR that changes rdp-sidecar/Cargo.lock
-      # or deny.toml still gets the advisory check from security-audit.yml's
+      # or .cargo/deny.toml still gets the advisory check from security-audit.yml's
       # "Security Audit (RDP sidecar)" (path filter), which also runs on every
       # push and daily on develop and main.
       - name: Cargo Deny (advisories)
@@ -687,6 +687,14 @@ jobs:
           node scripts/internal/check-readme-parity.mjs
           node scripts/internal/check-privacy-notice.mjs
 
+      # Path references (#7645): every workflow paths/paths-ignore pattern and
+      # every ci-changes.mjs path rule matches a tracked file (a stale filter
+      # silently stops a workflow from starting), and every relative Markdown
+      # link resolves. Runs here too so docs-only PRs get it.
+      - name: Check path references (workflow filters, Markdown links)
+        if: env.FE_LINT == 'true'
+        run: node scripts/internal/check-path-refs.mjs
+
       - name: Lint Markdown
         if: env.FE_LINT == 'true'
         run: pnpm run markdownlint
@@ -707,7 +715,7 @@ jobs:
         run: scripts/release-check.sh --versions-only
 
       # Advisory unused-code report for the JS/TS side.
-      # knip statically finds unused files, exports, and dependencies; knip.ts
+      # knip statically finds unused files, exports, and dependencies; .config/knip.ts
       # declares the real entrypoints (src/main.tsx, the vite/vitest configs, test
       # setup + test files, the dynamically-loaded testbridge) so the report is
       # useful-not-noisy. It is REPORT-ONLY: `continue-on-error` plus `|| true`
@@ -2375,7 +2383,7 @@ jobs:
       - name: Validate PR commits
         run: |
           BASE=$(git merge-base HEAD origin/${{ github.base_ref }})
-          pnpm exec commitlint --from "$BASE" --to ${{ github.sha }} --verbose
+          pnpm exec commitlint --config .config/commitlint.config.js --from "$BASE" --to ${{ github.sha }} --verbose
 
   # What is red on develop, job by job (#7309). Develop is graded after the
   # merge, so a red run is the alarm; with several jobs red for different

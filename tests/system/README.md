@@ -722,7 +722,7 @@ template. Every manual test lives here.
 Tips:
 
 - **Find `data-testid`s** in the React components (`src/**`), the
-  [`testid-catalog.md`](testid-catalog.md), or the selector constants reused by
+  local `testid-catalog.md` (generated, see above), or the selector constants reused by
   the harness mixins (`termihub_harness/ui/`).
 - **Read app state** with `self.driver.get_state("some.dot.path")` to assert on
   the Zustand store (e.g. `activePanelId`).

@@ -94,7 +94,7 @@ runs on pull requests that change a dependency manifest or lockfile, on every pu
   advisory database as of the tag, not as of the merge: an advisory published after the merge
   blocks the release too. It also checks both lockfiles are fresh, and every release cargo
   build passes `--locked`. Every build job needs this job, so nothing is built or published
-  until it passes. Accept an advisory the usual way (`deny.toml` / `.cargo/audit.toml` with a
+  until it passes. Accept an advisory the usual way (`.cargo/deny.toml` / `.cargo/audit.toml` with a
   row under _Accepted risks_ below), never by skipping the gate.
 
 ### Accepted advisories (`pnpm.auditConfig.ignoreGhsas`)
@@ -124,7 +124,7 @@ bump monaco-editor.
 The Rust side of the Security Audit workflow
 ([`security-audit.yml`](../.github/workflows/security-audit.yml)) runs `cargo audit` (config:
 [`.cargo/audit.toml`](../.cargo/audit.toml)) and `cargo deny check` (config:
-[`deny.toml`](../deny.toml)) on the root workspace. Its **Security Audit (RDP sidecar)** job
+[`.cargo/deny.toml`](../.cargo/deny.toml)) on the root workspace. Its **Security Audit (RDP sidecar)** job
 runs the same two tools from `rdp-sidecar/` against the sidecar's own `Cargo.lock` (config:
 [`rdp-sidecar/.cargo/audit.toml`](../rdp-sidecar/.cargo/audit.toml) and
 [`rdp-sidecar/deny.toml`](../rdp-sidecar/deny.toml)), #4357. Both run on every push to
