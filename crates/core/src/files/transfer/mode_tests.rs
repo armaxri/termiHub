@@ -500,6 +500,10 @@ impl RangedTransferTarget for HostRanged {
     async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
         self.fs.replace_file(partial, dest).await
     }
+
+    async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
+        self.fs.set_permissions(path, mode).await
+    }
 }
 
 fn ranged_task(

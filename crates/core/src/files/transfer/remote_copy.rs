@@ -353,6 +353,24 @@ pub(crate) trait EndpointLink: Send + Sync {
     async fn open_read(&self, path: &str, offset: u64) -> Result<Box<dyn CopyReader>, OpenError>;
     /// Write `path` from byte `offset` (a truncating create at `0`).
     async fn open_write(&self, path: &str, offset: u64) -> Result<Box<dyn CopyWriter>, OpenError>;
+    /// The `rwx` bits of the source `path`, which the file a copy creates
+    /// carries (#7727). The default: unknown, so the defaults apply.
+    async fn mode(&self, path: &str) -> Option<u32> {
+        let _ = path;
+        None
+    }
+    /// Make the file a copy creates at `path` owner-only before its first
+    /// byte (#7727). [`FileError::NotSupported`] by default.
+    async fn make_private(&self, path: &str) -> Result<(), FileError> {
+        let _ = path;
+        Err(FileError::NotSupported)
+    }
+    /// Give `path` the bits `mode` (#7727). [`FileError::NotSupported`] by
+    /// default.
+    async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
+        let _ = (path, mode);
+        Err(FileError::NotSupported)
+    }
 }
 
 /// A source stream.
@@ -493,6 +511,9 @@ struct Ends<'a> {
     dst_path: &'a str,
     /// A staged copy's `(partial, destination)`, moved on completion (#7299).
     rename: Option<(&'a str, &'a str)>,
+    /// The file the copy creates and the source's bits it takes once
+    /// complete (#7727), when both are known.
+    carry: Option<(&'a str, u32)>,
 }
 
 /// Open both ends for one attempt.
@@ -546,6 +567,13 @@ async fn run_one(
             move || stop_reason(&stop_handle),
         )
         .await?;
+        // A created file takes the source's bits once complete (#7727); one
+        // it replaces gives its own instead.
+        if let (AttemptOutcome::Completed { .. }, Some((path, mode))) = (outcome, ends.carry) {
+            if let Err(e) = dst.set_mode(path, mode).await {
+                super::mode::refused("carry the source's mode", path, e);
+            }
+        }
         // Only a completed copy replaces the destination (#7299). A failed
         // move is retried: the partial is still complete.
         if let (AttemptOutcome::Completed { .. }, Some((work, dest))) = (outcome, ends.rename) {
@@ -707,20 +735,20 @@ pub(crate) async fn run_copy(
                     Some(fp) => fp.size,
                     None => link.file_size(&src_path).await.unwrap_or_default(),
                 };
-                (baseline, total)
+                (baseline, total, link.mode(&src_path).await)
             }
             Err(e) => {
                 debug!(error = %e, "could not stat the copy source up front");
-                (None, 0)
+                (None, 0, None)
             }
         }
     };
-    let (baseline, total) = match guard_probe(probe, &handle, STALL_TIMEOUT).await {
+    let (baseline, total, mode) = match guard_probe(probe, &handle, STALL_TIMEOUT).await {
         Probed::Done(probed) => probed,
-        Probed::Cancelled => (None, 0),
+        Probed::Cancelled => (None, 0, None),
         Probed::TimedOut => {
             debug!(transfer_id = %handle.transfer_id, "copy source probe timed out; source unknown");
-            (None, 0)
+            (None, 0, None)
         }
     };
     // Decide how the destination is written before any byte is (#7299).
@@ -740,6 +768,21 @@ pub(crate) async fn run_copy(
         },
     };
     handle.set_in_place(dest.in_place());
+    // The file the copy creates is owner-only until it is complete (#7727).
+    let carry = mode.zip(dest.created()).map(|(mode, path)| (path, mode));
+    if let Some((path, _)) = carry {
+        let private = async {
+            dst.link()
+                .await?
+                .make_private(path)
+                .await
+                .map_err(|e| e.to_string())
+        };
+        match guard_probe(private, &handle, STALL_TIMEOUT).await {
+            Probed::Done(Err(e)) => super::mode::refused("make the copy owner-only", path, e),
+            Probed::Done(Ok(())) | Probed::Cancelled | Probed::TimedOut => {}
+        }
+    }
     // A relaunched copy's handle was registered with its persisted total.
     let offset = rehydrate_start_offset(start_offset, &handle, baseline, BACKEND);
     handle.set_metrics(offset, total, 0);
@@ -756,6 +799,7 @@ pub(crate) async fn run_copy(
         src_path: &src_path,
         dst_path: dest.path(),
         rename: dest.rename(),
+        carry,
     };
     let removable = dest.removable();
     let (handle, sink) = (&handle, &sink);

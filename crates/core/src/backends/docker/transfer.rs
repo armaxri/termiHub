@@ -81,6 +81,22 @@ elif [ -f "$1" ]; then echo file
 elif [ -e "$1" ]; then echo other
 else echo missing; fi"#;
 
+/// Print the permission bits of the regular file `$1` in octal (#7727):
+/// GNU/busybox `stat -c`, else BSD `stat -f`. Fails for anything else.
+const MODE_SCRIPT: &str = r#"[ -f "$1" ] || exit 1
+stat -c %a -- "$1" 2>/dev/null || stat -f %Lp -- "$1""#;
+
+/// Make `$1` owner-only before any byte is written to it (#7727): created
+/// so when missing (never truncated when there), and narrowed.
+const MAKE_PRIVATE_SCRIPT: &str = r#"(umask 077 && : >> "$1") && exec chmod 600 -- "$1""#;
+
+/// Parse [`MODE_SCRIPT`] output into the carried `rwx` bits. Pure.
+fn parse_mode(output: &str) -> Option<u32> {
+    u32::from_str_radix(output.trim(), 8)
+        .ok()
+        .map(crate::files::transfer::mode::carried_mode)
+}
+
 /// What [`FILE_KIND_SCRIPT`] found at a path (#5736).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FileKind {
@@ -685,6 +701,34 @@ impl DockerTransferTarget {
         parse_existence(&out)
     }
 
+    /// The `rwx` bits of a container file, which a file a transfer creates
+    /// from it carries (#7727). `None` when it is not a regular file or the
+    /// container cannot tell.
+    pub async fn mode(&self, path: &str) -> Option<u32> {
+        let out = self
+            .exec
+            .run(&["sh", "-c", MODE_SCRIPT, "sh", path])
+            .await
+            .ok()?;
+        parse_mode(&out)
+    }
+
+    /// Give a container file the bits `mode` (`chmod`).
+    pub async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
+        let mode = format!("{mode:o}");
+        self.exec.run(&["chmod", &mode, "--", path]).await?;
+        Ok(())
+    }
+
+    /// Make a container file owner-only before any byte is written to it
+    /// (#7727): created so when missing, narrowed when there.
+    pub async fn make_private(&self, path: &str) -> Result<(), FileError> {
+        self.exec
+            .run(&["sh", "-c", MAKE_PRIVATE_SCRIPT, "sh", path])
+            .await?;
+        Ok(())
+    }
+
     /// Remove a container file (best-effort partial cleanup; missing is fine).
     pub async fn remove_file(&self, path: &str) -> Result<(), FileError> {
         let argv = remove_argv(path);
@@ -886,6 +930,14 @@ mod tests {
     const HOSTILE: &str = "-x '$(rm -rf /)`id`; echo \"pwn\"\n.bin";
 
     #[test]
+    fn mode_output_is_the_carried_rwx_bits() {
+        assert_eq!(parse_mode("600\n"), Some(0o600));
+        assert_eq!(parse_mode("4755"), Some(0o755));
+        assert_eq!(parse_mode(""), None);
+        assert_eq!(parse_mode("rw-"), None);
+    }
+
+    #[test]
     fn file_kind_output_is_parsed_conservatively() {
         assert_eq!(parse_file_kind("file\n"), FileKind::Regular);
         assert_eq!(parse_file_kind("missing\n"), FileKind::Missing);
@@ -988,6 +1040,8 @@ mod tests {
             SIZE_SCRIPT,
             READ_SLICE_SCRIPT,
             TRUNCATE_SCRIPT,
+            MODE_SCRIPT,
+            MAKE_PRIVATE_SCRIPT,
         ] {
             // Every `$` is a quoted positional (`"$1"` / `"+$2"` / `"$3"`), so
             // no path byte is ever word-split, globbed, or evaluated.

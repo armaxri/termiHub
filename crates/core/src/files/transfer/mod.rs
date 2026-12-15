@@ -52,6 +52,14 @@ pub mod ftp;
 pub mod local;
 #[cfg(feature = "local-transfer")]
 pub mod local_folder;
+// The permission bits a created file carries from its source (#7727).
+#[cfg(any(
+    feature = "ssh",
+    feature = "docker",
+    feature = "local-transfer",
+    feature = "ftp"
+))]
+pub(crate) mod mode;
 // Chunked transfers over offset-addressed slices — agent-hosted sessions (#3587).
 #[cfg(feature = "local-transfer")]
 pub mod ranged;
