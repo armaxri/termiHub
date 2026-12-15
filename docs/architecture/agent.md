@@ -193,7 +193,8 @@ When an agent connects and the binary is missing or incompatible, the desktop in
    OpenSSH shell is cmd.exe or PowerShell).
 2. Resolve the binary: a release asset downloaded from GitHub, or a local build. Check that its
    architecture matches the host, and verify its Ed25519 signature
-   (`crates/core/src/agent_update_signature.rs`; key compiled in from `crates/agent/keys/update-signing.pub.pem`).
+   (`crates/core/src/agent_update_signature.rs`; keys compiled in from `crates/agent/keys/update-signing.pub.pem`,
+   plus `update-signing-dev.pub.pem` in dev builds only).
 3. Upload it via SFTP and install it: `~/.local/bin/termihub-agent` on Linux and macOS (or the
    saved custom agent path; a path with shell characters or a file there that is not a termiHub
    agent is refused), `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe` on Windows, with
