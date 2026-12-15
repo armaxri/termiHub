@@ -188,12 +188,19 @@ pub async fn session_supports_remote_copy(
 /// is registered under `dst_session` (where the file lands); its name/path come
 /// from the destination remote path (#1531/#1573). FTP ends are not supported
 /// (see [`session_supports_remote_copy`]).
+///
+/// `overwrite` is `true` only once the user confirmed replacing an existing
+/// file (#7743). Otherwise an existing `dst_path` is refused as already
+/// existing before anything is enqueued, and the copy — retried or
+/// relaunched — never writes over a file that appeared meanwhile.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn session_copy_remote(
     src_session: String,
     src_path: String,
     dst_session: String,
     dst_path: String,
+    overwrite: Option<bool>,
     manager: State<'_, SessionManager>,
     registry: State<'_, TransferRegistry>,
     app_handle: tauri::AppHandle,
@@ -202,8 +209,9 @@ pub async fn session_copy_remote(
 
     debug!(
         src_session,
-        src_path, dst_session, dst_path, "Session remote-to-remote copy"
+        src_path, dst_session, dst_path, overwrite, "Session remote-to-remote copy"
     );
+    let overwrite = overwrite.unwrap_or(false);
     let src = resolve_copy_endpoint(&manager, &src_session).await?;
     let dst = resolve_copy_endpoint(&manager, &dst_session).await?;
     // The executor truncates the destination before it reads the source, so a
@@ -215,6 +223,11 @@ pub async fn session_copy_remote(
     )
     .await
     .map_err(|e| TerminalError::RemoteError(e.to_string()))?;
+    // So is a destination the user did not confirm replacing (#7743); the
+    // executor checks again before it writes and at its final move.
+    if !overwrite {
+        super::session::ensure_remote_destination_free(&manager, &dst_session, &dst_path).await?;
+    }
 
     let transfer_id = uuid::Uuid::new_v4().to_string();
     // Named/pathed for the *destination* (where the file lands), mirroring the
@@ -228,6 +241,7 @@ pub async fn session_copy_remote(
         &dst_path,
         0,
     );
+    handle.set_no_clobber(!overwrite);
     if let Some(pm) = app_handle.try_state::<TransferPersistenceManager>() {
         record_remote_copy(
             &pm,
@@ -237,6 +251,10 @@ pub async fn session_copy_remote(
             (&dst_session, &dst_path, &dst),
             &file_name,
         );
+        // A relaunch keeps refusing to write over a file (#7743).
+        if !overwrite {
+            pm.record_no_clobber(&transfer_id);
+        }
     }
     let registry = (*registry).clone();
     let sink = transfer::app_progress_sink(app_handle);

@@ -75,10 +75,44 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| TerminalError::Io(std::io::Error::other(e.to_string())))?
 }
 
+/// Refuse `dest` when an entry is there (#7743) — a file, a folder or a
+/// link, also one spelled in another case in a folder that does not tell
+/// names apart by case — as already existing.
+fn ensure_destination_free_sync(dest: &str) -> Result<(), TerminalError> {
+    termihub_core::files::partial::ensure_absent_sync(Path::new(dest))
+        .map_err(|e| crate::commands::session::no_clobber_error(dest, e))
+}
+
+/// Copy the file `src` to `dest` directly (blocking). Without `overwrite`
+/// an existing `dest` is refused and kept (#7743): the copy goes into a
+/// partial beside it, moved in place only when nothing is there.
+fn copy_direct(src: &str, dest: &str, overwrite: bool) -> Result<(), TerminalError> {
+    if overwrite {
+        return crate::files::local::copy_file(src, dest, false);
+    }
+    ensure_destination_free_sync(dest)?;
+    let part = termihub_core::files::partial::partial_path(
+        Path::new(dest),
+        &uuid::Uuid::new_v4().to_string(),
+    );
+    crate::files::local::copy_file(src, &part.to_string_lossy(), false)?;
+    termihub_core::files::partial::promote_new_sync(&part, Path::new(dest)).map_err(|e| {
+        // The partial is ours alone; never leave it behind.
+        let _ = std::fs::remove_file(&part);
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            crate::commands::session::no_clobber_error(dest, e)
+        } else {
+            TerminalError::Io(e)
+        }
+    })
+}
+
 /// Register a queued local copy of `src` → `dest` (`size` bytes) with the
 /// registry and, when present, the persisted queue — tagged with the folder's
 /// cancel `group` when it is one file of a folder copy (#3613); returns its
-/// id + handle.
+/// id + handle. Without `overwrite` the copy never replaces a file (#7743),
+/// also after a relaunch.
+#[allow(clippy::too_many_arguments)]
 fn enqueue(
     registry: &TransferRegistry,
     app_handle: &tauri::AppHandle,
@@ -86,6 +120,7 @@ fn enqueue(
     dest: &str,
     size: u64,
     group: Option<&str>,
+    overwrite: bool,
 ) -> (String, Arc<TransferHandle>) {
     let transfer_id = uuid::Uuid::new_v4().to_string();
     debug!(transfer_id, src, dest, "Local copy (queued)");
@@ -98,6 +133,7 @@ fn enqueue(
         src,
         size,
     );
+    handle.set_no_clobber(!overwrite);
     if let Some(pm) = app_handle.try_state::<transfer::TransferPersistenceManager>() {
         pm.record_registration(
             &transfer_id,
@@ -111,22 +147,33 @@ fn enqueue(
         if let Some(group) = group {
             pm.record_group(&transfer_id, group);
         }
+        if !overwrite {
+            pm.record_no_clobber(&transfer_id);
+        }
     }
     (transfer_id, handle)
 }
 
 /// Start a local copy of `src_path` to `dest_path` (see the module docs).
+/// `overwrite`: the user confirmed replacing what is at `dest_path`
+/// (#7743); without it an existing destination is refused before anything
+/// is written.
 pub async fn start(
     src_path: String,
     dest_path: String,
+    overwrite: bool,
     registry: &TransferRegistry,
     app_handle: &tauri::AppHandle,
 ) -> Result<LocalCopyStarted, TerminalError> {
     let meta = tokio::fs::metadata(&src_path)
         .await
         .map_err(TerminalError::Io)?;
+    if !overwrite {
+        let dest = dest_path.clone();
+        blocking(move || ensure_destination_free_sync(&dest)).await?;
+    }
     if meta.is_dir() {
-        return start_folder(src_path, dest_path, registry, app_handle).await;
+        return start_folder(src_path, dest_path, overwrite, registry, app_handle).await;
     }
     // Refuse a copy onto itself before either path runs (#5325): the queued
     // copy would only rewrite the file, but the refusal is the same either way.
@@ -140,7 +187,7 @@ pub async fn start(
     }
     if !local::should_queue_local_copy(meta.len()) {
         debug!(src_path, dest_path, "Local copy (direct)");
-        blocking(move || crate::files::local::copy_file(&src_path, &dest_path, false)).await?;
+        blocking(move || copy_direct(&src_path, &dest_path, overwrite)).await?;
         return Ok(LocalCopyStarted::default());
     }
     let (transfer_id, handle) = enqueue(
@@ -150,6 +197,7 @@ pub async fn start(
         &dest_path,
         meta.len(),
         None,
+        overwrite,
     );
     let queued = vec![QueuedLocalCopy {
         transfer_id,
@@ -186,6 +234,7 @@ fn display_rel(rel: &Path) -> String {
 async fn start_folder(
     src_path: String,
     dest_path: String,
+    overwrite: bool,
     registry: &TransferRegistry,
     app_handle: &tauri::AppHandle,
 ) -> Result<LocalCopyStarted, TerminalError> {
@@ -209,7 +258,15 @@ async fn start_folder(
         .map(|file| {
             let from = src.join(&file.rel).to_string_lossy().into_owned();
             let to = dest.join(&file.rel).to_string_lossy().into_owned();
-            let (_, handle) = enqueue(registry, app_handle, &from, &to, file.size, Some(&group_id));
+            let (_, handle) = enqueue(
+                registry,
+                app_handle,
+                &from,
+                &to,
+                file.size,
+                Some(&group_id),
+                overwrite,
+            );
             (from, to, handle)
         })
         .collect();
