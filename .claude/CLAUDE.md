@@ -46,76 +46,40 @@ Once the design is settled, the implementing PR documents the built result in th
 ## Project Structure
 
 ```
-src/                          # React frontend
-  components/                 # ActivityBar/, Sidebar/, Terminal/, SplitView/, Settings/,
-                              # ConnectionEditor/, StatusBar/, TunnelEditor/,
-                              # CredentialStoreIndicator/, LogViewer/, FileEditor/,
-                              # DynamicForm/ (schema-driven connection forms),
-                              # NetworkTools/ (ping, traceroute, port scanner, DNS, WoL, HTTP monitor),
-                              # WorkspaceSidebar/, ServicesSidebar/, ServiceListItem/,
-                              # ServiceEditor/, ServiceActivity/, etc.
-  data/                       # Application data/fixtures
-  hooks/                      # useTerminal, useConnections, useKeyboardShortcuts, etc.
-  services/                   # api.ts (Tauri commands), events.ts (Tauri events)
-  store/                      # appStore.ts (Zustand)
-  styles/                     # CSS styling
-  test/                       # Test utilities
-  themes/                     # Theme definitions
-  types/                      # terminal.ts, connection.ts, events.ts
-  utils/                      # formatters, shell detection, panelTree
-src-tauri/src/                # Rust backend (desktop)
-  terminal/                   # backend.rs (trait), agent_manager.rs, agent_setup.rs, agent_deploy.rs
-  connection/                 # config.rs, manager.rs, storage.rs
-  credential/                 # Credential store (encryption, master password, storage)
-  files/                      # sftp.rs, local.rs, browser.rs, utils.rs
-  system_monitor_projection/  # System monitoring state projection (CPU, memory, disk, etc.)
-  session/                    # manager.rs, registry.rs, remote_proxy.rs
-  tunnel/                     # SSH tunnel functionality
-  embedded_servers/           # Embedded HTTP/FTP/TFTP server management
-  network/                    # Network tools backend (WoL storage, HTTP monitor)
-  workspace/                  # Workspace save/restore (config.rs, manager.rs, storage.rs)
-  commands/                   # Tauri IPC command handlers
-  utils/                      # shell_detect.rs, expand.rs, errors.rs, portable.rs
-core/src/                     # Shared Rust core library (termihub-core)
-  backends/                   # Backend implementations: local_shell.rs, serial.rs, telnet.rs,
-                              # ssh/ (directory), docker/ (directory), wsl.rs
-  buffer/                     # RingBuffer (1 MiB circular byte buffer)
-  config/                     # ShellConfig, SshConfig, DockerConfig, SerialConfig, PtySize
-  connection/                 # Connection types and traits
-  errors.rs                   # CoreError, SessionError, FileError
-  files/                      # FileBrowser trait, LocalFileBrowser, FileEntry, utilities
-  monitoring/                 # SystemStats, CpuCounters, StatsCollector trait, parsers
-  output/                     # OutputCoalescer, OSC 133 prompt-mark detection
-  protocol/                   # JSON-RPC message types and error codes
-  session/                    # Transport traits (OutputSink, ProcessSpawner, ProcessHandle),
-                              # shell/SSH/Docker/serial command builders and validators
-agent/                        # Remote agent (JSON-RPC over SSH)
-  src/
-    session/                  # SessionManager, SessionBackend enum, connection definitions, agent forwarding
-    daemon/                   # Session daemon client, process spawning, and binary frame protocol
-    registry_daemon/          # Host-wide registry daemon role — cross-worker "who's attached" visibility (ADR-11)
-    tunnel/                   # Agent-hosted SSH tunnel forwarding (local/remote/dynamic)
-    service/                  # Agent-hosted embedded HTTP/FTP/TFTP servers
-    monitoring/               # System monitoring (self + remote SSH, delegates to core parsers)
-    network/                  # Streaming tool runs (tool.start); network tools run via core ToolRegistry
-    files/                    # Connection-scoped file browsing (core FileBrowser)
-    update/                   # Optional agent-side GitHub self-update (off by default)
-    handler/                  # JSON-RPC method dispatcher
-    protocol/                 # Protocol types, methods, error codes
-    state/                    # Session state persistence (state.json)
-    io/                       # Transport layer (stdio, TCP)
-    client_registry.rs        # Per-process registry of connected desktop clients
-    registry.rs               # Agent-side ConnectionTypeRegistry setup
-    transport.rs              # Core trait adapters (OutputSink, ProcessSpawner, etc.)
-    fs.rs                     # Small shared filesystem helpers
-    main.rs                   # Entry point (--stdio, --listen, --daemon)
-scripts/                      # Dev helper scripts (.sh + .cmd variants)
-  internal/                   # Non-user-facing helpers (autoformat hook, kill-port utility)
-docs/                         # All documentation
-tests/system/                 # Python bridge system/E2E harness (WebSocket-driven; supersedes the retired wdio suite)
-tests/docker/                 # Comprehensive Docker test containers (SSH variants, telnet, serial, SFTP, fault injection)
-tests/fixtures/               # Test fixtures (SSH keys, config samples)
-examples/                     # Example plugins + virtual serial loopback (examples/serial/)
+src/                    # React frontend (TypeScript)
+  components/           # One folder per UI area (Sidebar/, Terminal/, SplitView/, Settings/,
+                        # ConnectionEditor/, DynamicForm/, NetworkTools/, RemoteDesktop/, ...)
+  hooks/ services/      # React hooks; Tauri command/event wrappers (api.ts, events.ts)
+  store/                # Zustand stores (appStore.ts) and projection bridges
+  testbridge/           # In-app WebSocket test bridge (test builds only)
+  types/                # Shared TS types; types/generated/ comes from ts-rs
+  i18n/ themes/ styles/ utils/ plugins/ security/ assets/ data/ test/
+src-tauri/              # Tauri desktop app
+  src/                  # Rust backend: commands/ (IPC), connection/, session/, terminal/,
+                        # files/, tunnel/, credential/, workspace/, *_projection/ regions, ...
+  packaging/            # Per-platform bundle config (linux/, windows/, macos/entitlements/)
+core/                   # Shared Rust core (termihub-core): backends/, protocol/, session/,
+                        # files/, monitoring/, network/, plugin/, ...
+agent/                  # Remote agent (termihub-agent, JSON-RPC over SSH/TCP); keys/, Cross.toml
+plugin-api/             # Plugin ABI crate
+plugin-runner/          # Out-of-process plugin host (+ fake-runner, fuzz)
+rdp-sidecar/            # RDP helper sidecar; outside the workspace, own lockfile and vendor/
+win-security/           # Windows-only security helpers shared by the Rust crates
+vendor/                 # In-tree crate forks + vendored-forks.json register
+plugins/                # Signed plugin index + trusted keys (path compiled into the app)
+examples/               # Example plugins (plugins/) + virtual serial loopback (serial/)
+tests/
+  system/               # Python bridge system/E2E harness (WebSocket-driven)
+  visual/               # Playwright rendered visual checks
+  docker/               # Docker test containers (SSH variants, telnet, serial, SFTP, faults)
+  fixtures/             # Test data (SSH keys, config samples, imports)
+  release-crash-probe/  # Rust probe for release-build crashes
+scripts/                # Developer entry points (.sh + .cmd pairs), hooks/
+  internal/             # Non-user-facing helpers, CI tools and their tests
+docs/                   # Documentation; index in docs/README.md
+  architecture/ testing/  # Per-area architecture pages; per-lane testing guides
+  changes/              # Change fragments: <issue>-<slug>.md
+.config/                # nextest.toml + *.example templates for local config files
 ```
 
 ---

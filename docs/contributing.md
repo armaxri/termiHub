@@ -137,6 +137,33 @@ Start the app with `./scripts/dev.sh` (Windows: `scripts\dev.cmd`) rather than a
 
 ---
 
+## Repository Layout
+
+| Folder           | What it holds                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| `src/`           | React frontend (TypeScript)                                                        |
+| `src-tauri/`     | Tauri desktop app: Rust backend, IPC commands, bundling config                     |
+| `core/`          | Shared Rust core (`termihub-core`): connection types, protocol, files, monitoring  |
+| `agent/`         | Remote agent (`termihub-agent`), its cross-compile setup and signing keys          |
+| `plugin-api/`    | Plugin ABI crate that plugins build against                                        |
+| `plugin-runner/` | Out-of-process host that runs plugins in a sandbox                                 |
+| `rdp-sidecar/`   | RDP helper sidecar; a separate crate outside the workspace, with its own `vendor/` |
+| `win-security/`  | Small Windows-only security helpers shared by the Rust crates                      |
+| `vendor/`        | In-tree forks of third-party crates and their register (see its README)            |
+| `plugins/`       | The signed plugin index and trusted public keys, not plugin code (see its README)  |
+| `examples/`      | Example plugins and a virtual serial loopback                                      |
+| `tests/`         | System harness, visual checks, Docker fixtures, test data and a crash probe        |
+| `scripts/`       | Developer entry points (`.sh` + `.cmd`); helpers in `scripts/internal/`            |
+| `docs/`          | User and contributor documentation; see [the docs index](README.md)                |
+| `public/`        | Static frontend assets: terminal fonts and the app icon                            |
+| `licenses/`      | License texts of bundled third-party fonts and programs                            |
+| `.github/`       | CI workflows and composite actions                                                 |
+| `.config/`       | nextest config and the templates for local config files                            |
+| `.cargo/`        | Workspace Cargo config and the `cargo audit` ignore list                           |
+| `.claude/`       | Shared Claude Code instructions, settings and agents                               |
+
+---
+
 ## Development Workflow
 
 ### Helper Scripts
