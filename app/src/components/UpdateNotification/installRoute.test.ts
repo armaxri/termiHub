@@ -73,6 +73,7 @@ describe("inAppInstallRuledOut (#6898, #7040)", () => {
 
   it("leaves a retryable failure, another version's failure, or none alone", () => {
     expect(inAppInstallRuledOut({ kind: "network", version: "1.0.0" }, "1.0.0")).toBe(false);
+    expect(inAppInstallRuledOut({ kind: "timeout", version: "1.0.0" }, "1.0.0")).toBe(false);
     expect(inAppInstallRuledOut({ kind: "signature", version: "0.9.0" }, "1.0.0")).toBe(false);
     expect(inAppInstallRuledOut(null, "1.0.0")).toBe(false);
   });

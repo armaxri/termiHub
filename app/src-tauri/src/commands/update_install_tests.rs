@@ -608,7 +608,7 @@ mod network_bounds {
             )
             .await
             .expect("a stalled download must not hang");
-            let err = result.err().expect("a stalled download fails");
+            let err = result.expect_err("a stalled download fails");
             assert!(started.elapsed() < Duration::from_secs(8));
             assert_eq!(received.load(Ordering::SeqCst), 2, "it stalled midway");
             assert_eq!(

@@ -5,6 +5,7 @@ import { errorMessage } from "@/utils/errorMessage";
 const KINDS: readonly AppUpdateErrorKind[] = [
   "unavailable",
   "network",
+  "timeout",
   "manifest",
   "signature",
   "versionMismatch",
@@ -43,8 +44,8 @@ export interface AppUpdateErrorCopy {
   /** One plain sentence: what to do next. */
   nextStep: string;
   /**
-   * Whether a "Retry" is offered. Only a dropped download is retried in place;
-   * a rejected signature never is (the file was refused, not lost).
+   * Whether a "Retry" is offered. Only a dropped or stalled download is retried
+   * in place; a rejected signature never is (the file was refused, not lost).
    */
   retryable: boolean;
 }
@@ -64,6 +65,14 @@ export function describeAppUpdateError(kind: AppUpdateErrorKind): AppUpdateError
       return {
         title: "Couldn't download the update",
         summary: "The download stopped before it finished. Nothing was installed.",
+        nextStep: "Check your connection and retry.",
+        retryable: true,
+      };
+    case "timeout":
+      return {
+        title: "Couldn't download the update",
+        summary:
+          "The update server stopped responding, so the download was stopped. Nothing was installed.",
         nextStep: "Check your connection and retry.",
         retryable: true,
       };

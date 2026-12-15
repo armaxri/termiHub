@@ -256,11 +256,16 @@ impl CheckTimeouts {
     };
 }
 
-/// The HTTP client of the update check, bounded by `timeouts`.
+/// The reason a timed-out update check reports (#7670).
+const CHECK_TIMEOUT_REASON: &str = "The update server did not respond in time";
+
+/// The HTTP client of the update check, bounded by `timeouts`: a silent server
+/// fails the check instead of leaving it pending until the app quits (#7670).
 fn check_client(running_version: &str, timeouts: CheckTimeouts) -> anyhow::Result<reqwest::Client> {
-    let _ = timeouts;
     reqwest::Client::builder()
         .user_agent(format!("termiHub/{running_version}"))
+        .connect_timeout(timeouts.connect)
+        .timeout(timeouts.total)
         .build()
         .context("Failed to build HTTP client")
 }
@@ -284,6 +289,16 @@ async fn fetch_github_json<T: serde::de::DeserializeOwned>(
     get_json(&client, url).await
 }
 
+/// `err` with `context`, or with [`CHECK_TIMEOUT_REASON`] when it timed out.
+fn check_error(err: reqwest::Error, context: &'static str) -> anyhow::Error {
+    let context = if err.is_timeout() {
+        CHECK_TIMEOUT_REASON
+    } else {
+        context
+    };
+    anyhow::Error::new(err).context(context)
+}
+
 /// GET `url` with `client` and decode the JSON body.
 async fn get_json<T: serde::de::DeserializeOwned>(
     client: &reqwest::Client,
@@ -293,7 +308,7 @@ async fn get_json<T: serde::de::DeserializeOwned>(
         .get(url)
         .send()
         .await
-        .context("Failed to reach GitHub API")?;
+        .map_err(|e| check_error(e, "Failed to reach GitHub API"))?;
 
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(anyhow::Error::new(ReleaseNotFound));
@@ -306,7 +321,7 @@ async fn get_json<T: serde::de::DeserializeOwned>(
     response
         .json()
         .await
-        .context("Failed to parse GitHub API response")
+        .map_err(|e| check_error(e, "Failed to parse GitHub API response"))
 }
 
 /// Compare a stable-channel release against `running_version` by semver.
