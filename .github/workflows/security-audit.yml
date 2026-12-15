@@ -1,8 +1,7 @@
 name: Security Audit
 
 # Dependency security + supply-chain gate (pnpm audit, cargo-audit, cargo-deny)
-# for the workspace lockfiles, plus the third-party notices gate.
-# Moved out of code-quality.yml (#3325):
+# for the workspace lockfiles, plus the third-party notices gate (#3325):
 #
 #   * push to develop/main — every merge is audited post-merge; watch develop.
 #   * daily, both branches — RUSTSEC advisories and yanks are TIME-based (the tree
@@ -16,9 +15,8 @@ name: Security Audit
 #                            gate's own config) changes, i.e. when the PR itself
 #                            can introduce a finding.
 #
-# Why not every PR: a new advisory/yank used to red EVERY open PR at once while
-# develop stayed green (#2547, #2584, #2585, #2636, #2641). The maintainer
-# accepted (2026-09-25) that such findings surface post-merge instead.
+# Why not every PR: a new advisory or yank would red EVERY open PR at once while
+# develop stayed green (#2547), so such findings surface post-merge instead.
 # The rdp-sidecar crate is workspace-excluded with its OWN Cargo.lock, so it has
 # its own job here ("Security Audit (RDP sidecar)": cargo audit + cargo deny over
 # rdp-sidecar/Cargo.lock) on the same push/daily/PR triggers (#4357).
@@ -70,17 +68,12 @@ on:
     - cron: '41 4 * * *'
   workflow_dispatch:
 
-# Concurrency (#4119, CI strategy 2026-12-08). A newer commit on the same PR
-# cancels the PR's in-flight run. A push to develop is NEVER cancelled: GitHub
-# keeps at most one running and one pending run per group, and a newer push
-# replaces the pending one, so develop is debounced — each started run finishes
-# and the next one grades the newest tip (which contains every earlier merge).
-# Cancelling instead threw away ~55% of develop's minutes, and develop's Code
-# Quality completed 1 of 185 push runs in 3 days. A develop failure may point
-# at a batch of merges — see docs/contributing.md → "What a green PR proves".
-# The event name is part of the group, so a push can never cancel a scheduled
-# or dispatched run, and pushes to main, tags, schedules and dispatch never
-# cancel either.
+# Concurrency (#4119): a newer commit on the same PR cancels the PR's in-flight
+# run. A push is never cancelled: GitHub keeps one running and one pending run
+# per group and a newer push replaces the pending one, so develop is debounced
+# onto its newest tip and a develop failure may point at a batch of merges
+# (docs/contributing.md → "What a green PR proves"). The event name is part of
+# the group, so a push never cancels a scheduled or dispatched run.
 concurrency:
   group: security-audit-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

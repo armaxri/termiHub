@@ -32,7 +32,7 @@ name: Release Windows Smoke
 #   8. uninstalls silently and asserts the uninstall entry, the binaries and
 #      the Start menu shortcut are gone.
 #
-# Since #4933 it also grades, on the installed MSI, what used to be guided-manual
+# It also grades (#4933), on the installed MSI, what would otherwise be manual
 # checks: termihub.exe embeds every image of the repository's icon.ico and the
 # main window carries an icon (MT-UI-19); the lifecycle run minimises the main
 # window and a bare relaunch must restore it, and a portable copy launched twice

@@ -12,8 +12,7 @@ name: Release Check (Windows .cmd)
 # HEAD on no remote branch, no green runs for HEAD, installer glob hits and
 # misses, failed build, failed smoke test).
 #
-# Post-merge lane (lean PR lane, 2026-12-09; slim PR lane before, #3325): this
-# runs on a push to develop when the release-check scripts, their Node helpers,
+# Post-merge lane: this runs on a push to develop when the release-check scripts, their Node helpers,
 # the harness or this workflow change, never on a PR, so no PR waits on a
 # Windows runner for it. A red develop run is the alarm and is fixed forward
 # long before release day. The real bundle build + smoke test (~30 min) runs

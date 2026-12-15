@@ -461,7 +461,7 @@ jobs:
             cp "$DEB" "termiHub-dev-${{ matrix.platform }}.deb"
           fi
 
-      # Both Linux legs build an .rpm (x64 since #7227, as the release does).
+      # Both Linux legs build an .rpm (#7227, as the release does).
       - name: Collect .rpm (Linux)
         if: startsWith(matrix.platform, 'linux-')
         shell: bash

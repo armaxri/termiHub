@@ -7,8 +7,7 @@ name: Integration (Docker fixtures)
 # "unhealthy" container) can rot unnoticed (#858). This lane brings the fixtures
 # up and runs that suite against them, so a broken fixture fails CI.
 #
-# Never on a PR (#5461, maintainer decision 2026-11-11: a PR gates on Build +
-# Code Quality only). It runs nightly, by hand, and post-merge on a path-filtered
+# Never on a PR (#5461: a PR gates on Build + Code Quality only). It runs nightly, by hand, and post-merge on a path-filtered
 # push to develop; a develop failure is fixed forward. Trigger it by hand from
 # the Actions tab ("Run workflow") on a PR branch when touching tests/docker or
 # core/tests. A release is never cut on the path-filtered push subset: the
@@ -45,7 +44,6 @@ on:
   # nightly run. The `require_docker!`-gated tests in core/tests self-skip in
   # Code Quality (which runs with no containers up), so a backend change would
   # otherwise sit on `develop` with its integration path unexercised (#2050).
-  # Before #5461 this was a pull_request trigger with the same paths.
   push:
     branches: [develop]
     paths:
@@ -100,10 +98,9 @@ on:
       - ".github/actions/docker-hub-mirror/**"
       - "scripts/internal/registry-mirror.sh"
 
-# A fixture run is self-contained. A develop push run is never cancelled: a newer
-# push replaces only the pending run, so develop is debounced onto its newest
-# tip (#4119, CI strategy 2026-12-08). Other events cancel an older run on the
-# same ref. `github.workflow` is the CALLER's name when this lane is called by
+# Concurrency (#4119): a push run is never cancelled. A newer push replaces only
+# the pending run, so develop is debounced onto its newest tip. Other events
+# cancel an older run on the same ref. `github.workflow` is the CALLER's name when this lane is called by
 # release-candidate.yml, so a candidate run and a nightly/push run on the same
 # ref never cancel each other; the event name keeps a develop push from
 # cancelling the nightly dispatch (scheduled-dispatch.yml).
@@ -118,45 +115,9 @@ permissions:
   contents: read
 
 jobs:
-  # Changed-area detection (#3903): the path filter above is file-level, so a
-  # comment-only Rust change (every changed .rs line a whole-line `//` comment)
-  # still triggers this workflow. The shared classifier narrows it; see
-  # .github/actions/detect-changes. Non-PR events report every area on, and the
-  # gated jobs test `!= 'false'`, so a failure here runs everything (fail-open).
-  changes:
-    name: Detect Changed Areas
-    runs-on: ubuntu-latest
-    outputs:
-      rust: ${{ steps.detect.outputs.rust }}
-      sidecar: ${{ steps.detect.outputs.sidecar }}
-      scripts: ${{ steps.detect.outputs.scripts }}
-      tests: ${{ steps.detect.outputs.tests }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          # HEAD plus its parent, so the classifier can diff HEAD^1..HEAD.
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Classify changed files
-        id: detect
-        uses: ./.github/actions/detect-changes
-
   core-integration:
     name: core/tests against live fixtures
     runs-on: ubuntu-latest
-    needs: changes
-    # Gated on the classifier (#3903): the path filter's inputs map to rust
-    # (core/, polkit), sidecar (rdp-sidecar/) or scripts (tests/docker/). Every
-    # trigger of this lane is a non-PR event since #5461, which reports every
-    # area on, so this skips only if a PR trigger returns (comment-only Rust
-    # #3903, [skip-tests] #3915).
-    if: >-
-      ${{ !cancelled() && needs.changes.outputs.tests != 'false' &&
-      (needs.changes.outputs.rust != 'false' ||
-      needs.changes.outputs.sidecar != 'false' ||
-      needs.changes.outputs.scripts != 'false') }}
     # The instrumented (coverage) build on nightly/manual runs is slower than a
     # plain one; 75 min leaves room for it. Every suite step has a limit of its
     # own, so one that hangs does not keep the later ones from running (#6030).
@@ -279,7 +240,7 @@ jobs:
 
       - name: Build the Docker fixture images
         # Bounded retry (#2768): the image builds fetch from Ubuntu/Debian apt
-        # mirrors, and a transient mirror outage used to red unrelated PRs. The
+        # mirrors, and a transient mirror outage would red an unrelated run. The
         # Dockerfiles already retry apt itself; this retries the whole build up to
         # 3 times (cached layers make a retry cheap) before failing the job.
         run: |
@@ -619,7 +580,7 @@ jobs:
     # the fixture) turns a missing fixture into a hard failure, never a skip.
     #
     # Nightly / manual / release gate only -- not on the path-filtered develop
-    # pushes (a pull_request trigger before #5461): it costs a macOS and a
+    # pushes: it costs a macOS and a
     # Windows runner. Dispatch this workflow on a branch to try it. The whole recipe (fixture up -> suite -> sshd log on failure ->
     # teardown) is scripts/internal/run-native-sshd-suites.sh in the checked-out
     # tree, so the graded tree's recipe runs whatever copy of this file fired.
@@ -789,17 +750,6 @@ jobs:
     # probe in a rust container), so it needs no Rust toolchain on the runner.
     name: polkit D-Bus verifier (Linux)
     runs-on: ubuntu-latest
-    needs: changes
-    # Gated on the classifier (#3903): the path filter's inputs map to rust
-    # (core/, polkit), sidecar (rdp-sidecar/) or scripts (tests/docker/). Every
-    # trigger of this lane is a non-PR event since #5461, which reports every
-    # area on, so this skips only if a PR trigger returns (comment-only Rust
-    # #3903, [skip-tests] #3915).
-    if: >-
-      ${{ !cancelled() && needs.changes.outputs.tests != 'false' &&
-      (needs.changes.outputs.rust != 'false' ||
-      needs.changes.outputs.sidecar != 'false' ||
-      needs.changes.outputs.scripts != 'false') }}
     timeout-minutes: 20
     steps:
       - name: Checkout code

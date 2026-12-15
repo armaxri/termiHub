@@ -32,15 +32,10 @@ name: Coverage (unified, ratchet)
 # time, which is what keeps that leg green on a 4-core runner (#2495, #3615).
 # Same triggers as the Linux job, so it adds one Windows runner per night.
 #
-# NIGHTLY LANE (#4119; post-merge since #3325): this no longer runs on every
-# push to develop (a ~21-minute Ubuntu runner per merge). It grades:
+# NIGHTLY LANE (#4119): it does not run on every push to develop. It grades:
 #   * develop — once a day, dispatched on develop by scheduled-dispatch.yml
-#     (#4277). That file owns the cron because GitHub fires `schedule:` only
-#     from the default branch (main), and this file is not on main between
-#     releases. Until scheduled-dispatch.yml itself reaches main, every develop
-#     push dispatches this lane when its newest develop run is older than 28 h,
-#     and the heartbeat there fails when no develop run succeeded within 36 h.
-#     Timed after develop's integration-fixtures and system-integration
+#     (#4277), so develop is graded with develop's YAML. The heartbeat there
+#     fails when no develop run succeeded within 36 h. Timed after develop's integration-fixtures and system-integration
 #     nightlies so their lcov overlays are fresh.
 #   * main — on every push (release commits): the release coverage summary
 #     (scripts/internal/release-coverage-summary.mjs) reads the Coverage push or

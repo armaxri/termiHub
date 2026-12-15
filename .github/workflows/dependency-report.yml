@@ -2,13 +2,10 @@ name: Dependency Report
 
 # Weekly, REPORT-ONLY dependency check (#5011).
 #
-# Maintainer decision (2026-10-24, restated 2026-10-26): no automated job may
-# create dependency-update branches or PRs, push anything, or merge. Checks only
-# REPORT; the maintainer decides what to update and does it by hand (see
-# docs/ci-yanked-crate-runbook.md). This workflow replaces the former
-# `Cargo Update Lockfile` chore (#2645, #4357, #4465, #4912), which opened a
-# lockfile PR every day, and .github/dependabot.yml, which opened a weekly
-# github-actions PR. Both are gone.
+# Maintainer rule: no automated job may create dependency-update branches or
+# PRs, push anything, or merge. Checks only REPORT; the maintainer decides what
+# to update and does it by hand (see docs/ci-yanked-crate-runbook.md). So there
+# is no lockfile-update chore and no dependabot.yml.
 #
 # What it reports, all in the job summary:
 #   * pending compatible Cargo updates — `cargo update --dry-run --verbose` for

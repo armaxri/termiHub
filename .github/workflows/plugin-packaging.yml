@@ -9,9 +9,9 @@ name: Plugin Packaging
 # against the library each OS built, and loads the fat package on Linux. Each
 # Unix OS also runs the OS-sandbox escape probe (#4186).
 #
-# Lane policy: POST-MERGE only (lean PR lane, 2026-12-09). Package-then-load
-# and the sandbox escape probe are integration grades, not build/lint/unit
-# checks, and a plugin-surface PR spent ~6 jobs (one on Windows) here. Every
+# Lane policy: POST-MERGE only. Package-then-load and the sandbox escape probe
+# are integration grades, not build/lint/unit checks, and would cost a
+# plugin-surface PR ~6 jobs (one on Windows). Every
 # push to develop/main runs it on all three platforms; a red develop run is
 # the alarm. The PR lane still clippies and unit-tests the plugin crates (Rust
 # Code Quality, Run Tests). To grade a PR branch before merging, dispatch it.
@@ -20,20 +20,14 @@ on:
     branches: [ main, develop ]
   workflow_dispatch:
 
-# Concurrency (#4119, CI strategy 2026-12-08). A newer commit on the same PR
-# cancels the PR's in-flight run. A push to develop is NEVER cancelled: GitHub
-# keeps at most one running and one pending run per group, and a newer push
-# replaces the pending one, so develop is debounced — each started run finishes
-# and the next one grades the newest tip (which contains every earlier merge).
-# Cancelling instead threw away ~55% of develop's minutes, and develop's Code
-# Quality completed 1 of 185 push runs in 3 days. A develop failure may point
-# at a batch of merges — see docs/contributing.md → "What a green PR proves".
-# The event name is part of the group, so a push can never cancel a scheduled
-# or dispatched run, and pushes to main, tags, schedules and dispatch never
-# cancel either.
+# Concurrency (#4119): no run is cancelled. GitHub keeps one running and one
+# pending run per group and a newer push replaces the pending one, so develop is
+# debounced onto its newest tip and a develop failure may point at a batch of
+# merges (docs/contributing.md → "What a green PR proves"). The event name is
+# part of the group, so a push never cancels a dispatched run.
 concurrency:
   group: plugin-packaging-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 # Least-privilege token: checkout, build, test and the artifact API
 # (which does not use the GITHUB_TOKEN's contents scope).
@@ -41,39 +35,9 @@ permissions:
   contents: read
 
 jobs:
-  # Changed-area detection (#3903): the path filter above is file-level, so a
-  # comment-only Rust change (every changed .rs line a whole-line `//` comment)
-  # still triggers this workflow. The shared classifier narrows it; see
-  # .github/actions/detect-changes. Non-PR events report every area on, and the
-  # gated jobs test `!= 'false'`, so a failure here runs everything (fail-open).
-  changes:
-    name: Detect Changed Areas
-    runs-on: ubuntu-latest
-    outputs:
-      rust: ${{ steps.detect.outputs.rust }}
-      tests: ${{ steps.detect.outputs.tests }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          # The PR merge commit plus its parents, so HEAD^1 (the base tip) exists.
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Classify changed files
-        id: detect
-        uses: ./.github/actions/detect-changes
-
   package-and-load:
     name: Package + load (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    needs: changes
-    # Skipped on a PR whose plugin-surface changes are comment-only (#3903), or
-    # whose head commit carries [skip-tests] (#3915).
-    # `merge` needs this job, so it skips with it.
-    if: >-
-      ${{ !cancelled() && needs.changes.outputs.tests != 'false' &&
-      needs.changes.outputs.rust != 'false' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -180,10 +144,6 @@ jobs:
   sandbox-docker:
     name: Sandbox escape probe (Docker, user namespaces ${{ matrix.userns }})
     runs-on: ubuntu-latest
-    needs: changes
-    if: >-
-      ${{ !cancelled() && needs.changes.outputs.tests != 'false' &&
-      needs.changes.outputs.rust != 'false' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -253,9 +213,6 @@ jobs:
   runner-clippy-aarch64:
     name: Plugin runner clippy (aarch64-unknown-linux-gnu)
     runs-on: ubuntu-latest
-    needs: changes
-    if: >-
-      ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     timeout-minutes: 30
 
     steps:

@@ -398,8 +398,8 @@ jobs:
           mv release_notes.marked.md release_notes.md
 
       - name: Append macOS unsigned-beta bypass note
-        # No Apple Developer ID / notarization (maintainer decisions 2026-09-06,
-        # 2026-11-13): sign-macos-app signs the .app with the project's self-signed
+        # No Apple Developer ID / notarization (maintainer decision):
+        # sign-macos-app signs the .app with the project's self-signed
         # identity (#5545; ad hoc until it is set up) so it launches, but
         # Gatekeeper still shows an "unverified developer" prompt on first open.
         # Document the one-time approval in every release body so the beta stays
@@ -424,8 +424,7 @@ jobs:
       # releases/latest/download/latest.json and the agent self-updater) follow
       # GitHub's own "Latest release" marker via the releases/latest API, which
       # never points at a prerelease. So a plain vX.Y.Z tag is a STABLE release
-      # (maintainer decision 2026-12-09: v0.1.0 ships as a normal release whose
-      # title says "Public Beta"). A semver prerelease tag (vX.Y.Z-beta.1,
+      # (v0.1.0 ships as a normal release whose title says "Public Beta"). A semver prerelease tag (vX.Y.Z-beta.1,
       # vX.Y.Z-rc.1, …) is always a prerelease; setting the
       # TERMIHUB_STABLE_RELEASE repository variable to "false" also makes a plain
       # tag one. The rule lives in scripts/internal/release-channel.sh, which
@@ -1170,7 +1169,7 @@ jobs:
   # macOS phase 3 of 4 (#5781): build the macOS desktop app. build-app's macOS
   # legs, split into their own job (#5804) because a job's needs cannot differ
   # per matrix leg: only these legs wait for sign-macos-helpers, so a macOS
-  # signing problem no longer holds or skips the Windows/Linux legs. Same
+  # signing problem never holds or skips the Windows/Linux legs. Same
   # contract as build-app (read-only, no signing secret, runs third-party
   # code); the steps both jobs share are identical (workflow-token-hygiene
   # pins that). It builds no helper: it stages the bytes sign-macos-helpers
