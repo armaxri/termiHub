@@ -1314,4 +1314,91 @@ mod tests {
         mgr.install_with(&pkg, opts).unwrap();
         assert_eq!(mgr.get("acme-tool").unwrap().manifest.version, "1.0.0");
     }
+
+    /// A manager in `tmp` whose install gate checks protected folders against
+    /// the fake home `tmp/home/alice`, with the plugins in `tmp/config/plugins`
+    /// (#7715).
+    fn manager_with_fake_home(tmp: &std::path::Path) -> (PluginManager, std::path::PathBuf) {
+        use termihub_core::plugin::ProtectedLocations;
+        let home = tmp.join("home").join("alice");
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        let mgr = PluginManager::new(tmp.join("config").join("plugins"))
+            .with_protected_locations(Some(home.clone()), ProtectedLocations::new(Some(&home), None));
+        (mgr, home)
+    }
+
+    fn accept_unsigned() -> InstallOptions {
+        InstallOptions {
+            accept_untrusted: true,
+            ..InstallOptions::default()
+        }
+    }
+
+    /// #7715: calling the install command directly with a package that
+    /// declares a protected folder (`~/.ssh` in a fake home) installs nothing
+    /// and returns the same refusal the install preview shows.
+    #[test]
+    fn install_command_refuses_a_protected_root() {
+        use serde_json::json;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let (mgr, home) = manager_with_fake_home(tmp.path());
+        let ssh = home.join(".ssh").to_string_lossy().into_owned();
+        let pkg = pack_access(tmp.path(), "1.0.0", json!(["filesystem"]), json!([ssh]));
+
+        let preview = preview_package_with(
+            &pkg,
+            &mgr,
+            Some(&home),
+            &termihub_core::plugin::ProtectedLocations::new(Some(&home), None),
+        )
+        .unwrap();
+        let reason = &preview.refused_filesystem_paths[0].reason;
+
+        let err = install_package(&mgr, &pkg, accept_unsigned()).unwrap_err();
+        assert!(err.contains(&ssh), "{err}");
+        assert!(err.contains(reason.as_str()), "{err}");
+        assert!(err.contains("outside the sandbox"), "{err}");
+        assert!(mgr.get("acme-tool").is_err());
+        assert!(!mgr.root().join("acme-tool").exists());
+    }
+
+    /// #7715: an update (the update and catalog flows both end in the install
+    /// command) that adds a protected root is refused and leaves the installed
+    /// copy as it was.
+    #[test]
+    fn install_command_refuses_an_update_that_adds_a_protected_root() {
+        use serde_json::json;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let (mgr, home) = manager_with_fake_home(tmp.path());
+        let captures = home.join("captures").to_string_lossy().into_owned();
+        let ssh = home.join(".ssh").to_string_lossy().into_owned();
+        let v1 = pack_access(tmp.path(), "1.0.0", json!(["filesystem"]), json!([captures]));
+        install_package(&mgr, &v1, accept_unsigned()).unwrap();
+
+        let v2 = pack_access(
+            tmp.path(),
+            "2.0.0",
+            json!(["filesystem"]),
+            json!([captures, ssh]),
+        );
+        let err = install_package(&mgr, &v2, accept_unsigned()).unwrap_err();
+        assert!(err.contains(&ssh), "{err}");
+        let installed = mgr.get("acme-tool").unwrap().manifest;
+        assert_eq!(installed.version, "1.0.0");
+        assert_eq!(installed.filesystem_paths, vec![captures]);
+    }
+
+    /// #7715: a package with a safe root still installs through the command.
+    #[test]
+    fn install_command_installs_a_safe_root() {
+        use serde_json::json;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let (mgr, home) = manager_with_fake_home(tmp.path());
+        let captures = home.join("captures").to_string_lossy().into_owned();
+        let pkg = pack_access(tmp.path(), "1.0.0", json!(["filesystem"]), json!([captures]));
+
+        let result = install_package(&mgr, &pkg, accept_unsigned()).unwrap();
+        assert!(matches!(result, InstallPluginResult::Installed { .. }));
+        assert_eq!(mgr.get("acme-tool").unwrap().manifest.version, "1.0.0");
+    }
 }
