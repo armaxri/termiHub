@@ -111,6 +111,9 @@ pub(super) struct HeartbeatState {
     /// When the unanswered `Ping` was sent (or a call deadline last covered
     /// it), if one is outstanding.
     pub(super) outstanding_since: Option<Instant>,
+    /// The latest the verdict on the outstanding ping is held off to while
+    /// a bridge request that may be blocking the runner is in flight (#7680).
+    pub(super) held_until: Option<Instant>,
 }
 
 /// What a host-side request (`CreateSession`, `Close`) waits for.

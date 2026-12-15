@@ -7,10 +7,12 @@
 //!   on the thread that runs every plugin call, so a plugin stuck in
 //!   `write_input` / `resize` / `close` stops the pongs. (The runner's reader
 //!   thread answers bridge traffic itself but queues pings to that request
-//!   thread on purpose, #4183.) A request with its own deadline
-//!   (`CreateSession`, 30 s: a plugin may connect to a device first; a bridge
-//!   request, the policy's connect timeout) suspends the verdict until it
-//!   completes. A runner that ends on its own within the short grace after
+//!   thread on purpose, #4183.) A `CreateSession` (30 s: a plugin may connect
+//!   to a device first) suspends the verdict until it completes. A bridge
+//!   request suspends it only if it started before the verdict was due, and
+//!   only within its own deadline (the dial deadline for a connect, a short
+//!   bound for file I/O): plugins call the bridge from any thread, so other
+//!   threads' traffic must not keep a wedged request thread alive (#7680). A runner that ends on its own within the short grace after
 //!   the verdict (a crash still being reported) is classified by its exit
 //!   status instead (#5004).
 //! * **Memory:** with [`WatchdogConfig::rss_limit`] set, the runner's resident
@@ -207,26 +209,43 @@ fn end(plugin: &SandboxedPlugin, cause: RunnerExitCause) {
 }
 
 /// Advance the heartbeat: ping when due and none is outstanding, declare a
-/// hang when the outstanding one is overdue and no call with its own deadline
-/// is in flight.
+/// hang when the outstanding one is overdue and nothing with its own deadline
+/// still covers it.
+///
+/// A `CreateSession` (host-initiated, 30 s deadline) restarts the clock. A
+/// bridge request defers the verdict only when it started before the verdict
+/// was due and only while within its own deadline; each tick it does, the
+/// runner gets one more `hang_timeout` from then to answer (#7680). So a
+/// wedged runner whose other threads keep calling the bridge is still reaped,
+/// at most `hang_timeout` after the longest such deadline.
 fn heartbeat(shared: &Shared, now: Instant, next_ping: Instant, hang_timeout: Duration) -> Beat {
-    // A `CreateSession` or a bridge request has its own deadline; the plugin
-    // call behind it occupies the runner's request thread, which answers pings.
-    let calls_in_flight =
-        shared.calls_in_flight.load(Ordering::SeqCst) > 0 || shared.bridge.has_in_flight();
+    let creating = shared.calls_in_flight.load(Ordering::SeqCst) > 0;
     let mut beat = shared.heartbeat.lock().unwrap_or_else(|e| e.into_inner());
     match beat.outstanding_since {
-        // A call with its own deadline is running on the runner's request
-        // thread: restart the clock, it answers after the call.
-        Some(_) if calls_in_flight => {
+        // A create is running on the runner's request thread: restart the
+        // clock, it answers after the call.
+        Some(_) if creating => {
             beat.outstanding_since = Some(now);
             Beat::Wait
         }
-        Some(since) if now.saturating_duration_since(since) >= hang_timeout => Beat::Hang,
-        Some(_) => Beat::Wait,
+        Some(since) => {
+            let due = since + hang_timeout;
+            if shared.bridge.defers_verdict(due, now) {
+                let grace = now + hang_timeout;
+                beat.held_until = Some(beat.held_until.map_or(grace, |h| h.max(grace)));
+                return Beat::Wait;
+            }
+            let verdict = beat.held_until.map_or(due, |h| h.max(due));
+            if now >= verdict {
+                Beat::Hang
+            } else {
+                Beat::Wait
+            }
+        }
         None if now >= next_ping => {
             beat.last_sent += 1;
             beat.outstanding_since = Some(now);
+            beat.held_until = None;
             Beat::Ping(beat.last_sent)
         }
         None => Beat::Wait,
@@ -405,7 +424,7 @@ mod tests {
     }
 
     /// A runner for watchdog tests: no process behind it.
-    fn probe() -> Shared {
+    fn probe() -> std::sync::Arc<Shared> {
         Shared::new(
             "probe".to_owned(),
             None,
@@ -437,10 +456,7 @@ mod tests {
             }
         }
         let verdict = verdict.expect("a wedged runner is reaped despite bridge traffic");
-        assert!(
-            verdict <= hang * 2 + step,
-            "reaped only after {verdict:?}"
-        );
+        assert!(verdict <= hang * 2 + step, "reaped only after {verdict:?}");
     }
 
     #[test]
