@@ -562,7 +562,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       });
 
       it("reports the entry conditions together with the other preflight failures", () => {
-        write("docs/changes/feature/x.md", "### Added\n");
+        write("docs/changes/1-x.md", "### Added\n");
         git(["add", "-A"]);
         git(["commit", "--quiet", "-m", "docs: fragment"]);
         git(["push", "--quiet", "origin", "develop"]);
@@ -705,7 +705,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       });
 
       it("says --override does not cover the other preflight failures", () => {
-        write("docs/changes/feature/x.md", "### Added\n");
+        write("docs/changes/1-x.md", "### Added\n");
         git(["add", "-A"]);
         git(["commit", "--quiet", "-m", "docs: fragment"]);
         git(["push", "--quiet", "origin", "develop"]);
@@ -870,7 +870,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
     });
 
     it("refuses leftover docs/changes fragments (#6272)", () => {
-      write("docs/changes/feature/1-x.md", "- x\n");
+      write("docs/changes/1-x.md", "- x\n");
       git(["add", "-A"]);
       git(["commit", "--quiet", "-m", "docs: fragment"]);
       git(["push", "--quiet", "origin", "develop"]);
@@ -907,7 +907,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       "the documented fragment cleanup keeps the README under %s and prepare passes (#7216)",
       (sh) => {
         write("docs/changes/top-level.md", "- a\n");
-        write("docs/changes/feature/1-x.md", "- x\n");
+        write("docs/changes/1-x.md", "- x\n");
         write("docs/changes/fix/deep/2-y.md", "- y\n");
         git(["add", "-A"]);
         git(["commit", "--quiet", "-m", "docs: fragments"]);
@@ -940,7 +940,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
     });
 
     it("reports every failed preflight check at once and changes nothing", () => {
-      write("docs/changes/feature/1-x.md", "- x\n");
+      write("docs/changes/1-x.md", "- x\n");
       git(["add", "-A"]);
       git(["commit", "--quiet", "-m", "docs: fragment"]);
       git(["push", "--quiet", "origin", "develop"]);

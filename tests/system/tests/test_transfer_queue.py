@@ -88,7 +88,7 @@ def progress(**overrides) -> dict:
 
     ``TransferProgress`` is ``#[serde(rename_all = "camelCase")]``
     (``src-tauri/src/files/transfer/mod.rs``), so every key here is camelCase —
-    copied from the emitter, as ``docs/test-bridge.md`` requires for ``emitEvent``.
+    copied from the emitter, as ``docs/testing/test-bridge.md`` requires for ``emitEvent``.
     """
     payload = {
         "transferId": "t-1",

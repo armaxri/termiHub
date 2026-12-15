@@ -4,7 +4,7 @@ The in-app test bridge drives and introspects the running termiHub UI **from
 inside the webview**. Unlike WebDriver, it has no dependency on a platform
 automation driver, so it works identically on **every platform — including
 macOS**, where no WKWebView WebDriver exists (the `tauri-driver` E2E path is
-Linux/Windows only; see ADR-5 in [architecture.md](architecture.md)).
+Linux/Windows only; see ADR-5 in [architecture.md](../architecture.md)).
 
 It is the foundation for an AI-assisted development feedback loop: a human (or a
 coding agent) writes a sequence of UI actions plus checks against displayed
@@ -537,7 +537,7 @@ The buffer lives in `src/testbridge/jsErrors.ts`, so like the rest of the bridge
 it is only in a `VITE_TEST_BRIDGE=1` bundle and installs only in test mode.
 Errors thrown before the chunk loaded reach only `app.log`. The system-test
 harness diffs it per test and gates on new errors (see
-[testing/ci.md → JS error gate](testing/ci.md#js-error-gate)). Python:
+[ci.md → JS error gate](ci.md#js-error-gate)). Python:
 `driver.get_js_errors(since=None)`.
 
 ### Glyph cells and IME composition (`readTerminalCells`, `compose`)
@@ -753,7 +753,7 @@ own named verb, mirroring `emitEvent` as the only other verb whose blast radius
 reaches the backend.
 
 `severAgentTransport` drives the automated reconnect grade
-([`tests/system/tests/test_agent_reconnect_ui.py`](../tests/system/tests/test_agent_reconnect_ui.py)):
+([`tests/system/tests/test_agent_reconnect_ui.py`](../../tests/system/tests/test_agent_reconnect_ui.py)):
 it drops a connected agent's russh transport in-process so the peer sees an
 abrupt EOF/RST — a faithful analog of a real transport loss — while the agent's
 I/O task stays alive and takes the reconnect path (unlike a clean
@@ -840,7 +840,7 @@ A native OS open/save dialog is not part of the webview, so no DOM verb can pick
 a file in it. Instead the harness pre-programs the dialog's result (#4122):
 
 - `{ action: "stubNativeDialog", kind: "open" | "save", path? }` makes the next
-  `open` / `save` from [`src/services/nativeDialog.ts`](../src/services/nativeDialog.ts)
+  `open` / `save` from [`src/services/nativeDialog.ts`](../../src/services/nativeDialog.ts)
   return `path` without showing a dialog. An absent `path` is a cancel (`null`).
   A folder picker is an `open` dialog. One stub per kind is pending at a time; a
   newer one replaces it, and each is used once.
@@ -868,12 +868,12 @@ is compiled only with the `test-bridge` cargo feature and refuses unless the tes
 bridge is enabled at runtime. `scripts/internal/assert-no-test-bridge.sh` fails
 when a release binary carries the test-bridge build marker, and runs on every
 release build. The stubbed suite is
-[`tests/system/tests/test_native_dialogs.py`](../tests/system/tests/test_native_dialogs.py).
+[`tests/system/tests/test_native_dialogs.py`](../../tests/system/tests/test_native_dialogs.py).
 
 ### Coverage collection (`readCoverage`, `exitApp`)
 
 The harness uses these two verbs to collect coverage from an instrumented test
-build (#3657). See [testing/coverage.md → Harness coverage](testing/coverage.md#harness-coverage-nightly-bridge-harness-lane).
+build (#3657). See [coverage.md → Harness coverage](coverage.md#harness-coverage-nightly-bridge-harness-lane).
 
 - `{ action: "readCoverage", offset?: n }` returns one chunk of the page's
   Istanbul coverage as `{ total, offset, chunk }`. The value is `null` when the
@@ -1008,8 +1008,8 @@ per-region Tauri IPC channel, so the DOM/state verbs cannot see them. The six
 `projection_state`, `projection_drop_next`, `projection_resync` and
 `projection_unsubscribe`, and `ProjectionHarness`
 (`tests/system/termihub_harness/projection.py`) wraps them into assertions. See
-[testing/integration-fixtures.md → Projection-assertion harness](testing/integration-fixtures.md#projection-assertion-harness)
-and the [ADR-14 substrate](architecture.md#adr-14-backend-projection-regions-are-the-single-source-of-ui-state).
+[integration-fixtures.md → Projection-assertion harness](integration-fixtures.md#projection-assertion-harness)
+and the [ADR-14 substrate](../architecture.md#adr-14-backend-projection-regions-are-the-single-source-of-ui-state).
 
 ## Programmatic use
 
@@ -1138,6 +1138,6 @@ drops are graded by emitting the `tauri://drag-*` window events through
 `emitEvent` plus real native drags (X11 XDND, #4936; macOS and Windows, #4998), and keys, pointer and focus by
 real OS input aimed at the test instance's PID (#4935); what is left is gated by
 the release-gating guided-manual
-[`test_guided_native_input.py`](../tests/system/tests/test_guided_native_input.py) matrix.
-See [testing/manual.md → Native input the bridge cannot drive](testing/manual.md#native-input-the-bridge-cannot-drive)
+[`test_guided_native_input.py`](../../tests/system/tests/test_guided_native_input.py) matrix.
+See [manual.md → Native input the bridge cannot drive](manual.md#native-input-the-bridge-cannot-drive)
 for the coverage and why reviving `tauri-driver` would not close the gap.

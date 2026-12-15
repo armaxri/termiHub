@@ -96,7 +96,7 @@ MD_PATH = SYSTEM_DIR / "test-inventory.md"
 JSON_PATH = SYSTEM_DIR / "test-inventory.json"
 # Committed ratchet baseline (#3755): the gap lists CI may not grow past.
 BASELINE_PATH = SYSTEM_DIR / "test-inventory-baseline.json"
-# Per-branch change fragments (``docs/changes/README.md``): a fragment with an
+# Change fragments (``docs/changes/README.md``): a fragment with an
 # ``### Added`` section announces a feature (#7325).
 CHANGES_DIR = REPO_ROOT / "docs" / "changes"
 # The gap lists the ratchet grades, each keyed as in :func:`build_report`.

@@ -10,7 +10,7 @@
 //
 // This tool:
 //   - extracts the body of the exact `## [<version>] - YYYY-MM-DD` section
-//     (the heading release-check.sh requires; per-branch docs/changes/
+//     (the heading release-check.sh requires; docs/changes/
 //     fragments are consolidated into that section at release time, see
 //     docs/changes/README.md). A pre-release tag maps to its own exact section
 //     (`v0.2.0-beta.1` → `## [0.2.0-beta.1]`), since release.yml's version gate

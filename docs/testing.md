@@ -86,7 +86,7 @@ says where each layer lives and how to run it. Each layer has its own page under
 
 - [Contributing](contributing.md): development setup, building, workflow,
   coding standards and performance profiling
-- [Test bridge protocol](test-bridge.md): how the Python harness drives the app
+- [Test bridge protocol](testing/test-bridge.md): how the Python harness drives the app
 - [tests/system/README.md](../tests/system/README.md): the system-test harness
   guide
 - [tests/docker/README.md](../tests/docker/README.md): the Docker fixture fleet

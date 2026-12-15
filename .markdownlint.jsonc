@@ -19,7 +19,7 @@
   // some change fragments carry unescaped <placeholder> tokens.
   "MD033": false,
 
-  // First line must be an H1: per-branch change fragments under docs/changes/
+  // First line must be an H1: change fragments under docs/changes/
   // deliberately start at "### Added"/"### Fixed" so they concatenate into
   // CHANGELOG.md release sections (~660 fragments).
   "MD041": false,

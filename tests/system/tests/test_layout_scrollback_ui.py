@@ -26,7 +26,7 @@ group + switch back), and the four drag ops — **drag-to-edge**, **drag-to-cent
 ``panel-drop-center-<panelId>``, #2583), a sibling panel's tab, and a tab-group
 chip respectively. The zones mount only while a drag is active, so ``drag_to``
 presses and wakes the sensor first, then resolves the now-mounted target (see
-``docs/test-bridge.md``). Each op asserts the moved terminal's live scrollback
+``docs/testing/test-bridge.md``). Each op asserts the moved terminal's live scrollback
 survives, so the render-path guarantee is confirmed end-to-end, not just per-op in
 the headless component suite above.
 """

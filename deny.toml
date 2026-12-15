@@ -24,7 +24,7 @@
 # TRANSITIVE crate surfaces on the post-merge/daily lane, not on every open PR.
 # The weekly report-only Dependency Report (.github/workflows/dependency-report.yml,
 # #5011) also lists pending lockfile updates for both lockfiles; no job updates
-# them automatically. Fix path: docs/ci-yanked-crate-runbook.md.
+# them automatically. Fix path: docs/testing/ci-yanked-crate-runbook.md.
 
 [advisories]
 # A yanked crate in the lockfile fails CI. This is the headline gate: it is how

@@ -128,6 +128,7 @@ cd termiHub
 ```
 
 - **[Contributing](docs/contributing.md):** prerequisites, workflow, coding standards and releasing
+- **[Documentation index](docs/README.md):** every guide, for users and contributors
 - **[Architecture](docs/architecture.md):** building blocks, runtime views and decisions
 - **[Testing](docs/testing.md):** the automated test strategy
 - **[Plugin authoring](docs/plugin-authoring.md):** package format, extension points, signing and the sandbox

@@ -156,7 +156,7 @@ These output-stream grades run as plain integration tests:
 | MT-LOCAL-30 | `test_windows_shells.py::test_cmd_output_paints_in_order`                             | Windows                    | three 400-file `git status` listings in cmd.exe are unbroken blocks with the prompt after them; `dir /s` over `System32\drivers` finishes within its bound                                                                |
 
 The raw output tap is the bridge verb `readTerminalOutput` (see
-[test-bridge.md](../test-bridge.md)); the memory sampler finds the WebView processes
+[test-bridge.md](test-bridge.md)); the memory sampler finds the WebView processes
 from the app's own PID only (descendants on Linux and Windows, WebKit XPC
 services by their responsible PID on macOS), never by app name. MT-LOCAL-03
 (the WSL variant) stays guided: no CI lane runs the desktop app against a real
@@ -240,7 +240,7 @@ desktop-independent window filter): all of them show the DOM, the inline-image
 canvas and the window chrome, but the terminal area is bare background. The
 canvas itself does hold the right pixels, read back inside the app. So on macOS
 the text grades read the WebGL renderer's own frames through the bridge
-(`readTerminalWebglFrame`, see [test-bridge.md](../test-bridge.md)) and map the
+(`readTerminalWebglFrame`, see [test-bridge.md](test-bridge.md)) and map the
 cell grid onto them; Linux and Windows grade the capture. The readback reads
 without forcing a repaint: it returns the last frame the renderer drew on its
 own, so the MT-UI-42 repaint grade still fails when the renderer stops drawing.

@@ -533,7 +533,7 @@ harness checks every test for JavaScript errors in the app under test:
 1. Before a test's setup, conftest records where the app's error stream stands.
 2. After the call phase, it reads the errors added since then. The preferred
    source is the bridge verb `getJsErrors` (see
-   [test-bridge.md](../test-bridge.md#javascript-errors-getjserrors)). That buffer
+   [test-bridge.md](test-bridge.md#javascript-errors-getjserrors)). That buffer
    records every `unhandledrejection`, uncaught `error` and `console.error`, and
    it exists only in the test-bridge bundle. If the bridge cannot answer (the page is dead), the source is the `app.log`
    lines `ERROR frontend: [unhandled] …` and `CONSOLE JS ERROR …` instead.

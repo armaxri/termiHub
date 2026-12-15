@@ -46,76 +46,40 @@ Once the design is settled, the implementing PR documents the built result in th
 ## Project Structure
 
 ```
-src/                          # React frontend
-  components/                 # ActivityBar/, Sidebar/, Terminal/, SplitView/, Settings/,
-                              # ConnectionEditor/, StatusBar/, TunnelEditor/,
-                              # CredentialStoreIndicator/, LogViewer/, FileEditor/,
-                              # DynamicForm/ (schema-driven connection forms),
-                              # NetworkTools/ (ping, traceroute, port scanner, DNS, WoL, HTTP monitor),
-                              # WorkspaceSidebar/, ServicesSidebar/, ServiceListItem/,
-                              # ServiceEditor/, ServiceActivity/, etc.
-  data/                       # Application data/fixtures
-  hooks/                      # useTerminal, useConnections, useKeyboardShortcuts, etc.
-  services/                   # api.ts (Tauri commands), events.ts (Tauri events)
-  store/                      # appStore.ts (Zustand)
-  styles/                     # CSS styling
-  test/                       # Test utilities
-  themes/                     # Theme definitions
-  types/                      # terminal.ts, connection.ts, events.ts
-  utils/                      # formatters, shell detection, panelTree
-src-tauri/src/                # Rust backend (desktop)
-  terminal/                   # backend.rs (trait), agent_manager.rs, agent_setup.rs, agent_deploy.rs
-  connection/                 # config.rs, manager.rs, storage.rs
-  credential/                 # Credential store (encryption, master password, storage)
-  files/                      # sftp.rs, local.rs, browser.rs, utils.rs
-  system_monitor_projection/  # System monitoring state projection (CPU, memory, disk, etc.)
-  session/                    # manager.rs, registry.rs, remote_proxy.rs
-  tunnel/                     # SSH tunnel functionality
-  embedded_servers/           # Embedded HTTP/FTP/TFTP server management
-  network/                    # Network tools backend (WoL storage, HTTP monitor)
-  workspace/                  # Workspace save/restore (config.rs, manager.rs, storage.rs)
-  commands/                   # Tauri IPC command handlers
-  utils/                      # shell_detect.rs, expand.rs, errors.rs, portable.rs
-core/src/                     # Shared Rust core library (termihub-core)
-  backends/                   # Backend implementations: local_shell.rs, serial.rs, telnet.rs,
-                              # ssh/ (directory), docker/ (directory), wsl.rs
-  buffer/                     # RingBuffer (1 MiB circular byte buffer)
-  config/                     # ShellConfig, SshConfig, DockerConfig, SerialConfig, PtySize
-  connection/                 # Connection types and traits
-  errors.rs                   # CoreError, SessionError, FileError
-  files/                      # FileBrowser trait, LocalFileBrowser, FileEntry, utilities
-  monitoring/                 # SystemStats, CpuCounters, StatsCollector trait, parsers
-  output/                     # OutputCoalescer, OSC 133 prompt-mark detection
-  protocol/                   # JSON-RPC message types and error codes
-  session/                    # Transport traits (OutputSink, ProcessSpawner, ProcessHandle),
-                              # shell/SSH/Docker/serial command builders and validators
-agent/                        # Remote agent (JSON-RPC over SSH)
-  src/
-    session/                  # SessionManager, SessionBackend enum, connection definitions, agent forwarding
-    daemon/                   # Session daemon client, process spawning, and binary frame protocol
-    registry_daemon/          # Host-wide registry daemon role — cross-worker "who's attached" visibility (ADR-11)
-    tunnel/                   # Agent-hosted SSH tunnel forwarding (local/remote/dynamic)
-    service/                  # Agent-hosted embedded HTTP/FTP/TFTP servers
-    monitoring/               # System monitoring (self + remote SSH, delegates to core parsers)
-    network/                  # Streaming tool runs (tool.start); network tools run via core ToolRegistry
-    files/                    # Connection-scoped file browsing (core FileBrowser)
-    update/                   # Optional agent-side GitHub self-update (off by default)
-    handler/                  # JSON-RPC method dispatcher
-    protocol/                 # Protocol types, methods, error codes
-    state/                    # Session state persistence (state.json)
-    io/                       # Transport layer (stdio, TCP)
-    client_registry.rs        # Per-process registry of connected desktop clients
-    registry.rs               # Agent-side ConnectionTypeRegistry setup
-    transport.rs              # Core trait adapters (OutputSink, ProcessSpawner, etc.)
-    fs.rs                     # Small shared filesystem helpers
-    main.rs                   # Entry point (--stdio, --listen, --daemon)
-scripts/                      # Dev helper scripts (.sh + .cmd variants)
-  internal/                   # Non-user-facing helpers (autoformat hook, kill-port utility)
-docs/                         # All documentation
-tests/system/                 # Python bridge system/E2E harness (WebSocket-driven; supersedes the retired wdio suite)
-tests/docker/                 # Comprehensive Docker test containers (SSH variants, telnet, serial, SFTP, fault injection)
-tests/fixtures/               # Test fixtures (SSH keys, config samples)
-examples/                     # Example plugins + virtual serial loopback (examples/serial/)
+src/                    # React frontend (TypeScript)
+  components/           # One folder per UI area (Sidebar/, Terminal/, SplitView/, Settings/,
+                        # ConnectionEditor/, DynamicForm/, NetworkTools/, RemoteDesktop/, ...)
+  hooks/ services/      # React hooks; Tauri command/event wrappers (api.ts, events.ts)
+  store/                # Zustand stores (appStore.ts) and projection bridges
+  testbridge/           # In-app WebSocket test bridge (test builds only)
+  types/                # Shared TS types; types/generated/ comes from ts-rs
+  i18n/ themes/ styles/ utils/ plugins/ security/ assets/ data/ test/
+src-tauri/              # Tauri desktop app
+  src/                  # Rust backend: commands/ (IPC), connection/, session/, terminal/,
+                        # files/, tunnel/, credential/, workspace/, *_projection/ regions, ...
+  packaging/            # Per-platform bundle config (linux/, windows/, macos/entitlements/)
+core/                   # Shared Rust core (termihub-core): backends/, protocol/, session/,
+                        # files/, monitoring/, network/, plugin/, ...
+agent/                  # Remote agent (termihub-agent, JSON-RPC over SSH/TCP); keys/, Cross.toml
+plugin-api/             # Plugin ABI crate
+plugin-runner/          # Out-of-process plugin host (+ fake-runner, fuzz)
+rdp-sidecar/            # RDP helper sidecar; outside the workspace, own lockfile and vendor/
+win-security/           # Windows-only security helpers shared by the Rust crates
+vendor/                 # In-tree crate forks + vendored-forks.json register
+plugins/                # Signed plugin index + trusted keys (path compiled into the app)
+examples/               # Example plugins (plugins/) + virtual serial loopback (serial/)
+tests/
+  system/               # Python bridge system/E2E harness (WebSocket-driven)
+  visual/               # Playwright rendered visual checks
+  docker/               # Docker test containers (SSH variants, telnet, serial, SFTP, faults)
+  fixtures/             # Test data (SSH keys, config samples, imports)
+  release-crash-probe/  # Rust probe for release-build crashes
+scripts/                # Developer entry points (.sh + .cmd pairs), hooks/
+  internal/             # Non-user-facing helpers, CI tools and their tests
+docs/                   # Documentation; index in docs/README.md
+  architecture/ testing/  # Per-area architecture pages; per-lane testing guides
+  changes/              # Change fragments: <issue>-<slug>.md
+.config/                # nextest.toml + *.example templates for local config files
 ```
 
 ---
@@ -249,7 +213,7 @@ Use these skills with `/skill-name` during development:
 - **`develop` is the default base branch**: all feature and bugfix branches must be created from `origin/develop`. Only branch from `origin/main` when the user explicitly requests it.
 - **Always pull `origin/develop` before starting new work**: run `git fetch origin && git checkout -b <branch> origin/develop` to start from a fresh copy of develop — never branch from a stale local copy.
 - **Always create a new branch before any work**: never commit to `main` or `develop` — every fix, feature, or doc change must start on a dedicated `feature/<description>` or `bugfix/<description>` branch. If you are already on `main` or `develop` when you begin, create and switch to a new branch first.
-- **Prefix branches with the checkout's `dev_name`**: when the repo-root `dev.local.json` defines a `dev_name`, put it as the **leading segment** of every branch name — `<dev_name>/feature/<description>` or `<dev_name>/bugfix/<description>` (e.g. `dev0/feature/1234-new-thing`). This groups all of one checkout's branches together in `git branch` / PR lists, so a person overseeing several parallel checkouts can see at a glance which instance owns which branch. Read the value with `jq -r '.dev_name // empty' dev.local.json` (empty/missing file → no prefix, use the plain `feature/<description>` form). The per-branch change fragment path follows the branch name as usual (`docs/changes/<dev_name>/feature/<description>.md`).
+- **Prefix branches with the checkout's `dev_name`**: when the repo-root `dev.local.json` defines a `dev_name`, put it as the **leading segment** of every branch name — `<dev_name>/feature/<description>` or `<dev_name>/bugfix/<description>` (e.g. `dev0/feature/1234-new-thing`). This groups all of one checkout's branches together in `git branch` / PR lists, so a person overseeing several parallel checkouts can see at a glance which instance owns which branch. Read the value with `jq -r '.dev_name // empty' dev.local.json` (empty/missing file → no prefix, use the plain `feature/<description>` form). Change fragments do not follow the branch name: they are flat, `docs/changes/<issue>-<slug>.md`.
 - **Never commit directly to `main` or `develop`**
 - **Never push directly to `main` or `develop`**: all changes must be submitted via pull request — no exceptions, even for documentation-only changes
 - **Every change requires a PR targeting `develop`**: create a feature or bugfix branch, push it to `origin`, and open a pull request against `develop`. Only target `main` when the user explicitly requests it.
@@ -261,7 +225,7 @@ Use these skills with `/skill-name` during development:
   - Config changes separate from source changes
   - Formatting/lint fixes separate from functional changes
 - **Never pull or fetch before committing**: always commit local changes first before any git operations that touch the remote (fetch, pull, merge). Uncommitted work must never be at risk from remote operations.
-- **Record user-facing changes in a per-branch fragment, not `CHANGELOG.md`**: on a `develop`-targeted branch, add your Keep a Changelog notes to `docs/changes/<branch-name>.md` (e.g. `docs/changes/feature/1234-new-thing.md`) — never edit `CHANGELOG.md` directly. Per-branch files avoid the constant `CHANGELOG.md` merge conflicts; the fragments are consolidated into `CHANGELOG.md` at release time (`develop` → `main`). Skip the fragment for non-user-facing work (refactors, CI, internal docs, test-only). Only hotfix branches cut directly from a `main` tag edit `CHANGELOG.md` directly. See [`docs/changes/README.md`](../docs/changes/README.md).
+- **Record user-facing changes in a change fragment, not `CHANGELOG.md`**: on a `develop`-targeted branch, add your Keep a Changelog notes to `docs/changes/<issue>-<slug>.md` (flat, no subfolders; e.g. `docs/changes/1234-new-thing.md`) — never edit `CHANGELOG.md` directly. Per-change files avoid the constant `CHANGELOG.md` merge conflicts; the fragments are consolidated into `CHANGELOG.md` at release time (`develop` → `main`). Skip the fragment for non-user-facing work (refactors, CI, internal docs, test-only). Only hotfix branches cut directly from a `main` tag edit `CHANGELOG.md` directly. See [`docs/changes/README.md`](../docs/changes/README.md).
 - **Merge `origin/develop` before creating a PR** (never rebase): before pushing the final branch and opening a PR, always `git fetch origin && git merge origin/develop` into the feature branch, resolve any conflicts, and re-run tests/checks to ensure the branch is up to date and clean. Always use merge, never rebase.
 
 ---
@@ -295,7 +259,7 @@ A PostToolUse hook in `.claude/settings.json` runs `scripts/internal/autoformat.
 
 **Before pushing or creating a PR**, complete all outstanding internal tasks first. Do not defer these to after pushing. When the user asks to push, **stop and report** which of the following items are still pending, then ask for permission before proceeding:
 
-1. **Change fragment** — for every user-facing change, `docs/changes/<branch-name>.md` exists with the Keep a Changelog notes (not `CHANGELOG.md`; see [Git Workflow](#git-workflow))
+1. **Change fragment** — for every user-facing change, `docs/changes/<issue>-<slug>.md` exists with the Keep a Changelog notes (not `CHANGELOG.md`; see [Git Workflow](#git-workflow))
 2. **Manual test items** — a guided-manual `@pytest.mark.manual` test in `tests/system/tests/` if the PR includes a step that cannot be automated
 3. **Documentation** — any doc updates implied by the changes (architecture.md, README references, JSDoc, doc comments, etc.)
 4. **Code quality** — run `/simplify` on changed code to review for reuse, quality, and efficiency; commit any improvements as a separate commit

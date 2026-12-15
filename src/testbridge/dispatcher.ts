@@ -1524,7 +1524,7 @@ export async function dispatchCommand(
       // the drop target (`over`) is computed. Firing every event in one
       // synchronous task gives that cycle no chance to run, so collision
       // detection sees no rects, `over` stays null, and the drop reorders
-      // nothing — hence the yield after every move. See docs/test-bridge.md.
+      // nothing — hence the yield after every move. See docs/testing/test-bridge.md.
       const mods = command.modifiers;
       const moveTo = async (x: number, y: number): Promise<void> => {
         dispatchPointer(doc, "pointermove", x, y, undefined, mods);

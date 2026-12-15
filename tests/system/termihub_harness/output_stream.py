@@ -1,7 +1,7 @@
 """Read a terminal's raw output stream for flash grades (#4931).
 
 The bridge's ``readTerminalOutput`` verb returns the start of everything a
-terminal's xterm was handed, escapes intact (see ``docs/test-bridge.md``). That
+terminal's xterm was handed, escapes intact (see ``docs/testing/test-bridge.md``). That
 is what an operator watching for a "flash" judges: text that is painted and
 then wiped (a screen clear, a terminal reset, an alternate-screen switch)
 before the prompt. The reconstructed buffer ``readTerminal`` returns cannot show
