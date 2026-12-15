@@ -24,6 +24,15 @@ if [ ! -d "$ICON" ]; then
   exit 1
 fi
 
+# The Node CLI before 2.12.6 runs actool with stdin closed, which fails the
+# bundle however healthy actool is here, so refuse an older one up front.
+cli="$(cd "$ROOT" && node -p "require('@tauri-apps/cli/package.json').version")"
+echo "@tauri-apps/cli: $cli"
+if [ "$(printf '%s\n' 2.12.6 "$cli" | sort -V | head -n 1)" != "2.12.6" ]; then
+  echo "::error::@tauri-apps/cli $cli runs actool with stdin closed; 2.12.6 or later is required (#7609)"
+  exit 1
+fi
+
 echo "Developer dir: $(xcode-select -p)"
 xcodebuild -version
 xcrun actool --version --output-format human-readable-text </dev/null
