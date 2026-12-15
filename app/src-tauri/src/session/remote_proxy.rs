@@ -3959,6 +3959,9 @@ mod tests {
     /// Whole-file reads and writes keep to the agent's size contract (#7663).
     mod whole_file_tests;
 
+    /// Paged listings of folders over the listing bound (#7736).
+    mod paged_listing_tests;
+
     /// The negotiated SSH algorithms of agent-hosted sessions (#5896).
     mod ssh_algorithms_tests;
 

@@ -127,4 +127,95 @@ mod tests {
         assert_eq!(rebuilt.kind(), FileErrorKind::TooLarge);
         assert!(rebuilt.detail().contains("70000 entries"));
     }
+
+    // ── paged listings (#7736) ──────────────────────────────────────
+
+    /// The serialized size of a page's entries, as one reply carries them.
+    fn page_bytes(page: &ListPage) -> usize {
+        serde_json::to_string(&page.entries).unwrap().len()
+    }
+
+    /// Walk every page of `all` from the first, as a client follows the cursor.
+    fn walk(all: &[FileEntry], limit: Option<u32>) -> Vec<ListPage> {
+        let mut pages = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let request = PageRequest::parse(cursor.as_deref(), limit).unwrap();
+            let page = page_of_listing(all.to_vec(), request).unwrap();
+            cursor = page.next_cursor.clone();
+            pages.push(page);
+            if cursor.is_none() {
+                return pages;
+            }
+            assert!(pages.len() < 1_000, "the cursor never ends");
+        }
+    }
+
+    #[test]
+    fn a_folder_of_120k_entries_lists_completely_across_pages() {
+        let all = entries(120_000, 0);
+        let pages = walk(&all, None);
+        assert!(pages.len() >= 3, "{} pages", pages.len());
+        for page in &pages {
+            assert!(page.entries.len() <= MAX_LISTING_ENTRIES);
+            assert!(page_bytes(page) <= MAX_LISTING_BYTES);
+        }
+        let listed: Vec<&str> = pages
+            .iter()
+            .flat_map(|p| p.entries.iter().map(|e| e.name.as_str()))
+            .collect();
+        let expected: Vec<&str> = all.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(listed, expected);
+    }
+
+    #[test]
+    fn a_page_honours_a_smaller_limit_and_the_byte_bound() {
+        let pages = walk(&entries(25, 0), Some(10));
+        let sizes: Vec<usize> = pages.iter().map(|p| p.entries.len()).collect();
+        assert_eq!(sizes, [10, 10, 5]);
+
+        // 4,000 entries of ~8 KiB: the byte bound cuts the page short, and
+        // the cursor resumes right after the last entry it kept.
+        let long = entries(4_000, 4_000);
+        let pages = walk(&long, None);
+        assert!(pages.len() >= 2);
+        for page in &pages {
+            assert!(page_bytes(page) <= MAX_LISTING_BYTES);
+        }
+        assert_eq!(pages.iter().map(|p| p.entries.len()).sum::<usize>(), 4_000);
+    }
+
+    #[test]
+    fn a_folder_that_fits_one_page_has_no_cursor() {
+        let page = page_of_listing(entries(3, 0), PageRequest::first()).unwrap();
+        assert_eq!(page.entries.len(), 3);
+        assert_eq!(page.next_cursor, None);
+        assert_eq!(single_listing(page).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_whole_listing_request_refuses_a_folder_with_more_pages() {
+        let page = page_of_listing(entries(MAX_LISTING_ENTRIES + 1, 0), PageRequest::first())
+            .unwrap();
+        assert!(page.next_cursor.is_some());
+        let err = single_listing(page).unwrap_err();
+        assert_eq!(err.kind(), FileErrorKind::TooLarge);
+    }
+
+    #[test]
+    fn a_cursor_past_the_end_is_an_empty_last_page_and_a_bad_cursor_is_refused() {
+        let request = PageRequest::parse(Some("99"), Some(10)).unwrap();
+        let page = page_of_listing(entries(5, 0), request).unwrap();
+        assert!(page.entries.is_empty());
+        assert_eq!(page.next_cursor, None);
+
+        assert!(PageRequest::parse(Some("not-a-cursor"), None).is_err());
+        // A limit of zero still makes progress; a limit over the bound is cut.
+        assert_eq!(PageRequest::parse(None, Some(0)).unwrap().limit, 1);
+        assert_eq!(
+            PageRequest::parse(None, Some(u32::MAX)).unwrap().limit,
+            MAX_LISTING_ENTRIES
+        );
+    }
 }
+

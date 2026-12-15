@@ -1510,3 +1510,67 @@ fn an_oversized_reply_becomes_an_error_for_its_request() {
         small
     );
 }
+
+// ── paged listings (#7736) ─────────────────────────────────────────
+
+/// A folder of 120,000 entries lists completely across pages over the
+/// agent: each `connection.files.list` reply carries one page and the
+/// cursor of the next, and every reply line stays under the desktop's cap.
+#[tokio::test]
+async fn a_listing_of_120k_entries_lists_completely_across_pages() {
+    let sessions = FilesSessionManager::new();
+    sessions.script("ssh-session", Ok(huge_listing(120_000, 0)));
+    let handler = handler_with(sessions).await;
+
+    let mut names = std::collections::HashSet::new();
+    let mut cursor = Value::Null;
+    let mut pages = 0;
+    loop {
+        let mut params = json!({"connection_id": "ssh-session", "path": "/huge", "limit": 50_000});
+        if !cursor.is_null() {
+            params["cursor"] = cursor.clone();
+        }
+        let r = dispatch(&handler, pm::CONNECTION_FILES_LIST, params, 10 + pages).await;
+        let line = serde_json::to_string(&r).unwrap();
+        assert!(
+            line.len() < termihub_core::ipc::ndjson::MAX_LINE_LEN,
+            "a {} byte reply line passes the desktop's cap",
+            line.len()
+        );
+        let listed: FilesListResult = serde_json::from_value(r["result"].clone())
+            .unwrap_or_else(|e| panic!("{e}: {}", head(&r)));
+        assert!(listed.entries.len() <= termihub_core::files::MAX_LISTING_ENTRIES);
+        for entry in listed.entries {
+            assert!(names.insert(entry.path), "an entry is listed twice");
+        }
+        pages += 1;
+        match listed.next_cursor {
+            Some(next) => cursor = Value::String(next),
+            None => break,
+        }
+        assert!(pages < 100, "the cursor never ends");
+    }
+    assert!(pages >= 3, "{pages} pages");
+    // The 120,000 files plus the backend's own marker entry.
+    assert_eq!(names.len(), 120_001);
+}
+
+/// A request without a cursor or limit, as an older desktop sends it, still
+/// gets the whole folder in one reply with no cursor, or a refusal when it
+/// is over the bound (#7736 keeps #7724's contract).
+#[tokio::test]
+async fn a_request_without_paging_keeps_the_whole_listing_contract() {
+    let sessions = FilesSessionManager::new();
+    sessions.script("ssh-session", Ok(huge_listing(5_000, 0)));
+    let handler = handler_with(sessions).await;
+
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_LIST,
+        json!({"connection_id": "ssh-session", "path": "/huge"}),
+        2,
+    )
+    .await;
+    assert!(r["result"].get("next_cursor").is_none(), "{}", head(&r));
+    assert_eq!(r["result"]["entries"].as_array().unwrap().len(), 5_001);
+}
