@@ -54,6 +54,7 @@ import {
   uploadLocalFile,
   type PaneRemote,
 } from "@/services/paneTransfer";
+import { FolderWalkGuard, isLinkedFolder } from "@/services/folderWalkGuard";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { seedTransferQueueRow } from "./transferFeedback";
 import { withLoggedFallback } from "@/utils/loggedFallback";
@@ -239,6 +240,11 @@ function isSameSession(t: PasteTransport): boolean {
   return t.sourceMode === "session" && (t.srcSession ?? t.destSession) === t.destSession;
 }
 
+/** Whether a copy skipped any entry, so a move must keep its source. */
+function skippedAny(nameGuard: RemoteNameGuard, walk: FolderWalkGuard): boolean {
+  return nameGuard.rejected.length > 0 || walk.skippedLinks.length > 0;
+}
+
 /**
  * List the whole source folder before anything is created (#5330). A folder
  * pasted into its own subtree through a path the backend cannot resolve (a
@@ -248,20 +254,28 @@ function isSameSession(t: PasteTransport): boolean {
 async function snapshotSource(
   t: PasteTransport,
   dir: string,
-  nameGuard: RemoteNameGuard
+  guards: { nameGuard: RemoteNameGuard; walk: FolderWalkGuard },
+  depth = 0
 ): Promise<SourceNode[]> {
+  guards.walk.enter(dir, depth);
   const entries =
     t.sourceMode === "local"
       ? await localListDir(dir)
       : await sessionListFiles(t.srcSession ?? t.destSession, dir);
+  guards.walk.count(entries.length);
   const nodes: SourceNode[] = [];
   for (const entry of entries) {
     // A session's names are remote: one that is not a safe path component is
     // skipped (and reported) rather than joined onto the destination (#7293).
-    if (t.sourceMode === "session" && !nameGuard.accept(entry)) continue;
+    if (t.sourceMode === "session" && !guards.nameGuard.accept(entry)) continue;
+    // A link to a folder is never followed (#7723): it is skipped and reported.
+    if (isLinkedFolder(entry)) {
+      guards.walk.skipLink(entry);
+      continue;
+    }
     nodes.push({
       entry,
-      children: entry.isDirectory ? await snapshotSource(t, entry.path, nameGuard) : [],
+      children: entry.isDirectory ? await snapshotSource(t, entry.path, guards, depth + 1) : [],
     });
   }
   return nodes;
@@ -328,12 +342,15 @@ export async function pasteFolderTree(
   // destination, then copy each child — recursing into subdirectories.
   await checkSessionPaste(t, srcDir, destPath);
   const nameGuard = RemoteNameGuard.forRemoteDestination();
-  const nodes = await snapshotSource(t, srcDir, nameGuard);
-  const sourceKept = t.operation === "cut" && nameGuard.rejected.length > 0;
+  const walk = new FolderWalkGuard();
+  let sourceKept = false;
   try {
+    const nodes = await snapshotSource(t, srcDir, { nameGuard, walk });
+    sourceKept = t.operation === "cut" && skippedAny(nameGuard, walk);
     return await copySnapshot(t, srcDir, nodes, destPath, sourceKept);
   } finally {
     nameGuard.report(sourceKept);
+    walk.report(sourceKept);
   }
 }
 
@@ -433,18 +450,21 @@ export async function pasteRemoteFolderToLocal(
     // Entries with unsafe names are skipped (#7293); a move then keeps its
     // source, so nothing that was not copied is deleted.
     const nameGuard = RemoteNameGuard.forLocalDestination();
+    const walk = new FolderWalkGuard();
     let sourceKept = false;
     try {
       const tracked = await copyPaneFolder("remote", srcDir, destPath, remote, {
         continueExisting,
         onRegistered: (transferId) => linkToFolderPaste(pasteId, transferId),
         nameGuard,
+        walk,
       });
-      sourceKept = operation === "cut" && nameGuard.rejected.length > 0;
+      sourceKept = operation === "cut" && skippedAny(nameGuard, walk);
       if (operation === "cut" && !sourceKept) await sessionDeleteFile(remote.sessionId, srcDir);
       return tracked;
     } finally {
       nameGuard.report(sourceKept);
+      walk.report(sourceKept);
     }
   });
 }
