@@ -12,7 +12,7 @@
     via `release-check.cmd --only <section>`, and asserts that every scenario
     ends with the expected exit code and a clear PASS/FAIL line:
 
-      markers      clean tree -> PASS; an injected `// TODO` in src\ -> FAIL
+      markers      clean tree -> PASS; an injected `// TODO` in app\src\ -> FAIL
                    naming the file.
       integration  gh missing from PATH, gh logged out, HEAD on no remote
                    branch, and no green runs for HEAD (a real API call) -> each
@@ -26,7 +26,7 @@
       bundle-real  (-RealBundle) the real build.cmd + smoke-test.cmd; slow, run
                    by the workflow only on workflow_dispatch.
 
-    It writes into the checkout (a scratch file under src\, stubbed scripts,
+    It writes into the checkout (a scratch file under app\src\, stubbed scripts,
     fake artifacts under target\release\, an empty commit it resets away), so
     it runs only on a CI runner unless -Force is given. Everything it changes
     is restored in `finally` blocks.
@@ -180,7 +180,7 @@ if ($RealBundle) {
     Assert-Result 'markers: clean tree' $r 0 `
         -Expect @('PASS: No un-allowlisted TODO/FIXME/HACK markers', 'RESULT: READY') -Reject @('FAIL:')
 
-    $injected = Join-Path $RepoRoot 'src\releaseCheckHarnessInjected.ts'
+    $injected = Join-Path $RepoRoot 'app\src\releaseCheckHarnessInjected.ts'
     try {
         Set-Content -LiteralPath $injected -Value @('// TODO: injected by test-release-check-cmd.ps1', 'export {};')
         $r = Invoke-ReleaseCheck 'markers'
