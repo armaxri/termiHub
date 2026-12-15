@@ -70,8 +70,16 @@ on:
         # (`gh workflow run system-integration.yml --ref <branch> -f branch=dispatched`).
         # It runs that branch's copy of this workflow, so the branch must contain
         # this option (be up to date with develop).
-        options: [both, develop, main, dispatched]
-        default: both
+        #
+        # `main` and `both` grade main only when dispatched FROM main
+        # (`--ref main`). A dispatch runs the dispatch ref's copy of this file,
+        # and develop's job bodies call scripts main does not have yet
+        # (registry-mirror.sh, build-system-test-agent.sh, the pytest-xdist
+        # flags), so develop's copy grading main's tree is red on every leg and
+        # files bogus "· main" ci-red trackers (#7552, #7553, #7554). From any
+        # other ref, `both` grades develop alone and `main` is refused.
+        options: [develop, both, main, dispatched]
+        default: develop
       arm64:
         description: >-
           linux-arm64 legs: auto = harness Wednesdays UTC, core/agent tests daily;
@@ -112,7 +120,8 @@ jobs:
   # Resolve which branch(es) this run grades from the trigger: the (weekly) cron →
   # main, a dispatch → the chosen input (the develop nightly is the
   # scheduled-dispatch.yml dispatch with `develop`, #4449)
-  # (default both; `dispatched` → the dispatch ref's exact sha), a
+  # (default develop; `main`/`both` grade main only from `--ref main`;
+  # `dispatched` → the dispatch ref's exact sha), a
   # release-candidate call → its exact sha. Emitted as a JSON
   # array the matrix below expands over (each entry is a checkout ref).
   #
@@ -135,6 +144,8 @@ jobs:
           # be checked first.
           RC_REF: ${{ inputs.ref }}
           DISPATCH_SHA: ${{ github.sha }}
+          DISPATCH_REF: ${{ github.ref }}
+          BRANCH_INPUT: ${{ github.event.inputs.branch }}
         run: |
           if [ -n "${RC_REF}" ]; then
             # Only a full sha is accepted: it is what the release gate keys on,
@@ -148,13 +159,31 @@ jobs:
             # The only cron grades main (#4449); develop's nightly is dispatched.
             echo 'branches=["main"]' >> "$GITHUB_OUTPUT"
           else
-            case "${{ github.event.inputs.branch }}" in
+            # main is graded only by main's own copy of this file (see the
+            # `branch` input): from any other ref its job bodies would call
+            # scripts main's tree does not have.
+            from_main=false
+            [ "${DISPATCH_REF}" = "refs/heads/main" ] && from_main=true
+            case "${BRANCH_INPUT}" in
               develop) echo 'branches=["develop"]' >> "$GITHUB_OUTPUT" ;;
-              main) echo 'branches=["main"]' >> "$GITHUB_OUTPUT" ;;
+              main)
+                if [ "$from_main" != true ]; then
+                  echo "::error::branch=main needs main's copy of this workflow: gh workflow run system-integration.yml --ref main -f branch=main (dispatched from ${DISPATCH_REF})"
+                  exit 1
+                fi
+                echo 'branches=["main"]' >> "$GITHUB_OUTPUT"
+                ;;
               # The commit sha, not the branch name: it is a valid checkout ref
               # and, unlike a "dev1/ci/..." name, a valid artifact name.
               dispatched) echo "branches=[\"${DISPATCH_SHA}\"]" >> "$GITHUB_OUTPUT" ;;
-              *) echo 'branches=["main","develop"]' >> "$GITHUB_OUTPUT" ;;
+              *)
+                if [ "$from_main" = true ]; then
+                  echo 'branches=["main","develop"]' >> "$GITHUB_OUTPUT"
+                else
+                  echo "::warning::branch=both from ${DISPATCH_REF} grades develop only; grade main with: gh workflow run system-integration.yml --ref main -f branch=main"
+                  echo 'branches=["develop"]' >> "$GITHUB_OUTPUT"
+                fi
+                ;;
             esac
           fi
 
@@ -228,7 +257,8 @@ jobs:
       fail-fast: false
       matrix:
         # Which branch(es) to grade is resolved per-trigger by the `setup` job:
-        # develop daily, main weekly (Wed), both on manual dispatch. Each leg
+        # develop daily, main weekly (Wed), both on a manual dispatch from main's
+        # ref (see the `branch` input). Each leg
         # checks out its matrix.branch code below. main == develop until develop
         # advances past a release.
         branch: ${{ fromJSON(needs.setup.outputs.branches) }}
