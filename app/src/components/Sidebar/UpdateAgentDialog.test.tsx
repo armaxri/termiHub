@@ -299,6 +299,65 @@ describe("UpdateAgentDialog", () => {
     );
   });
 
+  it("reports an update that installed another version as a failure (#7668)", async () => {
+    mockedUpdateAgent.mockResolvedValue({
+      kind: "versionMismatch",
+      expectedVersion: "0.3.0",
+      installedVersion: "0.2.9",
+      installedPath: ".local/bin/termihub-agent",
+    });
+    const props = baseProps();
+    const onUpdated = vi.fn();
+    render(<UpdateAgentDialog {...props} otherHosts={[]} onUpdated={onUpdated} />);
+    await act(async () => {
+      (document.querySelector('[data-testid="update-agent-confirm"]') as HTMLElement).click();
+    });
+    expect(onUpdated).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "versionMismatch", installedVersion: "0.2.9" })
+    );
+    expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^Couldn't update the agent on prod-server-1 — The agent now reports v0\.2\.9 instead of v0\.3\.0\./
+      )
+    );
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("never claims success when the installed version is not the available one (#7668)", async () => {
+    mockedUpdateAgent.mockResolvedValue({
+      kind: "deployed",
+      success: true,
+      installedVersion: "0.2.9",
+    });
+    const props = baseProps();
+    render(<UpdateAgentDialog {...props} otherHosts={[]} />);
+    await act(async () => {
+      (document.querySelector('[data-testid="update-agent-confirm"]') as HTMLElement).click();
+    });
+    expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringMatching(/reports v0\.2\.9 instead of v0\.3\.0/)
+    );
+  });
+
+  it("treats a version with a build annotation as the available one (#7668)", async () => {
+    mockedUpdateAgent.mockResolvedValue({
+      kind: "deployed",
+      success: true,
+      installedVersion: "0.3.0 (branch: main)",
+    });
+    const props = baseProps();
+    render(<UpdateAgentDialog {...props} otherHosts={[]} />);
+    await act(async () => {
+      (document.querySelector('[data-testid="update-agent-confirm"]') as HTMLElement).click();
+    });
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("keeps the dialog open when a deferred coordinated update reports active sessions", async () => {
     mockedUpdateAgent.mockResolvedValue({
       kind: "coordinated",

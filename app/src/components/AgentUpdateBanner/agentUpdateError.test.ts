@@ -71,6 +71,19 @@ describe("describeAgentUpdateFailure (#7126)", () => {
     );
   });
 
+  it("names both versions when the update installed another version (#7668)", () => {
+    expect(
+      describeAgentUpdateFailure("versionMismatch", {
+        agentName: "x",
+        installedVersion: "0.2.9",
+        expectedVersion: "0.3.0",
+      }).summary
+    ).toBe("The agent now reports v0.2.9 instead of v0.3.0.");
+    expect(describeAgentUpdateFailure("versionMismatch", { agentName: "x" }).summary).toBe(
+      "The agent now reports a different version than the update installs."
+    );
+  });
+
   it("names the version that runs again after a rollback", () => {
     expect(describeAgentUpdateFailure("rolledBack", CTX).summary).toBe(
       "The new version did not start; v0.3.0 is running again."
