@@ -1,7 +1,7 @@
 name: Security Audit
 
 # Dependency security + supply-chain gate (pnpm audit, cargo-audit, cargo-deny)
-# for the workspace lockfiles, plus the third-party notices gate (PKG-009).
+# for the workspace lockfiles, plus the third-party notices gate.
 # Moved out of code-quality.yml (#3325):
 #
 #   * push to develop/main — every merge is audited post-merge; watch develop.
@@ -21,7 +21,7 @@ name: Security Audit
 # accepted (2026-09-25) that such findings surface post-merge instead.
 # The rdp-sidecar crate is workspace-excluded with its OWN Cargo.lock, so it has
 # its own job here ("Security Audit (RDP sidecar)": cargo audit + cargo deny over
-# rdp-sidecar/Cargo.lock) on the same push/daily/PR triggers (#4357, SUP2-004).
+# rdp-sidecar/Cargo.lock) on the same push/daily/PR triggers (#4357).
 # code-quality.yml's "RDP Sidecar Quality" job also runs its cargo-deny gate,
 # but that workflow has no schedule.
 
@@ -39,7 +39,7 @@ on:
       - 'scripts/internal/pnpm-audit-summary.mjs'
       - 'docs/supply-chain.md'
       - '.github/workflows/security-audit.yml'
-      # Third-party notices gate (PKG-009): the generator, its config and inputs.
+      # Third-party notices gate: the generator, its config and inputs.
       - 'rdp-sidecar/Cargo.lock'
       - 'rdp-sidecar/deny.toml'
       - 'rdp-sidecar/.cargo/audit.toml'
@@ -85,7 +85,7 @@ concurrency:
   group: security-audit-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Least-privilege token (CI-010): checkout + audit only.
+# Least-privilege token: checkout + audit only.
 permissions:
   contents: read
 
@@ -112,7 +112,7 @@ jobs:
 
       # Every package.json pnpm.overrides entry must have a row (advisory +
       # removal condition) in docs/supply-chain.md, and none may be dead (its
-      # target gone from pnpm-lock.yaml). WA-CI-020 / SUP-008. Offline, no install.
+      # target gone from pnpm-lock.yaml). Offline, no install.
       - name: Check pnpm overrides are documented and live
         run: node scripts/internal/check-pnpm-overrides.mjs
 
@@ -127,16 +127,16 @@ jobs:
       # payload: it fails only when high+critical > 0, and retries-then-soft-
       # passes a network error. The gate stays genuinely blocking for advisories.
       # On main (and release branches/tags) it runs in strict mode: an unreachable
-      # registry fails instead of soft-passing (WA-CI-008). Any soft-pass writes an
+      # registry fails instead of soft-passing. Any soft-pass writes an
       # "AUDIT SKIPPED — registry unreachable" marker to the job summary.
       - name: pnpm audit (production deps, blocking)
         run: ./scripts/internal/pnpm-audit-prod-gate.sh
 
       # FULL tree (incl. devDependencies) — mostly advisory, with one forcing
-      # function (#3755, CI-012). Dev/build-time advisories do not reach the
+      # function (#3755). Dev/build-time advisories do not reach the
       # shipped app, so a finding in general only warns: the step writes a
       # per-severity count to the job summary and raises a warning annotation on
-      # any high/critical (SUP-008). But a high/critical that ALREADY HAS A
+      # any high/critical. But a high/critical that ALREADY HAS A
       # PATCHED VERSION fails the step — there is nothing to wait for, so take the
       # fix (bump the tool, `pnpm update`, or an override with its
       # docs/supply-chain.md row). A fix that truly cannot be taken yet goes into
@@ -183,21 +183,21 @@ jobs:
       - name: Cargo Deny (supply-chain gate)
         run: cargo deny check advisories bans licenses sources
 
-      # Advisory-only visibility for duplicate dependency versions (SUP-010).
+      # Advisory-only visibility for duplicate dependency versions.
       # deny.toml keeps `multiple-versions = "allow"` — duplicates are common in a
       # large tree and are not a supply-chain signal on their own, so they must
       # NOT gate CI. This step just prints the current duplicates so the count is
       # visible in the log and its trend can be watched over time; it never fails
       # the build (`continue-on-error`, and `|| true` so an empty tree is fine).
       - name: Cargo Tree (duplicate versions, advisory)
-        # advisory: duplicates are not a supply-chain signal (SUP-010). Forcing
+        # advisory: duplicates are not a supply-chain signal. Forcing
         # function: none by design; deny.toml [bans] gates crates that must not appear.
         continue-on-error: true
         run: cargo tree --duplicates --workspace --edges normal || true
 
   # The RDP sidecar (termihub-rdp-helper) ships in every release but is
   # workspace-EXCLUDED with its own lockfile (rdp-sidecar/Cargo.lock), which the
-  # job above never reads (#4357, SUP2-004). Same triggers and the same daily
+  # job above never reads (#4357). Same triggers and the same daily
   # develop (dispatched) + main (cron) cadence, so a RUSTSEC advisory or yank
   # against the sidecar lockfile surfaces within a day on both branches,
   # without a full build.
@@ -239,7 +239,7 @@ jobs:
       - name: Cargo Deny (rdp-sidecar supply-chain gate)
         run: cargo deny check advisories bans licenses sources
 
-  # Third-party license notices gate (PKG-009). release.yml generates and
+  # Third-party license notices gate. release.yml generates and
   # bundles THIRD_PARTY_NOTICES.txt; this job proves on every dependency change
   # that the release-time generation will still succeed:
   #   - `notices:check`: about.toml's accepted list equals deny.toml's allowlist

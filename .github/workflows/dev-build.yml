@@ -18,7 +18,7 @@ concurrency:
   group: dev-build-${{ github.ref }}
   cancel-in-progress: true
 
-# Least privilege (CI2-007, #4360): the build jobs run third-party code (pnpm
+# Least privilege (#4360): the build jobs run third-party code (pnpm
 # packages, every crate's build.rs), so they get a read-only token, and every
 # checkout drops its credentials (persist-credentials: false) so nothing they run
 # can read a token from .git/config. Only publish-release, which runs no
@@ -166,7 +166,7 @@ jobs:
             libarchive-tools
 
       - name: Install frontend dependencies
-        # --ignore-scripts (CI2-007, #4360): no dependency lifecycle script runs
+        # --ignore-scripts (#4360): no dependency lifecycle script runs
         # on this build runner. The only allowed one (pnpm.onlyBuiltDependencies)
         # is esbuild's postinstall, an optional speed-up: esbuild resolves its
         # platform binary from the installed optional dependency without it.
@@ -368,7 +368,7 @@ jobs:
           # produces a CodeResources manifest that is consistent with all signed content.
 
           # 1. Sign all individual Mach-O binaries (dylibs, executables, helpers)
-          # Every codesign failure is FATAL (PKG-005): a swallowed inner-sign
+          # Every codesign failure is FATAL: a swallowed inner-sign
           # failure is exactly how an inconsistent, Gatekeeper-"damaged" bundle
           # would ship while the job reports success.
           while IFS= read -r -d '' f; do
@@ -427,7 +427,7 @@ jobs:
 
           # Swap the re-signed .app into Tauri's own image instead of rebuilding
           # it from the bare .app, which dropped the /Applications drag-to-install
-          # link, volume icon and layout (PKG2-009, #4361). The helper rewrites
+          # link, volume icon and layout (#4361). The helper rewrites
           # $DMG only after the new image verifies, then `check` re-asserts it.
           scripts/internal/macos-dmg-layout.sh replace-app "$DMG" "$APP"
           scripts/internal/macos-dmg-layout.sh check "$DMG"
@@ -518,8 +518,8 @@ jobs:
           save-if: false
 
       - name: Install cross-rs
-        # Pinned + SHA256-verified (CI-004 / WA-CI-019); the version lives only in
-        # .github/cross-version (#4360).
+        # Pinned + SHA256-verified; the version lives only in.
+        # github/cross-version (#4360).
         uses: ./.github/actions/setup-cross
 
       # No Docker Buildx / custom cross image on CI: the flaky "Set up Docker
@@ -598,7 +598,7 @@ jobs:
           if-no-files-found: error
 
   # ── 3c. Build and stage Windows agent binaries (native MSVC build) ────────
-  # Same build as release.yml's agent-binaries-windows (#4302, PKG2-007): dev
+  # Same build as release.yml's agent-binaries-windows (#4302): dev
   # desktops deploy these to Windows hosts, and the release gate relies on Dev
   # Build to compile every agent target (incl. aarch64-pc-windows-msvc with the
   # static CRT) before tag time. Asset names follow the shared scheme in
@@ -773,7 +773,7 @@ jobs:
             patchelf
 
       - name: Install frontend dependencies
-        # --ignore-scripts, as in build-app (CI2-007, #4360).
+        # --ignore-scripts, as in build-app (#4360).
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       # The one recipe the nightly uses too (test bridge, mock remote desktop,
@@ -888,15 +888,15 @@ jobs:
           path: artifacts/
           merge-multiple: true
 
-      # Fail (do not publish) when any required artifact is missing (CI-021,
-      # #4471): the primary installer per desktop platform and every agent
+      # Fail (do not publish) when any required artifact is missing
+      # (#4471): the primary installer per desktop platform and every agent
       # binary, including the Windows agents (#4302). Also fails on a file that
       # is neither a dev installer nor an agent binary (#7310).
       - name: Check required artifacts
         run: scripts/internal/dev-release-publish.sh check-artifacts artifacts/
 
       # Sign the dev agent binaries with the release key when it is configured
-      # (AGT-005, #3213), so a release-built dev agent can accept a coordinated
+      # (#3213), so a release-built dev agent can accept a coordinated
       # update pushed from a dev desktop. Best-effort, unlike release.yml: a dev
       # build is not a release, so a missing key/secret only warns — those dev
       # agents then refuse unsigned updates (fail closed), nothing ships unsigned

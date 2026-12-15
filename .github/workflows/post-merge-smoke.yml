@@ -1,6 +1,6 @@
 name: Post-merge Smoke (Linux)
 
-# A small real-app smoke after each merge (#7310, audit 2026-12 T-03;
+# A small real-app smoke after each merge (#7310,
 # maintainer decision 2026-12-11).
 #
 # Deliberate app changes kept breaking the real-app lanes, and each break was
@@ -116,7 +116,7 @@ jobs:
 
       - name: Setup uv
         if: steps.app.outputs.found == 'true'
-        # uv version comes from .github/uv-version (#1552, WA-CI-017).
+        # uv version comes from .github/uv-version (#1552).
         uses: ./.github/actions/setup-uv
         with:
           python-version: "3.12"

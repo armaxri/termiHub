@@ -1,6 +1,6 @@
 name: Branch Protection Drift
 
-# Branch protection as code (audit finding CI-017, #3675). Compares the live
+# Branch protection as code (#3675). Compares the live
 # protection of main and develop with .github/branch-protection.json and FAILS
 # when an "enforced" branch drifts (a required check dropped, force pushes
 # allowed, admin enforcement relaxed, ...). A "proposed" branch is reported
@@ -34,7 +34,7 @@ concurrency:
   group: branch-protection-drift
   cancel-in-progress: true
 
-# Least privilege (CI-010): checkout only. The protection read uses the
+# Least privilege: checkout only. The protection read uses the
 # dedicated secret, not this token.
 permissions:
   contents: read

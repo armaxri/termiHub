@@ -1,7 +1,7 @@
 name: Vendored Forks
 
-# Supply-chain watch for the in-tree forks of third-party crates (SUP-005) and
-# the untrusted-input parser watchlist (SUP-012). See docs/supply-chain.md ->
+# Supply-chain watch for the in-tree forks of third-party crates and
+# the untrusted-input parser watchlist. See docs/supply-chain.md ->
 # "Vendored forks" / "Untrusted-input parser watchlist".
 #
 #   * consistency   — offline, seconds. vendor/vendored-forks.json lists every
@@ -65,7 +65,7 @@ concurrency:
   group: vendored-forks-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Least-privilege default (CI-010); only the drift job may write issues.
+# Least-privilege default; only the drift job may write issues.
 permissions:
   contents: read
 

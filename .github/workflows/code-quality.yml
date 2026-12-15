@@ -36,7 +36,7 @@ concurrency:
   group: code-quality-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Least-privilege token (CI-010). Every job here only checks out, builds, tests,
+# Least-privilege token. Every job here only checks out, builds, tests,
 # and lints the tree — none comment on the PR, publish check runs, push, or
 # upload SARIF — so a read-only token is all that is needed. The one exception
 # is develop-red-tracker, whose own token may also write issues (used only when
@@ -79,7 +79,7 @@ jobs:
         id: detect
         uses: ./.github/actions/detect-changes
 
-      # Security-claim trigger (MKT2-001, #4924): when a plugin ADR in
+      # Security-claim trigger (#4924): when a plugin ADR in
       # docs/architecture.md or a SECURITY.md plugin section changes without a
       # docs/features.md change, annotate the PR so the author re-reads its
       # plugin trust warning. Advisory only: the script always exits 0, and
@@ -147,15 +147,14 @@ jobs:
 
       # Fails if `.github/rust-version` (the CI toolchain pin), the workspace
       # `rust-version`, and rdp-sidecar's `rust-version` disagree, or if any
-      # workflow installs a toolchain without ./.github/actions/setup-rust
-      # (CI-005, SUP-011, WA-CI-016).
+      # workflow installs a toolchain without ./.github/actions/setup-rust.
       - name: Check Rust toolchain pin consistency
         run: node scripts/internal/check-rust-version.mjs
 
       # Fails if rdp-sidecar's own `[profile.release]` overflow-checks/strip
       # drift from the root profile (which does not apply to a
       # workspace-excluded crate), or if a first-party crate root drops the
-      # TOOL-010 no-panic lint header (ERR-010, TOOL-010, #4343).
+      # no-panic lint header (#4343).
       - name: Check first-party crate policy
         run: node scripts/internal/check-crate-policy.mjs
 
@@ -176,11 +175,11 @@ jobs:
       # Fails if Cargo.lock or rdp-sidecar/Cargo.lock locks a pre-release crate
       # version (e.g. `-rc.N`) that is not in the reviewed set
       # .github/prerelease-allowlist.json, or the list has a stale entry
-      # (SUP-002; accepted-risk register in docs/supply-chain.md).
+      # (accepted-risk register in docs/supply-chain.md).
       - name: Check pre-release crates are reviewed
         run: node scripts/internal/check-prerelease-crates.mjs
 
-      # Pinned toolchain (#2549, CI-005): a floating `@stable` lets any new Rust
+      # Pinned toolchain (#2549): a floating `@stable` lets any new Rust
       # release introduce clippy lints that fire under the `-D warnings` gate
       # below, reddening every PR with no code change (this blocked all PRs on
       # 2026-08-24, #2547). Every CI Rust job now installs the one version in
@@ -228,7 +227,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       # --locked: a stale root Cargo.lock fails here, per PR, instead of first
-      # surfacing in the --locked release builds (#4282, SUP2-001).
+      # surfacing in the --locked release builds (#4282).
       - name: Run Clippy (linter)
         if: env.AREA_RUST_LINT == 'true'
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
@@ -290,7 +289,7 @@ jobs:
             echo "::endgroup::"
           done
 
-      # ts-rs codegen staleness gate (audit DUP-030). The TypeScript DTOs in
+      # ts-rs codegen staleness gate. The TypeScript DTOs in
       # src/types/generated/ are generated from their Rust source of truth by the
       # ts-rs `export_bindings_*` tests. Regenerate them, then fail if the tree
       # changed — i.e. a Rust struct was edited without committing the refreshed
@@ -310,7 +309,7 @@ jobs:
         if: env.AREA_RUST_LINT == 'true'
         run: git diff --exit-code -- src/types/generated
 
-      # IPC wire-contract fixture staleness gate (audit MOCK-005, #3837). The
+      # IPC wire-contract fixture staleness gate (#3837). The
       # golden JSON in src/test/fixtures/wire/ is what the Rust IPC DTOs really
       # serialize; the frontend wire-contract suite feeds it to the api wrappers.
       # Regenerate it, then fail if it changed (or a new fixture is untracked):
@@ -332,7 +331,7 @@ jobs:
             exit 1
           fi
 
-      # Fail the PR when a crate declares a dependency it never uses (TOOL-008).
+      # Fail the PR when a crate declares a dependency it never uses.
       # Unused deps grow build time and supply-chain surface. cargo-machete
       # statically scans each crate's sources for usage — no build required.
       # Known false positives (e.g. a dep whose package name differs from its
@@ -394,7 +393,7 @@ jobs:
             echo "::endgroup::"
           done
 
-      # NOTE (CI-019): the RUSTSEC `cargo audit` gate is NOT run here — it runs
+      # NOTE: the RUSTSEC `cargo audit` gate is NOT run here — it runs
       # in the dedicated `security-audit` job in security-audit.yml (which invokes the
       # identical bare `cargo audit` over the same workspace Cargo.lock, alongside
       # the `cargo deny` supply-chain gate). Running it in both jobs was redundant;
@@ -405,7 +404,7 @@ jobs:
       # native code, safe on any platform); the native echo-backend is built and
       # packaged here in the legacy single-platform layout. The multi-platform
       # format, per-OS package-then-load and the fat-package merge are covered
-      # by plugin-packaging.yml (PLG-011). The packer round-trip-validates each
+      # by plugin-packaging.yml. The packer round-trip-validates each
       # archive; a broken package fails the job.
       # Post-merge only (lean PR lane, 2026-12-09): packaging is an integration
       # grade, not a lint, and Plugin Packaging is post-merge too. Every push to
@@ -426,7 +425,7 @@ jobs:
   # ubuntu, where every `#[cfg(windows)]` item (the WSL backend, the named-pipe
   # IPC listener, the Windows clipboard/registry integration, ...) is compiled
   # out — so Windows-only code was never linted, and lints such as a
-  # production `.expect()` (TOOL-010) merged undetected. `cargo test` on the
+  # production `.expect()` merged undetected. `cargo test` on the
   # Windows test leg compiles that code but does not lint it. This job closes
   # the gap with the same `-D warnings` gate over the same workspace/target/
   # feature set, so a lint in Windows-gated code turns develop red right after
@@ -480,7 +479,7 @@ jobs:
       - name: Core clippy with wsl feature in isolation (guards #3314, #3319)
         run: cargo clippy -p termihub-core --no-default-features --features wsl --all-targets -- -D warnings
 
-  # RDP Sidecar Quality + Supply-Chain Checks (PKG-013)
+  # RDP Sidecar Quality + Supply-Chain Checks
   #
   # The RDP sidecar (`termihub-rdp-helper`, #1747) is a workspace-EXCLUDED crate
   # with its OWN Cargo.lock — IronRDP's CredSSP crypto and russh pin incompatible
@@ -514,7 +513,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The version check (CI-009, DOC2-007) for PRs that touch only the
+      # The version check for PRs that touch only the
       # sidecar area (#4777): rdp-sidecar/Cargo.toml and rdp-sidecar/Cargo.lock
       # are in no area that runs frontend-quality, so without this step a
       # sidecar-only version bump would first fail at the tag-time
@@ -701,9 +700,9 @@ jobs:
         if: env.FE_LINT == 'true'
         run: pnpm run markdownlint
 
-      # Version drift (CI-009, #3901): the seven version sources (package.json,
+      # Version drift (#3901): the seven version sources (package.json,
       # tauri.conf.json, src-tauri/core/agent/plugin-runner/rdp-sidecar
-      # Cargo.toml; DOC2-007) must agree, and the installed @tauri-apps/* npm
+      # Cargo.toml) must agree, and the installed @tauri-apps/* npm
       # packages must match their Rust crates on major/minor. The same check
       # gates release.yml (verify-version), so drift is caught on the PR that
       # introduces it instead of when a tag is pushed. Every version source but
@@ -716,13 +715,13 @@ jobs:
         if: env.FE_LINT == 'true'
         run: scripts/release-check.sh --versions-only
 
-      # Advisory unused-code report (audit findings TOOL-009 + TOOL-008 JS slice).
+      # Advisory unused-code report for the JS/TS side.
       # knip statically finds unused files, exports, and dependencies; knip.ts
       # declares the real entrypoints (src/main.tsx, the vite/vitest configs, test
       # setup + test files, the dynamically-loaded testbridge) so the report is
       # useful-not-noisy. It is REPORT-ONLY: `continue-on-error` plus `|| true`
       # guarantee it can never fail the build (knip exits non-zero when it finds
-      # anything). The JS unused-*dependency* slice (TOOL-008, the advisory
+      # anything). The JS unused-*dependency* slice (the advisory
       # counterpart of the blocking cargo-machete Rust check) is now clean — the
       # genuinely-unused deps knip flagged have been removed. The remaining
       # unused-file/-export findings are a separate future cleanup effort, not
@@ -734,7 +733,7 @@ jobs:
         continue-on-error: true
         run: pnpm knip || true
 
-      # Second advisory knip run in production mode (DEAD2-006, #4371): test
+      # Second advisory knip run in production mode (#4371): test
       # files are NOT entries here, so an export or module whose only importer
       # is its own unit test is reported as dead production code (the run
       # above counts the test as a use). Same report-only guarantees.
@@ -744,7 +743,7 @@ jobs:
         continue-on-error: true
         run: pnpm knip:prod || true
 
-      # Static data-testid drift guard (TIN-012). The Python bridge harness
+      # Static data-testid drift guard. The Python bridge harness
       # (tests/system/) drives the app by data-testid selectors; when a
       # component's testid is renamed or removed in src/** but the harness still
       # references it, the harness silently breaks and only the slow nightly
@@ -906,7 +905,7 @@ jobs:
           path: tests/visual/test-results/
           if-no-files-found: warn
 
-  # Frontend bundle-size budget (audit findings TOOL-013, CI-012; #3757).
+  # Frontend bundle-size budget (#3757).
   #
   # Builds the frontend and grades the total on-disk size of dist/ against a
   # generous budget (see scripts/internal/bundle-size.mjs), so only a large size
@@ -1013,7 +1012,7 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
   # Shell-script quality: static analysis + cross-platform parity + headless
-  # smoke (audit finding TOOL-012 / WA-CI-029).
+  # smoke.
   #
   # Three gates run here (all blocking): ShellCheck static analysis, the
   # .sh<->.cmd parity check, and a headless --help smoke that actually EXECUTES
@@ -1085,7 +1084,7 @@ jobs:
           echo "shellcheck: checked ${#files[@]} files"
           exit "$status"
 
-      # Cross-platform script-parity gate (TOOL-012 / WA-CI-029). ShellCheck
+      # Cross-platform script-parity gate. ShellCheck
       # only sees the .sh half; nothing enforced that each user-facing
       # scripts/**/*.sh has its Windows .cmd twin (and vice-versa), so the pairs
       # drifted. This BLOCKING check fails when a .sh lacks a .cmd (or a .cmd a
@@ -1124,7 +1123,7 @@ jobs:
   # PR lane only when .github/ changes (the `workflows` area), post-merge always.
   #
   # Both binaries are pinned and SHA256-verified (same rationale as the
-  # shellcheck pin above and the cross-rs pin in .github/cross-version, CI-004): a floating
+  # shellcheck pin above and the cross-rs pin in .github/cross-version): a floating
   # version would let a new release add a finding that reds every workflow PR.
   # shellcheck comes from .github/actions/setup-shellcheck, the same pin the
   # Shell Script Quality job uses. Fix findings; an
@@ -1176,7 +1175,7 @@ jobs:
 
       # Fails if .github/cross-version is malformed or a workflow / composite
       # action / script pins or downloads cross-rs itself instead of reading it
-      # (#4360, WA-CI2-006). Plain Node, preinstalled on the runner.
+      # (#4360). Plain Node, preinstalled on the runner.
       - name: Check cross-rs pin consistency
         run: node scripts/internal/check-cross-version.mjs
 
@@ -1932,7 +1931,7 @@ jobs:
           ./scripts/internal/fetch-conpty.sh --arch x64 --dest "$dest"
           echo "TERMIHUB_TEST_CONPTY_DIR=$(cygpath -w "$dest")" >>"$GITHUB_ENV"
 
-      # Split Rust test run (CI-013, #3350). A plain `cargo test --workspace`
+      # Split Rust test run (#3350). A plain `cargo test --workspace`
       # ran the contention-sensitive suites (PTY shells, embedded russh server,
       # reconnect redrive, remote-forward relays) alongside ~4800 other tests —
       # incl. CPU-bound Argon2 KDF tests — at one thread per core, so on the
@@ -1969,7 +1968,7 @@ jobs:
       # through it. TERMIHUB_REQUIRE_LOCAL_SSHD makes a missing sshd, ssh client
       # or agent binary a failure instead of a skip on Linux (openssh-server is
       # installed above) and macOS (ships sshd), so the #2476/#2491 regression
-      # guard cannot pass without running (#4338, TBE2-006).
+      # guard cannot pass without running (#4338).
       # Not partitioned: it runs once, on shard 1 (#5465).
       - name: Run Rust tests (contention-sensitive suites, capped threads)
         if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && matrix.shard == 1 }}
@@ -2120,7 +2119,7 @@ jobs:
 
   # Merges the Frontend Tests shards (#5465): every shard's results and coverage
   # are combined, the coverage floors from vitest.config.ts are checked once
-  # over the whole suite, and the report is published (TOOL-004). Runs only when
+  # over the whole suite, and the report is published. Runs only when
   # every shard passed.
   #
   # POST-MERGE ONLY (CI strategy 2026-12-08), not a PR gate (pr-gate.mjs
@@ -2184,7 +2183,7 @@ jobs:
         run: pnpm exec vitest --merge-reports --coverage --reporter=default
 
       # Publish the vitest coverage report (html + lcov + text) as a downloadable
-      # CI artifact (TOOL-004). The merge writes it to coverage/ (see
+      # CI artifact. The merge writes it to coverage/ (see
       # vitest.config.ts). `if: always()` uploads it even when a threshold
       # failed, so a coverage drop can be inspected from the failed run. This is
       # a plain artifact upload, advisory only, no gate.
@@ -2299,13 +2298,13 @@ jobs:
           persist-credentials: false
 
       # Fails if `.github/uv-version` is malformed or any workflow / composite
-      # action calls astral-sh/setup-uv directly instead of ./.github/actions/setup-uv
-      # (WA-CI-017). Plain Node, preinstalled on the runner.
+      # action calls astral-sh/setup-uv directly instead of ./.github/actions/setup-uv.
+      # Plain Node, preinstalled on the runner.
       - name: Check uv version pin consistency
         run: node scripts/internal/check-uv-version.mjs
 
       - name: Setup uv
-        # uv version comes from .github/uv-version (#1552, WA-CI-017).
+        # uv version comes from .github/uv-version (#1552).
         uses: ./.github/actions/setup-uv
         with:
           # Pin the interpreter for reproducibility; dependencies are resolved
@@ -2347,8 +2346,8 @@ jobs:
           TERMIHUB_FORCE_CONTENDED: '1'
         run: ./tests/system/pytest.sh -m "not integration" -q -n 4
 
-      # Test inventory + coverage-gap report (#1950) and its ratchet (#3755,
-      # CI-012). It statically introspects the harness (stdlib-only, no app build)
+      # Test inventory + coverage-gap report (#1950) and its ratchet (#3755).
+      # It statically introspects the harness (stdlib-only, no app build)
       # and writes the report to the step summary, then fails when a feature area
       # becomes a NEW gap (no per-PR test, or no test at all) that the committed
       # tests/system/test-inventory-baseline.json does not already list. Blocking:

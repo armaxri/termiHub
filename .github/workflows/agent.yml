@@ -15,7 +15,7 @@ on:
   # lane runs after the merge on push to develop/main (plus workflow_dispatch).
   push:
     branches: [ main, develop ]
-    # Every real input of the agent build (#4358, CI2-008): the agent and core,
+    # Every real input of the agent build (#4358): the agent and core,
     # core's path dependencies (plugin-api, plugin-runner, win-security, vendor/
     # vnc-rs), the cargo config, the workspace manifest + lockfile and the pinned
     # toolchain. Must cover AGENT_ROOTS/AGENT_FILES in
@@ -63,7 +63,7 @@ concurrency:
   group: agent-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
-# Least-privilege token (CI-010). Each job checks out, cross-builds the agent,
+# Least-privilege token. Each job checks out, cross-builds the agent,
 # runs tests, and uploads build artifacts via the artifact API (which does not
 # use the GITHUB_TOKEN's contents scope) — so a read-only token suffices.
 permissions:
@@ -135,7 +135,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
 
       - name: Install cross-rs
-        # Pinned + SHA256-verified (CI-004 / WA-CI-019); the version lives only in
+        # Pinned + SHA256-verified; the version lives only in
         # .github/cross-version (#4360).
         uses: ./.github/actions/setup-cross
 
@@ -158,7 +158,7 @@ jobs:
       - name: Assert no test-only signing key
         run: scripts/internal/assert-no-test-signing-key.sh target/${{ matrix.target }}/release/termihub-agent
 
-      # Nor any env-var-armed test scaffolding (WA-RS2-003, #4362): the
+      # Nor any env-var-armed test scaffolding (#4362): the
       # parent-death watchdog and the other agent test hooks are compiled in
       # only under debug assertions or the test-hooks feature.
       - name: Assert no agent test hooks (#4362)
@@ -172,7 +172,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Release crash reports must stay symbolizable (#4316, audit OBS2-001). Builds
+  # Release crash reports must stay symbolizable (#4316). Builds
   # the tiny tests/release-crash-probe with the workspace's real
   # [profile.release], forces a panic through the same CrashDetails::capture +
   # write_report path the desktop and agent hooks use, and fails unless the
@@ -312,8 +312,8 @@ jobs:
           tool: cargo-nextest@0.9.143
           fallback: none
 
-      # Same bulk + capped-heavy split as code-quality.yml's test leg (CI-013,
-      # #3350), so the PTY / remote-forward suites don't contend with the rest.
+      # Same bulk + capped-heavy split as code-quality.yml's test leg
+      # (#3350), so the PTY / remote-forward suites don't contend with the rest.
       # The live-agent-TCP tests are skipped here (CI_RUST_TESTS_SPLIT_SERIAL):
       # on Windows they run serially in code-quality.yml's "Agent Live Tests
       # (Windows, serial)" job, which also runs on every push (#2495, #3615).
@@ -422,7 +422,7 @@ jobs:
       - name: Assert no test-only signing key (#4083)
         run: scripts/internal/assert-no-test-signing-key.sh target/${{ matrix.target }}/release/termihub-agent
 
-      # Nor any env-var-armed test scaffolding (WA-RS2-003, #4362): the
+      # Nor any env-var-armed test scaffolding (#4362): the
       # parent-death watchdog and the other agent test hooks are compiled in
       # only under debug assertions or the test-hooks feature.
       - name: Assert no agent test hooks (#4362)

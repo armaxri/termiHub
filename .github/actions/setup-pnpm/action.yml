@@ -33,7 +33,7 @@ runs:
       if: steps.attempt-1.outcome == 'failure' && steps.attempt-2.outcome == 'failure'
       uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
 
-    # Surface a flaky install instead of hiding it behind a green step (CI-014):
+    # Surface a flaky install instead of hiding it behind a green step:
     # when a retry was needed and pnpm did install, say how many attempts it took
     # as a notice annotation and a job-summary line, so a worsening installer is
     # visible without reading every log. Skipped when the first attempt succeeded

@@ -1,7 +1,7 @@
 name: Test Hygiene
 
 # Daily checks on the tests themselves that need GitHub's state, so they
-# cannot run per PR (#7322, audit 2026-12 T-09 and T-11). Each job takes
+# cannot run per PR (#7322). Each job takes
 # seconds: nothing is built.
 #
 #   * skip-trackers — fails when a skip, an xfail or an #[ignore] reason still

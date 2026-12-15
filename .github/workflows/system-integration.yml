@@ -101,7 +101,7 @@ concurrency:
   group: system-integration-${{ inputs.ref && format('rc-{0}', inputs.ref) || github.event.inputs.branch == 'dispatched' && format('dispatched-{0}', github.ref) || github.event.schedule || github.event.inputs.branch || github.ref }}
   cancel-in-progress: true
 
-# Least-privilege token (CI-010). Every job checks out (its matrix branch),
+# Least-privilege token. Every job checks out (its matrix branch),
 # builds the app/agent, runs the integration lane, and uploads failure artifacts
 # via the artifact API — none comment on a PR, publish check runs, or push — so a
 # read-only token is sufficient for this scheduled/dispatch lane.
@@ -278,13 +278,13 @@ jobs:
       # the reconnect grade can run there too (loopback /usr/sbin/sshd + release
       # agent are both present). Windows stays off HERE: this bulk lane excludes
       # the grade (`-k "not (...)"`) and does not provision the native sshd the
-      # Windows grade needs; the `display-grades` job below runs it on Windows
-      # (CI-020, TIN-007). (#2579, #2618, #2626 cat B, #2634, #2646, #2669)
+      # Windows grade needs; the `display-grades` job below runs it on Windows.
+      # (#2579, #2618, #2626 cat B, #2634, #2646, #2669)
       # The linux-arm64 leg opts in too (#4934): the aarch64 release agent it
       # builds is deployed over the same loopback sshd (Raspberry Pi #473).
       TERMIHUB_LIVE_AGENT: ${{ matrix.os != 'windows-latest' && '1' || '' }}
 
-      # Harness coverage (TOOL-005 follow-up, #3657), ADVISORY. The Linux leg
+      # Harness coverage (#3657), ADVISORY. The Linux leg
       # builds the test app instrumented (Istanbul frontend + cargo llvm-cov for
       # the workspace crates) and the harness dumps both before every app
       # shutdown; the lcov is uploaded as `harness-coverage-<branch>`, which
@@ -390,7 +390,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
 
       - name: Setup uv
-        # uv version comes from .github/uv-version (#1552, WA-CI-017).
+        # uv version comes from .github/uv-version (#1552).
         uses: ./.github/actions/setup-uv
         with:
           python-version: "3.12"
@@ -557,7 +557,7 @@ jobs:
         # the workflow file on the default branch but checks out the graded
         # branch, so a recipe copied into this file drifts from the code it
         # builds. That happened: main's copy kept building develop without
-        # --features test-bridge / VITE_TEST_BRIDGE=1 (SEC-005), and every suite
+        # --features test-bridge / VITE_TEST_BRIDGE=1, and every suite
         # failed with "no app connected to the bridge" for two weeks. The script
         # header explains each flag (test bridge, mock-remote-desktop, CSP).
         #
@@ -619,7 +619,7 @@ jobs:
         # TERMIHUB_REQUIRE_FIXTURES=1 also fails any "fixture unavailable" skip
         # and a missing RDP sidecar. The run summary lists every skip and reason.
         #
-        # -n 1 --dist loadscope (#4315, TIN2-002): ONE xdist worker — no extra
+        # -n 1 --dist loadscope (#4315): ONE xdist worker — no extra
         # parallelism, so the fixed fixture host ports are uncontended — purely
         # so the harness' per-phase hang guard arms: a hung test crashes the
         # worker with a dump and a replacement worker runs the rest of the lane.
@@ -632,7 +632,7 @@ jobs:
         # ("no app connected within 30s"). Running under a throwaway session bus
         # makes that call fail fast instead of hanging, so the bridge connects.
         #
-        # --reruns 2 --reruns-delay 1 (#2698, lowered from 4 per CI-002): bounded
+        # --reruns 2 --reruns-delay 1 (#2698): bounded
         # auto-retries absorb the residual hosted-CI environmental flakiness on
         # interaction-heavy tests (WKWebView occlusion / WebView2 contention / Xvfb
         # render-timing) — the real bugs are already fixed. `--reruns` re-runs ONLY
@@ -641,7 +641,7 @@ jobs:
         # so the retry budget is kept as low as the residual infra flake allows (2,
         # the documented policy value) rather than the old 4.
         #
-        # `-k "not (...)"` (CI-002): the display-critical grades
+        # `-k "not (...)"`: the display-critical grades
         # (test_agent_reconnect_ui — the sole automated reconnect grade — and
         # test_layout_scrollback_ui) are EXCLUDED from this retried bulk lane and
         # run only in the dedicated `display-grades` job below at --reruns 0, so an
@@ -766,7 +766,7 @@ jobs:
         # minutes and removes the over-subscription. macOS stays at 2.
         # Re-tune if a runner's core count changes or a lane over-subscribes.
         #
-        # No global wait multiplier (#3660, WA-CI-006; replaced #2690's
+        # No global wait multiplier (#3660, replaced #2690's
         # TERMIHUB_WAIT_SCALE=2). The harness sizes each deadline per operation
         # from observed CI timings (tests/system/termihub_harness/deadlines.py):
         # an absolute app-connect deadline, plus one documented slow category —
@@ -788,7 +788,7 @@ jobs:
           TERMIHUB_XDIST_WORKERS: "2"
           TERMIHUB_SKIP_GUARD_LANE: ${{ matrix.os == 'macos-latest' && 'bulk-macos' || 'bulk-windows' }}
         #
-        # --reruns 2 --reruns-delay 1 (#2698, lowered from 4 per CI-002): same
+        # --reruns 2 --reruns-delay 1 (#2698): same
         # bounded auto-retries as the Linux step. rerunfailures composes with xdist
         # — a failed test is re-scheduled on its worker up to 2 times — and with
         # the contended-worker deadlines above, so a contention-timeout flake gets
@@ -967,7 +967,7 @@ jobs:
   # from any grade that happened to run inside it, so only a separate job with its
   # own timeout guarantees these two always surface a green/red check. It runs
   # just the two grades (`-k`), needs no Docker fixtures, and so finishes well
-  # inside its own budget. As of CI-002 this job is the SOLE home of these two
+  # inside its own budget. This job is the SOLE home of these two
   # grades and runs them at --reruns 0: the bulk lane excludes them (`-k "not
   # (...)"`) so an intermittent reconnect regression reds this job on first failure
   # rather than being retried away. It grades test_agent_reconnect_ui on Linux too
@@ -1011,7 +1011,7 @@ jobs:
       # their agent through the harness's own throwaway loopback sshd (#2669).
       # Windows cannot run Win32-OpenSSH that way, so its leg provisions a native
       # sshd service + test user first ("Provision the native sshd fixture"
-      # below, CI-020 / TIN-007). Opted in, a missing endpoint FAILS the grade
+      # below). Opted in, a missing endpoint FAILS the grade
       # rather than skipping it.
       TERMIHUB_LIVE_AGENT: "1"
 
@@ -1042,7 +1042,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
 
       - name: Setup uv
-        # uv version comes from .github/uv-version (#1552, WA-CI-017).
+        # uv version comes from .github/uv-version (#1552).
         uses: ./.github/actions/setup-uv
         with:
           python-version: "3.12"
@@ -1118,7 +1118,7 @@ jobs:
         run: defaults write com.apple.CrashReporter DialogType -string none
 
       - name: Provision the native sshd fixture (Windows)
-        # CI-020 / TIN-007: Win32-OpenSSH as its own service on a loopback port,
+        # Win32-OpenSSH as its own service on a loopback port,
         # a local test user, and a copy of the release agent that user can run;
         # exports TERMIHUB_NATIVE_SSHD_* to later steps. The recipe lives in the
         # checked-out script, not here (a scheduled run uses main's workflow).
@@ -1133,7 +1133,7 @@ jobs:
         # — a throwaway session bus makes the startup xdg-desktop-portal call fail
         # fast instead of blocking ~25s and eating the bridge-connect budget.
         #
-        # --reruns 0 -r aR (CI-002): these display-critical grades are the honest,
+        # --reruns 0 -r aR: these display-critical grades are the honest,
         # first-failure gate — test_agent_reconnect_ui is the SOLE automated grade
         # of the safety-critical reconnect path, made deterministic by the in-process
         # sever (#2573/#2576), so it must not be retried: an intermittent regression
@@ -1142,7 +1142,7 @@ jobs:
         # proves genuinely flaky, quarantine that specific test + file a
         # deterministic-fix tracker — never re-add a blanket rerun.
         #
-        # -n 1 --dist loadscope (#4315, TIN2-002): one xdist worker so the
+        # -n 1 --dist loadscope (#4315): one xdist worker so the
         # harness' per-phase hang guard arms (it does not in a plain run); still
         # serial, so no contended-worker deadlines apply. The skip guard fails
         # on ANY skip here: both grades are opted in and must run.
@@ -1256,7 +1256,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Agent-crate Docker integration tests (TIN-008). The agent's Rust
+  # Agent-crate Docker integration tests. The agent's Rust
   # Docker/real-daemon integration suites — agent/tests/docker_integration.rs
   # (7 tests), agent/tests/docker_deferred_update_integration.rs (1 test), and
   # the Docker case in agent/tests/self_update_integration.rs
@@ -1271,7 +1271,7 @@ jobs:
   # The suites keep a `docker_ready()` self-skip for a host with no Docker. This
   # job first asserts the daemon is reachable (`docker info`), then runs the
   # suites with TERMIHUB_REQUIRE_DOCKER=1, which turns that skip — and a
-  # container that will not start — into a failure (#4338, TBE2-003). They run
+  # container that will not start — into a failure (#4338). They run
   # with `-- --ignored`, which un-ignores EXACTLY those Docker tests (the three
   # files carry no other `#[ignore]`; the non-Docker self_update tests are
   # filtered out under `--ignored`, so only the 9 Docker tests run), and a count
@@ -1326,7 +1326,7 @@ jobs:
       - name: Verify the Docker daemon is reachable
         # Fail loudly if Docker is unavailable rather than letting the suites
         # self-skip to a false green — a silent skip is the blind spot this lane
-        # exists to close (TIN-008).
+        # exists to close.
         run: docker info
 
       - name: Run the agent Docker integration suites (real daemon, --ignored)
@@ -1351,7 +1351,7 @@ jobs:
           test "$passed" -ge "$AGENT_DOCKER_MIN_TESTS"
           ! grep -q 'SKIPPED:' agent-docker.log
 
-  # Daily linux-arm64 core + agent tests (#5178, COV-021). The full arm64
+  # Daily linux-arm64 core + agent tests (#5178). The full arm64
   # harness above is weekly (it costs a second full Linux run, #4119), so on its
   # own an aarch64-only regression in core or the agent could sit for six days.
   # This job is the cheap daily guard: the core and agent unit + integration

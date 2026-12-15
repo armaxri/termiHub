@@ -1,10 +1,10 @@
 name: Coverage (unified, ratchet)
 
 # Unified whole-app coverage — the frontend (vitest/v8) and the Rust
-# backend/agent/core crates merged into ONE repo-wide number (TOOL-001/002/003).
+# backend/agent/core crates merged into ONE repo-wide number.
 # See scripts/coverage.sh.
 #
-# BLOCKING FAIL-ON-DECREASE RATCHET (#3740 — CI-011, TBE-007): the "Coverage
+# BLOCKING FAIL-ON-DECREASE RATCHET (#3740): the "Coverage
 # ratchet" step grades the per-component UNIT line coverage (frontend, core,
 # agent, src-tauri, plugin-runner, plugin-api, rdp-sidecar and the unified
 # total) against the committed linux baseline in
@@ -23,7 +23,7 @@ name: Coverage (unified, ratchet)
 # `#[serial(key)]` test groups hold. Each binary's test processes pool their
 # profiles into a few files (LLVM_PROFILE_FILE_NAME without %p, set there).
 #
-# WINDOWS LEG (#5160, COV-002): `coverage-windows` measures the same components
+# WINDOWS LEG (#5160): `coverage-windows` measures the same components
 # on windows-latest and grades them against the `win32` baseline. Windows has
 # the most platform-only code (ConPTY, named pipes, Credential Manager, LPAC,
 # WSL), and none of it reaches the Linux number. It runs the Rust tests in the
@@ -70,11 +70,11 @@ concurrency:
   group: coverage-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
-# Least-privilege token (CI-010). The job checks out, runs coverage, and uploads
+# Least-privilege token. The job checks out, runs coverage, and uploads
 # the coverage artifact via the artifact API (no contents-write needed) — it does
 # not comment on the PR or push, so a read-only token is sufficient.
 # `actions: read` lets it list the integration-fixtures runs and download their
-# `integration-coverage` artifact (TOOL-005, #3656).
+# `integration-coverage` artifact (#3656).
 permissions:
   contents: read
   actions: read
@@ -93,7 +93,7 @@ jobs:
           persist-credentials: false
 
       # cargo-llvm-cov needs the llvm-tools-preview rustup component to
-      # instrument and merge coverage (TOOL-003).
+      # instrument and merge coverage.
       - name: Setup Rust toolchain
         uses: ./.github/actions/setup-rust
         with:
@@ -155,7 +155,7 @@ jobs:
           tool: cargo-nextest@0.9.143
           fallback: none
 
-      # Nightly integration coverage (TOOL-005, #3656): the integration-fixtures
+      # Nightly integration coverage (#3656): the integration-fixtures
       # lane runs core/tests against live Docker fixtures under cargo-llvm-cov on
       # its scheduled/dispatched runs. Fetch the newest such lcov for this branch
       # plus the list of files changed since its commit (their line numbers may
@@ -219,7 +219,7 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The overlays' own gate (#5346, COV-022), after the ratchet so its verdict
+      # The overlays' own gate (#5346), after the ratchet so its verdict
       # never depends on them. It prints each overlay's source sha, age, commits
       # behind HEAD and stale-file share into the summary, and FAILS on develop
       # when an overlay is missing or older than 3 days: its nightly lane went

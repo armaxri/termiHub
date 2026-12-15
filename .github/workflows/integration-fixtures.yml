@@ -53,7 +53,7 @@ on:
       - "core/tests/**"
       - "core/src/backends/**"
       # The session/connection plumbing that drives those backends, and the core
-      # modules the fixture suites call into directly (#3652, WA-CI-024): every
+      # modules the fixture suites call into directly (#3652): every
       # core/tests file goes through `termihub_core::connection` (registry, schema
       # defaults), the transfer suites through `files`, the tunnel suite through
       # `tunnel`, and the FTP/SSH backends retry through `reconnect_backoff`. A change
@@ -111,7 +111,7 @@ concurrency:
   group: integration-fixtures-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
-# Least-privilege token (CI-010). The job checks out, brings up Docker fixtures,
+# Least-privilege token. The job checks out, brings up Docker fixtures,
 # and runs the core integration suite — no PR comment, check-run, or push — so a
 # read-only token is sufficient.
 permissions:
@@ -163,7 +163,7 @@ jobs:
     timeout-minutes: 75
 
     env:
-      # Integration coverage (TOOL-005, #3656): manually dispatched runs
+      # Integration coverage (#3656): manually dispatched runs
       # (including the nightly develop dispatch) measure the suite with cargo-llvm-cov and upload the lcov, which the
       # Coverage workflow (coverage.yml) merges into the unified report.
       # Path-filtered develop push runs stay uninstrumented.
@@ -327,7 +327,7 @@ jobs:
         # compile against; with the fixtures up, the `require_docker!` guards run
         # the tests instead of skipping them.
         #
-        # TERMIHUB_REQUIRE_DOCKER=1 (TBE-006): this lane ALWAYS provisions the
+        # TERMIHUB_REQUIRE_DOCKER=1: this lane ALWAYS provisions the
         # fixtures — the unconditional "Bring up the Docker fixtures" step above
         # runs `docker compose … up -d --build --wait`, and `--wait` blocks until
         # every container is healthy, so by the time this step runs Docker is
@@ -426,7 +426,7 @@ jobs:
         # has no containers up, so there they self-skip — this is the one lane
         # where they run for real. TERMIHUB_REQUIRE_DOCKER=1 turns an absent or
         # broken fixture into a hard failure instead of a false-green skip, the
-        # same gate as the core suite above (TBE-006, #2970).
+        # same gate as the core suite above (#2970).
         #
         # Runs even when the core suite failed, so one red suite never hides
         # the other. Plain `cargo test` (not instrumented): integration coverage
@@ -471,7 +471,7 @@ jobs:
       - name: Run the live VNC-through-a-real-agent test against the fixtures
         timeout-minutes: 15
         # src-tauri/src/session/agent_port_forward_tests.rs
-        # `live::live_vnc_through_a_real_agent_binary` (#5169, COV-009): the
+        # `live::live_vnc_through_a_real_agent_binary` (#5169): the
         # desktop's graphical session manager reaches the `vnc` profile's
         # vnc-server (:2501, VncAuth `testpass`) through a real termihub-agent
         # over --stdio (agent.forward.* port forwarding, #3241) and must receive
@@ -524,7 +524,7 @@ jobs:
 
       - name: Run the agent-hosted tunnel suite against the fixtures
         timeout-minutes: 10
-        # agent/tests/tunnel_integration.rs (#4288, TBE2-001): the agent's own
+        # agent/tests/tunnel_integration.rs (#4288): the agent's own
         # tunnel registry opens SSH sessions to the default-profile
         # `ssh-tunnel-target` and forwards real traffic over local (-L), remote
         # (-R) and dynamic (-D, SOCKS5) tunnels. The suite has its own test
@@ -610,8 +610,8 @@ jobs:
         run: docker compose -f tests/docker/docker-compose.yml --profile all down -v
 
   native-sshd:
-    # SSH/SFTP core journeys against the platform's OWN OpenSSH server (CI-020,
-    # TIN-007). The Docker fixtures above are Linux-only (macOS runners have no
+    # SSH/SFTP core journeys against the platform's OWN OpenSSH server.
+    # The Docker fixtures above are Linux-only (macOS runners have no
     # container runtime; Windows runners run only Windows containers), so
     # core/tests/ssh_native.rs runs here against a native loopback sshd on all
     # three OSes: unprivileged /usr/sbin/sshd on macOS/Linux, a Win32-OpenSSH

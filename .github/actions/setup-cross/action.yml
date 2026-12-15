@@ -1,10 +1,10 @@
 name: "Setup cross-rs (pinned version)"
 description: >-
-  Install the ONE cross-rs release every CI job uses (#4360, WA-CI2-006). The
+  Install the ONE cross-rs release every CI job uses (#4360). The
   version and the SHA256 of its x86_64 Linux tarball are read from
   `.github/cross-version` — the single source of truth, shared with
   scripts/internal/build-system-test-agent.sh — and the download is verified
-  before it is extracted (CI-004 / WA-CI-019: never an unpinned arbitrary binary
+  before it is extracted (never an unpinned arbitrary binary
   on the agent/release build path). `scripts/internal/check-cross-version.mjs`
   fails if a workflow downloads cross-rs itself. x86_64 Linux runners only.
   Bump procedure: docs/contributing.md -> "cross-rs version".
