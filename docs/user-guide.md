@@ -317,6 +317,16 @@ An image over a cap is dropped without affecting the text; an evicted image leav
 placeholder. Images are not part of the preserved scrollback — after a reconnect the text is
 replayed but earlier images are gone. The Kitty graphics protocol is not supported.
 
+## Links in Terminal Output
+
+URLs in terminal output are clickable, and so are hyperlinks a program prints with OSC 8 (for
+example `ls --hyperlink`, `gcc` diagnostics or `systemctl`). A link opens in your default browser
+or mail program. Only `http`, `https` and `mailto` links open (OSC 8 hyperlinks: `http` and
+`https` only); anything else (`file:`, `javascript:`, custom schemes) is ignored. Hovering an OSC 8 hyperlink shows where it goes. When
+its visible text is not its target (text such as "docs", or a URL that names another site),
+termiHub asks first and shows both the text and the real target. Links never open inside
+termiHub.
+
 ## Syntax Highlighting
 
 termiHub can color recognizable patterns in plain terminal output: error, warning and success
