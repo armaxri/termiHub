@@ -74,7 +74,7 @@ pub struct AssetUrls {
     /// `None` when the release does not publish a `.sha256` sidecar asset.
     pub checksum_url: Option<String>,
     /// `None` when the release does not publish a `.sig` signature sidecar
-    /// (AGT-005) — a release-built agent then refuses to stage the binary.
+    /// — a release-built agent then refuses to stage the binary.
     pub signature_url: Option<String>,
 }
 
@@ -87,7 +87,7 @@ pub fn parse_release_json(body: &str) -> Result<ReleaseInfo> {
 /// self-updater may download.
 ///
 /// Delegates to the shared [`agent_asset_suffix`] (the same table the desktop
-/// deployer uses, #4302 / DUP2-009), so Linux and macOS agents resolve their
+/// deployer uses, #4302), so Linux and macOS agents resolve their
 /// published asset. Windows is deliberately excluded: Windows agents are
 /// published, but an in-place self-update apply is Unix-only, so a Windows
 /// agent only notifies connected desktops instead of downloading a binary it
@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn asset_suffix_maps_macos_arches() {
-        // DUP2-009: release.yml publishes macOS agents and the apply path is
+        // Release.yml publishes macOS agents and the apply path is
         // `cfg(unix)`, so a macOS agent must resolve its own asset.
         assert_eq!(asset_suffix_for("macos", "aarch64"), Some("macos-arm64"));
         assert_eq!(asset_suffix_for("macos", "x86_64"), Some("macos-x64"));

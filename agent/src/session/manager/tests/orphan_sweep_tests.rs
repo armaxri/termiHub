@@ -1,5 +1,4 @@
-//! One-time sweep of pre-existing orphan session files (#2807, AGT-019
-//! follow-up).
+//! One-time sweep of pre-existing orphan session files (#2807).
 //!
 //! Every test injects its **own** private sweep directory, so the sweep never
 //! scans the shared per-user socket dir or probes a sibling test's live socket.

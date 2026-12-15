@@ -16,13 +16,13 @@ path = "src/main.rs"
 
 # A dependency-light library slice exposing the authoritative JSON-RPC wire
 # types (`protocol`) so other workspace crates can round-trip against them in
-# per-PR contract tests. See src/lib.rs (audit AGT-001, AGT-009, TBE-009).
+# per-PR contract tests. See src/lib.rs.
 [lib]
 name = "termihub_agent"
 path = "src/lib.rs"
 
 [features]
-# FTP / FTPS connection type on the agent (PARITY-003). Enabled by default so
+# FTP / FTPS connection type on the agent. Enabled by default so
 # the agent — like the desktop — can construct and connect FTP connections over
 # its transport, but kept as a toggle so the registry registration is gated
 # (`#[cfg(feature = "ftp")]`) and a build without it still compiles. Mirrors the
@@ -33,7 +33,7 @@ ftp = ["termihub-core/ftp"]
 # #1546) into the binary. OFF by default so a shipping `cargo build --release`
 # never contains it: the hook lets whoever can set `TERMIHUB_AGENT_TEST_PENDING_UPDATE`
 # on the agent host point the self-updater at an arbitrary binary, which must not
-# be reachable in a released ventilator-grade agent (audit finding AGT-008).
+# be reachable in a released ventilator-grade agent.
 #
 # The hook is ALSO compiled in for any `debug_assertions` build (so every
 # `cargo test` / dev build keeps the #1546 unit and live-agent integration tests
@@ -44,7 +44,7 @@ ftp = ["termihub-core/ftp"]
 # binary. It stays OFF for every real release build path.
 #
 # The same gate governs the `TERMIHUB_AGENT_SKIP_DOCKER_PROBE` test hatch
-# (WA-CI-028, `src/handler/dispatch.rs`): a default release agent ignores it.
+# (`src/handler/dispatch.rs`): a default release agent ignores it.
 test-hooks = []
 
 [dependencies]
@@ -67,7 +67,7 @@ termihub-core = { path = "../core", features = [
     "embedded-servers",
     # Host the periodic HTTP monitor on the agent (#2592).
     "http-monitor",
-    # Ed25519 verification of self-update signatures (AGT-005, #3213), shared
+    # Ed25519 verification of self-update signatures (#3213), shared
     # with the desktop (#3330). The public key is compiled in from
     # `keys/update-signing.pub.pem`.
     "agent-update-signing",
@@ -92,8 +92,8 @@ reqwest = { version = "0.12", default-features = false, features = [
     "json",
 ] }
 semver = "1"
-# Constant-time comparison of the `--listen` auth-token digest (LIBBE2-005,
-# #4363). Already in the workspace tree via termihub-core.
+# Constant-time comparison of the `--listen` auth-token digest
+# (#4363). Already in the workspace tree via termihub-core.
 subtle = "2"
 sha2 = "0.10"
 hex = "0.4"
@@ -119,7 +119,7 @@ libc = "0.2"
 # termihub-core's shared IPC transport (`ipc::ListenerSecurity::CurrentUserOnly`).
 # The shared protected-DACL helper (#4322): the update staging dir's
 # current-user-and-SYSTEM ACL (#4494), the Windows analog of its Unix 0700; its
-# tests also read the ssh-agent relay pipe's DACL back (AGT2-005).
+# tests also read the ssh-agent relay pipe's DACL back.
 termihub-win-security = { path = "../win-security" }
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",

@@ -13,8 +13,8 @@
 //! # Idle while no desktop is attached (#3896)
 //!
 //! That drain task is itself a subscriber, and the HTTP monitor's poll loop only
-//! checks while something subscribes to its events (the core observer gate,
-//! PERF-008). A permanent drain would keep an agent-hosted monitor checking
+//! checks while something subscribes to its events (the core observer gate).
+//! A permanent drain would keep an agent-hosted monitor checking
 //! while no desktop is connected, with every result but the last discarded. So
 //! the registry counts the attached clients:
 //! [`detach_client`](AgentServiceRegistry::detach_client) of the last one drops the
@@ -168,8 +168,8 @@ impl Hosted {
 type HostedMap = Arc<Mutex<HashMap<String, Hosted>>>;
 
 /// Whether service type `service_id` does no work while nothing subscribes to
-/// its events. Only the HTTP monitor: its poll loop is gated on a subscriber
-/// (PERF-008), while an embedded server serves its clients regardless.
+/// its events. Only the HTTP monitor: its poll loop is gated on a subscriber,
+/// while an embedded server serves its clients regardless.
 fn idles_when_unobserved(service_id: &str) -> bool {
     service_id == HTTP_MONITOR_SERVICE_ID
 }

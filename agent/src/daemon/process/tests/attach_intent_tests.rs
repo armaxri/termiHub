@@ -1,7 +1,7 @@
 //! The newcomer's attach intent is read off the daemon loop (#3928).
 //!
 //! A worker that connects while another worker holds the session declares
-//! whether it is recovering (refuse it, AGT-015) or taking over (evict the
+//! whether it is recovering (refuse it) or taking over (evict the
 //! holder). These drive the real `daemon_loop` in paused tokio time over
 //! in-memory connections, so a newcomer that is slow to declare its intent is
 //! exactly and deterministically slow: the loop must keep serving the holder

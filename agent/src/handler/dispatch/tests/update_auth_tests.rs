@@ -1,4 +1,4 @@
-//! Per-RPC authorization of the agent-update RPCs (AGT-003 / SEC-006, #3213):
+//! Per-RPC authorization of the agent-update RPCs (#3213):
 //! `agent.request_update` / `agent.request_deferred_update` require this agent
 //! instance's update auth token on top of `initialize`, and a
 //! matched-downgrade pin must equal the requesting desktop's own version.

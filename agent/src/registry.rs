@@ -12,7 +12,7 @@ use termihub_core::connection::{register_core_backends, ConnectionTypeRegistry};
 /// The agent registers the shared core backends (local shell, serial, SSH,
 /// telnet, Docker, plus WSL on Windows) via
 /// [`register_core_backends`](termihub_core::connection::register_core_backends),
-/// the single source it and the desktop both draw from (DUP-013). The SSH
+/// the single source it and the desktop both draw from. The SSH
 /// backend it registers is the same core one the desktop uses, so SSH agent
 /// forwarding (`forwardAgent`, #1699) is honored on the agent's SSH leg exactly
 /// as on the desktop (#1719).
@@ -20,7 +20,7 @@ use termihub_core::connection::{register_core_backends, ConnectionTypeRegistry};
 /// On top of the shared set the agent adds **FTP** (gated behind the `ftp`
 /// feature, on by default) — mirroring the desktop registry
 /// (`src-tauri/src/session/registry.rs`) so an agent-hosted FTP connection is no
-/// longer a strict subset gap (PARITY-003). The desktop's remaining additions —
+/// longer a strict subset gap. The desktop's remaining additions —
 /// the graphical remote-desktop types (`mock-remote-desktop`, `vnc`, `rdp`) —
 /// are deliberately NOT registered here: the agent has no graphical/frame
 /// session transport (its session manager forwards only byte output via
@@ -37,7 +37,7 @@ pub fn build_registry() -> ConnectionTypeRegistry {
     register_core_backends(&mut registry);
 
     // FTP / FTPS (gated behind the `ftp` feature; enabled by default) — parity
-    // with the desktop registry (PARITY-003). The agent can construct and
+    // with the desktop registry. The agent can construct and
     // connect it over its transport; the same core backend the desktop uses.
     #[cfg(feature = "ftp")]
     registry.register(
@@ -72,7 +72,7 @@ mod tests {
         #[cfg(not(windows))]
         assert!(!registry.has_type("wsl"));
 
-        // FTP when the `ftp` feature is enabled (PARITY-003) — parity with the
+        // FTP when the `ftp` feature is enabled — parity with the
         // desktop registry.
         #[cfg(feature = "ftp")]
         assert!(registry.has_type("ftp"));
@@ -111,7 +111,7 @@ mod tests {
         assert_eq!(conn.type_id(), "docker");
     }
 
-    /// The agent can construct an FTP connection through the registry (PARITY-003),
+    /// The agent can construct an FTP connection through the registry,
     /// so an agent-hosted FTP connection is no longer a strict subset gap versus
     /// the desktop. Constructing does not connect — it only proves the factory is
     /// wired and the core `ftp` backend is compiled into the agent.

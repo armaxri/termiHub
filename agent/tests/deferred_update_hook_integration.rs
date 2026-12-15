@@ -418,7 +418,7 @@ struct Client {
     /// buffered rather than dropped on the floor.
     notifications: Vec<Value>,
     /// The agent's per-instance token, which the update RPCs require on top of
-    /// `initialize` (AGT-003, #3213).
+    /// `initialize` (#3213).
     auth_token: String,
 }
 
@@ -451,7 +451,7 @@ impl Client {
                     notifications: Vec::new(),
                     auth_token: token.clone(),
                 };
-                // Auth gate first (AGT-002/SEC-004), before initialize. The gate
+                // Auth gate first, before initialize. The gate
                 // answers before any notification is emitted, so the first line
                 // back is the auth response — it never swallows a buffered
                 // `agent.update_available`. A failure retries on a fresh socket.
@@ -482,7 +482,7 @@ impl Client {
         );
     }
 
-    /// Complete the `--listen` auth handshake (AGT-002/SEC-004) before any RPC.
+    /// Complete the `--listen` auth handshake before any RPC.
     /// Returns `false` on any failure so `connect` retries on a fresh socket.
     fn authenticate(&mut self, token: &str) -> bool {
         let line = common::auth_request_line(token);
@@ -841,9 +841,9 @@ fn live_agent_tcp_falsy_gate_leaves_the_agent_unarmed() {
     assert!(agent.state()["update"]["pending_update"].is_null());
 }
 
-// ── Update-RPC authorization (AGT-003 / SEC-006, #3213) ─────────────────────
+// ── Update-RPC authorization (#3213) ────────────────────────────────────────
 
-/// The shipped binary really carries its build-version record (SEC-006): the
+/// The shipped binary really carries its build-version record: the
 /// downgrade policy reads it from a staged binary, so it must survive linking.
 #[test]
 fn the_agent_binary_embeds_its_build_version_record() {

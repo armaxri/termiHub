@@ -126,7 +126,7 @@ pub struct SessionSnapshot {
     pub definition_id: Option<String>,
 }
 
-/// Who currently controls a session on this host (SM-003 follow-up, #3369).
+/// Who currently controls a session on this host (#3369).
 ///
 /// Sessions are single-attach: at most one desktop's worker holds the daemon
 /// writer at a time. Since #3369 a worker's start-up recovery no longer adopts

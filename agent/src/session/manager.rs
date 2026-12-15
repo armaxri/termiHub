@@ -184,7 +184,7 @@ pub trait SessionManagerApi: Send + Sync + 'static {
     /// container or distribution (through the backend's own process manager,
     /// reached via the session daemon). Refused unless the session exists, is
     /// running and is held by this worker — never detached, and never taken
-    /// over by another desktop (single-attach, SM-003).
+    /// over by another desktop (single-attach).
     async fn session_process_manager(
         &self,
         session_id: &str,
@@ -263,8 +263,8 @@ pub trait SessionManagerApi: Send + Sync + 'static {
 
     /// Record a deferred agent update, applying it immediately when idle.
     ///
-    /// `pinned_version` is the desktop's matched-downgrade pin (SEC-006,
-    /// #3213), already checked against the desktop's own version by the RPC
+    /// `pinned_version` is the desktop's matched-downgrade pin
+    /// (#3213), already checked against the desktop's own version by the RPC
     /// layer; it is honoured only together with `binary_path`.
     async fn request_deferred_update(
         &self,
@@ -285,7 +285,7 @@ pub trait SessionManagerApi: Send + Sync + 'static {
     /// Attach a client to an existing session.
     async fn attach(&self, session_id: &str) -> Result<(), String>;
 
-    /// Explicit **Reclaim** (SM-003, single-attach): take control of a session
+    /// Explicit **Reclaim** (single-attach): take control of a session
     /// even when this worker does not currently hold it, evicting whichever
     /// worker (another desktop) does. Defaults to a plain [`attach`](Self::attach)
     /// so test doubles need not implement it.
@@ -466,9 +466,9 @@ pub enum DeferredUpdateError {
     ApplyFailed(anyhow::Error),
     /// The update was refused because its Ed25519 signature is missing,
     /// malformed, or does not verify against the compiled-in release key
-    /// (AGT-005, #3213). Surfaced to the desktop with a dedicated error code.
+    /// (#3213). Surfaced to the desktop with a dedicated error code.
     SignatureRejected(UpdateSignatureError),
-    /// The update was refused by the downgrade policy (SEC-006, #3213): an
+    /// The update was refused by the downgrade policy (#3213): an
     /// unpinned downgrade, a pin that does not match the desktop's version or
     /// the binary's embedded version, or a binary of unknown version.
     DowngradeRefused(VersionPolicyError),
@@ -486,7 +486,7 @@ impl fmt::Display for DeferredUpdateError {
     }
 }
 
-/// Map a staging-confinement rejection (AGT-003) onto the existing deferred
+/// Map a staging-confinement rejection onto the existing deferred
 /// update error surface, without adding a new dispatch-visible variant.
 ///
 /// A missing / non-file path is the same "bad binary path" the previous
@@ -508,7 +508,7 @@ fn map_confinement_error(e: StagingConfinementError) -> DeferredUpdateError {
 }
 
 /// Map an apply failure onto the deferred-update error surface, lifting a
-/// signature refusal (AGT-005) out of the error chain into its typed variant so
+/// signature refusal out of the error chain into its typed variant so
 /// the RPC layer can report it with its own error code.
 fn map_apply_error(e: anyhow::Error) -> DeferredUpdateError {
     if let Some(sig) = e.downcast_ref::<UpdateSignatureError>() {
@@ -608,7 +608,7 @@ fn daemon_log(session_id: &str) -> Option<std::fs::File> {
 ///
 /// The settings JSON is deliberately **not** placed in the environment — it
 /// carries resolved plaintext secrets and is handed to the daemon over stdin
-/// instead (AGT-021), so the child's stdin is configured as a pipe here. Only
+/// instead, so the child's stdin is configured as a pipe here. Only
 /// the non-secret coordinates (endpoint, type id, buffer size, and the
 /// agent-forwarding relay endpoint) travel via env vars.
 fn build_daemon_command(
@@ -719,7 +719,7 @@ impl DaemonLauncher for SystemDaemonLauncher {
         // rather than an environment variable: the config carries resolved
         // plaintext secrets (SSH/VNC/RDP/FTP passwords, key passphrases), and an
         // env var is readable via `/proc/<pid>/environ` by the same user for the
-        // daemon's whole lifetime (AGT-021). Write on a dedicated thread and let
+        // daemon's whole lifetime. Write on a dedicated thread and let
         // the handle drop (closing the pipe → EOF): the daemon drains stdin to
         // EOF at startup, so writing off-thread avoids any deadlock even if the
         // JSON exceeds the pipe buffer while the daemon is still starting up. A
@@ -790,7 +790,7 @@ impl DaemonLauncher for SystemDaemonLauncher {
                 // The daemon is detached (setsid) but not reparented to init, so
                 // the worker stays its parent. Hand the child to a reaper so it
                 // is `wait()`ed when it eventually exits and never lingers as a
-                // zombie in a long-lived worker (AGT-018 / #2580).
+                // zombie in a long-lived worker (#2580).
                 let _ = crate::daemon::spawn::reap_detached_child(child);
                 client
             }
@@ -854,11 +854,11 @@ where
 }
 
 /// Default persistent session ring-buffer size (1 MiB); derived from the shared
-/// core [`DEFAULT_BUFFER_CAPACITY`] so there is one source of truth (DUP-006).
+/// core [`DEFAULT_BUFFER_CAPACITY`] so there is one source of truth.
 const DEFAULT_PERSISTENT_BUFFER_SIZE: usize = DEFAULT_BUFFER_CAPACITY;
 
 /// Error returned for input/resize on a session another desktop took over
-/// (SM-003, single-attach) until the user explicitly reclaims it.
+/// (single-attach) until the user explicitly reclaims it.
 pub const SESSION_TAKEN_OVER: &str = "Session was taken over by another desktop";
 
 /// Error returned by a plain `connection.attach` of a session another desktop
@@ -901,7 +901,7 @@ pub struct SessionManager {
     /// bring-up.
     ///
     /// The expensive daemon-spawn / SSH-connect in `create` runs **without**
-    /// holding the `sessions` lock (CONC-004), so it can't freeze I/O for other
+    /// holding the `sessions` lock, so it can't freeze I/O for other
     /// live sessions. To keep [`MAX_SESSIONS`] honest while a connect is in
     /// flight, each create reserves its id here (checked against `sessions.len()`
     /// under the `sessions` lock) and removes it once the session is registered
@@ -1041,7 +1041,7 @@ impl SessionManager {
             info!("Cleared an already-applied pending agent update from persisted state");
             // Reaching here means this process is the freshly re-execed new
             // binary, so the self-update backup (the previous binary, kept in
-            // case the re-exec failed) is no longer needed — remove it (AGT-006).
+            // case the re-exec failed) is no longer needed — remove it.
             // A successful re-exec never returns, so this is the only place the
             // new agent can clean up its predecessor's backup.
             if let Some(exe) = current_exe.as_deref() {
@@ -1049,13 +1049,13 @@ impl SessionManager {
             }
             // Persist the prune under the cross-process lock, re-pruning the
             // freshly read on-disk copy so a peer worker's concurrent write is
-            // merged rather than clobbered (AGT-016).
+            // merged rather than clobbered.
             state = AgentState::mutate_locked(&state_path, |s| {
                 prune_applied_pending_update(s, env!("CARGO_PKG_VERSION"), current_exe.as_deref());
             });
             // The applied upload has served its purpose: remove it (and its
             // private upload dir) so binaries do not pile up in the staging
-            // root (AGT2-002, #4287). Done only after both prunes, which may
+            // root (#4287). Done only after both prunes, which may
             // need it as binary evidence; only a path confined to the staging
             // root is ever removed.
             if let (Some(binary), Some(config)) = (applied_binary, state_path.parent()) {
@@ -1114,7 +1114,7 @@ impl SessionManager {
     /// [`create`](Self::create), carrying the desktop's `correlation_id`.
     ///
     /// A daemon-backed session hands a well-formed id to its daemon at launch
-    /// so the daemon's own log lines carry it (#3782, OBS-004); a malformed id
+    /// so the daemon's own log lines carry it (#3782); a malformed id
     /// is dropped. In-process sessions already log under the caller's span.
     pub async fn create_correlated(
         &self,
@@ -1173,7 +1173,7 @@ impl SessionManager {
         // creates, then release the lock. The reservation counts toward the cap so
         // concurrent creates can't overshoot it, and holding the lock only for this
         // O(1) check means the slow backend bring-up below runs without gating I/O
-        // for every other session (CONC-004). Lock order: `sessions → pending_creates`.
+        // for every other session. Lock order: `sessions → pending_creates`.
         {
             let sessions = self.sessions.lock().await;
             let mut pending = self.pending_creates.lock().await;
@@ -1184,7 +1184,7 @@ impl SessionManager {
 
         // Run the (possibly multi-second) daemon spawn + connect / SSH handshake
         // WITHOUT holding `sessions`, so one slow or hung connect can't freeze
-        // write_input/resize/list/close for every other live session (CONC-004).
+        // write_input/resize/list/close for every other live session.
         let backend = match self
             .create_backend(
                 &id,
@@ -1252,14 +1252,13 @@ impl SessionManager {
                         // Strip plaintext secrets before they reach state.json:
                         // the daemon already holds the live settings (handed over
                         // stdin) and recovery reattaches over the socket, so the
-                        // on-disk copy never needs the secret values (AGT-021).
+                        // on-disk copy never needs the secret values.
                         settings: crate::state::persistence::redact_persisted_secrets(&settings),
                         definition_id,
                     };
                     let id_for_state = id.clone();
                     // Persist the insert under the cross-process lock so a peer
-                    // worker's concurrent state write is merged, not clobbered
-                    // (AGT-016).
+                    // worker's concurrent state write is merged, not clobbered.
                     self.persist_state_delta(move |s| {
                         s.sessions.insert(id_for_state, persisted);
                     })
@@ -1597,7 +1596,7 @@ impl SessionManager {
     ///
     /// Sessions not held by this worker are classified with a short ownership
     /// probe ([`DaemonClient::probe_holder`]); dead daemons found on the way are
-    /// reclaimed exactly like start-up recovery does (AGT-019).
+    /// reclaimed exactly like start-up recovery does.
     pub async fn list_host(&self) -> Vec<HostSessionSnapshot> {
         // Snapshot this worker's map without holding the lock across a probe.
         let (mut out, to_probe) = {
@@ -1670,7 +1669,7 @@ impl SessionManager {
     }
 
     /// Classify a persisted session this worker does not hold (#3369). Returns
-    /// `None` — after reclaiming its files and state entry (AGT-019) — when the
+    /// `None` — after reclaiming its files and state entry — when the
     /// daemon is gone.
     async fn classify_persisted(
         &self,
@@ -1697,7 +1696,7 @@ impl SessionManager {
     }
 
     /// Reclaim a dead persisted session: its socket/relay/log files and its
-    /// shared `state.json` entry (AGT-019).
+    /// shared `state.json` entry.
     async fn forget_dead_session(&self, id: &str) {
         remove_session_files(id);
         self.unattached.lock().await.remove(id);
@@ -2122,7 +2121,7 @@ impl SessionManager {
 
     /// Attach a client to an existing session.
     ///
-    /// **A plain attach never evicts another desktop** (SM-003, single-attach —
+    /// **A plain attach never evicts another desktop** (single-attach —
     /// taking over is always an explicit, user-confirmed action):
     ///
     /// - A session this worker does not hold yet — an orphan left running
@@ -2146,14 +2145,14 @@ impl SessionManager {
         self.reattach_held(session_id, false).await
     }
 
-    /// Explicit **Reclaim** (SM-003, single-attach): take control of a session
+    /// Explicit **Reclaim** (single-attach): take control of a session
     /// back from whichever worker (another desktop) currently holds it.
     ///
     /// - Held by this worker (e.g. it was evicted by a takeover and is still in the
     ///   map): the daemon client reconnects with **takeover** intent, evicting the
     ///   other worker, which receives `connection.evicted` in turn.
     /// - Not held by this worker (its start-up recovery was refused because a
-    ///   live peer owned it, AGT-015): adopt it from the shared per-user
+    ///   live peer owned it): adopt it from the shared per-user
     ///   `state.json` with a **takeover** connect and register it here.
     ///
     /// Never called automatically — only on an explicit user Reclaim / Take over
@@ -2235,7 +2234,7 @@ impl SessionManager {
                     "Plain attach of session {session_id} refused: another desktop holds it \
                      (explicit takeover required, #3395)"
                 );
-                // SM-003: a tab bound to this session folds `Evicted` (with
+                // A tab bound to this session folds `Evicted` (with
                 // Reclaim) instead of an unexplained failure.
                 let _ = self.notification_tx.send(evicted_notification(
                     session_id,
@@ -2250,12 +2249,12 @@ impl SessionManager {
     /// Adopt a daemon session this worker does not hold from the shared
     /// per-user `state.json` and register it here, attached (#3369).
     ///
-    /// - `takeover == true` (explicit Take over / Reclaim, SM-003): a takeover
+    /// - `takeover == true` (explicit Take over / Reclaim): a takeover
     ///   connect; the daemon evicts whichever worker holds it, which is notified
     ///   with `connection.evicted` in turn.
     /// - `takeover == false` (plain open / re-attach): a recovery-intent connect
-    ///   that the daemon refuses while another live worker holds the session
-    ///   (AGT-015). A refusal is retried briefly — another worker's ownership
+    ///   that the daemon refuses while another live worker holds the session.
+    ///   A refusal is retried briefly — another worker's ownership
     ///   probe holds the daemon for a moment — then reported as
     ///   [`SESSION_HELD_BY_OTHER`] together with a `heldByPeer` eviction notice.
     async fn adopt_persisted(&self, session_id: &str, takeover: bool) -> Result<(), String> {
@@ -2323,7 +2322,7 @@ impl SessionManager {
         }
         self.unattached.lock().await.remove(session_id);
         if takeover {
-            info!("Took over session {session_id} from another connection (SM-003)");
+            info!("Took over session {session_id} from another connection");
         } else {
             info!("Adopted unattached session {session_id} (#3369)");
         }
@@ -2353,7 +2352,7 @@ impl SessionManager {
                         tokio::time::sleep(ADOPT_PEER_RETRY_DELAY).await;
                         continue;
                     }
-                    // SM-003: a tab bound to this session folds `Evicted` (with
+                    // A tab bound to this session folds `Evicted` (with
                     // Take over) instead of an unexplained failure.
                     let _ = self.notification_tx.send(evicted_notification(
                         session_id,
@@ -2441,11 +2440,11 @@ impl SessionManager {
     ///
     /// Each surviving daemon is classified with an ownership probe:
     /// - free → left unattached (returned);
-    /// - held by a live peer (AGT-015) → left alone and reported to the desktop
-    ///   as `connection.evicted` (`heldByPeer`, SM-003) so a tab bound to it folds
+    /// - held by a live peer → left alone and reported to the desktop
+    ///   as `connection.evicted` (`heldByPeer`) so a tab bound to it folds
     ///   `Evicted` rather than "session lost";
     /// - dead (missing endpoint, or a socket file that merely lingers) → its
-    ///   files and state entry are reclaimed (AGT-019).
+    ///   files and state entry are reclaimed.
     ///
     /// Returns the ids of the sessions left running unattached.
     pub async fn recover_sessions(&self) -> Vec<String> {
@@ -2464,14 +2463,14 @@ impl SessionManager {
                     unattached.push(id.clone());
                 }
                 Some(_) => {
-                    // AGT-015: another live worker (another attached desktop) still
+                    // Another live worker (another attached desktop) still
                     // owns this session. Leave it — and its shared `state.json`
                     // entry — for its live owner.
                     info!(
                         "Session {id} is held by a live connection on this host; \
-                         leaving it for its owner (AGT-015)"
+                         leaving it for its owner"
                     );
-                    // SM-003: tell the desktop the session is controlled elsewhere
+                    // Tell the desktop the session is controlled elsewhere
                     // so a tab that was attached to it folds an explicit `Evicted`
                     // state (with Reclaim) rather than "session lost". A desktop
                     // with no tab for this session ignores it.
@@ -2499,12 +2498,11 @@ impl SessionManager {
         unattached
     }
 
-    /// One-time sweep of **pre-existing** orphan session files (#2807, AGT-019
-    /// follow-up).
+    /// One-time sweep of **pre-existing** orphan session files (#2807).
     ///
     /// [`recover_sessions`](Self::recover_sessions) reclaims a dead session's
     /// files when it drops the session's `state.json` entry, but files whose
-    /// entry was lost too (AGT-017) have nothing for recovery to iterate. This
+    /// entry was lost too have nothing for recovery to iterate. This
     /// scans the sweep dir for `session-<id>` files whose id is in neither the
     /// shared `state.json` (read fresh), this worker's held or recovered
     /// sessions, nor an in-flight create, and whose files are all older than the
@@ -2618,13 +2616,13 @@ impl SessionManager {
     }
 
     /// The agent-owned staging locations a caller-supplied update `binaryPath`
-    /// may legitimately live in (AGT-003).
+    /// may legitimately live in.
     ///
     /// Derived from the agent state dir so it is `<config>/updates` in production
     /// — matching the self-update download dir — and the per-test temp dir under
     /// test. The desktop's coordinated push uploads into a fresh private
     /// `upload.XXXXXX` dir inside it; no world-shared path such as `/tmp` is
-    /// trusted (AGT2-002, #4287).
+    /// trusted (#4287).
     fn trusted_staging_roots(&self) -> Vec<PathBuf> {
         self.state_path
             .parent()
@@ -2637,13 +2635,13 @@ impl SessionManager {
     ///
     /// When `binary_path` is `Some`, that binary is staged as the pending update
     /// (persisted to `state.json`) with the caller-supplied `expected_sha256`,
-    /// which the apply path re-verifies against before the swap (AGT-004). When
+    /// which the apply path re-verifies against before the swap. When
     /// it is `None`, the already-staged pending update — with the digest it was
     /// staged with — is used; this is the "Apply Now" path for a self-update
     /// binary the agent downloaded earlier (`expected_sha256` is ignored there).
     ///
     /// `signature` is the detached Ed25519 signature over `expected_sha256`
-    /// (AGT-005, #3213). A caller-supplied binary's signature is checked
+    /// (#3213). A caller-supplied binary's signature is checked
     /// **before** it is staged, so a refused update is reported immediately
     /// rather than persisted as a deferred update that could never apply; the
     /// apply path verifies it again immediately before the swap.
@@ -2663,21 +2661,21 @@ impl SessionManager {
         // update. A pin without a binary is ignored: it must never re-authorize
         // an update that is already staged.
         if let Some(path) = binary_path {
-            // AGT-003: confine the caller-supplied path to the agent-owned
+            // Confine the caller-supplied path to the agent-owned
             // staging locations before it can ever be staged/applied. An
             // arbitrary readable path must not become the new agent binary.
             // Fails closed — a rejection returns before anything is persisted.
             let confined = confine_to_staging(&self.trusted_staging_roots(), Path::new(&path))
                 .map_err(map_confinement_error)?;
-            // AGT-005: refuse an unsigned / badly signed update up front, before
+            // Refuse an unsigned / badly signed update up front, before
             // it is persisted. (A missing digest is left to the apply path's
-            // AGT-004 fail-closed check.)
+            // fail-closed check.)
             if let Some(digest) = expected_sha256.as_deref() {
                 self.update_applier
                     .check_signature(digest, signature.as_deref())
                     .map_err(DeferredUpdateError::SignatureRejected)?;
             }
-            // SEC-006: refuse an unpinned (or mismatched-pin) downgrade up front,
+            // Refuse an unpinned (or mismatched-pin) downgrade up front,
             // from the version embedded in the now-signature-checked binary. The
             // apply path re-checks it immediately before the swap.
             self.update_applier
@@ -2687,14 +2685,14 @@ impl SessionManager {
                 version: version.unwrap_or_default(),
                 binary_path: confined.to_string_lossy().into_owned(),
                 staged_at: Utc::now().to_rfc3339(),
-                // AGT-004: carry the initiator's expected digest so the apply
+                // Carry the initiator's expected digest so the apply
                 // path can re-verify the staged bytes before the swap. A missing
                 // digest here is persisted as `None` and fails closed at apply.
                 expected_sha256,
-                // AGT-005: carried so the apply path re-verifies it before the
+                // Carried so the apply path re-verifies it before the
                 // swap (a deferred apply may run much later).
                 signature,
-                // SEC-006: the matched-downgrade pin, re-checked at apply.
+                // The matched-downgrade pin, re-checked at apply.
                 pinned_version,
                 held: false,
             };
@@ -2775,8 +2773,8 @@ impl SessionManager {
     ///
     /// `expected_sha256` is the digest the download path verified the binary
     /// against; it is recorded so the eventual apply re-verifies the staged
-    /// bytes before the swap (AGT-004). `signature` is the downloaded `.sig`
-    /// sidecar, re-verified at apply time (AGT-005).
+    /// bytes before the swap. `signature` is the downloaded `.sig`
+    /// sidecar, re-verified at apply time.
     pub async fn stage_pending_update(
         &self,
         binary_path: String,
@@ -2802,7 +2800,7 @@ impl SessionManager {
 
     /// Persist a mutation to the shared `state.json` under the cross-process
     /// advisory lock, then refresh the in-memory copy to the merged on-disk
-    /// truth (AGT-016).
+    /// truth.
     ///
     /// The lock + re-read + atomic write closes the multi-worker lost-update
     /// window: a peer worker's concurrent insert/remove is merged in rather than
@@ -3100,8 +3098,8 @@ fn spawn_output_forwarder(
 ) -> tokio::task::JoinHandle<()> {
     // Every queued chunk is charged to the session's budget (#4439).
     let sink = JsonRpcOutputSink::with_budget(notification_tx, flow.clone());
-    // The mechanical recv→send_output loop now lives in the shared core pump
-    // (finding DUP-011). The agent forwards each received chunk as its own
+    // The mechanical recv→send_output loop now lives in the shared core pump.
+    // The agent forwards each received chunk as its own
     // `connection.output` notification, so `coalesce: false` keeps exactly one
     // `send_output` per received chunk — the on-wire framing must mirror the
     // chunk boundaries (`JsonRpcOutputSink` re-chunks at 64 KiB). The agent
@@ -3365,7 +3363,7 @@ impl SessionManagerApi for SessionManager {
             let info = turn_entry(&mut sessions, session_id, &turn).ok_or_else(not_found)?;
             info.last_activity = Utc::now();
             match &info.backend {
-                // SM-003: never write to a session another desktop took over — its
+                // Never write to a session another desktop took over — its
                 // control belongs to the other side until an explicit Reclaim.
                 SessionBackend::Daemon(client) if client.is_evicted() => {
                     return Err(SESSION_TAKEN_OVER.to_string());
@@ -3492,7 +3490,7 @@ impl SessionManager {
             let info = turn_entry(&mut sessions, session_id, &turn).ok_or_else(not_found)?;
             info.last_activity = Utc::now();
             match &info.backend {
-                // SM-003: never write to a session another desktop took over — its
+                // Never write to a session another desktop took over — its
                 // control belongs to the other side until an explicit Reclaim.
                 SessionBackend::Daemon(client) if client.is_evicted() => {
                     return Err(SESSION_TAKEN_OVER.to_string());
@@ -3566,7 +3564,7 @@ mod tests {
             .collect()
     }
 
-    /// #3395 audit (SM-003 single-attach, maintainer decision 2026-09-26): taking
+    /// #3395 audit (single-attach, maintainer decision 2026-09-26): taking
     /// over another desktop's session must always be explicit. Every path that
     /// connects to a daemon with **takeover** intent must originate from the
     /// explicit `reclaim` (`connection.attach { takeover: true }`) — or from
@@ -3640,7 +3638,7 @@ mod tests {
             .any(|(k, v)| k == CONNECT_REPORT_ENDPOINT_ENV && v.is_none()));
     }
 
-    /// AGT-021: the spawned daemon command must never carry the connection
+    /// The spawned daemon command must never carry the connection
     /// settings — and thus its plaintext secrets — in an environment variable
     /// (readable via `/proc/<pid>/environ`). Settings travel over stdin instead,
     /// so the built command exposes only the non-secret coordinates in its env.
@@ -3666,7 +3664,7 @@ mod tests {
         for (key, value) in command.get_envs() {
             assert_ne!(
                 key, "TERMIHUB_SETTINGS",
-                "the settings env var must be gone (AGT-021)"
+                "the settings env var must be gone"
             );
             if let Some(value) = value {
                 assert!(
@@ -3695,7 +3693,7 @@ mod tests {
         Arc::new(crate::registry::build_registry())
     }
 
-    /// SM-003 (single-attach): eviction + explicit Reclaim through the manager,
+    /// (single-attach): eviction + explicit Reclaim through the manager,
     /// against a real session-daemon loop.
     mod single_attach {
         use super::*;
@@ -4255,7 +4253,7 @@ mod tests {
         }
     }
 
-    // ── AGT-019: dead-session socket/log reclaim during recovery ─────────
+    // ── Dead-session socket/log reclaim during recovery ──────────────────
     //
     // A daemon killed with SIGKILL never runs `cleanup()`, so its `.sock`/`.log`
     // files linger. Recovery used to remove only the `state.json` entry, leaking
@@ -4381,23 +4379,20 @@ mod tests {
             assert!(Path::new(&live_ep).exists(), "live socket must survive");
             assert!(Path::new(&live_log).exists(), "live log must survive");
 
-            // Dead: not recovered; socket, relay and log all reclaimed (AGT-019).
+            // Dead: not recovered; socket, relay and log all reclaimed.
             assert!(
                 !recovered.contains(&dead_id),
                 "dead session must not be recovered"
             );
             assert!(
                 !Path::new(&dead_ep).exists(),
-                "dead socket must be reclaimed (AGT-019)"
+                "dead socket must be reclaimed"
             );
             assert!(
                 !Path::new(&dead_relay).exists(),
-                "dead relay socket must be reclaimed (AGT-019)"
+                "dead relay socket must be reclaimed"
             );
-            assert!(
-                !Path::new(&dead_log).exists(),
-                "dead log must be reclaimed (AGT-019)"
-            );
+            assert!(!Path::new(&dead_log).exists(), "dead log must be reclaimed");
 
             // State reflects the same: dead entry gone, live entry kept.
             let remaining = AgentState::load_from(&state_path);
@@ -4894,7 +4889,7 @@ mod tests {
                 .await
                 .unwrap();
             // A real file inside the trusted staging dir so path confinement
-            // passes (AGT-003).
+            // passes.
             let staging = tmp.path().join("updates");
             std::fs::create_dir_all(&staging).unwrap();
             let bin = staging.join("staged-agent");
@@ -4922,7 +4917,7 @@ mod tests {
                 applied.lock().unwrap().is_empty(),
                 "must not apply while a session is active"
             );
-            // AGT-004: the caller-supplied expected digest is persisted on the
+            // The caller-supplied expected digest is persisted on the
             // pending update so the last-disconnect apply can re-verify it.
             let pending = mgr
                 .pending_update_for_test()
@@ -5009,7 +5004,7 @@ mod tests {
 
         #[tokio::test]
         async fn rejects_binary_outside_the_staging_dir() {
-            // AGT-003: an existing file OUTSIDE the trusted staging dir must be
+            // An existing file OUTSIDE the trusted staging dir must be
             // refused — an arbitrary readable path can no longer be swapped in as
             // the agent binary. Fail closed: nothing staged, nothing applied.
             let (mgr, applied, tmp) = manager_with_recording_applier();
@@ -5040,7 +5035,7 @@ mod tests {
             );
         }
 
-        // ── AGT-005: signature refusal surfaces as a typed error (#3213) ──
+        // ── Signature refusal surfaces as a typed error (#3213) ──
 
         /// Applier enforcing the release-build signature rule (no unsigned
         /// allowance, no trusted key) at staging time, and failing any apply
@@ -5152,7 +5147,7 @@ mod tests {
             );
         }
 
-        // ── SEC-006: matched-downgrade policy at staging time (#3213) ──
+        // ── Matched-downgrade policy at staging time (#3213) ──
 
         /// Applier enforcing the **strict** (release-build) downgrade policy for
         /// an agent running 0.5.0, recording applies instead of swapping.
@@ -5968,7 +5963,7 @@ mod tests {
             );
         }
 
-        // ── CONC-004: create must not hold `sessions` across the connect ──
+        // ── Create must not hold `sessions` across the connect ──
 
         /// A launcher whose `launch` blocks until released, signalling on entry.
         ///
@@ -6008,8 +6003,8 @@ mod tests {
         };
 
         /// A slow/blocked backend connect in one `create` must NOT delay
-        /// `write_input`/`list`/`resize` on an already-existing session — the
-        /// whole point of CONC-004. Without the fix these ops would block on the
+        /// `write_input`/`list`/`resize` on an already-existing session. Without
+        /// the per-session locking these ops would block on the
         /// `sessions` lock the slow create is holding.
         #[tokio::test]
         async fn slow_create_does_not_block_other_session_io() {

@@ -1,11 +1,11 @@
 //! Authentic build version of an agent binary and the update downgrade policy
-//! (SEC-006, #3213).
+//! (#3213).
 //!
 //! # Why the version is read from the binary
 //!
 //! The `version` an update RPC carries is a caller-supplied label — trusting it
 //! for a downgrade decision would let any caller dress an old binary up as a new
-//! one. The Ed25519 signature (AGT-005) covers only the binary's SHA-256, not a
+//! one. The Ed25519 signature covers only the binary's SHA-256, not a
 //! version string. So the policy reads the version **out of the binary itself**:
 //! every agent build embeds one [`MARKER_PREFIX`]`<version>\0` record (see
 //! [`BUILD_VERSION_MARKER`]). Once the signature has proven the bytes are a
@@ -138,8 +138,8 @@ impl VersionPolicy {
     }
 
     /// Check the binary held open as `file` against the policy, reading its
-    /// embedded build version through the handle from the start (AGT2-002:
-    /// the apply path never re-opens a verified binary by path). `path` only
+    /// embedded build version through the handle from the start
+    /// (the apply path never re-opens a verified binary by path). `path` only
     /// labels error messages. Unix-only, like the apply path that uses it.
     #[cfg(unix)]
     pub fn check_file(
@@ -163,7 +163,7 @@ impl VersionPolicy {
                 warn!(
                     "!!! DEBUG BUILD: applying an agent update whose version is unknown ({e}) — \
                      the downgrade check is skipped only because this agent was built with \
-                     debug_assertions. A release build refuses this update (SEC-006). !!!"
+                     debug_assertions. A release build refuses this update. !!!"
                 );
                 Ok(())
             }
@@ -448,7 +448,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn check_file_reads_the_version_through_the_open_handle() {
-        // AGT2-002: the apply path checks the version of the verified copy it
+        // The apply path checks the version of the verified copy it
         // holds open, never by re-opening a path.
         let tmp = tempfile::tempdir().unwrap();
         let mut body = b"AGENT".to_vec();

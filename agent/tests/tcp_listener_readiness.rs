@@ -140,7 +140,7 @@ impl Drop for AgentProcess {
 fn live_agent_tcp_listening_log_is_a_true_readiness_signal() {
     let spawned_at = Instant::now();
     // Isolate the agent's config dir so its per-instance auth token file
-    // (AGT-002/SEC-004) is readable and does not touch the developer's real
+    // is readable and does not touch the developer's real
     // config. Kept alive for the process lifetime.
     let config_home = TempDir::new().expect("temp config dir");
     let registry_endpoint = registry_endpoint_in(config_home.path());
@@ -192,7 +192,7 @@ fn live_agent_tcp_listening_log_is_a_true_readiness_signal() {
     let mut writer = stream.try_clone().expect("clone stream");
     let mut reader = BufReader::new(stream);
 
-    // Complete the `--listen` auth handshake first (AGT-002/SEC-004). Give it a
+    // Complete the `--listen` auth handshake first. Give it a
     // generous read budget that is deliberately NOT the #1579 measurement below —
     // the initialize-timing clock only starts once auth is done, so the auth
     // round-trip is never counted against INITIALIZE_READ_TIMEOUT.

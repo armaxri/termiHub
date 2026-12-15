@@ -22,7 +22,7 @@ pub struct Connection {
     /// Session-specific configuration (shell path, serial params, etc.).
     ///
     /// The legacy `resilientReconnect` key (written by older builds) is accepted
-    /// on read and rewritten to the unified `autoReconnect` key (PARITY-008); only
+    /// on read and rewritten to the unified `autoReconnect` key; only
     /// the new key is persisted.
     #[serde(
         default,
@@ -127,7 +127,7 @@ impl From<RawConnection> for Connection {
 /// This IS the shared wire DTO defined once in `termihub-core`
 /// ([`ConnectionDefinition`]); it is re-exported here under the historical
 /// `ConnectionSnapshot` name so the agent emits exactly the type the desktop
-/// deserializes — one definition of the wire shape, no drift (DUP-001). The
+/// deserializes — one definition of the wire shape, no drift. The
 /// serialized bytes are byte-identical to the pre-DUP-001 struct (same fields,
 /// same order, same `skip_serializing_if`); pinned by
 /// `core::protocol::methods` wire tests and the round-trip tests below.
@@ -433,7 +433,7 @@ struct Loaded {
 /// persists both via `save_to_disk`), so they live behind a **single** mutex.
 /// Keeping them under one lock removes the AB-BA lock-order-inversion deadlock
 /// that existed when `connections` and `folders` were two independent mutexes
-/// locked in opposite orders across methods (CONC-001).
+/// locked in opposite orders across methods.
 #[derive(Debug, Default)]
 struct Definitions {
     connections: HashMap<String, Connection>,
@@ -1079,7 +1079,7 @@ impl ConnectionStore {
         Ok(serde_json::from_value(value).map_err(|e| e.to_string()))
     }
 
-    /// Take the cross-process lock on the store file's sidecar (PER2-001).
+    /// Take the cross-process lock on the store file's sidecar.
     ///
     /// Several agent processes (`--stdio` workers, `--listen` connections)
     /// share one per-user `connections.json`; the lock serialises their
@@ -1106,7 +1106,7 @@ impl ConnectionStore {
         }
     }
 
-    /// Cross-process-safe read-modify-write of the store (PER2-001).
+    /// Cross-process-safe read-modify-write of the store.
     ///
     /// Under the in-memory lock and an exclusive file lock: re-read the file
     /// (so a peer process's saves since this store loaded are merged, not
@@ -1565,7 +1565,7 @@ mod tests {
         }
     }
 
-    // ── Legacy reconnect key (PARITY-008) ───────────────────────────
+    // ── Legacy reconnect key ────────────────────────────────────────
 
     /// A definition persisted by an older agent with the legacy
     /// `resilientReconnect` key loads under the unified `autoReconnect` key with
@@ -3095,7 +3095,7 @@ mod tests {
         assert!(!folder.is_expanded);
     }
 
-    // ── Wire snapshot bytes (DUP-001) ────────────────────────────────
+    // ── Wire snapshot bytes ──────────────────────────────────────────
     //
     // `ConnectionSnapshot`/`FolderSnapshot` are now the shared core wire DTOs
     // (`ConnectionDefinition`/`FolderDefinition`) re-exported under their old
@@ -3251,15 +3251,15 @@ mod tests {
         assert!(conns.is_empty());
     }
 
-    // ── Concurrency (AB-BA deadlock regression, CONC-001 / TBE-008) ──
+    // ── Concurrency (AB-BA deadlock regression) ──
 
-    /// Regression test for CONC-001: the store used to hold two independent
+    /// Regression test: the store used to hold two independent
     /// mutexes locked in opposite orders across methods
     /// (`create`: connections→folders; `create_folder`: folders→connections),
     /// each holding the first guard across the second `.lock().await`. Two
     /// concurrent client RPCs — one of each group — could park forever in a
-    /// classic AB-BA deadlock. This is invisible to single-client tests
-    /// (TBE-008); it needs ≥2 tasks contending on one shared store on a
+    /// classic AB-BA deadlock. This is invisible to single-client tests;
+    /// it needs ≥2 tasks contending on one shared store on a
     /// multi-thread runtime.
     ///
     /// The test drives the previously-opposite-order operations concurrently
@@ -3737,7 +3737,7 @@ mod tests {
         assert!(parsed.connections.is_empty());
     }
 
-    // ── Cross-process lock (PER2-001, #4285) ────────────────────────
+    // ── Cross-process lock (#4285) ──────────────────────────────────
 
     /// Two stores on one file, as two `--stdio`/`--listen` workers would hold
     /// it: each loaded the file before the other saved. A save from the stale

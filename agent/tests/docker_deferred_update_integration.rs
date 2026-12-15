@@ -301,7 +301,7 @@ impl Client {
                     writer,
                     next_id: 1,
                 };
-                // Auth gate first (AGT-002/SEC-004). Re-read the token each
+                // Auth gate first. Re-read the token each
                 // attempt: a self-apply re-execs the agent and regenerates its
                 // per-instance token, so a captured token would go stale across
                 // the restart. A failure drops to a fresh-socket retry, as a
@@ -329,7 +329,7 @@ impl Client {
         None
     }
 
-    /// Complete the `--listen` auth handshake (AGT-002/SEC-004) before any RPC.
+    /// Complete the `--listen` auth handshake before any RPC.
     /// Returns `false` on any failure so `connect` retries on a fresh socket.
     fn authenticate(&mut self, token: &str) -> bool {
         let line = common::auth_request_line(token);
@@ -419,14 +419,14 @@ impl Client {
     /// the `agent.request_deferred_update` RPC (#1352). Returns the raw response.
     ///
     /// `auth_token` is the agent's per-instance token, which the update RPCs
-    /// require on top of `initialize` (AGT-003, #3213).
+    /// require on top of `initialize` (#3213).
     fn request_deferred_update(
         &mut self,
         binary_path: &Path,
         version: &str,
         auth_token: &str,
     ) -> Value {
-        // AGT-004: the apply path re-verifies the staged bytes against this
+        // The apply path re-verifies the staged bytes against this
         // digest before the swap, so a coordinated/pushed update must carry it.
         let expected_sha256 = sha256_hex_of_file(binary_path);
         self.rpc(
@@ -459,7 +459,7 @@ impl Client {
 /// Stage a real, launchable "newer" agent binary into `staging_dir`: a copy of
 /// the agent's own bytes, marked executable, that the deferred apply can swap in
 /// and re-exec. Staged inside the agent's trusted `<config>/updates` dir so the
-/// apply-path confinement (AGT-003) accepts it.
+/// apply-path confinement accepts it.
 fn stage_newer_binary(staging_dir: &Path) -> PathBuf {
     std::fs::create_dir_all(staging_dir).expect("create staging dir");
     let staged = staging_dir.join("termihub-agent-newer");
@@ -476,7 +476,7 @@ fn stage_newer_binary(staging_dir: &Path) -> PathBuf {
 }
 
 /// Lowercase-hex SHA-256 of a file's contents (the same shared core primitive
-/// the agent's checksum gate uses, #4365), used to send the AGT-004
+/// the agent's checksum gate uses, #4365), used to send the
 /// `expectedSha256` the apply path re-verifies against.
 fn sha256_hex_of_file(path: &Path) -> String {
     termihub_core::util::sha256::sha256_hex_of_file(path).expect("hash staged binary")
@@ -493,7 +493,7 @@ fn sha256_hex_of_file(path: &Path) -> String {
 ///    answers again on the listener its new incarnation announces.
 /// 3. The successful apply leaves **no `pending_update`** (#1551).
 #[tokio::test]
-#[ignore = "docker: real-daemon test (TIN-008); lane: system-integration.yml#agent-docker-integration"]
+#[ignore = "docker: real-daemon test; lane: system-integration.yml#agent-docker-integration"]
 async fn deferred_update_applies_on_last_docker_disconnect() {
     if !docker_ready() {
         return;
@@ -503,8 +503,8 @@ async fn deferred_update_applies_on_last_docker_disconnect() {
 
     let agent = LiveAgent::spawn();
     // Stage the newer binary inside the agent's trusted staging dir so the
-    // apply-path confinement (AGT-003, #3214) accepts it; the harness sends its
-    // SHA-256 so the AGT-004 integrity gate accepts it too.
+    // apply-path confinement (#3214) accepts it; the harness sends its
+    // SHA-256 so the integrity gate accepts it too.
     let staged_bin = stage_newer_binary(&agent.staging_dir());
     let mut client = Client::connect(&agent.addr(0), agent.config_home(), Duration::from_secs(30))
         .unwrap_or_else(|| panic!("agent never came up.\n{}", agent.stderr()));

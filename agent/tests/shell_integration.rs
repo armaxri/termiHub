@@ -208,7 +208,7 @@ fn spawn_daemon_with_env(
         .spawn_guarded()
         .expect("Failed to spawn daemon process");
 
-    // The daemon reads its connection settings from stdin (AGT-021), not an env
+    // The daemon reads its connection settings from stdin, not an env
     // var. Write the JSON and close the pipe so the daemon reads to EOF.
     {
         use std::io::Write;

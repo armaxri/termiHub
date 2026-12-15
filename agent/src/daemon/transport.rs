@@ -236,7 +236,7 @@ mod unix_impl {
         Path::new(endpoint).exists()
     }
 
-    /// Reclaim the on-disk files a dead session daemon leaves behind (AGT-019).
+    /// Reclaim the on-disk files a dead session daemon leaves behind.
     ///
     /// A daemon killed with `SIGKILL` (or that crashed) never runs
     /// [`DaemonListener::cleanup`](super::DaemonListener::cleanup), so its
@@ -294,7 +294,7 @@ mod unix_impl {
     /// has a shared parent another user could create first, which is what made
     /// the old `/tmp/termihub/uid-<uid>` layout unusable for every user but the
     /// first on a shared host. Scoped by the effective uid and the user's own
-    /// home (AGT-020), never the spoofable `USER` env var. The
+    /// home, never the spoofable `USER` env var. The
     /// [`ListenerSecurity::CurrentUserOnly`](termihub_core::ipc::ListenerSecurity)
     /// bind verifies the directory (owned by us, mode `0o700`, not a symlink)
     /// before binding into it.
@@ -341,8 +341,8 @@ mod unix_impl {
     }
 
     /// Ensure the socket directory exists with mode `0700` and is genuinely
-    /// owned by the current user, refusing a squatted/symlinked directory
-    /// (AGT-020). Delegates to the shared core helper so the ownership check is
+    /// owned by the current user, refusing a squatted/symlinked directory.
+    /// Delegates to the shared core helper so the ownership check is
     /// applied identically here and on the listener bind path.
     fn ensure_socket_dir(dir: &Path) -> io::Result<()> {
         termihub_core::ipc::ensure_private_dir(dir)
@@ -395,7 +395,7 @@ mod windows_impl {
                 return endpoint;
             }
         }
-        // AGT-020: scope the machine-global pipe *name* by the current user's
+        // Scope the machine-global pipe *name* by the current user's
         // real SID, not the spoofable `USERNAME` env var. The pipe's per-user
         // DACL already enforces access; deriving the name from the SID removes
         // the cross-user name collision when `USERNAME` is unset/spoofed. The SID
@@ -410,7 +410,7 @@ mod windows_impl {
 
     /// No-op on windows: named pipes and their instances vanish with the daemon
     /// process, so a crashed daemon leaves no socket/log files to reclaim
-    /// (AGT-019 is unix-only).
+    /// (unix-only).
     pub fn remove_session_files(_session_id: &str) {}
 
     /// Cheap liveness pre-check: whether a named-pipe instance exists.
@@ -493,7 +493,7 @@ mod tests {
         );
     }
 
-    /// AGT-020: the per-user socket dir must be scoped by the user's own
+    /// The per-user socket dir must be scoped by the user's own
     /// identity (their verified home, or the uid), never the spoofable `USER`
     /// env var, so a hostile `USER` cannot redirect the path and two
     /// `USER`-unset users cannot collide on a shared `unknown` bucket.
@@ -518,7 +518,7 @@ mod tests {
         }
     }
 
-    /// AGT-019: a dead daemon's lingering socket, ssh-agent relay socket, and log
+    /// A dead daemon's lingering socket, ssh-agent relay socket, and log
     /// files are all reclaimed by `remove_session_files`.
     #[cfg(unix)]
     #[test]
@@ -787,7 +787,7 @@ mod tests {
     }
 
     /// Windows analog of
-    /// [`connect_for_recovery_fast_fails_dead_lingering_socket`] (AGT-026):
+    /// [`connect_for_recovery_fast_fails_dead_lingering_socket`]:
     /// recovery must fast-fail a dead daemon over the **named-pipe** transport,
     /// bounded by the short [`RECOVERY_CONNECT_TIMEOUT`] rather than the 30s
     /// spawn-path [`CONNECT_TIMEOUT`].

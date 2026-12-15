@@ -1,4 +1,4 @@
-//! Durable panic reporting for the agent (OBS-010).
+//! Durable panic reporting for the agent.
 //!
 //! Mirrors the desktop's `utils::panic_hook`: on a panic, the payload, location
 //! and a backtrace are logged through `tracing` (so they land in the process's

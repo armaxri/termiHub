@@ -66,7 +66,7 @@ struct AgentProcess {
     addr: String,
     /// Per-agent `XDG_CONFIG_HOME`, kept alive for the process lifetime so its
     /// `termihub-agent/listen-auth.token` stays readable and isolated from the
-    /// developer's real config (AGT-002 / SEC-004).
+    /// developer's real config.
     config_dir: TempDir,
 }
 
@@ -84,7 +84,7 @@ impl AgentProcess {
     }
 
     /// Connect a desktop client and complete the `--listen` auth handshake using
-    /// this agent's per-instance token (AGT-002 / SEC-004).
+    /// this agent's per-instance token.
     fn client(&self) -> Client {
         let mut c = Client::connect(&self.addr);
         c.authenticate(&common::read_listen_token(self.config_home()));
@@ -279,7 +279,7 @@ impl Client {
         }
     }
 
-    /// Complete the `--listen` auth handshake (AGT-002/SEC-004): send the `auth`
+    /// Complete the `--listen` auth handshake: send the `auth`
     /// request as the first message and read its response, asserting acceptance.
     /// Must run before any RPC.
     fn authenticate(&mut self, token: &str) {
@@ -1108,7 +1108,7 @@ fn a_broadcast_with_no_other_workers_is_harmless() {
     peer.register("desktop-b");
 }
 
-// ── Update-RPC authorization (AGT-003, #3213) ─────────────────────────────────
+// ── Update-RPC authorization (#3213) ──────────────────────────────────────────
 
 /// A live agent refuses an update RPC that does not carry its per-instance token
 /// — `initialize` alone is not enough authority to stage a binary — and
@@ -1186,7 +1186,7 @@ fn update_rpcs_require_the_advertised_instance_token() {
 /// apply, and the failure arriving at all is itself proof the window closed.
 ///
 /// `auth_token` is the requesting agent's per-instance token: the update RPCs
-/// require it on top of `initialize` (AGT-003, #3213).
+/// require it on top of `initialize` (#3213).
 fn request_update_async(
     mut client: Client,
     ack_timeout_secs: u64,

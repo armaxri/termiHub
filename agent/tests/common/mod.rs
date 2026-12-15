@@ -11,8 +11,7 @@ use std::time::{Duration, Instant};
 
 static FORK_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
-/// Read this agent's per-instance `--listen` auth token from its config dir
-/// (AGT-002 / SEC-004).
+/// Read this agent's per-instance `--listen` auth token from its config dir.
 ///
 /// The token file (`<config>/termihub-agent/listen-auth.token`) is written just
 /// before the listener binds, so by the time a suite has observed readiness it

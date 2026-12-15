@@ -364,7 +364,7 @@ impl LocalAgent {
     }
 
     /// Connect a new client and complete the `--listen` auth handshake using this
-    /// agent's per-instance token (AGT-002 / SEC-004).
+    /// agent's per-instance token.
     fn client(&self) -> AgentClient {
         let mut c = AgentClient::connect(&self.addr);
         c.authenticate(&common::read_listen_token(self.config_home()));
@@ -1374,7 +1374,7 @@ impl AgentClient {
         }
     }
 
-    /// Complete the `--listen` auth handshake (AGT-002 / SEC-004): send the
+    /// Complete the `--listen` auth handshake: send the
     /// `auth` request with `token` as the very first message and read its
     /// response, asserting the agent accepted it. Must be called before any RPC.
     fn authenticate(&mut self, token: &str) {
@@ -2602,7 +2602,7 @@ fn spawn_daemon_for_local_shell(session_id: &str, socket_path: &Path) -> (Child,
         .stderr(Stdio::from(stderr_handle))
         .spawn_guarded()
         .expect("failed to spawn daemon");
-    // The daemon reads its connection settings from stdin (AGT-021), not an env
+    // The daemon reads its connection settings from stdin, not an env
     // var. Write the JSON and close the pipe so the daemon reads to EOF.
     {
         use std::io::Write;
@@ -2650,7 +2650,7 @@ impl IsolatedAgent {
     }
 
     /// Connect a new client and complete the `--listen` auth handshake using this
-    /// agent's per-instance token (AGT-002 / SEC-004).
+    /// agent's per-instance token.
     fn client(&self) -> AgentClient {
         let mut c = AgentClient::connect(&self.addr);
         c.authenticate(&common::read_listen_token(self.config_home()));

@@ -71,7 +71,7 @@ use super::protocol::{
 pub const CHUNK_SIZE: usize = 64 * 1024;
 
 /// Largest file a read or write through the daemon may carry — the same bound
-/// the backends apply to an in-memory read (CORE-013).
+/// the backends apply to an in-memory read.
 pub const MAX_TRANSFER_BYTES: u64 = MAX_REMOTE_READ_BYTES;
 
 /// Upper bound on one metadata operation (list, stat, mkdir, …) inside the

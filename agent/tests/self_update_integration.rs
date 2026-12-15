@@ -424,7 +424,7 @@ impl Client {
                     output: Vec::new(),
                     notifications: Vec::new(),
                 };
-                // Auth handshake first (AGT-002/SEC-004).
+                // Auth handshake first.
                 if !client.authenticate(&token()) {
                     std::thread::sleep(Duration::from_millis(100));
                     continue;
@@ -451,7 +451,7 @@ impl Client {
         None
     }
 
-    /// Complete the `--listen` auth handshake (AGT-002/SEC-004) before any RPC.
+    /// Complete the `--listen` auth handshake before any RPC.
     ///
     /// Returns `false` on any write/read failure or a non-accepting response, so
     /// the `connect` retry loop tries again on a fresh socket — the same
@@ -796,7 +796,7 @@ async fn deferred_strategy_auto_applies_on_idle_and_comes_back() {
         agent.stderr()
     );
 
-    // The applied upload does not linger in the staging dir (AGT2-002, #4287).
+    // The applied upload does not linger in the staging dir (#4287).
     assert!(
         wait_until(Duration::from_secs(15), || !staged.exists()),
         "the applied staged binary {staged:?} must be removed after the apply"
@@ -992,7 +992,7 @@ fn unexecutable_agent_bytes() -> Vec<u8> {
     bytes
 }
 
-/// AGT-006 end to end (#3064): the verified update stages and the swap
+/// End to end (#3064): the verified update stages and the swap
 /// succeeds, but the new binary cannot be `execve`d. The apply must revert the
 /// on-disk binary to the previous working one from `<exe>.backup`, keep the
 /// agent process alive and reachable on its original listener, leave no backup
@@ -1118,7 +1118,7 @@ async fn active_shell_session_is_never_interrupted() {
 /// Never-interrupt against a real **Docker** container session (the #995
 /// live-agent flavour). Skips cleanly when Docker is unavailable.
 #[tokio::test]
-#[ignore = "docker: real-daemon test (TIN-008); lane: system-integration.yml#agent-docker-integration"]
+#[ignore = "docker: real-daemon test; lane: system-integration.yml#agent-docker-integration"]
 async fn active_docker_session_is_never_interrupted() {
     if !docker_ready() {
         return;

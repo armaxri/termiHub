@@ -1,4 +1,4 @@
-//! Per-instance authentication for the `--listen` TCP transport (AGT-002 / SEC-004).
+//! Per-instance authentication for the `--listen` TCP transport.
 //!
 //! The `--listen` TCP listener was historically **unauthenticated**: any local
 //! process that could reach the port (default `127.0.0.1:7685`, deployed as a
@@ -43,7 +43,7 @@
 //!
 //! The same per-instance token (and, for `--stdio`, an equivalent per-process
 //! one) additionally gates the agent-update RPCs — see
-//! [`super::update_auth`] (AGT-003, #3213).
+//! [`super::update_auth`] (#3213).
 
 use std::path::{Path, PathBuf};
 

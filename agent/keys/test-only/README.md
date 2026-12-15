@@ -11,7 +11,7 @@
 
 The full-app agent deferred-update E2E
 (`tests/system/tests/test_agent_update_real_swap_live.py`) needs a release-built agent to
-**really** swap its binary. The release signature check (AGT-005, #3213) rightly refuses an
+**really** swap its binary. The release signature check (#3213) rightly refuses an
 unsigned update, and a test cannot sign with the real release key, which exists only as a
 GitHub Actions secret. The maintainer decided (2026-10-01, #4083) to use a separate test key
 instead of any "skip signature" path:
@@ -23,7 +23,7 @@ instead of any "skip signature" path:
   private key, exactly like release CI does (`openssl pkeyutl -sign -rawin`, see
   `tests/docker/remote-agent/Dockerfile`).
 - The signature is checked by the **unchanged production code**: the same
-  `SignaturePolicy::verify` and the same apply-time digest (AGT-004) and signature (AGT-005)
+  `SignaturePolicy::verify` and the same apply-time digest and signature
   gates. Only the trusted key set differs.
 
 ## Rules

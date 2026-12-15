@@ -1,5 +1,5 @@
-//! Durable, bounded, per-process on-disk logs for the remote agent (audit
-//! OBS-003, #4319).
+//! Durable, bounded, per-process on-disk logs for the remote agent
+//! (#4319).
 //!
 //! The agent's stderr is not a durable record: for `--stdio` the desktop
 //! captures and re-logs it, but the `--daemon` / `--listen` /
@@ -14,7 +14,7 @@
 //! desktop connection, one `--daemon` per persistent session and the
 //! `--registry-daemon`. They used to share one `termihub-agent.log`, and each
 //! process rotated it on its own byte counter, so rotation in one process sent
-//! the others' lines into renamed or deleted archives (audit OBS2-002). Each
+//! the others' lines into renamed or deleted archives. Each
 //! process now writes its own `termihub-agent-<role>-<pid>.log` (plus its
 //! archives), and a [`FamilyBudget`] bounds the whole `logs/` directory across
 //! all of them: every open and every rotation prunes the oldest archives, then
@@ -25,7 +25,7 @@
 //! A detached daemon's stderr cannot inherit the worker's (it is the SSH exec
 //! channel), so it goes to a capture file. That file used to sit next to the
 //! session socket, grow without bound, duplicate the file sink line for line,
-//! and be deleted together with the session's sockets (audit OBS2-007). Now:
+//! and be deleted together with the session's sockets. Now:
 //!
 //! - detached roles mirror tracing to stderr only when their log file could not
 //!   be opened, so stderr catches just pre-tracing and stdlib output;
@@ -37,7 +37,7 @@
 //!   ([`spawn_stderr_cap_watchdog`]).
 //!
 //! The writer, the rotation and the `russh` clamp are shared with the desktop
-//! ([`termihub_core::diagnostics::file_log`], audit DUP2-006).
+//! ([`termihub_core::diagnostics::file_log`]).
 
 use std::fs::File;
 use std::io;

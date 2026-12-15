@@ -44,7 +44,7 @@ pub struct AgentState {
     #[serde(default)]
     pub update: UpdateState,
     /// Unknown top-level keys, captured verbatim so an older agent preserves
-    /// fields a newer version added rather than dropping them on save (PER-010).
+    /// fields a newer version added rather than dropping them on save.
     ///
     /// Without this catch-all, a downgrade/rollback (the agent auto-updates)
     /// would erase everything a newer agent wrote into `state.json` on the next
@@ -88,7 +88,7 @@ pub struct UpdateState {
 /// An agent binary that has been staged (downloaded + SHA-256-verified, or
 /// pushed via `agent.request_deferred_update`) but not yet applied.
 ///
-/// The deferred apply (SI-6, #1352) is wired: the agent applies this when its
+/// The deferred apply (#1352) is wired: the agent applies this when its
 /// last session disconnects, or immediately via `agent.request_deferred_update`
 /// when it is idle — see [`crate::session::manager::SessionManager`] and the
 /// `crate::update::apply` module. A *self-update* staged by the background timer
@@ -106,7 +106,7 @@ pub struct PendingUpdate {
     /// the route that staged it (self-update download sidecar, or the
     /// desktop-computed digest sent with `agent.request_update`). The apply path
     /// **re-verifies** the on-disk bytes against this digest immediately before
-    /// the swap (AGT-004), closing the stage-then-tamper TOCTOU window. `None`
+    /// the swap, closing the stage-then-tamper TOCTOU window. `None`
     /// means no digest was carried — the apply path treats that as a fail-closed
     /// rejection, never a skip. `#[serde(default)]` keeps older `state.json`
     /// files (written before this field existed) loadable as `None`.
@@ -116,12 +116,12 @@ pub struct PendingUpdate {
     /// `expected_sha256`, carried from the route that staged the update (the
     /// downloaded `.sig` sidecar, or the `signature` sent with
     /// `agent.request_update`). The apply path verifies it against the agent's
-    /// compiled-in release key before the swap (AGT-005, #3213); `None` fails
+    /// compiled-in release key before the swap (#3213); `None` fails
     /// closed in a release build. `#[serde(default)]` keeps older `state.json`
     /// files loadable as `None`.
     #[serde(default)]
     pub signature: Option<String>,
-    /// The desktop's matched-downgrade pin (SEC-006, #3213), carried from
+    /// The desktop's matched-downgrade pin (#3213), carried from
     /// `agent.request_update` / `agent.request_deferred_update` after the RPC
     /// layer bound it to the requesting desktop's version. The apply path
     /// accepts a binary older than the running agent only when its embedded
@@ -151,7 +151,7 @@ pub struct PersistedSession {
     /// Path to the daemon Unix socket.
     pub daemon_socket: Option<String>,
     /// Connection settings, **with plaintext secrets redacted** before writing
-    /// (see [`redact_persisted_secrets`], AGT-021).
+    /// (see [`redact_persisted_secrets`]).
     ///
     /// Recovery reattaches to the surviving daemon over its socket
     /// (`recover_sessions`) — it never re-handshakes from these settings — and
@@ -182,7 +182,7 @@ fn is_secret_settings_key(key: &str) -> bool {
 /// Object keys whose *values* are free-form user data we must not walk into:
 /// `env`/`envVars` map arbitrary user-named variables to values we cannot
 /// classify as secret or not, so redacting inside them is out of scope
-/// (AGT-021) — a variable a user happens to name `password` is left alone.
+/// — a variable a user happens to name `password` is left alone.
 const OPAQUE_SETTINGS_SUBTREES: &[&str] = &["env", "envvars", "env_vars"];
 
 /// Return a copy of `settings` with every known plaintext-secret field removed,
@@ -191,7 +191,7 @@ const OPAQUE_SETTINGS_SUBTREES: &[&str] = &["env", "envvars", "env_vars"];
 /// Walks the JSON recursively so nested secrets are covered too — a jump-host
 /// hop's `password` inside the `proxyJump` array, or a tunnelled VNC's
 /// `sshPassword` — while never descending into `env`/`envVars` subtrees, whose
-/// user-defined values cannot be classified (documented residual, AGT-021).
+/// user-defined values cannot be classified (documented residual).
 /// Secret keys are dropped entirely rather than nulled, so a dump of
 /// `state.json` shows no secret-named field at all. The live (unredacted)
 /// settings stay with the daemon (handed over stdin) and in the in-memory
@@ -226,7 +226,7 @@ impl AgentState {
     /// Load state from a specific path.
     ///
     /// A **missing** file is normal → returns empty state quietly. Otherwise the
-    /// file is never silently discarded (AGT-017, PER-006, #2744):
+    /// file is never silently discarded (#2744):
     ///
     /// * **Newer schema version** (written by a newer agent before a downgrade):
     ///   the file is not interpreted and is left intact; the returned state is
@@ -432,7 +432,7 @@ impl AgentState {
                 // Atomic write (temp + rename) so a crash mid-write can never
                 // truncate state.json and lose the persisted session state (#2366).
                 match crate::fs::write_atomic(path, &json) {
-                    // Restrict to owner-only right after the write (AGT-021).
+                    // Restrict to owner-only right after the write.
                     Ok(()) => restrict_state_permissions(path),
                     Err(e) => {
                         warn!("Failed to write agent state to {}: {:#}", path.display(), e)
@@ -450,7 +450,7 @@ impl AgentState {
     /// Acquires an exclusive advisory lock on `path`'s sidecar lock-file, then
     /// **re-reads the current on-disk state**, applies `delta`, and writes the
     /// result atomically before releasing the lock. Re-reading under the lock is
-    /// what closes the multi-worker lost-update window (AGT-016): a peer worker's
+    /// what closes the multi-worker lost-update window: a peer worker's
     /// concurrent insert/remove is merged in rather than clobbered by a stale
     /// whole-struct save. Callers should pass a *delta* (insert one session,
     /// remove one session, set one update field) rather than a whole snapshot.
@@ -502,8 +502,7 @@ impl AgentState {
 /// step here (`if from < 2 { … }`) and bump [`CURRENT_STATE_VERSION`].
 fn migrate_state(_value: &mut serde_json::Value, _from: u32) {}
 
-/// Restrict `state.json` to owner-only (`0o600`) access after it is written
-/// (AGT-021).
+/// Restrict `state.json` to owner-only (`0o600`) access after it is written.
 ///
 /// `state.json` stores each session's full connection settings JSON, so on a
 /// multi-user host it must never be readable by other local users. The atomic
@@ -527,7 +526,7 @@ fn restrict_state_permissions(path: &Path) {
 
 /// No-op on non-unix: on Windows the state lives under `%APPDATA%`, whose NTFS
 /// ACLs already restrict it to the owner's profile, and there is no `chmod`
-/// analog to apply (AGT-021).
+/// analog to apply.
 #[cfg(not(unix))]
 fn restrict_state_permissions(_path: &Path) {}
 
@@ -735,7 +734,7 @@ mod tests {
     fn corrupt_file_is_backed_up_not_discarded() {
         // A corrupt state.json must never be silently dropped: its bytes are
         // copied to the shared `state.json.bak` slot so recoverable sessions can
-        // be salvaged (AGT-017, PER-006, #4548). Regression test — without the
+        // be salvaged (#4548). Regression test — without the
         // backup this fails (no sibling file, original gone).
         let tmp = TempDir::new().unwrap();
         let path = tmp.path().join("state.json");
@@ -1040,7 +1039,7 @@ mod tests {
 
     #[test]
     fn pending_update_without_expected_sha256_loads_as_none() {
-        // A `pending_update` written by an agent that predates the AGT-004
+        // A `pending_update` written by an agent that predates the
         // digest field must still load — the missing field defaults to `None`
         // (which the apply path then treats as a fail-closed rejection).
         let tmp = TempDir::new().unwrap();
@@ -1147,8 +1146,8 @@ mod tests {
 
     /// Two simulated workers concurrently inserting *different* sessions into
     /// the same shared `state.json` must both survive — the classic lost-update
-    /// that `mutate_locked`'s locked read-modify-write exists to prevent
-    /// (AGT-016). Without the lock + re-read, one worker's blind whole-struct
+    /// that `mutate_locked`'s locked read-modify-write exists to prevent.
+    /// Without the lock + re-read, one worker's blind whole-struct
     /// save would clobber the other's session.
     #[test]
     fn concurrent_mutate_locked_never_loses_an_insert() {
@@ -1226,7 +1225,7 @@ mod tests {
 
     #[test]
     fn unknown_top_level_fields_round_trip_via_flatten() {
-        // PER-010: a top-level key written by a newer app version that this
+        // A top-level key written by a newer app version that this
         // struct does not model must survive a load→save round-trip instead of
         // being dropped — otherwise a downgrade/rollback erases whatever the
         // newer version persisted into state.json. Without the
@@ -1269,7 +1268,7 @@ mod tests {
         // The real persistence path: a state.json written by a newer agent
         // carries a top-level key this version does not model. Loading and
         // re-saving (e.g. on a rollback/downgrade) must keep it verbatim rather
-        // than erase it (PER-010). Regression test for the drop-unknown gap.
+        // than erase it. Regression test for the drop-unknown gap.
         let tmp = TempDir::new().unwrap();
         let path = tmp.path().join("state.json");
         std::fs::write(
@@ -1295,7 +1294,7 @@ mod tests {
         );
     }
 
-    /// AGT-021: `state.json` holds the full connection settings JSON for every
+    /// `state.json` holds the full connection settings JSON for every
     /// persisted session, so on a multi-user host it must never be world- or
     /// group-readable. After a save the file must be `0o600` (owner read/write
     /// only). Regression test — a save path that writes with the default umask

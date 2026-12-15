@@ -1,4 +1,4 @@
-//! Encoder for the agent's structured stderr log side-band (#2854, OBS-004).
+//! Encoder for the agent's structured stderr log side-band (#2854).
 //!
 //! The wire format — [`LogFrame`], [`FRAME_PREFIX`], [`parse_line`] — lives in
 //! [`termihub_core::protocol::log_frame`] so the desktop parses exactly what the

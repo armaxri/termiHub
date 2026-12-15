@@ -1,15 +1,15 @@
-//! Per-instance authorization of the agent-update RPCs (AGT-003, #3213).
+//! Per-instance authorization of the agent-update RPCs (#3213).
 //!
 //! `agent.request_update` and `agent.request_deferred_update` make the agent
 //! stage — and eventually exec — a new binary. Being `initialize`d is not enough
 //! authority for that: the caller must also present this agent **instance's**
-//! auth token, in addition to the binary carrying a valid release signature
-//! (AGT-005). A missing or wrong token is refused before anything is staged.
+//! auth token, in addition to the binary carrying a valid release signature.
+//! A missing or wrong token is refused before anything is staged.
 //!
 //! # Where the token comes from
 //!
 //! It is the same per-instance bearer token as the `--listen` connection
-//! handshake ([`super::auth`], AGT-002):
+//! handshake ([`super::auth`]):
 //!
 //! - **`--listen`** reuses that instance's `listen-auth.token` — the client
 //!   already read it to authenticate the connection.

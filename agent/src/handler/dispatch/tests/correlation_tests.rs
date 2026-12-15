@@ -1,4 +1,4 @@
-//! `connection.create` correlation id (#3085, OBS-004): the agent runs the
+//! `connection.create` correlation id (#3085): the agent runs the
 //! create under an `agent_session` span carrying the desktop's
 //! `correlation_id`, so agent log lines join the desktop's `termihub.log`.
 //! Asserted with a capturing `tracing` layer; the id must be a structured
