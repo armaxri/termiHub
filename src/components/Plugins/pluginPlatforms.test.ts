@@ -56,14 +56,9 @@ describe("pluginPlatformSupport", () => {
     expect(pluginPlatformSupport(manifest(), "aarch64-apple-darwin")).toBeNull();
   });
 
-  it("is legacy for a native package without a libraries map", () => {
-    expect(pluginPlatformSupport(manifest({}), "aarch64-apple-darwin")).toEqual({
-      kind: "legacy",
-    });
-  });
-
-  it("is legacy for an empty libraries map", () => {
-    expect(pluginPlatformSupport(manifest({ libraries: {} }), null)).toEqual({ kind: "legacy" });
+  it("is null for a native backend without a libraries map", () => {
+    expect(pluginPlatformSupport(manifest({}), "aarch64-apple-darwin")).toBeNull();
+    expect(pluginPlatformSupport(manifest({ libraries: {} }), null)).toBeNull();
   });
 
   it("lists every platform sorted by friendly name with the host marked", () => {
@@ -78,15 +73,12 @@ describe("pluginPlatformSupport", () => {
       }),
       "x86_64-apple-darwin"
     );
-    expect(support).toEqual({
-      kind: "multi",
-      entries: [
-        { triple: "x86_64-unknown-linux-gnu", label: "Linux x64", isCurrent: false },
-        { triple: "aarch64-apple-darwin", label: "macOS (Apple Silicon)", isCurrent: false },
-        { triple: "x86_64-apple-darwin", label: "macOS (Intel)", isCurrent: true },
-        { triple: "x86_64-pc-windows-msvc", label: "Windows x64", isCurrent: false },
-      ],
-    });
+    expect(support).toEqual([
+      { triple: "x86_64-unknown-linux-gnu", label: "Linux x64", isCurrent: false },
+      { triple: "aarch64-apple-darwin", label: "macOS (Apple Silicon)", isCurrent: false },
+      { triple: "x86_64-apple-darwin", label: "macOS (Intel)", isCurrent: true },
+      { triple: "x86_64-pc-windows-msvc", label: "Windows x64", isCurrent: false },
+    ]);
   });
 
   it("marks nothing current when the host platform is unknown or absent", () => {
@@ -94,7 +86,7 @@ describe("pluginPlatformSupport", () => {
       manifest({ libraries: { "x86_64-unknown-linux-gnu": "c" } }),
       null
     );
-    expect(support?.kind === "multi" && support.entries.some((e) => e.isCurrent)).toBe(false);
+    expect(support?.some((e) => e.isCurrent)).toBe(false);
   });
 
   it("sorts unrecognised triples naturally via the shared collator (#4374)", () => {
@@ -102,9 +94,6 @@ describe("pluginPlatformSupport", () => {
       manifest({ libraries: { "custom10-x-y": "a", "custom2-x-y": "b" } }),
       null
     );
-    expect(support?.kind === "multi" && support.entries.map((e) => e.triple)).toEqual([
-      "custom2-x-y",
-      "custom10-x-y",
-    ]);
+    expect(support?.map((e) => e.triple)).toEqual(["custom2-x-y", "custom10-x-y"]);
   });
 });

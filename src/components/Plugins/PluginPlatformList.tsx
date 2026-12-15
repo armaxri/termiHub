@@ -1,35 +1,24 @@
 import { Monitor } from "lucide-react";
-import type { PluginPlatformSupport } from "./pluginPlatforms";
+import type { PluginPlatformEntry } from "./pluginPlatforms";
 import "./Plugins.css";
 
 /** Props for {@link PluginPlatformList}. */
 export interface PluginPlatformListProps {
-  /** The package's platform support (from `pluginPlatformSupport`). */
-  support: PluginPlatformSupport;
+  /** The package's platforms (from `pluginPlatformSupport`). */
+  entries: PluginPlatformEntry[];
   /** Prefix for the list's test ids (e.g. `plugin-install`). */
   testIdBase: string;
 }
 
 /**
  * The "Supported Platforms" list of a native plugin package (#3507): every
- * platform a multi-platform package ships a library for, by friendly name, with
- * this computer's entry marked. A legacy single-platform package (no
- * `libraries` map) shows a single "current platform only" line instead.
+ * platform the package ships a library for, by friendly name, with this
+ * computer's entry marked.
  */
-export function PluginPlatformList({ support, testIdBase }: PluginPlatformListProps) {
-  if (support.kind === "legacy") {
-    return (
-      <div className="plugin-platforms" data-testid={`${testIdBase}-platforms`}>
-        <div className="plugin-platforms__legacy" data-testid={`${testIdBase}-platforms-legacy`}>
-          Current platform only (legacy package)
-        </div>
-      </div>
-    );
-  }
-
+export function PluginPlatformList({ entries, testIdBase }: PluginPlatformListProps) {
   return (
     <ul className="plugin-platforms" data-testid={`${testIdBase}-platforms`}>
-      {support.entries.map((entry) => (
+      {entries.map((entry) => (
         <li
           key={entry.triple}
           className={`plugin-platforms__item${entry.isCurrent ? " plugin-platforms__item--current" : ""}`}

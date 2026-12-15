@@ -613,14 +613,6 @@ describe("PluginDetailPanel (#1997)", () => {
       expect(q("plugin-detail-platform-current")).toBeNull();
     });
 
-    it("labels a legacy single-platform native plugin", () => {
-      useAppStore.setState({ plugins: [plugin("active", backend())] });
-      render();
-      expect(q("plugin-detail-platforms-legacy")?.textContent).toBe(
-        "Current platform only (legacy package)"
-      );
-    });
-
     it("shows no platform section for a plugin without native code", () => {
       useAppStore.setState({
         plugins: [

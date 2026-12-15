@@ -742,13 +742,6 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
       expect(q("plugin-install-platform-current")).toBeNull();
     });
 
-    it("labels a legacy single-platform package as current platform only", () => {
-      renderWithPlatform(manifest(), "aarch64-apple-darwin");
-      expect(q("plugin-install-platforms-legacy")?.textContent).toBe(
-        "Current platform only (legacy package)"
-      );
-    });
-
     it("shows no platform list for a non-native plugin", () => {
       renderWithPlatform(
         manifest({ extensions: { theme: { themes: [{ id: "t", name: "T", file: "t.json" }] } } }),

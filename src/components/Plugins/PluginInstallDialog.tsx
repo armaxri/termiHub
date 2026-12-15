@@ -357,7 +357,7 @@ export function PluginInstallDialog({
       {unavailable && platforms && (
         <>
           <div className="ui-section-label plugin-install__perm-title">Supported platforms</div>
-          <PluginPlatformList support={platforms} testIdBase="plugin-install" />
+          <PluginPlatformList entries={platforms} testIdBase="plugin-install" />
         </>
       )}
 
@@ -474,7 +474,7 @@ export function PluginInstallDialog({
           {platforms && (
             <>
               <div className="ui-section-label plugin-install__perm-title">Supported platforms</div>
-              <PluginPlatformList support={platforms} testIdBase="plugin-install" />
+              <PluginPlatformList entries={platforms} testIdBase="plugin-install" />
             </>
           )}
 

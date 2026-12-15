@@ -818,8 +818,3 @@
   font-weight: var(--font-weight-semibold);
   color: var(--color-success);
 }
-
-.plugin-platforms__legacy {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-}

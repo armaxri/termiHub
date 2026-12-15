@@ -37,7 +37,7 @@ export function platformLabel(triple: string): string {
   return triple;
 }
 
-/** One supported platform of a multi-platform package. */
+/** One supported platform of a native package. */
 export interface PluginPlatformEntry {
   /** The Rust target triple (manifest `libraries` key). */
   triple: string;
@@ -48,31 +48,19 @@ export interface PluginPlatformEntry {
 }
 
 /**
- * A native package's platform support:
- * - `multi` — a multi-platform package; `entries` lists every shipped platform.
- * - `legacy` — a single-platform package without a `libraries` map (built for
- *   one platform, not declared by triple).
- */
-export type PluginPlatformSupport =
-  | { kind: "multi"; entries: PluginPlatformEntry[] }
-  | { kind: "legacy" };
-
-/**
- * The platform support of `manifest`'s native backend, or `null` when the
- * plugin has no native code (JS/theme plugins run everywhere). `hostPlatform`
- * is this computer's target triple (null while unknown); its entry is marked
+ * Every platform `manifest`'s native backend ships a library for, or `null`
+ * when there is nothing to list: the plugin has no native code (JS/theme
+ * plugins run everywhere) or no `libraries` map. `hostPlatform` is this
+ * computer's target triple (null while unknown); its entry is marked
  * {@link PluginPlatformEntry.isCurrent}. Entries are sorted by friendly name.
  */
 export function pluginPlatformSupport(
   manifest: PluginManifest,
   hostPlatform: string | null
-): PluginPlatformSupport | null {
-  const backend = manifest.extensions.terminalBackend;
-  if (!backend) return null;
-  const triples = Object.keys(backend.libraries ?? {});
-  if (triples.length === 0) return { kind: "legacy" };
-  const entries = triples
+): PluginPlatformEntry[] | null {
+  const triples = Object.keys(manifest.extensions.terminalBackend?.libraries ?? {});
+  if (triples.length === 0) return null;
+  return triples
     .map((triple) => ({ triple, label: platformLabel(triple), isCurrent: triple === hostPlatform }))
     .sort((a, b) => compareNames(a.label, b.label) || compareNames(a.triple, b.triple));
-  return { kind: "multi", entries };
 }

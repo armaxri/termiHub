@@ -288,7 +288,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
       {platforms && (
         <div className="plugin-detail__block">
           <div className="ui-section-label plugin-detail__section-title">Supported platforms</div>
-          <PluginPlatformList support={platforms} testIdBase="plugin-detail" />
+          <PluginPlatformList entries={platforms} testIdBase="plugin-detail" />
         </div>
       )}
 
