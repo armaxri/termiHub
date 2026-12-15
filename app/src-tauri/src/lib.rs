@@ -180,14 +180,16 @@ fn build_xserver_manager() -> terminal::xserver::XServerManager {
     use terminal::xserver::auth::FileXAuthProvider;
     use terminal::xserver::manager::{CommandLauncher, TcpPortProbe};
 
-    // The app temp dir is the portable `data/tmp/` in portable mode (#5764).
-    let auth_dir = termihub_core::config::app_temp_dir().join("termihub-xserver");
+    // The portable `data/tmp/` in portable mode (#5764), otherwise a per-user,
+    // owner-only folder in the OS temp dir (#7726).
+    let mode = utils::portable::detect_app_mode().unwrap_or(utils::portable::AppMode::Installed);
+    let auth_dir = utils::app_dirs::xserver_auth_dir(&mode);
 
     terminal::xserver::XServerManager::new(
         Box::new(TcpPortProbe),
         Box::new(CommandLauncher),
         Box::new(terminal::xserver::windows::resolve_vcxsrv_path),
-        Box::new(FileXAuthProvider::new(auth_dir)),
+        Box::new(FileXAuthProvider::new(auth_dir, !mode.is_portable())),
         cfg!(windows),
         true,
     )

@@ -77,15 +77,34 @@ pub trait XAuthProvider: Send + Sync {
     fn provision(&self, display: u32) -> Result<XAuth>;
 }
 
-/// Real provider: writes a `.Xauthority` under a configured directory.
+/// Real provider: writes a `.Xauthority` under a configured directory, as an
+/// owner-only file (#7726).
 pub struct FileXAuthProvider {
     dir: PathBuf,
+    private: bool,
 }
 
 impl FileXAuthProvider {
-    /// Create a provider that writes `.Xauthority` files under `dir`.
-    pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
+    /// Create a provider that writes `.Xauthority` files under `dir`. With
+    /// `private` (installed mode, where `dir` sits in the OS temp folder)
+    /// `dir` and its parent must be owner-only folders of the current user;
+    /// one that is a symlink or belongs to someone else is refused.
+    pub fn new(dir: PathBuf, private: bool) -> Self {
+        Self { dir, private }
+    }
+
+    fn prepare_dir(&self) -> Result<()> {
+        use crate::utils::private_dir::ensure_private_dir;
+        use anyhow::Context;
+
+        if !self.private {
+            return std::fs::create_dir_all(&self.dir)
+                .with_context(|| format!("failed to create auth dir: {}", self.dir.display()));
+        }
+        if let Some(parent) = self.dir.parent() {
+            ensure_private_dir(parent, "X server auth folder")?;
+        }
+        ensure_private_dir(&self.dir, "X server auth folder")
     }
 }
 
@@ -96,15 +115,17 @@ impl XAuthProvider for FileXAuthProvider {
         let cookie = generate_cookie();
         let record = xauthority_record(display, &cookie);
 
-        std::fs::create_dir_all(&self.dir)
-            .with_context(|| format!("failed to create auth dir: {}", self.dir.display()))?;
+        self.prepare_dir()?;
         // Key the file on PID as well as display so concurrent termiHub
         // instances (e.g. parallel dev checkouts) don't clobber each other.
         let auth_file = self.dir.join(format!(
             ".Xauthority-termihub-{}-{display}",
             std::process::id()
         ));
-        std::fs::write(&auth_file, &record)
+        // A file left by an earlier start of the same display goes first: the
+        // new one is created owner-only, never reused.
+        let _ = std::fs::remove_file(&auth_file);
+        crate::utils::private_dir::write_private_file(&auth_file, &record)
             .with_context(|| format!("failed to write .Xauthority: {}", auth_file.display()))?;
 
         Ok(XAuth {
@@ -198,10 +219,21 @@ mod tests {
     #[test]
     fn file_provider_writes_matching_xauthority() {
         let dir = tempfile::tempdir().unwrap();
-        let provider = FileXAuthProvider::new(dir.path().to_path_buf());
+        let auth_dir = dir.path().join("termihub-1000").join("termihub-xserver");
+        let provider = FileXAuthProvider::new(auth_dir.clone(), true);
 
         let auth = provider.provision(0).unwrap();
         assert!(auth.auth_file.exists(), "auth file must be written");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode =
+                |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&auth_dir), 0o700, "the auth folder is owner-only");
+            assert_eq!(mode(&auth.auth_file), 0o600, "the cookie is owner-only");
+        }
+        // A second start of the same display writes a fresh file.
+        let auth = provider.provision(0).unwrap();
         assert_eq!(auth.cookie_hex.len(), 32);
 
         let bytes = std::fs::read(&auth.auth_file).unwrap();
