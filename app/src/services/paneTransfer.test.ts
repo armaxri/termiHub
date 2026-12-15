@@ -260,6 +260,27 @@ describe("shared per-leg helpers (#3563)", () => {
     });
   });
 
+  it("fails a folder copy whose source is too large to list (#7724)", async () => {
+    const tooLarge = { code: "too_large", message: "folder too large to list", details: null };
+    api.sessionListFiles.mockRejectedValue(tooLarge);
+    await expect(copyPaneEntry("remote", dir("/r/huge"), "/l", queued)).rejects.toBe(tooLarge);
+    expect(api.sessionDownload).not.toHaveBeenCalled();
+  });
+
+  it("fails a continued paste whose destination is too large to list (#7724)", async () => {
+    const tooLarge = { code: "too_large", message: "folder too large to list", details: null };
+    api.localListDir.mockImplementation(async (path: string) => {
+      if (path === "/l/huge") throw tooLarge;
+      return [];
+    });
+    api.localMkdir.mockRejectedValue({ code: "already_exists", message: "/l/huge", details: null });
+    api.sessionListFiles.mockResolvedValue([file("/r/huge/x")]);
+    await expect(
+      copyPaneEntry("remote", dir("/r/huge"), "/l", queued, { continueExisting: true })
+    ).rejects.toBe(tooLarge);
+    expect(api.sessionDownload).not.toHaveBeenCalled();
+  });
+
   it("copyPaneEntry copies one entry without its own toast", async () => {
     const tracked = await copyPaneEntry("remote", file("/r/c"), "/l", queued);
     expect(tracked).toBe(true);

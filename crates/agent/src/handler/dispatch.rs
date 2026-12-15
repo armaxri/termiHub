@@ -748,6 +748,7 @@ impl AgentHandler {
                 .to_string()
             }
         };
+        let response = bound_response_line(request, response);
         let is_shutdown = self.shutdown_flag.load(Ordering::Acquire);
         debug!("Response: {}", response);
         (response, is_shutdown)
@@ -781,6 +782,39 @@ impl crate::io::transport::RequestHandler for AgentHandler {
             self.service_registry.cancel_start(instance_id).await;
         }
     }
+}
+
+/// `response`, or an error reply in its place when it would not fit one
+/// desktop line (#7724). A reply line over
+/// [`MAX_LINE_LEN`](termihub_core::ipc::ndjson::MAX_LINE_LEN) is a protocol
+/// error on the desktop, which drops the whole agent connection with every
+/// terminal and tunnel on it; one oversized reply must fail only its request.
+/// The error answers the request's id, as `too_large`.
+fn bound_response_line(request: &str, response: String) -> String {
+    let len = response.len();
+    if len < termihub_core::ipc::ndjson::MAX_LINE_LEN {
+        return response;
+    }
+    warn!("Response of {len} bytes exceeds the desktop's line cap; answering an error instead");
+    let id = serde_json::from_str::<Value>(request)
+        .ok()
+        .and_then(|v| v.get("id").cloned())
+        .unwrap_or(Value::Null);
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "error": {
+            "code": errors::INTERNAL_ERROR,
+            "message": format!(
+                "response too large: {len} bytes exceed the {} byte line limit",
+                termihub_core::ipc::ndjson::MAX_LINE_LEN
+            ),
+            "data": termihub_core::protocol::errors::FileErrorData::for_kind(
+                termihub_core::errors::FileErrorKind::TooLarge
+            ),
+        },
+        "id": id
+    })
+    .to_string()
 }
 
 // ── Error helpers ──────────────────────────────────────────────────
@@ -2316,9 +2350,15 @@ fn register_files_list(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
         let browser =
             resolve_file_browser(&session_manager, &connection_store, p.connection_id).await?;
 
+        // The listing goes back in one reply line, which the desktop caps
+        // (#7724): a folder over the listing bound is refused as too large.
         browser
             .list_dir(&p.path)
             .await
+            .and_then(|entries| {
+                termihub_core::files::check_listing(&entries)?;
+                Ok(entries)
+            })
             .map_err(map_file_error)
             .and_then(|entries| to_result_value(&FilesListResult { entries }))
     })?;

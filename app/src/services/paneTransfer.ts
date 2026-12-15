@@ -45,6 +45,7 @@ import { runMaybeTrackedTransfer, seedTransferQueueRow } from "@/hooks/transferF
 import { FolderWalkGuard, isLinkedFolder } from "@/services/folderWalkGuard";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import type { FileEntry } from "@/types/connection";
+import { fileOpFailureKind } from "@/utils/fileOpError";
 import { joinPath } from "@/utils/paths";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 
@@ -287,7 +288,11 @@ async function prepareDestFolder(
   if (continueExisting) {
     try {
       return await listSide(to, dest, remote);
-    } catch {
+    } catch (err) {
+      // A folder too large to list exists, but its entries cannot be
+      // compared: fail with that cause instead of a misleading mkdir error
+      // (#7724).
+      if (fileOpFailureKind(err) === "too_large") throw err;
       // Control-flow probe: a failed list means "not there yet", so create it
       // below and treat it as empty. Any other cause (permissions, a dropped
       // session) makes the mkdir below fail, and that error is surfaced.
