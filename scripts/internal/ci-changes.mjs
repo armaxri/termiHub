@@ -103,7 +103,7 @@ const RUST_ROOTS = [
   "examples/",
   ".cargo/",
 ];
-const RUST_FILES = new Set(["Cargo.toml", "Cargo.lock", "deny.toml", "Cross.toml"]);
+const RUST_FILES = new Set(["Cargo.toml", "Cargo.lock", "deny.toml"]);
 
 // What the termihub-agent crate and its integration tests compile from: the
 // agent itself, core (a path dependency) and core's own path dependencies, plus
@@ -150,7 +150,6 @@ const FRONTEND_FILES = new Set([
   "index.html",
   "package.json",
   "pnpm-lock.yaml",
-  "pnpm-workspace.yaml",
   "tsconfig.json",
   "tsconfig.node.json",
   "vite.config.ts",
@@ -190,6 +189,29 @@ const DEP_FILES = new Set([
   "pnpm-lock.yaml",
   "deny.toml",
 ]);
+
+/**
+ * Every path root (`dir/`) and file the rules above name, by rule. The
+ * path-reference gate (check-path-refs.mjs, #7645) fails when one of them
+ * matches no tracked file, so a moved file cannot leave a dead rule behind.
+ */
+export const PATH_RULES = {
+  RUST_ROOTS,
+  RUST_FILES: [...RUST_FILES],
+  AGENT_ROOTS,
+  AGENT_FILES: [...AGENT_FILES],
+  PLUGIN_FUZZ_ROOTS,
+  PLUGIN_FUZZ_FILES: [...PLUGIN_FUZZ_FILES],
+  SIDECAR_ROOTS,
+  SIDECAR_FILES: [...SIDECAR_FILES],
+  FRONTEND_ROOTS,
+  FRONTEND_FILES: [...FRONTEND_FILES],
+  INERT_ROOTS,
+  INERT_FILES: [...INERT_FILES],
+  HARNESS_READ_ROOTS,
+  HARNESS_READ_FILES: [...HARNESS_READ_FILES],
+  DEP_FILES: [...DEP_FILES],
+};
 
 const startsWithAny = (path, roots) => roots.some((root) => path.startsWith(root));
 const basename = (path) => path.slice(path.lastIndexOf("/") + 1);

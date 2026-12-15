@@ -687,6 +687,14 @@ jobs:
           node scripts/internal/check-readme-parity.mjs
           node scripts/internal/check-privacy-notice.mjs
 
+      # Path references (#7645): every workflow paths/paths-ignore pattern and
+      # every ci-changes.mjs path rule matches a tracked file (a stale filter
+      # silently stops a workflow from starting), and every relative Markdown
+      # link resolves. Runs here too so docs-only PRs get it.
+      - name: Check path references (workflow filters, Markdown links)
+        if: env.FE_LINT == 'true'
+        run: node scripts/internal/check-path-refs.mjs
+
       - name: Lint Markdown
         if: env.FE_LINT == 'true'
         run: pnpm run markdownlint

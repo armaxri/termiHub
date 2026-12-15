@@ -1,0 +1,315 @@
+#!/usr/bin/env node
+// Catch path references that point at nothing (#7645).
+//
+// A moved or deleted file leaves references behind that no tool complains
+// about. Two kinds fail silently, so this check fails for them instead:
+//
+//   1. A GitHub workflow `on.<event>.paths` / `paths-ignore` pattern that
+//      matches no tracked file. The workflow then simply stops starting for the
+//      changes it was meant to catch, without any error. The path rules in
+//      ci-changes.mjs (`PATH_RULES`) are checked the same way.
+//   2. A relative Markdown link (to a file or a folder) in a tracked `*.md`
+//      file whose target does not exist. CHANGELOG.md and docs/changes/ are
+//      history and may name paths that are gone, so they are skipped.
+//
+// A pattern that matches nothing on purpose (a future-proof trigger) goes in
+// ALLOWED_UNMATCHED below, with the reason.
+//
+// Usage: node scripts/internal/check-path-refs.mjs [--root <repo-dir>]
+// The pure helpers are exported for unit testing (check-path-refs.test.mjs),
+// which also runs the check against the real repo.
+
+import { execFileSync } from "child_process";
+import { readFileSync } from "fs";
+import { fileURLToPath } from "url";
+import path from "path";
+import { parse as parseYaml } from "yaml";
+import { isMainModule } from "./is-main-module.mjs";
+import { PATH_RULES } from "./ci-changes.mjs";
+
+/** Repository root, derived from this file's location (scripts/internal/). */
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/**
+ * Path patterns allowed to match no tracked file, with the reason. Keys are the
+ * pattern text, so the entry applies wherever that pattern appears.
+ */
+export const ALLOWED_UNMATCHED = {
+  // The repo pins its toolchain in .github/rust-version; a rust-toolchain file
+  // would override it, so the triggers watch for one being added.
+  "rust-toolchain*": "future-proof: a rust-toolchain file would change every Rust build",
+  // security-audit.yml: notices:check fails on a bundled font without a license
+  // entry (#4357), so a font in any of these formats must trigger it.
+  ...Object.fromEntries(
+    ["src", "public"].flatMap((dir) =>
+      ["woff2", "woff", "ttf", "otf"].map((ext) => [
+        `${dir}/**/*.${ext}`,
+        "future-proof: any bundled font format",
+      ])
+    )
+  ),
+};
+
+/** Markdown files skipped by the link check: history that may name removed paths. */
+const SKIPPED_MARKDOWN = [/^CHANGELOG\.md$/, /^docs\/changes\//];
+
+/** Workflow trigger events whose `paths` filters are checked. */
+const PATH_EVENTS = ["push", "pull_request", "pull_request_target"];
+
+/**
+ * Turn a GitHub Actions path filter into a RegExp. Supports `**` (any number
+ * of path segments, also none for a leading `** /`), `*` (within one segment),
+ * `?` (one character), `[...]` character classes and the `+` quantifier.
+ *
+ * @param {string} glob - the filter pattern, without a leading `!`.
+ * @returns {RegExp}
+ */
+export function globToRegExp(glob) {
+  let out = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*" && glob[i + 1] === "*") {
+      if (glob[i + 2] === "/") {
+        out += "(?:.*/)?";
+        i += 2;
+      } else {
+        out += ".*";
+        i += 1;
+      }
+    } else if (c === "*") {
+      out += "[^/]*";
+    } else if (c === "?") {
+      out += "[^/]";
+    } else if (c === "+") {
+      out += "+";
+    } else if (c === "[") {
+      const end = glob.indexOf("]", i + 1);
+      if (end < 0) {
+        out += "\\[";
+      } else {
+        out += glob.slice(i, end + 1);
+        i = end;
+      }
+    } else {
+      out += c.replace(/[.^${}()|\\/]/g, "\\$&");
+    }
+  }
+  return new RegExp(`^${out}$`);
+}
+
+/**
+ * Collect every `paths` / `paths-ignore` pattern of a workflow.
+ *
+ * @param {string} text - the workflow YAML.
+ * @returns {{ event: string, key: string, pattern: string }[]}
+ */
+export function workflowPathFilters(text) {
+  const doc = parseYaml(text) ?? {};
+  // YAML 1.1 readers turn a bare `on:` key into `true`; the yaml package keeps
+  // it as the string "on", but accept both.
+  const on = doc.on ?? doc[true];
+  if (!on || typeof on !== "object" || Array.isArray(on)) return [];
+  const filters = [];
+  for (const event of PATH_EVENTS) {
+    const trigger = on[event];
+    if (!trigger || typeof trigger !== "object") continue;
+    for (const key of ["paths", "paths-ignore"]) {
+      for (const pattern of trigger[key] ?? []) {
+        filters.push({ event, key, pattern: String(pattern) });
+      }
+    }
+  }
+  return filters;
+}
+
+/**
+ * Find the workflow path filters that match no tracked file.
+ *
+ * @param {Record<string, string>} workflows - workflow path -> YAML text.
+ * @param {string[]} tracked - tracked repo-relative paths.
+ * @param {Record<string, string>} [allowed] - patterns allowed to match nothing.
+ * @returns {string[]} problems.
+ */
+export function staleWorkflowFilters(workflows, tracked, allowed = ALLOWED_UNMATCHED) {
+  const problems = [];
+  for (const [file, text] of Object.entries(workflows)) {
+    for (const { event, key, pattern } of workflowPathFilters(text)) {
+      const glob = pattern.startsWith("!") ? pattern.slice(1) : pattern;
+      if (Object.hasOwn(allowed, glob)) continue;
+      const re = globToRegExp(glob);
+      if (!tracked.some((f) => re.test(f))) {
+        problems.push(`${file}: on.${event}.${key} '${pattern}' matches no tracked file`);
+      }
+    }
+  }
+  return problems;
+}
+
+/**
+ * Find the ci-changes.mjs path rules that match no tracked file: a root
+ * (`dir/`) no tracked file lies under, or a file that is not tracked.
+ *
+ * @param {Record<string, string[]>} rules - rule name -> roots/files (PATH_RULES).
+ * @param {string[]} tracked - tracked repo-relative paths.
+ * @param {Record<string, string>} [allowed] - entries allowed to match nothing.
+ * @returns {string[]} problems.
+ */
+export function staleChangeRules(rules, tracked, allowed = ALLOWED_UNMATCHED) {
+  const problems = [];
+  const files = new Set(tracked);
+  for (const [name, entries] of Object.entries(rules)) {
+    for (const entry of entries) {
+      if (Object.hasOwn(allowed, entry)) continue;
+      const hit = entry.endsWith("/") ? tracked.some((f) => f.startsWith(entry)) : files.has(entry);
+      if (!hit) {
+        problems.push(
+          `scripts/internal/ci-changes.mjs: ${name} '${entry}' matches no tracked file`
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+/**
+ * Blank out fenced code blocks, inline code spans and HTML comments so links
+ * shown as examples are not checked. Line structure is kept.
+ *
+ * @param {string} text - Markdown.
+ * @returns {string[]} lines.
+ */
+export function proseLines(text) {
+  const lines = text.split(/\r?\n/);
+  let fence = null;
+  let comment = false;
+  return lines.map((line) => {
+    if (fence) {
+      if (line.trimStart().startsWith(fence)) fence = null;
+      return "";
+    }
+    const open = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (open) {
+      fence = open[1];
+      return "";
+    }
+    let out = line;
+    if (comment) {
+      const end = out.indexOf("-->");
+      if (end < 0) return "";
+      out = out.slice(end + 3);
+      comment = false;
+    }
+    out = out.replace(/<!--.*?-->/g, "");
+    const start = out.indexOf("<!--");
+    if (start >= 0) {
+      out = out.slice(0, start);
+      comment = true;
+    }
+    return out.replace(/(`+)[\s\S]*?\1/g, "");
+  });
+}
+
+/** `[text](target "title")` and `![alt](target)`; the target may be `<...>`. */
+const INLINE_LINK = /\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+["'(][^)]*)?\)/g;
+/** `[label]: target` reference definitions. */
+const REFERENCE_DEF = /^\s{0,3}\[(?:[^\]\\]|\\.)+\]:\s*(<[^>]*>|\S+)/;
+
+/**
+ * Extract the relative link targets of a Markdown file.
+ *
+ * @param {string} text - Markdown.
+ * @returns {{ target: string, line: number }[]} targets without `#fragment`.
+ */
+export function relativeLinks(text) {
+  const links = [];
+  proseLines(text).forEach((line, index) => {
+    const raw = [...line.matchAll(INLINE_LINK)].map((m) => m[1]);
+    const def = REFERENCE_DEF.exec(line);
+    if (def) raw.push(def[1]);
+    for (let target of raw) {
+      target = target.replace(/^<|>$/g, "");
+      if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("//")) continue;
+      target = target.replace(/[?#].*$/, "");
+      if (target === "") continue;
+      try {
+        target = decodeURIComponent(target);
+      } catch {
+        // Keep the raw form; it then fails to resolve and is reported.
+      }
+      links.push({ target, line: index + 1 });
+    }
+  });
+  return links;
+}
+
+/**
+ * Find the relative Markdown links whose target is neither a tracked file nor
+ * a folder holding one.
+ *
+ * @param {Record<string, string>} docs - Markdown path -> text.
+ * @param {string[]} tracked - tracked repo-relative paths.
+ * @returns {string[]} problems.
+ */
+export function brokenMarkdownLinks(docs, tracked) {
+  const files = new Set(tracked);
+  const dirs = new Set([""]);
+  for (const f of tracked) {
+    for (let at = f.indexOf("/"); at >= 0; at = f.indexOf("/", at + 1)) dirs.add(f.slice(0, at));
+  }
+  const problems = [];
+  for (const [doc, text] of Object.entries(docs)) {
+    if (SKIPPED_MARKDOWN.some((re) => re.test(doc))) continue;
+    for (const { target, line } of relativeLinks(text)) {
+      const resolved = target.startsWith("/")
+        ? path.posix.normalize(target.slice(1))
+        : path.posix.join(path.posix.dirname(doc), target);
+      const clean = resolved.replace(/\/+$/, "").replace(/^\.$/, "");
+      if (clean.startsWith("../") || clean === "..") {
+        problems.push(`${doc}:${line}: link '${target}' points outside the repository`);
+      } else if (!files.has(clean) && !dirs.has(clean)) {
+        problems.push(`${doc}:${line}: link '${target}' does not exist`);
+      }
+    }
+  }
+  return problems;
+}
+
+/**
+ * Run both checks against a checkout.
+ *
+ * @param {string} root - repository root.
+ * @returns {string[]} problems.
+ */
+export function checkRepo(root) {
+  const tracked = execFileSync("git", ["ls-files", "-z"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  })
+    .split("\0")
+    .filter(Boolean);
+  const read = (f) => readFileSync(path.join(root, f), "utf8");
+  const workflows = Object.fromEntries(
+    tracked.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f)).map((f) => [f, read(f)])
+  );
+  const docs = Object.fromEntries(
+    tracked.filter((f) => f.endsWith(".md")).map((f) => [f, read(f)])
+  );
+  return [
+    ...staleWorkflowFilters(workflows, tracked),
+    ...staleChangeRules(PATH_RULES, tracked),
+    ...brokenMarkdownLinks(docs, tracked),
+  ];
+}
+
+if (isMainModule(import.meta.url)) {
+  const at = process.argv.indexOf("--root");
+  const root = at >= 0 ? path.resolve(process.argv[at + 1]) : DEFAULT_ROOT;
+  const problems = checkRepo(root);
+  if (problems.length > 0) {
+    console.error("Stale path references (see scripts/internal/check-path-refs.mjs):");
+    for (const problem of problems) console.error(`  ${problem}`);
+    process.exit(1);
+  }
+  console.log("Path references OK: workflow path filters and Markdown links resolve.");
+}

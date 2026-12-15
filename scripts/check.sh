@@ -215,6 +215,16 @@ else
 fi
 
 echo ""
+echo "=== Path references (workflow path filters, Markdown links) ==="
+# Every workflow paths/paths-ignore pattern and ci-changes.mjs rule matches a
+# tracked file, and every relative Markdown link resolves (#7645).
+if node scripts/internal/check-path-refs.mjs; then
+    echo "PASS"
+else
+    FAILED=1
+fi
+
+echo ""
 echo "=== ADR-14 projection region list ==="
 # Every registered projection region is named in ADR-14's status paragraph (#4586).
 if node scripts/internal/check-adr14-regions.mjs; then
