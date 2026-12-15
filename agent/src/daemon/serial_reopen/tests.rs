@@ -577,3 +577,63 @@ async fn line_control_follows_the_reopened_port() {
     let reopened = h.reopen.serial_line_control().expect("the reopened port's");
     assert!(!Arc::ptr_eq(&first, &reopened));
 }
+
+/// #7602: the moment `reconnected` is visible, a write goes to the reopened
+/// port. The desktop types as soon as it hears the step; the port used to be
+/// put in place only after it was published, so a write in between found no
+/// port and was dropped (the first echo after a replug never came back).
+/// This drives one reopen loop to its end and checks the wrapper's port at
+/// the very point the step is out, with nothing run in between.
+#[tokio::test(start_paused = true)]
+async fn the_port_is_in_place_when_reconnected_is_published() {
+    let probe = Arc::new(FakeProbe::default());
+    probe.set(PORT, Some(identity("S1")));
+    let opens: SharedOpens = Arc::default();
+    let factory_opens = Arc::clone(&opens);
+    let factory: ConnectionFactory = Arc::new(move || {
+        Box::new(FakeSerial {
+            opens: Arc::clone(&factory_opens),
+            index: None,
+            rx: Mutex::new(None),
+            line: None,
+        }) as Box<dyn ConnectionType>
+    });
+    let (output_tx, _output_rx) = mpsc::channel(OUTPUT_CHANNEL_CAPACITY);
+    let (status_tx, mut status) = watch::channel(None);
+    let inner: Arc<Mutex<Option<Box<dyn ConnectionType>>>> = Arc::new(Mutex::new(None));
+    let mut supervisor = Supervisor {
+        factory,
+        probe: probe.clone(),
+        policy: BackoffConfig {
+            jitter_ratio: 0.0,
+            ..RECONNECT_POLICY
+        },
+        jitter: Box::new(|| 0.0),
+        inner: Arc::clone(&inner),
+        output_tx,
+        status_tx: Arc::new(status_tx),
+        end_cause: EndCauseSlot::new(),
+        cancel: CancellationToken::new(),
+        settings: json!({ "port": PORT, "baudRate": 115200 }),
+        configured: Some(PORT.to_string()),
+        remembered: Some(identity("S1")),
+        seq: 0,
+    };
+
+    let reopened = supervisor.reopen(PORT).await;
+    assert!(reopened.is_some(), "the port reopens");
+    let published = status.borrow_and_update().clone().expect("a step");
+    assert!(published.is_reconnected(), "{published:?}");
+
+    // What `SerialReopen::write` does with the desktop's first keystrokes.
+    let wrote = inner
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|conn| conn.write(b"back1\r"));
+    assert!(
+        matches!(wrote, Some(Ok(()))),
+        "a write right after `reconnected` must reach the reopened port"
+    );
+    assert_eq!(opens.lock().unwrap().writes, vec![(0, b"back1\r".to_vec())]);
+}
