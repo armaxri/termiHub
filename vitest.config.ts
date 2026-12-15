@@ -19,7 +19,7 @@ const config = defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     // tests/visual is the Playwright rendered visual check (#4712), not vitest.
-    exclude: ["tests/e2e/**", "tests/visual/**", "node_modules/**"],
+    exclude: ["tests/visual/**", "node_modules/**"],
     // The default 5000ms testTimeout is too tight for the React-DOM `createRoot`
     // component tests when the runner is starved: the Windows CI job has been seen
     // spending 240s+ just on environment setup, leaving otherwise-instant tests

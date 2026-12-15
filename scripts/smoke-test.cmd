@@ -210,7 +210,7 @@ exit /b 0
 echo Usage: %~nx0 ^<app-path^> [--help]
 echo.
 echo   ^<app-path^>  Path to the built termiHub binary (.exe)
-echo               Example: src-tauri\target\release\termihub.exe
+echo               Example: target\release\termihub.exe
 echo.
 echo Options:
 echo   --help, -h  Show this help message
