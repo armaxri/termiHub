@@ -6,6 +6,7 @@
 use std::io::Write;
 
 use super::*;
+#[cfg(unix)]
 use crate::files::{FileBrowser, LocalFileBrowser};
 
 fn dir() -> tempfile::TempDir {

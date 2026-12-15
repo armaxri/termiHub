@@ -7,7 +7,9 @@ import type { FileEntry } from "@/types/connection";
 import { frontendDurableInfo, frontendLog } from "@/utils/frontendLog";
 import {
   describeEntries,
+  caseVariantNames,
   findNameConflicts,
+  localNamesIgnoreCase,
   isAlreadyExistsError,
   keepBothName,
   planFileDrop,
@@ -30,6 +32,11 @@ export interface PendingFileMoveConflict {
    * than a one-shot move/copy of `entries`.
    */
   fromClipboard?: boolean;
+  /**
+   * The existing spelling each entry replaces on a case-insensitive local
+   * destination, by the entry's path (#7728); confirming writes it there.
+   */
+  destNames?: Record<string, string>;
 }
 
 /**
@@ -234,7 +241,13 @@ export function useFileMoveTransfer({
   const batchAnswerRef = useRef<((answer: FileBatchAnswer) => void) | null>(null);
 
   const execute = useCallback(
-    async (entries: FileEntry[], destDir: string, operation: FileTransferOperation) => {
+    async (
+      entries: FileEntry[],
+      destDir: string,
+      operation: FileTransferOperation,
+      destNames?: Record<string, string>,
+      overwrite = false
+    ) => {
       if (mode === "none" || entries.length === 0) return;
       const sourceMode = mode;
       const clipboard: FileClipboard = {
@@ -245,7 +258,13 @@ export function useFileMoveTransfer({
         terminalSessionId: sourceMode === "session" ? sessionId : null,
       };
       const verb = operation === "move" ? "Move" : "Copy";
-      const options: PasteOptions = { clipboard, destDir, verb };
+      const options: PasteOptions = {
+        clipboard,
+        destDir,
+        verb,
+        ...(destNames && { destNames }),
+        ...(overwrite && { overwrite }),
+      };
       // Durable (#4110): a drag that reaches the engine must leave a trace in
       // termihub.log, so a "nothing moved" failure tells drop-never-arrived apart
       // from transfer-ran.
@@ -284,6 +303,23 @@ export function useFileMoveTransfer({
     [listDestination]
   );
 
+  /**
+   * The names of `entries` that `names` already holds, and the existing
+   * spelling each replaces. A local folder on macOS or Windows compares names
+   * without case (#7728), so Readme.md replaces README.md there.
+   */
+  const conflictsIn = useCallback(
+    (entries: FileEntry[], names: string[] | null) => {
+      if (names === null) return { conflicts: null, destNames: undefined };
+      const ignoreCase = mode === "local" && localNamesIgnoreCase();
+      const conflicts = findNameConflicts(entries, names, ignoreCase);
+      const variants = ignoreCase ? caseVariantNames(entries, names) : {};
+      const destNames = Object.keys(variants).length > 0 ? variants : undefined;
+      return { conflicts, destNames };
+    },
+    [mode]
+  );
+
   const requestTransfer = useCallback(
     async (
       entries: FileEntry[],
@@ -309,7 +345,7 @@ export function useFileMoveTransfer({
         return;
       }
       const names = await listDestinationNames(destDir);
-      const conflicts = names === null ? null : findNameConflicts(plan.entries, names);
+      const { conflicts, destNames } = conflictsIn(plan.entries, names);
       if (conflicts === null || conflicts.length > 0) {
         frontendDurableInfo(
           "file_browser",
@@ -318,12 +354,12 @@ export function useFileMoveTransfer({
         );
         // Never replace (or blindly write into an unverifiable destination)
         // without the user's say-so.
-        setPendingConflict({ entries: plan.entries, destDir, operation, conflicts });
+        setPendingConflict({ entries: plan.entries, destDir, operation, conflicts, destNames });
         return;
       }
       await execute(plan.entries, destDir, operation);
     },
-    [mode, sessionId, listDestinationNames, execute]
+    [mode, sessionId, listDestinationNames, conflictsIn, execute]
   );
 
   const requestPaste = useCallback(
@@ -356,9 +392,16 @@ export function useFileMoveTransfer({
         entries = plan.entries;
       }
       const names = await listDestinationNames(destDir);
-      const conflicts = names === null ? null : findNameConflicts(entries, names);
+      const { conflicts, destNames } = conflictsIn(entries, names);
       if (conflicts === null || conflicts.length > 0) {
-        setPendingConflict({ entries, destDir, operation, conflicts, fromClipboard: true });
+        setPendingConflict({
+          entries,
+          destDir,
+          operation,
+          conflicts,
+          fromClipboard: true,
+          destNames,
+        });
         return;
       }
       frontendLog(
@@ -367,7 +410,7 @@ export function useFileMoveTransfer({
       );
       await pasteEntry({ destDir });
     },
-    [mode, sessionId, pasteEntry, listDestinationNames]
+    [mode, sessionId, pasteEntry, listDestinationNames, conflictsIn]
   );
 
   /** Settle a pending write's `requestWrite` promise (the prompt is done with it). */
@@ -631,11 +674,13 @@ export function useFileMoveTransfer({
       settlePendingWrite();
       return;
     }
+    // Only this confirmed Replace lets the transfer write over a file (#7734).
     if (pending.fromClipboard) {
-      await pasteEntry({ destDir: pending.destDir });
+      const { destDir, destNames } = pending;
+      await pasteEntry({ destDir, ...(destNames && { destNames }), overwrite: true });
       return;
     }
-    await execute(pending.entries, pending.destDir, pending.operation);
+    await execute(pending.entries, pending.destDir, pending.operation, pending.destNames, true);
   }, [pendingConflict, execute, pasteEntry, attemptWrite, settlePendingWrite, answerBatch]);
 
   const cancelConflict = useCallback(() => {

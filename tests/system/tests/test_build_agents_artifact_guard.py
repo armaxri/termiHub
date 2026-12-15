@@ -47,6 +47,7 @@ REPO_FILES = (
     "crates/agent/src/test_parent_watchdog.rs",
     "crates/agent/src/io/tcp.rs",
     "crates/agent/src/update/test_hook.rs",
+    "crates/agent/src/test_read_gate.rs",
 )
 
 #: A fake ``cross``/``cargo build``: copies ``$FAKE_AGENT`` to where cargo would

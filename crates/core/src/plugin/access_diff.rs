@@ -55,13 +55,20 @@ pub struct AccessDelta {
     pub permissions: Vec<PluginPermission>,
     /// Folders, sorted by [`folder`](AccessDiffPath::folder).
     pub filesystem_paths: Vec<AccessDiffPath>,
+    /// Read-only folders (`filesystemReadPaths`, #7698), sorted the same way.
+    /// Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<AccessDiffPath>>", optional))]
+    pub filesystem_read_paths: Vec<AccessDiffPath>,
 }
 
 impl AccessDelta {
     /// Whether this side lists nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.permissions.is_empty() && self.filesystem_paths.is_empty()
+        self.permissions.is_empty()
+            && self.filesystem_paths.is_empty()
+            && self.filesystem_read_paths.is_empty()
     }
 }
 
@@ -176,21 +183,31 @@ fn delta(
         .iter()
         .filter(|f| !other.filesystem_paths.contains(f))
         .map(|folder| AccessDiffPath {
-            declared: declared_for(folder, manifest, bases),
+            declared: declared_for(folder, &manifest.filesystem_paths, bases),
+            folder: folder.clone(),
+        })
+        .collect();
+    let filesystem_read_paths = side
+        .filesystem_read_paths
+        .iter()
+        .filter(|f| !other.filesystem_read_paths.contains(f))
+        .map(|folder| AccessDiffPath {
+            declared: declared_for(folder, &manifest.filesystem_read_paths, bases),
             folder: folder.clone(),
         })
         .collect();
     AccessDelta {
         permissions,
         filesystem_paths,
+        filesystem_read_paths,
     }
 }
 
-/// The first `filesystemPaths` entry of `manifest` that canonicalises to
-/// `folder` exactly as [`ApprovedAccess::from_manifest_with_bases`] does.
-fn declared_for(folder: &str, manifest: &PluginManifest, bases: &PlaceholderBases) -> String {
-    manifest
-        .filesystem_paths
+/// The first entry of `declared` (a manifest's `filesystemPaths` or
+/// `filesystemReadPaths`) that canonicalises to `folder` exactly as
+/// [`ApprovedAccess::from_manifest_with_bases`] does.
+fn declared_for(folder: &str, declared: &[String], bases: &PlaceholderBases) -> String {
+    declared
         .iter()
         .find(|p| canonical_folder(p, bases) == folder)
         .cloned()

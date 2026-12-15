@@ -1007,6 +1007,57 @@ jobs:
         working-directory: crates/plugin-runner/fuzz
         run: cargo clippy --all-targets -- -D warnings
 
+  # The agent wire fuzz crate (#7665), the twin of plugin-fuzz-check above.
+  # crates/agent/fuzz is excluded from the workspace (libfuzzer-sys, its own
+  # lockfile) and fuzzes the app <-> agent parsers: core's NDJSON readers and
+  # log side-band, the agent's request pre-parsers and daemon frame codec (its
+  # `fuzz-api` library surface), and the desktop's JSON-RPC line parser, which
+  # it compiles from app/src-tauri/src/terminal/jsonrpc.rs. Its only other
+  # consumer is the scheduled plugin-sandbox-nightly.yml fuzz run, so a change
+  # that breaks it would otherwise surface a night late. Gated on the `agent`
+  # area: the crate builds from the agent and everything the agent builds from.
+  # (A change to jsonrpc.rs alone does not set `agent`; develop's push run and
+  # the nightly still build it.) Stable toolchain, own target dir and cache key,
+  # as for the plugin fuzz crate.
+  agent-fuzz-check:
+    name: Agent Wire Fuzz Crate (stable check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.agent != 'false' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          components: rustfmt, clippy
+
+      # Seed the uncommitted fuzz lockfile from the workspace one, so the deps it
+      # shares with the agent resolve to the reviewed workspace versions.
+      - name: Seed the fuzz lockfile from the workspace
+        run: cp Cargo.lock crates/agent/fuzz/Cargo.lock
+
+      - name: Cache the fuzz crate build
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: crates/agent/fuzz
+          # Reader/writer split, same as rust-quality: PRs restore, pushes save.
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
+
+      # `cargo fmt --all` at the root does not reach an excluded crate.
+      - name: Check fuzz crate formatting
+        working-directory: crates/agent/fuzz
+        run: cargo fmt -- --check
+
+      - name: Clippy the fuzz crate (lib, gen-seeds, fuzz targets)
+        working-directory: crates/agent/fuzz
+        run: cargo clippy --all-targets -- -D warnings
+
   # Shell-script quality: static analysis + cross-platform parity + headless
   # smoke.
   #
@@ -1557,7 +1608,8 @@ jobs:
           tmp="$(cygpath -u "$RUNNER_TEMP")"
           bin="$tmp/cil-stubs" extra="$tmp/cil-stubs-extra" fake="$tmp/cil-repo"
           mkdir -p "$bin" "$extra" "$fake/scripts/internal" "$fake/node_modules" \
-            "$fake/target/plugin-dist" "$fake/crates/rdp-sidecar" "$fake/crates/plugin-runner/fuzz"
+            "$fake/target/plugin-dist" "$fake/crates/rdp-sidecar" "$fake/crates/plugin-runner/fuzz" \
+            "$fake/crates/agent/fuzz"
           cp scripts/ci-local.cmd "$fake/scripts/"
           cp scripts/internal/ci-local.mjs scripts/internal/is-main-module.mjs "$fake/scripts/internal/"
           cp Cargo.lock "$fake/"
@@ -2418,6 +2470,7 @@ jobs:
       - terminal-glyph-checks
       - bundle-size
       - plugin-fuzz-check
+      - agent-fuzz-check
       - shellcheck
       - actionlint
       - cmd-scripts-windows
@@ -2483,6 +2536,7 @@ jobs:
       - changes
       - rust-quality
       - plugin-fuzz-check
+      - agent-fuzz-check
       - rdp-sidecar-quality
       - frontend-quality
       - shellcheck

@@ -172,6 +172,11 @@ pub struct PersistedTransfer {
     /// connection and re-checks the route before resuming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub graphical: Option<PersistedGraphicalTarget>,
+    /// The user did not confirm replacing an existing destination (#7734):
+    /// a relaunch keeps refusing to write over one. Absent (`false`) for a
+    /// transfer that may replace and for records written before it existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_clobber: bool,
 }
 
 /// The persisted identity of a graphical session's file side channel (#4205).
@@ -516,7 +521,27 @@ mod tests {
             saved_connection_id: None,
             agent: None,
             graphical: None,
+            no_clobber: false,
         }
+    }
+
+    /// The no-clobber decision (#7734) round-trips, so a transfer relaunched
+    /// after a restart still refuses to replace a file the user never
+    /// confirmed replacing; a record written before it existed loads as a
+    /// transfer that may replace (what it was started as).
+    #[test]
+    fn no_clobber_round_trips_and_old_records_still_load() {
+        let mut entry = sample("t1", PersistedTransferStatus::Paused);
+        entry.no_clobber = true;
+        let json = serde_json::to_string(&entry).unwrap();
+        assert!(json.contains("\"noClobber\":true"), "{json}");
+        let parsed: PersistedTransfer = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, entry);
+
+        let legacy = serde_json::to_string(&sample("t2", PersistedTransferStatus::Paused)).unwrap();
+        assert!(!legacy.contains("noClobber"), "absent field is not written");
+        let parsed: PersistedTransfer = serde_json::from_str(&legacy).unwrap();
+        assert!(!parsed.no_clobber);
     }
 
     /// The saved-connection reference (#3876) round-trips, and a record written

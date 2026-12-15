@@ -37,14 +37,28 @@ pub fn sftp_cancel_transfer(transfer_id: String, registry: State<'_, TransferReg
 /// skipped special files. WSL paths reach this as their host `\\wsl$` UNC
 /// paths, so a local ↔ WSL copy takes the same route. See
 /// [`crate::files::local_copy`].
+///
+/// `overwrite` is `true` only once the user confirmed replacing what is at
+/// `dest_path` (#7743). Otherwise an existing destination — also one spelled
+/// in another case in a folder that does not tell names apart by case — is
+/// refused as already existing before anything is written, and a queued file
+/// never replaces one that appeared meanwhile.
 #[tauri::command]
 pub async fn local_copy_start(
     src_path: String,
     dest_path: String,
+    overwrite: Option<bool>,
     registry: State<'_, TransferRegistry>,
     app_handle: tauri::AppHandle,
 ) -> Result<crate::files::local_copy::LocalCopyStarted, TerminalError> {
-    crate::files::local_copy::start(src_path, dest_path, &registry, &app_handle).await
+    crate::files::local_copy::start(
+        src_path,
+        dest_path,
+        overwrite.unwrap_or(false),
+        &registry,
+        &app_handle,
+    )
+    .await
 }
 
 /// Return the current user's home directory path.

@@ -100,6 +100,7 @@ mod tests {
             saved_connection_id: None,
             agent: None,
             graphical: None,
+            no_clobber: false,
         }
     }
 

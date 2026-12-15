@@ -139,8 +139,8 @@ describe("FileBrowser — Upload several files at once (#6165)", () => {
     await click((await findFileBrowserAction("file-browser-upload"))!);
     await flushAsync();
     expect(uploads()).toEqual([
-      { sessionId: "ssh-1", localPath: "/tmp/a.txt", remotePath: "/srv/a.txt" },
-      { sessionId: "ssh-1", localPath: "/tmp/b.txt", remotePath: "/srv/b.txt" },
+      { sessionId: "ssh-1", localPath: "/tmp/a.txt", remotePath: "/srv/a.txt", overwrite: false },
+      { sessionId: "ssh-1", localPath: "/tmp/b.txt", remotePath: "/srv/b.txt", overwrite: false },
     ]);
   });
 
@@ -154,7 +154,12 @@ describe("FileBrowser — Upload several files at once (#6165)", () => {
     await click(byTestId("file-move-conflict-skip"));
     await flushAsync();
     expect(uploads()).toEqual([
-      { sessionId: "ssh-1", localPath: "/tmp/other.txt", remotePath: "/srv/other.txt" },
+      {
+        sessionId: "ssh-1",
+        localPath: "/tmp/other.txt",
+        remotePath: "/srv/other.txt",
+        overwrite: false,
+      },
     ]);
   });
 });

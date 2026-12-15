@@ -1,0 +1,81 @@
+[package]
+name = "termihub-agent-fuzz"
+version = "0.0.0"
+description = "cargo-fuzz targets for the app <-> agent wire parsers (#7665)"
+edition = "2021"
+publish = false
+
+# Deliberately NOT a member of the root workspace (see the root Cargo.toml
+# `exclude`), like crates/plugin-runner/fuzz: `libfuzzer-sys` needs a nightly
+# toolchain with `-Zsanitizer=address`, and its dependencies must not leak into
+# the workspace build, lockfile, cargo-deny graph or cargo-machete scan. The
+# empty `[workspace]` table makes this crate its own workspace root, so its
+# (uncommitted) Cargo.lock and target/ stay under crates/agent/fuzz/.
+[workspace]
+members = ["."]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+libfuzzer-sys = "0.4"
+serde_json = "1"
+tokio = { version = "1", features = ["io-util"] }
+# The pre-parsers and the daemon frame codec come from the agent's `fuzz-api`
+# library surface; the agent's own default features (ftp) are not needed.
+termihub-agent = { path = "..", default-features = false, features = ["fuzz-api"] }
+termihub-core = { path = "../../core" }
+
+# Shared helpers: chunked readers, the allocation probe and one checker per target.
+[lib]
+name = "agent_wire_fuzz"
+path = "src/lib.rs"
+
+# Writes seed inputs for every target from real wire examples.
+[[bin]]
+name = "gen-seeds"
+path = "src/bin/gen_seeds.rs"
+test = false
+doc = false
+
+# The desktop's NDJSON splitting of agent stdout, and the agent's resumable
+# line reader: chunking never changes the lines, the cap bounds memory.
+[[bin]]
+name = "ndjson_split"
+path = "fuzz_targets/ndjson_split.rs"
+test = false
+doc = false
+bench = false
+
+# The desktop parsing a JSON-RPC line from the agent.
+[[bin]]
+name = "desktop_parse_message"
+path = "fuzz_targets/desktop_parse_message.rs"
+test = false
+doc = false
+bench = false
+
+# The desktop classifying an agent stderr line (the log side-band).
+[[bin]]
+name = "log_frame"
+path = "fuzz_targets/log_frame.rs"
+test = false
+doc = false
+bench = false
+
+# The agent's request pre-parsers agree with jsonrpsee.
+[[bin]]
+name = "agent_peek_consistency"
+path = "fuzz_targets/agent_peek_consistency.rs"
+test = false
+doc = false
+bench = false
+
+# The agent reading session-daemon frames.
+[[bin]]
+name = "daemon_frame"
+path = "fuzz_targets/daemon_frame.rs"
+test = false
+doc = false
+bench = false

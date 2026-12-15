@@ -231,6 +231,35 @@ fn path_params(path: &str) -> (Option<String>, String) {
     (None, path.to_string())
 }
 
+/// One page per `connection.files.list` request on the agent host (#7736);
+/// an agent from before paging answers the whole folder without a cursor.
+#[async_trait::async_trait]
+impl termihub_core::files::PagedListing for AgentHostFiles {
+    async fn list_dir_page(
+        &self,
+        path: &str,
+        page: termihub_core::files::PageRequest,
+    ) -> Result<termihub_core::files::ListPage, FileError> {
+        let (connection_id, path) = path_params(path);
+        let (cursor, limit) = page.to_wire();
+        let value = self
+            .call(
+                CONNECTION_FILES_LIST,
+                FilesListParams {
+                    connection_id,
+                    path,
+                    cursor,
+                    limit: Some(limit),
+                },
+            )
+            .await?;
+        parse::<FilesListResult>(value).map(|r| termihub_core::files::ListPage {
+            entries: r.entries,
+            next_cursor: r.next_cursor,
+        })
+    }
+}
+
 /// The agent host's own file system, browsed through the agent's host-level
 /// `connection.files.*` service: every request carries **no**
 /// `connectionId`.
@@ -244,6 +273,8 @@ impl FileBrowser for AgentHostFiles {
                 FilesListParams {
                     connection_id,
                     path,
+                    cursor: None,
+                    limit: None,
                 },
             )
             .await?;
@@ -411,6 +442,10 @@ impl FileBrowser for AgentHostFiles {
     }
 
     fn ranged(&self) -> Option<&dyn RangedFileAccess> {
+        Some(self)
+    }
+
+    fn paged_listing(&self) -> Option<&dyn termihub_core::files::PagedListing> {
         Some(self)
     }
 

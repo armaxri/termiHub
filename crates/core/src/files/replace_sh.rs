@@ -71,6 +71,7 @@ exec mv -f "$1" "$2""#;
 /// the way. A destination that has turned into a link or a second name
 /// between the plan and the swap (`refused`) is written in place from the
 /// finished partial.
+#[cfg(feature = "docker")]
 const WRITE_FILE_BODY: &str = r#"p=inplace
 if [ ! -e "$1" ] || [ -w "$1" ]; then p=$(plan "$1" "$2"); fi
 if [ "$p" = staged ]; then
@@ -92,6 +93,7 @@ base64 -d > "$1""#;
 /// the destination whole. A destination we may not write, a symbolic link,
 /// a file with another hard link, or a folder that refuses the partial is
 /// written in place, as before. Paths reach it only as quoted positionals.
+#[cfg(feature = "docker")]
 pub(crate) fn write_file_script() -> String {
     format!("plan() {{\n{PLAN_UPLOAD_SCRIPT}\n}}\nreplace() {{\n{REPLACE_SCRIPT}\n}}\n{WRITE_FILE_BODY}")
 }

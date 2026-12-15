@@ -198,8 +198,22 @@ impl TransferPersistenceManager {
             saved_connection_id: None,
             agent: None,
             graphical: None,
+            no_clobber: false,
         };
         let mut store = self.lock();
+        store.upsert(entry);
+        self.schedule_write(&store);
+    }
+
+    /// Record that a registered transfer must not replace an existing
+    /// destination (#7734), so a relaunch after a restart keeps refusing to.
+    /// A no-op for an unknown id (never fabricates a record).
+    pub fn record_no_clobber(&self, transfer_id: &str) {
+        let mut store = self.lock();
+        let Some(mut entry) = store.get(transfer_id).cloned() else {
+            return;
+        };
+        entry.no_clobber = true;
         store.upsert(entry);
         self.schedule_write(&store);
     }
@@ -645,6 +659,34 @@ mod tests {
             rehydrated[0].local_path.as_deref(),
             Some("/home/user/data.csv"),
             "the destination path is persisted (not a credential)"
+        );
+    }
+
+    /// The no-clobber decision (#7734) survives progress checkpoints and
+    /// rehydration, so a relaunched transfer keeps it; recording it for an
+    /// unknown id never fabricates a record.
+    #[test]
+    fn no_clobber_survives_progress_and_rehydration() {
+        let (_d, m) = mgr();
+        register(&m, "t1");
+        register(&m, "t2");
+        m.record_no_clobber("t1");
+        m.record_no_clobber("ghost");
+        m.note_progress(
+            "t1",
+            PersistedTransferStatus::Active,
+            CHECKPOINT_BYTES + 1,
+            2048,
+            false,
+            None,
+        );
+        let mut rehydrated = m.load_incomplete_as_paused();
+        rehydrated.sort_by(|a, b| a.transfer_id.cmp(&b.transfer_id));
+        assert_eq!(rehydrated.len(), 2, "no record fabricated for `ghost`");
+        assert!(rehydrated[0].no_clobber);
+        assert!(
+            !rehydrated[1].no_clobber,
+            "only the transfer it was recorded for"
         );
     }
 

@@ -60,7 +60,8 @@ async fn sftp_end(config: SshConfig) -> RemoteCopyEndpoint {
         state: Arc::new(Mutex::new(Some(SftpState {
             session,
             _gateway: None,
-            sftp,
+            sftp: Arc::new(sftp),
+            lister: None,
         }))),
         identity: None,
         prompt_connection_name: None,

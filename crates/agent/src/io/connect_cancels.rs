@@ -11,10 +11,10 @@
 //! limit) answers `REQUEST_CANCELLED` as soon as it starts, without
 //! connecting.
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 
-use serde::Deserialize;
+use jsonrpsee::types::Request;
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
 use termihub_core::protocol::errors::INVALID_PARAMS;
 use termihub_core::protocol::methods::{
@@ -45,59 +45,44 @@ pub(super) enum Peeked {
     Other,
 }
 
-/// The method and id of a request line, with the params skipped unless the
-/// line is a `request.cancel`.
-#[derive(Deserialize)]
-struct Head<'a> {
-    #[serde(borrow, default)]
-    method: Option<Cow<'a, str>>,
-    #[serde(default)]
-    id: Option<Value>,
-}
-
-#[derive(Deserialize)]
-struct StopLine {
-    #[serde(default)]
-    params: Option<ServiceStopParams>,
-}
-
-#[derive(Deserialize)]
-struct CancelLine {
-    #[serde(default)]
-    params: Option<RequestCancelParams>,
-}
-
 impl Peeked {
-    /// Classify `line`. Cheap for the lines that matter least: a line that
-    /// names none of the four methods (terminal input, file chunks) is not
-    /// parsed.
+    /// Classify `line` by the method, id and params jsonrpsee dispatches
+    /// on (#7665), in any spelling it accepts. Cheap for the lines that
+    /// matter least: a line that names none of the four methods (terminal
+    /// input, file chunks) is not parsed. A method can only be spelled
+    /// without its name by `\u` escapes, so such a line is parsed too.
     pub(super) fn of(line: &str) -> Self {
-        if ![
-            CONNECTION_CREATE,
-            AGENT_SHUTDOWN,
-            REQUEST_CANCEL,
-            SERVICE_STOP,
-        ]
-        .iter()
-        .any(|m| line.contains(m))
+        if !line.contains("\\u")
+            && ![
+                CONNECTION_CREATE,
+                AGENT_SHUTDOWN,
+                REQUEST_CANCEL,
+                SERVICE_STOP,
+            ]
+            .iter()
+            .any(|m| line.contains(m))
         {
             return Self::Other;
         }
-        let Ok(head) = serde_json::from_str::<Head<'_>>(line) else {
+        let Ok(request) = serde_json::from_str::<Request<'_>>(line) else {
             return Self::Other;
         };
-        match (head.method.as_deref(), head.id) {
-            (Some(CONNECTION_CREATE), Some(id)) => Self::Create(key(&id)),
-            (Some(AGENT_SHUTDOWN), _) => Self::Shutdown,
-            (Some(REQUEST_CANCEL), Some(id)) => Self::Cancel {
-                id,
-                params: serde_json::from_str::<CancelLine>(line)
-                    .ok()
-                    .and_then(|l| l.params),
+        let params = request.params.as_deref().map(RawValue::get);
+        match request.method.as_ref() {
+            CONNECTION_CREATE => match serde_json::to_value(&request.id) {
+                Ok(id) => Self::Create(key(&id)),
+                Err(_) => Self::Other,
             },
-            (Some(SERVICE_STOP), _) => serde_json::from_str::<StopLine>(line)
-                .ok()
-                .and_then(|l| l.params)
+            AGENT_SHUTDOWN => Self::Shutdown,
+            REQUEST_CANCEL => match serde_json::to_value(&request.id) {
+                Ok(id) => Self::Cancel {
+                    id,
+                    params: params.and_then(|p| serde_json::from_str(p).ok()),
+                },
+                Err(_) => Self::Other,
+            },
+            SERVICE_STOP => params
+                .and_then(|p| serde_json::from_str::<ServiceStopParams>(p).ok())
                 .map_or(Self::Other, |p| Self::ServiceStop(p.instance_id)),
             _ => Self::Other,
         }

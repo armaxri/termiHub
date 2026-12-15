@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
   localMkdir: vi.fn(),
   localListDir: vi.fn(),
   sessionSupportsTransferQueue: vi.fn(),
+  sessionCreateSymlink: vi.fn(),
+  localCreateSymlink: vi.fn(),
 }));
 vi.mock("@/services/api", () => api);
 
@@ -42,8 +44,11 @@ const feedback = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/transferFeedback", () => feedback);
 
-const platform = vi.hoisted(() => ({ windows: false }));
-vi.mock("@/utils/platform", () => ({ isWindows: () => platform.windows }));
+const platform = vi.hoisted(() => ({ windows: false, mac: false }));
+vi.mock("@/utils/platform", () => ({
+  isWindows: () => platform.windows,
+  isMac: () => platform.mac,
+}));
 
 const ui = vi.hoisted(() => ({ toast: { failure: vi.fn() } }));
 vi.mock("@/components/ui", () => ui);
@@ -51,6 +56,7 @@ vi.mock("@/components/ui", () => ui);
 import {
   copyBetweenPanes,
   copyPaneEntry,
+  copyPaneFolder,
   downloadToLocal,
   probePaneRemote,
   startQueuedDownload,
@@ -70,11 +76,11 @@ const byteBased = { sessionId: "s1", queueCapable: false };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.sessionUpload.mockImplementation(async (_s, _l, _r, onRegistered) => {
+  api.sessionUpload.mockImplementation(async (_s, _l, _r, _o, onRegistered) => {
     onRegistered?.("t-up");
     return 1;
   });
-  api.sessionDownload.mockImplementation(async (_s, _r, _l, onRegistered) => {
+  api.sessionDownload.mockImplementation(async (_s, _r, _l, _o, onRegistered) => {
     onRegistered?.("t-down");
     return 1;
   });
@@ -93,6 +99,7 @@ describe("copyBetweenPanes", () => {
       "s1",
       "/home/me/a.txt",
       "/srv/a.txt",
+      false,
       expect.any(Function)
     );
     expect(feedback.seedTransferQueueRow).toHaveBeenCalledWith({
@@ -114,6 +121,7 @@ describe("copyBetweenPanes", () => {
       "s1",
       "/srv/b.log",
       "C:/Users/me/b.log",
+      false,
       expect.any(Function)
     );
     expect(feedback.seedTransferQueueRow).toHaveBeenCalledWith(
@@ -128,14 +136,14 @@ describe("copyBetweenPanes", () => {
       destDir: "/r",
       remote: byteBased,
     });
-    expect(api.sessionUploadLocalFile).toHaveBeenCalledWith("s1", "/l/a", "/r/a");
+    expect(api.sessionUploadLocalFile).toHaveBeenCalledWith("s1", "/l/a", "/r/a", false);
     await copyBetweenPanes({
       from: "remote",
       entries: [file("/r/b")],
       destDir: "/l",
       remote: byteBased,
     });
-    expect(api.sessionDownloadToLocalFile).toHaveBeenCalledWith("s1", "/r/b", "/l/b");
+    expect(api.sessionDownloadToLocalFile).toHaveBeenCalledWith("s1", "/r/b", "/l/b", false);
     expect(api.sessionUpload).not.toHaveBeenCalled();
     expect(api.sessionDownload).not.toHaveBeenCalled();
   });
@@ -196,7 +204,7 @@ describe("copyBetweenPanes", () => {
 describe("shared per-leg helpers (#3563)", () => {
   it("uploadLocalFile seeds the queue row and hands the transfer id on", async () => {
     const onRegistered = vi.fn();
-    const tracked = await uploadLocalFile(queued, "/l/a", "/r/a", onRegistered);
+    const tracked = await uploadLocalFile(queued, "/l/a", "/r/a", false, onRegistered);
     expect(tracked).toBe(true);
     expect(feedback.seedTransferQueueRow).toHaveBeenCalledWith({
       transferId: "t-up",
@@ -208,13 +216,13 @@ describe("shared per-leg helpers (#3563)", () => {
   });
 
   it("uploadLocalFile falls back to a backend byte copy and reports it untracked", async () => {
-    const tracked = await uploadLocalFile(byteBased, "/l/a", "/r/a");
+    const tracked = await uploadLocalFile(byteBased, "/l/a", "/r/a", false);
     expect(tracked).toBe(false);
-    expect(api.sessionUploadLocalFile).toHaveBeenCalledWith("s1", "/l/a", "/r/a");
+    expect(api.sessionUploadLocalFile).toHaveBeenCalledWith("s1", "/l/a", "/r/a", false);
   });
 
   it("downloadToLocal seeds a download row on a queue-capable session", async () => {
-    const tracked = await downloadToLocal(queued, "/r/b", "/l/b");
+    const tracked = await downloadToLocal(queued, "/r/b", "/l/b", false);
     expect(tracked).toBe(true);
     expect(feedback.seedTransferQueueRow).toHaveBeenCalledWith({
       transferId: "t-down",
@@ -227,11 +235,14 @@ describe("shared per-leg helpers (#3563)", () => {
 
   it("startQueuedDownload seeds a download row and hands the id to the caller", async () => {
     const onRegistered = vi.fn();
-    await expect(startQueuedDownload("s1", "/r/x", "/stage/x", onRegistered)).resolves.toBe(1);
+    await expect(startQueuedDownload("s1", "/r/x", "/stage/x", false, onRegistered)).resolves.toBe(
+      1
+    );
     expect(api.sessionDownload).toHaveBeenCalledWith(
       "s1",
       "/r/x",
       "/stage/x",
+      false,
       expect.any(Function)
     );
     expect(feedback.seedTransferQueueRow).toHaveBeenCalledWith({
@@ -245,13 +256,34 @@ describe("shared per-leg helpers (#3563)", () => {
   });
 
   it("startQueuedDownload leaves the destination off a row the user never placed (#5834)", async () => {
-    await startQueuedDownload("s1", "/r/x", "/stage/x", undefined, false);
+    await startQueuedDownload("s1", "/r/x", "/stage/x", true, undefined, false);
     expect(feedback.seedTransferQueueRow).toHaveBeenCalledWith({
       transferId: "t-down",
       sessionId: "s1",
       direction: "download",
       remotePath: "/r/x",
     });
+  });
+
+  it("fails a folder copy whose source is too large to list (#7724)", async () => {
+    const tooLarge = { code: "too_large", message: "folder too large to list", details: null };
+    api.sessionListFiles.mockRejectedValue(tooLarge);
+    await expect(copyPaneEntry("remote", dir("/r/huge"), "/l", queued)).rejects.toBe(tooLarge);
+    expect(api.sessionDownload).not.toHaveBeenCalled();
+  });
+
+  it("fails a continued paste whose destination is too large to list (#7724)", async () => {
+    const tooLarge = { code: "too_large", message: "folder too large to list", details: null };
+    api.localListDir.mockImplementation(async (path: string) => {
+      if (path === "/l/huge") throw tooLarge;
+      return [];
+    });
+    api.localMkdir.mockRejectedValue({ code: "already_exists", message: "/l/huge", details: null });
+    api.sessionListFiles.mockResolvedValue([file("/r/huge/x")]);
+    await expect(
+      copyPaneEntry("remote", dir("/r/huge"), "/l", queued, { continueExisting: true })
+    ).rejects.toBe(tooLarge);
+    expect(api.sessionDownload).not.toHaveBeenCalled();
   });
 
   it("copyPaneEntry copies one entry without its own toast", async () => {
@@ -356,5 +388,301 @@ describe("remote names that are not one safe path component (#7293)", () => {
     await copyPaneEntry("local", dir("/l/up"), "/r", queued);
     expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual(["/r/up/back\\slash"]);
     expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+});
+
+/** A symbolic link to a folder, as the local and agent browsers list it. */
+function folderLink(parent: string, name: string, target: string | null): FileEntry {
+  return { ...named(parent, name, true), isSymlink: true, symlinkTarget: target };
+}
+
+describe("symbolic links to folders are never followed (#7723)", () => {
+  beforeEach(() => {
+    platform.windows = false;
+    api.sessionCreateSymlink.mockResolvedValue(undefined);
+    api.localCreateSymlink.mockResolvedValue(undefined);
+  });
+
+  it("does not upload what a link out of the chosen folder points at", async () => {
+    api.localListDir.mockImplementation(async (path: string) =>
+      path === "/home/me/proj"
+        ? [folderLink(path, "home", "/home/me"), named(path, "a.txt")]
+        : [named(path, ".ssh/id_ed25519")]
+    );
+    await copyPaneEntry("local", dir("/home/me/proj"), "/srv", queued);
+
+    expect(api.localListDir.mock.calls.map((c) => c[0])).toEqual(["/home/me/proj"]);
+    expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual(["/srv/proj/a.txt"]);
+    // The link itself is recreated where the session can hold one.
+    expect(api.sessionCreateSymlink).toHaveBeenCalledWith("s1", "/home/me", "/srv/proj/home");
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("skips and reports a link the session cannot hold", async () => {
+    api.sessionCreateSymlink.mockRejectedValue(new Error("not supported"));
+    api.localListDir.mockImplementation(async (path: string) =>
+      path === "/l/proj" ? [folderLink(path, "secrets", "../.ssh"), named(path, "a.txt")] : []
+    );
+    const ok = await copyBetweenPanes({
+      from: "local",
+      entries: [dir("/l/proj")],
+      destDir: "/srv",
+      remote: byteBased,
+    });
+
+    expect(ok).toBe(true);
+    expect(api.localListDir.mock.calls.map((c) => c[0])).toEqual(["/l/proj"]);
+    expect(api.sessionUploadLocalFile.mock.calls.map((c) => c[2])).toEqual(["/srv/proj/a.txt"]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    const report = ui.toast.failure.mock.calls[0][0];
+    expect(report.title).toContain("secrets");
+    expect(report.details).toEqual(["/l/proj/secrets → ../.ssh"]);
+  });
+
+  it("ends a local upload through a `loop -> .` link", async () => {
+    api.localListDir.mockImplementation(async (path: string) => [
+      folderLink(path, "loop", "."),
+      named(path, "f.txt"),
+    ]);
+    await copyPaneEntry("local", dir("/l/proj"), "/srv", queued);
+
+    expect(api.localListDir).toHaveBeenCalledTimes(1);
+    expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual(["/srv/proj/f.txt"]);
+    expect(api.sessionCreateSymlink).toHaveBeenCalledWith("s1", ".", "/srv/proj/loop");
+  });
+
+  it("does not follow a remote link to a folder on download, nor write it locally", async () => {
+    api.sessionListFiles.mockImplementation(async (_s: string, path: string) =>
+      path === "/r/proj" ? [folderLink(path, "root", "/"), named(path, "ok.txt")] : []
+    );
+    const ok = await copyBetweenPanes({
+      from: "remote",
+      entries: [dir("/r/proj")],
+      destDir: "/l",
+      remote: queued,
+    });
+
+    expect(ok).toBe(true);
+    expect(api.sessionListFiles.mock.calls.map((c) => c[1])).toEqual(["/r/proj"]);
+    expect(api.localMkdir.mock.calls.map((c) => c[0])).toEqual(["/l/proj"]);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual(["/l/proj/ok.txt"]);
+    expect(api.localCreateSymlink).not.toHaveBeenCalled();
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    expect(ui.toast.failure.mock.calls[0][0].details).toEqual(["/r/proj/root → /"]);
+  });
+
+  it("still copies regular nested folders in full", async () => {
+    api.localListDir.mockImplementation(async (path: string) => {
+      if (path === "/l/p") return [named(path, "a", true), named(path, "top.txt")];
+      if (path === "/l/p/a") return [named(path, "b", true), named(path, "a.txt")];
+      if (path === "/l/p/a/b") return [named(path, "b.txt")];
+      return [];
+    });
+    await copyPaneEntry("local", dir("/l/p"), "/srv", queued);
+
+    expect(api.sessionMkdir.mock.calls.map((c) => c[1])).toEqual([
+      "/srv/p",
+      "/srv/p/a",
+      "/srv/p/a/b",
+    ]);
+    expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual([
+      "/srv/p/a/b/b.txt",
+      "/srv/p/a/a.txt",
+      "/srv/p/top.txt",
+    ]);
+    expect(api.sessionCreateSymlink).not.toHaveBeenCalled();
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("stops with a clear error at the depth bound when a loop is not reported as a link", async () => {
+    // A backend that cannot tell links apart (FTP's MLSD) lists the loop as a
+    // plain folder: the depth bound ends the walk.
+    api.sessionListFiles.mockImplementation(async (_s: string, path: string) => [
+      named(path, "loop", true),
+    ]);
+    await expect(copyPaneFolder("remote", "/r/proj", "/l/proj", byteBased)).rejects.toThrow(
+      /nested deeper than 32 folders/
+    );
+    expect(api.sessionListFiles.mock.calls.length).toBeLessThanOrEqual(33);
+  });
+});
+
+describe("names that collide on the destination (#7728)", () => {
+  beforeEach(() => {
+    platform.windows = false;
+    platform.mac = false;
+  });
+
+  const siblings = async (_s: string, path: string) =>
+    path === "/r/proj"
+      ? [named(path, "a.txt"), named(path, "A.TXT"), named(path, "Makefile"), named(path, "b")]
+      : [];
+
+  it("skips and reports a sibling that differs only in case on a Mac", async () => {
+    platform.mac = true;
+    api.sessionListFiles.mockImplementation(siblings);
+    const ok = await copyBetweenPanes({
+      from: "remote",
+      entries: [dir("/r/proj")],
+      destDir: "/l",
+      remote: queued,
+    });
+    expect(ok).toBe(true);
+    // A.TXT would land on a.txt: it is not written, so a.txt is not overwritten.
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual([
+      "/l/proj/a.txt",
+      "/l/proj/Makefile",
+      "/l/proj/b",
+    ]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    const report = ui.toast.failure.mock.calls[0][0];
+    expect(report.details).toEqual([
+      "/r/proj/A.TXT: another item in the folder has the same name apart from case",
+    ]);
+  });
+
+  it("folds names on Windows too", async () => {
+    platform.windows = true;
+    api.sessionListFiles.mockImplementation(siblings);
+    await copyPaneEntry("remote", dir("/r/proj"), "C:/l", queued);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual([
+      "C:/l/proj/a.txt",
+      "C:/l/proj/Makefile",
+      "C:/l/proj/b",
+    ]);
+  });
+
+  it("copies both siblings onto a case-sensitive (Linux) destination", async () => {
+    api.sessionListFiles.mockImplementation(siblings);
+    await copyPaneEntry("remote", dir("/r/proj"), "/l", queued);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual([
+      "/l/proj/a.txt",
+      "/l/proj/A.TXT",
+      "/l/proj/Makefile",
+      "/l/proj/b",
+    ]);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("writes a confirmed replacement onto the spelling that is already there", async () => {
+    platform.mac = true;
+    const ok = await copyBetweenPanes({
+      from: "remote",
+      entries: [file("/r/Readme.md")],
+      destDir: "/l",
+      remote: queued,
+      destNames: { "/r/Readme.md": "README.md" },
+    });
+    expect(ok).toBe(true);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual(["/l/README.md"]);
+  });
+});
+
+describe("names that are not valid UTF-8 on their host (#7728)", () => {
+  // A listing decodes such a name lossily: its bytes become U+FFFD, so the
+  // name and its path no longer address the file.
+  const LOSSY = "caf\uFFFD.txt";
+
+  beforeEach(() => {
+    platform.windows = false;
+    platform.mac = false;
+  });
+
+  it("skips and reports a remote one instead of writing a mangled name", async () => {
+    api.sessionListFiles.mockImplementation(async (_s: string, path: string) =>
+      path === "/r/proj" ? [named(path, LOSSY), named(path, "ok.txt")] : []
+    );
+    await copyPaneEntry("remote", dir("/r/proj"), "/l", queued);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual(["/l/proj/ok.txt"]);
+    expect(ui.toast.failure.mock.calls[0][0].details).toEqual([
+      `/r/proj/${LOSSY}: the name is not valid text (UTF-8) on its system`,
+    ]);
+  });
+
+  it("skips and reports a local one on an upload", async () => {
+    api.localListDir.mockImplementation(async (path: string) =>
+      path === "/l/up" ? [named(path, LOSSY), named(path, "ok.txt")] : []
+    );
+    await copyPaneEntry("local", dir("/l/up"), "/r", queued);
+    expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual(["/r/up/ok.txt"]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses one the user picked", async () => {
+    const ok = await copyBetweenPanes({
+      from: "remote",
+      entries: [named("/r", LOSSY)],
+      destDir: "/l",
+      remote: byteBased,
+    });
+    expect(ok).toBe(false);
+    expect(api.sessionDownloadToLocalFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("no-clobber unless Replace was confirmed (#7734)", () => {
+  /** The `overwrite` argument of every call to an api mock. */
+  const overwriteOf = (mock: { mock: { calls: unknown[][] } }) => mock.mock.calls.map((c) => c[3]);
+
+  it("asks the queued legs not to replace an existing file by default", async () => {
+    await uploadLocalFile(queued, "/l/a", "/r/a", false);
+    await downloadToLocal(queued, "/r/b", "/l/b", false);
+    expect(overwriteOf(api.sessionUpload)).toEqual([false]);
+    expect(overwriteOf(api.sessionDownload)).toEqual([false]);
+  });
+
+  it("asks the byte-based legs not to replace an existing file by default", async () => {
+    await uploadLocalFile(byteBased, "/l/a", "/r/a", false);
+    await downloadToLocal(byteBased, "/r/b", "/l/b", false);
+    expect(api.sessionUploadLocalFile).toHaveBeenCalledWith("s1", "/l/a", "/r/a", false);
+    expect(api.sessionDownloadToLocalFile).toHaveBeenCalledWith("s1", "/r/b", "/l/b", false);
+  });
+
+  it("passes a confirmed Replace down to every leg", async () => {
+    await uploadLocalFile(queued, "/l/a", "/r/a", true);
+    await downloadToLocal(byteBased, "/r/b", "/l/b", true);
+    expect(overwriteOf(api.sessionUpload)).toEqual([true]);
+    expect(api.sessionDownloadToLocalFile).toHaveBeenCalledWith("s1", "/r/b", "/l/b", true);
+  });
+
+  it("copies between the panes without replacing unless the request says so", async () => {
+    await copyBetweenPanes({
+      from: "local",
+      entries: [file("/l/a")],
+      destDir: "/r",
+      remote: queued,
+    });
+    await copyBetweenPanes({
+      from: "remote",
+      entries: [file("/r/b")],
+      destDir: "/l",
+      remote: queued,
+      overwrite: true,
+    });
+    expect(overwriteOf(api.sessionUpload)).toEqual([false]);
+    expect(overwriteOf(api.sessionDownload)).toEqual([true]);
+  });
+
+  it("hands the decision to every file of a folder copy", async () => {
+    api.localListDir.mockImplementation(async (path: string) =>
+      path === "/l/proj" ? [file("/l/proj/x"), dir("/l/proj/sub")] : [file("/l/proj/sub/y")]
+    );
+    await copyPaneEntry("local", dir("/l/proj"), "/r", queued, { overwrite: true });
+    expect(overwriteOf(api.sessionUpload)).toEqual([true, true]);
+    api.sessionUpload.mockClear();
+    await copyPaneEntry("local", dir("/l/proj"), "/r", queued);
+    expect(overwriteOf(api.sessionUpload)).toEqual([false, false]);
+  });
+
+  it("lets a continued folder paste rewrite the files it left partly copied", async () => {
+    api.localListDir.mockResolvedValue([file("/l/proj/x")]);
+    api.sessionListFiles.mockResolvedValue([]);
+    await copyPaneFolder("local", "/l/proj", "/r/proj", queued, { continueExisting: true });
+    expect(overwriteOf(api.sessionUpload)).toEqual([true]);
+  });
+
+  it("seeds a drag-out staging download that may replace its own staging file", async () => {
+    await startQueuedDownload("s1", "/r/b", "/tmp/stage/b", true, undefined, false);
+    expect(overwriteOf(api.sessionDownload)).toEqual([true]);
   });
 });

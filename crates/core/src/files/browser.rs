@@ -9,6 +9,7 @@
 use std::any::Any;
 
 use crate::errors::FileError;
+use crate::files::listing::PagedListing;
 use crate::files::paste_guard::PathCanonicalizer;
 use crate::files::shared_fs::{FilesystemHint, FilesystemId};
 use crate::files::{FileAttributeOps, FileEntry, RangedFileAccess};
@@ -142,6 +143,18 @@ pub trait FileBrowser: Send {
     /// whole-file [`read_file`](Self::read_file) / [`write_file`](Self::write_file)
     /// only, and its agent-hosted sessions stay on the byte-based path.
     fn ranged(&self) -> Option<&dyn RangedFileAccess> {
+        None
+    }
+
+    /// Page-at-a-time folder listings on this backend, when it reads a folder
+    /// in pages itself (#7736).
+    ///
+    /// [`listing::list_page`](crate::files::listing::list_page) pages through
+    /// it; the default `None` pages a backend from its whole
+    /// [`list_dir`](Self::list_dir) instead. A backend whose `list_dir` is
+    /// refused over the listing bound (SFTP, a peer that answers in one
+    /// reply) must offer it, or a large folder cannot be listed at all.
+    fn paged_listing(&self) -> Option<&dyn PagedListing> {
         None
     }
 

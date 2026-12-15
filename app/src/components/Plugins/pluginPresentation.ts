@@ -420,6 +420,29 @@ export const PERMISSION_DESCRIPTIONS: Record<PluginPermission, string> = {
   settings: "store and read plugin configuration",
 };
 
+/**
+ * What the filesystem permission grants, given how many declared folders the
+ * plugin may read and write (`filesystemPaths`) and how many it may only read
+ * (`filesystemReadPaths`, #7698).
+ */
+export function filesystemPermissionDescription(readWrite: number, readOnly: number): string {
+  if (readOnly === 0) return PERMISSION_DESCRIPTIONS.filesystem;
+  if (readWrite === 0) return "read files in the declared folders";
+  return "read files in the declared folders, and write files in those not marked read-only";
+}
+
+/**
+ * The permission description shown for `perm` in the install dialog and the
+ * detail panel: the filesystem one names what the declared folders grant.
+ */
+export function permissionDescription(perm: PluginPermission, manifest: PluginManifest): string {
+  if (perm !== "filesystem") return PERMISSION_DESCRIPTIONS[perm];
+  return filesystemPermissionDescription(
+    manifest.filesystemPaths?.length ?? 0,
+    manifest.filesystemReadPaths?.length ?? 0
+  );
+}
+
 /** True when the plugin declares at least one user-configurable setting. */
 export function hasSettings(manifest: PluginManifest): boolean {
   return manifest.settings != null && Object.keys(manifest.settings).length > 0;
