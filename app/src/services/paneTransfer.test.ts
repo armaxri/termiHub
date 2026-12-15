@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
   localMkdir: vi.fn(),
   localListDir: vi.fn(),
   sessionSupportsTransferQueue: vi.fn(),
+  sessionCreateSymlink: vi.fn(),
+  localCreateSymlink: vi.fn(),
 }));
 vi.mock("@/services/api", () => api);
 
@@ -51,6 +53,7 @@ vi.mock("@/components/ui", () => ui);
 import {
   copyBetweenPanes,
   copyPaneEntry,
+  copyPaneFolder,
   downloadToLocal,
   probePaneRemote,
   startQueuedDownload,
@@ -356,5 +359,121 @@ describe("remote names that are not one safe path component (#7293)", () => {
     await copyPaneEntry("local", dir("/l/up"), "/r", queued);
     expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual(["/r/up/back\\slash"]);
     expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+});
+
+/** A symbolic link to a folder, as the local and agent browsers list it. */
+function folderLink(parent: string, name: string, target: string | null): FileEntry {
+  return { ...named(parent, name, true), isSymlink: true, symlinkTarget: target };
+}
+
+describe("symbolic links to folders are never followed (#7723)", () => {
+  beforeEach(() => {
+    platform.windows = false;
+    api.sessionCreateSymlink.mockResolvedValue(undefined);
+    api.localCreateSymlink.mockResolvedValue(undefined);
+  });
+
+  it("does not upload what a link out of the chosen folder points at", async () => {
+    api.localListDir.mockImplementation(async (path: string) =>
+      path === "/home/me/proj"
+        ? [folderLink(path, "home", "/home/me"), named(path, "a.txt")]
+        : [named(path, ".ssh/id_ed25519")]
+    );
+    await copyPaneEntry("local", dir("/home/me/proj"), "/srv", queued);
+
+    expect(api.localListDir.mock.calls.map((c) => c[0])).toEqual(["/home/me/proj"]);
+    expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual(["/srv/proj/a.txt"]);
+    // The link itself is recreated where the session can hold one.
+    expect(api.sessionCreateSymlink).toHaveBeenCalledWith("s1", "/home/me", "/srv/proj/home");
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("skips and reports a link the session cannot hold", async () => {
+    api.sessionCreateSymlink.mockRejectedValue(new Error("not supported"));
+    api.localListDir.mockImplementation(async (path: string) =>
+      path === "/l/proj" ? [folderLink(path, "secrets", "../.ssh"), named(path, "a.txt")] : []
+    );
+    const ok = await copyBetweenPanes({
+      from: "local",
+      entries: [dir("/l/proj")],
+      destDir: "/srv",
+      remote: byteBased,
+    });
+
+    expect(ok).toBe(true);
+    expect(api.localListDir.mock.calls.map((c) => c[0])).toEqual(["/l/proj"]);
+    expect(api.sessionUploadLocalFile.mock.calls.map((c) => c[2])).toEqual(["/srv/proj/a.txt"]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    const report = ui.toast.failure.mock.calls[0][0];
+    expect(report.title).toContain("secrets");
+    expect(report.details).toEqual(["/l/proj/secrets → ../.ssh"]);
+  });
+
+  it("ends a local upload through a `loop -> .` link", async () => {
+    api.localListDir.mockImplementation(async (path: string) => [
+      folderLink(path, "loop", "."),
+      named(path, "f.txt"),
+    ]);
+    await copyPaneEntry("local", dir("/l/proj"), "/srv", queued);
+
+    expect(api.localListDir).toHaveBeenCalledTimes(1);
+    expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual(["/srv/proj/f.txt"]);
+    expect(api.sessionCreateSymlink).toHaveBeenCalledWith("s1", ".", "/srv/proj/loop");
+  });
+
+  it("does not follow a remote link to a folder on download, nor write it locally", async () => {
+    api.sessionListFiles.mockImplementation(async (_s: string, path: string) =>
+      path === "/r/proj" ? [folderLink(path, "root", "/"), named(path, "ok.txt")] : []
+    );
+    const ok = await copyBetweenPanes({
+      from: "remote",
+      entries: [dir("/r/proj")],
+      destDir: "/l",
+      remote: queued,
+    });
+
+    expect(ok).toBe(true);
+    expect(api.sessionListFiles.mock.calls.map((c) => c[1])).toEqual(["/r/proj"]);
+    expect(api.localMkdir.mock.calls.map((c) => c[0])).toEqual(["/l/proj"]);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual(["/l/proj/ok.txt"]);
+    expect(api.localCreateSymlink).not.toHaveBeenCalled();
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    expect(ui.toast.failure.mock.calls[0][0].details).toEqual(["/r/proj/root → /"]);
+  });
+
+  it("still copies regular nested folders in full", async () => {
+    api.localListDir.mockImplementation(async (path: string) => {
+      if (path === "/l/p") return [named(path, "a", true), named(path, "top.txt")];
+      if (path === "/l/p/a") return [named(path, "b", true), named(path, "a.txt")];
+      if (path === "/l/p/a/b") return [named(path, "b.txt")];
+      return [];
+    });
+    await copyPaneEntry("local", dir("/l/p"), "/srv", queued);
+
+    expect(api.sessionMkdir.mock.calls.map((c) => c[1])).toEqual([
+      "/srv/p",
+      "/srv/p/a",
+      "/srv/p/a/b",
+    ]);
+    expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual([
+      "/srv/p/a/b/b.txt",
+      "/srv/p/a/a.txt",
+      "/srv/p/top.txt",
+    ]);
+    expect(api.sessionCreateSymlink).not.toHaveBeenCalled();
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("stops with a clear error at the depth bound when a loop is not reported as a link", async () => {
+    // A backend that cannot tell links apart (FTP's MLSD) lists the loop as a
+    // plain folder: the depth bound ends the walk.
+    api.sessionListFiles.mockImplementation(async (_s: string, path: string) => [
+      named(path, "loop", true),
+    ]);
+    await expect(copyPaneFolder("remote", "/r/proj", "/l/proj", byteBased)).rejects.toThrow(
+      /nested deeper than 32 folders/
+    );
+    expect(api.sessionListFiles.mock.calls.length).toBeLessThanOrEqual(33);
   });
 });
