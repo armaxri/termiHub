@@ -171,6 +171,43 @@ fn a_library_that_cannot_load_is_reported_then_the_runner_exits() {
     assert_eq!(wait_exit(&mut child).code(), Some(3));
 }
 
+/// #7709: a `Configure` without an expected digest is refused at the pin
+/// step: the library is never mapped (a garbage file would otherwise fail to
+/// open) and the runner exits with the load-failure code.
+#[test]
+fn a_configure_without_a_digest_is_refused_before_the_library_is_mapped() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let lib = tmp.path().join("garbage.plugin");
+    std::fs::write(&lib, b"not a shared library").unwrap();
+    let (mut child, mut host) = spawn_ok();
+    assert!(matches!(next(&host), Message::Hello(_)));
+    let configure = Message::Configure(Configure {
+        library_path: lib.to_str().unwrap().into(),
+        expected_digest: None,
+        manifest_api_version: None,
+        accept_unverified_toolchain: false,
+        plugin_id: "unpinned".into(),
+        host_version: "0.0.0".into(),
+        limits: ResourceLimits::plugin_defaults(),
+        sandbox: None,
+        accept_reduced_isolation: false,
+    });
+    host.write_all(&configure.encode().unwrap()).unwrap();
+    assert!(matches!(next(&host), Message::SandboxReport(_)));
+    match next(&host) {
+        Message::LoadFailed(failed) => {
+            assert!(!failed.incompatible);
+            assert!(
+                failed.message.contains("no expected digest"),
+                "{}",
+                failed.message
+            );
+        }
+        other => panic!("expected LoadFailed, got {other:?}"),
+    }
+    assert_eq!(wait_exit(&mut child).code(), Some(3));
+}
+
 #[test]
 fn a_protocol_violation_ends_the_runner() {
     let (mut child, mut host) = spawn_ok();
