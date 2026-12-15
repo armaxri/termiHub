@@ -359,3 +359,20 @@ describe("CLI", () => {
     expect(report.endsWith(second)).toBe(true);
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("accepts --flag=value and keeps the last repeated value", () => {
+    expect(parseArgs(["--base=a", "--overlay", "b", "--out", "c", "--out=d"])).toEqual({
+      base: "a",
+      overlay: "b",
+      out: "d",
+    });
+  });
+
+  it("keeps its wording for unknown flags, positionals and missing values", () => {
+    expect(() => parseArgs(["--bogus", "a"])).toThrow("bad argument: --bogus");
+    expect(() => parseArgs(["stray"])).toThrow("bad argument: stray");
+    expect(() => parseArgs(["--base"])).toThrow("bad argument: --base");
+    expect(() => parseArgs(["--append=yes"])).toThrow("bad argument: --append=yes");
+  });
+});

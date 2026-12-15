@@ -358,3 +358,21 @@ describe("overlay status (#5346)", () => {
     expect(commitsBehind("o/r", sha, null, exec)).toBeNull();
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  const base = ["--repo", "o/r", "--branch", "develop", "--out-dir", "d"];
+  it("accepts --flag=value and keeps the last repeated value", () => {
+    expect(parseArgs(["--repo=o/r", "--branch=main", "--out-dir=d"])).toEqual({
+      repo: "o/r",
+      branch: "main",
+      outDir: "d",
+    });
+    expect(parseArgs([...base, "--branch", "main"]).branch).toBe("main");
+  });
+
+  it("keeps its wording for unknown flags, positionals and missing values", () => {
+    expect(() => parseArgs([...base, "--nope"])).toThrow("bad argument: --nope");
+    expect(() => parseArgs([...base, "stray"])).toThrow("bad argument: stray");
+    expect(() => parseArgs([...base, "--repo"])).toThrow("bad argument: --repo");
+  });
+});

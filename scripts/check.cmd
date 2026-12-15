@@ -40,6 +40,12 @@ node scripts\internal\check-tauri-version-drift.mjs
 if errorlevel 1 set FAILED=1
 
 echo.
+echo === App icons match public/termihub.svg ===
+REM Every file in src-tauri/icons/ is generated from the master SVG (#7576).
+node scripts\internal\generate-app-icons.mjs --check
+if errorlevel 1 set FAILED=1
+
+echo.
 echo === Rust toolchain pin / rust-version consistency ===
 REM .github/rust-version vs workspace + rdp-sidecar rust-version (CI-005, SUP-011).
 node scripts\internal\check-rust-version.mjs
@@ -164,7 +170,7 @@ if errorlevel 1 set FAILED=1
 
 echo.
 echo === Every #[ignore] is bound to a lane, manual id or issue ===
-REM An ignored test must name what runs it; see docs/testing.md (#5177).
+REM An ignored test must name what runs it; see docs/testing/rust.md (#5177).
 node scripts\internal\check-ignored-tests.mjs
 if errorlevel 1 set FAILED=1
 

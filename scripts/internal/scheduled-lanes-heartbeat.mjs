@@ -51,6 +51,7 @@ import { appendFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 import { gitMainReader } from "./check-scheduled-lane-drift.mjs";
 import {
   CATCH_UP_HOURS,
@@ -401,36 +402,35 @@ export function ghApi(apiPath, jq = null) {
   }
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
+  const { values, tokens } = parseCliArgs(argv, {
+    options: {
+      check: { type: "boolean" },
+      "dispatch-stale": { type: "boolean" },
+      "dispatch-cron": { type: "string" },
+      "dry-run": { type: "boolean" },
+      repo: { type: "string" },
+      "main-ref": { type: "string" },
+      now: { type: "string" },
+      summary: { type: "string" },
+    },
+    unknown: (arg) => `unknown argument: ${arg}`,
+    missingValue: (flag) => `${flag} needs a value`,
+  });
+  // --dispatch-stale and --dispatch-cron set one mode: the last one given wins.
+  const modeFlag = tokens.findLast(
+    (t) => t.name === "dispatch-stale" || t.name === "dispatch-cron"
+  );
   const a = {
-    check: false,
-    mode: null,
-    cron: null,
-    dryRun: false,
-    repo: DEFAULT_REPO,
-    mainRef: "origin/main",
-    now: null,
-    summary: null,
+    check: values.check ?? false,
+    mode: modeFlag ? (modeFlag.name === "dispatch-cron" ? "cron" : "stale") : null,
+    cron: values["dispatch-cron"] ?? null,
+    dryRun: values["dry-run"] ?? false,
+    repo: values.repo ?? DEFAULT_REPO,
+    mainRef: values["main-ref"] ?? "origin/main",
+    now: values.now ?? null,
+    summary: values.summary ?? null,
   };
-  for (let i = 0; i < argv.length; i++) {
-    const x = argv[i];
-    const next = () => {
-      const v = argv[++i];
-      if (v === undefined) throw new Error(`${x} needs a value`);
-      return v;
-    };
-    if (x === "--check") a.check = true;
-    else if (x === "--dispatch-stale") a.mode = "stale";
-    else if (x === "--dispatch-cron") {
-      a.mode = "cron";
-      a.cron = next();
-    } else if (x === "--dry-run") a.dryRun = true;
-    else if (x === "--repo") a.repo = next();
-    else if (x === "--main-ref") a.mainRef = next();
-    else if (x === "--now") a.now = next();
-    else if (x === "--summary") a.summary = next();
-    else throw new Error(`unknown argument: ${x}`);
-  }
   if (!a.check && !a.mode) a.check = true;
   if (a.mode === "cron" && !LANES.some((l) => l.cron === a.cron)) {
     throw new Error(`no lane uses the cron "${a.cron}"`);

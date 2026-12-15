@@ -161,7 +161,7 @@ jobs:
 
       # Fails if an `#[ignore]` reason names no `lane:` (a registered job that
       # runs ignored tests and names the test), `manual:` MT id, `quarantine:`
-      # issue or `helper:` parent, or the docs/testing.md inventory drifted
+      # issue or `helper:` parent, or the docs/testing/rust.md inventory drifted
       # (#5177). Plain Node. Also in Workflow Lint below, for lane renames.
       - name: Check every ignored test is bound
         run: node scripts/internal/check-ignored-tests.mjs

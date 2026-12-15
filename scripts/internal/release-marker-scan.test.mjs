@@ -211,3 +211,18 @@ describe("the committed allowlist", () => {
     expect(runScan({ repoRoot, log: (l) => lines.push(l) }), lines.join("\n")).toBe(0);
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("accepts --flag=value and keeps the last repeated value", () => {
+    expect(parseArgs(["--root=r", "--allowlist", "a", "--allowlist", "b"])).toEqual({
+      root: "r",
+      allowlist: "b",
+    });
+    expect(parseArgs([])).toEqual({});
+  });
+
+  it("returns null for a positional or an empty value", () => {
+    expect(parseArgs(["stray"])).toBeNull();
+    expect(parseArgs(["--root", ""])).toBeNull();
+  });
+});

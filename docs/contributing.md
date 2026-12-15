@@ -75,8 +75,7 @@ sudo apt install -y \
   libssl-dev \
   libayatana-appindicator3-dev \
   librsvg2-dev \
-  libssh2-1-dev \
-  libudev-dev \
+  libasound2-dev \
   pkg-config
 ```
 
@@ -92,8 +91,7 @@ sudo dnf install -y \
   libxdo-devel \
   libappindicator-gtk3-devel \
   librsvg2-devel \
-  libssh2-devel \
-  systemd-devel \
+  alsa-lib-devel \
   pkg-config
 ```
 
@@ -110,9 +108,12 @@ sudo pacman -S --needed \
   xdotool \
   libappindicator-gtk3 \
   librsvg \
-  libssh2 \
+  alsa-lib \
   pkg-config
 ```
+
+`libasound2-dev` (ALSA) is needed only for the RDP sidecar's audio output, which
+`./scripts/build.sh` builds for bundling.
 
 ### Windows
 
@@ -125,17 +126,14 @@ sudo pacman -S --needed \
 ### Quick Start
 
 ```bash
-git clone <repo-url>
-cd termihub
-pnpm install
-pnpm tauri dev
+git clone https://github.com/armaxri/termiHub.git
+cd termiHub
+./scripts/setup.sh     # install dependencies, enable the git hooks, initial build
+./scripts/dev.sh       # start the app with hot reload
 ```
 
-Or use the setup script for a complete first-time setup:
-
-```bash
-./scripts/setup.sh     # Install all dependencies and do an initial build
-```
+Start the app with `./scripts/dev.sh` (Windows: `scripts\dev.cmd`) rather than a bare
+`pnpm tauri dev`; see [Dev Server with Hot Reload](#dev-server-with-hot-reload).
 
 ---
 
@@ -160,7 +158,7 @@ See [scripts/README.md](../scripts/README.md) for the full list. On Windows, use
 
 On Windows, `scripts\build.cmd` bundles Microsoft's ConPTY host (`conpty.dll` +
 `OpenConsole.exe`, downloaded and checksum-verified at build time) next to
-`termihub.exe`, so local terminals show inline images (#4121). `scripts\dev.cmd` uses
+`termihub.exe`, so local terminals show inline images. `scripts\dev.cmd` uses
 it too once you have run `scripts\internal\fetch-conpty.cmd`; until then, dev builds
 run on the ConPTY built into Windows, which drops SIXEL images.
 
@@ -183,34 +181,11 @@ optional tools (`cargo-audit`, `cargo-deny`, `cargo-machete`, `uv`, `shellcheck`
 
 ### CI lanes: what a green PR proves (and what it does not)
 
-CI runner queueing is the project's throughput bottleneck, so CI is split into a
-**lean per-PR lane** and a **full post-merge lane** (#3325). The maintainer
-accepted (2026-09-25) that some findings — e.g. a new package-audit advisory, or
-a macOS-only break — surface on `develop` after merge instead of on the PR.
-Since 2026-11-11 (#5461) a PR gates on **Build + Code Quality** only (plus the
-small path-filtered checks in the table below): the path-filtered heavy lanes —
-**Agent**, **Integration (Docker fixtures)**, **WSL Live (Windows)** and
-**Windows SSH Host** — run post-merge on `develop`, and `develop` may turn red
-and be fixed forward. Since 2026-11-12 (#5465) the Windows jobs of Code Quality
-(**Run Tests (windows-latest)**, **Rust Code Quality (Windows)** and **Agent Live
-Tests (Windows, serial)**) run post-merge too, and the Linux Rust tests and the
-vitest suite are split into parallel shards, so no single PR runner carries a
-whole suite.
-
-**Lean PR lane (2026-12-09).** The maintainer's rule: a PR job must catch a
-broken build, a compile error, a lint/format failure or a fast unit-level
-regression; everything else runs post-merge or nightly, and a `develop` it
-breaks is fixed right away. So **Rendered Visual Checks**, **Build on
-ubuntu-latest** (the release compile), **Windows cmd Script Smoke**, **Plugin
-Packaging** and **Release Check (Windows .cmd)** no longer run on a PR into
-`develop`; every push to `develop` runs them (Release Check on its paths). A PR
-runs no macOS and no Windows job at all. A second pass (same day) cut the
-vitest shards from three to two, folded **Test-ID Drift Guard** into Frontend
-Code Quality and **Rustdoc (-D warnings)** into Rust Code Quality as steps
-(two runner slots fewer), and moved two non-lint steps post-merge: the example
-plugin packaging in Rust Code Quality and the RUSTSEC `cargo deny check
-advisories` in RDP Sidecar Quality (time-based, not caused by the PR; a PR that
-changes the sidecar lockfile still gets it from Security Audit).
+CI runner time is the project's throughput bottleneck, so CI is split into a **lean
+per-PR lane** and a **full post-merge lane**. A PR job must catch a broken build, a
+compile error, a lint or format failure or a fast unit-level regression. Everything else
+runs after the merge or nightly, and a `develop` it breaks is fixed forward right away.
+A PR runs no macOS and no Windows job.
 
 **Per-PR lane.** A `Detect Changed Areas` job classifies the PR's changed files
 ([`scripts/internal/ci-changes.mjs`](../scripts/internal/ci-changes.mjs)) and
@@ -221,7 +196,7 @@ each job runs only if the PR can affect it:
 | Rust Code Quality (fmt, clippy, feature iso, rustdoc)     | Rust or `rdp-sidecar/` changed; comment-only Rust: fmt + rustdoc only  |
 | Frontend Code Quality (lint, tsc, prettier, IPC contract) | frontend, Rust, or docs/Markdown changed                               |
 | … its Test-ID drift guard step                            | frontend or `tests/system/` changed (harness-only: this step only)     |
-| Run Tests (ubuntu-latest, 1/2) and (ubuntu-latest, 2/2)   | Rust changed — each shard runs half of the Rust tests (#5465)          |
+| Run Tests (ubuntu-latest, 1/2) and (ubuntu-latest, 2/2)   | Rust changed — each shard runs half of the Rust tests                  |
 | Frontend Tests (1/2, 2/2)                                 | frontend changed — vitest in 2 shards, no coverage on a PR             |
 | RDP Sidecar Quality                                       | `rdp-sidecar/` changed                                                 |
 | Shell Script Quality                                      | a shell/cmd script changed                                             |
@@ -232,23 +207,19 @@ each job runs only if the PR can affect it:
 | Vendored Forks Consistency                                | `vendor/**`, a lockfile or `docs/supply-chain.md` changed              |
 | Lint Commit Messages                                      | always                                                                 |
 
-The test rows (Run Tests, Frontend Tests, System-Test Harness) also skip when the PR head commit carries `[skip-tests]`;
-see below.
+The test rows (Run Tests, Frontend Tests, System-Test Harness) also skip when the PR head
+commit carries `[skip-tests]`; see below.
 
-**Test shards (#5465).** The Linux Rust tests run as two `Run Tests
-(ubuntu-latest, k/2)` legs. Each compiles the workspace and runs one nextest
-hash partition of the bulk phase (`CI_RUST_TESTS_SHARD=k/2` in
-[`ci-rust-tests.sh`](../scripts/internal/ci-rust-tests.sh)). Shard 1 also runs
-the once-only steps: the doc-tests, the heavy (capped-thread) phase, the
-real-keychain tests and a check that the partitions are disjoint and list every
-bulk test. The vitest suite runs as two `Frontend Tests (k/2)` legs, each a
-`--shard` with blob reports. Post-merge only, the legs collect coverage and
-**Frontend Tests (coverage)** merges them and checks the coverage floors once,
-over the whole suite; on a PR the legs run without coverage (CI strategy
-2026-12-08). The shard counts live in
-[`ci-changes.mjs`](../scripts/internal/ci-changes.mjs) (`LINUX_TEST_SHARDS`) and
-in the Frontend Tests matrix; `ci-changes.test.mjs` fails if the workflow copies
-drift.
+**Test shards.** The Linux Rust tests run as two `Run Tests (ubuntu-latest, k/2)` legs.
+Each compiles the workspace and runs one nextest hash partition of the bulk phase
+(`CI_RUST_TESTS_SHARD=k/2` in [`ci-rust-tests.sh`](../scripts/internal/ci-rust-tests.sh)).
+Shard 1 also runs the once-only steps: the doc-tests, the heavy (capped-thread) phase, the
+real-keychain tests and a check that the partitions are disjoint and list every bulk test.
+The vitest suite runs as two `Frontend Tests (k/2)` legs, each a `--shard` with blob
+reports. Post-merge only, the legs collect coverage and **Frontend Tests (coverage)**
+merges them and checks the coverage floors once, over the whole suite. The shard counts
+live in [`ci-changes.mjs`](../scripts/internal/ci-changes.mjs) (`LINUX_TEST_SHARDS`) and
+in the Frontend Tests matrix; `ci-changes.test.mjs` fails if the workflow copies drift.
 
 A skipped check reports as **skipped**, which is a pass. The classifier is
 **fail-open**: an unrecognised path, any `.github/` change, or a failure of the
@@ -256,24 +227,22 @@ detection job itself runs every per-PR job. A PR that touches only editor and ag
 config (`.claude/`, `.agents/`, `.vscode/`, `graft/`) runs only commit-lint; a
 docs-only PR runs commit-lint plus the Markdown checks.
 
-**Comment-only Rust changes (#3903).** A workspace `.rs` file whose changed lines
-(added and removed) are **all** whole-line `//`, `///` or `//!` comments counts
-as a docs change, not a Rust change: Rust Code Quality runs only its policy
-checks, `cargo fmt --check` and the rustdoc build (`-D warnings`), and the PR
-skips Clippy and the Rust tests. Code with a trailing comment, a `//` line
-inside a string or block comment, a doctest line (inside a doc code fence), a
-file that uses ts-rs (its docs flow into `src/types/generated`), and an added,
-deleted or renamed file all keep the full Rust lane. Clippy's doc lints on a
+**Comment-only Rust changes.** A workspace `.rs` file whose changed lines (added and
+removed) are **all** whole-line `//`, `///` or `//!` comments counts as a docs change, not
+a Rust change: Rust Code Quality runs only its policy checks, `cargo fmt --check` and the
+rustdoc build (`-D warnings`), and the PR skips Clippy and the Rust tests. Code with a
+trailing comment, a `//` line inside a string or block comment, a doctest line (inside a
+doc code fence), a file that uses ts-rs (its docs flow into `src/types/generated`), and an
+added, deleted or renamed file all keep the full Rust lane. Clippy's doc lints on a
 comment-only change surface post-merge.
 
-**The `[skip-tests]` commit tag (#3915).** If the **head commit** of a PR (the
-newest commit on the PR branch) has `[skip-tests]` anywhere in its message, that
-PR run skips the test lanes: Run Tests (the Linux shards), Frontend Tests and
-the System-Test Harness (machinery). Detect Changed Areas, Lint Commit Messages, Rust and Frontend
-Code Quality (fmt, clippy, rustdoc, eslint, tsc, prettier, the Test-ID drift
-guard), actionlint, the shell and Markdown lints and the PR Gate still run. The skipped
-jobs pass the gate. The job summary of `Detect Changed Areas` shows
-`tests skipped by [skip-tests] on <sha>`.
+**The `[skip-tests]` commit tag.** If the **head commit** of a PR (the newest commit on
+the PR branch) has `[skip-tests]` anywhere in its message, that PR run skips the test
+lanes: Run Tests (the Linux shards), Frontend Tests and the System-Test Harness
+(machinery). Detect Changed Areas, Lint Commit Messages, Rust and Frontend Code Quality
+(fmt, clippy, rustdoc, eslint, tsc, prettier, the Test-ID drift guard), actionlint, the
+shell and Markdown lints and the PR Gate still run. The skipped jobs pass the gate. The
+job summary of `Detect Changed Areas` shows `tests skipped by [skip-tests] on <sha>`.
 
 - Only the head commit counts. A tag on an older commit in the PR does nothing,
   and pushing a later untagged commit turns every lane back on.
@@ -294,102 +263,91 @@ jobs pass the gate. The job summary of `Detect Changed Areas` shows
 [`.github/branch-protection.json`](../.github/branch-protection.json); see
 [Required checks per branch](#required-checks-per-branch).
 
-**So a green PR proves:** formatting, Clippy (Linux) and lint are clean; the
-PR's Rust tests pass on Linux; the vitest suite and its coverage floors pass
-(on Linux); TypeScript type-checks (tsc) and Clippy passes on Linux. The
-Windows-only Rust of `termihub-core` and `termihub-agent` also compiles and
-passes Clippy: Rust Code Quality lints both crates for `x86_64-pc-windows-gnu`
-on its Linux runner (`scripts/internal/windows-target-clippy.sh`, #7321). Run
-the same script locally with the `x86_64-pc-windows-gnu` target and a mingw-w64
-compiler installed.
+**So a green PR proves:** formatting, lint and Clippy (Linux) are clean; TypeScript
+type-checks; the PR's Rust tests and the vitest suite pass on Linux. The Windows-only Rust
+of `termihub-core` and `termihub-agent` also compiles and passes Clippy: Rust Code Quality
+lints both crates for `x86_64-pc-windows-gnu` on its Linux runner
+(`scripts/internal/windows-target-clippy.sh`; run it locally with that target and a
+mingw-w64 compiler installed).
 
-**It does NOT prove** (these run only post-merge): the Linux release compile
-and Vite production bundle (Build on ubuntu-latest); the rendered visual checks
-(Rendered Visual Checks); the Windows `.cmd` smoke (Windows cmd Script Smoke)
-and the `release-check.cmd` gates; plugin package-then-load and the sandbox
-escape probe on any OS (Plugin Packaging) and the example plugin packaging step
-of Rust Code Quality; the RDP sidecar's RUSTSEC advisory check for PRs that do
-not touch its lockfile; the per-feature rustdoc builds; Rust tests and vitest on
-**macOS** and **Windows**; Windows clippy of the desktop crate and of MSVC-only
-code (Rust Code Quality (Windows)) and the
-Windows live-agent TCP tests (Agent Live Tests (Windows, serial)), #5465;
-release compiles/installers on macOS, Windows
-and Linux arm64 (Dev Build); the Windows and macOS agent builds; the workspace
-`cargo audit`/`cargo deny`/`pnpm audit` gate for PRs that do not touch
-dependencies; unified coverage; bundle size; the rustdoc intra-doc link gate
-(`cargo doc -D warnings`, #3812) for PRs that do not touch Rust;
-the agent Linux musl cross-builds and crash-symbol probes (Agent); the Docker
-fixture suites (Integration); the live WSL suite (WSL Live) and the Windows SSH
-host deploy/connect suite (Windows SSH Host) — #5461. To try one of the
-workflow-level lanes (Agent, Integration, WSL Live, Windows SSH Host, Build,
-Plugin Packaging, Release Check) on a PR branch before merging, dispatch it by hand
-(`gh workflow run <file> --ref <branch>`).
+**It does NOT prove** (these run only post-merge): the Linux release compile and Vite
+production bundle (Build on ubuntu-latest); the rendered visual checks; the Windows `.cmd`
+smoke and the `release-check.cmd` gates; plugin package-then-load and the sandbox escape
+probe (Plugin Packaging) and the example plugin packaging step of Rust Code Quality; the
+RDP sidecar's RUSTSEC advisory check for PRs that do not touch its lockfile; the
+per-feature rustdoc builds; Rust tests and vitest on **macOS** and **Windows**; Windows
+clippy of the desktop crate and of MSVC-only code (Rust Code Quality (Windows)); the
+Windows live-agent TCP tests (Agent Live Tests (Windows, serial)); release compiles and
+installers on macOS, Windows and Linux arm64 (Dev Build); the agent builds and
+crash-symbol probes (Agent); the workspace `cargo audit`/`cargo deny`/`pnpm audit` gate
+for PRs that do not touch dependencies; unified coverage; bundle size; the Docker fixture
+suites (Integration); the live WSL suite (WSL Live) and the Windows SSH host
+deploy/connect suite (Windows SSH Host). To try one of the workflow-level lanes (Agent,
+Integration, WSL Live, Windows SSH Host, Build, Plugin Packaging, Release Check) on a PR
+branch before merging, dispatch it by hand (`gh workflow run <file> --ref <branch>`).
 
-**Post-merge lane.** Every push to `develop` or `main` runs **every** job above
-on **every** platform — Code Quality with the full three-OS test matrix (plus the
-Windows clippy and serial live-agent jobs), Security
-Audit (also daily), Bundle Size, the per-feature rustdoc builds, the full Agent matrix, Plugin
-Packaging, Build on ubuntu-latest and Dev Build. **Terminal Glyph Checks**
-(Windows + macOS) and **Frontend Tests (coverage)** (CI strategy 2026-12-08), and
-**Rendered Visual Checks**, **Windows cmd Script Smoke**, **Build on
-ubuntu-latest** and **Plugin Packaging** (lean PR lane, 2026-12-09) run only
-here, never on a PR into `develop`. A push to `develop` also runs Integration (Docker fixtures), WSL
-Live (Windows) and Windows SSH Host when it touches their path filters (the lists
-that were their PR filters before #5461). **Coverage** (the blocking unit-coverage ratchet) runs nightly on
-`develop` (dispatched, see
-[Scheduled lanes](#scheduled-lanes-stay-dark-until-they-reach-main)), on every
-push to `main` and on demand — not per merge (#4119; see
-[Coverage Goals](testing.md#coverage-goals)). On `develop` a run is never cancelled;
-pushes that arrive while it runs collapse into one pending run on the newest
-commit (see the concurrency rule below), so **a develop run grades a batch of
-merges**: the newest completed run is the one to read (it covers all earlier
-merges), and when it fails, the culprit is any PR merged since
-the last green run on `develop` — read the commit range, not just the head PR.
-**Watch `develop`'s own runs after merging**: a failure there is a real
-regression (or a new advisory) and needs a follow-up fix, since the PR that
-caused it was not gated on it. The nightly system-integration and Docker
-fixture lanes are unchanged, and a release additionally requires them green on the exact
-release commit (see [Release integration gate](#release-integration-gate)). The nightly **WSL Live (Windows)** lane ([`wsl-live.yml`](../.github/workflows/wsl-live.yml), #4008) runs the live WSL tests against a real distribution; pushes to `develop` touching the WSL code paths run it too (post-merge, #5461). The nightly **Plugin Sandbox Hardening** lane ([`plugin-sandbox-nightly.yml`](../.github/workflows/plugin-sandbox-nightly.yml), #4190) fuzzes the plugin IPC protocol and runs the plugin sandbox performance gate (see [Testing](testing.md#plugin-sandbox-hardening-nightly)). The weekly **Vendored Forks** upstream-drift job keeps one
-`supply-chain` tracking issue current (see [Vendored forks](supply-chain.md#vendored-forks)).
+**Post-merge lane.** Every push to `develop` or `main` runs Code Quality with the full
+three-OS test matrix plus **Rust Code Quality (Windows)** and **Agent Live Tests (Windows,
+serial)**, Security Audit (also daily), Bundle Size, the per-feature rustdoc builds,
+Plugin Packaging, Build on ubuntu-latest and Dev Build. **Terminal Glyph Checks**
+(Windows + macOS), **Frontend Tests (coverage)**, **Rendered Visual Checks**, **Windows
+cmd Script Smoke**, **Build on ubuntu-latest** and **Plugin Packaging** run only here,
+never on a PR into `develop`. A push to `develop` also runs Agent, Integration (Docker
+fixtures), WSL Live (Windows), Windows SSH Host and Release Check (Windows .cmd) when it
+touches their path filters (the `paths:` lists in each workflow). **Coverage** (the
+blocking unit-coverage ratchet) runs nightly on `develop` (dispatched, see
+[Scheduled lanes](#scheduled-lanes-stay-dark-until-they-reach-main)), on every push to
+`main` and on demand, not per merge (see [Testing → Coverage](testing/coverage.md)).
 
-**Concurrency rule (#3588, #4119).** Every workflow sets a per-ref `concurrency`
-group, but whether a newer run cancels an in-progress one depends on what the run
-is for:
+On `develop` a run is never cancelled; pushes that arrive while it runs collapse into one
+pending run on the newest commit (see the concurrency rule below), so **a develop run
+grades a batch of merges**: the newest completed run is the one to read (it covers all
+earlier merges), and when it fails, the culprit is any PR merged since the last green run
+on `develop`. Read the commit range, not just the head PR. **Watch `develop`'s own runs
+after merging**: a failure there is a real regression (or a new advisory) and needs a
+follow-up fix, since the PR that caused it was not gated on it.
 
-- **Correctness gates** — Code Quality, Security Audit, Agent, Plugin Packaging
-  and Vendored Forks — use the group `<name>-${{ github.event_name }}-${{ github.ref }}`
-  with `cancel-in-progress` true only for a `pull_request` (Agent has no
-  `pull_request` trigger since #5461). A superseded PR run is cancelled. A
-  `develop` push run is **never** cancelled (CI strategy 2026-12-08): GitHub keeps
-  at most one running and one pending run per group and a newer push replaces
-  the pending one, so develop is **debounced** — the running run finishes, then
-  one run grades the newest tip, which contains every earlier merge. (#4119 had
-  cancelled the older develop run instead; under a non-stop merge stream that
-  threw away ~55% of develop's minutes and develop Code Quality completed 1 of
-  185 push runs in three days.) Pushes to `main`, tag/release pushes, schedules
-  and `workflow_dispatch` are never cancelled either, and because the event name
-  is part of the group a push can never cancel a scheduled or dispatched run.
-  Trade-off: a develop failure may point at a batch of merges. Because the
-  running develop run is never cancelled, a stuck job would leave the pending
-  run waiting up to GitHub's 6 h job limit, so every Code Quality job sets
-  `timeout-minutes` (#7475, enforced by
-  `scripts/internal/workflow-timeouts.test.mjs`); the longest is 120 minutes.
-- **Coverage** (a blocking ratchet since #3740) runs only on `main` pushes, the
-  nightly develop dispatch and manual dispatch, so it never cancels in progress.
-- **Build** and **Release Check (Windows .cmd)** follow the correctness-gate
-  form too: a PR run (Build on a release PR into `main`) is cancelled by a newer
-  commit, a push run never.
-- **Advisory, heavy or publish-only workflows** — Dev Build and the
-  scheduled/manual lanes — keep
-  `cancel-in-progress: true`. Only the newest commit's result matters for them.
-  The post-merge live lanes (Integration, WSL Live, Windows SSH Host) and the
-  Scheduled Lanes catch-up check follow the debounced rule for `develop` pushes
-  (never cancelled, newest push waits as the one pending run) and put the event
-  name in their group, so a push never touches the nightly dispatch on `develop`.
+The nightly lanes grade `develop` beyond that: System Integration and the Docker fixture
+lane (a release also requires them green on the exact release commit, see
+[Release integration gate](#release-integration-gate)); **WSL Live (Windows)**
+([`wsl-live.yml`](../.github/workflows/wsl-live.yml)) against a real WSL distribution;
+and **Plugin Sandbox Hardening**
+([`plugin-sandbox-nightly.yml`](../.github/workflows/plugin-sandbox-nightly.yml)), which
+fuzzes the plugin IPC protocol and runs the plugin sandbox performance gate (see
+[Plugin sandbox hardening](testing/performance.md#plugin-sandbox-hardening-nightly)). The weekly
+**Vendored Forks** upstream-drift job keeps one `supply-chain` tracking issue current (see
+[Vendored forks](supply-chain.md#vendored-forks)).
 
-A new workflow that gates correctness post-merge must use the correctness-gate
-form above (never cancel a push, a schedule or a dispatch; cancel only superseded
-PR runs).
+**Concurrency rule.** Every workflow sets a per-ref `concurrency` group, but whether a
+newer run cancels an in-progress one depends on what the run is for:
+
+- **Correctness gates** — Code Quality, Security Audit, Agent, Plugin Packaging and
+  Vendored Forks — use the group `<name>-${{ github.event_name }}-${{ github.ref }}`
+  with `cancel-in-progress` true only for a `pull_request`. A superseded PR run is
+  cancelled. A `develop` push run is **never** cancelled: GitHub keeps at most one
+  running and one pending run per group and a newer push replaces the pending one, so
+  develop is **debounced**: the running run finishes, then one run grades the newest
+  tip, which contains every earlier merge. Pushes to `main`, tag/release pushes,
+  schedules and `workflow_dispatch` are never cancelled either, and because the event
+  name is part of the group a push can never cancel a scheduled or dispatched run.
+  Because the running develop run is never cancelled, a stuck job would leave the
+  pending run waiting up to GitHub's 6 h job limit, so every Code Quality job sets
+  `timeout-minutes` (enforced by `scripts/internal/workflow-timeouts.test.mjs`); the
+  longest is 120 minutes.
+- **Coverage** runs only on `main` pushes, the nightly develop dispatch and manual
+  dispatch, so it never cancels in progress.
+- **Build** and **Release Check (Windows .cmd)** follow the correctness-gate form too:
+  a PR run (Build on a release PR into `main`) is cancelled by a newer commit, a push
+  run never.
+- **Advisory, heavy or publish-only workflows** — Dev Build and the scheduled/manual
+  lanes — keep `cancel-in-progress: true`. Only the newest commit's result matters for
+  them. The post-merge live lanes (Integration, WSL Live, Windows SSH Host) and the
+  Scheduled Lanes catch-up check follow the debounced rule for `develop` pushes (never
+  cancelled, newest push waits as the one pending run) and put the event name in their
+  group, so a push never touches the nightly dispatch on `develop`.
+
+A new workflow that gates correctness post-merge must use the correctness-gate form
+above (never cancel a push, a schedule or a dispatch; cancel only superseded PR runs).
 
 ### Scheduled lanes stay dark until they reach main
 
@@ -398,37 +356,30 @@ file on the default branch** (`main`). `main` trails `develop` between releases,
 so **a new scheduled lane does not run on its cron until its file reaches
 `main`**. A schedule-only file that has never run is not even registered with
 GitHub, so `gh workflow run <file> --ref develop` answers 404 until its first run.
-After #4119 removed develop push triggers, the coverage ratchet, the cargo
-lockfile chore (since removed, #5011) and most nightlies sat dark this way for days (#4277).
 
 How the lanes that grade `develop` fire anyway:
 
 - [`scheduled-dispatch.yml`](../.github/workflows/scheduled-dispatch.yml) owns
   their crons. Once it is on `main`, each cron dispatches its lanes on `develop`
   (`gh workflow run <file> --ref develop`). Every lane is dispatched this way,
-  even once its file is on `main` (`ownSchedule: false`, #4847).
+  even once its file is on `main` (`ownSchedule: false`).
 - **A scheduled run executes `main`'s copy of the YAML**, even when it checks out
-  `develop`. Its job definitions lag `develop`'s until the next release, so steps
-  added on `develop` silently never run (main's `system-integration.yml` built no
-  RDP sidecar and provisioned no Windows sshd, #4449). Every lane is therefore
-  registered with `ownSchedule: false` (#4449, #4847): the dispatcher starts its
-  `develop` run (develop's YAML), and a lane's own `schedule:` never grades
-  `develop`. Where `main` needs a cadence it keeps a main-only cron: weekly on
-  Wednesday for the test lanes (`system-integration.yml`,
-  `integration-fixtures.yml`, `wsl-live.yml`, `windows-ssh-host.yml`,
-  `plugin-sandbox-nightly.yml`) and daily for `security-audit.yml` (advisories
-  are time-based). The lanes that only act on `develop` (`dependency-report.yml`,
-  `vendored-forks.yml`, `branch-protection.yml`), `coverage.yml` and
-  `code-quality.yml` have no schedule of their own; neither do the weekly
-  `update-rehearsal.yml` and the release dry run (`release.yml -f dry_run=true`,
-  #7308). The dry run is also dispatched when a `develop` push changed a file
+  `develop`, so steps added on `develop` would silently never run. That is why every
+  lane is registered with `ownSchedule: false`: the dispatcher starts its `develop`
+  run (develop's YAML), and a lane's own `schedule:` never grades `develop`. Where
+  `main` needs a cadence it keeps a main-only cron: weekly on Wednesday for the test
+  lanes (`system-integration.yml`, `integration-fixtures.yml`, `wsl-live.yml`,
+  `windows-ssh-host.yml`, `plugin-sandbox-nightly.yml`) and daily for
+  `security-audit.yml` (advisories are time-based). The lanes that only act on
+  `develop` (`dependency-report.yml`, `vendored-forks.yml`, `branch-protection.yml`),
+  `coverage.yml` and `code-quality.yml` have no schedule of their own; neither do the
+  weekly `update-rehearsal.yml` and the release dry run (`release.yml -f
+dry_run=true`). The dry run is also dispatched when a `develop` push changed a file
   matching its `dispatchPaths` (the release workflows, `src-tauri/tauri*.conf.json`,
-  `scripts/internal/release-*`) since the head of its newest run: `release.yml`
-  itself must not run on a plain `develop` push. Code Quality is dispatched
-  nightly on `develop` (#5469) because its push runs cancel each other under
-  steady merging (#4119): the dispatched run is never cancelled, so `develop` is
-  graded every night on Windows and macOS, including the Windows jobs no PR
-  runs (#5465). Never check out `develop` on `schedule`
+  `scripts/internal/release-*`) since the head of its newest run: `release.yml` itself
+  must not run on a plain `develop` push. Code Quality is dispatched nightly on
+  `develop`, so `develop` is graded every night on Windows and macOS, including the
+  Windows jobs no PR runs. Never check out `develop` on `schedule`
   (`ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}`): that pairs
   main's YAML with develop's tree, and the drift guard rejects it.
 - A manual run of the dispatcher (`gh workflow run scheduled-dispatch.yml --ref
@@ -470,24 +421,21 @@ merge or a one-file PR that adds `scheduled-dispatch.yml` to `main`.
 
 ### Required checks per branch
 
-Branch protection is kept as code (CI-017, #3675). The source of truth is
+Branch protection is kept as code. The source of truth is
 [`.github/branch-protection.json`](../.github/branch-protection.json): the
 required checks, the "up to date" (`strict`) rule, admin enforcement,
 pull-request, force-push and deletion rules for each long-lived branch.
 
-| Branch                  | Status in the file                                                               | Required checks                                                                                                                                                                                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main`                  | enforced (mirrors the live settings as read on 2026-12-11)                       | Rust Code Quality, Frontend Code Quality, Lint Commit Messages, RDP Sidecar Quality, Shell Script Quality, Windows cmd Script Smoke, System-Test Harness (machinery), Test-ID Drift Guard, **PR Gate**                                             |
-| `main` (pending, #3677) | **pending** — an admin applies it when the next release PR into `main` is opened | Same as `develop` (the live set without Windows cmd Script Smoke and Test-ID Drift Guard): Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate** |
-| `develop`               | **proposed** — the maintainer applies it                                         | Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate**                                                                                            |
+| Branch           | Status in the file                                                               | Required checks                                                                                                                                                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main`           | enforced (mirrors the live settings)                                             | Rust Code Quality, Frontend Code Quality, Lint Commit Messages, RDP Sidecar Quality, Shell Script Quality, Windows cmd Script Smoke, System-Test Harness (machinery), Test-ID Drift Guard, **PR Gate**                                             |
+| `main` (pending) | **pending** — an admin applies it when the next release PR into `main` is opened | Same as `develop` (the live set without Windows cmd Script Smoke and Test-ID Drift Guard): Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate** |
+| `develop`        | **proposed** — the maintainer applies it                                         | Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate**                                                                                            |
 
 **Renaming or removing a required job.** A required name that no job reports
-any more blocks every PR (GitHub waits for it forever). Test-ID Drift Guard and
-Rustdoc (-D warnings) became steps of Frontend and Rust Code Quality in the lean
-PR lane (2026-12-09), so re-apply `develop`'s set
-(`scripts/internal/apply-branch-protection.sh --branch develop --apply`) before
-or together with merging that change if the live settings still require
-`Test-ID Drift Guard`.
+any more blocks every PR (GitHub waits for it forever). Update the file and re-apply
+the branch's set (`scripts/internal/apply-branch-protection.sh --branch develop --apply`)
+before or together with merging the rename.
 
 Other rules: `main` enforces the rules for admins and requires a pull request
 (0 approvals); `develop` lets an admin override (for example to land a fix past
@@ -509,10 +457,8 @@ name to report. Only require a name that reports on **every** PR:
 - A workflow with a workflow-level `paths` filter (Security Audit, Vendored
   Forks) reports **nothing** on a PR outside its paths; never require it on a
   branch whose PRs do not always touch those paths.
-- A PR opened by `GITHUB_TOKEN` (the daily `chore(deps): update cargo lockfile`
-  PR) starts no workflows; close and reopen it so the required checks report.
 
-**PR Gate (#3678).** The last job of
+**PR Gate.** The last job of
 [`code-quality.yml`](../.github/workflows/code-quality.yml) is an aggregate
 that `needs:` every correctness job of the workflow (including the `Run Tests`
 matrix and the Frontend Tests shards and coverage merge) and runs with `if: always()`,
@@ -523,17 +469,16 @@ is [`scripts/internal/pr-gate.mjs`](../scripts/internal/pr-gate.mjs); its test
 fails when a job is added to the workflow but not to the gate's `needs:`. A job
 that must not gate (advisory or push-only) goes in `GATE_EXCLUDED` in that
 script, with its reason: Bundle Size, the two post-merge Windows jobs (Rust
-Code Quality (Windows), Agent Live Tests (Windows, serial), #5465), Terminal Glyph
-Checks and Frontend Tests (coverage) (CI strategy 2026-12-08), and Rendered Visual
-Checks and Windows cmd Script Smoke (lean PR lane, 2026-12-09). Those still
+Code Quality (Windows), Agent Live Tests (Windows, serial)), Terminal Glyph
+Checks, Frontend Tests (coverage), Rendered Visual Checks and Windows cmd Script
+Smoke. Those still
 fail the post-merge push run, which the release gate reads. `main` adopts
 `PR Gate` with its pending set (below).
 
-`main`'s live set requires two checks that a PR from `develop` can never report
-(audit 2026-12 R-04, #7312): **Test-ID Drift Guard** is no longer a job (it became
-a step of Frontend Code Quality on 2026-12-09), so nothing reports that name any
-more, and **Windows cmd Script Smoke** runs post-merge only. The replacement is
-committed ahead of time as `branches.main.pending` in the file (#3677): the same
+`main`'s live set requires two checks that a PR from `develop` can never report:
+no job reports **Test-ID Drift Guard** (it is a step of Frontend Code Quality),
+and **Windows cmd Script Smoke** runs post-merge only. The replacement is
+committed ahead of time as `branches.main.pending` in the file: the same
 always-reporting set as `develop`, with every other `main` rule unchanged.
 
 **When to apply `main`'s pending set (admin step, never automated).** A PR's
@@ -579,7 +524,7 @@ limited to this repository with **Administration: Read-only** (no other
 permission) and store it as the `BRANCH_PROTECTION_TOKEN` Actions secret.
 Without the secret nothing is compared: the checker reports each branch as
 `NOT CHECKED` with a warning, never as a match, and a secret that cannot read fails
-the run. The secret is not set today, so the weekly run does not detect drift;
+the run. While the secret is not set, the weekly run does not detect drift;
 run the checker locally before a release.
 
 **Applying.** A repository admin applies the file with
@@ -601,15 +546,14 @@ After applying a `proposed` branch, change its status to `enforced` in the file
 CI compiles, tests, lints and releases with **one** exact Rust version, stored in a single file:
 [`.github/rust-version`](../.github/rust-version). Every workflow installs it through the
 [`setup-rust`](../.github/actions/setup-rust/action.yml) composite action — no job floats on
-`stable`, so a new Rust release can neither red PRs with new clippy lints (#2549) nor silently
+`stable`, so a new Rust release can neither red PRs with new clippy lints nor silently
 change the compiler that builds the shipped binaries. The same version is the declared minimum
 supported Rust version (`rust-version`): in `[workspace.package]` of the root `Cargo.toml`
 (inherited by every first-party member via `rust-version.workspace = true`) and in
 `rdp-sidecar/Cargo.toml` (workspace-excluded, so declared literally). Vendored crates under
 `vendor/` keep their upstream `rust-version`.
 
-This pins **CI only**. There is deliberately no repo-root `rust-toolchain.toml` (rejected
-in #2549): local development keeps whatever stable you have installed, as long as it is at least the
+This pins **CI only**. There is deliberately no repo-root `rust-toolchain.toml`: local development keeps whatever stable you have installed, as long as it is at least the
 declared `rust-version`.
 
 [`scripts/internal/check-rust-version.mjs`](../scripts/internal/check-rust-version.mjs) (run by
@@ -634,7 +578,7 @@ CI installs [uv](https://docs.astral.sh/uv/) (the Python system-test harness run
 exact version stored in [`.github/uv-version`](../.github/uv-version). Every workflow installs it
 through the [`setup-uv`](../.github/actions/setup-uv/action.yml) composite action. uv is pinned
 because `astral-sh/setup-uv` without an explicit version resolves "latest" through the GitHub
-Releases API, which flakes and fails jobs unrelated to the PR (#1552).
+Releases API, which flakes and fails jobs unrelated to the PR.
 
 [`scripts/internal/check-uv-version.mjs`](../scripts/internal/check-uv-version.mjs) (run by the
 System-Test Harness job and `./scripts/check.sh`) fails if the file is not an exact `X.Y.Z` or if
@@ -653,7 +597,7 @@ line and the `sha256=` of that release's `cross-x86_64-unknown-linux-gnu.tar.gz`
 installs it through the [`setup-cross`](../.github/actions/setup-cross/action.yml) composite
 action, which verifies the hash before extracting; `scripts/internal/build-system-test-agent.sh
 --install-cross` reads the same file. So do the local setup scripts `scripts/setup-agent-cross.sh` /
-`.cmd`, so local agent builds use the same cross-rs as CI (#4731). On x86_64 Linux they install the
+`.cmd`, so local agent builds use the same cross-rs as CI. On x86_64 Linux they install the
 SHA256-verified tarball; on other hosts they run
 `cargo install cross --locked --git https://github.com/cross-rs/cross --tag v<version>`. If a
 `cross` is already installed they leave it alone and warn when its version differs from the pin.
@@ -663,8 +607,8 @@ changing anything.
 [`scripts/internal/check-cross-version.mjs`](../scripts/internal/check-cross-version.mjs) (run by
 the Workflow Lint job and `./scripts/check.sh`) fails if the file is malformed or if any workflow,
 composite action or script downloads cross-rs or hard-codes a `CROSS_VERSION`/`CROSS_SHA256`
-itself (#4360). It also fails if a reader stops reading the pin file, or if any script runs
-`cargo install cross` without `--tag`, `--rev` or `--version` (#4731).
+itself. It also fails if a reader stops reading the pin file, or if any script runs
+`cargo install cross` without `--tag`, `--rev` or `--version`.
 
 **Bumping cross-rs**: write the new version and the SHA256 of its x86_64 Linux tarball to
 `.github/cross-version`, run `node scripts/internal/check-cross-version.mjs`, and let the Agent
@@ -679,8 +623,7 @@ action, but a bare `tool: cargo-deny` would install whatever release is newest o
 upstream release could change a gate with no commit here. Every step therefore names an exact
 version, `tool: cargo-deny@X.Y.Z`, and the **one** source of truth for those versions is
 [`.github/cargo-tools.json`](../.github/cargo-tools.json). The post-merge Security Audit and the
-release workflow's `verify-supply-chain` gate thus always run the same cargo-deny and cargo-audit
-(#4406).
+release workflow's `verify-supply-chain` gate thus always run the same cargo-deny and cargo-audit.
 
 [`scripts/internal/check-cargo-tool-pins.mjs`](../scripts/internal/check-cargo-tool-pins.mjs) (run
 by the Workflow Lint job and `./scripts/check.sh`) fails on an install-action step without a
@@ -688,7 +631,7 @@ literal `tool:`, on a tool without an exact `@X.Y.Z`, on a version that differs 
 on a tool missing from the pin file, and on a pin no workflow installs.
 
 **Bumping a cargo tool** is a manual chore PR (`ci: bump cargo-deny to X.Y.Z`); no bot opens
-dependency-update PRs (maintainer decision, #5011). Do it alongside the periodic toolchain
+dependency-update PRs. Do it alongside the periodic toolchain
 chore, or sooner when an advisory or a fix needs a newer tool:
 
 1. Check the release on crates.io (`cargo search <tool>` or the crate page) and its changelog for
@@ -705,15 +648,14 @@ chore, or sooner when an advisory or a fix needs a newer tool:
 
 Every third-party action is pinned to a full commit SHA with a `# vX.Y.Z` comment. Pins are bumped
 by hand, SHA and comment together, in the workflows and in the composite actions under
-`.github/actions/`: no bot opens dependency-update PRs (maintainer decision, #5011; the Dependabot
-config that did was removed). Keep one SHA per action across the repo; `check-action-pins.mjs` (run by the
+`.github/actions/`: no bot opens dependency-update PRs. Keep one SHA per action across the repo; `check-action-pins.mjs` (run by the
 Workflow Lint job and `./scripts/check.sh`) fails when the same action is pinned to two different
 SHAs or to a tag/branch instead of a SHA.
 
 ### GitHub Actions caches
 
 The repo's Actions caches share GitHub's 10 GB budget, and LRU eviction drops the oldest entries
-when it is full. So every ref restores, but only `develop` and `main` save (#3328, #5328): a
+when it is full. So every ref restores, but only `develop` and `main` save: a
 feature-branch, PR or tag entry is dead weight after merge and evicts develop's own. Gate every
 cache save with `github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'`, written
 exactly like that and only ever ANDed with other conditions. A gate on
@@ -731,10 +673,9 @@ has that branch as `github.ref`.
 `check-cache-save-gates.mjs` (run by the Workflow Lint job and `./scripts/check.sh`) fails on a
 cache save without the gate.
 
-**The Linux Rust test cache is saved by its own workflow (#5469).** Code Quality cancels a
-superseded `develop` push run (#4119), and rust-cache saves only at the end of a job. Under steady
-merging almost no develop run reached that point, so PRs found no Linux `rust-tests` cache and
-compiled cold. [`rust-cache-warm.yml`](../.github/workflows/rust-cache-warm.yml) runs on every push
+**The Linux Rust test cache is saved by its own workflow.** rust-cache saves only at the end
+of a job, and a debounced `develop` Code Quality run finishes long after the merge, so PRs would
+often find no Linux `rust-tests` cache and compile cold. [`rust-cache-warm.yml`](../.github/workflows/rust-cache-warm.yml) runs on every push
 to `develop` in a concurrency group that never cancels a running run. It does a compile-only build
 and saves the key the `Run Tests (ubuntu-latest, k/N)` shards restore. Both sides spell the key out
 (`key: tests`, `add-job-id-key: 'false'`) and run only checkout and Setup Rust before the cache
@@ -744,26 +685,18 @@ up and finishes in under a minute.
 
 ### apt download retries
 
-apt does not retry a failed download, so every apt download in CI is set to retry (#5152). A
+apt does not retry a failed download, so every apt download in CI is set to retry. A
 runner job adds a `uses: ./.github/actions/apt-retries` step before its first `sudo apt-get`. A
 Dockerfile writes `Acquire::Retries` into `/etc/apt/apt.conf.d/80-ci-retries` in each stage
 before its first apt call; a stage built `FROM` an earlier stage inherits it. An apt call inside
 `docker run`, or in a shell script, passes `-o Acquire::Retries=5`. `check-apt-retries.mjs` (run by
 the Workflow Lint job and `./scripts/check.sh`) fails on an apt call that is not covered.
 
-The same action also routes apt around unreachable Ubuntu mirrors (#5385). The runner image lists
-only `*.ubuntu.com` hosts in `/etc/apt/apt-mirrors.txt`, so one DNS outage for that domain fails
-every install. `mirror-fallback.sh` probes those mirrors and rewrites the list to the reachable
-ones, plus fallback mirrors outside `ubuntu.com` that also carry the `-security` pocket. apt still
-verifies the signed `InRelease` files against the Ubuntu keyring. When no mirror answers, the step
-fails with an `APT mirrors unreachable` error annotation.
-
-It also takes the runner image's third-party apt sources out of the way. `third-party-sources.sh`
-moves every source that is not an Ubuntu one (for example `packages.microsoft.com`) to
-`/etc/apt/sources.list.d.ci-disabled/` before anything downloads. One broken external repository
-otherwise fails the package-list refresh of a job that installs nothing from it. A job that needs a
-third-party repository adds it after the action. Last, `update-with-retry.sh` refreshes the package
-lists once, up to three times with a growing pause.
+The same action also makes the package-list refresh robust (scripts in
+[`.github/actions/apt-retries/`](../.github/actions/apt-retries/)): `mirror-fallback.sh` rewrites
+the mirror list to reachable mirrors (apt still verifies the signed `InRelease` files),
+`third-party-sources.sh` disables the runner image's non-Ubuntu sources (a job that needs one adds
+it after the action), and `update-with-retry.sh` refreshes the lists with retries.
 
 ### Git hooks
 
@@ -782,9 +715,7 @@ shell with `export TERMIHUB_SKIP_HOOKS=1`.
 ### Dev Server with Hot Reload
 
 ```bash
-./scripts/dev.sh
-# or directly:
-pnpm tauri dev
+./scripts/dev.sh          # Windows: scripts\dev.cmd
 ```
 
 This starts:
@@ -792,11 +723,13 @@ This starts:
 - The Vite development server for the frontend (with hot module replacement)
 - The Rust backend compiled in debug mode
 
-Both read the Vite dev port from the gitignored `dev.local.json` (`dev_port`,
-default `1420`), so several checkouts can run the app at once without competing
-for the port. `./scripts/dev.sh` is the fuller path: it additionally starts this
-checkout's dev-agent `sshd`, frees a stale port, and accepts a one-off override
-(`./scripts/dev.sh 1499`). See [testing.md](testing.md) → "Parallel test isolation".
+- This checkout's dev-agent `sshd`, when `dev_agent_port` is set
+
+The dev port comes from the gitignored `dev.local.json` (`dev_port`, default `1420`), so
+several checkouts can run the app at once without competing for the port. `dev.sh` also
+frees a stale port and accepts a one-off override (`./scripts/dev.sh 1499`). A bare
+`pnpm tauri dev` reads the same port but starts no dev agent. See [Testing → Parallel test isolation](testing/parallel-isolation.md) for
+running tests in several checkouts in parallel.
 
 Frontend changes appear instantly. Rust backend changes trigger a recompile and restart.
 
@@ -806,6 +739,7 @@ Frontend changes appear instantly. Rust backend changes trigger a recompile and 
 # Frontend
 pnpm run lint            # ESLint (fails on any warning)
 pnpm run format:check    # Prettier check (format to auto-fix)
+pnpm run markdownlint    # Markdown lint (markdownlint:fix to auto-fix)
 pnpm test                # Vitest single run
 pnpm test:watch          # Vitest watch mode
 pnpm test:coverage       # Vitest with coverage
@@ -825,31 +759,31 @@ it; `src/hooks/exhaustiveDepsSuppressions.test.ts` enforces that and caps the co
 Depend on a stable value (`useDeepStable`, `useZodEditorForm`'s `draft`) instead of a
 `JSON.stringify` dependency key.
 
-CI runs the same clippy command a second time on `windows-latest` (the **Rust Code
-Quality (Windows)** job), because `#[cfg(windows)]` code is compiled out on Linux and
-macOS and would otherwise never be linted. To check Windows-gated code from macOS/Linux
-before pushing, lint the library without the C-dependency-heavy features (the crypto and
-compression `-sys` crates need a Windows SDK to cross-compile):
+`#[cfg(windows)]` code is compiled out on Linux and macOS. To lint it from there before
+pushing, run the same Windows-target clippy that Rust Code Quality runs on every Rust PR
+(`termihub-core` and `termihub-agent` for `x86_64-pc-windows-gnu`):
 
 ```bash
-rustup target add x86_64-pc-windows-msvc
-cargo clippy -p termihub-core --target x86_64-pc-windows-msvc \
-  --features local-shell,serial,docker,tracing,rdp-sidecar -- -D warnings
+rustup target add x86_64-pc-windows-gnu
+brew install mingw-w64                      # Ubuntu: sudo apt-get install -y gcc-mingw-w64-x86-64
+scripts/internal/windows-target-clippy.sh
 ```
+
+The desktop crate and MSVC-only code are linted on `windows-latest` after the merge
+(**Rust Code Quality (Windows)**).
 
 ### Test Environment
 
 **Quick dev testing** — The `examples/` directory provides a simple Docker-based test setup:
 
 ```bash
-cd examples
-./start-test-environment.sh   # Start SSH + Telnet servers
-./stop-test-environment.sh    # Stop servers
+./examples/scripts/start-test-environment.sh   # Start SSH + Telnet servers, launch the app
+./examples/scripts/stop-test-environment.sh    # Stop servers
 ```
 
-See [examples/README.md](../examples/README.md) for details on SSH (port 2222), Telnet (port 2323), virtual serial ports, and X11 forwarding.
+See [examples/README.md](../examples/README.md) for details on SSH (port 2230), Telnet (port 2323), virtual serial ports, and X11 forwarding.
 
-**Comprehensive system testing** — The `tests/docker/` directory provides 13 purpose-built Docker containers for thorough system testing:
+**Comprehensive system testing** — The `tests/docker/` directory provides purpose-built Docker containers for thorough system testing:
 
 ```bash
 docker compose -f tests/docker/docker-compose.yml up -d             # Core containers
@@ -903,18 +837,22 @@ gh issue create --title "Brief description" --label "Ready2Implement"
 
 ### Branch Strategy
 
-- **`main`** — Production-ready code
-- **`feature/<description>`** — New features (e.g., `feature/serial-backend`)
-- **`bugfix/<description>`** — Bug fixes (e.g., `bugfix/terminal-resize-crash`)
+- **`main`** — released code; it only receives release PRs from `develop` and hotfixes
+- **`develop`** — the integration branch and the base of every PR
+- **`feature/<description>`** — new features (e.g., `feature/1234-serial-backend`)
+- **`bugfix/<description>`** — bug fixes (e.g., `bugfix/1235-terminal-resize-crash`)
 
-**Never commit directly to `main`.**
+**Never commit or push directly to `main` or `develop`.** Every change, docs included, goes
+through a pull request into `develop`.
+
+If your checkout's `dev.local.json` sets a `dev_name`, put it in front of the branch name
+(`dev0/feature/1234-new-thing`), so parallel checkouts' branches stay apart.
 
 ### Creating a Feature Branch
 
 ```bash
-git checkout main
-git pull origin main
-git checkout -b feature/my-feature
+git fetch origin
+git checkout -b feature/my-feature origin/develop
 ```
 
 ### Commit Messages
@@ -940,7 +878,13 @@ UPPER-CASE subjects, so start the `<subject>` with a lowercase word — otherwis
 Messages fails. Use `fix(config): resolve the dev port collision`, not
 `fix(config): Resolve the dev port collision`.
 
-**Scopes**: `terminal`, `ssh`, `serial`, `ui`, `backend`, `sftp`, `config`, etc.
+**Length**: the header and every body line must be at most 100 characters; wrap the body.
+
+**Merge commits** keep git's own `Merge branch …` message. commitlint skips messages that
+start with `Merge`; a hand-written `merge branch …` subject in lowercase fails.
+
+**Scopes** (not enforced): `terminal`, `ssh`, `serial`, `ui`, `backend`, `sftp`, `config`,
+`agent`, `credential`, `tunnel`, `workspace`, `network`, `embedded-servers`, etc.
 
 **Examples:**
 
@@ -956,22 +900,25 @@ Closes #42
 ```text
 fix(ssh): handle connection timeout gracefully
 
-Previously, a connection timeout would crash the app.
-Now shows an error message in the terminal.
+Show an error message in the terminal when the
+connection times out instead of crashing the app.
 
 Fixes #34
 ```
 
 ### Pull Requests
 
-1. Push your branch: `git push -u origin feature/my-feature`
-2. Create a PR: `gh pr create`
-3. Include in the PR description:
+1. Bring the branch up to date by merging, never rebasing: `git fetch origin && git merge origin/develop`
+2. Push your branch: `git push -u origin feature/my-feature` (the pre-push hook runs
+   `./scripts/ci-local.sh --quick`)
+3. Create a PR into `develop`: `gh pr create --base develop`
+4. Include in the PR description:
    - What changed and why
    - How to test
    - Screenshots for UI changes
-4. Reference issues: `Closes #N` or `Fixes #N`
-5. **Always merge with a merge commit** (`gh pr merge --merge`) — never squash or rebase
+5. Reference issues in the PR **body**: `Closes #N` or `Fixes #N`
+6. Add a [change fragment](#changelog) for a user-facing change
+7. **Always merge with a merge commit** (`gh pr merge --merge`) — never squash or rebase
 
 ### Automatic Issue Closing
 
@@ -1028,7 +975,7 @@ anything.
 Dialog titles, buttons, menu items, Settings labels and messages follow the
 [copy style guide](copy-style.md): sentence case, one primary button per footer with Cancel on
 the left, "Close" to acknowledge, "Discard changes" to discard, Delete vs Remove, `…` only and
-US spelling. ESLint enforces the checkable parts; today's violations sit in a baseline that only
+US spelling. ESLint enforces the checkable parts; existing violations sit in a baseline that only
 shrinks (see [Enforcement](copy-style.md#enforcement)).
 
 ### Rust
@@ -1040,7 +987,12 @@ shrinks (see [Enforcement](copy-style.md#enforcement)).
   [`scripts/internal/check-crate-policy.mjs`](../scripts/internal/check-crate-policy.mjs) (run by
   Rust Code Quality and `./scripts/check.sh`) fails if a root lacks it, or if the
   workspace-excluded `rdp-sidecar`'s `[profile.release]` `overflow-checks`/`strip` drift from the
-  root profile (#4343).
+  root profile.
+- **No `cfg!(test)` in production code** — make the choice a constructor argument, a flag or a
+  trait and test both arms; `#[cfg(test)]` on test-only items is fine.
+  `scripts/internal/check-no-cfg-test.mjs` (run by `./scripts/check.sh`) enforces it.
+- **Gate platform-specific code** with `#[cfg(windows)]`, `#[cfg(unix)]`, etc. on functions,
+  imports and tests; termiHub builds on Windows, macOS and Linux.
 - **Add context** to errors: `.context("description")`
 - **`PascalCase`** for types/traits, **`snake_case`** for functions/modules, **`UPPER_SNAKE_CASE`** for constants
 - **Doc comments** (`///`) for public APIs
@@ -1059,7 +1011,7 @@ See [Architecture Documentation](architecture.md) for detailed diagrams and patt
 
 ## Adding a New Connection Type
 
-To add a new connection type (e.g., a new protocol), follow the four steps described in [Architecture → Adding a connection type](architecture/core.md#adding-a-connection-type). Every connection backend implements the unified `ConnectionType` trait from `termihub-core`; the desktop and the agent share the same implementations.
+To add a new connection type (e.g., a new protocol), follow the steps below; [Architecture → Adding a connection type](architecture/core.md#adding-a-connection-type) describes the building blocks around them. Every connection backend implements the unified `ConnectionType` trait from `termihub-core`; the desktop and the agent share the same implementations.
 
 ### 1. Implement `ConnectionType` (Rust, core)
 
@@ -1147,17 +1099,15 @@ cargo test -p termihub-agent
 pnpm build
 
 # Rust linting (workspace-wide)
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-# System / E2E tests (Python bridge harness — see docs/testing.md for setup)
+# System / E2E tests (Python bridge harness — see docs/testing/system-harness.md for setup)
 ./scripts/test-system-py.sh -m integration
 ```
 
 ### Manual Testing
 
-See the [Manual Testing section in testing.md](testing.md#manual-testing) for the full checklist.
-
-Manual tests are guided-manual pytests (`@pytest.mark.manual` in `tests/system/tests/`); the YAML corpus was retired in #919. Adding or deleting one needs no doc update: counts are deliberately not committed anywhere (#4070), so test-automation PRs never conflict on them. List them with `./pytest.sh --collect-only -q -m manual` from `tests/system/`.
+Manual tests are guided-manual pytests (`@pytest.mark.manual` in `tests/system/tests/`). Adding or deleting one needs no doc update: counts are deliberately not committed anywhere, so test-automation PRs never conflict on them. List them with `./pytest.sh --collect-only -q -m manual` from `tests/system/`. See [Manual testing](testing/manual.md) for how to run them.
 
 For UI changes, test at minimum:
 
@@ -1184,9 +1134,8 @@ The remote agent (`termihub-agent`) is a standalone Rust binary in `agent/` that
 
 ### Key Architecture Concepts
 
-- **Session daemon architecture** — Each shell session runs as an independent daemon process (`termihub-agent --daemon <session-id>`) that manages a PTY, a 1 MiB ring buffer, and a Unix domain socket. Daemons survive agent restarts.
-- **State persistence** — Active sessions are tracked in `~/.config/termihub-agent/state.json`. On restart, the agent reconnects to living daemons and recovers sessions.
-- **Platform constraint** — Daemon features are Unix-only (`#[cfg(unix)]`) due to PTY, Unix sockets, and POSIX process APIs.
+- **Session daemon architecture** — Each shell session runs as an independent daemon process (`termihub-agent --daemon <session-id>`) that manages a PTY, a 1 MiB ring buffer, and a local IPC endpoint (a Unix domain socket; a named pipe on Windows). Daemons survive agent restarts.
+- **State persistence** — Active sessions are tracked in `termihub-agent/state.json` under the user's config directory (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%` on Windows; `XDG_CONFIG_HOME` overrides it). On restart, the agent reconnects to living daemons and recovers sessions.
 
 ### Running and Testing
 
@@ -1210,7 +1159,7 @@ See [Architecture → Remote Agent](architecture/agent.md#modules) for the modul
 
 ## Agent Cross-Compilation
 
-The remote agent (`termihub-agent`) runs on Linux hosts (servers, ARM devices, NAS boxes). You can cross-compile it for Linux targets from any host OS. All agent binaries are statically linked with musl for maximum portability — they run on any Linux distribution with zero runtime dependencies.
+You can cross-compile the remote agent (`termihub-agent`) for Linux from any host OS. The Linux binaries are statically linked with musl, so they run on any Linux distribution with zero runtime dependencies. macOS and Windows agents are built natively on their own OS (`build-agents --native --targets <triple>`).
 
 ### Targets
 
@@ -1238,7 +1187,7 @@ scripts\build-agents.cmd          # Windows
 
 - `setup-agent-cross` installs cross-rs at the version pinned in `.github/cross-version`, the same
   one CI uses (see [cross-rs version](#cross-rs-version)); `--dry-run` prints the plan
-- All targets use `cross-rs` (Docker/Podman-based) which builds inside containers with the correct musl toolchain and libudev-dev
+- All Linux targets use `cross-rs` (Docker/Podman-based), which builds inside local images with the musl toolchain (`agent/Cross.toml`; `setup-agent-cross` builds the images)
 - Docker Desktop or Podman Desktop must be running before building
 
 ### Build Options
@@ -1257,7 +1206,7 @@ scripts\build-agents.cmd --targets aarch64-unknown-linux-musl
 
 Windows (`*-pc-windows-msvc`) targets link the Visual C++ runtime statically
 (`-C target-feature=+crt-static`, appended to any `RUSTFLAGS` you set), like the released agent,
-so the agent runs on a remote host without the VC++ Redistributable (#4175).
+so the agent runs on a remote host without the VC++ Redistributable.
 
 On Windows, `--sign-key` runs the same `scripts/internal/agent-update-signing.sh` pipeline as
 release CI, so it needs Git Bash with OpenSSL 3 (both ship with Git for Windows).
@@ -1267,23 +1216,38 @@ release CI, so it needs Git Bash with OpenSSL 3 (both ship with Git for Windows)
 Binaries are placed in:
 
 ```text
-agent/target/<triple>/release/termihub-agent
+target/<triple>/release/termihub-agent
 ```
 
-For example: `agent/target/aarch64-unknown-linux-musl/release/termihub-agent`
+For example: `target/aarch64-unknown-linux-musl/release/termihub-agent`
 
 ### Deploying the Remote Agent
 
 Once built (or cross-compiled), the `termihub-agent` binary can be deployed to any Linux host (server, Raspberry Pi, NAS, etc.).
 
-**Install using the provided script:**
+**Install using the provided script:** `agent/install.sh` copies the binary to
+`/usr/local/bin/`, installs the systemd service from `agent/systemd/` and enables it. Pass the
+binary path explicitly, which is the simplest choice for a cross-compiled build:
 
 ```bash
 cd agent
-sudo ./install.sh
+sudo ./install.sh ../target/aarch64-unknown-linux-musl/release/termihub-agent
+# same as: sudo ./install.sh --binary <path>
 ```
 
-This copies the binary to `/usr/local/bin/`, installs a systemd service, and enables it.
+Without a path, the script uses the first of these that exists:
+
+1. `<target_directory>/release/termihub-agent`, where `cargo metadata` reports the workspace
+   target directory (honours `CARGO_TARGET_DIR` and `.cargo/config.toml`), when cargo is on the
+   `PATH`
+2. `target/release/termihub-agent` at the repository root, where a native
+   `cargo build --release -p termihub-agent` writes it
+3. `agent/target/release/termihub-agent`, for a copied-out `agent/` directory built on its own
+
+A cross-compiled binary under `target/<triple>/release/` is never found automatically; pass its
+path. `--dry-run` prints every step without changing anything, and `--destdir DIR` stages the
+files under `DIR/usr/local/bin` and `DIR/etc/systemd/system` without root and without running
+`systemctl`. Run `./install.sh --help` for the full usage.
 
 **Start and check the service:**
 
@@ -1316,135 +1280,75 @@ sudo systemctl edit termihub-agent
 
 ## Building for Production
 
-### macOS
-
 ```bash
-pnpm tauri build
+./scripts/build.sh     # Windows: scripts\build.cmd
 ```
 
-**Output**: `src-tauri/target/release/bundle/dmg/termiHub_<version>_aarch64.dmg` (Apple Silicon) or `termiHub_<version>_x64.dmg` (Intel).
+The script builds and stages the RDP sidecar and the plugin runner, generates the bundled
+third-party notices when `cargo-about` is installed, and runs `pnpm tauri build` with the
+bundle config fragments. A bare `pnpm tauri build` produces bundles without the sidecars.
+Bundles land in `target/release/bundle/` (the workspace `target/`):
 
-The build also produces a `.app` bundle in `src-tauri/target/release/bundle/macos/`.
+| Platform | Output                                                                             |
+| -------- | ---------------------------------------------------------------------------------- |
+| macOS    | `dmg/termiHub_<version>_aarch64.dmg` (or `_x64.dmg`) and the `.app` in `macos/`    |
+| Linux    | `deb/`, `rpm/` and `appimage/` packages                                            |
+| Windows  | `msi/termiHub_<version>_x64_en-US.msi` and `nsis/termiHub_<version>_x64-setup.exe` |
 
-### Linux
-
-```bash
-pnpm tauri build
-```
-
-**Output**: `src-tauri/target/release/bundle/deb/termihub_<version>_amd64.deb` and `src-tauri/target/release/bundle/appimage/termihub_<version>_amd64.AppImage`.
-
-### Windows
-
-```powershell
-pnpm tauri build
-```
-
-**Output**: `src-tauri\target\release\bundle\msi\termiHub_<version>_x64_en-US.msi` and `src-tauri\target\release\bundle\nsis\termiHub_<version>_x64-setup.exe`.
-
-Release builds link the Visual C++ runtime statically, so the installers run on
-machines without the VC++ Redistributable; debug builds (`scripts/dev.cmd`,
-`cargo test`) link it dynamically, which the Visual Studio Build Tools provide. See
+On Windows, release builds link the Visual C++ runtime statically, so the installers run on
+machines without the VC++ Redistributable; debug builds (`scripts/dev.cmd`, `cargo test`)
+link it dynamically, which the Visual Studio Build Tools provide. See
 [Architecture → Build, Packaging and CI](architecture/build-and-ci.md#artifacts) for why.
 
 ### Raspberry Pi / ARM64 Linux
 
-termiHub builds for ARM64 Linux, covering Raspberry Pi 3 (64-bit OS), Pi 4, Pi 5, and other ARM64 SBCs (Orange Pi, Rock Pi, etc.).
+termiHub builds for ARM64 Linux, covering Raspberry Pi 3 (64-bit OS), Pi 4, Pi 5, and other
+ARM64 SBCs. You need a 64-bit OS (`uname -m` prints `aarch64`) whose glibc is new enough
+(Raspberry Pi OS Bookworm or newer, see
+[Installation → System requirements](installation.md#system-requirements)) and at least 2 GB RAM
+(4 GB+ recommended). To install a release package instead, see
+[Installation → Linux ARM64](installation.md#linux-arm64-raspberry-pi).
 
-**Prerequisites:**
-
-- 64-bit OS whose glibc is new enough for the release packages (Raspberry Pi OS Bookworm or newer;
-  Bullseye's is too old — see [Installation → System requirements](installation.md#system-requirements))
-- At least 2GB RAM (4GB+ recommended)
-
-Verify your architecture:
-
-```bash
-uname -m
-# Should output: aarch64
-```
-
-**Installing from Release:**
-
-Using the .deb package (recommended). Install it with `apt`, not `dpkg -i`, so its
-dependencies are installed too:
+**Building from source on the Pi:** install Rust, Node.js and pnpm as in
+[Prerequisites](#prerequisites-all-platforms) and the
+[Ubuntu / Debian packages](#ubuntu--debian), then:
 
 ```bash
-wget https://github.com/armaxri/termiHub/releases/latest/download/termiHub-X.X.X-linux-arm64.deb
-sudo apt install ./termiHub-X.X.X-linux-arm64.deb
-```
-
-Using the .rpm package:
-
-```bash
-sudo dnf install ./termiHub-X.X.X-linux-arm64.rpm
-```
-
-No AppImage is built for ARM64 (linuxdeploy is x86_64-only).
-
-**Runtime dependencies:**
-
-```bash
-sudo apt-get update
-sudo apt-get install -y \
-  libwebkit2gtk-4.1-0 \
-  libgtk-3-0 \
-  libayatana-appindicator3-1
-```
-
-**Building from source on Raspberry Pi:**
-
-```bash
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-
-# Install build dependencies
-sudo apt-get install -y \
-  libwebkit2gtk-4.1-dev \
-  build-essential \
-  curl \
-  wget \
-  libssl-dev \
-  libgtk-3-dev \
-  libayatana-appindicator3-dev \
-  librsvg2-dev
-
-# Install Node.js and pnpm
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt-get install -y nodejs
-npm install -g pnpm
-
-# Clone and build
 git clone https://github.com/armaxri/termiHub.git
 cd termiHub
-pnpm install
-pnpm run build
+./scripts/setup.sh
+./scripts/build.sh
 ```
 
-The first build takes 20–30 minutes on Pi 4, less on Pi 5.
+The first build takes 20–30 minutes on a Pi 4, less on a Pi 5. On a Pi 3/4, close other
+applications and increase swap if the build runs out of memory. For serial port access, add
+your user to the `dialout` group (`sudo usermod -a -G dialout $USER`) and log in again.
 
-**Performance tips:**
+### App icons
 
-- **Raspberry Pi 3/4**: Close unnecessary applications to free RAM. Consider a lightweight desktop environment (LXDE). Increase swap if needed.
-- **Raspberry Pi 5**: Should run smoothly with default settings.
-
-**Serial port access:**
+`public/termihub.svg` is the master for every app icon. It also serves as the favicon. Every file
+in `src-tauri/icons/` is generated from it, so never edit those files by hand. After changing
+the SVG, regenerate them and commit the result:
 
 ```bash
-# Add user to dialout group for serial port access
-sudo usermod -a -G dialout $USER
-# Logout and login for changes to take effect
+node scripts/internal/generate-app-icons.mjs
 ```
+
+- The Windows and Linux icons are full-bleed.
+- `icon.icns` follows the macOS icon grid: an 824/1024 body with a soft shadow.
+- At 32 px and below, the face gets a thicker outline so it stays legible.
+
+`node scripts/internal/generate-app-icons.mjs --check` (part of `scripts/check.sh`, and a vitest
+test) fails when the committed icons no longer match the SVG.
 
 ---
 
 ## Changelog
 
-Day-to-day branches **do not edit `CHANGELOG.md`** — that file was the single biggest
-source of merge conflicts, because every PR changed the same `[Unreleased]` lines (and each
-conflict resolution triggered another full CI run). Instead, each `develop`-targeted branch
-records its user-facing notes in a **per-branch fragment** under `docs/changes/`, and the
-fragments are consolidated into `CHANGELOG.md` at release time.
+Day-to-day branches **do not edit `CHANGELOG.md`**, so PRs never conflict on it. Instead,
+each `develop`-targeted branch records its user-facing notes in a **per-branch fragment**
+under `docs/changes/`, and the fragments are consolidated into `CHANGELOG.md` at release
+time.
 
 For a user-facing change, add a fragment named after your branch:
 
@@ -1459,7 +1363,7 @@ Use [Keep a Changelog](https://keepachangelog.com/) categories (`Added`, `Change
 ```markdown
 ### Added
 
-- Added support for Git Bash on Windows (#1234).
+- Added support for Git Bash on Windows.
 ```
 
 **Good**: "Added support for Git Bash on Windows"
@@ -1506,11 +1410,12 @@ Then verify:
 
 ## Troubleshooting
 
-### `pnpm tauri dev` fails to compile Rust
+### `./scripts/dev.sh` fails to compile Rust
 
 - Ensure all system dependencies are installed (see [Development Setup](#development-setup) above)
-- Run `rustup update` to get the latest Rust toolchain
-- On Linux, verify `pkg-config` can find `libssh2`: `pkg-config --libs libssh2`
+- Run `rustup update` to get the latest Rust toolchain (at least the version in
+  [Rust toolchain version](#rust-toolchain-version))
+- On Linux, verify `pkg-config` finds WebKitGTK: `pkg-config --modversion webkit2gtk-4.1`
 
 ### WebKitGTK not found (Linux)
 
@@ -1519,24 +1424,6 @@ error: could not find system library 'webkit2gtk-4.1'
 ```
 
 Install the WebKitGTK development package for your distribution (see [Linux](#linux) section above).
-
-### `libssh2` linking errors
-
-- **Ubuntu/Debian**: `sudo apt install libssh2-1-dev`
-- **Fedora**: `sudo dnf install libssh2-devel`
-- **Arch**: `sudo pacman -S libssh2`
-- **macOS**: Handled automatically by the `ssh2` Rust crate
-
-### Serial port compilation errors (Linux)
-
-```text
-error: could not find system library 'libudev'
-```
-
-Install the udev development package:
-
-- **Ubuntu/Debian**: `sudo apt install libudev-dev`
-- **Fedora**: `sudo dnf install systemd-devel`
 
 ### ConPTY errors (Windows)
 
@@ -1556,12 +1443,7 @@ pnpm build
 
 ### Rust build takes too long
 
-The first build compiles all Rust dependencies and can take several minutes. Subsequent builds are incremental and much faster. To speed up debug builds:
-
-```bash
-# Use fewer codegen units (faster compile, slower runtime — fine for dev)
-CARGO_PROFILE_DEV_CODEGEN_UNITS=16 pnpm tauri dev
-```
+The first build compiles all Rust dependencies and can take several minutes. Subsequent builds are incremental and much faster. The workspace dev profile already skips debug info (`debug = 0` in the root `Cargo.toml`) to keep builds and `target/` small.
 
 ### Process exit codes
 
@@ -1571,7 +1453,7 @@ CARGO_PROFILE_DEV_CODEGEN_UNITS=16 pnpm tauri dev
 | `1`       | Generic error (e.g. failed Tauri plugin initialisation)                                                                                                                                          |
 | `101`     | Rust panic — the backend thread aborted. Run with `RUST_BACKTRACE=1` to get a stack trace. Common causes: re-entrant `RefCell` borrow inside a Tauri event handler, or an unwrap on `None`/`Err` |
 
-The `pnpm tauri dev` harness surfaces the backend exit code as its own exit code, which is why you may see `ELIFECYCLE Command failed with exit code 101` in the terminal when the Rust side panics.
+The `pnpm tauri dev` process that `./scripts/dev.sh` runs surfaces the backend exit code as its own exit code, which is why you may see `ELIFECYCLE Command failed with exit code 101` in the terminal when the Rust side panics.
 
 ---
 
@@ -1579,7 +1461,7 @@ The `pnpm tauri dev` harness surfaces the backend exit code as its own exit code
 
 ### Cutting a release in three commands
 
-[`scripts/internal/release-cut.sh`](../scripts/internal/release-cut.sh) drives the cut (#6274).
+[`scripts/internal/release-cut.sh`](../scripts/internal/release-cut.sh) drives the cut.
 Every phase is safe to re-run, refuses with the fix when something is not ready, and prints
 the next command. Add `--dry-run` to any phase to run its read-only checks and print each
 change instead of making it.
@@ -1594,12 +1476,12 @@ scripts/internal/release-cut.sh backmerge X.Y.Z # after the release: open the PR
 ```
 
 - **`prepare`** needs a clean `develop` equal to `origin/develop`. It refuses when
-  `origin/main` is not an ancestor of `develop` (merge main back first, #6273), when a
+  `origin/main` is not an ancestor of `develop` (merge main back first), when a
   `docs/changes` fragment is left ([Finalize Changelog](#finalize-changelog)), when
   `release-check.sh --versions-only --expect-version X.Y.Z` fails
   ([Version Bump](#version-bump)) or when `CHANGELOG.md` has no `## [X.Y.Z]` section. It
-  also refuses unless develop is ready to be released (#7311,
-  [`release-cut-readiness.mjs`](../scripts/internal/release-cut-readiness.mjs), read-only):
+  also refuses unless develop is ready to be released
+  ([`release-cut-readiness.mjs`](../scripts/internal/release-cut-readiness.mjs), read-only):
 
   | Entry condition                                    | What counts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Fix                                                                                         |
   | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -1614,7 +1496,7 @@ scripts/internal/release-cut.sh backmerge X.Y.Z # after the release: open the PR
   workflow. The driver's own files (`release-cut*`) and unit tests do not make a dry run
   stale.
 
-  **Emergency override** (maintainer decision 2026-12-11). When a release cannot wait for
+  **Emergency override.** When a release cannot wait for
   these three entry conditions (a security fix while the nightly is red on an unrelated
   flake, say), `prepare X.Y.Z --override "<reason>"` cuts anyway:
   - It prints every entry condition it overrides (`release-cut: OVERRIDE: ...`).
@@ -1656,7 +1538,7 @@ scripts/internal/release-cut.sh backmerge X.Y.Z # after the release: open the PR
   the after-release steps, the back-merge first.
 - **`backmerge`** runs after the release, on a clean `develop` equal to `origin/develop`.
   The dated changelog commit and the release merge commit exist only on `main`; until they
-  are on `develop`, the next `prepare` refuses on ancestry (this is how #6273 arose). It
+  are on `develop`, the next `prepare` refuses on ancestry. It
   merges `origin/main` into `chore/back-merge-X.Y.Z` with a merge commit (git's own
   `Merge …` message), pushes it and opens the PR into `develop`. You merge that PR with
   `gh pr merge <PR> --merge`. If `main` does not merge cleanly, or the push fails, it
@@ -1742,7 +1624,7 @@ a warning:
 | Versions                      | All seven version files agree and the Tauri npm packages match their Rust crates (`--versions-only` runs just this)                                                                                                                                                                                                            |
 | Changelog                     | A dated `## [X.Y.Z] - YYYY-MM-DD` section; stale `[Unreleased]` items and leftover `docs/changes/` fragments are warnings                                                                                                                                                                                                      |
 | Marketing drafts              | A warning when a `docs/marketing/*.md` draft's "Last verified" commit is behind `HEAD` (commits that touch only `docs/marketing/` do not count): re-verify it before folding it into `README.md` / `CHANGELOG.md`                                                                                                              |
-| Unit tests, coverage, quality | `pnpm test`, `cargo test --workspace`, the [coverage ratchet](testing.md#coverage-ratchet) and `scripts/check.sh`                                                                                                                                                                                                              |
+| Unit tests, coverage, quality | `pnpm test`, `cargo test --workspace`, the [coverage ratchet](testing/coverage.md#coverage-ratchet) and `scripts/check.sh`                                                                                                                                                                                                     |
 | Git state                     | A clean tree on `main` or `release/*` that contains `origin/main` (`scripts/internal/release-main-ancestry.mjs`; otherwise the release PR into `main` conflicts, so merge `main` back into `develop` first)                                                                                                                    |
 | Integration / system tests    | The [release integration gate](#release-integration-gate), run locally: green Release Candidate, Update Rehearsal, Code Quality, Build, Dev Build and Security Audit runs on `HEAD`. Needs `gh`, logged in, and `HEAD` pushed. On failure it prints the exact `gh workflow run … --ref …` commands                             |
 | TODO/FIXME/HACK markers       | No comment marker in shipped source (`src`, `src-tauri/src`, `core/src`, `agent/src`, `plugin-api/src`, `rdp-sidecar/src`) unless it is listed, with a reason, in [`scripts/release-marker-allowlist.json`](../scripts/release-marker-allowlist.json). An allowlist entry that no longer matches any marker also fails         |
@@ -1762,7 +1644,7 @@ that gate and prints the summary, which is quicker than a full run after you fix
 The Windows half of these gates is executed in CI by
 [Release Check (Windows .cmd)](../.github/workflows/release-check-cmd.yml) whenever
 a push to `develop` changes `scripts/release-check*`, `scripts/internal/release-*` or the
-harness (post-merge since the lean PR lane, 2026-12-09): it drives
+harness: it drives
 `release-check.cmd --only <section>` through each pass and fail case. That push run uses stub
 `build.cmd` / `smoke-test.cmd`; dispatch the workflow on your branch to grade it before merging,
 or to run the real bundle build + smoke test.
@@ -1791,20 +1673,19 @@ cargo update --workspace --manifest-path rdp-sidecar/Cargo.toml
 
 **`plugin-api/Cargo.toml` is not bumped.** It is the native-plugin ABI crate and is
 independently versioned on purpose: its compatibility promise is
-`CURRENT_PLUGIN_ABI_VERSION`, not the app version (see the comment in its manifest and
-[#3367](https://github.com/armaxri/termiHub/issues/3367)). The version check prints its
+`CURRENT_PLUGIN_ABI_VERSION`, not the app version (see the comment in its manifest). The version check prints its
 version for the record but never compares it.
 
 Check them before tagging with `./scripts/release-check.sh --versions-only --expect-version X.Y.Z`
 — the same check the Release workflow runs as its first gate.
 
-The version check runs in two places (CI-009, #3901):
+The version check runs in two places:
 
 - **On every PR** that touches a version file or lockfile, `release-check.sh --versions-only`
   runs. The frontend and Rust areas (all version files except `rdp-sidecar/Cargo.toml`,
   plus `Cargo.lock` and `pnpm-lock.yaml`) run it in the `Frontend Code Quality` job. The
   sidecar area (`rdp-sidecar/Cargo.toml` and `rdp-sidecar/Cargo.lock`) runs it in the
-  `RDP Sidecar Quality` job, without the npm install (#4777). A PR whose version sources
+  `RDP Sidecar Quality` job, without the npm install. A PR whose version sources
   disagree, or whose `@tauri-apps/*` npm packages drift from their Rust crates on
   major/minor, fails there and blocks the PR Gate. That PR check has no tag, so it cannot
   compare against one.
@@ -1876,11 +1757,13 @@ git add package.json src-tauri/Cargo.toml src-tauri/tauri.conf.json agent/Cargo.
   Cargo.lock CHANGELOG.md
 git commit -m "chore: release vX.Y.Z"
 
-# Create an annotated tag
-git tag -a vX.Y.Z -m "Release vX.Y.Z"
+# Push the release branch, open the PR into main and merge it with a merge commit
+git push -u origin chore/release-X.Y.Z
+gh pr create --base main
+gh pr merge <PR> --merge
 
-# Push commit and tag
-git push origin main
+# Tag the merge commit on main and push only the tag
+git tag -a vX.Y.Z <merge-sha> -m "Release vX.Y.Z"
 git push origin vX.Y.Z
 ```
 
@@ -1936,7 +1819,7 @@ it, so none of them starts. The integration-lane gate and the coverage summary a
 skipped, and the Windows MSI version is mapped from the in-repo version.
 After `check-release-assets`, the dry run also installs and launches its own artifacts
 through all five [install smokes](#release-install-smokes), including the nested
-per-machine LPAC check (the `Install smoke - … (dry run)` jobs, #6271). They run in
+per-machine LPAC check (the `Install smoke - … (dry run)` jobs). They run in
 artifact mode: each takes its installers and agent binaries from the run's
 `release-app-*` / `release-agent-*` workflow artifacts instead of a published release,
 checks the binaries report the in-repo version (the asset names carry `0.0.0-dryrun`),
@@ -1956,7 +1839,7 @@ There is no `latest` git tag. The desktop update check, the in-app updater
 while a repository has no stable release at all, `releases/latest` answers 404 and every
 update check fails. So **a plain `vX.Y.Z` tag is a stable release**: `mark-latest`
 promotes it to "Latest" once `verify-release` and the install smokes pass, and update
-checks and the updaters then offer it (maintainer decision 2026-12-09, #7211). v0.x ships
+checks and the updaters then offer it. v0.x ships
 this way, titled "termiHub vX.Y.Z — Public Beta". A tag with a semver prerelease suffix
 (`vX.Y.Z-beta.1`, `vX.Y.Z-rc.1`) is always a prerelease, never offered as an update. To
 publish a plain tag as a prerelease after all, set the `TERMIHUB_STABLE_RELEASE`
@@ -1974,7 +1857,7 @@ MSI version must be numeric (`major.minor.patch.revision`, with major and minor 
 prerelease such as `0.2.0-beta.1`. So the Windows leg of the Release workflow maps every
 tag to a numeric MSI version with
 [`scripts/internal/msi-version.mjs`](../scripts/internal/msi-version.mjs) and passes it as
-`bundle.windows.wix.version` in a generated `--config` fragment (#4283):
+`bundle.windows.wix.version` in a generated `--config` fragment:
 
 | Tag             | MSI version         | Range of `N` |
 | --------------- | ------------------- | ------------ |
@@ -2004,7 +1887,7 @@ node scripts/internal/msi-version.mjs --check v0.2.0-alpha.1 || echo "unsupporte
 
 The [release dry run](#release-dry-run) maps the in-repo `X.Y.Z`, so it never builds an MSI
 from a prerelease version. The **Release MSI Prerelease Dry Run** workflow
-(`release-msi-prerelease.yml`, #4442) does, on `windows-latest`:
+(`release-msi-prerelease.yml`) does, on `windows-latest`:
 
 ```bash
 gh workflow run release-msi-prerelease.yml --ref <branch>                        # 0.0.0-beta.1
@@ -2028,24 +1911,23 @@ check that its most recent run passed.
 
 ### Release integration gate
 
-Per-PR CI is the [slim lane](#ci-lanes-what-a-green-pr-proves-and-what-it-does-not): it
-never runs the bridge integration lane or the agent Docker suites, and runs the Docker
-fixture lane only on a path filter. The full lanes run nightly per branch, but a nightly
-grades a branch _tip_, not the commit you tag. So **a release is never cut on per-PR green
-alone** (WA-CI-004, WA-CI-024, #3652): the Release workflow's first job, **Verify
+Per-PR CI is the [lean lane](#ci-lanes-what-a-green-pr-proves-and-what-it-does-not): it
+never runs the bridge integration lane, the agent Docker suites or the Docker fixture lane.
+The full lanes run nightly, but a nightly grades a branch _tip_, not the commit you tag. So
+**a release is never cut on per-PR green alone**: the Release workflow's first job, **Verify
 Integration Lanes**, runs
 [`scripts/internal/release-integration-gate.mjs`](../scripts/internal/release-integration-gate.mjs)
 and refuses to publish unless the **newest** run of each of these is green on the tag's
 exact commit:
 
-| Required run                                                                                   | Event               | What it covers                                                                                                                                                                                                                                                                           |
-| ---------------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Release Candidate: Full Integration](../.github/workflows/release-candidate.yml)              | `workflow_dispatch` | `system-integration.yml` (bridge integration lane on Linux/macOS/Windows, display-critical grades, agent Docker suites, linux-arm64 core + agent tests) + `integration-fixtures.yml` (no path filter) + the linux-arm64 install smoke against the commit's Dev Build pre-release (#5178) |
-| [Code Quality](../.github/workflows/code-quality.yml) (post-merge push run on that commit)     | `push`              | the full three-OS test matrix, **Rust Code Quality (Windows)** and **Agent Live Tests (Windows, serial)**                                                                                                                                                                                |
-| [Dev Build](../.github/workflows/dev-build.yml) (post-merge push run on that commit)           | `push`              | the full app build on all five platforms plus all seven agent binaries, incl. Windows x64 and ARM64 (CI-015, #4302)                                                                                                                                                                      |
-| [Security Audit](../.github/workflows/security-audit.yml) (post-merge push run on that commit) | `push`              | cargo audit/deny, the pnpm production and full-tree audits, the pnpm-overrides check and the third-party notices gate (#4282)                                                                                                                                                            |
-| [Build](../.github/workflows/build.yml) (post-merge push run on that commit)                   | `push`              | the Linux release compile and Vite production bundle plus its release-binary guards: plugin-runner digest, no test-bridge code, shell-integration CLI smoke (#7025; post-merge only since the lean PR lane)                                                                              |
-| [Update Rehearsal](../.github/workflows/update-rehearsal.yml)                                  | `workflow_dispatch` | the in-app updater end to end with a throw-away key: a tampered update is refused and a signed one installs in place (AppImage, macOS `.app`, Windows MSI). It has no push trigger on `main`, so it is dispatched on the release ref like the candidate (#7311)                          |
+| Required run                                                                                   | Event               | What it covers                                                                                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Release Candidate: Full Integration](../.github/workflows/release-candidate.yml)              | `workflow_dispatch` | `system-integration.yml` (bridge integration lane on Linux/macOS/Windows, display-critical grades, agent Docker suites, linux-arm64 core + agent tests) + `integration-fixtures.yml` (no path filter) + the linux-arm64 install smoke against the commit's Dev Build pre-release |
+| [Code Quality](../.github/workflows/code-quality.yml) (post-merge push run on that commit)     | `push`              | the full three-OS test matrix, **Rust Code Quality (Windows)** and **Agent Live Tests (Windows, serial)**                                                                                                                                                                        |
+| [Dev Build](../.github/workflows/dev-build.yml) (post-merge push run on that commit)           | `push`              | the full app build on all five platforms plus all seven agent binaries, incl. Windows x64 and ARM64                                                                                                                                                                              |
+| [Security Audit](../.github/workflows/security-audit.yml) (post-merge push run on that commit) | `push`              | cargo audit/deny, the pnpm production and full-tree audits, the pnpm-overrides check and the third-party notices gate                                                                                                                                                            |
+| [Build](../.github/workflows/build.yml) (post-merge push run on that commit)                   | `push`              | the Linux release compile and Vite production bundle plus its release-binary guards: plugin-runner digest, no test-bridge code, shell-integration CLI smoke                                                                                                                      |
+| [Update Rehearsal](../.github/workflows/update-rehearsal.yml)                                  | `workflow_dispatch` | the in-app updater end to end with a throw-away key: a tampered update is refused and a signed one installs in place (AppImage, macOS `.app`, Windows MSI). It has no push trigger on `main`, so it is dispatched on the release ref like the candidate                          |
 
 The newest run decides, so a later red re-run outranks an earlier green one. A run that is
 still in progress fails the gate too.
@@ -2060,19 +1942,19 @@ full build on the release commit: fix it and re-tag.
 On `develop`, Dev Build also builds the app with the test bridge (job **Test App**,
 `test-app-build`) when a push changed app or test code, and stages it as the workflow
 artifact `test-app-linux-x64` for the
-[post-merge smoke](testing.md#post-merge-smoke-7310) and the
-[product run](testing.md#product-run-in-ci-7310) (#7310). It is never a release asset:
+[post-merge smoke](testing/ci.md#post-merge-smoke) and the
+[product run](testing/product-run.md#product-run-in-ci). It is never a release asset:
 Publish Dev Release does not wait for it, downloads only the `app-*` and `agent-*`
 artifacts, and `dev-release-publish.sh` refuses any file that is not a dev installer or an
 agent binary. A failed Test App job still fails the Dev Build run.
 
 Only Dev Build's last job, **Publish Dev Release**, touches the rolling `dev-latest` /
 `dev-develop-latest` release, and only after every build job succeeded and every required
-artifact is present (#4471). It stages the new assets in a draft release, verifies the
+artifact is present. It stages the new assets in a draft release, verifies the
 upload, then swaps the draft in for the old release, so a failed build or a failed upload
 leaves the previous dev binaries downloadable (see `scripts/internal/dev-release-publish.sh`).
 
-**Rust supply chain at tag time (#4282).** Next to the integration gate, the Release
+**Rust supply chain at tag time.** Next to the integration gate, the Release
 workflow's **Verify Rust Supply Chain** job re-runs `cargo audit` and
 `cargo deny check advisories bans licenses sources` (workspace and RDP sidecar, pinned tool
 versions) on the tagged commit. Advisories are time-based, so an advisory published after the
@@ -2102,18 +1984,14 @@ integration) and the integration coverage gap for the release commit, and it upl
 a `release-coverage` artifact. It uses the release commit's Coverage push run for the
 unit numbers, so when that run is missing the summary says so and prints the
 `gh workflow run coverage.yml` command. It never blocks the release. See
-[Release coverage summary](testing.md#release-coverage-summary-advisory).
+[Testing → Release coverage summary](testing/coverage.md#release-coverage-summary-advisory).
 
-**Integration-fixtures push path filter.** The fixture lane never runs on a PR (#5461). Beyond
-`tests/docker/**`, `core/tests/**`, `core/src/backends/**` and the RDP/polkit sources, it also
-runs on pushes to `develop` that touch the core plumbing its suites drive directly — `core/src/connection/**`,
-`core/src/session/**`, `core/src/files/**`, `core/src/tunnel/**`, `core/src/reconnect_backoff*`
-and `core/Cargo.toml`. It is deliberately **not** widened to `agent/**` or `src-tauri/**`
-(the lane tests `termihub-core` only, so those changes would gain no coverage there) or to
-`Cargo.lock` (weekly lockfile bumps would run the Docker lane every time); the nightly run
-and this gate catch those before they ship.
+**Integration-fixtures push path filter.** The fixture lane never runs on a PR. It runs on
+pushes to `develop` that touch the code its suites drive (the `paths:` list in
+[`integration-fixtures.yml`](../.github/workflows/integration-fixtures.yml), which explains
+each entry); the nightly run and this gate catch everything else before it ships.
 
-The candidate run also installs the **linux-arm64** packages before the tag ships (#5178):
+The candidate run also installs the **linux-arm64** packages before the tag ships:
 its `arm64-smoke-tag` job finds the Dev Build pre-release whose `target_commitish` is the
 candidate sha (`dev-latest` from `main`, `dev-develop-latest` from `develop`), waiting for
 an in-flight Dev Build of that sha, and calls
@@ -2126,7 +2004,7 @@ published tag.
 
 After `verify-release` and `publish-release`, the Release workflow calls five reusable workflows that install
 and launch (or, for the Windows arm64 agent, execute) the just-published artifacts on
-hosted runners, prereleases included. `mark-latest` needs every one of them (#4281), so a
+hosted runners, prereleases included. `mark-latest` needs every one of them, so a
 release whose installer fails is never promoted to GitHub's **Latest release**: it stays
 published but not latest (or a prerelease), and the previous latest release keeps serving
 update checks. A pinned structural test,
@@ -2143,27 +2021,26 @@ run keeps every check:
 
 | Workflow                                                                            | Runner(s)                                                  | What it asserts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Release Linux Smoke](../.github/workflows/release-linux-smoke.yml)                 | `ubuntu-22.04` and `ubuntu-24.04`; a `fedora:44` container | AppImage extracts and `.deb` installs; both ship a plugin runner that starts and matches the app's embedded digest (`verify-plugin-runner-bundle.sh`) and run `--version` and `scripts/smoke-test.sh` headless under Xvfb. The x64 `.rpm` installs with `dnf` on Fedora, its dependencies cover every library the app links, its sidecars match, its package metadata is termiHub's, `--version` prints the release version, and `dnf remove` leaves no packaged file behind (#7227)                                                                                                                                       |
-| [Release Linux arm64 Smoke](../.github/workflows/release-linux-arm64-smoke.yml)     | `ubuntu-22.04-arm` and `ubuntu-24.04-arm`                  | arm64 `.deb` installs and the `.rpm` payload extracts to an aarch64 binary; both ship a plugin runner that starts and matches the app's embedded digest and print the same `--version`; the `.deb` also runs `scripts/smoke-test.sh` and the app-log / single-instance lifecycle headless under Xvfb (#4934)                                                                                                                                                                                                                                                                                                               |
+| [Release Linux Smoke](../.github/workflows/release-linux-smoke.yml)                 | `ubuntu-22.04` and `ubuntu-24.04`; a `fedora:44` container | AppImage extracts and `.deb` installs; both ship a plugin runner that starts and matches the app's embedded digest (`verify-plugin-runner-bundle.sh`) and run `--version` and `scripts/smoke-test.sh` headless under Xvfb. The x64 `.rpm` installs with `dnf` on Fedora, its dependencies cover every library the app links, its sidecars match, its package metadata is termiHub's, `--version` prints the release version, and `dnf remove` leaves no packaged file behind                                                                                                                                               |
+| [Release Linux arm64 Smoke](../.github/workflows/release-linux-arm64-smoke.yml)     | `ubuntu-22.04-arm` and `ubuntu-24.04-arm`                  | arm64 `.deb` installs and the `.rpm` payload extracts to an aarch64 binary; both ship a plugin runner that starts and matches the app's embedded digest and print the same `--version`; the `.deb` also runs `scripts/smoke-test.sh` and the app-log / single-instance lifecycle headless under Xvfb                                                                                                                                                                                                                                                                                                                       |
 | [Release macOS Smoke](../.github/workflows/release-macos-smoke.yml)                 | `macos-latest` (arm64), `macos-15-intel` (x64)             | Both DMGs carry valid provenance, mount, and hold a consistently ad-hoc-signed `termiHub.app` (`codesign --verify --deep --strict`; `spctl` is advisory for the unsigned beta) of the release version and the runner's native architecture, whose bundled plugin runner starts and matches the app's embedded digest; `--version` prints the release version; the launched app's frontend reaches the backend over IPC and the app stays alive; the matching agent binary passes its checksum and `--version`                                                                                                              |
 | [Release Windows Smoke](../.github/workflows/release-windows-smoke.yml)             | `windows-latest`                                           | The MSI carries valid provenance, installs silently, registers its uninstall entry with exactly the MSI version `msi-version.mjs` maps the tag to (the MSI's ProductVersion is checked against it first), and installs `termihub.exe` + the RDP helper + a plugin runner that starts without the VC++ redistributable and matches the app's embedded digest; `--version` prints the release version; the launched app's frontend reaches the backend over IPC and the app stays alive; the agent binary passes its checksum and `--version`; a silent uninstall removes the entry and binaries (msiexec logs are uploaded) |
 | [Release Windows arm64 Smoke](../.github/workflows/release-windows-arm64-smoke.yml) | `windows-11-arm`                                           | The cross-compiled `termihub-agent-windows-arm64.exe` passes its `.sha256` checksum and provenance, is a native ARM64 binary (PE machine `0xAA64`) on an ARM64 runner, and `--version` prints the release version                                                                                                                                                                                                                                                                                                                                                                                                          |
 
-Since #4933 the Linux x64, macOS and Windows x64 smokes also grade, on the shipped
-artifacts, checks that used to be guided-manual release steps:
+The Linux x64, macOS and Windows x64 smokes also grade these on the shipped artifacts:
 
-- **App icon (was MT-UI-19).** The bundle's icons are byte-identical to `src-tauri/icons`:
+- **App icon.** The bundle's icons are byte-identical to `src-tauri/icons`:
   the macOS `.icns`, the Linux hicolor PNGs and AppImage `.DirIcon`
   ([`release-smoke-bundle-icon.sh`](../scripts/internal/release-smoke-bundle-icon.sh)),
   and every image of `icon.ico` embedded in `termihub.exe`
   ([`release-smoke-exe-icon.ps1`](../scripts/internal/release-smoke-exe-icon.ps1)); the
   running window carries an icon (X11 `_NET_WM_ICON`, Windows `WM_GETICON`).
-- **Single instance (was MT-APP-04).** In the lifecycle smoke, a bare relaunch exits and
+- **Single instance.** In the lifecycle smoke, a bare relaunch exits and
   leaves the first instance running, and on macOS and Windows it restores the minimised
   window; a portable copy launched twice is refused with its "already running" dialog
   naming the data folder, exits 1 once the dialog is dismissed, and leaves the first copy
   running.
-- **Production CSP (was MT-APP-02).** The log of both lifecycle runs holds no
+- **Production CSP.** The log of both lifecycle runs holds no
   `[csp] violation:` line (the frontend's CSP reporter logs each blocked resource at WARN).
 - **Gatekeeper (macOS).** [`release-smoke-gatekeeper.sh`](../scripts/internal/release-smoke-gatekeeper.sh)
   quarantines the DMG like a browser download, checks the drag-installed app stays
@@ -2171,7 +2048,7 @@ artifacts, checks that used to be guided-manual release steps:
   `xattr -dr com.apple.quarantine`, then starts it through LaunchServices.
 - **Uninstall (Windows).** The Start menu shortcut points at the installed exe and is
   gone after the silent uninstall, with the uninstall entry and the binaries.
-- **Real input (#6152).** [`release-smoke-scenario.py`](../scripts/internal/release-smoke-scenario.py)
+- **Real input.** [`release-smoke-scenario.py`](../scripts/internal/release-smoke-scenario.py)
   launches the installed app (the `.deb` on both Linux arches, the MSI's exe, the DMG's
   app) with a scratch profile and drives it with real OS input aimed at its pid
   (`os_input`: xdotool under Xvfb + openbox, SendInput, CGEventPostToPid). It opens a
@@ -2181,26 +2058,26 @@ artifacts, checks that used to be guided-manual release steps:
   or `[unhandled]` frontend-error line in the run's log fails it. A macOS runner without
   the Accessibility grant skips with a `::notice::` that names the reason. Linux and
   Windows always require the scenario to run.
-- **Uninstall (Linux `.deb`, #6276).** [`release-smoke-deb-uninstall.sh`](../scripts/internal/release-smoke-deb-uninstall.sh)
+- **Uninstall (Linux `.deb`).** [`release-smoke-deb-uninstall.sh`](../scripts/internal/release-smoke-deb-uninstall.sh)
   removes and then purges the `.deb`. Every file `dpkg -L` listed must be gone,
   `termihub` must be off `PATH`, and dpkg must no longer know the package. Sentinels
   seeded in the user's config and data directories, and the app log, must survive. The
   arm64 `.rpm` is only extracted, never installed, so there is nothing to remove. The x64
   `.rpm` is installed on Fedora and removed with `dnf remove`, which must leave none of
-  the files `rpm -ql` listed (#7227).
+  the files `rpm -ql` listed.
 
-The new checks act only on processes the smoke launched (by pid or window handle), never
+These checks act only on processes the smoke launched (by pid or window handle), never
 on an app by name. The smokes still belong on CI runners: on a machine where termiHub is
 running, its single-instance lock would hand a release launch to that app.
 
 The Intel macOS leg is the only place the cross-compiled `macos-x64` DMG is ever
 executed, so treat a red Release macOS Smoke as a broken release, not a flake. Likewise,
 Release Windows arm64 Smoke is the only place the cross-compiled Windows arm64 agent
-(#3060) is ever executed.
+is ever executed.
 
 Release Windows Smoke also calls
-[Plugin LPAC (per-machine install)](../.github/workflows/plugin-lpac-per-machine.yml)
-(#4252): on its own runner it installs the same MSI per-machine, creates a throw-away
+[Plugin LPAC (per-machine install)](../.github/workflows/plugin-lpac-per-machine.yml):
+on its own runner it installs the same MSI per-machine, creates a throw-away
 standard user and, as that user, loads the echo-backend example through the installed
 plugin runner in its Less-Privileged AppContainer. A standard user cannot re-ACL
 `C:\Program Files\termiHub`, so this is the only place the runner is proven to start
@@ -2225,7 +2102,7 @@ After the workflow completes:
       older copy update itself through **Settings ▸ Updates ▸ Download and install**
 - [ ] Spot-check provenance on the downloaded artifact:
       `gh attestation verify <file> --repo armaxri/termiHub`
-- [ ] **Merge `main` back into `develop`** (#6273): `scripts/internal/release-cut.sh backmerge X.Y.Z`
+- [ ] **Merge `main` back into `develop`**: `scripts/internal/release-cut.sh backmerge X.Y.Z`
       opens the PR; merge it with a merge commit (`gh pr merge <PR> --merge`), never squash
       or rebase. Without it `develop` keeps `## [X.Y.Z] - Unreleased`, and the next
       `release-cut.sh prepare` (a security fix, say) refuses on ancestry when speed matters
@@ -2237,8 +2114,7 @@ After the workflow completes:
 
 ### Verifying Release Artifacts
 
-The release workflow adds two supply-chain records to every release (CI-022,
-[#3347](https://github.com/armaxri/termiHub/issues/3347)):
+The release workflow adds these supply-chain records to every release:
 
 - **Build provenance attestations.** `actions/attest-build-provenance` signs (keyless,
   Sigstore) a SLSA provenance statement for every published installer (`.dmg`, `.msi`,
@@ -2275,7 +2151,7 @@ The release workflow adds two supply-chain records to every release (CI-022,
   (`cargo-cyclonedx` by version, `@cyclonedx/cyclonedx-npm` as an exact devDependency in
   `pnpm-lock.yaml`, run with `pnpm exec`, never `npx`) and run in a read-only job; a separate
   job with no checkout and no third-party code attests and uploads them
-  ([#4280](https://github.com/armaxri/termiHub/issues/4280)).
+  .
 
 - **Third-party license notices.** `termiHub-X.Y.Z-THIRD_PARTY_NOTICES.txt` holds the full
   license text of every Rust crate and npm production package shipped in the desktop app,
@@ -2297,9 +2173,9 @@ pnpm exec cyclonedx-npm --ignore-npm-errors --omit dev --spec-version 1.6 \
 
 ### Symbolizing a Crash Report
 
-Release binaries keep their symbol table (so a crash report names functions, #4316) but
+Release binaries keep their symbol table (so a crash report names functions) but
 ship **no** debug info: the source-line tables live in separate release assets, so the
-installers do not grow ([#4504](https://github.com/armaxri/termiHub/issues/4504)). Every
+installers do not grow. Every
 release carries one archive per desktop platform and per agent binary:
 
 | Asset                                                    | Contains                                                      |
@@ -2334,7 +2210,7 @@ modules:   412 loaded (base, size, name, build id; * = holds a backtrace frame)
   (Windows).
 - Every backtrace frame starts with its instruction address.
 - `modules:` lists every image loaded into the process
-  ([#4795](https://github.com/armaxri/termiHub/issues/4795)), sorted by base: base (same
+  , sorted by base: base (same
   meaning as on the `image:` line), size, file name (never a directory, so no home path)
   and build id. An address belongs to the module whose `base <= address < base + size`;
   `address - base` is its offset into that module. Modules holding at least one backtrace
@@ -2379,8 +2255,8 @@ atos -o /usr/lib/system/libsystem_pthread.dylib -l 0x0000000182fe6000 0x18300af1
 A frame's address is a return address, so subtract 1 when a line looks one statement too
 late. `scripts/internal/check-release-crash-symbols.sh` runs exactly this flow on a
 forced panic (Linux `addr2line`, macOS `atos`, Windows `llvm-symbolizer` against the
-`.pdb`) on every PR that touches the release profile, the crash reporter or the symbol
-tooling (agent.yml).
+`.pdb`) in the Agent workflow (agent.yml), on every push to `develop` or `main` that
+touches its path filter.
 
 How the symbols are produced (release.yml, `debug = "line-tables-only"` in the root
 `Cargo.toml`): macOS builds use `split-debuginfo = "packed"` (rustc runs `dsymutil`);
@@ -2393,10 +2269,9 @@ Windows builds use `strip = "none"` so the MSVC linker writes the `.pdb`; Linux 
 
 A release-built agent only applies a self-update (GitHub-fetched or desktop-pushed via
 `agent.request_update`) whose binary carries a valid Ed25519 signature from the termiHub
-release key (AGT-005, [#3213](https://github.com/armaxri/termiHub/issues/3213)), and a
+release key, and a
 release desktop deploys an agent binary on **any** path — immediate install over SSH, the
-Windows fallback, and the coordinated push — only when that signature verifies
-([#3330](https://github.com/armaxri/termiHub/issues/3330)). The public half is compiled into
+Windows fallback, and the coordinated push — only when that signature verifies. The public half is compiled into
 the agent and the desktop (via `termihub-core`) from
 [`agent/keys/update-signing.pub.pem`](../agent/keys/update-signing.pub.pem); the private
 half exists **only** as a GitHub Actions secret (`AGENT_UPDATE_SIGNING_KEY`, or
@@ -2422,7 +2297,7 @@ flowchart LR
   `.sha256` checksum and then the `.sig` signature before it is deployed; the coordinated
   and immediate paths re-check the signature over the exact bytes they upload
   (`src-tauri/src/terminal/agent_binary.rs`). A release desktop fails closed, like the
-  AGT-007 checksum rule. Dev/branch desktop builds (debug, CI dev build, or a `-dev`
+  checksum rule. Dev/branch desktop builds (debug, CI dev build, or a `-dev`
   version) tolerate a _missing_ signature, but a present one must verify.
 - **Placeholder:** until the key is generated, the committed file is a marked
   **placeholder**. Release-built agents then refuse every update, a release desktop refuses
@@ -2432,7 +2307,7 @@ flowchart LR
 - **Debug builds** (`cargo test`, `scripts/dev.sh`) accept a _missing_ signature with a loud
   warning so the dev loop can push locally built agents; a present-but-invalid signature is
   still refused. Release builds, including the `test-hooks` system-test build, never skip.
-- **Beyond the signature** (#3213 part 2): the update RPCs also require the agent
+- **Beyond the signature:** the update RPCs also require the agent
   instance's update auth token, and an older binary is applied only as a _matched
   downgrade_ (pinned to the desktop's own version). The version is read from a
   build-version record every agent binary embeds (`agent/src/update/build_version.rs`), so
@@ -2451,7 +2326,7 @@ via `gh secret set AGENT_UPDATE_SIGNING_KEY` (stdin, never echoed, shredded loca
 self-tests the pair. Then commit the `.pub.pem` through a normal PR into `develop`. There is
 deliberately no backup of the private key.
 
-**Rotation (planned, overlap — [#3329](https://github.com/armaxri/termiHub/issues/3329)):**
+**Rotation (planned, overlap):**
 agents only trust the keys compiled into them, but they trust **every** `PUBLIC KEY` block
 in `update-signing.pub.pem`. Release CI reads two secret slots, `AGENT_UPDATE_SIGNING_KEY`
 and `AGENT_UPDATE_SIGNING_KEY_NEXT`, and signs with whichever holds the private half of the
@@ -2527,8 +2402,7 @@ depend on the old agent's check; the desktop verifies against its own compiled-i
 Release desktops only accept the default plugin index
 ([`plugins/index.json`](../plugins/index.json) on `main`) when
 `plugins/index.json.sig` is a valid Ed25519 signature from the termiHub plugin-index key
-([#3716](https://github.com/armaxri/termiHub/issues/3716), ADR-17 in
-[architecture.md](architecture.md)). It reuses the agent update signing scheme and PEM format,
+(see [architecture.md](architecture.md)). It reuses the agent update signing scheme and PEM format,
 with a **separate** key: the public half is compiled into the desktop from
 [`plugins/keys/index-signing.pub.pem`](../plugins/keys/index-signing.pub.pem); the private half
 exists **only** as the `PLUGIN_INDEX_SIGNING_KEY` GitHub Actions secret.
@@ -2580,8 +2454,7 @@ flowchart LR
 
 First-party plugins are signed with the termiHub first-party publisher key, whose public half is
 compiled into every desktop as an immutable **bundled** publisher
-([#3980](https://github.com/armaxri/termiHub/issues/3980), ADR-18 in
-[architecture.md](architecture.md)). Same scheme and PEM format as the two keys above, with a
+(see [architecture.md](architecture.md)). Same scheme and PEM format as the two keys above, with a
 **separate** key: the public half lives in
 [`plugins/keys/first-party-publisher.pub.pem`](../plugins/keys/first-party-publisher.pub.pem);
 the private half exists **only** as the `FIRST_PARTY_PLUGIN_SIGNING_KEY` GitHub Actions secret.
@@ -2600,7 +2473,7 @@ flowchart LR
   pin. The bundled entry cannot be revoked, a `trust-store.json` entry claiming its key id is
   ignored, and pinning a different key under that id is refused.
 - **Placeholder:** until the key is generated, the committed file is a marked placeholder. No
-  bundled publisher is compiled in, so trust stays TOFU-only (unchanged); the host logs this,
+  bundled publisher is compiled in, so trust stays TOFU-only; the host logs this,
   and the Plugin Packaging workflow reports a notice and leaves the package unsigned.
 - **Activation (maintainer, once):** run
 
@@ -2623,8 +2496,7 @@ flowchart LR
 
 ### In-App Updater
 
-termiHub updates itself in place where it can, with Tauri's updater plugin
-([#5758](https://github.com/armaxri/termiHub/issues/5758)). No paid account is involved: there is
+termiHub updates itself in place where it can, with Tauri's updater plugin. No paid account is involved: there is
 no Windows Authenticode certificate and no Apple notarization. What makes an update trustworthy
 is a **self-held minisign key**: release CI signs every updater bundle with it, and the app
 verifies the signature against the public key compiled into it before installing anything. The
@@ -2640,10 +2512,10 @@ termiHub's release layout.
 | macOS `.app` (arm64 and x64)                 | Yes (the `.app` is replaced, then the app relaunches)  | `…-macos-<arch>.app.tar.gz` | Gatekeeper's "unverified developer" step on the first install from the DMG (the steps are in the release notes). Keychain access survives the update once the [macOS signing identity](#macos-signing-identity) is set up |
 | Linux x64 AppImage                           | Yes (the AppImage file is replaced, then relaunched)   | `…-linux-x64.AppImage`      | None                                                                                                                                                                                                                      |
 | Linux `.deb` / `.rpm` (x64, ARM64)           | No: the package manager owns the files                 | —                           | "Open downloads page", with a hint                                                                                                                                                                                        |
-| Portable copy, develop build, dev/test build | No                                                     | —                           | "Open downloads page" (today's behaviour)                                                                                                                                                                                 |
+| Portable copy, develop build, dev/test build | No                                                     | —                           | "Open downloads page"                                                                                                                                                                                                     |
 
-**How an update runs.** The update check is unchanged (release/develop channels, "Skip this
-version", the explicit check outcome). For an available stable release the check also reports
+**How an update runs.** The update check has release/develop channels, "Skip this
+version" and an explicit check outcome. For an available stable release it also reports
 how this install can take it (`installMethod`, and `releasePageReason` when it cannot). Where
 the update applies in place, **Settings ▸ Updates** and the update popup offer **Download and
 install**, which reads `latest.json`, downloads this install's bundle and verifies its signature
@@ -2669,7 +2541,7 @@ flowchart LR
 [`src-tauri/tauri.updater.conf.json`](../src-tauri/tauri.updater.conf.json), which only the
 release workflow merges, so `main`/`develop` builds never offer an in-place update. The fragment
 has no `createUpdaterArtifacts`: the bundler does not sign, so `tauri build` never needs the
-private key ([#5761](https://github.com/armaxri/termiHub/issues/5761)). `build-app` stages each
+private key. `build-app` stages each
 updater bundle **unsigned** next to the installer (macOS: `sign-macos-app` builds the
 `.app.tar.gz` from the signed app in the DMG and checks its designated requirement there, see
 [macOS Signing Identity](#macos-signing-identity)) and hands its SHA-256 on as a
@@ -2686,9 +2558,9 @@ ships as before.
 the whole path on CI with a throw-away key and a loopback feed: an AppImage, a macOS `.app` and
 a Windows MSI update from `N` to `N+1` in place and a tampered `latest.json` is refused (the MSI
 leg relies on a test-bridge-only seam that carries the test identity across the installer
-restart; release builds keep refusing isolated instances, #6298) (see
-[Testing → In-app update rehearsal](testing.md#in-app-update-rehearsal-6275)). It runs after a
-`develop` push on the updater path and weekly as a scheduled lane (#7308); dispatch it on your
+restart; release builds keep refusing isolated instances) (see
+[Testing → In-app update rehearsal](testing/native-lanes.md#in-app-update-rehearsal)). It runs after a
+`develop` push on the updater path and weekly as a scheduled lane; dispatch it on your
 branch after changing anything on the updater path.
 
 #### Updater Signing Key
@@ -2720,7 +2592,7 @@ password exist as the GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and
 - **Compromise:** re-run with `--force`, commit the new public key and ship a release. Copies
   built with the old key then fail the signature check on **Download and install** (nothing is
   installed; "Open downloads page" still works); announce a manual reinstall.
-- **Exposure** ([#5761](https://github.com/armaxri/termiHub/issues/5761)): only the
+- **Exposure:** only the
   `sign-updater` job of `release.yml` receives the two secrets, and only in its signing step.
   That job runs no third-party build code: it sparse-checks-out `scripts/internal` and
   `src-tauri` (first-party, dependency-free helpers and configs), installs no project
@@ -2748,8 +2620,7 @@ password exist as the GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and
 
 ### macOS Signing Identity
 
-There is no Apple Developer account (maintainer decision, [#5545](https://github.com/armaxri/termiHub/issues/5545)),
-so releases are not notarized. Once the one-time setup below is done, release builds are signed with a **self-signed
+There is no Apple Developer account yet, so releases are not notarized. Once the one-time setup below is done, release builds are signed with a **self-signed
 code-signing certificate** that the project holds itself. It changes nothing for Gatekeeper (the
 "unverified developer" step on first install stays, see the release notes); what it fixes is
 the **keychain**. A **Developer ID mode with notarization** is built into the same pipeline and
@@ -2759,11 +2630,11 @@ stays off until the maintainer provides an Apple Developer ID
 macOS ties a keychain item to the _designated requirement_ (DR) of the app that saved it, and
 only an app satisfying that DR reads it without a prompt:
 
-| Signature             | Designated requirement                                                                                      | After an update                                                                       |
-| --------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Ad hoc (before #5545) | `cdhash H"<build hash>"`, new for every build                                                               | The new build is a stranger: access prompt or `errSecAuthFailed` for every saved item |
-| Self-signed identity  | `identifier "com.termihub.app" and certificate root = H"<cert SHA-1>"`                                      | Same DR as the build that saved the item: read silently                               |
-| Developer ID          | `identifier "com.termihub.app" and anchor apple generic and … and certificate leaf[subject.OU] = <Team ID>` | Same DR for every build of the team, across certificate renewals: read silently       |
+| Signature            | Designated requirement                                                                                      | After an update                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Ad hoc               | `cdhash H"<build hash>"`, new for every build                                                               | The new build is a stranger: access prompt or `errSecAuthFailed` for every saved item |
+| Self-signed identity | `identifier "com.termihub.app" and certificate root = H"<cert SHA-1>"`                                      | Same DR as the build that saved the item: read silently                               |
+| Developer ID         | `identifier "com.termihub.app" and anchor apple generic and … and certificate leaf[subject.OU] = <Team ID>` | Same DR for every build of the team, across certificate renewals: read silently       |
 
 (A self-signed certificate is its own root, so codesign writes `certificate root`; it is the
 same certificate as the leaf.)
@@ -2776,7 +2647,7 @@ same certificate as the leaf.)
 | Windows  | Unsigned (no Authenticode certificate)                                                            | SmartScreen on the first browser download | Kept (Credential Manager is per user)        |
 | Linux    | Unsigned (packages and AppImage; the in-app updater checks its own minisign signature everywhere) | None                                      | Kept (Secret Service is per user)            |
 
-**How release.yml uses it** ([#5781](https://github.com/armaxri/termiHub/issues/5781)): the
+**How release.yml uses it:** the
 identity never shares a runner with dependency or build code. The RDP helper and plugin runner
 must be signed **before** the app is compiled (`core/build.rs` embeds their SHA-256, and a
 certificate signature carries its signing time, so signing them later would change their
@@ -2800,7 +2671,7 @@ flowchart LR
    digests of the signed helpers, and hands the unsigned DMG on. It is a separate job from
    `build-app` (Windows/Linux) because a job's `needs` cannot differ per matrix leg: only the
    macOS legs wait for `sign-macos-helpers`, and a macOS signing failure does not skip the other
-   platforms ([#5804](https://github.com/armaxri/termiHub/issues/5804)). The steps both jobs
+   platforms. The steps both jobs
    share are kept identical; `workflow-token-hygiene.test.mjs` compares them.
 4. `sign-macos-app` (`sign-app`) checks that the DMG's helpers are the signed ones, re-signs the
    app inside-out with [`macos-codesign.sh`](../scripts/internal/macos-codesign.sh) `resign-app`
@@ -2821,7 +2692,7 @@ exported or used to sign anything else), it does not vouch for the build itself.
 pinned in
 [`macos-signing-identity.json`](../scripts/internal/macos-signing-identity.json):
 
-- nothing pinned: ad-hoc signing, with a `::notice::` (today's behaviour);
+- nothing pinned: ad-hoc signing, with a `::notice::`;
 - pinned, but the `MACOS_SIGNING_P12_BASE64` / `MACOS_SIGNING_P12_PASSWORD` secrets missing, or
   holding another certificate: the build fails, because an ad-hoc or differently signed release
   would cost every user their keychain access;
@@ -2981,7 +2852,7 @@ When the fix can go through `develop` instead (it is already there, or nothing n
 `develop` blocks a release), cut it with `release-cut.sh prepare X.Y.Z+1` as usual: that
 keeps `main` and `develop` in step. A hotfix rarely has time for a fresh release dry run, a
 green nightly and a green Update Rehearsal. If one of them fails and the fix cannot wait,
-use the emergency override (maintainer decision 2026-12-11):
+use the emergency override:
 
 ```bash
 scripts/internal/release-cut.sh prepare X.Y.Z+1 --dry-run --override "<why this cannot wait>"
@@ -3010,7 +2881,7 @@ termiHub targets 40 concurrent terminal sessions. This section covers how to pro
 
 ### Profiling with Chrome DevTools
 
-1. Start the app in development mode: `pnpm tauri dev`
+1. Start the app in development mode: `./scripts/dev.sh`
 2. Open Chrome DevTools (right-click > Inspect or F12)
 3. **Performance Panel** — Record actions, look for long tasks (>50ms) in the flame chart
 4. **Memory Panel** — Take heap snapshots before/after creating terminals, compare for leaks
@@ -3039,8 +2910,8 @@ After creating and closing 40 terminals, verify:
 
 ### Automated Performance Tests
 
-The performance suite was ported from WebdriverIO to the Python bridge harness
-(`tests/system/tests/test_performance.py`, #811). Run it via:
+The performance suite lives in the Python bridge harness
+(`tests/system/tests/test_performance.py`). Run it via:
 
 ```bash
 # Builds the app if needed, then runs the performance suite under pytest

@@ -201,7 +201,7 @@ class TestPodmanMachineSmoke:
         source = (root / "core/src/backends/docker/mod.rs").read_text(encoding="utf-8")
         assert f"async fn {name}()" in source
         assert "manual: MT-RUST-01" in source
-        docs = (root / "docs/testing.md").read_text(encoding="utf-8")
+        docs = (root / "docs/testing/rust.md").read_text(encoding="utf-8")
         assert " ".join(podman_machine_smoke_command()) in docs
 
     def test_running_machines_are_listed(self):
@@ -270,7 +270,7 @@ class TestSerialUsbIdentity:
         )
         assert f"fn {name}()" in source
         assert "manual: MT-RUST-02" in source
-        docs = (root / "docs/testing.md").read_text(encoding="utf-8")
+        docs = (root / "docs/testing/rust.md").read_text(encoding="utf-8")
         assert " ".join(serial_usb_identity_command()) in docs
 
     _PASS = (

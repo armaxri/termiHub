@@ -46,6 +46,7 @@
 // so an accidental bump on a worse tree cannot loosen the gate.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 export const COMPONENTS = [
   "frontend",
@@ -201,54 +202,32 @@ export function failureSummary(rows) {
 }
 
 export function parseArgs(argv) {
-  const opts = {
-    mode: "check",
-    lcovs: [],
-    baseline: "scripts/coverage-baseline.json",
-    root: process.cwd(),
-    platform: process.platform,
-    report: null,
-    allowDecrease: false,
+  const { values, tokens } = parseCliArgs(argv, {
+    options: {
+      check: { type: "boolean" },
+      update: { type: "boolean" },
+      "allow-decrease": { type: "boolean" },
+      lcov: { type: "string", multiple: true },
+      baseline: { type: "string" },
+      root: { type: "string" },
+      platform: { type: "string" },
+      report: { type: "string" },
+    },
+    unknown: (arg) => `unknown argument: ${arg}`,
+    missingValue: (flag) => `${flag} needs a value`,
+  });
+  // --check and --update set one mode: the last one given wins.
+  const modeFlag = tokens.findLast((t) => t.name === "check" || t.name === "update");
+  const lcovs = values.lcov ?? [];
+  return {
+    mode: modeFlag?.name ?? "check",
+    lcovs: lcovs.length === 0 ? DEFAULT_LCOVS : lcovs,
+    baseline: values.baseline ?? "scripts/coverage-baseline.json",
+    root: values.root ?? process.cwd(),
+    platform: values.platform ?? process.platform,
+    report: values.report ?? null,
+    allowDecrease: values["allow-decrease"] ?? false,
   };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    const val = () => {
-      if (i + 1 >= argv.length) throw new Error(`${a} needs a value`);
-      return argv[++i];
-    };
-    switch (a) {
-      case "--check":
-        opts.mode = "check";
-        break;
-      case "--update":
-        opts.mode = "update";
-        break;
-      case "--allow-decrease":
-        opts.allowDecrease = true;
-        break;
-      case "--lcov":
-        opts.lcovs.push(val());
-        break;
-      case "--baseline":
-        opts.baseline = val();
-        break;
-      case "--root":
-        opts.root = val();
-        break;
-      case "--platform":
-        opts.platform = val();
-        break;
-      case "--report":
-        opts.report = val();
-        break;
-      default:
-        throw new Error(`unknown argument: ${a}`);
-    }
-  }
-  if (opts.lcovs.length === 0) {
-    opts.lcovs = DEFAULT_LCOVS;
-  }
-  return opts;
 }
 
 function main(argv) {

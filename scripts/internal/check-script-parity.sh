@@ -42,11 +42,9 @@ cd "$REPO_ROOT"
 ALLOWLIST=(
   # Per-OS system-test orchestrators. Each targets one platform's toolchain
   # (Docker/socat/serial quirks); there is intentionally no single `.sh` or
-  # `.cmd` that covers all three. `test-system.cmd` is the Windows dispatcher
-  # that shells out to `test-system-windows.sh` via Git Bash / WSL.
+  # `.cmd` that covers all three. Windows has its own `.sh`/`.cmd` pair.
   "scripts/test-system-linux.sh"     # Linux-only orchestrator (E2E lives here, ADR-5)
   "scripts/test-system-mac.sh"       # macOS-only orchestrator (no E2E under WKWebView)
-  "scripts/test-system.cmd"          # Windows dispatcher -> test-system-windows.sh
   # Unix-only internal helpers -- invoked by other Unix tooling / CI / hooks,
   # never run standalone on Windows, so a `.cmd` twin would be dead weight.
   "scripts/internal/autoformat.sh"          # Claude Code PostToolUse hook (bash)

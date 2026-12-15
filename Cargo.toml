@@ -66,7 +66,7 @@ rust-version = "1.98.0"
 #   debug = 0 (this)              3.3 GB   5.0 GB
 #
 # That is what makes several parallel checkouts fit on one disk — see
-# docs/testing.md -> "Parallel test isolation".
+# docs/testing/parallel-isolation.md -> "Parallel test isolation".
 #
 # TRADE-OFF, deliberate: this strips file/line from panic backtraces. A
 # backtrace still names the function symbols but reports no source location,

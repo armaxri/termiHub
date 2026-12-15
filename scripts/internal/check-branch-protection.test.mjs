@@ -653,4 +653,16 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["--nope"])).toThrow(/unknown/);
     expect(() => parseArgs(["--branch"])).toThrow(/needs a value/);
   });
+
+  it("keeps its argv wording and handles =value, repeats and positionals (#7563)", () => {
+    expect(() => parseArgs(["--nope"])).toThrow("unknown argument: --nope");
+    expect(() => parseArgs(["stray"])).toThrow("unknown argument: stray");
+    expect(() => parseArgs(["--repo"])).toThrow("--repo needs a value");
+    expect(() => parseArgs(["--repo", "--file", "x"])).toThrow("--repo needs a value");
+    expect(parseArgs(["--repo=o/r", "--branch=main", "--branch", "dev"])).toMatchObject({
+      repo: "o/r",
+      only: ["main", "dev"],
+    });
+    expect(parseArgs(["--repo", "a/b", "--repo", "c/d"]).repo).toBe("c/d");
+  });
 });

@@ -29,6 +29,7 @@
 //   sidecar, #4341).
 import { spawnSync } from "node:child_process";
 import { rmSync, existsSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { isMainModule } from "./is-main-module.mjs";
 
 /** Extract the .profraw paths llvm-profdata reported as corrupt/invalid. */
@@ -39,12 +40,17 @@ export function corruptProfraws(stderr) {
   return [...out];
 }
 
-/** Split argv into `{ output, attempts, extra }` (extra = args after `--`). */
+/**
+ * Split argv into `{ output, attempts, extra }` (extra = args after `--`).
+ * Flags before `--` are tolerated and ignored, as are positionals past the second.
+ */
 export function parseReportArgs(argv) {
-  const dash = argv.indexOf("--");
-  const own = dash === -1 ? argv : argv.slice(0, dash);
-  const extra = dash === -1 ? [] : argv.slice(dash + 1);
-  const [output, attempts] = own;
+  const { tokens } = parseArgs({ args: argv, strict: false, allowPositionals: true, tokens: true });
+  const dash = tokens.find((t) => t.kind === "option-terminator");
+  const [output, attempts] = tokens
+    .filter((t) => t.kind === "positional" && (!dash || t.index < dash.index))
+    .map((t) => t.value);
+  const extra = dash ? argv.slice(dash.index + 1) : [];
   return { output, attempts, extra };
 }
 

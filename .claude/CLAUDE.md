@@ -276,8 +276,8 @@ feat(scope): implement <feature name> (Closes #N)
 - For new features, add tests covering the core functionality and key edge cases
 - Run `./scripts/test.sh` after adding tests to verify they pass before committing
 - **No `cfg!(test)` in non-test code — inject a flag/trait instead.** A `cfg!(test)` branch in production code means the tested binary is not the shipped one (it hid the sealed backup-restore apply path from every test, #5163). Make the choice a constructor argument, a flag or a trait, and test both arms. `#[cfg(test)]` on test-only items is fine. `scripts/check.sh` enforces this via `scripts/internal/check-no-cfg-test.mjs`; its allow-list holds only the documented `docker_probe_skipped` (#3350).
-- **Manual test tracking**: When a PR includes a test-plan step that cannot be automated (genuinely manual: OS-native window/dialog, real hardware, visual paint), add a guided-manual test (`@pytest.mark.manual` + `ManualUi`) in `tests/system/tests/`: the harness does the setup, the operator gets a short prompt, and the run writes a sign-off report. Automatable gaps get a follow-up issue instead. Reference the PR number; no doc counts to update (they are not committed, #4070). The YAML corpus `tests/manual/` was retired in #919. Do not add prose walkthrough headings to `docs/testing.md` (they were triaged away in #3695).
-- **System/E2E tests**: run through the **Python bridge harness** (`tests/system/`, via `./scripts/test-system-py.sh`), which drives the app over a WebSocket bridge and works on macOS, Linux, and Windows. The WebdriverIO/`tauri-driver` scaffold was fully retired (#1027). The only remaining `tauri-driver` consumer is the smoke test (`scripts/smoke-test.sh`); `tauri-driver` still has no macOS WKWebView driver, so its UI checks are Linux/Windows-only (see ADR-5 in [architecture.md](../docs/architecture.md)). macOS-specific rendering must be verified via manual tests.
+- **Manual test tracking**: When a PR includes a test-plan step that cannot be automated (genuinely manual: OS-native window/dialog, real hardware, visual paint), add a guided-manual test (`@pytest.mark.manual` + `ManualUi`) in `tests/system/tests/`: the harness does the setup, the operator gets a short prompt, and the run writes a sign-off report. Automatable gaps get a follow-up issue instead. Reference the PR number; no doc counts to update (they are not committed). Do not add prose walkthroughs to the testing docs; see [docs/testing/manual.md](../docs/testing/manual.md).
+- **System/E2E tests**: run through the **Python bridge harness** (`tests/system/`, via `./scripts/test-system-py.sh`), which drives the app over a WebSocket bridge and works on macOS, Linux, and Windows. The only `tauri-driver` consumer is the smoke test (`scripts/smoke-test.sh`); `tauri-driver` still has no macOS WKWebView driver, so its UI checks are Linux/Windows-only (see ADR-5 in [architecture.md](../docs/architecture.md)). macOS-specific rendering must be verified via manual tests.
 
 ### Debugging / Logging
 
@@ -423,7 +423,7 @@ pnpm tauri dev           # app only; same dev port, no dev agent
 Both honour this checkout's `dev_port` from `dev.local.json`, so neither collides
 with another parallel checkout. Only `./scripts/dev.sh` starts the `dev_agent_port`
 `sshd` and registers the dev-agent connection — see
-[docs/testing.md](../docs/testing.md) → "Parallel test isolation".
+[Parallel test isolation](../docs/testing/parallel-isolation.md).
 
 ---
 

@@ -14,6 +14,7 @@ import {
   manifestProblems,
   parsePublicKey,
   signatureProblems,
+  parseArgs,
   verifySignature,
 } from "./updater-manifest.mjs";
 
@@ -331,5 +332,26 @@ describe("repository wiring", () => {
       const text = readFileSync(path.join(ROOT, ".github", "workflows", wf), "utf8");
       expect(text, wf).not.toContain("tauri.updater.conf.json");
     }
+  });
+});
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("accepts --flag=value and keeps the last repeated value", () => {
+    expect(parseArgs(["check", "--version=1.0.0", "--dir", "a", "--dir", "b"])).toMatchObject({
+      command: "check",
+      version: "1.0.0",
+      dir: "b",
+    });
+    expect(parseArgs(["pubkey"])).toMatchObject({ command: "pubkey" });
+  });
+
+  it("keeps its wording for commands, unknown flags and missing values", () => {
+    expect(() => parseArgs(["nope"])).toThrow(
+      "command must be write, check, verify, assets or pubkey"
+    );
+    expect(() => parseArgs(["check", "--nope", "x"])).toThrow("unknown or incomplete --nope");
+    expect(() => parseArgs(["check", "stray"])).toThrow("unknown or incomplete stray");
+    expect(() => parseArgs(["check", "--dir"])).toThrow("unknown or incomplete --dir");
+    expect(() => parseArgs(["check", "--dir", "d"])).toThrow("--version X.Y.Z is required");
   });
 });

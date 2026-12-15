@@ -117,10 +117,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
+
+      # The drift script compares versions with the semver package (#7565).
+      # --ignore-scripts: nothing here needs a package's install script.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Fails (and leaves the tracking issue untouched) when an upstream query
       # fails, so a network blip never reads as "all clear".

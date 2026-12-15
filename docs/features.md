@@ -65,6 +65,13 @@ Everything termiHub does, by area. For how to use it, see the [user guide](user-
 - **Session auto-save and restore** — Reopen your previous sessions on launch, with a Recent Sessions list
 - **Broadcast input** — Type once and mirror input across a group of terminals; save a selection as a named broadcast group (kept by saved connection, so it works again after a restart). Multi-line pastes to several terminals always ask first, naming the target count
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="images/readme/split-tear-out-demo-light.gif">
+    <img src="images/readme/split-tear-out-demo-dark.gif" alt="A tab is dragged onto the right edge of its panel, where a highlight shows the split, and dropped: two terminals sit side by side. The tab is then dragged out past the window's edge and opens in a window of its own, still showing its log output.">
+  </picture>
+</p>
+
 ## UI and Customization
 
 - **VS Code-inspired layout** — Activity bar, sidebar, status bar with customizable positions
@@ -113,6 +120,13 @@ Everything termiHub does, by area. For how to use it, see the [user guide](user-
 - **Import and export** — One automation, with the ones it runs (its row's menu), or the whole library (**Settings → Import & migration**) as portable JSON. Imported automations arrive with their triggers off, and the result says per automation what was imported, left out, refused or switched off; one that was imported in part says so on its row until you have saved it once
 - **History** — One list of every run, and of every scheduled time at which nothing ran: how it ended, when and where; an opened one names the step that failed, why, what to do, and who or what started it
 - **Schedules** — Run an automation every N minutes, daily, or on chosen weekdays at a local time (DST-aware) on chosen saved connections or a broadcast group, while termiHub is open. Schedules are saved off, or with **Save and switch on…**; the first time one is switched on you confirm the target hosts and what is typed there, the status bar shows how many are active, and one button pauses them all. The **Schedules** section of the Automations view, which the status-bar indicator and **Settings → Automation → Schedules** open, lists every schedule and lets you create, edit and delete one, turn one off, or pause them all. A scheduled run only types into terminals that are already connected, never prompts, never overlaps its previous run, and is recorded in the run history as `scheduled`; runs missed while termiHub was closed or the computer slept are skipped (or made up once, per schedule), and the History says what to do
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="images/readme/automations-demo-light.gif">
+    <img src="images/readme/automations-demo-dark.gif" alt="A command typed in one of two terminals is recorded while a Stop recording chip shows; stopping opens a dialog that saves it as the automation Deploy to staging, which appears in the Automations view. Run on… picks all terminals, a confirmation names both machines and what is typed, and the command then runs in both terminals.">
+  </picture>
+</p>
 
 > ⚠️ **_Run local process_ runs on your LOCAL machine.** Every other step type works through the terminal session: it sends text into it (i.e. runs on the remote host when you are connected), reads its output, or only controls the run. _Run local process_ instead launches a program on the computer running termiHub. It is **off by default** and stays inert until you explicitly opt in under **Settings → Automation → Local programs**, and each program must be authorized via a per-program allowlist / per-run confirmation. Arguments are passed as a discrete list (no shell interpretation). This is a power-user orchestration capability — safe to ignore entirely if you don't use it. Imported automations are **never** auto-authorized.
 >

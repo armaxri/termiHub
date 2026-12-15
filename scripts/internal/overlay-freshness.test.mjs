@@ -203,3 +203,18 @@ describe("parseArgs", () => {
     });
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("accepts --flag=value and keeps the last repeated value", () => {
+    expect(parseArgs(["--status=s.json", "--now", "1", "--now", "2"])).toEqual({
+      status: "s.json",
+      now: "2",
+    });
+  });
+
+  it("keeps its wording for unknown flags, positionals and missing values", () => {
+    expect(() => parseArgs(["--bogus", "x"])).toThrow("bad argument: --bogus");
+    expect(() => parseArgs(["stray"])).toThrow("bad argument: stray");
+    expect(() => parseArgs(["--status"])).toThrow("bad argument: --status");
+  });
+});

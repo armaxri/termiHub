@@ -12,7 +12,7 @@ const host = process.env.TAURI_DEV_HOST;
 // `pnpm tauri dev` from silently binding checkout 0's 1420 in every parallel
 // checkout (#1588). With no dev.local.json — a fresh clone, or CI — this is
 // still plain 1420. The HMR websocket uses devPort + 1.
-// See docs/testing.md → "Parallel test isolation".
+// See docs/testing/parallel-isolation.md → "Parallel test isolation".
 const devPort = resolveDevPort();
 
 // Large, rarely-changing startup vendors split out of the entry chunk (#2883),

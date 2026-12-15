@@ -309,3 +309,20 @@ describe("llvm-cov-report arguments", () => {
     ]);
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("keeps the last of --check / --update and collects repeated --lcov", () => {
+    expect(parseArgs(["--update", "--check"]).mode).toBe("check");
+    expect(parseArgs(["--check", "--update"]).mode).toBe("update");
+    const o = parseArgs(["--lcov", "a.info", "--lcov=b.info", "--allow-decrease"]);
+    expect(o.lcovs).toEqual(["a.info", "b.info"]);
+    expect(o.allowDecrease).toBe(true);
+    expect(parseArgs(["--report", "r1", "--report=r2"]).report).toBe("r2");
+  });
+
+  it("keeps its wording for unknown flags, positionals and missing values", () => {
+    expect(() => parseArgs(["--bogus"])).toThrow("unknown argument: --bogus");
+    expect(() => parseArgs(["stray"])).toThrow("unknown argument: stray");
+    expect(() => parseArgs(["--baseline"])).toThrow("--baseline needs a value");
+  });
+});

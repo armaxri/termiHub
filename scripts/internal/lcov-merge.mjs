@@ -38,6 +38,7 @@
 //     [--report <gap.md>] [--title <text>] [--append]
 import { appendFileSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 /** Normalize an lcov SF path to a repo-relative, forward-slash key. */
 export function normalizePath(sf, root) {
@@ -305,17 +306,14 @@ const FLAGS = {
 };
 
 export function parseArgs(argv) {
+  const options = { append: { type: "boolean" } };
+  for (const flag of Object.keys(FLAGS)) options[flag.slice(2)] = { type: "string" };
+  const { values } = parseCliArgs(argv, { options, unknown: (arg) => `bad argument: ${arg}` });
   const opts = {};
-  for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i];
-    if (flag === "--append") {
-      opts.append = true;
-      continue;
-    }
-    const name = FLAGS[flag];
-    if (!name || i + 1 >= argv.length) throw new Error(`bad argument: ${flag}`);
-    opts[name] = argv[++i];
+  for (const [flag, name] of Object.entries(FLAGS)) {
+    if (values[flag.slice(2)] !== undefined) opts[name] = values[flag.slice(2)];
   }
+  if (values.append) opts.append = true;
   if (!opts.base || !opts.overlay || !opts.out) {
     throw new Error("--base, --overlay and --out are required");
   }

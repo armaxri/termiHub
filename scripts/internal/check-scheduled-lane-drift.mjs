@@ -40,6 +40,7 @@ import { appendFileSync, readdirSync, readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 import {
   DISPATCHER_FILE,
   LANES,
@@ -282,15 +283,21 @@ export function gitMainReader(ref) {
   };
 }
 
-function parseArgs(argv) {
-  const args = { mainRef: "origin/main", strict: false, summary: null };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === "--main-ref") args.mainRef = argv[++i];
-    else if (a === "--strict") args.strict = true;
-    else if (a === "--summary") args.summary = argv[++i];
-    else throw new Error(`unknown argument: ${a}`);
-  }
+export function parseArgs(argv) {
+  const { values } = parseCliArgs(argv, {
+    options: {
+      "main-ref": { type: "string" },
+      strict: { type: "boolean" },
+      summary: { type: "string" },
+    },
+    unknown: (arg) => `unknown argument: ${arg}`,
+    missingValue: (flag) => `${flag} needs a value`,
+  });
+  const args = {
+    mainRef: values["main-ref"] ?? "origin/main",
+    strict: values.strict ?? false,
+    summary: values.summary ?? null,
+  };
   if (!args.mainRef) throw new Error("--main-ref needs a value");
   return args;
 }

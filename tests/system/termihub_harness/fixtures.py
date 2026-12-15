@@ -7,9 +7,9 @@ changes"). The harness owns bringing them up so a single ``pytest -m
 integration`` run is self-contained — and when no container runtime is available
 the dependent suites **skip cleanly** instead of failing.
 
-Runtime-agnostic: works with **Docker or Podman**. The runtime is detected the
-same way as ``scripts/test-system.sh`` — honor a ``CONTAINER_CMD`` override,
-otherwise prefer Docker and fall back to Podman, picking whichever CLI exists
+Runtime-agnostic: works with **Docker or Podman**. The runtime is detected like
+the per-machine ``scripts/test-system-*.sh`` runners: honor a ``CONTAINER_CMD``
+override, otherwise prefer Docker and fall back to Podman, picking whichever CLI exists
 *and* whose daemon/machine answers ``<cmd> info``. Containers are started with
 ``<runtime> compose up -d`` (not ``--wait``: Podman's compose provider may not
 support that flag) and readiness is then confirmed by **probing each published
@@ -38,7 +38,7 @@ COMPOSE_FILE = REPO_ROOT / "tests" / "docker" / "docker-compose.yml"
 
 # ── SSH fixture coordinates (mirror tests/docker/docker-compose.yml) ──────────
 # Ports honour the per-checkout offset (see ``termihub_harness.dev_local`` and
-# ``docs/testing.md`` → Parallel test isolation): each is ``base + test_port_offset``
+# ``docs/testing/parallel-isolation.md`` → Parallel test isolation): each is ``base + test_port_offset``
 # (or an explicit ``TERMIHUB_TEST_*_PORT`` env override), matching the port the
 # compose file publishes under this checkout's project, so parallel checkouts
 # never share a container.
@@ -450,7 +450,7 @@ def container_runtime() -> Optional[str]:
     """Return the container CLI to use (``"docker"`` / ``"podman"``), or None.
 
     Honors a ``CONTAINER_CMD`` override; otherwise prefers Docker and falls back
-    to Podman — the same order as ``scripts/test-system.sh``. A runtime counts as
+    to Podman. A runtime counts as
     available only when its CLI exists *and* its daemon/machine answers
     ``<cmd> info`` (so a Docker CLI with no daemon, or a stopped Podman machine,
     is correctly treated as unavailable).
@@ -815,8 +815,8 @@ class ComposeFixture:
     """On-demand access to the ``tests/docker`` compose services via Docker/Podman.
 
     Does **not** tear containers down — they are shared fixtures that survive
-    across suites and runs (matching ``scripts/test-system.sh`` semantics, where
-    the infra is brought up once and torn down by the run script, not the tests).
+    across suites and runs: the infra is brought up once and torn down by the
+    per-machine run scripts, never by the tests.
 
     Before the *first* bring-up of a run it reaps any of **this checkout's**
     stale fixture containers left over from a crashed/killed prior run (finding

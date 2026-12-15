@@ -88,3 +88,16 @@ describe("CLI", () => {
     expect(readFileSync(output, "utf8")).toBe(lcov(record(`${dir}/rdp-sidecar/src/a.rs`, 4, 2)));
   });
 });
+
+describe("parseArgs argv handling (#7563)", () => {
+  it("accepts --flag=value and collects repeated --drop", () => {
+    const o = parseArgs(["--in=a", "--out", "b", "--keep", "x/", "--drop=x/v/", "--drop", "x/w/"]);
+    expect(o).toMatchObject({ input: "a", output: "b", keep: "x/", drop: ["x/v/", "x/w/"] });
+  });
+
+  it("keeps its wording for unknown flags, positionals and missing values", () => {
+    expect(() => parseArgs(["--bogus"])).toThrow("unknown argument: --bogus");
+    expect(() => parseArgs(["stray"])).toThrow("unknown argument: stray");
+    expect(() => parseArgs(["--keep"])).toThrow("--keep needs a value");
+  });
+});

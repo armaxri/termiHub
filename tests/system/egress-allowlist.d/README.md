@@ -24,4 +24,4 @@ addresses are fixtures already and need no entry. Each `*.json` file is one entr
 
 `TERMIHUB_EGRESS_ALLOW` adds comma-separated CIDRs or `ip:port` entries for a
 local run (a corporate proxy, say). Name the file `<issue>-<slug>.json`.
-See docs/testing.md, "Egress probe".
+See docs/testing/ci.md, "Egress probe".

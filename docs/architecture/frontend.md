@@ -106,7 +106,7 @@ sequenceDiagram
 - Output arrives as coalesced chunks (see [Output streaming](sessions.md#output)) and
   is written in `requestAnimationFrame` batches.
 - Canvas rendering hides cell contents from the DOM, so tests read the buffer through the test
-  bridge instead (see [Testing](../testing.md)).
+  bridge instead (see [Test bridge](../test-bridge.md)).
 
 ## Theme system
 

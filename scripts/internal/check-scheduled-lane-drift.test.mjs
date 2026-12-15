@@ -3,6 +3,7 @@ import {
   describeDrift,
   driftFindings,
   loadWorkflows,
+  parseArgs,
   registryProblems,
 } from "./check-scheduled-lane-drift.mjs";
 import { DISPATCHER_FILE } from "./scheduled-lanes.mjs";
@@ -220,5 +221,26 @@ describe("describeDrift", () => {
       [lane({ dispatch: false, cron: null })]
     );
     expect(msgs[1].message).toBe("nightly.yml differs on main: main fires the stale trigger set.");
+  });
+});
+
+describe("parseArgs (#7563)", () => {
+  it("defaults to origin/main, not strict, no summary", () => {
+    expect(parseArgs([])).toEqual({ mainRef: "origin/main", strict: false, summary: null });
+  });
+
+  it("parses flags, --flag=value and repeats", () => {
+    expect(parseArgs(["--main-ref=x", "--strict", "--summary", "s.md"])).toEqual({
+      mainRef: "x",
+      strict: true,
+      summary: "s.md",
+    });
+    expect(parseArgs(["--main-ref", "a", "--main-ref", "b"]).mainRef).toBe("b");
+  });
+
+  it("rejects unknown arguments, positionals and missing values", () => {
+    expect(() => parseArgs(["--nope"])).toThrow("unknown argument: --nope");
+    expect(() => parseArgs(["stray"])).toThrow("unknown argument: stray");
+    expect(() => parseArgs(["--main-ref"])).toThrow("--main-ref needs a value");
   });
 });

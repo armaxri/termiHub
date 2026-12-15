@@ -61,6 +61,7 @@ import {
 import { formatLcov, formatReport, mergeCoverage, parseLcov } from "./lcov-merge.mjs";
 import { pct, summarizeLcov } from "./lcov-summary.mjs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 export const COVERAGE_WORKFLOW = "coverage.yml";
 export const COVERAGE_ARTIFACT = "coverage-unified";
@@ -313,11 +314,12 @@ const FLAGS = {
 };
 
 export function parseArgs(argv) {
+  const options = {};
+  for (const flag of Object.keys(FLAGS)) options[flag.slice(2)] = { type: "string" };
+  const { values } = parseCliArgs(argv, { options, unknown: (arg) => `bad argument: ${arg}` });
   const opts = {};
-  for (let i = 0; i < argv.length; i++) {
-    const name = FLAGS[argv[i]];
-    if (!name || i + 1 >= argv.length) throw new Error(`bad argument: ${argv[i]}`);
-    opts[name] = argv[++i];
+  for (const [flag, name] of Object.entries(FLAGS)) {
+    if (values[flag.slice(2)] !== undefined) opts[name] = values[flag.slice(2)];
   }
   for (const req of ["repo", "sha", "outDir"]) {
     if (!opts[req]) throw new Error(`--${req === "outDir" ? "out-dir" : req} is required`);
