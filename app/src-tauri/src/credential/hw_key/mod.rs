@@ -301,6 +301,27 @@ mod tests {
         assert!(derive_wrapping_key_checked(&[1u8; 256], &[1u8; 256]).is_ok());
     }
 
+    /// The OS-enforced item is named per config folder (#7678), so two
+    /// profiles never share a key; `None` is the pre-#7678 per-machine name.
+    #[test]
+    fn os_enforced_items_are_named_per_profile() {
+        let legacy = (hw_key_account(None), hello_key_name(None));
+        let a = (
+            hw_key_account(Some("0123456789abcdef")),
+            hello_key_name(Some("0123456789abcdef")),
+        );
+        let b = (
+            hw_key_account(Some("fedcba9876543210")),
+            hello_key_name(Some("fedcba9876543210")),
+        );
+        assert_ne!(a, b);
+        assert_ne!(a.0, legacy.0);
+        assert_ne!(a.1, legacy.1);
+        assert_eq!(legacy.0, "master-password-store");
+        assert_eq!(legacy.1, hw_key_name());
+        assert!(a.1.starts_with(&hw_key_name()));
+    }
+
     #[test]
     fn no_hardware_key_is_unavailable_and_delete_is_ok() {
         let p = NoHardwareKey::new("nope");

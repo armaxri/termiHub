@@ -590,3 +590,7 @@ mod tests;
 #[cfg(test)]
 #[path = "biometric_unlock_hw_tests.rs"]
 mod hw_tests;
+
+#[cfg(test)]
+#[path = "biometric_unlock_profile_tests.rs"]
+mod profile_tests;
