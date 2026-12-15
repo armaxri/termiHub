@@ -280,6 +280,37 @@ async fn leftover_backup_with_a_broken_install_is_restored_not_deleted() {
     assert_installed_runs(&state, "0.8.0");
 }
 
+/// A self-update whose new agent does not start leaves the previous agent at
+/// `<exe>.previous`, the agent's own backup name (#7667). The next deploy
+/// finds it and restores it instead of treating the host as having no backup.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn failed_agent_self_update_is_repaired_from_the_agents_backup() {
+    let old = fake_binary("0.8.0", 1024);
+    let self_update_backup = format!(
+        "{DEFAULT_INSTALLED}{}",
+        termihub_core::agent_release_asset::AGENT_BACKUP_SUFFIX
+    );
+    let (session, state) = fake_host::connect(&[
+        (DEFAULT_INSTALLED, broken_binary(1024)),
+        (self_update_backup.as_str(), old.clone()),
+    ])
+    .await;
+
+    let result = install(session, broken_binary(BINARY_SIZE), None)
+        .await
+        .expect("a rolled-back update is reported, not an error");
+
+    assert!(
+        matches!(
+            &result,
+            AgentDeployResult::RolledBack { restored_version, .. } if restored_version == "0.8.0"
+        ),
+        "{result:?}"
+    );
+    assert_eq!(installed(&state), Some(old));
+    assert_installed_runs(&state, "0.8.0");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn leftover_backup_with_a_missing_install_is_restored_before_the_update() {
     let old = fake_binary("0.8.0", 1024);

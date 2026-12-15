@@ -1042,6 +1042,16 @@ mod tests {
     // ── Previous-binary backup / restore (#5207) ───────────────────────
 
     #[test]
+    fn posix_backup_is_the_name_the_agent_self_update_keeps() {
+        // The agent's self-apply keeps its previous binary under the same name,
+        // so the leftover-backup recovery repairs a failed self-update (#7667).
+        assert_eq!(
+            POSIX_BACKUP_SUFFIX,
+            termihub_core::agent_release_asset::AGENT_BACKUP_SUFFIX
+        );
+    }
+
+    #[test]
     fn posix_plan_backs_up_and_restores_the_previous_binary() {
         let plan = posix_install_plan(".local/bin/termihub-agent", UPLOAD_DIR);
         assert_eq!(plan.backup_path, ".local/bin/termihub-agent.previous");
