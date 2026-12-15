@@ -169,6 +169,7 @@ package does not pack or install. When the plugin loads, termiHub also refuses
 an entry that is, or contains, the user's home folder (such as `/Users` or
 `/home`), any entry that overlaps termiHub's own config or plugins folder, and
 any entry that leads onto a pseudo-filesystem through a symlink.
+It also refuses the [protected locations](#protected-locations) below.
 Such a plugin fails to load with an error naming the entry. A subfolder of the
 home folder, such as `/Users/me/captures`, is fine.
 
@@ -176,6 +177,52 @@ Requests are checked the same way at run time. A relative path is refused, and
 so is a path that leaves the declared folders through `..` or a symlink. Only
 regular files and folders are served: a named pipe (FIFO), socket or device
 file inside a declared folder is refused with a permission error.
+
+#### Protected locations
+
+Every listed folder is readable **and writable**. Write access to some
+locations lets a plugin run code outside the sandbox, so termiHub refuses an
+entry that is, contains or lies inside one of them. It compares the entry as
+written and with symlinks resolved, and ignores letter case on macOS and
+Windows. Where the protected item is a file, such as `~/.bashrc`, any folder
+that holds it is refused too.
+
+- **termiHub's install folder**: the folder of the termiHub executable, the
+  whole `termiHub.app` bundle on macOS, and the folder holding the AppImage on
+  Linux. If the executable is a symlink, both the link's folder and the target's
+  folder are protected.
+- **Every system**: shell startup files in the home folder (`.bashrc`,
+  `.bashrc.d`, `.bash_profile`, `.bash_login`, `.bash_logout`, `.profile`,
+  `.zshrc`, `.zshenv`, `.zprofile`, `.zlogin`, `.zlogout`, `.cshrc`, `.tcshrc`,
+  `.login`, `.kshrc`, `.mkshrc`), `~/.ssh`, `~/.gitconfig`, `~/.config/fish`,
+  `~/.config/git`, `~/.config/powershell`, `~/.local/bin` and `~/bin`.
+- **macOS**: `~/Library/LaunchAgents`, `~/Library/LaunchDaemons`,
+  `~/Library/Application Support/com.apple.backgroundtaskmanagementagent`,
+  `/Library/LaunchAgents`, `/Library/LaunchDaemons`, `/Library/StartupItems`,
+  `/System/Library/LaunchAgents`, `/System/Library/LaunchDaemons`, the system
+  shell files `/etc/profile`, `/etc/bashrc`, `/etc/zshrc`, `/etc/zprofile`,
+  `/etc/zshenv` and `/etc/zlogin`, and the scheduled-job folders
+  `/etc/periodic`, `/etc/crontab`, `/usr/lib/cron` and `/var/at`.
+- **Linux**: in the config folder (`${config}` and `~/.config`): `autostart`,
+  `systemd`, `environment.d`, `fish`, `git` and `powershell`. In the home
+  folder: `~/.local/share/systemd`, `.xprofile`, `.xinitrc`, `.xsession`,
+  `.xsessionrc` and `.pam_environment`. System-wide: `/etc/profile`,
+  `/etc/profile.d`, `/etc/bash.bashrc`, `/etc/bashrc`, `/etc/zsh`,
+  `/etc/zshrc`, `/etc/zprofile`, `/etc/zshenv`, `/etc/environment`,
+  `/etc/xdg/autostart`, `/etc/systemd`, `/etc/init.d`, `/etc/rc.local`, the cron
+  files and folders (`/etc/crontab`, `/etc/anacrontab`, `/etc/cron.*`,
+  `/var/spool/cron`), `/etc/ld.so.preload`, `/lib/systemd` and
+  `/usr/lib/systemd`. So `/etc` as a whole is refused.
+- **Windows**: the Startup folders
+  (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup` and
+  `%ProgramData%\Microsoft\Windows\Start Menu\Programs\StartUp`), the
+  PowerShell profile folders `Documents\PowerShell` and
+  `Documents\WindowsPowerShell`, and the scheduled-task folders
+  `C:\Windows\System32\Tasks` and `C:\Windows\Tasks`. Registry Run keys are
+  not files, so a plugin cannot reach them through `filesystemPaths`.
+
+A folder beside a protected one stays allowed: `~/Library/Logs/app`,
+`~/.config/k8s-exec`, `/var/log/app` and `C:\ProgramData\k8s-exec` are fine.
 
 #### Home and config placeholders
 
