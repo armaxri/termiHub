@@ -16,6 +16,13 @@ name: "Release Candidate: Full Integration"
 #   * release-linux-arm64-smoke.yml — the linux-arm64 install smoke (#4934, #5178)
 #                                against the Dev Build pre-release built from this
 #                                exact commit (see the arm64-smoke-tag job)
+#   * product-run-windows.yml — the product run on Windows, unattended (#7640):
+#                                builds the test app from this commit and grades
+#                                every automated product step; human and hardware
+#                                steps are "not tested". Linux has its own product
+#                                run (product-run.yml) and macOS the maintainer's
+#                                hands-on session, so the release's product-run
+#                                gate covers all three OSes
 #
 # The Release workflow's first gate (scripts/internal/release-integration-gate.mjs)
 # refuses to publish unless the newest run of THIS workflow on the tag's commit is
@@ -121,6 +128,15 @@ jobs:
     uses: ./.github/workflows/release-linux-arm64-smoke.yml
     with:
       tag: ${{ needs.arm64-smoke-tag.outputs.tag }}
+
+  # The Windows product run on the candidate commit (#7640). Neither skipped nor
+  # tolerated: the release gate reads this run's conclusion, so a failed step
+  # blocks the release like a failed integration lane.
+  product-run-windows:
+    name: Product run (Windows)
+    uses: ./.github/workflows/product-run-windows.yml
+    with:
+      ref: ${{ github.sha }}
 
   # Advisory (#3658): never blocks. Runs after the fixtures lane whatever its
   # result (a failed suite still measured what ran), and job-level
