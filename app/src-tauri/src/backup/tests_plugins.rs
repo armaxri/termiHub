@@ -654,6 +654,116 @@ fn interrupted_plugin_swap_resumes() {
     assert!(!rollback.exists());
 }
 
+/// Restore the populated backup over a machine that has only the original
+/// theme, then do the startup swap of both plugin directories by hand, as an
+/// interrupted earlier start would have: the original theme is in the rollback
+/// directory, and the staged theme and the new native plugin are in place.
+/// The store files are not written yet.
+fn swap_both_plugin_dirs_then_crash(dst: &Path) {
+    let (src, _) = populated_source();
+    let json = backup_of(src.path(), true).unwrap().json;
+    install(
+        dst,
+        THEME_ID,
+        &theme_manifest(THEME_ID, "0.1.0"),
+        &[("themes/dark.json", b"original")],
+    );
+    let opened = restore::open(&json, Some(PASSPHRASE)).unwrap();
+    let req = plugins_request(RestoreMode::Replace, ConflictStrategy::Skip);
+    restore::apply(&opened, dst, &req, None).unwrap();
+
+    let pending = dst.join(PENDING_DIR);
+    let rollback = dst.join(ROLLBACK_DIR);
+    std::fs::create_dir_all(rollback.join("plugins")).unwrap();
+    std::fs::write(
+        rollback.join("rollback.json"),
+        json!({"entries": [], "dirs": [
+            {"file": format!("plugins/{THEME_ID}"), "existed": true},
+            {"file": format!("plugins/{NATIVE_ID}"), "existed": false}
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::rename(
+        plugins_root(dst).join(THEME_ID),
+        rollback.join("plugins").join(THEME_ID),
+    )
+    .unwrap();
+    for id in [THEME_ID, NATIVE_ID] {
+        std::fs::rename(pending.join("plugins").join(id), plugins_root(dst).join(id)).unwrap();
+    }
+}
+
+#[test]
+fn resumed_swap_keeps_a_new_plugin_it_already_moved_in() {
+    let dst = tempfile::tempdir().unwrap();
+    swap_both_plugin_dirs_then_crash(dst.path());
+
+    assert!(apply_pending_restore(dst.path()).is_none());
+    assert!(plugins_root(dst.path()).join(NATIVE_ID).is_dir());
+    assert_eq!(
+        file(dst.path(), NATIVE_ID, NATIVE_LIB),
+        vec![0u8, 1, 2, 255]
+    );
+    assert_eq!(
+        file(dst.path(), THEME_ID, "themes/dark.json"),
+        b"{\"bg\":\"#000\"}"
+    );
+    // The restored state lists the plugin, and its directory is there.
+    assert!(read_root(dst.path(), "plugin-state.json")["plugins"][NATIVE_ID].is_object());
+    assert!(!dst.path().join(PENDING_DIR).exists());
+    assert!(!dst.path().join(ROLLBACK_DIR).exists());
+}
+
+#[test]
+fn resumed_swap_that_then_fails_rolls_a_new_plugin_back() {
+    let dst = tempfile::tempdir().unwrap();
+    swap_both_plugin_dirs_then_crash(dst.path());
+    // The crash came before the restore was committed, and the resumed swap
+    // fails: a directory is where plugin-state.json must go.
+    let state = plugins_root(dst.path()).join("plugin-state.json");
+    let _ = std::fs::remove_file(&state);
+    std::fs::create_dir(&state).unwrap();
+
+    let warning = apply_pending_restore(dst.path()).expect("the failure is reported");
+    assert!(warning.message.contains("previous data was kept"));
+    assert!(!plugins_root(dst.path()).join(NATIVE_ID).exists());
+    assert_eq!(file(dst.path(), THEME_ID, "themes/dark.json"), b"original");
+    assert!(!dst.path().join(PENDING_DIR).exists());
+    assert!(!dst.path().join(ROLLBACK_DIR).exists());
+}
+
+/// Where a committed restore's pending directory goes before it is cleaned up.
+const APPLIED_DIR: &str = ".backup-restore-applied";
+
+#[test]
+fn crash_during_final_cleanup_keeps_the_restored_plugins() {
+    let dst = tempfile::tempdir().unwrap();
+    swap_both_plugin_dirs_then_crash(dst.path());
+    // Finish the swap of the store files, commit, and die while the committed
+    // directory is half deleted (its manifest is already gone).
+    let pending = dst.path().join(PENDING_DIR);
+    let staged_state = pending.join("plugins").join("plugin-state.json");
+    std::fs::copy(
+        &staged_state,
+        plugins_root(dst.path()).join("plugin-state.json"),
+    )
+    .unwrap();
+    let applied = dst.path().join(APPLIED_DIR);
+    std::fs::rename(&pending, &applied).unwrap();
+    std::fs::remove_file(applied.join(MANIFEST_FILE)).unwrap();
+
+    assert!(apply_pending_restore(dst.path()).is_none());
+    assert!(plugins_root(dst.path()).join(NATIVE_ID).is_dir());
+    assert_eq!(
+        file(dst.path(), THEME_ID, "themes/dark.json"),
+        b"{\"bg\":\"#000\"}"
+    );
+    assert!(!applied.exists());
+    assert!(!pending.exists());
+    assert!(!dst.path().join(ROLLBACK_DIR).exists());
+}
+
 #[test]
 fn manifests_naming_unsafe_plugin_paths_are_discarded() {
     for manifest in [
