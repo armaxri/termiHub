@@ -2,8 +2,6 @@ pub mod bookmarks;
 pub mod bookmarks_manager;
 pub mod bookmarks_storage;
 pub mod drag_out;
-#[cfg(target_os = "linux")]
-pub(crate) mod drag_out_gtk;
 pub mod local;
 pub mod local_copy;
 pub mod off_main;
