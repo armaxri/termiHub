@@ -146,8 +146,10 @@ fn a_root_turned_into_a_pseudo_root_after_load_grants_nothing() {
     let tmp = tempfile::TempDir::new().unwrap();
     let root = tmp.path().join("later");
     let declared = root.to_str().unwrap().to_owned();
-    let permissions =
-        PermissionSet::from_parts([PluginPermission::Filesystem], std::slice::from_ref(&declared));
+    let permissions = PermissionSet::from_parts(
+        [PluginPermission::Filesystem],
+        std::slice::from_ref(&declared),
+    );
     assert!(load_check(&[&declared]).is_ok(), "a missing root loads");
 
     std::os::unix::fs::symlink("/dev", &root).unwrap();
@@ -251,7 +253,10 @@ fn a_device_file_is_refused() {
     let null = Path::new("/dev/null");
     assert!(anchored_fs::open_read(dev, null).is_err());
     for mode in [WriteMode::Truncate, WriteMode::Append] {
-        assert!(anchored_fs::open_write(dev, null, mode).is_err(), "{mode:?}");
+        assert!(
+            anchored_fs::open_write(dev, null, mode).is_err(),
+            "{mode:?}"
+        );
     }
 }
 
