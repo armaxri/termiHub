@@ -9,6 +9,7 @@ use zeroize::Zeroize;
 
 use crate::io::connect_cancels::{ConnectCancels, Peeked};
 use crate::io::in_flight::{InFlight, RequestScope, Route};
+use crate::io::log_redaction::{capped, request_for_log, response_for_log};
 use crate::io::notification_queue::NotificationQueues;
 use crate::io::request_lanes::{RequestLanes, Waiting, MAX_PENDING};
 use crate::ki_prompt::is_secret_bearing_request;
@@ -202,7 +203,7 @@ where
                 while let Ok(notification) = priority_rx.try_recv() {
                     write_notification(writer, &notification).await?;
                 }
-                debug!("Sending: {}", done.response);
+                debug!("Sending: {}", response_for_log(&done.response));
                 write_line(writer, &done.response).await?;
                 if let Some(key) = &done.cancel_key {
                     connects.finished(key);
@@ -336,7 +337,8 @@ async fn call<H: RequestHandler>(
     }
 }
 
-/// Log a received line — redacted when it carries prompt answers.
+/// Log a received line — redacted when it carries prompt answers, with file
+/// bytes logged as their size (#7729).
 pub(crate) fn log_received(line: &str) {
     if is_secret_bearing_request(line) {
         debug!("Received: <redacted {}>", SSH_KEYBOARD_INTERACTIVE_RESPOND);
@@ -344,7 +346,7 @@ pub(crate) fn log_received(line: &str) {
         // Carries the update auth token (#3213): never log the body.
         debug!("Received: <redacted update request>");
     } else {
-        debug!("Received: {}", line);
+        debug!("Received: {}", request_for_log(line));
     }
 }
 
@@ -354,7 +356,7 @@ async fn write_notification<W: AsyncWriteExt + Unpin>(
     notification: &JsonRpcNotification,
 ) -> anyhow::Result<()> {
     let json = serde_json::to_string(notification)?;
-    debug!("Sending notification: {}", json);
+    debug!("Sending notification: {}", capped(&json));
     write_line(writer, &json).await
 }
 

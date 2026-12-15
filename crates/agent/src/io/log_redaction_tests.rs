@@ -154,3 +154,12 @@ fn the_transport_debug_log_never_carries_a_files_write_body() {
     );
     assert_no_payload(&output);
 }
+
+#[test]
+fn an_unparsable_file_write_logs_none_of_its_text() {
+    let line = write_request(pm::CONNECTION_FILES_WRITE);
+    let broken = &line[..line.len() - 2];
+    let logged = request_for_log(broken).into_owned();
+    assert_no_payload(&logged);
+    assert!(logged.contains("unparsable"), "{logged}");
+}
