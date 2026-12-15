@@ -677,8 +677,8 @@ jobs:
         run: pnpm run format:check
 
       # Docs consistency: the user guide's Activity Bar views and default-shortcut
-      # table and the SSH guide's auth methods match the code; PRIVACY.md /
-      # docs/privacy.md links resolve and the notice names every endpoint the app
+      # table and the SSH guide's auth methods match the code; docs/privacy.md
+      # links resolve and the notice names every endpoint the app
       # contacts on its own. Their vitest suites run the same checks, but this job
       # also runs on docs-only PRs, where the test lane skips.
       - name: Check docs consistency (user docs parity, privacy notice)

@@ -207,7 +207,7 @@ fi
 
 echo ""
 echo "=== Privacy notice ==="
-# PRIVACY.md / docs/privacy.md links resolve; the notice names every app endpoint (#5759).
+# docs/privacy.md links resolve; the notice names every app endpoint (#5759).
 if node scripts/internal/check-privacy-notice.mjs; then
     echo "PASS"
 else

@@ -59,19 +59,28 @@ describe("linkTargets", () => {
 describe("checkLinks", () => {
   it("accepts existing files and headings", () => {
     const root = repo({
-      "PRIVACY.md": "[notice](docs/privacy.md#in-short) [web](https://example.com)",
-      "docs/privacy.md": "# Privacy\n\n## In short\n",
+      "docs/privacy.md": "# Privacy\n\n## In short\n\n[top](#in-short) [web](https://example.com)",
+      "docs/installation.md": "# Install\n\n## Requirements\n",
     });
-    expect(checkLinks(root, "PRIVACY.md")).toEqual([]);
+    expect(checkLinks(root, "docs/privacy.md")).toEqual([]);
+  });
+  it("resolves links relative to the notice's folder", () => {
+    const root = repo({
+      "docs/privacy.md": "[guide](installation.md#requirements) [lic](../LICENSE)",
+      "docs/installation.md": "# Install\n\n## Requirements\n",
+      LICENSE: "MIT\n",
+    });
+    expect(checkLinks(root, "docs/privacy.md")).toEqual([]);
   });
   it("reports a missing file and a missing heading", () => {
     const root = repo({
-      "PRIVACY.md": "[gone](docs/gone.md) [bad](docs/privacy.md#nope) [self](#also-nope)",
-      "docs/privacy.md": "# Privacy\n",
+      "docs/privacy.md":
+        "# Privacy\n\n[gone](gone.md) [bad](installation.md#nope) [self](#also-nope)",
+      "docs/installation.md": "# Install\n",
     });
-    const problems = checkLinks(root, "PRIVACY.md");
+    const problems = checkLinks(root, "docs/privacy.md");
     expect(problems).toHaveLength(3);
-    expect(problems[0]).toMatch(/docs\/gone\.md" points at a missing file/);
+    expect(problems[0]).toMatch(/gone\.md" points at a missing file/);
     expect(problems[1]).toMatch(/#nope" names a heading that does not exist/);
     expect(problems[2]).toMatch(/#also-nope" names a heading/);
   });
