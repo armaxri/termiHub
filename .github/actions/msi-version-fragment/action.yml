@@ -1,8 +1,8 @@
 name: 'Windows MSI version fragment'
 description: >-
   Map a release version to the numeric Windows MSI version and write it as a
-  Tauri `--config` fragment that sets bundle.windows.wix.version (PKG2-003,
-  #4283). Tauri's WiX bundler rejects a semver prerelease such as 0.2.0-beta.1,
+  Tauri `--config` fragment that sets bundle.windows.wix.version
+  (#4283). Tauri's WiX bundler rejects a semver prerelease such as 0.2.0-beta.1,
   so scripts/internal/msi-version.mjs maps it (beta < rc < final, see the script
   header and docs/contributing.md). release.yml's Windows leg and the prerelease
   MSI dry run (release-msi-prerelease.yml, #4442) both build through this action,

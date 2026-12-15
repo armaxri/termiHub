@@ -1,0 +1,655 @@
+name: Release Linux Smoke
+
+# Automates the Linux x64 post-release install-smoke test (#478) so it needs no
+# human (#2651). After the "Release" workflow finishes publishing a tag's
+# artifacts, this downloads the just-published Linux x64 AppImage and .deb,
+# installs/extracts each on ubuntu-22.04 and ubuntu-24.04, and runs scripts/smoke-test.sh against
+# the installed binary headlessly under xvfb-run (the same WebKitGTK headless
+# knobs as system-integration.yml). tauri-driver is retired, so smoke-test.sh
+# uses its process-based fallback: launch the app, confirm it stays alive, and
+# shut it down cleanly. A second step per artifact then runs
+# scripts/internal/release-smoke-app-lifecycle.sh (#4011): the durable app log's
+# banner (version + pid), no ANSI, "termiHub exited cleanly" after a real window
+# close, append across relaunch, single-instance forwarding of --workspace /
+# --workspace-file, and no clean-exit line after kill -9. It also grades
+# (#4933), on the shipped binaries, what would otherwise be manual checks: a bare
+# relaunch keeps the first instance (MT-APP-04), a portable copy of the AppImage
+# launched twice is refused with its "already running" dialog (MT-APP-04), the
+# app window carries an icon and the packages ship the repository icons
+# (MT-UI-19), and the log of both runs holds no CSP violation (MT-APP-02).
+# The AppImage is also run as the FILE a user downloads (#7348), through its own
+# runtime (APPIMAGE_EXTRACT_AND_RUN: no FUSE here), which an extracted AppRun
+# never proves: the portable copy is the .AppImage file with portable.marker
+# beside it and its data/ must land beside the file (#7316), a local shell
+# opened with real keys must not inherit the image's environment and must start
+# python3 (#7305, scripts/internal/release-smoke-appimage.py), and
+# install-shell-integration must register the file, not the image's executable.
+# Then, on the .deb, a short real-input scenario (#6152,
+# scripts/internal/release-smoke-scenario.py) drives the installed app with real
+# keys by PID: a local terminal echoes a nonce into a file that is read back,
+# Settings opens from its shortcut, the window closes, and the run logs no CSP
+# violation and no unhandled frontend error. Last, the .deb is removed and
+# purged and must leave no file behind while user data survives (#6276,
+# scripts/internal/release-smoke-deb-uninstall.sh).
+#
+# A second job (#7227) installs the x64 .rpm with dnf in a Fedora container,
+# checks its sidecars, package metadata (#7184) and headless --version, and
+# removes it again. A shared resolve-tag job feeds both.
+#
+# Two runner images (#7226): ubuntu-22.04 is the oldest supported system. Its
+# glibc 2.35 is the floor the release binaries are built against
+# (LINUX_GLIBC_FLOOR in scripts/internal/install-first-launch.mjs), so a build that
+# links a newer glibc symbol fails here. ubuntu-24.04 is the current LTS, with
+# the t64 library names (libasound2t64) the .deb's Depends alternatives cover.
+#
+# release.yml calls this as a reusable workflow (workflow_call) after
+# verify-release and before mark-latest (#4281), so a failing smoke keeps the
+# release from becoming GitHub's "Latest release". It is not triggered by the
+# `release: published` event, because release.yml publishes the (non-draft)
+# release BEFORE its build matrix uploads the assets — a `release: published`
+# job would run too early and find no artifacts to test.
+#
+# NOTE (#2646 fixed, #2669): the built desktop app now launches headless under
+# WebKitGTK on ubuntu-latest (the nightly integration Xvfb leg passes), so the two
+# GUI-launch smoke steps are load-bearing and the final gate enforces them
+# — a GUI-launch smoke regression fails the job. The job already
+# HARD-fails if an artifact is missing, cannot be extracted, or will not install,
+# which is real signal on artifact well-formedness. (The steps stay
+# `continue-on-error` so both outcomes are captured and reported together, then
+# the "Enforce smoke results" step fails on any non-success.)
+
+on:
+  # Called by release.yml after verify-release and before mark-latest (#4281),
+  # so a failing smoke keeps the release from becoming GitHub's "Latest release".
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag to smoke-test (e.g. v0.1.0)"
+        required: true
+        type: string
+      # Artifact mode (#6271): release.yml's dispatched dry run passes
+      # artifacts: true with tag v0.0.0-dryrun, and the smoke takes its files
+      # from the calling run's release-app-* / release-agent-* workflow
+      # artifacts instead of a published release. Only `gh attestation verify`
+      # is skipped (a dry run attests nothing). Refused for any other tag.
+      artifacts:
+        description: "Take the assets from the calling run's workflow artifacts (dry run only)"
+        required: false
+        type: boolean
+        default: false
+      app_version:
+        description: "Artifact mode: the version the binaries report (the in-repo version)"
+        required: false
+        type: string
+        default: ""
+  # Manual re-run against any already-published release, for verification without
+  # cutting a new release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to smoke-test (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  # One tag resolution for both jobs: the Ubuntu install smoke and the Fedora
+  # .rpm smoke (#7227).
+  resolve-tag:
+    name: Resolve release tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      asset_version: ${{ steps.tag.outputs.asset_version }}
+      artifacts: ${{ steps.tag.outputs.artifacts }}
+    steps:
+      - name: Checkout the resolve-release-tag action
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            .github/actions
+          persist-credentials: false
+
+      - name: Resolve release tag
+        id: tag
+        uses: ./.github/actions/resolve-release-tag
+        with:
+          tag: ${{ inputs.tag }}
+          artifacts: ${{ inputs.artifacts == true }}
+          app_version: ${{ inputs.app_version }}
+
+  linux-x64-install-smoke:
+    name: Linux x64 install + smoke (AppImage + .deb, ${{ matrix.os }})
+    needs: resolve-tag
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      # Both images always report: a 22.04-only failure (glibc floor) must not
+      # hide behind a cancelled 24.04 leg, or the other way round.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+
+    env:
+      # webkit2gtk headless knobs — identical to system-integration.yml. They let
+      # the WebKitGTK webview render in software under Xvfb (no real GPU/display)
+      # and silence at-spi accessibility-bus warnings on a headless box.
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+      WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+      NO_AT_BRIDGE: "1"
+
+      # #2646: force fully-software GL (Mesa llvmpipe) for the WebKitGTK web
+      # process so it launches headless without a real GPU/DRI3 device — mirrors
+      # system-integration.yml. Needs libgl1-mesa-dri (installed below). The two
+      # WEBKIT_DEBUG/G_MESSAGES_DEBUG diagnostics surface the real cause in the
+      # smoke logs if a launch still fails.
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      GALLIUM_DRIVER: "llvmpipe"
+      WEBKIT_DEBUG: "Process"
+      G_MESSAGES_DEBUG: "all"
+
+    steps:
+      - name: Checkout code
+        # smoke-test.sh cd's to the git top-level, so a checkout must be present.
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Make apt retry downloads
+        uses: ./.github/actions/apt-retries
+
+      - name: Install headless runtime dependencies
+        # Runtime WebKitGTK/GTK libs the app links against plus Xvfb for a virtual
+        # display. Mirrors the runtime-relevant subset of system-integration.yml's
+        # Tauri dep list (build-only tools like build-essential/patchelf are not
+        # needed to RUN a prebuilt app). apt-get install of the .deb below also
+        # pulls the package's own declared dependencies.
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-0 \
+            libgtk-3-0 \
+            libayatana-appindicator3-1 \
+            librsvg2-2 \
+            libgl1-mesa-dri \
+            dbus-x11 \
+            python3-xlib \
+            xdotool \
+            openbox \
+            x11-utils \
+            xvfb
+
+      - name: Relax AppArmor unprivileged-userns restriction (#2646)
+        uses: ./.github/actions/relax-apparmor-userns
+
+      # Artifact mode (#6271): the dry run's own build-app output.
+      - name: Download Linux x64 assets from the calling run (dry run)
+        if: needs.resolve-tag.outputs.artifacts == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-app-linux-x64
+          path: dist
+
+      - name: Download Linux x64 release assets
+        id: download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          ARTIFACTS: ${{ needs.resolve-tag.outputs.artifacts }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$PWD/dist"
+          if [ "$ARTIFACTS" = true ]; then
+            echo "Dry run: using the calling run's release-app-linux-x64 artifact"
+          else
+            gh release download "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern '*linux-x64.AppImage' \
+              --pattern '*linux-x64.deb' \
+              --dir "$PWD/dist"
+          fi
+          ls -la "$PWD/dist"
+          APPIMAGE="$(find "$PWD/dist" -name '*linux-x64.AppImage' | head -n1)"
+          DEB="$(find "$PWD/dist" -name '*linux-x64.deb' | head -n1)"
+          [ -n "$APPIMAGE" ] || { echo "::error::AppImage asset not found for $TAG"; exit 1; }
+          [ -n "$DEB" ] || { echo "::error::.deb asset not found for $TAG"; exit 1; }
+          echo "appimage=$APPIMAGE" >> "$GITHUB_OUTPUT"
+          echo "deb=$DEB" >> "$GITHUB_OUTPUT"
+
+      - name: Extract AppImage
+        id: appimage
+        env:
+          APPIMAGE: ${{ steps.download.outputs.appimage }}
+        run: |
+          set -euo pipefail
+          chmod +x "$APPIMAGE"
+          workdir="$PWD/appimage-extract"
+          rm -rf "$workdir"
+          mkdir -p "$workdir"
+          # FUSE is unavailable on GitHub runners, so extract rather than mount.
+          ( cd "$workdir" && "$APPIMAGE" --appimage-extract >/dev/null )
+          BIN="$workdir/squashfs-root/AppRun"
+          [ -x "$BIN" ] || { echo "::error::extracted AppRun not executable at $BIN"; exit 1; }
+          echo "bin=$BIN" >> "$GITHUB_OUTPUT"
+
+      - name: Install .deb
+        id: deb
+        env:
+          DEB: ${{ steps.download.outputs.deb }}
+        run: |
+          set -euo pipefail
+          # apt-get install of a local path resolves the package's dependencies,
+          # equivalent to `dpkg -i` followed by `apt-get -f install`.
+          sudo apt-get install -y "$DEB"
+          BIN="$(command -v termihub || true)"
+          [ -n "$BIN" ] || { echo "::error::termihub not on PATH after .deb install"; exit 1; }
+          echo "Installed binary: $BIN"
+          echo "bin=$BIN" >> "$GITHUB_OUTPUT"
+
+      # The plugin runner (#4202) and the RDP helper (#1762) ship next to the app
+      # binary in both packages. They must match the digests the app embeds (the
+      # runner must also start), or the app would refuse them as tampered (e.g.
+      # if AppImage packaging rewrote them, #4243).
+      - name: Verify the bundled sidecars (AppImage + .deb)
+        env:
+          APPRUN: ${{ steps.appimage.outputs.bin }}
+          DEB_BIN: ${{ steps.deb.outputs.bin }}
+        run: |
+          set -euo pipefail
+          for app in "$(dirname "$APPRUN")/usr/bin/termihub" "$(readlink -f "$DEB_BIN")"; do
+            scripts/internal/verify-plugin-runner-bundle.sh "$app"
+            scripts/internal/verify-rdp-helper-bundle.sh "$app"
+          done
+
+      # The launcher icon (#4933, MT-UI-19): the .desktop entry's Icon= resolves
+      # to the repository PNGs in both packages, and the AppImage's .DirIcon too.
+      - name: Verify the bundled app icon (AppImage + .deb)
+        env:
+          APPRUN: ${{ steps.appimage.outputs.bin }}
+        run: |
+          set -euo pipefail
+          scripts/internal/release-smoke-bundle-icon.sh --icons src-tauri/icons \
+            --linux-root "$(dirname "$APPRUN")"
+          scripts/internal/release-smoke-bundle-icon.sh --icons src-tauri/icons --linux-root /
+
+      - name: Smoke-test AppImage (headless)
+        id: smoke_appimage
+        # continue-on-error only so both smoke steps always run and report; the
+        # "Enforce smoke results" step below fails the job on any non-success.
+        continue-on-error: true
+        env:
+          BIN: ${{ steps.appimage.outputs.bin }}
+        run: |
+          set -euo pipefail
+          # dbus-run-session (#2646): give the app a throwaway D-Bus session bus so
+          # its startup xdg-desktop-portal call fails fast instead of blocking ~25s
+          # on a headless runner (same fix as system-integration.yml).
+          echo "== AppImage --version =="
+          timeout 60 xvfb-run -a dbus-run-session -- "$BIN" --version 2>&1 | tee appimage-version.log
+          echo "== AppImage smoke-test.sh =="
+          xvfb-run -a dbus-run-session -- ./scripts/smoke-test.sh "$BIN" 2>&1 | tee appimage-smoke.log
+
+      - name: Smoke-test .deb (headless)
+        id: smoke_deb
+        # continue-on-error only so both smoke steps always run and report; the
+        # "Enforce smoke results" step below fails the job on any non-success.
+        continue-on-error: true
+        env:
+          BIN: ${{ steps.deb.outputs.bin }}
+        run: |
+          set -euo pipefail
+          # dbus-run-session (#2646): same headless-portal fast-fail as the AppImage
+          # step above.
+          echo "== .deb --version =="
+          timeout 60 xvfb-run -a dbus-run-session -- "$BIN" --version 2>&1 | tee deb-version.log
+          echo "== .deb smoke-test.sh =="
+          xvfb-run -a dbus-run-session -- ./scripts/smoke-test.sh "$BIN" 2>&1 | tee deb-smoke.log
+
+      - name: App log + single-instance smoke, AppImage (headless)
+        id: lifecycle_appimage
+        # Same continue-on-error + enforce pattern as the smoke steps above.
+        continue-on-error: true
+        env:
+          BIN: ${{ steps.appimage.outputs.bin }}
+          # Not named APPIMAGE: the app reads that variable as "my image file".
+          APPIMAGE_FILE: ${{ steps.download.outputs.appimage }}
+          VERSION: ${{ needs.resolve-tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Both launches of the single-instance check must share one session bus
+          # (the plugin's lock lives on D-Bus), so the whole script runs inside one
+          # dbus-run-session. The log path is file_log.rs's Linux location.
+          # The portable copy is the .AppImage FILE with portable.marker beside
+          # it (#7348): its data/ must land beside the file, and the same-folder
+          # double launch is refused (#3100, #4933). An extracted image's
+          # usr/bin is not where an AppImage looks for the marker (#7316); that
+          # executable's-folder rule is graded by the Windows and
+          # macOS smokes and by utils/portable.rs's tests. No FUSE on a hosted
+          # runner, so the image's runtime extracts itself and runs
+          # (APPIMAGE_EXTRACT_AND_RUN; it sets APPIMAGE and APPDIR as a mount
+          # does). NO_CLEANUP keeps the extracted folder: the second launch
+          # shares it, and must not delete it under the first. The extracted
+          # AppRun of --exe ignores both variables.
+          portable="$RUNNER_TEMP/portable-appimage"
+          rm -rf "$portable"
+          mkdir -p "$portable"
+          cp "$APPIMAGE_FILE" "$portable/termiHub.AppImage"
+          chmod +x "$portable/termiHub.AppImage"
+          touch "$portable/portable.marker"
+          export APPIMAGE_EXTRACT_AND_RUN=1 NO_CLEANUP=1
+          xvfb-run -a dbus-run-session -- ./scripts/internal/release-smoke-app-lifecycle.sh \
+            --exe "$BIN" --log "$HOME/.local/share/com.termihub.app/logs/termihub.log" \
+            --version "$VERSION" --close x11 --clear-log --out lifecycle-appimage \
+            --portable-exe "$portable/termiHub.AppImage" \
+            2>&1 | tee appimage-lifecycle.log
+          if [ -d "$portable/data/logs" ]; then
+            echo "portable: data/ is beside the .AppImage file ($portable/data)"
+          else
+            echo "::error::portable .AppImage: no data/logs beside the file in $portable"
+            ls -la "$portable"
+            exit 1
+          fi
+
+      # The .AppImage FILE, as a user starts it (#7348). First headless:
+      # install-shell-integration must register the file itself in every Exec=
+      # line, not the executable inside the image (#7316; sandboxed HOME/XDG).
+      # Then with real keys (xdotool on Xvfb, openbox): a local shell must hold
+      # none of the image's variables (LD_LIBRARY_PATH, PYTHONHOME, GTK_*, ...),
+      # name the image nowhere, and start python3 (#7305). The script first
+      # requires that the app itself runs with the image's environment, so the
+      # check cannot pass on a start that set nothing.
+      - name: AppImage file, host environment + shell integration (headless)
+        id: appimage_file
+        continue-on-error: true
+        env:
+          APPIMAGE_FILE: ${{ steps.download.outputs.appimage }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          NO_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          ./scripts/internal/shell-integration-cli-smoke.sh "$APPIMAGE_FILE" \
+            2>&1 | tee appimage-shell-integration.log
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- \
+            python3 scripts/internal/release-smoke-appimage.py --appimage "$APPIMAGE_FILE" \
+            --scratch "$RUNNER_TEMP/appimage-env" --out appimage-env --require-input \
+            2>&1 | tee appimage-env.log
+
+      - name: App log + single-instance smoke, .deb (headless)
+        id: lifecycle_deb
+        continue-on-error: true
+        env:
+          BIN: ${{ steps.deb.outputs.bin }}
+          VERSION: ${{ needs.resolve-tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          xvfb-run -a dbus-run-session -- ./scripts/internal/release-smoke-app-lifecycle.sh \
+            --exe "$BIN" --log "$HOME/.local/share/com.termihub.app/logs/termihub.log" \
+            --version "$VERSION" --close x11 --clear-log --out lifecycle-deb \
+            2>&1 | tee deb-lifecycle.log
+
+      # A short real-input scenario on the installed .deb (#6152): real keys by
+      # PID (xdotool on the Xvfb display, openbox as its window manager) open a
+      # local terminal, type an echo whose output file is read back, open
+      # Settings, and close the window. Any CSP violation or unhandled frontend
+      # error in the app log fails it. Scratch HOME/XDG profile for the launch.
+      - name: Real-input scenario, .deb (headless)
+        id: scenario_deb
+        continue-on-error: true
+        env:
+          BIN: ${{ steps.deb.outputs.bin }}
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- \
+            python3 scripts/internal/release-smoke-scenario.py --exe "$BIN" \
+            --scratch "$RUNNER_TEMP/scenario-deb" --out scenario-deb --require-input \
+            2>&1 | tee deb-scenario.log
+
+      # Last: remove, then purge the .deb (#6276). Every file dpkg -L listed is
+      # gone and dpkg forgets the package, while user data (sentinels seeded in
+      # the config and data dirs, and the earlier runs' app log) survives.
+      - name: Uninstall .deb and keep user data
+        id: uninstall_deb
+        continue-on-error: true
+        env:
+          DEB: ${{ steps.download.outputs.deb }}
+        run: |
+          set -euo pipefail
+          ./scripts/internal/release-smoke-deb-uninstall.sh --deb "$DEB" --out uninstall-deb \
+            2>&1 | tee deb-uninstall.log
+
+      - name: Enforce smoke results
+        # The two headless GUI-launch smoke steps are load-bearing (#2646,
+        # #2669): the app is launched under xvfb, its --version and
+        # scripts/smoke-test.sh must pass, and any non-success fails the release.
+        # The download/extract/install steps above already hard-fail on malformed or
+        # non-installable artifacts.
+        if: always()
+        env:
+          APPIMAGE_OUTCOME: ${{ steps.smoke_appimage.outcome }}
+          DEB_OUTCOME: ${{ steps.smoke_deb.outcome }}
+          APPIMAGE_LIFECYCLE: ${{ steps.lifecycle_appimage.outcome }}
+          DEB_LIFECYCLE: ${{ steps.lifecycle_deb.outcome }}
+          APPIMAGE_FILE_OUTCOME: ${{ steps.appimage_file.outcome }}
+          DEB_SCENARIO: ${{ steps.scenario_deb.outcome }}
+          DEB_UNINSTALL: ${{ steps.uninstall_deb.outcome }}
+          RUNNER_IMAGE: ${{ matrix.os }}
+        run: |
+          set -euo pipefail
+          echo "AppImage smoke outcome:     $APPIMAGE_OUTCOME"
+          echo ".deb smoke outcome:         $DEB_OUTCOME"
+          echo "AppImage lifecycle outcome: $APPIMAGE_LIFECYCLE"
+          echo ".deb lifecycle outcome:     $DEB_LIFECYCLE"
+          echo "AppImage file outcome:      $APPIMAGE_FILE_OUTCOME"
+          echo ".deb real-input outcome:    $DEB_SCENARIO"
+          echo ".deb uninstall outcome:     $DEB_UNINSTALL"
+          {
+            echo "### Linux x64 install-smoke ($RUNNER_IMAGE)"
+            echo ""
+            echo "- AppImage smoke: \`$APPIMAGE_OUTCOME\`"
+            echo "- .deb smoke: \`$DEB_OUTCOME\`"
+            echo "- AppImage app log + single instance: \`$APPIMAGE_LIFECYCLE\`"
+            echo "- .deb app log + single instance: \`$DEB_LIFECYCLE\`"
+            echo "- AppImage file, host environment + shell integration: \`$APPIMAGE_FILE_OUTCOME\`"
+            echo "- .deb real-input scenario: \`$DEB_SCENARIO\`"
+            echo "- .deb uninstall, user data kept: \`$DEB_UNINSTALL\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for outcome in "$APPIMAGE_OUTCOME" "$DEB_OUTCOME" "$APPIMAGE_LIFECYCLE" "$DEB_LIFECYCLE" \
+            "$APPIMAGE_FILE_OUTCOME" "$DEB_SCENARIO" "$DEB_UNINSTALL"; do
+            if [ "$outcome" != "success" ]; then
+              echo "::error::Linux x64 install-smoke failed on $RUNNER_IMAGE"
+              exit 1
+            fi
+          done
+
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-x64-install-smoke-logs-${{ matrix.os }}
+          path: |
+            appimage-version.log
+            appimage-smoke.log
+            deb-version.log
+            deb-smoke.log
+            appimage-lifecycle.log
+            deb-lifecycle.log
+            lifecycle-appimage/
+            lifecycle-deb/
+            appimage-shell-integration.log
+            appimage-env.log
+            appimage-env/
+            deb-scenario.log
+            scenario-deb/
+            deb-uninstall.log
+            uninstall-deb/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The x64 .rpm (#7227), installed with dnf on Fedora. A container job: the
+  # hosted runners are all Ubuntu. dnf resolves the package's own Requires, so
+  # nothing else is preinstalled for the app; a library the .rpm fails to pull
+  # in shows as "not found" in ldd and fails the job. Then the bundled sidecars
+  # match the app's digests, the package metadata is termiHub's (#7184, with
+  # the real rpm tool), `--version` works headless (#2655, no display), and
+  # `dnf remove` leaves no packaged file behind. No GUI launch: WebKitGTK's
+  # bubblewrap sandbox needs user namespaces a container does not grant, and
+  # the Ubuntu legs above already launch the same binary.
+  linux-x64-rpm-install-smoke:
+    name: Linux x64 install smoke (.rpm, Fedora)
+    needs: resolve-tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A current Fedora release; bump it before it reaches end of life.
+    container:
+      image: fedora:44
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      # Before checkout, so actions/checkout finds git. perl and file are what
+      # the sidecar checks use; gh downloads the release assets.
+      - name: Install smoke tools
+        run: |
+          set -euo pipefail
+          dnf install -y --setopt=install_weak_deps=False \
+            git gh perl-interpreter file findutils
+          cat /etc/os-release
+
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # Artifact mode (#6271): the dry run's own build-app output.
+      - name: Download Linux x64 assets from the calling run (dry run)
+        if: needs.resolve-tag.outputs.artifacts == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-app-linux-x64
+          path: dist
+
+      - name: Download Linux x64 .rpm release asset
+        id: download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          ARTIFACTS: ${{ needs.resolve-tag.outputs.artifacts }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$PWD/dist"
+          if [ "$ARTIFACTS" = true ]; then
+            echo "Dry run: using the calling run's release-app-linux-x64 artifact"
+          else
+            gh release download "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern '*linux-x64.rpm' \
+              --dir "$PWD/dist"
+          fi
+          ls -la "$PWD/dist"
+          RPM="$(find "$PWD/dist" -name '*linux-x64.rpm' | head -n1)"
+          [ -n "$RPM" ] || { echo "::error::x64 .rpm asset not found for $TAG"; exit 1; }
+          echo "rpm=$RPM" >> "$GITHUB_OUTPUT"
+
+      - name: Install .rpm with dnf
+        id: rpm
+        env:
+          RPM: ${{ steps.download.outputs.rpm }}
+        run: |
+          set -euo pipefail
+          dnf install -y "$RPM" 2>&1 | tee rpm-install.log
+          rpm -q --requires termihub | tee rpm-requires.log
+          BIN="$(command -v termihub || true)"
+          [ -n "$BIN" ] || { echo "::error::termihub not on PATH after dnf install"; exit 1; }
+          file "$(readlink -f "$BIN")" | tee rpm-file.log
+          grep -q 'x86-64' rpm-file.log ||
+            { echo "::error::the .rpm's termihub is not an x86-64 binary"; exit 1; }
+          # Every shared library the app links must come from the .rpm's
+          # dependencies: nothing else was installed for it.
+          ldd "$BIN" | tee rpm-ldd.log
+          if grep -q 'not found' rpm-ldd.log; then
+            echo "::error::the .rpm does not pull in: $(grep 'not found' rpm-ldd.log | awk '{print $1}' | xargs)"
+            exit 1
+          fi
+          echo "bin=$BIN" >> "$GITHUB_OUTPUT"
+
+      # The plugin runner (#4202) and the RDP helper (#1762) ship next to
+      # termihub. They must match the digests the app embeds (the runner must
+      # also start), or the app would refuse them as tampered.
+      - name: Verify the bundled sidecars
+        env:
+          BIN: ${{ steps.rpm.outputs.bin }}
+        run: |
+          set -euo pipefail
+          app="$(readlink -f "$BIN")"
+          scripts/internal/verify-plugin-runner-bundle.sh "$app"
+          scripts/internal/verify-rdp-helper-bundle.sh "$app"
+
+      # Name, Summary and Description from the rpm database tool, and the
+      # installed launcher entry (#7184).
+      - name: Verify the package metadata
+        env:
+          RPM: ${{ steps.download.outputs.rpm }}
+        run: scripts/internal/verify-package-metadata.sh --rpm "$RPM" --root /
+
+      - name: Assert headless --version
+        env:
+          BIN: ${{ steps.rpm.outputs.bin }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          WANT_VERSION: ${{ needs.resolve-tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          # #2655: --version prints and exits 0 with no GUI/window/display.
+          timeout 60 "$BIN" --version 2>&1 | tee rpm-version.log
+          line="$(grep -E '^termiHub [0-9]+\.[0-9]+\.[0-9]+' rpm-version.log | head -n1 || true)"
+          if [ -z "$line" ]; then
+            echo "::error::termihub --version did not print an expected version line"
+            exit 1
+          fi
+          version="${line#termiHub }"
+          version="${version%% *}"
+          if [ "$version" != "$WANT_VERSION" ]; then
+            echo "::error::termihub reports $version, expected $WANT_VERSION ($TAG)"
+            exit 1
+          fi
+
+      # Last: every file the package installed is gone after dnf remove, and
+      # rpm forgets the package.
+      - name: Uninstall .rpm
+        run: |
+          set -euo pipefail
+          rpm -ql termihub | grep -v '^(contains no files)$' > rpm-files.log
+          [ -s rpm-files.log ] || { echo "::error::rpm -ql termihub listed no files"; exit 1; }
+          dnf remove -y termihub
+          if rpm -q termihub; then
+            echo "::error::rpm still knows termihub after dnf remove"
+            exit 1
+          fi
+          left=0
+          while IFS= read -r f; do
+            # Directories the package shared with others (e.g. /usr/bin) stay.
+            if [ -e "$f" ] && [ ! -d "$f" ]; then
+              echo "::error::left behind after dnf remove: $f"
+              left=1
+            fi
+          done < rpm-files.log
+          [ "$left" -eq 0 ]
+
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-x64-rpm-install-smoke-logs
+          path: |
+            rpm-install.log
+            rpm-requires.log
+            rpm-file.log
+            rpm-ldd.log
+            rpm-version.log
+            rpm-files.log
+          if-no-files-found: ignore
+          retention-days: 14

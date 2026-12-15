@@ -1,10 +1,10 @@
 name: "Setup cross-rs (pinned version)"
 description: >-
-  Install the ONE cross-rs release every CI job uses (#4360, WA-CI2-006). The
+  Install the ONE cross-rs release every CI job uses (#4360). The
   version and the SHA256 of its x86_64 Linux tarball are read from
   `.github/cross-version` — the single source of truth, shared with
   scripts/internal/build-system-test-agent.sh — and the download is verified
-  before it is extracted (CI-004 / WA-CI-019: never an unpinned arbitrary binary
+  before it is extracted (never an unpinned arbitrary binary
   on the agent/release build path). `scripts/internal/check-cross-version.mjs`
   fails if a workflow downloads cross-rs itself. x86_64 Linux runners only.
   Bump procedure: docs/contributing.md -> "cross-rs version".
@@ -37,11 +37,13 @@ runs:
         echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
     # Cache the verified tarball (#5105) so most runs skip the release-host
-    # download that 504'd three PR legs on 2026-11-09. Keyed on the pinned
+    # download, which can fail with a 504. Keyed on the pinned
     # version + sha256 from .github/cross-version, so a bump misses the cache.
     # The tarball is re-verified against the pin below even on a cache hit.
+    # Restore everywhere; the save below runs only on develop/main (#5328).
     - name: Restore cached cross-rs tarball
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/termihub-cross/cross.tar.gz
         key: cross-rs-${{ runner.os }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha256 }}
@@ -52,7 +54,7 @@ runs:
         CROSS_VERSION: ${{ steps.pin.outputs.version }}
         CROSS_SHA256: ${{ steps.pin.outputs.sha256 }}
         # Authenticate the release download (#5105): an anonymous one shares
-        # GitHub's anonymous pool, which 504'd for hours on 2026-11-09.
+        # GitHub's anonymous pool, which can 504 for hours.
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
@@ -68,3 +70,16 @@ runs:
         fi
         echo "${CROSS_SHA256}  $tarball" | sha256sum -c -
         sudo tar xz -f "$tarball" -C /usr/local/bin
+
+    # Save only on develop/main (#5328), and only after the install above
+    # verified the tarball against the pin. Two jobs of one run can race to
+    # save the same key; losing is harmless.
+    - name: Save the cross-rs tarball
+      if: >-
+        steps.restore.outputs.cache-hit != 'true' &&
+        (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/termihub-cross/cross.tar.gz
+        key: cross-rs-${{ runner.os }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha256 }}

@@ -1,0 +1,525 @@
+name: Release macOS Smoke
+
+# Post-release install + launch smoke for the two macOS DMGs (#3481) — the
+# macOS counterpart of release-linux-smoke.yml. After the "Release"
+# workflow finishes publishing a tag's artifacts, each matrix leg downloads the
+# just-published DMG for its architecture and, on a NATIVE runner of that
+# architecture:
+#
+#   1. verifies the DMG's build-provenance attestation (the same check users run),
+#   2. asserts the image keeps Tauri's drag-to-install layout (one .app and an
+#      Applications link, scripts/internal/macos-dmg-layout.sh check, #4361),
+#      then mounts it with hdiutil and copies termiHub.app out,
+#   3. asserts the bundle is consistently signed (self-signed identity, #5545,
+#      or ad hoc before it is set up)
+#      (`codesign --verify --deep --strict`) — the "damaged" guard,
+#   4. asserts Info.plist carries the release version and the main executable is
+#      built for the runner's architecture,
+#   5. runs `termihub --version` (headless pre-init path, #2655),
+#   6. launches the app, waits for the frontend's first IPC call to reach the
+#      backend (logged to the durable app log), asserts it stays alive, then
+#      terminates it and asserts it exits,
+#   7. runs scripts/internal/release-smoke-app-lifecycle.sh (#4011): the app
+#      log's banner (version + pid), no ANSI, "termiHub exited cleanly" after a
+#      real Quit, append across relaunch, single-instance forwarding of
+#      --workspace / --workspace-file, and no clean-exit line after kill -9,
+#   8. downloads the matching standalone agent binary, checks its .sha256 sidecar
+#      and attestation, and runs `termihub-agent --version`.
+#
+# It also grades, on the shipped DMG (#4933): the bundle's Dock icon is the
+# repository's icon.icns (MT-UI-19); the
+# lifecycle run minimises the window and a bare relaunch must restore it, a
+# portable copy launched twice is refused with its dialog (MT-APP-04), and the
+# log holds no CSP violation (MT-APP-02); and the Gatekeeper path of the
+# unsigned beta (scripts/internal/release-smoke-gatekeeper.sh): a quarantined
+# DMG's app is rejected by spctl, the README's `xattr -dr` clears it, and it
+# then starts through LaunchServices. A short real-input scenario (#6152)
+# (scripts/internal/release-smoke-scenario.py) drives the installed app with
+# keys posted to its PID: terminal, read-back, Settings, Quit, and no CSP
+# violation or unhandled frontend error in its log.
+#
+# The Intel leg matters most: release.yml cross-compiles the macos-x64 DMG on an
+# Apple-Silicon runner, so without this leg the Intel binary is never executed on
+# CI at all. It runs on GitHub's Intel macOS image (macos-15-intel; macos-13 is
+# retired) and asserts `uname -m` is x86_64 so it cannot silently run under
+# Rosetta on an arm64 host.
+#
+# Without a Developer ID the bundle is self-signed (or ad hoc), not notarized,
+# so Gatekeeper (`spctl`) rejects it: the verify step logs spctl's verdict; the
+# Gatekeeper step asserts that rejection on a quarantined copy, and that the
+# README's workaround then lets the app start. A Developer ID signed bundle
+# (its signature names a team, #7577) was notarized: both steps then require
+# Gatekeeper to ACCEPT it and the ticket to be stapled.
+#
+# The GUI launch check does not use scripts/smoke-test.sh: its macOS path drives
+# the app through System Events (osascript), which needs Accessibility/Automation
+# consent a hosted runner cannot grant interactively. Launching the bundle's
+# executable directly, waiting for its frontend to make an IPC call, and asserting
+# it survives startup catches the failure modes that matter for a release
+# (dyld/signature kill at exec, early panic, webview/frontend load failure)
+# without that dependency.
+#
+# Like the Linux smokes, release.yml calls this as a reusable workflow
+# (workflow_call) after verify-release and before mark-latest (#4281), so a
+# failing smoke keeps the release from becoming GitHub's "Latest release".
+
+on:
+  # Called by release.yml after verify-release and before mark-latest (#4281),
+  # so a failing smoke keeps the release from becoming GitHub's "Latest release".
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag to smoke-test (e.g. v0.1.0)"
+        required: true
+        type: string
+      # Artifact mode (#6271): release.yml's dispatched dry run passes
+      # artifacts: true with tag v0.0.0-dryrun, and the smoke takes its files
+      # from the calling run's release-app-* / release-agent-* workflow
+      # artifacts instead of a published release. Only `gh attestation verify`
+      # is skipped (a dry run attests nothing). Refused for any other tag.
+      artifacts:
+        description: "Take the assets from the calling run's workflow artifacts (dry run only)"
+        required: false
+        type: boolean
+        default: false
+      app_version:
+        description: "Artifact mode: the version the binaries report (the in-repo version)"
+        required: false
+        type: string
+        default: ""
+  # Manual re-run against any already-published release, for verification without
+  # cutting a new release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to smoke-test (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  # `gh attestation verify` fetches the provenance bundles.
+  attestations: read
+
+jobs:
+  macos-install-smoke:
+    name: macOS ${{ matrix.arch }} install + launch smoke (DMG)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      # Report both architectures even if one fails.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+            platform: macos-arm64
+            uname: arm64
+          - arch: x64
+            runner: macos-15-intel
+            platform: macos-x64
+            uname: x86_64
+
+    steps:
+      - name: Checkout code
+        # Only for the resolve-release-tag action,
+        # scripts/internal/release-smoke-*.sh (#4011, #4933),
+        # verify-rdp-helper-bundle.sh (#4222), macos-dmg-layout.sh (#4361) and
+        # the repository icons the bundle icon is compared with (#4933), plus
+        # the real-input scenario's setup-uv action with its pin file (.github)
+        # and uv project (tests/system, #6152, #6303).
+        # workflow-local-actions.test.mjs checks this list covers every path
+        # the job uses.
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            .github
+            scripts/internal
+            src-tauri/icons
+            tests/system
+          persist-credentials: false
+
+      - name: Resolve release tag
+        id: tag
+        uses: ./.github/actions/resolve-release-tag
+        with:
+          tag: ${{ inputs.tag }}
+          artifacts: ${{ inputs.artifacts == true }}
+          app_version: ${{ inputs.app_version }}
+
+      - name: Assert native runner architecture
+        env:
+          WANT: ${{ matrix.uname }}
+        run: |
+          set -euo pipefail
+          HAVE="$(uname -m)"
+          echo "runner architecture: $HAVE (want $WANT)"
+          [ "$HAVE" = "$WANT" ] || { echo "::error::runner is $HAVE, not $WANT"; exit 1; }
+
+      # Artifact mode (#6271): the dry run's own signed DMGs (sign-macos-app)
+      # and this architecture's agent binary.
+      - name: Download the DMG from the calling run (dry run)
+        if: steps.tag.outputs.artifacts == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-app-macos
+          path: ${{ runner.temp }}/dist
+
+      - name: Download the agent binary from the calling run (dry run)
+        if: steps.tag.outputs.artifacts == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-agent-termihub-agent-${{ matrix.platform }}
+          path: ${{ runner.temp }}/dist
+
+      - name: Download DMG and agent binary
+        id: download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          ASSET_VERSION: ${{ steps.tag.outputs.asset_version }}
+          ARTIFACTS: ${{ steps.tag.outputs.artifacts }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/dist"
+          mkdir -p "$dist"
+          DMG_NAME="termiHub-${ASSET_VERSION}-${PLATFORM}.dmg"
+          AGENT_NAME="termihub-agent-${PLATFORM}"
+          if [ "$ARTIFACTS" = true ]; then
+            echo "Dry run: using the calling run's release-app-macos and agent artifacts"
+          else
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dist" \
+              --pattern "$DMG_NAME" \
+              --pattern "$AGENT_NAME" \
+              --pattern "${AGENT_NAME}.sha256"
+          fi
+          ls -la "$dist"
+          for f in "$DMG_NAME" "$AGENT_NAME" "${AGENT_NAME}.sha256"; do
+            [ -f "$dist/$f" ] || { echo "::error::release asset $f not found for $TAG"; exit 1; }
+          done
+          echo "dmg=$dist/$DMG_NAME" >> "$GITHUB_OUTPUT"
+          echo "agent=$dist/$AGENT_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Verify provenance and checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          ARTIFACTS: ${{ steps.tag.outputs.artifacts }}
+          DMG: ${{ steps.download.outputs.dmg }}
+          AGENT: ${{ steps.download.outputs.agent }}
+        run: |
+          set -euo pipefail
+          # Same attestation check as release.yml's verify-release job: signed by
+          # release.yml at exactly this tag. A dry run attests nothing (#6271).
+          for f in "$DMG" "$AGENT"; do
+            if [ "$ARTIFACTS" = true ]; then
+              echo "::notice::Dry run: skipped gh attestation verify for $(basename "$f") (a dry run attests nothing)"
+              continue
+            fi
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml" \
+              --source-ref "refs/tags/${TAG}" >/dev/null
+            echo "attested: $(basename "$f")"
+          done
+          # The agent's .sha256 sidecar is what the desktop checks before install.
+          ( cd "$(dirname "$AGENT")" && shasum -a 256 -c "$(basename "$AGENT").sha256" )
+
+      # The re-signed DMG must keep Tauri's drag-to-install layout: one .app and
+      # an Applications link (#4361). The install below copies the app
+      # with ditto, so it would not notice a missing link on its own.
+      - name: Check the DMG keeps the drag-to-install layout
+        env:
+          DMG: ${{ steps.download.outputs.dmg }}
+        run: scripts/internal/macos-dmg-layout.sh check "$DMG"
+
+      - name: Mount DMG and copy the app bundle
+        id: app
+        env:
+          DMG: ${{ steps.download.outputs.dmg }}
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/dmg-mount"
+          dest="$RUNNER_TEMP/install"
+          mkdir -p "$mount" "$dest"
+          hdiutil attach "$DMG" -mountpoint "$mount" -nobrowse -readonly -quiet
+          ls -la "$mount"
+          APP_NAME="$(find "$mount" -maxdepth 1 -name '*.app' -exec basename {} \; | head -n1)"
+          [ -n "$APP_NAME" ] || { echo "::error::no .app bundle in the DMG"; exit 1; }
+          # ditto preserves the bundle's signatures and extended attributes, the
+          # way a Finder drag-install does.
+          ditto "$mount/$APP_NAME" "$dest/$APP_NAME"
+          hdiutil detach "$mount" -quiet
+          APP="$dest/$APP_NAME"
+          EXE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+          {
+            echo "app=$APP"
+            echo "exe=$APP/Contents/MacOS/$EXE_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Verify bundle signature, version and architecture
+        env:
+          APP: ${{ steps.app.outputs.app }}
+          EXE: ${{ steps.app.outputs.exe }}
+          VERSION: ${{ steps.tag.outputs.version }}
+          WANT_ARCH: ${{ matrix.uname }}
+        run: |
+          set -euo pipefail
+          echo "=== codesign --verify --deep --strict (hard gate) ==="
+          if ! codesign --verify --deep --strict --verbose=2 "$APP"; then
+            echo "::error::$APP is inconsistently signed — Gatekeeper would report it as damaged"
+            exit 1
+          fi
+          codesign -dv "$APP" 2>&1
+
+          # A Developer ID signature (#7577) names its team; then the build was
+          # notarized and Gatekeeper must accept it. Otherwise advisory.
+          TEAM="$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+          if [ -n "$TEAM" ] && [ "$TEAM" != "not set" ]; then
+            echo "=== Gatekeeper assessment (hard gate: Developer ID $TEAM, notarized) ==="
+            spctl --assess --type exec --verbose=2 "$APP" 2>&1 ||
+              { echo "::error::Gatekeeper rejects the Developer ID signed bundle"; exit 1; }
+            xcrun stapler validate "$APP" ||
+              { echo "::error::the notarization ticket is not stapled to $APP"; exit 1; }
+          else
+            echo "=== Gatekeeper assessment (advisory: unsigned beta, no Developer ID) ==="
+            if ! spctl --assess --type exec --verbose=2 "$APP" 2>&1; then
+              echo "::notice::spctl rejected the bundle (expected without a Developer ID)"
+            fi
+          fi
+
+          PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+          echo "Info.plist version: $PLIST_VERSION (want $VERSION)"
+          [ "$PLIST_VERSION" = "$VERSION" ] || { echo "::error::bundle version $PLIST_VERSION != release $VERSION"; exit 1; }
+
+          ARCHS="$(lipo -archs "$EXE")"
+          echo "main executable architectures: $ARCHS"
+          case " $ARCHS " in
+            *" $WANT_ARCH "*) ;;
+            *) echo "::error::main executable is [$ARCHS], expected $WANT_ARCH"; exit 1 ;;
+          esac
+
+          # The RDP sidecar is bundled as an externalBin (#1747); it must ship
+          # next to the main executable and be executable.
+          HELPER="$(dirname "$EXE")/termihub-rdp-helper"
+          [ -x "$HELPER" ] || { echo "::error::bundled RDP helper missing or not executable at $HELPER"; exit 1; }
+          echo "RDP helper architectures: $(lipo -archs "$HELPER")"
+          # The shipped helper must match the digest the app embeds (#1762), or
+          # RDP is refused as tampered (#4222): the release re-sign must not
+          # have rewritten it.
+          scripts/internal/verify-rdp-helper-bundle.sh "$EXE"
+
+          # The plugin runner (#4202) is bundled the same way. It must start on
+          # this native runner and match the digest the app embeds, or the app
+          # would refuse it as tampered.
+          echo "plugin runner architectures: $(lipo -archs "$(dirname "$EXE")/termihub-plugin-runner")"
+          scripts/internal/verify-plugin-runner-bundle.sh "$EXE"
+
+      # The Dock icon (#4933, MT-UI-19): Info.plist's CFBundleIconFile is the
+      # repository's icon.icns, byte for byte.
+      - name: Verify the bundled app icon
+        env:
+          APP: ${{ steps.app.outputs.app }}
+        run: scripts/internal/release-smoke-bundle-icon.sh --icons src-tauri/icons --macos-app "$APP"
+
+      - name: Run termihub --version
+        env:
+          EXE: ${{ steps.app.outputs.exe }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          # macOS has no coreutils `timeout`; perl's alarm is the portable stand-in.
+          OUT="$(perl -e 'alarm shift; exec @ARGV' 60 "$EXE" --version 2>&1 | tee version.log)"
+          echo "--version printed: $OUT"
+          [ "$OUT" = "termiHub ${VERSION}" ] || { echo "::error::unexpected --version output '$OUT'"; exit 1; }
+
+      - name: Launch the app and confirm the frontend reaches the backend
+        env:
+          EXE: ${{ steps.app.outputs.exe }}
+        run: |
+          set -euo pipefail
+          # The durable app log (utils/file_log.rs). The frontend invokes the
+          # `load_connections_and_folders` IPC command on startup, which logs
+          # IPC_MARKER (commands/connection.rs) — seeing it proves the webview
+          # loaded the bundled frontend and an IPC round-trip reached the backend.
+          APP_LOG="$HOME/Library/Logs/com.termihub.app/termihub.log"
+          IPC_MARKER="Loading connections and folders"
+          rm -f "$APP_LOG"
+
+          # Launch the bundle's executable directly so its stdout/stderr (including
+          # any panic) is captured in launch.log. Hosted macOS runners have a
+          # logged-in GUI session, so the window really opens.
+          "$EXE" > launch.log 2>&1 &
+          PID=$!
+          echo "launched pid $PID"
+
+          died() {
+            set +e
+            wait "$PID"
+            local code=$?
+            set -e
+            echo "::error::app exited $1 (exit code $code)"
+            cat launch.log
+            exit 1
+          }
+
+          IPC_TIMEOUT=90
+          seen=0
+          for _ in $(seq 1 "$IPC_TIMEOUT"); do
+            kill -0 "$PID" 2>/dev/null || died "before the frontend reached the backend"
+            if [ -f "$APP_LOG" ] && grep -q "$IPC_MARKER" "$APP_LOG"; then
+              seen=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$seen" -ne 1 ]; then
+            echo "::error::no frontend IPC ('$IPC_MARKER') within ${IPC_TIMEOUT}s of launch"
+            cat launch.log
+            kill -KILL "$PID" 2>/dev/null || true
+            exit 1
+          fi
+          echo "frontend -> backend IPC observed"
+
+          # Stay up past startup: a crash right after first paint still fails here.
+          for _ in $(seq 1 10); do
+            kill -0 "$PID" 2>/dev/null || died "shortly after startup"
+            sleep 1
+          done
+          if grep -qi 'panicked at' launch.log; then
+            echo "::error::app logged a panic during startup"
+            cat launch.log
+            exit 1
+          fi
+          echo "app still alive after startup"
+
+          # Terminate and assert the process actually goes away.
+          kill -TERM "$PID"
+          for _ in $(seq 1 15); do
+            kill -0 "$PID" 2>/dev/null || break
+            sleep 1
+          done
+          if kill -0 "$PID" 2>/dev/null; then
+            echo "::error::app did not exit within 15s of SIGTERM"
+            kill -KILL "$PID" 2>/dev/null || true
+            exit 1
+          fi
+          echo "app exited after SIGTERM"
+          cp "$APP_LOG" app.log
+
+      - name: App log + single-instance lifecycle
+        env:
+          EXE: ${{ steps.app.outputs.exe }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The Quit clicks the app's "Quit termiHub" menu item through System
+          # Events: the hosted image pre-grants osascript Accessibility + Apple
+          # Events to System Events, but not Apple Events to termiHub itself, so
+          # a direct Quit AppleEvent is only the fallback (#4076). If neither is
+          # delivered, the script stops the app with SIGTERM and reports the
+          # clean-exit check as skipped (a ::warning::), never as passed.
+          # --minimize-check minimises the window through System Events (by pid)
+          # before a bare relaunch, which must restore it; a portable copy of the
+          # app (portable.marker next to the .app) launched twice must be refused
+          # (#3100, MT-APP-04, #4933).
+          APP="$(dirname "$(dirname "$(dirname "$EXE")")")"
+          portable="$RUNNER_TEMP/portable"
+          rm -rf "$portable"
+          mkdir -p "$portable"
+          ditto "$APP" "$portable/$(basename "$APP")"
+          touch "$portable/portable.marker"
+          ./scripts/internal/release-smoke-app-lifecycle.sh \
+            --exe "$EXE" --log "$HOME/Library/Logs/com.termihub.app/termihub.log" \
+            --version "$VERSION" --close applevent --bundle-id com.termihub.app \
+            --clear-log --out lifecycle --minimize-check \
+            --portable-exe "$portable/$(basename "$APP")/Contents/MacOS/$(basename "$EXE")" \
+            2>&1 | tee lifecycle.log
+
+      # A short real-input scenario on the installed app (#6152): keys posted
+      # to the PID (CGEventPostToPid) open a local terminal and type an echo
+      # whose output file is read back, open Settings, and the app menu's Quit
+      # closes it; any CSP violation or unhandled frontend error in the app log
+      # fails it. Scratch HOME (the log follows it). uv runs the harness'
+      # os_input package with the nightly's pinned pyobjc. A runner that has not
+      # granted the Accessibility permission skips with a ::notice:: naming why.
+      - name: Setup uv
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: tests/system/uv.lock
+
+      - name: Real-input scenario (terminal, Settings, Quit)
+        env:
+          EXE: ${{ steps.app.outputs.exe }}
+        run: |
+          set -euo pipefail
+          uv run --frozen --project tests/system python scripts/internal/release-smoke-scenario.py \
+            --exe "$EXE" --scratch "$RUNNER_TEMP/scenario" --out scenario 2>&1 | tee scenario.log
+
+      # What a user meets after downloading the unsigned beta (#4933): the
+      # quarantined app is rejected by Gatekeeper, the README's
+      # `xattr -dr com.apple.quarantine` clears it, and it then starts through
+      # LaunchServices (`open -n`). Only the pid its banner names is stopped.
+      - name: Gatekeeper and quarantine (unsigned beta)
+        env:
+          DMG: ${{ steps.download.outputs.dmg }}
+        run: |
+          set -euo pipefail
+          rc=0
+          ./scripts/internal/release-smoke-gatekeeper.sh --dmg "$DMG" \
+            --out "$RUNNER_TEMP/gatekeeper" --launch --clear-log \
+            --log "$HOME/Library/Logs/com.termihub.app/termihub.log" \
+            2>&1 | tee gatekeeper.log || rc=$?
+          # Keep the logs, not the copied app, for the artifact.
+          mkdir -p gatekeeper
+          cp "$RUNNER_TEMP"/gatekeeper/*.log gatekeeper/ 2>/dev/null || true
+          exit "$rc"
+
+      - name: Run termihub-agent --version
+        env:
+          AGENT: ${{ steps.download.outputs.agent }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          chmod +x "$AGENT"
+          OUT="$(perl -e 'alarm shift; exec @ARGV' 60 "$AGENT" --version 2>&1 | tee agent-version.log)"
+          echo "agent --version printed: $OUT"
+          # A release build may append "(branch: …)"; the version prefix is the gate.
+          case "$OUT" in
+            "termihub-agent ${VERSION}"|"termihub-agent ${VERSION} "*) ;;
+            *) echo "::error::unexpected agent --version output '$OUT'"; exit 1 ;;
+          esac
+
+      - name: Summary
+        if: always()
+        env:
+          ARCH: ${{ matrix.arch }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### macOS ${ARCH} install-smoke (${TAG:-unresolved})"
+            echo ""
+            echo "- result: \`${JOB_STATUS}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-${{ matrix.arch }}-install-smoke-logs
+          path: |
+            version.log
+            launch.log
+            app.log
+            lifecycle.log
+            lifecycle/
+            scenario.log
+            scenario/
+            gatekeeper.log
+            gatekeeper/
+            agent-version.log
+          if-no-files-found: ignore
+          retention-days: 14
