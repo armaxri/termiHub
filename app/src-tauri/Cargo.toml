@@ -175,8 +175,12 @@ chrono = "0.4"
 # ZIP writer/reader: the "Export diagnostics" bundle (all platforms) and,
 # on Windows, VcXsrv acquisition (X server provisioning: download + extract).
 zip = { workspace = true }
-argon2 = "0.5"
-aes-gcm = "0.10"
+# `zeroize` wipes Argon2's working memory and the AES-GCM key schedule
+# when they drop (#7677). aes-gcm does not forward the feature to its
+# block cipher, so `aes` is named here only to turn it on there.
+argon2 = { version = "0.5", features = ["zeroize"] }
+aes-gcm = { version = "0.10", features = ["zeroize"] }
+aes = { version = "0.8", features = ["zeroize"] }
 zeroize = { version = "1", features = ["derive"] }
 rand = "0.8"
 tauri-plugin-clipboard-manager = "2.3.2"

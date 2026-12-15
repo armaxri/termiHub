@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::RwLock;
+use std::sync::{Mutex, MutexGuard, RwLock};
 
 use aes_gcm::aead::Aead;
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
@@ -91,10 +91,19 @@ pub struct MasterPasswordStore {
     /// persisted on the next save always agree even if the compiled-in
     /// constants change under an existing vault (#2362).
     kdf_cost: RwLock<Option<Argon2Cost>>,
+    /// Serializes every change to the vault (#7675). Held across "change the
+    /// in-memory state, snapshot, seal, write, adopt the key", so a save can
+    /// never seal under a key a concurrent password change is replacing, and
+    /// a password change can never write a snapshot that misses a save.
+    write_gate: Mutex<()>,
     /// Test-only fault injection: when set, every vault write fails before
     /// touching the disk, as a full disk or a locked file would (#4295).
     #[cfg(test)]
     fail_writes: std::sync::atomic::AtomicBool,
+    /// Test-only seam: run once right before the next vault write, so a test
+    /// can race another mutation against it (#7675).
+    #[cfg(test)]
+    before_write_hook: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl MasterPasswordStore {
@@ -110,8 +119,11 @@ impl MasterPasswordStore {
             credentials: RwLock::new(None),
             derived_key: RwLock::new(None),
             kdf_cost: RwLock::new(None),
+            write_gate: Mutex::new(()),
             #[cfg(test)]
             fail_writes: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(test)]
+            before_write_hook: std::sync::Mutex::new(None),
         }
     }
 
@@ -123,11 +135,27 @@ impl MasterPasswordStore {
             .store(fail, std::sync::atomic::Ordering::SeqCst);
     }
 
+    /// Run `hook` once, right before the next vault write — test-only (#7675).
+    #[cfg(test)]
+    pub(crate) fn set_before_write_hook(&self, hook: Box<dyn FnOnce() + Send>) {
+        *self
+            .before_write_hook
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(hook);
+    }
+
+    /// Take the vault write gate (#7675). A poisoned gate is still usable: it
+    /// guards no data of its own.
+    fn write_gate(&self) -> MutexGuard<'_, ()> {
+        self.write_gate.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Create the initial encrypted credentials file with an empty credential
     /// map. Leaves the store in the unlocked state.
     ///
     /// Returns an error if a credentials file already exists.
     pub fn setup(&self, password: &str) -> Result<()> {
+        let _gate = self.write_gate();
         if self.has_credentials_file() {
             bail!("Credentials file already exists at {:?}", self.file_path);
         }
@@ -135,9 +163,8 @@ impl MasterPasswordStore {
         let mut salt = vec![0u8; SALT_LEN];
         OsRng.fill_bytes(&mut salt);
 
-        let mut raw_key = derive_key(password, &salt)?;
-        let mut key = raw_key.to_vec();
-        raw_key.zeroize();
+        // The derived array is wiped when the temporary drops (#7677).
+        let mut key = derive_key(password, &salt)?.to_vec();
         let cost = Argon2Cost::current();
 
         // Write the file first and adopt the key only once it is on disk, so a
@@ -357,6 +384,7 @@ impl MasterPasswordStore {
             }
         };
 
+        let _gate = self.write_gate();
         self.adopt_key(sealed.salt, key, sealed.cost);
         {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
@@ -399,6 +427,7 @@ impl MasterPasswordStore {
 
     /// Zeroize all secrets and clear the in-memory credential map.
     pub fn lock(&self) {
+        let _gate = self.write_gate();
         if let Ok(mut key_guard) = self.derived_key.write() {
             if let Some(ref mut key) = *key_guard {
                 key.zeroize();
@@ -463,6 +492,9 @@ impl MasterPasswordStore {
     }
 
     pub fn change_password(&self, current_password: &str, new_password: &str) -> Result<()> {
+        // Held to the end: no save may seal under the key being replaced, or
+        // write between this snapshot and the key adoption (#7675).
+        let _gate = self.write_gate();
         // Verify the current password by re-deriving the key and comparing.
         let verified = self
             .verify_password(current_password)
@@ -476,9 +508,7 @@ impl MasterPasswordStore {
         // upgrades the vault to any strengthened KDF parameters.
         let mut new_salt = vec![0u8; SALT_LEN];
         OsRng.fill_bytes(&mut new_salt);
-        let mut raw_key = derive_key(new_password, &new_salt)?;
-        let mut new_key = raw_key.to_vec();
-        raw_key.zeroize();
+        let mut new_key = derive_key(new_password, &new_salt)?.to_vec();
         let new_cost = Argon2Cost::current();
 
         // Seal and write the vault under the new key *before* touching the
@@ -512,7 +542,10 @@ impl MasterPasswordStore {
     }
 
     /// Encrypt the in-memory credential map and write it to disk atomically.
-    fn save_to_disk(&self) -> Result<()> {
+    ///
+    /// The caller must hold the write gate across its in-memory change and
+    /// this save (#7675); the guard parameter makes that explicit.
+    fn save_to_disk(&self, _gate: &MutexGuard<'_, ()>) -> Result<()> {
         let salt = {
             let salt_guard = self.salt.read().unwrap_or_else(|e| e.into_inner());
             salt_guard
@@ -544,6 +577,17 @@ impl MasterPasswordStore {
         #[cfg(test)]
         if self.fail_writes.load(std::sync::atomic::Ordering::SeqCst) {
             bail!("Failed to write credentials file: injected write failure");
+        }
+        #[cfg(test)]
+        {
+            let hook = self
+                .before_write_hook
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
+            if let Some(hook) = hook {
+                hook();
+            }
         }
 
         let mut plaintext = serde_json::to_vec(creds).context("Failed to serialize credentials")?;
@@ -628,17 +672,47 @@ impl CredentialStore for MasterPasswordStore {
     }
 
     fn set(&self, key: &CredentialKey, value: &str) -> Result<()> {
-        {
+        let gate = self.write_gate();
+        let map_key = key.to_string();
+        let previous = {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
             let map = creds_guard
                 .as_mut()
                 .context("Store is locked — unlock before accessing credentials")?;
-            map.insert(key.to_string(), value.to_string());
+            map.insert(map_key.clone(), value.to_string())
+        };
+        match self.save_to_disk(&gate) {
+            Ok(()) => {
+                if let Some(mut replaced) = previous {
+                    replaced.zeroize();
+                }
+                Ok(())
+            }
+            Err(e) => {
+                // The value never reached the disk: restore the previous state
+                // so connections don't use it and the next save doesn't
+                // persist it (#7675).
+                if let Some(map) = self
+                    .credentials
+                    .write()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .as_mut()
+                {
+                    let rejected = match previous {
+                        Some(old_value) => map.insert(map_key, old_value),
+                        None => map.remove(&map_key),
+                    };
+                    if let Some(mut rejected) = rejected {
+                        rejected.zeroize();
+                    }
+                }
+                Err(e)
+            }
         }
-        self.save_to_disk()
     }
 
     fn remove(&self, key: &CredentialKey) -> Result<()> {
+        let gate = self.write_gate();
         let map_key = key.to_string();
         let removed = {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
@@ -647,8 +721,8 @@ impl CredentialStore for MasterPasswordStore {
                 .context("Store is locked — unlock before accessing credentials")?;
             map.remove(&map_key)
         };
-        if let Some(value) = removed {
-            if let Err(e) = self.save_to_disk() {
+        if let Some(mut value) = removed {
+            if let Err(e) = self.save_to_disk(&gate) {
                 // The entry is still on disk: put it back in memory so the
                 // store keeps reflecting what is actually stored (#3323).
                 if let Some(map) = self
@@ -661,12 +735,14 @@ impl CredentialStore for MasterPasswordStore {
                 }
                 return Err(e);
             }
+            value.zeroize();
         }
         Ok(())
     }
 
     fn remove_all_for_connection(&self, connection_id: &str) -> Result<()> {
-        let changed = {
+        let gate = self.write_gate();
+        let mut removed: Vec<(String, String)> = {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
             let map = creds_guard
                 .as_mut()
@@ -677,14 +753,28 @@ impl CredentialStore for MasterPasswordStore {
                 .filter(|k| k.starts_with(&prefix))
                 .cloned()
                 .collect();
-            let had_keys = !keys_to_remove.is_empty();
-            for k in keys_to_remove {
-                map.remove(&k);
-            }
-            had_keys
+            keys_to_remove
+                .into_iter()
+                .filter_map(|k| map.remove(&k).map(|v| (k, v)))
+                .collect()
         };
-        if changed {
-            self.save_to_disk()?;
+        if removed.is_empty() {
+            return Ok(());
+        }
+        if let Err(e) = self.save_to_disk(&gate) {
+            // The entries are still on disk: put them back in memory (#7675).
+            if let Some(map) = self
+                .credentials
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_mut()
+            {
+                map.extend(removed);
+            }
+            return Err(e);
+        }
+        for (_, value) in removed.iter_mut() {
+            value.zeroize();
         }
         Ok(())
     }
@@ -708,6 +798,7 @@ impl CredentialStore for MasterPasswordStore {
     /// to its previous values so memory and disk stay consistent — the store
     /// never ends up half-imported.
     fn set_many(&self, entries: &[(CredentialKey, String)]) -> Result<()> {
+        let gate = self.write_gate();
         let mut previous: Vec<(String, Option<String>)> = Vec::with_capacity(entries.len());
         {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
@@ -721,7 +812,7 @@ impl CredentialStore for MasterPasswordStore {
             }
         }
 
-        let outcome = self.save_to_disk();
+        let outcome = self.save_to_disk(&gate);
 
         if outcome.is_err() {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
@@ -1537,5 +1628,132 @@ mod tests {
         assert_eq!(store.status(), CredentialStoreStatus::Unavailable);
         store.setup("pw").unwrap();
         assert!(store.is_unlocked());
+    }
+
+    // --- writes are serialized with the password change (#7675) ---
+
+    #[test]
+    fn save_racing_a_password_change_lands_under_the_new_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = std::sync::Arc::new(make_store(dir.path()));
+        store.setup("old-pw").unwrap();
+        let existing = CredentialKey::new("conn-1", CredentialType::Password);
+        store.set(&existing, "secret").unwrap();
+
+        // Right before the password change writes its vault, a connect flow
+        // saves a prompted password on another thread. It gets time to run
+        // its whole save before the change's own write goes ahead.
+        let racing = CredentialKey::new("conn-2", CredentialType::Password);
+        let (store2, racing2) = (store.clone(), racing.clone());
+        let saver = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let saver2 = saver.clone();
+        store.set_before_write_hook(Box::new(move || {
+            let handle = std::thread::spawn(move || store2.set(&racing2, "prompted"));
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            *saver2.lock().unwrap() = Some(handle);
+        }));
+
+        store.change_password("old-pw", "new-pw").unwrap();
+        let handle = saver.lock().unwrap().take().unwrap();
+        handle.join().unwrap().unwrap();
+
+        assert_disk_opens_with(dir.path(), "new-pw", (&existing, "secret"));
+        assert_disk_opens_with(dir.path(), "new-pw", (&racing, "prompted"));
+    }
+
+    #[test]
+    fn concurrent_saves_and_password_change_keep_every_credential() {
+        for round in 0..5 {
+            let dir = tempfile::tempdir().unwrap();
+            let store = std::sync::Arc::new(make_store(dir.path()));
+            store.setup("old-pw").unwrap();
+
+            let barrier = std::sync::Arc::new(std::sync::Barrier::new(9));
+            let writers: Vec<_> = (0..8)
+                .map(|i| {
+                    let (store, barrier) = (store.clone(), barrier.clone());
+                    std::thread::spawn(move || {
+                        barrier.wait();
+                        let key =
+                            CredentialKey::new(&format!("conn-{i}"), CredentialType::Password);
+                        store.set(&key, &format!("value-{i}")).unwrap();
+                    })
+                })
+                .collect();
+            barrier.wait();
+            store.change_password("old-pw", "new-pw").unwrap();
+            for writer in writers {
+                writer.join().unwrap();
+            }
+
+            let fresh = make_store(dir.path());
+            fresh
+                .unlock("new-pw")
+                .unwrap_or_else(|e| panic!("round {round}: vault must open with new-pw: {e}"));
+            for i in 0..8 {
+                let key = CredentialKey::new(&format!("conn-{i}"), CredentialType::Password);
+                assert_eq!(
+                    fresh.get(&key).unwrap(),
+                    Some(format!("value-{i}")),
+                    "round {round}: credential {i} must survive the password change"
+                );
+            }
+        }
+    }
+
+    // --- failed saves roll memory back (#7675) ---
+
+    #[test]
+    fn set_rolls_back_memory_when_save_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = make_store(dir.path());
+        store.setup("pw").unwrap();
+        let existing = CredentialKey::new("conn-a", CredentialType::Password);
+        store.set(&existing, "original").unwrap();
+
+        store.set_fail_writes(true);
+        assert!(store.set(&existing, "overwritten").is_err());
+        let fresh = CredentialKey::new("conn-new", CredentialType::Password);
+        assert!(store.set(&fresh, "new").is_err());
+        store.set_fail_writes(false);
+
+        assert_eq!(store.get(&existing).unwrap().as_deref(), Some("original"));
+        assert_eq!(store.get(&fresh).unwrap(), None);
+
+        // The next unrelated save must not persist the rejected values.
+        let other = CredentialKey::new("conn-b", CredentialType::Password);
+        store.set(&other, "later").unwrap();
+        assert_disk_opens_with(dir.path(), "pw", (&existing, "original"));
+        assert_eq!(
+            make_store_unlocked(dir.path(), "pw").get(&fresh).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn remove_all_for_connection_rolls_back_memory_when_save_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = make_store(dir.path());
+        store.setup("pw").unwrap();
+        let password = CredentialKey::new("conn-a", CredentialType::Password);
+        let passphrase = CredentialKey::new("conn-a", CredentialType::KeyPassphrase);
+        store.set(&password, "pw-secret").unwrap();
+        store.set(&passphrase, "key-secret").unwrap();
+
+        store.set_fail_writes(true);
+        assert!(store.remove_all_for_connection("conn-a").is_err());
+        store.set_fail_writes(false);
+
+        assert_eq!(store.get(&password).unwrap().as_deref(), Some("pw-secret"));
+        assert_eq!(
+            store.get(&passphrase).unwrap().as_deref(),
+            Some("key-secret")
+        );
+    }
+
+    fn make_store_unlocked(dir: &Path, password: &str) -> MasterPasswordStore {
+        let store = make_store(dir);
+        store.unlock(password).unwrap();
+        store
     }
 }

@@ -201,12 +201,10 @@ fn decrypt_contents(file: &BackupFile, passphrase: &str) -> Result<BackupContent
             })
         }
     }
-    let plaintext = Zeroizing::new(decrypt_with_password(passphrase, envelope).map_err(
-        |e| match e {
-            DecryptError::WrongPassword => wrong_passphrase(),
-            DecryptError::Other(inner) => invalid(format!("The backup is damaged: {inner}")),
-        },
-    )?);
+    let plaintext = decrypt_with_password(passphrase, envelope).map_err(|e| match e {
+        DecryptError::WrongPassword => wrong_passphrase(),
+        DecryptError::Other(inner) => invalid(format!("The backup is damaged: {inner}")),
+    })?;
     let contents: BackupContents = serde_json::from_slice(&plaintext)
         .map_err(|_| invalid("The decrypted backup contents are malformed."))?;
     drop(plaintext);

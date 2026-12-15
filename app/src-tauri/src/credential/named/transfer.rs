@@ -392,11 +392,9 @@ fn open_sealed(export: &Value, password: Option<&str>) -> Result<SealedSecrets> 
     };
     let envelope: EncryptedEnvelope = serde_json::from_value(envelope.clone())
         .context("Invalid shared credential data format")?;
-    let plaintext = Zeroizing::new(
-        decrypt_with_password(password, &envelope)
-            .map_err(anyhow::Error::from)
-            .context("Failed to decrypt shared credentials — wrong password?")?,
-    );
+    let plaintext = decrypt_with_password(password, &envelope)
+        .map_err(anyhow::Error::from)
+        .context("Failed to decrypt shared credentials — wrong password?")?;
     serde_json::from_slice::<SealedSecrets>(&plaintext)
         .context("Invalid shared credential data format")
 }

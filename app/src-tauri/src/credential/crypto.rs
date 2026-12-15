@@ -7,7 +7,7 @@ use base64::Engine;
 use rand::rngs::OsRng;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
-use zeroize::Zeroize;
+use zeroize::Zeroizing;
 
 /// Argon2id memory cost in KiB (64 MiB).
 pub const ARGON2_MEMORY_COST: u32 = 65536;
@@ -279,22 +279,27 @@ const _: () = assert!(
 );
 
 /// Derive a 256-bit key from a password and salt using Argon2id with the
-/// given [`Argon2Cost`].
-pub fn derive_key_with_cost(password: &str, salt: &[u8], cost: &Argon2Cost) -> Result<[u8; 32]> {
+/// given [`Argon2Cost`]. The key is wiped when the returned value drops.
+pub fn derive_key_with_cost(
+    password: &str,
+    salt: &[u8],
+    cost: &Argon2Cost,
+) -> Result<Zeroizing<[u8; 32]>> {
     let params = argon2::Params::new(cost.memory_cost, cost.time_cost, cost.parallelism, Some(32))
         .map_err(|e| anyhow::anyhow!("Invalid Argon2 parameters: {e}"))?;
     let argon2 = Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
 
-    let mut key = [0u8; 32];
+    let mut key = Zeroizing::new([0u8; 32]);
     argon2
-        .hash_password_into(password.as_bytes(), salt, &mut key)
+        .hash_password_into(password.as_bytes(), salt, key.as_mut_slice())
         .map_err(|e| anyhow::anyhow!("Argon2 key derivation failed: {e}"))?;
     Ok(key)
 }
 
 /// Derive a 256-bit key from a password and salt using Argon2id with the
-/// current compiled-in cost parameters.
-pub fn derive_key(password: &str, salt: &[u8]) -> Result<[u8; 32]> {
+/// current compiled-in cost parameters. The key is wiped when the returned
+/// value drops.
+pub fn derive_key(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>> {
     derive_key_with_cost(password, salt, &Argon2Cost::current())
 }
 
@@ -320,7 +325,7 @@ pub fn encrypt_with_cost(
     let mut nonce_bytes = [0u8; NONCE_LEN];
     OsRng.fill_bytes(&mut nonce_bytes);
 
-    let cipher = Aes256Gcm::new_from_slice(&key).context("Failed to create cipher")?;
+    let cipher = Aes256Gcm::new_from_slice(key.as_slice()).context("Failed to create cipher")?;
     let nonce = Nonce::from_slice(&nonce_bytes);
 
     // Bind the current format version into the AEAD tag. Reads authenticate with
@@ -383,14 +388,15 @@ pub enum DecryptError {
 
 /// Decrypt an [`EncryptedEnvelope`] using the given password.
 ///
-/// Returns the decrypted plaintext bytes, or a typed [`DecryptError`]. A wrong
+/// Returns the decrypted plaintext bytes, wiped when the returned value
+/// drops, or a typed [`DecryptError`]. A wrong
 /// password (or tampered ciphertext) surfaces as [`DecryptError::WrongPassword`]
 /// so callers can classify it without matching the English message; every other
 /// failure is [`DecryptError::Other`].
 pub fn decrypt_with_password(
     password: &str,
     envelope: &EncryptedEnvelope,
-) -> std::result::Result<Vec<u8>, DecryptError> {
+) -> std::result::Result<Zeroizing<Vec<u8>>, DecryptError> {
     // Accept any version in the supported range; reject the two out-of-range
     // cases with distinct, non-corruption messages. A newer-than-this
     // -build envelope is the recoverable rollback case, not data loss.
@@ -439,7 +445,7 @@ pub fn decrypt_with_password(
     let cost = Argon2Cost::from_kdf(&envelope.kdf)?;
     let key = derive_key_with_cost(password, &salt, &cost)?;
 
-    let cipher = Aes256Gcm::new_from_slice(&key).context("Failed to create cipher")?;
+    let cipher = Aes256Gcm::new_from_slice(key.as_slice()).context("Failed to create cipher")?;
     let nonce = Nonce::from_slice(&nonce_bytes);
 
     // Authenticate with the envelope's OWN version, not the current one: the
@@ -454,13 +460,10 @@ pub fn decrypt_with_password(
     // or the ciphertext was tampered/corrupted — indistinguishable and handled
     // identically. Surface the locale-invariant `WrongPassword` discriminator so
     // callers classify by variant, not by this English message.
-    let mut plaintext = cipher
+    let plaintext = cipher
         .decrypt(nonce, payload)
         .map_err(|_| DecryptError::WrongPassword)?;
-
-    let result = plaintext.clone();
-    plaintext.zeroize();
-    Ok(result)
+    Ok(Zeroizing::new(plaintext))
 }
 
 #[cfg(test)]
@@ -475,7 +478,7 @@ mod tests {
         let envelope = encrypt_with_password(password, plaintext).unwrap();
         let decrypted = decrypt_with_password(password, &envelope).unwrap();
 
-        assert_eq!(decrypted, plaintext);
+        assert_eq!(decrypted.as_slice(), plaintext);
     }
 
     #[test]
@@ -610,7 +613,7 @@ mod tests {
         assert_ne!(cost, Argon2Cost::current());
 
         let decrypted = decrypt_with_password(password, &envelope).unwrap();
-        assert_eq!(decrypted, plaintext);
+        assert_eq!(decrypted.as_slice(), plaintext);
     }
 
     #[test]
@@ -702,7 +705,10 @@ mod tests {
 
         let envelope = encrypt_with_password("pw", b"data").unwrap();
         assert_eq!(envelope.version, ENVELOPE_VERSION);
-        assert_eq!(decrypt_with_password("pw", &envelope).unwrap(), b"data");
+        assert_eq!(
+            decrypt_with_password("pw", &envelope).unwrap().as_slice(),
+            b"data"
+        );
     }
 
     #[test]
@@ -781,7 +787,34 @@ mod tests {
         assert_eq!(envelope.kdf.parallelism, ARGON2_PARALLELISM);
 
         let decrypted = decrypt_with_password("prod-pw", &envelope).unwrap();
-        assert_eq!(decrypted, b"production secret");
+        assert_eq!(decrypted.as_slice(), b"production secret");
         assert!(decrypt_with_password("wrong", &envelope).is_err());
+    }
+
+    // --- secrets are wiped from memory (#7677) ---
+
+    fn assert_zeroize_on_drop<T: zeroize::ZeroizeOnDrop>(_: &T) {}
+
+    #[test]
+    fn derived_key_is_wiped_on_drop() {
+        let key = derive_key("pw", &[7u8; SALT_LEN]).unwrap();
+        assert_zeroize_on_drop(&key);
+        let key = derive_key_with_cost("pw", &[7u8; SALT_LEN], &Argon2Cost::current()).unwrap();
+        assert_zeroize_on_drop(&key);
+    }
+
+    #[test]
+    fn decrypted_plaintext_is_wiped_on_drop() {
+        let envelope = encrypt_with_password("pw", b"secret").unwrap();
+        let plaintext = decrypt_with_password("pw", &envelope).unwrap();
+        assert_zeroize_on_drop(&plaintext);
+        assert_eq!(plaintext.as_slice(), b"secret");
+    }
+
+    #[test]
+    fn aes_round_keys_are_wiped_on_drop() {
+        // Holds only with the `aes/zeroize` feature enabled in Cargo.toml.
+        let cipher = <aes::Aes256 as aes::cipher::KeyInit>::new(&[0u8; 32].into());
+        assert_zeroize_on_drop(&cipher);
     }
 }
