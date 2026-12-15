@@ -237,7 +237,7 @@ stale fixture containers **before** bring-up, so a normal run self-heals:
 
 - the Python harness (`ComposeFixture.ensure` → `reap_stale_fixtures`, run once
   per pytest process), and
-- `scripts/test-system-linux.sh` (just before `compose up`).
+- `scripts/test-system.sh` (just before `compose up`).
 
 The reap is scoped **strictly** to this checkout via the
 `com.docker.compose.project=<compose_project>` label, so with up to ten parallel

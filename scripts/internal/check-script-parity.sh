@@ -4,9 +4,7 @@
 #
 # The repo ships paired entry points: a POSIX `scripts/<name>.sh` and a Windows
 # `scripts/<name>.cmd` for the same task, so contributors on either OS get the
-# same commands. Nothing enforced the pairing, so the two halves drifted -- a
-# new `.sh` would ship with no `.cmd` counterpart (or vice-versa) and only a
-# Windows (or Unix) user would discover the gap.
+# same commands.
 #
 # This check fails when a tracked `scripts/**/*.sh` has no sibling `.cmd` (or a
 # `.cmd` has no sibling `.sh`), minus the ALLOWLIST below of deliberately
@@ -14,10 +12,8 @@
 # it fails until the other half (or an ALLOWLIST entry justifying the asymmetry)
 # lands.
 #
-# Existence alone is not parity: build-agents.cmd once had both halves present
-# while missing the .sh's --dev/--features/--sign-key flags and its .sha256
-# sidecar (#3340). So for every pair the check ALSO compares the long options
-# each half actually parses -- `--flag)` case labels / `[ "$1" = "--flag" ]`
+# For every pair the check also compares the long options each half actually
+# parses -- `--flag)` case labels / `[ "$1" = "--flag" ]`
 # tests in the .sh, `"%~1"=="--flag"` tests in the .cmd -- and fails when one
 # half accepts a flag the other does not. `--help` is exempt (spelled
 # differently per platform). A .cmd that forwards all arguments to its .sh
@@ -40,11 +36,11 @@ cd "$REPO_ROOT"
 # A path here is EXEMPT from the parity requirement -- keep the list minimal and
 # justified; an unjustified entry defeats the whole check.
 ALLOWLIST=(
-  # Per-OS system-test orchestrators. Each targets one platform's toolchain
-  # (Docker/socat/serial quirks); there is intentionally no single `.sh` or
-  # `.cmd` that covers all three. Windows has its own `.sh`/`.cmd` pair.
-  "scripts/test-system-linux.sh"     # Linux-only orchestrator (E2E lives here, ADR-5)
-  "scripts/test-system-mac.sh"       # macOS-only orchestrator (no E2E under WKWebView)
+  # System-test orchestrator for Linux and macOS (Docker/socat/serial; branches
+  # on `uname`). Windows has its own test-system-windows `.sh`/`.cmd` pair.
+  "scripts/test-system.sh"           # Linux/macOS orchestrator
+  "scripts/test-system-linux.sh"     # old name, forwards to test-system.sh
+  "scripts/test-system-mac.sh"       # old name, forwards to test-system.sh
   # Unix-only internal helpers -- invoked by other Unix tooling / CI / hooks,
   # never run standalone on Windows, so a `.cmd` twin would be dead weight.
   "scripts/internal/autoformat.sh"          # Claude Code PostToolUse hook (bash)
@@ -210,7 +206,7 @@ fi
 # The `${arr[@]+"${arr[@]}"}` loops below keep an empty list safe under `set -u`
 # on bash 3.2 (macOS /bin/bash), which treats "${empty[@]}" as unbound.
 FLAG_DRIFT_ALLOWLIST=(
-  # (none -- build-rdp-sidecar.cmd gained --target/--out in #3475)
+  # (none)
 )
 
 flag_drift_allowed() {
@@ -263,7 +259,7 @@ while IFS= read -r sh; do
       seen_allow="${seen_allow}${stem}|${flag} "
       continue
     fi
-    echo "::error file=${cmd}::${cmd} does not accept ${flag}, which ${sh} does (flag parity, #3340)"
+    echo "::error file=${cmd}::${cmd} does not accept ${flag}, which ${sh} does (flag parity)"
     drift=$((drift + 1))
   done < <(comm -23 <(printf '%s\n' "$sh_set") <(printf '%s\n' "$cmd_set"))
   while IFS= read -r flag; do
@@ -272,7 +268,7 @@ while IFS= read -r sh; do
       seen_allow="${seen_allow}${stem}|${flag} "
       continue
     fi
-    echo "::error file=${sh}::${sh} does not accept ${flag}, which ${cmd} does (flag parity, #3340)"
+    echo "::error file=${sh}::${sh} does not accept ${flag}, which ${cmd} does (flag parity)"
     drift=$((drift + 1))
   done < <(comm -13 <(printf '%s\n' "$sh_set") <(printf '%s\n' "$cmd_set"))
 done < <(printf '%s\n' "$all_scripts" | grep -E '\.sh$' || true)

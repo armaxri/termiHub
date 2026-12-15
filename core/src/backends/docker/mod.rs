@@ -650,7 +650,7 @@ fn generate_container_name() -> String {
 /// or safely reaped — by name without risking a sibling checkout's containers
 /// on the shared machine. This label makes them attributable: the pre-run
 /// reaper (`tests/system/termihub_harness/fixtures.py`,
-/// `scripts/test-system-linux.sh`) removes only the containers carrying *this*
+/// `scripts/test-system.sh`) removes only the containers carrying *this*
 /// checkout's value (#3049).
 const CHECKOUT_LABEL_KEY: &str = "com.termihub.checkout";
 

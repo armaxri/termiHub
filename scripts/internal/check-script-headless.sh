@@ -8,7 +8,7 @@
 # SC2257 and which must never be suppressed as a false positive).
 #
 # This gate actually EXECUTES each script's `--help` path. That runs the real
-# thing -- shebang, `set -euo pipefail`, any top-of-file sourcing (the four
+# thing -- shebang, `set -euo pipefail`, any top-of-file sourcing (the
 # test-system scripts source scripts/internal/dev-local-env.sh before parsing
 # args), and the argument parser up to the help branch -- and asserts a clean
 # exit 0. A `set -u` unbound-variable fault, a bad expansion, or a
@@ -135,6 +135,7 @@ SCRIPTS=(
   "scripts/release-check.sh"
   "scripts/setup-agent-cross.sh"
   "scripts/smoke-test.sh"
+  "scripts/test-system.sh"
   "scripts/test-system-linux.sh"
   "scripts/test-system-mac.sh"
   "scripts/test-system-py.sh"

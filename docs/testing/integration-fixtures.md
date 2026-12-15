@@ -60,7 +60,7 @@ Linux the suite skips: Docker Desktop and Podman machines keep the bridge inside
 a VM, so the host cannot route to it.
 
 > **Podman users:** The test system scripts auto-detect Podman when Docker is not available.
-> You can also force a specific runtime: `CONTAINER_CMD=podman ./scripts/test-system-linux.sh`
+> You can also force a specific runtime: `CONTAINER_CMD=podman ./scripts/test-system.sh`
 
 ## Test Suites
 
@@ -286,16 +286,14 @@ locally — it needs no Docker:
 
 ## Per-Machine Test Scripts
 
-Platform-specific orchestration scripts that start Docker containers, run all applicable tests, and tear down infrastructure:
+Orchestration scripts that start Docker containers, run all applicable tests, and tear down infrastructure:
 
 ```bash
-# macOS (unit + Rust integration tests)
-./scripts/test-system-mac.sh
-./scripts/test-system-mac.sh --with-all --keep-infra
-
-# Linux (unit + Rust integration tests)
-./scripts/test-system-linux.sh
-./scripts/test-system-linux.sh --with-fault --with-stress
+# Linux and macOS (unit + Rust integration tests)
+./scripts/test-system.sh
+./scripts/test-system.sh --with-all --keep-infra
+./scripts/test-system.sh --with-fault --with-stress
+./scripts/test-system.sh --dry-run --with-all   # print the plan, start nothing
 
 # Windows (via WSL or Git Bash)
 ./scripts/test-system-windows.sh

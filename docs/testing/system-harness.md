@@ -30,7 +30,7 @@ The Docker fixture fleet the integration tests run against is described in
 ./scripts/test-system-py.sh --fixtures "ssh-password ssh-keys" -m integration -k ssh
 
 # Per-machine orchestration (unit + Rust integration tests against Docker infra)
-./scripts/test-system-linux.sh
+./scripts/test-system.sh           # Linux and macOS
 ./scripts/test-system-windows.sh
 ```
 
