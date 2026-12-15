@@ -43,7 +43,10 @@
 # Triggered by hand only: never part of per-PR or nightly CI (tests marked
 # product_run are deselected without --product-run). A runner can execute it on
 # dispatch: .github/workflows/product-run.yml runs it with --unattended --no-open
-# under Xvfb, on the test app Dev Build staged (#7310).
+# under Xvfb, on the test app Dev Build staged (#7310), and
+# .github/workflows/product-run-windows.yml does the same on a Windows runner
+# under Git Bash, building the test app itself (#7640; release-candidate.yml
+# calls it).
 #
 # Output: tests/system/artifacts/product-run/<run id>/ with index.html (the page),
 # status.json, results.json, shots/<step>.png and shots/manifest.json, and the
@@ -107,6 +110,13 @@ while [ "$#" -gt 0 ]; do
 done
 
 cd "$REPO"
+
+# The Python helpers run in the harness's uv project, never through a
+# `python3` on PATH: a Windows runner has no `python3` (its Python is
+# `python.exe`), so the review hand-off and the summary would be lost there (#7640).
+harness_python() { uv run --frozen --project tests/system python "$@"; }
+review_py() { harness_python scripts/internal/product-run-review.py "$@"; }
+
 if [ -n "$SESSION" ] && [ -n "$LOOP" ]; then
     echo "--session does not combine with --loop" >&2
     exit 2
@@ -118,7 +128,7 @@ if [ -n "$LOOP" ]; then
     LOOP_ARGS=(--surfaces "$LOOP" --target-grade "$TARGET_GRADE" --max-rounds "$MAX_ROUNDS")
     if [ -n "$PREVIOUS" ]; then LOOP_ARGS+=(--previous "$(cd "$PREVIOUS" && pwd)"); fi
     set +e
-    ./scripts/internal/product-run-review.py loop-plan "${LOOP_ARGS[@]}"
+    review_py loop-plan "${LOOP_ARGS[@]}"
     PLAN_RC=$?
     set -e
     case "$PLAN_RC" in
@@ -233,7 +243,7 @@ printf '{"commit": "%s", "agent_download_tag": "%s", "session": "%s"}\n' \
     "$(git rev-parse HEAD 2> /dev/null || true)" "$AGENT_TAG" "$SESSION" > "$RUN_DIR/run-info.json"
 LOOP_NODES=()
 if [ -n "$LOOP" ]; then
-    ./scripts/internal/product-run-review.py loop-plan "${LOOP_ARGS[@]}" --init "$RUN_DIR" \
+    review_py loop-plan "${LOOP_ARGS[@]}" --init "$RUN_DIR" \
         --nodes-out "$RUN_DIR/loop-nodes.txt" > /dev/null
     while IFS= read -r node; do
         [ -n "$node" ] && LOOP_NODES+=("$node")
@@ -297,7 +307,7 @@ fi
 
 # --- UI-review hand-off (review/ next to results.json) ----------------------------
 if [ -f "$RUN_DIR/status.json" ]; then
-    ./scripts/internal/product-run-review.py prepare "$RUN_DIR" ||
+    review_py prepare "$RUN_DIR" ||
         echo "the review hand-off failed (the run's results are unaffected)" >&2
 fi
 
@@ -322,7 +332,7 @@ fi
 
 # --- summary ----------------------------------------------------------------------
 if [ -f "$RUN_DIR/results.json" ]; then
-    python3 - "$RUN_DIR/results.json" << 'PYEOF'
+    harness_python - "$RUN_DIR/results.json" << 'PYEOF'
 import json, sys
 doc = json.load(open(sys.argv[1], encoding="utf-8"))
 counts = ", ".join(f"{n} {k}" for k, n in doc["summary"].items() if n)
