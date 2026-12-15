@@ -177,6 +177,15 @@ A transfer never destroys the user's file before the new one is complete:
   such a folder, a sibling that differs from an earlier one only in case (`Makefile`, `makefile`)
   is skipped and listed in the failure toast instead of overwriting it
   (`app/src/services/remoteNameGuard.ts`).
+- **Nothing is replaced without a confirmed Replace.** `session_upload` / `session_download` and
+  their byte-based fallbacks take an `overwrite` flag that only the file browser's or the transfer
+  view's confirmed Replace (or a Save dialog, which asks itself) sets. Without it the command
+  refuses a destination that exists — as the destination's own lookup sees it, so also a name in
+  another case on a case-insensitive folder or server — with an `already_exists` error, which
+  re-opens the prompt. A queued transfer keeps the decision on its handle and in `transfers.json`:
+  the final move of a download (a hard link, which the filesystem refuses over an existing name)
+  and of a staged upload refuse a destination that appeared meanwhile, an in-place upload writes
+  nothing over one, and the refusal fails the row at once, also after a Retry or a relaunch.
 - **Names that are not valid UTF-8.** A listing decodes them lossily (the bytes become U+FFFD),
   so the name and path it reports do not address the file. A folder copy skips and reports such a
   name in either direction, a picked entry is refused, and the local file operations refuse a

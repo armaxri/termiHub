@@ -344,11 +344,15 @@ async fn run_attempts(
                     )
                     .await?;
                     // Only a completed download replaces the destination.
-                    local.finish(outcome).await.map_err(|e| {
+                    local.finish(outcome, handle).await.map_err(|e| {
                         SftpTransferError::Ssh(format!("move the download into place: {e}"))
                     })
                 }
                 TransferDirection::Upload => {
+                    // A file the user did not confirm replacing (#7734).
+                    if let Some(refusal) = remote.refuse_in_place(handle, cursor.offset) {
+                        return Err(SftpTransferError::Ssh(refusal));
+                    }
                     let outcome = upload_attempt(
                         &channel,
                         local.path(),
@@ -362,6 +366,9 @@ async fn run_attempts(
                     if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
                         (outcome, remote.rename())
                     {
+                        if handle.no_clobber() && channel.remote_file_size(dest).await.is_some() {
+                            return Err(SftpTransferError::Ssh(handle.refuse_existing(dest)));
+                        }
                         browser.replace_with(work, dest).await.map_err(|e| {
                             SftpTransferError::Ssh(format!("move the upload into place: {e}"))
                         })?;

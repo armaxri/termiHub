@@ -73,6 +73,11 @@ export interface PaneCopyRequest {
    * (#7728). Every other entry keeps its own name.
    */
   destNames?: Record<string, string>;
+  /**
+   * The user confirmed replacing what the destination already holds
+   * (#7734). Without it every leg refuses to write over an existing file.
+   */
+  overwrite?: boolean;
 }
 
 /**
@@ -84,9 +89,10 @@ function startQueuedUpload(
   sessionId: string,
   localPath: string,
   remotePath: string,
+  overwrite: boolean,
   onRegistered?: (transferId: string) => void
 ): Promise<number> {
-  return sessionUpload(sessionId, localPath, remotePath, (transferId) => {
+  return sessionUpload(sessionId, localPath, remotePath, overwrite, (transferId) => {
     seedTransferQueueRow({ transferId, sessionId, direction: "upload", remotePath });
     onRegistered?.(transferId);
   });
@@ -100,15 +106,19 @@ function startQueuedUpload(
  * The row records `localPath` so the finished download can be shown in the OS
  * file manager (#5834). A caller whose destination is not a place the user chose
  * (the drag-out staging copy) passes `showDestination: false`.
+ *
+ * `overwrite` is `true` only once the user confirmed replacing an existing
+ * file (#7734); otherwise the download refuses to write over one.
  */
 export function startQueuedDownload(
   sessionId: string,
   remotePath: string,
   localPath: string,
+  overwrite: boolean,
   onRegistered?: (transferId: string) => void,
   showDestination = true
 ): Promise<number> {
-  return sessionDownload(sessionId, remotePath, localPath, (transferId) => {
+  return sessionDownload(sessionId, remotePath, localPath, overwrite, (transferId) => {
     seedTransferQueueRow({
       transferId,
       sessionId,
@@ -124,38 +134,45 @@ export function startQueuedDownload(
  * Copy one local file to a session: a queued upload on a queue-capable
  * session, a backend-side byte copy otherwise. Resolves to whether the leg is tracked
  * by the transfer queue (whose event path then owns the success toast).
+ *
+ * `overwrite` is `true` only once the user confirmed replacing an existing
+ * file (#7734); otherwise an existing `remotePath` is refused ("already
+ * exists") and left as it is.
  */
 export async function uploadLocalFile(
   remote: PaneRemote,
   localPath: string,
   remotePath: string,
+  overwrite: boolean,
   onRegistered?: (transferId: string) => void
 ): Promise<boolean> {
   if (remote.queueCapable) {
-    await startQueuedUpload(remote.sessionId, localPath, remotePath, onRegistered);
+    await startQueuedUpload(remote.sessionId, localPath, remotePath, overwrite, onRegistered);
     return true;
   }
-  await sessionUploadLocalFile(remote.sessionId, localPath, remotePath);
+  await sessionUploadLocalFile(remote.sessionId, localPath, remotePath, overwrite);
   return false;
 }
 
 /**
  * Copy one session file to the local disk: a queued download on a
  * queue-capable session, a backend-side byte copy otherwise. Resolves to whether the
- * leg is tracked by the transfer queue.
+ * leg is tracked by the transfer queue. `overwrite` as for
+ * {@link uploadLocalFile}, for `localPath` (#7734).
  */
 export async function downloadToLocal(
   remote: PaneRemote,
   remotePath: string,
   localPath: string,
+  overwrite: boolean,
   onRegistered?: (transferId: string) => void
 ): Promise<boolean> {
   const { sessionId, queueCapable } = remote;
   if (queueCapable) {
-    await startQueuedDownload(sessionId, remotePath, localPath, onRegistered);
+    await startQueuedDownload(sessionId, remotePath, localPath, overwrite, onRegistered);
     return true;
   }
-  await sessionDownloadToLocalFile(sessionId, remotePath, localPath);
+  await sessionDownloadToLocalFile(sessionId, remotePath, localPath, overwrite);
   return false;
 }
 
@@ -201,6 +218,13 @@ interface PaneCopyOptions {
    * the user confirmed replacing. The entry's own name otherwise.
    */
   destName?: string;
+  /**
+   * The user confirmed replacing what the destination already holds (#7734):
+   * an existing file is written over. Without it every file refuses to
+   * replace one. A continued paste (`continueExisting`) rewrites the files
+   * it left partly copied.
+   */
+  overwrite?: boolean;
   /**
    * Bounds the folder walk and collects the linked folders it skipped
    * (#7723). A copy that passes none gets its own, reported when the copy
@@ -248,11 +272,13 @@ function copyFile(
   src: string,
   dest: string,
   remote: PaneRemote,
-  onRegistered?: (transferId: string) => void
+  options: PaneCopyOptions
 ): Promise<boolean> {
+  // A continued paste rewrites the files it left partly copied (#7734).
+  const overwrite = !!(options.overwrite || options.continueExisting);
   return from === "local"
-    ? uploadLocalFile(remote, src, dest, onRegistered)
-    : downloadToLocal(remote, src, dest, onRegistered);
+    ? uploadLocalFile(remote, src, dest, overwrite, options.onRegistered)
+    : downloadToLocal(remote, src, dest, overwrite, options.onRegistered);
 }
 
 /** List `dir` on one side of the transfer. */
@@ -380,8 +406,7 @@ async function copyFolderTree(
       tracked =
         (await copyFolderTree(from, child.path, childDest, remote, options, depth + 1)) || tracked;
     } else if (!(options.continueExisting && alreadyCopied(child, existing))) {
-      tracked =
-        (await copyFile(from, child.path, childDest, remote, options.onRegistered)) || tracked;
+      tracked = (await copyFile(from, child.path, childDest, remote, options)) || tracked;
     }
   }
   return tracked;
@@ -403,7 +428,7 @@ export async function copyPaneEntry(
 ): Promise<boolean> {
   (options.nameGuard ?? nameGuardFor(from)).require(entry);
   const dest = joinPath(destDir, options.destName ?? entry.name);
-  if (!entry.isDirectory) return copyFile(from, entry.path, dest, remote, options.onRegistered);
+  if (!entry.isDirectory) return copyFile(from, entry.path, dest, remote, options);
   return copyPaneFolder(from, entry.path, dest, remote, options);
 }
 
@@ -413,12 +438,16 @@ export async function copyPaneEntry(
  * first failure. Resolves to whether every entry was copied.
  */
 export async function copyBetweenPanes(request: PaneCopyRequest): Promise<boolean> {
-  const { from, entries, destDir, remote, destNames } = request;
+  const { from, entries, destDir, remote, destNames, overwrite } = request;
   for (const entry of entries) {
     const destName = destNames?.[entry.path];
+    const options: PaneCopyOptions = {
+      ...(destName && { destName }),
+      ...(overwrite && { overwrite }),
+    };
     const ok = await runMaybeTrackedTransfer(
       "Copy",
-      () => copyPaneEntry(from, entry, destDir, remote, destName ? { destName } : {}),
+      () => copyPaneEntry(from, entry, destDir, remote, options),
       { loading: `Copying ${entry.name}…`, success: `Copied ${entry.name}` }
     );
     if (!ok) return false;

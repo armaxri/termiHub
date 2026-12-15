@@ -31,6 +31,7 @@ fn record(id: &str, connection: Option<&str>) -> PersistedTransfer {
         saved_connection_id: connection.map(str::to_string),
         agent: None,
         graphical: None,
+        no_clobber: false,
     }
 }
 

@@ -638,7 +638,7 @@ describe("api service", () => {
     it("sessionDownload invokes with correct params and returns bytes on the done event", async () => {
       mockedInvoke.mockResolvedValue("transfer-s1");
 
-      const pending = sessionDownload("ssh-1", "/remote/file.txt", "/local/file.txt");
+      const pending = sessionDownload("ssh-1", "/remote/file.txt", "/local/file.txt", false);
       await fireWhenListening({
         transferId: "transfer-s1",
         phase: "done",
@@ -650,6 +650,7 @@ describe("api service", () => {
         sessionId: "ssh-1",
         remotePath: "/remote/file.txt",
         localPath: "/local/file.txt",
+        overwrite: false,
       });
       expect(result).toBe(4096);
     });
@@ -658,7 +659,13 @@ describe("api service", () => {
       mockedInvoke.mockResolvedValue("transfer-seed-s");
       const onRegistered = vi.fn();
 
-      const pending = sessionDownload("ssh-1", "/remote/file.txt", "/local/file.txt", onRegistered);
+      const pending = sessionDownload(
+        "ssh-1",
+        "/remote/file.txt",
+        "/local/file.txt",
+        false,
+        onRegistered
+      );
       // onRegistered fires from the command's synchronous return, ahead of the event.
       await flushMacrotask();
       expect(onRegistered).toHaveBeenCalledWith("transfer-seed-s");
@@ -670,7 +677,7 @@ describe("api service", () => {
     it("sessionUpload invokes with correct params and returns bytes on the done event", async () => {
       mockedInvoke.mockResolvedValue("transfer-s2");
 
-      const pending = sessionUpload("ssh-1", "/local/file.txt", "/remote/file.txt");
+      const pending = sessionUpload("ssh-1", "/local/file.txt", "/remote/file.txt", true);
       await fireWhenListening({
         transferId: "transfer-s2",
         phase: "done",
@@ -682,6 +689,7 @@ describe("api service", () => {
         sessionId: "ssh-1",
         localPath: "/local/file.txt",
         remotePath: "/remote/file.txt",
+        overwrite: true,
       });
       expect(result).toBe(8192);
     });
@@ -689,7 +697,7 @@ describe("api service", () => {
     it("sessionDownload rejects when the transfer errors", async () => {
       mockedInvoke.mockResolvedValue("transfer-s3");
 
-      const pending = sessionDownload("ssh-1", "/remote/file.txt", "/local/file.txt");
+      const pending = sessionDownload("ssh-1", "/remote/file.txt", "/local/file.txt", false);
       await fireWhenListening({
         transferId: "transfer-s3",
         phase: "error",
@@ -711,14 +719,16 @@ describe("api service", () => {
     it("sessionDownload never misses a transfer that settles before the command returns", async () => {
       settlesBeforeReturn("fast-dl");
 
-      await expect(sessionDownload("agent-1", "/r/nested.txt", "/l/nested.txt")).resolves.toBe(7);
+      await expect(
+        sessionDownload("agent-1", "/r/nested.txt", "/l/nested.txt", false)
+      ).resolves.toBe(7);
       expect(transferListener).toBeUndefined();
     });
 
     it("sessionUpload never misses a transfer that settles before the command returns", async () => {
       settlesBeforeReturn("fast-ul");
 
-      await expect(sessionUpload("agent-1", "/l/top.txt", "/r/top.txt")).resolves.toBe(7);
+      await expect(sessionUpload("agent-1", "/l/top.txt", "/r/top.txt", false)).resolves.toBe(7);
       expect(transferListener).toBeUndefined();
     });
 
@@ -732,7 +742,9 @@ describe("api service", () => {
     it("sessionDownload stops listening when the start command fails", async () => {
       mockedInvoke.mockRejectedValue(new Error("no such session"));
 
-      await expect(sessionDownload("gone", "/r/f", "/l/f")).rejects.toThrow("no such session");
+      await expect(sessionDownload("gone", "/r/f", "/l/f", false)).rejects.toThrow(
+        "no such session"
+      );
       expect(transferListener).toBeUndefined();
     });
 
@@ -838,24 +850,26 @@ describe("api service", () => {
     it("sessionUploadLocalFile sends only paths, never file bytes (#3115)", async () => {
       mockedInvoke.mockResolvedValue(undefined);
 
-      await sessionUploadLocalFile("s1", "/home/a.bin", "/srv/a.bin");
+      await sessionUploadLocalFile("s1", "/home/a.bin", "/srv/a.bin", false);
 
       expect(mockedInvoke).toHaveBeenCalledWith("session_upload_local_file", {
         sessionId: "s1",
         localPath: "/home/a.bin",
         remotePath: "/srv/a.bin",
+        overwrite: false,
       });
     });
 
     it("sessionDownloadToLocalFile sends only paths, never file bytes (#3115)", async () => {
       mockedInvoke.mockResolvedValue(undefined);
 
-      await sessionDownloadToLocalFile("s1", "/srv/b.bin", "/home/b.bin");
+      await sessionDownloadToLocalFile("s1", "/srv/b.bin", "/home/b.bin", true);
 
       expect(mockedInvoke).toHaveBeenCalledWith("session_download_to_local_file", {
         sessionId: "s1",
         remotePath: "/srv/b.bin",
         localPath: "/home/b.bin",
+        overwrite: true,
       });
     });
   });

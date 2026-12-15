@@ -117,6 +117,11 @@ export interface PasteTransport {
    */
   continueExisting?: boolean;
   /**
+   * The user confirmed replacing what the destination already holds
+   * (#7734). Without it an upload refuses to write over an existing file.
+   */
+  overwrite?: boolean;
+  /**
    * The manifest id of the recorded folder paste this copy runs for (#3643).
    * Each tracked file transfer is linked to it, so the file in flight at a
    * quit comes back with the folder's notice, not as an orphan paused row.
@@ -173,10 +178,12 @@ export async function pasteFileLeg(
   // local→session: the same per-leg upload as the dual-pane transfer view
   // (#3563) — a queued transfer on a queue-capable (SFTP/FTP/Docker/agent with
   // ranged slices) session, a blocking byte round-trip otherwise.
+  // A continued paste rewrites the files it left partly copied (#7734).
   return uploadLocalFile(
     { sessionId: t.destSession, queueCapable: t.destQueueCapable },
     srcPath,
     destPath,
+    !!(t.overwrite || t.continueExisting),
     (transferId) => linkToFolderPaste(t.pasteId, transferId)
   );
 }
@@ -435,15 +442,17 @@ export async function pasteFolderRecorded(
  * manifest as a paste into a session: each tracked download is linked to it
  * (#3643), and a move removes the remote source only once the whole folder
  * landed. `continueExisting` continues an interrupted paste, skipping the
- * files the local folder already holds with the same size. Resolves to
- * whether any leg is tracked by the transfer queue.
+ * files the local folder already holds with the same size. `overwrite`: the
+ * user confirmed replacing what the local folder already holds (#7734).
+ * Resolves to whether any leg is tracked by the transfer queue.
  */
 export async function pasteRemoteFolderToLocal(
   operation: FolderPasteOperation,
   remote: PaneRemote,
   srcDir: string,
   destPath: string,
-  continueExisting = false
+  continueExisting = false,
+  overwrite = false
 ): Promise<boolean> {
   const source = sessionEndpoint(remote.sessionId, srcDir);
   return recordFolderPaste(operation, source, localEndpoint(destPath), async (pasteId) => {
@@ -455,6 +464,7 @@ export async function pasteRemoteFolderToLocal(
     try {
       const tracked = await copyPaneFolder("remote", srcDir, destPath, remote, {
         continueExisting,
+        overwrite,
         onRegistered: (transferId) => linkToFolderPaste(pasteId, transferId),
         nameGuard,
         walk,
@@ -476,16 +486,19 @@ export async function pasteRemoteFolderToLocal(
  * upload is linked to it (#3643), and the manifest ends only once the whole
  * folder landed. An interrupted upload continues through
  * {@link retryInterruptedFolderPaste} like any local → session paste.
- * Resolves to whether any leg is tracked by the transfer queue.
+ * `overwrite`: the user confirmed replacing what the session folder already
+ * holds (#7734). Resolves to whether any leg is tracked by the transfer queue.
  */
 export async function uploadLocalFolderToSession(
   remote: PaneRemote,
   srcDir: string,
-  destPath: string
+  destPath: string,
+  overwrite = false
 ): Promise<boolean> {
   const destination = sessionEndpoint(remote.sessionId, destPath);
   return recordFolderPaste("copy", localEndpoint(srcDir), destination, (pasteId) =>
     copyPaneFolder("local", srcDir, destPath, remote, {
+      overwrite,
       onRegistered: (transferId) => linkToFolderPaste(pasteId, transferId),
     })
   );

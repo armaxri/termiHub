@@ -909,6 +909,9 @@ fn spawn_relaunch<F, Fut>(
     // the persisted total) against the source it finds, so a source rewritten
     // to the same size while the app was closed restarts from zero.
     handle.set_source_mtime(record.source_mtime);
+    // A transfer the user did not confirm as a Replace keeps refusing to write
+    // over an existing file after a restart (#7734).
+    handle.set_no_clobber(record.no_clobber);
 
     let sink = super::app_progress_sink(app_handle.clone());
     // Not app-owned (#3105): a transfer; cancelled explicitly via `TransferRegistry::cancel_all`.
@@ -999,6 +1002,7 @@ mod tests {
             saved_connection_id: None,
             agent: None,
             graphical: None,
+            no_clobber: false,
         }
     }
 

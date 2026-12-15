@@ -69,6 +69,10 @@ enum FtpTransferError {
     /// The finished upload could not be moved over its destination.
     #[error("move the upload into place: {0}")]
     Replace(SessionError),
+    /// The destination exists and the user did not confirm replacing it
+    /// (#7734).
+    #[error("{0}")]
+    Refused(String),
 }
 
 /// What one probe learnt about both ends of the transfer.
@@ -243,6 +247,12 @@ async fn run_attempts(
         let stop_handle = handle.clone();
         let offset = cursor.offset;
         let attempt_fut = async {
+            // A file the user did not confirm replacing (#7734).
+            if direction == FtpDirection::Upload {
+                if let Some(refusal) = remote.refuse_in_place(handle, offset) {
+                    return Err(FtpTransferError::Refused(refusal));
+                }
+            }
             let outcome = run_attempt(
                 config,
                 direction,
@@ -257,12 +267,15 @@ async fn run_attempts(
             .map_err(FtpTransferError::Session)?;
             // Only a completed transfer replaces the destination.
             let outcome = local
-                .finish(outcome)
+                .finish(outcome, handle)
                 .await
                 .map_err(FtpTransferError::Promote)?;
             if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
                 (outcome, remote.rename())
             {
+                if handle.no_clobber() && ftp::probe_remote_size(config, dest).await.is_some() {
+                    return Err(FtpTransferError::Refused(handle.refuse_existing(dest)));
+                }
                 ftp::replace_file(config, work, dest)
                     .await
                     .map_err(FtpTransferError::Replace)?;

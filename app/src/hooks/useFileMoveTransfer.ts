@@ -245,7 +245,8 @@ export function useFileMoveTransfer({
       entries: FileEntry[],
       destDir: string,
       operation: FileTransferOperation,
-      destNames?: Record<string, string>
+      destNames?: Record<string, string>,
+      overwrite = false
     ) => {
       if (mode === "none" || entries.length === 0) return;
       const sourceMode = mode;
@@ -257,7 +258,13 @@ export function useFileMoveTransfer({
         terminalSessionId: sourceMode === "session" ? sessionId : null,
       };
       const verb = operation === "move" ? "Move" : "Copy";
-      const options: PasteOptions = { clipboard, destDir, verb, ...(destNames && { destNames }) };
+      const options: PasteOptions = {
+        clipboard,
+        destDir,
+        verb,
+        ...(destNames && { destNames }),
+        ...(overwrite && { overwrite }),
+      };
       // Durable (#4110): a drag that reaches the engine must leave a trace in
       // termihub.log, so a "nothing moved" failure tells drop-never-arrived apart
       // from transfer-ran.
@@ -667,12 +674,13 @@ export function useFileMoveTransfer({
       settlePendingWrite();
       return;
     }
+    // Only this confirmed Replace lets the transfer write over a file (#7734).
     if (pending.fromClipboard) {
       const { destDir, destNames } = pending;
-      await pasteEntry({ destDir, ...(destNames && { destNames }) });
+      await pasteEntry({ destDir, ...(destNames && { destNames }), overwrite: true });
       return;
     }
-    await execute(pending.entries, pending.destDir, pending.operation, pending.destNames);
+    await execute(pending.entries, pending.destDir, pending.operation, pending.destNames, true);
   }, [pendingConflict, execute, pasteEntry, attemptWrite, settlePendingWrite, answerBatch]);
 
   const cancelConflict = useCallback(() => {

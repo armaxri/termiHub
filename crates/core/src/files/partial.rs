@@ -113,6 +113,53 @@ pub fn promote_sync(part: &Path, dest: &Path) -> io::Result<()> {
     std::fs::rename(part, dest)
 }
 
+/// The refusal of a write onto `dest`, which already exists (#7734).
+fn already_exists(dest: &Path) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        format!("{}: already exists; it was not replaced", dest.display()),
+    )
+}
+
+/// Refuse `dest` with [`io::ErrorKind::AlreadyExists`] when an entry is there
+/// (#7734): a file, a folder or a link, also one spelled in another case in a
+/// folder that does not tell names apart by case (the lookup folds it). A
+/// `dest` that cannot be looked up for another reason answers that error.
+pub fn ensure_absent_sync(dest: &Path) -> io::Result<()> {
+    match std::fs::symlink_metadata(dest) {
+        Ok(_) => Err(already_exists(dest)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Like [`promote_sync`], but never replaces anything (#7734): a `dest` that
+/// exists — under any spelling the folder treats as the same name — is
+/// refused with [`io::ErrorKind::AlreadyExists`], and `part` is kept.
+///
+/// The move is a hard link of `part` at `dest`, which the filesystem refuses
+/// on its own when `dest` appeared meanwhile, followed by the removal of
+/// `part`. A filesystem without hard links gets the checked rename.
+pub fn promote_new_sync(part: &Path, dest: &Path) -> io::Result<()> {
+    ensure_absent_sync(dest)?;
+    let file = std::fs::OpenOptions::new().write(true).open(part)?;
+    file.sync_all()?;
+    drop(file);
+    match std::fs::hard_link(part, dest) {
+        Ok(()) => {
+            // The file is in place under both names; a partial that cannot be
+            // removed is left behind, never the file.
+            let _ = std::fs::remove_file(part);
+            Ok(())
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(already_exists(dest)),
+        Err(_) => {
+            ensure_absent_sync(dest)?;
+            std::fs::rename(part, dest)
+        }
+    }
+}
+
 /// The name of the entry `dest` really names when that entry is spelled
 /// differently (`README.md` for `Readme.md` in a case-insensitive folder), or
 /// `None` when `dest` is missing, is spelled as given, or its folder cannot be
@@ -212,6 +259,18 @@ pub async fn resolve_destination(dest: &Path) -> PathBuf {
     blocking(move || Ok(resolve_destination_sync(&owned)))
         .await
         .unwrap_or_else(|_| dest.to_path_buf())
+}
+
+/// [`promote_new_sync`] off the async runtime.
+pub async fn promote_new(part: &Path, dest: &Path) -> io::Result<()> {
+    let (part, dest) = (part.to_path_buf(), dest.to_path_buf());
+    blocking(move || promote_new_sync(&part, &dest)).await
+}
+
+/// [`ensure_absent_sync`] off the async runtime.
+pub async fn ensure_absent(dest: &Path) -> io::Result<()> {
+    let dest = dest.to_path_buf();
+    blocking(move || ensure_absent_sync(&dest)).await
 }
 
 /// [`promote_sync`] off the async runtime.
@@ -324,6 +383,65 @@ mod tests {
         // The same spelling still replaces it.
         promote_sync(&part, &existing).expect("promote");
         assert_eq!(std::fs::read(&existing).expect("read"), b"incoming");
+    }
+
+    #[test]
+    fn promote_new_never_replaces_an_existing_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("report.txt");
+        std::fs::write(&dest, b"keep").expect("seed");
+        let part = partial_path(&dest, "n1");
+        std::fs::write(&part, b"incoming").expect("part");
+
+        let err = promote_new_sync(&part, &dest).expect_err("refused");
+
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert!(err.to_string().contains("already exists"), "{err}");
+        assert_eq!(std::fs::read(&dest).expect("read"), b"keep");
+        assert!(part.exists(), "the partial is kept");
+    }
+
+    #[test]
+    fn promote_new_never_replaces_a_file_spelled_in_another_case() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        if !folds_case(dir.path()) {
+            return; // Readme.md and README.md are two files here.
+        }
+        let existing = dir.path().join("README.md");
+        std::fs::write(&existing, b"keep").expect("seed");
+        let dest = dir.path().join("Readme.md");
+        let part = partial_path(&dest, "n2");
+        std::fs::write(&part, b"incoming").expect("part");
+
+        let err = promote_new_sync(&part, &dest).expect_err("refused");
+
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&existing).expect("read"), b"keep");
+        assert!(part.exists(), "the partial is kept");
+    }
+
+    #[test]
+    fn promote_new_moves_the_partial_to_a_free_name() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("fresh.bin");
+        let part = partial_path(&dest, "n3");
+        std::fs::write(&part, b"incoming").expect("part");
+
+        promote_new_sync(&part, &dest).expect("promote");
+
+        assert_eq!(std::fs::read(&dest).expect("read"), b"incoming");
+        assert!(!part.exists(), "the partial is gone");
+    }
+
+    #[test]
+    fn ensure_absent_refuses_an_existing_destination() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("there.txt");
+        ensure_absent_sync(&dest).expect("free");
+        std::fs::write(&dest, b"keep").expect("seed");
+        let err = ensure_absent_sync(&dest).expect_err("refused");
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert!(err.to_string().contains("already exists"), "{err}");
     }
 
     #[cfg(unix)]
