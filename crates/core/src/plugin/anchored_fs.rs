@@ -748,9 +748,7 @@ mod tests {
     struct Tree {
         _tmp: tempfile::TempDir,
         root: std::path::PathBuf,
-        /// Only the symlink-swap tests point a link here, and they are
-        /// Unix-only (creating symlinks needs privileges on Windows).
-        #[cfg(unix)]
+        /// The swap tests point a symlink (Unix) or junction (Windows) here.
         outside: std::path::PathBuf,
     }
 
@@ -766,7 +764,6 @@ mod tests {
         Tree {
             _tmp: tmp,
             root,
-            #[cfg(unix)]
             outside,
         }
     }
@@ -982,5 +979,153 @@ mod tests {
             list_dir(&listing.root, &listing.resolved).err(),
             Some(AnchoredError::Escape)
         );
+    }
+
+    /// Make `link` a junction to the directory `target`. Junctions, unlike
+    /// symlinks, need no privilege, so a sandboxed plugin (or any process)
+    /// can plant one.
+    #[cfg(windows)]
+    fn junction(link: &Path, target: &Path) {
+        let status = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(link)
+            .arg(target)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("run mklink");
+        assert!(status.success(), "mklink /J {link:?} {target:?} failed");
+    }
+
+    /// Replace the directory `path` (inside the root) with a junction to
+    /// `target`.
+    #[cfg(windows)]
+    fn swap_for_junction(path: &Path, target: &Path) {
+        std::fs::rename(path, path.with_extension("moved")).unwrap();
+        junction(path, target);
+    }
+
+    /// The names in `dir`, sorted, so a test can prove nothing was created.
+    #[cfg(windows)]
+    fn names_in(dir: &Path) -> Vec<OsString> {
+        let mut names: Vec<OsString> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// #7684: an ancestor directory swapped for a junction to outside the root
+    /// after the check. Every operation is refused, and — the point of the
+    /// handle-relative walk — no file is created outside the root before the
+    /// refusal.
+    #[cfg(windows)]
+    #[test]
+    fn a_directory_swapped_for_a_junction_after_the_check_is_refused() {
+        let t = tree();
+        let sub = t.root.join("sub");
+        let existing = check(&t.root, &sub.join("secret.txt"));
+        let planted: Vec<(WriteMode, ScopedPath)> = [
+            (WriteMode::Truncate, "t.txt"),
+            (WriteMode::Append, "a.txt"),
+            (WriteMode::CreateNew, "c.txt"),
+        ]
+        .into_iter()
+        .map(|(mode, name)| (mode, check(&t.root, &sub.join(name))))
+        .collect();
+        let list = check(&t.root, &sub);
+        let before = names_in(&t.outside);
+
+        swap_for_junction(&sub, &t.outside);
+
+        assert_eq!(
+            open_read(&existing.root, &existing.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+        for mode in [WriteMode::Truncate, WriteMode::Append, WriteMode::CreateNew] {
+            assert_eq!(
+                open_write(&existing.root, &existing.resolved, mode).err(),
+                Some(AnchoredError::Escape)
+            );
+        }
+        for (mode, s) in &planted {
+            assert_eq!(
+                open_write(&s.root, &s.resolved, *mode).err(),
+                Some(AnchoredError::Escape)
+            );
+        }
+        assert_eq!(
+            stat(&existing.root, &existing.resolved),
+            Err(AnchoredError::Escape)
+        );
+        assert_eq!(
+            list_dir(&list.root, &list.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+
+        // Nothing outside the root was read, truncated or created.
+        assert_eq!(
+            std::fs::read(t.outside.join("secret.txt")).unwrap(),
+            b"top secret"
+        );
+        assert_eq!(names_in(&t.outside), before);
+    }
+
+    /// A junction at the leaf — swapped in for a directory, or planted at a
+    /// not-yet-existing write target — is opened as itself and refused.
+    #[cfg(windows)]
+    #[test]
+    fn a_leaf_junction_is_refused() {
+        let t = tree();
+        let sub = t.root.join("sub");
+        let leaf = check(&t.root, &sub);
+        let target = check(&t.root, &t.root.join("new"));
+        let before = names_in(&t.outside.join("dir"));
+
+        swap_for_junction(&sub, &t.outside);
+        junction(&t.root.join("new"), &t.outside.join("dir"));
+
+        assert_eq!(
+            open_read(&leaf.root, &leaf.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+        assert_eq!(stat(&leaf.root, &leaf.resolved), Err(AnchoredError::Escape));
+        assert_eq!(
+            list_dir(&leaf.root, &leaf.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+        for mode in [WriteMode::Truncate, WriteMode::Append, WriteMode::CreateNew] {
+            assert!(open_write(&target.root, &target.resolved, mode).is_err());
+        }
+        assert_eq!(names_in(&t.outside.join("dir")), before);
+    }
+
+    /// The declared root itself swapped for a junction after the check.
+    #[cfg(windows)]
+    #[test]
+    fn a_root_swapped_for_a_junction_after_the_check_is_refused() {
+        let t = tree();
+        let s = check(&t.root, &t.root.join("sub/data.txt"));
+        let create = check(&t.root, &t.root.join("planted.txt"));
+        let listing = check(&t.root, &t.root);
+        let before = names_in(&t.outside);
+
+        swap_for_junction(&t.root, &t.outside);
+
+        assert_eq!(
+            open_read(&s.root, &s.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+        assert_eq!(
+            open_write(&create.root, &create.resolved, WriteMode::CreateNew).err(),
+            Some(AnchoredError::Escape)
+        );
+        assert_eq!(
+            list_dir(&listing.root, &listing.resolved).err(),
+            Some(AnchoredError::Escape)
+        );
+        assert_eq!(names_in(&t.outside), before);
     }
 }
