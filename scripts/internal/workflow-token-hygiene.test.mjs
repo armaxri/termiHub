@@ -1,6 +1,6 @@
-// Regression test for CI2-007 (#4360): the dev-build and release build jobs run
-// third-party code (pnpm packages, every crate's build.rs) and used to do so
-// with a contents: write token persisted in .git/config by actions/checkout.
+// Regression test for #4360: the dev-build and release build jobs run
+// third-party code (pnpm packages, every crate's build.rs), so they must not
+// hold a contents: write token persisted in .git/config by actions/checkout.
 // Pinned here:
 //   - dev-build.yml defaults to contents: read; only publish-release writes;
 //   - no checkout in any workflow or composite action persists its credentials
@@ -63,7 +63,7 @@ function checkoutSteps(text) {
   return steps;
 }
 
-describe("dev-build.yml token scope (CI2-007)", () => {
+describe("dev-build.yml token scope", () => {
   it("defaults the workflow token to contents: read", () => {
     expect(DEV_BUILD).toMatch(/^permissions:\n {2}contents: read\n/m);
     expect(DEV_BUILD).not.toMatch(/^permissions:\n {2}contents: write/m);
@@ -127,7 +127,7 @@ const CHECKOUTS = workflowFiles().flatMap(([file, text]) =>
   }))
 );
 
-describe("checkouts never persist the token (CI2-007, #4729)", () => {
+describe("checkouts never persist the token (#4729)", () => {
   it("finds the checkouts it guards, in dev-build.yml and release.yml too", () => {
     const files = new Set(CHECKOUTS.map((step) => step.file));
     expect(files).toContain(".github/workflows/dev-build.yml");
@@ -155,7 +155,7 @@ describe("checkouts never persist the token (CI2-007, #4729)", () => {
   });
 });
 
-describe("app build jobs run no dependency lifecycle scripts (CI2-007)", () => {
+describe("app build jobs run no dependency lifecycle scripts", () => {
   it.each([
     ["dev-build.yml", "build-app", DEV_BUILD],
     ["release.yml", "build-app", RELEASE],
@@ -233,7 +233,7 @@ function releaseJobs() {
   return jobs;
 }
 
-describe("release.yml token scope (CI2-007, #4730)", () => {
+describe("release.yml token scope (#4730)", () => {
   const jobs = [...releaseJobs().keys()];
 
   it("defaults the workflow token to contents: read", () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Cross-platform script-parity gate (audit finding TOOL-012 / WA-CI-029).
+# Cross-platform script-parity gate.
 #
 # The repo ships paired entry points: a POSIX `scripts/<name>.sh` and a Windows
 # `scripts/<name>.cmd` for the same task, so contributors on either OS get the
@@ -53,14 +53,14 @@ ALLOWLIST=(
   "scripts/internal/readme-screenshots.sh"  # maintainer README screenshot refresh (Playwright + Pillow, #7215)
   "scripts/internal/check-script-parity.sh"   # this parity checker (CI-only bash gate)
   "scripts/internal/check-script-headless.sh" # headless-exec checker (CI-only bash gate)
-  "scripts/internal/ci-rust-tests.sh"         # CI test runner (bash on every runner, CI-013)
+  "scripts/internal/ci-rust-tests.sh"         # CI test runner (bash on every runner)
   "scripts/internal/fetch-github-release-asset.sh" # pinned-tool downloader for bash callers (CI + the .sh setup scripts, #5105)
   "scripts/internal/fetch-wsl-distro.sh"  # CI-only pinned WSL distro downloader (Git Bash on the wsl-live runner, #5317)
   "scripts/internal/build-system-test-app.sh" # test-app build recipe (bash on every runner; Windows via test-system-py.cmd -> Git Bash, #3664)
   "scripts/internal/build-system-test-agent.sh" # musl test agent for the Linux deployed-agent fixtures (harness/nightly, #4092)
   "scripts/internal/harness-coverage.sh"      # harness coverage env/report (nightly Linux leg, #3657)
   "scripts/internal/plugin-ipc-fuzz.sh"       # cargo-fuzz IPC run (nightly Linux leg; libFuzzer needs a Unix sanitizer runtime, #4190)
-  # Agent update signing (AGT-005, #3213): OpenSSL-3 pipelines run by release CI
+  # Agent update signing (#3213): OpenSSL-3 pipelines run by release CI
   # on Ubuntu, and a one-time maintainer tool (Git Bash works on Windows).
   "scripts/internal/agent-update-signing.sh"     # CI-only sign/verify/check-key helper
   "scripts/internal/setup-agent-signing-key.sh"  # one-time maintainer key setup
@@ -94,13 +94,13 @@ ALLOWLIST=(
   # sign-macos-* jobs and build-app's macOS legs, plus its local macOS dry run.
   "scripts/internal/macos-release-signing.sh"       # CI-only helper/app signing phases (macOS)
   "scripts/internal/test-macos-release-signing.sh"  # macOS-only throwaway-identity dry run
-  # Branch protection as code (CI-017, #3675): admin-only maintainer tool around
+  # Branch protection as code (#3675): admin-only maintainer tool around
   # `gh api`; Git Bash works on Windows.
   "scripts/internal/apply-branch-protection.sh"  # maintainer applies .github/branch-protection.json
   # Release driver (#6274): maintainer tool around git + gh; Git Bash works on Windows.
   "scripts/internal/release-cut.sh"  # prepare / gate / watch a release cut
   "scripts/internal/release-channel.sh"  # stable/beta channel resolver (release.yml on Linux runners + release-cut.sh, #7211)
-  # Native loopback sshd fixture (CI-020, TIN-007): bash on every runner; on
+  # Native loopback sshd fixture: bash on every runner; on
   # Windows it hands over to its PowerShell twin (native-sshd-fixture.ps1),
   # since Win32-OpenSSH provisioning needs PowerShell, not a .cmd.
   "scripts/internal/native-sshd-fixture.sh"   # fixture up/stop/start/down (-> .ps1 on Windows)
@@ -168,7 +168,7 @@ in_allowlist() {
 missing=0
 report_missing() {
   local have="$1" want="$2"
-  echo "::error file=${have}::${have} has no counterpart ${want} (cross-platform parity, TOOL-012)"
+  echo "::error file=${have}::${have} has no counterpart ${want} (cross-platform parity)"
   echo "  missing: ${want}"
   missing=$((missing + 1))
 }

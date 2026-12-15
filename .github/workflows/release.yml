@@ -22,7 +22,7 @@ on:
         required: true
         default: true
 
-# Read-only by default (CI2-007, #4730). Only the jobs that publish write: they
+# Read-only by default (#4730). Only the jobs that publish write: they
 # check nothing out (or only run first-party scripts) and install nothing. The
 # build jobs that install dependencies and compile (third-party code: lifecycle
 # scripts, every crate's build.rs, tauri-action) hold contents: read and hand
@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 jobs:
-  # Release gate (PKG-007): fail BEFORE anything is created, built or published
+  # Release gate: fail BEFORE anything is created, built or published
   # when the tag disagrees with the in-repo version sources (package.json,
   # tauri.conf.json, src-tauri/core/agent Cargo.toml) or the Tauri npm packages
   # have drifted from their Rust crates. Without it, tagging v0.2.0 on a tree
@@ -41,7 +41,7 @@ jobs:
   # release-check.sh --versions-only so the manual and automatic checks agree.
   # Every other job depends on create-release, which depends on this job; every
   # build job (app bundles, agent binaries, notices, SBOM) also lists it directly
-  # in its needs (CI-009, #3901) so the gate survives a refactor of that chain.
+  # in its needs (#3901) so the gate survives a refactor of that chain.
   verify-version:
     name: Verify Version
     runs-on: ubuntu-latest
@@ -100,7 +100,7 @@ jobs:
 
       # The Windows leg builds an MSI, whose version must be numeric
       # (major.minor.patch.revision); Tauri's WiX bundler rejects a semver
-      # prerelease such as 0.2.0-beta.1 (PKG2-003, #4283). build-app maps
+      # prerelease such as 0.2.0-beta.1 (#4283). build-app maps
       # the tag with msi-version.mjs; fail HERE, before create-release, when the
       # tag has a shape that mapping cannot represent (only -beta.N / -rc.N
       # prereleases, WiX field limits).
@@ -117,7 +117,7 @@ jobs:
         if: github.event_name != 'push'
         run: node scripts/internal/msi-version.mjs --check "$(node -p "require('./package.json').version")"
 
-      # Strict production audit (WA-CI-008): the Security Audit lane soft-passes an
+      # Strict production audit: the Security Audit lane soft-passes an
       # unreachable npm registry, which is fine for develop but must never let an
       # UNAUDITED tree ship. AUDIT_STRICT=1 turns "registry unreachable" into a
       # failure here (re-run the job once the registry is back).
@@ -126,7 +126,7 @@ jobs:
           AUDIT_STRICT: '1'
         run: ./scripts/internal/pnpm-audit-prod-gate.sh
 
-  # Release gate (#4282, CI2-003, SUP2-001, WA-CI2-002): the Rust supply-chain
+  # Release gate (#4282): the Rust supply-chain
   # audit must pass on the EXACT commit being released, graded against the
   # advisory database AS OF TAG TIME. Per the slim lane (#3325) Security Audit
   # runs per-PR only on manifest changes and post-merge (cancel-in-progress on
@@ -182,7 +182,7 @@ jobs:
         working-directory: rdp-sidecar
         run: cargo deny check advisories bans licenses sources
 
-  # Release gate (#3652, WA-CI-004, WA-CI-024): refuse to publish unless the full
+  # Release gate (#3652): refuse to publish unless the full
   # integration lanes passed on the EXACT commit being released. Per-PR CI is the
   # slim lane (#3325) — no bridge integration lane, a path-filtered fixture lane,
   # no agent Docker suites — so per-PR green alone must never ship. The script
@@ -191,7 +191,7 @@ jobs:
   #   1. the newest "Release Candidate: Full Integration" run (every lane, no
   #      path filter),
   #   2. the newest post-merge Code Quality push run,
-  #   3. the newest post-merge Dev Build push run (full app build, CI-015),
+  #   3. the newest post-merge Dev Build push run (full app build),
   #   4. the newest post-merge Security Audit push run (#4282),
   #   5. the newest post-merge Build push run (Linux release compile and its
   #      release-binary guards, #7025),
@@ -227,7 +227,7 @@ jobs:
           RELEASE_REF_NAME: ${{ github.ref_name }}
         run: node scripts/internal/release-integration-gate.mjs
 
-  # ADVISORY release coverage (#3658, TOOL-005): show, in this run's job summary,
+  # ADVISORY release coverage (#3658): show, in this run's job summary,
   # the unified coverage (unit + integration) and the integration coverage gap for
   # the release commit. It merges the unit lcov of the Coverage run on this sha with
   # the integration lcov of the Release Candidate run on this sha (its
@@ -327,7 +327,7 @@ jobs:
           fetch-depth: 0  # Get all history for changelog
 
       # Fail the release BEFORE anything is built or published when agent update
-      # signing is not configured (AGT-005, #3213): a release-built agent refuses
+      # signing is not configured (#3213): a release-built agent refuses
       # every self-update that is not signed by the key compiled into it, so a
       # release built from the committed PLACEHOLDER key file, or without the
       # signing secret, would ship agents that can never be updated.
@@ -419,7 +419,7 @@ jobs:
           VERSION: ${{ steps.get_version.outputs.version }}
         run: node scripts/internal/install-first-launch.mjs --version "$VERSION" >> release_notes.md
 
-      # Release channel (PKG-014, #7211): there is no `latest` git tag — clients
+      # Release channel (#7211): there is no `latest` git tag — clients
       # (the desktop update check, the in-app updater's
       # releases/latest/download/latest.json and the agent self-updater) follow
       # GitHub's own "Latest release" marker via the releases/latest API, which
@@ -433,7 +433,7 @@ jobs:
       # Every release is created with --latest=false; mark-latest promotes a
       # stable release to "Latest" only after verify-release has passed, so no
       # client can pick up a half-uploaded release.
-      # The release starts as a DRAFT (PKG2-006, #4361): every upload below uses
+      # The release starts as a DRAFT (#4361): every upload below uses
       # --clobber, so "re-run failed jobs" can finish a leg that already
       # uploaded, and nobody sees a half-populated release. publish-release
       # publishes it after verify-release. release-draft.sh create reuses an
@@ -633,7 +633,7 @@ jobs:
         shell: bash
         run: scripts/internal/macos-signing-keychain.sh delete "$TERMIHUB_MACOS_SIGNING_KEYCHAIN"
 
-  # Build the desktop installers (read-only, CI2-007 / #4730). This job runs
+  # Build the desktop installers (read-only, #4730). This job runs
   # third-party code (pnpm packages, every crate's build.rs, tauri-action), so it
   # holds no write, OIDC or attestation token and no signing secret: it stages
   # the renamed bundles as the release-app-<platform> workflow artifact, and
@@ -644,7 +644,7 @@ jobs:
   build-app:
     name: Build App - ${{ matrix.platform }}
     # third-party-notices generates the THIRD_PARTY_NOTICES.txt every installer
-    # bundles (PKG-009) — generated once so all platforms ship the same file.
+    # bundles — generated once so all platforms ship the same file.
     needs: [verify-version, verify-supply-chain, release-version, third-party-notices]
     runs-on: ${{ matrix.os }}
     permissions:
@@ -755,7 +755,7 @@ jobs:
             libarchive-tools
 
       - name: Install frontend dependencies
-        # --ignore-scripts (CI2-007, #4360): no dependency lifecycle script runs
+        # --ignore-scripts (#4360): no dependency lifecycle script runs
         # on this build runner. The only allowed one (pnpm.onlyBuiltDependencies)
         # is esbuild's postinstall, an optional speed-up: esbuild resolves its
         # platform binary from the installed optional dependency without it.
@@ -811,7 +811,7 @@ jobs:
               termihub-plugin-runner="src-tauri/binaries/termihub-plugin-runner-$T$EXE"
           fi
 
-      # The generated notices (PKG-009) are bundled as an app resource by the
+      # The generated notices are bundled as an app resource by the
       # bundle-only fragment tauri.notices.conf.json (merged via --config below);
       # tauri-build rejects a missing resource, so stage the file first.
       - name: Download third-party notices for bundling
@@ -835,7 +835,7 @@ jobs:
       # Tauri's WiX bundler rejects a non-numeric prerelease (0.2.0-beta.1), so
       # map the tag to a numeric MSI version (beta < rc < final, see the script
       # header and docs/contributing.md) and merge it as bundle.windows.wix.version
-      # through a generated fragment (PKG2-003, #4283). Final releases are mapped
+      # through a generated fragment (#4283). Final releases are mapped
       # too, so the MSI version stays monotonic across beta -> rc -> final.
       # verify-version already ran --check, so this cannot reject the tag.
       # A dry run maps the in-repo version (empty input): 0.0.0-dryrun has no
@@ -956,7 +956,7 @@ jobs:
           ./scripts/internal/verify-no-vcruntime.ps1 -Msi $msi.FullName
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      # Never ship a build with the test bridge compiled in (SEC-005): it carries
+      # Never ship a build with the test bridge compiled in: it carries
       # test-only commands such as the native-dialog fs grant (#4122). The release
       # build above passes no --features, so this guards a future workflow edit.
       - name: Assert the app binary has no test-bridge code
@@ -1252,7 +1252,7 @@ jobs:
           key: release-${{ matrix.platform }}-${{ matrix.os }}
 
       - name: Install frontend dependencies
-        # --ignore-scripts (CI2-007, #4360): no dependency lifecycle script runs
+        # --ignore-scripts (#4360): no dependency lifecycle script runs
         # on this build runner. The only allowed one (pnpm.onlyBuiltDependencies)
         # is esbuild's postinstall, an optional speed-up: esbuild resolves its
         # platform binary from the installed optional dependency without it.
@@ -1296,7 +1296,7 @@ jobs:
             termihub-rdp-helper="src-tauri/binaries/termihub-rdp-helper-$T" \
             termihub-plugin-runner="src-tauri/binaries/termihub-plugin-runner-$T"
 
-      # The generated notices (PKG-009) are bundled as an app resource by the
+      # The generated notices are bundled as an app resource by the
       # bundle-only fragment tauri.notices.conf.json (merged via --config below);
       # tauri-build rejects a missing resource, so stage the file first.
       - name: Download third-party notices for bundling
@@ -1366,7 +1366,7 @@ jobs:
           node scripts/internal/debug-symbols.mjs stage --out debug-symbols --name termihub "$BIN"
           node scripts/internal/debug-symbols.mjs check debug-symbols termihub="$BIN"
 
-      # Never ship a build with the test bridge compiled in (SEC-005): it carries
+      # Never ship a build with the test bridge compiled in: it carries
       # test-only commands such as the native-dialog fs grant (#4122). The release
       # build above passes no --features, so this guards a future workflow edit.
       - name: Assert the app binary has no test-bridge code
@@ -1958,7 +1958,7 @@ jobs:
   # checkout and no third-party code, so the write, OIDC and attestation tokens
   # never share a runner with the build. It downloads every build-app leg's
   # bundles and the macOS ones sign-macos-app signed (checked by
-  # check-release-assets), attests build provenance (CI-022) and uploads.
+  # check-release-assets), attests build provenance and uploads.
   upload-app:
     name: Attest and Upload App Bundles
     needs:
@@ -1989,7 +1989,7 @@ jobs:
           pattern: release-app-*
           merge-multiple: true
 
-      # Build provenance (CI-022): a Sigstore-signed SLSA statement binding each
+      # Build provenance: a Sigstore-signed SLSA statement binding each
       # published bundle's SHA-256 to this workflow run, commit and tag. Users
       # verify with `gh attestation verify <file> --repo <repo>`; verify-release
       # does the same for every asset before the release is published.
@@ -2115,7 +2115,7 @@ jobs:
           key: release-agent-${{ matrix.target }}
 
       - name: Install cross-rs
-        # Pinned + SHA256-verified (CI-004 / WA-CI-019); the version lives only in
+        # Pinned + SHA256-verified; the version lives only in
         # .github/cross-version (#4360).
         uses: ./.github/actions/setup-cross
 
@@ -2435,7 +2435,7 @@ jobs:
           pattern: release-agent-*
           merge-multiple: true
 
-      # Provenance for the agent binaries themselves (CI-022). The .sha256 and
+      # Provenance for the agent binaries themselves. The .sha256 and
       # .sig sidecars are not attested: the attestation already binds each
       # binary's SHA-256, and the .sig is itself a signature over that digest.
       - name: Attest build provenance
@@ -2456,7 +2456,7 @@ jobs:
           VERSION: ${{ needs.create-release.outputs.version }}
         run: gh release upload "v${VERSION}" --clobber termihub-agent-*
 
-  # Third-party license notices (PKG-009): the full license text of every Rust
+  # Third-party license notices: the full license text of every Rust
   # crate in the desktop app, agent and RDP sidecar (cargo-about, pinned), every
   # npm production dependency, and the X-server attribution, in one
   # THIRD_PARTY_NOTICES.txt. Generated ONCE here from the lockfiles, then
@@ -2551,7 +2551,7 @@ jobs:
           VERSION: ${{ needs.create-release.outputs.version }}
         run: gh release upload "v${VERSION}" --clobber "termiHub-${VERSION}-THIRD_PARTY_NOTICES.txt"
 
-  # Software bills of materials (CI-022): one CycloneDX JSON per shipped
+  # Software bills of materials: one CycloneDX JSON per shipped
   # component, uploaded as release assets and provenance-attested so a
   # consumer can prove the SBOM came from this run. Needs no build — both
   # generators read the lockfiles / an install tree only.
@@ -2564,7 +2564,7 @@ jobs:
   #     symlinked store, so this job installs with node-linker=hoisted (an
   #     npm-shaped node_modules from the same frozen lockfile).
   #
-  # Split in two (SUP2-002, #4280) so no third-party code runs next to a write
+  # Split in two (#4280) so no third-party code runs next to a write
   # or signing token:
   #   - sbom-generate runs the generators with a read-only token and no OIDC.
   #     Both generators are pinned: cargo-cyclonedx by version through the
@@ -2705,7 +2705,7 @@ jobs:
           VERSION: ${{ needs.create-release.outputs.version }}
         run: gh release upload "v${VERSION}" --clobber termiHub-"${VERSION}"-sbom-*.cdx.json
 
-  # Sign every agent binary with the release key (AGT-005, #3213). One job holds
+  # Sign every agent binary with the release key (#3213). One job holds
   # the private key (never the build jobs): it downloads the just-published
   # agent assets, checks their .sha256 sidecars, writes a detached <asset>.sig
   # for each (Ed25519 over "termihub-agent-update-v1\0" || SHA-256), verifies
@@ -2759,7 +2759,7 @@ jobs:
           done
           # Never sign an agent that trusts the committed TEST-ONLY key (#4083).
           "$GITHUB_WORKSPACE/scripts/internal/assert-no-test-signing-key.sh" "${agents[@]}"
-          # Nor one that carries env-var-armed test hooks (WA-RS2-003, #4362).
+          # Nor one that carries env-var-armed test hooks (#4362).
           "$GITHUB_WORKSPACE/scripts/internal/assert-no-agent-test-hooks.sh" "${agents[@]}"
 
           # The private key exists on disk only for the signing call. select-key
@@ -2787,9 +2787,9 @@ jobs:
           "$HELPER" verify "${agents[@]}"
 
   # Verify the full checksummed asset set + release notes are present (folds in
-  # #480). release.yml is not exercised by per-PR CI, so this turns the old manual
-  # "eyeball the Release page" checklist into a hard gate: if any expected asset is
-  # missing, the release job fails instead of shipping an incomplete release.
+  # #480). release.yml is not exercised by per-PR CI, so this is a hard
+  # gate: if any expected asset is missing, the release job fails instead of
+  # shipping an incomplete release.
   verify-release:
     name: Verify Release Assets
     needs:
@@ -2805,7 +2805,7 @@ jobs:
       ]
     runs-on: ubuntu-latest
     # This job only inspects the release, but the release is still a DRAFT here
-    # (PKG2-006, #4361), and GitHub lists draft releases only to a token with
+    # (#4361), and GitHub lists draft releases only to a token with
     # push access: with contents: read, `gh release view` cannot find it. So it
     # gets contents: write; release-draft.test.mjs pins that it never mutates a
     # release. attestations: read lets `gh attestation verify` fetch the bundles.
@@ -2857,7 +2857,7 @@ jobs:
 
           # Agent binaries — names mirror the agent-binaries-* matrices; each ships
           # a .sha256 sidecar the desktop verifies before install (#1350) and a
-          # .sig signature the agent verifies before a self-update (AGT-005).
+          # .sig signature the agent verifies before a self-update.
           agents=(
             termihub-agent-linux-x64
             termihub-agent-linux-arm64
@@ -2871,12 +2871,12 @@ jobs:
             expected+=("$a" "${a}.sha256" "${a}.sig")
           done
 
-          # CycloneDX SBOMs from the sbom job (CI-022).
+          # CycloneDX SBOMs from the sbom job.
           for c in desktop agent rdp-sidecar frontend; do
             expected+=("termiHub-${VERSION}-sbom-${c}.cdx.json")
           done
 
-          # Third-party license notices from upload-third-party-notices (PKG-009).
+          # Third-party license notices from upload-third-party-notices.
           expected+=("termiHub-${VERSION}-THIRD_PARTY_NOTICES.txt")
 
           # Debug symbols from upload-debug-symbols (#4504): one archive per
@@ -2928,7 +2928,7 @@ jobs:
           echo "Release notes present (${#BODY} chars)."
 
       # Every published artifact must carry a build-provenance attestation from
-      # THIS workflow at THIS tag (CI-022) — the same check users run. The
+      # THIS workflow at THIS tag — the same check users run. The
       # .sha256/.sig sidecars are not attested (they derive from the binary's
       # digest, which the attestation already binds), so they are skipped.
       - name: Verify build provenance attestations
@@ -2962,7 +2962,7 @@ jobs:
           fi
           echo "All ${#subjects[@]} release artifacts carry valid build provenance."
 
-  # Publish the verified draft (PKG2-006, #4361). create-release made the
+  # Publish the verified draft (#4361). create-release made the
   # release a draft so a failed leg could be re-run (every upload uses
   # --clobber) without a half-populated release being public. Only after
   # verify-release confirmed the full asset set and every attestation does this
@@ -2991,7 +2991,7 @@ jobs:
           VERSION: ${{ needs.create-release.outputs.version }}
         run: scripts/internal/release-draft.sh publish --tag "v${VERSION}"
 
-  # Platform install smokes (PKG-006, #4281): each release-*-smoke.yml is a
+  # Platform install smokes (#4281): each release-*-smoke.yml is a
   # reusable workflow that installs and launches the just-verified artifacts on
   # hosted runners. They run INSIDE the Release run, after verify-release (and
   # publish-release, #4361) and before mark-latest, so a release whose installer does not install or launch
@@ -3127,10 +3127,10 @@ jobs:
       app_version: ${{ needs.verify-version.outputs.app_version }}
 
   # Promote a verified, install-smoked stable release to GitHub's "Latest
-  # release" (PKG-014). Replaces the old force-moved `latest` git tag: the
-  # desktop update check and the agent self-updater poll the releases/latest API,
-  # which follows this marker. Runs only after verify-release AND every install
-  # smoke succeeded (#4281), so "Latest" never points at a release with missing
+  # release". The desktop update check and the agent self-updater poll the
+  # releases/latest API, which follows this marker. Runs only after
+  # verify-release AND every install smoke succeeded (#4281), so "Latest" never
+  # points at a release with missing
   # assets or attestations, or one that does not install and launch. There is
   # deliberately no `if:` here: a failed or skipped smoke skips this job, and the
   # release stays published but not latest (create-release passes --latest=false

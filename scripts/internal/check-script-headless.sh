@@ -154,7 +154,7 @@ for script in "${SCRIPTS[@]}"; do
     echo "ok    ${script} --help (exit 0)"
   else
     rc=$?
-    echo "::error file=${script}::${script} --help failed with exit ${rc} (runtime fault static checks miss, TOOL-012)"
+    echo "::error file=${script}::${script} --help failed with exit ${rc} (runtime fault static checks miss)"
     printf '%s\n' "$output" | sed 's/^/    | /'
     failures=$((failures + 1))
   fi
@@ -565,7 +565,7 @@ else
   else
     sc_ok "sha256sum -c rejects a tampered binary"
   fi
-  # A sidecar that cannot be written must fail the target (WA-CI-036). Root
+  # A sidecar that cannot be written must fail the target. Root
   # ignores directory permissions, so this check only means something non-root.
   if [ "$(id -u)" -ne 0 ]; then
     mkdir -p "$SC/ro"
@@ -899,7 +899,7 @@ guard_run "refuses a missing binary" 2 "$TB/missing"
 # --- Release agent test-hook guard (#4362) ---
 # assert-no-agent-test-hooks.sh must pass an agent without the test-hook env
 # names and fail on one carrying TERMIHUB_TEST_PARENT_PID (the parent-death
-# watchdog, WA-RS2-003) — the name read from its Rust definition, like the guard.
+# watchdog) — the name read from its Rust definition, like the guard.
 AH="scripts/internal/assert-no-agent-test-hooks.sh"
 ah_name="$(sed -n 's/^pub const PARENT_PID_ENV: &str = "\(.*\)";$/\1/p' \
   agent/src/test_parent_watchdog.rs)"
