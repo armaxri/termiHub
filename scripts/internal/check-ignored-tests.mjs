@@ -14,7 +14,7 @@
 //                                steps (or a script it calls, `via`) must pass
 //                                such a flag outside comments, and they must
 //                                name the test (or its `--test <binary>`).
-//   manual: MT-<AREA>-<n>        a manual-test id defined in docs/testing.md and
+//   manual: MT-<AREA>-<n>        a manual-test id defined in docs/testing/rust.md and
 //                                named in the docstring of a test function in a
 //                                guided-manual (`pytest.mark.manual`) suite under
 //                                tests/system/tests/, so the release-gate manual
@@ -24,7 +24,7 @@
 //                                test in the same file runs it with --ignored.
 //
 // A bare `#[ignore]` or a reason with no binding fails. So does a test missing
-// from the inventory table in docs/testing.md (between the
+// from the inventory table in docs/testing/rust.md (between the
 // `ignored-tests:begin` / `ignored-tests:end` markers), or a stale row there.
 //
 // Usage: node scripts/internal/check-ignored-tests.mjs [--root <repo-dir>]
@@ -59,7 +59,7 @@ export const LANES = {
 /** A test-runner flag that runs ignored tests (libtest or nextest). */
 const IGNORED_FLAG = /--(?:ignored|include-ignored|run-ignored)\b/;
 
-const DOCS = "docs/testing.md";
+const DOCS = "docs/testing/rust.md";
 const GUIDED_DIR = "tests/system/tests";
 const BEGIN = "<!-- ignored-tests:begin -->";
 const END = "<!-- ignored-tests:end -->";
@@ -282,7 +282,7 @@ export function laneSelects(text, file, test) {
   return binary !== null && new RegExp(`--test\\s+${binary[1]}\\b`).test(text);
 }
 
-/** `file::test` keys of the inventory table rows in docs/testing.md. */
+/** `file::test` keys of the inventory table rows in docs/testing/rust.md. */
 export function inventoryRows(docsText) {
   const start = docsText.indexOf(BEGIN);
   const end = docsText.indexOf(END);

@@ -18,7 +18,7 @@
 # dev.local.json keys (compose_project, test_port_offset) and apply the same
 # defaults. Precedence per value: an already-set environment variable wins, then
 # dev.local.json, then the built-in default (which reproduces single-checkout
-# behaviour). See docs/testing.md → "Parallel test isolation".
+# behaviour). See docs/testing/parallel-isolation.md → "Parallel test isolation".
 
 _thdl_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 _thdl_file="$_thdl_root/dev.local.json"

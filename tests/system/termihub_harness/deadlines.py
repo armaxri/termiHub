@@ -16,7 +16,7 @@ from a single fast run, and never below observed max × ``HEADROOM``.
 lines of the System-Test Harness integration lane — 10 macOS, 10 Windows and
 11 Linux jobs of system-integration.yml, 2026-09-30 → 2026-10-06 — plus the 30
 serial display-critical jobs of the same runs; full table in the #3663 PR and in
-``docs/testing.md`` → "Harness deadlines"). Only *completed* samples count
+``docs/testing/system-harness.md`` → "Harness deadlines"). Only *completed* samples count
 towards a max (the timing summary excludes expired ones), and ops that time out
 because the feature is broken are left at their serial budget, not raised:
 

@@ -801,7 +801,7 @@ def _ensure_services(host_services_and_ports, *, label):
     Session-scoped callers share the (slow, image-building) bring-up. Requesting
     such a fixture before the per-class app fixture means the suite **skips before
     even launching the app** when no container runtime is available. Containers
-    are left running afterward (shared fixtures, like ``scripts/test-system.sh``).
+    are left running afterward: they are shared across suites and runs.
 
     ``host_services_and_ports`` is an iterable of ``(host, service, port)`` so a
     fixture can target whichever host its ports are published on; ``label`` only

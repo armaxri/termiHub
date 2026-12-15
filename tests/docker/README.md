@@ -25,7 +25,7 @@ docker compose -f tests/docker/docker-compose.yml down
 > `TERMIHUB_TEST_*_PORT` vars (the test scripts export them from `dev.local.json`
 > via `scripts/internal/dev-local-env.sh`) to namespace and offset them — then the
 > `docker exec` / `ssh` examples below target `<project>-…` containers. See
-> [`docs/testing.md`](../../docs/testing.md) → _Parallel test isolation_.
+> [`docs/testing/parallel-isolation.md`](../../docs/testing/parallel-isolation.md) → _Parallel test isolation_.
 
 ## Podman
 
@@ -123,7 +123,7 @@ cat /home/testuser/marker.txt  # Should print: JUMPHOST_TARGET_REACHED
 The `ssh-x11` container (host port `2208`) enables SSH X11 forwarding and ships
 `xeyes` / `xclock` / `xdpyinfo` plus two helper scripts for verifying the
 forwarded-GUI path. It backs the X-server provisioning epic (#1047); see
-[`docs/testing.md`](../../docs/testing.md) → _X11 / GUI forwarding_ for the full
+[`docs/testing/manual.md`](../../docs/testing/manual.md) → _X11 / GUI forwarding_ for the full
 cross-platform manual matrix. The integration-fixtures workflow runs
 `render-check.sh` over a termiHub SSH session
 (`core/tests/ssh_x11.rs::x11_fixture_render_check_maps_a_window`), and runs
@@ -391,7 +391,7 @@ the fixture or the helper is missing (hard-fails under `TERMIHUB_REQUIRE_DOCKER=
 `termihub-polkit-probe` workspace member for Linux, builds a Debian image with a
 system bus + `polkitd` + `pkttyagent`, and runs `polkit/scenarios.sh` in it
 against the shipped `com.termihub.app.policy` (#3553). See
-[`docs/testing.md`](../../docs/testing.md) → _Linux polkit D-Bus path_.
+[`docs/testing/native-lanes.md`](../../docs/testing/native-lanes.md) → _Linux polkit D-Bus path_.
 
 ## Requirements
 

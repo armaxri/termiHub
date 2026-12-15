@@ -5,7 +5,7 @@ Helper scripts for common development tasks. Each script has a `.sh` (Unix/macOS
 | Script                    | What it does                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `setup`                   | Install all dependencies and do an initial build                                                                                                                                                                                                                                                                                                                                                                             |
-| `dev`                     | Start the app in dev mode with hot-reload; accepts an optional port argument (default 1420)                                                                                                                                                                                                                                                                                                                                  |
+| `dev`                     | Start the app in dev mode with hot-reload; accepts an optional port argument (default: this checkout's `dev_port` from `dev.local.json`, else 1420)                                                                                                                                                                                                                                                                          |
 | `build`                   | Build the app for production (creates platform installer); on macOS also cross-compiles agent for Linux x86_64 + aarch64                                                                                                                                                                                                                                                                                                     |
 | `test`                    | Run all unit tests (frontend + backend + agent)                                                                                                                                                                                                                                                                                                                                                                              |
 | `coverage`                | Unified whole-app coverage — runs frontend (vitest/v8) + Rust (cargo-llvm-cov), merges both lcov files, and prints ONE repo-wide number, then fails on a per-component coverage drop vs `scripts/coverage-baseline.json` (ratchet). `--update-baseline` raises the baseline. Needs `cargo-llvm-cov`. `--dry-run` skips the heavy runs and only exercises the merge/summary                                                   |
@@ -41,7 +41,7 @@ Helper scripts for common development tasks. Each script has a `.sh` (Unix/macOS
 cp default.dev.local.json dev.local.json   # per-checkout config (gitignored)
 # Edit dev.local.json: distinct dev_port + compose_project + test_port_offset.
 # This also isolates the test environments (Docker, serial, E2E) so several
-# checkouts can run all tests at once — see docs/testing.md "Parallel test isolation".
+# checkouts can run all tests at once — see docs/testing/parallel-isolation.md "Parallel test isolation".
 
 # Before pushing
 ./scripts/format.sh
@@ -67,9 +67,6 @@ REM Per-machine comprehensive system tests (Windows — cmd.exe)
 scripts\test-system-windows.cmd                                          REM Full run
 scripts\test-system-windows.cmd --skip-unit                              REM Integration tests only
 scripts\test-system-windows.cmd --skip-integration                       REM Unit tests only (Podman — no docker buildx)
-
-REM Simple general dispatcher (also callable from cmd.exe)
-scripts\test-system.cmd                                                  REM Delegates to test-system-windows.sh
 ```
 
 ```bash
@@ -113,12 +110,4 @@ disable every hook for a shell session with `export TERMIHUB_SKIP_HOOKS=1`.
 
 ## Internal helpers
 
-The `internal/` subdirectory contains scripts that are **not** intended for direct use. They are invoked by other scripts or by tooling. See [`internal/README.md`](internal/README.md) for details.
-
-| File                                | Used by                                  | Purpose                                                                                        |
-| ----------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `internal/autoformat.sh`            | `.claude/settings.json` PostToolUse hook | Auto-format a single edited file (Prettier / rustfmt) and refresh the `data-testid` catalog    |
-| `internal/regen-testid-catalog.mjs` | `internal/autoformat.sh`                 | Regenerate the `data-testid` catalog when a source `.tsx` with a `data-testid` changes (#1084) |
-| `internal/kill-port.cjs`            | `dev.sh` / `dev.cmd`                     | Kill any process occupying the Vite dev server port                                            |
-| `internal/dev-local.mjs`            | `vite.config.ts` / `internal/tauri.mjs`  | Resolve this checkout's `dev_port` from `dev.local.json` (Node half of the resolver) (#1588)   |
-| `internal/tauri.mjs`                | `pnpm tauri`                             | Point `tauri dev` at this checkout's `dev_port`; pass every other subcommand through (#1588)   |
+The `internal/` subdirectory contains scripts that are **not** intended for direct use. They are invoked by other scripts, by CI or by tooling. [`internal/README.md`](internal/README.md) lists each helper, its caller and its purpose.

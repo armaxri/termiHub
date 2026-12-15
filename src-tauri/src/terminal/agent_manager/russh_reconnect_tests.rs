@@ -1403,9 +1403,8 @@ async fn reconnect_agent_reestablishes_russh_transport_and_drives_fresh_create()
 /// is CONTINUED — same session id, same live process — after the backend
 /// re-establishes the transport. It must not restart (counter back to 0) or pause
 /// (counter unchanged). This is the automated form of the reconnect grade's
-/// headline check — now also driven end-to-end through the UI by the
-/// `test_agent_reconnect_ui.py` bridge system-test (#2574), which retired the
-/// manual `verify-agent-reconnect.sh` operator harness.
+/// headline check, which the `test_agent_reconnect_ui.py` bridge system-test
+/// also drives end-to-end through the UI.
 ///
 /// Distinct from `..._drives_fresh_create` above: that kills the whole sshd tree,
 /// taking the setsid'd daemon with it (#2508/#995), so it can only prove

@@ -6,13 +6,13 @@ processes. They run identically on Linux, Windows, and macOS — including macOS
 where the WebDriver-based E2E path cannot (no WKWebView driver; see ADR-5).
 
 This is the Python side of the test architecture: a black-box client of the app
-over the bridge protocol (issue #801). The bridge command vocabulary is the
+over the bridge protocol. The bridge command vocabulary is the
 contract, kept in parity with the TypeScript dispatcher (`src/testbridge/`). See
 [`docs/test-bridge.md`](../../docs/test-bridge.md) for the protocol.
 
-> For the **run / implement / analyze iteration loop** and the tooling
-> improvement roadmap, see
-> [`docs/system-test-local-workflow.md`](../../docs/system-test-local-workflow.md).
+> For the **run / implement / analyze iteration loop**, see
+> [Development loop](#development-loop) below. Which test layer to use and how
+> the lanes run in CI is in [`docs/testing.md`](../../docs/testing.md).
 
 ## Layout
 
@@ -360,7 +360,7 @@ Any crash of the app under test fails the run, even when a rerun passed (#6370):
 an abnormal exit, a macOS crash report, the app's own crash report or a panic in
 the app log. The terminal summary names the test, the attempt and the report,
 and the reports are copied to `artifacts/crashes/`. See
-[docs/testing.md](../../docs/testing.md#crash-guard-6370).
+[docs/testing/ci.md](../../docs/testing/ci.md#crash-guard).
 
 ## Useful flags
 
@@ -375,6 +375,99 @@ and the reports are copied to `artifacts/crashes/`. See
 
 The quickest daily loop is `pytest -m "not integration"` (instant, no build); run
 the full `pytest` after a `tauri build` when you want the real-app lifecycle check.
+
+## Development loop
+
+An integration test can only be _executed_ against a built test app, with the
+Docker fixtures it needs up. Everything else in the loop takes seconds:
+
+```mermaid
+flowchart LR
+    A[Build the test app once] --> B[Bring up only the<br/>needed Docker fixtures]
+    B --> C[Author / edit test]
+    C --> D[collect-only preflight]
+    D --> E[Run one targeted test<br/>-x -s, --delay4user to watch]
+    E -->|fail| F[Analyze: state dump,<br/>terminal buffer, app logs]
+    F --> C
+    E -->|pass| G[Widen: run the<br/>full suite]
+    C -->|frontend testid change| A
+```
+
+### Run
+
+Once per session, from the repo root:
+
+```sh
+scripts/internal/build-system-test-app.sh            # add --debug for a faster build
+cargo build --release -p termihub-agent              # only for agent tests
+docker compose -f tests/docker/docker-compose.yml up -d ssh-password ssh-keys
+```
+
+The test flags the build script sets are required: the test bridge and its CSP
+relaxation are compiled out of a plain release build, so a bare
+`pnpm tauri build` cannot be driven. The harness also brings fixtures up on
+demand, but starting them by hand keeps the first test from paying the image
+build and leaves them warm: the harness never tears them down between runs, so
+only the app relaunches, once per suite class.
+
+Then iterate from `tests/system`:
+
+```sh
+./pytest.sh -m integration -k sftp_infra -x -s
+./pytest.sh tests/test_sftp_infra.py::TestSftpInfra::test_sftp_lists_remote_files -s
+./pytest.sh --lf
+```
+
+- **`-k <substr>`** or a full **node id** runs exactly one suite or test.
+- **`-x`** stops at the first failure, so you read one error, not twenty.
+- **`-s`** streams the app's own stdout (`Spawning local shell`, bridge connect
+  lines): the quickest sign that the app actually did something.
+- **`--lf`** / **`--ff`** replay just the last failures while you fix them.
+- **`--delay4user`** turns on the `self.delay4user(...)` sleeps so you can
+  follow each step by eye (see [Watch-along mode](#watch-along-mode---delay4user)).
+
+### Implement
+
+1. **Reuse mixins.** `termihub_harness/ui/` already drives terminals, tabs,
+   the sidebar, connections, SSH, SFTP, the local file browser, the Monaco
+   editor, credentials, monitoring and settings. A suite lists the mixins it
+   uses ahead of `SystemTest` in its bases; the closest existing test is the
+   best template (for example `test_ssh_sftp_cwd.py` for SFTP-browser flows).
+2. **Verify every `data-testid` against current source.** Many are dynamic
+   (`${prefix}-download`, `file-row-${name}`), so grep the template and the
+   prefix, not only the literal. Where the app lacks a stable id the test needs,
+   add one rather than scraping the DOM (see
+   [the catalog](#confirming-a-data-testid--the-catalog)).
+3. **Assert on store state, not pixels.** Prefer `driver.get_state("dot.path")`
+   (`editorStatus`, `editorDirtyTabs`, `terminalExitedTabs`) and
+   `read_terminal()` (logical lines, not canvas scraping) over visual checks.
+4. **Preflight with `--collect-only`** after every edit: it catches import
+   errors, a bad mixin name, a typo'd fixture and MRO mistakes in milliseconds,
+   without a build.
+5. **A step only a person can check** (an OS-native dialog, a visual judgement)
+   becomes a guided-manual test (see [Guided-manual tests](#guided-manual-tests---manual)),
+   so coverage is never silently lost.
+
+### Analyze
+
+When a targeted run fails, check these in order of cost:
+
+| Signal                       | How                                              | Tells you                                              |
+| ---------------------------- | ------------------------------------------------ | ------------------------------------------------------ |
+| The assertion + `what=` text | `wait(..., what="the SFTP browser path")`        | _which_ condition timed out, in words                  |
+| App stdout                   | `-s`                                             | did the app boot, connect the bridge, spawn the shell? |
+| Store snapshot               | `self.driver.get_state()` (no path = whole tree) | the exact app state at the point of failure            |
+| Terminal buffer              | `self.driver.read_terminal()`                    | what the shell actually printed                        |
+| Element presence             | `self.driver.exists(testid)` / `get_text`        | is the id wrong or renamed, or just not there yet?     |
+| Step-by-step replay          | `--delay4user -s`                                | _where_ in the flow the UI diverges, by eye            |
+| Failure artifacts            | `tests/system/artifacts/`                        | screenshot, terminal text and app log of the failure   |
+
+- A `BridgeError` inside `wait()` (for example "no active terminal") usually
+  means **not ready yet**; `wait()` already retries it. A genuine timeout means
+  the predicate never became true: dump `get_state()`.
+- "Element not found" is almost always a **stale or dynamic test id**: confirm
+  it in `src/**` and check whether it is name-suffixed.
+- Re-run with `--lf -x` while fixing; widen back to the suite once green.
 
 ## Writing a new test
 
@@ -515,7 +608,7 @@ still degrade to a skip. The nightly lanes additionally fail on any skip their
 committed allowlist ([`skip-allowlist.d/`](skip-allowlist.d/), one JSON
 fragment per file) does not expect, or more skips than a lane's summed budget —
 see `termihub_harness/skip_guard.py` and
-[Adding an allowlisted skip](../../docs/testing.md#adding-an-allowlisted-skip-5033).
+[Adding an allowlisted skip](../../docs/testing/ci.md#adding-an-allowlisted-skip).
 
 **Docker or Podman** — the runtime is detected like `scripts/test-system-linux.sh`:
 a `CONTAINER_CMD` env override wins; otherwise Docker is preferred and Podman is
@@ -624,9 +717,7 @@ A `manual-<ts>-<platform>-<arch>.{json,md}` report (pass/fail/skip + notes,
 platform, timestamps) is written to [`tests/reports/`](../reports/) at the end of
 the session. Copy an existing suite such as
 [`tests/test_guided_look_and_feel.py`](tests/test_guided_look_and_feel.py) as a
-template. This replaced
-the standalone YAML runner (`scripts/test-manual.py` + `tests/manual/*.yaml`),
-retired in #919; every manual test now lives here.
+template. Every manual test lives here.
 
 Tips:
 
@@ -653,8 +744,8 @@ also written into the failure-artifact bundle as `screenshot.png`.
 
 UI elements with UUID `data-testid`s (connections, folders) are resolved by
 **name** through `getState` via the `termihub_harness.ui` helpers (`find_connection`,
-`find_folder`) and the `ConnectionsUi` suite mixin — the bridge-native analog of
-the old WebdriverIO find-by-title lookups. Tab lookups use the `TabsUi` mixin's
+`find_folder`) and the `ConnectionsUi` suite mixin — find-by-name for
+ids that are not stable. Tab lookups use the `TabsUi` mixin's
 `find_tab` / `tab_count`.
 
 ## Orchestration

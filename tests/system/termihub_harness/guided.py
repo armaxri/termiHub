@@ -258,12 +258,12 @@ def _ignored_core_test_command(feature: str, test: str) -> list[str]:
 
 
 def podman_machine_smoke_command() -> list[str]:
-    """The cargo invocation docs/testing.md gives for MT-RUST-01, run from the repo root."""
+    """The cargo invocation docs/testing/rust.md gives for MT-RUST-01, run from the repo root."""
     return _ignored_core_test_command("docker", PODMAN_MACHINE_SMOKE_TEST)
 
 
 def serial_usb_identity_command() -> list[str]:
-    """The cargo invocation docs/testing.md gives for MT-RUST-02, run from the repo root.
+    """The cargo invocation docs/testing/rust.md gives for MT-RUST-02, run from the repo root.
 
     The test only enumerates the serial ports and reads their USB identity; it
     never opens a port.
