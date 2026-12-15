@@ -11,6 +11,8 @@ use super::*;
 
 use termihub_core::protocol::methods::{ConnectionReconnectNotification, SessionReconnectStatus};
 
+use crate::agents_projection::store::AgentSession;
+use crate::agents_projection::AgentsStore;
 use crate::session::manager::AgentHostedSession;
 use crate::session_projection::projection::close_agent_reconnecting_session;
 use crate::terminal::agent_manager::fold_reconnect_hosted_sessions;
@@ -26,6 +28,7 @@ struct Rig {
     store: Arc<SessionLifecycleStore>,
     scheduler: Arc<ManualScheduler>,
     hosted: Vec<AgentHostedSession>,
+    agents: Arc<AgentsStore>,
 }
 
 impl Rig {
@@ -50,6 +53,28 @@ impl Rig {
             .register_region(SESSION_LIFECYCLE_REGION, store.snapshot());
         let projector = projection.projector.clone();
         handle.manage(projection);
+
+        // The agents region lists `agent-1`'s session, as after its
+        // `session.list` (#7622).
+        let agents = Arc::new(AgentsStore::new());
+        agents.add(
+            "agent-1",
+            "Agent One",
+            serde_json::json!({}),
+            serde_json::json!({}),
+        );
+        agents.set_sessions(
+            "agent-1",
+            vec![AgentSession {
+                session_id: "remote-0".into(),
+                title: "serial".into(),
+                session_type: "serial".into(),
+                status: "running".into(),
+                attached: true,
+                definition_id: None,
+            }],
+        );
+        handle.manage(agents.clone());
 
         let scheduler = Arc::new(ManualScheduler::default());
         let store_for_publish = store.clone();
@@ -85,7 +110,20 @@ impl Rig {
             store,
             scheduler,
             hosted,
+            agents,
         }
+    }
+
+    /// The agent session ids the agents region lists for `agent-1`.
+    fn listed_sessions(&self) -> Vec<String> {
+        self.agents.snapshot()["sessions"]["agent-1"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|s| s["sessionId"].as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// The agent reports `status` (sequence `seq`) for remote-0.
@@ -209,6 +247,33 @@ fn stop_closes_the_agent_session_so_the_agent_stops_reopening() {
         vec![vec!["agent-1".to_string(), "remote-0".to_string()]]
     );
     assert_eq!(rig.store.status(TAB), Some(SessionStatus::Disconnected));
+}
+
+/// #7622: a stopped serial session leaves "Active sessions" like a closed
+/// SSH or telnet one, instead of staying listed while its tab says "Session
+/// ended".
+#[test]
+fn stop_drops_the_closed_session_from_the_agent_list() {
+    let rig = Rig::new();
+    assert_eq!(rig.listed_sessions(), vec!["remote-0".to_string()]);
+    rig.notify(1, waiting(0, 1000));
+
+    let to_close = rig
+        .store
+        .agent_reconnect_session(TAB)
+        .expect("an agent-owned loop names its session");
+    rig.store.cancel_reconnect(TAB);
+    close_agent_reconnecting_session(&rig.handle, to_close);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !rig.listed_sessions().is_empty() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the stopped session must leave the agent's list, still {:?}",
+            rig.listed_sessions()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
 }
 
 #[test]
