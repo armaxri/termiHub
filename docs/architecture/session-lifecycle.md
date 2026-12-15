@@ -221,7 +221,7 @@ Unlisted (phase, event) pairs are no-ops — a stray event cannot corrupt the lo
 Notably `Drop` from `Waiting`/`Connecting` is ignored (the loop already runs), and
 `Attempt` / `Success` / `Failure` outside their expected phase do nothing. The
 store's `reconnect_attempt` / `reconnect_failed` / `reconnect_auth_failed` methods
-add a **still-current-run guard** (TBE-011): they act only when the phase is
+add a **still-current-run guard**: they act only when the phase is
 `Connecting`, so a stale outcome arriving after the loop was cancelled/superseded
 never re-animates a stopped tab.
 

@@ -1741,7 +1741,7 @@ keep their buffer). The value is clamped to the agent's hard cap, and `0` is flo
 
 ### `agent.request_update`
 
-Request a **coordinated agent update** (SI-5). The agent broadcasts an [`agent.update_pending`](#agentupdate_pending) notification to every **other** client attached to the same host, gives them up to 10 seconds to disconnect cleanly, and then applies the update through exactly the same path as [`agent.request_deferred_update`](#agentrequest_deferred_update) — including its guarantee that active sessions are never interrupted.
+Request a **coordinated agent update**. The agent broadcasts an [`agent.update_pending`](#agentupdate_pending) notification to every **other** client attached to the same host, gives them up to 10 seconds to disconnect cleanly, and then applies the update through exactly the same path as [`agent.request_deferred_update`](#agentrequest_deferred_update) — including its guarantee that active sessions are never interrupted.
 
 The difference between the two methods is the courtesy window, not the apply: `agent.request_deferred_update` updates without telling other hosts, `agent.request_update` tells them first. Neither cuts them off — see [`agent.update_pending`](#agentupdate_pending).
 
@@ -1815,7 +1815,7 @@ guards pass immediately before the swap: the path is confined to the agent's sta
 locations, its bytes match `expectedSha256`, and a
 detached Ed25519 signature verifies against a public key compiled into the agent.
 
-**Private staging (AGT2-002).** The only staging location is the agent's own
+**Private staging.** The only staging location is the agent's own
 `<config>/updates` directory (`$XDG_CONFIG_HOME/termihub-agent/updates`, else
 `~/Library/Application Support/termihub-agent/updates` on macOS, else
 `~/.config/termihub-agent/updates`). The desktop uploads a coordinated push into a fresh
@@ -3262,7 +3262,7 @@ Stop periodic monitoring for a host.
 
 ### `connection.processes.list`
 
-List the top processes by CPU (PROD-0028). Scoped by `connection_id`:
+List the top processes by CPU. Scoped by `connection_id`:
 
 | `connection_id`                | Lists processes of                                                            |
 | ------------------------------ | ----------------------------------------------------------------------------- |
