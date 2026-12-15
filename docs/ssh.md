@@ -4,12 +4,23 @@
 
 Pick the **Method** in the connection editor's Authentication group:
 
-- **SSH key** (default) — Provide a path to your private key file. Recommended for frequent connections. termiHub asks for the key's passphrase when the key is encrypted.
+- **SSH key** (default) — Provide a path to your private key file. Recommended for frequent connections. The editor checks the file as you pick it and says which kind of private key it is (a public key or an unknown format is flagged). When the key is encrypted, termiHub asks for its passphrase when you connect. Tick the prompt's save box to keep the passphrase in the credential store, so reconnects and later connects do not ask again; the passphrase is never written to the configuration file. If a saved passphrase stops working, the prompt appears again and the save box replaces the old one once the new passphrase connects.
 - **Password** — termiHub asks for the password when you connect. With **Save credentials** on, the password is kept in the credential store (OS keychain or master-password vault) and used for later connects. Passwords are never stored in the configuration file.
 - **SSH agent** — Use the keys loaded in your local SSH agent (`ssh-agent` via `SSH_AUTH_SOCK`, or the OpenSSH Authentication Agent on Windows).
 - **Keyboard-interactive (OTP / 2FA)** — Answer the server's prompts (one-time codes, 2FA, PAM) in a dialog. termiHub also shows these prompts when a server asks for a second factor after key, agent or password authentication, or offers keyboard-interactive after refusing a password.
 
 **SSH Agent Forwarding** — Turn on **Forward SSH agent** to make your local agent's keys available on the target (and through the jump-host chain), so onward SSH from that host works without copying private keys. It is off by default.
+
+## Jump Hosts
+
+Reach a server behind one or more bastion hosts (like OpenSSH's `ProxyJump`). In the SSH connection editor, turn on **Connect through a jump host**. Each hop takes its settings from one of two sources:
+
+- **Saved connection** — pick another saved SSH connection (listed by folder path). Its host, user, authentication and saved credentials are used for that hop.
+- **Inline configuration** — enter host, port, username and authentication for a one-off gateway that is not worth saving on its own.
+
+Each hop also has an optional connect timeout; empty uses the default SSH connect timeout. **Add another hop** builds a chain: hops run from the outermost (connected first) to the innermost (closest to the target), and the **Connection path** line shows the whole route, for example `You → edge-gateway → internal-bastion → target`. A missing or deleted saved connection, a circular reference, or an inline hop without host or username blocks **Save** with a message naming the hop. More than five hops shows a latency warning.
+
+In the Connections sidebar, a connection that uses jump hosts carries a hop icon; hover it to see the route. Its right-click menu adds **Open jump host terminal** (a shell on the gateway, useful to debug the route) and **Show connection path**. The status bar shows the jump host of the active session. Deleting a connection that other connections use as a jump host warns first. SSH tunnels, the file browser and agent forwarding all work through the chain.
 
 ## Setting Up SSH Keys
 
@@ -64,9 +75,34 @@ X11 forwarding lets you run graphical applications on a remote server and displa
 
 The SSH server must also have `X11Forwarding yes` in `/etc/ssh/sshd_config` and `xauth` installed.
 
+**Local X server setup.** termiHub never ships an X server. When an X11 connection opens and no local X server is reachable, termiHub explains what is missing and installs nothing until you choose **Enable**:
+
+- **Windows** — termiHub installs VcXsrv with winget (one time), then starts and stops it as needed. Without winget, the dialog points you to App Installer in the Microsoft Store, with a manual VcXsrv download as fallback.
+- **macOS** — termiHub installs XQuartz with `brew install --cask xquartz` (macOS asks for your password). Without Homebrew, it opens a terminal tab with the official Homebrew installer, then retries; you can also download XQuartz from xquartz.org.
+- **Linux** — termiHub uses the X server of your desktop session (Xorg or XWayland). When forwarding cannot reach one, it says why: a Wayland session without XWayland, no display at all, or a Flatpak or Snap sandbox that hides the X socket.
+
+An X server that is already running is reused rather than started twice, and every X11 session shares the same one. A running X server is listed in the **Open connections** panel, where you can stop it. **Settings → Advanced → X server** holds two switches: **Provide X server automatically** (on by default on Windows) and **Stop X server when idle**, which stops the X server termiHub started once no connection uses it (on by default).
+
 ## SFTP File Browser
 
 When you click on an SSH terminal tab, the sidebar file browser auto-connects via SFTP. You can browse, upload, download, create, rename, and delete remote files. Edit remote files in the built-in Monaco editor — changes are saved back via SFTP.
+
+### Read-only files and saving with sudo
+
+When you open a remote file you cannot write to, the editor says so before you edit: a **Read-only** badge in the toolbar (its tooltip shows the permissions, for example `-rw-r--r--`) and a banner that explains why a direct save would fail.
+
+- **When the server lets you run commands**, the toolbar's **Save** becomes **Edit with sudo**, which saves through `sudo`. The **Save with sudo** dialog names the host, user and file it writes, and asks for the sudo password; a wrong password can be retried up to three times. **Remember for this session** keeps the password in memory for this tab; when the credential store is unlocked, **Save in credential store** keeps it there (it appears in **Settings → Passwords** as a **Sudo password**). While elevated, a **sudo** badge stays in the toolbar and every save is written with root privileges. If an elevated save fails, your changes are kept and you can retry.
+- **When the server allows only SFTP** (no shell, such as an `internal-sftp` account), there is no sudo path: **Save** stays disabled, and the banner offers **Save a copy…** to a writable remote path, or a download to this computer.
+
+## SSH Tunnels
+
+A tunnel forwards a port through a saved SSH connection, including its jump hosts and proxy. Create one from **Services** in the Activity Bar, from a connection's right-click **New tunnel…**, or from the **SSH tunnels** section of the SSH connection editor. There are three kinds:
+
+- **Local** (`ssh -L`) — a port on this computer reaches something on the server's side, such as a database at `localhost:5432` that only the server can reach.
+- **Remote** (`ssh -R`) — a port on the SSH server reaches something on this computer.
+- **Dynamic** (`ssh -D`) — a SOCKS proxy on this computer (SOCKS5, SOCKS4 and SOCKS4a) sends each connection on through the server.
+
+A tunnel's port is reachable only from the machine it opens on; **Let others reach it** opens it to other hosts. Under **Start**, a tunnel can start when termiHub starts, start when a session to its SSH connection opens (it keeps running after that session closes), and reconnect when the connection drops. Tunnels through the same SSH connection share one SSH session. Each tunnel's **Activity** shows its traffic and, when it fails, why and what to do next (for example, a local port that is already in use).
 
 ## SSH Connection Settings
 

@@ -48,6 +48,38 @@ sequenceDiagram
   the dispatching client show its own change at once; the fold is version-gated and dropped when
   the authoritative diff arrives, so nothing is applied twice.
 
+### Intents, frames and versions
+
+The envelopes are in `src-tauri/src/projection/frame.rs` and do not depend on the transport.
+
+- **Intent**: `{ intentId, kind, payload, clientId }`. `kind` is a dotted `<domain>.<action>`
+  (`tunnel.start`, `layout.moveTab`); the backend validates `payload`.
+- **`IntentAck`** is a receipt, not the result: `accepted` or `rejected` (with an error), plus
+  `produced`, the region versions the intent advanced. The result always arrives as a diff on
+  the region, so a change by one window reaches every other window by the same path.
+- **Frames**: a `SnapshotFrame` carries `{ region, version, view }`; a `DiffFrame` carries
+  `{ region, baseVersion, version, ops }` with `version == baseVersion + 1` and RFC 6902 `add`,
+  `remove` and `replace` ops.
+
+Each region has one monotonic `u64` version. Three rules keep every cache consistent:
+
+1. **Snapshot on attach.** Subscribing registers the subscriber and takes the snapshot under the
+   region lock, so no diff falls between the snapshot and the first streamed diff. A window that
+   joins late gets the current view, not a replay.
+2. **Ordered diffs.** A client applies a diff only when `baseVersion` equals its cached version.
+3. **Resync on gap.** Any other diff is discarded and the client resyncs from a fresh snapshot.
+   Versions are never compared across regions; a recreated region starts again from a snapshot.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Attaching: subscribe(region)
+    Attaching --> Live: snapshot at V
+    Live --> Live: diff base V → V+1, applied
+    Live --> Gap: diff base ≠ cached version
+    Gap --> Live: resync, snapshot at W
+    Live --> [*]: unsubscribe
+```
+
 ## Regions
 
 | Region                      | Scope             | Owner                                          | Written by                                                         |

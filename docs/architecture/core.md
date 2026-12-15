@@ -147,7 +147,19 @@ flowchart LR
   (`isFieldVisible`) replay the same golden vectors (`core/tests/fixtures/golden/schema_defaults/`).
 - **Validation**: the frontend turns the schema into a zod schema (`settingsSchemaToZod.ts`) for
   inline errors; core validates again at connect.
-- **Expansion**: fields declare whether `${VAR}` and `~` are expanded. WSL fields never are; see
-  [ADR-8](../architecture.md#adr-8-schema-driven-connection-settings).
+- **Expansion**: fields declare whether `${VAR}` and `~` are expanded (`expand_config_value` in
+  `core/src/config/`, run at connect against the host's home and environment). WSL fields never
+  are; see [WSL settings are literal](#wsl-settings-are-literal).
 - Agent-reported types arrive with their schemas over the protocol, so the same renderer serves
   them.
+
+### WSL settings are literal
+
+The WSL backend (`core/src/backends/wsl.rs`) passes its values to the distribution unchanged:
+**Starting directory** goes to `wsl.exe --cd`, the initial command as typed, and environment
+variables verbatim, shared into Linux by listing their names in `WSLENV`. termiHub expands no
+`~` or `${VAR}` in them, and the WSL schema advertises no expansion. Host-side expansion would
+resolve against Windows (`USERPROFILE`, the Windows environment) and turn a Linux path into a
+Windows one; `wsl --cd` and the login shell resolve `~` and variables inside the distribution.
+A starting directory that does not exist in the distribution starts the shell in the home
+directory instead of failing the launch.

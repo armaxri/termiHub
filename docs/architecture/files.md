@@ -39,9 +39,12 @@ flowchart LR
     Q <-->|transfers.json| PERSIST[persist + relaunch<br/>src-tauri/src/files/transfer/]
 ```
 
-- **States**: queued, active, paused, completed, failed (auto-retry up to 3 times with exponential
-  backoff), cancelled. Generic commands drive it: `transfer_pause`, `transfer_resume`,
-  `transfer_cancel`, `transfer_retry`.
+- **States** follow the [transfer state machine](#transfer-state-machine). Generic commands drive
+  it: `transfer_pause`, `transfer_resume`, `transfer_cancel`, `transfer_retry`.
+- **Scheduling.** Transfers queue per session in FIFO order, two active at a time by default
+  (`DEFAULT_MAX_CONCURRENT`, `scheduler.rs`). Progress events are throttled to one per 100 ms and
+  carry an ETA. An attempt that moves no bytes for 60 s (`STALL_TIMEOUT`) is abandoned as stalled
+  and retried.
 - **UI.** The `TransferQueue` panel (`src/components/TransferQueue/`), docked above the status
   bar, is the one list of transfers; it collapses into a status-bar indicator once everything has
   finished. A finished download offers "Reveal in Finder" (per-platform wording).
@@ -64,6 +67,77 @@ flowchart LR
   (`src/hooks/sessionFolderPaste.ts`) record a folder-paste manifest in `transfers.json` until the
   whole folder lands. A manifest left over at launch becomes a notice whose Retry resumes the
   paste, skipping files the destination already holds with the same size.
+
+### Transfer state machine
+
+The states and transitions are a pure module with no I/O (`core/src/files/transfer/state.rs`), so
+every valid and invalid transition is unit-tested without a server.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Active: slot free
+    Active --> Paused: pause
+    Active --> Completed: done
+    Active --> Failed: error
+    Active --> Cancelled: cancel
+    Paused --> Queued: resume
+    Paused --> Cancelled: cancel
+    Failed --> Queued: retry (auto or manual)
+    Failed --> Cancelled: cancel
+    Completed --> [*]
+    Cancelled --> [*]
+```
+
+- **Resume re-queues.** A paused transfer releases its concurrency slot, so resuming returns it to
+  `Queued` and the scheduler may start another queued transfer first.
+- **Retry budget.** A transfer gets 3 attempts (`MAX_RETRIES`). After a failed attempt the executor
+  waits 1 s, then 2 s (`retry.rs`, cancellable), and re-queues it; `Failed` carries the attempt
+  count, so the row shows `failed (n/3)`. After the third failure only a manual Retry re-queues it.
+- `Completed` and `Cancelled` are terminal. The state crosses to the frontend as a lowercase string
+  in the `transfer-progress` payload.
+
+## SFTP sessions
+
+An SSH session's file browser (`SftpFileBrowser`, `core/src/backends/ssh/`) is the SFTP session:
+there is no separate SFTP connection that could outlive its tab.
+
+- **Browsing** shares one SFTP channel on the session's SSH connection.
+- **Each transfer attempt** opens its own SFTP channel on that connection
+  (`core/src/files/transfer/sftp.rs`), so browsing stays responsive while a transfer runs, and a
+  broken channel is replaced on the next attempt.
+- **Open Connections** lists every in-flight transfer with a Cancel.
+- **Quit** cancels every in-flight transfer before the sessions close
+  (`TransferRegistry::cancel_all`), so no half-written file keeps a channel open during teardown.
+  The quit sweep marks the queue as tearing down, so the persisted records stay resumable.
+
+## Read-only files and sudo save
+
+The editor detects a read-only remote file when it opens it, and can save it with `sudo` over the
+same SSH connection.
+
+- **Detection.** `FileEntry.writable` is a hint from the permission bits: `Some(false)` only when no
+  write bit is set at all, because SFTP reports no uid/gid. The editor also runs
+  `session_check_writable`, which opens the file for writing without truncating it and closes it
+  again. A denied open marks the file read-only (badge and banner); an unknown result keeps the
+  normal save, which offers **Retry with sudo** if the write fails.
+- **Capability.** `session_has_exec_capability` reports whether the connection can open an exec
+  channel. SFTP-only and relayed connections cannot, so they get no sudo option. FTP has no
+  elevated save.
+- **Elevated save** (`session_write_file_elevated`, `core/src/backends/ssh/sftp_ops.rs`): the
+  content is written to a temporary file over SFTP. An exec channel then runs
+  `env LC_ALL=C LANG=C LANGUAGE= sudo -k -S -p <unique prompt> /bin/sh -c <fixed script>`, with the
+  temporary and destination paths passed as arguments, never interpolated. The script prints an
+  authorization marker, rewrites the destination with `cat tmp > dest` (keeping its owner, mode
+  and ACLs) and removes the temporary file, also on failure. The password goes to stdin only.
+- **Result classification** is locale-independent: the marker plus exit 0 is success; the unique
+  prompt appearing twice means a wrong password (re-promptable); once means the user may not run
+  the command; exit 127 means `sudo` is missing; `requiretty` gets its own message.
+- **Password reuse.** After a successful elevated save the editor stays in elevated mode and can
+  keep the password in memory for that editor. With the credential store unlocked, the password
+  can be saved as a `SudoPassword` credential keyed by the host label (`user@host:port`, see
+  [Credentials](credentials.md#credential-types)). A stored password the host rejects is kept and
+  the user is prompted.
 
 ## Safe replacement
 
@@ -110,15 +184,20 @@ Transfers survive an app restart (`src-tauri/src/files/transfer/`, `transfers.js
 
 ## FTP client
 
-The `ftp` connection type (`core/src/backends/ftp/`, concept
-[`ftp-client.html`](../concepts/implemented/ftp-client.html)) is a file-only session: no terminal,
-`write`/`resize` are no-ops, and `file_browser()` returns its `FtpFileBrowser`. It is distinct
-from the SFTP browser and from the embedded FTP **server** (see [Services](services.md)).
+The `ftp` connection type (`core/src/backends/ftp/`) is a file-only session: it reports the
+capability `terminal: false`, `write`/`resize` are no-ops, and `file_browser()` returns its
+`FtpFileBrowser`. A connection whose type reports `terminal: false` opens a file-browser tab
+(`FileBrowserTab`) instead of a terminal; nothing in the frontend is specific to FTP. It is
+distinct from the SFTP browser and from the embedded FTP **server** (see [Services](services.md)).
 
 - Built on `suppaftp` on the tokio runtime, with FTPS through rustls: explicit (`AUTH TLS` on 21) or implicit (990), passive or active data connections, binary or ASCII mode.
 - Listing tries `MLSD` and falls back to `LIST` with multi-format parsers (`listing_parser.rs`).
-- Robustness (`reconnect.rs`): `NOOP` keep-alive, control-channel reconnect with the per-operation
-  retry override, `EPSV` → `PASV` fallback.
+- Listing names decode as UTF-8 with a Latin-1 fallback, so no byte is lost.
+- Robustness (`reconnect.rs`): a `NOOP` keep-alive (`keepAliveSecs`, default 60 s, `0` turns it
+  off), control-channel reconnect with the per-operation retry override (see
+  [Sessions](sessions.md#policy)), `EPSV` → `PASV` fallback.
+- Anonymous login sends the user `anonymous` with the password `anonymous@termihub`; the editor
+  then hides the username and password fields.
 - Passwords resolve through the credential store like SSH and never reach `connections.json` or
   logs. A plain-FTP connection shows an insecure-connection warning first
   (`src/utils/ftpSecurity.ts`), with FTPS offered.

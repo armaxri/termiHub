@@ -82,6 +82,63 @@ sequenceDiagram
   (`src-tauri/src/tunnel/connection_refs.rs`).
 - **Reconnect** follows the shared policy (see [Sessions](sessions.md#policy)).
 
+### Tunnel lifecycle
+
+A supervisor task per running tunnel watches the pooled SSH session's liveness and the forwarder's
+accept loop; either ending means the tunnel is down.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Disconnected
+    Disconnected --> Connecting: Start
+    Connecting --> Connected: forwarder bound
+    Connecting --> Error: bind or sign-in failed
+    Connecting --> Disconnected: Stop
+    Connected --> Reconnecting: session died, reconnect on
+    Connected --> Error: session died, reconnect off
+    Reconnecting --> Connecting: backoff elapsed
+    Reconnecting --> Error: attempts used up
+    Reconnecting --> Disconnected: Stop
+    Connected --> Disconnected: Stop
+    Error --> Connecting: Start / Retry
+    Error --> Disconnected: Stop
+```
+
+- The manager keeps the last error per tunnel until a successful start, a stop or a retry, so the
+  `Error` state and its reason survive a window reload.
+- Stop always wins: it cancels a pending reconnect before the next attempt. App shutdown cancels
+  every reconnect loop.
+- When a pooled session dies, every tunnel on it goes down; each supervisor drops its pool guard,
+  so the session is closed once.
+- Agent-hosted tunnels add `Waiting`, `Stopping` and `NotReachable` (see
+  [Services on agents](#services-on-agents)); `missingConnection` is described above.
+
+### Tunnel endpoints
+
+"Local" and "remote" keep their SSH meaning: they are relative to the **tunnel host**, the machine
+that runs the SSH client. That is this computer or, for a tunnel stored on an agent, the agent.
+The listen socket of a local or dynamic forward is on the tunnel host; that of a remote forward is
+on the SSH server, and its target is resolved from the tunnel host. The agent reports where its
+socket ended up as `reachableFrom` (`agentOnly`, `agentLan`, `sshServer`); the full rules are in
+[Remote protocol → Agent-hosted tunnels](../remote-protocol.md#agent-hosted-tunnels-tunnel).
+
+An agent-hosted local or dynamic forward bound to loopback is reachable only from the agent. It is
+allowed, and the bind is never widened by itself. The tunnel editor shows a non-blocking note with
+two fixes: widen the bind, or chain a hop to this computer.
+
+**Chained hop.** Chaining (`src/utils/tunnelChain.ts`) creates a **companion**: a tunnel on this
+computer, always a local forward, whose SSH connection is the one that reaches the agent and whose
+target is the parent's loopback port on the agent. It listens on this computer's `127.0.0.1` at
+the parent's port, so `localhost:<port>` works here and nothing is exposed on the agent's network.
+
+- The link is stored only on the companion (`companionOf`, id `<parent>-hop`); chaining twice
+  never creates a second companion.
+- The companion runs only while its parent is `Connected` (`companion_action` in
+  `tunnel_manager.rs`): it starts when the parent connects and is stopped when the parent leaves
+  `Connected`, except for `NotReachable`, where the parent may still forward.
+- Stopping the parent stops the companion first; deleting the parent deletes the companion.
+  Deleting the companion removes only the link.
+
 ## Embedded servers
 
 `core/src/embedded_servers/` provides HTTP (axum + tower-http), FTP (libunftp behind a front
@@ -94,6 +151,8 @@ traffic is published once a second.
   (`confine.rs`); TFTP uploads use the same partial-then-rename as transfers.
 - Per-client limits, an auth guard and an access log are shared (`client_limits.rs`,
   `auth_guard.rs`, `activity.rs`).
+- Saved servers live in `embedded_servers.json`; their passwords are in the credential store.
+  Servers with `autoStart` start with the app, and every running server stops when the app exits.
 - A server shared from the file browser is `temporary` and forgotten (with its passwords) at the
   next start. A deleted server is kept in memory for two minutes so Undo restores it; the
   credential store forgets its password at once.
@@ -151,6 +210,10 @@ by id. The rule is **the right machine or not at all**:
   start nothing; the reason stays on the row until a stop, save or successful start. Unreadable
   values are kept verbatim through save, backup and restore.
 - Moving a running service stops it where it ran; it does not start on the new machine by itself.
+- Services and network tools share one resolver (`src-tauri/src/run_location.rs`): this computer
+  uses the local service or tool registry, an agent the `service.*` / `tool.*` RPCs. A capability
+  marked desktop-only (credentials and the keychain, for example) is never offered an
+  agent.
 
 ### Services on agents
 
@@ -248,5 +311,14 @@ in the shared `system-monitors` region.
   the ring is sent whole only on open (see [incremental publish](projection.md#incremental-publish)).
 - `MONITOR_HISTORY_CAPACITY` is 90 samples (three minutes at the default 2 s cadence, the points
   a sparkline draws), about 225–430 KB of backend memory per live monitor.
+- Each monitor is keyed by its terminal session id and has its own collector loop and state, so
+  several hosts are monitored at once. The status bar shows the active tab's monitor; Open
+  Connections lists all of them, each with its own close, pause and retry.
+- The collector (`core/src/monitoring/status.rs`) runs one collect at a time, each bounded by a
+  10 s timeout. Its states: `connecting`, `live`, `stale` (two failed collects in a row; the last
+  stats stay but are dimmed), `reconnecting`, `offline` (attempts used up, or the host answers
+  with output that cannot be parsed; waits for a manual retry) and `paused` (collection stops,
+  the transport stays open). The reason travels with the status, so a lost connection and an
+  unreadable answer are told apart.
 - Monitoring reconnects with the shared policy; the status bar shows one badge by precedence:
   Offline, Reconnecting, Stale, Paused.

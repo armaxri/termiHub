@@ -407,12 +407,30 @@ Bundles one or more color themes as JSON files under `themes/`.
 ```
 
 Each entry's `file` names a JSON file inside the package's `themes/` directory.
-The theme file uses termiHub's portable theme format (schema
-`termihub-theme-v1`): a `name`, an optional `baseTheme` to inherit unspecified
-colors from, a `colorScheme` (`dark`/`light`), and a `colors` map of theme
-tokens. Only overridden colors need to be present. See
+The theme file uses termiHub's portable theme format (`$schema`
+`termihub-theme-v1`): a `colorScheme` (`dark` or `light`) and a `colors` map of
+theme tokens. The theme's id and display name come from the manifest entry, not
+from the file.
+
+Unlike a theme a user imports, a plugin theme is **complete**: it must set every
+color token in `src/themes/colorTokens.ts` to a non-empty string. There is no
+inheritance from a base theme. Only these tokens may be left out:
+
+- `borderInput`, `colorNotice`, `broadcastAccent`, `macroAccent` take the value
+  of the built-in Dark or Light theme, matching `colorScheme`;
+- `textOnAccent`, `textMutedOnSelection`, `textSecondaryOnSelection` are derived
+  from your colors for readable contrast.
+
+A file with a missing token, invalid JSON or another `$schema` value is skipped
+and the error is logged; the plugin's other themes still load. See
 [`solarized-night.json`](../examples/plugins/solarized-night-theme/themes/solarized-night.json)
 for a complete example.
+
+Plugin themes appear in the theme selector under a **Plugins** separator. The
+stored setting is `plugin:<pluginId>:<themeId>`. A theme whose name matches a
+built-in theme is shown with the plugin's name as a prefix, since built-in
+themes keep their names. When the plugin is disabled or uninstalled, a user who
+had selected its theme gets the Dark theme.
 
 The terminal keeps text readable: it enforces a 3:1 minimum contrast between
 each glyph and the background of its own cell, at render time (xterm.js
@@ -460,11 +478,10 @@ the plugin is disabled or uninstalled. The two samples,
 references; `src/plugins/examplePlugins.test.ts` loads both through the sandbox
 runtime exactly as the app does.
 
-> **Experimental, default-off gate.** Frontend (JavaScript) plugins run inside the
-> main WebView with full IPC/command access and no per-plugin permission
-> enforcement — the manifest `permissions` are not applied to them (tracked in
-> #2001). Their code therefore only runs when the user turns on **Settings →
-> Plugins → Frontend plugins (experimental)**, which is off by default. With the
+> **Experimental, default-off gate.** Frontend (JavaScript) plugins are only
+> weakly isolated, and the manifest `permissions` are not enforced on them. Their
+> code therefore only runs when the user turns on **Settings → Plugins → Enable
+> frontend (JavaScript) plugins**, which is off by default. With the
 > gate off, `protocolParser` and `statusBarWidget` entries are installed but never
 > loaded, and turning it off tears down running frontend plugins immediately.
 > Theme-only and native-backend plugins are unaffected by this setting. The
@@ -1073,8 +1090,7 @@ cargo run -p termihub-core --features plugin --bin termihub-plugin-sign -- \
 
 On Windows use `scripts\package-plugin.cmd … --sign acme.key`.
 
-**How the host treats it at install** (concept
-`docs/concepts/implemented/plugin-code-signing.html`):
+**How the host treats it at install:**
 
 | Package state                                   | Install gate                                               |
 | ----------------------------------------------- | ---------------------------------------------------------- |
@@ -1083,17 +1099,27 @@ On Windows use `scripts\package-plugin.cmd … --sign acme.key`.
 | **Unsigned**                                    | The existing untrusted-source acknowledgement (unchanged). |
 | **Signature invalid** (tampered)                | **Blocked**, no override.                                  |
 
-First-party termiHub plugins are signed with a publisher key compiled into the
-app (a **bundled** publisher), so they verify without a prompt. That entry
-cannot be removed, and no other key can be pinned under its fingerprint. Until
-the maintainer generates that key, no bundled publisher exists and every
-publisher, first-party included, is trusted on first use (see ADR-18 in
-`docs/architecture.md`).
+"Invalid" covers a digest mismatch, a signed entry missing from the archive, an
+archive entry the signature does not cover, a malformed `signature.json`, and a
+`keyId` that is not the SHA-256 of the embedded public key. A broken signature
+is treated as tampering, never as "unsigned". A `signature.json` with a newer
+`formatVersion` is blocked with a message to update termiHub. The signed payload
+starts with a domain-separation tag (`termihub-plugin-signature/v1`), so a
+plugin signature cannot be replayed for another purpose.
 
-Trust-on-first-use pinning is managed in **Settings → Plugins → Trusted
-Publishers**. Re-signing a package with a different key than a user pinned
-re-prompts them (a key rotation they must re-confirm), rather than trusting a
-silent swap.
+First-party termiHub plugins are signed with a publisher key compiled into the
+app (a **bundled** publisher, listed as **termiHub (first-party)**), so they
+verify without a prompt. That entry cannot be revoked, and no other key can be
+pinned under its fingerprint (see
+[ADR-18](architecture.md#adr-18-compiled-in-first-party-plugin-publisher-key)).
+
+Every other publisher is trusted on first use: accepting the fingerprint pins
+the key in the trust store, and later packages signed with it verify silently.
+**Settings → Plugins → Trusted publishers** lists every trusted key with its
+label, fingerprint and source; a user-pinned key can be revoked, after which
+its packages show as signed-but-unknown again. Re-signing a package with a
+different key than a user pinned re-prompts them (a key rotation they must
+re-confirm), rather than trusting a silent swap.
 
 ### Keep signing updates with the same key
 

@@ -51,13 +51,36 @@ graph TB
   in `plugin-state.json` (`plugin_state.rs`). Downgrades and signer changes need an explicit
   confirmation (`version_change.rs`, `signer_change.rs`), and the install dialog shows what access
   changes against the installed version (`access_diff.rs`).
-- **Signatures** (`signature.rs`): a signed package carries `signature.json`, a per-entry SHA-256
-  map signed with Ed25519. Publisher keys are pinned in `trust-store.json` on first use; the
-  first-party key is compiled in (ADR-18).
+- **Signatures and trust**: see [Signing and the trust store](#signing-and-the-trust-store).
 - **Discovery and updates** (`plugin_index.rs`, `index_signature.rs`, `update_check.rs`): the
   **Browse…** list and update checks read the curated, signed `plugins/index.json` (ADR-17),
   fetched only by the backend (`src-tauri/src/commands/plugin_fetch.rs`) and only when the user
   asks. A downloaded package goes through the same install dialog as **Install from file…**.
+
+### Signing and the trust store
+
+- **Signature** (`signature.rs`): a signed package carries a root `signature.json` with a
+  per-entry SHA-256 map of every other entry and one Ed25519 signature over a canonical payload
+  (domain tag `termihub-plugin-signature/v1`, algorithm, `keyId`, then the sorted name/digest
+  pairs). Verification needs an exact set match: a changed, missing or unlisted entry fails.
+  Extraction re-checks every written entry against the verified map, so the bytes on disk are
+  the bytes that were signed.
+- **Verdicts** (`TrustLevel` in `security.rs`): `Verified` (trusted key), `Signed` (valid,
+  unknown key), `Untrusted` (unsigned) and `Tampered` (any invalid or malformed signature, never
+  downgraded to unsigned). Only `Tampered` blocks without an override.
+- **Trust store** (`trust_store.rs`): `<app-data>/plugins/trust-store.json`, so portable mode
+  applies. Trust is trust-on-first-use plus explicit pinning: installing a package from an
+  unknown key shows its fingerprint (`sha256:` of the public key), and accepting pins the key.
+  Users list and revoke pinned keys under **Settings → Plugins → Trusted publishers**
+  (`TrustedPublishersSettings.tsx`). An unreadable store falls back to the bundled keys only.
+- **Bundled first-party key** (ADR-18): `plugins/keys/first-party-publisher.pub.pem` is compiled
+  in and seeded as `Bundled` on every load. It cannot be revoked, and no other key can be pinned
+  under its id. The file may hold several keys for a rotation overlap.
+- **Load-time check** (`host.rs`): a native plugin whose signing key is no longer trusted
+  (revoked, or not the key it was installed with) or whose library no longer matches the
+  install record in `plugin-state.json` is refused.
+- **Tools**: `termihub-plugin-keygen` and `termihub-plugin-sign` (`core/src/bin/`) create a
+  publisher key and sign a package; `scripts/package-plugin.sh --sign` wraps the latter.
 
 The Plugins view (`src/components/Plugins/`) is an activity-bar view; plugin backups are a section
 of the unified backup (see [Workspaces, settings and backup](workspaces.md#trusted-host-keys-and-plugins)).
@@ -108,6 +131,39 @@ sequenceDiagram
   separate acknowledgement.
 - **Status**: the shared `plugin-sandbox` region publishes each plugin's isolation badge, process
   state and recent denials (`src-tauri/src/plugin_sandbox_projection/`).
+
+### Runner lifecycle and IPC
+
+- **One runner per enabled plugin**, not per session: the library is loaded once and
+  `termihub_plugin_init` runs once, so a plugin keeps its global state across sessions. Sessions
+  are multiplexed over the runner's single channel by a host-assigned session id.
+- **Idle reap**: five minutes after the last session closes the host sends `Shutdown` and the
+  runner exits. The next session respawns it and re-verifies the runner and library digests.
+- **Stop** (disable, revoke, uninstall, quit): every session is closed, then `Shutdown`, each
+  with a 2 s deadline, then the runner is killed. The host never waits on a plugin without a
+  deadline.
+- **The runner never outlives the host**: it exits on EOF of its channel; Linux adds
+  `PR_SET_PDEATHSIG`, Windows a kill-on-close job object.
+- **Hang and crash**: the host pings every 5 s; no answer within 10 s counts as a crash. A crash
+  ends only that plugin's sessions with the crash overlay; sessions are not recreated
+  automatically. The fourth crash within 10 minutes disables the plugin until it is re-enabled.
+- **Limits** (set by the host, never by the manifest): 512 MiB address space on Linux, 512 MiB
+  committed memory on Windows, a polled 1 GiB resident-size cap on macOS, 256 descriptors (not
+  on Windows), no child processes.
+- **Transport** (`spawn.rs`): on Unix one end of a socketpair, inherited as descriptor 3; on
+  Windows a private named pipe whose DACL admits only the user and the plugin's AppContainer.
+  There is no filesystem rendezvous path. The environment is scrubbed (no `SSH_AUTH_SOCK`, no
+  `TERMIHUB_*`); stderr goes to the plugin's rate-limited log.
+- **Framing** (`plugin-runner/src/ipc/`): `[u32 BE length][u8 kind][payload]`, at most 1 MiB.
+  `Input` and `Output` carry a session id and raw bytes; control kinds carry MessagePack.
+  Bridge sockets pass as `SCM_RIGHTS` on Unix and `DuplicateHandle` on Windows, with a byte
+  proxy as the fallback for a socket that cannot be passed.
+- **Asynchronous on the host side**: `write_input` and `resize` are queued with backpressure,
+  and a plugin error arrives later as a session error. The plugin itself still sees the
+  synchronous ABI.
+
+The performance budget the out-of-process host is graded against is in
+[Performance tests](../testing/performance.md#plugin-sandbox-performance-budget).
 
 ## JavaScript plugins
 

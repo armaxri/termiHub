@@ -46,6 +46,41 @@ termiHub provides optional credential storage with three modes (`StorageMode` in
 
 Credential storage is managed through the Security section in Settings.
 
+### Master-password store
+
+- **Key derivation:** Argon2id with 64 MiB memory, 3 iterations and parallelism 1, a 32-byte random
+  salt, and a 256-bit key (`src-tauri/src/credential/crypto.rs`). The parameters are stored with
+  the file, and loading rejects values above a fixed ceiling.
+- **Encryption:** AES-256-GCM with a fresh 12-byte nonce per write. The whole credential map is one
+  ciphertext; the envelope version is the associated data, so a changed version fails
+  authentication.
+- **Locking.** While locked, no secret is readable and connections prompt instead. The auto-lock
+  timer (`auto_lock.rs`, `credentialAutoLockMinutes`, none or `0` = never) locks the store after
+  that many minutes without credential access, clears the decrypted map and emits
+  `credential-store-locked` with `auto: true`. Established connections stay open. If the timer
+  thread cannot start, the store stays locked and refuses to unlock (fail-safe).
+- There is no recovery for a forgotten master password; the saved secrets must be entered again.
+
+### Credential types
+
+Each secret is stored under `<owner-id>:<type>` (`CredentialType` in
+`src-tauri/src/credential/types.rs`):
+
+| Type             | Holds                                                                                                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `password`       | A connection's login password (SSH, FTP, VNC, RDP)                                                                                                                    |
+| `key_passphrase` | The passphrase of an SSH private key                                                                                                                                  |
+| `sudo_password`  | The password for an elevated (`sudo`) file save, keyed by the host label `user@host:port` (see [Files](files.md#read-only-files-and-sudo-save))                       |
+| `field_secrets`  | Every other secret a connection's settings schema declares (a VNC/RDP SSH-tunnel password, a plugin's password field, a jump-host hop's password), as one JSON object |
+
+**Connect-time resolution.** A connection that needs a secret reads it from the store when the
+store is unlocked. Otherwise the connect-time prompt asks for it (`PasswordPrompt`), and its
+"Save password" checkbox writes it to the store (on first use through the
+[storage chooser](#first-use-storage-chooser)).
+A key passphrase is asked for only when the key is encrypted (`is_ssh_key_encrypted`,
+`src-tauri/src/utils/ssh_key_validate.rs`). A password and a key passphrase are separate types, so
+saving one never overwrites the other. Secrets never reach `connections.json` or the logs.
+
 ### First-use storage chooser
 
 A new installation starts in **None** mode without a storage choice. The first attempt to save

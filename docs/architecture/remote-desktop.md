@@ -42,9 +42,69 @@ graph LR
   (`src-tauri/src/session/remote_desktop_frames.rs`), not JSON.
 - **Reconnect** is owned by the graphical supervisor (see
   [Sessions](sessions.md#graphical-sessions)). Server-ended sessions are not re-dialled.
-- **File transfer** to the remote desktop uses a linked SSH connection or the RDP drive channel
-  (`graphical_file_channel.rs`, `graphical_linked_ssh.rs`). Host-key trust for RDP certificates is
-  kept in `rdp_trust_store.rs`.
+- **File transfer**: RDP moves files through the clipboard (CLIPRDR file lists) and drive
+  redirection; VNC uses the connection's side channel (see
+  [VNC file transfer](#vnc-file-transfer)).
+- **RDP certificate trust** (`src-tauri/src/session/rdp_trust_store.rs`) is the RDP counterpart of
+  `known_hosts`: a JSON map of `host:port` to the accepted SHA-256 fingerprints. A remembered
+  fingerprint connects without a prompt, a new host asks, and a changed fingerprint for a trusted
+  host is flagged as a possible man-in-the-middle. A host may hold several fingerprints, so a key
+  rotation is remembered by appending. The store lives in the desktop, which knows the config
+  directory; the sidecar only relays the fingerprint.
+
+### Shared layer
+
+Everything the user sees or touches is built once for both protocols; only the wire level differs
+per backend.
+
+- **One tab type**, `remote-desktop`, with one canvas, one floating toolbar, one set of connect and
+  reconnect overlays and one schema-driven editor. Connect stages are SSH tunnel (tunnelled
+  sessions only) · Connect · Authenticate · First frame (`graphicalStages.ts`).
+- **Frame bounds.** `FrameUpdate::sanitize` (`core/src/connection/graphical.rs`) caps every
+  framebuffer side at 8192 pixels (`MAX_FRAMEBUFFER_DIMENSION`, at most 256 MiB RGBA) for every
+  backend, so a hostile or broken server cannot exhaust memory.
+- **Scale modes** (`ScaleMode`: `fit`, `pixel`, `match`): Fit to tab keeps the aspect ratio, 1:1
+  pixel scrolls, Match window asks the server for the tab's size and follows resizes (RDP Display
+  Control, VNC desktop resize). A server that cannot resize keeps its size and the canvas scales.
+  Pointer coordinates are mapped back through one helper (`canvasGeometry.ts`) in every mode.
+- **Keyboard.** While the canvas has focus, keys go to the remote and termiHub's own shortcuts are
+  off, except the release chord (default Ctrl+Alt+Shift, rebindable, `releaseChord.ts`), which
+  returns focus to termiHub. Ctrl+Alt+Del is a toolbar button. Losing focus releases held
+  modifiers and mouse buttons.
+- **Multi-monitor.** The Display group's **Monitors** setting is Single, All local displays (one
+  remote monitor per local display, read at connect) or a custom count (2–16). The session renders
+  as one combined desktop in one tab; the toolbar cycles the viewport through All monitors and each
+  monitor. RDP sends the layout in its connect data and as a Display Control update; VNC asks for
+  it with one ExtendedDesktopSize request and falls back to the server's layout. A multi-monitor
+  session never follows the tab size.
+- **Clipboard** is bidirectional text (and images where the protocol carries them) behind one
+  auto-sync toggle.
+
+### VNC file transfer
+
+RFB has no usable file transfer, so VNC moves files over the carrier its connection already has
+(`src-tauri/src/session/graphical_file_channel.rs`). The rules are enforced in the backend:
+
+- **Opt-in.** The connection's `fileTransfer` setting is off by default; view-only sessions never
+  transfer, in either direction.
+- **Route**, resolved on every call against the session's current backend (so a reconnect
+  re-resolves it), in this order:
+  1. **Agent**: the hosting agent's host-level `connection.files.*` service.
+  2. **SSH tunnel**: SFTP on the tunnel's own SSH session; no second login.
+  3. **Linked SSH connection** (`fileTransferVia`, direct connections only): the session opens that
+     saved SSH connection's own SSH session, with its stored secret, jump hosts and host-key trust
+     (`graphical_linked_ssh.rs`), keeps it for the graphical session and drops it when the link no
+     longer resolves. Without a saved secret it asks only when the user acts (Files, a drop,
+     Retry), and keeps the entered secret in memory for this session only.
+  4. Otherwise there is no route; the Files button explains how to get one.
+- The answer (`remote_desktop_file_channel`) names `user@host` and the default upload folder (the
+  connection's folder, else `~/Desktop`, else `~`). When the file host is not the VNC host, every
+  label names the real file host and the editor warns.
+- **Uploads** (a drop on the canvas or **Upload files…**) go through the transfer queue under the
+  session; a name clash keeps both files, never overwriting. **Downloads** open the file browser on
+  the file host. Bytes move only on an explicit gesture; the remote never pushes files. A transfer
+  interrupted by a quit resumes after relaunch once a session of that connection is active again,
+  and fails instead if the route now leads to another host.
 
 | Capability          | RDP                                   | VNC                   |
 | ------------------- | ------------------------------------- | --------------------- |
@@ -59,9 +119,7 @@ extensions are absent from common servers. Users who need sound use RDP.
 ## X server provisioning (SSH X11 forwarding)
 
 SSH **X11 forwarding** renders a remote GUI app as a native window on the machine running
-termiHub, which needs a **local X server**. The provisioning subsystem (concept
-[`x-server-provisioning.html`](../concepts/implemented/x-server-provisioning.html)) makes one
-available, forwards to it and tears it down cleanly, with the strategy chosen per platform (see
+termiHub, which needs a **local X server**. The provisioning subsystem makes one available, forwards to it and tears it down cleanly, with the strategy chosen per platform (see
 [ADR-10](../architecture.md#adr-10-per-platform-x-server-provisioning)).
 
 ### Where it lives

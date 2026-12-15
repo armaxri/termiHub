@@ -44,6 +44,8 @@ The full [Releases list](https://github.com/armaxri/termiHub/releases) also carr
 3. Run the installer and follow the prompts. No Visual C++ Redistributable is
    needed: the runtime is linked into the app.
 
+**Git Bash (optional).** For a Unix shell on Windows (bash with grep, sed, curl, ssh and more), install [Git for Windows](https://git-scm.com/download/win): termiHub finds its Git Bash in every usual install location (the installer, winget, scoop, a per-user install or `PATH`) and offers it as a local shell. termiHub's own features, SSH and SFTP included, do not need it. When no Git Bash is found, the shell choice in the connection editor and **Default shell** in **Settings → General** offer **Git Bash — set up…**, which opens a terminal tab with `winget install --id Git.Git -e` (or links the official installer). Once the install finishes, Git Bash is offered without restarting termiHub.
+
 ## Linux x64
 
 Pick the AppImage (portable, no install), the Debian package or the RPM package.
@@ -86,6 +88,22 @@ sudo apt install ./termiHub-0.1.0-linux-arm64.deb
 ```bash
 sudo dnf install ./termiHub-0.1.0-linux-arm64.rpm
 ```
+
+## Portable mode
+
+termiHub runs portably from a folder, for example on a USB drive. Put an empty file named `portable.marker`, or a folder named `data`, next to the program (on macOS next to `termiHub.app`, for the Linux AppImage next to the `.AppImage` file). termiHub then keeps its connections, settings, logs and caches in that `data/` folder instead of your user profile, and a status bar badge shows the data path. Portable and installed copies do not share anything and can run side by side.
+
+- **Moving your setup:** **Settings → Advanced → Portable mode** copies the configuration files between a portable `data/` folder and the installed location (**Export to directory** / **Import from directory**).
+- **Passwords:** use the master-password credential store (Settings → Passwords) so saved passwords travel with the folder; passwords kept in the system keychain stay on that computer, and termiHub warns about this in a portable copy.
+- **Paths:** `{PORTABLE_DIR}` in a path setting, such as an SSH key path (`{PORTABLE_DIR}/data/keys/id_ed25519`), stands for the folder that holds `data/`, so the path still works when the drive gets a different letter or mount point.
+
+## First steps
+
+1. Open a local terminal with **New terminal** in the toolbar, or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\`</kbd> (Windows/Linux) / <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>\`</kbd> (macOS). It uses your detected shell (zsh or bash on macOS and Linux; PowerShell, cmd or Git Bash on Windows).
+2. Save a server: click **Connections** in the Activity Bar, then **New** → **New connection**, pick **SSH**, fill in host, username and authentication, and click **Save**. See [SSH configuration](ssh.md) for keys and jump hosts.
+3. Double-click the connection to open it. Its files appear in the **File browser**.
+
+See the [user guide](user-guide.md) for everything else.
 
 ## Uninstalling
 

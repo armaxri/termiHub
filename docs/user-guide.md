@@ -1,7 +1,8 @@
 # User guide
 
-How to work with termiHub day to day: the window, connections, tabs and splits, files, the
-built-in editor, network tools and the default shortcuts. For what termiHub can do at a glance,
+How to work with termiHub day to day: the window, connections, tabs, splits, tab groups and
+windows, workspaces and session history, files, the built-in editor, network tools, themes,
+password storage and the default shortcuts. For what termiHub can do at a glance,
 see [Features](features.md); to install it, see [Installation](installation.md).
 
 ## Interface Overview
@@ -76,6 +77,51 @@ The import lives under **Settings → Import & migration**. It always shows a pr
 - **Remote Desktop (RDP / VNC)** — Graphical remote-desktop session. Experimental; enable **Settings → General → Allow experimental features** to use it. VNC carries no audio (RFB has no standard audio channel); use RDP if you need the remote session's sound. Both can reach a server behind a bastion through their **SSH Tunnel** group (SSH host, port, username, and password, key file or ssh-agent authentication): termiHub opens an SSH local forward for the session, checks the SSH host key like any SSH connection's, keeps the SSH password in the credential store, and closes the tunnel with the session. The SSH connection can itself go through a SOCKS4, SOCKS5 or HTTP proxy (the group's Proxy rows); the proxy password is kept in the credential store too. Without the tunnel, a VNC or RDP connection can reach its server directly through a SOCKS4, SOCKS5 or HTTP proxy (its collapsed **Proxy** group, shown only with the tunnel off); the proxy password is kept in the credential store and asked for at connect time when a Proxy User is set. A proxy cannot be combined with connecting through an agent. For RDP, termiHub dials the tunnel or proxy itself and hands the RDP sidecar a local port: NLA and TLS still name the real server, and neither the SSH nor the proxy credentials ever reach the sidecar. An RDP server behind a connection broker or load balancer (a Windows RDS farm) works too: when the server redirects the connection, termiHub follows it to the server it names, up to three hops. The new server's certificate is checked before anything is sent to it, and you are asked about an unknown or changed one just as on a first connect. A redirect loop, a fourth redirect, or a redirect on a connection that runs through an SSH tunnel, proxy or agent ends the session with a message naming the server.
 - **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
 
+**FTP / FTPS details.** Choose the **TLS mode**: **None (plain FTP)**, **Explicit (STARTTLS)** or
+**Implicit** (the port switches to 990). **Use anonymous login** hides the username and password.
+Under **Transfer**, pick passive or active mode, binary or ASCII transfers, an initial folder, the
+timeout and a keep-alive interval (0 turns it off). An FTP connection opens straight into the file
+browser; it has no terminal. Before a plain-FTP connect, an **Insecure connection** dialog says
+that the username, password and files travel in cleartext: choose **Connect anyway**, or tick
+**Don't warn again for this connection**.
+
+## Connecting
+
+Every connection type connects behind the same screen over its tab. It shows the target, a list
+of steps with the current one highlighted, the latest status line, and a ring that fills toward
+the timeout with the time elapsed and left. The steps depend on the type:
+
+| Type                         | Steps                                           |
+| ---------------------------- | ----------------------------------------------- |
+| SSH                          | Resolve, Connect, Host key, Authenticate, Shell |
+| Telnet                       | Resolve, Connect, Session                       |
+| Serial                       | Open port, Session                              |
+| Docker (new, uncached image) | Pull image, Session                             |
+| On a remote agent            | Agent, Start session                            |
+| Local shell, WSL, plugins    | Start session                                   |
+
+After 20 seconds a
+line says the host may be slow to respond or unreachable. **Abort** stops the connect and keeps
+the tab open; **Retry now** skips a wait for the agent or the next automatic try. A failed
+connect shows the reason with a hint, **Retry** and **Close tab**. Restoring a background
+session shows "Restoring session…" on the same screen. Host-key, password and one-time-code
+prompts still open as dialogs.
+
+## Background Sessions
+
+A saved SSH, local shell, Docker, WSL or serial connection can run without a tab. Its row in the
+Connections sidebar, and its right-click menu, offer:
+
+- **Start session** — start it in the background, with no tab.
+- **Attach new tab** — open a tab on the running session; several tabs can attach to it.
+- **Stop session** — end it, after a confirmation. Attached tabs stay open, disconnected.
+
+Closing an attached tab leaves the session running. A background session on this computer ends
+when termiHub quits. On a remote agent, turn on **Background session** in the connection's
+editor: the session then lives on the agent, keeps running when termiHub closes or this computer
+restarts, and shows ∞ on its row. The status bar counts the running background sessions; click it
+to open the Connections sidebar.
+
 ## Connection Types on a Remote Agent
 
 A connection you create **on a remote agent** runs on the agent's host, not on your computer: a local shell is a shell on the server, a serial connection uses a port plugged into the server, and so on. The agent hosts fewer connection types than the desktop. The connection editor offers the types the connected agent reports, plus Remote Desktop (RDP / VNC), which the agent carries through a tunnel.
@@ -95,6 +141,63 @@ A connection you create **on a remote agent** runs on the agent's host, not on y
 - **RDP / VNC via a tunnel:** the remote-desktop session still runs on your computer. Only its network connection goes through the agent, so the RDP / VNC server must be reachable **from the agent host** (enter its host and port as the agent sees them). The session ends with its tab and cannot outlive a restart. With Auto-Reconnect on, a session that loses the agent reconnects through the tunnel once the agent is back. The RDP / VNC SSH Tunnel option is not available under an agent. The RDP / VNC password is never stored on the agent host: it is kept in this computer's credential store (with "Save password" on) or asked for when you connect.
 - **Why no plugin types on the agent:** the agent does not load plugins.
 - **Survives an agent restart:** most agent sessions run in a separate session process on the server, so they keep running if the agent itself restarts. Telnet and FTP sessions run inside the agent and end when it restarts.
+
+## Remote Agents
+
+**Agent settings.** The editor of a remote agent has two tabs. **Connection** holds how termiHub
+reaches the agent: host, port, user, authentication and the agent binary. **Agent** holds what
+the agent does once it runs:
+
+- **Features** — **System monitoring**, **File browser (SFTP)** and **Docker sessions**.
+- **Session Defaults** — **Default shell** (picked from the shells the agent reports while it is
+  connected; empty means auto-detect) and **Starting directory**.
+- **Background sessions** — the scrollback buffer the agent keeps per background session
+  (1–64 MiB, for sessions started after the change).
+- **Diagnostics** — the agent's **Log level** and **Verbose protocol tracing**.
+
+These settings are saved with the connection on this computer, never on the agent host, and sent
+to the agent when it connects.
+
+**Updating an agent.** Each agent row shows the agent's version and one badge: **Up to date**,
+**Update available**, **Update required** (this termiHub cannot work with that version) or
+**Updating…**. **Update agent…** in the agent's … menu opens **Update agent on …** with the
+installed and available versions. When other termiHubs are connected to the same agent, the
+dialog lists them and the button reads **Tell other termiHubs and update**: they are told, and
+their sessions reconnect on their own when the agent is back. A termiHub whose agent is updated
+by someone else says "… is being updated by another termiHub…".
+
+When an update is ready while sessions run on the agent, a strip under the agent's row offers
+**Update when sessions close** (the update then waits for the last session to close; **Cancel**
+withdraws it) or, with no sessions open, **Restart agent and update**. **Later** hides the strip.
+
+## Remote Desktop Sessions
+
+RDP and VNC sessions open in a tab of their own, in the same tab bar as terminals. A toolbar at
+the top of the session offers **Send Ctrl+Alt+Del**, **Send Windows key** (⌘ is sent as Ctrl),
+**Clipboard**, **Files**, the scale mode, the monitor view, **Fullscreen**, **More actions** and
+**Disconnect**.
+
+- **Scale mode** — **Fit to tab** (scale, keep the aspect ratio), **1:1 Pixel** (native size,
+  scroll when larger) or **Match window** (ask the server for the tab's size, and again when the
+  tab resizes, where the server supports it).
+- **Monitors** — **Single**, **All local displays** (one remote monitor per display of this
+  computer) or **Custom count**. A multi-monitor session shows the whole desktop in one tab; the
+  toolbar switches between all monitors and one monitor at a time.
+- **Keyboard** — while the session has focus, every key goes to the remote machine. Press the
+  release chord (by default Ctrl+Alt+Shift) to give the keyboard back to termiHub; see
+  [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md#remote-desktop-vnc--rdp-keyboard-capture).
+- **View only** — watch the session without sending keyboard or mouse input.
+- **Clipboard sync** (on by default) — text copied here or on the remote desktop is shared; VNC
+  also shares images.
+- **Auto-reconnect** — after an unexpected drop, termiHub retries up to 10 times with a growing
+  delay, then offers **Reconnect**.
+- **RDP options** — **Domain**, **Security** (**Auto**, **NLA (CredSSP)** or **TLS**), colour
+  depth, **Redirect audio output**, **Redirect a local drive** (a shared folder, with a drive
+  name), **Receive clipboard files** (into that shared folder) and **Paste local files into
+  remote**.
+- **VNC options** — **Display number**, **Encoding** (ZRLE or Raw), **Quality** (lossless or
+  JPEG levels), **Show remote cursor**, and how a TLS certificate is checked (**System trust
+  store**, **Accept self-signed (insecure)** or **Custom CA bundle**).
 
 ## VNC File Transfer
 
@@ -176,6 +279,25 @@ An image over a cap is dropped without affecting the text; an evicted image leav
 placeholder. Images are not part of the preserved scrollback — after a reconnect the text is
 replayed but earlier images are gone. The Kitty graphics protocol is not supported.
 
+## Syntax Highlighting
+
+termiHub can color recognizable patterns in plain terminal output: error, warning and success
+keywords, URLs, file paths, IP addresses, numbers, quoted strings, email and MAC addresses,
+dates and times, UUIDs and hex values. Colors the program or server already set are never
+changed.
+
+- Turn it on under **Settings → Terminal → Syntax highlighting** (**Enable syntax
+  highlighting**, off by default). Each built-in rule can be switched on or off; the keyword,
+  URL, path, IP and number rules are on by default.
+- **Custom rules** add your own pattern: a name, a regular expression, a color and a style, with
+  a live preview. Patterns that could freeze the terminal (runaway backtracking) are rejected
+  when you save.
+- **Per connection**, the connection editor's terminal settings set syntax highlighting to the
+  global default, **Always on** or **Always off**, and can add rules that apply only to that
+  connection.
+- For the active terminal, the status bar shows **Highlighting: ON/OFF**; click it to switch
+  highlighting for this session only.
+
 ## Split Views
 
 Split the terminal area into multiple panels:
@@ -185,6 +307,125 @@ Split the terminal area into multiple panels:
 - **Close panel** (X) removes a panel and moves its tabs to an adjacent one
 - Splits can be nested (horizontal within vertical and vice versa)
 - Drag tabs between panels or to panel edges to create new splits
+
+## Tab Groups
+
+A tab group is a named set of tabs and splits. Each group keeps its own split layout, and the
+sessions in a hidden group keep running, so switching groups never disconnects anything.
+
+- **New tab group** (the stack icon in the toolbar, `Cmd+Shift+T` / `Ctrl+Shift+T`) creates an
+  empty group and switches to it. Dropping a dragged tab on that control moves the tab into a new
+  group.
+- With two or more groups, each shows as a chip on the left of the toolbar. Click a chip to switch
+  to it; `Cmd+Shift+]` / `Cmd+Shift+[` (`Ctrl+Shift+]` / `Ctrl+Shift+[`) go to the next or
+  previous group.
+- **Double-click** a chip to rename it. **Right-click** it for Rename, Set color…, Move left,
+  Move right and Close group. Drag chips to reorder them; chips that do not fit move into an
+  "N more" menu.
+- **Drag a tab onto a chip** to move it into that group. Hold it over the chip for half a second
+  and termiHub switches to the group, so you can drop the tab on a panel edge there.
+- Closing a group (its ×, Delete on the focused chip, `Cmd+Shift+W` / `Ctrl+Shift+F4`) asks
+  first when it would end live sessions.
+
+## Multiple Windows
+
+termiHub can show tabs in several windows. Moving a tab between windows keeps its session
+running: nothing reconnects, and the scrollback comes along.
+
+- **New window** (gear menu, `Cmd+Shift+N` / `Ctrl+Shift+N`) opens an empty window. An empty
+  window offers a new terminal and your most recently opened connections, and the sidebar works
+  as usual, so a connection you open there lands in that window.
+- **Right-click a tab → Move to new window** moves it into a new window. With more than one window
+  open, **Move to window** lists the other windows (with their tab counts) as destinations.
+- **Drag a tab out of the window**: released over another termiHub window, it moves into that
+  window; released over the desktop, it opens in a new window at the pointer.
+- **Closing a window** that holds sessions which would end, or an editor with unsaved changes,
+  asks first. It lists each session and what happens to it: sessions that run in the background
+  (such as sessions on a remote agent) keep running, the others end. **Move tabs** moves
+  everything to another window and closes the empty one, closing ends the listed sessions, and
+  **Cancel** keeps the window. Unsaved editors move with their changes; typed passwords and
+  passphrases never move to another window. A window with nothing to lose closes at once.
+- **Quitting** termiHub asks the same question for every window that would lose something.
+- On macOS, `Cmd+W` closes the tab, not the window. Close a window with its red title-bar button
+  or **Close Window** in the menu.
+
+## Broadcast Input
+
+Broadcast input sends what you type in one terminal to several terminals at once. Each terminal
+keeps its own output.
+
+1. Focus a terminal and choose **Broadcast input…** from the toolbar's **More terminal actions**
+   menu.
+2. Under **Broadcast to**, pick **All terminals**, **All in current panel**, **Custom
+   selection…** (tick the terminals) or a saved group. Each choice shows how many terminals it
+   reaches.
+3. Click **Start broadcast**.
+
+While broadcast is on, every receiving tab shows a badge, the toolbar shows a **Broadcasting**
+chip, and the status bar shows **Broadcast (N terminals)**; click it to stop. `Cmd+Shift+B` /
+`Alt+Shift+B` starts broadcast with the last scope (a custom selection becomes All terminals) and
+stops it again. Closing the terminal you type in also stops it.
+
+- Only connected terminals in the current tab group receive input; tabs that are not terminals
+  are never targets. Under All terminals, new terminals join automatically (under All in current
+  panel, only new terminals in that panel).
+- Pasted text is broadcast like typed text. A multi-line paste to several terminals always asks
+  first and names how many terminals receive it.
+- **Save selection as group** in the custom selection keeps it as a named broadcast group. A
+  group remembers saved connections, so it works again after a restart; it reaches the open
+  terminals of those connections. Automations and schedules can target a saved group too.
+
+## Workspaces
+
+A workspace is a saved layout of tab groups, splits and connections that you reopen in one step.
+Open the **Workspaces** view in the Activity Bar.
+
+- **Save current layout** saves the open tabs and splits as a new workspace. With several tab
+  groups you choose **All tab groups** or **Active group only**. While a workspace is active,
+  **Update "name"** replaces its saved layout with the open tabs, and **Save as new workspace**
+  keeps it as a copy.
+- **New workspace** opens the workspace editor: name and description, its tab groups (add,
+  rename, remove), and a layout designer where you split panels right or down,
+  set their sizes and add saved or inline connections to each panel. **Workspace settings**
+  override the theme, terminal font family and size, the default working directory and
+  environment variables for new local shells while the workspace is active. A connection's own
+  setting still wins, and Settings marks an overridden setting with a **Reset to global**
+  option.
+- **Double-click** a workspace (or right-click → **Launch**) to open it. Launching replaces the
+  open tabs; if that would end live sessions, termiHub asks first. Right-click also offers
+  Edit, Duplicate and Delete.
+- **Import and export** workspaces as JSON files from the view's ⋯ menu. Commands and inline
+  connections in an imported workspace are never run until you confirm them on this computer
+  (in the workspace editor, under **Imported commands and connections**).
+- With **Reopen last tabs on startup** on, the active workspace stays active after a restart.
+- From the command line: `termihub --workspace <name>` (or `-w`) opens a saved workspace,
+  `termihub --workspace-file <file.json>` opens one from a file, and
+  `termihub --list-workspaces` lists the saved ones.
+
+## Recent Sessions and Session Restore
+
+termiHub records each session you open, so you can reconnect without saving a connection first.
+Open the **Recent sessions** view in the Activity Bar.
+
+- **Quick connect** at the top takes `user@host`, `user@host:port` or `host` and opens an SSH
+  session on Enter, suggesting matches from your history as you type.
+- **Double-click** an entry (or press Enter, or click its Connect button) to reconnect; a single
+  click only selects it. **Right-click** for Connect, Connect in new panel, Pin to top / Unpin,
+  **Save as connection…**, Copy connection string and Remove from history. Use the search field
+  to filter the list.
+- **Save as connection…** creates a saved connection from the entry with a name, folder and
+  icon. The history entry stays and is marked **Saved**.
+- Identical connections share one entry. Passwords are never stored in the history.
+- **Settings → Sessions** turns recording off (**Auto-save sessions to history**), sets the
+  **Session history limit** (10–500; pinned entries are never removed to make room), hides the
+  view, and clears the history.
+
+**Reopen last tabs on startup** (Settings → Sessions) decides what happens to the tabs and splits
+from last time: **Never**, **Ask each time** (choose which tabs to reopen, or **Start fresh**) or
+**Always**. The layout is saved continuously, so a crash loses at most the last moment. Reopened
+shells and other connections start fresh; programs that were running are not restarted, and
+scrollback is not kept. Background sessions on a remote agent kept running and their tabs
+reattach. Tabs that can no longer connect show as disconnected.
 
 ## Files
 
@@ -226,6 +467,12 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - Save with Ctrl+S / Cmd+S, unsaved changes shown as a red dot
 - Status bar shows cursor position, language, EOL type, tab size, and encoding
 
+Over FTP / FTPS the editor shows an **FTP** badge: saves re-upload the whole file and are not
+atomic, so an interrupted save can leave a truncated file on the server, and there is no sudo save
+or **Save a copy…**. A file the server lists as read-only for your login opens with a **Read-only**
+badge and Save disabled. Read-only remote files and saving with sudo are described in
+[SSH configuration](ssh.md#read-only-files-and-saving-with-sudo).
+
 ## Network Tools
 
 termiHub has built-in **Ping**, **Traceroute**, **Ping sweep**, **Port check**, **DNS lookup**, **HTTP monitor**, **Wake-on-LAN** and **Open ports**. Each tool opens in a tab of its own; once it runs, the tab is named after its target (`Ping: db1`, `Port check: 10.0.0.0/24`). Open a tool from:
@@ -238,6 +485,45 @@ termiHub has built-in **Ping**, **Traceroute**, **Ping sweep**, **Port check**, 
 - **A result row** — right-click a found host or an open port to ping it, check its ports, or start a new SSH or Telnet connection to it
 
 Below each tool's heading, **Run on** picks where it runs: this computer or a connected remote agent, so you can test the network from the agent's side. Each result list can be copied or exported (**Export**), and finished runs are kept in the tool's **History** (stored only on this computer), where you can view, re-run or export them. Turn it off with the **Record network tool history** setting.
+
+What each tool adds:
+
+- **Ping** draws a live latency chart. Without the privileges ICMP needs, it pings over TCP
+  instead and says so (TTL is then not available).
+- **Port check** sorts ports into open, closed and filtered (no answer, usually a firewall).
+  **Ping sweep** and **Port check** ask first when a run would take a while.
+- **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records.
+- **HTTP monitor** keeps checking a URL in the background. A monitor that goes down shows a toast
+  and a badge on the Network tools icon until it answers again or you open it.
+- **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**.
+
+A result list exports as CSV; a tool's **History** exports as JSON.
+
+## Services
+
+The **Services** view lists SSH tunnels and file servers in two groups, each with how many run.
+**New service** asks what you want to do:
+
+| Entry                             | Creates                                |
+| --------------------------------- | -------------------------------------- |
+| Reach something through a server  | SSH tunnel, local (`ssh -L`)           |
+| Let a server reach something here | SSH tunnel, remote (`ssh -R`)          |
+| Browse through a server           | SOCKS5 proxy, dynamic (`ssh -D`)       |
+| Open it in a browser              | Web server (HTTP)                      |
+| Upload and download files         | FTP server                             |
+| Give files to a device            | TFTP server, firmware and network boot |
+
+Each entry opens an editor tab with **Settings** and **Activity**. Activity shows the state, the
+address to use, and what happened (started, signed in, connection lost, each retry, stopped),
+with the reason and the next step when something failed.
+
+A row shows the service's name and state, and while it runs the address to paste (with
+**Copy address**). The states are **Stopped**, **Waiting** (it starts by itself once its agent or
+the credential store is ready), **Starting**, **Running**, **Reconnecting** (up to 10 tries),
+**Stopping**, **Error**, **Needs a connection** (its SSH connection was deleted) and **Not
+reachable** (its agent is not connected). The row's actions are, in this order: Start / Stop /
+Retry, **Copy address**, **Open in browser**, **Activity**, **Edit**, **Restart**,
+**Duplicate**, **Delete**. **Stop all services** ends everything the view lists.
 
 ## Keyboard Shortcuts
 
@@ -261,15 +547,107 @@ The most-used default shortcuts:
 
 Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys such as `Ctrl+W` and `Ctrl+B` still reach the terminal. Bare function keys such as `F1` and `F6` go to the program running in a focused terminal (htop, mc, nano, …); their `Ctrl` / `Cmd` variants work there too. Every shortcut can be rebound under **Settings → Keyboard → Keyboard shortcuts**. See [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md) for the reasoning and the prompt-navigation and focus keys.
 
+## Themes and Layout
+
+**Settings → Appearance → Theme** picks the color theme: **Dark**, **Light**, **Solarized Dark**,
+**Solarized Light**, **System** (follows the operating system's dark or light mode, also when it
+changes while termiHub runs), your own themes and themes installed by plugins. Hovering a theme
+in the list previews its colors. The theme changes every open terminal at once and never
+interrupts a session.
+
+- **New theme** opens the theme editor: a name, the theme it is **Based on**, and a color for
+  each part of the interface (backgrounds, activity bar, sidebar and tabs, text, borders and
+  accent, status, indicators, terminal, the 16 ANSI colors, scrollbar). Changes preview live;
+  **Cancel** goes back to the previous theme.
+- With a custom theme selected, **Edit**, **Export** (a `.json` file) and **Delete** appear.
+  Deleting the theme in use switches to Dark.
+- **Import** adds a theme from a `.json` file. A name that already exists gets a "(2)" suffix;
+  invalid colors fall back to the base theme's, with a warning.
+
+**Customize layout** (gear menu) arranges the window. Changes apply immediately:
+
+- **Activity bar** — visible or hidden; on the left, right or top.
+- **Sidebar** — visible or hidden; on the left or right.
+- **Status bar** — visible or hidden.
+- Presets: **Default** (everything shown), **Focus** (no sidebar) and **Zen** (no activity bar,
+  sidebar or status bar). **Reset to default** restores the default layout.
+
+When the activity bar is hidden, toggle the sidebar with `Cmd+B` / `Ctrl+Shift+B`. Right-click
+the activity bar to hide or show single views.
+
+## Passwords and Credential Storage
+
+**Settings → Passwords → Storage mode** decides where termiHub keeps saved passwords and key
+passphrases. The first time you tick a save box, termiHub asks.
+
+- **System store** — macOS Keychain, Windows Credential Manager or the Secret Service keyring on
+  Linux (recommended on an installed copy). The status bar shows the store's name; when it cannot
+  be reached, the indicator turns amber and opens Settings.
+- **Master password** — an encrypted termiHub vault locked with a password you set (at least 8
+  characters; recommended for a portable copy). It cannot be recovered if you forget it:
+  **Forgot master password?** in the unlock dialog resets the store and deletes the saved
+  passwords. The status bar shows **Locked** / **Unlocked**; click it to unlock or to lock now.
+  **Auto-lock timeout** locks the vault after inactivity (Never, 5, 15 or 30 minutes, or 1 hour;
+  15 minutes by default). **Change master password** is under **Master password options**. You
+  can also unlock with Touch ID or Windows Hello.
+- **Don't save passwords** — you are asked for passwords each time you connect.
+
+Switching between the system store and a master password moves the saved passwords; switching
+to **Don't save passwords** deletes them, after asking. To move saved passwords to another
+computer, include them in **Settings → Backup & restore** (the backup is passphrase-protected).
+
 ## Settings
 
-Click the **gear icon** > **Settings** to open the settings tab. termiHub stores configuration in a platform-specific directory. Override with the `TERMIHUB_CONFIG_DIR` environment variable:
+Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved.
+
+termiHub stores configuration in a platform-specific directory. Override with the `TERMIHUB_CONFIG_DIR` environment variable:
 
 ```bash
 TERMIHUB_CONFIG_DIR=./my-project/termihub-config pnpm tauri dev
 ```
 
 The **Schedules** section of the Automations view shows every scheduled automation run with its rule, target hosts, next run and last result. Turn a schedule off or on, pause all schedules with one button, edit or delete a schedule. **Settings → Automation → Schedules** says how many there are and opens that list, also when the Automations view is hidden from the activity bar.
+
+## Open in termiHub
+
+termiHub can add **Open in termiHub** to the right-click menu of your file manager: Explorer on
+Windows, Finder on macOS, and Nautilus, KDE (Dolphin) or Thunar on Linux. It is offered once
+after the first start, and set up under **Settings → Open in termiHub** (**Add to …**,
+**Update**, **Remove from …**). No administrator rights are needed.
+
+- **Quick-access entries** — one or more named entries, each opening a local shell, a WSL
+  distribution, a new Docker or Podman container with the folder mounted, or the session picker.
+  On Windows an entry can show always or only in the extended menu (Shift+right-click). Drag the
+  entries to reorder them.
+- **When opening a folder** — what happens when no entry matches: **Ask which session** (the
+  picker) or **Open a new terminal**.
+- **Always open a new window** — open sessions in a new window instead of a tab in the running
+  termiHub.
+
+The session picker opens inside termiHub, starting it first if it is not running. It lists local
+shells, WSL distributions, and **New container…** under Docker and Podman (pick an image and the
+mount path). **Remember choice** makes the pick the default.
+
+From a terminal, `termiHub spawn` does the same:
+
+```bash
+termiHub spawn --location ~/projects/app          # the default entry, in the running termiHub
+termiHub spawn --location . --pick                # show the session picker
+termiHub spawn --location . --kind container --container-image ubuntu:24.04
+termiHub spawn --location . --new-window
+```
+
+`--kind` takes `local`, `wsl`, `container`, `ssh` or `auto`. `termiHub install-shell-integration`
+and `termiHub uninstall-shell-integration` add or remove the file-manager entries from a script.
+
+## Updates
+
+termiHub checks for a new release on startup and every 24 hours (**Settings → Updates → Check
+for updates automatically**; **Check now** always works). A new version shows in the status bar
+with **What's new**. termiHub never installs an update on its own: where the release carries the
+signed in-app updater (Windows MSI, macOS app, Linux AppImage), click **Download and install**,
+then **Restart to update**; other installs open the downloads page. **Skip this version** hides a
+regular update; a security update is always shown.
 
 ## Tips and Tricks
 

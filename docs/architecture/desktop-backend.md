@@ -99,9 +99,7 @@ Three channels connect the WebView and the backend:
 
 ## Open in termiHub
 
-The shell integration (`src-tauri/src/spawn/`, concept
-[`shell-context-menu-integration.html`](../concepts/implemented/shell-context-menu-integration.html))
-lets a file-manager context-menu entry or `termiHub spawn --location <path>` open a session tab in
+The shell integration (`src-tauri/src/spawn/`) lets a file-manager context-menu entry or `termiHub spawn --location <path>` open a session tab in
 the running window, or start the app if none runs. Decision record: [ADR-13](../architecture.md#adr-13-single-instance-per-installation-with-a-spawn-ipc-rendezvous).
 
 ```mermaid

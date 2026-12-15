@@ -19,6 +19,14 @@ graph LR
     ST <-->|save / load| L[automations.json]
 ```
 
+## Model
+
+An `Automation` (`src-tauri/src/automations/config.rs`, stored in `automations.json`) has a name,
+description and tags, ordered `steps`, `triggers` (on connect, on disconnect, on output match,
+hotkey; empty means it runs only by hand), `parameters` substituted as `${name}`, and
+`triggersEnabled`, the Armed switch (default on). A typed-keys recording is one `type-keys` step
+whose chunks keep their delays; its typing speed is a property of the step.
+
 ## Automation runs
 
 Automations run on the workflow engine, `src/services/workflowRunner.ts`; there is no
