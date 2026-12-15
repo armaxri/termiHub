@@ -79,9 +79,10 @@ export function parseArgs(argv) {
   });
   const opts = { dist: join(repoRoot, "dist"), budget: BUDGET_BYTES };
   if (values.dist !== undefined) opts.dist = resolve(values.dist);
-  if (values["budget-mib"] !== undefined) {
-    const n = Number(values["budget-mib"]);
-    if (!Number.isFinite(n) || n <= 0) throw new Error(`invalid --budget-mib: ${values["budget-mib"]}`);
+  const budget = values["budget-mib"];
+  if (budget !== undefined) {
+    const n = Number(budget);
+    if (!Number.isFinite(n) || n <= 0) throw new Error(`invalid --budget-mib: ${budget}`);
     opts.budget = n * MIB;
   }
   return opts;

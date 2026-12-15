@@ -76,6 +76,7 @@ import { appendFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 import { LANES } from "./scheduled-lanes.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -569,25 +570,33 @@ function gh(argv, input) {
 }
 
 export function parseArgs(argv) {
-  const a = { workflows: [], run: null, repo: DEFAULT_REPO, dryRun: false, summary: null };
-  const except = [];
-  for (let i = 0; i < argv.length; i++) {
-    const x = argv[i];
-    const next = () => {
-      const v = argv[++i];
-      if (v === undefined) throw new Error(`${x} needs a value`);
-      return v;
-    };
-    if (x === "--workflow") a.workflows.push(next());
-    else if (x === "--lanes") a.workflows.push(...LANES.map((l) => l.file));
-    else if (x === "--except") except.push(next());
-    else if (x === "--run") a.run = next();
-    else if (x === "--repo") a.repo = next();
-    else if (x === "--dry-run") a.dryRun = true;
-    else if (x === "--summary") a.summary = next();
-    else throw new Error(`unknown argument: ${x}`);
-  }
-  a.workflows = [...new Set(a.workflows)].filter((w) => !except.includes(w));
+  const { values, tokens } = parseCliArgs(argv, {
+    options: {
+      workflow: { type: "string", multiple: true },
+      lanes: { type: "boolean" },
+      except: { type: "string", multiple: true },
+      run: { type: "string" },
+      repo: { type: "string" },
+      "dry-run": { type: "boolean" },
+      summary: { type: "string" },
+    },
+    unknown: (arg) => `unknown argument: ${arg}`,
+    missingValue: (flag) => `${flag} needs a value`,
+  });
+  // --workflow and --lanes add to one list in argv order.
+  const listed = tokens.flatMap((t) => {
+    if (t.name === "workflow") return [t.value];
+    if (t.name === "lanes") return LANES.map((l) => l.file);
+    return [];
+  });
+  const except = values.except ?? [];
+  const a = {
+    workflows: [...new Set(listed)].filter((w) => !except.includes(w)),
+    run: values.run ?? null,
+    repo: values.repo ?? DEFAULT_REPO,
+    dryRun: values["dry-run"] ?? false,
+    summary: values.summary ?? null,
+  };
   if (a.workflows.length === 0) throw new Error("at least one --workflow <file> is needed");
   if (a.run !== null && !/^\d+$/.test(a.run)) throw new Error(`--run is not a run id: ${a.run}`);
   for (const w of a.workflows) {

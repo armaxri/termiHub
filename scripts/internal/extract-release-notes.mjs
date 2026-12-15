@@ -29,6 +29,7 @@
 
 import { readFileSync } from "node:fs";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 import { SECURITY_MARKER, hasSecuritySection, isSecurityMarked } from "./emit-release-notes.mjs";
 
 /** GitHub rejects a release body longer than this many characters. */
@@ -128,16 +129,25 @@ export function changelogUrl(version, env) {
 }
 
 export function parseArgs(argv) {
-  const args = {};
-  for (let i = 0; i < argv.length; i += 2) {
-    const key = argv[i];
-    const value = argv[i + 1];
-    if (!key?.startsWith("--") || value === undefined) {
-      return null;
+  // Unknown `--key value` pairs are tolerated, as before; null means usage error.
+  try {
+    const { values } = parseCliArgs(argv, {
+      options: {
+        version: { type: "string" },
+        changelog: { type: "string" },
+        fallback: { type: "string" },
+      },
+      allowUnknown: true,
+      unknown: (arg) => `unknown argument: ${arg}`,
+    });
+    const args = {};
+    for (const key of ["version", "changelog", "fallback"]) {
+      if (values[key] !== undefined) args[key] = values[key];
     }
-    args[key.slice(2)] = value;
+    return args;
+  } catch {
+    return null;
   }
-  return args;
 }
 
 if (isMainModule(import.meta.url)) {

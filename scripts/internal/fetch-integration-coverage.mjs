@@ -41,6 +41,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 import { readSkipList } from "./lcov-merge.mjs";
 import { STATUS_FILE, lcovFiles, staleShare } from "./overlay-freshness.mjs";
 
@@ -94,13 +95,18 @@ export function staleListFrom(diffOutput) {
 }
 
 export function parseArgs(argv) {
+  const { values } = parseCliArgs(argv, {
+    options: {
+      repo: { type: "string" },
+      branch: { type: "string" },
+      "out-dir": { type: "string" },
+    },
+    unknown: (arg) => `bad argument: ${arg}`,
+  });
   const opts = {};
-  const names = { "--repo": "repo", "--branch": "branch", "--out-dir": "outDir" };
-  for (let i = 0; i < argv.length; i++) {
-    const name = names[argv[i]];
-    if (!name || i + 1 >= argv.length) throw new Error(`bad argument: ${argv[i]}`);
-    opts[name] = argv[++i];
-  }
+  if (values.repo !== undefined) opts.repo = values.repo;
+  if (values.branch !== undefined) opts.branch = values.branch;
+  if (values["out-dir"] !== undefined) opts.outDir = values["out-dir"];
   for (const req of ["repo", "branch", "outDir"]) {
     if (!opts[req]) throw new Error(`--${req === "outDir" ? "out-dir" : req} is required`);
   }
