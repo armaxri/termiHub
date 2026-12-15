@@ -154,6 +154,10 @@ pub async fn stat(sftp: &RusshSftp, path: &str) -> Result<FileEntry, RusshSftpEr
 }
 
 #[cfg(test)]
+#[path = "sftp_list_tests.rs"]
+mod list_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use russh_sftp::protocol::FileMode;

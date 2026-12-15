@@ -1375,3 +1375,114 @@ async fn an_oversized_whole_file_write_is_too_large() {
     );
     assert!(ssh.files.lock().unwrap().is_empty(), "nothing written");
 }
+
+// ── listing size contract (#7724) ──────────────────────────────────
+
+/// The start of a reply, for an assertion message: a failing listing reply
+/// can be tens of MiB.
+fn head(reply: &Value) -> String {
+    reply.to_string().chars().take(300).collect()
+}
+
+/// A session whose backend lists `count` entries under `/huge`, each path
+/// padded to `pad` extra bytes.
+fn huge_listing(count: usize, pad: usize) -> Arc<FakeBrowser> {
+    let ssh = FakeBrowser::new("ssh");
+    let padding = "p".repeat(pad);
+    {
+        let mut files = ssh.files.lock().unwrap();
+        for i in 0..count {
+            files.insert(format!("/huge/{padding}f{i:06}"), Vec::new());
+        }
+    }
+    ssh
+}
+
+/// A listing of 100,000 entries is refused as too large (#7724): its reply
+/// line would pass the desktop's line cap and drop the whole agent
+/// connection. The refusal fits one line, and the agent keeps answering.
+#[tokio::test]
+async fn a_listing_of_100k_entries_is_too_large_and_the_link_survives() {
+    let sessions = FilesSessionManager::new();
+    let ssh = huge_listing(100_000, 0);
+    sessions.script("ssh-session", Ok(ssh.clone()));
+    let handler = handler_with(sessions).await;
+
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_LIST,
+        json!({"connection_id": "ssh-session", "path": "/huge"}),
+        2,
+    )
+    .await;
+    assert_eq!(
+        r["error"]["data"]["file_failure"],
+        "too_large",
+        "{}",
+        head(&r)
+    );
+    let line = serde_json::to_string(&r).unwrap();
+    assert!(
+        line.len() < termihub_core::ipc::ndjson::MAX_LINE_LEN,
+        "a {} byte reply line passes the desktop's cap",
+        line.len()
+    );
+
+    // The same agent connection answers the next listing.
+    ssh.files.lock().unwrap().clear();
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_LIST,
+        json!({"connection_id": "ssh-session", "path": "/srv"}),
+        3,
+    )
+    .await;
+    let listed: FilesListResult =
+        serde_json::from_value(r["result"].clone()).unwrap_or_else(|e| panic!("{e}: {r}"));
+    assert_eq!(listed.entries.len(), 1);
+}
+
+/// Few entries with very long paths are refused by their size as well: an
+/// entry cap alone does not keep the reply under the desktop's line cap.
+#[tokio::test]
+async fn a_listing_of_few_but_long_entries_is_too_large() {
+    let sessions = FilesSessionManager::new();
+    sessions.script("ssh-session", Ok(huge_listing(3_000, 6_000)));
+    let handler = handler_with(sessions).await;
+
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_LIST,
+        json!({"connection_id": "ssh-session", "path": "/huge"}),
+        2,
+    )
+    .await;
+    assert_eq!(
+        r["error"]["data"]["file_failure"],
+        "too_large",
+        "{}",
+        head(&r)
+    );
+    let line = serde_json::to_string(&r).unwrap();
+    assert!(line.len() < termihub_core::ipc::ndjson::MAX_LINE_LEN);
+}
+
+/// A folder of ordinary size still lists every entry (#7724).
+#[tokio::test]
+async fn a_listing_of_ordinary_size_is_unchanged() {
+    let sessions = FilesSessionManager::new();
+    sessions.script("ssh-session", Ok(huge_listing(5_000, 0)));
+    let handler = handler_with(sessions).await;
+
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_LIST,
+        json!({"connection_id": "ssh-session", "path": "/huge"}),
+        2,
+    )
+    .await;
+    let listed: FilesListResult =
+        serde_json::from_value(r["result"].clone()).unwrap_or_else(|e| panic!("{e}: {}", head(&r)));
+    // The 5,000 files plus the backend's own marker entry.
+    assert_eq!(listed.entries.len(), 5_001);
+}

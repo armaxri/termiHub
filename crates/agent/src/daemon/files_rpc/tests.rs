@@ -369,6 +369,39 @@ async fn serve_runs_each_operation_through_the_browser() {
     assert!(data.is_none());
 }
 
+/// A listing too large for one frame and one desktop line is a typed
+/// too-large failure (#7724), not a 16 MiB+ payload that would drop the
+/// worker's link; a folder of ordinary size still lists in full.
+#[tokio::test]
+async fn serve_refuses_a_listing_too_large_for_one_reply() {
+    let browser = MemBrowser::default();
+    {
+        let mut files = browser.files.lock().unwrap();
+        for i in 0..100_000 {
+            files.insert(format!("/huge/f{i:06}"), Vec::new());
+        }
+    }
+    let list = || FileOp::List {
+        path: "/huge".into(),
+    };
+    let (outcome, _) = serve(&browser, list(), Vec::new()).await;
+    match outcome {
+        FileOutcome::Failed { error } => {
+            assert_eq!(FileError::from(error).kind(), FileErrorKind::TooLarge);
+        }
+        FileOutcome::Listed { entries } => panic!("listed {} entries", entries.len()),
+        _ => panic!("unexpected outcome"),
+    }
+
+    browser
+        .files
+        .lock()
+        .unwrap()
+        .retain(|p, _| p.as_str() < "/huge/f005000");
+    let (outcome, _) = serve(&browser, list(), Vec::new()).await;
+    assert!(matches!(outcome, FileOutcome::Listed { entries } if entries.len() == 5_000));
+}
+
 /// A backend that never answers is cut off by the daemon's own timeout, as a
 /// typed failure rather than a hung worker.
 #[tokio::test(start_paused = true)]
