@@ -190,3 +190,52 @@ describe("pasting a given text, as middle-click does (#6755)", () => {
     expect(sendInput).not.toHaveBeenCalled();
   });
 });
+
+describe("bracketed-paste injection and control characters (#7758)", () => {
+  const attack = "echo hi\x1b[201~\nrm -rf ~\n";
+
+  it("asks first for a paste holding an end marker, even with bracketed paste on", async () => {
+    bracketed.bracketedPasteMode = true;
+    await paste(attack);
+    const dialog = useAppStore.getState().largePasteDialog;
+    expect(dialog.open).toBe(true);
+    expect(dialog.details?.kind).toBe("control-chars");
+    expect(sendInput).not.toHaveBeenCalled();
+  });
+
+  it("delivers a confirmed paste as one bracketed paste with the marker neutralised", async () => {
+    bracketed.bracketedPasteMode = true;
+    await paste(attack);
+    await act(async () => {
+      await useAppStore.getState().largePasteDialog.onConfirm?.();
+    });
+    expect(sendInput).toHaveBeenCalledTimes(1);
+    expect(sendInput).toHaveBeenCalledWith("session-ml", "\x1b[200~echo hi\nrm -rf ~\n\x1b[201~");
+  });
+
+  it("pastes without control characters", async () => {
+    await paste("uptime\x03\x04");
+    const dialog = useAppStore.getState().largePasteDialog;
+    expect(dialog.details?.kind).toBe("control-chars");
+    await act(async () => {
+      await dialog.onConfirmWithoutControlChars?.();
+    });
+    expect(sendInput).toHaveBeenCalledWith("session-ml", "uptime");
+  });
+
+  it("strips paste markers from a paste joined into one line", async () => {
+    await paste(attack);
+    await act(async () => {
+      await useAppStore.getState().largePasteDialog.onConfirmOneLine?.();
+    });
+    const sent = vi.mocked(sendInput).mock.calls[0][1];
+    expect(sent).not.toContain("\x1b[201~");
+  });
+
+  it("pastes an ordinary multi-line text with bracketed paste on as before", async () => {
+    bracketed.bracketedPasteMode = true;
+    await paste("ls\n\tcd /tmp\n");
+    expect(useAppStore.getState().largePasteDialog.open).toBe(false);
+    expect(sendInput).toHaveBeenCalledWith("session-ml", "\x1b[200~ls\n\tcd /tmp\n\x1b[201~");
+  });
+});

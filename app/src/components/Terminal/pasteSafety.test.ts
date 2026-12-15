@@ -3,11 +3,16 @@ import {
   LARGE_PASTE_THRESHOLD,
   ONE_LINE_PASTE_MAX,
   PASTE_PREVIEW_LINE_MAX,
+  bracketPaste,
   canPasteAsOneLine,
   countPasteLines,
+  hasControlChars,
   joinPasteLines,
   pasteConfirmKind,
   pastePreview,
+  showControlChars,
+  stripControlChars,
+  stripPasteMarkers,
 } from "./pasteSafety";
 
 const base = { bracketedPaste: false, broadcastTargetCount: 0, warnMultiLinePaste: true };
@@ -88,5 +93,81 @@ describe("paste line helpers", () => {
     expect(canPasteAsOneLine("a\nb")).toBe(true);
     expect(canPasteAsOneLine("single")).toBe(false);
     expect(canPasteAsOneLine("a\n" + "x".repeat(ONE_LINE_PASTE_MAX))).toBe(false);
+  });
+});
+
+describe("bracketed-paste injection (#7758)", () => {
+  const attack = "echo hi\x1b[201~\nrm -rf ~\n";
+
+  it("strips embedded paste start and end markers", () => {
+    expect(stripPasteMarkers("a\x1b[200~b\x1b[201~c")).toBe("abc");
+  });
+
+  it("wraps a paste so an embedded end marker cannot leave paste mode", () => {
+    const wrapped = bracketPaste(attack);
+    expect(wrapped.startsWith("\x1b[200~")).toBe(true);
+    expect(wrapped.endsWith("\x1b[201~")).toBe(true);
+    const inner = wrapped.slice("\x1b[200~".length, -"\x1b[201~".length);
+    expect(inner).not.toContain("\x1b");
+    expect(inner).toBe("echo hi\nrm -rf ~\n");
+  });
+
+  it("strips every ESC byte inside a bracketed paste, so no split marker survives", () => {
+    const inner = bracketPaste("a\x1b[20\x1b[201~1~b\x1b").slice(6, -6);
+    expect(inner).not.toContain("\x1b");
+  });
+
+  it("keeps an ordinary multi-line paste unchanged inside the brackets", () => {
+    expect(bracketPaste("ls\n\tcd /tmp\r\n")).toBe("\x1b[200~ls\n\tcd /tmp\r\n\x1b[201~");
+  });
+
+  it("joinPasteLines output holds no markers", () => {
+    expect(joinPasteLines(attack)).not.toContain("\x1b[201~");
+    expect(joinPasteLines(attack)).not.toContain("\x1b[200~");
+  });
+
+  it("detects C0 controls other than tab and line breaks, DEL and C1 controls", () => {
+    expect(hasControlChars("a\tb\r\nc\n")).toBe(false);
+    expect(hasControlChars("plain text")).toBe(false);
+    expect(hasControlChars("a\x1bb")).toBe(true);
+    expect(hasControlChars("a\x03")).toBe(true);
+    expect(hasControlChars("a\x04")).toBe(true);
+    expect(hasControlChars("a\x7f")).toBe(true);
+    expect(hasControlChars("a\u009b")).toBe(true);
+    expect(hasControlChars("caf\u00e9 \u2603")).toBe(false);
+  });
+
+  it("asks first for control characters, even with bracketed paste on and the opt-out set", () => {
+    expect(
+      pasteConfirmKind({
+        ...base,
+        text: "uptime\x03",
+        bracketedPaste: true,
+        warnMultiLinePaste: false,
+      })
+    ).toBe("control-chars");
+    expect(pasteConfirmKind({ ...base, text: attack, bracketedPaste: true })).toBe("control-chars");
+  });
+
+  it("does not flag an ordinary multi-line paste as control characters", () => {
+    expect(pasteConfirmKind({ ...base, text: "a\n\tb\n", bracketedPaste: true })).toBe("none");
+    expect(pasteConfirmKind({ ...base, text: "a\n\tb\n" })).toBe("multi-line");
+  });
+
+  it("strips control characters but keeps tabs and line breaks", () => {
+    expect(stripControlChars("a\x1b[201~\tb\x03\r\nc\x7f\u009b")).toBe("a\tb\r\nc");
+    expect(stripControlChars("ls\x1b[31m")).toBe("ls[31m");
+  });
+
+  it("shows control characters visibly", () => {
+    expect(showControlChars("a\x1b[201~b")).toBe("a\u241b[201~b");
+    expect(showControlChars("x\x03\x04\x00")).toBe("x^C^D^@");
+    expect(showControlChars("\x7f")).toBe("^?");
+    expect(showControlChars("\u009b")).toBe("<9B>");
+    expect(showControlChars("tab\there")).toBe("tab\there");
+  });
+
+  it("previews control characters visibly", () => {
+    expect(pastePreview("echo\x1b[201~\nrm\x03").lines).toEqual(["echo\u241b[201~", "rm^C"]);
   });
 });
