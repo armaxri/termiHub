@@ -95,7 +95,7 @@ fn pack_derives_the_library_map_from_triple_directories() {
 }
 
 #[test]
-fn legacy_flat_backend_is_packed_without_a_library_map() {
+fn a_flat_backend_library_is_refused() {
     let dir = TempDir::new().unwrap();
     fs::write(
         dir.path().join(MANIFEST_FILE_NAME),
@@ -105,9 +105,12 @@ fn legacy_flat_backend_is_packed_without_a_library_map() {
     fs::create_dir_all(dir.path().join("backend")).unwrap();
     fs::write(dir.path().join("backend/libecho_backend.so"), b"flat").unwrap();
     let out = TempDir::new().unwrap();
-    let pkg = pack_plugin(dir.path(), out.path()).unwrap();
-    assert!(libraries_of(&pkg).is_empty());
-    assert!(package_platform_entries(&pkg).unwrap().is_empty());
+    match pack_plugin(dir.path(), out.path()) {
+        Err(PluginPackError::MultiPlatform(MultiPlatformPackError::FlatBackendLibrary(name))) => {
+            assert_eq!(name, "libecho_backend.so");
+        }
+        other => panic!("expected a flat-library refusal, got {other:?}"),
+    }
 }
 
 #[test]
@@ -119,7 +122,7 @@ fn layout_errors_are_refused() {
     assert!(matches!(
         pack_plugin(mixed.path(), out.path()),
         Err(PluginPackError::MultiPlatform(
-            MultiPlatformPackError::MixedBackendLayout(_)
+            MultiPlatformPackError::FlatBackendLibrary(_)
         ))
     ));
 
@@ -251,19 +254,23 @@ fn merge_refuses_inconsistent_inputs() {
         other => panic!("expected a README mismatch, got {other:?}"),
     }
 
-    let legacy_src = TempDir::new().unwrap();
+    let theme_src = TempDir::new().unwrap();
     fs::write(
-        legacy_src.path().join(MANIFEST_FILE_NAME),
-        native_manifest("1.0.0"),
+        theme_src.path().join(MANIFEST_FILE_NAME),
+        r#"{
+            "id": "echo-theme", "name": "Echo", "version": "1.0.0", "author": "tester",
+            "description": "theme", "license": "MIT", "apiVersion": "1.0",
+            "platforms": ["linux", "macos", "windows"], "permissions": [],
+            "extensions": { "theme": { "themes": [] } }
+        }"#,
     )
     .unwrap();
-    fs::create_dir_all(legacy_src.path().join("backend")).unwrap();
-    fs::write(legacy_src.path().join("backend/libecho_backend.so"), b"x").unwrap();
-    let legacy = pack_plugin(legacy_src.path(), &work.path().join("legacy")).unwrap();
+    let theme = pack_plugin(theme_src.path(), &work.path().join("theme")).unwrap();
+    assert!(package_platform_entries(&theme).unwrap().is_empty());
     assert!(matches!(
-        merge_packages(&[linux, legacy], &out),
+        merge_packages(&[theme, linux], &out),
         Err(PluginPackError::MultiPlatform(
-            MultiPlatformPackError::LegacyMergeInput(_)
+            MultiPlatformPackError::NoNativeLibraries(_)
         ))
     ));
 }

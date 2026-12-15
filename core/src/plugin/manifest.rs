@@ -218,8 +218,10 @@ pub struct TerminalBackendExtension {
     /// conventionally `backend/<triple>/<lib>`). The host loads only the entry
     /// for its own triple (see `super::platform`).
     ///
-    /// Empty (the key absent) for a **legacy single-platform** package whose
-    /// library sits flat in `backend/` and is picked by file extension.
+    /// Required in a package: the packer derives it from the source's
+    /// `backend/<triple>/` tree, so a source manifest leaves the key out. A
+    /// package whose terminal backend has no map is refused at install and at
+    /// load.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[cfg_attr(test, ts(as = "Option<BTreeMap<String, String>>", optional))]
     pub libraries: BTreeMap<String, String>,
@@ -916,7 +918,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_manifest_has_no_libraries_and_serializes_without_the_key() {
+    fn source_manifest_has_no_libraries_and_serializes_without_the_key() {
         let manifest = parse_manifest(valid_manifest_json()).unwrap();
         let backend = manifest.extensions.terminal_backend.as_ref().unwrap();
         assert!(backend.libraries.is_empty());

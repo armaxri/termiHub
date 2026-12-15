@@ -1861,7 +1861,8 @@ mod tests {
                     "terminalBackend": {{
                         "connectionType": "{id}",
                         "displayName": "Settings",
-                        "configSchema": {{}}
+                        "configSchema": {{}},
+                        "libraries": {{ "{host}": "{lib}" }}
                     }}
                 }},
                 "settings": {{
@@ -1871,8 +1872,16 @@ mod tests {
                         "description": "Namespace used when none is set."
                     }}
                 }}
-            }}"#
+            }}"#,
+            host = crate::plugin::host_target_triple(),
+            lib = settings_lib(),
         )
+    }
+
+    /// The library [`manifest_with_settings`] maps for this host; a package of
+    /// that manifest must carry it.
+    fn settings_lib() -> String {
+        format!("backend/{}/lib.bin", crate::plugin::host_target_triple())
     }
 
     #[test]
@@ -1938,7 +1947,7 @@ mod tests {
     // --- Multi-platform packages ---
 
     /// A native terminal-backend manifest for `id`, with an optional
-    /// `libraries` map JSON object (empty string = legacy single-platform).
+    /// `libraries` map JSON object (empty string = no map).
     fn native_manifest(id: &str, libraries: &str) -> String {
         let libs = if libraries.is_empty() {
             String::new()
@@ -1970,25 +1979,24 @@ mod tests {
     const FOREIGN_TRIPLE: &str = "riscv64gc-unknown-none-elf";
 
     #[test]
-    fn legacy_single_platform_package_still_installs() {
+    fn a_flat_backend_package_without_a_library_map_is_refused() {
         let (mgr, tmp) = manager();
         let lib = format!(
-            "backend/{}legacy{}",
+            "backend/{}flat{}",
             std::env::consts::DLL_PREFIX,
             std::env::consts::DLL_SUFFIX
         );
         let pkg = make_package(
             tmp.path(),
-            &native_manifest("legacy", ""),
-            &[(lib.as_str(), b"legacy-bytes")],
+            &native_manifest("flat", ""),
+            &[(lib.as_str(), b"flat-bytes")],
         );
-        mgr.validate(&pkg).expect("legacy package validates");
-        mgr.install(&pkg, true, false)
-            .expect("legacy package installs");
-        assert_eq!(
-            std::fs::read(mgr.root().join("legacy").join(&lib)).unwrap(),
-            b"legacy-bytes"
-        );
+        let err = mgr.validate(&pkg).unwrap_err();
+        let message = err.to_string();
+        assert!(message.contains("termihub-plugin-pack"), "{message}");
+        assert!(message.contains("backend/<target-triple>/"), "{message}");
+        assert!(mgr.install(&pkg, true, false).is_err());
+        assert!(!mgr.root().join("flat").exists());
     }
 
     #[test]
@@ -2154,7 +2162,11 @@ mod tests {
     #[test]
     fn version_change_migrates_stored_settings_to_the_new_schema() {
         let (mgr, tmp) = manager();
-        let v1 = make_package(tmp.path(), &manifest_with_settings("mig"), &[]);
+        let v1 = make_package(
+            tmp.path(),
+            &manifest_with_settings("mig"),
+            &[(settings_lib().as_str(), b"lib")],
+        );
         mgr.install(&v1, true, false).unwrap();
         let mut stored = Map::new();
         stored.insert("defaultNamespace".into(), Value::String("prod".into()));
@@ -2167,7 +2179,7 @@ mod tests {
         let v2 = make_package(
             tmp2.path(),
             &manifest_with_settings("mig").replace("\"1.0.0\"", "\"1.1.0\""),
-            &[],
+            &[(settings_lib().as_str(), b"lib")],
         );
         let updated = mgr.install(&v2, true, false).unwrap();
         let settings = mgr.get_settings("mig").unwrap();
@@ -2186,7 +2198,11 @@ mod tests {
     #[test]
     fn update_that_keeps_every_setting_resets_nothing() {
         let (mgr, tmp) = manager();
-        let v1 = make_package(tmp.path(), &manifest_with_settings("same"), &[]);
+        let v1 = make_package(
+            tmp.path(),
+            &manifest_with_settings("same"),
+            &[(settings_lib().as_str(), b"lib")],
+        );
         mgr.install(&v1, true, false).unwrap();
         let mut stored = Map::new();
         stored.insert("defaultNamespace".into(), Value::String("prod".into()));
@@ -2196,7 +2212,7 @@ mod tests {
         let v2 = make_package(
             tmp2.path(),
             &manifest_with_settings("same").replace("\"1.0.0\"", "\"1.1.0\""),
-            &[],
+            &[(settings_lib().as_str(), b"lib")],
         );
         let updated = mgr.install(&v2, true, false).unwrap();
         assert!(updated.reset_settings.is_empty());
@@ -2290,7 +2306,11 @@ mod tests {
     #[test]
     fn identical_reinstall_leaves_stored_settings_alone() {
         let (mgr, tmp) = manager();
-        let pkg = make_package(tmp.path(), &manifest_with_settings("keep"), &[]);
+        let pkg = make_package(
+            tmp.path(),
+            &manifest_with_settings("keep"),
+            &[(settings_lib().as_str(), b"lib")],
+        );
         mgr.install(&pkg, true, false).unwrap();
         let mut stored = Map::new();
         stored.insert("legacy".into(), Value::String("x".into()));
@@ -2811,23 +2831,26 @@ mod tests {
         let pkg = make_package(tmp.path(), &manifest_json("theme", "1.0"), &[]);
         mgr.install(&pkg, true, false).unwrap();
         let dir = mgr.root().join("nat");
-        std::fs::create_dir_all(dir.join("backend")).unwrap();
-        let lib = format!(
-            "{}nat{}",
-            std::env::consts::DLL_PREFIX,
-            std::env::consts::DLL_SUFFIX
-        );
-        std::fs::write(dir.join("backend").join(lib), b"native bytes").unwrap();
+        let host = crate::plugin::host_target_triple();
+        std::fs::create_dir_all(dir.join("backend").join(host)).unwrap();
+        std::fs::write(
+            dir.join("backend").join(host).join("lib.bin"),
+            b"native bytes",
+        )
+        .unwrap();
         std::fs::write(
             dir.join(MANIFEST_FILE_NAME),
-            r#"{
+            format!(
+                r#"{{
                 "id": "nat", "name": "N", "version": "1.0.0", "author": "a",
                 "description": "d", "license": "MIT", "apiVersion": "1.1",
                 "platforms": ["linux", "macos", "windows"], "permissions": ["terminal"],
-                "extensions": { "terminalBackend": {
-                    "connectionType": "nat", "displayName": "N", "configSchema": {}
-                } }
-            }"#,
+                "extensions": {{ "terminalBackend": {{
+                    "connectionType": "nat", "displayName": "N", "configSchema": {{}},
+                    "libraries": {{ "{host}": "backend/{host}/lib.bin" }}
+                }} }}
+            }}"#
+            ),
         )
         .unwrap();
 
