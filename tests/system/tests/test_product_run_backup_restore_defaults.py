@@ -9,7 +9,7 @@ found the restore preview one click from overwriting the user's settings:
    Connections and Host keys defaulted to "Merge". Now no section starts on
    Replace: mergeable sections start ticked on Merge, and Settings starts
    unticked with "Your current settings stay as they are. Tick to replace
-   them with the backup's." Restore is then the plain filled primary, and no
+   all of them with the backup's (no merge)." Restore is then the plain filled primary, and no
    replace warning shows until the user ticks Settings.
 2. The Merge/Replace selects had different widths and right
    edges, and the preview did not say which backup it was showing. Now every
@@ -132,10 +132,11 @@ class TestProductRunBackupRestoreDefaults(
             "backup.restore.defaults",
             "The restore preview never defaults to Replace; Settings starts unticked (#5824)",
             expect="#5824: the restore preview opening with 'Created … · termiHub … · "
-            "termihub-backup.json'; Connections ticked on Merge; Settings unticked with 'Your "
-            "current settings stay as they are. Tick to replace them with the backup's.'; "
-            "Credentials ticked with 'Restored passwords stay locked with your master "
-            "password …'; no replace warning; a filled blue 'Restore and restart'",
+            "termihub-backup.json'; Connections ticked on Merge; Settings unticked, 'In this "
+            "backup' beside it and one line 'Your current settings stay as they are. Tick to "
+            "replace all of them with the backup's (no merge).'; the empty vault counted in "
+            "the 'N other kinds are empty in this backup' line, not listed and ticked (#7622); "
+            "no replace warning; a filled blue 'Restore and restart'",
         ):
             self.setup_master_password_store(MASTER_PASSWORD)
             # A fresh profile has no connections, and the preview lists only the

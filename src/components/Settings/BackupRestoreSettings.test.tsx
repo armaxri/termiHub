@@ -9,7 +9,7 @@ import { BackupSwitchedOff } from "./BackupSwitchedOff";
 import { BackupRestoreSettings, restoredOffText } from "./BackupRestoreSettings";
 import { credentialsExportBlockedReason, validateBackupExport } from "./BackupExportDialog";
 import { buildRestoreRequest, defaultChoices } from "./BackupRestoreDialog";
-import { sectionSummary } from "./BackupSectionRow";
+import { keepCurrentText, sectionSummary } from "./BackupSectionRow";
 import { keychainExportUnavailableReason } from "./keychainExport";
 import { OS_AUTH_AVAILABLE, OS_AUTH_UNAVAILABLE } from "@/test/osAuthFixtures";
 
@@ -288,9 +288,7 @@ describe("backup restore helpers", () => {
   it("summarizes a section's items", () => {
     expect(sectionSummary(sectionPreview({}))).toBe("2 in backup · 1 new · 1 differ");
     expect(sectionSummary(sectionPreview({ id: "settings" }))).toMatch(/Replaces/);
-    expect(sectionSummary(sectionPreview({ id: "settings" }), false)).toBe(
-      "In this backup · replaces all your settings if ticked (no merge)"
-    );
+    expect(sectionSummary(sectionPreview({ id: "settings" }), false)).toBe("In this backup");
   });
 
   it("says an unticked Settings row is in the backup, not missing from it (#7248)", () => {
@@ -298,8 +296,16 @@ describe("backup restore helpers", () => {
     expect(unticked).toMatch(/^In this backup/);
     expect(unticked).not.toMatch(/not included/i);
     expect(unticked).not.toMatch(/empty/i);
-    // The replace-only hint is a trailing hint, not the first words.
-    expect(unticked.indexOf("no merge")).toBeGreaterThan(unticked.indexOf("In this backup"));
+  });
+
+  it("says what ticking Settings does once, not twice (#7622)", () => {
+    const settings = sectionPreview({ id: "settings", label: "Settings" });
+    const summary = sectionSummary(settings, false);
+    const keep = keepCurrentText(settings);
+    expect(keep).toBe(
+      "Your current settings stay as they are. Tick to replace all of them with the backup's (no merge)."
+    );
+    expect(summary).not.toMatch(/replace/i);
   });
 });
 
