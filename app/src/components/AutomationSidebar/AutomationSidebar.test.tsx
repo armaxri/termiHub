@@ -25,9 +25,10 @@ const dialogSave = vi.fn();
 vi.mock("@tauri-apps/plugin-dialog", () => ({
   save: (...args: unknown[]) => dialogSave(...args),
 }));
-const fsWriteTextFile = vi.fn();
-vi.mock("@tauri-apps/plugin-fs", () => ({
-  writeTextFile: (...args: unknown[]) => fsWriteTextFile(...args),
+const apiSaveExportFile = vi.fn();
+vi.mock("@/services/api", async (orig) => ({
+  ...(await orig<typeof import("@/services/api")>()),
+  saveExportFile: (...args: unknown[]) => apiSaveExportFile(...args),
 }));
 
 const toastSuccess = vi.fn();
@@ -1034,7 +1035,7 @@ describe("files (#5818, slice 11)", () => {
     choose(id, "export");
     await flushAsync();
     expect(dialogSave.mock.calls[0][0].defaultPath).toBe(path);
-    const file = parseAutomationFile(fsWriteTextFile.mock.calls[0][1] as string);
+    const file = parseAutomationFile(apiSaveExportFile.mock.calls[0][1] as string);
     expect(file.entries.automations.map((e) => e.automation.name)).toEqual([name]);
     expect(toastSuccess).toHaveBeenCalledWith(`Exported “${name}”`);
   });
@@ -1050,7 +1051,7 @@ describe("files (#5818, slice 11)", () => {
     await render([...library, caller]);
     choose("caller", "export");
     await flushAsync();
-    const file = parseAutomationFile(fsWriteTextFile.mock.calls[0][1] as string);
+    const file = parseAutomationFile(apiSaveExportFile.mock.calls[0][1] as string);
     expect(file.entries.automations.map((e) => e.automation.name)).toEqual([
       "Caller",
       "Sudo login",
@@ -1063,7 +1064,7 @@ describe("files (#5818, slice 11)", () => {
     await render();
     choose("macro-1", "export");
     await flushAsync();
-    expect(fsWriteTextFile).not.toHaveBeenCalled();
+    expect(apiSaveExportFile).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
   });
 });

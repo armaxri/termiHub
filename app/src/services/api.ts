@@ -3589,6 +3589,31 @@ export async function saveBackupFile(path: string, json: string): Promise<void> 
   await invoke<void>("save_backup_file", { path, json });
 }
 
+/** How {@link saveExportFile} saves a file. */
+export interface SaveExportFileOptions {
+  /**
+   * Make the file private to the user (`0600` on Unix), for an export that may
+   * carry credentials. Otherwise the mode of the file it replaces is kept and a
+   * new file is readable by others.
+   */
+  private: boolean;
+}
+
+/**
+ * Save a JSON export's text to the path the save dialog returned (#7687). The
+ * backend writes it atomically, reads it back and verifies it; on any failure
+ * the file already there is left unchanged and this rejects with a message
+ * that says so. Use this, not `writeTextFile`, for any user-chosen file that
+ * is not trivially re-created.
+ */
+export async function saveExportFile(
+  path: string,
+  text: string,
+  options: SaveExportFileOptions
+): Promise<void> {
+  await invoke<void>("save_export_file", { path, text, privateFile: options.private });
+}
+
 /** Read a backup file's cleartext header (no passphrase needed). */
 export async function readBackupHeader(json: string): Promise<BackupHeader> {
   return await invoke<BackupHeader>("read_backup_header", { json });

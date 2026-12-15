@@ -966,6 +966,7 @@ export interface Commands {
     result: SavedConnection;
   };
   save_embedded_server: { args: { config: EmbeddedServerConfig }; result: unknown };
+  save_export_file: { args: { path: string; text: string; privateFile: boolean }; result: void };
   save_folder: { args: { folder: ConnectionFolder }; result: unknown };
   save_last_session: { args: { session: LastSession }; result: unknown };
   save_remote_agent: { args: { agent: SavedRemoteAgent }; result: unknown };

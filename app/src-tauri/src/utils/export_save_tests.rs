@@ -167,7 +167,11 @@ fn file_mode_follows_the_save_mode() {
 
     let fresh = dir.path().join("fresh.json");
     save_export_file(&fresh, &new_export(), SaveMode::KeepElseShared).unwrap();
-    assert_eq!(mode(&fresh), 0o644, "a new shared file is readable by others");
+    assert_eq!(
+        mode(&fresh),
+        0o644,
+        "a new shared file is readable by others"
+    );
 
     let secret = dir.path().join("secret.json");
     save_export_file(&secret, &new_export(), SaveMode::Private).unwrap();

@@ -10,6 +10,7 @@ pub mod credential;
 pub mod credential_vault;
 pub mod diagnostics;
 pub mod embedded_servers;
+pub mod export_file;
 pub mod file_bookmarks;
 pub mod files;
 pub mod import_local_paths;

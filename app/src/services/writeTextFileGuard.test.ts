@@ -24,6 +24,8 @@ const SRC = "app/src";
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name);
+    // The shared test setup mocks the plugin; it writes nothing.
+    if (full.split(path.sep).join("/") === "app/src/test") return [];
     if (statSync(full).isDirectory()) return sourceFiles(full);
     if (!/\.tsx?$/.test(name) || /\.test\.tsx?$/.test(name)) return [];
     return [full.split(path.sep).join("/")];
