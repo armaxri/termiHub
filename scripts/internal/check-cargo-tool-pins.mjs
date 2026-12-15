@@ -27,6 +27,7 @@ import { existsSync, readdirSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import path from "path";
 import { isMainModule } from "./is-main-module.mjs";
+import { scalarText, stepsUsingActions } from "./workflow-yaml.mjs";
 
 /** Repository root, derived from this file's location (scripts/internal/). */
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -34,8 +35,8 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 /** The pin file, relative to the repo root. */
 export const PIN_FILE = ".github/cargo-tools.json";
 
-/** `uses: taiki-e/install-action@<ref>` (optionally as a `- uses:` list item). */
-const USES_INSTALL_ACTION = /^(\s*)(-\s+)?uses:\s*['"]?taiki-e\/install-action@([^\s'"#]+)/;
+/** The action whose `tool:` input this check reads. */
+const INSTALL_ACTION = "taiki-e/install-action";
 /** A full 40-hex commit SHA ref. */
 const SHA_REF = /^[0-9a-f]{40}$/;
 /** An exact version. */
@@ -69,47 +70,25 @@ export function parsePins(text) {
 }
 
 /**
- * Find every taiki-e/install-action step in one YAML file.
- *
- * A step's `with:` block is the lines after `uses:` up to the next line indented
- * at or below the step's own `- ` marker (the next step, or the end of `steps:`).
+ * Find every taiki-e/install-action step in one YAML file (job steps and
+ * composite action steps), read structurally (#7561).
  *
  * @param {string} text - workflow or composite action YAML.
  * @returns {{ line: number, ref: string, tool: string | null }[]} 1-based line of
  *   the `uses:`, the action ref, and the raw `tool:` value (null when absent).
  */
 export function findInstallSteps(text) {
-  const lines = text.split(/\r?\n/);
   const steps = [];
-  lines.forEach((line, index) => {
-    const match = line.match(USES_INSTALL_ACTION);
-    if (!match) return;
-    const [, indent, dash, ref] = match;
-    // Indent of the step's "- " marker: on this line, or the nearest line above
-    // that starts the list item (`- name: ...`).
-    let stepIndent = indent.length;
-    if (!dash) {
-      for (let i = index - 1; i >= 0; i--) {
-        const item = lines[i].match(/^(\s*)-\s/);
-        if (item && item[1].length < indent.length) {
-          stepIndent = item[1].length;
-          break;
-        }
-      }
-    }
-    let tool = null;
-    for (let i = index + 1; i < lines.length; i++) {
-      const next = lines[i];
-      if (next.trim() === "" || next.trim().startsWith("#")) continue;
-      if (next.match(/^\s*/)[0].length <= stepIndent) break;
-      const toolMatch = next.match(/^\s*tool:\s*(.*?)\s*(?:#.*)?$/);
-      if (toolMatch) {
-        tool = toolMatch[1].replace(/^['"]|['"]$/g, "");
-        break;
-      }
-    }
-    steps.push({ line: index + 1, ref, tool });
-  });
+  for (const step of stepsUsingActions(text)) {
+    const at = step.uses.indexOf("@");
+    if (at === -1 || step.uses.slice(0, at) !== INSTALL_ACTION) continue;
+    const tool = step.with.tool;
+    steps.push({
+      line: step.line,
+      ref: step.uses.slice(at + 1),
+      tool: tool === undefined ? null : scalarText(tool),
+    });
+  }
   return steps;
 }
 

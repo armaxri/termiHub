@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { parseWorkflowJobs } from "./pr-gate.mjs";
+import { parseWorkflowJobs } from "./workflow-yaml.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CODE_QUALITY = readFileSync(

@@ -15,7 +15,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { parseWorkflowJobs } from "./pr-gate.mjs";
+import { parseWorkflowJobs } from "./workflow-yaml.mjs";
 import { classify } from "./ci-changes.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");

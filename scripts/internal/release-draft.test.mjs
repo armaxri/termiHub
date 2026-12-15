@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { parseWorkflowJobs } from "./pr-gate.mjs";
+import { parseWorkflowJobs } from "./workflow-yaml.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const RELEASE = readFileSync(path.join(ROOT, ".github/workflows/release.yml"), "utf8");
