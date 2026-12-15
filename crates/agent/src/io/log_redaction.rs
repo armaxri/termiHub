@@ -93,4 +93,4 @@ fn decoded_len(encoded: &str) -> usize {
 
 #[cfg(test)]
 #[path = "log_redaction_tests.rs"]
-mod tests;
+pub(crate) mod tests;

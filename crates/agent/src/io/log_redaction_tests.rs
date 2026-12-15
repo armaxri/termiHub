@@ -119,28 +119,48 @@ impl<'a> MakeWriter<'a> for Buf {
     }
 }
 
+/// Debug-level log capture for the current thread, until the guard drops.
+pub(crate) struct DebugCapture {
+    buf: Buf,
+    _guard: tracing::subscriber::DefaultGuard,
+}
+
+impl DebugCapture {
+    /// Start capturing everything logged at debug level on this thread.
+    pub(crate) fn start() -> Self {
+        use tracing::subscriber::NoSubscriber;
+        use tracing::Dispatch;
+        // Pin two no-op dispatchers so a parallel test cannot cache a shared
+        // callsite's interest as `never` for this subscriber.
+        static PINNED: OnceLock<[Dispatch; 2]> = OnceLock::new();
+        PINNED.get_or_init(|| {
+            [
+                Dispatch::new(NoSubscriber::default()),
+                Dispatch::new(NoSubscriber::default()),
+            ]
+        });
+        let buf = Buf::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(buf.clone())
+            .with_max_level(tracing::Level::DEBUG)
+            .with_ansi(false)
+            .finish();
+        let guard = tracing::subscriber::set_default(subscriber);
+        Self { buf, _guard: guard }
+    }
+
+    /// Everything logged so far.
+    pub(crate) fn output(&self) -> String {
+        let bytes = self.buf.0.lock().expect("buf").clone();
+        String::from_utf8(bytes).expect("utf-8")
+    }
+}
+
 /// Everything `run` logs at debug level, through the transport's own calls.
 fn debug_output(run: impl FnOnce()) -> String {
-    use tracing::subscriber::NoSubscriber;
-    use tracing::Dispatch;
-    // Pin two no-op dispatchers so a parallel test cannot cache a shared
-    // callsite's interest as `never` for this subscriber.
-    static PINNED: OnceLock<[Dispatch; 2]> = OnceLock::new();
-    PINNED.get_or_init(|| {
-        [
-            Dispatch::new(NoSubscriber::default()),
-            Dispatch::new(NoSubscriber::default()),
-        ]
-    });
-    let buf = Buf::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(buf.clone())
-        .with_max_level(tracing::Level::DEBUG)
-        .with_ansi(false)
-        .finish();
-    tracing::subscriber::with_default(subscriber, run);
-    let bytes = buf.0.lock().expect("buf").clone();
-    String::from_utf8(bytes).expect("utf-8")
+    let capture = DebugCapture::start();
+    run();
+    capture.output()
 }
 
 #[test]
