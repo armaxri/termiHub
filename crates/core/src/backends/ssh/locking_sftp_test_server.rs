@@ -497,7 +497,7 @@ pub async fn serve_tcp(disk: &SharedDisk) -> std::io::Result<TcpServer> {
 }
 
 /// Serve one connection to `disk` over an in-memory stream.
-#[cfg(test)]
+#[cfg(any(test, feature = "ssh-test-support"))]
 pub(crate) fn serve(disk: &SharedDisk) -> tokio::io::DuplexStream {
     let handler = Server {
         disk: disk.clone(),
@@ -513,10 +513,10 @@ pub(crate) fn serve(disk: &SharedDisk) -> tokio::io::DuplexStream {
 }
 
 /// Trusts the test server's key without consulting any trust store.
-#[cfg(test)]
+#[cfg(any(test, feature = "ssh-test-support"))]
 struct TrustAll;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "ssh-test-support"))]
 #[async_trait::async_trait]
 impl super::host_key::HostKeyVerifier for TrustAll {
     async fn verify(&self, _info: &super::host_key::HostKeyInfo) -> bool {
@@ -524,9 +524,10 @@ impl super::host_key::HostKeyVerifier for TrustAll {
     }
 }
 
-/// A file browser on its own connection to `disk`.
-#[cfg(test)]
-pub(crate) async fn browser(disk: &SharedDisk) -> Arc<super::SftpFileBrowser> {
+/// A file browser on its own connection to `disk`, over an in-memory stream.
+/// Also for other crates' tests (the desktop's "Edit in VS Code" upload, #7726).
+#[cfg(any(test, feature = "ssh-test-support"))]
+pub async fn browser(disk: &SharedDisk) -> Arc<super::SftpFileBrowser> {
     let config = crate::config::SshConfig {
         host: "locking".to_string(),
         port: 22,
