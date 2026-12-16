@@ -785,6 +785,15 @@ fn canonical(path: &Path) -> String {
     path.canonicalize().unwrap().to_str().unwrap().to_owned()
 }
 
+/// A canonical path as a manifest may name it: without the Windows verbatim
+/// `\\?\` prefix that `canonicalize` adds and the manifest check refuses.
+fn manifest_path(path: &Path) -> String {
+    let path = canonical(path);
+    path.strip_prefix(r"\\?\")
+        .map(str::to_owned)
+        .unwrap_or(path)
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn escape_attempts_fail_and_positive_controls_work() {
     let work = tempfile::TempDir::new().unwrap();
@@ -1754,7 +1763,7 @@ async fn a_read_only_root_is_reached_only_through_the_bridge_and_only_for_readin
     let logs = outside.path().join("logs");
     std::fs::create_dir_all(&logs).unwrap();
     std::fs::write(logs.join("app.log"), b"line one").unwrap();
-    let logs = PathBuf::from(canonical(&logs));
+    let logs = PathBuf::from(manifest_path(&logs));
     let log = logs.join("app.log");
 
     let mut manifest: serde_json::Value = serde_json::from_str(PROBE_MANIFEST).unwrap();
