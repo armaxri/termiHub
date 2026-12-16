@@ -40,7 +40,7 @@ fn fill_setup_script(remote_path: &str, binary_src: &str) -> String {
 
 /// The line of the script that names the dir of the legacy unit; the tests
 /// move it into a scratch dir.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 const LEGACY_UNIT_DIR_LINE: &str = "LEGACY_UNIT_DIR=/etc/systemd/system";
 
 /// The command a deploy or update runs on a POSIX host to remove the root
