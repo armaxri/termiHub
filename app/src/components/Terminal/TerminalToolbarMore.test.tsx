@@ -177,9 +177,16 @@ describe("TerminalToolbarMore (#5756)", () => {
     ]) {
       expect(row(id).getAttribute("aria-checked")).toBe("true");
       expect(row(id).querySelector(".lucide-check")).not.toBeNull();
-      expect(row(id).textContent).toBe(label);
+      expect((row(id).querySelector(".ui-menu__title") ?? row(id)).textContent).toBe(label);
     }
     expect(menu).not.toBeNull();
+  });
+
+  it("says on the logging row that a transcript holds everything printed (#7761)", async () => {
+    render(props());
+    await openMenu();
+    const description = q("terminal-view-toggle-logging")!.querySelector(".ui-menu__description");
+    expect(description?.textContent).toMatch(/everything the session prints/i);
   });
 
   it("toggles logging from its checkbox row", async () => {

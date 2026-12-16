@@ -202,6 +202,14 @@ impl RangedTransferTarget for RemoteFileBrowserProxy {
         self.rpc(CONNECTION_FILES_RENAME, params).await.map(|_| ())
     }
 
+    /// `connection.files.set_permissions` (#7727): a file a transfer creates
+    /// is owner-only while it is written and carries its source's bits. An
+    /// agent or a session that cannot change a mode answers an error, and
+    /// the file keeps the defaults.
+    async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
+        FileBrowser::set_permissions(self, path, mode).await
+    }
+
     /// `connection.files.realpath` (#5333): the same-session copy guard sees
     /// through a symlink alias, so the ranged writer never opens its own
     /// source. An older agent's "method not found" leaves the lexical check.

@@ -142,7 +142,6 @@ describe("AgentSetupDialog — what a release build may install (#7672)", () => 
       binarySource: "branch",
       branchName: "feature/x",
       localBinaryPath: "",
-      installService: false,
     });
     await renderDialog(makeArchInfo({ branchBuildsAllowed: false }));
 

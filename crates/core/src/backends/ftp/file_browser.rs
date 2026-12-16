@@ -32,6 +32,7 @@ use tokio::sync::Mutex;
 
 use crate::config::{FtpConfig, FtpTransferType};
 use crate::errors::FileError;
+use crate::files::partial::{random_tag, remote_partial_path};
 use crate::files::paste_guard::{resolve_through_parent, PathCanonicalizer};
 use crate::files::utils::{expand_home_relative, is_home_relative};
 use crate::files::{FileBrowser, FileEntry, RangedFileAccess};
@@ -340,21 +341,27 @@ impl FileBrowser for FtpFileBrowser {
         .await
     }
 
-    /// Writes the file in place with `STOR`, unlike the other backends'
-    /// saves (#7725): FTP can neither copy the mode onto a partial nor tell a
-    /// symbolic link apart, so a rename over the file could drop its
-    /// executable bit or replace a link. An interrupted save may therefore
-    /// leave the file truncated.
+    /// Saves through a hidden partial moved over the file where the server
+    /// allows it, so a save cut off half-way leaves the old file whole; in
+    /// place otherwise (see [`save`](super::save), #7740).
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
         let path = &self.resolve_home(path).await?;
-        self.with_reconnect("STOR", || async {
-            let mut guard = self.locked_stream().await;
-            let stream = guard.as_mut().ok_or_else(reconnect::not_connected_err)?;
-            let mut cursor = Cursor::new(data);
-            stream.put_file(path, &mut cursor).await?;
-            Ok(())
-        })
-        .await
+        // One name across reconnects, so a retry reuses the partial.
+        let partial = &remote_partial_path(path, &random_tag());
+        let saved = self
+            .with_reconnect("STOR", || async {
+                let mut guard = self.locked_stream().await;
+                let stream = guard.as_mut().ok_or_else(reconnect::not_connected_err)?;
+                super::save::save(stream, &self.config, path, partial, data).await
+            })
+            .await;
+        if saved.is_err() {
+            // A connection lost mid-save can leave the partial; best-effort.
+            if let Some(stream) = self.locked_stream().await.as_mut() {
+                let _ = stream.rm(partial).await;
+            }
+        }
+        saved
     }
 
     async fn delete(&self, path: &str) -> Result<(), FileError> {

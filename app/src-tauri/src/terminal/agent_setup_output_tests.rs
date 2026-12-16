@@ -34,11 +34,15 @@ fn all_scripts() -> Vec<(&'static str, String)> {
     vec![
         (
             "setup",
-            generate_setup_script("/usr/local/bin/termihub-agent", false, "/up/termihub-agent"),
+            generate_setup_script("/usr/local/bin/termihub-agent", "/up/termihub-agent"),
         ),
         (
-            "setup+service",
-            generate_setup_script("~/.local/bin/termihub-agent", true, "/up/termihub-agent"),
+            "setup at the default path",
+            generate_setup_script("~/.local/bin/termihub-agent", "/up/termihub-agent"),
+        ),
+        (
+            "legacy service removal",
+            crate::terminal::agent_setup_posix::legacy_service_cleanup_command(),
         ),
         (
             "error script",
@@ -81,13 +85,18 @@ fn generated_scripts_print_with_printf_never_echo() {
             echo_lines(&script)
         );
         assert!(!script.contains("echo -e"), "{name} must not use echo -e");
-        assert!(script.contains("printf '%s"), "{name} prints via printf");
+        // The legacy service removal runs inside `sh -c '...'` and so quotes
+        // its format with double quotes (#7662).
+        assert!(
+            script.contains("printf '%s") || script.contains("printf \"%s"),
+            "{name} prints via printf"
+        );
     }
 }
 
 #[test]
 fn the_setup_script_uses_plain_markers_and_one_summary_line() {
-    let script = generate_setup_script("/usr/local/bin/termihub-agent", true, "/up/a");
+    let script = generate_setup_script("/usr/local/bin/termihub-agent", "/up/a");
     for marker in ["[..] ", "[ok] ", "[error] "] {
         assert!(script.contains(marker), "missing marker {marker:?}");
     }
@@ -204,8 +213,7 @@ mod executed {
             let binary = fake_agent_reporting(&upload, "termihub-agent 0.1.0 (branch: develop)");
             // Outside $HOME: the path is shown as it is.
             let install = scratch.path().join("opt/termihub-agent");
-            let script =
-                generate_setup_script(install.to_str().unwrap(), false, binary.to_str().unwrap());
+            let script = generate_setup_script(install.to_str().unwrap(), binary.to_str().unwrap());
             let run = run(shell, scratch.path(), &upload, &script);
             assert_eq!(run.status, 0, "{shell}: setup failed:\n{}", run.stdout);
             assert_eq!(
@@ -227,8 +235,7 @@ mod executed {
             std::fs::create_dir_all(&upload).unwrap();
             let binary = fake_agent(&upload);
             let install = scratch.path().join("home/.local/bin/termihub-agent");
-            let script =
-                generate_setup_script(install.to_str().unwrap(), false, binary.to_str().unwrap());
+            let script = generate_setup_script(install.to_str().unwrap(), binary.to_str().unwrap());
             let run = run(shell, scratch.path(), &upload, &script);
             assert_eq!(run.status, 0, "{shell}: setup failed:\n{}", run.stdout);
             assert_plain(shell, &run.stdout);
@@ -253,7 +260,6 @@ mod executed {
             let install = scratch.path().join("bin/termihub-agent");
             let script = generate_setup_script(
                 install.to_str().unwrap(),
-                false,
                 upload.join("termihub-agent").to_str().unwrap(),
             );
             let run = run(shell, scratch.path(), &upload, &script);
@@ -281,8 +287,7 @@ mod executed {
             // The install dir's name is taken by a file: `mkdir -p` fails.
             std::fs::write(scratch.path().join("blocked"), "").unwrap();
             let install = scratch.path().join("blocked/termihub-agent");
-            let script =
-                generate_setup_script(install.to_str().unwrap(), false, binary.to_str().unwrap());
+            let script = generate_setup_script(install.to_str().unwrap(), binary.to_str().unwrap());
             let run = run(shell, scratch.path(), &upload, &script);
             assert_ne!(run.status, 0, "{shell}");
             assert_plain(shell, &run.stdout);

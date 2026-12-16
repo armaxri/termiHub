@@ -519,6 +519,54 @@ impl SftpTransferChannel {
         })
     }
 
+    /// The `rwx` bits of the remote file `path`, which a file a transfer
+    /// creates from it carries (#7727). `None` when it is missing, a folder,
+    /// or the server reports no permissions.
+    pub async fn remote_mode(&self, path: &str) -> Option<u32> {
+        use crate::files::transfer::mode::carried_mode;
+        let meta = self.sftp.metadata(path).await.ok()?;
+        if meta.is_dir() {
+            return None;
+        }
+        meta.permissions.map(carried_mode)
+    }
+
+    /// Give the remote file `path` the bits `mode` (SFTP `setstat`).
+    pub async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
+        let attrs = russh_sftp::protocol::FileAttributes {
+            permissions: Some(mode),
+            ..Default::default()
+        };
+        self.sftp
+            .set_metadata(path, attrs)
+            .await
+            .map_err(|e| FileError::OperationFailed(format!("set remote mode failed: {e}")))
+    }
+
+    /// Make the remote file `path` owner-only before any byte is written to
+    /// it (#7727): created so when missing (never truncated when there, and
+    /// opened only for reading), and
+    /// narrowed when the server ignored the create mode or the file was
+    /// already there.
+    pub async fn make_private(&self, path: &str) -> Result<(), FileError> {
+        use crate::files::transfer::mode::PRIVATE_MODE;
+        let attrs = russh_sftp::protocol::FileAttributes {
+            permissions: Some(PRIVATE_MODE),
+            ..Default::default()
+        };
+        // Opened for reading: nothing is written through this handle.
+        let flags = OpenFlags::CREATE | OpenFlags::READ;
+        let mut file = self
+            .sftp
+            .open_with_flags_and_attributes(path, flags, attrs)
+            .await
+            .map_err(|e| FileError::OperationFailed(format!("create remote file failed: {e}")))?;
+        file.shutdown()
+            .await
+            .map_err(|e| FileError::OperationFailed(format!("close remote file failed: {e}")))?;
+        self.set_mode(path, PRIVATE_MODE).await
+    }
+
     /// Remove a partial upload. A server on Windows refuses with a bare
     /// `Failure` while the stopped upload's handle is still open, so that is
     /// asked again for up to two seconds.

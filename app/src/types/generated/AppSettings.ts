@@ -46,7 +46,17 @@ customThemes?: Array<import("../../themes/types").ThemeDefinition>, fontFamily?:
  * frontend default (`1.0`). Owned by the frontend `AppSettings.lineHeight`;
  * the backend only persists it so it survives a restart (#1735).
  */
-lineHeight?: number, defaultHorizontalScrolling?: boolean, scrollbackBuffer?: number, cursorStyle?: CursorStyle, cursorBlink?: boolean, 
+lineHeight?: number, defaultHorizontalScrolling?: boolean, scrollbackBuffer?: number, 
+/**
+ * Days a transcript in the default session-log folder is kept (#7761).
+ * `None` → 30. Never applies to a transcript path the user chose.
+ */
+sessionLogRetentionDays?: number, 
+/**
+ * Size cap in MiB for the default session-log folder (#7761); the oldest
+ * transcripts are deleted beyond it. `None` → 1024 (1 GiB).
+ */
+sessionLogMaxSizeMb?: number, cursorStyle?: CursorStyle, cursorBlink?: boolean, 
 /**
  * Enable xterm's screen-reader mode (#2071). `None`/`Some(false)` keeps it
  * off (the frontend default) — it is an opt-in accessibility aid. Owned by

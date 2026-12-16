@@ -175,8 +175,9 @@ each step. When it finishes, termiHub says "Agent installed on …" and the agen
   and windows-arm64.
 - **Where it goes:** `~/.local/bin/termihub-agent` by default; on Windows always
   `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe`.
-- **Install systemd service** (Linux only) also registers the agent as a systemd service that
-  starts with the server.
+- **No service:** termiHub starts the agent over SSH when it connects, so it installs no
+  service. If an earlier version installed the root `termihub-agent` systemd service, the setup
+  and the next agent update remove it. The setup may ask for your `sudo` password for that.
 
 What the agent stores on the server, and how to remove it, is in
 [Privacy](privacy.md#on-servers-running-the-agent).
@@ -423,6 +424,33 @@ stops it again. Closing the terminal you type in also stops it.
 - **Save selection as group** in the custom selection keeps it as a named broadcast group. A
   group remembers saved connections, so it works again after a restart; it reaches the open
   terminals of those connections. Automations and schedules can target a saved group too.
+
+## Session Logging
+
+Session logging saves everything a terminal prints to a file, so the output stays available after
+the tab closes. The file holds whatever the session showed, including passwords, tokens or keys
+that a command printed, so treat it like the session itself.
+
+- **Log one session** — choose **Log session output** from the toolbar's **More terminal actions**
+  menu (or bind a shortcut to **Toggle session logging**). While it runs, the toolbar shows a
+  **Logging** chip; click it to stop. The toolbar-started log prefixes each line with a timestamp.
+- **Log a connection every time** — turn on **Log session output** in the connection's terminal
+  settings. Each connect then starts a new transcript; **Timestamp each line** adds the time to
+  each line.
+- **Where it goes** — new transcripts are named `<connection>-<YYYYMMDD-HHMMSS>.log` and saved in
+  the `sessions` folder of the log folder (see
+  [Logs and troubleshooting](logs-and-troubleshooting.md#the-persistent-log-file)). A transcript
+  that grows past 50 MB is moved to `<name>.1.log` and a new file is started, so one session uses
+  at most about 100 MB.
+- **Who can read it** — on macOS and Linux only your user account can read the transcripts and
+  the `sessions` folder. On Windows they have the access rules of your user profile folder.
+- **Clean-up** — under **Settings → Terminal → Session transcripts**, **Delete transcripts after**
+  (30 days by default) and **Folder size limit** (1024 MB by default) keep the `sessions` folder
+  small. termiHub checks the folder when it starts and whenever a transcript is started there:
+  it deletes transcripts older than the limit, then the oldest ones while the folder is above the
+  size limit. A transcript that is still being written is never deleted, but it counts toward the
+  size limit. Only `.log` files directly in the `sessions` folder are deleted; a file at a path
+  you chose yourself is never touched.
 
 ## Workspaces
 

@@ -1,6 +1,6 @@
 /**
- * The setup dialog offers a systemd service only for a Linux target, shows the
- * running setup's elapsed time, and says when it has gone quiet (#6692).
+ * The setup dialog offers no service (#7662), shows the running setup's
+ * elapsed time, and says when it has gone quiet (#6692).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -38,7 +38,7 @@ const darwinInfo: RemoteArchInfo = {
 
 const detectAgentArch = vi.fn(async (): Promise<RemoteArchInfo> => archInfo);
 const setupRemoteAgent = vi.fn(
-  async (_id: string, _config: unknown, _setup: { installService: boolean }) => ({
+  async (_id: string, _config: unknown, _setup: Record<string, unknown>) => ({
     sessionId: "setup-session",
   })
 );
@@ -46,7 +46,7 @@ const cancelAgentSetup = vi.fn(async (_agentId: string): Promise<void> => undefi
 
 vi.mock("@/services/api", () => ({
   detectAgentArch: () => detectAgentArch(),
-  setupRemoteAgent: (id: string, config: unknown, setup: { installService: boolean }) =>
+  setupRemoteAgent: (id: string, config: unknown, setup: Record<string, unknown>) =>
     setupRemoteAgent(id, config, setup),
   cancelAgentSetup: (agentId: string) => cancelAgentSetup(agentId),
 }));
@@ -191,36 +191,34 @@ describe("AgentSetupDialog — target OS options and the setup clock (#6692)", (
     vi.useRealTimers();
   });
 
-  it("offers a systemd service for a Linux host", async () => {
-    await renderDialog();
-    expect(byTestId("agent-setup-install-service")).not.toBeNull();
-  });
+  // #7662: the "Install systemd service" option ran the agent as root from a
+  // path the login user can write, and the desktop never used it. It is gone
+  // for every target, and no setup asks for a service.
+  for (const [label, info] of [
+    ["Linux", undefined],
+    ["macOS", darwinInfo],
+  ] as const) {
+    it(`offers no service for a ${label} host and never sends one`, async () => {
+      if (info) detectAgentArch.mockResolvedValueOnce(info);
+      await renderDialog();
+      expect(container.ownerDocument.body.textContent).not.toContain("systemd");
+      expect(container.ownerDocument.body.textContent).not.toMatch(/service/i);
+      expect(byTestId("agent-setup-install-service")).toBeNull();
 
-  it("offers no systemd service for a macOS host and never sends one", async () => {
-    detectAgentArch.mockResolvedValueOnce(darwinInfo);
-    await renderDialog();
-    expect(container.ownerDocument.body.textContent).not.toContain("systemd");
-    expect(byTestId("agent-setup-install-service")).toBeNull();
-
-    await act(async () => {
-      (byTestId("agent-setup-submit") as HTMLButtonElement).click();
+      await act(async () => {
+        (byTestId("agent-setup-submit") as HTMLButtonElement).click();
+      });
+      await flush();
+      expect(setupRemoteAgent).toHaveBeenCalledTimes(1);
+      expect(setupRemoteAgent.mock.calls[0][2]).not.toHaveProperty("installService");
     });
-    await flush();
-    expect(setupRemoteAgent).toHaveBeenCalledTimes(1);
-    expect(setupRemoteAgent.mock.calls[0][2].installService).toBe(false);
-  });
+  }
 
-  it("drops a ticked service when the target is switched to macOS", async () => {
+  it("offers no service after the target is switched between builds", async () => {
     await renderDialog();
-    await act(async () => {
-      (byTestId("agent-setup-install-service") as HTMLButtonElement).click();
-    });
-    expect(byTestId("agent-setup-install-service")?.getAttribute("aria-checked")).toBe("true");
-    // Switching the build to macOS hides the option and unticks it.
     await pickBuild("macos-x64");
-    expect(byTestId("agent-setup-install-service")).toBeNull();
     await pickBuild("linux-x64");
-    expect(byTestId("agent-setup-install-service")?.getAttribute("aria-checked")).toBe("false");
+    expect(byTestId("agent-setup-install-service")).toBeNull();
   });
 
   it("shows the elapsed time, then a stall note after a minute without a step", async () => {

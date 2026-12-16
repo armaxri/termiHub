@@ -24,6 +24,7 @@ use crate::terminal::agent_install::{
     resolve_encoded_install_path, windows_deploy_install_plan, windows_resolve_command,
     InstallPlan, WindowsDeployShell,
 };
+use crate::terminal::agent_setup_posix::legacy_service_cleanup_command;
 use crate::terminal::backend::RemoteAgentConfig;
 use crate::utils::errors::TerminalError;
 use crate::utils::remote_exec::{
@@ -676,6 +677,12 @@ pub fn install_agent_bytes(
     // held them, now that their processes may have exited (#5254).
     cleanup_stale_images(session, &plan);
 
+    // Remove the root systemd unit an earlier setup's "Install as service"
+    // option wrote (#7662). Windows never had one.
+    if windows_shell.is_none() {
+        remove_legacy_service(session);
+    }
+
     // Before touching anything, settle a backup left by an earlier deploy that
     // died between backup and cleanup (#5207). `previous_version` is the version
     // of the working binary now at the install path, if there is one.
@@ -941,6 +948,26 @@ fn cleanup_stale_images(
         if let Err(e) = run_remote_command(session, command) {
             warn!("Could not clean up stale agent images: {e}");
         }
+    }
+}
+
+/// Stop, disable and delete the root systemd unit that the setup's old
+/// "Install as service" option wrote (#7662), with
+/// [`legacy_service_cleanup_command`]. Best effort: the deploy never fails on
+/// it. Without passwordless sudo the unit stays and the next setup, whose sudo
+/// may ask for the password, removes it; the log says so.
+fn remove_legacy_service(session: &termihub_core::backends::ssh::handler::SshSession) {
+    match run_remote_command(session, &legacy_service_cleanup_command()) {
+        Ok(output) => {
+            for line in output.lines().filter(|l| !l.trim().is_empty()) {
+                if line.contains("[warn]") || line.starts_with("       ") {
+                    warn!("Legacy agent service: {}", line.trim());
+                } else {
+                    info!("Legacy agent service: {}", line.trim());
+                }
+            }
+        }
+        Err(e) => warn!("Could not check for the legacy agent service: {e}"),
     }
 }
 

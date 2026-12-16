@@ -199,6 +199,14 @@ When an agent connects and the binary is missing or incompatible, the desktop in
    agent is refused), `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe` on Windows, with
    shell-appropriate commands and no POSIX commands sent to Windows.
 4. Verify the installed binary's `--version`; on failure the previous binary is restored.
+5. On Linux and macOS, remove the root `termihub-agent` systemd unit that an "Install as service"
+   option of earlier versions wrote to `/etc/systemd/system`
+   (`app/src-tauri/src/terminal/agent_legacy_service.sh`). It ran the agent as root from a path
+   the login user can write. Only a unit with termiHub's description and no `User=` line is
+   removed. The setup tab runs it with `sudo`, which may ask for the password; a deploy or
+   update runs it with `sudo -n`, never fails on it, and logs how to remove a unit it could not.
+
+The desktop installs no service: it starts the agent over SSH (`--stdio`) on every connect.
 
 | Detected host | Release asset suffix |
 | ------------- | -------------------- |

@@ -6,4 +6,4 @@
   file's permissions and, where allowed, its owner. A dropped connection, a
   full disk or a crash during the save now leaves the old file as it was.
   Symbolic links, hard-linked files and folders that refuse the hidden file
-  are still written in place, and FTP saves still write in place (#7725).
+  are still written in place (#7725).
