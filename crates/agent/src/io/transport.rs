@@ -203,7 +203,7 @@ where
                 while let Ok(notification) = priority_rx.try_recv() {
                     write_notification(writer, &notification).await?;
                 }
-                debug!("Sending: {}", response_for_log(&done.response));
+                log_sent(&done.response);
                 write_line(writer, &done.response).await?;
                 if let Some(key) = &done.cancel_key {
                     connects.finished(key);
@@ -348,6 +348,12 @@ pub(crate) fn log_received(line: &str) {
     } else {
         debug!("Received: {}", request_for_log(line));
     }
+}
+
+/// Log a response line about to be sent, with file bytes logged as their size
+/// (#7729).
+pub(crate) fn log_sent(line: &str) {
+    debug!("Sending: {}", response_for_log(line));
 }
 
 /// Serialise and write one notification line.

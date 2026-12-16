@@ -183,3 +183,112 @@ fn an_unparsable_file_write_logs_none_of_its_text() {
     assert_no_payload(&logged);
     assert!(logged.contains("unparsable"), "{logged}");
 }
+
+/// `request` with every `.` of its method name spelled as a JSON escape, which
+/// any JSON reader (jsonrpsee included) decodes back to the plain name.
+fn escaped(request: &str, method: &str) -> String {
+    let plain = format!("\"{method}\"");
+    assert!(request.contains(&plain), "{request}");
+    request.replace(&plain, &format!("\"{}\"", method.replace('.', "\\u002e")))
+}
+
+#[test]
+fn an_escaped_files_write_request_logs_no_body() {
+    for method in [pm::CONNECTION_FILES_WRITE, pm::CONNECTION_FILES_WRITE_RANGE] {
+        let line = escaped(&write_request(method), method);
+        let logged = request_for_log(&line).into_owned();
+        assert_no_payload(&logged);
+        assert!(
+            logged.contains(&format!("{} bytes", SECRET.len())),
+            "byte count logged: {logged}"
+        );
+    }
+}
+
+#[test]
+fn the_transport_debug_log_never_carries_an_escaped_files_write_body() {
+    let line = escaped(
+        &write_request(pm::CONNECTION_FILES_WRITE),
+        pm::CONNECTION_FILES_WRITE,
+    );
+    let output = debug_output(|| crate::io::transport::log_received(&line));
+    assert!(output.contains("Received"), "logged: {output}");
+    assert_no_payload(&output);
+}
+
+#[test]
+fn a_files_write_with_an_escaped_data_member_logs_no_body() {
+    let line = escaped(
+        &write_request(pm::CONNECTION_FILES_WRITE),
+        pm::CONNECTION_FILES_WRITE,
+    )
+    .replace("\"data\"", "\"d\\u0061ta\"");
+    assert_no_payload(&request_for_log(&line));
+}
+
+#[test]
+fn a_files_write_with_a_repeated_method_member_logs_no_body() {
+    // A JSON reader keeps one copy of a repeated member; whichever copy names
+    // the file write, the body must not be logged.
+    let body = format!(
+        r#""params":{{"connection_id":"c1","path":"/k","data":"{}"}}"#,
+        secret_b64()
+    );
+    for (first, second) in [
+        (pm::CONNECTION_FILES_WRITE, pm::CONNECTION_FILES_LIST),
+        (pm::CONNECTION_FILES_LIST, pm::CONNECTION_FILES_WRITE),
+    ] {
+        let line =
+            format!(r#"{{"jsonrpc":"2.0","id":1,"method":"{first}","method":"{second}",{body}}}"#);
+        assert_no_payload(&request_for_log(&line));
+    }
+}
+
+#[test]
+fn a_positional_files_write_logs_no_body() {
+    let line = serde_json::json!([
+        "2.0",
+        7,
+        pm::CONNECTION_FILES_WRITE,
+        { "connection_id": "c1", "path": "/k", "data": secret_b64() }
+    ])
+    .to_string();
+    assert_no_payload(&request_for_log(&line));
+}
+
+#[test]
+fn an_unparsable_escaped_files_write_logs_none_of_its_text() {
+    let line = escaped(
+        &write_request(pm::CONNECTION_FILES_WRITE),
+        pm::CONNECTION_FILES_WRITE,
+    );
+    let broken = &line[..line.len() - 2];
+    let logged = request_for_log(broken).into_owned();
+    assert_no_payload(&logged);
+    assert!(logged.contains("unparsable"), "{logged}");
+}
+
+#[test]
+fn an_escaped_files_read_logs_no_body_on_either_line() {
+    let request = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": pm::CONNECTION_FILES_READ,
+        "params": { "connection_id": "c1", "path": "/k" }
+    })
+    .to_string();
+    let request = escaped(&request, pm::CONNECTION_FILES_READ);
+    let response = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": { "data": secret_b64(), "size": SECRET.len(), "eof": true }
+    })
+    .to_string();
+    let output = debug_output(|| {
+        crate::io::transport::log_received(&request);
+        crate::io::transport::log_sent(&response);
+    });
+    assert!(output.contains("Received"), "request logged: {output}");
+    assert!(output.contains("Sending"), "response logged: {output}");
+    assert_no_payload(&output);
+}
