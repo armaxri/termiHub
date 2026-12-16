@@ -24,6 +24,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMainModule } from "./is-main-module.mjs";
 
 /** The crates whose version a dev build carries: the agent and the desktop. */
 export const DEV_VERSION_CRATES = ["crates/agent/Cargo.toml", "app/src-tauri/Cargo.toml"];
@@ -89,7 +90,7 @@ function main(argv) {
   console.log([...versions][0]);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   try {
     main(process.argv.slice(2));
   } catch (e) {
