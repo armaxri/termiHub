@@ -127,9 +127,10 @@ describe("agentSetupTabNotice (#5865)", () => {
       kind: "failed",
       reason: "The new agent was not installed. The previous agent is still in place and starts.",
     });
+    // 11 meant "only the service failed" until the option was removed (#7662).
     expect(agentSetupTabNotice(setupTab(), exit(11))).toEqual({
       kind: "failed",
-      reason: "The new agent is installed and starts, but its service could not be set up.",
+      reason: "The setup script exited with code 11.",
     });
     // Windows codes mean nothing, these two included.
     expect(agentSetupTabNotice(setupTab({ reportsExit: false }), exit(10))).toEqual({

@@ -16,6 +16,7 @@ import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktop
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { LocalDrive } from "@/types/generated/LocalDrive";
+import type { VscodeEditCompleteEvent } from "@/types/generated/VscodeEditCompleteEvent";
 import type { ResetCredentialStoreResult } from "@/types/generated/ResetCredentialStoreResult";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
@@ -2921,6 +2922,19 @@ export async function vscodeAvailable(): Promise<boolean> {
 /** Open a local file in VS Code (fire-and-forget). */
 export async function vscodeOpenLocal(path: string): Promise<void> {
   await invoke("vscode_open_local", { path });
+}
+
+/**
+ * Upload a VS Code copy kept after a failed or conflicting upload again
+ * (#7726). Without `overwrite` the server's file is checked first, as on the
+ * first upload; with it, the server's change is overwritten. Resolves with the
+ * new outcome, which may keep the copy again.
+ */
+export async function vscodeEditUpload(
+  editId: string,
+  overwrite: boolean
+): Promise<VscodeEditCompleteEvent> {
+  return await invoke<VscodeEditCompleteEvent>("vscode_edit_upload", { editId, overwrite });
 }
 
 // --- Agent commands ---

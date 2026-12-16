@@ -1109,7 +1109,6 @@ describe("api service", () => {
         remoteOs: "Linux",
         remoteArch: "aarch64",
         remotePath: "/usr/local/bin/termihub-agent",
-        installService: false,
         allowArchMismatch: false,
       };
 
@@ -1135,7 +1134,6 @@ describe("api service", () => {
         binarySource: { type: "localFile" as const, path: "/tmp/agent" },
         remoteOs: "Linux",
         remoteArch: "x86_64",
-        installService: false,
         allowArchMismatch: false,
       };
 
@@ -1160,7 +1158,6 @@ describe("api service", () => {
             binarySource: { type: "githubDownload" },
             remoteOs: "Linux",
             remoteArch: "x86_64",
-            installService: false,
             allowArchMismatch: false,
           }
         )

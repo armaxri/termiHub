@@ -25,6 +25,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::client_registry::ConnectionRegistry;
 use crate::files::FileError;
+use crate::io::log_redaction::{request_for_log, response_for_log};
 use crate::io::transport::NotificationSender;
 use crate::io::update_auth::{carries_update_auth_token, UpdateAuth};
 use crate::ki_prompt::{is_secret_bearing_request, KiBinding, KiPromptHub};
@@ -729,7 +730,8 @@ impl AgentHandler {
             // Carries the update auth token: never log the body.
             debug!("Dispatching: <redacted update request>");
         } else {
-            debug!("Dispatching: {}", request);
+            // File writes are logged with their bytes as a size (#7729).
+            debug!("Dispatching: {}", request_for_log(request));
         }
         let result = self
             .module
@@ -750,7 +752,8 @@ impl AgentHandler {
         };
         let response = bound_response_line(request, response);
         let is_shutdown = self.shutdown_flag.load(Ordering::Acquire);
-        debug!("Response: {}", response);
+        // File reads are logged with their bytes as a size (#7729).
+        debug!("Response: {}", response_for_log(&response));
         (response, is_shutdown)
     }
 

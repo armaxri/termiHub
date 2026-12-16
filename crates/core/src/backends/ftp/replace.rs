@@ -47,8 +47,18 @@ fn server_key(config: &FtpConfig) -> ServerKey {
     (config.host.clone(), config.port, config.username.clone())
 }
 
+/// Forget what the server of `config` answered to the rename probe. A test's
+/// mock server can get the port of one an earlier test used.
+#[cfg(test)]
+pub(super) fn forget_server(config: &FtpConfig) {
+    overwrite_memo()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(&server_key(config));
+}
+
 /// The folder of a remote path (`""` for a bare name, `/` for the root).
-fn folder_of(path: &str) -> &str {
+pub(super) fn folder_of(path: &str) -> &str {
     match path.rfind('/') {
         Some(0) => "/",
         Some(at) => &path[..at],
@@ -66,14 +76,14 @@ fn join(folder: &str, name: &str) -> String {
 }
 
 /// Whether the server answered "no such file" (`550`).
-fn is_missing(e: &FtpError) -> bool {
+pub(super) fn is_missing(e: &FtpError) -> bool {
     matches!(e, FtpError::UnexpectedResponse(r) if r.status == Status::FileUnavailable)
 }
 
 /// Whether `RNTO` onto an existing file replaces it on this server, probed in
 /// `folder` once per server. `None` when the folder does not let us write the
 /// probe files (not remembered: another folder may).
-async fn overwrites_on_rename(
+pub(super) async fn overwrites_on_rename(
     stream: &mut AsyncRustlsFtpStream,
     config: &FtpConfig,
     folder: &str,

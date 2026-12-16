@@ -9,7 +9,7 @@
 //! | ------------------------------- | -------------------------- |
 //! | Config (connections, settings)  | `data/`                    |
 //! | Logs, transcripts, crash reports| `data/logs/`               |
-//! | Caches (plugin downloads, drag-out staging) | `data/cache/`  |
+//! | Caches (plugin downloads, drag-out staging, VS Code edit copies) | `data/cache/` |
 //! | Agent binary cache              | `data/cache/agent-binaries/` |
 //! | Web view data (Windows, Linux)  | `data/webview/`            |
 //! | Temporary / staging files       | `data/tmp/` (emptied at start and exit) |
@@ -37,6 +37,10 @@ pub const LOGS_SUBDIR: &str = "logs";
 pub const CACHE_SUBDIR: &str = "cache";
 /// Subdirectory of the cache root that holds downloaded agent binaries.
 pub const AGENT_BINARIES_SUBDIR: &str = "agent-binaries";
+/// Subdirectory of the cache root that holds "Edit in VS Code" copies (#7726).
+pub const VSCODE_EDIT_SUBDIR: &str = "vscode-edit";
+/// Subdirectory of the temp root that holds X server cookies.
+pub const XSERVER_AUTH_SUBDIR: &str = "termihub-xserver";
 /// Portable subdirectory for the web view's data (Tauri's
 /// `app_local_data_dir()`, which Windows and Linux use as the webview data dir).
 pub const WEBVIEW_SUBDIR: &str = "webview";
@@ -140,6 +144,40 @@ pub fn agent_binary_cache_dir(mode: &AppMode, os_cache: Option<PathBuf>) -> Path
                 .join(per_user_temp_name())
                 .join(AGENT_BINARIES_SUBDIR),
         },
+    }
+}
+
+/// The folder "Edit in VS Code" stages its downloaded copies in (#7726).
+///
+/// Portable: `data/cache/vscode-edit/`. Installed:
+/// `<os cache>/termihub/vscode-edit/`, otherwise a per-user folder under the
+/// OS temp dir (`termihub-<uid>/vscode-edit/` on Unix) — never a world-shared
+/// `/tmp/termihub-edit` another local user could pre-create and read. It is a
+/// cache, not a temp folder: the portable `data/tmp/` is emptied at every start
+/// and exit, and a copy whose upload failed must survive both.
+pub fn vscode_edit_dir(mode: &AppMode, os_cache: Option<PathBuf>) -> PathBuf {
+    match mode.data_dir() {
+        Some(data_dir) => AppOwnedDir::Cache
+            .portable_path(data_dir)
+            .join(VSCODE_EDIT_SUBDIR),
+        None => match os_cache {
+            Some(os_cache) => os_cache.join("termihub").join(VSCODE_EDIT_SUBDIR),
+            None => std::env::temp_dir()
+                .join(per_user_temp_name())
+                .join(VSCODE_EDIT_SUBDIR),
+        },
+    }
+}
+
+/// The folder the X server's `.Xauthority` cookies go to (#1050, #7726): the
+/// portable `data/tmp/termihub-xserver/`, or `termihub-<uid>/termihub-xserver/`
+/// under the OS temp dir, never a folder shared by every local user.
+pub fn xserver_auth_dir(mode: &AppMode) -> PathBuf {
+    match portable_temp_dir(mode) {
+        Some(tmp) => tmp.join(XSERVER_AUTH_SUBDIR),
+        None => std::env::temp_dir()
+            .join(per_user_temp_name())
+            .join(XSERVER_AUTH_SUBDIR),
     }
 }
 

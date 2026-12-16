@@ -165,16 +165,27 @@ A transfer never destroys the user's file before the new one is complete:
   will not rename over a file, an agent without `fileReplace`), the transfer writes in place, its
   row is flagged `inPlace`, and its Cancel says the remote file may be left partly written. A
   cancel removes only what the transfer created.
+- **Permission bits of a new file.** A file a transfer creates carries its source's `rwx` bits
+  (`mode & 0o777`, never setuid, setgid or sticky), as OpenSSH `sftp` does: a `0600` secret stays
+  `0600` and a `0755` script keeps `+x`. This holds for uploads, downloads, local copies and copies
+  between sessions over SFTP, Docker and agent-hosted sessions (`crates/core/src/files/transfer/mode.rs`).
+  While its bytes arrive the file (the partial, or a new in-place destination) is owner-only
+  (`0600`); the source's bits are applied once it is complete, before the final rename. A file that
+  replaces an existing one takes that file's bits instead. Where the source's bits are unknown (a
+  Windows source, FTP, an agent without `connection.files.set_permissions`), the file gets the
+  defaults. Setting the bits is best-effort and never fails a finished transfer.
 - **Editor saves** (the whole-file `write_file` behind the editor, "New file" and the VS Code
   flow) do the same, so an interrupted save leaves the old file whole: the local host and an agent
   host through `write_replacing` (`crates/core/src/files/replace.rs`), SFTP through
   `save_replacing` (`sftp_replace.rs`), Docker through one `sh` script that decodes into the partial
-  and swaps it (`write_file_script` in `replace_sh.rs`). The partial gets a random tag and takes the
-  replaced file's mode and, where allowed, its owner. A symlink, a file with another hard link, a
-  file we may not write, a folder that refuses the partial, or a server without posix-rename is
-  written in place, as is a file whose final rename fails (it is still unchanged then). **FTP saves
-  write in place** (`STOR`): FTP cannot carry the mode over or tell a symlink apart, so a rename
-  there could drop an executable bit or replace a link.
+  and swaps it (`write_file_script` in `replace_sh.rs`), FTP through `save`
+  (`crates/core/src/backends/ftp/save.rs`) with `RNFR`/`RNTO`. The partial gets a random tag and
+  takes the replaced file's mode and, where allowed, its owner. A symlink, a file with another hard
+  link, a file we may not write, a folder that refuses the partial, or a server without
+  posix-rename is written in place, as is a file whose final rename fails (it is still unchanged
+  then). FTP reads the kind, mode and link count from `MLST` (`UNIX.mode`) and the `LIST` long
+  name, sets the mode with `SITE CHMOD`, and tests write access with an empty `APPE`; a server that
+  will not rename over a file, or whose mode cannot be read or set, gets the in-place `STOR`.
 - The embedded TFTP server receives uploads the same way, and the HTTP and TFTP servers serve a
   path only when it lies inside the shared folder after following every symlink
   (`crates/core/src/embedded_servers/confine.rs`).

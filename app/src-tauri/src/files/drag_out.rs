@@ -591,22 +591,6 @@ impl From<drag::DragResult> for DragOutResult {
     }
 }
 
-/// The `file://` URIs a Linux (GTK) drag-out advertises for `paths`, one per
-/// path, in order, each percent-encoded (RFC 8089 / RFC 3986).
-///
-/// The `drag` crate's GTK backend (2.1.1) builds these as `file://{path}` with
-/// no encoding, so `a b.txt`, `100%.txt`, `#x.txt` or `ümlaut.txt` reach the
-/// file manager as invalid URIs (#3492). [`start_native_drag`] offers these
-/// instead (it starts the GTK drag itself, #4936). Unix-only because the encoding works on the raw
-/// path bytes; it is compiled on macOS too so the tests run there.
-#[cfg(unix)]
-pub fn drag_out_uris(paths: &[PathBuf]) -> Vec<String> {
-    paths
-        .iter()
-        .map(|path| crate::utils::file_uri::path_to_file_uri(path))
-        .collect()
-}
-
 /// The drag preview image: the app's 32px icon, embedded so no file lookup can
 /// fail at drag time.
 const DRAG_PREVIEW_PNG: &[u8] = include_bytes!("../../icons/32x32.png");
@@ -618,33 +602,36 @@ pub fn start_native_drag<R: tauri::Runtime>(
     paths: Vec<PathBuf>,
     on_done: impl Fn(DragOutResult) + Send + 'static,
 ) -> Result<(), String> {
+    // GTK's `start_drag` takes the window's `gtk::ApplicationWindow`; macOS and
+    // Windows take the window itself (its raw window handle).
     #[cfg(target_os = "linux")]
-    {
-        // Not the `drag` crate on GTK: it starts the drag with the wrong button,
-        // so a release never drops (see `drag_out_gtk`).
-        let gtk_window = window.gtk_window().map_err(|e| e.to_string())?;
-        super::drag_out_gtk::start(
-            &gtk_window,
-            drag_out_uris(&paths),
-            DRAG_PREVIEW_PNG,
-            on_done,
-        )
-    }
-
+    let gtk_window = window.gtk_window().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    let source = &gtk_window;
     #[cfg(not(target_os = "linux"))]
-    {
-        drag::start_drag(
-            window,
-            drag::DragItem::Files(paths),
-            drag::Image::Raw(DRAG_PREVIEW_PNG.to_vec()),
-            move |result, _cursor| on_done(result.into()),
-            drag_options(),
-        )
-        .map_err(|e| e.to_string())
-    }
+    let source = window;
+
+    drag::start_drag(
+        source,
+        drag::DragItem::Files(paths),
+        drag::Image::Raw(DRAG_PREVIEW_PNG.to_vec()),
+        move |result, _cursor| on_done(result.into()),
+        drag_options(),
+    )
+    .map_err(describe_drag_error)
 }
 
-#[cfg(not(target_os = "linux"))]
+/// The message for a drag that could not start.
+fn describe_drag_error(error: drag::Error) -> String {
+    // drag 2.2 checks each path on Windows and names the one the shell could
+    // not resolve, instead of starting an empty drag.
+    #[cfg(windows)]
+    if let drag::Error::InvalidShellPath(path) = &error {
+        return format!("Windows could not resolve {} for dragging", path.display());
+    }
+    error.to_string()
+}
+
 fn drag_options() -> drag::Options {
     drag::Options {
         skip_animatation_on_cancel_or_failure: false,
@@ -1227,62 +1214,21 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
-    fn uri(path: &str) -> String {
-        drag_out_uris(&[PathBuf::from(path)]).remove(0)
-    }
-
-    #[cfg(unix)]
     #[test]
-    fn drag_out_uris_keep_plain_paths_readable() {
-        assert_eq!(uri("/tmp/dir/a.txt"), "file:///tmp/dir/a.txt");
-        assert_eq!(uri("/tmp/a-b_c.d~e"), "file:///tmp/a-b_c.d~e");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn drag_out_uris_percent_encode_spaces() {
-        assert_eq!(uri("/tmp/my dir/a b.txt"), "file:///tmp/my%20dir/a%20b.txt");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn drag_out_uris_percent_encode_percent_hash_and_question_mark() {
-        // `%` must be encoded first-class, or `100%.txt` would read as a bad escape;
-        // `#` and `?` would otherwise start a URI fragment / query.
-        assert_eq!(uri("/tmp/100%.txt"), "file:///tmp/100%25.txt");
-        assert_eq!(uri("/tmp/#x.txt"), "file:///tmp/%23x.txt");
-        assert_eq!(uri("/tmp/what?.txt"), "file:///tmp/what%3F.txt");
-        assert_eq!(uri("/tmp/%20.txt"), "file:///tmp/%2520.txt");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn drag_out_uris_percent_encode_unicode_as_utf8_bytes() {
-        // `ü` is U+00FC = UTF-8 C3 BC; `日` is U+65E5 = E6 97 A5.
-        assert_eq!(uri("/tmp/ümlaut.txt"), "file:///tmp/%C3%BCmlaut.txt");
-        assert_eq!(uri("/tmp/日.txt"), "file:///tmp/%E6%97%A5.txt");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn drag_out_uris_encode_raw_non_utf8_bytes_losslessly() {
-        use std::ffi::OsStr;
-        use std::os::unix::ffi::OsStrExt;
-        let path = PathBuf::from(OsStr::from_bytes(b"/tmp/bad\xff.bin"));
+    fn drag_errors_keep_the_crate_message() {
         assert_eq!(
-            drag_out_uris(&[path]),
-            vec!["file:///tmp/bad%FF.bin".to_string()]
+            describe_drag_error(drag::Error::FailedToStartDrag),
+            "failed to start drag"
         );
     }
 
-    #[cfg(unix)]
+    #[cfg(windows)]
     #[test]
-    fn drag_out_uris_map_every_path_in_order() {
-        let paths = vec![PathBuf::from("/tmp/a b"), PathBuf::from("/tmp/c")];
+    fn an_unresolvable_windows_path_is_named() {
+        let path = PathBuf::from(r"C:\staging\a.txt");
         assert_eq!(
-            drag_out_uris(&paths),
-            vec!["file:///tmp/a%20b".to_string(), "file:///tmp/c".to_string()]
+            describe_drag_error(drag::Error::InvalidShellPath(path)),
+            r"Windows could not resolve C:\staging\a.txt for dragging"
         );
     }
 }

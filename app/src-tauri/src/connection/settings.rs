@@ -462,6 +462,24 @@ pub struct AppSettings {
     )]
     #[cfg_attr(test, ts(as = "Option<u32>", optional))]
     pub scrollback_buffer: Option<u32>,
+    /// Days a transcript in the default session-log folder is kept (#7761).
+    /// `None` → 30. Never applies to a transcript path the user chose.
+    #[serde(
+        default,
+        with = "super::settings_number::session_log_retention_days",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
+    pub session_log_retention_days: Option<u32>,
+    /// Size cap in MiB for the default session-log folder (#7761); the oldest
+    /// transcripts are deleted beyond it. `None` → 1024 (1 GiB).
+    #[serde(
+        default,
+        with = "super::settings_number::session_log_max_size_mb",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
+    pub session_log_max_size_mb: Option<u32>,
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<CursorStyle>", optional))]
     pub cursor_style: Option<CursorStyle>,
@@ -941,6 +959,8 @@ impl Default for AppSettings {
             line_height: None,
             default_horizontal_scrolling: None,
             scrollback_buffer: None,
+            session_log_retention_days: None,
+            session_log_max_size_mb: None,
             cursor_style: None,
             cursor_blink: None,
             screen_reader_mode: None,

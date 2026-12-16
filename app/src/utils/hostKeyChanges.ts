@@ -10,14 +10,21 @@ import type { SshHostKeyPromptPayload } from "@/types/sshHostKey";
  * dates, so there is no "first trusted on" to report.
  */
 export function hostKeyChanges(
-  prompt: Pick<SshHostKeyPromptPayload, "changed" | "key_type" | "previous_keys">
+  prompt: Pick<SshHostKeyPromptPayload, "changed" | "key_type" | "previous_keys"> &
+    Partial<Pick<SshHostKeyPromptPayload, "fingerprint">>
 ): string[] {
   if (!prompt.changed) return [];
-  const previous = prompt.previous_keys ?? [];
+  const all = prompt.previous_keys ?? [];
+  // A key termiHub remembers can still be "changed": ~/.ssh/known_hosts
+  // records a different one (#7755). Say so instead of "different".
+  const remembered = all.some((k) => k.fingerprint === prompt.fingerprint);
+  const previous = all.filter((k) => k.fingerprint !== prompt.fingerprint);
   const lines = [
-    previous.length > 1
-      ? "The fingerprint matches none of the keys trusted before."
-      : "The fingerprint is different from the key trusted before.",
+    remembered
+      ? "termiHub remembers this key, but ~/.ssh/known_hosts records a different key for this host."
+      : previous.length > 1
+        ? "The fingerprint matches none of the keys trusted before."
+        : "The fingerprint is different from the key trusted before.",
   ];
   const types = [
     ...new Set(previous.map((k) => k.key_type).filter((t): t is string => Boolean(t))),

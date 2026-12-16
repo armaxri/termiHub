@@ -131,6 +131,30 @@ async fn update_replaces_an_existing_binary() {
     assert!(state.lock().expect("host").staged_files().is_empty());
 }
 
+/// #7662: a deploy or update also removes the root systemd unit that the
+/// setup's old "Install as service" option wrote. The fake host knows no such
+/// command and fails it: the removal is best effort and never fails the deploy.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_deploy_tries_to_remove_the_legacy_root_service_and_never_fails_on_it() {
+    let old = fake_binary("0.8.0", 1024);
+    let (session, state) = fake_host::connect(&[(DEFAULT_INSTALLED, old)]).await;
+    let new = fake_binary("0.9.0", BINARY_SIZE);
+
+    let result = install(session, new.clone(), None).await.expect("update");
+
+    assert!(
+        matches!(result, AgentDeployResult::Deployed { success: true, .. }),
+        "{result:?}"
+    );
+    assert_eq!(installed(&state), Some(new));
+    let cleanup = crate::terminal::agent_setup_posix::legacy_service_cleanup_command();
+    let commands = state.lock().expect("host").commands.clone();
+    assert!(
+        commands.iter().any(|c| c == &cleanup),
+        "the legacy service removal was not run: {commands:?}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn first_deploy_of_a_binary_that_refuses_to_start_is_reported_not_silent_success() {
     // Nothing installed yet, so there is nothing to roll back to.

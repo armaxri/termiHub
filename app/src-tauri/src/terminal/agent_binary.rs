@@ -625,39 +625,7 @@ fn prepare_cache_root() -> Result<()> {
 /// Create `dir` if needed and make sure only the current user can use it:
 /// not a symlink, owned by the current user, no group/other permissions.
 fn ensure_private_dir(dir: &Path) -> Result<()> {
-    fs::create_dir_all(dir)
-        .with_context(|| format!("Failed to create agent binary cache {}", dir.display()))?;
-    let meta = fs::symlink_metadata(dir)
-        .with_context(|| format!("Failed to inspect agent binary cache {}", dir.display()))?;
-    if meta.file_type().is_symlink() {
-        bail!(
-            "Agent binary cache {} is a symlink — refusing to use it",
-            dir.display()
-        );
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        // SAFETY: `getuid` has no preconditions and cannot fail.
-        let uid = unsafe { libc::getuid() };
-        if meta.uid() != uid {
-            bail!(
-                "Agent binary cache {} is owned by uid {}, not the current user — refusing to \
-                 use it",
-                dir.display(),
-                meta.uid()
-            );
-        }
-        if meta.mode() & 0o077 != 0 {
-            fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).with_context(|| {
-                format!(
-                    "Failed to make agent binary cache {} private",
-                    dir.display()
-                )
-            })?;
-        }
-    }
-    Ok(())
+    crate::utils::private_dir::ensure_private_dir(dir, "Agent binary cache")
 }
 
 /// Copy a verified binary and both of its sidecars into the cache at

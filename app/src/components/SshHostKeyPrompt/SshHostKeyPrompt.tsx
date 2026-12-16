@@ -8,6 +8,17 @@ import { collectLiveTabs } from "@/store/layoutHelpers";
 import { promptConnectionName } from "@/utils/promptOwner";
 import { hostKeyChanges } from "@/utils/hostKeyChanges";
 import { hostKeyRoleText } from "@/utils/hostKeyRole";
+import type { HostKeySource } from "@/types/generated/HostKeySource";
+
+/**
+ * Label for a previously-trusted key, naming where it is recorded (#7755) so a
+ * key termiHub remembers but `~/.ssh/known_hosts` replaced reads clearly.
+ */
+function priorKeyLabel(source: HostKeySource | undefined): string {
+  if (source === "termihub") return "Remembered in termiHub";
+  if (source === "knownHosts") return "In known_hosts";
+  return "Previously trusted";
+}
 
 /**
  * Global interactive SSH host-key trust dialog (#1959) — the terminal analogue
@@ -118,7 +129,7 @@ export function SshHostKeyPrompt() {
         ...priorKeys.map((key, i): TrustFact => {
           const testId = `ssh-hostkey-prev-fingerprint${i === 0 ? "" : `-${i}`}`;
           return {
-            label: "Previously trusted",
+            label: priorKeyLabel(key.source),
             value: key.fingerprint,
             detail: key.key_type ?? undefined,
             detailTestId: `${testId}-type`,

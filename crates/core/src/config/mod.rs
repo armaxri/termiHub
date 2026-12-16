@@ -122,7 +122,7 @@ static APP_TEMP_DIR: OnceLock<PathBuf> = OnceLock::new();
 ///
 /// The desktop app calls this once at boot in portable mode with a `tmp/`
 /// folder inside the portable `data/` directory, so staging files (remote
-/// clipboard files, edit-in-VS-Code copies, X server cookies) stay on the
+/// clipboard files, X server cookies) stay on the
 /// portable medium instead of the host's temp folder. It is never called in
 /// installed mode. Write-once: a second call is ignored and returns `false`.
 pub fn set_app_temp_dir(dir: PathBuf) -> bool {

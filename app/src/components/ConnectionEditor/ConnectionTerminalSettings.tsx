@@ -334,8 +334,9 @@ export function ConnectionTerminalSettings({ options, onChange }: ConnectionTerm
         hint={
           <>
             Write this connection&rsquo;s session output to a file on connect (
-            <code>&lt;connection&gt;-&lt;timestamp&gt;.log</code>). The terminal toolbar can also
-            start and stop logging on demand.
+            <code>&lt;connection&gt;-&lt;timestamp&gt;.log</code>). The file holds everything the
+            session prints, passwords and keys shown on screen included. The terminal toolbar can
+            also start and stop logging on demand.
           </>
         }
       >

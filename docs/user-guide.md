@@ -164,7 +164,8 @@ the agent runs as that user.
 5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
    **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
    **Use local file** sends a binary you already have) and the **Remote install path**, then
-   click **Start setup**.
+   click **Start setup**. termiHub does not verify a local file, so the dialog says so and asks
+   you to confirm that you trust it before it installs it.
 
 termiHub uploads the agent over SFTP and runs a setup script in a terminal tab, so you can follow
 each step. When it finishes, termiHub says "Agent installed on …" and the agent's row offers
@@ -174,8 +175,9 @@ each step. When it finishes, termiHub says "Agent installed on …" and the agen
   and windows-arm64.
 - **Where it goes:** `~/.local/bin/termihub-agent` by default; on Windows always
   `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe`.
-- **Install systemd service** (Linux only) also registers the agent as a systemd service that
-  starts with the server.
+- **No service:** termiHub starts the agent over SSH when it connects, so it installs no
+  service. If an earlier version installed the root `termihub-agent` systemd service, the setup
+  and the next agent update remove it. The setup may ask for your `sudo` password for that.
 
 What the agent stores on the server, and how to remove it, is in
 [Privacy](privacy.md#on-servers-running-the-agent).
@@ -423,6 +425,33 @@ stops it again. Closing the terminal you type in also stops it.
   group remembers saved connections, so it works again after a restart; it reaches the open
   terminals of those connections. Automations and schedules can target a saved group too.
 
+## Session Logging
+
+Session logging saves everything a terminal prints to a file, so the output stays available after
+the tab closes. The file holds whatever the session showed, including passwords, tokens or keys
+that a command printed, so treat it like the session itself.
+
+- **Log one session** — choose **Log session output** from the toolbar's **More terminal actions**
+  menu (or bind a shortcut to **Toggle session logging**). While it runs, the toolbar shows a
+  **Logging** chip; click it to stop. The toolbar-started log prefixes each line with a timestamp.
+- **Log a connection every time** — turn on **Log session output** in the connection's terminal
+  settings. Each connect then starts a new transcript; **Timestamp each line** adds the time to
+  each line.
+- **Where it goes** — new transcripts are named `<connection>-<YYYYMMDD-HHMMSS>.log` and saved in
+  the `sessions` folder of the log folder (see
+  [Logs and troubleshooting](logs-and-troubleshooting.md#the-persistent-log-file)). A transcript
+  that grows past 50 MB is moved to `<name>.1.log` and a new file is started, so one session uses
+  at most about 100 MB.
+- **Who can read it** — on macOS and Linux only your user account can read the transcripts and
+  the `sessions` folder. On Windows they have the access rules of your user profile folder.
+- **Clean-up** — under **Settings → Terminal → Session transcripts**, **Delete transcripts after**
+  (30 days by default) and **Folder size limit** (1024 MB by default) keep the `sessions` folder
+  small. termiHub checks the folder when it starts and whenever a transcript is started there:
+  it deletes transcripts older than the limit, then the oldest ones while the folder is above the
+  size limit. A transcript that is still being written is never deleted, but it counts toward the
+  size limit. Only `.log` files directly in the `sessions` folder are deleted; a file at a path
+  you chose yourself is never touched.
+
 ## Workspaces
 
 A workspace is a saved layout of tab groups, splits and connections that you reopen in one step.
@@ -485,6 +514,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Open it with **Show transfers** in the palette or the count in the status bar.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
+- **Open in VS Code** (a remote file): termiHub downloads a private copy, opens it in VS Code and uploads it when you close its tab. Nothing is uploaded when you made no changes. When the file changed on the server since you opened it, termiHub writes nothing and asks: **Overwrite** the server's version or keep your copy. When the upload fails, your copy is kept; the message names where it is, with **Retry** and a button that opens its folder. A copy left open when termiHub quit is cleaned up at the next start, unless it holds changes the server does not have.
 
 The sidebar file browser operates in different modes based on the active tab:
 
