@@ -75,6 +75,15 @@ pub struct SshHostKeyPromptEvent {
     pub fingerprint: String,
     pub changed: bool,
     pub previous_keys: Option<Vec<PreviousHostKey>>,
+    /// `true` when the user's `~/.ssh/known_hosts` records this host only
+    /// under other key types than the presented one (#7768), as OpenSSH's
+    /// "keys of a different type are already known for this host". The
+    /// changed-key dialog then says so instead of a generic changed key.
+    /// Absent when `false`, so the wire shape of every other prompt is
+    /// unchanged.
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub other_key_type: bool,
     /// The `connect_id` of the connect that raised this prompt (for a terminal
     /// tab `${tabId}:${retryCount}`), when known (#5243). The frontend pauses
     /// that tab's own connect deadline while the prompt is open. `null` for a
@@ -552,6 +561,7 @@ impl SshHostKeyVerifier {
             fingerprint: info.fingerprint.clone(),
             changed,
             previous_keys,
+            other_key_type: info.known_hosts == KnownHostsStatus::KnownOtherAlgorithm,
             owner: current_prompt_owner(),
             connection_name: current_prompt_connection_name(),
             role: info.role.map(SshHostKeyRole::from),
@@ -792,6 +802,10 @@ mod tests {
         assert!(
             prompt.previous_keys.is_none(),
             "first contact has no previously-trusted fingerprint to show"
+        );
+        assert!(
+            !prompt.other_key_type,
+            "first contact has no other key type"
         );
         // Remembered: a second verify is silent.
         assert_eq!(store.lookup("h:22", "SHA256:BB"), TrustLookup::Trusted);
@@ -1125,6 +1139,10 @@ mod tests {
             "a key changed in ~/.ssh/known_hosts must flag the MITM warning"
         );
         assert!(
+            !prompt.other_key_type,
+            "a key of the same type that changed is not an other-type key (#7768)"
+        );
+        assert!(
             prompt.previous_keys.is_none(),
             "no recorded key was passed in, so there is no prior to show"
         );
@@ -1160,7 +1178,12 @@ mod tests {
         resolve_when_ready(&verifier, &sink, false, false).await;
 
         assert!(!handle.await.unwrap(), "rejecting the key aborts");
-        assert!(sink.prompts.lock().unwrap()[0].changed);
+        let prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(prompt.changed);
+        assert!(
+            prompt.other_key_type,
+            "the prompt says keys of a different type are on record (#7768)"
+        );
 
         store.remember("h:22", "SHA256:NEW");
         assert!(!verifier.verify_unattended(&other()).await);
@@ -1254,6 +1277,30 @@ mod tests {
             ]),
             "all remembered fingerprints must be shown for a rotated host"
         );
+    }
+
+    /// The other-key-type flag is on the wire only when set, so every other
+    /// prompt keeps its wire shape (#7768).
+    #[test]
+    fn other_key_type_is_serialized_only_when_set() {
+        let mut event = SshHostKeyPromptEvent {
+            prompt_id: "p".to_string(),
+            host: "h".to_string(),
+            port: 22,
+            key_type: "ssh-ed25519".to_string(),
+            fingerprint: "SHA256:NEW".to_string(),
+            changed: true,
+            previous_keys: None,
+            other_key_type: false,
+            owner: None,
+            connection_name: None,
+            role: None,
+        };
+        let json = serde_json::to_value(&event).unwrap();
+        assert!(json.get("other_key_type").is_none());
+        event.other_key_type = true;
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["other_key_type"], serde_json::json!(true));
     }
 
     /// A stale/duplicate decision for an unknown prompt id is a no-op.
