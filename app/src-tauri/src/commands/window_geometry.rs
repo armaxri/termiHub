@@ -24,7 +24,9 @@ use crate::commands::window_drop::{monitor_areas, WindowPlacement};
 use crate::window::geometry::{
     place_saved_rect, window_frame, ScreenRect, WindowFrame, FALLBACK_FRAME, ZERO_FRAME_IS_MEASURED,
 };
-use crate::window::normal_rect::{geometry_to_save, NormalRects, Observed};
+use crate::window::normal_rect::{
+    geometry_to_save, restore_steps, NormalRects, Observed, RestoreStep, ZOOM_IS_A_FRAME,
+};
 use crate::workspace::config::WorkspaceWindowGeometry;
 
 /// Each open window's pre-maximize rect (#7329). Process-wide: a window label
@@ -164,6 +166,8 @@ pub(crate) fn placement_for_saved(
 /// on session restore or workspace launch. The rect is clamped onto a monitor
 /// that is still connected, title bar included; a window that was maximized
 /// is maximized again, over the rect it had before (#7329).
+/// The placement is never undone by a later un-maximize (#7801): on macOS a
+/// zoomed window is not un-maximized at all, see [`restore_steps`].
 /// Without a known monitor the window keeps its current place.
 #[tauri::command]
 pub fn restore_window_geometry(
@@ -181,19 +185,29 @@ pub fn restore_window_geometry(
     let Some((rect, _)) = placed else {
         return Ok(());
     };
-    if window.is_maximized().unwrap_or(false) {
-        window.unmaximize().map_err(|e| e.to_string())?;
-    }
-    window
-        .set_size(PhysicalSize::new(rect.width, rect.height))
-        .map_err(|e| e.to_string())?;
-    window
-        .set_position(PhysicalPosition::new(rect.x, rect.y))
-        .map_err(|e| e.to_string())?;
-    // The rect to return to, also when the window maximizes in the same breath.
-    NORMAL_RECTS.seed(window.label(), placed_geometry(rect));
-    if geometry.maximized {
-        window.maximize().map_err(|e| e.to_string())?;
+    // On macOS the un-maximize is skipped: it is a queued `zoom:` that would
+    // run after the placement and undo it (#7801); see [`ZOOM_IS_A_FRAME`].
+    let steps = restore_steps(
+        window.is_maximized().unwrap_or(false),
+        geometry.maximized,
+        ZOOM_IS_A_FRAME,
+    );
+    for step in steps {
+        match step {
+            RestoreStep::Unmaximize => window.unmaximize().map_err(|e| e.to_string())?,
+            RestoreStep::Place => {
+                window
+                    .set_size(PhysicalSize::new(rect.width, rect.height))
+                    .map_err(|e| e.to_string())?;
+                window
+                    .set_position(PhysicalPosition::new(rect.x, rect.y))
+                    .map_err(|e| e.to_string())?;
+                // The rect to return to, also when the window maximizes in the
+                // same breath.
+                NORMAL_RECTS.seed(window.label(), placed_geometry(rect));
+            }
+            RestoreStep::Maximize => window.maximize().map_err(|e| e.to_string())?,
+        }
     }
     Ok(())
 }
