@@ -111,6 +111,7 @@ import type { LocalCopyStarted } from "@/types/generated/LocalCopyStarted";
 import type { LocalSessionInfo } from "@/types/generated/LocalSessionInfo";
 import type { RdpTrustedHost } from "@/types/generated/RdpTrustedHost";
 import type { RemoteArchInfo } from "@/types/generated/RemoteArchInfo";
+import type { LocalAgentBinaryCheck } from "@/types/generated/LocalAgentBinaryCheck";
 import type { SavedRemoteAgent } from "@/types/generated/SavedRemoteAgent";
 import type { SessionLogStatus } from "@/types/generated/SessionLogStatus";
 import type { ShellSpawn } from "@/types/generated/ShellSpawn";
@@ -200,6 +201,7 @@ export type {
   FolderPasteOperation,
   ImportError,
   InterruptedFolderPaste,
+  LocalAgentBinaryCheck,
   LocalSessionInfo,
   RdpTrustedHost,
   RemoteArchInfo,
@@ -3152,6 +3154,15 @@ export async function deleteAgentFolder(agentId: string, folderId: string): Prom
  */
 export async function detectAgentArch(config: RemoteAgentConfig): Promise<RemoteArchInfo> {
   return await invoke<RemoteArchInfo>("detect_agent_arch", { config });
+}
+
+/**
+ * Check a local agent file before setup (#7776): `verified` when a `.sig`
+ * sidecar next to it verifies with a termiHub key, `unverified` without one,
+ * `rejected` (with a reason) when it is unreadable or its signature fails.
+ */
+export async function checkLocalAgentBinary(path: string): Promise<LocalAgentBinaryCheck> {
+  return await invoke<LocalAgentBinaryCheck>("check_local_agent_binary", { path });
 }
 
 /** Upload and install the remote agent binary on a host. */

@@ -36,7 +36,8 @@ import {
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
 import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
-import { AgentSetupUnverifiedNotice } from "./AgentSetupUnverifiedNotice";
+import { AgentSetupLocalFileNotice } from "./AgentSetupLocalFileNotice";
+import { useLocalAgentBinaryCheck } from "./useLocalAgentBinaryCheck";
 import { AgentSetupPath } from "./AgentSetupPath";
 import { AgentSetupUrl } from "./AgentSetupUrl";
 import {
@@ -182,6 +183,11 @@ export function AgentSetupDialog({
   // A local file is not verified by termiHub: it needs an explicit confirmation
   // (#7672), asked afresh each time the source is picked.
   const [allowUnverified, setAllowUnverified] = useState(false);
+  // A local file with a valid `.sig` sidecar is verified and needs no
+  // confirmation; one whose signature fails is refused (#7776).
+  const localCheck = useLocalAgentBinaryCheck(binarySource === "local" ? localBinaryPath : "");
+  const localFileReady =
+    localCheck?.status !== "rejected" && (localCheck?.status === "verified" || allowUnverified);
   const [submitError, setSubmitError] = useState<SetupFailureView | null>(null);
 
   const configRef = useRef<RemoteAgentConfig | null>(null);
@@ -354,7 +360,7 @@ export function AgentSetupDialog({
     if (!configRef.current || phase.kind !== "ready") return;
     if (binarySource === "local" && !localBinaryPath) return;
     if (binarySource === "branch" && (!branchBuildsAllowed || !branchName.trim())) return;
-    if (binarySource === "local" && !allowUnverified) return;
+    if (binarySource === "local" && !localFileReady) return;
     if (binarySource !== "local" && selectedArch === null) return;
     if (mismatchedBuild !== null && !allowMismatch) return;
 
@@ -508,7 +514,7 @@ export function AgentSetupDialog({
     isWindows,
     binarySource,
     branchBuildsAllowed,
-    allowUnverified,
+    localFileReady,
     branchName,
     localBinaryPath,
     remotePath,
@@ -582,7 +588,8 @@ export function AgentSetupDialog({
         </div>
       )}
       {binarySource === "local" && localBinaryPath && (
-        <AgentSetupUnverifiedNotice
+        <AgentSetupLocalFileNotice
+          check={localCheck}
           allowUnverified={allowUnverified}
           onAllowUnverifiedChange={setAllowUnverified}
         />
@@ -593,7 +600,7 @@ export function AgentSetupDialog({
   const isSubmitDisabled =
     loading ||
     phase.kind !== "ready" ||
-    (binarySource === "local" && (!localBinaryPath || !allowUnverified)) ||
+    (binarySource === "local" && (!localBinaryPath || !localFileReady)) ||
     (binarySource === "branch" && (!branchBuildsAllowed || !branchName.trim())) ||
     (binarySource !== "local" && selectedArch === null) ||
     (mismatchedBuild !== null && !allowMismatch);
