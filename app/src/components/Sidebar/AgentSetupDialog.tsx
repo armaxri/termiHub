@@ -27,7 +27,6 @@ import {
   Button,
   Input,
   Spinner,
-  Checkbox,
   RadioGroup,
   RadioGroupItem,
   Select,
@@ -37,6 +36,7 @@ import {
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
 import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
+import { AgentSetupUnverifiedNotice } from "./AgentSetupUnverifiedNotice";
 import { AgentSetupPath } from "./AgentSetupPath";
 import { AgentSetupUrl } from "./AgentSetupUrl";
 import {
@@ -142,11 +142,6 @@ function isWindowsOsName(os: string): boolean {
   return /^(mingw|msys|cygwin|windows)/i.test(os);
 }
 
-/** Returns true if a detected `uname -s` names a Linux host. */
-function isLinuxOsName(os: string): boolean {
-  return /^linux$/i.test(os.trim());
-}
-
 /** Returns true if the given arch suffix targets a Windows host. */
 function isWindowsSuffix(s: ArchSuffix): boolean {
   return ARCH_OPTIONS.find((o) => o.suffix === s)?.os === "Windows_NT";
@@ -181,10 +176,12 @@ export function AgentSetupDialog({
   const [allowMismatch, setAllowMismatch] = useState(false);
   const posixInstallPath = initialPosixInstallPath(agent.config.agentPath);
   const [remotePath, setRemotePath] = useState(posixInstallPath);
-  const [installService, setInstallService] = useState(false);
   const [binarySource, setBinarySource] = useState<"github" | "branch" | "local">("github");
   const [branchName, setBranchName] = useState("");
   const [localBinaryPath, setLocalBinaryPath] = useState("");
+  // A local file is not verified by termiHub: it needs an explicit confirmation
+  // (#7672), asked afresh each time the source is picked.
+  const [allowUnverified, setAllowUnverified] = useState(false);
   const [submitError, setSubmitError] = useState<SetupFailureView | null>(null);
 
   const configRef = useRef<RemoteAgentConfig | null>(null);
@@ -208,6 +205,9 @@ export function AgentSetupDialog({
   const hostSuffix =
     detectedInfo && isKnownSuffix(detectedInfo.archSuffix) ? detectedInfo.archSuffix : null;
   const hostUnsupported = detectedInfo !== null && hostSuffix === null;
+  // Only a dev build offers (unsigned) branch builds; the backend refuses them
+  // in a release build too (#7672).
+  const branchBuildsAllowed = detectedInfo?.branchBuildsAllowed ?? false;
   // No build is released for an unsupported host: the network sources have
   // nothing to fetch until the user picks a build for another processor by
   // hand (#6793). Why, said in place on each.
@@ -228,12 +228,6 @@ export function AgentSetupDialog({
     selectedArch !== null
       ? isWindowsSuffix(selectedArch)
       : detectedInfo !== null && isWindowsOsName(detectedInfo.os);
-  // A systemd service only exists on Linux: a macOS or Windows target is not
-  // offered one (#6692).
-  const isLinux =
-    selectedArch !== null
-      ? ARCH_OPTIONS.find((o) => o.suffix === selectedArch)?.os === "Linux"
-      : detectedInfo !== null && isLinuxOsName(detectedInfo.os);
   // The running setup's clock: elapsed time, and a stall note once it is quiet.
   const setupElapsed = useAgentSetupElapsed(agent.id);
 
@@ -273,19 +267,22 @@ export function AgentSetupDialog({
         // source that can work, so the dialog opens on it (#6793).
         setBinarySource("local");
         setFocusLocalPath(true);
-      } else if (archInfo.buildBranch) {
+      } else if (archInfo.buildBranch && archInfo.branchBuildsAllowed) {
         setBinarySource("branch");
       }
       // A setup started before in this session: open on what it was started
       // with (#7326), so "Set up again" is not a form to fill in again.
       const previous = previousAgentSetupChoices(agent.id);
       if (previous) {
-        if (previous.binarySource === "local" || isKnownSuffix(archInfo.archSuffix)) {
+        const sourceOffered = previous.binarySource !== "branch" || archInfo.branchBuildsAllowed;
+        if (
+          sourceOffered &&
+          (previous.binarySource === "local" || isKnownSuffix(archInfo.archSuffix))
+        ) {
           setBinarySource(previous.binarySource);
         }
         if (previous.branchName) setBranchName(previous.branchName);
         setLocalBinaryPath(previous.localBinaryPath);
-        setInstallService(previous.installService && isLinuxOsName(archInfo.os));
       }
     } catch (err) {
       setPhase({
@@ -308,10 +305,10 @@ export function AgentSetupDialog({
     setFocusLocalPath(false);
   }, [focusLocalPath, phase.kind, binarySource]);
 
-  // Only a Linux target can keep a systemd service ticked (#6692).
+  // Picking another source drops the local file's confirmation (#7672).
   useEffect(() => {
-    if (!isLinux) setInstallService(false);
-  }, [isLinux]);
+    setAllowUnverified(false);
+  }, [binarySource]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -323,7 +320,6 @@ export function AgentSetupDialog({
       return;
     }
     setRemotePath(posixInstallPath);
-    setInstallService(false);
     setBinarySource("github");
     setBranchName("");
     setLocalBinaryPath("");
@@ -357,7 +353,8 @@ export function AgentSetupDialog({
   const handleSetup = useCallback(async () => {
     if (!configRef.current || phase.kind !== "ready") return;
     if (binarySource === "local" && !localBinaryPath) return;
-    if (binarySource === "branch" && !branchName.trim()) return;
+    if (binarySource === "branch" && (!branchBuildsAllowed || !branchName.trim())) return;
+    if (binarySource === "local" && !allowUnverified) return;
     if (binarySource !== "local" && selectedArch === null) return;
     if (mismatchedBuild !== null && !allowMismatch) return;
 
@@ -367,7 +364,6 @@ export function AgentSetupDialog({
       binarySource,
       branchName: branchName.trim(),
       localBinaryPath,
-      installService: isLinux && installService,
     });
 
     const archOption =
@@ -451,7 +447,6 @@ export function AgentSetupDialog({
         remoteOs,
         remoteArch,
         remotePath,
-        installService: isLinux && installService,
         detectedOs: phase.archInfo.os,
         detectedArch: phase.archInfo.arch,
         allowArchMismatch: mismatchedBuild !== null && allowMismatch,
@@ -511,12 +506,12 @@ export function AgentSetupDialog({
     mismatchedBuild,
     allowMismatch,
     isWindows,
-    isLinux,
     binarySource,
+    branchBuildsAllowed,
+    allowUnverified,
     branchName,
     localBinaryPath,
     remotePath,
-    installService,
     agent,
     addTab,
     updating,
@@ -586,14 +581,20 @@ export function AgentSetupDialog({
           </Button>
         </div>
       )}
+      {binarySource === "local" && localBinaryPath && (
+        <AgentSetupUnverifiedNotice
+          allowUnverified={allowUnverified}
+          onAllowUnverifiedChange={setAllowUnverified}
+        />
+      )}
     </SourceOption>
   );
 
   const isSubmitDisabled =
     loading ||
     phase.kind !== "ready" ||
-    (binarySource === "local" && !localBinaryPath) ||
-    (binarySource === "branch" && !branchName.trim()) ||
+    (binarySource === "local" && (!localBinaryPath || !allowUnverified)) ||
+    (binarySource === "branch" && (!branchBuildsAllowed || !branchName.trim())) ||
     (binarySource !== "local" && selectedArch === null) ||
     (mismatchedBuild !== null && !allowMismatch);
 
@@ -755,24 +756,26 @@ export function AgentSetupDialog({
                   {effectiveDownloadUrl && <AgentSetupUrl url={effectiveDownloadUrl} />}
                 </SourceOption>
 
-                <SourceOption
-                  value="branch"
-                  selected={binarySource === "branch"}
-                  label="Branch build"
-                  disabledReason={networkSourcesReason}
-                >
-                  {binarySource === "branch" && (
-                    <>
-                      <Input
-                        value={branchName}
-                        onChange={(e) => setBranchName(e.target.value)}
-                        placeholder="e.g. feature/666-my-branch"
-                        data-testid="agent-setup-branch-name"
-                      />
-                      {branchBuildUrl && <AgentSetupUrl url={branchBuildUrl} />}
-                    </>
-                  )}
-                </SourceOption>
+                {branchBuildsAllowed && (
+                  <SourceOption
+                    value="branch"
+                    selected={binarySource === "branch"}
+                    label="Branch build"
+                    disabledReason={networkSourcesReason}
+                  >
+                    {binarySource === "branch" && (
+                      <>
+                        <Input
+                          value={branchName}
+                          onChange={(e) => setBranchName(e.target.value)}
+                          placeholder="e.g. feature/666-my-branch"
+                          data-testid="agent-setup-branch-name"
+                        />
+                        {branchBuildUrl && <AgentSetupUrl url={branchBuildUrl} />}
+                      </>
+                    )}
+                  </SourceOption>
+                )}
 
                 {!hostUnsupported && localOption}
               </RadioGroup>
@@ -795,18 +798,6 @@ export function AgentSetupDialog({
                 </span>
               )}
             </div>
-
-            {isLinux && (
-              <div className="agent-setup-dialog__checkbox-row">
-                <Checkbox
-                  id="install-service"
-                  checked={installService}
-                  onCheckedChange={setInstallService}
-                  data-testid="agent-setup-install-service"
-                />
-                <label htmlFor="install-service">Install systemd service</label>
-              </div>
-            )}
           </>
         )}
 

@@ -364,7 +364,11 @@ impl FileBrowser for WslFileBrowser {
         let linux_path = path.to_string();
         let data = data.to_vec();
         tokio::task::spawn_blocking(move || {
-            std::fs::write(&unc_path, &data).map_err(|e| map_io_error(e, &linux_path))
+            // Through a partial renamed over the file (#7725); a share that
+            // refuses either is written in place, as before.
+            crate::files::write_replacing_sync(std::path::Path::new(&unc_path), &data)
+                .map(drop)
+                .map_err(|e| map_io_error(e, &linux_path))
         })
         .await
         .map_err(|e| FileError::OperationFailed(e.to_string()))?

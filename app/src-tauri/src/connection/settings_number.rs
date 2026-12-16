@@ -1,6 +1,7 @@
 //! Clamped numeric settings (#7136).
 //!
-//! The terminal font size, line height, scrollback and interface zoom are read
+//! The terminal font size, line height, scrollback, interface zoom and the
+//! session-transcript retention limits (#7761) are read
 //! from `settings.json` (and from the frontend's `save_settings` payload)
 //! through these `#[serde(with = "…")]` modules. Any JSON number is accepted
 //! and brought into the range Settings enforces: a fraction is rounded, an
@@ -27,6 +28,14 @@ pub const MAX_LINE_HEIGHT: f64 = 2.0;
 pub const MIN_SCROLLBACK: u32 = 100;
 /// Largest accepted scrollback, in lines.
 pub const MAX_SCROLLBACK: u32 = 1_000_000;
+/// Smallest accepted session-transcript retention, in days.
+pub const MIN_SESSION_LOG_RETENTION_DAYS: u32 = 1;
+/// Largest accepted session-transcript retention, in days (10 years).
+pub const MAX_SESSION_LOG_RETENTION_DAYS: u32 = 3650;
+/// Smallest accepted session-transcript folder cap, in MiB.
+pub const MIN_SESSION_LOG_MAX_SIZE_MB: u32 = 10;
+/// Largest accepted session-transcript folder cap, in MiB (1 TiB).
+pub const MAX_SESSION_LOG_MAX_SIZE_MB: u32 = 1_048_576;
 /// Smallest accepted interface zoom factor (50 %).
 pub const MIN_INTERFACE_ZOOM: f64 = 0.5;
 /// Largest accepted interface zoom factor (300 %).
@@ -85,6 +94,22 @@ clamped_field!(
 clamped_field!(
     /// Scrollback, a whole number of lines in 100–1,000,000.
     scrollback: u32 => |n| Some(clamp_whole(n, MIN_SCROLLBACK, MAX_SCROLLBACK))
+);
+clamped_field!(
+    /// Session-transcript retention, a whole number of days in 1–3650.
+    session_log_retention_days: u32 => |n| Some(clamp_whole(
+        n,
+        MIN_SESSION_LOG_RETENTION_DAYS,
+        MAX_SESSION_LOG_RETENTION_DAYS
+    ))
+);
+clamped_field!(
+    /// Session-transcript folder cap, a whole number of MiB in 10–1,048,576.
+    session_log_max_size_mb: u32 => |n| Some(clamp_whole(
+        n,
+        MIN_SESSION_LOG_MAX_SIZE_MB,
+        MAX_SESSION_LOG_MAX_SIZE_MB
+    ))
 );
 clamped_field!(
     /// Line height in 1.0–2.0.

@@ -18,11 +18,12 @@ use crate::terminal::agent_setup_outcome::{
     recover_and_check_host, sha256_hex, windows_setup_outcome, SessionEndWatch, SetupOutcome,
     ShellEnd, CHECK_TIMEOUT, SHELL_END_CEILING,
 };
-use crate::terminal::agent_setup_posix::{generate_setup_script, EXIT_SERVICE_FAILED};
+use crate::terminal::agent_setup_posix::generate_setup_script;
 use crate::terminal::agent_setup_progress::{
     connect_failure_kind, transfer_failure_kind, SetupPlan, UploadThrottle,
     UPLOAD_PROGRESS_INTERVAL,
 };
+use crate::terminal::agent_setup_source_policy::{self, BuildChannel};
 use crate::terminal::agent_setup_target;
 use crate::terminal::agent_setup_windows::{
     windows_echo_input, windows_setup_input, windows_setup_script, WINDOWS_ENTER,
@@ -75,6 +76,9 @@ pub enum AgentBinarySource {
 }
 
 /// Configuration for agent setup provided by the frontend.
+///
+/// The setup installs no service (#7662): an `installService` field sent by an
+/// older frontend is not a field here, and serde ignores it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -93,8 +97,6 @@ pub struct AgentSetupConfig {
     /// Remote install path (defaults to ~/.local/bin/termihub-agent).
     #[cfg_attr(test, ts(optional))]
     pub remote_path: Option<String>,
-    /// Whether to install a systemd service.
-    pub install_service: bool,
     /// The host's `uname -s` as detection reported it (#6659). `remote_os` is
     /// the platform of the build the user selected, which may differ.
     #[serde(default)]
@@ -113,23 +115,6 @@ pub struct AgentSetupConfig {
 
 fn default_linux_os() -> String {
     "Linux".to_string()
-}
-
-/// Whether a `uname -s` names Linux, the only platform with systemd.
-fn is_linux_os(os: &str) -> bool {
-    os.trim().eq_ignore_ascii_case("linux")
-}
-
-impl AgentSetupConfig {
-    /// Whether the setup installs a systemd service: only when asked and only
-    /// for a Linux build on a host not detected as anything else (#6721). The
-    /// wizard offers the option only for Linux (#6692); this keeps the rule
-    /// for any other caller, so a macOS or Windows target never gets one.
-    pub fn installs_systemd_service(&self) -> bool {
-        self.install_service
-            && is_linux_os(&self.remote_os)
-            && self.detected_os.as_deref().is_none_or(is_linux_os)
-    }
 }
 
 /// Information about the remote host's architecture, returned before the setup dialog opens.
@@ -153,6 +138,9 @@ pub struct RemoteArchInfo {
     /// The git branch this desktop app was built from, if it is a feature-branch build.
     /// `None` for main/develop/release builds. Used to pre-fill the branch build option in the UI.
     pub build_branch: Option<String>,
+    /// Whether this build offers branch builds of the agent (#7672). `false` in a
+    /// release build: branch builds are unsigned, and setup refuses them there.
+    pub branch_builds_allowed: bool,
 }
 
 /// Detect the remote host's architecture via a temporary SSH connection.
@@ -173,12 +161,14 @@ pub fn detect_agent_arch_info(config: &RemoteAgentConfig) -> Result<RemoteArchIn
     let download_url = arch_suffix
         .as_deref()
         .map(|s| agent_binary::compute_download_url(version, s));
-    // Expose the build branch only for feature branches so the UI can offer a
-    // pre-filled branch-build option. main/develop/unknown are excluded because
-    // those builds are already served by the dev-latest or versioned release.
-    let build_branch = option_env!("TERMIHUB_BUILD_BRANCH")
-        .filter(|b| !b.is_empty() && *b != "unknown" && *b != "main" && *b != "develop")
-        .map(str::to_string);
+    // Expose the build branch only for feature branches of a dev build so the UI
+    // can offer a pre-filled branch-build option; a release build offers none
+    // (#7672).
+    let channel = BuildChannel::current();
+    let build_branch = agent_setup_source_policy::offered_build_branch(
+        option_env!("TERMIHUB_BUILD_BRANCH"),
+        channel,
+    );
     Ok(RemoteArchInfo {
         arch,
         os,
@@ -186,6 +176,7 @@ pub fn detect_agent_arch_info(config: &RemoteAgentConfig) -> Result<RemoteArchIn
         download_base_url,
         download_url,
         build_branch,
+        branch_builds_allowed: channel.allows_branch_builds(),
     })
 }
 
@@ -276,6 +267,12 @@ pub fn setup_remote_agent<F>(
 where
     F: FnOnce() + Send + 'static,
 {
+    // A release build installs no branch build, whatever the dialog sent (#7672).
+    agent_setup_source_policy::check_binary_source_allowed(
+        &setup_config.binary_source,
+        BuildChannel::current(),
+    )
+    .map_err(TerminalError::InvalidParams)?;
     // Validate local file exists upfront (before spawning the terminal session)
     if let AgentBinarySource::LocalFile { path } = &setup_config.binary_source {
         if !std::path::Path::new(path).is_file() {
@@ -633,20 +630,7 @@ fn run_setup_background(
         );
         return;
     }
-    if setup_config.install_service && !setup_config.installs_systemd_service() {
-        warn!(
-            "Agent setup: ignoring the systemd service for a non-Linux target ({})",
-            setup_config
-                .detected_os
-                .as_deref()
-                .unwrap_or(&setup_config.remote_os)
-        );
-    }
-    let script = generate_setup_script(
-        remote_path,
-        setup_config.installs_systemd_service(),
-        upload_path,
-    );
+    let script = generate_setup_script(remote_path, upload_path);
 
     if bail_if_cancelled(cancel).is_err() {
         rollback_uploaded_binary(&sftp_session, upload_path);
@@ -760,13 +744,12 @@ fn session_is_open(
 }
 
 /// Whether a POSIX setup whose shell ended as `end` may have installed the
-/// agent: its exit code says so (only a failed service leaves the new agent in
-/// place), or it may still do so. An end without a code is a lost link or a
+/// agent: its exit code says so (0), or it may still do so. An end without a code is a lost link or a
 /// closed tab, which hang up on the script: it then puts the previous agent back
 /// (#5999), and the stored path names that one.
 fn installs_agent(end: ShellEnd) -> bool {
     match end {
-        ShellEnd::Exited(code) => code == 0 || code == EXIT_SERVICE_FAILED,
+        ShellEnd::Exited(code) => code == 0,
         ShellEnd::StillOpen => true,
         // A POSIX shell always sends its code; without one, as a hang-up.
         ShellEnd::ExitedWithoutStatus | ShellEnd::NoStatus => false,
@@ -1147,7 +1130,9 @@ fn resolve_binary(
         }
         AgentBinarySource::LocalFile { path } => {
             // Its architecture was checked against the host before the setup
-            // started (`agent_setup_target`, #6659).
+            // started (`agent_setup_target`, #6659). No termiHub key verified it:
+            // the user confirmed that in the dialog (#7672).
+            warn!("Agent setup: installing an unverified local binary: {path}");
             Some(path.clone())
         }
     }
@@ -1394,7 +1379,6 @@ mod tests {
             remote_os: remote_os.to_string(),
             remote_arch: "aarch64".to_string(),
             remote_path: None,
-            install_service: false,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,
@@ -1433,7 +1417,7 @@ mod tests {
 
     #[test]
     fn setup_script_installs_from_the_private_upload_dir() {
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.contains(&format!("BINARY_SRC=\"{TEST_BINARY_SRC}\"")));
         assert!(
             !script.contains("/tmp/termihub-agent"),
@@ -1447,42 +1431,50 @@ mod tests {
         assert_eq!(cmd, format!("exec sh '{TEST_UPLOAD_DIR}/setup.sh'\n"));
         assert!(!cmd.contains("/tmp"));
         // The cleanup moved into the script's exit trap (#5822).
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.contains("trap finish EXIT"));
         assert!(script.contains(r#"rmdir "${0%/*}""#));
     }
 
     #[test]
     fn generate_setup_script_basic() {
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.starts_with("#!/bin/sh\n"));
         assert!(script.contains("set -e"));
         assert!(script.contains("INSTALL_PATH=\"/usr/local/bin/termihub-agent\""));
-        assert!(script.contains("INSTALL_SERVICE=false"));
         assert!(script.contains("--version"));
         assert!(script.contains("=== termiHub Agent Setup ==="));
         assert!(script
             .contains("Agent $VERSION_LABEL installed at $SHOWN_PATH. You can close this tab."));
         assert!(script.contains("Agent setup failed: ${REASON"));
-        assert!(script.contains("INSTALL_SERVICE=false"));
     }
 
     #[test]
-    fn generate_setup_script_with_service() {
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", true, TEST_BINARY_SRC);
-        assert!(script.contains("INSTALL_SERVICE=true"));
-        assert!(script.contains("systemd service"));
-        assert!(script.contains("UNIT=\"$UNIT_DIR/termihub-agent.service\""));
-        assert!(script.contains("UNIT_DIR=/etc/systemd/system\n"));
-        assert!(script.contains("$SERVICE_SUDO systemctl daemon-reload"));
-        assert!(script.contains("$SERVICE_SUDO systemctl enable --quiet termihub-agent"));
-        assert!(script.contains("$SERVICE_SUDO systemctl restart termihub-agent"));
-        assert!(script.contains("ExecStart=%s --listen 127.0.0.1:7685"));
+    fn the_setup_script_never_installs_a_service() {
+        // #7662: the "Install as service" option ran the agent as root from a
+        // path the login user can write. The setup no longer writes or starts
+        // any unit; it only removes the one earlier setups left.
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
+        for banned in [
+            "systemctl enable",
+            "systemctl restart",
+            "systemctl start",
+            "ExecStart=",
+            "--listen",
+            "WantedBy=",
+            "INSTALL_SERVICE",
+        ] {
+            assert!(
+                !script.contains(banned),
+                "the setup script contains {banned}"
+            );
+        }
+        assert!(script.contains("remove_legacy_service"));
     }
 
     #[test]
     fn generate_setup_script_custom_path() {
-        let script = generate_setup_script("/opt/termihub/agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("/opt/termihub/agent", TEST_BINARY_SRC);
         assert!(script.contains("INSTALL_PATH=\"/opt/termihub/agent\""));
         assert!(script.contains("$SUDO mv"));
         assert!(script.contains("$SUDO chmod +x"));
@@ -1490,7 +1482,7 @@ mod tests {
 
     #[test]
     fn generate_setup_script_sudo_detection() {
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.contains("id -u"));
         assert!(script.contains("command -v sudo"));
         assert!(script.contains("SUDO=\"sudo\""));
@@ -1500,14 +1492,14 @@ mod tests {
 
     #[test]
     fn generate_setup_script_tilde_expansion() {
-        let script = generate_setup_script("~/.local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("~/.local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.contains("INSTALL_PATH=\"~/.local/bin/termihub-agent\""));
         assert!(script.contains("$HOME/${INSTALL_PATH#\\~/}"));
     }
 
     #[test]
     fn generate_setup_script_walks_up_to_existing_ancestor() {
-        let script = generate_setup_script("~/.local/bin/termihub-agent", false, TEST_BINARY_SRC);
+        let script = generate_setup_script("~/.local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(script.contains("CHECK_DIR=$(dirname \"$CHECK_DIR\")"));
         assert!(script.contains("while"));
         assert!(!script.contains("PARENT_DIR=$(dirname \"$TARGET_DIR\")"));
@@ -1515,7 +1507,7 @@ mod tests {
 
     #[test]
     fn generate_setup_script_no_bashisms() {
-        let script = generate_setup_script("/usr/local/bin/termihub-agent", true, TEST_BINARY_SRC);
+        let script = generate_setup_script("/usr/local/bin/termihub-agent", TEST_BINARY_SRC);
         assert!(!script.contains("[["));
         assert!(!script.contains("local "));
         assert!(!script.contains("declare "));
@@ -1553,7 +1545,6 @@ mod tests {
             remote_os: "Linux".to_string(),
             remote_arch: "aarch64".to_string(),
             remote_path: Some("/opt/agent".to_string()),
-            install_service: true,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,
@@ -1563,7 +1554,6 @@ mod tests {
         assert_eq!(back.remote_os, "Linux");
         assert_eq!(back.remote_arch, "aarch64");
         assert_eq!(back.remote_path, Some("/opt/agent".to_string()));
-        assert!(back.install_service);
         assert!(matches!(
             back.binary_source,
             AgentBinarySource::GithubDownload
@@ -1577,7 +1567,6 @@ mod tests {
             remote_os: "Darwin".to_string(),
             remote_arch: "arm64".to_string(),
             remote_path: None,
-            install_service: false,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,
@@ -1597,38 +1586,19 @@ mod tests {
         assert_eq!(back.remote_arch, "aarch64");
     }
 
-    fn service_config(
-        remote_os: &str,
-        detected_os: Option<&str>,
-        install: bool,
-    ) -> AgentSetupConfig {
-        AgentSetupConfig {
-            binary_source: AgentBinarySource::GithubDownload,
-            remote_os: remote_os.to_string(),
-            remote_arch: "x86_64".to_string(),
-            remote_path: None,
-            install_service: install,
-            detected_os: detected_os.map(str::to_string),
-            detected_arch: None,
-            allow_arch_mismatch: false,
+    #[test]
+    fn a_saved_install_service_choice_is_read_and_ignored() {
+        // #7662: payloads and saved choices from before the option was removed
+        // still carry `installService`; they load, and nothing keeps it.
+        for value in ["true", "false"] {
+            let json = format!(
+                r#"{{"binarySource":{{"type":"githubDownload"}},"remoteOs":"Linux","remoteArch":"x86_64","installService":{value}}}"#
+            );
+            let back: AgentSetupConfig = serde_json::from_str(&json).unwrap();
+            assert_eq!(back.remote_os, "Linux");
+            let again = serde_json::to_string(&back).unwrap();
+            assert!(!again.contains("installService"), "{again}");
         }
-    }
-
-    #[test]
-    fn a_linux_target_installs_the_requested_systemd_service() {
-        assert!(service_config("Linux", Some("Linux"), true).installs_systemd_service());
-        assert!(service_config("Linux", None, true).installs_systemd_service());
-        assert!(service_config("linux", Some(" Linux\n"), true).installs_systemd_service());
-        assert!(!service_config("Linux", Some("Linux"), false).installs_systemd_service());
-    }
-
-    #[test]
-    fn a_non_linux_target_never_installs_a_systemd_service() {
-        // #6721: the wizard hides the option; the backend ignores it too.
-        assert!(!service_config("Darwin", Some("Darwin"), true).installs_systemd_service());
-        assert!(!service_config("Windows_NT", None, true).installs_systemd_service());
-        // A Linux build forced onto a macOS host: no systemd there either.
-        assert!(!service_config("Linux", Some("Darwin"), true).installs_systemd_service());
     }
 
     #[test]
@@ -1654,7 +1624,6 @@ mod tests {
             remote_os: "Linux".to_string(),
             remote_arch: "x86_64".to_string(),
             remote_path: None,
-            install_service: false,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,
@@ -1682,6 +1651,7 @@ mod tests {
             download_base_url: base.to_string(),
             download_url: Some(format!("{base}linux-arm64")),
             build_branch: None,
+            branch_builds_allowed: false,
         };
         let json = serde_json::to_string(&info).unwrap();
         assert!(json.contains("archSuffix"));
@@ -1705,6 +1675,7 @@ mod tests {
                     .to_string(),
             download_url: None,
             build_branch: None,
+            branch_builds_allowed: false,
         };
         let json = serde_json::to_string(&info).unwrap();
         let back: RemoteArchInfo = serde_json::from_str(&json).unwrap();
@@ -1726,6 +1697,7 @@ mod tests {
             download_base_url: base.to_string(),
             download_url: Some(format!("{base}linux-x64")),
             build_branch: Some("feature/666-my-branch".to_string()),
+            branch_builds_allowed: true,
         };
         let json = serde_json::to_string(&info).unwrap();
         assert!(json.contains("buildBranch"));
@@ -1767,7 +1739,6 @@ mod tests {
             remote_os: "Linux".to_string(),
             remote_arch: "x86_64".to_string(),
             remote_path: None,
-            install_service: false,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,

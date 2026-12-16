@@ -116,6 +116,7 @@ describe("pasteFileLeg — session-to-session copies (#3586)", () => {
       "/src/a.bin",
       "sftp-dst",
       "/dst/a.bin",
+      false,
       expect.any(Function)
     );
     expect(vi.mocked(sessionReadFile)).not.toHaveBeenCalled();
@@ -149,8 +150,38 @@ describe("pasteFileLeg — session-to-session copies (#3586)", () => {
     expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledWith(
       "ftp-dst",
       "/dst/a.bin",
-      expect.any(Uint8Array)
+      expect.any(Uint8Array),
+      false
     );
+  });
+
+  // Only a confirmed Replace writes over a file (#7743).
+  it("passes a confirmed Replace to a streamed copy", async () => {
+    await pasteFileLeg({ ...streamable, overwrite: true }, "/src/a.bin", "/dst/a.bin", false);
+
+    expect(vi.mocked(sessionCopyRemote).mock.calls[0][4]).toBe(true);
+  });
+
+  it("passes a confirmed Replace to the byte-based fallback", async () => {
+    await pasteFileLeg(
+      { ...streamable, destRemoteCopy: false, overwrite: true },
+      "/src/a.bin",
+      "/dst/a.bin",
+      false
+    );
+
+    expect(vi.mocked(sessionWriteFile).mock.calls[0][3]).toBe(true);
+  });
+
+  it("refuses an existing file without a confirmed Replace", async () => {
+    vi.mocked(sessionCopyRemote).mockRejectedValueOnce(
+      new Error("/dst/a.bin: already exists; it was not replaced")
+    );
+
+    await expect(pasteFileLeg(streamable, "/src/a.bin", "/dst/a.bin", false)).rejects.toThrow(
+      /already exists/
+    );
+    expect(vi.mocked(sessionCopyRemote).mock.calls[0][4]).toBe(false);
   });
 });
 
@@ -254,7 +285,7 @@ describe("pasteFolderRecorded — linking files to the manifest (#3643)", () => 
     vi.mocked(sessionListFiles).mockImplementation(async (id) =>
       id === "sftp-src" ? [entry("a.txt", "/src/f/a.txt", 5)] : []
     );
-    vi.mocked(sessionCopyRemote).mockImplementation(async (_s, _p, _d, _dp, onRegistered) => {
+    vi.mocked(sessionCopyRemote).mockImplementation(async (_s, _p, _d, _dp, _o, onRegistered) => {
       onRegistered?.("remote-1");
       return 5;
     });
@@ -379,6 +410,7 @@ describe("retryInterruptedFolderPaste (#3630)", () => {
       "/data/a.bin",
       "web-2",
       "/srv/proj/a.bin",
+      true,
       expect.any(Function)
     );
     expect(vi.mocked(sessionReadFile)).not.toHaveBeenCalled();

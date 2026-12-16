@@ -43,7 +43,6 @@ const PAYLOADS: Record<string, unknown> = {
     requestedByVersion: "0.2.0",
     estimatedRestartSecs: 5,
   },
-  onVscodeEditComplete: { remotePath: "/r/f", success: false, error: "boom" },
   onLocalFileChanged: { watchId: "w-1", path: "/p/f" },
   onLocalDirChanged: { watchId: "w-2", path: "/p/d" },
   onCredentialStoreLocked: { auto: true },
@@ -74,7 +73,6 @@ const EXPECTED_ARGS: Record<string, unknown[]> = {
   onRemoteAgentUpdatePending: [
     { agentId: "a-1", requestedByVersion: "0.2.0", estimatedRestartSecs: 5 },
   ],
-  onVscodeEditComplete: ["/r/f", false, "boom"],
   onLocalFileChanged: ["w-1", "/p/f"],
   onLocalDirChanged: ["w-2", "/p/d"],
   onCredentialStoreLocked: [true],

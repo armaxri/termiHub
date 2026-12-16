@@ -11,7 +11,6 @@ export interface AgentSetupChoices {
   binarySource: "github" | "branch" | "local";
   branchName: string;
   localBinaryPath: string;
-  installService: boolean;
 }
 
 const choices = new Map<string, AgentSetupChoices>();

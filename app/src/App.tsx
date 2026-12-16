@@ -40,6 +40,7 @@ import { ShortcutsOverlay } from "@/components/KeyboardShortcuts/ShortcutsOverla
 import { CommandPalette } from "@/components/CommandPalette/CommandPalette";
 import { OverlayViewPanel } from "@/components/Settings/OverlayViewPanel";
 import { LargePasteDialog } from "@/components/Terminal/LargePasteDialog";
+import { TerminalLinkConfirmDialog } from "@/components/Terminal/TerminalLinkConfirmDialog";
 import { SerialBaudRateDialog } from "@/components/Terminal/SerialBaudRateDialog";
 import { OpenSavedFileDialog } from "@/components/Terminal/OpenSavedFileDialog";
 import { ConfirmCloseTabDialog } from "@/components/Terminal/ConfirmCloseTabDialog";
@@ -515,6 +516,14 @@ function App() {
                     }
                   : undefined
               }
+              onConfirmWithoutControlChars={
+                largePasteDialog.onConfirmWithoutControlChars
+                  ? () => {
+                      largePasteDialog.onConfirmWithoutControlChars?.();
+                      closeLargePasteDialog();
+                    }
+                  : undefined
+              }
               onDisableMultiLineWarning={() =>
                 updateSettingsWith((s) => ({ ...s, warnMultiLinePaste: false }))
               }
@@ -523,6 +532,7 @@ function App() {
                 closeLargePasteDialog();
               }}
             />
+            <TerminalLinkConfirmDialog />
             <OpenSavedFileDialog
               open={openSavedFileDialog.open}
               filePath={openSavedFileDialog.filePath}

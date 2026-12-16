@@ -44,9 +44,10 @@ use super::output_sink::TerminalOutputSink;
 use super::persistent_controller::PersistentController;
 use super::remote_proxy::{ReattachOutcome, RemoteProxy, CORRELATION_ID_KEY};
 use super::retained_request::{RetainedConnectionRequest, RetainedRequestStore};
-use super::session_log::{default_session_log_path, desktop_clock};
+use super::session_log::{default_session_log_path, desktop_clock, prune_session_log_dir};
 use super::ssh_keyboard_interactive::with_prompt_owner;
 use crate::session_projection::store::PluginSessionExit;
+use termihub_core::output::session_log_retention::RetentionPolicy;
 
 /// Maximum number of concurrent sessions.
 const MAX_SESSIONS: usize = 50;
@@ -894,6 +895,10 @@ impl SessionManager {
     /// `sessions` subfolder is used. `timestamps` prefixes each line with a
     /// wall-clock stamp. Returns the resolved transcript path.
     ///
+    /// Before a transcript is opened in the default folder, that folder is
+    /// swept with `retention` (#7761); transcripts other sessions are still
+    /// writing are kept. A path the user chose is never swept.
+    ///
     /// Idempotent: if the session is already logging, the existing transcript
     /// path is returned unchanged.
     pub async fn start_session_logging(
@@ -901,6 +906,7 @@ impl SessionManager {
         session_id: &str,
         path: Option<PathBuf>,
         timestamps: bool,
+        retention: &RetentionPolicy,
     ) -> Result<PathBuf, TerminalError> {
         // Validate the session exists and grab its title for default naming.
         let title = {
@@ -929,11 +935,17 @@ impl SessionManager {
 
         let path = match path {
             Some(p) => p,
-            None => default_session_log_path(&title).ok_or_else(|| {
-                TerminalError::SpawnFailed(
-                    "could not resolve the default session-log directory".to_string(),
-                )
-            })?,
+            None => {
+                let path = default_session_log_path(&title).ok_or_else(|| {
+                    TerminalError::SpawnFailed(
+                        "could not resolve the default session-log directory".to_string(),
+                    )
+                })?;
+                if let Some(dir) = path.parent() {
+                    prune_session_log_dir(dir, retention, &self.active_session_log_paths());
+                }
+                path
+            }
         };
 
         let logger = SessionLogger::open(SessionLogConfig::new(&path, timestamps), desktop_clock())
@@ -946,6 +958,22 @@ impl SessionManager {
 
         info!(session_id, path = %resolved.display(), timestamps, "Started session logging");
         Ok(resolved)
+    }
+
+    /// The transcripts every logging session is writing right now.
+    fn active_session_log_paths(&self) -> Vec<PathBuf> {
+        self.session_loggers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .map(|logger| {
+                logger
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .path()
+                    .to_path_buf()
+            })
+            .collect()
     }
 
     /// Stop logging the session's output, flushing the transcript.

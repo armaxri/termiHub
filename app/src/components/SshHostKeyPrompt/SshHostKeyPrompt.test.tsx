@@ -173,6 +173,25 @@ describe("SshHostKeyPrompt", () => {
     expect(fp?.previousElementSibling?.textContent).toBe("Fingerprint");
   });
 
+  it("names both trust sources when known_hosts contradicts a remembered key (#7755)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire({
+      ...changedWithPriorPrompt,
+      prompt_id: "p-7755",
+      previous_keys: [
+        { key_type: null, fingerprint: "SHA256:99887766", source: "termihub" },
+        { key_type: "ssh-ed25519", fingerprint: "SHA256:AABBCCDD", source: "knownHosts" },
+      ],
+    });
+    const remembered = document.querySelector('[data-testid="ssh-hostkey-prev-fingerprint"]');
+    const recorded = document.querySelector('[data-testid="ssh-hostkey-prev-fingerprint-1"]');
+    expect(remembered?.previousElementSibling?.textContent).toBe("Remembered in termiHub");
+    expect(recorded?.previousElementSibling?.textContent).toBe("In known_hosts");
+    expect(document.querySelector('[data-testid="ssh-hostkey-changes"]')?.textContent).toContain(
+      "termiHub remembers this key"
+    );
+  });
+
   it("renders previously-trusted and new fingerprints side-by-side when a prior is present", async () => {
     render(<SshHostKeyPrompt />);
     await fire(changedWithPriorPrompt);

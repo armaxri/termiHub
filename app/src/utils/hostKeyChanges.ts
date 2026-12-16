@@ -15,14 +15,24 @@ import { t, tf } from "@/i18n/catalog";
  * dates, so there is no "first trusted on" to report.
  */
 export function hostKeyChanges(
-  prompt: Pick<SshHostKeyPromptPayload, "changed" | "key_type" | "previous_keys" | "other_key_type">
+  prompt: Pick<
+    SshHostKeyPromptPayload,
+    "changed" | "key_type" | "previous_keys" | "other_key_type"
+  > &
+    Partial<Pick<SshHostKeyPromptPayload, "fingerprint">>
 ): string[] {
   if (!prompt.changed) return [];
-  const previous = prompt.previous_keys ?? [];
+  const all = prompt.previous_keys ?? [];
+  // A key termiHub remembers can still be "changed": ~/.ssh/known_hosts
+  // records a different one (#7755). Say so instead of "different".
+  const remembered = all.some((k) => k.fingerprint === prompt.fingerprint);
+  const previous = all.filter((k) => k.fingerprint !== prompt.fingerprint);
   const types = [
     ...new Set(previous.map((k) => k.key_type).filter((t): t is string => Boolean(t))),
   ];
-  if (prompt.other_key_type) {
+  // known_hosts records the host only under other key types (#7768). When
+  // termiHub itself remembers the presented key, the #7755 wording fits better.
+  if (prompt.other_key_type && !remembered) {
     return [
       types.length > 0
         ? tf("sshHostKey.otherType.recorded", { types: types.join(", ") })
@@ -31,9 +41,11 @@ export function hostKeyChanges(
     ];
   }
   const lines = [
-    previous.length > 1
-      ? "The fingerprint matches none of the keys trusted before."
-      : "The fingerprint is different from the key trusted before.",
+    remembered
+      ? "termiHub remembers this key, but ~/.ssh/known_hosts records a different key for this host."
+      : previous.length > 1
+        ? "The fingerprint matches none of the keys trusted before."
+        : "The fingerprint is different from the key trusted before.",
   ];
   if (types.length === 0) return lines;
   if (types.length === 1 && types[0] === prompt.key_type) {

@@ -3,6 +3,7 @@ pub mod early;
 pub mod prompt_mark;
 pub mod prompt_settle;
 pub mod session_log;
+pub mod session_log_retention;
 pub mod setup_echo;
 mod setup_echo_redraw;
 mod setup_echo_rows;

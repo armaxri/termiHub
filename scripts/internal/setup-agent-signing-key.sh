@@ -17,6 +17,13 @@
 #                  CI signs with the staged key from then on. Touches no secret and no
 #                  private key: the new private key never leaves GitHub.
 #
+# Channel (#7666):
+#   --dev          Work on the DEV signing key instead of the release key: the public
+#                  key file crates/agent/keys/update-signing-dev.pub.pem and the secret
+#                  slots AGENT_UPDATE_DEV_SIGNING_KEY / AGENT_UPDATE_DEV_SIGNING_KEY_NEXT.
+#                  Dev Build CI signs every develop/main dev agent with it; only dev
+#                  builds trust it, release builds never do. Combines with every mode.
+#
 # Every private key is piped to `gh secret set` on stdin -- never echoed, never kept
 # on disk: it lives in a private mktemp dir for the few seconds this script runs and
 # is shredded on exit (success or failure). There is deliberately no backup; if it is
@@ -24,7 +31,7 @@
 # signing key").
 #
 # Usage:
-#   scripts/internal/setup-agent-signing-key.sh [--rotate | --switch-over]
+#   scripts/internal/setup-agent-signing-key.sh [--dev] [--rotate | --switch-over]
 #       [--dry-run] [--pub-file <path>] [--repo <owner/name>] [--secret <name>]
 #       [--force]
 #
@@ -65,9 +72,10 @@ SECRET_NAME=""
 MODE="setup"
 DRY_RUN=false
 FORCE=false
+CHANNEL="release"
 
 usage() {
-    sed -n '3,48p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,55p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -89,6 +97,10 @@ while [ "$#" -gt 0 ]; do
         ;;
     --dry-run)
         DRY_RUN=true
+        shift
+        ;;
+    --dev)
+        CHANNEL="dev"
         shift
         ;;
     --pub-file)
@@ -120,9 +132,19 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
+# The dev channel (#7666) has its own key file and secret slots.
+if [ "$CHANNEL" = "dev" ]; then
+    PRIMARY_SECRET="AGENT_UPDATE_DEV_SIGNING_KEY"
+    NEXT_SECRET="AGENT_UPDATE_DEV_SIGNING_KEY_NEXT"
+    DEFAULT_PUB_FILE="$REPO_ROOT/crates/agent/keys/update-signing-dev.pub.pem"
+fi
+KEY_FILE_REL="${DEFAULT_PUB_FILE#"$REPO_ROOT"/}"
+DEV_FLAG=""
+[ "$CHANNEL" = "dev" ] && DEV_FLAG=" --dev"
+
 case "$SECRET_NAME" in
 "" | "$PRIMARY_SECRET" | "$NEXT_SECRET") ;;
-*) die "--secret must be $PRIMARY_SECRET or $NEXT_SECRET (the only slots release CI reads)" ;;
+*) die "--secret must be $PRIMARY_SECRET or $NEXT_SECRET (the only $CHANNEL slots CI reads)" ;;
 esac
 if $FORCE && [ "$MODE" != "setup" ]; then
     die "--force applies to the initial setup only (a rotation never overwrites a key)"
@@ -164,7 +186,7 @@ if [ -z "$PUB_FILE" ]; then
     if $DRY_RUN; then
         # Public material only; left behind so the dry run's result can be inspected.
         DRY_DIR="$(mktemp -d)"
-        PUB_FILE="$DRY_DIR/update-signing.pub.pem"
+        PUB_FILE="$DRY_DIR/$(basename "$DEFAULT_PUB_FILE")"
         if [ "$MODE" != "setup" ]; then
             [ -f "$DEFAULT_PUB_FILE" ] || die "$DEFAULT_PUB_FILE not found"
             cp "$DEFAULT_PUB_FILE" "$PUB_FILE"
@@ -223,7 +245,7 @@ exactly 2 (the current key, then the one staged by --rotate)"
         echo "Next steps:"
         echo "  1. Commit the key file on a branch and open a PR into develop, e.g."
         echo "       git checkout -b build/agent-signing-key-switch-over origin/develop"
-        echo "       git add crates/agent/keys/update-signing.pub.pem"
+        echo "       git add $KEY_FILE_REL"
         echo "       git commit -m 'build(agent): switch agent update signing to the rotated key'"
         echo "     From the first release built after it lands, CI signs with the staged key"
         echo "     (the sign job logs 'Selected signing key: ...')."
@@ -279,8 +301,24 @@ if [ "$MODE" = "rotate" ]; then
     {
         cat "$PUB_FILE"
         echo "#"
-        echo "# Rotation key added $(date -u +%Y-%m-%d) by setup-agent-signing-key.sh --rotate;"
+        echo "# Rotation key added $(date -u +%Y-%m-%d) by setup-agent-signing-key.sh$DEV_FLAG --rotate;"
         echo "# release CI signs with it once --switch-over drops the key above."
+        echo "# Private half staged in secret: $SECRET_NAME"
+        cat "$WORK/pub.pem"
+    } >"$PUB_FILE.tmp"
+elif [ "$CHANNEL" = "dev" ]; then
+    {
+        echo "# termiHub agent DEV update-signing key (#7666)."
+        echo "#"
+        echo "# Ed25519 public key(s) (PEM SubjectPublicKeyInfo) trusted ONLY by dev-channel"
+        echo "# builds (debug builds and the -dev.N builds of dev-build.yml), compiled in via"
+        echo "# include_str! (crates/core/src/agent_update_signature.rs). Release builds never"
+        echo "# trust this file. Dev Build CI signs dev agents with the private half of the"
+        echo "# FIRST key below, which exists ONLY as a GitHub Actions secret"
+        echo "# (AGENT_UPDATE_DEV_SIGNING_KEY or _NEXT). Generated $(date -u +%Y-%m-%d) by"
+        echo "# scripts/internal/setup-agent-signing-key.sh --dev. Rotation:"
+        echo "# docs/contributing.md -> \"Agent update signing key\"."
+        echo "#"
         echo "# Private half staged in secret: $SECRET_NAME"
         cat "$WORK/pub.pem"
     } >"$PUB_FILE.tmp"
@@ -325,14 +363,18 @@ elif [ "$MODE" = "rotate" ]; then
     echo "Next steps (overlap; CI keeps signing with the current key meanwhile):"
     echo "  1. Commit the key file on a branch and open a PR into develop, e.g."
     echo "       git checkout -b build/agent-signing-key-rotation origin/develop"
-    echo "       git add crates/agent/keys/update-signing.pub.pem"
+    echo "       git add $KEY_FILE_REL"
     echo "       git commit -m 'build(agent): add the next agent update signing public key'"
     echo "  2. Ship at least one release carrying both keys and let agents update to it."
-    echo "  3. Then run: scripts/internal/setup-agent-signing-key.sh --switch-over"
+    echo "  3. Then run: scripts/internal/setup-agent-signing-key.sh$DEV_FLAG --switch-over"
 else
     echo "Next step: commit the public key on a branch and open a PR into develop, e.g."
-    echo "  git checkout -b chore/agent-update-signing-key origin/develop"
-    echo "  git add crates/agent/keys/update-signing.pub.pem"
-    echo "  git commit -m 'build(agent): add the agent update signing public key'"
-    echo "Until that lands, release.yml refuses to publish (placeholder key)."
+    echo "  git checkout -b chore/agent-update${DEV_FLAG:+-dev}-signing-key origin/develop"
+    echo "  git add $KEY_FILE_REL"
+    echo "  git commit -m 'build(agent): add the agent update${DEV_FLAG:+ dev} signing public key'"
+    if [ "$CHANNEL" = "dev" ]; then
+        echo "Until that lands, Dev Build fails at 'Sign agent binaries' (placeholder key)."
+    else
+        echo "Until that lands, release.yml refuses to publish (placeholder key)."
+    fi
 fi

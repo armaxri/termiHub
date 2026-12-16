@@ -5,4 +5,4 @@
  * the typed setup (#5601). A fixed set with no free text, so a reason never
  * carries a path, a cookie or other secret; the UI maps each to its copy.
  */
-export type X11ForwardingReason = "noLocalXServer" | "serverRefused" | "serverNoReply" | "untrustedNoSecurityExtension" | "untrustedXauthMissing" | "untrustedXauthFailed" | "fallbackFailed";
+export type X11ForwardingReason = "noLocalXServer" | "serverRefused" | "serverNoReply" | "untrustedNoSecurityExtension" | "untrustedXauthMissing" | "untrustedXauthFailed" | "fallbackFailed" | "fallbackOff";

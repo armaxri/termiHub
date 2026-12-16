@@ -1262,8 +1262,10 @@ For example: `target/aarch64-unknown-linux-musl/release/termihub-agent`
 **From the desktop app (the normal path).** The app installs the agent itself: with
 **Allow experimental features** on, add the server under **Remote agents → New remote agent** and
 run **Set up agent** (see [Set up a remote agent](user-guide.md#set-up-a-remote-agent)). To try a
-build of your own, pick **Use local file** as the binary source, or **Branch build** for a
-branch's CI build. The desktop then talks to the agent over an SSH exec channel running
+build of your own, pick **Use local file** as the binary source (and confirm that you trust it:
+termiHub does not verify it), or **Branch build** for a branch's CI build. Branch builds are
+unsigned, so only a development build of the desktop offers them; a release build refuses them.
+The desktop then talks to the agent over an SSH exec channel running
 `termihub-agent --stdio`; it never connects to the agent's TCP listener.
 
 **Agent modes:**
@@ -1275,7 +1277,8 @@ branch's CI build. The desktop then talks to the agent over an SSH exec channel 
   grace period after the last client disconnects (`TERMIHUB_AGENT_MONITORING_ORPHAN_GRACE_SECS`,
   default 300).
 
-**Manual systemd install (development and test hosts).** `crates/agent/install.sh` copies a binary to
+**Manual systemd install (development and test hosts).** The desktop never installs a service; this
+script is for development hosts only. `crates/agent/install.sh` copies a binary to
 `/usr/local/bin/`, installs the systemd service from `crates/agent/systemd/` (which runs the agent with
 `--listen 127.0.0.1:7685`) and enables it. Pass the binary path explicitly, which is the simplest
 choice for a cross-compiled build:
@@ -2363,6 +2366,22 @@ the agent and the desktop (via `termihub-core`) from
 half exists **only** as a GitHub Actions secret (`AGENT_UPDATE_SIGNING_KEY`, or
 `AGENT_UPDATE_SIGNING_KEY_NEXT` after a [rotation](#agent-update-signing-key)).
 
+Dev builds use a **separate dev key** so that a develop build can never pass for a release:
+
+| Channel     | Builds                                            | Signed with (secret)           | Trusts                  |
+| ----------- | ------------------------------------------------- | ------------------------------ | ----------------------- |
+| **Release** | `release.yml` tags; local release-profile builds  | `AGENT_UPDATE_SIGNING_KEY`     | release key only        |
+| **Dev**     | `dev-build.yml` (`X.Y.Z-dev.<run>`); debug builds | `AGENT_UPDATE_DEV_SIGNING_KEY` | dev key and release key |
+
+The dev public key lives in
+[`crates/agent/keys/update-signing-dev.pub.pem`](../crates/agent/keys/update-signing-dev.pub.pem).
+`dev-build.yml` stamps `-dev.<run>` into the agent and desktop crate versions
+(`scripts/internal/dev-build-version.mjs`) before it compiles them, and signs the dev agents
+with the dev key. A build picks its channel from its profile and that version suffix. The
+desktop caches agent binaries per channel (`agent-binaries/release/<version>/` and
+`agent-binaries/dev-<branch>-latest/<version>/`), so a dev desktop never feeds a release
+desktop's cache on the same machine.
+
 ```mermaid
 flowchart LR
     K["setup-agent-signing-key.sh<br/>(maintainer, once)"] -->|public key| P[crates/agent/keys/update-signing.pub.pem]
@@ -2383,13 +2402,14 @@ flowchart LR
   `.sha256` checksum and then the `.sig` signature before it is deployed; the coordinated
   and immediate paths re-check the signature over the exact bytes they upload
   (`app/src-tauri/src/terminal/agent_binary.rs`). A release desktop fails closed, like the
-  checksum rule. Dev/branch desktop builds (debug, CI dev build, or a `-dev`
-  version) tolerate a _missing_ signature, but a present one must verify.
+  checksum rule and trusts the release key only. Dev/branch desktop builds (debug, CI dev
+  build, or a `-dev.N` version) also trust the dev key and tolerate a _missing_ signature,
+  but a present one must verify.
 - **Placeholder:** until the key is generated, the committed file is a marked
   **placeholder**. Release-built agents then refuse every update, a release desktop refuses
   to deploy any agent binary (both fail closed), and
-  `release.yml` fails in its first job. `dev-build.yml` publishes unsigned agents with a
-  warning.
+  `release.yml` fails in its first job. The dev key file is a placeholder of its own until the
+  dev key is generated; while it is, `dev-build.yml` fails at "Sign agent binaries".
 - **Debug builds** (`cargo test`, `scripts/dev.sh`) accept a _missing_ signature with a loud
   warning so the dev loop can push locally built agents; a present-but-invalid signature is
   still refused. Release builds, including the `test-hooks` system-test build, never skip.
@@ -2411,6 +2431,19 @@ It writes the public key into `crates/agent/keys/update-signing.pub.pem`, stores
 via `gh secret set AGENT_UPDATE_SIGNING_KEY` (stdin, never echoed, shredded locally), and
 self-tests the pair. Then commit the `.pub.pem` through a normal PR into `develop`. There is
 deliberately no backup of the private key.
+
+**Dev key (one-time, maintainer):** the same script with `--dev` works on the dev key file and
+the `AGENT_UPDATE_DEV_SIGNING_KEY` / `_NEXT` slots instead:
+
+```bash
+./scripts/internal/setup-agent-signing-key.sh --dev --dry-run   # optional trial
+./scripts/internal/setup-agent-signing-key.sh --dev             # generates + stores the secret
+git checkout -b chore/agent-update-dev-signing-key origin/develop
+git add crates/agent/keys/update-signing-dev.pub.pem
+git commit -m 'build(agent): add the agent update dev signing public key'
+```
+
+Rotation and compromise work exactly as below, each command with `--dev` added.
 
 **Rotation (planned, overlap):**
 agents only trust the keys compiled into them, but they trust **every** `PUBLIC KEY` block

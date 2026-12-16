@@ -261,6 +261,7 @@ function MoreMenuItems({
         shortcut={getActionAccelerator("toggle-session-logging")}
         checked={loggingActive}
         onSelect={onToggleLogging}
+        description={t("terminalToolbar.logging.description")}
         data-active={loggingActive}
         data-testid="terminal-view-toggle-logging"
       >

@@ -16,6 +16,7 @@ import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktop
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { LocalDrive } from "@/types/generated/LocalDrive";
+import type { VscodeEditCompleteEvent } from "@/types/generated/VscodeEditCompleteEvent";
 import type { ResetCredentialStoreResult } from "@/types/generated/ResetCredentialStoreResult";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
@@ -2280,6 +2281,11 @@ export const LOCAL_TRANSFER_SESSION = "local";
  * skipped are handed to `onSkipped`. Local ↔ WSL copies go through here too:
  * WSL paths are host `//wsl$` UNC paths.
  *
+ * `overwrite` is `true` only once the user confirmed replacing what is at
+ * `destPath` (#7743); otherwise an existing destination — also a name spelled
+ * in another case on a case-insensitive disk — is refused as already existing
+ * and left as it is.
+ *
  * Resolves to whether any of the copy was tracked by the queue (whose event
  * path then owns the terminal toasts) once every queued file settled; rejects
  * with a {@link TransferTerminalError} when a tracked file was cancelled or
@@ -2288,6 +2294,7 @@ export const LOCAL_TRANSFER_SESSION = "local";
 export async function localCopyStart(
   srcPath: string,
   destPath: string,
+  overwrite: boolean,
   onRegistered?: (transferId: string, srcPath: string) => void,
   onSkipped?: (skipped: string[]) => void
 ): Promise<boolean> {
@@ -2298,6 +2305,7 @@ export async function localCopyStart(
     const started = await invoke<LocalCopyStarted | null>("local_copy_start", {
       srcPath,
       destPath,
+      overwrite,
     });
     const skipped = started?.skipped ?? [];
     if (skipped.length > 0) onSkipped?.(skipped);
@@ -2543,13 +2551,18 @@ export async function sessionStat(sessionId: string, path: string): Promise<File
  * The bytes are base64-encoded before crossing IPC (instead of a JSON
  * number-array — ~4x wire bloat plus a per-byte array allocation); the backend
  * decodes them back to raw bytes before the write.
+ *
+ * `overwrite` is `true` when the write may replace an existing file (an
+ * editor saving the file it opened, a Replace the user confirmed, #7743);
+ * otherwise an existing `path` is refused as already existing and kept.
  */
 export async function sessionWriteFile(
   sessionId: string,
   path: string,
-  data: Uint8Array | number[]
+  data: Uint8Array | number[],
+  overwrite: boolean
 ): Promise<void> {
-  await invoke("session_write_file", { sessionId, path, data: bytesToBase64(data) });
+  await invoke("session_write_file", { sessionId, path, data: bytesToBase64(data), overwrite });
 }
 
 /**
@@ -2860,12 +2873,18 @@ export async function sessionUpload(
  * `onRegistered` fires once with the backend `transferId` the instant the start
  * command returns, for seeding the Transfer Queue ahead of any progress event
  * (#1632). Both endpoints must pass {@link sessionSupportsRemoteCopy}.
+ *
+ * `overwrite` is `true` only once the user confirmed replacing an existing
+ * file (#7743). Otherwise an existing `dstPath` is refused as already
+ * existing, and the copy — retried or relaunched — never replaces a file that
+ * appeared meanwhile.
  */
 export async function sessionCopyRemote(
   srcSession: string,
   srcPath: string,
   dstSession: string,
   dstPath: string,
+  overwrite: boolean,
   onRegistered?: (transferId: string) => void
 ): Promise<number> {
   return await runTrackedTransfer(
@@ -2875,6 +2894,7 @@ export async function sessionCopyRemote(
         srcPath,
         dstSession,
         dstPath,
+        overwrite,
       }),
     onRegistered
   );
@@ -2902,6 +2922,19 @@ export async function vscodeAvailable(): Promise<boolean> {
 /** Open a local file in VS Code (fire-and-forget). */
 export async function vscodeOpenLocal(path: string): Promise<void> {
   await invoke("vscode_open_local", { path });
+}
+
+/**
+ * Upload a VS Code copy kept after a failed or conflicting upload again
+ * (#7726). Without `overwrite` the server's file is checked first, as on the
+ * first upload; with it, the server's change is overwritten. Resolves with the
+ * new outcome, which may keep the copy again.
+ */
+export async function vscodeEditUpload(
+  editId: string,
+  overwrite: boolean
+): Promise<VscodeEditCompleteEvent> {
+  return await invoke<VscodeEditCompleteEvent>("vscode_edit_upload", { editId, overwrite });
 }
 
 // --- Agent commands ---

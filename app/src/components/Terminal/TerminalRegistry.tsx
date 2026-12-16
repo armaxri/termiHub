@@ -43,7 +43,13 @@ import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import { findLeafByTab } from "@/utils/panelTree";
-import { joinPasteLines, pasteConfirmKind } from "./pasteSafety";
+import {
+  bracketPaste,
+  joinPasteLines,
+  pasteConfirmKind,
+  stripControlChars,
+  stripPasteMarkers,
+} from "./pasteSafety";
 
 /**
  * How long (ms) a paste waiting on the large-paste confirmation keeps its place
@@ -733,17 +739,22 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
         // Bracket the payload per-terminal — bracketed-paste mode is a per-terminal
         // protocol state; line-ending normalization happens in the backend
         // send_input choke point, so paste only handles bracketing here.
+        // Embedded paste markers never go out: inside a bracketed paste one
+        // would end paste mode early and run the rest as typed keys (#7758).
+        // Every paste path — broadcast fan-out included — goes through here.
         const pasteInto = (targetTabId: string, targetSessionId: SessionId) => {
           const xterm = xtermRegistryRef.current.get(targetTabId);
           const payload =
-            xterm && xterm.modes.bracketedPasteMode ? `\x1b[200~${pasted}\x1b[201~` : pasted;
+            xterm && xterm.modes.bracketedPasteMode
+              ? bracketPaste(pasted)
+              : stripPasteMarkers(pasted);
           // Recorded once, as it is sent to the terminal it was pasted into.
           if (targetTabId === tabId) recorded?.fill(payload);
           // A target that ended meanwhile drops its share of the paste (#5384).
           // Local echo of a serial target (#7110) is part of the send, so the
           // paste shows once, as it goes out.
           const send = () => {
-            echoLocalInput(targetTabId, pasted);
+            echoLocalInput(targetTabId, stripPasteMarkers(pasted));
             return sendInputDetached(targetSessionId, payload, "paste");
           };
           // Fill the reserved slot; a target that appeared since just queues.
@@ -786,6 +797,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
             {
               details: { kind, text, targetName: tabTitle(tabId) },
               onConfirmOneLine: () => doPaste(joinPasteLines(text)),
+              onConfirmWithoutControlChars: () => doPaste(stripControlChars(text)),
             }
           );
       } else {

@@ -1,12 +1,12 @@
 use serde::Serialize;
 use tauri::{Emitter, Manager, State};
 use termihub_core::backends::ssh::SftpFileBrowser;
-use termihub_core::files::FileBrowser;
 use tracing::debug;
 
 use crate::files::off_main::{self, LOCAL_READ_TIMEOUT};
 use crate::files::sftp::sftp_op_error;
 use crate::files::transfer::TransferRegistry;
+use crate::files::vscode_edit;
 use crate::files::FileEntry;
 use crate::utils::errors::TerminalError;
 use crate::utils::vscode;
@@ -37,14 +37,28 @@ pub fn sftp_cancel_transfer(transfer_id: String, registry: State<'_, TransferReg
 /// skipped special files. WSL paths reach this as their host `\\wsl$` UNC
 /// paths, so a local ↔ WSL copy takes the same route. See
 /// [`crate::files::local_copy`].
+///
+/// `overwrite` is `true` only once the user confirmed replacing what is at
+/// `dest_path` (#7743). Otherwise an existing destination — also one spelled
+/// in another case in a folder that does not tell names apart by case — is
+/// refused as already existing before anything is written, and a queued file
+/// never replaces one that appeared meanwhile.
 #[tauri::command]
 pub async fn local_copy_start(
     src_path: String,
     dest_path: String,
+    overwrite: Option<bool>,
     registry: State<'_, TransferRegistry>,
     app_handle: tauri::AppHandle,
 ) -> Result<crate::files::local_copy::LocalCopyStarted, TerminalError> {
-    crate::files::local_copy::start(src_path, dest_path, &registry, &app_handle).await
+    crate::files::local_copy::start(
+        src_path,
+        dest_path,
+        overwrite.unwrap_or(false),
+        &registry,
+        &app_handle,
+    )
+    .await
 }
 
 /// Return the current user's home directory path.
@@ -312,14 +326,69 @@ pub fn unwatch_local_dir(
 
 // --- VS Code integration ---
 
-#[derive(Clone, Serialize)]
+/// How the upload of a remote file edited in VS Code ended (#7726).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
-struct VscodeEditCompleteEvent {
+pub enum VscodeEditOutcome {
+    /// Uploaded.
+    Saved,
+    /// No edits: nothing was uploaded.
+    Unchanged,
+    /// The file changed on the server: nothing was uploaded, the copy is kept.
+    Conflict,
+    /// The upload failed; the copy is kept when `localPath` is set.
+    Failed,
+}
+
+/// The `vscode-edit-complete` event, also what `vscode_edit_upload` returns.
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct VscodeEditCompleteEvent {
+    /// The edit, for a retry or an overwrite through `vscode_edit_upload`.
+    edit_id: String,
     remote_path: String,
+    /// Saved or unchanged.
     success: bool,
+    outcome: VscodeEditOutcome,
     error: Option<String>,
+    /// Where the kept copy is, when the upload did not happen.
+    local_path: Option<String>,
+}
+
+impl VscodeEditCompleteEvent {
+    fn new(session: &vscode_edit::EditSession, outcome: vscode_edit::EditOutcome) -> Self {
+        use vscode_edit::EditOutcome as O;
+        let (kind, error) = match outcome {
+            O::Saved => (VscodeEditOutcome::Saved, None),
+            O::Unchanged => (VscodeEditOutcome::Unchanged, None),
+            O::Conflict => (VscodeEditOutcome::Conflict, None),
+            O::Failed(e) => (VscodeEditOutcome::Failed, Some(e)),
+        };
+        let kept = matches!(
+            kind,
+            VscodeEditOutcome::Conflict | VscodeEditOutcome::Failed
+        ) && session.local_path.exists();
+        Self {
+            edit_id: session.id.clone(),
+            remote_path: session.remote_path.clone(),
+            success: matches!(
+                kind,
+                VscodeEditOutcome::Saved | VscodeEditOutcome::Unchanged
+            ),
+            outcome: kind,
+            error,
+            local_path: kept.then(|| session.local_path.to_string_lossy().into_owned()),
+        }
+    }
+
+    /// Whether the copy is kept, so a retry or an overwrite can still upload it.
+    fn keeps_copy(&self) -> bool {
+        self.local_path.is_some()
+    }
 }
 
 /// Check if VS Code CLI (`code`) is available on PATH.
@@ -342,93 +411,122 @@ pub fn vscode_open_local(path: String) -> Result<(), TerminalError> {
     vscode::open_in_vscode(&path).map_err(|e| TerminalError::EditorError(e.to_string()))
 }
 
-/// Download `remote_path` from `browser` to a temp file, open it in VS Code with
-/// `--wait`, and re-upload on close, emitting a `vscode-edit-complete` event.
+/// The folder the VS Code copies go to, made ready: owner-only in installed
+/// mode, a folder of another user or a symlink refused (#7726).
+pub(crate) fn vscode_edit_root() -> Result<std::path::PathBuf, TerminalError> {
+    let mode = crate::utils::portable::detect_app_mode()
+        .unwrap_or(crate::utils::portable::AppMode::Installed);
+    let root = crate::utils::app_dirs::vscode_edit_dir(&mode, dirs::cache_dir());
+    vscode_edit::prepare_root(&root, !mode.is_portable())
+        .map_err(|e| TerminalError::EditorError(format!("{e:#}")))?;
+    Ok(root)
+}
+
+/// Download `remote_path` from `browser` to an owner-only copy, open it in VS
+/// Code with `--wait`, and upload it on close, emitting a
+/// `vscode-edit-complete` event (#7726).
 ///
-/// Drives the download → edit → re-upload flow on the one core
-/// [`SftpFileBrowser`] for the session/`ConnectionType` path
-/// ([`session_vscode_open_remote`](crate::commands::session::session_vscode_open_remote)),
-/// which resolves the browser handle from the session (part of the #2307
-/// SFTP-session convergence; the standalone `SftpManager` path was retired in
-/// #2314). The initial download is awaited here; the `--wait` + re-upload run in
-/// a spawned background task.
+/// The upload is skipped for an unchanged copy, held back when the file
+/// changed on the server since the download (a conflict the user resolves with
+/// `vscode_edit_upload`), and goes through the whole-file save that renames a
+/// partial over the file (#7725). A copy that was not uploaded is kept and
+/// named in the event. Resolved from the session by
+/// [`session_vscode_open_remote`](crate::commands::session::session_vscode_open_remote)
+/// (#2307). The download is awaited here; the `--wait` and the upload run in a
+/// spawned background task.
 pub(crate) async fn open_remote_in_vscode(
     browser: std::sync::Arc<SftpFileBrowser>,
     remote_path: String,
     app_handle: tauri::AppHandle,
 ) -> Result<(), TerminalError> {
-    // Extract the filename from the remote path
-    let filename = std::path::Path::new(&remote_path)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| "untitled".to_string());
-
-    // Create a temp directory for editing
-    // The app temp dir is the portable `data/tmp/` in portable mode (#5764).
-    let temp_dir = termihub_core::config::app_temp_dir().join("termihub-edit");
-    std::fs::create_dir_all(&temp_dir)
-        .map_err(|e| TerminalError::EditorError(format!("Failed to create temp dir: {}", e)))?;
-
-    let temp_path = temp_dir.join(format!("{}-{}", uuid::Uuid::new_v4(), filename));
-    let temp_path_str = temp_path.to_string_lossy().to_string();
-
-    // Download the remote file to temp via the async core browser.
-    let data = browser
-        .read_file(&remote_path)
+    let root = tokio::task::spawn_blocking(vscode_edit_root)
         .await
-        .map_err(sftp_op_error)?;
-    tokio::fs::write(&temp_path, &data)
+        .map_err(|e| TerminalError::EditorError(e.to_string()))??;
+    let session = vscode_edit::begin(browser.as_ref(), &root, &remote_path)
         .await
-        .map_err(|e| TerminalError::EditorError(format!("Failed to write temp file: {e}")))?;
+        .map_err(|e| match e {
+            vscode_edit::BeginError::Remote(e) => sftp_op_error(e),
+            vscode_edit::BeginError::Local(e) => TerminalError::EditorError(e),
+        })?;
 
-    // Wait for VS Code to close, then re-upload. The `--wait` blocks, so it runs
-    // on a `spawn_blocking` thread; the re-read + re-upload are awaited on the
-    // core browser.
     tauri::async_runtime::spawn(async move {
-        let wait_path = temp_path_str.clone();
+        let wait_path = session.local_path.to_string_lossy().into_owned();
         let wait_result =
             tokio::task::spawn_blocking(move || vscode::open_in_vscode_wait(&wait_path)).await;
-
-        let event = match wait_result {
-            Ok(Ok(())) => match tokio::fs::read(&temp_path).await {
-                Ok(edited) => match browser.write_file(&remote_path, &edited).await {
-                    Ok(_) => VscodeEditCompleteEvent {
-                        remote_path,
-                        success: true,
-                        error: None,
-                    },
-                    Err(e) => VscodeEditCompleteEvent {
-                        remote_path,
-                        success: false,
-                        error: Some(format!("Upload failed: {}", e)),
-                    },
-                },
-                Err(e) => VscodeEditCompleteEvent {
-                    remote_path,
-                    success: false,
-                    error: Some(format!("Failed to re-read edited file: {}", e)),
-                },
-            },
-            Ok(Err(e)) => VscodeEditCompleteEvent {
-                remote_path,
-                success: false,
-                error: Some(format!("VS Code error: {}", e)),
-            },
-            Err(e) => VscodeEditCompleteEvent {
-                remote_path,
-                success: false,
-                error: Some(format!("VS Code wait task failed: {}", e)),
-            },
+        let outcome = match wait_result {
+            Ok(Ok(())) => vscode_edit::finish(browser.as_ref(), &session, false).await,
+            Ok(Err(e)) => abandon(&session, format!("VS Code error: {e}")),
+            Err(e) => abandon(&session, format!("VS Code wait task failed: {e}")),
         };
-
-        // Clean up temp file (best-effort)
-        let _ = tokio::fs::remove_file(&temp_path).await;
-
-        // Emit event to frontend
+        let event = settle(&app_handle, browser, session, outcome);
         let _ = app_handle.emit("vscode-edit-complete", event);
     });
 
     Ok(())
+}
+
+/// VS Code did not close normally: keep the copy only if it has edits.
+fn abandon(session: &vscode_edit::EditSession, error: String) -> vscode_edit::EditOutcome {
+    vscode_edit::abandon(session);
+    vscode_edit::EditOutcome::Failed(error)
+}
+
+/// The event for `outcome`; a kept copy is held for `vscode_edit_upload`.
+fn settle(
+    app: &tauri::AppHandle,
+    browser: std::sync::Arc<SftpFileBrowser>,
+    session: vscode_edit::EditSession,
+    outcome: vscode_edit::EditOutcome,
+) -> VscodeEditCompleteEvent {
+    let event = VscodeEditCompleteEvent::new(&session, outcome);
+    if event.keeps_copy() {
+        if let Some(pending) = app.try_state::<vscode_edit::PendingEdits>() {
+            pending.hold(browser, session);
+        }
+    }
+    event
+}
+
+/// Upload a VS Code copy kept after a failed or conflicting upload (#7726):
+/// a retry checks the server's file first, as the first upload did; an
+/// overwrite (`overwrite`) writes over the server's change. Returns the new
+/// outcome; a copy that is still not uploaded stays held.
+#[tauri::command]
+pub async fn vscode_edit_upload(
+    edit_id: String,
+    overwrite: bool,
+    pending: State<'_, vscode_edit::PendingEdits>,
+    app_handle: tauri::AppHandle,
+) -> Result<VscodeEditCompleteEvent, TerminalError> {
+    let (browser, session) = pending.take(&edit_id).ok_or_else(|| {
+        TerminalError::EditorError("This VS Code edit is no longer waiting to be saved".to_string())
+    })?;
+    let outcome = vscode_edit::finish(browser.as_ref(), &session, overwrite).await;
+    Ok(settle(&app_handle, browser, session, outcome))
+}
+
+/// Clean the VS Code edit folder at start (#7726): copies a quit left behind
+/// go, copies with edits the server does not have stay and are logged with
+/// their place. Best effort; run off the main thread.
+pub(crate) fn sweep_vscode_edits() {
+    let root = match vscode_edit_root() {
+        Ok(root) => root,
+        Err(e) => {
+            tracing::warn!("VS Code edit folder unusable: {e}");
+            return;
+        }
+    };
+    let report = vscode_edit::sweep(
+        &root,
+        std::process::id(),
+        crate::utils::relaunch::process_alive,
+    );
+    for kept in &report.kept {
+        tracing::warn!(path = %kept.display(), "Kept a VS Code copy with edits not saved to the server");
+    }
+    if report.removed > 0 {
+        debug!(removed = report.removed, "Removed stale VS Code copies");
+    }
 }
 
 // --- Native drag-out to the OS file manager (#3457) ---
