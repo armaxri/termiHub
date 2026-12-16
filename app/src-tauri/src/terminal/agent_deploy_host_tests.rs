@@ -155,6 +155,88 @@ async fn a_deploy_tries_to_remove_the_legacy_root_service_and_never_fails_on_it(
     );
 }
 
+/// #7774: an update that could not remove the legacy root service (no
+/// passwordless sudo) says so in its result, with the root command that
+/// removes it, instead of only in the desktop log.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_update_that_leaves_the_legacy_root_service_reports_it() {
+    let old = fake_binary("0.8.0", 1024);
+    let (session, state) = fake_host::connect(&[(DEFAULT_INSTALLED, old)]).await;
+    state.lock().expect("host").faults.legacy_service_output = Some(
+        "[..] Removing the termihub-agent service an earlier setup installed (it ran as root)\n\
+         [warn] The service could not be removed. Remove it as root:\n       \
+         systemctl disable --now termihub-agent; rm /etc/systemd/system/termihub-agent.service; \
+         systemctl daemon-reload\n"
+            .to_string(),
+    );
+    let new = fake_binary("0.9.0", BINARY_SIZE);
+
+    let result = install(session, new.clone(), None).await.expect("update");
+
+    match result {
+        AgentDeployResult::Deployed {
+            success: true,
+            legacy_service_command: Some(command),
+            ..
+        } => assert_eq!(
+            command,
+            "systemctl disable --now termihub-agent; \
+             rm /etc/systemd/system/termihub-agent.service; systemctl daemon-reload"
+        ),
+        other => panic!("expected a deploy that reports the legacy service, got {other:?}"),
+    }
+    assert_eq!(installed(&state), Some(new), "the update itself still ran");
+}
+
+/// #7774: a removed legacy service (or none at all) adds no note.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_removed_legacy_root_service_adds_no_note() {
+    let old = fake_binary("0.8.0", 1024);
+    let (session, state) = fake_host::connect(&[(DEFAULT_INSTALLED, old)]).await;
+    state.lock().expect("host").faults.legacy_service_output = Some(
+        "[..] Removing the termihub-agent service an earlier setup installed (it ran as root)\n\
+         [ok] Service removed\n"
+            .to_string(),
+    );
+
+    let result = install(session, fake_binary("0.9.0", BINARY_SIZE), None)
+        .await
+        .expect("update");
+
+    assert!(
+        matches!(
+            result,
+            AgentDeployResult::Deployed {
+                success: true,
+                legacy_service_command: None,
+                ..
+            }
+        ),
+        "{result:?}"
+    );
+}
+
+/// #7774: a rolled-back update also reports a legacy service it left behind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rolled_back_update_still_reports_the_legacy_root_service() {
+    let old = fake_binary("0.8.0", 1024);
+    let (session, state) = fake_host::connect(&[(DEFAULT_INSTALLED, old)]).await;
+    state.lock().expect("host").faults.legacy_service_output =
+        Some("[warn] The service could not be removed. Remove it as root:\n".to_string());
+
+    let result = install(session, broken_binary(BINARY_SIZE), None)
+        .await
+        .expect("rollback");
+
+    match result {
+        AgentDeployResult::RolledBack {
+            legacy_service_command: Some(command),
+            ..
+        } => assert!(command.contains("systemctl disable --now termihub-agent"), "{command}"),
+        other => panic!("expected a rollback that reports the legacy service, got {other:?}"),
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn first_deploy_of_a_binary_that_refuses_to_start_is_reported_not_silent_success() {
     // Nothing installed yet, so there is nothing to roll back to.

@@ -206,6 +206,11 @@ dialog lists them and the button reads **Tell other termiHubs and update**: they
 their sessions reconnect on their own when the agent is back. A termiHub whose agent is updated
 by someone else says "… is being updated by another termiHub…".
 
+Earlier versions could install the agent as a root service. An update removes that service when
+the host allows `sudo` without a password. Otherwise termiHub says the service is still there:
+run **Set up agent** again, which asks for your `sudo` password, or run the command it shows as
+root.
+
 When an update is ready while sessions run on the agent, a strip under the agent's row offers
 **Update when sessions close** (the update then waits for the last session to close; **Cancel**
 withdraws it) or, with no sessions open, **Restart agent and update**. **Later** hides the strip.

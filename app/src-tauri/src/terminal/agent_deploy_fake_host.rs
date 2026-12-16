@@ -80,6 +80,10 @@ pub(in crate::terminal) struct Faults {
     pub powershell: Option<Vec<(&'static str, String)>>,
     /// Accept a `powershell.exe` exec and never answer it (a hung command).
     pub hang_powershell: bool,
+    /// Answer the legacy service cleanup (#7662) with this output and exit 1,
+    /// as a host whose root unit could not be removed (#7774). `None`: the
+    /// host knows no such command (exit 127).
+    pub legacy_service_output: Option<String>,
 }
 
 /// Everything the host holds, shared across every connection.
@@ -273,6 +277,11 @@ fn run_exec(st: &mut HostState, command: &str) -> ExecResult {
     // A POSIX shell expands no `%VAR%` and turns `$env:VAR` into `:VAR`.
     if let Some(text) = command.strip_prefix("echo ") {
         return ok(format!("{}\n", text.replace("$env", "")));
+    }
+    if command.contains("remove_legacy_service") {
+        if let Some(output) = &st.faults.legacy_service_output {
+            return (output.clone(), String::new(), 1);
+        }
     }
     if let Some(rest) = command.strip_prefix("powershell.exe ") {
         return run_powershell(st, rest);
