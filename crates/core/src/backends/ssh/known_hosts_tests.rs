@@ -197,6 +197,50 @@ fn a_cert_authority_line_is_not_a_recorded_host_key() {
     );
 }
 
+/// A host that a known_hosts `@cert-authority` line covers is flagged (#7769), so
+/// the prompt can say its admin uses host certificates termiHub does not check.
+#[test]
+fn a_cert_authority_line_for_the_host_is_flagged() {
+    let f = Files::new();
+    let files = [f.write("kh", &format!("@cert-authority *.corp {RECORDED_KEY}\n"))];
+    let found = lookup("db.corp", 22, &key(IMPOSTOR_KEY), &files);
+    assert_eq!(found.status, KnownHostsStatus::Unknown);
+    assert!(found.cert_authority, "known_hosts trusts a CA for db.corp");
+    assert!(
+        found.previous.is_empty(),
+        "a CA key is not a previous host key"
+    );
+}
+
+#[test]
+fn a_cert_authority_line_for_another_host_is_not_flagged() {
+    let f = Files::new();
+    let files = [f.write(
+        "kh",
+        &format!("@cert-authority *.corp,!db.corp {RECORDED_KEY}\nweb.example {RSA_KEY}\n"),
+    )];
+    assert!(!lookup("db.corp", 22, &key(IMPOSTOR_KEY), &files).cert_authority);
+    assert!(!lookup("other.example", 22, &key(IMPOSTOR_KEY), &files).cert_authority);
+    assert!(
+        !lookup("web.example", 22, &key(IMPOSTOR_KEY), &files).cert_authority,
+        "a plain recorded key is not a CA"
+    );
+}
+
+#[test]
+fn a_cert_authority_flag_rides_along_with_a_changed_key() {
+    let f = Files::new();
+    let files = [f.write(
+        "kh",
+        &format!("@cert-authority *.corp {RSA_KEY}\ndb.corp {RECORDED_KEY}\n"),
+    )];
+    let changed = lookup("db.corp", 22, &key(IMPOSTOR_KEY), &files);
+    assert_eq!(changed.status, KnownHostsStatus::Changed);
+    assert!(changed.cert_authority);
+    let matched = lookup("db.corp", 22, &key(RECORDED_KEY), &files);
+    assert_eq!(matched.status, KnownHostsStatus::Match);
+}
+
 // ── #7754 gap 1: other algorithms ───────────────────────────────────────────
 
 #[test]

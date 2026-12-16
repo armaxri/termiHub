@@ -61,6 +61,10 @@ function priorKeyLabel(source: HostKeySource | undefined): string {
  * says, as OpenSSH does, that keys of a different type are already known,
  * naming the recorded type(s) and the presented one.
  *
+ * A host that a `known_hosts` `@cert-authority` line covers (`cert_authority`,
+ * #7769) gets a neutral note: its administrator uses SSH host certificates,
+ * which termiHub does not check yet, so the user compares the fingerprint.
+ *
  * On a jump-host connect the backend says where the host sits on the path
  * (`role`, #6968); a "Via" row then reads "Jump host 1 of 2", so a bastion that
  * is not the connection's own host is explained rather than alarming.
@@ -186,6 +190,9 @@ export function SshHostKeyPrompt() {
       facts={facts}
       changes={current ? hostKeyChanges(current) : []}
       changesTestId="ssh-hostkey-changes"
+      notice={current?.cert_authority ? t("sshHostKey.certAuthority.notice") : undefined}
+      noticeDetail={current?.cert_authority ? t("sshHostKey.certAuthority.detail") : undefined}
+      noticeTestId="ssh-hostkey-cert-authority"
       onReject={() => decide(false, false)}
       onAcceptOnce={() => decide(true, false)}
       onAcceptForHost={() => decide(true, true)}

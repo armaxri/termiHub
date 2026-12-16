@@ -102,6 +102,11 @@ pub struct KnownHostsVerdict {
     pub status: KnownHostsStatus,
     /// The recorded keys the presented one would replace; empty otherwise.
     pub previous: Vec<RecordedHostKey>,
+    /// Whether an `@cert-authority` line in known_hosts covers this host
+    /// (#7769): its admin uses SSH host certificates, which termiHub does not
+    /// verify, so the plain key is checked and a prompt says so. Never set for
+    /// [`KnownHostsStatus::Match`] or [`KnownHostsStatus::Revoked`].
+    pub cert_authority: bool,
 }
 
 /// Consult the known_hosts files for a presented server key (#1969, #7754):
@@ -211,6 +216,11 @@ pub struct HostKeyInfo {
     /// host, so a prompt can show what was trusted before (#5627). Empty
     /// otherwise.
     pub known_hosts_previous: Vec<RecordedHostKey>,
+    /// Whether known_hosts trusts a certificate authority for this host
+    /// (an `@cert-authority` line, #7769). termiHub does not verify host
+    /// certificates, so a prompt says the admin uses them and asks the user
+    /// to compare the fingerprint instead.
+    pub known_hosts_cert_authority: bool,
     /// Where this host sits on the connect's path (#6968): a jump-host hop or
     /// the target reached through hops. `None` for a direct connect, so a
     /// prompt for a host that is not the connection's own can say it is a hop.
@@ -432,6 +442,7 @@ mod tests {
             fingerprint: "SHA256:AABBCC".to_string(),
             known_hosts: KnownHostsStatus::Unknown,
             known_hosts_previous: Vec::new(),
+            known_hosts_cert_authority: false,
             role: None,
         }
     }

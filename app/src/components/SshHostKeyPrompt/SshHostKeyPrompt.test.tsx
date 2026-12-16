@@ -542,6 +542,25 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
     expect(dialog).not.toContain("Keys of a different type");
   });
 
+  it("says known_hosts trusts a CA for the host and termiHub does not check certificates (#7769)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire({ ...unknownPrompt, cert_authority: true });
+    const notice = q("ssh-hostkey-cert-authority")?.textContent ?? "";
+    expect(notice).toContain("certificate authority");
+    expect(notice).toContain("SSH host certificates");
+    expect(notice).toContain("does not check host certificates yet");
+    expect(notice).toContain("Compare the fingerprint");
+    // Still a first-contact prompt: no MITM warning.
+    expect(q("ssh-hostkey-mitm-warning")).toBeNull();
+    expect(q("ssh-hostkey-fingerprint")).not.toBeNull();
+  });
+
+  it("shows no CA notice for a plain first contact (#7769)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire(unknownPrompt);
+    expect(q("ssh-hostkey-cert-authority")).toBeNull();
+  });
+
   it("shows the glyph but no change list on first contact (#6699)", async () => {
     render(<SshHostKeyPrompt />);
     await fire(unknownPrompt);
