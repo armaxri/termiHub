@@ -240,6 +240,27 @@ else
   failures=$((failures + 1))
 fi
 
+# The dev signing key (#7666): its own key file and secret slots, same lifecycle.
+DEV_REPO_KEY="crates/agent/keys/update-signing-dev.pub.pem"
+dev_key_before="$(cat "$DEV_REPO_KEY")"
+lc_step "--dev initial setup --dry-run" bash "$SETUP" --dev --dry-run --pub-file "$LC/dev.pem"
+lc_step "--dev --rotate --dry-run" bash "$SETUP" --dev --rotate --dry-run --pub-file "$LC/dev.pem"
+lc_blocks "--dev after --rotate" "$LC/dev.pem" 2
+lc_step "--dev --switch-over --dry-run" \
+  bash "$SETUP" --dev --switch-over --dry-run --pub-file "$LC/dev.pem"
+lc_blocks "--dev after --switch-over" "$LC/dev.pem" 1
+lc_refuse "--dev with a release secret slot" \
+  bash "$SETUP" --dev --dry-run --secret AGENT_UPDATE_SIGNING_KEY --pub-file "$LC/dev2.pem"
+lc_refuse "release setup with a dev secret slot" \
+  bash "$SETUP" --dry-run --secret AGENT_UPDATE_DEV_SIGNING_KEY --pub-file "$LC/rel2.pem"
+lc_step "--dev --dry-run on the repo dev key" bash "$SETUP" --dev --dry-run
+if [ "$(cat "$DEV_REPO_KEY")" = "$dev_key_before" ]; then
+  echo "ok    signing lifecycle: $DEV_REPO_KEY left untouched"
+else
+  echo "::error::signing lifecycle: a dry run modified $DEV_REPO_KEY"
+  failures=$((failures + 1))
+fi
+
 # select-key across the overlap, with two throwaway keypairs standing in for the
 # AGENT_UPDATE_SIGNING_KEY / _NEXT secrets.
 for k in old new; do

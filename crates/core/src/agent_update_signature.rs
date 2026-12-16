@@ -45,12 +45,30 @@
 //!   agent trusts no key and refuses every update, and a release desktop refuses
 //!   to deploy any agent binary (fail closed).
 //!
+//! # Channels: release key and dev key (#7666)
+//!
+//! Two key files are compiled in:
+//!
+//! - `crates/agent/keys/update-signing.pub.pem` — the **release** key. Release
+//!   CI (`release.yml`) signs tagged releases with it.
+//! - `crates/agent/keys/update-signing-dev.pub.pem` — the **dev** key. Dev
+//!   Build CI (`dev-build.yml`) signs every develop/main dev agent with it.
+//!
+//! A build picks its trusted set by its [`SigningChannel`]:
+//!
+//! - **Release channel** (a release-profile build of a release version) trusts
+//!   the release key **only**, so a dev build can never pass for a release.
+//! - **Dev channel** (a debug build, or a `-dev.N` version stamped by Dev Build
+//!   CI) trusts the dev key **and** the release key, so a dev desktop can still
+//!   deploy a released agent.
+//!
 //! # Build policy
 //!
-//! The agent uses [`SignaturePolicy::for_build`] (keyed on `debug_assertions`);
-//! the desktop uses [`SignaturePolicy::embedded`] keyed on its own dev-build
-//! rule (debug, CI dev build, or `-dev` version — the same rule that relaxes the
-//! checksum requirement). Either way:
+//! The agent uses [`SignaturePolicy::for_build_version`] (keyed on
+//! `debug_assertions` and its own version); the desktop uses
+//! [`SignaturePolicy::for_channel`] keyed on its own dev-build rule (debug, CI
+//! dev build, or a dev version — the same rule that relaxes the checksum
+//! requirement). Either way:
 //!
 //! - **Release builds** (`debug_assertions` off — every shipped agent, and the
 //!   `test-hooks` system-test build): a valid signature from an embedded key is
@@ -89,6 +107,12 @@ pub const SIGNING_DOMAIN: &[u8] = b"termihub-agent-update-v1\0";
 /// so the agent and the desktop trust exactly the same key set.
 const EMBEDDED_PUBLIC_KEYS_PEM: &str = include_str!("../../agent/keys/update-signing.pub.pem");
 
+/// The committed dev trusted-key file (#7666), compiled in. Trusted only by
+/// dev-channel builds; a placeholder with no key block until the maintainer
+/// runs `scripts/internal/setup-agent-signing-key.sh --dev`.
+const EMBEDDED_DEV_PUBLIC_KEYS_PEM: &str =
+    include_str!("../../agent/keys/update-signing-dev.pub.pem");
+
 /// Why an update's signature was refused. Every variant is a **fail-closed**
 /// rejection; the typed shape lets the RPC layer surface a dedicated error code
 /// (`UPDATE_SIGNATURE_REJECTED`) to the desktop.
@@ -113,8 +137,8 @@ pub enum UpdateSignatureError {
     /// The signature is well-formed but was not made by a trusted key over this
     /// binary's digest — a tampered binary or a foreign signer.
     #[error(
-        "agent update signature does not verify against the trusted termiHub release key — \
-         refusing to apply (fail closed)"
+        "agent update signature does not verify against the termiHub signing key(s) this build \
+         trusts — refusing to apply (fail closed)"
     )]
     Invalid,
 }
@@ -129,39 +153,106 @@ pub enum SignatureVerdict {
     UnsignedDevBuild,
 }
 
+/// Which signing channel a build belongs to (#7666; see the module docs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SigningChannel {
+    /// A release build: trusts the release key only.
+    Release,
+    /// A dev build (debug, or a `-dev.N` version): trusts the dev key and the
+    /// release key.
+    Dev,
+}
+
+impl SigningChannel {
+    /// The channel of a build: [`SigningChannel::Dev`] for a debug build
+    /// (`debug`) or a dev version (`-dev.N`, see
+    /// [`crate::util::version::is_dev_version`]), otherwise
+    /// [`SigningChannel::Release`].
+    pub fn for_build(debug: bool, version: &str) -> Self {
+        if debug || crate::util::version::is_dev_version(version) {
+            Self::Dev
+        } else {
+            Self::Release
+        }
+    }
+}
+
 /// The set of keys an update may be signed by, plus whether an unsigned update
 /// is tolerated (debug builds only — see the module docs).
 #[derive(Debug, Clone)]
 pub struct SignaturePolicy {
+    channel: SigningChannel,
     trusted_keys: Vec<VerifyingKey>,
     allow_unsigned: bool,
 }
 
 impl SignaturePolicy {
-    /// The policy compiled into this build: the embedded key(s), with the
-    /// unsigned allowance on **only** when `debug_assertions` is on. The agent's
-    /// production policy.
-    pub fn for_build() -> Self {
-        Self::embedded(cfg!(debug_assertions))
+    /// The policy of a build running `version`: the trusted set of its
+    /// [`SigningChannel`], with the unsigned allowance on **only** when
+    /// `debug_assertions` is on. The agent's production policy, given its own
+    /// embedded build version.
+    pub fn for_build_version(version: &str) -> Self {
+        let debug = cfg!(debug_assertions);
+        Self::for_channel(SigningChannel::for_build(debug, version), debug)
     }
 
-    /// The embedded key(s) with an explicit unsigned allowance. The desktop
-    /// passes its dev-build rule (`allow_unsigned = true` only for dev/branch
-    /// builds), mirroring the checksum posture.
-    pub fn embedded(allow_unsigned: bool) -> Self {
-        Self::new(
+    /// The embedded trusted set of `channel` with an explicit unsigned
+    /// allowance. The desktop passes its dev-build rule for both.
+    pub fn for_channel(channel: SigningChannel, allow_unsigned: bool) -> Self {
+        Self::trusting(
+            channel,
             parse_public_keys_pem(EMBEDDED_PUBLIC_KEYS_PEM),
+            parse_public_keys_pem(EMBEDDED_DEV_PUBLIC_KEYS_PEM),
             allow_unsigned,
         )
     }
 
-    /// A policy trusting exactly `trusted_keys`, with an explicit unsigned
-    /// allowance.
-    pub fn new(trusted_keys: Vec<VerifyingKey>, allow_unsigned: bool) -> Self {
+    /// The trusted set of `channel` drawn from explicit release and dev keys:
+    /// the release keys only for [`SigningChannel::Release`], both for
+    /// [`SigningChannel::Dev`]. [`Self::for_channel`] passes the embedded keys;
+    /// tests pass their own.
+    pub fn trusting(
+        channel: SigningChannel,
+        release_keys: Vec<VerifyingKey>,
+        dev_keys: Vec<VerifyingKey>,
+        allow_unsigned: bool,
+    ) -> Self {
+        let mut trusted_keys = release_keys;
+        if channel == SigningChannel::Dev {
+            trusted_keys.extend(dev_keys);
+        }
         Self {
+            channel,
             trusted_keys,
             allow_unsigned,
         }
+    }
+
+    /// The embedded **release** key(s) only, with an explicit unsigned
+    /// allowance.
+    pub fn embedded(allow_unsigned: bool) -> Self {
+        Self::for_channel(SigningChannel::Release, allow_unsigned)
+    }
+
+    /// A release-channel policy trusting exactly `trusted_keys`, with an
+    /// explicit unsigned allowance.
+    pub fn new(trusted_keys: Vec<VerifyingKey>, allow_unsigned: bool) -> Self {
+        Self::trusting(
+            SigningChannel::Release,
+            trusted_keys,
+            Vec::new(),
+            allow_unsigned,
+        )
+    }
+
+    /// The channel this policy's trusted set was chosen for.
+    pub fn channel(&self) -> SigningChannel {
+        self.channel
+    }
+
+    /// Whether `key` is in the trusted set.
+    pub fn trusts(&self, key: &VerifyingKey) -> bool {
+        self.trusted_keys.contains(key)
     }
 
     /// A strict policy trusting exactly `trusted_keys` — the release-build rule,
@@ -443,10 +534,7 @@ mod tests {
 
     #[test]
     fn debug_allowance_tolerates_only_a_missing_signature() {
-        let dev = SignaturePolicy {
-            trusted_keys: vec![test_signing_key(1).verifying_key()],
-            allow_unsigned: true,
-        };
+        let dev = SignaturePolicy::new(vec![test_signing_key(1).verifying_key()], true);
         assert_eq!(
             dev.verify(DIGEST, None),
             Ok(SignatureVerdict::UnsignedDevBuild)
@@ -473,7 +561,7 @@ mod tests {
     #[test]
     fn build_policy_allows_unsigned_only_in_debug_builds() {
         assert_eq!(
-            SignaturePolicy::for_build().allow_unsigned,
+            SignaturePolicy::for_build_version("0.1.0").allow_unsigned,
             cfg!(debug_assertions)
         );
     }
@@ -518,6 +606,10 @@ mod tests {
             !embedded.contains(&test_keys[0]),
             "the TEST-ONLY key must never be added to crates/agent/keys/update-signing.pub.pem"
         );
+        assert!(
+            !parse_public_keys_pem(EMBEDDED_DEV_PUBLIC_KEYS_PEM).contains(&test_keys[0]),
+            "the TEST-ONLY key must never be added to crates/agent/keys/update-signing-dev.pub.pem"
+        );
         // And a real signature made with the committed private half is refused
         // by both shipped policies.
         let private = signing_key_from_pkcs8_pem(include_str!(
@@ -526,7 +618,8 @@ mod tests {
         assert_eq!(private.verifying_key(), test_keys[0]);
         let sig = sign_digest(&private, DIGEST);
         for policy in [
-            SignaturePolicy::for_build(),
+            SignaturePolicy::for_build_version("0.1.0"),
+            SignaturePolicy::for_build_version("0.1.0-dev.1"),
             SignaturePolicy::embedded(false),
         ] {
             assert!(matches!(
@@ -659,5 +752,109 @@ mod tests {
             signature_sidecar_path(Path::new("/tmp/updates/termihub-agent-linux-x64")),
             PathBuf::from("/tmp/updates/termihub-agent-linux-x64.sig")
         );
+    }
+
+    // ── Signing channels (#7666) ──────────────────────────────────────
+
+    /// Seeds of the stand-in release and dev keys.
+    const RELEASE_SEED: u8 = 21;
+    const DEV_SEED: u8 = 22;
+
+    fn channel_policy(channel: SigningChannel, allow_unsigned: bool) -> SignaturePolicy {
+        SignaturePolicy::trusting(
+            channel,
+            vec![test_signing_key(RELEASE_SEED).verifying_key()],
+            vec![test_signing_key(DEV_SEED).verifying_key()],
+            allow_unsigned,
+        )
+    }
+
+    /// Regression (#7666): a release build must refuse an agent signed with the
+    /// dev key, signed or not, strict or relaxed.
+    #[test]
+    fn release_channel_rejects_a_dev_signed_binary() {
+        let dev_sig = sign_digest(&test_signing_key(DEV_SEED), DIGEST);
+        for allow_unsigned in [false, true] {
+            let release = channel_policy(SigningChannel::Release, allow_unsigned);
+            assert_eq!(release.channel(), SigningChannel::Release);
+            assert_eq!(
+                release.verify(DIGEST, Some(&dev_sig)),
+                Err(UpdateSignatureError::Invalid)
+            );
+            assert!(!release.trusts(&test_signing_key(DEV_SEED).verifying_key()));
+        }
+        let release_sig = sign_digest(&test_signing_key(RELEASE_SEED), DIGEST);
+        assert_eq!(
+            channel_policy(SigningChannel::Release, false).verify(DIGEST, Some(&release_sig)),
+            Ok(SignatureVerdict::Verified)
+        );
+    }
+
+    #[test]
+    fn dev_channel_trusts_the_dev_and_the_release_key() {
+        let dev = channel_policy(SigningChannel::Dev, false);
+        assert_eq!(dev.channel(), SigningChannel::Dev);
+        for seed in [RELEASE_SEED, DEV_SEED] {
+            let sig = sign_digest(&test_signing_key(seed), DIGEST);
+            assert_eq!(
+                dev.verify(DIGEST, Some(&sig)),
+                Ok(SignatureVerdict::Verified)
+            );
+        }
+        let foreign = sign_digest(&test_signing_key(9), DIGEST);
+        assert_eq!(
+            dev.verify(DIGEST, Some(&foreign)),
+            Err(UpdateSignatureError::Invalid)
+        );
+    }
+
+    /// The channel of a build: a release-profile build of a release version is
+    /// the release channel; a debug build or a dev-suffixed version is dev.
+    #[test]
+    fn build_channel_follows_the_profile_and_the_version_suffix() {
+        assert_eq!(
+            SigningChannel::for_build(false, "0.1.0"),
+            SigningChannel::Release
+        );
+        assert_eq!(
+            SigningChannel::for_build(false, "0.2.0-beta.1"),
+            SigningChannel::Release
+        );
+        assert_eq!(
+            SigningChannel::for_build(false, "0.1.0-dev.5"),
+            SigningChannel::Dev
+        );
+        assert_eq!(
+            SigningChannel::for_build(true, "0.1.0"),
+            SigningChannel::Dev
+        );
+        let release = SignaturePolicy::for_build_version("0.1.0");
+        assert_eq!(release.allows_unsigned(), cfg!(debug_assertions));
+        assert_eq!(
+            SignaturePolicy::for_build_version("0.1.0-dev.5").channel(),
+            SigningChannel::Dev
+        );
+    }
+
+    /// The embedded release policy never trusts an embedded dev key, and the
+    /// dev key file never repeats the release key.
+    #[test]
+    fn embedded_release_policy_never_trusts_the_dev_keys() {
+        let release_keys = parse_public_keys_pem(EMBEDDED_PUBLIC_KEYS_PEM);
+        let release = SignaturePolicy::for_channel(SigningChannel::Release, false);
+        for key in parse_public_keys_pem(EMBEDDED_DEV_PUBLIC_KEYS_PEM) {
+            assert!(!release.trusts(&key), "a release build trusts a dev key");
+            assert!(
+                !release_keys.contains(&key),
+                "update-signing-dev.pub.pem must not hold the release key"
+            );
+        }
+        let dev = SignaturePolicy::for_channel(SigningChannel::Dev, false);
+        for key in release_keys {
+            assert!(
+                dev.trusts(&key),
+                "a dev build must still trust the release key"
+            );
+        }
     }
 }

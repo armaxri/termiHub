@@ -1833,14 +1833,20 @@ signature is computed as:
 
 ```text
 message   = "termihub-agent-update-v1" || 0x00 || SHA-256(binary)   (raw 32-byte digest)
-signature = Ed25519-sign(termiHub release key, message)             (64 bytes, base64 on the wire)
+signature = Ed25519-sign(termiHub signing key, message)             (64 bytes, base64 on the wire)
 ```
+
+There are two signing keys. Tagged releases are signed with the **release key**; dev builds
+(`dev-latest`, `dev-develop-latest`) are signed with a separate **dev key** and carry a
+`-dev.<run>` version (for example `0.1.0-dev.4211`). A release-built agent or desktop trusts
+the release key **only**, so it refuses a dev build. A dev agent or desktop (a debug build or a
+`-dev.N` version) trusts the dev key and the release key.
 
 Release assets publish it as `<asset>.sig` next to `<asset>.sha256`; the desktop forwards its
 contents as `signature`, and the self-updater downloads it itself. A **release desktop**
 verifies the same signature itself before any deploy — immediate install over SSH, the
 Windows fallback, and the coordinated push — with the same code
-(`termihub_core::agent_update_signature`) and the same compiled-in key, so it never pushes a
+(`termihub_core::agent_update_signature`) and the same compiled-in keys, so it never pushes a
 binary the agent would refuse. A signature supplied with
 `binaryPath` is checked before the update is staged, so a refused update fails the call with
 `-32021` instead of being deferred. A **release-built** agent refuses a missing signature

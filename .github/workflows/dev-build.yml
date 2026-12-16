@@ -213,6 +213,13 @@ jobs:
         shell: bash
         run: scripts/internal/macos-actool-preflight.sh
 
+      # Dev builds carry <version>-dev.<run> (#7666), so they never look like the
+      # release; see scripts/internal/dev-build-version.mjs. After every --locked
+      # cargo step: cargo rewrites Cargo.lock for the stamped crates.
+      - name: Stamp the dev version
+        shell: bash
+        run: node scripts/internal/dev-build-version.mjs stamp --run "${{ github.run_number }}"
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
@@ -530,6 +537,13 @@ jobs:
         # github/cross-version (#4360).
         uses: ./.github/actions/setup-cross
 
+      # Dev builds carry <version>-dev.<run> (#7666), so they never look like the
+      # release; see scripts/internal/dev-build-version.mjs. After every --locked
+      # cargo step: cargo rewrites Cargo.lock for the stamped crates.
+      - name: Stamp the dev version
+        shell: bash
+        run: node scripts/internal/dev-build-version.mjs stamp --run "${{ github.run_number }}"
+
       # No Docker Buildx / custom cross image on CI: the flaky "Set up Docker
       # Buildx" step pulled moby/buildkit from Docker Hub (registry-1.docker.io),
       # which times out non-deterministically (#2056). cross-rs pulls its stock
@@ -590,6 +604,13 @@ jobs:
           # These non-blocking native builds run cold instead.
           save-if: false
 
+      # Dev builds carry <version>-dev.<run> (#7666), so they never look like the
+      # release; see scripts/internal/dev-build-version.mjs. After every --locked
+      # cargo step: cargo rewrites Cargo.lock for the stamped crates.
+      - name: Stamp the dev version
+        shell: bash
+        run: node scripts/internal/dev-build-version.mjs stamp --run "${{ github.run_number }}"
+
       - name: Build agent
         env:
           TERMIHUB_BUILD_BRANCH: ${{ github.ref_name }}
@@ -644,6 +665,13 @@ jobs:
           # Budget guard (#1006): like the other dev agent legs, never persist
           # into the shared repo cache budget the PR-blocking Windows cache needs.
           save-if: false
+
+      # Dev builds carry <version>-dev.<run> (#7666), so they never look like the
+      # release; see scripts/internal/dev-build-version.mjs. After every --locked
+      # cargo step: cargo rewrites Cargo.lock for the stamped crates.
+      - name: Stamp the dev version
+        shell: bash
+        run: node scripts/internal/dev-build-version.mjs stamp --run "${{ github.run_number }}"
 
       # Static VC++ runtime (#4175), exactly as release.yml: a minimal Windows
       # host may lack VCRUNTIME140.dll.
@@ -903,35 +931,38 @@ jobs:
       - name: Check required artifacts
         run: scripts/internal/dev-release-publish.sh check-artifacts artifacts/
 
-      # Sign the dev agent binaries with the release key when it is configured
-      # (#3213), so a release-built dev agent can accept a coordinated
-      # update pushed from a dev desktop. Best-effort, unlike release.yml: a dev
-      # build is not a release, so a missing key/secret only warns — those dev
-      # agents then refuse unsigned updates (fail closed), nothing ships unsigned
-      # as "verified". The .sig files are published with the other artifacts.
+      # Sign the dev agent binaries with the DEV key (#7666), never the release
+      # key: release desktops and agents trust only the release key, so a dev
+      # build can never pass for a release. Dev desktops and dev agents trust
+      # the dev key (crates/agent/keys/update-signing-dev.pub.pem) as well.
+      # Fails the run when the dev key is not configured — the maintainer
+      # creates it once with `scripts/internal/setup-agent-signing-key.sh --dev`
+      # (see docs/contributing.md -> "Agent update signing key").
       - name: Sign agent binaries
         env:
-          AGENT_UPDATE_SIGNING_KEY: ${{ secrets.AGENT_UPDATE_SIGNING_KEY }}
-          AGENT_UPDATE_SIGNING_KEY_NEXT: ${{ secrets.AGENT_UPDATE_SIGNING_KEY_NEXT }}
+          AGENT_UPDATE_DEV_SIGNING_KEY: ${{ secrets.AGENT_UPDATE_DEV_SIGNING_KEY }}
+          AGENT_UPDATE_DEV_SIGNING_KEY_NEXT: ${{ secrets.AGENT_UPDATE_DEV_SIGNING_KEY_NEXT }}
         run: |
           set -euo pipefail
           HELPER="$GITHUB_WORKSPACE/scripts/internal/agent-update-signing.sh"
-          if ! "$HELPER" check-key || ! "$HELPER" select-key \
-            AGENT_UPDATE_SIGNING_KEY AGENT_UPDATE_SIGNING_KEY_NEXT; then
-            echo "::warning title=Unsigned dev agents::Agent update signing is not configured (placeholder key, or no AGENT_UPDATE_SIGNING_KEY / _NEXT secret matching the first trusted key); dev agent binaries are published unsigned."
-            exit 0
+          PUB="$GITHUB_WORKSPACE/crates/agent/keys/update-signing-dev.pub.pem"
+          if ! "$HELPER" --pub "$PUB" check-key || ! "$HELPER" --pub "$PUB" select-key \
+            AGENT_UPDATE_DEV_SIGNING_KEY AGENT_UPDATE_DEV_SIGNING_KEY_NEXT; then
+            echo "::error title=Dev signing key missing::Dev agent signing is not configured: crates/agent/keys/update-signing-dev.pub.pem is the placeholder, or no AGENT_UPDATE_DEV_SIGNING_KEY / _NEXT secret matches its first key. The maintainer runs scripts/internal/setup-agent-signing-key.sh --dev once (docs/contributing.md -> Agent update signing key)."
+            exit 1
           fi
           mapfile -t agents < <(find artifacts/ -maxdepth 1 -type f -name 'termihub-agent-*' \
             ! -name '*.sha256' ! -name '*.sig' | sort)
           if [ "${#agents[@]}" -eq 0 ]; then
-            echo "No agent binaries to sign."
-            exit 0
+            echo "::error::No agent binaries to sign."
+            exit 1
           fi
           umask 077
-          key="$RUNNER_TEMP/agent-update-signing-key.pem"
+          key="$RUNNER_TEMP/agent-update-dev-signing-key.pem"
           trap 'shred -u "$key" 2>/dev/null || rm -f "$key"' EXIT
-          "$HELPER" select-key --out "$key" AGENT_UPDATE_SIGNING_KEY AGENT_UPDATE_SIGNING_KEY_NEXT
-          "$HELPER" sign --key "$key" "${agents[@]}"
+          "$HELPER" --pub "$PUB" select-key --out "$key" \
+            AGENT_UPDATE_DEV_SIGNING_KEY AGENT_UPDATE_DEV_SIGNING_KEY_NEXT
+          "$HELPER" --pub "$PUB" sign --key "$key" "${agents[@]}"
 
       - name: Write release notes
         run: |
