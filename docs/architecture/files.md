@@ -13,7 +13,10 @@ of them share one browser abstraction and one transfer queue. Decision record:
 - **One command path.** The sidebar file browser and editor tabs go through the
   connection-agnostic `session_*` commands (`session_list_files`, `session_read_file`,
   `session_write_file`, …), which resolve the session's browser
-  (`app/src-tauri/src/session/file_ops.rs`). Local-disk commands (`commands/files.rs`) are async and
+  (`app/src-tauri/src/session/file_ops.rs`). One listing carries at most 50,000 entries;
+  `session_list_files_page` answers a larger folder a page at a time with the cursor of the next
+  page. The sidebar shows the first page and loads more on request, and folder copies follow
+  every page. Local-disk commands (`commands/files.rs`) are async and
   run on the blocking pool with timeouts (`files/off_main.rs`).
 - **Desktop extras** (`app/src-tauri/src/files/`): bookmarks, folder watching, local copies, drag-out
   to the OS (`drag_out.rs`), and opening folders.
