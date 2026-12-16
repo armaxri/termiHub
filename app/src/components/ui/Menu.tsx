@@ -298,7 +298,7 @@ export type MenuCheckboxItemProps = React.ComponentPropsWithoutRef<
 /** A toggleable menu row; pair with {@link MenuItemIndicator} for the tick. */
 export const MenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxItemProps>(
   function MenuCheckboxItem(
-    { className, danger, icon, shortcut, hint, children, onPointerUp, ...rest },
+    { className, danger, icon, shortcut, hint, description, children, onPointerUp, ...rest },
     ref
   ) {
     const kind = useMenuKind("MenuCheckboxItem");
@@ -312,7 +312,7 @@ export const MenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxIte
         onPointerUp={guardedPointerUp}
         {...rest}
       >
-        <RowBody icon={icon} hint={hint} shortcut={shortcut}>
+        <RowBody icon={icon} hint={hint} shortcut={shortcut} description={description}>
           {children}
         </RowBody>
       </Item>

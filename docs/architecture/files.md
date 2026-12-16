@@ -165,6 +165,15 @@ A transfer never destroys the user's file before the new one is complete:
   will not rename over a file, an agent without `fileReplace`), the transfer writes in place, its
   row is flagged `inPlace`, and its Cancel says the remote file may be left partly written. A
   cancel removes only what the transfer created.
+- **Permission bits of a new file.** A file a transfer creates carries its source's `rwx` bits
+  (`mode & 0o777`, never setuid, setgid or sticky), as OpenSSH `sftp` does: a `0600` secret stays
+  `0600` and a `0755` script keeps `+x`. This holds for uploads, downloads, local copies and copies
+  between sessions over SFTP, Docker and agent-hosted sessions (`crates/core/src/files/transfer/mode.rs`).
+  While its bytes arrive the file (the partial, or a new in-place destination) is owner-only
+  (`0600`); the source's bits are applied once it is complete, before the final rename. A file that
+  replaces an existing one takes that file's bits instead. Where the source's bits are unknown (a
+  Windows source, FTP, an agent without `connection.files.set_permissions`), the file gets the
+  defaults. Setting the bits is best-effort and never fails a finished transfer.
 - **Editor saves** (the whole-file `write_file` behind the editor, "New file" and the VS Code
   flow) do the same, so an interrupted save leaves the old file whole: the local host and an agent
   host through `write_replacing` (`crates/core/src/files/replace.rs`), SFTP through

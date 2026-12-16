@@ -20,6 +20,7 @@ const archInfo: RemoteArchInfo = {
   downloadBaseUrl: baseUrl,
   downloadUrl: `${baseUrl}linux-x64`,
   buildBranch: null,
+  branchBuildsAllowed: true,
 };
 
 vi.mock("@/services/api", () => ({

@@ -30,4 +30,9 @@ downloadUrl: string | null,
  * The git branch this desktop app was built from, if it is a feature-branch build.
  * `None` for main/develop/release builds. Used to pre-fill the branch build option in the UI.
  */
-buildBranch: string | null, };
+buildBranch: string | null, 
+/**
+ * Whether this build offers branch builds of the agent (#7672). `false` in a
+ * release build: branch builds are unsigned, and setup refuses them there.
+ */
+branchBuildsAllowed: boolean, };

@@ -1262,8 +1262,10 @@ For example: `target/aarch64-unknown-linux-musl/release/termihub-agent`
 **From the desktop app (the normal path).** The app installs the agent itself: with
 **Allow experimental features** on, add the server under **Remote agents → New remote agent** and
 run **Set up agent** (see [Set up a remote agent](user-guide.md#set-up-a-remote-agent)). To try a
-build of your own, pick **Use local file** as the binary source, or **Branch build** for a
-branch's CI build. The desktop then talks to the agent over an SSH exec channel running
+build of your own, pick **Use local file** as the binary source (and confirm that you trust it:
+termiHub does not verify it), or **Branch build** for a branch's CI build. Branch builds are
+unsigned, so only a development build of the desktop offers them; a release build refuses them.
+The desktop then talks to the agent over an SSH exec channel running
 `termihub-agent --stdio`; it never connects to the agent's TCP listener.
 
 **Agent modes:**
@@ -1275,7 +1277,8 @@ branch's CI build. The desktop then talks to the agent over an SSH exec channel 
   grace period after the last client disconnects (`TERMIHUB_AGENT_MONITORING_ORPHAN_GRACE_SECS`,
   default 300).
 
-**Manual systemd install (development and test hosts).** `crates/agent/install.sh` copies a binary to
+**Manual systemd install (development and test hosts).** The desktop never installs a service; this
+script is for development hosts only. `crates/agent/install.sh` copies a binary to
 `/usr/local/bin/`, installs the systemd service from `crates/agent/systemd/` (which runs the agent with
 `--listen 127.0.0.1:7685`) and enables it. Pass the binary path explicitly, which is the simplest
 choice for a cross-compiled build:

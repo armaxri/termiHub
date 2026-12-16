@@ -60,6 +60,7 @@ function makeArchInfo(overrides: Partial<RemoteArchInfo> = {}): RemoteArchInfo {
     downloadBaseUrl: baseUrl,
     downloadUrl: `${baseUrl}linux-x64`,
     buildBranch: null,
+    branchBuildsAllowed: true,
     ...overrides,
   };
 }
@@ -147,6 +148,11 @@ async function useLocalFile(path: string): Promise<void> {
 /** Pick a binary source by its radio. */
 async function pickSource(source: "github" | "branch" | "local"): Promise<void> {
   await act(async () => byTestId(`agent-setup-source-${source}`)!.click());
+}
+
+/** Confirm installing the unverified local file (#7672). */
+async function confirmUnverified(): Promise<void> {
+  await act(async () => byTestId("agent-setup-allow-unverified")!.click());
 }
 
 async function toggleOverride(): Promise<void> {
@@ -273,6 +279,9 @@ describe("AgentSetupDialog on a host no agent is built for (#6659)", () => {
     expect(byTestId<HTMLInputElement>("agent-setup-binary-path")!.value).toBe(
       "/home/me/termihub-agent-riscv64"
     );
+    // The local file is not verified: it waits for a confirmation (#7672).
+    expect(submit().disabled).toBe(true);
+    await confirmUnverified();
     expect(submit().disabled).toBe(false);
   });
 
@@ -314,6 +323,7 @@ describe("AgentSetupDialog on a host no agent is built for (#6659)", () => {
     await renderDialog(makeArchInfo(RISCV));
 
     await useLocalFile("/home/me/termihub-agent-riscv64");
+    await confirmUnverified();
     expect(submit().disabled).toBe(false);
 
     await clickStart();
