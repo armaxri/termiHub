@@ -109,12 +109,31 @@ export function UpdateAgentDialog({
     }
   };
 
+  // An update could not remove the root service an earlier setup installed
+  // (#7774): say so once the dialog closes, whatever the update's outcome.
+  // The same id replaces the note of an earlier attempt.
+  const reportLegacyService = (result: AgentDeployResult): void => {
+    const command = "legacyServiceCommand" in result ? result.legacyServiceCommand : undefined;
+    if (!command) return;
+    afterClose(() =>
+      // toast-policy: no-in-place-surface — the service is on the remote machine
+      toast.info(tf("agent.update.legacyService.title", { agent: agentName }), {
+        id: `agent-legacy-service-${agentId}`,
+        description: t("agent.update.legacyService.next"),
+        details: [tf("agent.update.legacyService.manual", { command })],
+        duration: Infinity,
+        testId: `update-agent-legacy-service-${agentId}`,
+      })
+    );
+  };
+
   const handleConfirm = async (): Promise<void> => {
     frontendLog(
       "agent_update",
       `update ${agentId} (force=${hasOtherHosts}, otherHosts=${otherHosts.length})`
     );
     const result = await runUpdate();
+    reportLegacyService(result);
 
     // The plain path can still report other hosts if any connected after the
     // dialog opened — keep the dialog open and let the user confirm again

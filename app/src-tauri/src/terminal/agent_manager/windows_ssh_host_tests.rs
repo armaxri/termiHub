@@ -505,6 +505,7 @@ fn assert_deployed(outcome: &DeployOutcome, want: WindowsDeployShell) -> String 
         success,
         installed_version,
         installed_path,
+        ..
     } = &outcome.result
     else {
         panic!("unexpected deploy result: {:?}", outcome.result);
@@ -1386,6 +1387,7 @@ fn deployed_outcome(shell: WindowsDeployShell, path: &str) -> DeployOutcome {
             success: true,
             installed_version: Some(env!("CARGO_PKG_VERSION").to_string()),
             installed_path: Some(path.to_string()),
+            legacy_service_command: None,
         },
         progress_steps: ["uploading", "installing", "verifying", "done"]
             .map(String::from)

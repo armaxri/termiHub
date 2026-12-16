@@ -20,7 +20,14 @@ export type AgentDeployResult = { "kind": "deployed", success: boolean, installe
  * (`%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe`) differs from the
  * POSIX default and should be stored as the connection's agent path.
  */
-installedPath?: string, } | { "kind": "rolledBack", 
+installedPath?: string, 
+/**
+ * Set when the deploy could not remove the root `termihub-agent`
+ * service an earlier setup installed (#7774): the root command that
+ * removes it. The update's plain exec has no password prompt for
+ * `sudo`, so the unit stays until the user runs the setup again.
+ */
+legacyServiceCommand?: string, } | { "kind": "rolledBack", 
 /**
  * Why the new binary was rejected, for the user.
  */
@@ -32,7 +39,14 @@ restoredVersion: string,
 /**
  * Absolute path of the restored agent on the remote host.
  */
-installedPath?: string, } | { "kind": "versionMismatch", 
+installedPath?: string, 
+/**
+ * Set when the deploy could not remove the root `termihub-agent`
+ * service an earlier setup installed (#7774): the root command that
+ * removes it. The update's plain exec has no password prompt for
+ * `sudo`, so the unit stays until the user runs the setup again.
+ */
+legacyServiceCommand?: string, } | { "kind": "versionMismatch", 
 /**
  * The version the update was meant to install (this desktop's).
  */
@@ -44,7 +58,14 @@ installedVersion: string,
 /**
  * Absolute path of the installed agent on the remote host.
  */
-installedPath?: string, } | { "kind": "otherHostsConnected", hosts: Array<ConnectedHost>, } | { "kind": "coordinated", 
+installedPath?: string, 
+/**
+ * Set when the deploy could not remove the root `termihub-agent`
+ * service an earlier setup installed (#7774): the root command that
+ * removes it. The update's plain exec has no password prompt for
+ * `sudo`, so the unit stays until the user runs the setup again.
+ */
+legacyServiceCommand?: string, } | { "kind": "otherHostsConnected", hosts: Array<ConnectedHost>, } | { "kind": "coordinated", 
 /**
  * `true` when the agent was idle and applied immediately (the
  * connection is expected to drop as the binary swaps); `false` when the
