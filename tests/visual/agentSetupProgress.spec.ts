@@ -225,12 +225,12 @@ for (const viewport of WINDOWS) {
               const local = page.locator(id("agent-setup-source-local"));
               await expect(local).toHaveAttribute("aria-checked", "true");
               await expect(page.locator(id("agent-setup-binary-path"))).toBeFocused();
-              for (const source of ["github", "branch"]) {
-                await expect(page.locator(id(`agent-setup-source-${source}`))).toBeDisabled();
-                await expect(
-                  page.locator(id(`agent-setup-source-${source}-disabled-reason`))
-                ).toHaveText("No riscv64 build is released.");
-              }
+              await expect(page.locator(id("agent-setup-source-github"))).toBeDisabled();
+              await expect(
+                page.locator(id("agent-setup-source-github-disabled-reason"))
+              ).toHaveText("No riscv64 build is released.");
+              // A release build offers no branch builds at all (#7672).
+              await expect(page.locator(id("agent-setup-source-branch"))).toHaveCount(0);
               const choose = warning.locator(id("agent-setup-arch-choose-local"));
               await expect(choose).toHaveText("Choose local file…");
               await expect(warning).toBeInViewport({ ratio: 1 });
