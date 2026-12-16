@@ -280,6 +280,8 @@ class TestAgentFileBrowserRemoteToLocal(
     def _disconnect_agents(self):
         """Drop every agent connection after a test (frees the SSH + agent handshake)."""
         yield
+        # A setup dialog a failed deploy left open covers every later click.
+        self.close_agent_setup_if_present()
         self.dismiss_connection_error_if_present()
         for agent in self.remote_agents():
             if agent.get("connectionState") not in (None, "disconnected"):
