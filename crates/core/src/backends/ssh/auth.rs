@@ -152,6 +152,16 @@ where
         // `disconnected`, which drives the native liveness watch (#1297).
         keepalive_interval: Some(config.keepalive_interval()),
         keepalive_max: config.keepalive_max_count() as usize,
+        // Offer the host-key types known_hosts already records for this host
+        // first, as OpenSSH does (#7754): the genuine server then presents the
+        // recorded key rather than one of another type that would warn.
+        preferred: russh::Preferred {
+            key: std::borrow::Cow::Owned(super::host_key::preferred_host_key_algorithms(
+                &config.host,
+                config.port,
+            )),
+            ..russh::Preferred::default()
+        },
         ..Default::default()
     });
 
@@ -226,6 +236,15 @@ fn host_key_error(
         Some(HostKeyRefusal::RejectedByUser) => SessionError::classified(
             ConnectFailureKind::HostKeyUntrusted,
             format!("You rejected the host key of {at}, so the connection was not made"),
+        ),
+        // Revoked in known_hosts (#7754): refused outright, and no retry or
+        // interactive connect would change that.
+        Some(HostKeyRefusal::Revoked) => SessionError::classified(
+            ConnectFailureKind::HostKeyUntrusted,
+            format!(
+                "The host key of {at} is marked as revoked in known_hosts, so the \
+                 connection was refused"
+            ),
         ),
         Some(HostKeyRefusal::PromptTimedOut) => SessionError::classified(
             ConnectFailureKind::Timeout,

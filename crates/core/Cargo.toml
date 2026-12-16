@@ -80,6 +80,11 @@ cbc = { version = "0.2", optional = true }
 md5 = { version = "0.8", optional = true }
 sec1 = { version = "0.8", features = ["der"], optional = true }
 data-encoding = { version = "2", optional = true }
+# Matching hashed `|1|salt|hash` host names in known_hosts (#7754):
+# HMAC-SHA1, as OpenSSH writes them. Same versions russh 0.65 already pulls in,
+# so neither adds a crate to the tree.
+hmac = { version = "0.13", optional = true }
+sha1 = { version = "0.11", optional = true }
 p256 = { version = "0.14", optional = true }
 p384 = { version = "0.14", optional = true }
 p521 = { version = "0.14", optional = true }
@@ -497,6 +502,9 @@ ssh = [
     "dep:md5",
     "dep:sec1",
     "dep:data-encoding",
+    # Hashed host names in known_hosts (#7754).
+    "dep:hmac",
+    "dep:sha1",
     "dep:p256",
     "dep:p384",
     "dep:p521",

@@ -13,7 +13,7 @@ use super::hostkeys::{convert, parse_host_keys, RawHostKey};
 use super::preview_from_bytes;
 use super::trusted_hosts::{
     host_key_entries, import_host_keys, HostKeySelection, HostKeyTrust, NothingTrusted, StoreTrust,
-    TrustCheck,
+    SystemKnownHosts, TrustCheck,
 };
 use crate::session::ssh_trust_store::{SshTrustStore, TrustLookup};
 
@@ -304,6 +304,28 @@ fn classification_against_store_and_known_hosts() {
         StoreTrust::with_system(&fresh, system_match).classify(&key),
         HostKeyTrust::Trusted
     );
+}
+
+fn system_revoked(_: &str, _: u16, _: &PublicKey) -> KnownHostsStatus {
+    KnownHostsStatus::Revoked
+}
+
+fn system_other_algorithm(_: &str, _: u16, _: &PublicKey) -> KnownHostsStatus {
+    KnownHostsStatus::KnownOtherAlgorithm
+}
+
+/// A key revoked in known_hosts, or one for a host known there only under
+/// another key type, is never imported as trusted (#7754).
+#[test]
+fn revoked_and_other_algorithm_keys_are_conflicts() {
+    let store = SshTrustStore::in_memory();
+    let key = ok("ssh-ed25519@22:203.0.113.5", ED25519_PUTTY);
+    for system in [system_revoked as SystemKnownHosts, system_other_algorithm] {
+        assert_eq!(
+            StoreTrust::with_system(&store, system).classify(&key),
+            HostKeyTrust::ConflictSystem
+        );
+    }
 }
 
 fn select(id: &str, fingerprint: &str) -> HostKeySelection {

@@ -286,6 +286,8 @@ enum Verdict {
     Accept(SshHostKeyTrust),
     /// Ask the user; `changed` is the possible-MITM case.
     Prompt { changed: bool },
+    /// Refuse without asking: the key is revoked in known_hosts (#7754).
+    Refuse,
 }
 
 /// One async lock per `host:port` with a prompt in flight (#7755).
@@ -418,7 +420,16 @@ impl SshHostKeyVerifier {
             // Changed relative to known_hosts: the possible-MITM case, never
             // accepted silently — not even when termiHub remembers the key
             // (#1969, #7755).
-            KnownHostsStatus::Changed => Verdict::Prompt { changed: true },
+            // Known there only under another key type (#7754): OpenSSH's "keys
+            // of a different type are already known" — warned like a changed
+            // key, never first contact, and never accepted silently either.
+            KnownHostsStatus::Changed | KnownHostsStatus::KnownOtherAlgorithm => {
+                Verdict::Prompt { changed: true }
+            }
+            // Marked `@revoked` (#7754): refused before any prompt. The core
+            // handler already refuses it before asking a verifier; this arm
+            // keeps the verifier safe on its own.
+            KnownHostsStatus::Revoked => Verdict::Refuse,
             KnownHostsStatus::Unknown => {
                 match self
                     .trust_store
@@ -566,8 +577,10 @@ impl HostKeyVerifier for SshHostKeyVerifier {
     /// Trust-on-first-use with a prompt; a refusal after the prompt is the
     /// user's own [`HostKeyDecision::RejectedByUser`] (#5185).
     async fn decide(&self, info: &HostKeyInfo) -> HostKeyDecision {
-        if let Verdict::Accept(trust) = self.classify(info) {
-            return self.accept(info, trust);
+        match self.classify(info) {
+            Verdict::Accept(trust) => return self.accept(info, trust),
+            Verdict::Refuse => return HostKeyDecision::Refused,
+            Verdict::Prompt { .. } => {}
         }
         // One prompt per host at a time (#7755): wait for any open prompt for
         // this host, then classify again — its answer may have settled ours.
@@ -575,6 +588,7 @@ impl HostKeyVerifier for SshHostKeyVerifier {
         loop {
             let changed = match self.classify(info) {
                 Verdict::Accept(trust) => return self.accept(info, trust),
+                Verdict::Refuse => return HostKeyDecision::Refused,
                 Verdict::Prompt { changed } => changed,
             };
             if let Some(decision) = self.prompt_and_apply(info, changed).await {
@@ -589,7 +603,7 @@ impl HostKeyVerifier for SshHostKeyVerifier {
     async fn verify_unattended(&self, info: &HostKeyInfo) -> bool {
         match self.classify(info) {
             Verdict::Accept(_) => true,
-            Verdict::Prompt { .. } => {
+            Verdict::Refuse | Verdict::Prompt { .. } => {
                 warn!(
                     host = %info.host,
                     port = info.port,
@@ -1114,6 +1128,42 @@ mod tests {
             prompt.previous_keys.is_none(),
             "no recorded key was passed in, so there is no prior to show"
         );
+    }
+
+    /// A key revoked in known_hosts is refused without a prompt, attended or
+    /// unattended, even when termiHub remembers it (#7754).
+    #[tokio::test]
+    async fn revoked_in_known_hosts_is_refused_without_a_prompt() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = SshHostKeyVerifier::new(store.clone(), sink.clone());
+        store.remember("h:22", "SHA256:REV");
+        let revoked = info_kh("h", 22, "SHA256:REV", KnownHostsStatus::Revoked);
+
+        assert_eq!(verifier.decide(&revoked).await, HostKeyDecision::Refused);
+        assert!(!verifier.verify_unattended(&revoked).await);
+        assert!(sink.prompts.lock().unwrap().is_empty(), "nobody is asked");
+    }
+
+    /// A host known in known_hosts only under another key type prompts with
+    /// the changed-key warning, never first contact (#7754); unattended, it is
+    /// refused even when this store remembers the key.
+    #[tokio::test]
+    async fn known_under_another_algorithm_warns_as_changed() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+        let other = || info_kh("h", 22, "SHA256:NEW", KnownHostsStatus::KnownOtherAlgorithm);
+
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.verify(&other()).await });
+        resolve_when_ready(&verifier, &sink, false, false).await;
+
+        assert!(!handle.await.unwrap(), "rejecting the key aborts");
+        assert!(sink.prompts.lock().unwrap()[0].changed);
+
+        store.remember("h:22", "SHA256:NEW");
+        assert!(!verifier.verify_unattended(&other()).await);
     }
 
     /// A key changed in `~/.ssh/known_hosts` carries the key that file had
