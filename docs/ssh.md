@@ -75,6 +75,12 @@ X11 forwarding lets you run graphical applications on a remote server and displa
 
 The SSH server must also have `X11Forwarding yes` in `/etc/ssh/sshd_config` and `xauth` installed.
 
+**When the server refuses X11 forwarding.** With `X11Forwarding no` (the OpenSSH default), or a server that does not answer the request, the session runs without X11. termiHub says so in the terminal and on the session's X11 chip in **Open connections**. If you cannot change the server, the connection's **X11 fallback when the server refuses** option (Advanced group, off by default) forwards X11 anyway: termiHub opens a display port on the server's localhost and types `DISPLAY` and a one-off cookie into the shell. Use it only for a server you trust:
+
+- It overrides the server administrator's `X11Forwarding no`.
+- Every other user on the server can connect to that port. termiHub lets through only connections that present the session's one-off cookie, but anyone who can read your shell or its history on the server can use that cookie while the session is open.
+- Your real X11 cookie never leaves this computer. A Windows server has no `xauth`, so programs there cannot present the cookie and are refused.
+
 **Local X server setup.** termiHub never ships an X server. When an X11 connection opens and no local X server is reachable, termiHub explains what is missing and installs nothing until you choose **Enable**:
 
 - **Windows** — termiHub installs VcXsrv with winget (one time), then starts and stops it as needed. Without winget, the dialog points you to App Installer in the Microsoft Store, with a manual VcXsrv download as fallback.
@@ -106,7 +112,7 @@ A tunnel's port is reachable only from the machine it opens on; **Let others rea
 
 ## Host Keys
 
-termiHub checks every SSH server's host key itself, including jump hosts and the SSH hops of tunnels and file browsing. A key already recorded in your `~/.ssh/known_hosts` or in the system-wide `ssh_known_hosts` (`/etc/ssh/ssh_known_hosts`, or `%ProgramData%\ssh\ssh_known_hosts` on Windows) is trusted; termiHub reads both files and never changes them. It honours hashed host names, `*`/`?` wildcards and `!` negations, skips lines it cannot read, and offers the server the key types already recorded for it first, as `ssh` does. A key marked `@revoked` there is refused without a prompt, and a host recorded only with keys of another type is treated as a changed key, not a new one. Host certificates (`@cert-authority`) are not supported. For any other server, the first connect opens **Unknown host key** with the key's fingerprint: **Accept for host** remembers it, **Accept once** trusts it for this connect only, and **Reject** cancels the connect. If a server later presents a different key, **Host key changed** shows the old and the new fingerprint and warns of a possible man-in-the-middle attack. **Settings → Trusted hosts → Remembered SSH host keys** lists the keys you accepted and lets you remove them.
+termiHub checks every SSH server's host key itself, including jump hosts and the SSH hops of tunnels and file browsing. A key already recorded in your `~/.ssh/known_hosts` or in the system-wide `ssh_known_hosts` (`/etc/ssh/ssh_known_hosts`, or `%ProgramData%\ssh\ssh_known_hosts` on Windows) is trusted; termiHub reads both files and never changes them. It honours hashed host names, `*`/`?` wildcards and `!` negations, skips lines it cannot read, and offers the server the key types already recorded for it first, as `ssh` does. A key marked `@revoked` there is refused without a prompt, and a host recorded only with keys of another type is treated as a changed key, not a new one. Host certificates (`@cert-authority`) are not supported. For any other server, the first connect opens **Unknown host key** with the key's fingerprint: **Accept for host** remembers it, **Accept once** trusts it for this connect only, and **Reject** cancels the connect. If a server later presents a different key, **Host key changed** shows the old and the new fingerprint and warns of a possible man-in-the-middle attack. It also opens when `~/.ssh/known_hosts` records a different key than one termiHub remembers, and then names both; termiHub never connects silently past a changed `known_hosts` entry. Several connects to the same new server ask one at a time, so only one key is ever remembered for it. **Settings → Trusted hosts → Remembered SSH host keys** lists the keys you accepted and lets you remove them.
 
 ## SSH Connection Settings
 
@@ -119,6 +125,7 @@ termiHub checks every SSH server's host key itself, including jump hosts and the
 | Key path                   | Path to private key (when using key auth)                                                   | —       |
 | Save credentials           | Keep the password or key passphrase in the credential store                                 | Off     |
 | X11 forwarding             | Forward remote GUI apps to local display                                                    | Off     |
+| X11 fallback               | Forward X11 through a port on the server when the server refuses X11 forwarding             | Off     |
 | Command marks (shell hook) | Type a small hook into the remote shell for command marks (OSC 133)                         | Off     |
 | Forward SSH agent          | Make your local SSH agent's keys available on the target                                    | Off     |
 | Initial command            | Command run once after the first connect (e.g. `tmux attach`); not re-run on auto-reconnect | —       |

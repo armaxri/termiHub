@@ -207,22 +207,25 @@ pub fn discard_sync(part: &Path) -> io::Result<()> {
     }
 }
 
+/// A random tag for the partial of a writer without an id of its own: eight
+/// lowercase ASCII letters and digits.
+pub fn random_tag() -> String {
+    use rand::Rng;
+    const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    let mut rng = rand::thread_rng();
+    (0..8)
+        .map(|_| char::from(ALPHABET[rng.gen_range(0..ALPHABET.len())]))
+        .collect()
+}
+
 /// Create a new, empty partial for a write to `dest` whose writer has no id of
 /// its own (an upload to the embedded TFTP server): the tag is random, and the
 /// file is created exclusively, so it is never an existing file or a link
 /// someone put there. Returns the open file and its path.
 pub fn create_unique_sync(dest: &Path) -> io::Result<(std::fs::File, PathBuf)> {
-    use rand::Rng;
-    const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
     let mut last = None;
     for _ in 0..8 {
-        let tag: String = {
-            let mut rng = rand::thread_rng();
-            (0..8)
-                .map(|_| char::from(ALPHABET[rng.gen_range(0..ALPHABET.len())]))
-                .collect()
-        };
-        let part = partial_path(dest, &tag);
+        let part = partial_path(dest, &random_tag());
         match std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)

@@ -27,9 +27,9 @@ export function x11ModeCopy(mode: X11ForwardingMode): X11ModeCopy {
       return {
         label: "X11 fallback",
         hint:
-          "The server refused X11 forwarding (X11Forwarding no), so DISPLAY is set by a " +
-          "hidden setup typed into the shell. Set X11Forwarding yes in the server's " +
-          "sshd_config to let the server forward X11.",
+          "The server refused X11 forwarding (X11Forwarding no), so the X11 fallback this " +
+          "connection allows sets DISPLAY with a hidden setup typed into the shell. Set " +
+          "X11Forwarding yes in the server's sshd_config to let the server forward X11.",
         tone: "fallback",
       };
     case "fallbackNoReply":
@@ -108,6 +108,15 @@ export function x11ReasonCopy(reason: X11ForwardingReason): X11ReasonCopy {
           "X11 forwarding is off: the server did not accept X11 forwarding and the typed " +
           "fallback could not start.",
         fix: "Set X11Forwarding yes in the server's sshd_config and reconnect.",
+      };
+    case "fallbackOff":
+      return {
+        why:
+          "X11 forwarding is off: the server did not accept X11 forwarding, and the X11 " +
+          "fallback is off for this connection.",
+        fix:
+          "Set X11Forwarding yes in the server's sshd_config, or turn on X11 fallback forwarding " +
+          "in the connection's advanced settings (other users on the server can then reach it).",
       };
   }
 }

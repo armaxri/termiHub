@@ -599,6 +599,13 @@ pub struct SshConfig {
     /// limit; values above [`MAX_X11_UNTRUSTED_TIMEOUT_MINS`] are capped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x11_untrusted_timeout_mins: Option<u32>,
+    /// When the server refuses `x11-req` (or does not answer it), forward X11
+    /// through a `tcpip-forward` listener on the server's localhost instead
+    /// (#7752). Off unless the connection opts in: the listener overrides the
+    /// server's `X11Forwarding no` and is reachable by every account on the
+    /// server (only clients with the session's fake cookie get through).
+    #[serde(default)]
+    pub x11_fallback_forwarding: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enable_monitoring: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -781,6 +788,7 @@ impl Default for SshConfig {
             enable_x11_forwarding: false,
             x11_untrusted: DEFAULT_X11_UNTRUSTED,
             x11_untrusted_timeout_mins: None,
+            x11_fallback_forwarding: false,
             enable_monitoring: None,
             enable_file_browser: None,
             save_password: None,
@@ -1782,6 +1790,7 @@ mod tests {
         assert!(!cfg.enable_x11_forwarding);
         assert_eq!(cfg.x11_untrusted, DEFAULT_X11_UNTRUSTED);
         assert!(cfg.x11_untrusted_timeout_mins.is_none());
+        assert!(!cfg.x11_fallback_forwarding);
         assert!(cfg.enable_monitoring.is_none());
         assert!(cfg.enable_file_browser.is_none());
         assert!(cfg.save_password.is_none());
@@ -2021,6 +2030,7 @@ mod tests {
             enable_x11_forwarding: true,
             x11_untrusted: true,
             x11_untrusted_timeout_mins: Some(90),
+            x11_fallback_forwarding: true,
             enable_monitoring: Some(true),
             enable_file_browser: Some(false),
             save_password: None,
@@ -2058,6 +2068,7 @@ mod tests {
         assert!(back.enable_x11_forwarding);
         assert!(back.x11_untrusted);
         assert_eq!(back.x11_untrusted_timeout_mins, Some(90));
+        assert!(back.x11_fallback_forwarding);
         assert_eq!(back.enable_monitoring, Some(true));
         assert_eq!(back.enable_file_browser, Some(false));
         assert!(back.save_password.is_none());
@@ -2817,6 +2828,7 @@ mod tests {
         assert_eq!(cfg.rows, 24);
         assert!(!cfg.enable_x11_forwarding);
         assert_eq!(cfg.x11_untrusted, DEFAULT_X11_UNTRUSTED);
+        assert!(!cfg.x11_fallback_forwarding, "the X11 fallback is opt-in");
         assert!(cfg.env.is_empty());
     }
 

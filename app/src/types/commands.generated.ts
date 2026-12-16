@@ -579,7 +579,7 @@ export interface Commands {
   load_last_session: { args: undefined; result: null | LastSession };
   load_workspace: { args: { workspaceId: string }; result: WorkspaceDefinition };
   local_copy_start: {
-    args: { srcPath: string; destPath: string };
+    args: { srcPath: string; destPath: string; overwrite: boolean };
     result: null | LocalCopyStarted;
   };
   local_create_symlink: { args: { target: string; linkPath: string }; result: unknown };
@@ -995,7 +995,13 @@ export interface Commands {
   session_check_writable: { args: { sessionId: string; remotePath: string }; result: Writability };
   session_copy: { args: { sessionId: string; src: string; dest: string }; result: unknown };
   session_copy_remote: {
-    args: { srcSession: string; srcPath: string; dstSession: string; dstPath: string };
+    args: {
+      srcSession: string;
+      srcPath: string;
+      dstSession: string;
+      dstPath: string;
+      overwrite: boolean;
+    };
     result: string;
   };
   session_create_symlink: {
@@ -1069,7 +1075,10 @@ export interface Commands {
     result: unknown;
   };
   session_vscode_open_remote: { args: { sessionId: string; remotePath: string }; result: unknown };
-  session_write_file: { args: { sessionId: string; path: string; data: string }; result: unknown };
+  session_write_file: {
+    args: { sessionId: string; path: string; data: string; overwrite: boolean };
+    result: unknown;
+  };
   session_write_file_elevated: {
     args: { sessionId: string; remotePath: string; content: string; sudoPassword: string };
     result: ElevatedWriteResult;

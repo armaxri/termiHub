@@ -158,6 +158,7 @@ async fn the_backend_x11_reason_is_listed_on_the_session() {
         (X11ForwardingMode::Failed, R::UntrustedXauthMissing),
         (X11ForwardingMode::Failed, R::UntrustedXauthFailed),
         (X11ForwardingMode::Failed, R::FallbackFailed),
+        (X11ForwardingMode::Failed, R::FallbackOff),
     ] {
         assert_eq!(
             listed(Some(mode), Some(reason)).await,
