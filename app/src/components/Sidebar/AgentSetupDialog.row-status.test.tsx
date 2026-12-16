@@ -24,6 +24,7 @@ const archInfo: RemoteArchInfo = {
   downloadBaseUrl: baseUrl,
   downloadUrl: `${baseUrl}linux-x64`,
   buildBranch: null,
+  branchBuildsAllowed: true,
 };
 
 const windowsArchInfo: RemoteArchInfo = {
@@ -33,6 +34,7 @@ const windowsArchInfo: RemoteArchInfo = {
   downloadBaseUrl: baseUrl,
   downloadUrl: `${baseUrl}windows-x64.exe`,
   buildBranch: null,
+  branchBuildsAllowed: true,
 };
 
 const detectAgentArch = vi.fn(async (): Promise<RemoteArchInfo> => archInfo);

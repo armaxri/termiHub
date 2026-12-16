@@ -60,6 +60,7 @@ function makeArchInfo(overrides: Partial<RemoteArchInfo> = {}): RemoteArchInfo {
     downloadBaseUrl: baseUrl,
     downloadUrl: `${baseUrl}linux-x64`,
     buildBranch: null,
+    branchBuildsAllowed: true,
     ...overrides,
   };
 }

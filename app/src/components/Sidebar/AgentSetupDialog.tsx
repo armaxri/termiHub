@@ -36,6 +36,7 @@ import {
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
 import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
+import { AgentSetupUnverifiedNotice } from "./AgentSetupUnverifiedNotice";
 import { AgentSetupPath } from "./AgentSetupPath";
 import { AgentSetupUrl } from "./AgentSetupUrl";
 import {
@@ -178,6 +179,9 @@ export function AgentSetupDialog({
   const [binarySource, setBinarySource] = useState<"github" | "branch" | "local">("github");
   const [branchName, setBranchName] = useState("");
   const [localBinaryPath, setLocalBinaryPath] = useState("");
+  // A local file is not verified by termiHub: it needs an explicit confirmation
+  // (#7672), asked afresh each time the source is picked.
+  const [allowUnverified, setAllowUnverified] = useState(false);
   const [submitError, setSubmitError] = useState<SetupFailureView | null>(null);
 
   const configRef = useRef<RemoteAgentConfig | null>(null);
@@ -201,6 +205,9 @@ export function AgentSetupDialog({
   const hostSuffix =
     detectedInfo && isKnownSuffix(detectedInfo.archSuffix) ? detectedInfo.archSuffix : null;
   const hostUnsupported = detectedInfo !== null && hostSuffix === null;
+  // Only a dev build offers (unsigned) branch builds; the backend refuses them
+  // in a release build too (#7672).
+  const branchBuildsAllowed = detectedInfo?.branchBuildsAllowed ?? false;
   // No build is released for an unsupported host: the network sources have
   // nothing to fetch until the user picks a build for another processor by
   // hand (#6793). Why, said in place on each.
@@ -260,14 +267,18 @@ export function AgentSetupDialog({
         // source that can work, so the dialog opens on it (#6793).
         setBinarySource("local");
         setFocusLocalPath(true);
-      } else if (archInfo.buildBranch) {
+      } else if (archInfo.buildBranch && archInfo.branchBuildsAllowed) {
         setBinarySource("branch");
       }
       // A setup started before in this session: open on what it was started
       // with (#7326), so "Set up again" is not a form to fill in again.
       const previous = previousAgentSetupChoices(agent.id);
       if (previous) {
-        if (previous.binarySource === "local" || isKnownSuffix(archInfo.archSuffix)) {
+        const sourceOffered = previous.binarySource !== "branch" || archInfo.branchBuildsAllowed;
+        if (
+          sourceOffered &&
+          (previous.binarySource === "local" || isKnownSuffix(archInfo.archSuffix))
+        ) {
           setBinarySource(previous.binarySource);
         }
         if (previous.branchName) setBranchName(previous.branchName);
@@ -293,6 +304,11 @@ export function AgentSetupDialog({
     localPathRef.current?.focus();
     setFocusLocalPath(false);
   }, [focusLocalPath, phase.kind, binarySource]);
+
+  // Picking another source drops the local file's confirmation (#7672).
+  useEffect(() => {
+    setAllowUnverified(false);
+  }, [binarySource]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -337,7 +353,8 @@ export function AgentSetupDialog({
   const handleSetup = useCallback(async () => {
     if (!configRef.current || phase.kind !== "ready") return;
     if (binarySource === "local" && !localBinaryPath) return;
-    if (binarySource === "branch" && !branchName.trim()) return;
+    if (binarySource === "branch" && (!branchBuildsAllowed || !branchName.trim())) return;
+    if (binarySource === "local" && !allowUnverified) return;
     if (binarySource !== "local" && selectedArch === null) return;
     if (mismatchedBuild !== null && !allowMismatch) return;
 
@@ -490,6 +507,8 @@ export function AgentSetupDialog({
     allowMismatch,
     isWindows,
     binarySource,
+    branchBuildsAllowed,
+    allowUnverified,
     branchName,
     localBinaryPath,
     remotePath,
@@ -562,14 +581,20 @@ export function AgentSetupDialog({
           </Button>
         </div>
       )}
+      {binarySource === "local" && localBinaryPath && (
+        <AgentSetupUnverifiedNotice
+          allowUnverified={allowUnverified}
+          onAllowUnverifiedChange={setAllowUnverified}
+        />
+      )}
     </SourceOption>
   );
 
   const isSubmitDisabled =
     loading ||
     phase.kind !== "ready" ||
-    (binarySource === "local" && !localBinaryPath) ||
-    (binarySource === "branch" && !branchName.trim()) ||
+    (binarySource === "local" && (!localBinaryPath || !allowUnverified)) ||
+    (binarySource === "branch" && (!branchBuildsAllowed || !branchName.trim())) ||
     (binarySource !== "local" && selectedArch === null) ||
     (mismatchedBuild !== null && !allowMismatch);
 
@@ -731,24 +756,26 @@ export function AgentSetupDialog({
                   {effectiveDownloadUrl && <AgentSetupUrl url={effectiveDownloadUrl} />}
                 </SourceOption>
 
-                <SourceOption
-                  value="branch"
-                  selected={binarySource === "branch"}
-                  label="Branch build"
-                  disabledReason={networkSourcesReason}
-                >
-                  {binarySource === "branch" && (
-                    <>
-                      <Input
-                        value={branchName}
-                        onChange={(e) => setBranchName(e.target.value)}
-                        placeholder="e.g. feature/666-my-branch"
-                        data-testid="agent-setup-branch-name"
-                      />
-                      {branchBuildUrl && <AgentSetupUrl url={branchBuildUrl} />}
-                    </>
-                  )}
-                </SourceOption>
+                {branchBuildsAllowed && (
+                  <SourceOption
+                    value="branch"
+                    selected={binarySource === "branch"}
+                    label="Branch build"
+                    disabledReason={networkSourcesReason}
+                  >
+                    {binarySource === "branch" && (
+                      <>
+                        <Input
+                          value={branchName}
+                          onChange={(e) => setBranchName(e.target.value)}
+                          placeholder="e.g. feature/666-my-branch"
+                          data-testid="agent-setup-branch-name"
+                        />
+                        {branchBuildUrl && <AgentSetupUrl url={branchBuildUrl} />}
+                      </>
+                    )}
+                  </SourceOption>
+                )}
 
                 {!hostUnsupported && localOption}
               </RadioGroup>
