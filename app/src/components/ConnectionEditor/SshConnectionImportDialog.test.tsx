@@ -114,4 +114,28 @@ describe("SshConnectionImportDialog", () => {
 
     expect(document.querySelector('[data-testid="ssh-connection-import-error"]')).toBeTruthy();
   });
+
+  it("shows the directives a host loses on import beside it (#7756)", async () => {
+    mockedImport.mockResolvedValue([
+      {
+        name: "multi",
+        host: "multi.internal",
+        port: 22,
+        username: "alice",
+        authMethod: "key",
+        keyPath: "/home/me/.ssh/id_first",
+        proxyJump: [],
+        warnings: [
+          {
+            directive: "IdentityFile",
+            message: "Only the first IdentityFile is used; id_second is not offered.",
+          },
+        ],
+      },
+    ]);
+    render(<SshConnectionImportDialog open onOpenChange={() => {}} onImport={() => {}} />);
+    await flush();
+    const warnings = document.querySelector('[data-testid="ssh-config-import-warnings-multi"]');
+    expect(warnings?.textContent).toContain("Only the first IdentityFile is used");
+  });
 });

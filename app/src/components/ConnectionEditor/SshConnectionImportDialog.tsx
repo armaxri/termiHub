@@ -4,6 +4,7 @@ import { Modal, EmptyState } from "@/components/ui";
 import type { JumpHostConfig, SshConfigImportConnection } from "@/types/connection";
 import { importSshConfigConnections } from "@/services/api";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { SshConfigImportWarnings } from "./SshConfigImportWarnings";
 import "./SshConfigImportDialog.css";
 
 interface SshConnectionImportDialogProps {
@@ -122,6 +123,7 @@ export function SshConnectionImportDialog({
                     {targetSummary(conn)}
                     {chainSuffix(conn.proxyJump)}
                   </span>
+                  <SshConfigImportWarnings connection={conn} />
                 </span>
               </button>
             </li>

@@ -103,6 +103,12 @@ export type { SshConfigImportHost } from "./generated/SshConfigImportHost";
  * (`commands/ssh_config_import.rs`) via ts-rs.
  */
 export type { SshConfigImportConnection } from "./generated/SshConfigImportConnection";
+/**
+ * A directive an imported `~/.ssh/config` host uses that the connection cannot
+ * carry (#7756), shown on the host in the import preview. Generated from the
+ * Rust `ImportWarning` (`commands/ssh_config_import.rs`) via ts-rs.
+ */
+export type { SshConfigImportWarning } from "./generated/SshConfigImportWarning";
 
 /**
  * One host parsed from a CSV / simple inventory file (#1961), offered to the
