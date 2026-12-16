@@ -1574,3 +1574,71 @@ async fn a_request_without_paging_keeps_the_whole_listing_contract() {
     assert!(r["result"].get("next_cursor").is_none(), "{}", head(&r));
     assert_eq!(r["result"]["entries"].as_array().unwrap().len(), 5_001);
 }
+
+/// The dispatcher's own debug log never carries a file's bytes, written or
+/// read (#7729): `call_raw` logs every request and response it handles.
+#[tokio::test]
+async fn the_dispatcher_debug_log_never_carries_file_bytes() {
+    const SECRET: &[u8] = b"-----BEGIN OPENSSH PRIVATE KEY----- hunter2";
+    let sessions = FilesSessionManager::new();
+    sessions.script("ssh-session", Ok(FakeBrowser::new("ssh")));
+    let handler = handler_with(sessions).await;
+
+    let capture = crate::io::log_redaction::tests::DebugCapture::start();
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_WRITE,
+        json!({"connection_id": "ssh-session", "path": "/k", "data": b64(SECRET)}),
+        2,
+    )
+    .await;
+    assert!(r.get("error").is_none(), "{r}");
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_READ,
+        json!({"connection_id": "ssh-session", "path": "/k"}),
+        3,
+    )
+    .await;
+    assert_eq!(r["result"]["data"], b64(SECRET), "{r}");
+    let output = capture.output();
+
+    assert!(output.contains("Dispatching"), "request logged: {output}");
+    assert!(output.contains("Response"), "response logged: {output}");
+    assert!(!output.contains(&b64(SECRET)), "base64 logged: {output}");
+    assert!(!output.contains("hunter2"), "bytes logged: {output}");
+}
+
+/// A method name spelled with JSON escapes still names a file write or read,
+/// so its bytes stay out of the dispatcher's debug log too (#7781).
+#[tokio::test]
+async fn the_dispatcher_debug_log_never_carries_file_bytes_for_escaped_methods() {
+    const SECRET: &[u8] = b"-----BEGIN OPENSSH PRIVATE KEY----- hunter2";
+    let sessions = FilesSessionManager::new();
+    sessions.script("ssh-session", Ok(FakeBrowser::new("ssh")));
+    let handler = handler_with(sessions).await;
+    let escape = |method: &str| method.replace('.', "\\u002e");
+
+    let capture = crate::io::log_redaction::tests::DebugCapture::start();
+    let write = format!(
+        r#"{{"jsonrpc":"2.0","id":2,"method":"{}","params":{{"connection_id":"ssh-session","path":"/k","data":"{}"}}}}"#,
+        escape(pm::CONNECTION_FILES_WRITE),
+        b64(SECRET)
+    );
+    let (r, _) = handler.call_raw(&write).await;
+    let r: Value = serde_json::from_str(&r).unwrap();
+    assert!(r.get("error").is_none(), "{r}");
+    let read = format!(
+        r#"{{"jsonrpc":"2.0","id":3,"method":"{}","params":{{"connection_id":"ssh-session","path":"/k"}}}}"#,
+        escape(pm::CONNECTION_FILES_READ)
+    );
+    let (r, _) = handler.call_raw(&read).await;
+    let r: Value = serde_json::from_str(&r).unwrap();
+    assert_eq!(r["result"]["data"], b64(SECRET), "{r}");
+    let output = capture.output();
+
+    assert!(output.contains("Dispatching"), "request logged: {output}");
+    assert!(output.contains("Response"), "response logged: {output}");
+    assert!(!output.contains(&b64(SECRET)), "base64 logged: {output}");
+    assert!(!output.contains("hunter2"), "bytes logged: {output}");
+}

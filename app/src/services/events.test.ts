@@ -133,11 +133,17 @@ describe("events service", () => {
       const callback = vi.fn();
       await onVscodeEditComplete(callback);
 
-      capturedHandler!({
-        payload: { remotePath: "/remote/file.txt", success: true, error: null },
-      });
+      const payload = {
+        editId: "e1",
+        remotePath: "/remote/file.txt",
+        success: true,
+        outcome: "saved",
+        error: null,
+        localPath: null,
+      };
+      capturedHandler!({ payload });
 
-      expect(callback).toHaveBeenCalledWith("/remote/file.txt", true, null);
+      expect(callback).toHaveBeenCalledWith(payload);
     });
 
     it("calls callback with error payload", async () => {
@@ -150,11 +156,18 @@ describe("events service", () => {
       const callback = vi.fn();
       await onVscodeEditComplete(callback);
 
-      capturedHandler!({
-        payload: { remotePath: "/remote/file.txt", success: false, error: "Upload failed" },
-      });
+      // A failed upload names the kept copy (#7726).
+      const payload = {
+        editId: "e1",
+        remotePath: "/remote/file.txt",
+        success: false,
+        outcome: "failed",
+        error: "Upload failed",
+        localPath: "/cache/termihub/vscode-edit/e1/file.txt",
+      };
+      capturedHandler!({ payload });
 
-      expect(callback).toHaveBeenCalledWith("/remote/file.txt", false, "Upload failed");
+      expect(callback).toHaveBeenCalledWith(payload);
     });
   });
 

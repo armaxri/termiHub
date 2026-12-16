@@ -13,15 +13,11 @@ set -e
 
 BINARY_SRC="__BINARY_SRC__"
 INSTALL_PATH="__INSTALL_PATH__"
-INSTALL_SERVICE=__INSTALL_SERVICE__
-UNIT_DIR=/etc/systemd/system
 
 # Exit codes the setup tab reads (agentSetupTabNotice).
 EXIT_PREVIOUS_KEPT=__EXIT_PREVIOUS_KEPT__
-EXIT_SERVICE_FAILED=__EXIT_SERVICE_FAILED__
 
 SUDO=""
-SERVICE_SUDO=""
 REASON=""
 TARGET=""
 NEW=""
@@ -30,13 +26,7 @@ NEW_SUM=""
 HAD_AGENT=false
 OWN_PREVIOUS=false
 SWAPPED=false
-VERIFIED=false
 DONE=false
-SERVICE_CHANGING=false
-SERVICE_WAS_ACTIVE=false
-SERVICE_WAS_ENABLED=false
-UNIT=""
-UNIT_OLD=""
 
 # --- Helpers ---
 # Plain ASCII markers printed with printf only: `echo` does not expand escapes
@@ -154,23 +144,8 @@ roll_back() {
     fi
 }
 
-# Undo a half-made service change; the service itself is restarted afterwards.
-undo_service() {
-    [ "$SERVICE_CHANGING" = true ] || return 0
-    if [ "$SERVICE_WAS_ACTIVE" = false ]; then
-        $SERVICE_SUDO systemctl stop termihub-agent 2>/dev/null
-    fi
-    if [ "$SERVICE_WAS_ENABLED" = false ]; then
-        $SERVICE_SUDO systemctl disable --quiet termihub-agent 2>/dev/null
-    fi
-    if [ -f "$UNIT_OLD" ]; then
-        $SERVICE_SUDO mv -f "$UNIT_OLD" "$UNIT"
-    else
-        $SERVICE_SUDO rm -f "$UNIT"
-    fi
-    $SERVICE_SUDO rm -f "$UNIT.new.$$"
-    $SERVICE_SUDO systemctl daemon-reload 2>/dev/null
-}
+# The removal of the root service of earlier setups (agent_legacy_service.sh).
+__LEGACY_SERVICE__
 
 # Runs on every exit. It removes the script itself, a leftover upload and its
 # private upload dir, so the command typed into the terminal stays one short
@@ -187,19 +162,11 @@ finish() {
     fi
     code=$status
     if [ "$status" -ne 0 ]; then
-        undo_service
-        if [ "$VERIFIED" = true ] && [ "$SERVICE_WAS_ACTIVE" = false ]; then
-            status=$EXIT_SERVICE_FAILED
+        roll_back
+        if [ "$HAD_AGENT" = true ] && starts_surely "$TARGET"; then
+            status=$EXIT_PREVIOUS_KEPT
         else
-            roll_back
-            if [ "$SERVICE_CHANGING" = true ]; then
-                $SERVICE_SUDO systemctl restart termihub-agent
-            fi
-            if [ "$HAD_AGENT" = true ] && starts_surely "$TARGET"; then
-                status=$EXIT_PREVIOUS_KEPT
-            else
-                status=1
-            fi
+            status=1
         fi
     fi
     if [ -n "$NEW" ]; then
@@ -214,15 +181,11 @@ finish() {
             fi
         fi
     fi
-    if [ -n "$UNIT_OLD" ] && [ -e "$UNIT_OLD" ]; then
-        $SERVICE_SUDO rm -f "$UNIT_OLD"
-    fi
     rm -f "$BINARY_SRC" "$0" 2>/dev/null
     rmdir "${0%/*}" 2>/dev/null
     case "$status" in
         0) ;;
         "$EXIT_PREVIOUS_KEPT") say "[ok] The previous agent is still in place and starts." ;;
-        "$EXIT_SERVICE_FAILED") say "[ok] The new agent itself is installed and starts." ;;
     esac
     if [ "$status" -ne 0 ]; then
         say ""
@@ -418,10 +381,7 @@ if ! starts_surely "$INSTALL_PATH"; then
     fail "The installed agent at $INSTALL_PATH does not start."
 fi
 #@
-if [ "$INSTALL_SERVICE" != true ]; then
-    DONE=true
-fi
-VERIFIED=true
+DONE=true
 VERSION=${VERSION_LINE#termihub-agent }
 VERSION=${VERSION#v}
 # A branch build reports "0.1.0 (branch: develop)": show it as "v0.1.0 (develop)".
@@ -434,49 +394,16 @@ case "$VERSION" in
 esac
 say "[ok] $VERSION_LINE"
 
-# --- Step 9: Optional systemd service ---
-# Restarted only now that the agent is proven. A service that ran before runs
-# again after a failure, with the agent and the unit it had.
-if [ "$INSTALL_SERVICE" = true ]; then
-    say "[..] Installing the systemd service termihub-agent"
-    if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
-        SERVICE_SUDO="sudo"
-    fi
-    UNIT="$UNIT_DIR/termihub-agent.service"
-    # Of setups that were killed here.
-    for STALE in "$UNIT".new.* "$UNIT".previous.*; do
-        [ ! -f "$STALE" ] || $SERVICE_SUDO rm -f "$STALE"
-    done
-    if systemctl is-active --quiet termihub-agent 2>/dev/null; then
-        SERVICE_WAS_ACTIVE=true
-    fi
-    if systemctl is-enabled --quiet termihub-agent 2>/dev/null; then
-        SERVICE_WAS_ENABLED=true
-    fi
-    if [ -f "$UNIT" ]; then
-        UNIT_OLD="$UNIT.previous.$$"
-        $SERVICE_SUDO cp -p "$UNIT" "$UNIT_OLD" || fail "The service could not be changed."
-    fi
-    #@
-    SERVICE_CHANGING=true
-    printf '[Unit]\nDescription=termiHub Agent\nAfter=network.target\n\n[Service]\nExecStart=%s --listen 127.0.0.1:7685\nRestart=on-failure\n\n[Install]\nWantedBy=multi-user.target\n' "$INSTALL_PATH" |
-        $SERVICE_SUDO tee "$UNIT.new.$$" >/dev/null || fail "The service could not be written."
-    #@
-    $SERVICE_SUDO mv -f "$UNIT.new.$$" "$UNIT" || fail "The service could not be written."
-    #@
-    $SERVICE_SUDO systemctl daemon-reload || fail "The service could not be registered."
-    say "[ok] Service registered"
-    #@
-    $SERVICE_SUDO systemctl enable --quiet termihub-agent || fail "The service could not be enabled."
-    say "[ok] Service enabled"
-    #@
-    $SERVICE_SUDO systemctl restart termihub-agent || fail "The service could not be started."
-    sleep 1
-    systemctl is-active --quiet termihub-agent || fail "The service did not keep running."
-    say "[ok] Service started"
-    #@
-    DONE=true
+# --- Step 9: Remove the root service of earlier setups (#7662) ---
+# The agent is installed by now: this never fails the setup. sudo may ask for
+# the password here, in the setup tab.
+# shellcheck disable=SC2034 # read by remove_legacy_service, filled in above
+if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+    LEGACY_SUDO="sudo"
+else
+    LEGACY_SUDO=""
 fi
+remove_legacy_service || true
 
 # The summary names the path home-relative; the full one is printed above.
 SHOWN_PATH=$INSTALL_PATH

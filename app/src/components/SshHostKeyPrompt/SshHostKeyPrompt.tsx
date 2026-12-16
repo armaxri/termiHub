@@ -8,6 +8,18 @@ import { collectLiveTabs } from "@/store/layoutHelpers";
 import { promptConnectionName } from "@/utils/promptOwner";
 import { hostKeyChanges } from "@/utils/hostKeyChanges";
 import { hostKeyRoleText } from "@/utils/hostKeyRole";
+import { t } from "@/i18n/catalog";
+import type { HostKeySource } from "@/types/generated/HostKeySource";
+
+/**
+ * Label for a previously-trusted key, naming where it is recorded (#7755) so a
+ * key termiHub remembers but `~/.ssh/known_hosts` replaced reads clearly.
+ */
+function priorKeyLabel(source: HostKeySource | undefined): string {
+  if (source === "termihub") return "Remembered in termiHub";
+  if (source === "knownHosts") return "In known_hosts";
+  return "Previously trusted";
+}
 
 /**
  * Global interactive SSH host-key trust dialog (#1959) — the terminal analogue
@@ -43,6 +55,15 @@ import { hostKeyRoleText } from "@/utils/hostKeyRole";
  * four-character pieces, each with a block glyph drawn from it, and the dialog
  * says in words what changed (#5862). First contact shows the glyph
  * too (#6699). Every fingerprint is shown in full, wrapped, never cut.
+ *
+ * A host that `~/.ssh/known_hosts` records only under other key types
+ * (`other_key_type`, #7768) gets the same changed-key dialog and warning, but
+ * says, as OpenSSH does, that keys of a different type are already known,
+ * naming the recorded type(s) and the presented one.
+ *
+ * A host that a `known_hosts` `@cert-authority` line covers (`cert_authority`,
+ * #7769) gets a neutral note: its administrator uses SSH host certificates,
+ * which termiHub does not check yet, so the user compares the fingerprint.
  *
  * On a jump-host connect the backend says where the host sits on the path
  * (`role`, #6968); a "Via" row then reads "Jump host 1 of 2", so a bastion that
@@ -118,7 +139,7 @@ export function SshHostKeyPrompt() {
         ...priorKeys.map((key, i): TrustFact => {
           const testId = `ssh-hostkey-prev-fingerprint${i === 0 ? "" : `-${i}`}`;
           return {
-            label: "Previously trusted",
+            label: priorKeyLabel(key.source),
             value: key.fingerprint,
             detail: key.key_type ?? undefined,
             detailTestId: `${testId}-type`,
@@ -160,11 +181,18 @@ export function SshHostKeyPrompt() {
       unknownTitle="Unknown host key"
       changedTitle="Host key changed"
       unknownLead="The SSH server presented a host key that is not yet trusted for:"
-      changedLead="The SSH server presented a different host key than the one you trusted for:"
+      changedLead={
+        current?.other_key_type
+          ? t("sshHostKey.otherType.lead")
+          : "The SSH server presented a different host key than the one you trusted for:"
+      }
       changedWarningSubject="host key for this server"
       facts={facts}
       changes={current ? hostKeyChanges(current) : []}
       changesTestId="ssh-hostkey-changes"
+      notice={current?.cert_authority ? t("sshHostKey.certAuthority.notice") : undefined}
+      noticeDetail={current?.cert_authority ? t("sshHostKey.certAuthority.detail") : undefined}
+      noticeTestId="ssh-hostkey-cert-authority"
       onReject={() => decide(false, false)}
       onAcceptOnce={() => decide(true, false)}
       onAcceptForHost={() => decide(true, true)}

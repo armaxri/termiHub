@@ -121,6 +121,7 @@ describe("X11ForwardingChip", () => {
       ["failed", "untrustedXauthMissing", "xauth, which is not installed", "Install xauth"],
       ["failed", "untrustedXauthFailed", "xauth could not create", "local X server is running"],
       ["failed", "fallbackFailed", "fallback could not start", "Set X11Forwarding yes"],
+      ["failed", "fallbackOff", "X11 fallback is off", "X11 fallback forwarding"],
     ];
 
     it.each(CASES)("shows the %s / %s reason and its fix", (mode, reason, why, fix) => {

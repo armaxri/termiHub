@@ -496,6 +496,24 @@ const en = {
   // A telnet password travels in clear text (#5749).
   "passwordPrompt.unencrypted": "Telnet sends this password unencrypted.",
 
+  // ── SSH host-key prompt: a host known under another key type (#7768) ─────
+  // OpenSSH's "keys of a different type are already known for this host":
+  // the changed-key dialog names the recorded type(s) and the presented one.
+  "sshHostKey.otherType.lead":
+    "Keys of a different type are already known for this host. The SSH server presented a key of a new type for:",
+  "sshHostKey.otherType.recorded":
+    "Keys of a different type are already known for this host: {types}.",
+  "sshHostKey.otherType.recordedUnnamed":
+    "Keys of a different type are already known for this host.",
+  "sshHostKey.otherType.presented":
+    "The server now presents an {type} key, which is not on record.",
+  // ── SSH host-key prompt: known_hosts trusts a CA for the host (#7769) ──
+  // An @cert-authority line covers the host; termiHub does not verify host
+  // certificates, so the plain key is checked and the user compares it.
+  "sshHostKey.certAuthority.notice":
+    "Your known_hosts trusts a certificate authority for this host, so its administrator uses SSH host certificates.",
+  "sshHostKey.certAuthority.detail":
+    "termiHub does not check host certificates yet. Compare the fingerprint with the one your administrator reports.",
   // ── Unencrypted session marker (#5749) ───────────────────────────────────
   // A state badge on telnet tabs and in the status-bar telnet chip.
   "session.unencrypted.badge": "Unencrypted",
@@ -1761,6 +1779,8 @@ const en = {
   "terminalToolbar.broadcast.stop": "Stop broadcast",
   "terminalToolbar.logging.start": "Log session output",
   "terminalToolbar.logging.stop": "Stop logging output",
+  // The transcript holds secrets the session printed, too (#7761).
+  "terminalToolbar.logging.description": "Saves everything the session prints to a file",
   "terminalToolbar.record.start": "Record automation",
   "terminalToolbar.record.stop": "Stop recording",
   "terminalToolbar.play.start": "Run automation…",

@@ -6,6 +6,7 @@ import { Button } from "./Button";
 import { toast } from "./Toast";
 import { FingerprintGlyph } from "./FingerprintGlyph";
 import { FingerprintText, fingerprintChunks, fingerprintGroups } from "./FingerprintText";
+import { InlineStatus } from "./InlineStatus";
 import { ICON_SIZE } from "./iconSize";
 import "./ui.css";
 
@@ -87,6 +88,16 @@ export interface TrustPromptProps {
   changes?: string[];
   /** `data-testid` for the {@link changes} list. */
   changesTestId?: string;
+  /**
+   * A neutral note under the lead, for either identity, e.g. that known_hosts
+   * trusts a certificate authority termiHub cannot check (#7769). Rendered as
+   * an info {@link InlineStatus}; nothing when absent.
+   */
+  notice?: string;
+  /** The quieter second part of the {@link notice}. */
+  noticeDetail?: string;
+  /** `data-testid` for the {@link notice}. */
+  noticeTestId?: string;
   /** Reject the identity and abort — also the ESC / scrim / close default. */
   onReject: () => void;
   /** Accept for this session only. */
@@ -156,6 +167,9 @@ export function TrustPrompt({
   facts,
   changes,
   changesTestId,
+  notice,
+  noticeDetail,
+  noticeTestId,
   onReject,
   onAcceptOnce,
   onAcceptForHost,
@@ -296,6 +310,9 @@ export function TrustPrompt({
           </div>
         )}
         <p className="ui-trust-prompt__lead">{changed ? changedLead : unknownLead}</p>
+        {notice && (
+          <InlineStatus kind="info" message={notice} detail={noticeDetail} testId={noticeTestId} />
+        )}
         <dl className="ui-trust-prompt__facts">
           {facts.map((fact, i) => (
             <Fragment key={fact.testId ?? `${fact.label}-${i}`}>

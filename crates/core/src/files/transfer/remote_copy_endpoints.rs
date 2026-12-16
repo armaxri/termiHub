@@ -157,6 +157,18 @@ mod sftp {
                 .map(|file| Box::new(file) as Box<dyn CopyWriter>)
                 .map_err(|e| OpenError::Failed(format!("create destination file: {e}")))
         }
+
+        async fn mode(&self, path: &str) -> Option<u32> {
+            self.channel.remote_mode(path).await
+        }
+
+        async fn make_private(&self, path: &str) -> Result<(), FileError> {
+            self.channel.make_private(path).await
+        }
+
+        async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
+            self.channel.set_mode(path, mode).await
+        }
     }
 
     #[async_trait]
@@ -333,6 +345,18 @@ mod docker {
                 .map(|w| Box::new(w) as Box<dyn CopyWriter>)
                 .map_err(|e| OpenError::Failed(format!("open container file: {e}")))
         }
+
+        async fn mode(&self, path: &str) -> Option<u32> {
+            self.target.mode(path).await
+        }
+
+        async fn make_private(&self, path: &str) -> Result<(), FileError> {
+            self.target.make_private(path).await
+        }
+
+        async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
+            self.target.set_mode(path, mode).await
+        }
     }
 
     #[async_trait]
@@ -373,7 +397,9 @@ mod ranged {
     use tracing::debug;
 
     use super::*;
-    use crate::files::transfer::ranged::{remote_fingerprint, RangedTransferTarget};
+    use crate::files::transfer::ranged::{
+        entry_mode, make_private, remote_fingerprint, RangedTransferTarget,
+    };
     use crate::files::MAX_RANGE_BYTES;
 
     /// One slice request in flight.
@@ -513,6 +539,18 @@ mod ranged {
                 in_flight: None,
                 created: offset > 0,
             }))
+        }
+
+        async fn mode(&self, path: &str) -> Option<u32> {
+            entry_mode(&self.target.stat(path).await.ok()?)
+        }
+
+        async fn make_private(&self, path: &str) -> Result<(), FileError> {
+            make_private(self.target.as_ref(), path).await
+        }
+
+        async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
+            self.target.set_mode(path, mode).await
         }
     }
 

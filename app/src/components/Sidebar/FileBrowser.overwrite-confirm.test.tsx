@@ -234,7 +234,11 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       expect(dialog()).toBeNull();
       expect(mockedInvoke).toHaveBeenCalledWith(
         "local_copy_start",
-        expect.objectContaining({ srcPath: "/tmp/new.txt", destPath: "/home/new.txt" })
+        expect.objectContaining({
+          srcPath: "/tmp/new.txt",
+          destPath: "/home/new.txt",
+          overwrite: false,
+        })
       );
     });
 
@@ -253,7 +257,12 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       await click(byTestId("file-move-conflict-confirm"));
       expect(mockedInvoke).toHaveBeenCalledWith(
         "local_copy_start",
-        expect.objectContaining({ srcPath: "/tmp/notes.txt", destPath: "/home/notes.txt" })
+        // Only the confirmed Replace writes over the file (#7743).
+        expect.objectContaining({
+          srcPath: "/tmp/notes.txt",
+          destPath: "/home/notes.txt",
+          overwrite: true,
+        })
       );
     });
 
@@ -263,7 +272,11 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       await click(byTestId("file-move-conflict-alternate"));
       expect(mockedInvoke).toHaveBeenCalledWith(
         "local_copy_start",
-        expect.objectContaining({ srcPath: "/tmp/notes.txt", destPath: "/home/notes (1).txt" })
+        expect.objectContaining({
+          srcPath: "/tmp/notes.txt",
+          destPath: "/home/notes (1).txt",
+          overwrite: false,
+        })
       );
     });
 

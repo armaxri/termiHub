@@ -173,6 +173,25 @@ describe("SshHostKeyPrompt", () => {
     expect(fp?.previousElementSibling?.textContent).toBe("Fingerprint");
   });
 
+  it("names both trust sources when known_hosts contradicts a remembered key (#7755)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire({
+      ...changedWithPriorPrompt,
+      prompt_id: "p-7755",
+      previous_keys: [
+        { key_type: null, fingerprint: "SHA256:99887766", source: "termihub" },
+        { key_type: "ssh-ed25519", fingerprint: "SHA256:AABBCCDD", source: "knownHosts" },
+      ],
+    });
+    const remembered = document.querySelector('[data-testid="ssh-hostkey-prev-fingerprint"]');
+    const recorded = document.querySelector('[data-testid="ssh-hostkey-prev-fingerprint-1"]');
+    expect(remembered?.previousElementSibling?.textContent).toBe("Remembered in termiHub");
+    expect(recorded?.previousElementSibling?.textContent).toBe("In known_hosts");
+    expect(document.querySelector('[data-testid="ssh-hostkey-changes"]')?.textContent).toContain(
+      "termiHub remembers this key"
+    );
+  });
+
   it("renders previously-trusted and new fingerprints side-by-side when a prior is present", async () => {
     render(<SshHostKeyPrompt />);
     await fire(changedWithPriorPrompt);
@@ -494,6 +513,52 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
     const text = (id: string) => q(id)?.querySelector(".ui-trust-prompt__fingerprint")?.textContent;
     expect(text("ssh-hostkey-prev-fingerprint")).toBe(prior);
     expect(text("ssh-hostkey-fingerprint")).toBe(next);
+  });
+
+  it("says keys of a different type are known, naming both, and keeps the warning (#7768)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire({
+      ...changedPrompt,
+      key_type: "ssh-ed25519",
+      previous_keys: [{ key_type: "ssh-rsa", fingerprint: "SHA256:AABBCCDD" }],
+      other_key_type: true,
+    });
+    const dialog = q("ssh-hostkey-prompt")?.textContent ?? "";
+    expect(dialog).toContain("Keys of a different type are already known for this host");
+    expect(dialog).not.toContain("a different host key than the one you trusted");
+    const changes = q("ssh-hostkey-changes")?.textContent ?? "";
+    expect(changes).toContain("already known for this host: ssh-rsa.");
+    expect(changes).toContain("now presents an ssh-ed25519 key");
+    expect(changes).not.toContain("The fingerprint is different");
+    expect(q("ssh-hostkey-mitm-warning")).not.toBeNull();
+    expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Replace trusted key");
+  });
+
+  it("keeps the changed-key copy for a same-type key change (#7768)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire(changedWithPriorPrompt);
+    const dialog = q("ssh-hostkey-prompt")?.textContent ?? "";
+    expect(dialog).toContain("a different host key than the one you trusted");
+    expect(dialog).not.toContain("Keys of a different type");
+  });
+
+  it("says known_hosts trusts a CA for the host and termiHub does not check certificates (#7769)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire({ ...unknownPrompt, cert_authority: true });
+    const notice = q("ssh-hostkey-cert-authority")?.textContent ?? "";
+    expect(notice).toContain("certificate authority");
+    expect(notice).toContain("SSH host certificates");
+    expect(notice).toContain("does not check host certificates yet");
+    expect(notice).toContain("Compare the fingerprint");
+    // Still a first-contact prompt: no MITM warning.
+    expect(q("ssh-hostkey-mitm-warning")).toBeNull();
+    expect(q("ssh-hostkey-fingerprint")).not.toBeNull();
+  });
+
+  it("shows no CA notice for a plain first contact (#7769)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire(unknownPrompt);
+    expect(q("ssh-hostkey-cert-authority")).toBeNull();
   });
 
   it("shows the glyph but no change list on first contact (#6699)", async () => {

@@ -31,7 +31,7 @@
 //! security-critical desktop client registers a trust-on-first-use verifier
 //! that additionally prompts the user, so it can accept new hosts interactively.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
@@ -49,79 +49,129 @@ pub fn key_algorithm(key: &russh::keys::PublicKey) -> String {
     key.algorithm().as_str().to_string()
 }
 
-/// The verdict of consulting the host's own OpenSSH `~/.ssh/known_hosts` file
-/// for a presented server key (#1969).
+/// The verdict of consulting the OpenSSH known_hosts files (the user's
+/// `~/.ssh/known_hosts`, then the system-wide `ssh_known_hosts`) for a
+/// presented server key (#1969, #7754).
 ///
 /// This is the trust source honoured everywhere: the desktop accepts a `Match`
 /// silently (exactly as `ssh` would), and the headless default policy trusts a
-/// `Match` and refuses anything else. `Changed` is the possible-MITM case — the
-/// host is recorded but with a *different* key — and must never be quietly
-/// accepted.
+/// `Match` and refuses anything else. `Changed` and `KnownOtherAlgorithm` are
+/// the possible-MITM cases and must never be quietly accepted; `Revoked` is
+/// refused before anybody is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KnownHostsStatus {
     /// The presented key matches an entry for this host — already trusted.
     Match,
-    /// The host is recorded, but with a **different** key (possible MITM).
+    /// The host is recorded, but with a **different** key of the same
+    /// algorithm (possible MITM).
     Changed,
-    /// The host is not recorded, no `known_hosts` file exists, or the file
-    /// could not be consulted — the file cannot vouch for this key.
+    /// The host is not recorded or no known_hosts file exists — the files
+    /// cannot vouch for this key.
     Unknown,
+    /// The presented key is marked `@revoked` for this host (#7754). It must be
+    /// refused outright: never offered for acceptance, never remembered.
+    Revoked,
+    /// The host is recorded only with keys of **other** algorithms (#7754).
+    /// OpenSSH says "keys of a different type are already known"; this is
+    /// warned about like a changed key, never treated as first contact.
+    KnownOtherAlgorithm,
 }
 
-/// Consult the host's OpenSSH `~/.ssh/known_hosts` for a presented server key.
-///
-/// A key already recorded there is trusted by every path; a *changed* key is
-/// flagged (never silently accepted); anything else — unknown host, missing
-/// file, or a read/parse error — is [`KnownHostsStatus::Unknown`]. An empty host
-/// (never expected from a real connect) is treated as `Unknown`. A test-bridge
-/// build may redirect the file with [`set_known_hosts_file_override`].
+impl KnownHostsStatus {
+    /// Whether a prompt must warn as for a changed key (possible MITM) rather
+    /// than offer first contact: a changed key, or a host known only under
+    /// another key algorithm (#7754).
+    pub fn warns_as_changed(self) -> bool {
+        matches!(self, Self::Changed | Self::KnownOtherAlgorithm)
+    }
+
+    /// Whether the key is refused before any verifier or prompt is consulted:
+    /// a key the user revoked (#7754).
+    pub fn refuses_outright(self) -> bool {
+        matches!(self, Self::Revoked)
+    }
+}
+
+/// What the known_hosts files say about a presented key: the
+/// [`status`](Self::status) and, when the key would replace recorded keys
+/// ([`KnownHostsStatus::Changed`] or [`KnownHostsStatus::KnownOtherAlgorithm`]),
+/// those [`previous`](Self::previous) keys, so a prompt can show them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownHostsVerdict {
+    /// The verdict for the presented key.
+    pub status: KnownHostsStatus,
+    /// The recorded keys the presented one would replace; empty otherwise.
+    pub previous: Vec<RecordedHostKey>,
+    /// Whether an `@cert-authority` line in known_hosts covers this host
+    /// (#7769): its admin uses SSH host certificates, which termiHub does not
+    /// verify, so the plain key is checked and a prompt says so. Never set for
+    /// [`KnownHostsStatus::Match`] or [`KnownHostsStatus::Revoked`].
+    pub cert_authority: bool,
+}
+
+/// Consult the known_hosts files for a presented server key (#1969, #7754):
+/// `~/.ssh/known_hosts`, then the system-wide file
+/// (`/etc/ssh/ssh_known_hosts`, `%ProgramData%\ssh\ssh_known_hosts` on
+/// Windows), both read-only. Lines that cannot be read are skipped with a log.
+/// An empty host (never expected from a real connect) is `Unknown`. A
+/// test-bridge build may redirect the lookup with
+/// [`set_known_hosts_file_override`].
+pub fn lookup_system_known_hosts(
+    host: &str,
+    port: u16,
+    key: &russh::keys::PublicKey,
+) -> KnownHostsVerdict {
+    super::known_hosts::lookup(host, port, key, &system_known_hosts_files())
+}
+
+/// The [`KnownHostsStatus`] part of [`lookup_system_known_hosts`].
 pub fn check_system_known_hosts(
     host: &str,
     port: u16,
     key: &russh::keys::PublicKey,
 ) -> KnownHostsStatus {
-    check_known_hosts_in(
-        host,
-        port,
-        key,
-        KNOWN_HOSTS_FILE_OVERRIDE.get().map(PathBuf::as_path),
-    )
+    lookup_system_known_hosts(host, port, key).status
 }
 
-/// A replacement for `~/.ssh/known_hosts`, set at most once per process.
+/// The host-key algorithms to offer when connecting to `host:port`: russh's
+/// default list with the key types already recorded in known_hosts for the
+/// host first, as OpenSSH orders `HostKeyAlgorithms` (#7754). The genuine
+/// server then presents the key that is on record instead of one of another
+/// type, which would warn as a possible MITM.
+pub fn preferred_host_key_algorithms(host: &str, port: u16) -> Vec<russh::keys::Algorithm> {
+    let recorded = super::known_hosts::recorded_algorithms(host, port, &system_known_hosts_files());
+    super::known_hosts::preferred_key_order(&recorded, &russh::Preferred::DEFAULT.key)
+}
+
+/// The known_hosts files consulted, in order: the override alone when one is
+/// set, else the user's file and the system-wide one.
+fn system_known_hosts_files() -> Vec<PathBuf> {
+    match KNOWN_HOSTS_FILE_OVERRIDE.get() {
+        Some(path) => vec![path.clone()],
+        None => super::known_hosts::known_hosts_files(
+            std::env::home_dir().as_deref(),
+            super::known_hosts::global_known_hosts_file().as_deref(),
+        ),
+    }
+}
+
+/// A replacement for the known_hosts files, set at most once per process.
 static KNOWN_HOSTS_FILE_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
 
-/// Make [`check_system_known_hosts`] read `path` instead of `~/.ssh/known_hosts`
-/// for the rest of the process (#4339).
+/// Make the known_hosts lookups read `path` **instead of** both
+/// `~/.ssh/known_hosts` and the system-wide file for the rest of the process
+/// (#4339, #7754).
 ///
 /// This is a **test seam**, not a feature: the desktop app calls it only in a
 /// `test-bridge` build launched by the system-test harness, so the harness can
-/// pre-trust its throwaway sshd in a per-run file and never edit the user's real
-/// trust file. Production builds never call it. Returns `false` (and keeps the
-/// first path) when an override is already set.
+/// pre-trust its throwaway sshd in a per-run file and never edit, or depend
+/// on, the machine's real trust files. Production builds never call it.
+/// Returns `false` (and keeps the first path) when an override is already set.
 pub fn set_known_hosts_file_override(path: PathBuf) -> bool {
     KNOWN_HOSTS_FILE_OVERRIDE.set(path).is_ok()
 }
 
-/// [`check_system_known_hosts`] against an explicit `file`, or the default
-/// `~/.ssh/known_hosts` when `file` is `None`.
-fn check_known_hosts_in(
-    host: &str,
-    port: u16,
-    key: &russh::keys::PublicKey,
-    file: Option<&Path>,
-) -> KnownHostsStatus {
-    if host.is_empty() {
-        return KnownHostsStatus::Unknown;
-    }
-    let result = match file {
-        Some(path) => russh::keys::check_known_hosts_path(host, port, key, path),
-        None => russh::keys::check_known_hosts(host, port, key),
-    };
-    map_known_hosts_result(result, host)
-}
-
-/// A host key recorded in `~/.ssh/known_hosts`: its algorithm and SHA-256
+/// A host key recorded in known_hosts: its algorithm and SHA-256
 /// fingerprint, in the same forms as [`HostKeyInfo::key_type`] and
 /// [`HostKeyInfo::fingerprint`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,85 +182,16 @@ pub struct RecordedHostKey {
     pub fingerprint: String,
 }
 
-/// The key(s) `~/.ssh/known_hosts` records for `host:port` that a presented
-/// `key` would *replace*: same algorithm, different key material (#5627).
-///
-/// This is what [`KnownHostsStatus::Changed`] was decided against, so a trust
-/// prompt can show the previously-trusted key beside the new one. Empty for an
-/// unrecorded host, a matching key, a missing or unreadable file, or an empty
-/// host. Honours [`set_known_hosts_file_override`] like
-/// [`check_system_known_hosts`].
+/// The key(s) known_hosts records for `host:port` that a presented `key`
+/// would *replace* (#5627): the [`previous`](KnownHostsVerdict::previous) part
+/// of [`lookup_system_known_hosts`]. Empty unless the key is
+/// [`KnownHostsStatus::Changed`] or [`KnownHostsStatus::KnownOtherAlgorithm`].
 pub fn recorded_known_host_keys(
     host: &str,
     port: u16,
     key: &russh::keys::PublicKey,
 ) -> Vec<RecordedHostKey> {
-    recorded_keys_in(
-        host,
-        port,
-        key,
-        KNOWN_HOSTS_FILE_OVERRIDE.get().map(PathBuf::as_path),
-    )
-}
-
-/// [`recorded_known_host_keys`] against an explicit `file`, or the default
-/// `~/.ssh/known_hosts` when `file` is `None`.
-fn recorded_keys_in(
-    host: &str,
-    port: u16,
-    key: &russh::keys::PublicKey,
-    file: Option<&Path>,
-) -> Vec<RecordedHostKey> {
-    if host.is_empty() {
-        return Vec::new();
-    }
-    let recorded = match file {
-        Some(path) => russh::keys::known_hosts::known_host_keys_path(host, port, path),
-        None => russh::keys::known_hosts::known_host_keys(host, port),
-    };
-    let recorded = match recorded {
-        Ok(recorded) => recorded,
-        Err(e) => {
-            warn!(
-                host = %host,
-                error = %e,
-                "could not read the recorded host keys from ~/.ssh/known_hosts"
-            );
-            return Vec::new();
-        }
-    };
-    recorded
-        .into_iter()
-        .map(|(_line, recorded)| recorded)
-        .filter(|recorded| recorded.algorithm() == key.algorithm() && recorded != key)
-        .map(|recorded| RecordedHostKey {
-            key_type: key_algorithm(&recorded),
-            fingerprint: fingerprint_sha256(&recorded),
-        })
-        .collect()
-}
-
-/// Map a `russh` `check_known_hosts*` result to a [`KnownHostsStatus`], logging a
-/// non-`KeyChanged` error so a broken/unreadable file is visible rather than
-/// silently swallowed. Shared by [`check_system_known_hosts`] and its
-/// path-based test helper.
-fn map_known_hosts_result(
-    result: Result<bool, russh::keys::Error>,
-    host: &str,
-) -> KnownHostsStatus {
-    match result {
-        Ok(true) => KnownHostsStatus::Match,
-        Ok(false) => KnownHostsStatus::Unknown,
-        Err(russh::keys::Error::KeyChanged { .. }) => KnownHostsStatus::Changed,
-        Err(e) => {
-            warn!(
-                host = %host,
-                error = %e,
-                "could not read ~/.ssh/known_hosts; treating host as unknown"
-            );
-            KnownHostsStatus::Unknown
-        }
-    }
+    lookup_system_known_hosts(host, port, key).previous
 }
 
 /// The details of a server host key a [`HostKeyVerifier`] decides whether to
@@ -235,6 +216,11 @@ pub struct HostKeyInfo {
     /// host, so a prompt can show what was trusted before (#5627). Empty
     /// otherwise.
     pub known_hosts_previous: Vec<RecordedHostKey>,
+    /// Whether known_hosts trusts a certificate authority for this host
+    /// (an `@cert-authority` line, #7769). termiHub does not verify host
+    /// certificates, so a prompt says the admin uses them and asks the user
+    /// to compare the fingerprint instead.
+    pub known_hosts_cert_authority: bool,
     /// Where this host sits on the connect's path (#6968): a jump-host hop or
     /// the target reached through hops. `None` for a direct connect, so a
     /// prompt for a host that is not the connection's own can say it is a hop.
@@ -397,6 +383,26 @@ fn default_verify(info: &HostKeyInfo) -> bool {
             );
             false
         }
+        KnownHostsStatus::Revoked => {
+            warn!(
+                host = %info.host,
+                port = info.port,
+                fingerprint = %info.fingerprint,
+                "SSH host key is REVOKED in known_hosts; refusing the connection"
+            );
+            false
+        }
+        KnownHostsStatus::KnownOtherAlgorithm => {
+            warn!(
+                host = %info.host,
+                port = info.port,
+                fingerprint = %info.fingerprint,
+                key_type = %info.key_type,
+                "SSH host is known with keys of a different type and no verifier is \
+                 registered; refusing the connection (possible MITM)"
+            );
+            false
+        }
         KnownHostsStatus::Unknown => {
             warn!(
                 host = %info.host,
@@ -436,6 +442,7 @@ mod tests {
             fingerprint: "SHA256:AABBCC".to_string(),
             known_hosts: KnownHostsStatus::Unknown,
             known_hosts_previous: Vec::new(),
+            known_hosts_cert_authority: false,
             role: None,
         }
     }
@@ -468,43 +475,45 @@ mod tests {
         );
     }
 
-    /// The `russh` known_hosts result maps to the right verdict: a match trusts,
-    /// a `KeyChanged` error is the MITM case, and everything else is unknown.
+    /// A revoked key and a host known only under another algorithm are both
+    /// refused headless, and both warn like a changed key (#7754).
     #[test]
-    fn known_hosts_result_maps_to_status() {
-        assert_eq!(
-            map_known_hosts_result(Ok(true), "h"),
-            KnownHostsStatus::Match
-        );
-        assert_eq!(
-            map_known_hosts_result(Ok(false), "h"),
-            KnownHostsStatus::Unknown
-        );
-        assert_eq!(
-            map_known_hosts_result(Err(russh::keys::Error::KeyChanged { line: 3 }), "h"),
-            KnownHostsStatus::Changed
-        );
-        assert_eq!(
-            map_known_hosts_result(Err(russh::keys::Error::NoHomeDir), "h"),
-            KnownHostsStatus::Unknown,
-            "an unreadable known_hosts is unknown, not trusted"
-        );
+    fn revoked_and_other_algorithm_keys_are_never_trusted() {
+        let with = |status| HostKeyInfo {
+            known_hosts: status,
+            ..sample_info()
+        };
+        assert!(!default_verify(&with(KnownHostsStatus::Revoked)));
+        assert!(!default_verify(&with(
+            KnownHostsStatus::KnownOtherAlgorithm
+        )));
+        assert!(KnownHostsStatus::Changed.warns_as_changed());
+        assert!(KnownHostsStatus::KnownOtherAlgorithm.warns_as_changed());
+        assert!(!KnownHostsStatus::Unknown.warns_as_changed());
+        assert!(!KnownHostsStatus::Match.warns_as_changed());
     }
 
-    /// Two distinct, fixed ed25519 public keys — deterministic so the test needs
-    /// no RNG. `RECORDED` is written to the test `known_hosts`; `IMPOSTOR`
-    /// impersonates the same host with a different key.
+    /// Only a revoked key is refused before any verifier is asked (#7754).
+    #[test]
+    fn only_a_revoked_key_is_refused_outright() {
+        assert!(KnownHostsStatus::Revoked.refuses_outright());
+        for status in [
+            KnownHostsStatus::Match,
+            KnownHostsStatus::Changed,
+            KnownHostsStatus::Unknown,
+            KnownHostsStatus::KnownOtherAlgorithm,
+        ] {
+            assert!(!status.refuses_outright(), "{status:?}");
+        }
+    }
+
+    /// A fixed ed25519 public key (the known_hosts reader itself is tested in
+    /// `known_hosts_tests.rs`, #7754).
     const RECORDED_KEY: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGvPs1dLFaPzeD8R5jSSrKLm3WqqOHx4W3e7VGFqojXJ recorded";
-    const IMPOSTOR_KEY: &str =
-        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICiH/XInTaWEkjc02WF1n/O5ypuoc/j8XMLlY9CRkplT impostor";
 
     fn public_key(openssh: &str) -> russh::keys::PublicKey {
-        let mut key = russh::keys::PublicKey::from_openssh(openssh).expect("parse test public key");
-        // A server key off the wire (and a key parsed out of `known_hosts`) has
-        // no comment; clear it so equality is by key material, as in production.
-        key.set_comment("");
-        key
+        russh::keys::PublicKey::from_openssh(openssh).expect("parse test public key")
     }
 
     /// An empty host (never expected from a real connect) resolves to `Unknown`
@@ -514,131 +523,6 @@ mod tests {
         assert_eq!(
             check_system_known_hosts("", 22, &public_key(RECORDED_KEY)),
             KnownHostsStatus::Unknown
-        );
-    }
-
-    /// An explicit file is what gets consulted: a key recorded only there is a
-    /// `Match`, and a different key for the same host is `Changed` (#4339).
-    #[test]
-    fn explicit_known_hosts_file_is_consulted() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("known_hosts");
-        std::fs::write(&path, format!("[127.0.0.1]:40022 {RECORDED_KEY}\n")).unwrap();
-
-        let check = |key: &str| {
-            check_known_hosts_in("127.0.0.1", 40022, &public_key(key), Some(path.as_path()))
-        };
-        assert_eq!(check(RECORDED_KEY), KnownHostsStatus::Match);
-        assert_eq!(check(IMPOSTOR_KEY), KnownHostsStatus::Changed);
-        assert_eq!(
-            check_known_hosts_in("", 40022, &public_key(RECORDED_KEY), Some(path.as_path())),
-            KnownHostsStatus::Unknown,
-            "an empty host never matches, even with an explicit file"
-        );
-    }
-
-    /// On a changed key, the key(s) `known_hosts` had recorded for the host are
-    /// returned with their type and fingerprint, so the prompt can show what was
-    /// trusted before beside what is presented now (#5627).
-    #[test]
-    fn previously_recorded_keys_are_returned_for_a_changed_key() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("known_hosts");
-        std::fs::write(&path, format!("[127.0.0.1]:40022 {RECORDED_KEY}\n")).unwrap();
-
-        let previous = |host: &str, key: &str| {
-            recorded_keys_in(host, 40022, &public_key(key), Some(path.as_path()))
-        };
-        assert_eq!(
-            previous("127.0.0.1", IMPOSTOR_KEY),
-            vec![RecordedHostKey {
-                key_type: "ssh-ed25519".to_string(),
-                fingerprint: fingerprint_sha256(&public_key(RECORDED_KEY)),
-            }],
-            "the recorded key is what was trusted before"
-        );
-        assert!(
-            previous("127.0.0.1", RECORDED_KEY).is_empty(),
-            "a matching key has no different previous key"
-        );
-        assert!(
-            previous("unlisted.example", IMPOSTOR_KEY).is_empty(),
-            "an unrecorded host has no previous key"
-        );
-        assert!(
-            previous("", IMPOSTOR_KEY).is_empty(),
-            "an empty host never matches"
-        );
-    }
-
-    /// A key of a *different* algorithm recorded for the host is not the one the
-    /// presented key replaces, so it is not reported; a missing file yields
-    /// nothing rather than an error (#5627).
-    #[test]
-    fn previously_recorded_keys_skip_other_algorithms_and_missing_files() {
-        const RSA_KEY: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQDVY3GoxCLBMvTagiz4hgAmzYoISgaKYj5khYUSAw3kyrwxfWy+WjpohV5dnKXiQ/offo6DrVa7TnuY9rrT7VepCAGCqA8uvfcfxshuZoVGVwZn7GFU77z6vP02GlHM7v8Xs3v83LtFwWbB2zocODBJKmg55DkN0rT5IpjrMkcQvw== rsa";
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("known_hosts");
-        std::fs::write(&path, format!("[127.0.0.1]:40022 {RSA_KEY}\n")).unwrap();
-        assert!(
-            recorded_keys_in(
-                "127.0.0.1",
-                40022,
-                &public_key(IMPOSTOR_KEY),
-                Some(path.as_path())
-            )
-            .is_empty(),
-            "an rsa key is not what a new ed25519 key replaces"
-        );
-
-        let missing = dir.path().join("does-not-exist");
-        assert!(recorded_keys_in(
-            "127.0.0.1",
-            40022,
-            &public_key(IMPOSTOR_KEY),
-            Some(missing.as_path())
-        )
-        .is_empty());
-    }
-
-    /// End-to-end mapping against a real `known_hosts` file: a recorded key is a
-    /// `Match`, a different key for the same host is `Changed`, and an
-    /// unrecorded host is `Unknown`.
-    #[test]
-    fn check_against_known_hosts_file() {
-        use std::io::Write;
-
-        let recorded = public_key(RECORDED_KEY);
-        let impostor = public_key(IMPOSTOR_KEY);
-
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("known_hosts");
-        {
-            let mut f = std::fs::File::create(&path).unwrap();
-            writeln!(f, "[example.com]:2222 {RECORDED_KEY}").unwrap();
-        }
-
-        let map = |host: &str, key: &russh::keys::PublicKey| {
-            map_known_hosts_result(
-                russh::keys::check_known_hosts_path(host, 2222, key, &path),
-                host,
-            )
-        };
-
-        assert_eq!(
-            map("example.com", &recorded),
-            KnownHostsStatus::Match,
-            "the recorded key is trusted"
-        );
-        assert_eq!(
-            map("example.com", &impostor),
-            KnownHostsStatus::Changed,
-            "a different key for a recorded host is a changed key"
-        );
-        assert_eq!(
-            map("unlisted.example", &recorded),
-            KnownHostsStatus::Unknown,
-            "a host not in the file is unknown"
         );
     }
 

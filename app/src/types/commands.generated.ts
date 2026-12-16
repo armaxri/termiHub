@@ -172,6 +172,7 @@ import type { TrustedPublisher } from "@/types/generated/TrustedPublisher";
 import type { UpdateInfo } from "@/types/generated/UpdateInfo";
 import type { VaultImportPreview } from "@/types/generated/VaultImportPreview";
 import type { VaultImportResult } from "@/types/generated/VaultImportResult";
+import type { VscodeEditCompleteEvent } from "@/types/generated/VscodeEditCompleteEvent";
 import type { WindowInfo } from "@/types/generated/WindowInfo";
 import type { WindowLayoutReport } from "@/types/generated/WindowLayoutReport";
 import type { WindowRunReport } from "@/types/generated/WindowRunReport";
@@ -579,7 +580,7 @@ export interface Commands {
   load_last_session: { args: undefined; result: null | LastSession };
   load_workspace: { args: { workspaceId: string }; result: WorkspaceDefinition };
   local_copy_start: {
-    args: { srcPath: string; destPath: string };
+    args: { srcPath: string; destPath: string; overwrite: boolean };
     result: null | LocalCopyStarted;
   };
   local_create_symlink: { args: { target: string; linkPath: string }; result: unknown };
@@ -995,7 +996,13 @@ export interface Commands {
   session_check_writable: { args: { sessionId: string; remotePath: string }; result: Writability };
   session_copy: { args: { sessionId: string; src: string; dest: string }; result: unknown };
   session_copy_remote: {
-    args: { srcSession: string; srcPath: string; dstSession: string; dstPath: string };
+    args: {
+      srcSession: string;
+      srcPath: string;
+      dstSession: string;
+      dstPath: string;
+      overwrite: boolean;
+    };
     result: string;
   };
   session_create_symlink: {
@@ -1069,7 +1076,10 @@ export interface Commands {
     result: unknown;
   };
   session_vscode_open_remote: { args: { sessionId: string; remotePath: string }; result: unknown };
-  session_write_file: { args: { sessionId: string; path: string; data: string }; result: unknown };
+  session_write_file: {
+    args: { sessionId: string; path: string; data: string; overwrite: boolean };
+    result: unknown;
+  };
   session_write_file_elevated: {
     args: { sessionId: string; remotePath: string; content: string; sudoPassword: string };
     result: ElevatedWriteResult;
@@ -1216,6 +1226,10 @@ export interface Commands {
   };
   validate_ssh_key: { args: { path: string }; result: SshKeyValidation };
   vscode_available: { args: undefined; result: boolean };
+  vscode_edit_upload: {
+    args: { editId: string; overwrite: boolean };
+    result: VscodeEditCompleteEvent;
+  };
   vscode_open_local: { args: { path: string }; result: unknown };
   watch_local_dir: { args: { watchId: string; path: string }; result: unknown };
   watch_local_file: { args: { watchId: string; path: string }; result: unknown };

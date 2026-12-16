@@ -58,6 +58,26 @@ pub fn parse_version(raw: &str) -> Result<Version, VersionParseError> {
     })
 }
 
+/// The pre-release identifier that marks a dev (non-release) build (#7666).
+pub const DEV_PRE_RELEASE: &str = "dev";
+
+/// The version of a dev build of `base` from CI run `run`:
+/// `<base>-dev.<run>`. It sorts below `base`, so a dev build can never pass
+/// for the release it leads up to.
+#[must_use]
+pub fn dev_version(base: &str, run: u64) -> String {
+    format!("{base}-{DEV_PRE_RELEASE}.{run}")
+}
+
+/// Whether `raw` is a dev build version: its pre-release starts with the
+/// `dev` identifier (`0.1.0-dev.42`, the older plain `0.1.0-dev`). Release
+/// and other pre-release versions (`0.2.0-beta.1`) and unparsable strings are
+/// not dev versions.
+#[must_use]
+pub fn is_dev_version(raw: &str) -> bool {
+    parse_version(raw).is_ok_and(|v| v.pre.as_str().split('.').next() == Some(DEV_PRE_RELEASE))
+}
+
 /// Whether `candidate` is strictly newer than `current` by semver ordering
 /// (so `0.3.0-rc.1` is older than `0.3.0`). Parse errors on either side are
 /// surfaced so the caller can log and skip.
@@ -254,5 +274,41 @@ mod tests {
             VersionStatus::InvalidVersion("bad".to_string())
         );
         assert!(!is_agent_compatible("invalid", "0.1.0"));
+    }
+
+    // ── Dev build versions (#7666) ────────────────────────────────────
+
+    #[test]
+    fn dev_versions_carry_the_dev_suffix() {
+        assert_eq!(dev_version("0.1.0", 42), "0.1.0-dev.42");
+        assert!(is_dev_version("0.1.0-dev.42"));
+        assert!(is_dev_version("v0.1.0-dev.42+abc1234"));
+        // The older plain `-dev` label still reads as dev.
+        assert!(is_dev_version("0.1.0-dev"));
+    }
+
+    #[test]
+    fn release_and_other_pre_release_versions_are_not_dev() {
+        for v in [
+            "0.1.0",
+            "v0.1.0",
+            "0.2.0-beta.1",
+            "0.1.0-rc.1",
+            "0.1.0-devil.1",
+            "nonsense",
+        ] {
+            assert!(!is_dev_version(v), "{v} must not read as a dev version");
+        }
+    }
+
+    /// A dev build sorts below the release it leads up to, so it can never pass
+    /// for that release, while it stays agent-compatible with it.
+    #[test]
+    fn a_dev_version_never_equals_or_outranks_its_release() {
+        let dev = dev_version("0.1.0", 7);
+        assert_ne!(dev, "0.1.0");
+        assert!(parse_version(&dev).unwrap() < parse_version("0.1.0").unwrap());
+        assert!(is_agent_compatible(&dev, "0.1.0"));
+        assert!(is_agent_compatible("0.1.0", &dev));
     }
 }

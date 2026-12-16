@@ -104,7 +104,7 @@ fn a_custom_posix_setup_path_is_saved_and_reaches_the_agents_region() {
 
 #[test]
 fn the_setup_script_refuses_to_replace_a_file_that_is_not_an_agent() {
-    let script = generate_setup_script("/opt/termihub-agent", false, "/tmp/up/termihub-agent");
+    let script = generate_setup_script("/opt/termihub-agent", "/tmp/up/termihub-agent");
     let guard = script
         .find("Never replace a file that is not a termiHub agent")
         .expect("the guard is in the script");
@@ -120,18 +120,15 @@ fn the_setup_script_refuses_to_replace_a_file_that_is_not_an_agent() {
 
 #[test]
 fn a_failed_posix_setup_keeps_the_stored_path() {
-    // 0 and "only the service failed" installed the agent; a shell that is
-    // still open may yet.
-    for end in [
-        ShellEnd::Exited(0),
-        ShellEnd::Exited(EXIT_SERVICE_FAILED),
-        ShellEnd::StillOpen,
-    ] {
+    // 0 installed the agent; a shell that is still open may yet. 11 was "only
+    // the service failed" until the service option was removed (#7662).
+    for end in [ShellEnd::Exited(0), ShellEnd::StillOpen] {
         assert!(installs_agent(end), "{end:?}");
     }
     for code in [
         1,
         2,
+        11,
         127,
         129,
         crate::terminal::agent_setup_posix::EXIT_PREVIOUS_KEPT,

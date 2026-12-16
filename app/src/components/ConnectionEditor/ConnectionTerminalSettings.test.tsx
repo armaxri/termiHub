@@ -449,3 +449,25 @@ describe("ConnectionTerminalSettings — additional rules editor", () => {
     );
   });
 });
+
+describe("ConnectionTerminalSettings — session logging hint (#7761)", () => {
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState());
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("warns that the transcript holds everything the session prints", () => {
+    renderWith(emptyOptions);
+    const field = container
+      .querySelector('[data-testid="connection-log-to-file"]')
+      ?.closest(".settings-form__field");
+    expect(field?.textContent).toMatch(/everything the session prints/i);
+  });
+});

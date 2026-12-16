@@ -14,6 +14,14 @@
 //! - **Unknown** (host not remembered) → prompt for first-contact confirmation.
 //! - **Changed** (host remembered with a different key) → prompt with a
 //!   prominent possible-MITM warning; never auto-accept.
+//! - A key `~/.ssh/known_hosts` reports **changed** is never accepted silently,
+//!   even when termiHub remembers it: the changed-key prompt lists both sources
+//!   (#7755), as the unattended path refuses it.
+//!
+//! Prompts are single-flight per `host:port` (#7755): while one is open, a
+//! second connect to the same host waits and then classifies its key again, so
+//! two first-contact prompts can never both remember a key. A first-contact
+//! "Accept for host" only remembers the key while the host still has none.
 //!
 //! "Accept for host" (`accept && remember`) persists the fingerprint so the host
 //! is not prompted again — on a changed key ("Replace trusted key") it replaces
@@ -67,6 +75,23 @@ pub struct SshHostKeyPromptEvent {
     pub fingerprint: String,
     pub changed: bool,
     pub previous_keys: Option<Vec<PreviousHostKey>>,
+    /// `true` when the user's `~/.ssh/known_hosts` records this host only
+    /// under other key types than the presented one (#7768), as OpenSSH's
+    /// "keys of a different type are already known for this host". The
+    /// changed-key dialog then says so instead of a generic changed key.
+    /// Absent when `false`, so the wire shape of every other prompt is
+    /// unchanged.
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub other_key_type: bool,
+    /// `true` when the user's known_hosts trusts a certificate authority for
+    /// this host (an `@cert-authority` line, #7769): its admin uses SSH host
+    /// certificates, which termiHub does not verify yet. The dialog says so
+    /// and asks the user to compare the fingerprint. Absent when `false`, so
+    /// the wire shape of every other prompt is unchanged.
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cert_authority: bool,
     /// The `connect_id` of the connect that raised this prompt (for a terminal
     /// tab `${tabId}:${retryCount}`), when known (#5243). The frontend pauses
     /// that tab's own connect deadline while the prompt is open. `null` for a
@@ -116,6 +141,20 @@ impl From<HostKeyRole> for SshHostKeyRole {
     }
 }
 
+/// Where a previously-trusted host key is recorded (#7755).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub enum HostKeySource {
+    /// Remembered in termiHub's own trust store.
+    Termihub,
+    /// Recorded in the user's `~/.ssh/known_hosts`.
+    KnownHosts,
+    /// Recorded in both.
+    Both,
+}
+
 /// A host key that was trusted for a host before its key changed (#5627).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -126,6 +165,12 @@ pub struct PreviousHostKey {
     pub key_type: Option<String>,
     /// The SHA-256 fingerprint in OpenSSH `SHA256:BASE64` form.
     pub fingerprint: String,
+    /// Where the key is recorded (#7755), so the prompt can say which source
+    /// trusted it — e.g. a key termiHub remembers that `~/.ssh/known_hosts`
+    /// has since replaced.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<HostKeySource>,
 }
 
 /// The previously-trusted keys to show for a changed key: termiHub's own
@@ -142,6 +187,7 @@ fn previous_keys(
             keys.push(PreviousHostKey {
                 key_type: None,
                 fingerprint,
+                source: Some(HostKeySource::Termihub),
             });
         }
     }
@@ -150,10 +196,14 @@ fn previous_keys(
             .iter_mut()
             .find(|k| k.fingerprint == recorded.fingerprint)
         {
-            Some(known) => known.key_type = Some(recorded.key_type.clone()),
+            Some(known) => {
+                known.key_type = Some(recorded.key_type.clone());
+                known.source = Some(HostKeySource::Both);
+            }
             None => keys.push(PreviousHostKey {
                 key_type: Some(recorded.key_type.clone()),
                 fingerprint: recorded.fingerprint.clone(),
+                source: Some(HostKeySource::KnownHosts),
             }),
         }
     }
@@ -246,6 +296,40 @@ struct Decision {
     remember: bool,
 }
 
+/// What the trust sources say about a presented key, before any prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    /// Trusted already: accept without asking.
+    Accept(SshHostKeyTrust),
+    /// Ask the user; `changed` is the possible-MITM case.
+    Prompt { changed: bool },
+    /// Refuse without asking: the key is revoked in known_hosts (#7754).
+    Refuse,
+}
+
+/// One async lock per `host:port` with a prompt in flight (#7755).
+type HostLocks = Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>;
+
+/// Holds a host's prompt lock; on drop it releases the lock and removes the
+/// host's entry once nobody else holds or waits for it.
+struct HostTurn<'a> {
+    locks: &'a HostLocks,
+    host_port: String,
+    lock: Arc<tokio::sync::Mutex<()>>,
+    guard: Option<tokio::sync::OwnedMutexGuard<()>>,
+}
+
+impl Drop for HostTurn<'_> {
+    fn drop(&mut self) {
+        self.guard.take();
+        let mut locks = self.locks.lock().unwrap_or_else(|e| e.into_inner());
+        // The map and this turn hold the only references: nobody waits.
+        if Arc::strong_count(&self.lock) == 2 {
+            locks.remove(&self.host_port);
+        }
+    }
+}
+
 /// Desktop SSH host-key verifier backed by a persisted trust store and an
 /// interactive prompt.
 pub struct SshHostKeyVerifier {
@@ -253,6 +337,9 @@ pub struct SshHostKeyVerifier {
     sink: Arc<dyn SshHostKeyEventSink>,
     /// Prompts awaiting a user verdict, keyed by `prompt_id`.
     pending: Mutex<HashMap<String, oneshot::Sender<Decision>>>,
+    /// Hosts with a prompt in flight, so prompts are one at a time per
+    /// `host:port` (#7755).
+    host_locks: HostLocks,
 }
 
 /// RAII guard that removes a pending prompt entry when dropped, so the entry is
@@ -295,6 +382,7 @@ impl SshHostKeyVerifier {
             trust_store,
             sink,
             pending: Mutex::new(HashMap::new()),
+            host_locks: Mutex::new(HashMap::new()),
         }
     }
 
@@ -337,6 +425,105 @@ impl SshHostKeyVerifier {
             });
         }
         HostKeyDecision::Accepted
+    }
+
+    /// Classify a presented key against `~/.ssh/known_hosts` and termiHub's
+    /// own store. One place for the attended and the unattended path, so both
+    /// agree (#7755); a new known_hosts status is a new arm here.
+    fn classify(&self, info: &HostKeyInfo) -> Verdict {
+        match info.known_hosts {
+            // Recorded in the user's own known_hosts: trusted, as `ssh` would.
+            KnownHostsStatus::Match => Verdict::Accept(SshHostKeyTrust::KnownHosts),
+            // Changed relative to known_hosts: the possible-MITM case, never
+            // accepted silently — not even when termiHub remembers the key
+            // (#1969, #7755).
+            // Known there only under another key type (#7754): OpenSSH's "keys
+            // of a different type are already known" — warned like a changed
+            // key, never first contact, and never accepted silently either.
+            KnownHostsStatus::Changed | KnownHostsStatus::KnownOtherAlgorithm => {
+                Verdict::Prompt { changed: true }
+            }
+            // Marked `@revoked` (#7754): refused before any prompt. The core
+            // handler already refuses it before asking a verifier; this arm
+            // keeps the verifier safe on its own.
+            KnownHostsStatus::Revoked => Verdict::Refuse,
+            KnownHostsStatus::Unknown => {
+                match self
+                    .trust_store
+                    .lookup(&info.host_port(), &info.fingerprint)
+                {
+                    TrustLookup::Trusted => Verdict::Accept(SshHostKeyTrust::Remembered),
+                    TrustLookup::Unknown => Verdict::Prompt { changed: false },
+                    TrustLookup::Changed => Verdict::Prompt { changed: true },
+                }
+            }
+        }
+    }
+
+    /// Wait for this host's turn to prompt (#7755): one prompt per `host:port`
+    /// at a time. Cancel-safe: dropping the future or the turn releases it.
+    async fn host_turn(&self, host_port: &str) -> HostTurn<'_> {
+        let lock = self
+            .host_locks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(host_port.to_string())
+            .or_default()
+            .clone();
+        let mut turn = HostTurn {
+            locks: &self.host_locks,
+            host_port: host_port.to_string(),
+            lock: lock.clone(),
+            guard: None,
+        };
+        turn.guard = Some(lock.lock_owned().await);
+        turn
+    }
+
+    /// Prompt for `info` and apply the answer, holding the host's turn.
+    /// `None` means the store gained a different key for the host while a
+    /// first-contact prompt was open, so the caller must classify again.
+    async fn prompt_and_apply(&self, info: &HostKeyInfo, changed: bool) -> Option<HostKeyDecision> {
+        let host_port = info.host_port();
+        // On a changed key the prompt shows what was trusted before beside the
+        // new key (#5627): what termiHub's own store remembered and/or what
+        // the user's `~/.ssh/known_hosts` recorded.
+        let previous = changed
+            .then(|| {
+                previous_keys(
+                    self.trust_store.fingerprints_for(&host_port),
+                    &info.known_hosts_previous,
+                )
+            })
+            .flatten();
+        let decision = self.prompt(info, changed, previous).await;
+        if !decision.accept {
+            return Some(HostKeyDecision::RejectedByUser);
+        }
+        let trust = match (decision.remember, changed) {
+            (true, true) => {
+                // "Replace trusted key": the old key is no longer trusted (#5627).
+                self.trust_store
+                    .replace(&host_port, &info.fingerprint, Some(&info.key_type));
+                SshHostKeyTrust::ChangedReplaced
+            }
+            (true, false) => {
+                // Only while the host still has no key: a first-contact answer
+                // never adds a second key beside another one (#7755).
+                let before = self.trust_store.remember_if_unknown(
+                    &host_port,
+                    &info.fingerprint,
+                    Some(&info.key_type),
+                );
+                if before == TrustLookup::Changed {
+                    return None;
+                }
+                SshHostKeyTrust::FirstSeenRemembered
+            }
+            (false, true) => SshHostKeyTrust::ChangedOnce,
+            (false, false) => SshHostKeyTrust::FirstSeenOnce,
+        };
+        Some(self.accept(info, trust))
     }
 
     /// Emit a prompt and await the verdict, returning `false` if the waiting side
@@ -382,6 +569,8 @@ impl SshHostKeyVerifier {
             fingerprint: info.fingerprint.clone(),
             changed,
             previous_keys,
+            other_key_type: info.known_hosts == KnownHostsStatus::KnownOtherAlgorithm,
+            cert_authority: info.known_hosts_cert_authority,
             owner: current_prompt_owner(),
             connection_name: current_prompt_connection_name(),
             role: info.role.map(SshHostKeyRole::from),
@@ -407,85 +596,37 @@ impl HostKeyVerifier for SshHostKeyVerifier {
     /// Trust-on-first-use with a prompt; a refusal after the prompt is the
     /// user's own [`HostKeyDecision::RejectedByUser`] (#5185).
     async fn decide(&self, info: &HostKeyInfo) -> HostKeyDecision {
-        // Honour the user's own `~/.ssh/known_hosts` first: a key already
-        // recorded there is trusted silently, exactly as `ssh` would, without a
-        // prompt (#1969 — previously done in the core SSH handler).
-        if info.known_hosts == KnownHostsStatus::Match {
-            return self.accept(info, SshHostKeyTrust::KnownHosts);
+        match self.classify(info) {
+            Verdict::Accept(trust) => return self.accept(info, trust),
+            Verdict::Refuse => return HostKeyDecision::Refused,
+            Verdict::Prompt { .. } => {}
         }
-
-        let host_port = info.host_port();
-        // On a changed key the prompt shows what was trusted before beside the
-        // new key (#5627): what termiHub's own store remembered and/or
-        // what the user's `~/.ssh/known_hosts` recorded.
-        let changed = match self.trust_store.lookup(&host_port, &info.fingerprint) {
-            // Already trusted → accept without prompting.
-            TrustLookup::Trusted => return self.accept(info, SshHostKeyTrust::Remembered),
-            // Unknown to termiHub's own store, but if the key is *changed*
-            // relative to the user's `~/.ssh/known_hosts` this is the
-            // possible-MITM case, so warn as a changed key rather than first
-            // contact (#1969 — this previously showed a first-contact prompt).
-            TrustLookup::Unknown => info.known_hosts == KnownHostsStatus::Changed,
-            // Remembered here with a different key.
-            TrustLookup::Changed => true,
-        };
-        let previous_keys = if changed {
-            previous_keys(
-                self.trust_store.fingerprints_for(&host_port),
-                &info.known_hosts_previous,
-            )
-        } else {
-            None
-        };
-
-        let decision = self.prompt(info, changed, previous_keys).await;
-        if !decision.accept {
-            return HostKeyDecision::RejectedByUser;
+        // One prompt per host at a time (#7755): wait for any open prompt for
+        // this host, then classify again — its answer may have settled ours.
+        let _turn = self.host_turn(&info.host_port()).await;
+        loop {
+            let changed = match self.classify(info) {
+                Verdict::Accept(trust) => return self.accept(info, trust),
+                Verdict::Refuse => return HostKeyDecision::Refused,
+                Verdict::Prompt { changed } => changed,
+            };
+            if let Some(decision) = self.prompt_and_apply(info, changed).await {
+                return decision;
+            }
         }
-        let trust = match (decision.remember, changed) {
-            (true, true) => {
-                // "Replace trusted key": the old key is no longer trusted (#5627).
-                self.trust_store
-                    .replace(&host_port, &info.fingerprint, Some(&info.key_type));
-                SshHostKeyTrust::ChangedReplaced
-            }
-            (true, false) => {
-                self.trust_store
-                    .remember_key(&host_port, &info.fingerprint, Some(&info.key_type));
-                SshHostKeyTrust::FirstSeenRemembered
-            }
-            (false, true) => SshHostKeyTrust::ChangedOnce,
-            (false, false) => SshHostKeyTrust::FirstSeenOnce,
-        };
-        self.accept(info, trust)
     }
 
     /// An unattended connect (a scheduled run, #3527) never prompts: only a key
     /// already trusted — in `~/.ssh/known_hosts` or remembered here — passes.
     /// An unknown or changed key is refused without asking.
     async fn verify_unattended(&self, info: &HostKeyInfo) -> bool {
-        if info.known_hosts == KnownHostsStatus::Match {
-            return true;
-        }
-        // A key changed relative to `~/.ssh/known_hosts` is never trusted
-        // silently, even if this store remembers it.
-        if info.known_hosts == KnownHostsStatus::Changed {
-            warn!(
-                host = %info.host,
-                port = info.port,
-                "unattended connect refused: SSH host key changed from ~/.ssh/known_hosts"
-            );
-            return false;
-        }
-        match self
-            .trust_store
-            .lookup(&info.host_port(), &info.fingerprint)
-        {
-            TrustLookup::Trusted => true,
-            TrustLookup::Unknown | TrustLookup::Changed => {
+        match self.classify(info) {
+            Verdict::Accept(_) => true,
+            Verdict::Refuse | Verdict::Prompt { .. } => {
                 warn!(
                     host = %info.host,
                     port = info.port,
+                    known_hosts = ?info.known_hosts,
                     "unattended connect refused: SSH host key is not trusted"
                 );
                 false
@@ -546,15 +687,17 @@ mod tests {
             fingerprint: fp.to_string(),
             known_hosts,
             known_hosts_previous: Vec::new(),
+            known_hosts_cert_authority: false,
             role: None,
         }
     }
 
     /// A previously-trusted key as the prompt carries it.
-    fn prev(key_type: Option<&str>, fp: &str) -> PreviousHostKey {
+    fn prev(key_type: Option<&str>, fp: &str, source: HostKeySource) -> PreviousHostKey {
         PreviousHostKey {
             key_type: key_type.map(str::to_string),
             fingerprint: fp.to_string(),
+            source: Some(source),
         }
     }
 
@@ -669,6 +812,10 @@ mod tests {
         assert!(
             prompt.previous_keys.is_none(),
             "first contact has no previously-trusted fingerprint to show"
+        );
+        assert!(
+            !prompt.other_key_type,
+            "first contact has no other key type"
         );
         // Remembered: a second verify is silent.
         assert_eq!(store.lookup("h:22", "SHA256:BB"), TrustLookup::Trusted);
@@ -909,7 +1056,7 @@ mod tests {
         assert!(prompt.changed, "a changed key must flag the MITM warning");
         assert_eq!(
             prompt.previous_keys,
-            Some(vec![prev(None, "SHA256:AA")]),
+            Some(vec![prev(None, "SHA256:AA", HostKeySource::Termihub)]),
             "a changed key must carry the previously-trusted fingerprint for comparison"
         );
         // The impostor key was not remembered; the original trust stands.
@@ -1002,9 +1149,97 @@ mod tests {
             "a key changed in ~/.ssh/known_hosts must flag the MITM warning"
         );
         assert!(
+            !prompt.other_key_type,
+            "a key of the same type that changed is not an other-type key (#7768)"
+        );
+        assert!(
             prompt.previous_keys.is_none(),
             "no recorded key was passed in, so there is no prior to show"
         );
+    }
+
+    /// A key revoked in known_hosts is refused without a prompt, attended or
+    /// unattended, even when termiHub remembers it (#7754).
+    #[tokio::test]
+    async fn revoked_in_known_hosts_is_refused_without_a_prompt() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = SshHostKeyVerifier::new(store.clone(), sink.clone());
+        store.remember("h:22", "SHA256:REV");
+        let revoked = info_kh("h", 22, "SHA256:REV", KnownHostsStatus::Revoked);
+
+        assert_eq!(verifier.decide(&revoked).await, HostKeyDecision::Refused);
+        assert!(!verifier.verify_unattended(&revoked).await);
+        assert!(sink.prompts.lock().unwrap().is_empty(), "nobody is asked");
+    }
+
+    /// A host known in known_hosts only under another key type prompts with
+    /// the changed-key warning, never first contact (#7754); unattended, it is
+    /// refused even when this store remembers the key.
+    #[tokio::test]
+    async fn known_under_another_algorithm_warns_as_changed() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+        let other = || info_kh("h", 22, "SHA256:NEW", KnownHostsStatus::KnownOtherAlgorithm);
+
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.verify(&other()).await });
+        resolve_when_ready(&verifier, &sink, false, false).await;
+
+        assert!(!handle.await.unwrap(), "rejecting the key aborts");
+        let prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(prompt.changed);
+        assert!(
+            prompt.other_key_type,
+            "the prompt says keys of a different type are on record (#7768)"
+        );
+
+        store.remember("h:22", "SHA256:NEW");
+        assert!(!verifier.verify_unattended(&other()).await);
+    }
+
+    /// A host that known_hosts covers only by an `@cert-authority` line gets a
+    /// first-contact prompt flagged `cert_authority`, so the dialog says its
+    /// admin uses host certificates termiHub does not check (#7769).
+    #[tokio::test]
+    async fn cert_authority_host_prompts_with_the_flag() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+        let ca = HostKeyInfo {
+            known_hosts_cert_authority: true,
+            ..info("db.corp", 22, "SHA256:NEW")
+        };
+
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.verify(&ca).await });
+        resolve_when_ready(&verifier, &sink, false, false).await;
+
+        assert!(!handle.await.unwrap(), "rejecting the key aborts");
+        let prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(!prompt.changed, "a CA-covered host is still first contact");
+        assert!(
+            prompt.cert_authority,
+            "the prompt says a CA is trusted (#7769)"
+        );
+        assert!(!prompt.other_key_type);
+    }
+
+    /// A plain unknown host carries no `cert_authority` flag (#7769).
+    #[tokio::test]
+    async fn plain_unknown_host_has_no_cert_authority_flag() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.verify(&info("h", 22, "SHA256:NEW")).await });
+        resolve_when_ready(&verifier, &sink, false, false).await;
+
+        assert!(!handle.await.unwrap());
+        let prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(!prompt.cert_authority);
     }
 
     /// A key changed in `~/.ssh/known_hosts` carries the key that file had
@@ -1030,7 +1265,11 @@ mod tests {
         assert!(prompt.changed);
         assert_eq!(
             prompt.previous_keys,
-            Some(vec![prev(Some("ssh-ed25519"), "SHA256:OLD")]),
+            Some(vec![prev(
+                Some("ssh-ed25519"),
+                "SHA256:OLD",
+                HostKeySource::KnownHosts
+            )]),
             "the key recorded in ~/.ssh/known_hosts is shown as previously trusted"
         );
     }
@@ -1060,8 +1299,8 @@ mod tests {
         assert_eq!(
             prompt.previous_keys,
             Some(vec![
-                prev(Some("ssh-ed25519"), "SHA256:OLD"),
-                prev(None, "SHA256:OLDER"),
+                prev(Some("ssh-ed25519"), "SHA256:OLD", HostKeySource::Both),
+                prev(None, "SHA256:OLDER", HostKeySource::Termihub),
             ]),
         );
     }
@@ -1085,9 +1324,62 @@ mod tests {
         assert!(prompt.changed);
         assert_eq!(
             prompt.previous_keys,
-            Some(vec![prev(None, "SHA256:AA"), prev(None, "SHA256:BB")]),
+            Some(vec![
+                prev(None, "SHA256:AA", HostKeySource::Termihub),
+                prev(None, "SHA256:BB", HostKeySource::Termihub)
+            ]),
             "all remembered fingerprints must be shown for a rotated host"
         );
+    }
+
+    /// The other-key-type flag is on the wire only when set, so every other
+    /// prompt keeps its wire shape (#7768).
+    #[test]
+    fn other_key_type_is_serialized_only_when_set() {
+        let mut event = SshHostKeyPromptEvent {
+            prompt_id: "p".to_string(),
+            host: "h".to_string(),
+            port: 22,
+            key_type: "ssh-ed25519".to_string(),
+            fingerprint: "SHA256:NEW".to_string(),
+            changed: true,
+            previous_keys: None,
+            other_key_type: false,
+            cert_authority: false,
+            owner: None,
+            connection_name: None,
+            role: None,
+        };
+        let json = serde_json::to_value(&event).unwrap();
+        assert!(json.get("other_key_type").is_none());
+        event.other_key_type = true;
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["other_key_type"], serde_json::json!(true));
+    }
+
+    /// The cert-authority flag is on the wire only when set, so every other
+    /// prompt keeps its wire shape (#7769).
+    #[test]
+    fn cert_authority_is_serialized_only_when_set() {
+        let mut event = SshHostKeyPromptEvent {
+            prompt_id: "p".to_string(),
+            host: "h".to_string(),
+            port: 22,
+            key_type: "ssh-ed25519".to_string(),
+            fingerprint: "SHA256:NEW".to_string(),
+            changed: false,
+            previous_keys: None,
+            other_key_type: false,
+            cert_authority: false,
+            owner: None,
+            connection_name: None,
+            role: None,
+        };
+        let json = serde_json::to_value(&event).unwrap();
+        assert!(json.get("cert_authority").is_none());
+        event.cert_authority = true;
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["cert_authority"], serde_json::json!(true));
     }
 
     /// A stale/duplicate decision for an unknown prompt id is a no-op.
@@ -1200,6 +1492,192 @@ mod tests {
             store.lookup("late:22", "SHA256:LATE"),
             TrustLookup::Unknown,
             "a late Accept for host must not remember the key"
+        );
+    }
+
+    // ── known_hosts "changed" beats a remembered key; one first contact per host (#7755) ──
+
+    /// Wait until `n` prompts have been emitted (failing after a few seconds
+    /// rather than hanging).
+    async fn wait_for_prompts(sink: &Arc<RecordingSink>, n: usize) {
+        let wait = async {
+            while sink.count.load(Ordering::SeqCst) < n {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), wait)
+            .await
+            .unwrap_or_else(|_| panic!("expected {n} prompt(s)"));
+    }
+
+    /// Await `fut`, failing after a few seconds rather than hanging.
+    async fn within<T>(fut: impl std::future::Future<Output = T>) -> T {
+        tokio::time::timeout(std::time::Duration::from_secs(5), fut)
+            .await
+            .expect("timed out")
+    }
+
+    /// Let spawned decides run for a while without answering anything.
+    async fn settle() {
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// A key remembered in termiHub must not silently override a "changed"
+    /// verdict from `~/.ssh/known_hosts` (K1 leaked, the host was re-keyed to
+    /// K2 through known_hosts, an attacker presents K1): the attended path
+    /// shows the changed-key prompt listing both trust sources.
+    #[tokio::test]
+    async fn remembered_key_with_changed_known_hosts_prompts_as_changed() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        store.remember("h:22", "SHA256:K1");
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let mut presented = info_kh("h", 22, "SHA256:K1", KnownHostsStatus::Changed);
+        presented.known_hosts_previous = vec![RecordedHostKey {
+            key_type: "ssh-ed25519".to_string(),
+            fingerprint: "SHA256:K2".to_string(),
+        }];
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.decide(&presented).await });
+        let answered = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            resolve_when_ready(&verifier, &sink, false, false),
+        );
+        let _ = answered.await;
+
+        assert_eq!(
+            within(handle).await.unwrap(),
+            HostKeyDecision::RejectedByUser,
+            "a remembered key must not connect silently past a changed known_hosts"
+        );
+        let prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(prompt.changed, "the changed-key warning is shown");
+        assert_eq!(
+            prompt.previous_keys,
+            Some(vec![
+                prev(None, "SHA256:K1", HostKeySource::Termihub),
+                prev(Some("ssh-ed25519"), "SHA256:K2", HostKeySource::KnownHosts),
+            ]),
+            "the prompt names the remembered key and the known_hosts key"
+        );
+    }
+
+    /// The unattended path refuses the same case, without prompting.
+    #[tokio::test]
+    async fn remembered_key_with_changed_known_hosts_is_refused_unattended() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        store.remember("h:22", "SHA256:K1");
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = SshHostKeyVerifier::new(store, sink.clone());
+
+        assert!(
+            !verifier
+                .verify_unattended(&info_kh("h", 22, "SHA256:K1", KnownHostsStatus::Changed))
+                .await
+        );
+        assert_eq!(sink.count.load(Ordering::SeqCst), 0);
+    }
+
+    /// Two concurrent first contacts for one new host with different keys
+    /// (one of them an attacker's) must never both end up trusted: only one
+    /// prompt is open at a time, and the second is re-checked after the first
+    /// is answered — it is now a *changed* key, so "Accept for host" replaces
+    /// rather than appends.
+    #[tokio::test]
+    async fn concurrent_first_contact_prompts_trust_exactly_one_key() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let v1 = verifier.clone();
+        let first = tokio::spawn(async move { v1.decide(&info("h", 22, "SHA256:K1")).await });
+        let v2 = verifier.clone();
+        let second = tokio::spawn(async move { v2.decide(&info("h", 22, "SHA256:K2")).await });
+
+        wait_for_prompts(&sink, 1).await;
+        settle().await;
+        assert_eq!(
+            sink.count.load(Ordering::SeqCst),
+            1,
+            "only one prompt per host:port is open at a time"
+        );
+        let first_prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert!(!first_prompt.changed, "the first one is first contact");
+        assert!(verifier.resolve(&first_prompt.prompt_id, true, true));
+
+        wait_for_prompts(&sink, 2).await;
+        let second_prompt = sink.prompts.lock().unwrap()[1].clone();
+        assert!(
+            second_prompt.changed,
+            "after the first key was remembered, the other key is a changed key"
+        );
+        assert_ne!(first_prompt.fingerprint, second_prompt.fingerprint);
+        assert!(verifier.resolve(&second_prompt.prompt_id, true, true));
+
+        assert_eq!(first.await.unwrap(), HostKeyDecision::Accepted);
+        assert_eq!(second.await.unwrap(), HostKeyDecision::Accepted);
+        assert_eq!(
+            store.fingerprints_for("h:22"),
+            vec![second_prompt.fingerprint.clone()],
+            "exactly one key is trusted for the host"
+        );
+    }
+
+    /// A second connect presenting the key the first prompt just remembered
+    /// waits for that prompt and then connects without a prompt of its own.
+    #[tokio::test]
+    async fn concurrent_first_contact_with_the_same_key_prompts_once() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let v1 = verifier.clone();
+        let first = tokio::spawn(async move { v1.decide(&info("h", 22, "SHA256:K1")).await });
+        let v2 = verifier.clone();
+        let second = tokio::spawn(async move { v2.decide(&info("h", 22, "SHA256:K1")).await });
+
+        wait_for_prompts(&sink, 1).await;
+        settle().await;
+        let id = sink.prompts.lock().unwrap()[0].prompt_id.clone();
+        assert!(verifier.resolve(&id, true, true));
+
+        assert_eq!(within(first).await.unwrap(), HostKeyDecision::Accepted);
+        assert_eq!(within(second).await.unwrap(), HostKeyDecision::Accepted);
+        assert_eq!(sink.count.load(Ordering::SeqCst), 1, "one prompt only");
+        assert_eq!(
+            store.fingerprints_for("h:22"),
+            vec!["SHA256:K1".to_string()]
+        );
+    }
+
+    /// If a different key was remembered for the host while a first-contact
+    /// prompt was open (e.g. by an import), "Accept for host" does not append a
+    /// second key: the decision is asked again as a changed key.
+    #[tokio::test]
+    async fn store_changed_during_first_contact_prompt_asks_again_as_changed() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.decide(&info("h", 22, "SHA256:K2")).await });
+        wait_for_prompts(&sink, 1).await;
+        store.remember("h:22", "SHA256:K1");
+        let id = sink.prompts.lock().unwrap()[0].prompt_id.clone();
+        assert!(verifier.resolve(&id, true, true));
+
+        wait_for_prompts(&sink, 2).await;
+        let again = sink.prompts.lock().unwrap()[1].clone();
+        assert!(again.changed, "asked again as a changed key");
+        assert!(verifier.resolve(&again.prompt_id, false, false));
+
+        assert_eq!(handle.await.unwrap(), HostKeyDecision::RejectedByUser);
+        assert_eq!(
+            store.fingerprints_for("h:22"),
+            vec!["SHA256:K1".to_string()]
         );
     }
 }

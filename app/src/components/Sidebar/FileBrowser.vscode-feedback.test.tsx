@@ -26,6 +26,20 @@ import { FileBrowser } from "./FileBrowser";
 import { TooltipProvider } from "@/components/ui";
 import type { TerminalTab, LeafPanel } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
+import type { VscodeEditCompleteEvent } from "@/types/generated/VscodeEditCompleteEvent";
+
+/** An edit-complete event for `/home/report.pdf`. */
+function edit(over: Partial<VscodeEditCompleteEvent>): VscodeEditCompleteEvent {
+  return {
+    editId: "e1",
+    remotePath: "/home/report.pdf",
+    success: false,
+    outcome: "failed",
+    error: null,
+    localPath: null,
+    ...over,
+  };
+}
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
@@ -49,15 +63,13 @@ vi.mock("@/components/ui/Toast", async () => {
 // Capture the edit-complete callback FileBrowser registers so tests can drive
 // it directly (it is fired by the backend when a VS Code re-upload finishes).
 const vscodeEvents = vi.hoisted(() => ({
-  cb: null as null | ((remotePath: string, success: boolean, err?: string) => void),
+  cb: null as null | ((event: VscodeEditCompleteEvent) => void),
 }));
 vi.mock("@/services/events", () => ({
-  onVscodeEditComplete: vi.fn(
-    (cb: (remotePath: string, success: boolean, err?: string) => void) => {
-      vscodeEvents.cb = cb;
-      return Promise.resolve(vi.fn());
-    }
-  ),
+  onVscodeEditComplete: vi.fn((cb: (event: VscodeEditCompleteEvent) => void) => {
+    vscodeEvents.cb = cb;
+    return Promise.resolve(vi.fn());
+  }),
   onLocalDirChanged: vi.fn(() => Promise.resolve(vi.fn())),
 }));
 
@@ -163,7 +175,7 @@ describe("FileBrowser — VS Code action feedback (#1342)", () => {
     expect(vscodeEvents.cb).toBeTypeOf("function");
 
     await act(async () => {
-      vscodeEvents.cb!("/home/report.pdf", false, "disk full");
+      vscodeEvents.cb!(edit({ outcome: "failed", error: "disk full" }));
     });
     await flushAsync();
 
@@ -177,7 +189,7 @@ describe("FileBrowser — VS Code action feedback (#1342)", () => {
     expect(vscodeEvents.cb).toBeTypeOf("function");
 
     await act(async () => {
-      vscodeEvents.cb!("/home/report.pdf", true);
+      vscodeEvents.cb!(edit({ outcome: "saved", success: true }));
     });
     await flushAsync();
 

@@ -19,6 +19,23 @@ import type { SshHostKeyRole } from "./SshHostKeyRole";
  */
 export type SshHostKeyPromptEvent = { prompt_id: string, host: string, port: number, key_type: string, fingerprint: string, changed: boolean, previous_keys: Array<PreviousHostKey> | null, 
 /**
+ * `true` when the user's `~/.ssh/known_hosts` records this host only
+ * under other key types than the presented one (#7768), as OpenSSH's
+ * "keys of a different type are already known for this host". The
+ * changed-key dialog then says so instead of a generic changed key.
+ * Absent when `false`, so the wire shape of every other prompt is
+ * unchanged.
+ */
+other_key_type?: boolean, 
+/**
+ * `true` when the user's known_hosts trusts a certificate authority for
+ * this host (an `@cert-authority` line, #7769): its admin uses SSH host
+ * certificates, which termiHub does not verify yet. The dialog says so
+ * and asks the user to compare the fingerprint. Absent when `false`, so
+ * the wire shape of every other prompt is unchanged.
+ */
+cert_authority?: boolean, 
+/**
  * The `connect_id` of the connect that raised this prompt (for a terminal
  * tab `${tabId}:${retryCount}`), when known (#5243). The frontend pauses
  * that tab's own connect deadline while the prompt is open. `null` for a

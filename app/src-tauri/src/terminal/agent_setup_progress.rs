@@ -141,7 +141,6 @@ mod tests {
             remote_os: os.to_string(),
             remote_arch: "aarch64".to_string(),
             remote_path: None,
-            install_service: false,
             detected_os: None,
             detected_arch: None,
             allow_arch_mismatch: false,

@@ -41,6 +41,7 @@ function makeArchInfo(overrides: Partial<RemoteArchInfo> = {}): RemoteArchInfo {
     downloadBaseUrl: baseUrl,
     downloadUrl: `${baseUrl}linux-x64`,
     buildBranch: null,
+    branchBuildsAllowed: true,
     ...overrides,
   };
 }
@@ -100,14 +101,14 @@ describe("AgentSetupDialog Windows support", () => {
     vi.clearAllMocks();
   });
 
-  it("hides the systemd-service checkbox and marks the install path read-only for Windows hosts", async () => {
+  it("offers no service and marks the install path read-only for Windows hosts", async () => {
     detectAgentArch.mockResolvedValue(
       makeArchInfo({ os: "Windows_NT", arch: "AMD64", archSuffix: "windows-x64" })
     );
 
     await renderAndDetect(makeAgent());
 
-    // No systemd service on Windows.
+    // No service on any host (#7662).
     expect(document.querySelector('[data-testid="agent-setup-install-service"]')).toBeNull();
 
     // Install path is fixed/read-only and points at %LOCALAPPDATA%.
@@ -173,12 +174,13 @@ describe("AgentSetupDialog Windows support", () => {
     expect(url?.textContent).toBe(`${baseUrl}linux-x64`);
   });
 
-  it("shows the systemd-service checkbox and an editable install path for POSIX hosts", async () => {
+  it("offers no service and an editable install path for POSIX hosts", async () => {
     detectAgentArch.mockResolvedValue(makeArchInfo());
 
     await renderAndDetect(makeAgent());
 
-    expect(document.querySelector('[data-testid="agent-setup-install-service"]')).not.toBeNull();
+    // #7662: the root systemd service option is gone.
+    expect(document.querySelector('[data-testid="agent-setup-install-service"]')).toBeNull();
 
     const pathInput = document.querySelector(
       '[data-testid="agent-setup-remote-path"]'

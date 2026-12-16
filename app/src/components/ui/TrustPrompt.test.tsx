@@ -267,6 +267,24 @@ describe("TrustPrompt", () => {
     expect(onAcceptForHost).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a neutral notice when given, on a new identity (#7769)", () => {
+    renderPrompt({
+      notice: "A certificate authority is trusted for this host.",
+      noticeDetail: "Compare the fingerprint.",
+      noticeTestId: "tp-notice",
+    });
+    const notice = document.querySelector('[data-testid="tp-notice"]');
+    expect(notice?.textContent).toContain("A certificate authority is trusted for this host.");
+    expect(notice?.textContent).toContain("Compare the fingerprint.");
+    expect(notice?.getAttribute("data-kind")).toBe("info");
+    expect(document.querySelector('[data-testid="tp-mitm-warning"]')).toBeNull();
+  });
+
+  it("renders no notice when none is given (#7769)", () => {
+    renderPrompt({ noticeTestId: "tp-notice" });
+    expect(document.querySelector('[data-testid="tp-notice"]')).toBeNull();
+  });
+
   it("renders a fact's detail line above its value (#5627)", () => {
     renderPrompt({
       facts: [

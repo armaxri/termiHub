@@ -6,8 +6,14 @@ import { useAppStore } from "@/store/appStore";
 import { useState } from "react";
 import {
   DEFAULT_SCROLLBACK,
+  DEFAULT_SESSION_LOG_MAX_SIZE_MB,
+  DEFAULT_SESSION_LOG_RETENTION_DAYS,
   MAX_SCROLLBACK,
+  MAX_SESSION_LOG_MAX_SIZE_MB,
+  MAX_SESSION_LOG_RETENTION_DAYS,
   MIN_SCROLLBACK,
+  MIN_SESSION_LOG_MAX_SIZE_MB,
+  MIN_SESSION_LOG_RETENTION_DAYS,
 } from "@/components/Terminal/terminalDefaults";
 import { DefaultNumberInput, formatSettingNumber, isAtDefault } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
@@ -252,6 +258,9 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         {(show("terminalCommandDecorations") || show("defaultShellIntegration")) && (
           <CommandMarksSettings settings={settings} onChange={onChange} show={show} />
         )}
+        {(show("sessionLogRetentionDays") || show("sessionLogMaxSizeMb")) && (
+          <SessionTranscriptSettings settings={settings} onChange={onChange} show={show} />
+        )}
       </div>
       <SyntaxHighlightingSettings
         settings={settings}
@@ -333,6 +342,88 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
             />
           </SettingsField>
         </div>
+      )}
+    </div>
+  );
+}
+
+interface SessionTranscriptSettingsProps {
+  settings: AppSettings;
+  onChange: (settings: AppSettings) => void;
+  show: (field: string) => boolean;
+}
+
+/**
+ * Terminal ▸ Session transcripts (#7761): how long logged session output is
+ * kept in the default folder. A file the user picked is never deleted.
+ */
+function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscriptSettingsProps) {
+  const [daysError, setDaysError] = useState<string | undefined>();
+  const [sizeError, setSizeError] = useState<string | undefined>();
+  return (
+    <div className="settings-panel__subsection" data-testid="settings-session-transcripts">
+      <h4 className="settings-panel__subsection-title">Session transcripts</h4>
+      <p className="settings-panel__description">
+        Logged session output holds everything the session printed, secrets included. These limits
+        clean up the default transcript folder; a file you choose yourself is never deleted.
+      </p>
+      {show("sessionLogRetentionDays") && (
+        <SettingsField
+          label="Delete transcripts after"
+          hint={`Days a transcript is kept (${MIN_SESSION_LOG_RETENTION_DAYS}–${MAX_SESSION_LOG_RETENTION_DAYS}).`}
+          error={daysError}
+          labelAccessory={
+            <SettingDefaultMarker
+              isDefault={isAtDefault(
+                settings.sessionLogRetentionDays,
+                DEFAULT_SESSION_LOG_RETENTION_DAYS
+              )}
+              onReset={() => onChange({ ...settings, sessionLogRetentionDays: undefined })}
+              name="Delete transcripts after"
+              defaultText={formatSettingNumber(DEFAULT_SESSION_LOG_RETENTION_DAYS)}
+              data-testid="settings-session-log-retention-days"
+            />
+          }
+        >
+          <DefaultNumberInput
+            min={MIN_SESSION_LOG_RETENTION_DAYS}
+            max={MAX_SESSION_LOG_RETENTION_DAYS}
+            unit="days"
+            value={settings.sessionLogRetentionDays}
+            defaultValue={DEFAULT_SESSION_LOG_RETENTION_DAYS}
+            onChange={(v) => onChange({ ...settings, sessionLogRetentionDays: v })}
+            onErrorChange={setDaysError}
+            data-testid="settings-session-log-retention-days"
+          />
+        </SettingsField>
+      )}
+      {show("sessionLogMaxSizeMb") && (
+        <SettingsField
+          label="Folder size limit"
+          hint="Above this size the oldest transcripts are deleted. 1024 MB is 1 GB."
+          error={sizeError}
+          help="Transcripts that are still being written are never deleted, but they count toward the limit."
+          labelAccessory={
+            <SettingDefaultMarker
+              isDefault={isAtDefault(settings.sessionLogMaxSizeMb, DEFAULT_SESSION_LOG_MAX_SIZE_MB)}
+              onReset={() => onChange({ ...settings, sessionLogMaxSizeMb: undefined })}
+              name="Folder size limit"
+              defaultText={formatSettingNumber(DEFAULT_SESSION_LOG_MAX_SIZE_MB)}
+              data-testid="settings-session-log-max-size-mb"
+            />
+          }
+        >
+          <DefaultNumberInput
+            min={MIN_SESSION_LOG_MAX_SIZE_MB}
+            max={MAX_SESSION_LOG_MAX_SIZE_MB}
+            unit="MB"
+            value={settings.sessionLogMaxSizeMb}
+            defaultValue={DEFAULT_SESSION_LOG_MAX_SIZE_MB}
+            onChange={(v) => onChange({ ...settings, sessionLogMaxSizeMb: v })}
+            onErrorChange={setSizeError}
+            data-testid="settings-session-log-max-size-mb"
+          />
+        </SettingsField>
       )}
     </div>
   );

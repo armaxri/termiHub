@@ -152,6 +152,16 @@ where
         // `disconnected`, which drives the native liveness watch (#1297).
         keepalive_interval: Some(config.keepalive_interval()),
         keepalive_max: config.keepalive_max_count() as usize,
+        // Offer the host-key types known_hosts already records for this host
+        // first, as OpenSSH does (#7754): the genuine server then presents the
+        // recorded key rather than one of another type that would warn.
+        preferred: russh::Preferred {
+            key: std::borrow::Cow::Owned(super::host_key::preferred_host_key_algorithms(
+                &config.host,
+                config.port,
+            )),
+            ..russh::Preferred::default()
+        },
         ..Default::default()
     });
 
@@ -226,6 +236,15 @@ fn host_key_error(
         Some(HostKeyRefusal::RejectedByUser) => SessionError::classified(
             ConnectFailureKind::HostKeyUntrusted,
             format!("You rejected the host key of {at}, so the connection was not made"),
+        ),
+        // Revoked in known_hosts (#7754): refused outright, and no retry or
+        // interactive connect would change that.
+        Some(HostKeyRefusal::Revoked) => SessionError::classified(
+            ConnectFailureKind::HostKeyUntrusted,
+            format!(
+                "The host key of {at} is marked as revoked in known_hosts, so the \
+                 connection was refused"
+            ),
         ),
         Some(HostKeyRefusal::PromptTimedOut) => SessionError::classified(
             ConnectFailureKind::Timeout,
@@ -333,7 +352,7 @@ where
         host: &config.host,
         port: config.port,
         username: &config.username,
-        password: config.password.as_deref().filter(|p| !p.is_empty()),
+        password: ki_saved_password(config),
     };
 
     let primary = match config.auth_method.as_str() {
@@ -409,6 +428,21 @@ where
         // A transport/protocol error *during* the auth exchange is a different
         // failure and keeps its `SpawnFailed` mapping above.
         Continuation::Rejected => Err(SessionError::AuthFailed),
+    }
+}
+
+/// The saved secret keyboard-interactive may auto-answer with (#7753).
+///
+/// Only an account password qualifies. In `key` mode the saved secret is the
+/// private key's passphrase, a local secret no server may ever see; in `agent`
+/// mode a saved value is not the account password either. For both, a
+/// second-factor question (even a "Password:" one) goes to the user, or fails
+/// an unattended connect with `InteractionRequired`. Jump hops authenticate
+/// through the same flow, so the rule covers them too.
+fn ki_saved_password(config: &SshConfig) -> Option<&str> {
+    match config.auth_method.as_str() {
+        "key" | "agent" => None,
+        _ => config.password.as_deref().filter(|p| !p.is_empty()),
     }
 }
 
@@ -1057,6 +1091,10 @@ mod tests {
 #[cfg(test)]
 #[path = "auth_unattended_tests.rs"]
 pub(super) mod unattended_tests;
+
+#[cfg(test)]
+#[path = "auth_key_passphrase_tests.rs"]
+mod key_passphrase_tests;
 
 #[cfg(test)]
 #[path = "auth_progress_tests.rs"]

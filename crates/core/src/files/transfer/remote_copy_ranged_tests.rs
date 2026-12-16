@@ -737,3 +737,7 @@ mod across;
 /// Copies onto an agent end that renames over a file (#7361).
 #[path = "remote_copy_ranged_replace_tests.rs"]
 mod replace;
+
+/// Copies the user did not confirm as a Replace (#7743).
+#[path = "remote_copy_no_clobber_tests.rs"]
+mod no_clobber;

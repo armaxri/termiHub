@@ -244,7 +244,7 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
 
     expect(seen[CHIP].text).toBe('Copy "a.txt"');
     expect(calls("local_copy_start")).toEqual([
-      { srcPath: "/home/a.txt", destPath: "/home/docs/a.txt" },
+      { srcPath: "/home/a.txt", destPath: "/home/docs/a.txt", overwrite: false },
     ]);
     expect(calls("local_rename")).toEqual([]);
   });
