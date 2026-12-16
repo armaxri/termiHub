@@ -10,6 +10,7 @@ pub mod agent_manager;
 pub mod agent_setup;
 mod agent_setup_outcome;
 mod agent_setup_posix;
+pub mod agent_setup_binary;
 mod agent_setup_progress;
 mod agent_setup_source_policy;
 mod agent_setup_target;
