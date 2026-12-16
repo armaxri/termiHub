@@ -5,3 +5,5 @@
   your profile folder over SFTP, sets `XAUTHORITY` to it, and removes the
   file when the session ends. The cookie is never typed into the shell
   (#7763).
+
+<!-- system-test-gap: #7763 needs a real Win32-OpenSSH host with an X server; covered by the core x11_xauth_file unit tests over the in-memory SFTP server -->
