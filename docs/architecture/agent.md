@@ -259,6 +259,13 @@ sequenceDiagram
   (`~/.cache/termihub/agent-binaries/<version>/`), then the binary bundled with the app, then a
   GitHub release download. Every result is checked against its `.sha256` and `.sig` sidecars
   before any deploy; release builds fail closed when a sidecar is missing.
+- **Setup reads the binary once** (`app/src-tauri/src/terminal/agent_setup_binary.rs`): the setup
+  wizard reads the resolved binary into memory, checks exactly those bytes against the sidecars
+  under the build's signature policy and uploads the same bytes, so a file swapped after
+  resolution is refused. A local file is verified when a `.sig` sidecar next to it verifies; a
+  sidecar that does not verify refuses the file. An install from unverified bytes stores
+  `unverifiedInstall` on the saved agent, which the agent row shows as an "Unverified" badge; a
+  verified setup, or a desktop update in a release build, clears it.
 - **Deferred update**: the pending update is recorded in `state.json` and applied when the last
   session closes; the swap re-execs the agent (Unix) while the session daemons keep running.
 - The optional self-update (`crates/agent/src/update/github.rs`, off unless the agent's
