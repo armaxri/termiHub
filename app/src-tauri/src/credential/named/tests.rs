@@ -35,6 +35,7 @@ fn conn(id: &str, name: &str, settings: Value) -> SavedConnection {
 
 fn agent(id: &str, name: &str, credential_ref: Option<&str>) -> SavedRemoteAgent {
     SavedRemoteAgent {
+        unverified_install: false,
         favorite_connections: Vec::new(),
         favorite_connection_details: Default::default(),
         description: None,

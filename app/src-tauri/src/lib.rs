@@ -943,6 +943,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::agent::update_agent_folder,
             commands::agent::delete_agent_folder,
             commands::agent::detect_agent_arch,
+            commands::agent::check_local_agent_binary,
             commands::agent::setup_remote_agent,
             commands::agent::cancel_agent_setup,
             commands::agent::update_agent,

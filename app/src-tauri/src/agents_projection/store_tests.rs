@@ -62,6 +62,7 @@ fn session(id: &str) -> AgentSession {
 /// `reflect_saved_agents`, carrying only the persisted fields the backend owns.
 fn seed(id: &str, name: &str, host: &str) -> SavedAgentSeed {
     SavedAgentSeed {
+        unverified_install: false,
         favorite_connections: Vec::new(),
         favorite_connection_details: Default::default(),
         description: None,
