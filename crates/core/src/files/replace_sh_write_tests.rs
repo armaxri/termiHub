@@ -31,12 +31,16 @@ fn save(dest: &Path, partial: &Path, data: &[u8], shim: Option<&Path>) -> Output
         .spawn()
         .expect("run sh");
     let encoded = base64::engine::general_purpose::STANDARD.encode(data);
-    child
+    // A script that refuses the save exits before reading its input, so the
+    // write can fail with a broken pipe; the exit status tells the outcome.
+    if let Err(e) = child
         .stdin
         .take()
         .expect("stdin")
         .write_all(encoded.as_bytes())
-        .expect("feed stdin");
+    {
+        assert_eq!(e.kind(), std::io::ErrorKind::BrokenPipe, "feed stdin: {e}");
+    }
     child.wait_with_output().expect("wait")
 }
 
