@@ -663,6 +663,10 @@ pub fn run() -> anyhow::Result<()> {
                 x_server_consent_registry: &x_server_consent_registry,
                 pending_spawn,
             });
+            // Delete expired session transcripts from the default folder (#7761).
+            if let Some(connections) = app.try_state::<connection::manager::ConnectionManager>() {
+                session::session_log::spawn_startup_retention_sweep(&connections.get_settings());
+            }
 
             boot::startup_phases::record(boot::startup_phases::BootPhase::SetupDone);
             Ok(())

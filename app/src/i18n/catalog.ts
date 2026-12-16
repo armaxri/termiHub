@@ -1761,6 +1761,8 @@ const en = {
   "terminalToolbar.broadcast.stop": "Stop broadcast",
   "terminalToolbar.logging.start": "Log session output",
   "terminalToolbar.logging.stop": "Stop logging output",
+  // The transcript holds secrets the session printed, too (#7761).
+  "terminalToolbar.logging.description": "Saves everything the session prints to a file",
   "terminalToolbar.record.start": "Record automation",
   "terminalToolbar.record.stop": "Stop recording",
   "terminalToolbar.play.start": "Run automation…",

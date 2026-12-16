@@ -31,6 +31,19 @@ export function terminalLineHeight(value: number | null | undefined): number {
   return Math.min(MAX_LINE_HEIGHT, Math.max(MIN_LINE_HEIGHT, value));
 }
 
+/**
+ * Retention of the default session-transcript folder (#7761): transcripts are
+ * deleted after this many days, and the oldest once the folder passes the
+ * size limit. Ranges match the backend clamp (`settings_number.rs`).
+ */
+export const DEFAULT_SESSION_LOG_RETENTION_DAYS = 30;
+export const MIN_SESSION_LOG_RETENTION_DAYS = 1;
+export const MAX_SESSION_LOG_RETENTION_DAYS = 3650;
+/** Size limit of the default session-transcript folder, in MB (1024 = 1 GB). */
+export const DEFAULT_SESSION_LOG_MAX_SIZE_MB = 1024;
+export const MIN_SESSION_LOG_MAX_SIZE_MB = 10;
+export const MAX_SESSION_LOG_MAX_SIZE_MB = 1048576;
+
 /** Lines kept in the terminal scrollback. */
 export const DEFAULT_SCROLLBACK = 10000;
 /** Accepted scrollback range, in lines (Settings and the backend clamp). */
