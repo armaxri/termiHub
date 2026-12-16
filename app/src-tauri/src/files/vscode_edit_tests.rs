@@ -6,7 +6,9 @@
 //! The server is the in-memory SFTP server of `termihub-core`; VS Code itself
 //! never runs: a test edits the copy the way VS Code would.
 
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use termihub_core::backends::ssh::locking_sftp_test_server::{browser, Disk, SharedDisk};

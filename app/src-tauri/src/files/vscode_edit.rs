@@ -171,12 +171,15 @@ pub async fn begin<B: FileBrowser + Sync + ?Sized>(
 
 /// Create the edit's own folder (owner-only, new) with the copy and its record.
 fn stage(session: &EditSession, data: &[u8]) -> std::io::Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
-    {
+    let builder = {
         use std::os::unix::fs::DirBuilderExt;
+        let mut builder = std::fs::DirBuilder::new();
         builder.mode(0o700);
-    }
+        builder
+    };
+    #[cfg(not(unix))]
+    let builder = std::fs::DirBuilder::new();
     builder.create(&session.dir)?;
     write_private_file(&session.local_path, data)?;
     write_record(&session.dir, &session.record)
