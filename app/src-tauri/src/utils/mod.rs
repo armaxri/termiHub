@@ -23,8 +23,9 @@ pub mod export_save;
 pub mod file_log;
 /// Rotating, size-capped application log file written to the platform's
 /// conventional log directory (#1570).
-/// Percent-encoded `file://` URIs for Linux clipboard and drag-out (#3492).
-#[cfg(unix)]
+/// Percent-encoded `file://` URIs for the Linux clipboard (#1815). Also built
+/// for unit tests on every Unix, so macOS runs the encoding tests too.
+#[cfg(any(target_os = "linux", all(unix, test)))]
 pub mod file_uri;
 pub mod fs;
 /// Carries a test instance's `TERMIHUB_*` identity across the Windows
