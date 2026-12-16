@@ -96,6 +96,7 @@ async fn fresh_deploy_installs_and_verifies_the_binary() {
             success: true,
             installed_version: Some("0.9.0".to_string()),
             installed_path: Some(DEFAULT_REMOTE_PATH.to_string()),
+            legacy_service_command: None,
         }
     );
     assert_eq!(installed(&state), Some(bytes));
@@ -232,7 +233,10 @@ async fn a_rolled_back_update_still_reports_the_legacy_root_service() {
         AgentDeployResult::RolledBack {
             legacy_service_command: Some(command),
             ..
-        } => assert!(command.contains("systemctl disable --now termihub-agent"), "{command}"),
+        } => assert!(
+            command.contains("systemctl disable --now termihub-agent"),
+            "{command}"
+        ),
         other => panic!("expected a rollback that reports the legacy service, got {other:?}"),
     }
 }
@@ -319,6 +323,7 @@ async fn update_to_a_binary_that_refuses_to_start_restores_the_previous_binary()
             reason,
             restored_version,
             installed_path,
+            ..
         } => {
             assert_eq!(restored_version, "0.8.0");
             assert!(reason.contains("failed to start"), "{reason}");

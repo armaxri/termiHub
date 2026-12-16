@@ -217,7 +217,8 @@ pub enum AgentDeployResult {
         /// Absolute path of the restored agent on the remote host.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
-        installed_path: Option<String>,        /// Set when the deploy could not remove the root `termihub-agent`
+        installed_path: Option<String>,
+        /// Set when the deploy could not remove the root `termihub-agent`
         /// service an earlier setup installed (#7774): the root command that
         /// removes it. The update's plain exec has no password prompt for
         /// `sudo`, so the unit stays until the user runs the setup again.
@@ -237,7 +238,8 @@ pub enum AgentDeployResult {
         /// Absolute path of the installed agent on the remote host.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
-        installed_path: Option<String>,        /// Set when the deploy could not remove the root `termihub-agent`
+        installed_path: Option<String>,
+        /// Set when the deploy could not remove the root `termihub-agent`
         /// service an earlier setup installed (#7774): the root command that
         /// removes it. The update's plain exec has no password prompt for
         /// `sudo`, so the unit stays until the user runs the setup again.
@@ -1572,6 +1574,7 @@ mod tests {
             success: true,
             installed_version: Some("0.1.0".to_string()),
             installed_path: Some("/home/user/.local/bin/termihub-agent".to_string()),
+            legacy_service_command: None,
         };
         let json = serde_json::to_string(&result).unwrap();
         assert!(json.contains("\"kind\":\"deployed\""));
@@ -1585,6 +1588,7 @@ mod tests {
             success: false,
             installed_version: None,
             installed_path: None,
+            legacy_service_command: None,
         };
         let json = serde_json::to_string(&result).unwrap();
         // installed_path is omitted from JSON when None.
@@ -1600,6 +1604,7 @@ mod tests {
             success,
             installed_version: None,
             installed_path: path(),
+            legacy_service_command: None,
         };
         assert_eq!(deployed(true).launchable_install_path(), path().as_deref());
         assert_eq!(deployed(false).launchable_install_path(), None);
@@ -1607,6 +1612,7 @@ mod tests {
             reason: "verify failed".into(),
             restored_version: "0.8.0".into(),
             installed_path: path(),
+            legacy_service_command: None,
         };
         assert_eq!(rolled_back.launchable_install_path(), path().as_deref());
         let blocked = AgentDeployResult::OtherHostsConnected { hosts: Vec::new() };
