@@ -663,11 +663,13 @@ impl FileBrowser for SftpFileBrowser {
         let guard = self.state.lock().await;
         let state = guard.as_ref().ok_or_else(not_connected)?;
 
+        // `lstat`, not `stat`: a link is removed as the link itself, whatever
+        // it points at, and a dangling link can be removed at all (#7729).
         let meta = state
             .sftp
-            .metadata(path)
+            .symlink_metadata(path)
             .await
-            .map_err(|e| op_error("stat", path, e))?;
+            .map_err(|e| op_error("lstat", path, e))?;
 
         if meta.is_dir() {
             state
@@ -1208,6 +1210,10 @@ pub use replace::{ReplacePlan, POSIX_RENAME};
 #[cfg(test)]
 #[path = "file_browser_shared_fs_tests.rs"]
 mod shared_fs_tests;
+
+#[cfg(test)]
+#[path = "file_browser_delete_tests.rs"]
+mod delete_tests;
 
 #[cfg(test)]
 mod tests {

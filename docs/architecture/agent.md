@@ -310,6 +310,10 @@ for.
   `~/.config/termihub-agent/log-filter` before the agent connects; the worker and each session
   daemon started after that log to their own `~/.config/termihub-agent/logs/` files
   (`termihub-agent-stdio-<pid>.log`, `termihub-agent-daemon-<pid>.log`). Remove the file afterwards.
+- **What the debug lines leave out.** At `debug` the transport and the dispatcher log each line
+  they receive and send, but never file contents: the `data` of a `connection.files.write` or
+  `write_range` request and of a file read's result is logged as its byte count, and any logged
+  line is cut at 4 KiB (`io::log_redaction`).
 - **Cost when off.** No trace is allocated; the per-session registry the worker and the desktop
   use stays empty and answers from one atomic load.
 - **Checking it is on.** Each process logs the filter its file keeps at startup: the desktop's

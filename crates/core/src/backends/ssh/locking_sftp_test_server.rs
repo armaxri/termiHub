@@ -61,6 +61,12 @@ pub struct Disk {
     pub modes: HashMap<String, u32>,
     /// `posix-rename@openssh.com` requests served: `(from, to)`.
     pub renames: Vec<(String, String)>,
+    /// Folders. A folder is removed only while it holds nothing.
+    pub folders: std::collections::HashSet<String>,
+    /// Symbolic links by path, to their target path. `stat` follows one to a
+    /// folder or file (a dangling link answers `NoSuchFile`), `lstat` reports
+    /// the link, `remove` removes the link, and `rmdir` refuses it.
+    pub link_targets: HashMap<String, String>,
 }
 
 impl Disk {
@@ -310,6 +316,17 @@ impl russh_sftp::server::Handler for Subsystem {
 
     async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
         let disk = self.disk.lock().expect("disk");
+        let path = disk.link_targets.get(&path).cloned().unwrap_or(path);
+        if disk.folders.contains(&path) {
+            return Ok(Attrs {
+                id,
+                attrs: FileAttributes {
+                    size: Some(0),
+                    permissions: Some(0o040_755),
+                    ..FileAttributes::default()
+                },
+            });
+        }
         let file = disk.files.get(&path).ok_or(StatusCode::NoSuchFile)?;
         let mode = disk.modes.get(&path).copied().unwrap_or(0o644);
         Ok(Attrs {
@@ -325,6 +342,22 @@ impl russh_sftp::server::Handler for Subsystem {
     }
 
     async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+        if self
+            .disk
+            .lock()
+            .expect("disk")
+            .link_targets
+            .contains_key(&path)
+        {
+            return Ok(Attrs {
+                id,
+                attrs: FileAttributes {
+                    size: Some(0),
+                    permissions: Some(0o120_777),
+                    ..FileAttributes::default()
+                },
+            });
+        }
         let link = self.disk.lock().expect("disk").symlinks.contains(&path);
         let mut attrs = self.stat(id, path).await?;
         if link {
@@ -358,10 +391,33 @@ impl russh_sftp::server::Handler for Subsystem {
         if disk.open(&path) != (0, 0) {
             return Err(StatusCode::Failure);
         }
+        if disk.link_targets.remove(&path).is_some() {
+            return Ok(status(id));
+        }
+        if disk.folders.contains(&path) {
+            return Err(StatusCode::Failure);
+        }
         disk.files
             .remove(&path)
             .map(|_| status(id))
             .ok_or(StatusCode::NoSuchFile)
+    }
+
+    async fn rmdir(&mut self, id: u32, path: String) -> Result<Status, Self::Error> {
+        let mut disk = self.disk.lock().expect("disk");
+        // A link is not a folder, whatever it points at (POSIX `ENOTDIR`).
+        if !disk.folders.contains(&path) {
+            return Err(StatusCode::Failure);
+        }
+        let prefix = format!("{path}/");
+        let holds_anything = disk.files.keys().any(|p| p.starts_with(&prefix))
+            || disk.folders.iter().any(|p| p.starts_with(&prefix))
+            || disk.link_targets.keys().any(|p| p.starts_with(&prefix));
+        if holds_anything {
+            return Err(StatusCode::Failure);
+        }
+        disk.folders.remove(&path);
+        Ok(status(id))
     }
 
     async fn realpath(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {

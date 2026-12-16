@@ -1574,3 +1574,37 @@ async fn a_request_without_paging_keeps_the_whole_listing_contract() {
     assert!(r["result"].get("next_cursor").is_none(), "{}", head(&r));
     assert_eq!(r["result"]["entries"].as_array().unwrap().len(), 5_001);
 }
+
+/// The dispatcher's own debug log never carries a file's bytes, written or
+/// read (#7729): `call_raw` logs every request and response it handles.
+#[tokio::test]
+async fn the_dispatcher_debug_log_never_carries_file_bytes() {
+    const SECRET: &[u8] = b"-----BEGIN OPENSSH PRIVATE KEY----- hunter2";
+    let sessions = FilesSessionManager::new();
+    sessions.script("ssh-session", Ok(FakeBrowser::new("ssh")));
+    let handler = handler_with(sessions).await;
+
+    let capture = crate::io::log_redaction::tests::DebugCapture::start();
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_WRITE,
+        json!({"connection_id": "ssh-session", "path": "/k", "data": b64(SECRET)}),
+        2,
+    )
+    .await;
+    assert!(r.get("error").is_none(), "{r}");
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_READ,
+        json!({"connection_id": "ssh-session", "path": "/k"}),
+        3,
+    )
+    .await;
+    assert_eq!(r["result"]["data"], b64(SECRET), "{r}");
+    let output = capture.output();
+
+    assert!(output.contains("Dispatching"), "request logged: {output}");
+    assert!(output.contains("Response"), "response logged: {output}");
+    assert!(!output.contains(&b64(SECRET)), "base64 logged: {output}");
+    assert!(!output.contains("hunter2"), "bytes logged: {output}");
+}
