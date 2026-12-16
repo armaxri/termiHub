@@ -34,8 +34,9 @@
 //! the source must still match its size + mtime fingerprint and the temp file
 //! must hold a prefix we wrote; any doubt restarts from byte zero.
 //!
-//! **Metadata.** The source's permission bits are applied to the temp file
-//! before the rename, matching `std::fs::copy` (which the direct path uses);
+//! **Metadata.** The temp file is owner-only while its bytes arrive, and the
+//! source's permission bits are applied to it before the rename (#7727),
+//! matching `std::fs::copy` (which the direct path uses);
 //! like `std::fs::copy`, the modification time is not preserved.
 //!
 //! **Direct-copy threshold.** A file at or below [`DIRECT_COPY_MAX_BYTES`] is
@@ -185,6 +186,13 @@ where
     ensure_parent(part)
         .await
         .map_err(|e| LocalTransferError::Io(format!("create destination folder: {e}")))?;
+    // Owner-only while the bytes arrive; `finalize` gives it the source's
+    // bits (#7727).
+    if offset == 0 {
+        super::mode::make_local_private(part)
+            .await
+            .map_err(|e| LocalTransferError::Io(format!("create temp file: {e}")))?;
+    }
     let part_str = part.to_string_lossy();
     let mut writer = open_local_dest(&part_str, offset)
         .await

@@ -681,6 +681,9 @@ pub(super) struct LocalEnd {
     work: String,
     /// The download's destination; `None` for an upload.
     replaces: Option<std::path::PathBuf>,
+    /// The bits a download carries from its source when it creates the
+    /// destination (#7727); `None` when the source's bits are unknown.
+    mode: Option<u32>,
 }
 
 impl LocalEnd {
@@ -691,6 +694,7 @@ impl LocalEnd {
             return Self {
                 work: local_path.to_string(),
                 replaces: None,
+                mode: None,
             };
         }
         use crate::files::partial::{partial_path, resolve_destination};
@@ -705,6 +709,27 @@ impl LocalEnd {
         Self {
             work: part.to_string_lossy().into_owned(),
             replaces: Some(dest),
+            mode: None,
+        }
+    }
+
+    /// Carry the remote source's bits `mode` onto a download (#7727): the
+    /// partial is owner-only from now on, while its bytes arrive, and takes
+    /// the source's bits just before it becomes a new destination. `None`
+    /// (the source's bits are unknown) keeps the defaults. An upload's source
+    /// is never touched.
+    #[cfg_attr(
+        not(any(feature = "ssh", feature = "docker", feature = "local-transfer")),
+        allow(dead_code, reason = "an FTP transfer keeps the default bits")
+    )]
+    pub(super) async fn carry_mode(&mut self, mode: Option<u32>) {
+        if self.replaces.is_none() || mode.is_none() {
+            return;
+        }
+        self.mode = mode;
+        let part = std::path::Path::new(&self.work);
+        if let Err(e) = super::mode::make_local_private(part).await {
+            super::mode::refused("make the partial owner-only", &self.work, e);
         }
     }
 
@@ -729,6 +754,12 @@ impl LocalEnd {
     ) -> std::io::Result<AttemptOutcome> {
         if let (Some(dest), AttemptOutcome::Completed { .. }) = (&self.replaces, outcome) {
             let part = std::path::Path::new(&self.work);
+            // The source's bits; a file this replaces gives its own instead.
+            if let Some(mode) = self.mode {
+                if let Err(e) = super::mode::set_local_mode(part, mode).await {
+                    super::mode::refused("carry the source's mode", &self.work, e);
+                }
+            }
             if handle.no_clobber() {
                 crate::files::partial::promote_new(part, dest)
                     .await
@@ -826,6 +857,18 @@ impl RemoteDest {
     /// transfer may leave it partly written).
     pub(crate) fn in_place(&self) -> bool {
         matches!(self, RemoteDest::InPlace { .. })
+    }
+
+    /// The file this transfer creates (#7727): the staged partial, or a
+    /// destination that was not there. `None` when it writes the user's
+    /// existing file in place, which keeps its own bits.
+    #[cfg_attr(
+        not(any(feature = "ssh", feature = "docker", feature = "local-transfer")),
+        allow(dead_code, reason = "an FTP transfer keeps the default bits")
+    )]
+    pub(crate) fn created(&self) -> Option<&str> {
+        // Exactly what a cancel may remove: what the transfer itself made.
+        self.removable()
     }
 
     /// The `(partial, destination)` a completed transfer moves, if staged.

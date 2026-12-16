@@ -46,6 +46,7 @@ use super::attempt::{
     AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe, Probed, ProgressReporter, RemoteDest,
     ResumeCursor, StopReason, STALL_TIMEOUT,
 };
+use super::mode::{local_mode, refused};
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
 use super::{ProgressSink, SourceFingerprint, TransferDirection, TransferPhase, CHUNK_SIZE};
@@ -285,6 +286,7 @@ async fn run_attempts(
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
+    mode: Option<u32>,
 ) -> AttemptsResult {
     // A download reads the destination's path; an upload writes the partial
     // when it is staged (#7360).
@@ -324,7 +326,7 @@ async fn run_attempts(
                 .await
                 {
                     Probed::Done(()) => {
-                        run_one(target, direction, remote, local, cursor, handle, sink).await
+                        run_one(target, direction, remote, local, cursor, handle, sink, mode).await
                     }
                     Probed::Cancelled => {
                         handle.transition(TransferEvent::Cancel);
@@ -364,7 +366,9 @@ async fn run_attempts(
 }
 
 /// Run a single attempt from `cursor.offset` under the stall watchdog,
-/// advancing the cursor to the bytes it reached.
+/// advancing the cursor to the bytes it reached. An upload that creates its
+/// file gives it the source's bits `mode` once complete (#7727).
+#[allow(clippy::too_many_arguments)]
 async fn run_one(
     target: &DockerTransferTarget,
     direction: TransferDirection,
@@ -373,6 +377,7 @@ async fn run_one(
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
+    mode: Option<u32>,
 ) -> Result<AttemptOutcome, DockerTransferError> {
     let progress = Arc::new(AtomicU64::new(cursor.offset));
     let mut reporter = ProgressReporter::new(
@@ -416,6 +421,15 @@ async fn run_one(
                     move || stop_reason(&stop_handle),
                 )
                 .await?;
+                // A created file takes the source's bits once complete
+                // (#7727); one it replaces gives its own instead.
+                if let (AttemptOutcome::Completed { .. }, Some(mode), Some(path)) =
+                    (outcome, mode, remote.created())
+                {
+                    if let Err(e) = target.set_mode(path, mode).await {
+                        refused("carry the source's mode", path, e);
+                    }
+                }
                 // Only a completed upload replaces the destination.
                 if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
                     (outcome, remote.rename())
@@ -515,7 +529,7 @@ pub async fn run_docker_transfer(
     sink: ProgressSink,
     start_offset: u64,
 ) {
-    let local = LocalEnd::new(
+    let mut local = LocalEnd::new(
         direction == TransferDirection::Download,
         &local_path,
         &handle.transfer_id,
@@ -550,16 +564,29 @@ pub async fn run_docker_transfer(
             }
             (None, TransferDirection::Upload) => 0,
         };
-        (baseline, total)
+        let mode = match direction {
+            TransferDirection::Download => target.mode(&remote_path).await,
+            TransferDirection::Upload => {
+                let mode = local_mode(&local_path).await;
+                if let (Some(_), Some(path)) = (mode, remote.created()) {
+                    if let Err(e) = target.make_private(path).await {
+                        refused("make the upload owner-only", path, e);
+                    }
+                }
+                mode
+            }
+        };
+        (baseline, total, mode)
     };
-    let (baseline, total) = match guard_probe(probe, &handle, STALL_TIMEOUT).await {
+    let (baseline, total, mode) = match guard_probe(probe, &handle, STALL_TIMEOUT).await {
         Probed::Done(probed) => probed,
-        Probed::Cancelled => (None, 0),
+        Probed::Cancelled => (None, 0, None),
         Probed::TimedOut => {
             warn!(transfer_id = %handle.transfer_id, "Docker source probe timed out; source unknown");
-            (None, 0)
+            (None, 0, None)
         }
     };
+    local.carry_mode(mode).await;
     let offset = rehydrate_start_offset(start_offset, &handle, baseline, BACKEND);
     handle.set_metrics(offset, total, 0);
     emit(&handle, &sink, TransferPhase::Transferring, None, None);
@@ -587,6 +614,7 @@ pub async fn run_docker_transfer(
                 &mut cursor,
                 handle,
                 sink,
+                mode,
             )
             .await;
             (result, cursor)
