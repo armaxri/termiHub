@@ -313,7 +313,8 @@ for.
 - **What the debug lines leave out.** At `debug` the transport and the dispatcher log each line
   they receive and send, but never file contents: the `data` of a `connection.files.write` or
   `write_range` request and of a file read's result is logged as its byte count, and any logged
-  line is cut at 4 KiB (`io::log_redaction`).
+  line is cut at 4 KiB (`io::log_redaction`). The method is read as jsonrpsee reads it, so a name
+  spelled with JSON escapes is still caught, and a line that does not parse is logged as its size.
 - **Cost when off.** No trace is allocated; the per-session registry the worker and the desktop
   use stays empty and answers from one atomic load.
 - **Checking it is on.** Each process logs the filter its file keeps at startup: the desktop's

@@ -53,7 +53,7 @@ pub fn carries_update_auth_token(line: &str) -> bool {
 /// - by any of its top-level `method` members, so a line that repeats the
 ///   member (which jsonrpsee refuses, but which is still logged) is caught
 ///   whichever copy names the method.
-fn names_method(line: &str, methods: &[&str]) -> bool {
+pub(crate) fn names_method(line: &str, methods: &[&str]) -> bool {
     serde_json::from_str::<Request<'_>>(line).is_ok_and(|r| methods.contains(&r.method.as_ref()))
         || serde_json::from_str::<MethodMembers<'_>>(line)
             .is_ok_and(|m| m.0.iter().any(|name| methods.contains(&name.as_ref())))

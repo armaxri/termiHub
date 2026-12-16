@@ -13,6 +13,8 @@ use std::borrow::Cow;
 use serde_json::Value;
 use termihub_core::protocol::methods as pm;
 
+use super::request_redaction::names_method;
+
 /// The longest line the debug log carries whole, in bytes.
 pub(crate) const MAX_LOGGED_LINE: usize = 4096;
 
@@ -21,33 +23,35 @@ const FILE_PAYLOAD_REQUESTS: &[&str] =
     &[pm::CONNECTION_FILES_WRITE, pm::CONNECTION_FILES_WRITE_RANGE];
 
 /// Request text fit for the debug log: a file write's body becomes its size.
+///
+/// The method is read as jsonrpsee reads it, in any spelling (JSON escapes,
+/// a repeated `method` member, the positional envelope; #7781), so no
+/// spelling of a file write logs its bytes. A line that does not parse is
+/// logged as its size only.
 pub(crate) fn request_for_log(line: &str) -> Cow<'_, str> {
-    // Cheap pre-check, so ordinary requests are not parsed twice.
-    if !FILE_PAYLOAD_REQUESTS.iter().any(|m| line.contains(m)) {
-        return capped(line);
-    }
     let Ok(mut value) = serde_json::from_str::<Value>(line) else {
-        // It names a file write but does not parse: log none of it.
         return Cow::Owned(format!("<unparsable request, {} bytes>", line.len()));
     };
-    let is_file_write = value
-        .get("method")
-        .and_then(Value::as_str)
-        .is_some_and(|m| FILE_PAYLOAD_REQUESTS.contains(&m));
-    if is_file_write && summarise_data(value.get_mut("params")) {
-        return Cow::Owned(capped(&value.to_string()).into_owned());
+    if !names_method(line, FILE_PAYLOAD_REQUESTS) {
+        return capped(line);
     }
-    capped(line)
+    // The params: a member of the object envelope, or the fourth element of
+    // the positional `[jsonrpc, id, method, params]` one.
+    let params = match &mut value {
+        Value::Array(items) => items.get_mut(3),
+        other => other.get_mut("params"),
+    };
+    summarise_data(params);
+    // Re-serialised, so a repeated member's dropped copy is not logged either.
+    Cow::Owned(capped(&value.to_string()).into_owned())
 }
 
 /// Response text fit for the debug log: a `result.data` string (the bytes of
-/// a file read) becomes its size.
+/// a file read) becomes its size. A line that does not parse is logged as its
+/// size only.
 pub(crate) fn response_for_log(line: &str) -> Cow<'_, str> {
-    if !line.contains("\"data\"") {
-        return capped(line);
-    }
     let Ok(mut value) = serde_json::from_str::<Value>(line) else {
-        return capped(line);
+        return Cow::Owned(format!("<unparsable response, {} bytes>", line.len()));
     };
     if summarise_data(value.get_mut("result")) {
         return Cow::Owned(capped(&value.to_string()).into_owned());
@@ -72,16 +76,17 @@ pub(crate) fn capped(line: &str) -> Cow<'_, str> {
     ))
 }
 
-/// Replace a string `data` field of `object` with the size of the bytes it
-/// encodes. Returns whether it did.
+/// Replace the `data` field of `object` with the size of the bytes it
+/// encodes, or with a placeholder when it is not a string. Returns whether
+/// it did.
 fn summarise_data(object: Option<&mut Value>) -> bool {
     let Some(data) = object.and_then(|o| o.get_mut("data")) else {
         return false;
     };
-    let Some(encoded) = data.as_str() else {
-        return false;
-    };
-    *data = Value::String(format!("<{} bytes>", decoded_len(encoded)));
+    *data = Value::String(match data.as_str() {
+        Some(encoded) => format!("<{} bytes>", decoded_len(encoded)),
+        None => "<redacted>".to_owned(),
+    });
     true
 }
 
