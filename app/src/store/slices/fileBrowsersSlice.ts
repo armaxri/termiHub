@@ -1,6 +1,11 @@
 import { StateCreator } from "zustand";
 
-import { sessionListFiles, sessionStat, localListDir } from "@/services/api";
+import {
+  sessionListFilesPage,
+  sessionListFirstPage,
+  sessionStat,
+  localListDir,
+} from "@/services/api";
 import { currentFileBrowsersView, mirrorFileBrowserIntent } from "@/store/fileBrowsersBridge";
 
 import type { AppState, FileClipboard } from "../appStore";
@@ -113,6 +118,33 @@ export async function resolveSessionListedPath(
 }
 
 /**
+ * The rest of a session folder the file browser shows only in part (#7747).
+ * A folder over the 50,000 entries one listing carries shows its first page;
+ * this names where the next page starts, so "Load more" can fetch it.
+ */
+export interface SessionListingMore {
+  /** The session whose folder is shown. */
+  sessionId: string;
+  /** The folder shown, as the pane records it. */
+  path: string;
+  /** The cursor of the next page. */
+  nextCursor: string;
+  /** Whether the next page is being fetched. */
+  loading: boolean;
+  /** Why the last attempt to fetch the next page failed, if it did. */
+  error: string | null;
+}
+
+/** The "more entries" state a freshly listed page leaves, or `null` when it ends the folder. */
+function moreAfter(
+  sessionId: string,
+  path: string,
+  nextCursor: string | null
+): SessionListingMore | null {
+  return nextCursor === null ? null : { sessionId, path, nextCursor, loading: false, error: null };
+}
+
+/**
  * SFTP / local file-browser domain slice — the first cut of the appStore
  * god-module split.
  *
@@ -144,6 +176,15 @@ export interface FileBrowsersSlice {
   navigateSession: (sessionId: string, path: string) => Promise<void>;
   refreshSession: () => Promise<void>;
   setSessionFileBrowserId: (sessionId: string | null) => void;
+  /**
+   * The rest of the shown session folder when it is larger than one listing
+   * (#7747), or `null` when the pane shows the whole folder. Like
+   * `sessionFileBrowserId` it is per-client paging state, not part of the
+   * projected view.
+   */
+  sessionListingMore: SessionListingMore | null;
+  /** Fetch the next page of the shown session folder and append it (#7747). */
+  loadMoreSession: () => Promise<void>;
 
   // File browser mode
   setFileBrowserMode: (mode: "local" | "session" | "none") => void;
@@ -157,6 +198,18 @@ export interface FileBrowsersSlice {
 
   // File clipboard (copy/cut)
   setFileClipboard: (clipboard: FileClipboard | null) => void;
+}
+
+/**
+ * A failed navigation or refresh keeps the last-good listing, and with it the
+ * cursor of its next page; a "Load more" its newer request overtook was
+ * dropped, so it no longer loads (#7747).
+ */
+function settleLoadMore(
+  more: SessionListingMore | null,
+  set: (partial: Pick<FileBrowsersSlice, "sessionListingMore">) => void
+): void {
+  if (more?.loading) set({ sessionListingMore: { ...more, loading: false } });
 }
 
 export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowsersSlice> = (
@@ -238,11 +291,12 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
     sessionPending = { sessionId, path };
     mirrorFileBrowserIntent("fileBrowser.loadStarted", { pane: "session" });
     try {
-      const entries = await sessionListFiles(sessionId, path);
+      const { entries, nextCursor } = await sessionListFirstPage(sessionId, path);
       const listedPath = await resolveSessionListedPath(sessionId, path, entries);
       if (requestSeq !== sessionFileBrowserRequestSeq) return;
       sessionPending = null;
       sessionPaneOwner = sessionId;
+      set({ sessionListingMore: moreAfter(sessionId, listedPath, nextCursor) });
       mirrorFileBrowserIntent("fileBrowser.loadSucceeded", {
         pane: "session",
         path: listedPath,
@@ -251,6 +305,7 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
     } catch (err) {
       if (requestSeq !== sessionFileBrowserRequestSeq) return;
       sessionPending = null;
+      settleLoadMore(get().sessionListingMore, set);
       const message = sessionListErrorMessage(err);
       mirrorFileBrowserIntent("fileBrowser.loadFailed", { pane: "session", error: message });
     }
@@ -273,7 +328,10 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
     sessionPending = { sessionId: sessionFileBrowserId, path: sessionCurrentPath };
     mirrorFileBrowserIntent("fileBrowser.loadStarted", { pane: "session" });
     try {
-      const entries = await sessionListFiles(sessionFileBrowserId, sessionCurrentPath);
+      const { entries, nextCursor } = await sessionListFirstPage(
+        sessionFileBrowserId,
+        sessionCurrentPath
+      );
       const listedPath = await resolveSessionListedPath(
         sessionFileBrowserId,
         sessionCurrentPath,
@@ -282,6 +340,7 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
       if (requestSeq !== sessionFileBrowserRequestSeq) return;
       sessionPending = null;
       sessionPaneOwner = sessionFileBrowserId;
+      set({ sessionListingMore: moreAfter(sessionFileBrowserId, listedPath, nextCursor) });
       mirrorFileBrowserIntent("fileBrowser.loadSucceeded", {
         pane: "session",
         path: listedPath,
@@ -290,8 +349,37 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
     } catch (err) {
       if (requestSeq !== sessionFileBrowserRequestSeq) return;
       sessionPending = null;
+      settleLoadMore(get().sessionListingMore, set);
       const message = sessionListErrorMessage(err);
       mirrorFileBrowserIntent("fileBrowser.loadFailed", { pane: "session", error: message });
+    }
+  },
+
+  sessionListingMore: null,
+
+  loadMoreSession: async () => {
+    const more = get().sessionListingMore;
+    if (!more || more.loading) return;
+    // A navigation or refresh issued while the page loads replaces the
+    // listing, so this page must not land on it: it then belongs to a folder
+    // the pane no longer shows.
+    const requestSeq = sessionFileBrowserRequestSeq;
+    set({ sessionListingMore: { ...more, loading: true, error: null } });
+    try {
+      const page = await sessionListFilesPage(more.sessionId, more.path, more.nextCursor);
+      if (requestSeq !== sessionFileBrowserRequestSeq) return;
+      const shown = currentFileBrowsersView().session;
+      set({ sessionListingMore: moreAfter(more.sessionId, more.path, page.nextCursor) });
+      mirrorFileBrowserIntent("fileBrowser.loadSucceeded", {
+        pane: "session",
+        path: shown.path,
+        entries: shown.entries.concat(page.entries),
+      });
+    } catch (err) {
+      if (requestSeq !== sessionFileBrowserRequestSeq) return;
+      set({
+        sessionListingMore: { ...more, loading: false, error: sessionListErrorMessage(err) },
+      });
     }
   },
 
