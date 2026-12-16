@@ -281,9 +281,17 @@ function copyFile(
     : downloadToLocal(remote, src, dest, overwrite, options.onRegistered);
 }
 
-/** List `dir` on one side of the transfer. */
-function listSide(side: PaneSide, dir: string, remote: PaneRemote): Promise<FileEntry[]> {
-  return side === "remote" ? sessionListFiles(remote.sessionId, dir) : localListDir(dir);
+/**
+ * List `dir` on one side of the transfer. `onPage` is told the size of each
+ * part of a paged session listing as it arrives (#7807).
+ */
+function listSide(
+  side: PaneSide,
+  dir: string,
+  remote: PaneRemote,
+  onPage?: (entries: number) => void
+): Promise<FileEntry[]> {
+  return side === "remote" ? sessionListFiles(remote.sessionId, dir, onPage) : localListDir(dir);
 }
 
 /**
@@ -390,8 +398,7 @@ async function copyFolderTree(
   options.walk.enter(srcDir, depth);
   const to: PaneSide = from === "local" ? "remote" : "local";
   const existing = await prepareDestFolder(to, destPath, remote, !!options.continueExisting);
-  const children = await listSide(from, srcDir, remote);
-  options.walk.count(children.length);
+  const children = await options.walk.list((onPage) => listSide(from, srcDir, remote, onPage));
   let tracked = false;
   // The names this folder's copy has written, as the destination compares them.
   const siblings = new Set<string>();

@@ -13,7 +13,12 @@
  * The bounds are a backstop for a backend that cannot tell a link from a
  * folder (an FTP `MLSD` listing): a loop it lists as a plain folder stops at
  * {@link MAX_FOLDER_COPY_DEPTH} with a clear error instead of running until
- * the disk or the stack gives out.
+ * the disk or the stack gives out. The entry bound,
+ * {@link MAX_FOLDER_COPY_ENTRIES}, stops a peer that lists without end, also
+ * inside one paged folder, where it is checked after every page (#7807).
+ *
+ * A walk that lists many entries shows how far it got in one toast that
+ * updates in place, so a long copy of a large tree is not silent (#7807).
  */
 
 import { toast } from "@/components/ui";
@@ -23,8 +28,23 @@ import type { FileEntry } from "@/types/connection";
 /** How deep a folder copy may nest below the copied folder (as drag-out). */
 export const MAX_FOLDER_COPY_DEPTH = 32;
 
-/** How many entries one folder copy may list in total. */
-export const MAX_FOLDER_COPY_ENTRIES = 100_000;
+/**
+ * How many entries one folder copy may list in total (#7807, was 100,000 by
+ * #7723). Ten times the largest folder the listing pages through in a few
+ * pages, it lets real trees of hundreds of thousands of files copy, and still
+ * ends a runaway peer before the walk's memory grows past a few hundred MB:
+ * the folder paste holds the whole source listing (#5330) and the pane copy
+ * at most one listing per level.
+ */
+export const MAX_FOLDER_COPY_ENTRIES = 1_000_000;
+
+/** From how many listed entries a walk shows its progress. */
+export const FOLDER_WALK_PROGRESS_FROM = 10_000;
+
+/** How many more listed entries move the progress toast on. */
+export const FOLDER_WALK_PROGRESS_STEP = 10_000;
+
+let nextWalkId = 0;
 
 /** Whether `entry` is a symbolic link to a folder, which a copy never enters. */
 export function isLinkedFolder(entry: FileEntry): boolean {
@@ -35,6 +55,13 @@ export function isLinkedFolder(entry: FileEntry): boolean {
 export class FolderWalkGuard {
   readonly skippedLinks: FileEntry[] = [];
   private listed = 0;
+  private shownAt = 0;
+  private readonly progressId = `folder-walk-${++nextWalkId}`;
+
+  /** How many entries the walk has listed so far. */
+  get listedEntries(): number {
+    return this.listed;
+  }
 
   /**
    * Check a folder `depth` levels below the copied folder before it is listed;
@@ -46,7 +73,10 @@ export class FolderWalkGuard {
     }
   }
 
-  /** Count the entries of one listing; throws once the copy lists too many. */
+  /**
+   * Count the entries of one listing (or one page of it); throws once the copy
+   * lists too many, and moves the progress toast on.
+   */
   count(entries: number): void {
     this.listed += entries;
     if (this.listed > MAX_FOLDER_COPY_ENTRIES) {
@@ -54,6 +84,35 @@ export class FolderWalkGuard {
         tf("transfer.folderWalk.tooMany", { max: MAX_FOLDER_COPY_ENTRIES.toLocaleString("en") })
       );
     }
+    this.showProgress();
+  }
+
+  /**
+   * List one folder through `run`, counting each page as it arrives so the
+   * bound stops a paged listing before the rest is fetched (#7807). Entries
+   * `run` returns without reporting them by page are counted at the end.
+   */
+  async list(
+    run: (onPage: (entries: number) => void) => Promise<FileEntry[]>
+  ): Promise<FileEntry[]> {
+    let counted = 0;
+    const entries = await run((n) => {
+      counted += n;
+      this.count(n);
+    });
+    if (entries.length > counted) this.count(entries.length - counted);
+    return entries;
+  }
+
+  /** Show or update the progress toast once the walk is large enough. */
+  private showProgress(): void {
+    if (this.listed < FOLDER_WALK_PROGRESS_FROM) return;
+    if (this.shownAt > 0 && this.listed - this.shownAt < FOLDER_WALK_PROGRESS_STEP) return;
+    this.shownAt = this.listed;
+    toast.loading(tf("transfer.folderWalk.progress", { count: this.listed.toLocaleString("en") }), {
+      id: this.progressId,
+      history: false,
+    });
   }
 
   /** Record a linked folder that was neither followed nor recreated. */
@@ -62,10 +121,12 @@ export class FolderWalkGuard {
   }
 
   /**
-   * Report the skipped links in one failure toast; nothing when none were.
-   * `sourceKept` says a move left its source in place because of them.
+   * Close the progress toast, then report the skipped links in one failure
+   * toast; nothing when none were. Every walk's owner calls it when the copy
+   * ends, also when it failed. `sourceKept` says a move left its source in place because of them.
    */
   report(sourceKept = false): void {
+    if (this.shownAt > 0) toast.dismiss(this.progressId);
     const count = this.skippedLinks.length;
     if (count === 0) return;
     toast.failure({

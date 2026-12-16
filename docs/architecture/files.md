@@ -77,8 +77,9 @@ flowchart LR
   links (SFTP, an agent); otherwise, and always on a download, the link is skipped and listed in
   one failure toast, and a move keeps its source. A file link is still copied as its file. As a
   backstop for a backend that cannot tell a link from a folder (FTP `MLSD`), the walk stops with
-  an error past 32 folder levels or 100,000 entries. Drag-out staging and the server-side SFTP
-  copy follow the same rule.
+  an error past 32 folder levels or 1,000,000 entries, counted page by page in a paged folder so a
+  peer that lists without end stops at the bound. Past 10,000 entries, one toast shows how many the
+  copy has found so far. Drag-out staging and the server-side SFTP copy follow the same rule.
 
 ### Transfer state machine
 

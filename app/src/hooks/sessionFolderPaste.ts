@@ -270,11 +270,11 @@ async function snapshotSource(
   depth = 0
 ): Promise<SourceNode[]> {
   guards.walk.enter(dir, depth);
-  const entries =
+  const entries = await guards.walk.list((onPage) =>
     t.sourceMode === "local"
-      ? await localListDir(dir)
-      : await sessionListFiles(t.srcSession ?? t.destSession, dir);
-  guards.walk.count(entries.length);
+      ? localListDir(dir)
+      : sessionListFiles(t.srcSession ?? t.destSession, dir, onPage)
+  );
   const nodes: SourceNode[] = [];
   for (const entry of entries) {
     // A session's names are remote: one that is not a safe path component is

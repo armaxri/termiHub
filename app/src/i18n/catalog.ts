@@ -2109,6 +2109,7 @@ const en = {
   "transfer.folderWalk.tooDeep":
     "The copy stopped at “{path}”: it is nested deeper than {max} folders. A folder that contains itself through a link can cause this.",
   "transfer.folderWalk.tooMany": "The copy stopped: the folder holds more than {max} items.",
+  "transfer.folderWalk.progress": "Copying a large folder: {count} items found so far…",
 } as const;
 
 /** A stable id naming one catalog message. */

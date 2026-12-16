@@ -2539,16 +2539,30 @@ export async function sessionListFilesPage(
 }
 
 /**
+ * Told the number of entries in each part of a listing as it arrives (#7807),
+ * so a caller can bound and report a walk before the whole folder is held.
+ * Throwing from it stops the listing.
+ */
+export type ListingPageHook = (entries: number) => void;
+
+/**
  * Every entry of a folder, following each page's cursor to the last
  * (#7747). Refuses a cursor that does not move on, so a peer that repeats a
- * page cannot loop the walk forever.
+ * page cannot loop the walk forever. `onPage` is told each page's size before
+ * the next is asked for, so a bound it enforces stops a peer that pages on
+ * without end (#7807).
  */
-export async function sessionListAllPages(sessionId: string, path: string): Promise<FileEntry[]> {
+export async function sessionListAllPages(
+  sessionId: string,
+  path: string,
+  onPage?: ListingPageHook
+): Promise<FileEntry[]> {
   let entries: FileEntry[] = [];
   let cursor: string | null = null;
   const seen = new Set<string>();
   for (;;) {
     const page: FileListPage = await sessionListFilesPage(sessionId, path, cursor);
+    onPage?.(page.entries.length);
     // concat, not push(...): a spread of 50,000 arguments can overflow the stack.
     entries = entries.concat(page.entries);
     cursor = page.nextCursor;
@@ -2562,14 +2576,22 @@ export async function sessionListAllPages(sessionId: string, path: string): Prom
  * List a folder's contents via a session's file browser capability: every
  * entry, for a copy or a lookup that must see the whole folder. A folder over
  * the 50,000 entries one listing carries is listed page by page (#7747).
+ * `onPage` is told the size of each part as it arrives (#7807).
  */
-export async function sessionListFiles(sessionId: string, path: string): Promise<FileEntry[]> {
+export async function sessionListFiles(
+  sessionId: string,
+  path: string,
+  onPage?: ListingPageHook
+): Promise<FileEntry[]> {
+  let entries: FileEntry[];
   try {
-    return await invoke<FileEntry[]>("session_list_files", { sessionId, path });
+    entries = await invoke<FileEntry[]>("session_list_files", { sessionId, path });
   } catch (err) {
     if (!isListingTooLarge(err)) throw err;
-    return await sessionListAllPages(sessionId, path);
+    return await sessionListAllPages(sessionId, path, onPage);
   }
+  onPage?.(entries.length);
+  return entries;
 }
 
 /**

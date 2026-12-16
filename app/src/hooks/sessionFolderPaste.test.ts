@@ -31,7 +31,9 @@ vi.mock("./transferFeedback", () => ({
   seedTransferQueueRow: vi.fn(),
 }));
 
-const ui = vi.hoisted(() => ({ toast: { failure: vi.fn() } }));
+const ui = vi.hoisted(() => ({
+  toast: { failure: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+}));
 vi.mock("@/components/ui", () => ui);
 vi.mock("@/utils/platform", () => ({ isWindows: () => false, isMac: () => false }));
 
@@ -772,5 +774,39 @@ describe("symbolic links to folders in a folder paste (#7723)", () => {
     expect(vi.mocked(sessionDeleteFile)).not.toHaveBeenCalled();
     expect(ui.toast.failure).toHaveBeenCalledTimes(1);
     expect(ui.toast.failure.mock.calls[0][0].next).toBe("The source folder was kept.");
+  });
+});
+
+describe("a folder paste past 100,000 entries (#7807)", () => {
+  it("snapshots and copies a 120,000-entry folder listed in pages", async () => {
+    const all = Array.from({ length: 120_000 }, (_, i) => entry(`f${i}`, `/src/huge/f${i}`, 1));
+    vi.mocked(sessionListFiles).mockImplementation(async (_s, path, onPage) => {
+      if (path !== "/src/huge") return [];
+      // The paged listing reports each 50,000-entry page as it arrives.
+      for (let at = 0; at < all.length; at += 50_000) {
+        onPage?.(Math.min(50_000, all.length - at));
+      }
+      return all;
+    });
+
+    await pasteFolderTree(byteTransport, "/src/huge", "/dst/huge");
+
+    expect(vi.mocked(sessionMkdir).mock.calls.map((c) => c[1])).toEqual(["/dst/huge"]);
+    expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledTimes(120_000);
+    expect(ui.toast.loading).toHaveBeenCalled();
+    expect(ui.toast.dismiss).toHaveBeenCalledTimes(1);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("stops before copying anything when the source lists past the bound", async () => {
+    vi.mocked(sessionListFiles).mockImplementation(async (_s, _path, onPage) => {
+      for (;;) onPage?.(50_000);
+    });
+
+    await expect(pasteFolderTree(byteTransport, "/src/endless", "/dst/endless")).rejects.toThrow(
+      /more than 1,000,000 items/
+    );
+    expect(vi.mocked(sessionMkdir)).not.toHaveBeenCalled();
+    expect(vi.mocked(sessionWriteFile)).not.toHaveBeenCalled();
   });
 });
