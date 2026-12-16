@@ -32,7 +32,11 @@
 //!
 //! A configured password is sent **without asking** only when *all* hold:
 //!
-//! - it is the **first** info-request round of this keyboard-interactive
+//! - it is the account password: the connection's `authMethod` is `password`
+//!   or keyboard-interactive. A `key` connection's saved secret is the private
+//!   key's passphrase and never leaves the machine, and an `agent` connection
+//!   has no account password, so their second factor is always asked (#7753),
+////! - it is the **first** info-request round of this keyboard-interactive
 //!   exchange,
 //! - the round carries **exactly one** prompt,
 //! - that prompt has **echo off**,
@@ -189,7 +193,8 @@ pub(crate) struct KiContext<'a> {
     pub host: &'a str,
     pub port: u16,
     pub username: &'a str,
-    /// Configured password, used only by the auto-answer heuristic.
+    /// The saved account password, used only by the auto-answer heuristic.
+    /// Never a key passphrase (#7753).
     pub password: Option<&'a str>,
 }
 

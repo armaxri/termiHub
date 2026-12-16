@@ -40,6 +40,7 @@ use super::attempt::{
     trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe, Probed,
     ProgressReporter, RemoteDest, ResumeCursor, StopReason, RELEASE_TIMEOUT,
 };
+use super::mode::{local_mode, refused};
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
 use super::{ProgressSink, TransferDirection, TransferPhase, CHUNK_SIZE};
@@ -219,6 +220,7 @@ async fn run_attempts(
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
     resume_mode: ResumeMode,
+    mode: Option<u32>,
 ) -> AttemptsResult {
     // A download reads the destination's path; an upload writes the partial
     // when it is staged (#7299).
@@ -362,6 +364,15 @@ async fn run_attempts(
                         move || stop_reason(&stop_handle),
                     )
                     .await?;
+                    // A created file takes the source's bits once complete
+                    // (#7727); one it replaces gives its own instead.
+                    if let (AttemptOutcome::Completed { .. }, Some(mode), Some(path)) =
+                        (outcome, mode, remote.created())
+                    {
+                        if let Err(e) = channel.set_mode(path, mode).await {
+                            refused("carry the source's mode", path, e);
+                        }
+                    }
                     // Only a completed upload replaces the destination.
                     if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
                         (outcome, remote.rename())
@@ -433,6 +444,25 @@ async fn remove_remote_partial(browser: &Arc<SftpFileBrowser>, path: &str) {
     }
 }
 
+/// Make the file an upload creates owner-only before its first byte (#7727),
+/// when the source's bits are known and will be applied at the end.
+async fn make_remote_private(
+    browser: &Arc<SftpFileBrowser>,
+    remote: &RemoteDest,
+    mode: Option<u32>,
+) {
+    let (Some(_), Some(path)) = (mode, remote.created()) else {
+        return;
+    };
+    let made = match browser.open_dedicated_channel().await {
+        Ok(ch) => ch.make_private(path).await,
+        Err(e) => Err(e),
+    };
+    if let Err(e) = made {
+        refused("make the upload owner-only", path, e);
+    }
+}
+
 /// How an upload to `remote_path` writes it (#7299): staged when the server
 /// can replace the destination in one step, in place otherwise. The plan is
 /// cancel-aware and bounded (#4672); anything it cannot settle writes in place
@@ -488,7 +518,7 @@ pub async fn run_sftp_transfer(
     resume_mode: ResumeMode,
     start_offset: u64,
 ) {
-    let local = LocalEnd::new(
+    let mut local = LocalEnd::new(
         direction == TransferDirection::Download,
         &local_path,
         &handle.transfer_id,
@@ -509,28 +539,36 @@ pub async fn run_sftp_transfer(
     // connection leaves the source unknown and falls through to
     // `drive_transfer`, which settles a cancel exactly once.
     let probe = async {
-        let baseline = match direction {
+        let (baseline, mode) = match direction {
             TransferDirection::Download => match browser.open_dedicated_channel().await {
-                Ok(ch) => ch.remote_fingerprint(&remote_path).await,
-                Err(_) => None,
+                Ok(ch) => (
+                    ch.remote_fingerprint(&remote_path).await,
+                    ch.remote_mode(&remote_path).await,
+                ),
+                Err(_) => (None, None),
             },
-            TransferDirection::Upload => local_fingerprint(&local_path).await,
+            TransferDirection::Upload => {
+                let mode = local_mode(&local_path).await;
+                make_remote_private(&browser, &remote, mode).await;
+                (local_fingerprint(&local_path).await, mode)
+            }
         };
         let total = match (baseline, direction) {
             (Some(fp), _) => fp.size,
             (None, TransferDirection::Download) => browser.remote_size(&remote_path).await,
             (None, TransferDirection::Upload) => 0,
         };
-        (baseline, total)
+        (baseline, total, mode)
     };
-    let (baseline, total) = match guard_probe(probe, &handle, STALL_TIMEOUT).await {
+    let (baseline, total, mode) = match guard_probe(probe, &handle, STALL_TIMEOUT).await {
         Probed::Done(probed) => probed,
-        Probed::Cancelled => (None, 0),
+        Probed::Cancelled => (None, 0, None),
         Probed::TimedOut => {
             warn!(transfer_id = %handle.transfer_id, "SFTP source probe timed out; source unknown");
-            (None, 0)
+            (None, 0, None)
         }
     };
+    local.carry_mode(mode).await;
     // A rehydrated transfer's handle was registered with its persisted total.
     let offset = rehydrate_start_offset(start_offset, &handle, baseline, BACKEND);
     handle.set_metrics(offset, total, 0);
@@ -558,6 +596,7 @@ pub async fn run_sftp_transfer(
                 handle,
                 sink,
                 resume_mode,
+                mode,
             )
             .await;
             (result, cursor)

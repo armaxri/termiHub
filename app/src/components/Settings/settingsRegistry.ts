@@ -300,6 +300,20 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     keywords: ["buffer", "history", "lines", "scroll"],
   },
   {
+    id: "sessionLogRetentionDays",
+    label: "Delete transcripts after",
+    description: "Days a session transcript is kept in the default folder",
+    category: "terminal",
+    keywords: ["log", "logging", "transcript", "retention", "days", "delete", "clean up"],
+  },
+  {
+    id: "sessionLogMaxSizeMb",
+    label: "Folder size limit",
+    description: "Size above which the oldest session transcripts are deleted",
+    category: "terminal",
+    keywords: ["log", "logging", "transcript", "retention", "size", "disk", "delete"],
+  },
+  {
     id: "cursorStyle",
     label: "Cursor style",
     description: "Terminal cursor shape",

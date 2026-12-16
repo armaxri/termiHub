@@ -45,6 +45,7 @@ use super::attempt::{
     settle_attempt, stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd,
     PartialProbe, Probed, ProgressReporter, RemoteDest, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
+use super::mode::{local_mode, refused, PRIVATE_MODE};
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
 use super::{ProgressSink, SourceFingerprint, TransferDirection, TransferPhase, CHUNK_SIZE};
@@ -94,6 +95,15 @@ pub trait RangedTransferTarget: RangedFileAccess {
     /// [`FileError::NotSupported`].
     async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
         let _ = (partial, dest);
+        Err(FileError::NotSupported)
+    }
+
+    /// Give `path` the permission bits `mode` (#7727): how a file a transfer
+    /// creates carries its source's bits, and stays owner-only while its
+    /// bytes arrive. The default answers [`FileError::NotSupported`]: the
+    /// file then keeps the far side's defaults.
+    async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
+        let _ = (path, mode);
         Err(FileError::NotSupported)
     }
 
@@ -161,10 +171,42 @@ pub(super) async fn remote_fingerprint(
     path: &str,
 ) -> Option<SourceFingerprint> {
     let entry = target.stat(path).await.ok()?;
-    Some(SourceFingerprint {
+    Some(entry_fingerprint(&entry))
+}
+
+/// The fingerprint `entry` describes. Pure.
+fn entry_fingerprint(entry: &FileEntry) -> SourceFingerprint {
+    SourceFingerprint {
         size: entry.size,
         mtime: mtime_token(&entry.modified),
-    })
+    }
+}
+
+/// The carried `rwx` bits `entry` describes (#7727): `None` for a folder or
+/// when its permissions are not reported. Pure.
+pub(super) fn entry_mode(entry: &FileEntry) -> Option<u32> {
+    if entry.is_directory {
+        return None;
+    }
+    crate::files::utils::parse_permissions(entry.permissions.as_deref()?)
+}
+
+/// Make the file a transfer creates at `path` owner-only before its first
+/// byte (#7727): narrowed, or, when missing, created by an empty write and
+/// then narrowed. A far side that cannot set a mode leaves the defaults and
+/// creates nothing.
+pub(super) async fn make_private(
+    target: &dyn RangedTransferTarget,
+    path: &str,
+) -> Result<(), FileError> {
+    // A far side that cannot set a mode answers before anything is created.
+    match target.set_mode(path, PRIVATE_MODE).await {
+        Err(FileError::NotFound(_)) => {
+            target.write_range(path, 0, &[]).await?;
+            target.set_mode(path, PRIVATE_MODE).await
+        }
+        set => set,
+    }
 }
 
 /// Source fingerprint for `direction`: the remote file for a download, the
@@ -330,6 +372,7 @@ async fn gate_resume(
 }
 
 /// Run attempts (with auto-retry/backoff) for one Active stint.
+#[allow(clippy::too_many_arguments)]
 async fn run_attempts(
     target: &dyn RangedTransferTarget,
     direction: TransferDirection,
@@ -338,6 +381,7 @@ async fn run_attempts(
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
+    mode: Option<u32>,
 ) -> AttemptsResult {
     // A download reads the remote file; an upload writes the partial when it
     // is staged (#7361).
@@ -353,7 +397,7 @@ async fn run_attempts(
         let gated = gate_resume(target, direction, remote_path, local, cursor, handle, sink).await;
         let result = match gated {
             Probed::Done(()) => {
-                run_one(target, direction, remote, local, cursor, handle, sink).await
+                run_one(target, direction, remote, local, cursor, handle, sink, mode).await
             }
             Probed::Cancelled => {
                 handle.transition(TransferEvent::Cancel);
@@ -381,7 +425,9 @@ async fn run_attempts(
 }
 
 /// Run a single attempt from `cursor.offset` under the stall watchdog,
-/// advancing the cursor to the bytes it reached.
+/// advancing the cursor to the bytes it reached. An upload that creates its
+/// file gives it the source's bits `mode` once complete (#7727).
+#[allow(clippy::too_many_arguments)]
 async fn run_one(
     target: &dyn RangedTransferTarget,
     direction: TransferDirection,
@@ -390,6 +436,7 @@ async fn run_one(
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
+    mode: Option<u32>,
 ) -> Result<AttemptOutcome, RangedTransferError> {
     let progress = Arc::new(AtomicU64::new(cursor.offset));
     let mut reporter = ProgressReporter::new(
@@ -434,6 +481,15 @@ async fn run_one(
                     move || stop_reason(&stop_handle),
                 )
                 .await?;
+                // A created file takes the source's bits once complete
+                // (#7727); one it replaces gives its own instead.
+                if let (AttemptOutcome::Completed { .. }, Some(mode), Some(path)) =
+                    (outcome, mode, remote.created())
+                {
+                    if let Err(e) = target.set_mode(path, mode).await {
+                        refused("carry the source's mode", path, e);
+                    }
+                }
                 // Only a completed upload replaces the destination.
                 if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
                     (outcome, remote.rename())
@@ -547,7 +603,7 @@ pub async fn run_ranged_transfer(
     start_offset: u64,
 ) {
     let target = target.as_ref();
-    let local = LocalEnd::new(
+    let mut local = LocalEnd::new(
         direction == TransferDirection::Download,
         &local_path,
         &handle.transfer_id,
@@ -556,13 +612,26 @@ pub async fn run_ranged_transfer(
     // The probe is cancel-aware and bounded (#4672): a cancel or a dead peer
     // leaves the source unknown and falls through to `drive_transfer`, which
     // settles a cancel exactly once.
-    let probe = source_fingerprint(target, direction, &remote_path, &local_path);
-    let baseline = match guard_probe(probe, &handle, STALL_TIMEOUT).await {
-        Probed::Done(baseline) => baseline,
-        Probed::Cancelled => None,
+    // One look at the source gives its fingerprint and the bits the file the
+    // transfer creates carries (#7727).
+    let probe = async {
+        match direction {
+            TransferDirection::Download => match target.stat(&remote_path).await {
+                Ok(entry) => (Some(entry_fingerprint(&entry)), entry_mode(&entry)),
+                Err(_) => (None, None),
+            },
+            TransferDirection::Upload => (
+                local_fingerprint(&local_path).await,
+                local_mode(&local_path).await,
+            ),
+        }
+    };
+    let (baseline, mode) = match guard_probe(probe, &handle, STALL_TIMEOUT).await {
+        Probed::Done(probed) => probed,
+        Probed::Cancelled => (None, None),
         Probed::TimedOut => {
             debug!(transfer_id = %handle.transfer_id, "ranged source probe timed out; source unknown");
-            None
+            (None, None)
         }
     };
     let total = baseline.map(|fp| fp.size).unwrap_or_default();
@@ -588,6 +657,14 @@ pub async fn run_ranged_transfer(
         }
     };
     handle.set_in_place(remote.in_place() && direction == TransferDirection::Upload);
+    // The file an upload creates is owner-only until it is complete (#7727).
+    if let (TransferDirection::Upload, Some(_), Some(path)) = (direction, mode, remote.created()) {
+        match guard_probe(make_private(target, path), &handle, STALL_TIMEOUT).await {
+            Probed::Done(Err(e)) => refused("make the upload owner-only", path, e),
+            Probed::Done(Ok(())) | Probed::Cancelled | Probed::TimedOut => {}
+        }
+    }
+    local.carry_mode(mode).await;
     let offset = rehydrate_start_offset(start_offset, &handle, baseline, BACKEND);
     handle.set_metrics(offset, total, 0);
     emit(&handle, &sink, TransferPhase::Transferring, None, None);
@@ -605,8 +682,17 @@ pub async fn run_ranged_transfer(
         BACKEND,
         cursor,
         |mut cursor| async move {
-            let result =
-                run_attempts(target, direction, remote, local, &mut cursor, handle, sink).await;
+            let result = run_attempts(
+                target,
+                direction,
+                remote,
+                local,
+                &mut cursor,
+                handle,
+                sink,
+                mode,
+            )
+            .await;
             (result, cursor)
         },
         || cleanup_partial(target, direction, remote, local),

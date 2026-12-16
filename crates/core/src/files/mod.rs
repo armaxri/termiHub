@@ -23,7 +23,7 @@ pub use listing::{
 };
 pub use local::LocalFileBrowser;
 pub use ranged::{RangedFileAccess, MAX_RANGE_BYTES};
-pub use replace::ReplacePlan;
+pub use replace::{write_replacing, write_replacing_sync, ReplacePlan, WriteOutcome};
 pub use whole_file::{
     check_whole_file_read, check_whole_file_write, MAX_AGENT_REQUEST_LINE_BYTES,
     MAX_WHOLE_FILE_READ_BYTES, MAX_WHOLE_FILE_WRITE_BYTES,

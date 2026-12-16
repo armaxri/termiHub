@@ -692,7 +692,7 @@ mod tests {
             staging_dir,
             user_agent: "termihub-agent/test".to_string(),
             update_strategy,
-            signature_policy: SignaturePolicy::for_build(),
+            signature_policy: SignaturePolicy::for_build_version("0.2.1"),
         }
     }
 

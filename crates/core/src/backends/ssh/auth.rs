@@ -352,7 +352,7 @@ where
         host: &config.host,
         port: config.port,
         username: &config.username,
-        password: config.password.as_deref().filter(|p| !p.is_empty()),
+        password: ki_saved_password(config),
     };
 
     let primary = match config.auth_method.as_str() {
@@ -428,6 +428,21 @@ where
         // A transport/protocol error *during* the auth exchange is a different
         // failure and keeps its `SpawnFailed` mapping above.
         Continuation::Rejected => Err(SessionError::AuthFailed),
+    }
+}
+
+/// The saved secret keyboard-interactive may auto-answer with (#7753).
+///
+/// Only an account password qualifies. In `key` mode the saved secret is the
+/// private key's passphrase, a local secret no server may ever see; in `agent`
+/// mode a saved value is not the account password either. For both, a
+/// second-factor question (even a "Password:" one) goes to the user, or fails
+/// an unattended connect with `InteractionRequired`. Jump hops authenticate
+/// through the same flow, so the rule covers them too.
+fn ki_saved_password(config: &SshConfig) -> Option<&str> {
+    match config.auth_method.as_str() {
+        "key" | "agent" => None,
+        _ => config.password.as_deref().filter(|p| !p.is_empty()),
     }
 }
 
@@ -1076,6 +1091,10 @@ mod tests {
 #[cfg(test)]
 #[path = "auth_unattended_tests.rs"]
 pub(super) mod unattended_tests;
+
+#[cfg(test)]
+#[path = "auth_key_passphrase_tests.rs"]
+mod key_passphrase_tests;
 
 #[cfg(test)]
 #[path = "auth_progress_tests.rs"]

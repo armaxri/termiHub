@@ -69,4 +69,28 @@ describe("hostKeyChanges (#5862)", () => {
       "The server now presents an ssh-ed25519 key, which is not on record.",
     ]);
   });
+
+  it("says a remembered key is contradicted by known_hosts (#7755)", () => {
+    const previous_keys = [
+      { key_type: null, fingerprint: "SHA256:k1", source: "termihub" as const },
+      { key_type: "ssh-rsa", fingerprint: "SHA256:k2", source: "knownHosts" as const },
+    ];
+    expect(hostKeyChanges({ ...base, fingerprint: "SHA256:k1", previous_keys })).toEqual([
+      "termiHub remembers this key, but ~/.ssh/known_hosts records a different key for this host.",
+      "The key type changed from ssh-rsa to ssh-ed25519.",
+    ]);
+  });
+
+  it("keeps the remembered-key wording when known_hosts has only other types (#7755, #7768)", () => {
+    const previous_keys = [
+      { key_type: null, fingerprint: "SHA256:k1", source: "termihub" as const },
+      { key_type: "ssh-rsa", fingerprint: "SHA256:k2", source: "knownHosts" as const },
+    ];
+    expect(
+      hostKeyChanges({ ...base, fingerprint: "SHA256:k1", previous_keys, other_key_type: true })
+    ).toEqual([
+      "termiHub remembers this key, but ~/.ssh/known_hosts records a different key for this host.",
+      "The key type changed from ssh-rsa to ssh-ed25519.",
+    ]);
+  });
 });

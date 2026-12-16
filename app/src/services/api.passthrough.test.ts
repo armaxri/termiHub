@@ -953,11 +953,24 @@ describe("api pass-through wrappers (#2975)", () => {
     it("localCopyStart forwards src/dest and reports a direct copy as untracked", async () => {
       mockedInvoke.mockResolvedValue({ queued: [], skipped: [] });
 
-      await expect(localCopyStart("/a", "/b")).resolves.toBe(false);
+      await expect(localCopyStart("/a", "/b", false)).resolves.toBe(false);
 
       expect(mockedInvoke).toHaveBeenCalledWith("local_copy_start", {
         srcPath: "/a",
         destPath: "/b",
+        overwrite: false,
+      });
+    });
+
+    it("localCopyStart forwards a confirmed Replace (#7743)", async () => {
+      mockedInvoke.mockResolvedValue({ queued: [], skipped: [] });
+
+      await localCopyStart("/a", "/b", true);
+
+      expect(mockedInvoke).toHaveBeenCalledWith("local_copy_start", {
+        srcPath: "/a",
+        destPath: "/b",
+        overwrite: true,
       });
     });
 

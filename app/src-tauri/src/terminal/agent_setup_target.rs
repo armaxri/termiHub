@@ -171,7 +171,6 @@ mod tests {
             remote_os: target_os.to_string(),
             remote_arch: target_arch.to_string(),
             remote_path: None,
-            install_service: false,
             detected_os: Some("Linux".to_string()),
             detected_arch: Some("riscv64".to_string()),
             allow_arch_mismatch: false,

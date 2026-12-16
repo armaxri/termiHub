@@ -157,4 +157,46 @@ describe("LargePasteDialog", () => {
       expect(document.querySelector('[data-testid="large-paste-dont-ask-again"]')).toBeNull();
     });
   });
+
+  describe("control characters in a paste (#7758)", () => {
+    const text = "echo hi\x1b[201~\nrm -rf ~\x03";
+    const props = {
+      ...baseProps,
+      charCount: text.length,
+      details: { kind: "control-chars" as const, text, targetName: "router-1" },
+    };
+    const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+
+    it("says the paste holds control characters", () => {
+      render(<LargePasteDialog {...props} />);
+      expect(byId("large-paste-dialog").textContent).toContain("control characters");
+    });
+
+    it("shows the control characters visibly in the preview", () => {
+      render(<LargePasteDialog {...props} />);
+      const preview = byId("large-paste-preview");
+      expect(preview.textContent).toBe("echo hi\u241b[201~\nrm -rf ~^C");
+      expect(preview.textContent).not.toContain("\x1b");
+      expect(preview.querySelectorAll(".large-paste__control")).toHaveLength(2);
+    });
+
+    it("previews a single-line paste too", () => {
+      render(
+        <LargePasteDialog {...props} details={{ kind: "control-chars", text: "uptime\x03" }} />
+      );
+      expect(byId("large-paste-preview").textContent).toBe("uptime^C");
+    });
+
+    it("offers paste without control characters", () => {
+      const onStrip = vi.fn();
+      render(<LargePasteDialog {...props} onConfirmWithoutControlChars={onStrip} />);
+      act(() => byId("large-paste-strip-control").click());
+      expect(onStrip).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not offer the multi-line opt-out", () => {
+      render(<LargePasteDialog {...props} onDisableMultiLineWarning={vi.fn()} />);
+      expect(document.querySelector('[data-testid="large-paste-dont-ask-again"]')).toBeNull();
+    });
+  });
 });

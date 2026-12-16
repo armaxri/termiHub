@@ -193,12 +193,21 @@ When an agent connects and the binary is missing or incompatible, the desktop in
    OpenSSH shell is cmd.exe or PowerShell).
 2. Resolve the binary: a release asset downloaded from GitHub, or a local build. Check that its
    architecture matches the host, and verify its Ed25519 signature
-   (`crates/core/src/agent_update_signature.rs`; key compiled in from `crates/agent/keys/update-signing.pub.pem`).
+   (`crates/core/src/agent_update_signature.rs`; keys compiled in from `crates/agent/keys/update-signing.pub.pem`,
+   plus `update-signing-dev.pub.pem` in dev builds only).
 3. Upload it via SFTP and install it: `~/.local/bin/termihub-agent` on Linux and macOS (or the
    saved custom agent path; a path with shell characters or a file there that is not a termiHub
    agent is refused), `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe` on Windows, with
    shell-appropriate commands and no POSIX commands sent to Windows.
 4. Verify the installed binary's `--version`; on failure the previous binary is restored.
+5. On Linux and macOS, remove the root `termihub-agent` systemd unit that an "Install as service"
+   option of earlier versions wrote to `/etc/systemd/system`
+   (`app/src-tauri/src/terminal/agent_legacy_service.sh`). It ran the agent as root from a path
+   the login user can write. Only a unit with termiHub's description and no `User=` line is
+   removed. The setup tab runs it with `sudo`, which may ask for the password; a deploy or
+   update runs it with `sudo -n`, never fails on it, and logs how to remove a unit it could not.
+
+The desktop installs no service: it starts the agent over SSH (`--stdio`) on every connect.
 
 | Detected host | Release asset suffix |
 | ------------- | -------------------- |
@@ -302,6 +311,11 @@ for.
   `~/.config/termihub-agent/log-filter` before the agent connects; the worker and each session
   daemon started after that log to their own `~/.config/termihub-agent/logs/` files
   (`termihub-agent-stdio-<pid>.log`, `termihub-agent-daemon-<pid>.log`). Remove the file afterwards.
+- **What the debug lines leave out.** At `debug` the transport and the dispatcher log each line
+  they receive and send, but never file contents: the `data` of a `connection.files.write` or
+  `write_range` request and of a file read's result is logged as its byte count, and any logged
+  line is cut at 4 KiB (`io::log_redaction`). The method is read as jsonrpsee reads it, so a name
+  spelled with JSON escapes is still caught, and a line that does not parse is logged as its size.
 - **Cost when off.** No trace is allocated; the per-session registry the worker and the desktop
   use stays empty and answers from one atomic load.
 - **Checking it is on.** Each process logs the filter its file keeps at startup: the desktop's

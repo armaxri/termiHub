@@ -6,6 +6,7 @@
 //! freshly re-parented view. See [`crate::window`] for the coordinator.
 
 use serde::Serialize;
+use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::commands::remote_desktop::release_on_takeover;
@@ -126,6 +127,20 @@ pub async fn open_window(
     Ok(label)
 }
 
+/// The new-window policy for every termiHub webview: deny (#7759).
+///
+/// External links open in the user's browser through `open_external_url`,
+/// never in a webview. A `window.open` reaching the webview means something
+/// bypassed that path, so it is refused and logged. The main window, created
+/// from `tauri.conf.json`, has no handler; wry then refuses new windows on
+/// every platform (WebView2 marks the request handled without a window,
+/// WKWebView and WebKitGTK create none), which this makes explicit for the
+/// windows built here.
+pub(crate) fn deny_new_window<R: tauri::Runtime>(url: &tauri::Url) -> NewWindowResponse<R> {
+    tracing::warn!(url = %url, "Denied a webview request to open a new window");
+    NewWindowResponse::Deny
+}
+
 /// Build a standard termiHub window (same bundle, title and sizes everywhere).
 ///
 /// **Windows:** must not be called from a synchronous command or an event-loop
@@ -162,6 +177,10 @@ pub(crate) fn build_app_window(
             .background_color(appearance.background)
     };
     builder
+        // No webview ever opens a popup (#7759): a `window.open` from page code
+        // (e.g. a terminal link activated outside the app's own link flow) is
+        // denied here, not turned into an in-app window that loads a remote page.
+        .on_new_window(|url, _features| deny_new_window(&url))
         // Same in-memory web data store as the main window in portable mode on
         // macOS (#5764): WKWebView cannot move its data folder.
         .incognito(crate::utils::app_dirs::use_ephemeral_webview_store(

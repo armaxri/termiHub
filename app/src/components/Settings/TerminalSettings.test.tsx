@@ -450,4 +450,56 @@ describe("TerminalSettings", () => {
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ middleClickPaste: true }));
     });
   });
+  describe("session transcripts retention (#7761)", () => {
+    function input(label: string): HTMLInputElement {
+      const el = Array.from(container.querySelectorAll(".settings-form__label")).find(
+        (l) => l.textContent === label
+      );
+      return el?.closest(".settings-form__field")?.querySelector("input") as HTMLInputElement;
+    }
+
+    it("shows 30 days and 1024 MB as the defaults", () => {
+      renderWith(defaultSettings);
+      expect(
+        container.querySelector('[data-testid="settings-session-transcripts"]')
+      ).not.toBeNull();
+      expect(input("Delete transcripts after").value).toBe("30");
+      expect(input("Folder size limit").value).toBe("1024");
+    });
+
+    it("says the limits apply only to the default folder", () => {
+      renderWith(defaultSettings);
+      const section = container.querySelector('[data-testid="settings-session-transcripts"]');
+      expect(section?.textContent).toContain("default");
+      expect(section?.textContent).toMatch(/file you choose/i);
+    });
+
+    it("saves an edited maximum age and size", () => {
+      const onChange = renderWith(defaultSettings);
+      commitValue(input("Delete transcripts after"), "7");
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionLogRetentionDays: 7 })
+      );
+      commitValue(input("Folder size limit"), "200");
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ sessionLogMaxSizeMb: 200 }));
+    });
+
+    it("resets a custom maximum age back to the default", () => {
+      const onChange = renderWith({ ...defaultSettings, sessionLogRetentionDays: 7 });
+      const reset = container.querySelector(
+        '[data-testid="settings-session-log-retention-days-reset"]'
+      ) as HTMLButtonElement;
+      act(() => reset.click());
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionLogRetentionDays: undefined })
+      );
+    });
+
+    it("does not save a value outside the range", () => {
+      const onChange = renderWith(defaultSettings);
+      commitValue(input("Delete transcripts after"), "0");
+      commitValue(input("Folder size limit"), "-1");
+      expect(onChange).not.toHaveBeenCalled();
+    });
+  });
 });

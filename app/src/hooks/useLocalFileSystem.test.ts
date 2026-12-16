@@ -201,6 +201,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { localCopyStart } from "@/services/api";
 import { useLocalFileSystem } from "./useLocalFileSystem";
+import type { UploadTargetOptions } from "@/utils/fileDragMove";
 
 describe("useLocalFileSystem — uploadFileFromPath API call", () => {
   let container: HTMLDivElement;
@@ -242,6 +243,7 @@ describe("useLocalFileSystem — uploadFileFromPath API call", () => {
     expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
       "/source/photo.jpg",
       "/destination/dir/photo.jpg",
+      false,
       expect.any(Function),
       expect.any(Function)
     );
@@ -289,9 +291,56 @@ describe("useLocalFileSystem — uploadFileFromPath API call", () => {
     expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
       "C:\\Users\\Alice\\report.docx",
       "/uploads/report.docx",
+      false,
       expect.any(Function),
       expect.any(Function)
     );
+  });
+
+  // A drop onto the local pane writes over a file only after a confirmed
+  // Replace (#7743).
+  it("passes a confirmed Replace through to localCopyStart", async () => {
+    seedFileBrowsers({ local: { path: "/uploads", entries: [], loading: false, error: null } });
+
+    let uploadFn: ((path: string, options?: UploadTargetOptions) => Promise<void>) | undefined;
+    function Harness() {
+      const { uploadFileFromPath } = useLocalFileSystem();
+      uploadFn = uploadFileFromPath;
+      return null;
+    }
+    await act(async () => {
+      root.render(React.createElement(Harness));
+    });
+    await act(async () => {
+      await uploadFn!("/source/photo.jpg", { overwrite: true });
+    });
+
+    expect(vi.mocked(localCopyStart).mock.calls[0][2]).toBe(true);
+  });
+
+  it("hands a no-clobber refusal back to the caller (#7743)", async () => {
+    seedFileBrowsers({ local: { path: "/uploads", entries: [], loading: false, error: null } });
+    vi.mocked(localCopyStart).mockRejectedValueOnce(
+      new Error("/uploads/photo.jpg: already exists; it was not replaced")
+    );
+
+    let uploadFn: ((path: string) => Promise<void>) | undefined;
+    function Harness() {
+      const { uploadFileFromPath } = useLocalFileSystem();
+      uploadFn = uploadFileFromPath;
+      return null;
+    }
+    await act(async () => {
+      root.render(React.createElement(Harness));
+    });
+    let refusal: unknown = null;
+    await act(async () => {
+      await uploadFn!("/source/photo.jpg").catch((err: unknown) => {
+        refusal = err;
+      });
+    });
+
+    expect(String(refusal)).toMatch(/already exists/);
   });
 });
 
@@ -463,6 +512,7 @@ describe("useLocalFileSystem — action wiring", () => {
     expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
       "/home/user/docs",
       "/dest/copy",
+      true,
       expect.any(Function),
       expect.any(Function)
     );
@@ -544,9 +594,40 @@ describe("useLocalFileSystem — action wiring", () => {
     expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
       "/src/a.txt",
       "/dest/a.txt",
+      false,
       expect.any(Function),
       expect.any(Function)
     );
+  });
+
+  it("pasteEntry passes a confirmed Replace through to localCopyStart (#7743)", async () => {
+    const api = await mountHook("/dest");
+    act(() => {
+      useAppStore.getState().setFileClipboard({
+        entries: [
+          {
+            name: "a.txt",
+            path: "/src/a.txt",
+            isDirectory: false,
+            size: 1,
+            modified: "",
+            permissions: null,
+            writable: null,
+          },
+        ],
+        operation: "copy",
+        sourceMode: "local",
+        sourcePath: "/src",
+      });
+    });
+    await act(async () => {
+      await api.pasteEntry({ overwrite: true });
+    });
+    expect(vi.mocked(localCopyStart).mock.calls[0].slice(0, 3)).toEqual([
+      "/src/a.txt",
+      "/dest/a.txt",
+      true,
+    ]);
   });
 
   it("pasteEntry moves a local→local cut clipboard via localRename and clears it", async () => {
@@ -722,10 +803,12 @@ describe("useLocalFileSystem — action wiring", () => {
     });
 
     it("pasteEntry of a queued (large) copy seeds a local queue row and defers the toast", async () => {
-      vi.mocked(localCopyStart).mockImplementationOnce(async (src, _dest, onRegistered) => {
-        onRegistered?.("xfer-1", src);
-        return true;
-      });
+      vi.mocked(localCopyStart).mockImplementationOnce(
+        async (src, _dest, _overwrite, onRegistered) => {
+          onRegistered?.("xfer-1", src);
+          return true;
+        }
+      );
       const api = await mountHook("/dest");
       act(() => {
         useAppStore.getState().setFileClipboard({
@@ -751,11 +834,13 @@ describe("useLocalFileSystem — action wiring", () => {
 
     // A folder queues each of its large files as its own row (#3605).
     it("pasteEntry of a folder seeds one row per queued file, named after that file", async () => {
-      vi.mocked(localCopyStart).mockImplementationOnce(async (_src, _dest, onRegistered) => {
-        onRegistered?.("xfer-a", "/src/photos/a.raw");
-        onRegistered?.("xfer-b", "/src/photos/2024/b.raw");
-        return true;
-      });
+      vi.mocked(localCopyStart).mockImplementationOnce(
+        async (_src, _dest, _overwrite, onRegistered) => {
+          onRegistered?.("xfer-a", "/src/photos/a.raw");
+          onRegistered?.("xfer-b", "/src/photos/2024/b.raw");
+          return true;
+        }
+      );
       const api = await mountHook("/dest");
       act(() => {
         useAppStore.getState().setFileClipboard({
@@ -771,6 +856,7 @@ describe("useLocalFileSystem — action wiring", () => {
       expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
         "/src/photos",
         "/dest/photos",
+        false,
         expect.any(Function),
         expect.any(Function)
       );
@@ -796,7 +882,7 @@ describe("useLocalFileSystem — action wiring", () => {
 
     it("pasteEntry of a folder reports the special files it skipped", async () => {
       vi.mocked(localCopyStart).mockImplementationOnce(
-        async (_src, _dest, _onRegistered, onSkipped) => {
+        async (_src, _dest, _overwrite, _onRegistered, onSkipped) => {
           onSkipped?.(["run/a.sock", "run/b.sock", "fifo", "dev/null0"]);
           return false;
         }

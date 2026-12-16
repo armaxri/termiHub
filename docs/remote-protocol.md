@@ -1833,14 +1833,20 @@ signature is computed as:
 
 ```text
 message   = "termihub-agent-update-v1" || 0x00 || SHA-256(binary)   (raw 32-byte digest)
-signature = Ed25519-sign(termiHub release key, message)             (64 bytes, base64 on the wire)
+signature = Ed25519-sign(termiHub signing key, message)             (64 bytes, base64 on the wire)
 ```
+
+There are two signing keys. Tagged releases are signed with the **release key**; dev builds
+(`dev-latest`, `dev-develop-latest`) are signed with a separate **dev key** and carry a
+`-dev.<run>` version (for example `0.1.0-dev.4211`). A release-built agent or desktop trusts
+the release key **only**, so it refuses a dev build. A dev agent or desktop (a debug build or a
+`-dev.N` version) trusts the dev key and the release key.
 
 Release assets publish it as `<asset>.sig` next to `<asset>.sha256`; the desktop forwards its
 contents as `signature`, and the self-updater downloads it itself. A **release desktop**
 verifies the same signature itself before any deploy — immediate install over SSH, the
 Windows fallback, and the coordinated push — with the same code
-(`termihub_core::agent_update_signature`) and the same compiled-in key, so it never pushes a
+(`termihub_core::agent_update_signature`) and the same compiled-in keys, so it never pushes a
 binary the agent would refuse. A signature supplied with
 `binaryPath` is checked before the update is staged, so a refused update fails the call with
 `-32021` instead of being deferred. A **release-built** agent refuses a missing signature
@@ -5358,7 +5364,7 @@ at the protocol level.
 
 #### `--listen` TCP transport: per-instance token handshake
 
-The alternative `--listen` TCP transport (the systemd-service deployment) has no
+The alternative `--listen` TCP transport (development and tests; the desktop does not use it) has no
 SSH channel to derive trust from, so it enforces its own **per-instance
 authentication token**, so a local process that can reach the port gets no agent
 access without it.
@@ -5427,7 +5433,9 @@ sessions, `tunnel.start`'s `sshConfig`, remote monitoring), `authMethod` may be
 keyboard-interactive after a refused password or a partial-success first factor.
 The same auto-answer rule as a direct connection applies: a lone
 echo-off password prompt in the first round is answered with the configured
-`password`; every other prompt goes to the user.
+`password` when `authMethod` is `password` or `"keyboard-interactive"`; every
+other prompt goes to the user. With `authMethod` `"key"` the saved `password`
+is the key passphrase, which is never sent to a server.
 
 The agent relays those prompts to the desktop:
 

@@ -91,6 +91,29 @@ pub fn writable_from_permissions(perms: &str) -> Option<bool> {
     Some(bytes[1] == b'w' || bytes[4] == b'w' || bytes[7] == b'w')
 }
 
+/// The `rwx` bits (`0o777`) of an `ls`-style permission string, the inverse
+/// of [`format_permissions`] without the special bits: `s`/`t` count as
+/// execute set, `S`/`T` as execute unset (#7727). A leading file-type
+/// character (`-rwxr-xr-x`) is skipped. `None` for anything else.
+pub fn parse_permissions(perms: &str) -> Option<u32> {
+    let bytes = perms.as_bytes();
+    let bits = match bytes.len() {
+        9 => bytes,
+        10 => &bytes[1..],
+        _ => return None,
+    };
+    let mut mode = 0;
+    for (i, &c) in bits.iter().enumerate() {
+        let set = match (i % 3, c) {
+            (_, b'-') | (2, b'S' | b'T') => false,
+            (0, b'r') | (1, b'w') | (2, b'x' | b's' | b't') => true,
+            _ => return None,
+        };
+        mode = (mode << 1) | u32::from(set);
+    }
+    Some(mode)
+}
+
 /// Normalize path separators to forward slashes for cross-platform consistency.
 ///
 /// On Windows, backslashes are replaced with forward slashes so the frontend
@@ -253,6 +276,20 @@ mod tests {
     #[test]
     fn format_permissions_000() {
         assert_eq!(format_permissions(0o000), "---------");
+    }
+
+    #[test]
+    fn parse_permissions_reads_the_rwx_bits_back() {
+        for mode in [
+            0o000, 0o600, 0o644, 0o755, 0o777, 0o4755, 0o2750, 0o1777, 0o4644,
+        ] {
+            let parsed = parse_permissions(&format_permissions(mode));
+            assert_eq!(parsed, Some(mode & 0o777), "{mode:o}");
+        }
+        assert_eq!(parse_permissions("-rw-------"), Some(0o600));
+        assert_eq!(parse_permissions(""), None);
+        assert_eq!(parse_permissions("rw-"), None);
+        assert_eq!(parse_permissions("rwxrwxrwq"), None);
     }
 
     #[test]

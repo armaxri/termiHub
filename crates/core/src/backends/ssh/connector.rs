@@ -540,8 +540,7 @@ impl SshConnector for RusshSshConnector {
         detect_remote_shell: bool,
     ) -> Result<SshShellHandle, SessionError> {
         use super::jump_host::connect_target_with_liveness;
-        use super::x11::X11Forwarder;
-        use super::x11_req::{forwarding_mode, forwarding_reason, X11Mode};
+        use super::x11_req::{forwarding_mode, X11Mode};
         use crate::connection::{X11ForwardingMode, X11ForwardingReason};
         use russh::ChannelMsg;
 
@@ -679,7 +678,10 @@ impl SshConnector for RusshSshConnector {
         // gets the `tcpip-forward` listener plus typed setup instead.
         let mut early_msgs = std::collections::VecDeque::new();
         let mut x11_display: Option<u32> = None;
+        // The fake cookie of the opted-in fallback (#7752), never the real one.
         let mut x11_cookie: Option<String> = None;
+        // A dim line for the terminal when the server did not accept x11-req.
+        let mut x11_notice: Option<Vec<u8>> = None;
         // What the session reports as its X11 mode once connected (#5586).
         let mut x11_forwarding = config
             .enable_x11_forwarding
@@ -708,30 +710,29 @@ impl SshConnector for RusshSshConnector {
                 }
                 Err(refusal) => {
                     tracing::info!(?refusal, "SSH server did not accept x11-req");
-                    let started = X11Forwarder::start(
-                        config,
+                    // The fallback only when the connection opted in (#7752).
+                    let outcome = super::x11_fallback::after_x11_req_refusal(
+                        config.x11_fallback_forwarding,
+                        refusal,
                         &mut session,
                         registry.clone(),
                         alive.clone(),
-                        Some(server),
+                        server,
                         x11_deadline,
                     )
                     .await;
-                    x11_reason = forwarding_reason(Some(&refusal), started.is_ok());
-                    x11_forwarding = Some(forwarding_mode(Err(refusal), started.is_ok()));
-                    match started {
-                        Ok((forwarder, display_num, cookie)) => {
-                            x11_display = Some(display_num);
-                            x11_cookie = cookie;
-                            extensions.push(Box::new(forwarder));
+                    x11_reason = outcome.reason;
+                    x11_forwarding = Some(outcome.mode);
+                    x11_notice = outcome.notice;
+                    match outcome.started {
+                        Some(started) => {
+                            x11_display = Some(started.display);
+                            x11_cookie = Some(started.cookie);
+                            extensions.push(Box::new(started.forwarder));
                             Some(X11Mode::TypedFallback)
                         }
-                        Err(e) => {
-                            tracing::warn!(
-                                "X11 forwarding setup failed, continuing without it: {e}"
-                            );
-                            None
-                        }
+                        None if !config.x11_fallback_forwarding => Some(X11Mode::Off),
+                        None => None,
                     }
                 }
             };
@@ -971,7 +972,8 @@ impl SshConnector for RusshSshConnector {
             // Output the reader thread has no room for yet (its tab is
             // paused). While any waits, the channel is not read and no input
             // is taken: the consumer pauses the session, nothing is dropped.
-            let mut backlog: VecDeque<Vec<u8>> = VecDeque::new();
+            // It starts with the X11 refusal notice, if any (#7752).
+            let mut backlog: VecDeque<Vec<u8>> = x11_notice.into_iter().collect();
             let mut closing = false;
             // Why the channel ended on its own; `None` for a local close.
             let mut ended_by: Option<SessionEndCause> = None;
