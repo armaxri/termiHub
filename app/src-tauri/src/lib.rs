@@ -180,14 +180,16 @@ fn build_xserver_manager() -> terminal::xserver::XServerManager {
     use terminal::xserver::auth::FileXAuthProvider;
     use terminal::xserver::manager::{CommandLauncher, TcpPortProbe};
 
-    // The app temp dir is the portable `data/tmp/` in portable mode (#5764).
-    let auth_dir = termihub_core::config::app_temp_dir().join("termihub-xserver");
+    // The portable `data/tmp/` in portable mode (#5764), otherwise a per-user,
+    // owner-only folder in the OS temp dir (#7726).
+    let mode = utils::portable::detect_app_mode().unwrap_or(utils::portable::AppMode::Installed);
+    let auth_dir = utils::app_dirs::xserver_auth_dir(&mode);
 
     terminal::xserver::XServerManager::new(
         Box::new(TcpPortProbe),
         Box::new(CommandLauncher),
         Box::new(terminal::xserver::windows::resolve_vcxsrv_path),
-        Box::new(FileXAuthProvider::new(auth_dir)),
+        Box::new(FileXAuthProvider::new(auth_dir, !mode.is_portable())),
         cfg!(windows),
         true,
     )
@@ -621,6 +623,9 @@ pub fn run() -> anyhow::Result<()> {
         utils::portable::AppMode::Installed
     });
     utils::app_dirs::publish_app_temp_dir(&app_mode);
+    // Copies "Edit in VS Code" left behind when the app quit go; copies with
+    // edits the server never got stay (#7726). Off the boot path.
+    std::thread::spawn(commands::files::sweep_vscode_edits);
     let exit_app_mode = app_mode.clone();
 
     // Shared X server manager (#1049), held as an `Arc` so the provisioner
@@ -907,6 +912,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::files::unwatch_local_dir,
             commands::files::vscode_available,
             commands::files::vscode_open_local,
+            commands::files::vscode_edit_upload,
             // Agent management
             commands::agent::connect_agent,
             commands::agent::cancel_connect_agent,

@@ -725,12 +725,15 @@ export async function onAgentUpdateReconnect(
   });
 }
 
-/** Subscribe to VS Code edit-complete events (remote file re-upload). */
+/**
+ * Subscribe to VS Code edit-complete events: how the upload of a remote file
+ * edited in VS Code ended, and where a kept copy is (#7726).
+ */
 export async function onVscodeEditComplete(
-  callback: (remotePath: string, success: boolean, error: string | null) => void
+  callback: (event: VscodeEditCompleteEvent) => void
 ): Promise<UnlistenFn> {
   return await listen<VscodeEditCompleteEvent>(TAURI_EVENT.vscodeEditComplete, (event) => {
-    callback(event.payload.remotePath, event.payload.success, event.payload.error);
+    callback(event.payload);
   });
 }
 

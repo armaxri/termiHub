@@ -8,6 +8,8 @@ pub mod off_main;
 pub mod open_folder;
 pub mod sftp;
 pub mod transfer;
+/// "Edit in VS Code" for a remote file: the copy, its upload and its sweep (#7726).
+pub mod vscode_edit;
 pub mod watcher;
 
 pub use termihub_core::files::FileEntry;

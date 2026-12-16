@@ -513,6 +513,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Open it with **Show transfers** in the palette or the count in the status bar.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
+- **Open in VS Code** (a remote file): termiHub downloads a private copy, opens it in VS Code and uploads it when you close its tab. Nothing is uploaded when you made no changes. When the file changed on the server since you opened it, termiHub writes nothing and asks: **Overwrite** the server's version or keep your copy. When the upload fails, your copy is kept; the message names where it is, with **Retry** and a button that opens its folder. A copy left open when termiHub quit is cleaned up at the next start, unless it holds changes the server does not have.
 
 The sidebar file browser operates in different modes based on the active tab:
 

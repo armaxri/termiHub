@@ -46,6 +46,9 @@ pub mod migrate;
 pub mod open_external;
 pub mod panic_hook;
 pub mod portable;
+/// Owner-only folders and files for data other local users must not read
+/// (#7674, #7726).
+pub mod private_dir;
 /// The path that starts this termiHub again: the `.AppImage` file, or the
 /// executable (#7316).
 pub mod program_path;
