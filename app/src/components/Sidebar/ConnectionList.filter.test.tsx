@@ -108,9 +108,15 @@ describe("ConnectionList — filter/search", () => {
     container.remove();
   });
 
-  it("renders a filter input in the Connections header", async () => {
+  it("shows the search once there is something to search (#7904)", async () => {
     await render(container, root);
-    expect(container.querySelector('[data-testid="connection-filter-input"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="connection-filter-input"]')).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    seedConnectionsRegion({ connections: [makeConnection({ id: "conn-1", name: "web" })] });
+    await render(container, root);
+    const input = container.querySelector('[data-testid="connection-filter-input"]');
+    expect(input?.getAttribute("placeholder")).toBe("Search connections");
   });
 
   it("live-filters connections by name", async () => {

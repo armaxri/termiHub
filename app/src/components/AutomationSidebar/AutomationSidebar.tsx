@@ -1,25 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type React from "react";
-import {
-  ArrowDownUp,
-  CircleDot,
-  Keyboard,
-  ListPlus,
-  Plus,
-  Search,
-  Square,
-  Zap,
-} from "lucide-react";
+import { ArrowDownUp, CircleDot, Keyboard, ListPlus, Plus, Square, Zap } from "lucide-react";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import {
-  Button,
-  EmptyState,
-  SearchInput,
-  SidebarEmptyState,
-  Tooltip,
-  toast,
-} from "@/components/ui";
+import { SidebarEmptyState, SidebarNoResults, SidebarSearch, toast } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { RunTargetsDialog } from "@/components/Automations/RunTargetsDialog";
@@ -124,14 +108,15 @@ export function AutomationSidebar() {
   const { query, setQuery, filtered } = useListFilter(automations, nameDescriptionTagsFields);
   // The names the list shows side by side: each is cut against them (#6461).
   const automationNames = useSiblingNames(filtered.map((a) => a.name));
-  // Search from the closed list's header (#6431): it opens the list and its search.
-  const searchRef = useRef<HTMLInputElement>(null);
-  const [searchOnOpen, setSearchOnOpen] = useState(false);
-  useEffect(() => {
-    if (!searchOnOpen || !listOpen) return;
-    searchRef.current?.focus();
-    setSearchOnOpen(false);
-  }, [searchOnOpen, listOpen]);
+  // The search sits above the list's header (#7904); searching a closed list
+  // opens it, so the matches show.
+  const search = useCallback(
+    (value: string) => {
+      setQuery(value);
+      if (value.trim() !== "" && !useAutomationSections.getState().listOpen) setListOpen(true);
+    },
+    [setQuery, setListOpen]
+  );
   const [rootRef, width] = useElementWidth<HTMLDivElement>();
   const compact = width !== null && width < AUTOMATIONS_COMPACT_WIDTH;
 
@@ -371,52 +356,28 @@ export function AutomationSidebar() {
               ]),
         ]}
       />
+      <SidebarSearch
+        things="automations"
+        hasItems={automations.length > 0}
+        value={query}
+        onValueChange={search}
+        data-testid="automation-search"
+      />
       {automations.length > 0 ? (
         // The list closes to leave its room to the History or Schedules (#6418);
         // its header still says how many there are.
         <SidebarSectionHeader
           title={t("automation.list.title")}
-          suffix={` (${automations.length})`}
+          count={automations.length}
           collapse={{
             expanded: listOpen,
             onToggle: () => setListOpen(!listOpen),
             controls: listId,
             testId: "automation-list-toggle",
           }}
-          actions={
-            listOpen ? null : (
-              <Tooltip content="Search automations" side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  aria-label="Search automations"
-                  data-testid="automation-list-search"
-                  icon={<Search size={ICON_SIZE.xs} />}
-                  onClick={() => {
-                    setSearchOnOpen(true);
-                    setListOpen(true);
-                  }}
-                />
-              </Tooltip>
-            )
-          }
           data-testid="automation-list-header"
         />
       ) : null}
-      {automations.length > 0 && !listOpen ? null : (
-        <div className="automation-sidebar__search">
-          <SearchInput
-            ref={searchRef}
-            value={query}
-            onValueChange={setQuery}
-            placeholder="Search automations"
-            aria-label="Search automations"
-            clearLabel="Clear automation search"
-            data-testid="automation-search"
-          />
-        </div>
-      )}
       {automations.length > 0 && !listOpen ? null : automations.length === 0 ? (
         <div className="automation-sidebar__list">
           <SidebarEmptyState
@@ -447,18 +408,11 @@ export function AutomationSidebar() {
         </div>
       ) : filtered.length === 0 ? (
         <div id={listId} className="automation-sidebar__list">
-          <EmptyState
-            title={tf("automation.noResults", { query: query.trim() })}
-            action={
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setQuery("")}
-                data-testid="automation-clear-search-btn"
-              >
-                Clear search
-              </Button>
-            }
+          <SidebarNoResults
+            things="automations"
+            query={query}
+            onClear={() => setQuery("")}
+            clearTestId="automation-clear-search-btn"
             data-testid="automation-no-results"
           />
         </div>

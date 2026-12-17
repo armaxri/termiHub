@@ -1,5 +1,5 @@
 /**
- * Test helper for the Saved header's "New ▾" menu (#5848): New connection,
+ * Test helper for the Connections toolbar's "New ▾" menu (#5848): New connection,
  * New folder and Import connections… are its entries, which only render while
  * the menu is open (Radix portals them into `document.body`).
  */
@@ -7,14 +7,14 @@ import { act } from "react";
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-/** Open the Saved header's "New ▾" menu (no-op when it is already open). */
+/** Open the Connections toolbar's "New ▾" menu (no-op when it is already open). */
 export async function openConnectionsNewMenu(): Promise<void> {
   const menu = '[data-testid="connection-list-new-menu-content"]';
   if (document.querySelector(menu)) return;
   const trigger = document.querySelector<HTMLButtonElement>(
     '[data-testid="connection-list-new-menu"]'
   );
-  if (!trigger) throw new Error('no "New" menu trigger in the Saved header');
+  if (!trigger) throw new Error('no "New" menu trigger in the Connections toolbar');
   await act(async () => {
     trigger.focus();
     trigger.dispatchEvent(

@@ -1750,11 +1750,15 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-list-header"))).toContainText("(6)");
         const shown = await page.evaluate(wholeHistoryRows);
         expect(shown).toBeGreaterThanOrEqual(6);
-        // #6431: the closed list can still be searched from its header.
-        await expect(page.locator(id("automation-list-search"))).toBeVisible();
+        // #7904: the search stays above the closed list's header, and
+        // searching opens the list on its matches.
+        await expect(page.locator(id("automation-search"))).toBeVisible();
         await shot(page, "run--history-list-closed", SIDEBAR);
-        await page.locator(id("automation-list-search")).click();
-        await expect(page.locator(id("automation-search"))).toBeFocused();
+        await page.locator(id("automation-search")).fill("deploy");
+        await expect(page.locator(id("automation-list-toggle"))).toHaveAttribute(
+          "aria-expanded",
+          "true"
+        );
       });
 
       /** Boot with these schedules and open their section. */

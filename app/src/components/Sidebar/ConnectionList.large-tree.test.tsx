@@ -3,7 +3,7 @@
  *
  * - a collapsed folder shows how many connections it holds (subfolders
  *   included), and says so in its accessible name;
- * - the Saved header's "More tree actions" menu collapses / expands every
+ * - the Connections toolbar's "More tree actions" menu collapses / expands every
  *   folder, clearing a search first, and sorts the top level;
  * - Alt+click on a folder sets its whole subtree;
  * - the folder and root menus offer "Sort by name";

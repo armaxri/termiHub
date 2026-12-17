@@ -38,3 +38,84 @@ describe("SidebarSectionHeader — the shared section label (#6156)", () => {
     expect(title?.classList.contains("ui-section-label")).toBe(true);
   });
 });
+
+describe("SidebarSectionHeader — the one section header (#7904)", () => {
+  it("shows a count after the title", () => {
+    act(() => root.render(<SidebarSectionHeader title="All automations" count={6} />));
+    expect(container.querySelector(".sidebar-section-header__text")?.textContent).toBe(
+      "All automations (6)"
+    );
+  });
+
+  it("has one chevron that turns when open, and names its content only while shown", () => {
+    const render = (expanded: boolean) =>
+      act(() =>
+        root.render(
+          <SidebarSectionHeader
+            title="Saved"
+            collapse={{ expanded, onToggle: () => {}, controls: "saved", testId: "toggle" }}
+          />
+        )
+      );
+    render(false);
+    const toggle = () => container.querySelector('[data-testid="toggle"]')!;
+    const chevron = () => container.querySelector('[data-testid="toggle-chevron"]')!;
+    expect(container.querySelectorAll("svg")).toHaveLength(1);
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(toggle().hasAttribute("aria-controls")).toBe(false);
+    expect(chevron().classList.contains("sidebar-section-header__chevron--open")).toBe(false);
+    render(true);
+    expect(toggle().getAttribute("aria-controls")).toBe("saved");
+    expect(chevron().classList.contains("sidebar-section-header__chevron--open")).toBe(true);
+  });
+
+  it("toggles on click", () => {
+    let toggled = 0;
+    act(() =>
+      root.render(
+        <SidebarSectionHeader
+          title="Saved"
+          collapse={{ expanded: true, onToggle: () => toggled++, controls: "s", testId: "t" }}
+        />
+      )
+    );
+    act(() => (container.querySelector('[data-testid="t"]') as HTMLElement).click());
+    expect(toggled).toBe(1);
+  });
+
+  it("as a tree row it is the treeitem, and Space and the arrows open or close it", () => {
+    const toggles: number[] = [];
+    const expanded = true;
+    const render = () =>
+      act(() =>
+        root.render(
+          <div role="tree" aria-label="Services">
+            <SidebarSectionHeader
+              title="SSH tunnels"
+              suffix={<span>1 of 2 running</span>}
+              collapse={{
+                expanded,
+                onToggle: () => toggles.push(1),
+                controls: "tunnels",
+                testId: "group",
+              }}
+              treeItem={{ ref: () => {}, props: { role: "treeitem", tabIndex: 0 } }}
+            />
+          </div>
+        )
+      );
+    render();
+    const row = container.querySelector('[data-testid="group"]') as HTMLElement;
+    expect(row.getAttribute("role")).toBe("treeitem");
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(row.querySelector("h3")).toBeNull();
+    const key = (k: string) =>
+      act(() => {
+        row.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+      });
+    key("ArrowRight"); // already open: not a toggle
+    key("ArrowLeft");
+    key(" ");
+    expect(toggles).toHaveLength(2);
+  });
+});

@@ -221,12 +221,16 @@ Every sidebar view stacks the same parts in the same order (#7904):
 1. The view title.
 2. `SidebarToolbar`: **New…** first, then the view's other actions; actions that do not fit fold
    into its "…" menu.
-3. Search: `SearchInput` through the one sidebar search wrapper. The placeholder reads
-   `Search <things>`, the clear button "Clear search", and an optional match count sits beside it.
-   The search is shown whenever the list has items.
+3. Search: `SidebarSearch` (`app/src/components/ui/`), the one wrapper around `SearchInput`. The
+   placeholder reads `Search <things>`, the clear button "Clear search", and an optional match
+   count sits beside it. The search is shown whenever the list has items. Recent keeps its quick
+   connect bar directly under its toolbar, above the search.
 4. The content. Collapsible sections use the one section header (`SidebarSectionHeader`): one
    chevron, an optional hint and count, responsive actions, collapse wired with `aria-controls`, and
-   the collapse state kept in one persisted store.
+   the collapse state kept in one store for the app session (`sidebarSections.ts`). A Services
+   group's header is a row of its tree, so the arrow keys reach it with the services. The
+   Automations list, History and Schedules still keep theirs in `automationSections.ts`, which
+   also opens one of History and Schedules at a time.
 
 ### Rows
 
@@ -314,5 +318,5 @@ confirmation of its own.
 
 - **First use** (the list has no items yet): `SidebarEmptyState`, see
   [Empty sidebar areas](copy-style.md#empty-sidebar-areas).
-- **No results** (the search hides every item): the one no-results variant, a one-line `EmptyState`
-  that reads `No <things> match “<query>”.` with a **Clear search** button.
+- **No results** (the search hides every item): `SidebarNoResults` (`app/src/components/ui/`), a
+  one-line `EmptyState` that reads `No <things> match “<query>”.` with a **Clear search** button.

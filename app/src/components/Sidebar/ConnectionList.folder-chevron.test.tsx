@@ -124,9 +124,11 @@ describe("ConnectionList — folder chevron placement", () => {
   it("matches the section header's chevron side", async () => {
     seedConnectionsRegion({ folders: [makeFolder()] });
     await renderList(root);
-    const header = container.querySelector<HTMLElement>(".connection-list__group-toggle");
+    const header = container.querySelector<HTMLElement>(
+      '[data-testid="connection-list-group-toggle"]'
+    );
     expect(header).not.toBeNull();
-    expect(leadsWithChevron(header!)).toBe(true);
+    expect(header!.children[0]?.classList.contains("sidebar-section-header__chevron")).toBe(true);
     expect(leadsWithChevron(button("folder-toggle-folder-1"))).toBe(true);
   });
 

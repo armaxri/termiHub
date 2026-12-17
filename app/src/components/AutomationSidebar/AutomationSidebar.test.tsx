@@ -1136,7 +1136,8 @@ describe("sections", () => {
     click("automation-list-toggle");
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(query("automation-list")).toBeNull();
-    expect(query("automation-search")).toBeNull();
+    // The search stays above the closed list's header (#7904).
+    expect(query("automation-search")).not.toBeNull();
     expect(query("automation-list-header")!.textContent).toContain("(3)");
     // Kept for the session, like the sections below it.
     act(() => root.unmount());
@@ -1147,14 +1148,17 @@ describe("sections", () => {
     expect(rowIds()).toHaveLength(3);
   });
 
-  it("searches from the closed list's header (#6431)", async () => {
+  it("searches a closed list from the search above its header (#6431, #7904)", async () => {
     await render();
-    expect(query("automation-list-search")).toBeNull();
+    const search = query("automation-search")!;
+    const header = query("automation-list-header")!;
+    // The one header order: the search comes before the list's section header.
+    expect(search.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.getAttribute("placeholder")).toBe("Search automations");
     click("automation-list-toggle");
-    click("automation-list-search");
-    expect(query("automation-list")).not.toBeNull();
-    expect(document.activeElement).toBe(query("automation-search"));
-    expect(query("automation-list-search")).toBeNull();
+    expect(query("automation-list")).toBeNull();
+    setSearch("x");
+    expect(query("automation-list-toggle")!.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("says how the newest run went under the closed History's header (#6431)", async () => {

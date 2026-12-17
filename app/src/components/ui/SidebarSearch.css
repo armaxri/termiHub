@@ -1,0 +1,25 @@
+/* The one sidebar search row (#7904): under the toolbar, above the content. */
+.sidebar-search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding: var(--spacing-xs-sm) var(--spacing-sm);
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.sidebar-search > .ui-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar-search__count {
+  flex-shrink: 0;
+  margin-left: var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.sidebar-search__count:empty {
+  margin-left: 0;
+}

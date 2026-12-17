@@ -23,7 +23,7 @@ export interface ConnectionsNewMenuProps {
 }
 
 /**
- * The Saved header's one "New ▾" menu (#5848).
+ * The Connections toolbar's one "New ▾" menu (#5848).
  *
  * It replaces three bare icons (new folder, "+", import) that a first-time
  * user could not tell apart without hovering each one. The trigger reads
@@ -47,7 +47,6 @@ export function ConnectionsNewMenu({
             size="sm"
             icon={<Plus size={ICON_SIZE.sm} />}
             aria-label="New"
-            className="connection-list__new-menu"
             data-testid="connection-list-new-menu"
           >
             New

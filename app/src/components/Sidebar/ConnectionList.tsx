@@ -80,7 +80,13 @@ import { ConnectionIcon, FolderIcon } from "@/utils/connectionIcons";
 import { FolderAppearanceDialog } from "./FolderAppearanceDialog";
 import { BulkEditConnectionsDialog } from "./BulkEditConnectionsDialog";
 import { bulkEditLabel, useBulkEditRequest } from "./bulkEditRequest";
-import { Button, Tooltip, SearchInput, EmptyState, SidebarEmptyState } from "@/components/ui";
+import {
+  Button,
+  Tooltip,
+  SidebarEmptyState,
+  SidebarNoResults,
+  SidebarSearch,
+} from "@/components/ui";
 import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
 import { REMOTE_AGENTS_PURPOSE } from "./remoteAgentsCopy";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
@@ -154,7 +160,9 @@ import {
   treeItemPaddingLeft,
   treeRowPaddingLeft,
 } from "./TreeRow";
-import { SidebarGroupHeader } from "./SidebarGroupHeader";
+import { SidebarSectionHeader } from "./SidebarSectionHeader";
+import { SidebarToolbar } from "./SidebarToolbar";
+import { useSidebarSection, useSidebarSections } from "./sidebarSections";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { FavoritesGroup } from "./FavoritesGroup";
 import {
@@ -1515,6 +1523,11 @@ export function ConnectionList() {
   // inside a still-collapsed subfolder, that subfolder's marked row) (#5706).
   // The folder click also reaches the tree's click-on-empty deselect, so a
   // selection that was on the hidden connection is restored with the reveal.
+  // Saved and Remote agents keep their collapse in the one sections store (#7904).
+  const savedSection = useSidebarSection("connections.saved");
+  const localCollapsed = !savedSection.open;
+  const savedContentId = "connection-list-saved-content";
+  const setSavedOpen = savedSection.setOpen;
   const sortFolderByName = useAppStore((s) => s.sortFolderByName);
   // Collapse / Expand all (#6842). A search shows its matches expanded whatever
   // is stored, so the filter is cleared first: the result is the overview the
@@ -1522,13 +1535,13 @@ export function ConnectionList() {
   const handleSetAllFoldersExpanded = useCallback(
     (expanded: boolean) => {
       setFilterQuery("");
-      setLocalCollapsed(false);
+      setSavedOpen(true);
       setFoldersExpanded(
         folders.map((f) => f.id),
         expanded
       );
     },
-    [folders, setFoldersExpanded]
+    [folders, setFoldersExpanded, setSavedOpen]
   );
   const pendingReveal = useRef<{ folderId: string; reselect: boolean } | null>(null);
   const handleToggleFolder = useCallback(
@@ -2162,28 +2175,25 @@ export function ConnectionList() {
     ]
   );
 
-  const [localCollapsed, setLocalCollapsed] = useState(false);
   // Remote Agents collapse (#5010): an empty section starts collapsed and a
   // populated one expanded. An explicit header toggle wins, but only while the
   // section's emptiness is unchanged — adding the first agent (or removing the
   // last) re-applies the default, so a new agent is never hidden behind a
   // collapse the user made on the empty section.
   const remoteAgentsEmpty = remoteAgents.length === 0;
-  const [remoteAgentsOverride, setRemoteAgentsOverride] = useState<{
-    collapsed: boolean;
-    whenEmpty: boolean;
-  } | null>(null);
-  const remoteAgentsCollapsed =
-    remoteAgentsOverride && remoteAgentsOverride.whenEmpty === remoteAgentsEmpty
-      ? remoteAgentsOverride.collapsed
-      : remoteAgentsEmpty;
+  const remoteAgentsSection = useSidebarSection(
+    "connections.remoteAgents",
+    !remoteAgentsEmpty,
+    remoteAgentsEmpty ? "empty" : "populated"
+  );
+  const remoteAgentsCollapsed = !remoteAgentsSection.open;
   // After the editor creates or saves an agent, expand Remote agents and
   // scroll the agent into view once its row renders (#5851).
   const [revealAgentId, setRevealAgentId] = useState<string | null>(null);
   useEffect(
     () =>
       subscribeRemoteAgentReveal((agentId) => {
-        setRemoteAgentsOverride({ collapsed: false, whenEmpty: false });
+        useSidebarSections.getState().setOpen("connections.remoteAgents", true, "populated");
         setRevealAgentId(agentId);
       }),
     []
@@ -2195,12 +2205,6 @@ export function ConnectionList() {
     row.scrollIntoView?.({ block: "nearest" });
     setRevealAgentId(null);
   }, [revealAgentId, remoteAgents, remoteAgentsCollapsed]);
-  const toggleRemoteAgentsCollapsed = useCallback(
-    () =>
-      setRemoteAgentsOverride({ collapsed: !remoteAgentsCollapsed, whenEmpty: remoteAgentsEmpty }),
-    [remoteAgentsCollapsed, remoteAgentsEmpty]
-  );
-
   // The Remote Agents section only occupies a flex slot when it is both
   // rendered (experimental) and expanded. Keying it on `experimental` alone
   // (ignoring `remoteAgentsCollapsed`) left the collapsed wrapper flex-growing
@@ -2287,6 +2291,13 @@ export function ConnectionList() {
   // that nothing matches above it.
   const agentsMatch = experimental && normalizedAgentQuery !== "" && visibleAgents.length > 0;
   const nothingMatches = filter !== null && !savedMatch(filter) && !agentsMatch;
+  // The search shows whenever there is something to search (#7904); a query
+  // typed before the last item went stays visible so it can be cleared.
+  const hasItems =
+    connections.length > 0 ||
+    folders.length > 0 ||
+    (experimental && remoteAgents.length > 0) ||
+    filterQuery !== "";
   // Only the agents match: Saved shrinks to its header and a muted line, so the
   // matches move up instead of sitting under an empty, half-height section (#6342).
   const savedNoMatch = filter !== null && !savedMatch(filter) && agentsMatch;
@@ -2305,33 +2316,46 @@ export function ConnectionList() {
 
   return (
     <div className="connection-list">
-      {/* One filter for the saved and the agents' connections. */}
-      <div className="connection-list__filter">
-        <SearchInput
-          value={filterQuery}
-          onValueChange={setFilterQuery}
-          onKeyDown={handleFilterKeyDown}
-          placeholder="Filter connections…"
-          aria-label="Filter connections"
-          data-testid="connection-filter-input"
-          clearLabel="Clear filter"
-          clearTestId="connection-filter-clear"
+      {/* The one header order (#7904): toolbar (New… first), then search. */}
+      <SidebarToolbar
+        align="center"
+        aria-label="Connection actions"
+        data-testid="connections-toolbar"
+      >
+        <ConnectionsNewMenu
+          onNewConnection={handleNewConnection}
+          onNewFolder={() => {
+            savedSection.setOpen(true);
+            setCreatingFolder(true);
+          }}
+          onImport={handleOpenImportSettings}
         />
-        {/* Polite, so typing is not interrupted; always mounted, so the first
-            count is announced too (#6840). */}
-        <span
-          className="connection-list__filter-count"
-          role="status"
-          aria-live="polite"
-          data-testid="connection-filter-count"
-        >
-          {matchCount === null ? "" : matchCountLabel(matchCount)}
-        </span>
-      </div>
+        <ConnectionsTreeMenu
+          hasFolders={folders.length > 0}
+          onCollapseAll={() => handleSetAllFoldersExpanded(false)}
+          onExpandAll={() => handleSetAllFoldersExpanded(true)}
+          onSortByName={() => sortFolderByName(null)}
+        />
+      </SidebarToolbar>
+      {/* One search for the saved and the agents' connections. */}
+      <SidebarSearch
+        things="connections"
+        hasItems={hasItems}
+        value={filterQuery}
+        onValueChange={setFilterQuery}
+        onKeyDown={handleFilterKeyDown}
+        matchCount={matchCount === null ? null : matchCountLabel(matchCount)}
+        data-testid="connection-filter-input"
+        clearTestId="connection-filter-clear"
+        countTestId="connection-filter-count"
+      />
       {nothingMatches && (
-        <EmptyState
-          title={`No connections match “${filterQuery.trim()}”.`}
+        <SidebarNoResults
+          things="connections"
+          query={filterQuery}
+          onClear={() => setFilterQuery("")}
           data-testid="connections-filter-empty"
+          clearTestId="connections-filter-empty-clear"
         />
       )}
       <FavoritesGroup entries={favorites} onConnect={stableConnect} onEdit={stableEdit} />
@@ -2362,83 +2386,75 @@ export function ConnectionList() {
             data-testid="connection-list-group-connections"
             data-no-match={savedNoMatch || undefined}
           >
-            <SidebarGroupHeader
+            <SidebarSectionHeader
               title="Saved"
-              expanded={!localCollapsed}
-              onToggle={() => setLocalCollapsed((v) => !v)}
-              headerTestId="sidebar-group-header-connections"
-              toggleTestId="connection-list-group-toggle"
-              actions={
-                <>
-                  <ConnectionsTreeMenu
-                    hasFolders={folders.length > 0}
-                    onCollapseAll={() => handleSetAllFoldersExpanded(false)}
-                    onExpandAll={() => handleSetAllFoldersExpanded(true)}
-                    onSortByName={() => sortFolderByName(null)}
-                  />
-                  <ConnectionsNewMenu
-                    onNewConnection={handleNewConnection}
-                    onNewFolder={() => {
-                      setLocalCollapsed(false);
-                      setCreatingFolder(true);
-                    }}
-                    onImport={handleOpenImportSettings}
-                  />
-                </>
-              }
+              collapse={{
+                expanded: !localCollapsed,
+                onToggle: savedSection.toggle,
+                controls: savedContentId,
+                testId: "connection-list-group-toggle",
+              }}
+              data-testid="sidebar-group-header-connections"
             />
-            {!localCollapsed && selectedConnectionIds.size > 1 && (
-              <SelectionCountLine
-                count={selectedConnectionIds.size}
-                onClear={clearConnectionSelection}
-              />
-            )}
-            {!localCollapsed && savedNoMatch && (
-              <p className="connection-list__no-match" data-testid="connection-list-saved-no-match">
-                No saved connections match.
-              </p>
-            )}
-            {!localCollapsed && (
-              <RootDropZone
-                isCreatingFolder={creatingFolder}
-                onCreateFolder={(name) => {
-                  handleCreateFolder(null, name);
-                  setCreatingFolder(false);
-                }}
-                onCancelCreateFolder={() => setCreatingFolder(false)}
-                onNewConnection={handleNewConnection}
-                compactEmptyState={experimental && !remoteAgentsEmpty}
-                onImport={handleOpenImportSettings}
-                primaryInWindow={windowEmpty}
-                onNewFolder={() => setCreatingFolder(true)}
-                rootFolders={rootFolders}
-                rootConnections={rootConnections}
-                folders={folders}
-                connections={connections}
-                onToggle={stableToggleFolder}
-                onConnect={stableConnect}
-                onEdit={stableEdit}
-                onDelete={stableDelete}
-                onDuplicate={stableDuplicate}
-                onNetworkTool={handleNetworkTool}
-                onDeleteFolder={stableDeleteFolder}
-                onCreateSubfolder={stableCreateFolder}
-                onNewConnectionInFolder={stableNewConnectionInFolder}
-                onFolderAppearance={setAppearanceFolderId}
-                selectedConnectionIds={selectedConnectionIds}
-                onConnectionClick={stableConnectionClick}
-                onTreeAreaClick={handleTreeAreaClick}
-                filter={filter}
-                activeConnectionFolderIds={activeConnectionFolderIds}
-                activeIndex={activeIndex}
-                getNodeIndex={getNodeIndex}
-                getRowRef={getRowRef}
-                onTreeKeyDown={stableRowKeyDown}
-                onRowFocus={handleRowFocus}
-                folderRename={folderRename}
-                moveActions={moveActions}
-              />
-            )}
+            {/* The section's content, named by its header's aria-controls; it
+                lays out as if the wrapper were not there. */}
+            <div id={savedContentId} className="connection-list__group-content">
+              {!localCollapsed && selectedConnectionIds.size > 1 && (
+                <SelectionCountLine
+                  count={selectedConnectionIds.size}
+                  onClear={clearConnectionSelection}
+                />
+              )}
+              {!localCollapsed && savedNoMatch && (
+                <p
+                  className="connection-list__no-match"
+                  data-testid="connection-list-saved-no-match"
+                >
+                  No saved connections match.
+                </p>
+              )}
+              {!localCollapsed && (
+                <RootDropZone
+                  isCreatingFolder={creatingFolder}
+                  onCreateFolder={(name) => {
+                    handleCreateFolder(null, name);
+                    setCreatingFolder(false);
+                  }}
+                  onCancelCreateFolder={() => setCreatingFolder(false)}
+                  onNewConnection={handleNewConnection}
+                  compactEmptyState={experimental && !remoteAgentsEmpty}
+                  onImport={handleOpenImportSettings}
+                  primaryInWindow={windowEmpty}
+                  onNewFolder={() => setCreatingFolder(true)}
+                  rootFolders={rootFolders}
+                  rootConnections={rootConnections}
+                  folders={folders}
+                  connections={connections}
+                  onToggle={stableToggleFolder}
+                  onConnect={stableConnect}
+                  onEdit={stableEdit}
+                  onDelete={stableDelete}
+                  onDuplicate={stableDuplicate}
+                  onNetworkTool={handleNetworkTool}
+                  onDeleteFolder={stableDeleteFolder}
+                  onCreateSubfolder={stableCreateFolder}
+                  onNewConnectionInFolder={stableNewConnectionInFolder}
+                  onFolderAppearance={setAppearanceFolderId}
+                  selectedConnectionIds={selectedConnectionIds}
+                  onConnectionClick={stableConnectionClick}
+                  onTreeAreaClick={handleTreeAreaClick}
+                  filter={filter}
+                  activeConnectionFolderIds={activeConnectionFolderIds}
+                  activeIndex={activeIndex}
+                  getNodeIndex={getNodeIndex}
+                  getRowRef={getRowRef}
+                  onTreeKeyDown={stableRowKeyDown}
+                  onRowFocus={handleRowFocus}
+                  folderRename={folderRename}
+                  moveActions={moveActions}
+                />
+              )}
+            </div>
           </div>
           {experimental && (
             <>
@@ -2460,26 +2476,29 @@ export function ConnectionList() {
                       : undefined
                 }
               >
-                <SidebarGroupHeader
+                <SidebarSectionHeader
                   title="Remote agents"
                   hint={REMOTE_AGENTS_PURPOSE}
-                  expanded={!remoteAgentsCollapsed}
-                  onToggle={toggleRemoteAgentsCollapsed}
-                  headerTestId="sidebar-group-header-remote-agents"
-                  toggleTestId="connection-list-remote-agents-toggle"
+                  collapse={{
+                    expanded: !remoteAgentsCollapsed,
+                    onToggle: remoteAgentsSection.toggle,
+                    controls: "connection-list-remote-agents-content",
+                    testId: "connection-list-remote-agents-toggle",
+                  }}
                   actions={
                     <Tooltip content="New remote agent" side="top">
                       <Button
                         variant="ghost"
                         size="sm"
                         iconOnly
-                        icon={<Plus size={ICON_SIZE.md} />}
+                        icon={<Plus size={ICON_SIZE.sm} />}
                         onClick={handleNewAgent}
                         aria-label="New remote agent"
                         data-testid="connection-list-new-agent"
                       />
                     </Tooltip>
                   }
+                  data-testid="sidebar-group-header-remote-agents"
                 />
                 {!remoteAgentsCollapsed && (
                   <SortableContext
@@ -2487,6 +2506,7 @@ export function ConnectionList() {
                     strategy={verticalListSortingStrategy}
                   >
                     <div
+                      id="connection-list-remote-agents-content"
                       className="connection-list__agents-scroll"
                       data-testid="remote-agents-scroll"
                       data-agent-list

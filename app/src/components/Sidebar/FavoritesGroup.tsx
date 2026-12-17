@@ -30,7 +30,8 @@ import {
 import { openAgentDefinition } from "@/utils/openAgentDefinition";
 import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
-import { SidebarGroupHeader } from "./SidebarGroupHeader";
+import { SidebarSectionHeader } from "./SidebarSectionHeader";
+import { useSidebarSection } from "./sidebarSections";
 import { TreeItemRow, TreeLabel, treeRowPaddingLeft } from "./TreeRow";
 
 /** Props of {@link FavoritesGroup}. */
@@ -128,6 +129,9 @@ function unstar(entry: FavoriteEntry): void {
   else toggleAgentDefinitionFavorite(entry.agent.id, entry.definitionId);
 }
 
+/** Id of the Favorites tree, named by its header's `aria-controls`. */
+const FAVORITES_TREE_ID = "connection-list-favorites-tree";
+
 /**
  * The pinned Favorites group at the top of the connection sidebar (#7230): the
  * starred saved connections and the starred connections saved on remote
@@ -136,7 +140,8 @@ function unstar(entry: FavoriteEntry): void {
  * row from the favorites, and Shift+F10 opens its menu.
  */
 export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const section = useSidebarSection("connections.favorites");
+  const collapsed = !section.open;
   const [activeIndex, setActiveIndex] = useState(0);
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
   const tabStop = Math.min(activeIndex, entries.length - 1);
@@ -202,16 +207,24 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
       className="connection-list__group connection-list__favorites"
       data-testid="favorites-group"
     >
-      <SidebarGroupHeader
+      <SidebarSectionHeader
         title="Favorites"
         hint={FAVORITES_PURPOSE}
-        expanded={!collapsed}
-        onToggle={() => setCollapsed((c) => !c)}
-        headerTestId="sidebar-group-header-favorites"
-        toggleTestId="favorites-group-toggle"
+        collapse={{
+          expanded: !collapsed,
+          onToggle: section.toggle,
+          controls: FAVORITES_TREE_ID,
+          testId: "favorites-group-toggle",
+        }}
+        data-testid="sidebar-group-header-favorites"
       />
       {!collapsed && (
-        <div className="connection-list__favorites-tree" role="tree" aria-label="Favorites">
+        <div
+          id={FAVORITES_TREE_ID}
+          className="connection-list__favorites-tree"
+          role="tree"
+          aria-label="Favorites"
+        >
           {entries.map((entry, index) => {
             const name = entry.kind === "saved" ? entry.connection.name : entry.details.name;
             const config =

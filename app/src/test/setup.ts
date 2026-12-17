@@ -47,6 +47,12 @@ installLazyImportGuard();
 afterEach(() => cancelDebouncedWrites());
 // A delete a test left inside its Undo window must not hide items in the next.
 afterEach(() => resetHiddenSets());
+// A section a test opened or closed must not stay so in the next (#7904).
+// Imported late, so the setup itself does not load React ahead of a test's mocks.
+afterEach(async () => {
+  const { useSidebarSections } = await import("@/components/Sidebar/sidebarSections");
+  useSidebarSections.setState({ choices: {} });
+});
 
 declare module "vitest" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- must mirror Vitest's own `Assertion<T = any>` signature for declaration merging.

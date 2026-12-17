@@ -5,10 +5,6 @@
   overflow: hidden;
 }
 
-.services-sidebar__search {
-  padding: var(--spacing-sm) var(--spacing-md) 0;
-}
-
 .services-sidebar__list {
   flex: 1;
   overflow-y: auto;
@@ -17,30 +13,8 @@
 
 /* ── Groups ───────────────────────────────────────────────────────────────── */
 
-.services-sidebar__group {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  min-height: var(--control-height-sm);
-  padding: 0 var(--spacing-md) 0 var(--spacing-sm);
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  user-select: none;
-}
-
-/* Hover and focus: the shared row states (ui/row.css, #7905). */
-
-.services-sidebar__group > svg {
-  flex-shrink: 0;
-}
-
-.services-sidebar__group-name {
-  flex: 1;
-  min-width: 0;
-  color: var(--text-primary);
-  font-weight: var(--font-weight-semibold);
-}
+/* A group's line is the one sidebar section header (#7904), as a row of the
+   tree; only the count beside it is Services' own. */
 
 .services-sidebar__group-count {
   flex-shrink: 0;

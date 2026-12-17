@@ -41,7 +41,9 @@ from termihub_harness.product_run.activity_bar_headers import (
 )
 
 ACTIVITY_BAR = "activity-bar"
-SAVED_HEADER = "sidebar-group-header-connections"
+#: The Connections toolbar above the search (#7904): New first, then the "…"
+#: tree menu. It used to sit in the Saved header.
+SAVED_HEADER = "connections-toolbar"
 MENU = "connection-list-new-menu-content"
 REMOTE_TOGGLE = "connection-list-remote-agents-toggle"
 EMPTY = "connections-empty-state"
@@ -200,10 +202,10 @@ class TestProductRunActivityBarSidebarHeaders(
     def test_20_saved_header_has_one_new_menu(self):
         with self.step(
             "sidebar.saved.new-menu",
-            "The Saved header carries one 'New' menu listing New connection, New folder "
-            "and Import connections…, beside the '…' tree menu",
-            expect="#5848: right of 'Saved' a '…' (More tree actions, #6842) and a"
-            "'+ New ▾' button; opened, New lists 'New connection', 'New folder' and "
+            "The Connections toolbar carries one 'New' menu listing New connection, New "
+            "folder and Import connections…, then the '…' tree menu",
+            expect="#5848, #7904: above the search a '+ New ▾' button, then a '…' (More"
+            " tree actions, #6842); opened, New lists 'New connection', 'New folder' and "
             "'Import connections…'",
         ):
             self._show_connections()

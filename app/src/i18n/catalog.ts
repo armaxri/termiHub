@@ -1133,7 +1133,6 @@ const en = {
   "automation.list.title": "All automations",
   "automation.empty.description":
     "Record what you type in a terminal, or create one step by step. Run it with one click, on a trigger or on a schedule.",
-  "automation.noResults": "No automations match “{query}”.",
   "runHistory.empty": "No runs yet.",
 
   // ── Automation history: one panel, unified origin labels (#5818) ────────
@@ -1515,15 +1514,16 @@ const en = {
   "service.palette.start": "Start service: {name}",
   "service.palette.stop": "Stop service: {name}",
   "service.palette.stop.open": "Stop service: {name} ({count} connected)",
+  // ── The one sidebar search and no-results state (#7904) ──────────────
+  "sidebar.search.placeholder": "Search {things}",
+  "sidebar.search.clear": "Clear search",
+  "sidebar.noResults": "No {things} match “{query}”.",
   "service.palette.new": "New service: {what} · {technical}",
   "service.new": "New service",
   "service.actions": "Service actions",
   "service.list": "Services",
   "service.unnamed": "this service",
-  "service.search": "Search services",
-  "service.search.clear": "Clear search",
-  "service.search.none":
-    'No service matches "{query}". Search finds names, types, machines, folders and ports.',
+  "service.search.hint": "Search finds names, types, machines, folders and ports.",
   "service.group.tunnels": "SSH tunnels",
   "service.group.fileServers": "File servers",
   // The line of an offline agent: a group header like the others, its name, its

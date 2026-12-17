@@ -23,7 +23,7 @@ export interface ConnectionsTreeMenuProps {
 }
 
 /**
- * The Saved header's overflow menu (#6842): the tools a large tree needs to
+ * The Connections toolbar's overflow menu (#6842): the tools a large tree needs to
  * get back to an overview — Collapse all, Expand all — and a one-shot sort
  * of the top level. Alt+click on a folder does the same for one subtree.
  */

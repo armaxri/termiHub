@@ -63,6 +63,7 @@ import {
 import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
 
+import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
 /**
@@ -572,7 +573,7 @@ export function NetworkToolsSidebar() {
     <div className="network-sidebar" data-testid="network-tools-sidebar">
       {/* Quick Actions */}
       <div className="network-sidebar__section">
-        <h3 className="ui-section-label network-sidebar__section-title">Quick actions</h3>
+        <SidebarSectionHeader title="Quick actions" />
         {/* The palette offers the same list (#7089). */}
         {NETWORK_TOOL_QUICK_ACTIONS.map(({ tool, label }) => (
           <QuickAction key={tool} label={label} tool={tool} />
@@ -586,30 +587,27 @@ export function NetworkToolsSidebar() {
         data-testid="network-monitors-section"
       >
         {/* The h3 holds the title only (#6626), so the heading's name is
-            "Monitors" and the Refresh button stays outside it. */}
-        <div className="ui-section-label network-sidebar__section-title">
-          {/* Focusable by script only: focus lands here once the last monitor
-              is deleted (#6850). */}
-          <h3
-            className="network-sidebar__section-heading"
-            tabIndex={-1}
-            data-testid="network-monitors-heading"
-          >
-            Monitors
-          </h3>
-          {/* Labelled, not icon-only (#6503); the name says what it refreshes. */}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="network-sidebar__section-action"
-            aria-label="Refresh monitors"
-            data-testid="network-refresh-monitors"
-            icon={<RefreshCw size={ICON_SIZE.xs} />}
-            onClick={refreshMonitors}
-          >
-            Refresh
-          </Button>
-        </div>
+            "Monitors" and the Refresh button stays outside it. Focusable by
+            script only: focus lands there once the last monitor is deleted
+            (#6850). */}
+        <SidebarSectionHeader
+          title="Monitors"
+          headingTabIndex={-1}
+          headingTestId="network-monitors-heading"
+          actions={
+            // Labelled, not icon-only (#6503); the name says what it refreshes.
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Refresh monitors"
+              data-testid="network-refresh-monitors"
+              icon={<RefreshCw size={ICON_SIZE.xs} />}
+              onClick={refreshMonitors}
+            >
+              Refresh
+            </Button>
+          }
+        />
         {httpMonitors.length === 0 && (
           // The shared sub-section empty (#6579): its button replaces the
           // "New monitor" row below, so the action shows once.
@@ -662,7 +660,7 @@ export function NetworkToolsSidebar() {
 
       {/* Local Utilities */}
       <div className="network-sidebar__section">
-        <h3 className="ui-section-label network-sidebar__section-title">This computer</h3>
+        <SidebarSectionHeader title="This computer" />
         <QuickAction label="View open ports" tool="open-ports" />
       </div>
       {monitorDelete.dialog}

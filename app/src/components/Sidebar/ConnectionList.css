@@ -558,14 +558,6 @@
 }
 
 /* Search / filter input pinned in the Connections header */
-.connection-list__filter {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  padding: var(--spacing-xs) var(--spacing-sm);
-}
-
 /* Row wrapper hosting a connection button + its hover Connect affordance */
 .connection-tree__item-row {
   position: relative;
@@ -984,26 +976,6 @@
   }
 }
 
-/* The Saved header's "New ▾" (#5848): text, icon and caret, kept compact. */
-.connection-list__new-menu {
-  gap: var(--spacing-xxs);
-  padding: 0 var(--spacing-xs);
-}
-
-/* "N matches" beside the filter (#6840). Empty without a query, but never
-   display:none: the live region must stay in the accessibility tree. */
-.connection-list__filter-count {
-  flex-shrink: 0;
-  margin-left: var(--spacing-sm);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  white-space: nowrap;
-}
-
-.connection-list__filter-count:empty {
-  margin-left: 0;
-}
-
 /* The part of a row that matched the filter (#6840): a name is painted with the
    CSS Custom Highlight API, so its middle cut keeps its DOM; a subline uses <mark>. */
 ::highlight(tree-filter-match),
@@ -1029,4 +1001,10 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
+}
+
+/* The Saved section's content wrapper (#7904): it only carries the id the
+   header's aria-controls names, and lays out as if it were not there. */
+.connection-list__group-content {
+  display: contents;
 }
