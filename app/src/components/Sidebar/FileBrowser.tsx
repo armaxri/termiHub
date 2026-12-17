@@ -118,6 +118,7 @@ import { buildFileBrowserActions } from "./fileBrowserHeaderActions";
 import { useFileRowDnd } from "./fileBrowserDnd";
 import { UndecodableNameMenuNote } from "./UndecodableNameMenuNote";
 import {
+  currentFolderTextPathUnavailable,
   entryAddress,
   isUndecodableEntry,
   refuseUndecodable,
@@ -2089,6 +2090,9 @@ export function FileBrowser() {
       });
   }, [currentPath, clipboardPath]);
 
+  // A folder whose own or an ancestor's name is not valid UTF-8 (#7852): the
+  // actions that hand its path on as text are disabled, and say why.
+  const currentFolderNote = currentFolderTextPathUnavailable(currentPath);
   const headerActions = buildFileBrowserActions({
     mode: mode === "session" ? "session" : "local",
     currentPath,
@@ -2131,6 +2135,7 @@ export function FileBrowser() {
       if (!refuseAgentChangeWhileReconnecting(changesBlocked)) setNewDirName("");
     },
     changesUnavailable: changesBlocked ? agentChangesUnavailableReason() : null,
+    textPathUnavailable: currentFolderNote,
     onCopyPath: copyCurrentPath,
     sort,
     sortInMenu: sortNeedsMenu({ width: browserWidth, columns, sortKey: sort.key }),
@@ -2208,9 +2213,14 @@ export function FileBrowser() {
               currentPath={currentPath}
               onNavigate={handleNavigatePath}
               onCopyPath={copyCurrentPath}
+              copyPathUnavailable={currentFolderNote}
               localPlatform={mode === "local" ? getPlatform() : undefined}
             />
-            <FileBrowserActions actions={headerActions} folder={currentPath} />
+            <FileBrowserActions
+              actions={headerActions}
+              folder={currentPath}
+              note={currentFolderNote}
+            />
           </div>
           <FileBookmarksManageDialog
             scope={bookmarkScope}

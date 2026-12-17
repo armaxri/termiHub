@@ -2137,6 +2137,10 @@ const en = {
   // An entry inside a folder whose name is not valid UTF-8 (#7842).
   "files.undecodableName.explanation.inFolder":
     "A folder above this item has a name that is not valid text (UTF-8), so it can't be shared or opened in another app, and its path can't be copied.",
+  // The file browser's current folder is such a folder or inside one (#7852):
+  // the header's actions that hand its path on as text are disabled.
+  "files.undecodableName.explanation.currentFolder":
+    "This folder or one above it has a name that is not valid text (UTF-8), so it can't be shared or opened in another app or a terminal, and its path can't be copied.",
   "files.undecodableName.refused.title.one": "Can't act on “{name}”",
   "files.undecodableName.refused.title": "Can't act on {count} of the selected items",
   // A session folder larger than one listing shows only its first pages

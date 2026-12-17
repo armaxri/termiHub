@@ -100,6 +100,13 @@ interface FileBrowserPathBarProps {
    */
   onCopyPath?: () => void;
   /**
+   * Why the path cannot be copied, or `null` (#7852): a folder whose path is
+   * not valid UTF-8. The "Copy path" button then stays, unavailable
+   * (`aria-disabled`), with this reason as its tooltip; the folded segments'
+   * menu drops its entry.
+   */
+  copyPathUnavailable?: string | null;
+  /**
    * Set when `currentPath` is on the machine termiHub runs on: the platform
    * whose native form the bar shows (#7186). On Windows the tooltip and the
    * editor read `C:\Users\me` / `\\wsl$\Ubuntu`, and the editor accepts either
@@ -135,6 +142,7 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
       disabled = false,
       dropTargets = true,
       onCopyPath,
+      copyPathUnavailable,
       localPlatform,
     },
     ref
@@ -236,11 +244,11 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
           testIdPrefix={testIdPrefix}
           label={label}
           dropTargets={dropTargets}
-          onCopyPath={onCopyPath}
+          onCopyPath={copyPathUnavailable ? undefined : onCopyPath}
           formatPath={show}
         />
         {onCopyPath && !disabled && (
-          <Tooltip content="Copy path" side="bottom">
+          <Tooltip content={copyPathUnavailable || "Copy path"} side="bottom">
             <Button
               variant="ghost"
               size="xs"
@@ -248,7 +256,10 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
               icon={<Copy size={ICON_SIZE.xs} />}
               className="file-browser__path-copy"
               aria-label="Copy path"
-              onClick={onCopyPath}
+              // Unavailable but still focusable and hoverable, so its tooltip
+              // can say why (#7852).
+              aria-disabled={copyPathUnavailable ? true : undefined}
+              onClick={copyPathUnavailable ? undefined : onCopyPath}
               data-testid={`${testIdPrefix}-path-copy`}
             />
           </Tooltip>

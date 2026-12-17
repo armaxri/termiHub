@@ -44,6 +44,13 @@ export interface FileBrowserActionsInput {
    * disabled; Paste shows the reason as its tooltip.
    */
   changesUnavailable?: string | null;
+  /**
+   * Why the current folder's path cannot be handed on as text, or `null`: the
+   * folder's own name or one above it is not valid UTF-8, so it is addressed
+   * by its raw bytes (#7852). Copy path, cd the terminal here, the file
+   * manager and VS Code are then disabled; the "…" menu's note says why.
+   */
+  textPathUnavailable?: string | null;
   /** The bookmarks sub-menu node for the overflow menu. */
   bookmarksMenu: React.ReactNode;
   /** The folder Back opens, or `null` (#7101). */
@@ -94,6 +101,7 @@ export const isRootPath = isRootDir;
 export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBrowserAction[] {
   const refreshing = input.isLoading;
   const blocked = !!input.changesUnavailable;
+  const noTextPath = !!input.textPathUnavailable;
   const actions: FileBrowserAction[] = [
     {
       id: "back",
@@ -230,6 +238,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       label: "Copy path",
       icon: <Copy size={ICON_SIZE.sm} />,
       onClick: input.onCopyPath,
+      disabled: noTextPath,
       testId: "file-browser-copy-path",
       group: "navigate",
     },
@@ -246,7 +255,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       label: input.canCd ? "cd the terminal here" : "cd the terminal here (no active terminal)",
       icon: <Terminal size={ICON_SIZE.sm} />,
       onClick: input.onCdHere,
-      disabled: !input.canCd,
+      disabled: !input.canCd || noTextPath,
       testId: "file-browser-cd-here",
       group: "terminal",
     },
@@ -286,6 +295,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       label: input.fileManagerLabel,
       icon: <ExternalLink size={ICON_SIZE.sm} />,
       onClick: input.onOpenInFileManager,
+      disabled: noTextPath,
       testId: "file-browser-open-in-explorer",
       group: "open",
     });
@@ -295,6 +305,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
         label: "Open folder in VS Code",
         icon: <CodeXml size={ICON_SIZE.sm} />,
         onClick: input.onOpenInVscode,
+        disabled: noTextPath,
         testId: "file-browser-open-folder-vscode",
         group: "open",
       });
