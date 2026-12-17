@@ -7,7 +7,8 @@
   --sidebar-list-item-surface: var(--ui-row-surface);
   display: flex;
   flex-direction: column;
-  /* Height and padding: the list row density (ui/row.css, #7916). */
+  /* Height and vertical padding: the list row density (ui/row.css, #7916). */
+  padding-inline: var(--row-padding-inline-list);
   cursor: pointer;
   user-select: none;
 }

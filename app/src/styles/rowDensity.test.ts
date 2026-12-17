@@ -82,13 +82,12 @@ describe("row density (#7916)", () => {
 
   it("row.css applies each density from its tokens", () => {
     const row = new Map(rules(read(ROW_CSS)));
-    const tree = row.get(":where(.ui-row--tree)") ?? "";
+    const tree = row.get(".ui-row--tree") ?? "";
     expect(tree).toMatch(/height:\s*var\(--row-height-tree\)/);
     expect(tree).toMatch(/padding-block:\s*var\(--row-padding-block-tree\)/);
-    const list = row.get(":where(.ui-row--list)") ?? "";
+    const list = row.get(".ui-row--list") ?? "";
     expect(list).toMatch(/min-height:[^;]*var\(--row-height-list\)/);
     expect(list).toMatch(/padding-block:\s*var\(--row-padding-block-list\)/);
-    expect(list).toMatch(/padding-inline:\s*var\(--row-padding-inline-list\)/);
   });
 
   it("no list sets a row height or vertical padding of its own", () => {

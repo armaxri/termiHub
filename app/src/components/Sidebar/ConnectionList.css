@@ -338,7 +338,8 @@
 
 /* A connection with a description (#5757): the name, then the user's short
    description muted on a second line; the row grows to fit both. */
-.connection-tree__item--described {
+/* Two classes: it overrides the tree density's fixed height (ui/row.css). */
+.ui-row--tree.connection-tree__item--described {
   height: auto;
   min-height: var(--row-height-tree);
   padding-block: var(--row-padding-block-tree-two-line);
