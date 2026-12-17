@@ -2373,11 +2373,18 @@ fn start_reason(tunnel: &TunnelType, server: &str, direct: bool, error: &Termina
             format!("The host key of {server} is not trusted. It may have changed."),
             ServiceCause::HostKeyUntrusted,
         ),
-        // Revoked in known_hosts (#7818): no review of the key helps.
-        C::HostKeyRevoked => said(
-            format!("The host key of {server} is marked as revoked in known_hosts."),
-            ServiceCause::HostKeyRevoked,
-        ),
+        // Revoked in known_hosts (#7818): no review of the key helps. The row
+        // names the refused key, for the server's administrator (#7859).
+        C::HostKeyRevoked => {
+            let refused = error
+                .refused_host_key()
+                .map(|key| format!(" Refused key: {} {}.", key.key_type, key.fingerprint))
+                .unwrap_or_default();
+            said(
+                format!("The host key of {server} is marked as revoked in known_hosts.{refused}"),
+                ServiceCause::HostKeyRevoked,
+            )
+        }
         C::Timeout => said(
             format!("{server} did not answer in time."),
             ServiceCause::ServerSilent,
@@ -3435,6 +3442,19 @@ mod tests {
             (
                 kind(ConnectFailureKind::HostKeyRevoked, "revoked"),
                 "The host key of Build Box is marked as revoked in known_hosts.",
+                ServiceCause::HostKeyRevoked,
+            ),
+            (
+                TerminalError::from_session_ssh(SessionError::classified(
+                    ConnectFailureKind::HostKeyRevoked,
+                    termihub_core::errors::RefusedHostKey {
+                        key_type: "ssh-ed25519".into(),
+                        fingerprint: "SHA256:abc".into(),
+                    }
+                    .revoked_message("build:22"),
+                )),
+                "The host key of Build Box is marked as revoked in known_hosts. \
+                 Refused key: ssh-ed25519 SHA256:abc.",
                 ServiceCause::HostKeyRevoked,
             ),
             (
