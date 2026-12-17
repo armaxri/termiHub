@@ -2040,15 +2040,21 @@ const en = {
   // A root service from the removed "Install as service" option that the
   // update could not remove (#7774).
   // The title names the risk: info is the strongest non-error toast tone (#7821).
+  // The agent row's strip keeps it and its ways out (#7858).
   "agent.update.legacyService.title":
     "A root service from an earlier setup is still running on {agent}",
   "agent.update.legacyService.next":
+    "It runs the agent as root. The agent's row keeps this warning until the service is gone.",
+  // The strip under the agent row while that root service is there (#7858).
+  "agent.legacyService.region": "Root service on {agent}",
+  "agent.legacyService.title": "A root service from an earlier setup is still running",
+  "agent.legacyService.note":
     "It runs the agent as root. Set up agent removes it and asks for your sudo password.",
-  "agent.update.legacyService.manual": "Or remove it as root: {command}",
-  "agent.update.legacyService.setup": "Set up agent…",
-  "agent.update.legacyService.copy": "Copy command",
-  "agent.update.legacyService.copied": "Root command copied to clipboard",
-  "agent.update.legacyService.copyFailed": "Couldn't copy the root command",
+  "agent.legacyService.showCommand": "Or remove it as root",
+  "agent.legacyService.setup": "Set up agent…",
+  "agent.legacyService.copy": "Copy command",
+  "agent.legacyService.copied": "Root command copied to clipboard",
+  "agent.legacyService.copyFailed": "Couldn't copy the root command",
   "runningSessions.stopAll.confirm": "Stop all",
   // Deleting an agent leaves what it runs on its host (#7124).
   "agent.delete.title": "Delete agent “{agent}”?",

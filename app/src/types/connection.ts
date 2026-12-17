@@ -228,6 +228,13 @@ export interface RemoteAgentDefinition {
    * backend; the row shows an "Unverified agent" badge. Absent = verified.
    */
   unverifiedInstall?: boolean;
+  /**
+   * The host still runs the root `termihub-agent` service an earlier setup
+   * installed (#7858): the root command that removes it. Set and cleared by
+   * the backend; the row shows a warning strip with Set up agent… and Copy
+   * command while it is set. Absent = none.
+   */
+  legacyServiceCommand?: string;
   isExpanded: boolean;
   connectionState: "disconnected" | "connecting" | "connected" | "reconnecting";
   capabilities?: AgentCapabilities;

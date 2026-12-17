@@ -20,6 +20,7 @@ import "@/components/ServiceListItem/ServiceListItem.css";
 import { resolveAgentUpdateState } from "@/utils/agentVersion";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import { AgentUpdateBanner } from "@/components/AgentUpdateBanner";
+import { AgentLegacyServiceStrip } from "@/components/AgentLegacyServiceStrip";
 import { AgentChangesBlockedContext } from "./AgentReconnectingMenuNote";
 import {
   captureNeighborFocus,
@@ -321,6 +322,19 @@ export function AgentNode({
           under the row, never inside it (#5821). */}
       {isConnected && (
         <AgentUpdateBanner agentId={agent.id} agentName={agent.name} sessionNames={sessionNames} />
+      )}
+
+      {/* A root service an earlier setup left on the host (#7858): an agent
+          state the backend keeps, so it shows whatever the connection state
+          until a setup or update finds the service gone. */}
+      {agent.legacyServiceCommand && (
+        <AgentLegacyServiceStrip
+          agentId={agent.id}
+          agentName={agent.name}
+          command={agent.legacyServiceCommand}
+          onSetupAgent={() => openSetupDialog("setup")}
+          setupRunning={setupPhase === "installing"}
+        />
       )}
 
       <AgentNodeDialogs

@@ -83,6 +83,7 @@ impl Machine {
         self.connections
             .save_agent(SavedRemoteAgent {
                 unverified_install: false,
+                legacy_service_command: None,
                 favorite_connections: Vec::new(),
                 favorite_connection_details: Default::default(),
                 description: None,

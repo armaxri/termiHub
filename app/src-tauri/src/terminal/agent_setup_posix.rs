@@ -63,6 +63,34 @@ pub(crate) fn legacy_service_cleanup_command() -> String {
     )
 }
 
+/// What [`legacy_service_probe_command`] prints when the root unit is there.
+pub(crate) const LEGACY_SERVICE_PRESENT: &str = "legacy-service-present";
+/// What [`legacy_service_probe_command`] prints when it is not.
+pub(crate) const LEGACY_SERVICE_ABSENT: &str = "legacy-service-absent";
+
+/// A read-only check for the root unit [`legacy_service_cleanup_command`]
+/// removes (#7858): it prints [`LEGACY_SERVICE_PRESENT`] or
+/// [`LEGACY_SERVICE_ABSENT`] and changes nothing, so it needs no sudo. A
+/// finished setup runs it to learn whether its own removal worked.
+pub(crate) fn legacy_service_probe_command() -> String {
+    format!(
+        "sh -c '{LEGACY_SERVICE_SCRIPT}\
+         if legacy_service_present; then echo {LEGACY_SERVICE_PRESENT}; \
+         else echo {LEGACY_SERVICE_ABSENT}; fi\n'"
+    )
+}
+
+/// Read the output of [`legacy_service_probe_command`]: `Some(true)` when the
+/// unit is there, `Some(false)` when it is not, `None` when the output says
+/// neither (the check did not run).
+pub(crate) fn parse_legacy_service_probe(output: &str) -> Option<bool> {
+    output.lines().map(str::trim).find_map(|line| match line {
+        LEGACY_SERVICE_PRESENT => Some(true),
+        LEGACY_SERVICE_ABSENT => Some(false),
+        _ => None,
+    })
+}
+
 /// Drop the `#@` lines, which only the tests use.
 fn without_markers(script: &str) -> String {
     script

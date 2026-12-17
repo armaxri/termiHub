@@ -521,6 +521,35 @@ pub(crate) fn record_agent_install_trust<R: Runtime>(
     }
 }
 
+/// Record the root service an earlier setup left on the agent's host, with the
+/// root `command` that removes it, or clear it with `None` (#7858), through
+/// the same `commit` + agents fold as [`record_agent_install_trust`], so every
+/// window's agent row shows or drops its warning strip. Best-effort: a failure
+/// is logged only.
+pub(crate) fn record_agent_legacy_service<R: Runtime>(
+    app: &AppHandle<R>,
+    agent_id: &str,
+    command: Option<String>,
+) {
+    let Some(manager) = app.try_state::<ConnectionManager>() else {
+        return;
+    };
+    let present = command.is_some();
+    let result = commit(app, &[Fold::Agents], || {
+        manager.record_agent_legacy_service(agent_id, command)
+    });
+    match result {
+        Ok(changed) => debug!(
+            agent_id,
+            present, changed, "Recorded the agent's leftover root service"
+        ),
+        Err(e) => tracing::warn!(
+            agent_id,
+            "Could not store the agent's leftover root service: {e:#}"
+        ),
+    }
+}
+
 /// Run `record` against the managed [`ConnectionManager`] under the agents
 /// fold and log the outcome. Best-effort: a failure is logged only.
 fn record_agent_path<R: Runtime>(
