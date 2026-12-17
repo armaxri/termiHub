@@ -211,9 +211,9 @@ describe("every selected row has a 3:1 cue (#5853 #5888)", () => {
       /--selected-row-shadow:\s*inset 2px 0 0 0 var\(--selected-row-indicator\),\s*inset 0 0 0 1px var\(--selected-row-outline\);/
     );
     const rules: [string, string][] = [
-      ["components/Sidebar/ConnectionList.css", ".connection-tree__item--selected"],
+      // Every sidebar and list row (#7905).
+      ["components/ui/row.css", ".ui-row.ui-row--selected"],
       ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper--selected"],
-      ["components/Plugins/Plugins.css", ".plugin-row--selected"],
       ["components/TransferView/TransferView.css", ".transfer-pane__row--selected"],
     ];
     for (const [file, selector] of rules) {

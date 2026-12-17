@@ -139,12 +139,9 @@ body::after {
    layout, and it leaves the row's text in the forced text colour. Keyboard focus
    still wins (the !important ring above) and draws in the same colour. */
 @media (forced-colors: active) {
-  .connection-tree__item--selected,
+  .ui-row--selected,
   .file-browser__row-wrapper--selected,
   .transfer-pane__row--selected,
-  .plugin-row--selected,
-  .sidebar-list-item.automation-item--selected,
-  .sidebar-list-item.workspace-list-item--active,
   .settings-nav__item--active,
   .settings-nav__more-item--active {
     outline: 2px solid Highlight;
