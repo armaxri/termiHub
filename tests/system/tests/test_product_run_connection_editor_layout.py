@@ -127,6 +127,17 @@ def test_a_wrapped_footer_fails():
     assert "the footer buttons are not on one row" in connection_editor_layout_problems(m)
 
 
+def test_still_needed_links_are_not_footer_buttons():
+    # #7949: the "Still needed: host, username" links (#7912) sit a few px off
+    # the buttons' top; they are text links, not actions, so the row still passes.
+    m = _ssh()
+    m["footer"][1:1] = [
+        {"testId": "connection-editor-still-needed-host", "rect": _box(906, x=380, width=30, height=18)},
+        {"testId": "connection-editor-still-needed-username", "rect": _box(906, x=420, width=60, height=18)},
+    ]
+    assert connection_editor_layout_problems(m) == []
+
+
 def test_save_password_without_a_password_fails():
     # The failing shape: Username, then Save password, no password field.
     m = _vnc()

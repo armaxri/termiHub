@@ -49,18 +49,29 @@ ACTIONS = "connection-editor-actions"
 TUNNEL_ACTIONS = "tunnel-editor-actions"
 
 
+#: The inline "Still needed: host, username" field links in the footer (#7912).
+#: They are text links, not footer actions, so the footer grades skip them.
+STILL_NEEDED_LINK_PREFIX = "connection-editor-still-needed-"
+
+
+def is_footer_action(test_id: str) -> bool:
+    """Whether a footer button's testid is an action button, not a field link (#7949)."""
+    return not test_id.startswith(STILL_NEEDED_LINK_PREFIX)
+
+
 def measure_editor_footer(driver: Any, actions: str = ACTIONS) -> list[dict]:
-    """The open editor's visible footer buttons, each ``{testId, rect, primary}``.
+    """The open editor's visible footer action buttons, each ``{testId, rect, primary}``.
 
     ``primary`` is whether the button carries the primary skin (``ui-btn--primary``).
     ``actions`` is the footer's testid: the connection editor's by default, or
-    :data:`TUNNEL_ACTIONS` for the tunnel editor.
+    :data:`TUNNEL_ACTIONS` for the tunnel editor. The "Still needed" field links
+    (#7912) are left out: they are inline text, not actions.
     """
     items = driver.measure_element(actions, descendants="buttons").get("items", [])
     buttons = []
     for item in items:
         test_id = item.get("testId")
-        if not test_id or not item.get("visible", True):
+        if not test_id or not item.get("visible", True) or not is_footer_action(test_id):
             continue
         classes = (driver.get_attribute(test_id, "class") or "").split()
         buttons.append({"testId": test_id, "rect": item["rect"], "primary": "ui-btn--primary" in classes})
