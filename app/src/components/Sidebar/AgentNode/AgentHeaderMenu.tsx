@@ -190,7 +190,7 @@ export function AgentHeaderMenu({ agent, view, actions }: AgentHeaderMenuProps) 
             onMove={(delta) => onMoveBy(agent.id, delta)}
             canMoveUp={canMoveUp}
             canMoveDown={canMoveDown}
-            testIdPrefix="context-agent"
+            testIdOf={(d) => `context-agent-move-${d}`}
           />
         </>
       )}

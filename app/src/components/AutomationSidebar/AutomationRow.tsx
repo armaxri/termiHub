@@ -17,6 +17,11 @@ import { keepOffRow, RowLines } from "./AutomationRowLines";
 import { AutomationRowMenu, type AutomationRowActions } from "./AutomationRowMenu";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useReorderRow } from "@/hooks/useListReorder";
+
+/** The drag type of an automation row (#7906). */
+export const AUTOMATION_REORDER_TYPE = "automation";
+
 /**
  * How long a row stays marked after it is saved from an editor (#5687). The
  * `.automation-item--just-saved` fade in AutomationSidebar.css runs as long.
@@ -104,6 +109,13 @@ export function AutomationRow({
 }: AutomationRowProps) {
   const { id, name } = automation;
   const { ref, ...rovingProps } = rowProps;
+  // The shared reorder row (#7906): drag it onto another automation to put
+  // it there, as in Connections. Not while its name is being edited.
+  const reorder = useReorderRow({
+    id,
+    type: AUTOMATION_REORDER_TYPE,
+    disabled: rename !== undefined,
+  });
   const running = targets.length > 0;
   const several = targets.length > 1;
   const waiting = targets.some((target) => target.waiting);
@@ -336,6 +348,7 @@ export function AutomationRow({
         <SidebarListItem
           ref={ref}
           {...rovingProps}
+          reorder={reorder}
           rename={rename}
           aria-label={rowLabel}
           selected={selected}

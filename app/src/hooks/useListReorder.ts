@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { announce } from "@/services/announcer";
 import { isMac } from "@/utils/platform";
@@ -250,4 +250,56 @@ export function withReorderProps<P extends object>(row: ReorderRow | undefined, 
         : value;
   }
   return out as P;
+}
+
+/** What {@link useListMoves} gives a flat list. */
+export interface ListMoves {
+  /** Whether the item can move one row up (`-1`) or down (`1`) among the shown rows. */
+  canMoveBy: (id: string, delta: -1 | 1) => boolean;
+  /** Move the item one shown row up or down, store it, and say where it went. */
+  moveBy: (id: string, delta: -1 | 1) => void;
+  /** Apply a drop's move (from `ReorderList`). */
+  onReorder: (move: ReorderMove) => void;
+}
+
+/** Options of {@link useListMoves}. */
+export interface ListMovesOptions<T extends { id: string }> {
+  /** The rows the list shows, in order (a search may hide some). */
+  visible: readonly T[];
+  /** The list's full stored order: what the store reorders. */
+  all: readonly T[];
+  /** The list's `reorder*(oldIndex, newIndex)` store action. */
+  reorder: (oldIndex: number, newIndex: number) => unknown;
+  /** The item's name, for the screen-reader announcement. */
+  nameOf: (item: T) => string;
+}
+
+/**
+ * The key and menu moves of a flat list with a user order (#7906): one row up
+ * or down among the rows it shows, as a move in its full stored order, so
+ * every list moves the same way. Pair it with `useFlatRovingNav`'s `onMove`,
+ * the row menu's `MoveMenuItems` and a `ReorderList`.
+ */
+export function useListMoves<T extends { id: string }>({
+  visible,
+  all,
+  reorder,
+  nameOf,
+}: ListMovesOptions<T>): ListMoves {
+  return useMemo(
+    () => ({
+      canMoveBy: (id, delta) => neighbourReorderMove(id, delta, visible, all) !== null,
+      moveBy: (id, delta) => {
+        const move = neighbourReorderMove(id, delta, visible, all);
+        if (!move) return;
+        reorder(move.oldIndex, move.newIndex);
+        const position = visible.findIndex((item) => item.id === id) + delta;
+        announceReorder(nameOf(all[move.oldIndex]), position + 1, visible.length);
+      },
+      onReorder: (move) => {
+        reorder(move.oldIndex, move.newIndex);
+      },
+    }),
+    [visible, all, reorder, nameOf]
+  );
 }

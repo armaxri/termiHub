@@ -81,7 +81,7 @@ export function FolderMoveMenuItems({ folder, actions }: FolderMoveMenuItemsProp
         onMove={(delta) => actions.moveBy(folder.id, delta)}
         canMoveUp={actions.canMoveBy(folder.id, -1)}
         canMoveDown={actions.canMoveBy(folder.id, 1)}
-        testIdPrefix="context-folder"
+        testIdOf={(d) => `context-folder-move-${d}`}
       />
     </>
   );

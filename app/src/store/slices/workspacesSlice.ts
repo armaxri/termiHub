@@ -97,7 +97,7 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
         current: () => get().workspaces,
         apply: (workspaces) => set({ workspaces }),
         persist: apiReorderWorkspaces,
-        failureTitle: "Couldn't save the workspace order",
+        thing: "workspace",
       },
       { oldIndex, newIndex }
     ),

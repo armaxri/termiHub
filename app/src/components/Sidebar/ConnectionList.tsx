@@ -1298,7 +1298,7 @@ function ConnectionReorderItems({
       onMove={(delta) => moveBy(connection.id, delta)}
       canMoveUp={canMoveBy(connection.id, -1)}
       canMoveDown={canMoveBy(connection.id, 1)}
-      testIdPrefix="context-connection"
+      testIdOf={(d) => `context-connection-move-${d}`}
     />
   );
 }

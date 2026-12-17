@@ -11,8 +11,8 @@ export interface ListReorderTarget<T extends { id: string }> {
   apply: (items: T[]) => void;
   /** Store the full id order in the backend (the list's `reorder_*` command). */
   persist: (ids: string[]) => Promise<void>;
-  /** The failure toast's title, e.g. "Couldn't save the automation order". */
-  failureTitle: string;
+  /** What the order is of, for the failure toast: "automation" → "Couldn't save the automation order". */
+  thing: string;
 }
 
 /**
@@ -32,8 +32,8 @@ export async function reorderAndPersist<T extends { id: string }>(
   try {
     await target.persist(next.map((item) => item.id));
   } catch (err) {
-    frontendLog("app_store", `${target.failureTitle}: ${errorMessage(err)}`);
+    frontendLog("app_store", `Failed to store the ${target.thing} order: ${errorMessage(err)}`);
     target.apply(before);
-    toast.failure({ title: target.failureTitle, reason: err });
+    toast.failure({ title: `Couldn't save the ${target.thing} order`, reason: err });
   }
 }

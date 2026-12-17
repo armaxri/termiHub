@@ -48,7 +48,14 @@ export function ReorderList({ type, items, onReorder, nameOf, children }: Reorde
     [type, items, onReorder, nameOf]
   );
   return (
-    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd}>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={pointerWithin}
+      onDragEnd={handleDragEnd}
+      // dnd-kit's drag instructions and live region go to the body: inside the
+      // list (a role="tree") they would be children a tree may not have.
+      accessibility={{ container: typeof document === "undefined" ? undefined : document.body }}
+    >
       {children}
     </DndContext>
   );

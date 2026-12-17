@@ -170,7 +170,7 @@ export const createAutomationsSlice: StateCreator<AppState, [], [], AutomationsS
           current: () => get().automations,
           apply: applyLibrary,
           persist: apiReorderAutomations,
-          failureTitle: "Couldn't save the automation order",
+          thing: "automation",
         },
         { oldIndex, newIndex }
       ),

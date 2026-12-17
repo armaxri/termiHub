@@ -105,20 +105,15 @@ export interface MoveMenuItemsProps {
   /** Whether it can move up / down (first / last rows cannot). */
   canMoveUp: boolean;
   canMoveDown: boolean;
-  /** Test-id prefix: `<prefix>-move-up` / `<prefix>-move-down`. */
-  testIdPrefix: string;
+  /** Test ids of the two items, from their direction. */
+  testIdOf: (direction: "up" | "down") => string;
 }
 
 /**
  * "Move up" / "Move down": the menu form of the reorder keys (#7906), the same
  * in every list with a user order.
  */
-export function MoveMenuItems({
-  onMove,
-  canMoveUp,
-  canMoveDown,
-  testIdPrefix,
-}: MoveMenuItemsProps) {
+export function MoveMenuItems({ onMove, canMoveUp, canMoveDown, testIdOf }: MoveMenuItemsProps) {
   return (
     <>
       <MenuItem
@@ -126,7 +121,7 @@ export function MoveMenuItems({
         disabled={!canMoveUp}
         onSelect={() => onMove(-1)}
         shortcut={reorderShortcutHint("Up")}
-        data-testid={`${testIdPrefix}-move-up`}
+        data-testid={testIdOf("up")}
       >
         {t("rowMenu.moveUp")}
       </MenuItem>
@@ -135,7 +130,7 @@ export function MoveMenuItems({
         disabled={!canMoveDown}
         onSelect={() => onMove(1)}
         shortcut={reorderShortcutHint("Down")}
-        data-testid={`${testIdPrefix}-move-down`}
+        data-testid={testIdOf("down")}
       >
         {t("rowMenu.moveDown")}
       </MenuItem>

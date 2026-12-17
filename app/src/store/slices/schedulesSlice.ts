@@ -126,7 +126,7 @@ export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice
           current: () => get().schedules,
           apply: (schedules) => set({ schedules }),
           persist: apiReorderSchedules,
-          failureTitle: "Couldn't save the schedule order",
+          thing: "schedule",
         },
         { oldIndex, newIndex }
       ),
