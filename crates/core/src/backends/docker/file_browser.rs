@@ -489,6 +489,7 @@ fn parse_find_output(output: &str, parent_path: &str) -> Result<Vec<FileEntry>, 
             symlink_target,
             hidden: false,
             undecodable_name: false,
+            raw_path: None,
         });
     }
 
@@ -530,6 +531,7 @@ fn parse_stat_output(output: &str, path: &str) -> Result<FileEntry, FileError> {
         symlink_target: None,
         hidden: false,
         undecodable_name: false,
+        raw_path: None,
     })
 }
 
