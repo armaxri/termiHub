@@ -125,6 +125,9 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
       }
       // Backspace is a delete key here, never "go up": a flat list has no parent.
       if (e.key === "Backspace") return;
+      // Enter on a button inside a row (its "…", its Edit) is that button's.
+      if (e.key === "Enter" && item === undefined && target.closest?.("[data-roving-index]"))
+        return;
       navKeyDown(e);
     },
     [items, navKeyDown]
