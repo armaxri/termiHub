@@ -50,6 +50,11 @@ vi.mock("@/services/api", () => ({
 }));
 
 // Passthrough Tooltip so the isolated render needs no app-root TooltipProvider.
+// The row menu's "…" button imports its Tooltip directly (#7966).
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {

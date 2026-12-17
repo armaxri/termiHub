@@ -76,6 +76,11 @@ vi.mock("@/components/AgentUpdateBanner", () => ({
 // The header's action buttons wrap their icons in the Radix-backed Tooltip, which
 // needs a TooltipProvider. Stub it to a passthrough so isolated renders don't
 // require the app-root provider.
+// The row menu's "…" button imports its Tooltip directly (#7966).
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return { ...actual, Tooltip: ({ children }: { children: React.ReactNode }) => children };

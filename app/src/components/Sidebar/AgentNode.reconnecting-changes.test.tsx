@@ -54,6 +54,11 @@ vi.mock("@/components/ui/Toast", async (importOriginal) => {
   };
 });
 
+// The row menu's "…" button imports its Tooltip directly (#7966).
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {

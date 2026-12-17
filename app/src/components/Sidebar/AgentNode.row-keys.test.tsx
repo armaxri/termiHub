@@ -1,9 +1,9 @@
 /**
  * Keyboard access to the Remote Agents tree's context actions (#5181): on a
  * focused agent header, agent folder or agent saved connection, Shift+F10 /
- * the ContextMenu key open its context menu, F2 opens the editor (where it is
- * renamed; a folder is renamed in place, #5233) and Delete / Backspace start the same confirmed delete as the
- * menu. Focus returns to the row on cancel and moves to the neighbouring row
+ * the ContextMenu key open its context menu, F2 renames a saved connection
+ * (#7966) or a folder (#5233) in place and opens an agent's editor, and
+ * Delete / Backspace start the same confirmed delete as the menu. Focus returns to the row on cancel and moves to the neighbouring row
  * after a delete. A focused terminal never sees these keys acted on.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
@@ -209,7 +209,9 @@ describe("AgentNode — row action keys (#5181)", () => {
         q(testId)!.querySelector(".ui-menu__shortcut")?.textContent ?? undefined;
       await render();
       await openWith(defRow("d1"), "F10", { shiftKey: true });
-      expect(shortcut("context-agent-def-edit")).toBe("F2");
+      // Edit… opens the editor; Rename carries F2 (#7966).
+      expect(shortcut("context-agent-def-edit")).toBeUndefined();
+      expect(shortcut("context-agent-def-rename")).toBe("F2");
       expect(shortcut("context-agent-def-delete")).toBe("Delete");
       expect(shortcut("context-agent-def-duplicate")).toBeUndefined();
     });
@@ -246,10 +248,11 @@ describe("AgentNode — row action keys (#5181)", () => {
   });
 
   describe("F2", () => {
-    it("opens a saved connection's editor", async () => {
+    it("renames a saved connection in place instead of opening its editor (#7966)", async () => {
       await render();
       press(focused(defRow("d1")), "F2");
-      expect(openAgentDefinitionEditorTab).toHaveBeenCalledWith(AGENT_ID, "d1");
+      expect(openAgentDefinitionEditorTab).not.toHaveBeenCalled();
+      expect(q("inline-rename-input")).not.toBeNull();
     });
 
     it("opens the agent's editor from its header", async () => {
