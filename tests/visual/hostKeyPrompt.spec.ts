@@ -15,7 +15,9 @@
  * The #7755/#7768/#7769 states are shot too (#7819): an old key recorded in
  * known_hosts (the "Remember in termiHub" button and the copyable
  * `ssh-keygen -R` command, which must fit in the dialog), a host known only
- * under another key type, and the certificate-authority notice.
+ * under another key type, and the certificate-authority notice. In both
+ * known_hosts states the note that termiHub will ask again, and the command,
+ * are in view without scrolling, at 800x600 too (#7860).
  *
  * Runs the real app against the in-browser IPC mock; the SSH prompts arrive as
  * backend events, the RDP prompt as the session's pending prompt.
@@ -118,7 +120,12 @@ async function sshPrompt(
   await settle(page);
 }
 
-/** The ssh-keygen command is shown whole, inside the dialog, its copy button beside it. */
+/**
+ * The ssh-keygen command is shown whole, inside the dialog, its copy button
+ * beside it. It and the note that termiHub will ask again are in view without
+ * scrolling (#7860): wholly inside the viewport and outside the scrolling
+ * body, above the verdicts they explain.
+ */
 async function expectCommandFits(page: Page, command: string) {
   const report = await page.evaluate(() => {
     const code = document.querySelector<HTMLElement>(
@@ -127,23 +134,45 @@ async function expectCommandFits(page: Page, command: string) {
     const copy = document.querySelector<HTMLElement>(
       "[data-testid=ssh-hostkey-known-hosts-command-copy]"
     );
+    const note = document.querySelector<HTMLElement>("[data-testid=ssh-hostkey-known-hosts-note]");
+    const remember = document.querySelector<HTMLElement>(
+      "[data-testid=ssh-hostkey-accept-remember]"
+    );
     const modal = document.querySelector<HTMLElement>("[data-testid=ssh-hostkey-prompt]");
-    if (!code || !copy || !modal) return null;
+    if (!code || !copy || !note || !remember || !modal) return null;
     const c = code.getBoundingClientRect();
     const b = copy.getBoundingClientRect();
+    const n = note.getBoundingClientRect();
+    const r = remember.getBoundingClientRect();
     const m = modal.getBoundingClientRect();
+    const inView = (x: DOMRect) =>
+      x.top >= Math.max(0, m.top) &&
+      x.bottom <= Math.min(window.innerHeight, m.bottom) &&
+      x.left >= Math.max(0, m.left) &&
+      x.right <= Math.min(window.innerWidth, m.right);
     return {
       text: code.textContent,
+      noteText: note.textContent,
       scrolls: code.scrollWidth > code.clientWidth + 1,
       inDialog: c.left >= m.left && c.right <= m.right && b.right <= m.right,
       copyGap: b.left - c.right,
+      noteInView: inView(n),
+      commandInView: inView(c) && inView(b),
+      // Pinned outside the body, so no scroll position can hide it.
+      inScrollingBody: note.closest(".ui-modal__body") !== null,
+      aboveVerdicts: n.bottom <= r.top + 0.5,
     };
   });
   expect(report, "ssh-keygen command rendered").not.toBeNull();
   expect(report!.text).toBe(command);
+  expect(report!.noteText).toContain("termiHub will ask again");
   expect(report!.scrolls).toBe(false);
   expect(report!.inDialog).toBe(true);
   expect(report!.copyGap).toBeGreaterThanOrEqual(MIN_COPY_GAP);
+  expect(report!.noteInView, "the known_hosts note is in view").toBe(true);
+  expect(report!.commandInView, "the ssh-keygen command is in view").toBe(true);
+  expect(report!.inScrollingBody).toBe(false);
+  expect(report!.aboveVerdicts).toBe(true);
 }
 
 /**
@@ -306,8 +335,12 @@ for (const viewport of VIEWPORTS) {
         previousType: "ssh-rsa",
         otherKeyType: true,
       });
+      // The old key's type is in its fingerprint label only, not repeated (#7860).
+      await expect(page.locator("[data-testid=ssh-hostkey-prev-fingerprint-type]")).toHaveText(
+        "ssh-rsa"
+      );
       await expect(page.locator("[data-testid=ssh-hostkey-changes]")).toHaveText(
-        "Recorded: ssh-rsa.The server now presents ssh-ed25519."
+        "The server now presents ssh-ed25519."
       );
       await expectCommandFits(page, "ssh-keygen -R prod.example");
       await expectRejectApart(page, "ssh-hostkey", true);

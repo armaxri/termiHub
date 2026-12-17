@@ -508,16 +508,18 @@ const en = {
   // the changed-key dialog names the recorded type(s) and the presented one.
   "sshHostKey.otherType.lead":
     "Keys of a different type are already known for this host. The SSH server presented a key of a new type for:",
-  // The lead says it once; the changes list names only the types (#7819).
-  "sshHostKey.otherType.recorded": "Recorded: {types}.",
+  // The lead says it once, and each fingerprint's label names its type, so the
+  // changes list names only the presented one (#7819, #7860).
   "sshHostKey.otherType.presented": "The server now presents {type}.",
   // ── SSH host-key prompt: the old key is in ~/.ssh/known_hosts (#7819) ────
   // termiHub checks known_hosts first and never writes it, so remembering the
   // new key in termiHub does not stop the prompt. Say so, and how to fix it.
   "sshHostKey.knownHosts.acceptForHost": "Remember in termiHub",
   "sshHostKey.knownHosts.hint":
-    "Verify the new fingerprint matches the one your server administrator reports. Your ~/.ssh/known_hosts records the old key, so termiHub will ask again until that entry is updated. “Remember in termiHub” keeps the new key in termiHub only; termiHub does not change known_hosts.",
-  "sshHostKey.knownHosts.commandLead": "To remove the old entry, run:",
+    "Verify the new fingerprint matches the one your server administrator reports. “Remember in termiHub” keeps the new key in termiHub only; termiHub does not change known_hosts.",
+  // Pinned above the buttons, in view without scrolling (#7860).
+  "sshHostKey.knownHosts.consequence":
+    "Your ~/.ssh/known_hosts still has the old key, so termiHub will ask again until you remove it. Run:",
   "sshHostKey.knownHosts.copyNoun": "ssh-keygen command",
   // ── SSH host-key prompt: known_hosts trusts a CA for the host (#7769) ──
   // An @cert-authority line covers the host; termiHub does not verify host
