@@ -3,8 +3,6 @@
    follow). */
 
 .sidebar-list-item {
-  /* The row's surface (ui/row.css), for an overlay a list adds itself. */
-  --sidebar-list-item-surface: var(--ui-row-surface);
   display: flex;
   flex-direction: column;
   padding: var(--spacing-xs-sm) var(--spacing-md);
