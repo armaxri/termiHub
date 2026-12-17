@@ -1,3 +1,12 @@
+/* Body stack (#4710, #7910): the target line, the server's instructions and the
+   fields are blocks separated by the shared modal field gap, so the first field
+   label reads as a label, not as the end of the instruction text. */
+.kbd-interactive-prompt__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
 .kbd-interactive-prompt__target {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);

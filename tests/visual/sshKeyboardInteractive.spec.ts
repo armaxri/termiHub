@@ -4,7 +4,8 @@
  * captured it, so a reviewer could not grade it. Two states: one OTP question,
  * and two questions (a masked password and a visible code) with the server's
  * instruction text. Each at the default and the minimum window, in dark and
- * light, audited for layout.
+ * light, audited for layout, with the text above the fields kept clear of the
+ * first field label (#7910).
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts sshKeyboardInteractive --workers=1`.
  * The shots land in `test-results/screens/ssh-keyboard-interactive/`, named
@@ -59,6 +60,34 @@ const CAPTURES = new CaptureSet("ssh-keyboard-interactive", STATES);
 
 test.beforeAll(() => CAPTURES.writeIndex());
 
+/**
+ * #7910: the text above the fields (target line, then the server's
+ * instructions when present) ends at least the modal field gap
+ * (`--spacing-md`) above the first field's label, so the label never reads
+ * as the end of the instruction sentence.
+ */
+async function expectTextClearOfFirstLabel(page: Page, above: string): Promise<void> {
+  const gap = await page.evaluate(
+    ({ aboveSel, fieldsSel }) => {
+      const text = document.querySelector(aboveSel);
+      const label = document.querySelector(`${fieldsSel} .ui-field__label`);
+      if (!text || !label) throw new Error("missing instruction text or first field label");
+      const probe = document.createElement("div");
+      probe.style.height = "var(--spacing-md)";
+      document.body.appendChild(probe);
+      const token = probe.getBoundingClientRect().height;
+      probe.remove();
+      return {
+        space: label.getBoundingClientRect().top - text.getBoundingClientRect().bottom,
+        token,
+      };
+    },
+    { aboveSel: id(above), fieldsSel: DIALOG }
+  );
+  expect(gap.token).toBeGreaterThan(0);
+  expect(gap.space).toBeGreaterThanOrEqual(gap.token - 0.5);
+}
+
 /** Raise the prompt as the backend does, and wait for the dialog. */
 async function raise(page: Page, payload: SshKeyboardInteractivePromptPayload): Promise<void> {
   await page.evaluate((p) => window.__visual.emit("ssh-keyboard-interactive-prompt", p), payload);
@@ -80,6 +109,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(code).toHaveAttribute("aria-label", "Verification code");
         await expect(code).toBeFocused();
         await expect(page.locator(id("kbd-interactive-input-1"))).toHaveCount(0);
+        await expectTextClearOfFirstLabel(page, "kbd-interactive-target");
         await restPointer(page);
         await CAPTURES.shoot(page, "otp", win, theme, DIALOG);
       });
@@ -102,6 +132,7 @@ for (const win of CAPTURE_WINDOWS) {
           "type",
           "password"
         );
+        await expectTextClearOfFirstLabel(page, "kbd-interactive-instructions");
         await restPointer(page);
         await CAPTURES.shoot(page, "password-and-code", win, theme, DIALOG);
       });

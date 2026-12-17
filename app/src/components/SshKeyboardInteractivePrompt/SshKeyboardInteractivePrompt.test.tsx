@@ -169,6 +169,19 @@ describe("SshKeyboardInteractivePrompt", () => {
     expect(q("kbd-interactive-input-0")?.getAttribute("aria-label")).toBe("Password");
   });
 
+  it("renders the target, instructions and fields as separate blocks in one stack (#7910)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(otpPrompt);
+
+    // The stack's gap is what separates the instruction text from the first
+    // field label; a block outside it would sit flush against its neighbour.
+    const body = q("kbd-interactive-body");
+    expect(body?.classList.contains("kbd-interactive-prompt__body")).toBe(true);
+    expect(q("kbd-interactive-target")!.parentElement).toBe(body);
+    expect(q("kbd-interactive-instructions")!.parentElement).toBe(body);
+    expect(q("kbd-interactive-fields")!.parentElement).toBe(body);
+  });
+
   it("labels a direct connection's prompt without an agent", async () => {
     render(<SshKeyboardInteractivePrompt />);
     await fire(otpPrompt);
