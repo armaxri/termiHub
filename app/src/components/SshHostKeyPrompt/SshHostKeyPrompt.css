@@ -1,0 +1,27 @@
+/* The ssh-keygen command that removes a stale known_hosts entry (#7819): its
+   own line under the hint, monospaced, never cut, with a copy button beside. */
+.ssh-hostkey-command {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  margin-top: var(--spacing-xs);
+}
+
+.ssh-hostkey-command__row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.ssh-hostkey-command__code {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--spacing-xxs) var(--spacing-sm);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+}
