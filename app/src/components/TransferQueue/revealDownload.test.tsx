@@ -98,6 +98,14 @@ describe("revealableDownloadPath (#5834)", () => {
     expect(revealableDownloadPath(row("t1", { localPath: undefined }))).toBeNull();
   });
 
+  it("offers a raw-named file in a text folder, and nothing in a raw folder (#7853)", () => {
+    // `/d/caf\xE9.txt` and `/d\xE9/a.txt` as raw addresses.
+    const rawFile = "\u0000raw:L2QvY2Fm6S50eHQ";
+    expect(revealableDownloadPath(row("t1", { localPath: rawFile }))).toBe(rawFile);
+    const inRawFolder = "\u0000raw:L2TpL2EudHh0";
+    expect(revealableDownloadPath(row("t1", { localPath: inRawFolder }))).toBeNull();
+  });
+
   it("picks the download that finished last", () => {
     const older = row("a", { updatedAt: 1, localPath: "/d/a.txt" });
     const newer = row("b", { updatedAt: 5, localPath: "/d/b.txt" });

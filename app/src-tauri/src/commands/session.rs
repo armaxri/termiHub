@@ -1721,6 +1721,20 @@ pub async fn session_supports_transfer_queue(
         .is_ok())
 }
 
+/// Report whether a session's files take a name that is not valid UTF-8 by its
+/// bytes (#7853): `true` for an agent-hosted local session (the agent host's own
+/// filesystem, whose agent decodes raw addresses), `false` for SFTP, FTP,
+/// Docker and WSL, which decode names lossily or as text, and for an unknown
+/// session. The copy engines keep such a name on an upload only when this is
+/// `true`, and skip and report it otherwise.
+#[tauri::command]
+pub async fn session_keeps_raw_names(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<bool, TerminalError> {
+    manager.session_keeps_raw_names(&session_id).await
+}
+
 /// Open a remote file in VS Code over a session's SFTP connection: download,
 /// open with `--wait`, re-upload on close.
 ///

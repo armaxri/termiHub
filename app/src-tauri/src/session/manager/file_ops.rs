@@ -99,9 +99,13 @@ impl SessionManager {
             ),
             TransferDirection::Upload => (
                 local_path,
-                tokio::fs::metadata(local_path)
-                    .await
-                    .is_ok_and(|meta| meta.is_dir()),
+                // A raw address (#7853) is stat'ed as the path it names.
+                match termihub_core::files::raw_path::fs_path(local_path) {
+                    Ok(path) => tokio::fs::metadata(path)
+                        .await
+                        .is_ok_and(|meta| meta.is_dir()),
+                    Err(_) => false,
+                },
             ),
         };
         if is_folder {
@@ -276,6 +280,14 @@ impl SessionManager {
         session_id: &str,
     ) -> Result<termihub_core::files::FileAttributeOps, TerminalError> {
         self.file_ops().attribute_ops(session_id).await
+    }
+
+    /// Report whether a session's file browser holds names as bytes and
+    /// takes a raw address (#7853), so a name that is not valid UTF-8 can be
+    /// copied onto it by its bytes. See
+    /// [`FilesystemId::keeps_raw_names`](termihub_core::files::shared_fs::FilesystemId::keeps_raw_names).
+    pub async fn session_keeps_raw_names(&self, session_id: &str) -> Result<bool, TerminalError> {
+        self.file_ops().keeps_raw_names(session_id).await
     }
 
     /// Report whether a session's SFTP connection can open an exec channel

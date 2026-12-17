@@ -566,9 +566,17 @@ where
     }
 }
 
+/// The filesystem path a transfer's local `path` stands for: a raw address
+/// (a path that is not valid UTF-8, #7853) decoded into its bytes, any other
+/// path as it is. Every local file a transfer touches goes through this, so
+/// the queue carries such a path as its raw address end to end.
+pub(super) fn local_fs_path(path: &str) -> std::io::Result<std::path::PathBuf> {
+    crate::files::raw_path::fs_path(path)
+}
+
 /// Identity (size + mtime) of a local file, for the source-change gate.
 pub(super) async fn local_fingerprint(path: &str) -> Option<SourceFingerprint> {
-    let meta = tokio::fs::metadata(path).await.ok()?;
+    let meta = tokio::fs::metadata(local_fs_path(path).ok()?).await.ok()?;
     let mtime = meta
         .modified()
         .ok()
@@ -582,6 +590,7 @@ pub(super) async fn local_fingerprint(path: &str) -> Option<SourceFingerprint> {
 
 /// Size of a local file, or `None` when absent / un-stattable.
 pub(super) async fn local_size(path: &str) -> Option<u64> {
+    let path = local_fs_path(path).ok()?;
     tokio::fs::metadata(path).await.map(|m| m.len()).ok()
 }
 
@@ -600,7 +609,10 @@ pub(super) async fn local_partial_size(path: &str, requested: u64) -> Option<u64
         return Some(present);
     }
     let trimmed = async {
-        let file = tokio::fs::OpenOptions::new().write(true).open(path).await?;
+        let file = tokio::fs::OpenOptions::new()
+            .write(true)
+            .open(local_fs_path(path)?)
+            .await?;
         file.set_len(requested).await?;
         file.sync_all().await
     };
@@ -634,6 +646,7 @@ pub(super) async fn open_local_dest(
     offset: u64,
 ) -> std::io::Result<tokio::fs::File> {
     use tokio::io::AsyncSeekExt;
+    let local_path = local_fs_path(local_path)?;
     if offset == 0 {
         return tokio::fs::File::create(local_path).await;
     }
@@ -659,7 +672,7 @@ pub(super) async fn open_local_read(
     offset: u64,
 ) -> std::io::Result<tokio::fs::File> {
     use tokio::io::AsyncSeekExt;
-    let mut f = tokio::fs::File::open(local_path).await?;
+    let mut f = tokio::fs::File::open(local_fs_path(local_path)?).await?;
     if offset > 0 {
         f.seek(std::io::SeekFrom::Start(offset)).await?;
     }
@@ -675,9 +688,14 @@ pub(super) async fn open_local_read(
 /// destination once the transfer has completed. Until then the destination
 /// holds whatever was there before — a cancel, a pause or a failure leaves it
 /// untouched — and [`discard`](Self::discard) removes only the partial.
+///
+/// A local path that is not valid UTF-8 is given as its raw address
+/// (#7853): the partial is then built on its bytes, and `work` is the
+/// partial's own address.
 #[derive(Debug, Clone)]
 pub(super) struct LocalEnd {
-    /// The path the attempts open: the source, or the download's partial.
+    /// The path the attempts open: the source, or the download's partial,
+    /// as an address ([`local_fs_path`] decodes it).
     work: String,
     /// The download's destination; `None` for an upload.
     replaces: Option<std::path::PathBuf>,
@@ -698,16 +716,19 @@ impl LocalEnd {
             };
         }
         use crate::files::partial::{partial_path, resolve_destination};
-        let requested = std::path::Path::new(local_path);
+        use crate::files::raw_path::address_of;
+        // A path that does not decode stays as given; opening it fails.
+        let requested =
+            local_fs_path(local_path).unwrap_or_else(|_| std::path::PathBuf::from(local_path));
         // A link at the destination keeps pointing at the file that is replaced.
-        let resolved = resolve_destination(requested).await;
+        let resolved = resolve_destination(&requested).await;
         let dest = match resolved.to_str() {
             Some(_) => resolved,
-            None => requested.to_path_buf(),
+            None => requested,
         };
         let part = partial_path(&dest, transfer_id);
         Self {
-            work: part.to_string_lossy().into_owned(),
+            work: address_of(&part),
             replaces: Some(dest),
             mode: None,
         }
@@ -727,8 +748,8 @@ impl LocalEnd {
             return;
         }
         self.mode = mode;
-        let part = std::path::Path::new(&self.work);
-        if let Err(e) = super::mode::make_local_private(part).await {
+        let part = self.work_path();
+        if let Err(e) = super::mode::make_local_private(&part).await {
             super::mode::refused("make the partial owner-only", &self.work, e);
         }
     }
@@ -736,6 +757,14 @@ impl LocalEnd {
     /// The path an attempt reads (upload) or writes (download).
     pub(super) fn path(&self) -> &str {
         &self.work
+    }
+
+    /// [`path`](Self::path) on the filesystem. `work` is either a path or
+    /// an address built by [`crate::files::raw_path::address_of`], which
+    /// always decodes; a source given as a malformed raw address stays as
+    /// it is and fails to open.
+    fn work_path(&self) -> std::path::PathBuf {
+        local_fs_path(&self.work).unwrap_or_else(|_| std::path::PathBuf::from(&self.work))
     }
 
     /// Settle a download attempt: when it `Completed`, move the partial over
@@ -753,7 +782,8 @@ impl LocalEnd {
         handle: &TransferHandle,
     ) -> std::io::Result<AttemptOutcome> {
         if let (Some(dest), AttemptOutcome::Completed { .. }) = (&self.replaces, outcome) {
-            let part = std::path::Path::new(&self.work);
+            let part = self.work_path();
+            let part = part.as_path();
             // The source's bits; a file this replaces gives its own instead.
             if let Some(mode) = self.mode {
                 if let Err(e) = super::mode::set_local_mode(part, mode).await {
@@ -784,7 +814,7 @@ impl LocalEnd {
         if self.replaces.is_none() {
             return;
         }
-        if let Err(e) = crate::files::partial::discard(std::path::Path::new(&self.work)).await {
+        if let Err(e) = crate::files::partial::discard(&self.work_path()).await {
             debug!(error = %e, "could not remove a partial download (best-effort)");
         }
     }
@@ -1771,6 +1801,69 @@ mod tests {
             messages.lock().expect("lock").as_slice(),
             ["resume not supported by container; restarting from start"]
         );
+    }
+
+    #[tokio::test]
+    async fn a_malformed_raw_address_opens_nothing() {
+        // `"\0raw:Z"` is no base64url: refused, never taken for a path.
+        let bad = "\0raw:Z";
+        assert!(local_fs_path(bad).is_err());
+        assert_eq!(local_fingerprint(bad).await, None);
+        assert_eq!(local_size(bad).await, None);
+        assert!(open_local_read(bad, 0).await.is_err());
+        assert!(open_local_dest(bad, 0).await.is_err());
+        assert_eq!(
+            local_fs_path("/a/b").unwrap(),
+            std::path::PathBuf::from("/a/b")
+        );
+    }
+
+    /// A transfer's local end whose path is not valid UTF-8 (#7853): read,
+    /// written and promoted by its bytes. Linux only: APFS refuses the name.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_raw_local_end_is_read_and_written_by_its_bytes() {
+        use crate::files::raw_path::{address_of, is_raw_address};
+        use std::os::unix::ffi::OsStrExt;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let src = dir.path().join(std::ffi::OsStr::from_bytes(b"in\xE9.bin"));
+        std::fs::write(&src, b"payload").expect("write");
+        let src_address = address_of(&src);
+        assert_eq!(local_size(&src_address).await, Some(7));
+        assert!(local_fingerprint(&src_address).await.is_some());
+        let mut text = String::new();
+        open_local_read(&src_address, 3)
+            .await
+            .expect("open")
+            .read_to_string(&mut text)
+            .await
+            .expect("read");
+        assert_eq!(text, "load");
+
+        // A download into such a path writes a partial beside it.
+        let dest = dir.path().join(std::ffi::OsStr::from_bytes(b"out\xE9.bin"));
+        let dest_address = address_of(&dest);
+        let local = LocalEnd::new(true, &dest_address, "raw-end").await;
+        assert!(is_raw_address(local.path()));
+        let mut f = open_local_dest(local.path(), 0).await.expect("create");
+        f.write_all(b"fresh").await.expect("write");
+        f.sync_all().await.expect("sync");
+        drop(f);
+        assert_eq!(local_partial_size(local.path(), 0).await, Some(5));
+        let handle = TransferRegistry::new().enqueue(
+            "raw-end",
+            "s",
+            TransferDirection::Download,
+            "f",
+            "p",
+            5,
+        );
+        local
+            .finish(AttemptOutcome::Completed { transferred: 5 }, &handle)
+            .await
+            .expect("finish");
+        assert_eq!(std::fs::read(&dest).expect("dest"), b"fresh");
     }
 
     #[tokio::test]

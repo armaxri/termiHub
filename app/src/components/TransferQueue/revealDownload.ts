@@ -5,6 +5,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { parentDir } from "@/utils/paths";
 import { fileManagerActionLabel } from "@/utils/platform";
+import { isRawAddress } from "@/utils/rawPath";
 
 /**
  * "Reveal in Finder" for a finished download (#5834).
@@ -17,10 +18,15 @@ import { fileManagerActionLabel } from "@/utils/platform";
  * command, the same way the backup dialog reveals a saved backup.
  */
 
-/** The local file a finished download wrote, or `null` when there is none to show. */
+/**
+ * The local file a finished download wrote, or `null` when there is none to
+ * show. A file in a folder whose path is not valid UTF-8 (#7853) has none:
+ * the file manager is handed the folder's path as text.
+ */
 export function revealableDownloadPath(entry: TransferEntry): string | null {
   if (entry.direction !== "download" || entry.state !== "completed") return null;
-  return entry.localPath ? entry.localPath : null;
+  if (!entry.localPath || isRawAddress(parentDir(entry.localPath))) return null;
+  return entry.localPath;
 }
 
 /**

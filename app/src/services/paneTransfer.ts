@@ -27,6 +27,10 @@
  * not valid UTF-8 on its system is skipped and reported in either direction,
  * and on a case-insensitive local destination a sibling that differs from an
  * earlier one only in case is skipped and reported instead of overwriting it.
+ * Between this computer on Linux and an agent host, which both hold names as
+ * bytes, such a name is copied by its bytes instead (#7853): its local path
+ * travels as a raw address through the transfer queue, and its destination
+ * is joined on the bytes of its name.
  */
 
 import {
@@ -35,6 +39,7 @@ import {
   sessionCreateSymlink,
   sessionDownload,
   sessionDownloadToLocalFile,
+  sessionKeepsRawNames,
   sessionListFiles,
   sessionMkdir,
   sessionSupportsTransferQueue,
@@ -47,7 +52,7 @@ import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import type { FileEntry } from "@/types/connection";
 import { fileOpFailureKind } from "@/utils/fileOpError";
 import { joinPath } from "@/utils/paths";
-import { isRawAddress } from "@/utils/rawPath";
+import { joinEntryName } from "@/utils/rawPath";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 
 /** Which pane of the transfer view. */
@@ -58,6 +63,11 @@ export interface PaneRemote {
   sessionId: string;
   /** Whether the session drives the transfer queue (SFTP / FTP / Docker). */
   queueCapable: boolean;
+  /**
+   * Whether the session holds names as bytes (an agent host, #7853), so an
+   * upload keeps a name that is not valid UTF-8. Absent: it does not.
+   */
+  rawNames?: boolean;
 }
 
 /** One copy request between the panes. */
@@ -147,9 +157,9 @@ export async function uploadLocalFile(
   overwrite: boolean,
   onRegistered?: (transferId: string) => void
 ): Promise<boolean> {
-  // The transfer queue keeps text paths, so a local path that is not valid
-  // UTF-8 (#7842) takes the backend's direct byte copy.
-  if (remote.queueCapable && !isRawAddress(localPath)) {
+  // A local path that is not valid UTF-8 travels as its raw address, through
+  // the queue too (#7853).
+  if (remote.queueCapable) {
     await startQueuedUpload(remote.sessionId, localPath, remotePath, overwrite, onRegistered);
     return true;
   }
@@ -171,8 +181,8 @@ export async function downloadToLocal(
   onRegistered?: (transferId: string) => void
 ): Promise<boolean> {
   const { sessionId, queueCapable } = remote;
-  // As for an upload: a local raw address copies directly (#7842).
-  if (queueCapable && !isRawAddress(localPath)) {
+  // As for an upload: a local raw address is queued too (#7853).
+  if (queueCapable) {
     await startQueuedDownload(sessionId, remotePath, localPath, overwrite, onRegistered);
     return true;
   }
@@ -185,14 +195,31 @@ export async function downloadToLocal(
  * the safe byte-based fallback.
  */
 export async function probePaneRemote(sessionId: string): Promise<PaneRemote> {
-  const queueCapable = await withLoggedFallback(
-    sessionSupportsTransferQueue(sessionId),
+  const [queueCapable, rawNames] = await Promise.all([
+    withLoggedFallback(
+      sessionSupportsTransferQueue(sessionId),
+      false,
+      "pane_transfer",
+      `probe transfer-queue support of session ${sessionId}`,
+      "debug"
+    ),
+    probeKeepsRawNames(sessionId),
+  ]);
+  return { sessionId, queueCapable, rawNames };
+}
+
+/**
+ * Whether a session holds names as bytes (#7853); a failed probe means it
+ * does not, so such a name is skipped and reported rather than written.
+ */
+export function probeKeepsRawNames(sessionId: string): Promise<boolean> {
+  return withLoggedFallback(
+    Promise.resolve(sessionId).then((id) => sessionKeepsRawNames(id)),
     false,
     "pane_transfer",
-    `probe transfer-queue support of session ${sessionId}`,
+    `probe raw-name support of session ${sessionId}`,
     "debug"
   );
-  return { sessionId, queueCapable };
 }
 
 /**
@@ -241,11 +268,14 @@ interface PaneCopyOptions {
 /** {@link PaneCopyOptions} once the copy's guards are in place. */
 type GuardedCopyOptions = PaneCopyOptions & { nameGuard: RemoteNameGuard; walk: FolderWalkGuard };
 
-/** The name guard of a copy from `from` (#7293, #7728). */
-function nameGuardFor(from: PaneSide): RemoteNameGuard {
+/**
+ * The name guard of a copy from `from` (#7293, #7728): an upload keeps a
+ * name that is not valid UTF-8 when the session holds names as bytes (#7853).
+ */
+function nameGuardFor(from: PaneSide, remote: PaneRemote): RemoteNameGuard {
   return from === "remote"
     ? RemoteNameGuard.forLocalDestination()
-    : RemoteNameGuard.forLocalSource();
+    : RemoteNameGuard.forLocalSource(!!remote.rawNames);
 }
 
 /**
@@ -255,12 +285,13 @@ function nameGuardFor(from: PaneSide): RemoteNameGuard {
  */
 async function withCopyGuards<T>(
   from: PaneSide,
+  remote: PaneRemote,
   options: PaneCopyOptions,
   run: (options: GuardedCopyOptions) => Promise<T>
 ): Promise<T> {
-  const ownNameGuard = options.nameGuard ? null : nameGuardFor(from);
+  const ownNameGuard = options.nameGuard ? null : nameGuardFor(from, remote);
   const ownWalk = options.walk ? null : new FolderWalkGuard();
-  const nameGuard = options.nameGuard ?? ownNameGuard ?? nameGuardFor(from);
+  const nameGuard = options.nameGuard ?? ownNameGuard ?? nameGuardFor(from, remote);
   const walk = options.walk ?? ownWalk ?? new FolderWalkGuard();
   try {
     return await run({ ...options, nameGuard, walk });
@@ -385,7 +416,7 @@ export function copyPaneFolder(
   remote: PaneRemote,
   options: PaneCopyOptions = {}
 ): Promise<boolean> {
-  return withCopyGuards(from, options, (guarded) =>
+  return withCopyGuards(from, remote, options, (guarded) =>
     copyFolderTree(from, srcDir, destPath, remote, guarded, 0)
   );
 }
@@ -408,7 +439,8 @@ async function copyFolderTree(
   const siblings = new Set<string>();
   for (const child of children) {
     if (!options.nameGuard.accept(child, siblings)) continue;
-    const childDest = joinPath(destPath, child.name);
+    // A name that is not valid UTF-8 lands under its own bytes (#7853).
+    const childDest = joinEntryName(destPath, child, joinPath);
     if (isLinkedFolder(child)) {
       if (!(await recreateLink(from, child, childDest, remote, existing))) {
         options.walk.skipLink(child);
@@ -437,8 +469,10 @@ export async function copyPaneEntry(
   remote: PaneRemote,
   options: PaneCopyOptions = {}
 ): Promise<boolean> {
-  (options.nameGuard ?? nameGuardFor(from)).require(entry);
-  const dest = joinPath(destDir, options.destName ?? entry.name);
+  (options.nameGuard ?? nameGuardFor(from, remote)).require(entry);
+  const dest = options.destName
+    ? joinPath(destDir, options.destName)
+    : joinEntryName(destDir, entry, joinPath);
   if (!entry.isDirectory) return copyFile(from, entry.path, dest, remote, options);
   return copyPaneFolder(from, entry.path, dest, remote, options);
 }

@@ -65,3 +65,44 @@ describe("RemoteNameGuard — flagged undecodable names", () => {
     expect(guard.accept(named("cafe.txt"))).toBe(true);
   });
 });
+
+/**
+ * A name that is not valid UTF-8 crosses between this computer and an agent
+ * by its bytes when both hold names as bytes (#7853).
+ */
+describe("RemoteNameGuard — raw names between this computer and an agent", () => {
+  const raw = {
+    ...named("caf�.txt"),
+    path: "\u0000raw:L3IvY2Fm6S50eHQ",
+    rawPath: "L3IvY2Fm6S50eHQ",
+    undecodableName: true,
+  };
+  const setUserAgent = (ua: string) =>
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(ua);
+
+  it("uploads such a name only onto a session that keeps raw names", () => {
+    expect(RemoteNameGuard.forLocalSource(true).accept(raw)).toBe(true);
+    const lossy = RemoteNameGuard.forLocalSource(false);
+    expect(lossy.accept(raw)).toBe(false);
+    expect(lossy.rejected[0].problem).toBe("undecodable");
+  });
+
+  it("downloads such a name onto Linux by its bytes, and skips it on macOS and Windows", () => {
+    setUserAgent("Mozilla/5.0 (X11; Linux x86_64)");
+    expect(RemoteNameGuard.forLocalDestination().accept(raw)).toBe(true);
+    expect(() => RemoteNameGuard.forLocalDestination().require(raw)).not.toThrow();
+    setUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+    expect(RemoteNameGuard.forLocalDestination().accept(raw)).toBe(false);
+    setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    expect(() => RemoteNameGuard.forLocalDestination().require(raw)).toThrow(/not valid text/);
+    vi.restoreAllMocks();
+  });
+
+  it("still skips a flagged name that carries no bytes (an SFTP listing)", () => {
+    setUserAgent("Mozilla/5.0 (X11; Linux x86_64)");
+    const flagged = { ...named("caf�.txt"), undecodableName: true };
+    expect(RemoteNameGuard.forLocalDestination().accept(flagged)).toBe(false);
+    expect(RemoteNameGuard.forLocalSource(true).accept(flagged)).toBe(false);
+    vi.restoreAllMocks();
+  });
+});

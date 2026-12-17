@@ -10,6 +10,11 @@
  * U+FFFD, so the name and its path no longer address the file), and, in a
  * folder copy, one that lands on a sibling already copied because the
  * destination compares names without case.
+ *
+ * A name that is not valid UTF-8 is copied by its bytes instead (#7842,
+ * #7853) when its entry carries them (`rawPath`) and the destination holds
+ * names as bytes: the same session, this computer on Linux, or an agent host
+ * (`sessionKeepsRawNames`).
  */
 
 import { toast } from "@/components/ui";
@@ -62,6 +67,15 @@ export interface RejectedEntry {
   problem: GuardProblem;
 }
 
+/**
+ * Whether this computer's files take a name that is not valid UTF-8 by its
+ * bytes (#7853): on Linux. Windows names are UTF-16, and macOS (APFS)
+ * refuses such a name.
+ */
+export function localKeepsRawNames(): boolean {
+  return !isWindows() && !isMac();
+}
+
 /** How a {@link RemoteNameGuard} checks names. */
 interface NameRules {
   /** Apply the path-component rules (a remote name joined onto a folder). */
@@ -71,9 +85,10 @@ interface NameRules {
   /** The destination compares names without case (macOS, Windows). */
   ignoreCase: boolean;
   /**
-   * The copy stays on the filesystem it was listed on (one session), so a
-   * name that is not valid UTF-8 is copied by its bytes (#7842) instead of
-   * skipped, when its entry carries them.
+   * The destination holds names as bytes and takes a raw address: the
+   * filesystem the names were listed on (one session, #7842), this computer
+   * on Linux, or an agent host (#7853). A name that is not valid UTF-8 is
+   * then copied by its bytes instead of skipped, when its entry carries them.
    */
   rawNamesKept: boolean;
 }
@@ -91,9 +106,13 @@ export class RemoteNameGuard {
     this.rules = { pathComponent, windows, ignoreCase, rawNamesKept };
   }
 
-  /** A guard for a copy onto this computer. */
+  /**
+   * A guard for a copy onto this computer. On Linux a name that is not valid
+   * UTF-8 keeps its bytes (#7853); Windows names are UTF-16, and APFS refuses
+   * such a name, so there it is skipped.
+   */
   static forLocalDestination(): RemoteNameGuard {
-    return new RemoteNameGuard(isWindows(), isWindows() || isMac());
+    return new RemoteNameGuard(isWindows(), isWindows() || isMac(), true, localKeepsRawNames());
   }
 
   /**
@@ -108,9 +127,12 @@ export class RemoteNameGuard {
   /**
    * A guard for names this computer listed (an upload): only a name that was
    * not valid UTF-8 is skipped (#7728), as its lossy path names no file here.
+   * `destKeepsRawNames`: the destination session holds names as bytes (an
+   * agent host, `sessionKeepsRawNames`), so such a name is uploaded by its
+   * bytes instead (#7853).
    */
-  static forLocalSource(): RemoteNameGuard {
-    return new RemoteNameGuard(false, false, false);
+  static forLocalSource(destKeepsRawNames = false): RemoteNameGuard {
+    return new RemoteNameGuard(false, false, false, destKeepsRawNames);
   }
 
   /**
@@ -121,8 +143,9 @@ export class RemoteNameGuard {
   private problemOf(entry: FileEntry): GuardProblem | null {
     const { name } = entry;
     if (isUndecodableEntry(entry)) {
-      // Copied by its bytes on the filesystem it came from (#7842): those
-      // bytes are one name, never a separator or `.`/`..`.
+      // Copied by its bytes onto a filesystem that holds names as bytes
+      // (#7842, #7853): those bytes are one name, never a separator or
+      // `.`/`..`.
       return this.rules.rawNamesKept && isRawAddressed(entry) ? null : "undecodable";
     }
     if (this.rules.pathComponent) {

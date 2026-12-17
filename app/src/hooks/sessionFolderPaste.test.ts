@@ -12,6 +12,7 @@ vi.mock("@/services/api", () => ({
   sessionDeleteFile: vi.fn(() => Promise.resolve()),
   sessionDownload: vi.fn(() => Promise.resolve(0)),
   sessionHasExecCapability: vi.fn(() => Promise.reject(new Error("not sftp-backed"))),
+  sessionKeepsRawNames: vi.fn(() => Promise.resolve(false)),
   sessionListFiles: vi.fn(() => Promise.resolve([])),
   sessionMkdir: vi.fn(() => Promise.resolve()),
   sessionReadFile: vi.fn(() => Promise.resolve(new Uint8Array([1]))),
@@ -808,5 +809,50 @@ describe("a folder paste past 100,000 entries (#7807)", () => {
     );
     expect(vi.mocked(sessionMkdir)).not.toHaveBeenCalled();
     expect(vi.mocked(sessionWriteFile)).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A local name that is not valid UTF-8 is uploaded by its bytes onto an
+ * agent host, and skipped and reported onto any other session (#7853).
+ */
+describe("pasteFolderTree — local names that are not valid UTF-8 (#7853)", () => {
+  /** `/src/f/caf\xE9.txt` and `/dst/f/caf\xE9.txt` as raw addresses. */
+  const SRC_RAW = "\u0000raw:L3NyYy9mL2NhZukudHh0";
+  const DST_RAW = "\u0000raw:L2RzdC9mL2NhZukudHh0";
+  const rawEntry: FileEntry = {
+    ...entry("caf\uFFFD.txt", SRC_RAW, 5),
+    rawPath: SRC_RAW.slice("\u0000raw:".length),
+    undecodableName: true,
+  };
+  const t: PasteTransport = {
+    operation: "copy",
+    sourceMode: "local",
+    srcSession: null,
+    destSession: "agent-dst",
+    srcRemoteCopy: false,
+    destRemoteCopy: false,
+    destSftp: false,
+    destQueueCapable: true,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(localListDir).mockResolvedValue([rawEntry, entry("ok.txt", "/src/f/ok.txt", 5)]);
+  });
+
+  it("uploads it by its bytes onto a session that keeps raw names", async () => {
+    await pasteFolderTree({ ...t, destRawNames: true }, "/src/f", "/dst/f");
+    expect(vi.mocked(sessionUpload).mock.calls.map((c) => [c[1], c[2]])).toEqual([
+      [SRC_RAW, DST_RAW],
+      ["/src/f/ok.txt", "/dst/f/ok.txt"],
+    ]);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("skips and reports it onto a session that does not", async () => {
+    await pasteFolderTree(t, "/src/f", "/dst/f");
+    expect(vi.mocked(sessionUpload).mock.calls.map((c) => c[2])).toEqual(["/dst/f/ok.txt"]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
   });
 });

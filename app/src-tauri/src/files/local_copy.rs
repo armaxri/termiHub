@@ -13,6 +13,11 @@
 //!   app restart rebuilds the group
 //!   (`crate::files::transfer::relaunch`).
 //!
+//! A path that is not valid UTF-8 travels as its raw address (#7853,
+//! `termihub_core::files::raw_path`): the queue keeps, persists and relaunches
+//! it as such, and the queue row shows its lossy text. So a large file of such
+//! a path gets a queue row, progress and resume like any other.
+//!
 //! The core planning/layout/grouping lives in
 //! `termihub_core::files::transfer::local_folder`; this module only wires it to
 //! the registry, persistence and the `transfer-progress` event sink.
@@ -172,8 +177,6 @@ pub async fn start(
     registry: &TransferRegistry,
     app_handle: &tauri::AppHandle,
 ) -> Result<LocalCopyStarted, TerminalError> {
-    // A raw address (#7824) names a file whose path is not valid UTF-8.
-    let raw = raw_path::is_raw_address(&src_path) || raw_path::is_raw_address(&dest_path);
     let meta = tokio::fs::metadata(fs_path(&src_path)?)
         .await
         .map_err(TerminalError::Io)?;
@@ -194,8 +197,8 @@ pub async fn start(
         })
         .await?;
     }
-    // The transfer queue keeps a text path, so a raw address copies directly.
-    if raw || !local::should_queue_local_copy(meta.len()) {
+    // A raw address (#7824) is queued like a text path (#7853).
+    if !local::should_queue_local_copy(meta.len()) {
         debug!(src_path, dest_path, "Local copy (direct)");
         blocking(move || copy_direct(&src_path, &dest_path, overwrite)).await?;
         return Ok(LocalCopyStarted::default());
@@ -234,33 +237,15 @@ fn plan_and_lay_out(src: &Path, dest: &Path) -> Result<FolderCopyPlan, TerminalE
     Ok(plan)
 }
 
-/// Take the large files of `plan` whose source or destination path is not
-/// valid UTF-8 (in a folder of such a name, or of such a name itself) out of
-/// its queue (#7842): the transfer queue keeps and shows text paths, so they
-/// are copied directly instead.
-fn take_raw_files(plan: &mut FolderCopyPlan, src: &Path, dest: &Path) -> Vec<FolderFile> {
-    let is_text = |path: PathBuf| path.to_str().is_some();
-    let (raw, queued) = std::mem::take(&mut plan.queued)
-        .into_iter()
-        .partition(|file| !is_text(src.join(&file.rel)) || !is_text(dest.join(&file.rel)));
-    plan.queued = queued;
-    raw
-}
-
-/// Copy each of `files` from `src` to `dest` directly (blocking), by the
-/// address of its path, with [`copy_direct`]'s no-clobber rule.
-fn copy_files_directly(
-    src: &Path,
-    dest: &Path,
-    files: &[FolderFile],
-    overwrite: bool,
-) -> Result<(), TerminalError> {
-    for file in files {
-        let from = raw_path::address_of(&src.join(&file.rel));
-        let to = raw_path::address_of(&dest.join(&file.rel));
-        copy_direct(&from, &to, overwrite)?;
-    }
-    Ok(())
+/// The source and destination addresses of the queued file `file` of a
+/// folder copy from `src` to `dest`: a raw address when the path is not valid
+/// UTF-8 (#7853), in a folder of such a name or of such a name itself, so
+/// the queue opens that file and never its lossy twin.
+fn queued_addresses(src: &Path, dest: &Path, file: &FolderFile) -> (String, String) {
+    (
+        raw_path::address_of(&src.join(&file.rel)),
+        raw_path::address_of(&dest.join(&file.rel)),
+    )
 }
 
 /// A path relative to the copied folder, `/`-separated for display.
@@ -278,15 +263,10 @@ async fn start_folder(
     app_handle: &tauri::AppHandle,
 ) -> Result<LocalCopyStarted, TerminalError> {
     let (src, dest) = (fs_path(&src_path)?, fs_path(&dest_path)?);
-    let mut plan = {
+    let plan = {
         let (src, dest) = (src.clone(), dest.clone());
         blocking(move || plan_and_lay_out(&src, &dest)).await?
     };
-    let raw_files = take_raw_files(&mut plan, &src, &dest);
-    if !raw_files.is_empty() {
-        let (src, dest) = (src.clone(), dest.clone());
-        blocking(move || copy_files_directly(&src, &dest, &raw_files, overwrite)).await?;
-    }
     debug!(
         src_path,
         dest_path,
@@ -300,8 +280,7 @@ async fn start_folder(
         .queued
         .iter()
         .map(|file| {
-            let from = src.join(&file.rel).to_string_lossy().into_owned();
-            let to = dest.join(&file.rel).to_string_lossy().into_owned();
+            let (from, to) = queued_addresses(&src, &dest, file);
             let (_, handle) = enqueue(
                 registry,
                 app_handle,
@@ -459,39 +438,48 @@ mod tests {
         ensure_destination_free_sync(&s(&dir.path().join("free"))).expect("free");
     }
 
-    /// A large file whose path is not valid UTF-8 never enters the queue,
-    /// which keeps text paths (#7842). Pure: no such name is created.
+    /// A large file whose path is not valid UTF-8 is queued by its raw
+    /// address, and every other one by its text (#7853). Pure: no such name
+    /// is created.
     #[cfg(unix)]
     #[test]
-    fn a_large_file_with_a_raw_path_is_taken_out_of_the_queue() {
+    fn a_queued_file_with_a_raw_path_is_queued_by_its_raw_address() {
         use std::os::unix::ffi::OsStrExt;
         let file = |rel: &Path| FolderFile {
             rel: rel.to_path_buf(),
             size: local::DIRECT_COPY_MAX_BYTES + 1,
         };
-        let raw_name = Path::new(std::ffi::OsStr::from_bytes(b"caf\xE9.iso"));
-        let mut plan = FolderCopyPlan {
-            queued: vec![file(Path::new("big.iso")), file(raw_name)],
-            ..FolderCopyPlan::default()
-        };
-        let raw = take_raw_files(&mut plan, Path::new("/src"), Path::new("/dest"));
-        assert_eq!(raw.len(), 1);
-        assert_eq!(raw[0].rel, raw_name);
-        assert_eq!(plan.queued.len(), 1);
+        let plain = queued_addresses(Path::new("/src"), Path::new("/dest"), &file(Path::new("a")));
+        assert_eq!(plain, ("/src/a".to_string(), "/dest/a".to_string()));
 
-        // Below a raw source folder every file is raw.
+        let raw_name = Path::new(std::ffi::OsStr::from_bytes(b"caf\xE9.iso"));
+        let (from, to) = queued_addresses(Path::new("/src"), Path::new("/dest"), &file(raw_name));
+        assert_eq!(
+            raw_path::raw_bytes(&from).as_deref(),
+            Some(&b"/src/caf\xE9.iso"[..])
+        );
+        assert_eq!(
+            raw_path::raw_bytes(&to).as_deref(),
+            Some(&b"/dest/caf\xE9.iso"[..])
+        );
+
+        // Below a raw source folder the source is raw, the destination not.
         let raw_src = Path::new(std::ffi::OsStr::from_bytes(b"/src/caf\xE9"));
-        let raw = take_raw_files(&mut plan, raw_src, Path::new("/dest"));
-        assert_eq!(raw.len(), 1);
-        assert!(plan.queued.is_empty());
+        let (from, to) = queued_addresses(raw_src, Path::new("/dest"), &file(Path::new("a")));
+        assert!(raw_path::is_raw_address(&from));
+        assert_eq!(to, "/dest/a");
+        // The queue row shows the lossy text and names the file.
+        assert_eq!(crate::utils::fs::file_name_of(&from), "a");
+        assert_eq!(display_path(&from), "/src/caf\u{FFFD}/a");
     }
 
-    /// A folder whose name is not valid UTF-8 is copied whole, its large
-    /// file included, and the twin named by its lossy text is not touched
-    /// (#7842). Linux only: APFS refuses such a name.
+    /// A folder whose name is not valid UTF-8 is laid out by its bytes and its
+    /// large file stays queued, by raw addresses that open it and not the
+    /// twin named by its lossy text (#7853). Linux only: APFS refuses such a
+    /// name.
     #[cfg(target_os = "linux")]
     #[test]
-    fn a_raw_folder_lays_out_and_copies_its_large_files_directly() {
+    fn a_raw_folder_lays_out_and_queues_its_large_files_by_their_bytes() {
         use std::os::unix::ffi::OsStrExt;
         let dir = tempfile::tempdir().expect("tempdir");
         let src = dir.path().join(std::ffi::OsStr::from_bytes(b"caf\xE9"));
@@ -506,19 +494,16 @@ mod tests {
             .path()
             .join(std::ffi::OsStr::from_bytes(b"caf\xE9 copy"));
 
-        let mut plan = plan_and_lay_out(&src, &dest).expect("plan");
-        let raw = take_raw_files(&mut plan, &src, &dest);
-        copy_files_directly(&src, &dest, &raw, false).expect("copy");
+        let plan = plan_and_lay_out(&src, &dest).expect("plan");
 
-        assert!(plan.queued.is_empty());
         assert_eq!(
             std::fs::read(dest.join("sub/small.txt")).expect("read"),
             b"hi"
         );
-        assert_eq!(
-            std::fs::metadata(dest.join("big.bin")).expect("big").len(),
-            local::DIRECT_COPY_MAX_BYTES + 1
-        );
+        assert_eq!(plan.queued.len(), 1);
+        let (from, to) = queued_addresses(&src, &dest, &plan.queued[0]);
+        assert_eq!(raw_path::fs_path(&from).expect("from"), src.join("big.bin"));
+        assert_eq!(raw_path::fs_path(&to).expect("to"), dest.join("big.bin"));
         assert_eq!(std::fs::read_dir(&twin).expect("twin").count(), 0);
     }
 

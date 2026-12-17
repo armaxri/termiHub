@@ -286,6 +286,16 @@ impl<'a, M: SessionMap> FileOps<'a, M> {
         Ok(browser.attribute_ops())
     }
 
+    /// Whether the session's file browser holds names as bytes and takes a
+    /// raw address (#7853): the agent host's own filesystem.
+    pub(super) async fn keeps_raw_names(&self, session_id: &str) -> Result<bool, TerminalError> {
+        let handle = self.resolve(session_id).await?;
+        let browser = handle.browser()?;
+        Ok(browser
+            .filesystem_id()
+            .is_some_and(|fs| fs.keeps_raw_names()))
+    }
+
     /// Copy `src` → `dest` within the session's backend (same-backend copy).
     pub(super) async fn copy(
         &self,
