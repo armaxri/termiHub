@@ -8,9 +8,6 @@ import {
   Plus,
   Settings,
   Zap,
-  FolderOpen,
-  Star,
-  Pencil,
   type LucideIcon,
 } from "lucide-react";
 import { collectLiveTabs, getActiveTab, getComposedLayout, useAppStore } from "@/store/appStore";
@@ -26,7 +23,6 @@ import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
-import { buildCommands } from "@/services/commands";
 import { useExperimentalFeatures, useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import {
   missingCalleeNotice,
@@ -54,8 +50,6 @@ import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 import { isImeComposing } from "@/utils/imeComposition";
 import { paletteRecents, rememberPaletteEntry } from "./paletteRecents";
 import {
-  ADD_TO_FAVORITES,
-  REMOVE_FROM_FAVORITES,
   agentFavoriteCandidates,
   favoriteDetailsIconConfig,
   favoriteToggleLabel,
@@ -64,6 +58,7 @@ import {
 } from "@/utils/connectionFavorites";
 import { paletteSettings } from "./paletteSettings";
 import { serviceEntries } from "./paletteServiceEntries";
+import { commandEntries, recordLabelOf } from "./paletteCommandEntries";
 import {
   broadcastPickEntries,
   browseFilesEntries,
@@ -71,7 +66,7 @@ import {
   tabEntries,
 } from "./palettePickerEntries";
 import { emptyQuerySections, isGoneTarget, searchSections } from "./paletteRanking";
-import { bulkEditLabel, useBulkEditRequest } from "@/components/Sidebar/bulkEditRequest";
+import { useBulkEditRequest } from "@/components/Sidebar/bulkEditRequest";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -99,32 +94,6 @@ function openTabHint({ where, current }: OpenTabPlace): string {
   if (current) return "Open in the current tab";
   return where ? `Go to open tab · ${where}` : "Go to open tab";
 }
-
-/** Words that find the Services view (#6028): what it was called, and its parts. */
-const SERVICE_WORDS = [
-  "Show services",
-  "SSH tunnels",
-  "Tunnels",
-  "File servers",
-  "Embedded servers",
-  "Port forwarding",
-  "Forward a port",
-  "Proxy",
-  "SOCKS",
-  "Share a folder",
-  "HTTP",
-  "FTP",
-  "TFTP",
-];
-
-const COMMAND_ALIASES: Record<string, string[]> = {
-  "show-services": SERVICE_WORDS,
-  "stop-all-services": ["Stop all tunnels", "Stop all file servers"],
-  "quit-app": ["Exit termiHub", "Close all windows"],
-  "lock-passwords": ["Lock credential store", "Lock master password", "Lock now"],
-  "toggle-macro-recording": ["Record macro"],
-  "play-macro": ["Play macro", "Run macro", "Run workflow"],
-};
 
 /**
  * What else an automation is found by: the verb, and what it was called before
@@ -233,70 +202,19 @@ export function CommandPalette(): React.ReactElement {
 
   // All entries, by kind; the empty list regroups them (emptyQuerySections).
   // What it does now, not what it can do.
-  const recordLabel = recording
-    ? "Stop recording"
-    : runTarget === null
-      ? "Open a terminal and record"
-      : `Start recording in ${runTarget}`;
+  const recordLabel = recordLabelOf(recording, runTarget);
   const entries = useMemo<PaletteEntry[]>(() => {
     const tabs = tabEntries(tabPlaces, connections);
     if (mode === "tabs") return tabs;
     if (mode === "broadcast") return broadcastPickEntries(automations);
     if (mode === "favorite") return favoritePickEntries(connections, agentCandidates);
     if (mode === "browse-files") return browseFilesEntries(browsableConnections);
-    const commandEntries: PaletteEntry[] = buildCommands().map((cmd) => ({
-      kind: "command",
-      key: `command:${cmd.id}`,
-      label: cmd.id === "toggle-macro-recording" ? recordLabel : cmd.label,
-      accelerator: cmd.accelerator,
-      available: cmd.available,
-      unavailableReason: cmd.unavailableReason,
-      aliases: [...(COMMAND_ALIASES[cmd.id] ?? []), ...(cmd.aliases ?? []), cmd.label],
-      icon: cmd.icon,
-      // From the palette, "Go to tab…" is its sub-picker (#7930).
-      ...(cmd.id === "go-to-tab" ? { picker: "tabs" as const } : {}),
-      run: cmd.run,
-    }));
-    // "Browse files on…" picks a saved connection that browses files (#7099).
-    commandEntries.push({
-      kind: "command",
-      key: "command:browse-files-on",
-      label: PICKERS["browse-files"].title,
-      accelerator: null,
-      available: browsableConnections.length > 0,
-      unavailableReason: "No saved connection can browse files",
-      aliases: ["Files", "SFTP", "FTP", "Open files on a server", "Remote files"],
-      icon: FolderOpen,
-      picker: "browse-files",
-      run: () => {},
-    });
-    // "Toggle favorite…" stars or unstars a saved connection (#7230).
-    commandEntries.push({
-      kind: "command",
-      key: "command:toggle-favorite",
-      label: PICKERS.favorite.title,
-      accelerator: null,
-      available: connections.length > 0 || agentCandidates.length > 0,
-      unavailableReason: "No saved connections",
-      aliases: ["Favourite", "Star", "Unstar", ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES],
-      icon: Star,
-      picker: "favorite",
-      run: () => {},
-    });
-    // "Edit N connections…" for the tree's multi-selection (#7231).
-    commandEntries.push({
-      kind: "command",
-      key: "command:bulk-edit-connections",
-      label:
-        bulkSelection.length > 1
-          ? bulkEditLabel(bulkSelection.length)
-          : "Edit selected connections…",
-      accelerator: null,
-      available: bulkSelection.length > 1,
-      unavailableReason: "Select two or more connections in the tree",
-      aliases: ["Bulk edit", "Edit several connections", "Username", "Jump host", "Icon color"],
-      icon: Pencil,
-      run: () => openBulkEdit(bulkSelection),
+    const commands = commandEntries({
+      recordLabel,
+      canBrowseFiles: browsableConnections.length > 0,
+      canToggleFavorite: connections.length > 0 || agentCandidates.length > 0,
+      bulkSelection,
+      openBulkEdit,
     });
     const services = serviceEntries(serviceModels);
     const connectionEntries: PaletteEntry[] = connections.map((conn) => ({
@@ -354,7 +272,7 @@ export function CommandPalette(): React.ReactElement {
       ...setting,
     }));
     return [
-      ...commandEntries,
+      ...commands,
       ...services,
       ...broadcastEntries,
       ...automationEntries,
