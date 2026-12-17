@@ -28,7 +28,7 @@ use crate::session::shell::{
 };
 use crate::session::shell_start::{
     fall_back_from_missing_directory, missing_directory_notice, path_kind, program_verdict,
-    shell_program_error, ProgramLookup, ProgramVerdict,
+    shell_program_error, ProgramLookup, ProgramVerdict, ShellProgramProblem,
 };
 use crate::session::traits::{LocalShellSpawner, SpawnedShell};
 
@@ -580,6 +580,30 @@ pub fn local_shell_directory_fallback(settings: &serde_json::Value) -> Option<Di
     Some(directory_fallback_of(&missing, cwd_only.cwd.as_deref()))
 }
 
+/// Check a custom shell path (a connection's `customShellPath`, or Settings ▸
+/// Default shell ▸ Other shell…) without starting it (#7896).
+///
+/// The path goes through the same steps [`LocalShell::connect`] takes before
+/// it spawns: `~`/`${VAR}` expansion, the shell command built from it, and the
+/// program check. An empty path is [`ShellProgramProblem::NotFound`]: it names
+/// no program.
+pub fn check_custom_shell_path(path: &str) -> Result<(), ShellProgramProblem> {
+    let path = path.trim();
+    if path.is_empty() {
+        return Err(ShellProgramProblem::NotFound);
+    }
+    let config = ShellConfig {
+        shell: Some(path.to_string()),
+        ..ShellConfig::default()
+    }
+    .expand();
+    let command = build_shell_command(&config);
+    match program_verdict(&command, &ProgramLookup::for_command(&command), path_kind) {
+        ProgramVerdict::Spawn => Ok(()),
+        ProgramVerdict::Refuse(problem) | ProgramVerdict::SpawnOrReport(problem) => Err(problem),
+    }
+}
+
 /// The local shell settings schema for a given shell list (#6663).
 ///
 /// `shells` are the offered shell kinds in order, `default_shell` is the one
@@ -642,7 +666,10 @@ pub fn local_shell_settings_schema(
                         label: "Shell executable path".to_string(),
                         description: None,
                         help_text: None,
-                        field_type: FieldType::Text,
+                        // A file, with a Choose file… button (#7896).
+                        field_type: FieldType::FilePath {
+                            kind: FilePathKind::File,
+                        },
                         required: false,
                         default: None,
                         placeholder: Some("/usr/local/bin/myshell".to_string()),
@@ -1868,6 +1895,13 @@ mod tests {
         let condition = f.visible_when.as_ref().unwrap();
         assert_eq!(condition.field, "shell");
         assert_eq!(condition.equals, serde_json::json!("custom"));
+        // Picked with a file chooser, like Settings ▸ Other shell… (#7896).
+        assert!(matches!(
+            f.field_type,
+            FieldType::FilePath {
+                kind: FilePathKind::File
+            }
+        ));
     }
 
     #[test]
@@ -3619,6 +3653,10 @@ mod startup_prompt_tests;
 #[cfg(test)]
 #[path = "local_shell_exit_status_tests.rs"]
 mod exit_status_tests;
+
+#[cfg(test)]
+#[path = "local_shell_custom_path_tests.rs"]
+mod custom_path_tests;
 
 #[cfg(all(test, unix))]
 #[path = "local_shell_host_env_tests.rs"]
