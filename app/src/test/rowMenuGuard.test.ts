@@ -6,6 +6,9 @@
  * keys come from `useFlatRovingNav` with its row actions: F2 renames (where a
  * row has a name to rename) and Delete deletes. A row that hand-rolls its own
  * ContextMenuRoot or DropdownMenuRoot again fails here.
+ *
+ * The connection tree, the agent trees and Favorites (#7966) take the same
+ * menu through `TreeRowMenu`, and F2 on their rows renames in place.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -59,5 +62,69 @@ describe("one row menu in every saved-item list (#7908)", () => {
     // The actions object is the hook's last argument, within its call.
     const args = call.slice(0, call.indexOf(");") + 2);
     for (const key of keys) expect(args).toContain(`${key}:`);
+  });
+});
+
+/** The trees' row components (#7966). */
+const TREE_ROW_FILES = [
+  "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
+  "components/Sidebar/AgentNode/AgentFolderNode.tsx",
+  "components/Sidebar/FavoritesGroup.tsx",
+];
+
+/** Where the trees' menu items live: each says Rename and Delete… with the shared items. */
+const TREE_ITEM_FILES = [
+  "components/Sidebar/ConnectionRowMenuItems.tsx",
+  "components/Sidebar/FolderRowMenuItems.tsx",
+  "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
+  "components/Sidebar/AgentNode/AgentFolderNode.tsx",
+];
+
+/** The trees' F2 handlers: each `onRename:` in these files. */
+const TREE_KEY_FILES = [
+  "components/Sidebar/ConnectionList.tsx",
+  "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
+  "components/Sidebar/AgentNode/AgentFolderNode.tsx",
+  "components/Sidebar/FavoritesGroup.tsx",
+];
+
+describe("one row menu in the connection and agent trees (#7966)", () => {
+  it("TreeRowMenu is the shared RowMenu", () => {
+    expect(read("components/Sidebar/TreeRowMenu.tsx")).toMatch(/<RowMenu\b/);
+  });
+
+  it.each(TREE_ROW_FILES)("%s builds its menus with TreeRowMenu", (file) => {
+    const source = read(file);
+    expect(source).toMatch(/<TreeRowMenu\b/);
+    expect(source).not.toMatch(/<(ContextMenuRoot|DropdownMenuRoot)\b/);
+  });
+
+  it("the connection tree's rows use TreeRowMenu; only the empty space has a menu of its own", () => {
+    const source = read("components/Sidebar/ConnectionList.tsx");
+    // A connection row and a folder row.
+    expect(source.match(/<TreeRowMenu\b/g)?.length).toBe(2);
+    // The tree's empty space ("New connection", "New folder", "Paste").
+    expect(source.match(/<ContextMenuRoot\b/g)?.length).toBe(1);
+    expect(source).not.toMatch(/<DropdownMenuRoot\b/);
+  });
+
+  it.each(TREE_ITEM_FILES)("%s says Rename and Delete… with the shared items", (file) => {
+    const source = read(file);
+    expect(source).toMatch(/<RenameMenuItem\b/);
+    expect(source).toMatch(/<DeleteMenuItem\b/);
+  });
+
+  it.each(TREE_KEY_FILES)("%s: F2 renames in place, never opens an editor", (file) => {
+    const handlers = read(file).match(/onRename:[^,\n]*/g) ?? [];
+    expect(handlers.length).toBeGreaterThan(0);
+    for (const handler of handlers) expect(handler).not.toMatch(/edit/i);
+  });
+
+  it.each([
+    "components/Sidebar/ConnectionList.tsx",
+    "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
+    "components/Sidebar/FavoritesGroup.tsx",
+  ])("%s renames a connection with useInlineRename", (file) => {
+    expect(read(file)).toMatch(/\buseInlineRename\(/);
   });
 });
