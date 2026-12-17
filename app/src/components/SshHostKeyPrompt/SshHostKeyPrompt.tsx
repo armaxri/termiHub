@@ -1,15 +1,23 @@
 import { useEffect, useState, useCallback } from "react";
-import { TrustPrompt, type TrustFact } from "@/components/ui";
+import { Copy } from "lucide-react";
+import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
+import { Button, TrustPrompt, toast, type TrustFact } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { onSshHostKeyPrompt, onSshHostKeyPromptClosed } from "@/services/events";
 import { sshHostKeyDecision } from "@/services/api";
 import type { SshHostKeyPromptPayload } from "@/types/sshHostKey";
 import { useAppStore } from "@/store/appStore";
 import { collectLiveTabs } from "@/store/layoutHelpers";
 import { promptConnectionName } from "@/utils/promptOwner";
-import { hostKeyChanges } from "@/utils/hostKeyChanges";
+import {
+  hostKeyChanges,
+  knownHostsHoldsOldKey,
+  knownHostsRemoveCommand,
+} from "@/utils/hostKeyChanges";
 import { hostKeyRoleText } from "@/utils/hostKeyRole";
 import { t } from "@/i18n/catalog";
 import type { HostKeySource } from "@/types/generated/HostKeySource";
+import "./SshHostKeyPrompt.css";
 
 /**
  * Label for a previously-trusted key, naming where it is recorded (#7755) so a
@@ -19,6 +27,42 @@ function priorKeyLabel(source: HostKeySource | undefined): string {
   if (source === "termihub") return "Remembered in termiHub";
   if (source === "knownHosts") return "In known_hosts";
   return "Previously trusted";
+}
+
+/**
+ * The command that removes the stale `known_hosts` entry, with a copy button
+ * (#7819). termiHub never writes `known_hosts`, so the user runs it.
+ */
+function KnownHostsCommand({ command }: { command: string }) {
+  const noun = t("sshHostKey.knownHosts.copyNoun");
+  const copy = () =>
+    writeClipboard(command)
+      .then(() => {
+        // toast-policy: no-in-place-surface — the command is on the clipboard
+        toast.success(`Copied ${noun} to clipboard`);
+      })
+      .catch((err: unknown) => {
+        toast.failure({ title: `Couldn't copy ${noun}`, reason: err });
+      });
+  return (
+    <span className="ssh-hostkey-command">
+      <span>{t("sshHostKey.knownHosts.commandLead")}</span>
+      <span className="ssh-hostkey-command__row">
+        <code className="ssh-hostkey-command__code" data-testid="ssh-hostkey-known-hosts-command">
+          {command}
+        </code>
+        <Button
+          iconOnly
+          size="xs"
+          variant="ghost"
+          aria-label={`Copy ${noun}`}
+          data-testid="ssh-hostkey-known-hosts-command-copy"
+          icon={<Copy size={ICON_SIZE.xs} aria-hidden="true" />}
+          onClick={() => void copy()}
+        />
+      </span>
+    </span>
+  );
 }
 
 /**
@@ -64,6 +108,12 @@ function priorKeyLabel(source: HostKeySource | undefined): string {
  * A host that a `known_hosts` `@cert-authority` line covers (`cert_authority`,
  * #7769) gets a neutral note: its administrator uses SSH host certificates,
  * which termiHub does not check yet, so the user compares the fingerprint.
+ *
+ * When the old key comes from `~/.ssh/known_hosts` (#7819), "Replace trusted
+ * key" would be a false promise: termiHub checks known_hosts first and never
+ * writes it, so the prompt returns on every connect. The button then reads
+ * "Remember in termiHub", the hint says termiHub will ask again until that
+ * entry is updated, and it shows a copyable `ssh-keygen -R` for the host.
  *
  * On a jump-host connect the backend says where the host sits on the path
  * (`role`, #6968); a "Via" row then reads "Jump host 1 of 2", so a bastion that
@@ -123,6 +173,9 @@ export function SshHostKeyPrompt() {
   const hasPrior = priorKeys.length > 0;
   const hostPort = current ? `${current.host}:${current.port}` : "";
   const via = hostKeyRoleText(current?.role);
+  // The old key is in ~/.ssh/known_hosts, which termiHub reads first and never
+  // writes: remembering the new key here does not stop the prompt (#7819).
+  const staleKnownHosts = current ? knownHostsHoldsOldKey(current) : false;
 
   const facts: TrustFact[] = current
     ? [
@@ -196,13 +249,22 @@ export function SshHostKeyPrompt() {
       onReject={() => decide(false, false)}
       onAcceptOnce={() => decide(true, false)}
       onAcceptForHost={() => decide(true, true)}
-      changedAcceptForHostLabel="Replace trusted key"
+      changedAcceptForHostLabel={
+        staleKnownHosts ? t("sshHostKey.knownHosts.acceptForHost") : "Replace trusted key"
+      }
       changedHint={
-        <>
-          Verify the new fingerprint matches the one your server administrator reports.
-          &ldquo;Replace trusted key&rdquo; replaces the old key for {hostPort}, so you are not
-          asked again.
-        </>
+        staleKnownHosts && current ? (
+          <>
+            {t("sshHostKey.knownHosts.hint")}
+            <KnownHostsCommand command={knownHostsRemoveCommand(current.host, current.port)} />
+          </>
+        ) : (
+          <>
+            Verify the new fingerprint matches the one your server administrator reports.
+            &ldquo;Replace trusted key&rdquo; replaces the old key for {hostPort}, so you are not
+            asked again.
+          </>
+        )
       }
       modalTestId="ssh-hostkey-prompt"
       rejectTestId="ssh-hostkey-reject"
