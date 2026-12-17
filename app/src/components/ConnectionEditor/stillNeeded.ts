@@ -1,4 +1,5 @@
-import { t, tf } from "@/i18n/catalog";
+import { t } from "@/i18n/catalog";
+import { stillNeededText, type StillNeededField } from "@/components/ui/stillNeeded";
 import type { SettingsSchema } from "@/types/generated/SettingsSchema";
 
 /**
@@ -6,14 +7,6 @@ import type { SettingsSchema } from "@/types/generated/SettingsSchema";
  * not a schema field.
  */
 export const STILL_NEEDED_NAME_KEY = "name";
-
-/** One field the connection editor still needs, with the words it is named by. */
-export interface StillNeededField {
-  /** The schema field key, or {@link STILL_NEEDED_NAME_KEY} for the Name. */
-  key: string;
-  /** How the footer names it ("a name", "host"). */
-  label: string;
-}
 
 /**
  * The fields the connection editor still needs before it can save, in form
@@ -50,5 +43,5 @@ export function connectionStillNeeded(
 ): string | null {
   const fields = connectionStillNeededFields(nameBlank, schemaErrors, schema);
   if (fields.length === 0) return null;
-  return tf("server.editor.missing", { fields: fields.map((f) => f.label).join(", ") });
+  return stillNeededText(fields.map((f) => f.label));
 }

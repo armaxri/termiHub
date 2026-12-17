@@ -3,6 +3,7 @@
  * open it, what others then reach, and what comes out of it. Pure.
  */
 import { whoOf, type Who } from "@/components/ServiceEditor/bindWho";
+import { stillNeededText } from "@/components/ui/stillNeeded";
 import { t, tf } from "@/i18n/catalog";
 import type { PortValue, TunnelType } from "@/types/tunnel";
 import type { HostChoice } from "@/utils/hostChoice";
@@ -184,6 +185,6 @@ export function missingText(
     errors["sshConnectionId"] && t("tunnel.editor.missing.server"),
     config(bind) && t("server.editor.missing.who"),
     errors["name"] && t("server.editor.missing.name"),
-  ].filter(Boolean);
-  return tf("server.editor.missing", { fields: fields.join(", ") });
+  ].filter((f): f is string => Boolean(f));
+  return stillNeededText(fields);
 }

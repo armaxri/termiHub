@@ -106,7 +106,15 @@
   color: var(--color-error);
 }
 
-/* What is missing, or why it cannot run: beside the buttons, in view. */
+/* What is still missing: its own row above the buttons, so they stay one
+   row (#8080). */
+.automation-editor__still-needed {
+  display: flex;
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+/* Why it cannot run: beside the buttons, in view. */
 .automation-editor__footer-note {
   flex: 1;
   min-width: 0;
@@ -756,17 +764,6 @@
   width: 88px;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
-}
-
-/* The step the save hint names, as a link that opens it (#6183, editor-4). */
-.automation-editor__footer-fix {
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  color: var(--text-link);
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 /* ── Key chips (#6212) ───────────────────────────────────────────────── */

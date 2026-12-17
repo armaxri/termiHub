@@ -112,7 +112,7 @@ import { ConnectionTerminalSettings } from "./ConnectionTerminalSettings";
 import { ConnectionAppearanceSettings } from "./ConnectionAppearanceSettings";
 import { AgentExternalFilesSettings } from "./AgentExternalFilesSettings";
 import { connectionStillNeededFields, STILL_NEEDED_NAME_KEY } from "./stillNeeded";
-import { StillNeededMessage } from "./StillNeededMessage";
+import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
 import { deriveConnectionName, uniqueName } from "./derivedName";
 import { TestFailureActions } from "./TestFailureActions";
 import {
@@ -2713,7 +2713,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             kind="info"
             message={
               !blockedShown && !testOutcome && stillNeeded.length > 0 ? (
-                <StillNeededMessage fields={stillNeeded} onGoToField={goToStillNeededField} />
+                <StillNeededMessage
+                  fields={stillNeeded}
+                  onGoToField={goToStillNeededField}
+                  testIdPrefix="connection-editor-still-needed-"
+                />
               ) : null
             }
             testId="connection-editor-still-needed"
