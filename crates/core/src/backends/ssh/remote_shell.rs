@@ -925,7 +925,8 @@ pub fn env_setup_line(shell: RemoteShell, env: &HashMap<String, String>) -> Opti
 /// - PowerShell on Linux/macOS: `$env:DISPLAY='...'` + the `xauth add`, only
 ///   when `xauth` is on the `PATH` (it is a native command there too).
 /// - PowerShell / cmd.exe on Windows: the `DISPLAY` assignment only. Windows
-///   has no `xauth`, so the cookie line is skipped.
+///   has no `xauth`, so the cookie line is skipped; the fallback installs the
+///   cookie in a file instead ([`xauthority_setup_line`], #7763).
 /// - Unknown: nothing (warned).
 ///
 /// A cookie that is not plain hex is never typed (it is generated locally, so
@@ -994,6 +995,30 @@ pub fn x11_setup_lines(shell: RemoteShell, display_num: u32, cookie: Option<&str
         RemoteShell::Unknown => {}
     }
     lines
+}
+
+/// The line that points X11 clients in a Windows shell at the session's own
+/// Xauthority file (#7763), ended with the shell's [`line_ending`], or `None`
+/// for any other shell or a path that cannot be typed literally.
+///
+/// Windows has no `xauth`, so the opt-in X11 fallback writes its fake cookie
+/// into that file over SFTP; only the file's path is typed, never the cookie.
+///
+/// - PowerShell on Windows: `$env:XAUTHORITY='C:\Users\a\.termihub-xauth-…'`.
+/// - cmd.exe: `set "XAUTHORITY=C:\Users\a\.termihub-xauth-…"`; a path with
+///   `"`, `%` or `!` is refused (cmd.exe cannot take it literally).
+pub fn xauthority_setup_line(shell: RemoteShell, path: &str) -> Option<String> {
+    if path.is_empty() || !is_typeable_value(path) {
+        warn!("Xauthority path is not typeable; not typing XAUTHORITY");
+        return None;
+    }
+    let eol = line_ending(shell)?;
+    let line = match shell {
+        RemoteShell::PowerShell => format!("$env:XAUTHORITY={}", powershell_quote(path)),
+        RemoteShell::Cmd => cmd_set("XAUTHORITY", path)?,
+        _ => return None,
+    };
+    Some(format!("{line}{eol}"))
 }
 
 // ── Diagnostic trace of the setup sequence (#4670) ──────────────────────

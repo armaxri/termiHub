@@ -1,7 +1,7 @@
 use serde::Serialize;
 use tauri::{Emitter, Manager, State};
 use termihub_core::backends::ssh::SftpFileBrowser;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::files::off_main::{self, LOCAL_READ_TIMEOUT};
 use crate::files::sftp::sftp_op_error;
@@ -670,7 +670,12 @@ pub async fn drag_out_start(
     start_rx
         .await
         .map_err(|_| TerminalError::InternalError("drag-out start was dropped".to_string()))?
-        .map_err(|e| TerminalError::InternalError(format!("could not start drag: {e}")))?;
+        .map_err(|e| {
+            // Logged as well as returned: the toast alone left no trace in the
+            // app log when every Windows drag-out was refused (#7800).
+            warn!("Native drag-out could not start: {e}");
+            TerminalError::InternalError(format!("could not start drag: {e}"))
+        })?;
     done_rx
         .await
         .map_err(|_| TerminalError::InternalError("drag-out ended without a result".to_string()))
