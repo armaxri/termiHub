@@ -6,7 +6,12 @@ import { Button, ConfirmDialog, Select, TOAST_AVOID_PROPS, toast } from "@/compo
 import { TransferEntryRow } from "@/components/TransferQueue";
 import { useTransferControls } from "@/hooks/useTransferControls";
 import { sessionSupportsTransferQueue } from "@/services/api";
-import { copyBetweenPanes, type PaneCopyRequest, type PaneSide } from "@/services/paneTransfer";
+import {
+  copyBetweenPanes,
+  probeKeepsRawNames,
+  type PaneCopyRequest,
+  type PaneSide,
+} from "@/services/paneTransfer";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { currentConnectionsView } from "@/store/connectionsBridge";
@@ -164,11 +169,14 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       const dest = from === "local" ? remoteListing : local;
       const target = destDir ?? dest.path;
       if (!target) return;
+      // An upload keeps a name that is not valid UTF-8 onto a session that
+      // holds names as bytes (an agent host, #7853).
+      const rawNames = from === "local" && (await probeKeepsRawNames(sessionId));
       let request: PaneCopyRequest = {
         from,
         entries,
         destDir: target,
-        remote: { sessionId, queueCapable },
+        remote: { sessionId, queueCapable, rawNames },
       };
       frontendLog(
         "transfer_view",

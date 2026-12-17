@@ -46,10 +46,10 @@ import {
   uploadLocalFolderToSession,
   type PasteTransport,
 } from "./sessionFolderPaste";
-import { downloadToLocal, uploadLocalFile } from "@/services/paneTransfer";
-import { RemoteNameGuard } from "@/services/remoteNameGuard";
+import { downloadToLocal, probeKeepsRawNames, uploadLocalFile } from "@/services/paneTransfer";
+import { localKeepsRawNames, RemoteNameGuard } from "@/services/remoteNameGuard";
 import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
-import { joinEntryName } from "@/utils/rawPath";
+import { isRawAddress, joinEntryName } from "@/utils/rawPath";
 import { clock } from "@/utils/clock";
 
 /** No attribute op offered — before the capability probe resolves, or on error. */
@@ -284,7 +284,11 @@ export function useSessionFileSystem() {
       // Recorded in the interrupted-paste manifest like a session → local
       // paste (#3983), so a download cut short by a quit is listed and
       // resumable after a restart.
-      const destPath = joinPath(targetDir, folderName);
+      // A folder name that is not valid UTF-8 keeps its bytes where this
+      // computer can hold them (#7853); elsewhere it lands under its text.
+      const destPath = localKeepsRawNames()
+        ? joinEntryName(targetDir, { name: folderName, path: remotePath }, joinPath)
+        : joinPath(targetDir, folderName);
       const download = async (): Promise<void> => {
         await runMaybeTrackedTransfer(
           label,
@@ -352,7 +356,18 @@ export function useSessionFileSystem() {
           }
         };
       const fileName = options?.destName ?? (getBasename(localPath) || "upload");
-      const remote = { sessionId: sessionFileBrowserId, queueCapable: transferQueueCapable };
+      // A local path that is not valid UTF-8 (#7853) keeps the bytes of its
+      // names onto a session that holds names as bytes (an agent host).
+      const raw = isRawAddress(localPath);
+      const rawNames = raw && (await probeKeepsRawNames(sessionFileBrowserId));
+      const remote = {
+        sessionId: sessionFileBrowserId,
+        queueCapable: transferQueueCapable,
+        rawNames,
+      };
+      const destPath = options?.destName
+        ? joinPath(sessionCurrentPath, options.destName)
+        : joinEntryName(sessionCurrentPath, { name: fileName, path: localPath }, joinPath);
       let entry: FileEntry | null = null;
       try {
         entry = await localStat(localPath);
@@ -363,6 +378,10 @@ export function useSessionFileSystem() {
           `stat of ${localPath} failed, uploading as a single file: ${errorMessage(err)}`
         );
       }
+      // Such a name is refused onto a session that would take its lossy text.
+      if (raw && entry && !options?.destName) {
+        RemoteNameGuard.forLocalSource(rawNames).require(entry);
+      }
       // A Retry from the failure toast refreshes the listing too (#7098).
       const refreshIfDone = (done: boolean) => {
         if (done) refreshSession();
@@ -372,7 +391,6 @@ export function useSessionFileSystem() {
         // Recorded in the interrupted-paste manifest like a local → session
         // paste (#3983), so an upload cut short by a quit is listed and
         // resumable after a restart.
-        const destPath = joinPath(sessionCurrentPath, fileName);
         const upload = async (): Promise<boolean> =>
           runMaybeTrackedTransfer(
             `Upload "${fileName}"`,
@@ -385,12 +403,11 @@ export function useSessionFileSystem() {
           );
         ok = await upload();
       } else {
-        const remotePath = joinPath(sessionCurrentPath, fileName);
         ok = await runButtonLeg(
           transferQueueCapable,
           "Upload",
           fileName,
-          noClobber(() => uploadLocalFile(remote, localPath, remotePath, overwrite)),
+          noClobber(() => uploadLocalFile(remote, localPath, destPath, overwrite)),
           refreshIfDone
         );
       }
@@ -606,6 +623,9 @@ export function useSessionFileSystem() {
         destRemoteCopy,
         destSftp: sftpCapable,
         destQueueCapable: transferQueueCapable,
+        // A local name that is not valid UTF-8 is uploaded by its bytes onto
+        // a session that holds names as bytes (#7853).
+        destRawNames: srcSession === null && (await probeKeepsRawNames(destSession)),
         // Only a confirmed Replace writes over a file (#7734).
         overwrite: !!options?.overwrite,
       };
@@ -616,6 +636,10 @@ export function useSessionFileSystem() {
         // joined onto the destination (#7293).
         if (transport.sourceMode === "session") {
           RemoteNameGuard.forRemoteDestination(srcSession === destSession).require(clipEntry);
+        } else if (isRawAddress(clipEntry.path)) {
+          // A local name that is not valid UTF-8 only onto a session that
+          // holds names as bytes (#7853).
+          RemoteNameGuard.forLocalSource(transport.destRawNames).require(clipEntry);
         }
         // A name that is not valid UTF-8 keeps its bytes (#7842).
         const destPath = joinEntryName(destDir, clipEntry, joinPath);

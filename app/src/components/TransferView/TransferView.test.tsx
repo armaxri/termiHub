@@ -28,7 +28,10 @@ vi.mock("@/utils/platform", async (importOriginal) => {
   return { ...actual, isMac: () => platform.mac || actual.isMac() };
 });
 
-const engine = vi.hoisted(() => ({ copyBetweenPanes: vi.fn() }));
+const engine = vi.hoisted(() => ({
+  copyBetweenPanes: vi.fn(),
+  probeKeepsRawNames: vi.fn(async () => false),
+}));
 vi.mock("@/services/paneTransfer", () => engine);
 
 const transfers = vi.hoisted(() => ({ queue: {} as Record<string, TransferEntry> }));
@@ -249,10 +252,33 @@ describe("TransferView", () => {
       from: "local",
       entries: [LOCAL["/home/me"][2]],
       destDir: "/srv/app",
-      remote: { sessionId: "s1", queueCapable: true },
+      remote: { sessionId: "s1", queueCapable: true, rawNames: false },
     });
     // The destination is re-listed once the copy finished.
     expect(api.sessionListFiles).toHaveBeenLastCalledWith("s1", "/srv/app");
+  });
+
+  it("uploads names that are not valid UTF-8 by their bytes onto an agent host (#7853)", async () => {
+    engine.probeKeepsRawNames.mockResolvedValueOnce(true);
+    // The virtualized panes' known flushSync warning (#3897) would push this
+    // file over its console budget; anything else still reaches the console.
+    const error = console.error;
+    const quiet = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      if (!String(args[0]).includes("flushSync was called")) error(...args);
+    });
+    try {
+      await render({ remoteTabId: "tab-ssh" });
+      await click("transfer-pane-local-row-b.txt");
+      await click("transfer-view-copy-to-remote");
+      expect(engine.probeKeepsRawNames).toHaveBeenCalledWith("s1");
+      expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
+        expect.objectContaining({
+          remote: { sessionId: "s1", queueCapable: true, rawNames: true },
+        })
+      );
+    } finally {
+      quiet.mockRestore();
+    }
   });
 
   it("confirms before replacing an item that exists at the destination", async () => {

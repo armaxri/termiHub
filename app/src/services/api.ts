@@ -2897,6 +2897,17 @@ export async function sessionSupportsTransferQueue(sessionId: string): Promise<b
 }
 
 /**
+ * Report whether a session's files take a name that is not valid UTF-8 by its
+ * bytes (#7853): `true` for an agent-hosted local session (the agent host's
+ * own filesystem), `false` for SFTP, FTP, Docker, WSL and an unknown session.
+ * An upload keeps such a name only onto a session that does; otherwise it is
+ * skipped and reported.
+ */
+export async function sessionKeepsRawNames(sessionId: string): Promise<boolean> {
+  return await invoke<boolean>("session_keeps_raw_names", { sessionId });
+}
+
+/**
  * Report whether a session can be either end of a streamed session-to-session
  * copy ({@link sessionCopyRemote}): `true` for an SFTP- or Docker-backed
  * session and for an agent-hosted session whose agent serves ranged slices

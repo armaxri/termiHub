@@ -50,6 +50,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import {
   copyPaneFolder,
+  probeKeepsRawNames,
   probePaneRemote,
   uploadLocalFile,
   type PaneRemote,
@@ -112,6 +113,12 @@ export interface PasteTransport {
   destSftp: boolean;
   /** The destination session drives the rich transfer queue (SFTP/FTP/Docker). */
   destQueueCapable: boolean;
+  /**
+   * The destination session holds names as bytes (an agent host, #7853), so
+   * a local name that is not valid UTF-8 is uploaded by its bytes. Absent:
+   * such a name is skipped and reported.
+   */
+  destRawNames?: boolean;
   /**
    * Continue an interrupted folder paste (#3630): skip every file the
    * destination already holds with the same size, and never take the
@@ -187,7 +194,7 @@ export async function pasteFileLeg(
   // ranged slices) session, a blocking byte round-trip otherwise.
   // A continued paste rewrites the files it left partly copied (#7734).
   return uploadLocalFile(
-    { sessionId: t.destSession, queueCapable: t.destQueueCapable },
+    { sessionId: t.destSession, queueCapable: t.destQueueCapable, rawNames: t.destRawNames },
     srcPath,
     destPath,
     !!(t.overwrite || t.continueExisting),
@@ -281,7 +288,9 @@ async function snapshotSource(
   for (const entry of entries) {
     // A session's names are remote: one that is not a safe path component is
     // skipped (and reported) rather than joined onto the destination (#7293).
-    if (t.sourceMode === "session" && !guards.nameGuard.accept(entry)) continue;
+    // A local name that is not valid UTF-8 is too, unless the destination
+    // holds names as bytes (#7853).
+    if (!guards.nameGuard.accept(entry)) continue;
     // A link to a folder is never followed (#7723): it is skipped and reported.
     if (isLinkedFolder(entry)) {
       guards.walk.skipLink(entry);
@@ -360,7 +369,10 @@ export async function pasteFolderTree(
   // Cross-session, byte-based, or local→session: recreate the directory on the
   // destination, then copy each child — recursing into subdirectories.
   await checkSessionPaste(t, srcDir, destPath);
-  const nameGuard = RemoteNameGuard.forRemoteDestination(isSameSession(t));
+  const nameGuard =
+    t.sourceMode === "local"
+      ? RemoteNameGuard.forLocalSource(!!t.destRawNames)
+      : RemoteNameGuard.forRemoteDestination(isSameSession(t));
   const walk = new FolderWalkGuard();
   let sourceKept = false;
   try {
@@ -611,18 +623,20 @@ export async function retryInterruptedFolderPaste(paste: InterruptedFolderPaste)
   const local = !paste.source.sessionId;
   const srcSession = local ? null : resolveLiveSession(paste.source);
   if (!local && !srcSession) throw new FolderPasteEndpointUnavailable(paste.source);
-  const [destSftp, destRemoteCopy, srcRemoteCopy, destQueueCapable] = await Promise.all([
-    probeSftp(destSession),
-    probeRemoteCopy(destSession),
-    srcSession ? probeRemoteCopy(srcSession) : Promise.resolve(false),
-    withLoggedFallback(
-      sessionSupportsTransferQueue(destSession),
-      false,
-      "folder_paste",
-      `probe transfer-queue support of session ${destSession}`,
-      "debug"
-    ),
-  ]);
+  const [destSftp, destRemoteCopy, srcRemoteCopy, destQueueCapable, destRawNames] =
+    await Promise.all([
+      probeSftp(destSession),
+      probeRemoteCopy(destSession),
+      srcSession ? probeRemoteCopy(srcSession) : Promise.resolve(false),
+      withLoggedFallback(
+        sessionSupportsTransferQueue(destSession),
+        false,
+        "folder_paste",
+        `probe transfer-queue support of session ${destSession}`,
+        "debug"
+      ),
+      local ? probeKeepsRawNames(destSession) : Promise.resolve(false),
+    ]);
   const t: PasteTransport = {
     operation: paste.operation,
     sourceMode: local ? "local" : "session",
@@ -632,6 +646,7 @@ export async function retryInterruptedFolderPaste(paste: InterruptedFolderPaste)
     destRemoteCopy,
     destSftp,
     destQueueCapable,
+    destRawNames,
     continueExisting: true,
   };
   return pasteFolderRecorded(t, paste.source.path, paste.destination.path);

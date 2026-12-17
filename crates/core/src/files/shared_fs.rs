@@ -63,11 +63,34 @@ impl FilesystemId {
         }
     }
 
+    /// Whether this filesystem holds a name as bytes and takes a raw address
+    /// for it (#7853, [`crate::files::raw_path`]), so a name that is not
+    /// valid UTF-8 can be written there by its bytes: the agent host's own
+    /// filesystem (the agent decodes raw addresses), and this desktop's on
+    /// Unix. Every other backend decodes names lossily or as text (SFTP, FTP,
+    /// Docker, WSL), so such a name is skipped instead. An agent host on
+    /// Windows refuses a raw address, and an agent that predates raw paths
+    /// fails on its NUL; neither acts on another file.
+    pub fn keeps_raw_names(&self) -> bool {
+        match self {
+            Self::Local => LOCAL_NAMES_ARE_BYTES,
+            Self::Agent { backend, .. } => matches!(**backend, Self::Local),
+            Self::Ssh(_) | Self::Ftp { .. } | Self::Docker { .. } => false,
+        }
+    }
+
     /// The SSH server of `config`, or `None` when it names none.
     pub fn ssh(config: &SshConfig) -> Option<Self> {
         SshServerId::of(config).map(Self::Ssh)
     }
 }
+
+/// Whether this desktop's names are bytes: on Unix; a Windows name is UTF-16.
+#[cfg(unix)]
+const LOCAL_NAMES_ARE_BYTES: bool = true;
+/// Whether this desktop's names are bytes: on Unix; a Windows name is UTF-16.
+#[cfg(not(unix))]
+const LOCAL_NAMES_ARE_BYTES: bool = false;
 
 /// Whether two ends that may have an identity surely reach one filesystem.
 pub fn same_filesystem(a: Option<&FilesystemId>, b: Option<&FilesystemId>) -> bool {
@@ -274,6 +297,29 @@ mod tests {
             auth_method: "password".to_string(),
             ..SshConfig::default()
         }
+    }
+
+    #[test]
+    fn only_the_agent_host_and_a_unix_desktop_keep_raw_names() {
+        assert!(FilesystemId::agent_host("a1").keeps_raw_names());
+        assert_eq!(FilesystemId::Local.keeps_raw_names(), cfg!(unix));
+        let ssh_fs = FilesystemId::ssh(&ssh("build.example", 22, "ci")).expect("ssh");
+        assert!(!ssh_fs.keeps_raw_names());
+        let through_agent = FilesystemId::Agent {
+            agent_id: "a1".to_string(),
+            backend: Box::new(ssh_fs),
+        };
+        assert!(!through_agent.keeps_raw_names(), "an SFTP listing is lossy");
+        let docker = FilesystemId::Docker {
+            container_id: "c".to_string(),
+        };
+        assert!(!docker.keeps_raw_names());
+        let ftp = FilesystemId::Ftp {
+            host: "h".to_string(),
+            port: 21,
+            user: "u".to_string(),
+        };
+        assert!(!ftp.keeps_raw_names());
     }
 
     #[test]

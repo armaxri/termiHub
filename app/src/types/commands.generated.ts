@@ -1029,6 +1029,7 @@ export interface Commands {
   };
   session_has_exec_capability: { args: { sessionId: string }; result: boolean };
   session_input_hidden: { args: { sessionId: string }; result: null | boolean };
+  session_keeps_raw_names: { args: { sessionId: string }; result: boolean };
   session_list_files: { args: { sessionId: string; path: string }; result: Array<FileEntry> };
   session_list_files_page: {
     args: { sessionId: string; path: string; cursor: null | string };

@@ -669,6 +669,22 @@ mod tests {
         assert_eq!(parsed, entry);
     }
 
+    /// A path that is not valid UTF-8 is persisted as its raw address
+    /// (#7853): the NUL it starts with is escaped in the JSON and comes back
+    /// as it was, so a relaunch opens the same file. The format is unchanged.
+    #[test]
+    fn a_raw_address_path_round_trips() {
+        use termihub_core::files::raw_path::address_of_bytes;
+        let mut entry = sample("t1", PersistedTransferStatus::Paused);
+        entry.session_id = crate::files::transfer::local::LOCAL_TRANSFER_SESSION.to_string();
+        entry.remote_path = address_of_bytes(b"/src/caf\xE9.iso");
+        entry.local_path = Some(address_of_bytes(b"/dest/caf\xE9.iso"));
+        let json = serde_json::to_string(&entry).unwrap();
+        assert!(json.contains("\\u0000raw:"), "{json}");
+        let parsed: PersistedTransfer = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, entry);
+    }
+
     /// The source mtime (#3572) round-trips, and a legacy record written
     /// before the field existed still loads (without it) and re-serializes
     /// without the key, so the on-disk format is unchanged for it.

@@ -39,6 +39,12 @@
 //! matching `std::fs::copy` (which the direct path uses);
 //! like `std::fs::copy`, the modification time is not preserved.
 //!
+//! **Paths that are not valid UTF-8.** `src` and `dest` are addresses: a path
+//! that is not valid UTF-8 comes as its raw address (#7853,
+//! [`crate::files::raw_path`]) and is decoded into its bytes wherever a file
+//! is opened, so such a file gets a queue row, progress and resume like any
+//! other. Its partial is built on the destination's bytes.
+//!
 //! **Direct-copy threshold.** A file at or below [`DIRECT_COPY_MAX_BYTES`] is
 //! copied directly (see [`should_queue_local_copy`]): it finishes faster than a
 //! queue row could render, so tracking it would only add noise. A directory is
@@ -53,11 +59,13 @@ use tracing::debug;
 
 use crate::files::copy::{run_chunked_copy, ChunkedCopyOutcome, CopyPhase};
 
+use crate::files::raw_path::{address_of, display_path};
+
 use super::attempt::{
     apply_resume_gate, close_writer, drive_transfer, emit, guard_stall, local_fingerprint,
-    local_partial_size, map_copy_outcome, open_local_dest, open_local_read, rehydrate_start_offset,
-    settle_attempt, stop_reason, AttemptOutcome, AttemptsResult, ProgressReporter, ResumeCursor,
-    StopReason, STALL_TIMEOUT,
+    local_fs_path, local_partial_size, map_copy_outcome, open_local_dest, open_local_read,
+    rehydrate_start_offset, settle_attempt, stop_reason, AttemptOutcome, AttemptsResult,
+    ProgressReporter, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
@@ -108,9 +116,16 @@ fn copy_error(phase: CopyPhase, e: std::io::Error) -> LocalTransferError {
 /// Lives in the destination's own directory (so the rename never crosses a
 /// filesystem) and carries a tag from `transfer_id`, so two copies to the same
 /// name never share a temp file while a relaunched transfer (same id) finds its
-/// own partial again.
+/// own partial again. A raw address `dest` (#7853) gets a partial beside the
+/// path it names, built on its bytes.
 pub fn partial_path(dest: &str, transfer_id: &str) -> PathBuf {
-    crate::files::partial::partial_path(Path::new(dest), transfer_id)
+    crate::files::partial::partial_path(&fs_path_or_as_is(dest), transfer_id)
+}
+
+/// The filesystem path `path` stands for; a raw address that does not decode
+/// stays as given, so opening it fails instead of naming another file.
+fn fs_path_or_as_is(path: &str) -> PathBuf {
+    local_fs_path(path).unwrap_or_else(|_| PathBuf::from(path))
 }
 
 /// Make sure the destination's parent directory exists (as `copy_sync` does).
@@ -142,6 +157,8 @@ async fn finalize(
         .map_err(|e| io("reopen temp file", e))?;
     file.sync_all().await.map_err(|e| io("sync temp file", e))?;
     drop(file);
+    let src = local_fs_path(src).map_err(|e| io("read source permissions", e))?;
+    let dest_path = local_fs_path(dest).map_err(|e| io("move temp file into place", e))?;
     let perms = tokio::fs::metadata(src)
         .await
         .map_err(|e| io("read source permissions", e))?
@@ -150,15 +167,15 @@ async fn finalize(
         .await
         .map_err(|e| io("apply source permissions", e))?;
     if !handle.no_clobber() {
-        return tokio::fs::rename(part, dest)
+        return tokio::fs::rename(part, &dest_path)
             .await
             .map_err(|e| io("move temp file into place", e));
     }
-    crate::files::partial::promote_new(part, Path::new(dest))
+    crate::files::partial::promote_new(part, &dest_path)
         .await
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::AlreadyExists {
-                LocalTransferError::Io(handle.refuse_existing(dest))
+                LocalTransferError::Io(handle.refuse_existing(&display_path(dest)))
             } else {
                 io("move temp file into place", e)
             }
@@ -193,8 +210,8 @@ where
             .await
             .map_err(|e| LocalTransferError::Io(format!("create temp file: {e}")))?;
     }
-    let part_str = part.to_string_lossy();
-    let mut writer = open_local_dest(&part_str, offset)
+    // The partial's own address: its folder may not be valid UTF-8 (#7853).
+    let mut writer = open_local_dest(&address_of(part), offset)
         .await
         .map_err(|e| LocalTransferError::Io(format!("open temp file: {e}")))?;
     let outcome = run_chunked_copy(
@@ -230,7 +247,7 @@ async fn gate_resume(
     let present = if cursor.offset == 0 {
         None
     } else {
-        local_partial_size(&part.to_string_lossy(), cursor.offset).await
+        local_partial_size(&address_of(part), cursor.offset).await
     };
     apply_resume_gate(cursor, handle, sink, current, present, BACKEND);
 }
@@ -419,6 +436,26 @@ mod tests {
             p,
             Path::new("//wsl$/Ubuntu/home/u/.a.bin.abcdef12.termihub-part")
         );
+    }
+
+    #[test]
+    fn partial_path_of_a_raw_address_is_built_on_its_bytes() {
+        use crate::files::raw_path::{address_of_bytes, raw_bytes};
+        let dest = address_of_bytes(b"/data/caf\xE9/big.iso");
+        let part = partial_path(&dest, "3f2a-9b1c-77de-0000");
+        // `address_of` gives the partial's bytes back, so they are compared
+        // without asking the OS.
+        let part_address = address_of(&part);
+        if cfg!(unix) {
+            assert_eq!(
+                raw_bytes(&part_address).as_deref(),
+                Some(&b"/data/caf\xE9/.big.iso.3f2a9b1c.termihub-part"[..])
+            );
+        } else {
+            // Off Unix a raw address decodes to nothing: it stays as given,
+            // and opening it fails.
+            assert!(part.to_string_lossy().contains("termihub-part"));
+        }
     }
 
     #[test]
@@ -696,6 +733,80 @@ mod tests {
         assert!(reg.cancel("missing-1"));
         task.await.expect("join");
         assert_eq!(handle.state().tag(), TransferStateTag::Cancelled);
+    }
+
+    /// A path whose name is not valid UTF-8, given to the executor as its raw
+    /// address (#7853). Linux only: APFS refuses such a name.
+    #[cfg(target_os = "linux")]
+    fn raw_child(dir: &Path, name: &[u8]) -> (PathBuf, String) {
+        use std::os::unix::ffi::OsStrExt;
+        let path = dir.join(std::ffi::OsStr::from_bytes(name));
+        let address = address_of(&path);
+        assert!(crate::files::raw_path::is_raw_address(&address));
+        (path, address)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn executor_copies_a_raw_named_file_by_its_bytes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = content(CHUNK_SIZE * 2 + 9);
+        let (src, src_address) = raw_child(dir.path(), b"caf\xE9.bin");
+        std::fs::write(&src, &data).expect("write");
+        // Its lossy twin must stay untouched.
+        let twin = dir.path().join("caf\u{FFFD}.copy.bin");
+        std::fs::write(&twin, b"twin").expect("twin");
+        let (dest, dest_address) = raw_child(dir.path(), b"caf\xE9.copy.bin");
+        let reg = TransferRegistry::new();
+        let handle = enqueue(&reg, "raw-1", &dest_address, 0);
+        let (sink, phases) = recording_sink();
+
+        run_local_transfer(
+            src_address,
+            dest_address.clone(),
+            handle.clone(),
+            reg,
+            sink,
+            0,
+        )
+        .await;
+
+        assert_eq!(handle.state().tag(), TransferStateTag::Completed);
+        assert_eq!(std::fs::read(&dest).expect("read"), data);
+        assert_eq!(std::fs::read(&twin).expect("twin"), b"twin");
+        assert!(!partial_path(&dest_address, "raw-1").exists());
+        assert_eq!(
+            phases.lock().expect("lock").last(),
+            Some(&TransferPhase::Done)
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn executor_resumes_a_raw_named_copy_from_its_partial() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = content(CHUNK_SIZE * 2);
+        let (src, src_address) = raw_child(dir.path(), b"src\xFF.bin");
+        std::fs::write(&src, &data).expect("write");
+        let (folder, _) = raw_child(dir.path(), b"out\xFE");
+        std::fs::create_dir(&folder).expect("mkdir");
+        let (dest, dest_address) = raw_child(&folder, b"dst.bin");
+        let reg = TransferRegistry::new();
+        let handle = enqueue(&reg, "raw-2", &dest_address, data.len() as u64);
+        // The partial sits in the raw folder, beside the destination.
+        let part = partial_path(&dest_address, "raw-2");
+        assert_eq!(part.parent(), Some(folder.as_path()));
+        std::fs::write(&part, vec![b'X'; 1000]).expect("part");
+
+        let (sink, _) = recording_sink();
+        run_local_transfer(src_address, dest_address, handle, reg, sink, 1000).await;
+
+        let out = std::fs::read(&dest).expect("read");
+        assert!(
+            out[..1000].iter().all(|&b| b == b'X'),
+            "appended to the partial"
+        );
+        assert_eq!(&out[1000..], &data[1000..]);
     }
 
     /// Poll `cond` (yielding to the executor) until it holds, bounded.

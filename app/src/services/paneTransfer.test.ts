@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   localMkdir: vi.fn(),
   localListDir: vi.fn(),
   sessionSupportsTransferQueue: vi.fn(),
+  sessionKeepsRawNames: vi.fn(async () => false),
   sessionCreateSymlink: vi.fn(),
   localCreateSymlink: vi.fn(),
 }));
@@ -295,11 +296,20 @@ describe("shared per-leg helpers (#3563)", () => {
 
   it("probePaneRemote reads the queue capability, a failed probe meaning byte-based", async () => {
     api.sessionSupportsTransferQueue.mockResolvedValueOnce(true);
-    expect(await probePaneRemote("s9")).toEqual({ sessionId: "s9", queueCapable: true });
+    expect(await probePaneRemote("s9")).toEqual({
+      sessionId: "s9",
+      queueCapable: true,
+      rawNames: false,
+    });
     api.sessionSupportsTransferQueue.mockRejectedValueOnce(new Error("gone"));
+    api.sessionKeepsRawNames.mockRejectedValueOnce(new Error("old"));
     const entries: LogEntry[] = [];
     const unsubscribe = onFrontendLog((e) => entries.push(e));
-    expect(await probePaneRemote("s9")).toEqual({ sessionId: "s9", queueCapable: false });
+    expect(await probePaneRemote("s9")).toEqual({
+      sessionId: "s9",
+      queueCapable: false,
+      rawNames: false,
+    });
     unsubscribe();
     // The byte-based fallback leaves a trace (#4520).
     expect(entries.map((e) => e.message)).toContain(
@@ -684,5 +694,72 @@ describe("no-clobber unless Replace was confirmed (#7734)", () => {
   it("seeds a drag-out staging download that may replace its own staging file", async () => {
     await startQueuedDownload("s1", "/r/b", "/tmp/stage/b", true, undefined, false);
     expect(overwriteOf(api.sessionDownload)).toEqual([true]);
+  });
+});
+
+/**
+ * Names that are not valid UTF-8 cross between this computer and an agent
+ * host by their bytes (#7853): the local path travels as a raw address
+ * through the transfer queue, and the destination is joined on the bytes.
+ */
+describe("names that are not valid UTF-8 between this computer and an agent (#7853)", () => {
+  /** `/l/up/caf\xE9.bin` and `/r/up/caf\xE9.bin` as raw addresses. */
+  const LOCAL_RAW = "\u0000raw:L2wvdXAvY2Fm6S5iaW4";
+  const REMOTE_RAW = "\u0000raw:L3IvdXAvY2Fm6S5iaW4";
+  const rawEntry = (path: string): FileEntry =>
+    ({
+      name: "caf�.bin",
+      path,
+      rawPath: path.slice("\u0000raw:".length),
+      undecodableName: true,
+      isDirectory: false,
+      size: 1,
+      modified: "",
+    }) as FileEntry;
+
+  beforeEach(() => {
+    platform.windows = false;
+    platform.mac = false;
+  });
+
+  it("uploads such a name by its bytes, through the queue, onto an agent host", async () => {
+    api.localListDir.mockResolvedValue([rawEntry(LOCAL_RAW), named("/l/up", "ok.txt")]);
+    await copyPaneEntry("local", dir("/l/up"), "/r", { ...queued, rawNames: true });
+    expect(api.sessionUpload.mock.calls.map((c) => [c[1], c[2]])).toEqual([
+      [LOCAL_RAW, REMOTE_RAW],
+      ["/l/up/ok.txt", "/r/up/ok.txt"],
+    ]);
+    expect(api.sessionUploadLocalFile).not.toHaveBeenCalled();
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("skips and reports such a name onto a session that does not keep bytes", async () => {
+    api.localListDir.mockResolvedValue([rawEntry(LOCAL_RAW), named("/l/up", "ok.txt")]);
+    await copyPaneEntry("local", dir("/l/up"), "/r", queued);
+    expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual(["/r/up/ok.txt"]);
+    expect(ui.toast.failure.mock.calls[0][0].details).toEqual([
+      "/l/up/caf�.bin: the name is not valid text (UTF-8) on its system",
+    ]);
+  });
+
+  it("downloads such a name by its bytes, through the queue, onto Linux", async () => {
+    api.sessionListFiles.mockImplementation(async (_s: string, path: string) =>
+      path === "/r/up" ? [rawEntry(REMOTE_RAW)] : []
+    );
+    await copyPaneEntry("remote", dir("/r/up"), "/l", queued);
+    expect(api.sessionDownload.mock.calls.map((c) => [c[1], c[2]])).toEqual([
+      [REMOTE_RAW, LOCAL_RAW],
+    ]);
+    expect(api.sessionDownloadToLocalFile).not.toHaveBeenCalled();
+  });
+
+  it("skips such a name on a download onto a Mac, whose disk refuses it", async () => {
+    platform.mac = true;
+    api.sessionListFiles.mockImplementation(async (_s: string, path: string) =>
+      path === "/r/up" ? [rawEntry(REMOTE_RAW)] : []
+    );
+    await copyPaneEntry("remote", dir("/r/up"), "/l", queued);
+    expect(api.sessionDownload).not.toHaveBeenCalled();
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
   });
 });

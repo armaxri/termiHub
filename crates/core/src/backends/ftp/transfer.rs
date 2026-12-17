@@ -277,6 +277,8 @@ where
     P: FnMut(u64) + Send,
     S: Fn() -> Option<StopReason> + Send,
 {
+    // A local path that is not valid UTF-8 comes as its raw address (#7853).
+    let local_path = crate::files::raw_path::fs_path(local_path)?;
     // Resume appends to the existing partial; a fresh transfer truncates.
     let mut local = if offset > 0 {
         let mut f = tokio::fs::OpenOptions::new()
@@ -341,7 +343,7 @@ where
     P: FnMut(u64) + Send,
     S: Fn() -> Option<StopReason> + Send,
 {
-    let mut local = tokio::fs::File::open(local_path).await?;
+    let mut local = tokio::fs::File::open(crate::files::raw_path::fs_path(local_path)?).await?;
     if offset > 0 {
         local.seek(SeekFrom::Start(offset)).await?;
     }
