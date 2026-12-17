@@ -11,6 +11,7 @@ import {
 import "./row.css";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import { announceReorder, dropReorderMove, type ReorderMove } from "@/hooks/useListReorder";
+import { DropFocusBridge, useDropFocus } from "@/hooks/useDropFocus";
 
 /**
  * The pointer distance before a press becomes a drag, the same in every list.
@@ -63,20 +64,24 @@ export function ReorderList({
   children,
 }: ReorderListProps) {
   const sensors = useReorderSensors();
+  // A drop that hides the focused row keeps focus in the list (#7991).
+  const dropFocus = useDropFocus();
   // The dragged row, for the preview under the pointer (the one look of
   // `.ui-drag-preview`, as the connection tree shows it).
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
+      dropFocus.onDragStart(event);
       const dragType = event.active.data.current?.type as string | undefined;
       const shown = dragType === type || (!!dragType && !!previewTypes?.includes(dragType));
       setDraggingId(shown ? String(event.active.id) : null);
     },
-    [type, previewTypes]
+    [type, previewTypes, dropFocus]
   );
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       setDraggingId(null);
+      dropFocus.onDragEnd(event);
       const { active, over } = event;
       if (!over) return;
       if (onDrop?.(event)) return;
@@ -86,7 +91,7 @@ export function ReorderList({
       onReorder(move);
       announceReorder(nameOf(String(active.id)), move.newIndex + 1, items.length);
     },
-    [type, items, onReorder, nameOf, onDrop]
+    [type, items, onReorder, nameOf, onDrop, dropFocus]
   );
   return (
     <DndContext
@@ -94,11 +99,15 @@ export function ReorderList({
       collisionDetection={pointerWithin}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
-      onDragCancel={() => setDraggingId(null)}
+      onDragCancel={() => {
+        dropFocus.onDragCancel();
+        setDraggingId(null);
+      }}
       // dnd-kit's drag instructions and live region go to the body: inside the
       // list (a role="tree") they would be children a tree may not have.
       accessibility={{ container: typeof document === "undefined" ? undefined : document.body }}
     >
+      <DropFocusBridge dropFocus={dropFocus} />
       {children}
       <DragOverlay>
         {draggingId !== null ? (
