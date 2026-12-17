@@ -21,7 +21,7 @@ export interface SettingDefaultState {
 }
 
 /** Whether a stored value follows `defaultValue`: unset, or equal to it. */
-export function followsDefault<T>(value: T | undefined, defaultValue: T): boolean {
+function followsDefault<T>(value: T | undefined, defaultValue: T): boolean {
   return value === undefined || value === defaultValue;
 }
 
