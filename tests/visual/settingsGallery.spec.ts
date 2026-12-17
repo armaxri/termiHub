@@ -174,6 +174,11 @@ const STATES = {
     "See which terminal settings still follow their default and which were changed (#7893).",
   "terminal--changed": "Undo one changed setting without resetting everything (#7893).",
   "general--defaults": "See whether the default shell and log level were changed (#7893).",
+  "safety--defaults": "See that every confirmation and warning is still at its default (#7897).",
+  "safety--changed": "Turn one switched-off warning back on without hunting for it (#7897).",
+  "x-server--changed":
+    "See that the X server is no longer provided as shipped, and undo it (#7897).",
+  "updates--changed": "Turn automatic update checks back on after switching them off (#7897).",
   "accessibility--page":
     "Stop the cursor blinking, or find where the text size and theme are set (#6559).",
   "editor--page": "Change how the built-in editor shows and saves files.",
@@ -474,6 +479,42 @@ for (const viewport of WINDOWS) {
         );
         await page.locator(id("settings-cursor-style")).scrollIntoViewIfNeeded();
         await shot(page, "terminal--changed");
+      });
+
+      test("default markers on the remaining pages (#7897)", async ({ page }) => {
+        await boot(page, theme, "safety-prompts");
+        for (const field of ["confirm-close-attached-tab", "warn-multi-line-paste"]) {
+          await expect(page.locator(id(`settings-${field}-default`))).toHaveText("Default");
+        }
+        await shot(page, "safety--defaults");
+      });
+
+      test("reset on the remaining pages (#7897)", async ({ page }) => {
+        await boot(page, theme, "safety-prompts", {
+          settingsOverrides: {
+            warnMultiLinePaste: false,
+            confirmUndoableDelete: false,
+            provideXServerAutomatically: true,
+            stopXServerWhenIdle: false,
+            updates: { autoCheck: false },
+          },
+        });
+        for (const field of ["warn-multi-line-paste", "confirm-undoable-delete"]) {
+          await expect(page.locator(id(`settings-${field}-reset`))).toHaveText("Reset to default");
+        }
+        await page.locator(id("settings-warn-multi-line-paste")).scrollIntoViewIfNeeded();
+        await shot(page, "safety--changed");
+        const toggle = page.locator(id("settings-navgroup-advanced-toggle"));
+        if (await toggle.isVisible()) await toggle.click();
+        await open(page, "x-server");
+        await expect(page.locator(id("settings-stop-x-server-idle-reset"))).toHaveText(
+          "Reset to default"
+        );
+        await shot(page, "x-server--changed");
+        await open(page, "updates");
+        await expect(page.locator(id("update-auto-check-reset"))).toHaveText("Reset to default");
+        await page.locator(id("update-auto-check")).scrollIntoViewIfNeeded();
+        await shot(page, "updates--changed");
       });
 
       test("accessibility, editor and keyboard", async ({ page }) => {
