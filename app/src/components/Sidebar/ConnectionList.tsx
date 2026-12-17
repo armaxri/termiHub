@@ -2515,10 +2515,7 @@ export function ConnectionList() {
           )}
           <DragOverlay>
             {draggingFolder ? (
-              <div
-                className="connection-tree__drag-overlay"
-                data-testid="connection-tree-folder-drag-overlay"
-              >
+              <div className="ui-drag-preview" data-testid="connection-tree-folder-drag-overlay">
                 <FolderIcon
                   iconColor={draggingFolder.iconColor}
                   iconEmoji={draggingFolder.iconEmoji}
@@ -2535,11 +2532,11 @@ export function ConnectionList() {
                 )}
               </div>
             ) : draggingSelectionCount > 1 ? (
-              <div className="connection-tree__drag-overlay">
+              <div className="ui-drag-preview">
                 <span>{draggingSelectionCount} connections</span>
               </div>
             ) : draggingConnection ? (
-              <div className="connection-tree__drag-overlay">
+              <div className="ui-drag-preview">
                 <ConnectionIcon
                   config={draggingConnection.config}
                   customIcon={draggingConnection.icon}
@@ -2550,7 +2547,7 @@ export function ConnectionList() {
                 <span>{draggingConnection.name}</span>
               </div>
             ) : draggingAgentDef ? (
-              <div className="connection-tree__drag-overlay">
+              <div className="ui-drag-preview">
                 <ConnectionIcon
                   config={{
                     type: "remote-session",
@@ -2564,7 +2561,7 @@ export function ConnectionList() {
                 <span>{draggingAgentDef.name}</span>
               </div>
             ) : draggingAgentName ? (
-              <div className="connection-tree__drag-overlay">
+              <div className="ui-drag-preview">
                 <Server size={ICON_SIZE.sm} />
                 <span>{draggingAgentName}</span>
               </div>

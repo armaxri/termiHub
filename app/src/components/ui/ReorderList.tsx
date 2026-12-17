@@ -1,5 +1,14 @@
-import React, { useCallback } from "react";
-import { DndContext, pointerWithin, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import React, { useCallback, useState } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import "./row.css";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import { announceReorder, dropReorderMove, type ReorderMove } from "@/hooks/useListReorder";
 
@@ -8,7 +17,7 @@ import { announceReorder, dropReorderMove, type ReorderMove } from "@/hooks/useL
  * One object for every render (#6585): dnd-kit memoises a sensor on its
  * options' identity, and a new sensor would re-render every draggable row.
  */
-export const REORDER_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
+const REORDER_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
 
 /** The drag sensors every reorderable list uses. */
 export function useReorderSensors() {
@@ -24,8 +33,10 @@ export interface ReorderListProps {
   items: readonly { id: string }[];
   /** Apply and persist a move (the list's `reorder*(oldIndex, newIndex)`). */
   onReorder: (move: ReorderMove) => void;
-  /** The item's name, for the screen-reader announcement after a drop. */
-  nameOf?: (id: string) => string;
+  /** The item's name: the drag preview shows it, and a screen reader hears it after a drop. */
+  nameOf: (id: string) => string;
+  /** The item's icon in the drag preview, as the row shows it. */
+  iconOf?: (id: string) => React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -33,17 +44,33 @@ export interface ReorderListProps {
  * The drag context of a flat reorderable list: dropping a row on a sibling
  * moves it there, through `onReorder`.
  */
-export function ReorderList({ type, items, onReorder, nameOf, children }: ReorderListProps) {
+export function ReorderList({
+  type,
+  items,
+  onReorder,
+  nameOf,
+  iconOf,
+  children,
+}: ReorderListProps) {
   const sensors = useReorderSensors();
+  // The dragged row, for the preview under the pointer (the one look of
+  // `.ui-drag-preview`, as the connection tree shows it).
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const handleDragStart = useCallback(
+    (event: DragStartEvent) =>
+      setDraggingId(event.active.data.current?.type === type ? String(event.active.id) : null),
+    [type]
+  );
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
+      setDraggingId(null);
       const { active, over } = event;
       if (!over) return;
       if (active.data.current?.type !== type || over.data.current?.type !== type) return;
       const move = dropReorderMove(items, String(active.id), String(over.id));
       if (!move) return;
       onReorder(move);
-      if (nameOf) announceReorder(nameOf(String(active.id)), move.newIndex + 1, items.length);
+      announceReorder(nameOf(String(active.id)), move.newIndex + 1, items.length);
     },
     [type, items, onReorder, nameOf]
   );
@@ -51,12 +78,22 @@ export function ReorderList({ type, items, onReorder, nameOf, children }: Reorde
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
+      onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
+      onDragCancel={() => setDraggingId(null)}
       // dnd-kit's drag instructions and live region go to the body: inside the
       // list (a role="tree") they would be children a tree may not have.
       accessibility={{ container: typeof document === "undefined" ? undefined : document.body }}
     >
       {children}
+      <DragOverlay>
+        {draggingId !== null ? (
+          <div className="ui-drag-preview" data-testid={`${type}-drag-preview`}>
+            {iconOf?.(draggingId)}
+            <span>{nameOf(draggingId)}</span>
+          </div>
+        ) : null}
+      </DragOverlay>
     </DndContext>
   );
 }

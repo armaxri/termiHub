@@ -628,21 +628,6 @@
   }
 }
 
-.connection-tree__drag-overlay {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  background-color: var(--bg-dropdown);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-dropdown);
-  white-space: nowrap;
-  flex-wrap: wrap;
-}
-
 /* Why the folder under a dragged folder refuses it (#6895): its own line, in
    the error colour of the refused row's outline. */
 .connection-tree__drag-overlay-refusal {
