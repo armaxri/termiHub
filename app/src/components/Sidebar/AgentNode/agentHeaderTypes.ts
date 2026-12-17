@@ -30,6 +30,8 @@ export interface AgentHeaderView {
   canReplaceUnverified: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
+  /** The agent has saved folders (Collapse/Expand all, #7986). */
+  hasFolders: boolean;
 }
 
 /** What the agent's header actions and context menu do. */
@@ -53,4 +55,6 @@ export interface AgentHeaderActions {
   onMoveBy?: (agentId: string, delta: -1 | 1) => void;
   openConnectionEditorTab: AppState["openConnectionEditorTab"];
   setConfirmingDelete: (confirming: boolean) => void;
+  /** Collapse all / Expand all of the agent's folders (#7986). */
+  setAllFoldersExpanded: (expanded: boolean) => void;
 }

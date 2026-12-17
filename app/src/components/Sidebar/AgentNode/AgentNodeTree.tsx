@@ -5,6 +5,7 @@ import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentSessionInfo, AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 import { AgentListEmptyHint } from "../AgentListEmptyHint";
 import { InlineFolderInput } from "../InlineFolderInput";
+import { SelectionCountLine } from "../SelectionCountLine";
 import { agentReconnectingLine } from "../agentReconnectingLine";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { AgentConnectionItem } from "./AgentConnectionItem";
@@ -74,6 +75,10 @@ export function AgentNodeTree({
   const {
     filter,
     treeBuckets,
+    folderCounts,
+    folderRename,
+    folderMoves,
+    clearDefSelection,
     visibleRootFolders,
     visibleRootDefinitions,
     hasFilterMatches,
@@ -146,6 +151,7 @@ export function AgentNodeTree({
       {creatingFolder && (
         <InlineFolderInput
           depth={1}
+          validate={(name) => folderRename.validateNew(null, name)}
           onConfirm={(name) => {
             createAgentFolder(agent.id, name, null);
             setCreatingFolder(false);
@@ -161,6 +167,9 @@ export function AgentNodeTree({
           agentId={agent.id}
           folder={folder}
           buckets={treeBuckets}
+          folderCounts={folderCounts}
+          folderRename={folderRename}
+          folderMoves={folderMoves}
           siblingNames={rootNames}
           depth={1}
           selectedDefIds={selectedDefIds}
@@ -212,6 +221,15 @@ export function AgentNodeTree({
           />
         );
       })}
+
+      {/* "3 selected · Clear" while saved connections are multi-selected (#6838). */}
+      {selectedDefIds.size > 1 && (
+        <SelectionCountLine
+          count={selectedDefIds.size}
+          onClear={clearDefSelection}
+          testIdPrefix={`agent-selection-${agent.id}`}
+        />
+      )}
 
       {/* No-match state while filtering */}
       {filter && !hasFilterMatches && agentSessions.length === 0 && (

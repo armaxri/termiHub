@@ -384,7 +384,10 @@ confirmation of its own.
   gives ArrowLeft/ArrowRight; `MoveToFolderSubmenu`, `FolderTreeMenu` (Collapse all, Expand all,
   Sort by name), `EmptyFolderHint` and `folderDeleteDetails` (the confirm text) complete it. A
   folder delete goes through `useUndoableDelete`, and its contents move to the parent. A guard
-  test fails when a foldered list builds its own. Agent connection folders move onto it in #7986.
+  test fails when a foldered list builds its own. An agent's folders use it too (#7986); the agent
+  keeps its folders and connections in name order, so they offer no Move up, Move down or Sort by
+  name, a deleted agent folder's contents move to the agent's top level, and Collapse all and
+  Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`).
 - Workspaces, schedules and monitors have no folders.
 - **Services is sorted by state**, not by the user, and its header says so. It has no drag reorder
   and no folders.
