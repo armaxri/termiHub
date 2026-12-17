@@ -129,7 +129,7 @@ fn missing_passphrase(display: &str, unattended: bool) -> SessionError {
 ///
 /// Mirrors the desktop's connect-time check that decides whether to ask for a
 /// passphrase (`is_ssh_key_encrypted`, #885), and also covers PuTTY keys.
-fn is_encrypted_key(contents: &str) -> bool {
+pub(super) fn is_encrypted_key(contents: &str) -> bool {
     // Traditional OpenSSL PEM encryption (RSA/EC/DSA): Proc-Type + DEK-Info.
     if contents.contains("Proc-Type:") && contents.contains("ENCRYPTED") {
         return true;

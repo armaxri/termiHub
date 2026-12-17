@@ -10,14 +10,15 @@ use crate::errors::SessionError;
 /// Checks, for the target **and every `proxy_jump` hop** (#2337):
 /// - `host` is not empty
 /// - `username` is not empty
-/// - When `auth_method` is `"key"`, `key_path` must be present and non-empty
+///
+/// A `key` identity may leave `key_path` blank: it then signs in with the
+/// default identity files, as `ssh` without `-i` does (#7899).
 ///
 /// Each jump-host hop is TCP-connected and authenticated exactly like the target
 /// (see `connect_gateway_chain`),
 /// so a misconfigured bastion is held to the same bar here — rejected up front
 /// with a hop-identifying error instead of failing with a confusing low-level
-/// connect/auth error mid-chain, or (for a `key` hop with no key) silently
-/// falling back to `~/.ssh/id_rsa` in the auth path.
+/// connect/auth error mid-chain.
 pub fn validate_ssh_config(config: &SshConfig) -> Result<(), SessionError> {
     // Target: `None` context keeps the original error messages byte-stable.
     validate_connection_identity(config, None)?;
@@ -30,7 +31,7 @@ pub fn validate_ssh_config(config: &SshConfig) -> Result<(), SessionError> {
     Ok(())
 }
 
-/// Validate the host / username / key-path of a single SSH connection identity —
+/// Validate the host / username of a single SSH connection identity —
 /// the target (`context == None`) or one jump-host hop (`context == Some(label)`,
 /// which prefixes each error so the user sees which hop is at fault). Shared by
 /// [`validate_ssh_config`] so a hop is held to the same bar as the target.
@@ -52,20 +53,6 @@ fn validate_connection_identity(
 
     if config.username.trim().is_empty() {
         return Err(err("SSH username must not be empty"));
-    }
-
-    if config.auth_method == "key" {
-        match &config.key_path {
-            None => {
-                return Err(err("SSH key path is required when auth method is \"key\""));
-            }
-            Some(path) if path.trim().is_empty() => {
-                return Err(err(
-                    "SSH key path must not be empty when auth method is \"key\"",
-                ));
-            }
-            Some(_) => {}
-        }
     }
 
     Ok(())
@@ -163,42 +150,19 @@ mod tests {
     }
 
     #[test]
-    fn validate_key_auth_missing_key_path() {
-        let config = SshConfig {
-            host: "example.com".into(),
-            username: "admin".into(),
-            auth_method: "key".into(),
-            key_path: None,
-            ..Default::default()
-        };
-        let err = validate_ssh_config(&config).unwrap_err();
-        assert!(err.to_string().contains("key path"));
-    }
-
-    #[test]
-    fn validate_key_auth_empty_key_path() {
-        let config = SshConfig {
-            host: "example.com".into(),
-            username: "admin".into(),
-            auth_method: "key".into(),
-            key_path: Some("".into()),
-            ..Default::default()
-        };
-        let err = validate_ssh_config(&config).unwrap_err();
-        assert!(err.to_string().contains("key path"));
-    }
-
-    #[test]
-    fn validate_key_auth_whitespace_key_path() {
-        let config = SshConfig {
-            host: "example.com".into(),
-            username: "admin".into(),
-            auth_method: "key".into(),
-            key_path: Some("   ".into()),
-            ..Default::default()
-        };
-        let err = validate_ssh_config(&config).unwrap_err();
-        assert!(err.to_string().contains("key path"));
+    fn validate_accepts_key_auth_with_blank_key_path() {
+        // A blank Key path signs in with the default identity files, as `ssh`
+        // without `-i` does (#7899), so it is valid.
+        for key_path in [None, Some(String::new()), Some("   ".to_string())] {
+            let config = SshConfig {
+                host: "example.com".into(),
+                username: "admin".into(),
+                auth_method: "key".into(),
+                key_path: key_path.clone(),
+                ..Default::default()
+            };
+            assert!(validate_ssh_config(&config).is_ok(), "{key_path:?}");
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -263,23 +227,16 @@ mod tests {
     }
 
     #[test]
-    fn validate_rejects_key_auth_hop_without_key_path() {
-        // The security-adjacent case: a key-auth hop with no key selected would
-        // otherwise silently fall back to ~/.ssh/id_rsa in auth.rs.
-        let config = target_with_hops(vec![jump_hop("bastion", "jump", "key")]);
-        let err = validate_ssh_config(&config).unwrap_err().to_string();
-        assert!(err.contains("key path"), "unexpected: {err}");
-        assert!(err.contains("jump host 1"), "should name the hop: {err}");
-    }
-
-    #[test]
-    fn validate_rejects_key_auth_hop_with_empty_key_path() {
-        let config = target_with_hops(vec![JumpHostConfig {
-            key_path: Some("  ".into()),
-            ..jump_hop("bastion", "jump", "key")
-        }]);
-        let err = validate_ssh_config(&config).unwrap_err().to_string();
-        assert!(err.contains("key path"), "unexpected: {err}");
+    fn validate_accepts_key_auth_hop_with_blank_key_path() {
+        // A key-auth hop with no key selected uses the default identity files,
+        // as `ssh -J` does (#7899).
+        for key_path in [None, Some("  ".to_string())] {
+            let config = target_with_hops(vec![JumpHostConfig {
+                key_path: key_path.clone(),
+                ..jump_hop("bastion", "jump", "key")
+            }]);
+            assert!(validate_ssh_config(&config).is_ok(), "{key_path:?}");
+        }
     }
 
     #[test]
