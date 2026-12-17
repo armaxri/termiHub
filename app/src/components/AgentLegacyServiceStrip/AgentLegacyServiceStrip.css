@@ -37,10 +37,12 @@
   overflow-wrap: break-word;
 }
 
+/* Body copy on the warning tint reads --text-primary: --text-secondary misses
+   AA on it in the dark themes (5740, 5744). */
 .agent-legacy-service__note,
 .agent-legacy-service__command {
   font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+  color: var(--text-primary);
   overflow-wrap: break-word;
   min-width: 0;
 }
