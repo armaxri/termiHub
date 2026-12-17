@@ -89,6 +89,8 @@ export interface RowMenuButtonProps {
   testId?: string;
   /** Test hook for the open menu's surface. */
   contentTestId?: string;
+  /** The button's size: the size of the row's other buttons. */
+  size?: "xs" | "sm";
 }
 
 /**
@@ -96,7 +98,13 @@ export interface RowMenuButtonProps {
  * through {@link RowMenu}, which also gives the row the same menu on
  * right-click and Shift+F10, so the two can never show different items.
  */
-export function RowMenuButton({ items, label, testId, contentTestId }: RowMenuButtonProps) {
+export function RowMenuButton({
+  items,
+  label,
+  testId,
+  contentTestId,
+  size = "sm",
+}: RowMenuButtonProps) {
   const afterClose = React.useContext(AfterCloseContext);
   return (
     <DropdownMenuRoot>
@@ -104,7 +112,7 @@ export function RowMenuButton({ items, label, testId, contentTestId }: RowMenuBu
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="sm"
+            size={size}
             iconOnly
             aria-label={label}
             data-testid={testId}
@@ -147,6 +155,8 @@ export interface RowMenuProps {
   contextLabel?: string;
   /** Test hook for the "…" menu's surface. */
   dropdownTestId?: string;
+  /** The "…" button's size: the size of the row's other buttons. */
+  buttonSize?: "xs" | "sm";
   /** Leave the row without a right-click menu (it is being renamed). */
   disabled?: boolean;
   /**
@@ -176,6 +186,7 @@ export function RowMenu({
   contextTestId,
   contextLabel,
   dropdownTestId,
+  buttonSize,
   disabled = false,
   children,
 }: RowMenuProps) {
@@ -186,6 +197,7 @@ export function RowMenu({
       label={label}
       testId={buttonTestId}
       contentTestId={dropdownTestId}
+      size={buttonSize}
     />
   );
   return (

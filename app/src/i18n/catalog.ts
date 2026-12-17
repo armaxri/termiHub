@@ -1471,6 +1471,7 @@ const en = {
   "service.action.restart": "Restart",
   "service.action.duplicate": "Duplicate",
   "service.action.delete": "Delete",
+  "service.rename.failed": "Couldn't rename the service",
   // Where a service runs (#6028): a stored host this build does not know.
   "service.host.unreadable": "termiHub cannot read where it runs",
   "service.host.moveHint":
