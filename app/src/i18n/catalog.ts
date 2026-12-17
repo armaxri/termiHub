@@ -2396,6 +2396,17 @@ const en = {
   "delete.done.historyEntry": "Removed “{name}” from history",
   "delete.failed.historyEntry": "Couldn't remove “{name}” from history",
   "delete.already.historyEntry": "“{name}” was already removed from history",
+  // One row menu for every saved-item list (#7908): the same action has the
+  // same words in every list, and its "…" button the same name.
+  "rowMenu.edit": "Edit…",
+  "rowMenu.rename": "Rename",
+  "rowMenu.duplicate": "Duplicate",
+  "rowMenu.delete": "Delete…",
+  "rowMenu.deleteFolder": "Delete folder…",
+  "rowMenu.showInHistory": "Show in History",
+  "rowMenu.more": "More actions for {name}",
+  "rowMenu.moreTooltip": "More actions",
+  "rowMenu.renameLabel": "Rename {name}",
 } as const;
 
 /** A stable id naming one catalog message. */

@@ -1,0 +1,127 @@
+import { Copy, History, Pencil, TextCursorInput, Trash2 } from "lucide-react";
+import { ICON_SIZE } from "./iconSize";
+import { MenuItem, MenuSeparator } from "./Menu";
+import { useRunAfterMenuClose } from "./RowMenu";
+import { t } from "@/i18n/catalog";
+import { localKeyShortcut } from "@/services/localKeys";
+
+/**
+ * The shared items of a row menu (#7908). Every saved-item list builds its
+ * menu from these for the actions they name, so an action has the same words,
+ * icon, key hint and place in every list:
+ *
+ * - "Edit…" opens the item's editor (Enter, where Enter does that);
+ * - "Rename" renames in place (F2);
+ * - "Duplicate" saves a copy;
+ * - "Show in History" shows the item's runs;
+ * - "Delete…" comes last, after a separator, in the danger style (Delete).
+ *
+ * The key hints come from the one keymap (`services/localKeys.ts`).
+ */
+export interface RowMenuItemProps {
+  /** What choosing the item does. */
+  onSelect: () => void;
+  /** Test hook. */
+  testId?: string;
+  /** Greyed out, with the row saying why. */
+  disabled?: boolean;
+}
+
+/** "Edit…": opens the item's editor. */
+export function EditMenuItem({
+  onSelect,
+  testId,
+  disabled,
+  enterOpens = false,
+}: RowMenuItemProps & {
+  /** Show Enter as its key: Enter on the row opens the editor too. */
+  enterOpens?: boolean;
+}) {
+  return (
+    <MenuItem
+      icon={<Pencil size={ICON_SIZE.sm} />}
+      onSelect={onSelect}
+      disabled={disabled}
+      shortcut={enterOpens ? localKeyShortcut("listRow", "activate") : undefined}
+      data-testid={testId}
+    >
+      {t("rowMenu.edit")}
+    </MenuItem>
+  );
+}
+
+/** "Rename": turns the row's name into an inline field (F2). */
+export function RenameMenuItem({ onSelect, testId, disabled }: RowMenuItemProps) {
+  // The field opens once the menu has closed, so the menu's focus return
+  // never ends the rename.
+  const afterClose = useRunAfterMenuClose();
+  return (
+    <MenuItem
+      icon={<TextCursorInput size={ICON_SIZE.sm} />}
+      onSelect={() => afterClose(onSelect)}
+      disabled={disabled}
+      shortcut={localKeyShortcut("listRow", "rename")}
+      data-testid={testId}
+    >
+      {t("rowMenu.rename")}
+    </MenuItem>
+  );
+}
+
+/** "Duplicate": saves a copy of the item. */
+export function DuplicateMenuItem({ onSelect, testId, disabled }: RowMenuItemProps) {
+  return (
+    <MenuItem
+      icon={<Copy size={ICON_SIZE.sm} />}
+      onSelect={onSelect}
+      disabled={disabled}
+      data-testid={testId}
+    >
+      {t("rowMenu.duplicate")}
+    </MenuItem>
+  );
+}
+
+/** "Show in History": the item's runs in the History list. */
+export function ShowInHistoryMenuItem({ onSelect, testId, disabled }: RowMenuItemProps) {
+  return (
+    <MenuItem
+      icon={<History size={ICON_SIZE.sm} />}
+      onSelect={onSelect}
+      disabled={disabled}
+      data-testid={testId}
+    >
+      {t("rowMenu.showInHistory")}
+    </MenuItem>
+  );
+}
+
+/**
+ * "Delete…": always the menu's last item, after a separator, in the danger
+ * style. It starts the shared delete flow (confirm, then Undo).
+ */
+export function DeleteMenuItem({
+  onSelect,
+  testId,
+  disabled,
+  folder = false,
+}: RowMenuItemProps & {
+  /** The row is a folder: "Delete folder…". */
+  folder?: boolean;
+}) {
+  return (
+    <>
+      <MenuSeparator />
+      <MenuItem
+        icon={<Trash2 size={ICON_SIZE.sm} />}
+        danger
+        onSelect={onSelect}
+        disabled={disabled}
+        shortcut={localKeyShortcut("listRow", "delete")}
+        data-testid={testId}
+      >
+        {t(folder ? "rowMenu.deleteFolder" : "rowMenu.delete")}
+      </MenuItem>
+    </>
+  );
+}

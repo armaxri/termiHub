@@ -1,5 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { BreakableToken } from "../ui/BreakableToken";
+import { InlineRenameInput, type InlineRenameInputProps } from "../ui/InlineRenameInput";
 import { StatusDot } from "../ui/StatusDot";
 import { rowClassName } from "../ui/rowState";
 import { Tooltip } from "../ui/Tooltip";
@@ -128,6 +129,12 @@ export interface SidebarListItemProps extends React.HTMLAttributes<HTMLDivElemen
   tooltip?: readonly string[];
   /** Test hook for the tooltip content. */
   tooltipTestId?: string;
+  /**
+   * The row is being renamed in place (#7908): its name becomes this inline
+   * field, and its actions step aside until the rename ends. From
+   * `useInlineRename().fieldFor`.
+   */
+  rename?: InlineRenameInputProps;
 }
 
 /**
@@ -266,6 +273,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       descriptionTestId,
       tooltip,
       tooltipTestId,
+      rename,
       ...rest
     },
     ref
@@ -349,55 +357,56 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
     // A name loses its middle, never its distinguishing end (#6413).
     // Siblings only move where the tail starts, never whether there is one.
     const middleName = typeof name === "string" && splitNameForMiddleTruncation(name).tail !== "";
-    const nameEl =
-      tooltipLines.length > 0 ? (
-        <Tooltip
-          // Beside the row: below it, the tooltip would lie on the next rows and
-          // take their hover (#6063).
-          side="right"
-          align="start"
-          sideOffset={tooltipOffset}
-          onOpenChange={(open) => {
-            if (open) setTooltipOffset(distanceToRowEnd(nameRef.current));
-          }}
-          data-testid={tooltipTestId}
-          content={
-            <span className="sidebar-list-item__tooltip">
-              <span className="sidebar-list-item__tooltip-name">
-                {/* A URL as its name wraps at its joints, inside the tooltip (#6493). */}
-                {typeof (nameTooltip ?? name) === "string" ? (
-                  <BreakableToken text={(nameTooltip ?? name) as string} />
-                ) : (
-                  (nameTooltip ?? name)
-                )}
-              </span>
-              {tooltipLines.map((line, i) => (
-                <BreakableToken className="sidebar-list-item__tooltip-line" key={i} text={line} />
-              ))}
+    const nameEl = rename ? (
+      <InlineRenameInput {...rename} />
+    ) : tooltipLines.length > 0 ? (
+      <Tooltip
+        // Beside the row: below it, the tooltip would lie on the next rows and
+        // take their hover (#6063).
+        side="right"
+        align="start"
+        sideOffset={tooltipOffset}
+        onOpenChange={(open) => {
+          if (open) setTooltipOffset(distanceToRowEnd(nameRef.current));
+        }}
+        data-testid={tooltipTestId}
+        content={
+          <span className="sidebar-list-item__tooltip">
+            <span className="sidebar-list-item__tooltip-name">
+              {/* A URL as its name wraps at its joints, inside the tooltip (#6493). */}
+              {typeof (nameTooltip ?? name) === "string" ? (
+                <BreakableToken text={(nameTooltip ?? name) as string} />
+              ) : (
+                (nameTooltip ?? name)
+              )}
             </span>
-          }
-        >
-          <span
-            ref={nameRef}
-            className={`sidebar-list-item__name ui-truncate${middleName ? " ui-truncate--middle" : ""}`}
-            data-testid={nameTestId}
-            // Its tooltip starts with the full name (#6413).
-            data-full-text-tooltip=""
-          >
-            {middleName ? <MiddleCutText text={name as string} siblings={nameSiblings} /> : name}
+            {tooltipLines.map((line, i) => (
+              <BreakableToken className="sidebar-list-item__tooltip-line" key={i} text={line} />
+            ))}
           </span>
-        </Tooltip>
-      ) : (
-        <TruncatedText
-          className="sidebar-list-item__name"
+        }
+      >
+        <span
+          ref={nameRef}
+          className={`sidebar-list-item__name ui-truncate${middleName ? " ui-truncate--middle" : ""}`}
           data-testid={nameTestId}
-          tooltip={nameTooltip}
-          keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
-          siblings={nameSiblings}
+          // Its tooltip starts with the full name (#6413).
+          data-full-text-tooltip=""
         >
-          {name}
-        </TruncatedText>
-      );
+          {middleName ? <MiddleCutText text={name as string} siblings={nameSiblings} /> : name}
+        </span>
+      </Tooltip>
+    ) : (
+      <TruncatedText
+        className="sidebar-list-item__name"
+        data-testid={nameTestId}
+        tooltip={nameTooltip}
+        keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+        siblings={nameSiblings}
+      >
+        {name}
+      </TruncatedText>
+    );
 
     return (
       <div
@@ -416,8 +425,8 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
             </span>
           )}
           {nameEl}
-          {nameSuffix}
-          {hasPrimary ? (
+          {rename ? null : nameSuffix}
+          {rename ? null : hasPrimary ? (
             <div className="sidebar-list-item__actions">
               <span className="sidebar-list-item__primary" data-testid={primaryActionTestId}>
                 {primaryAction}

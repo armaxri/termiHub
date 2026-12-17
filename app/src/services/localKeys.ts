@@ -44,6 +44,7 @@ export type LocalKeyContextId =
   | "tabGroupChip"
   | "serviceRow"
   | "treeRow"
+  | "listRow"
   | "palette"
   | "fileList"
   | "transferList"
@@ -108,6 +109,30 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       },
       { id: "edit", keys: ["Enter"], action: "Edit the service" },
       { id: "delete", keys: ["Delete"], action: "Delete the service" },
+    ],
+  },
+  {
+    id: "listRow",
+    label: "Saved-item row",
+    docsSection: "Saved-item list keys",
+    keys: [
+      {
+        id: "move-focus",
+        keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+        action: "Move to another row",
+      },
+      {
+        id: "activate",
+        keys: ["Enter"],
+        action: "Open the item's editor, or launch it where launching is its main action",
+      },
+      menuKey("Open the row's menu (the same menu as right-click and its … button)"),
+      { id: "rename", keys: ["F2"], action: "Rename the item in place" },
+      {
+        id: "delete",
+        keys: ["Delete", "Backspace"],
+        action: "Delete the item, after the same confirmation (and Undo) as the menu's Delete…",
+      },
     ],
   },
   {

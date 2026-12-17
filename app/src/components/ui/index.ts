@@ -75,6 +75,19 @@ export type {
   MenuSubContentProps,
 } from "./Menu";
 
+export { RowMenu, RowMenuButton } from "./RowMenu";
+export type { RowMenuProps, RowMenuButtonProps } from "./RowMenu";
+export {
+  EditMenuItem,
+  RenameMenuItem,
+  DuplicateMenuItem,
+  ShowInHistoryMenuItem,
+  DeleteMenuItem,
+} from "./RowMenuItems";
+export type { RowMenuItemProps } from "./RowMenuItems";
+export { InlineRenameInput } from "./InlineRenameInput";
+export type { InlineRenameInputProps, InlineRenameCancelReason } from "./InlineRenameInput";
+
 export { Modal, ModalClose, UnsavedChangesDialog, useModalPortalContainer } from "./Modal";
 export type { ModalProps, UnsavedChangesDialogProps, UnsavedChangesSubject } from "./Modal";
 
