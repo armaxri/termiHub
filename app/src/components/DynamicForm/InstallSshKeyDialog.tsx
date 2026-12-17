@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
 import { Copy } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { Modal, Button, Field, InlineStatus } from "@/components/ui";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
+import { Modal, Button, InlineStatus, SecretField } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { cancelConnecting, installSshPublicKey, readSshPublicKey } from "@/services/api";
 import { newId } from "@/services/transport/ids";
@@ -138,21 +137,16 @@ export function InstallSshKeyDialog({
       {blocker ? (
         <InlineStatus kind="error" message={blocker} testId="install-ssh-key-blocker" />
       ) : (
-        <Field
+        <SecretField
           label="Server password"
-          htmlFor="install-ssh-key-password"
           hint="Used once to sign in for the install. It is not saved."
           error={passwordError ?? undefined}
-        >
-          <PasswordInput
-            id="install-ssh-key-password"
-            className="ui-input"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoFocus
-            data-testid="install-ssh-key-password"
-          />
-        </Field>
+          id="install-ssh-key-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoFocus
+          data-testid="install-ssh-key-password"
+        />
       )}
       {error && (
         <p className="credential-vault__error" role="alert" data-testid="install-ssh-key-error">

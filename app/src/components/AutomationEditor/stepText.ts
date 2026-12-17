@@ -10,6 +10,8 @@ import type { WorkflowComparisonOp, WorkflowCondition } from "@/types/workflow";
 import { t } from "@/i18n/catalog";
 import { formatMacroStepData } from "./keysFormat";
 import { resolveUiLocale } from "@/utils/locale";
+import { cutMiddle } from "@/utils/middleTruncation";
+import { getBasename } from "@/utils/paths";
 
 /** All step discriminants. */
 export type AutomationStepKind = AutomationStep["kind"];
@@ -155,4 +157,43 @@ export function stepSummary(
     default:
       return "";
   }
+}
+
+/** The longest a step's one-line label ({@link stepLabel}) may be (#8082). */
+export const STEP_LABEL_MAX = 48;
+
+/**
+ * A step in one line, its kind and its whole summary: "Run local process:
+ * /usr/bin/touch /tmp/a one". What a toast's details show (#8082).
+ */
+export function stepFullLabel(
+  step: AutomationStep,
+  automations: readonly Pick<Automation, "id" | "name">[] = []
+): string {
+  return [stepKindLabel(step.kind), stepSummary(step, automations)].filter(Boolean).join(": ");
+}
+
+/**
+ * A step named in one short line, where a title or a sentence names it
+ * (#8082): "Run local process: touch", "Run command: make deploy". A local
+ * process is named by its program's file name, without its folder or
+ * arguments (POSIX and Windows paths alike); any other summary is cut in its
+ * middle ({@link cutMiddle}), so the label never passes
+ * {@link STEP_LABEL_MAX}. {@link stepFullLabel} has the whole step.
+ */
+export function stepLabel(
+  step: AutomationStep,
+  automations: readonly Pick<Automation, "id" | "name">[] = []
+): string {
+  const kind = stepKindLabel(step.kind);
+  const summary =
+    step.kind === "run-local-process"
+      ? getBasename(step.program.trim()) || EMPTY_STEP_SUMMARY
+      : stepSummary(step, automations);
+  if (!summary) return cutMiddle(kind, STEP_LABEL_MAX);
+  const prefix = `${kind}: `;
+  const room = STEP_LABEL_MAX - Array.from(prefix).length;
+  // An unknown kind's label may leave no room for its summary.
+  if (room < 8) return cutMiddle(`${prefix}${summary}`, STEP_LABEL_MAX);
+  return `${prefix}${cutMiddle(summary, room)}`;
 }

@@ -25,6 +25,7 @@ import { automationLibraryState } from "@/store/slices/automationStoreState";
 import { checkA11y } from "@/test/axe";
 import { click, query } from "@/test/automationEditorHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { inRowActionsSlot } from "@/test/settingsRowActions";
 import { pressRadioArrow } from "@/test/radioKeyboard";
 import { withTooltip } from "@/test/tooltip";
 import type { Automation } from "@/types/generated/Automation";
@@ -435,6 +436,17 @@ describe("automations that already exist (#6224)", () => {
     expect(importAutomation).not.toHaveBeenCalled();
     expect(query("automation-import-choice-dialog")).toBeNull();
     expect(query("automation-import-dialog")).toBeNull();
+  });
+});
+
+describe("row (#8064)", () => {
+  it("puts its buttons in the shared row actions slot", () => {
+    for (const id of [
+      "import-migration-automations-import-btn",
+      "import-migration-automations-export-btn",
+    ]) {
+      expect(inRowActionsSlot(query(id)), id).toBe(true);
+    }
   });
 });
 

@@ -11,8 +11,7 @@ import {
   changeMasterPassword,
   setAutoLockTimeout,
 } from "@/services/api";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Button, RadioGroup, Select, toast } from "@/components/ui";
+import { Button, RadioGroup, SecretField, Select, toast } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { PasswordBackupLink } from "./PasswordBackupLink";
 import { SharedCredentialsSettings } from "./SharedCredentialsSettings";
@@ -589,24 +588,24 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
                   data-testid="change-password-dialog"
                 >
                   <h4 className="settings-panel__inline-dialog-title">Change master password</h4>
-                  <PasswordInput
-                    className="settings-panel__inline-dialog-input"
-                    placeholder="Current password"
+                  <SecretField
+                    label="Current password"
+                    inputClassName="settings-panel__inline-dialog-input"
                     value={currentPasswordInput}
                     onChange={(e) => setCurrentPasswordInput(e.target.value)}
                     autoFocus
                     data-testid="change-master-password-current"
                   />
-                  <PasswordInput
-                    className="settings-panel__inline-dialog-input"
-                    placeholder="New password"
+                  <SecretField
+                    label="New password"
+                    inputClassName="settings-panel__inline-dialog-input"
                     value={changeNewPassword}
                     onChange={(e) => setChangeNewPassword(e.target.value)}
                     data-testid="change-master-password-new"
                   />
-                  <PasswordInput
-                    className="settings-panel__inline-dialog-input"
-                    placeholder="Confirm new password"
+                  <SecretField
+                    label="Confirm new password"
+                    inputClassName="settings-panel__inline-dialog-input"
                     value={changeConfirmPassword}
                     onChange={(e) => setChangeConfirmPassword(e.target.value)}
                     data-testid="change-master-password-confirm"

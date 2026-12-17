@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { splitHostForTruncation } from "./hostTruncation";
 import {
   MIDDLE_TRUNCATION_TAIL_CHARS,
+  cutMiddle,
   middleTruncationWordsBudget,
   minCutHead,
   nameSplitLadder,
@@ -474,5 +475,39 @@ describe("splitNamesAmongSiblings: one pass per level (#6585)", () => {
     const splits = splitNamesAmongSiblings(names);
     expect(splits.size).toBe(2000);
     expect(splits.get(names[7])).toEqual(splitNameAmongSiblings(names[7], names));
+  });
+});
+
+describe("cutMiddle (#8082)", () => {
+  it("leaves text within the limit alone", () => {
+    expect(cutMiddle("make deploy", 20)).toBe("make deploy");
+  });
+
+  it("cuts prose between words, keeping its end", () => {
+    const cut = cutMiddle("wait until the build finished successfully · 60 s", 30);
+    expect(Array.from(cut).length).toBeLessThanOrEqual(30);
+    expect(cut).toMatch(/^wait until the.*…\S.*60 s$/u);
+    expect(cut).not.toMatch(/… /);
+    expect(cut).not.toMatch(/ …/);
+  });
+
+  it("keeps the last segment of a path", () => {
+    const cut = cutMiddle("/var/folders/b0/5k7z8ghx265gvbt_xph1trvh0000gn/T/report", 30);
+    expect(Array.from(cut).length).toBeLessThanOrEqual(30);
+    expect(cut).toMatch(/^\/var\/folders.*…\/report$/);
+  });
+
+  it("never passes a small limit", () => {
+    for (const max of [1, 2, 5, 9]) {
+      expect(Array.from(cutMiddle("abcdefghijklmnopqrstuvwxyz", max)).length).toBeLessThanOrEqual(
+        max
+      );
+    }
+  });
+
+  it("does not split an emoji", () => {
+    const cut = cutMiddle("😀".repeat(30), 11);
+    expect(Array.from(cut).length).toBe(11);
+    expect(cut).toMatch(/^😀+…😀+$/u);
   });
 });

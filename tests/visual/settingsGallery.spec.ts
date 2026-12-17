@@ -192,6 +192,8 @@ const STATES = {
     "Passwords are not saved: restore an older termiHub's export anyway, or move only connections.",
   "data--backup-dialog":
     "Back up: see that the saved passwords go into the file, and how they are locked.",
+  "data--backup-passphrase":
+    "Saving without a passphrase is not possible with credentials: does it look unavailable, and why? (#8061)",
   "data--older-export-pick":
     "Restore the passwords of a file an older termiHub's Export vault made: pick it, type its passphrase.",
   "data--older-export-preview":
@@ -459,8 +461,14 @@ for (const viewport of WINDOWS) {
         await page.locator(id("backup-export-btn")).click();
         await page.locator(id("backup-export-sections")).waitFor();
         await shot(page, "data--backup-dialog", "body");
+        // The passphrase step: the blocked "Save without a passphrase" reads as
+        // unavailable, label and box together, with its reason (#8061).
+        await page.locator(id("backup-export-next")).click();
+        await expect(page.locator(id("backup-export-plain"))).toBeDisabled();
+        await expect(page.locator(id("backup-export-plain-detail"))).toBeVisible();
+        await shot(page, "data--backup-passphrase", "body");
         await page.keyboard.press("Escape");
-        await expect(page.locator(id("backup-export-sections"))).toHaveCount(0);
+        await expect(page.locator(id("backup-export-plain"))).toHaveCount(0);
         await page.locator(id("older-password-import-btn")).click();
         await page.locator(id("vault-import-choose-file")).click();
         await expect(page.locator(id("vault-import-file-name"))).toHaveText(

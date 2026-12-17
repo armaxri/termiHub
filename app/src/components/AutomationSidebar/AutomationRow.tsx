@@ -27,6 +27,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
+import { runToneClass } from "@/utils/automationRunTone";
 
 /** One terminal an automation is running on. */
 export interface AutomationRunTarget {
@@ -182,7 +183,7 @@ export function AutomationRow({
       <span
         className={
           waiting
-            ? "automation-item__marker automation-item__marker--waiting"
+            ? `automation-item__marker automation-item__marker--waiting ${runToneClass("waiting")}`
             : "automation-item__marker automation-item__marker--running"
         }
         data-waiting={waiting ? "true" : undefined}
@@ -204,7 +205,7 @@ export function AutomationRow({
       <Tooltip content={tf("automation.blocked.label", { name })} side="top">
         <button
           type="button"
-          className="automation-item__marker automation-item__marker--blocked"
+          className={`automation-item__marker automation-item__marker--blocked ${runToneClass("blocked")}`}
           aria-label={tf("automation.blocked.label", { name })}
           data-testid={`automation-blocked-${id}`}
           {...keepOffRow}
@@ -225,7 +226,7 @@ export function AutomationRow({
     <Tooltip content={tf("automation.marker.failedLabel", { name })} side="top">
       <button
         type="button"
-        className="automation-item__marker automation-item__marker--failed"
+        className={`automation-item__marker automation-item__marker--failed ${runToneClass("failed")}`}
         aria-label={tf("automation.marker.failedLabel", { name })}
         data-testid={`automation-failed-${id}`}
         {...keepOffRow}

@@ -11,6 +11,7 @@ import {
 import { useProjectedSessionLifecycleMaps } from "@/store/useSessionLifecycle";
 import { formatTimeOfDay } from "@/utils/formatters";
 import { showTerminal } from "@/utils/showTerminal";
+import { runToneClass } from "@/utils/automationRunTone";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./WaitingRunBar.css";
 import { clock } from "@/utils/clock";
@@ -71,7 +72,7 @@ export function WaitingRunBar() {
 
   if (!waiting) return null;
   return (
-    <div className="waiting-runs" data-testid="automation-waits">
+    <div className={`waiting-runs ${runToneClass("waiting")}`} data-testid="automation-waits">
       {waits.map((wait) => {
         const hidden = wait.tabId !== activeTabId;
         const insist = wait.stillAsking || wait.unchecked === true;

@@ -394,3 +394,29 @@ export function splitNameAmongSiblingsWithin(
   const tails = ladder.map((p) => p.tail);
   return ladder[firstTailWithHeadRoom(parts.head, tails, room, measure)];
 }
+
+/**
+ * `text` cut in its middle to at most `max` characters (#8082), for plain
+ * text that no CSS shortens (a toast title). The end it keeps is the tail
+ * {@link splitForMiddleTruncation} keeps (whole words of prose, the last
+ * segment of a path), so a cut reads the same as on screen; when that tail
+ * would take more than half the room, the last characters are kept instead.
+ * Counts code points, so an emoji is never cut in half.
+ */
+export function cutMiddle(text: string, max: number): string {
+  const chars = Array.from(text);
+  if (chars.length <= max) return text;
+  if (max <= 1) return max === 1 ? "…" : "";
+  const room = max - 1;
+  const half = Math.floor(room / 2);
+  let tail = Array.from(splitForMiddleTruncation(text).tail);
+  if (tail.length === 0 || tail.length > half) {
+    tail = chars.slice(chars.length - Math.min(MIDDLE_TRUNCATION_TAIL_CHARS, half));
+    while (tail.length > 0 && WHITESPACE.test(tail[0])) tail.shift();
+  }
+  const head = chars
+    .slice(0, room - tail.length)
+    .join("")
+    .trimEnd();
+  return `${head}…${tail.join("")}`;
+}

@@ -281,6 +281,9 @@ fn mutating_commands() -> Vec<(&'static str, Vec<Fold>, Invoke)> {
             let ids = vec!["a2".to_string(), "a1".to_string()];
             reorder_remote_agents(ids, h.handle(), h.manager()).is_ok()
         }),
+        ("reorder_favorites", vec![Fold::Settings], |h| {
+            reorder_favorites(vec!["saved:conn-Host".to_string()], h.handle(), h.manager()).is_ok()
+        }),
         ("reorder_connections", vec![Fold::Connections], |h| {
             reorder_connections(vec![connection_id(h)], h.handle(), h.manager()).is_ok()
         }),

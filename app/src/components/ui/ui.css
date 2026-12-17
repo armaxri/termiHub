@@ -1031,6 +1031,19 @@
   line-height: 0;
 }
 
+/*
+ * A disabled choice's label (#8061). A checkbox's visible `<label htmlFor>` is
+ * the consumer's element, so it carries `data-disabled` while its control is
+ * disabled and dims here with the same `--text-disabled` token as a disabled
+ * button or menu row: label and box read as unavailable together. Children
+ * that set their own colour (a reason or hint line) keep it, so the reason
+ * stays readable. Guarded by disabledChoiceLabel.guard.test.ts.
+ */
+label[data-disabled] {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
 /* ── RadioGroup (Radix skin) ────────────────────────────────────────── */
 .ui-radio-group {
   display: flex;
@@ -1084,6 +1097,11 @@
   background: var(--bg-tertiary);
   border-color: var(--text-muted);
   cursor: not-allowed;
+}
+
+/* The default radio's own label dims with its disabled control (#8061). */
+.ui-radio[data-disabled] .ui-radio__label {
+  color: var(--text-disabled);
 }
 
 .ui-radio__indicator {

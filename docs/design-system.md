@@ -85,6 +85,7 @@ color alone.
 | `Combobox`                                                            | An editable field with a list of suggestions                                                                                                                                                                                               |
 | `Select` (+ `SelectItem`, `SelectGroup`, …)                           | Picking one value from a fixed list                                                                                                                                                                                                        |
 | `Field`                                                               | Label + control + inline hint or error; `variant="settings"` for the settings layout                                                                                                                                                       |
+| `SecretField`                                                         | Every password and passphrase prompt: a visible label, no placeholder, show/hide and the Caps Lock warning                                                                                                                                 |
 | `Toggle`                                                              | A boolean that applies immediately                                                                                                                                                                                                         |
 | `Checkbox`                                                            | A boolean that applies on confirm                                                                                                                                                                                                          |
 | `RadioGroup`                                                          | One of a few visible choices; a `cards` variant for larger options                                                                                                                                                                         |
@@ -105,6 +106,14 @@ color alone.
 | `LiveRegion`, `Announcer`                                             | Screen-reader announcements                                                                                                                                                                                                                |
 | `ErrorBoundary`, `CrashFallback`                                      | Containing a render crash to one region, with Retry                                                                                                                                                                                        |
 | `toast`, `ToastProvider`                                              | Toasts and the notification history, see below                                                                                                                                                                                             |
+
+Every password and passphrase prompt uses `SecretField`: the unlock dialog, the connect password
+and key passphrase prompts, sudo, backup restore, vault and export imports, and the
+change-password forms. Its label sits above the field and says what to type ("Backup
+passphrase"); there is no placeholder, which would repeat the label and vanish on the first
+keystroke. Explanations go in `hint`, mismatches in `error`. Only the editor fields that show a
+"saved" marker for a stored secret compose `PasswordInput` directly;
+`app/src/components/ui/secretFieldGuard.test.ts` enforces this.
 
 Every button of a `ContentOverlay` or a `PaneNotice` goes in its `actions` row, primary first; the
 body holds only text, hints, details and forms. A control that opens a form in place, such as
@@ -403,8 +412,9 @@ confirmation of its own.
 
 - **A list the user curates keeps the user's order** and reorders by drag and by the keyboard move
   shortcuts, with the same drop indicators and the same screen-reader announcement everywhere
-  (#7906). This covers connections, agent connections, automations, workspaces, schedules,
-  monitors and favorites. New items append at the end, and search keeps the user's order.
+  (#7906). This covers connections, automations, workspaces, schedules, network monitors and
+  favorites (#7977). New items append at the end, and search keeps the user's order. An agent's
+  saved connections are listed by name: the agent keeps no order for them yet (#8034).
 - **Reorder is implemented once.** `useListReorder` (`app/src/hooks/`) holds the moves, the
   keys (Ctrl/Cmd+Shift+ArrowUp/Down), the announcement ("Moved … to position 2 of 5") and
   `useReorderRow`, which makes a row draggable and a drop target; `ReorderList`
@@ -418,9 +428,10 @@ confirmation of its own.
   pane that takes the drop (the connection tree's root, a Transfer pane) shows
   `.ui-row-list--drop-over`. A flat
   list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
-  through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`. Connections,
-  folders, remote agents, automations, workspaces and schedules use them; a guard test fails when
-  a list reorders another way.
+  through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`
+  (`termihub_core::util::reorder`). Connections, folders, remote agents, automations, workspaces,
+  schedules, network monitors and favorites use them; a guard test fails when a list reorders
+  another way.
 - **Folders exist where the collection grows**: connections, agent connections and automations
   (#7907). They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder

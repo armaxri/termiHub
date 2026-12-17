@@ -908,6 +908,14 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<Vec<RememberedSerialDevice>>", optional))]
     pub serial_device_memory: Option<Vec<RememberedSerialDevice>>,
+    /// The user's order of the Favorites group (#7977): its row keys
+    /// (`saved:<connectionId>`, `agent:<agentId>:<definitionId>`). A favorite
+    /// it does not name goes after the named ones; `None` → the group's own
+    /// order (saved connections, then each agent's). Set by
+    /// `reorder_favorites`, see `connection::favorites_order`.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "Array<string>"))]
+    pub favorites_order: Option<Vec<String>>,
     /// Forward-compatibility catch-all (#2311).
     ///
     /// Preserves any field the frontend `AppSettings` interface
@@ -1032,6 +1040,7 @@ impl Default for AppSettings {
             status_bar_metrics: None,
             palette_recents: None,
             serial_device_memory: None,
+            favorites_order: None,
             extra: serde_json::Map::new(),
         }
     }

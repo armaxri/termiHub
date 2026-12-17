@@ -310,6 +310,11 @@ export async function networkHttpMonitorStopAll(): Promise<void> {
   await invoke("network_http_monitor_stop_all");
 }
 
+/** Store the user's order of the HTTP monitors: their full id order (#7977). */
+export async function networkHttpMonitorReorder(monitorIds: string[]): Promise<void> {
+  await invoke("network_http_monitor_reorder", { monitorIds });
+}
+
 /** List all HTTP monitors and their current state. */
 export async function networkHttpMonitorList(): Promise<HttpMonitorState[]> {
   return await invoke<HttpMonitorState[]>("network_http_monitor_list");

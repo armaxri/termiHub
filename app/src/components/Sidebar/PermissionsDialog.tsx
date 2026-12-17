@@ -221,7 +221,12 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
           {SPECIALS.map((sp) => {
             const id = `perm-special-${sp.key}`;
             return (
-              <label key={sp.key} htmlFor={id} className="permissions-dialog__special-item">
+              <label
+                key={sp.key}
+                htmlFor={id}
+                className="permissions-dialog__special-item"
+                data-disabled={unknownMode || undefined}
+              >
                 <Checkbox
                   id={id}
                   checked={mode !== null && (mode & sp.bit) !== 0}

@@ -166,7 +166,9 @@ describe("SshKeyboardInteractivePrompt", () => {
     expect(q<HTMLInputElement>("kbd-interactive-input-0")?.type).toBe("password");
     expect(q<HTMLInputElement>("kbd-interactive-input-1")?.type).toBe("text");
     // Trailing colon stripped for the accessible label.
-    expect(q("kbd-interactive-input-0")?.getAttribute("aria-label")).toBe("Password");
+    const masked = q("kbd-interactive-input-0")!;
+    expect(document.querySelector(`label[for="${masked.id}"]`)?.textContent).toBe("Password");
+    expect(masked.hasAttribute("placeholder")).toBe(false);
   });
 
   it("renders the target, instructions and fields as separate blocks in one stack (#7910)", async () => {
