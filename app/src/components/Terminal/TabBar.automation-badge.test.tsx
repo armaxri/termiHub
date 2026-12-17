@@ -190,7 +190,8 @@ describe("TabBar — running-automation badge (#5818)", () => {
   it("is distinct from the broadcast badge", async () => {
     setPlayback(playback());
     await render();
-    expect(badge("a")?.className).toBe("tab__automation-badge");
+    expect(badge("a")?.classList.contains("tab__automation-badge")).toBe(true);
+    expect(badge("a")?.classList.contains("tab__broadcast-badge")).toBe(false);
     expect(container.querySelector('[data-testid="tab-broadcast-badge-a"]')).toBeNull();
   });
 });
