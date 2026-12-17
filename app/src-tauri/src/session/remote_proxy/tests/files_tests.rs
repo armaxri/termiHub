@@ -11,7 +11,14 @@ use super::*;
 /// Mock agent whose `connection.types` reply marks `type_id` browsable and
 /// whose `initialize` capabilities carry `session_files`.
 fn mock_agent(type_id: &str, session_files: bool) -> Arc<FakeAgent> {
-    let mut mock = proxy_agent(json!({
+    let mut mock = proxy_agent_for(type_id);
+    mock.capabilities_mut().session_files = session_files;
+    Arc::new(mock)
+}
+
+/// A fake agent hosting a `type_id` session with a file browser.
+fn proxy_agent_for(type_id: &str) -> FakeAgent {
+    proxy_agent(json!({
         "types": [{
             "typeId": type_id,
             "displayName": type_id,
@@ -24,9 +31,7 @@ fn mock_agent(type_id: &str, session_files: bool) -> Arc<FakeAgent> {
                 "persistent": true
             }
         }]
-    }));
-    mock.capabilities_mut().session_files = session_files;
-    Arc::new(mock)
+    }))
 }
 
 async fn connected_proxy(mock: &Arc<FakeAgent>, session_type: &str) -> RemoteProxy {
@@ -282,4 +287,42 @@ async fn attribute_ops_route_to_the_agent_rpc() {
     }
     assert_eq!(sent[0].1["mode"], 0o750);
     proxy.disconnect().await.ok();
+}
+
+/// An agent-hosted SSH session keeps a name that is not valid UTF-8 by its
+/// bytes only on an agent that says it decodes raw addresses for it
+/// (`sshRawPaths`, #7946): an older agent would send the raw address to the
+/// server as text. A local session is the agent host itself, which does.
+#[tokio::test]
+async fn an_ssh_session_keeps_raw_names_only_on_an_agent_that_says_so() {
+    for (session_type, ssh_raw_paths, keeps) in [
+        ("ssh", true, true),
+        ("ssh", false, false),
+        ("local", false, true),
+        ("docker", true, false),
+        ("ftp", true, false),
+    ] {
+        let mut mock = proxy_agent_for(session_type);
+        mock.capabilities_mut().session_files = true;
+        mock.capabilities_mut().ssh_raw_paths = ssh_raw_paths;
+        let mock = Arc::new(mock);
+        let mut proxy = connected_proxy(&mock, session_type).await;
+        let browser = proxy.file_browser().expect("file browser");
+        assert_eq!(
+            browser.keeps_raw_names(),
+            keeps,
+            "{session_type} sshRawPaths={ssh_raw_paths}"
+        );
+        proxy.disconnect().await.ok();
+    }
+}
+
+/// An agent too old to browse an SSH session keeps no raw names, whatever
+/// it advertises.
+#[test]
+fn an_outdated_agent_keeps_no_raw_names_on_an_ssh_session() {
+    assert!(!hosted_keeps_raw_names("ssh", true, true));
+    assert!(hosted_keeps_raw_names("ssh", false, true));
+    assert!(hosted_keeps_raw_names("local", false, false));
+    assert!(!hosted_keeps_raw_names("wsl", false, true));
 }

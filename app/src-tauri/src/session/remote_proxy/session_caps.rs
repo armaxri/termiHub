@@ -246,6 +246,11 @@ impl RemoteProxy {
                                 .as_ref()
                                 .and_then(|caps| caps.host_file_attribute_ops),
                         ),
+                        raw_names: hosted_keeps_raw_names(
+                            &session_type,
+                            agent_outdated,
+                            agent_caps.as_ref().is_some_and(|caps| caps.ssh_raw_paths),
+                        ),
                     });
                 }
                 // Set up monitoring proxy if supported.

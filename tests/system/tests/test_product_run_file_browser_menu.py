@@ -49,6 +49,7 @@ from termihub_harness.product_run.file_browser_menu import (
     NEW_FOLDER,
     NEW_MENU,
     TOGGLE_HIDDEN,
+    folder_leaf,
     menu_state_problems,
     new_menu_problems,
     read_header,
@@ -126,6 +127,33 @@ def test_grade_missing_or_wrong_folder_line_fails():
     assert any("which folder" in p for p in gone)
     wrong = menu_state_problems(_menu(folder_text="tmp"), folder=f"/tmp/{FOLDER}", hidden_on=False)
     assert any("folder line reads" in p for p in wrong)
+
+
+WIN_FOLDER = f"D:\\a\\termiHub\\run\\{FOLDER}"
+
+
+def test_folder_leaf_splits_on_both_separators():
+    assert folder_leaf(f"/tmp/{FOLDER}/") == FOLDER
+    assert folder_leaf(WIN_FOLDER) == FOLDER
+    assert folder_leaf(f"C:\\Users\\me\\{FOLDER}\\") == FOLDER
+    assert folder_leaf("/") == "/"
+
+
+def test_grade_windows_folder_with_forward_slash_tooltip_passes():
+    # #7996: the step passes the native D:\\… path; the app shows D:/… in the tooltip.
+    m = _menu(folder_title=WIN_FOLDER.replace("\\", "/"))
+    assert menu_state_problems(m, folder=WIN_FOLDER, hidden_on=False) == []
+    m = _menu(folder_title=f"C:/Users/me/{FOLDER}")
+    assert menu_state_problems(m, folder=f"C:\\Users\\me\\{FOLDER}", hidden_on=False) == []
+
+
+def test_grade_windows_folder_wrong_leaf_or_tooltip_fails():
+    wrong = _menu(folder_text="run", folder_title=WIN_FOLDER.replace("\\", "/"))
+    problems = menu_state_problems(wrong, folder=WIN_FOLDER, hidden_on=False)
+    assert any("folder line reads" in p for p in problems)
+    other = _menu(folder_title="D:/a/termiHub/other/pr-file-browser-menu")
+    problems = menu_state_problems(other, folder=WIN_FOLDER, hidden_on=False)
+    assert any("tooltip" in p for p in problems)
 
 
 def test_grade_sort_only_while_headers_hidden():

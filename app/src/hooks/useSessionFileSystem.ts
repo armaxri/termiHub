@@ -623,9 +623,11 @@ export function useSessionFileSystem() {
         destRemoteCopy,
         destSftp: sftpCapable,
         destQueueCapable: transferQueueCapable,
-        // A local name that is not valid UTF-8 is uploaded by its bytes onto
-        // a session that holds names as bytes (#7853).
-        destRawNames: srcSession === null && (await probeKeepsRawNames(destSession)),
+        // A name that is not valid UTF-8 is copied by its bytes onto a
+        // session that holds names as bytes: uploaded from this computer
+        // (#7853), or copied from another session that listed its bytes
+        // (#7946).
+        destRawNames: srcSession !== destSession && (await probeKeepsRawNames(destSession)),
         // Only a confirmed Replace writes over a file (#7734).
         overwrite: !!options?.overwrite,
       };
@@ -633,9 +635,13 @@ export function useSessionFileSystem() {
       // Resolves to whether the leg drove the dedicated (event-emitting) channel.
       const pasteOne = async (clipEntry: FileEntry): Promise<boolean> => {
         // A session's name is remote: refuse an unsafe one before it is
-        // joined onto the destination (#7293).
+        // joined onto the destination (#7293). One that is not valid UTF-8
+        // keeps its bytes within one session (#7842) and onto another that
+        // holds names as bytes (#7946).
         if (transport.sourceMode === "session") {
-          RemoteNameGuard.forRemoteDestination(srcSession === destSession).require(clipEntry);
+          RemoteNameGuard.forRemoteDestination(
+            srcSession === destSession || !!transport.destRawNames
+          ).require(clipEntry);
         } else if (isRawAddress(clipEntry.path)) {
           // A local name that is not valid UTF-8 only onto a session that
           // holds names as bytes (#7853).
