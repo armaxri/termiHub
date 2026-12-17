@@ -42,6 +42,11 @@ pub struct Disk {
     open: HashMap<String, (usize, usize)>,
     /// How long a close takes.
     pub close_lag: Duration,
+    /// How long each read takes to answer. The server answers one request at
+    /// a time, so pipelined reads queue behind each other, as on a slow link.
+    pub read_lag: Duration,
+    /// How long each write takes to acknowledge, queued like [`Self::read_lag`].
+    pub write_lag: Duration,
     /// How many closes of a written file fail (the handle is closed then, as
     /// POSIX `close` does, but the data may not have landed).
     pub failing_closes: usize,
@@ -323,7 +328,12 @@ impl russh_sftp::server::Handler for Subsystem {
         bytes: Vec<u8>,
     ) -> Result<Status, Self::Error> {
         let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
-        self.disk.lock().expect("disk").writes += 1;
+        let lag = {
+            let mut disk = self.disk.lock().expect("disk");
+            disk.writes += 1;
+            disk.write_lag
+        };
+        tokio::time::sleep(lag).await;
         while self.disk.lock().expect("disk").hold_writes {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -349,6 +359,8 @@ impl russh_sftp::server::Handler for Subsystem {
         offset: u64,
         len: u32,
     ) -> Result<Data, Self::Error> {
+        let lag = self.disk.lock().expect("disk").read_lag;
+        tokio::time::sleep(lag).await;
         let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         let path = &self.handles.get(&handle).ok_or(StatusCode::Failure)?.path;
         let disk = self.disk.lock().expect("disk");

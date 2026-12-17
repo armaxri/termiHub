@@ -941,11 +941,13 @@ impl RemoteDest {
 /// How long an attempt may go without moving a single byte before it is
 /// abandoned as stalled and retried (#3567).
 ///
-/// Pipelined SFTP writes wait for their acknowledgements with **no** timeout
-/// in `russh-sftp`, and a channel that dies mid-upload never resolves them, so
-/// without this guard a dropped connection hangs the upload forever (and its
-/// pause/cancel with it); a `docker exec` stream whose daemon connection wedges
-/// behaves the same. Progress advances once per 256 KiB chunk, so 60 s only
+/// A transfer channel's pipelined SFTP requests wait far longer than this for
+/// their replies (`stream_request_timeout` in `backends::ssh::sftp`, #7995), so
+/// on a slow link the requests queued behind others do not fail while data
+/// still arrives, and a channel that dies mid-transfer is ended by this guard
+/// instead (with its pause/cancel); a `docker exec` stream whose daemon
+/// connection wedges behaves the same. It must stay within the SFTP module's
+/// `STREAM_STALL_BOUND`. Progress advances once per 256 KiB chunk, so 60 s only
 /// trips below ~4 KiB/s — a link that slow is indistinguishable from a dead
 /// one, and a false trip merely retries from the verified offset.
 pub const STALL_TIMEOUT: Duration = Duration::from_secs(60);
