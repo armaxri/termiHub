@@ -13,6 +13,12 @@ import { flushAsync } from "@/test/flushAsync";
 import { withTooltip } from "@/test/tooltip";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
 import { openAutomationRowMenu, openMenu } from "@/test/automationRowMenu";
+import {
+  chooseMenuItem,
+  expectOneRowMenu,
+  moreButtonOf,
+  openMoreMenu,
+} from "@/test/rowMenuContract";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationFolder } from "@/types/generated/AutomationFolder";
 
@@ -268,5 +274,42 @@ describe("automation folders (#7907)", () => {
   it("an empty folder says how to fill it", async () => {
     await render([automation("b", "Bravo")]);
     expect(q("folder-empty-hint-deploy")!.textContent).toContain("Empty — drag automations here");
+  });
+
+  it("a folder opens one menu three ways, the shared folder items (#8022)", async () => {
+    await render();
+    const entries = expectOneRowMenu(q("folder-toggle-deploy")!).map((e) =>
+      e.replace(/(F2|Delete)$/, "")
+    );
+    // The shared folder menu (FolderRowMenuItems), as on a connection folder.
+    expect(entries).toEqual([
+      "New subfolder",
+      "Rename",
+      "Sort by name",
+      "---",
+      ...entries.slice(entries.indexOf("---") + 1, -1),
+      "Delete folder…",
+    ]);
+  });
+
+  it("the folder's … is the tree's: out of the Tab order, beside the row button", async () => {
+    await render();
+    const more = moreButtonOf(q("folder-toggle-deploy")!);
+    expect(more).toBe(q("folder-more-deploy"));
+    expect(more.tabIndex).toBe(-1);
+    expect(more.getAttribute("aria-hidden")).toBe("true");
+    expect(more.className).toContain("connection-tree__more");
+    expect(q("folder-toggle-deploy")!.contains(more)).toBe(false);
+    expect(more.parentElement!.className).toContain("connection-tree__item-row");
+  });
+
+  it("the … menu's Rename starts the same inline rename", async () => {
+    await render();
+    openMoreMenu(q("folder-toggle-deploy")!);
+    chooseMenuItem("context-folder-rename");
+    await flushAsync();
+    expect(
+      document.querySelector<HTMLInputElement>('input[aria-label="Rename folder Deploy"]')
+    ).not.toBeNull();
   });
 });
