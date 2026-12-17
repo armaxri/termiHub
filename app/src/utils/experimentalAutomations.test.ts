@@ -25,7 +25,7 @@ const ALLOWED: Record<string, string> = {
   "components/Automations/AutomationImportDialog.tsx":
     "says which switch an imported local program still waits for",
   "components/Automations/RunTargetsDialog.tsx": "says that it cannot run",
-  "components/CommandPalette/CommandPalette.tsx": "says an entry cannot run",
+  "components/CommandPalette/usePaletteEntries.ts": "says an entry cannot run",
   "components/Schedules/ScheduleEditorDialog.tsx": "offers no automation that reaches the step",
   "components/Schedules/useScheduleLabels.ts": "says why a schedule of one will not run",
   "store/localProcessRefusal.ts": "refuses a run that reaches the step, whatever starts it",
