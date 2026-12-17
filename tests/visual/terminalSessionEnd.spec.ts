@@ -137,20 +137,70 @@ async function sessionOf(page: Page, tabId: string): Promise<string> {
   );
 }
 
-/** Write `text` into the tab's terminal. */
+/** The tab's xterm buffer as one string, whitespace removed (so wrapping does not matter). */
+function shownText(page: Page, tabId: string): Promise<string> {
+  return page.evaluate((sel) => {
+    interface XtermLike {
+      buffer: {
+        active: {
+          length: number;
+          getLine(i: number): { translateToString(trim: boolean): string } | undefined;
+        };
+      };
+    }
+    const el = document.querySelector(sel) as (Element & { _xtermInstance?: XtermLike }) | null;
+    const buffer = el?._xtermInstance?.buffer.active;
+    if (!buffer) return "";
+    return Array.from({ length: buffer.length }, (_, i) =>
+      buffer.getLine(i)?.translateToString(true)
+    )
+      .join("")
+      .replace(/\s/g, "");
+  }, `[data-testid="terminal-renderer-${tabId}"]`);
+}
+
+/**
+ * Write `text` into the tab's terminal and wait until it shows (#7980).
+ *
+ * The output listener attaches just after the connect resolves, so an emit can
+ * land before it and be dropped. A terminal that never got output never moves
+ * its cursor, so xterm never places its input textarea, which the layout audit
+ * then reports as a control squeezed to 0x0. Emit until the text is in the
+ * buffer; each try first waits a moment for the last emit, so it lands once.
+ */
 async function output(page: Page, tabId: string, text: string): Promise<void> {
   const session = await sessionOf(page, tabId);
   await expect(page.locator(id(`terminal-renderer-${tabId}`))).toBeAttached();
   // Let the terminal mount and fit before the output arrives.
   await page.waitForTimeout(400);
-  await page.evaluate(
-    ([sid, data]) => {
-      const bytes = new TextEncoder().encode(data);
-      const base64 = btoa(String.fromCharCode(...bytes));
-      return window.__visual.emit("terminal-output", { session_id: sid, data: base64 });
-    },
-    [session, text] as const
-  );
+  // The last line the text prints, as `shownText` reads it.
+  // eslint-disable-next-line no-control-regex
+  const plain = text.replace(/\x1b\[[0-9;]*m/g, "").split("\r\n");
+  const marker = plain
+    .filter((line) => line.trim() !== "")
+    .at(-1)!
+    .replace(/\s/g, "");
+  const emit = () =>
+    page.evaluate(
+      ([sid, data]) => {
+        const bytes = new TextEncoder().encode(data);
+        const base64 = btoa(String.fromCharCode(...bytes));
+        return window.__visual.emit("terminal-output", { session_id: sid, data: base64 });
+      },
+      [session, text] as const
+    );
+  await emit();
+  await expect
+    .poll(
+      async () => {
+        await page.waitForTimeout(300);
+        const shown = await shownText(page, tabId);
+        if (!shown.includes(marker)) await emit();
+        return shown;
+      },
+      { message: "the terminal to show its output", timeout: 15_000 }
+    )
+    .toContain(marker);
 }
 
 /** Push the `session-lifecycle` records, by tab id. */
