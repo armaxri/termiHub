@@ -55,17 +55,21 @@ def setup_tab_end(variant: Optional[str]) -> Optional[str]:
 
 
 def windows_setup_problems(
-    variant: Optional[str], saved_path: Optional[str], expected_path: str
+    variant: Optional[str], saved_path: Optional[str], expected_path: Optional[str]
 ) -> list[str]:
     """What is wrong with an agent the app set up on Windows (#5533).
 
     ``variant`` is the setup tab's end strip (``agent-setup-installed`` when it
     installed), ``saved_path`` the ``agentPath`` the app stored afterwards and
-    ``expected_path`` the managed install path the fixture knows.
+    ``expected_path`` the managed install path the fixture knows. A ``None``
+    ``expected_path`` (a POSIX host, which keeps the default path) checks only
+    that the setup installed.
     """
     problems = []
     if variant != "agent-setup-installed":
         problems.append(f"the setup ended {variant!r}, not installed")
+    if expected_path is None:
+        return problems
     if saved_path is None or not _same_windows_path(saved_path, expected_path):
         problems.append(
             f"the app stored agentPath {saved_path!r}, not the managed install path "
@@ -97,6 +101,8 @@ class AgentUi(HarnessMixin):
     CTX_NEW_CONNECTION = "context-agent-new-connection"
     CTX_AGENT_EDIT = "context-agent-edit"
     CTX_AGENT_DELETE = "context-agent-delete"
+    #: "Replace with verified agent…" on an Unverified agent, connected or not (#7880).
+    CTX_REPLACE_UNVERIFIED = "context-agent-replace-unverified"
 
     # Agent-definition editor (opened as a tab via "New Connection"): a saved
     # shell/serial connection under a connected agent, optionally persistent.
@@ -128,6 +134,10 @@ class AgentUi(HarnessMixin):
     SETUP_ARCH = "agent-setup-arch-select"
     SETUP_SUBMIT = "agent-setup-submit"
     SETUP_SOURCE_LOCAL = "agent-setup-source-local"
+    #: The verified GitHub-release download source (a Radix radio: ``data-state``).
+    SETUP_SOURCE_GITHUB = "agent-setup-source-github"
+    #: The description the dialog shows when it replaces an Unverified agent (#7880).
+    SETUP_REPLACE_DESCRIPTION = "agent-setup-replace-description"
     SETUP_BINARY_PATH = "agent-setup-binary-path"
     #: The "install this unverified binary" confirmation a local file needs (#7672).
     SETUP_ALLOW_UNVERIFIED = "agent-setup-allow-unverified"
@@ -171,6 +181,15 @@ class AgentUi(HarnessMixin):
     def agent_header_testid(self, agent_id: str) -> str:
         """The context-menu trigger element for an agent row (the header, not the node)."""
         return f"agent-header-{agent_id}"
+
+    def unverified_badge_testid(self, agent_id: str) -> str:
+        """The agent row's "Unverified" badge (#7776)."""
+        return f"agent-unverified-badge-{agent_id}"
+
+    def agent_unverified(self, name: str) -> bool:
+        """Whether the backend marked the agent's install unverified (#7776)."""
+        agent = self.find_agent(name)
+        return bool(agent and agent.get("unverifiedInstall"))
 
     # ── create ──────────────────────────────────────────────────────────────────
     def open_agents_sidebar(self) -> None:
@@ -248,14 +267,16 @@ class AgentUi(HarnessMixin):
         )
 
     def deploy_agent_through_setup(
-        self, name: str, *, binary: str, password: str, expected_path: str
+        self, name: str, *, binary: str, password: str, expected_path: Optional[str]
     ) -> dict[str, Any]:
         """Install the agent ``name`` runs the way a user does, through its Setup.
 
         Opens the agent's Setup, answers the password prompts its SSH sessions
         raise, picks the local ``binary`` and waits until the setup tab ends;
         then the app must have stored ``expected_path`` (the managed install
-        path) as the agent's ``agentPath`` (#5533). Closes the setup tab.
+        path) as the agent's ``agentPath`` (#5533). A ``None`` ``expected_path``
+        (a POSIX host: the default path stays) checks only that it installed.
+        Closes the setup tab.
         """
         self.open_agent_setup(name)
         try:
@@ -272,20 +293,10 @@ class AgentUi(HarnessMixin):
             raise
 
     def _run_agent_setup_deploy(
-        self, name: str, *, binary: str, password: str, expected_path: str
+        self, name: str, *, binary: str, password: str, expected_path: Optional[str]
     ) -> dict[str, Any]:
         """The body of :meth:`deploy_agent_through_setup` after its Setup opened."""
-
-        def ready() -> bool:
-            if getattr(self, "password_prompt_open")():
-                getattr(self, "handle_password_prompt")(password)
-                return False
-            if self.driver.exists(self.HOSTKEY_PROMPT):
-                self.driver.click(self.HOSTKEY_ACCEPT_REMEMBER)
-                return False
-            return self.setup_ready()
-
-        self.wait(ready, what="the agent-setup form after arch detection", timeout=60.0)
+        self.wait_setup_form(password)
         self.start_local_agent_setup(binary)
 
         def ended() -> Optional[str]:
@@ -314,9 +325,10 @@ class AgentUi(HarnessMixin):
         def stored() -> Optional[dict[str, Any]]:
             found = self.find_agent(name) or {}
             path = (found.get("config") or {}).get("agentPath")
-            return found if path and _same_windows_path(path, expected_path) else None
+            matches = path and expected_path and _same_windows_path(path, expected_path)
+            return found if matches else None
 
-        if variant == "agent-setup-installed":
+        if variant == "agent-setup-installed" and expected_path is not None:
             try:
                 agent = self.wait(stored, timeout=30.0, what="the app to store the install path")
             except AssertionError:
@@ -749,6 +761,24 @@ class AgentUi(HarnessMixin):
         """
 
         def ready() -> bool:
+            if self.driver.exists(self.HOSTKEY_PROMPT):
+                self.driver.click(self.HOSTKEY_ACCEPT_REMEMBER)
+                return False
+            return self.setup_ready()
+
+        self.wait(ready, what="the agent-setup form after arch detection", timeout=timeout)
+
+    def wait_setup_form(self, password: str, *, timeout: float = 60.0) -> None:
+        """Wait for the setup form, answering the prompts its SSH session raises.
+
+        Arch detection opens an SSH session to the agent host: its password
+        prompt is answered with ``password`` and a host-key prompt accepted.
+        """
+
+        def ready() -> bool:
+            if getattr(self, "password_prompt_open")():
+                getattr(self, "handle_password_prompt")(password)
+                return False
             if self.driver.exists(self.HOSTKEY_PROMPT):
                 self.driver.click(self.HOSTKEY_ACCEPT_REMEMBER)
                 return False

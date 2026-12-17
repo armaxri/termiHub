@@ -1181,9 +1181,9 @@ def install_native_agent(target: "native_ssh.NativeSshTarget") -> str:
         installed = control.install_agent(binary)
     except native_ssh.NativeSshExecError as exc:
         raise _native_host_failed(exc) from exc
+    _native_agent_binary = binary
     if sys.platform == "win32":
         _native_agent_path = installed
-        _native_agent_binary = binary
     return installed
 
 
@@ -1201,8 +1201,28 @@ def deployed_agent_path() -> Optional[str]:
 
 
 def deployed_agent_binary() -> Optional[Path]:
-    """The test agent build the Windows suites install through the app (#5533)."""
+    """The host test agent build :func:`install_native_agent` installed (#5533).
+
+    The Windows suites install it through the app; ``None`` off a native target.
+    """
     return _native_agent_binary
+
+
+def local_agent_setup_binary() -> Path:
+    """A local, unsigned agent build for this host's agent fixture (#7890).
+
+    What a suite picks as Setup's local file to install the agent unverified:
+    the host build :func:`install_native_agent` installed on a native target,
+    else the container build :func:`stage_remote_agent_binary` staged. Call it
+    after the ``remote_agent_fixtures`` fixture ran. Neither carries a
+    signature sidecar, so the app marks the install unverified.
+    """
+    if _native_agent_binary is not None:
+        return _native_agent_binary
+    staged = _REMOTE_AGENT_BUILD_CONTEXT / "termihub-agent"
+    if not staged.exists():
+        raise ContainerRuntimeUnavailable(f"no staged agent binary at {staged}")
+    return staged
 
 
 #: The agent test hook's env (``crates/agent/src/update/test_hook.rs``): arm it with a
