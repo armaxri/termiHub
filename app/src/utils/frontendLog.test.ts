@@ -272,6 +272,29 @@ describe("durable-log forwarding", () => {
     delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
   });
 
+  it("logs a raw address as its shown text, without a NUL (#7867)", async () => {
+    vi.resetModules();
+    const { frontendLog, frontendError, onFrontendLog } = await import("./frontendLog");
+    const { RAW_DIR, RAW_DIR_SHOWN, RAW_FILE, RAW_FILE_SHOWN } =
+      await import("@/test/rawAddressFixture");
+
+    const received: LogEntry[] = [];
+    const unsub = onFrontendLog((e) => received.push(e));
+    frontendLog("files", `copy ${RAW_FILE} → ${RAW_DIR}`);
+    frontendError("files", `stat of ${RAW_DIR} failed`);
+
+    expect(received.map((e) => e.message)).toEqual([
+      `copy ${RAW_FILE_SHOWN} → ${RAW_DIR_SHOWN}`,
+      `stat of ${RAW_DIR_SHOWN} failed`,
+    ]);
+    expect(invokeMock).toHaveBeenCalledWith("record_frontend_log", {
+      level: "ERROR",
+      target: "files",
+      message: `stat of ${RAW_DIR_SHOWN} failed`,
+    });
+    unsub();
+  });
+
   it("forwards ERROR entries to record_frontend_log with the prefix stripped", async () => {
     vi.resetModules();
     const { frontendError } = await import("./frontendLog");

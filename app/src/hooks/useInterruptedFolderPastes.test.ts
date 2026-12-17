@@ -24,6 +24,7 @@ import { toast } from "@/components/ui";
 import { folderPasteTakeInterrupted, type InterruptedFolderPaste } from "@/services/api";
 import { FolderPasteEndpointUnavailable, retryInterruptedFolderPaste } from "./sessionFolderPaste";
 import { retryFromNotice, useInterruptedFolderPastes } from "./useInterruptedFolderPastes";
+import { RAW_DIR, RAW_DIR_SHOWN, rawPathOf } from "@/test/rawAddressFixture";
 
 const paste: InterruptedFolderPaste = {
   id: "p1",
@@ -67,6 +68,37 @@ describe("useInterruptedFolderPastes (#3630)", () => {
     expect(title).toBe("Pasting “photos” did not finish");
     expect(opts?.description).toContain("web-1 (/srv/photos)");
     lastRetryAction();
+    act(() => root.unmount());
+  });
+});
+
+describe("useInterruptedFolderPastes — raw paths (#7867)", () => {
+  it("names a raw source and destination by their shown text", async () => {
+    vi.mocked(folderPasteTakeInterrupted).mockResolvedValue([
+      {
+        ...paste,
+        source: { path: rawPathOf("/home/u/ph", 0xf6, "tos"), label: "Local" },
+        destination: { ...paste.destination, path: RAW_DIR },
+      },
+    ]);
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    function Harness() {
+      useInterruptedFolderPastes();
+      return null;
+    }
+
+    await act(async () => {
+      root.render(React.createElement(Harness));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const [title, opts] = vi.mocked(toast.error).mock.calls[0];
+    expect(title).toBe("Pasting “ph\uFFFDtos” did not finish");
+    expect(opts?.description).toContain(`web-1 (${RAW_DIR_SHOWN})`);
+    expect(`${title} ${opts?.description}`).not.toContain("\u0000");
     act(() => root.unmount());
   });
 });

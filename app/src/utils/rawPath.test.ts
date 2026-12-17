@@ -4,6 +4,7 @@ import {
   appendToName,
   decodeBytes,
   displayAddress,
+  displayAddressesIn,
   encodeBytes,
   entryNameKey,
   joinBytes,
@@ -59,6 +60,16 @@ describe("rawPath (#7842)", () => {
     expect(rawBytes("/srv/cafe")).toBeNull();
     expect(displayAddress(FOLDER)).toBe("/srv/caf�");
     expect(displayAddress("/srv/cafe")).toBe("/srv/cafe");
+  });
+
+  it("shows every raw address inside a text, and never a NUL (#7867)", () => {
+    const other = rawAddress(encodeBytes(bytes("/a", [0xff])));
+    expect(displayAddressesIn(`copy ${FOLDER} → ${other}: done`)).toBe(
+      "copy /srv/caf\uFFFD → /a\uFFFD: done"
+    );
+    expect(displayAddressesIn("no raw path here")).toBe("no raw path here");
+    // A malformed one is not decoded, but loses its NUL.
+    expect(displayAddressesIn("bad \u0000raw:Z!")).toBe("bad raw:Z!");
   });
 
   it("builds a child of a raw folder on its bytes and walks back up", () => {

@@ -421,6 +421,19 @@ mod tests {
     }
 
     #[test]
+    fn add_names_a_raw_folder_after_its_shown_name() {
+        use termihub_core::files::raw_path::{encode_bytes, raw_address};
+        let dir = TempDir::new().unwrap();
+        let m = manager(&dir);
+        let path = raw_address(&encode_bytes(b"/tmp/caf\xff/bad\xfe"));
+        let bookmark = m.add("local", &path, None).unwrap();
+        assert_eq!(bookmark.name, "bad\u{FFFD}");
+        assert_eq!(bookmark.path, path, "the address still navigates");
+        let root = raw_address(&encode_bytes(b"/"));
+        assert_eq!(m.add("local", &root, None).unwrap().name, "/");
+    }
+
+    #[test]
     fn bookmarks_persist_across_a_restart() {
         let dir = TempDir::new().unwrap();
         let added = manager(&dir)
