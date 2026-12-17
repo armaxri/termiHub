@@ -278,7 +278,10 @@ show the same items (#7908).
 
 - **Order**: the item's own actions first (Open, Run, Connect, Launch), a separator, then "Edit…",
   "Rename", "Duplicate", the list's own management items, and "Delete…" last after its separator.
-  In Recent the last item is "Remove from history".
+  In Recent and in the automation history the last item is "Remove from history"; in Plugins it is
+  "Uninstall…", which asks first because an uninstall cannot be undone (#7967). A plugin's name is
+  its manifest's and a run has no name of its own, so neither offers F2. In the automation history
+  Enter shows or hides a row's details.
 - **Rename** is inline: F2 or "Rename" turns the name into an inline input, Enter commits, Escape
   cancels. One inline-rename hook serves folders, connections, automations and file rows.
 
