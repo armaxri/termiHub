@@ -64,10 +64,6 @@ class EmbeddedServicesUi(HarnessMixin):
     WARNING = "server-dialog-warning"
     DIALOG_SAVE = "server-dialog-save"
     DIALOG_CANCEL = "server-dialog-cancel"
-    # Confirm button of the delete-service confirmation dialog (#1393). Every
-    # saved-item delete asks through the one ``ConfirmDeleteDialog`` (#7909),
-    # whose confirm button is ``confirm-delete-confirm``.
-    DELETE_CONFIRM = "confirm-delete-confirm"
 
     if TYPE_CHECKING:  # supplied by SettingsUi / SidebarUi when the suite combines them
 
@@ -207,11 +203,7 @@ class EmbeddedServicesUi(HarnessMixin):
         its confirm button the delete never reaches the backend, which surfaced as
         a silent timeout on the now-live nightly lane (#2670).
         """
-        self.wait(
-            lambda: self.driver.exists(self.DELETE_CONFIRM),
-            what="the delete-service confirm dialog",
-        )
-        self.driver.click(self.DELETE_CONFIRM)
+        self.confirm_delete("the delete-service confirm dialog")
 
     def delete_server(self, server_id: str, name: str) -> None:
         """Delete a server and wait for it to vanish from the store."""
