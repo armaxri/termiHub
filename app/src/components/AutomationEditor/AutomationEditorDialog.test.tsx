@@ -68,11 +68,8 @@ const open = async (automation: Automation, isNew = false) => {
   editor = await mountEditor(automation, { isNew });
 };
 const saveButton = () => query("automation-editor-save") as HTMLButtonElement;
-/** What the footer says is missing; `null` when it can be saved. */
-const missing = () => {
-  const note = query("automation-editor-footer-note")?.textContent ?? "";
-  return note.startsWith("To save:") ? note : null;
-};
+/** What the still-needed line says is missing; `null` when it can be saved. */
+const missing = () => query("automation-editor-still-needed")?.textContent || null;
 const nameError = () => document.getElementById("automation-editor-name-error");
 
 beforeEach(() => {
@@ -363,9 +360,9 @@ describe("validation timing (#5917)", () => {
     expect(nameError()).toBeNull();
     expect(document.querySelector('[aria-invalid="true"]')).toBeNull();
     // The step to fix is named (#6183, editor-4).
-    expect(missing()).toBe(
-      "To save: give it a name and fix step 1 (Type keys): enter the keys to type."
-    );
+    expect(missing()).toBe("Still needed: a name, step 1 (Type keys): enter the keys to type");
+    // The shared line of every editor, on its own row: no second note beside the buttons.
+    expect(query("automation-editor-footer-note")).toBeNull();
     // The footer note and the buttons agree: both say it cannot be saved yet. Still
     // reachable, so a press shows what is missing.
     expect(saveButton().disabled).toBe(false);
@@ -383,10 +380,10 @@ describe("validation timing (#5917)", () => {
         { name: "Two" }
       )
     );
-    expect(missing()).toBe("To save: fix step 2 (Run command): enter the command.");
-    const link = query("automation-editor-footer-fix");
-    expect(link?.textContent).toBe("fix step 2 (Run command)");
-    click("automation-editor-footer-fix");
+    expect(missing()).toBe("Still needed: step 2 (Run command): enter the command");
+    const link = query("automation-editor-still-needed-step");
+    expect(link?.textContent).toBe("step 2 (Run command)");
+    click("automation-editor-still-needed-step");
     await flushAsync();
     const field = query("automation-editor-step-command-1");
     expect(document.activeElement).toBe(field);
@@ -395,17 +392,39 @@ describe("validation timing (#5917)", () => {
 
   it("links the missing name; the link focuses the Name field (#6249)", async () => {
     await open(automationWith([{ kind: "send-command", command: "ls" }], { name: "" }), true);
-    expect(missing()).toBe("To save: give it a name.");
-    expect(query("automation-editor-footer-name")?.textContent).toBe("give it a name");
-    click("automation-editor-footer-name");
+    expect(missing()).toBe("Still needed: a name");
+    expect(query("automation-editor-still-needed-name")?.textContent).toBe("a name");
+    click("automation-editor-still-needed-name");
     await flushAsync();
     const field = query("automation-editor-name");
     expect(document.activeElement).toBe(field);
     expect(field?.getAttribute("aria-invalid")).toBe("true");
   });
 
+  it("links the missing step list; the link focuses Add step (#8080)", async () => {
+    await open({ ...blank, name: "Named" }, true);
+    expect(missing()).toBe("Still needed: at least one step");
+    click("automation-editor-still-needed-add-step");
+    await flushAsync();
+    expect(document.activeElement).toBe(query("automation-editor-add-step"));
+  });
+
+  it("links the triggers; the link opens When it runs and focuses the field (#8080)", async () => {
+    await open(
+      automationWith([{ kind: "wait", delayMs: 1 }], {
+        triggers: [{ kind: "on-output-match", connectionIds: ["c"], pattern: "" }],
+      })
+    );
+    expect(missing()).toBe("Still needed: the triggers");
+    expect(query("automation-editor-when")).toBeNull();
+    click("automation-editor-still-needed-triggers");
+    await flushAsync();
+    expect(document.activeElement).toBe(query("automation-trigger-pattern-0"));
+  });
+
   it("makes Save available once nothing is missing (editor-3)", async () => {
     await open(automationWith([{ kind: "send-command", command: "ls" }], { name: "List" }));
+    expect(missing()).toBeNull();
     expect(saveButton().getAttribute("aria-disabled")).not.toBe("true");
     expect(query("automation-editor-save-run")?.getAttribute("aria-disabled")).not.toBe("true");
   });
@@ -498,7 +517,7 @@ describe("validation timing (#5917)", () => {
   it("blocks Save once every step is gone", async () => {
     await open(recorded);
     await chooseStep("0", "delete");
-    expect(missing()).toBe("To save: add at least one step.");
+    expect(missing()).toBe("Still needed: at least one step");
     expect(document.activeElement).not.toBe(document.body);
   });
 });
