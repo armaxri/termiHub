@@ -455,4 +455,12 @@ paletteRecents?: Array<string>,
  * forgets a deleted agent's entries; `None` → nothing seen yet. Owned by
  * the frontend; the backend only persists it, and backups leave it out.
  */
-serialDeviceMemory?: Array<RememberedSerialDevice>, };
+serialDeviceMemory?: Array<RememberedSerialDevice>, 
+/**
+ * The user's order of the Favorites group (#7977): its row keys
+ * (`saved:<connectionId>`, `agent:<agentId>:<definitionId>`). A favorite
+ * it does not name goes after the named ones; `None` → the group's own
+ * order (saved connections, then each agent's). Set by
+ * `reorder_favorites`, see `connection::favorites_order`.
+ */
+favoritesOrder?: Array<string>, };

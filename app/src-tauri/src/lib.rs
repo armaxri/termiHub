@@ -870,6 +870,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::connection::delete_remote_agent,
             commands::connection::reorder_remote_agents,
             commands::connection::reorder_connections,
+            commands::connection::reorder_favorites,
             commands::connection::export_connections_encrypted,
             commands::connection::preview_import,
             commands::connection::import_connections_with_credentials,
