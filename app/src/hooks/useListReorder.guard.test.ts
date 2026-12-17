@@ -14,8 +14,9 @@ import { fileURLToPath } from "url";
  *   `neighbourReorderMove`), never its own index arithmetic;
  * - no sidebar uses dnd-kit's `useSortable` (the second mechanism the agents
  *   had) — the sortable strategies stay in the tab strip and editors;
- * - the drop line and the dragged row's dimming are styled only in
- *   `ui/row.css` (`.ui-row--reorder-over`, `.ui-row--dragging`).
+ * - the drop line, the dragged row's dimming and the drag preview are styled
+ *   only in `ui/row.css` (`.ui-row--reorder-over`, `.ui-row--dragging`,
+ *   `.ui-drag-preview`).
  *
  * A new list with a user order joins {@link REORDERABLE_LISTS}.
  */
@@ -109,7 +110,9 @@ describe("one reorder implementation (#7906)", () => {
   it("only ui/row.css styles the reorder look", () => {
     const offenders = productionSources(SRC_DIR)
       .filter((file) => file.endsWith(".css") && rel(file) !== "components/ui/row.css")
-      .filter((file) => /--reorder-over|ui-row--dragging/.test(readFileSync(file, "utf8")))
+      .filter((file) =>
+        /--reorder-over|ui-row--dragging|ui-drag-preview/.test(readFileSync(file, "utf8"))
+      )
       .map(rel);
     expect(offenders).toEqual([]);
   });

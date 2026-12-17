@@ -1877,6 +1877,20 @@ export function handleCommand(cmd: string, args: Args): unknown {
         : [...list, saved];
       return saved;
     }
+    case "reorder_automations": {
+      // The user's order (#7906): the named ones first, the rest after.
+      const ids = (args?.automationIds as string[]) ?? [];
+      const data = (scenario.automationData ??= {});
+      const list = (data.automations ?? (populated ? AUTOMATIONS : [])) as { id: string }[];
+      data.automations = [
+        ...ids.flatMap((id) => list.filter((a) => a.id === id)),
+        ...list.filter((a) => !ids.includes(a.id)),
+      ];
+      return null;
+    }
+    case "reorder_workspaces":
+    case "reorder_schedules":
+      return null;
     case "list_automation_runs":
       return [
         ...recordedRuns,
