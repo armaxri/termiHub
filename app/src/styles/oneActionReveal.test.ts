@@ -51,7 +51,7 @@ function componentSheets(): string[] {
 
 /** A row's inline action groups, by the lists' own class names. */
 const ACTION_SUBJECT =
-  /\.(sidebar-list-item__(actions|more|primary)|connection-tree__(connect|favorite-toggle|persistent-actions)|file-list__menu-reveal|automation-item__edit)(--[\w-]+)?(:[\w-]+)*$/;
+  /\.(sidebar-list-item__(actions|more|primary)|connection-tree__(connect|favorite-toggle|persistent-actions)|file-list__menu-reveal|automation-item__edit|automation-history__more)(--[\w-]+)?(:[\w-]+)*$/;
 
 /**
  * Lists still revealing an action group themselves, with the issue that moves

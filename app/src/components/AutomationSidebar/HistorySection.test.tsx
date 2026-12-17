@@ -115,7 +115,9 @@ describe("HistorySection (#5818, slice 9)", () => {
 
   it("lists macro and workflow runs in one list, newest first as stored", () => {
     render(RUNS);
-    const rows = [...query("automation-history-list")!.querySelectorAll('[role="listitem"]')];
+    const rows = [
+      ...query("automation-history-list")!.querySelectorAll(".automation-history__run"),
+    ];
     expect(rows.map((r) => r.getAttribute("data-testid"))).toEqual([
       "automation-run-run-1",
       "automation-run-run-2",
@@ -410,7 +412,7 @@ describe("HistorySection (#5818, slice 9)", () => {
     // The called run ended first, so by time alone it would sit above its caller.
     render([nested, caller]);
     const rows = [
-      ...document.querySelectorAll('[data-testid^="automation-run-"][role="listitem"]'),
+      ...document.querySelectorAll('[data-testid^="automation-run-"].automation-history__run'),
     ];
     expect(rows.map((r) => r.getAttribute("data-testid"))).toEqual([
       "automation-run-run-caller",

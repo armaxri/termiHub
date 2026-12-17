@@ -65,7 +65,14 @@ function render(...runs: AutomationRun[]) {
       withTooltip(
         <>
           {runs.map((r) => (
-            <HistoryRunRow key={r.id} run={r} expanded={false} onToggle={vi.fn()} showSeconds />
+            <HistoryRunRow
+              key={r.id}
+              run={r}
+              expanded={false}
+              onToggle={vi.fn()}
+              onRemove={vi.fn()}
+              showSeconds
+            />
           ))}
         </>
       )
@@ -143,13 +150,14 @@ describe("every row's text starts at the same x (#6326, hist-r2)", () => {
     render(BY_HAND, NESTED);
     for (const id of ["you", "nested"]) {
       const toggle = q(`automation-run-toggle-${id}`)!;
-      // The same columns before the text on every row: chevron, outcome, text.
+      // The same columns before the text on every row: chevron, outcome, text;
+      // the row menu's "…" after it (#7967).
       const columns = Array.from(toggle.children).map((c) =>
-        ["chevron", "outcome-icon", "main"].find((name) =>
+        ["chevron", "outcome-icon", "main", "more"].find((name) =>
           c.classList.contains(`automation-history__${name}`)
         )
       );
-      expect(columns).toEqual(["chevron", "outcome-icon", "main"]);
+      expect(columns).toEqual(["chevron", "outcome-icon", "main", "more"]);
     }
     const mark = q("automation-run-origin-icon-nested")!;
     const nameLine = mark.parentElement!;

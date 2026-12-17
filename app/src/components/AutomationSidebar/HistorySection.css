@@ -70,6 +70,8 @@
 
 /* A row is one disclosure button: the name, and under it outcome, time, place. */
 .automation-history__row {
+  /* Holds the row menu's "…" overlay (#7967). */
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--spacing-xs-sm);
@@ -88,6 +90,23 @@
 }
 
 /* Hover and focus: the shared row states (ui/row.css, #7905). */
+
+/* The row menu's "…" (#7967) is revealed by the one row reveal (ui/row.css,
+   #7915). It overlays the row's end on the row's own surface, so it takes no
+   room at rest and the second line never wraps for it; while the row shows
+   it, the row's text gives way, so it never lies over a word. */
+.automation-history__more {
+  position: absolute;
+  top: 50%;
+  right: var(--spacing-xs);
+  transform: translateY(-50%);
+  display: inline-flex;
+  background: var(--ui-row-surface);
+}
+
+.automation-history__row:is(:hover, :focus-within) > .automation-history__main {
+  padding-right: var(--control-height-sm);
+}
 
 .automation-history__chevron {
   flex-shrink: 0;

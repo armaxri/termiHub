@@ -155,18 +155,20 @@ export function MoveMenuItems({ onMove, canMoveUp, canMoveDown, testIdOf }: Move
 }
 
 /** What a {@link DeleteMenuItem} deletes, which picks its words. */
-export type DeleteMenuItemKind = "item" | "folder" | "historyEntry";
+export type DeleteMenuItemKind = "item" | "folder" | "historyEntry" | "plugin";
 
 const DELETE_LABELS = {
   item: "rowMenu.delete",
   folder: "rowMenu.deleteFolder",
   historyEntry: "rowMenu.removeFromHistory",
+  plugin: "rowMenu.uninstall",
 } as const;
 
 /**
  * "Delete…": always the menu's last item, after a separator, in the danger
  * style. It starts the shared delete flow (confirm, then Undo). A history
- * entry is removed, not deleted, and asks nothing: "Remove from history".
+ * entry is removed, not deleted, and asks nothing: "Remove from history". A
+ * plugin is uninstalled, which cannot be undone: "Uninstall…" asks first.
  */
 export function DeleteMenuItem({
   onSelect,
@@ -175,7 +177,10 @@ export function DeleteMenuItem({
   label,
   kind = "item",
 }: RowMenuItemProps & {
-  /** A folder says "Delete folder…", a history entry "Remove from history". */
+  /**
+   * A folder says "Delete folder…", a history entry "Remove from history", a
+   * plugin "Uninstall…".
+   */
   kind?: DeleteMenuItemKind;
 }) {
   return (

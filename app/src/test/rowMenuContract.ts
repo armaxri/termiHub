@@ -129,7 +129,8 @@ export function expectOneRowMenu(row: HTMLElement): string[] {
   expect(byRightClick.length, "right-click opens a menu").toBeGreaterThan(0);
   expect(entriesByMoreButton(row), "… shows the right-click items").toEqual(byRightClick);
   expect(entriesByShiftF10(row), "Shift+F10 shows the right-click items").toEqual(byRightClick);
-  const del = byRightClick.findIndex((e) => /^Delete/.test(e));
+  // The delete item, in each list's words (#7967): an uninstall, a removal.
+  const del = byRightClick.findIndex((e) => /^(Delete|Uninstall|Remove from history)/.test(e));
   if (del >= 0) {
     expect(del, "Delete… is last").toBe(byRightClick.length - 1);
     expect(byRightClick[del - 1], "a separator comes before Delete…").toBe("---");

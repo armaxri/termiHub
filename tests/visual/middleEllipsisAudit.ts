@@ -238,7 +238,6 @@ export function middleEllipsisProblems(): string[] {
     ".folder-appearance__name",
     ".connection-path-dialog__label",
     ".shared-credentials__name",
-    ".plugin-row__name",
     ".layout-tab__name",
     ".tab-group-chip__name",
     ".tab-list-menu__title",
