@@ -35,6 +35,7 @@ import type { AppInfo } from "@/types/generated/AppInfo";
 import type { AppModeInfo } from "@/types/generated/AppModeInfo";
 import type { AppSettings } from "@/types/generated/AppSettings";
 import type { Automation } from "@/types/generated/Automation";
+import type { AutomationFolder } from "@/types/generated/AutomationFolder";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { BackupExportOptions } from "@/types/generated/BackupExportOptions";
 import type { BackupExportResult } from "@/types/generated/BackupExportResult";
@@ -355,6 +356,7 @@ export interface Commands {
   delete_agent_folder: { args: { agentId: string; folderId: string }; result: unknown };
   delete_all_saved_credentials: { args: undefined; result: number };
   delete_automation: { args: { automationId: string }; result: unknown };
+  delete_automation_folder: { args: { folderId: string }; result: unknown };
   delete_connection: { args: { id: string; sourceFile: null | string }; result: unknown };
   delete_embedded_server: { args: { serverId: string }; result: unknown };
   delete_folder: { args: { id: string }; result: unknown };
@@ -537,6 +539,7 @@ export interface Commands {
   list_agent_logs: { args: undefined; result: Array<AgentLogs> };
   list_agent_serial_ports: { args: { agentId: string }; result: AgentSerialPortsResult };
   list_agent_sessions: { args: { agentId: string }; result: Array<AgentSessionInfo> };
+  list_automation_folders: { args: undefined; result: Array<AutomationFolder> };
   list_automation_runs: { args: undefined; result: Array<AutomationRun> };
   list_automations: { args: undefined; result: Array<Automation> };
   list_available_shells: { args: undefined; result: Array<string> };
@@ -621,6 +624,10 @@ export interface Commands {
   lock_credential_store: { args: undefined; result: unknown };
   mark_credential_storage_chosen: { args: undefined; result: CredentialStoreStatusInfo };
   mark_history_entry_promoted: { args: { dedupKey: string }; result: Array<SessionHistoryEntry> };
+  move_automations_to_folder: {
+    args: { automationIds: Array<string>; folderId: null | string };
+    result: unknown;
+  };
   move_connection_to_file: {
     args: { connectionId: string; currentSource: null | string; targetSource: null | string };
     result: SavedConnection;
@@ -973,6 +980,7 @@ export interface Commands {
     result: AgentDefinitionInfo;
   };
   save_automation: { args: { automation: Automation; copyOf: null | string }; result: Automation };
+  save_automation_folders: { args: { folders: Array<AutomationFolder> }; result: unknown };
   save_backup_file: { args: { path: string; json: string }; result: void };
   save_connection: { args: { connection: SavedConnection }; result: string };
   save_connection_to_file: {

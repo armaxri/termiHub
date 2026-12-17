@@ -877,6 +877,7 @@ describe("row actions", () => {
       "Duplicate",
       "New automation from this…",
       "Export…",
+      "Move to folder",
       "Move up",
       "Move down",
       "---",

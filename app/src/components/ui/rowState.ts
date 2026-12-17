@@ -23,6 +23,32 @@ export const ROW_LIST_CLASS = "ui-row-list";
 /** The current row of a {@link ROW_LIST_CLASS} list. */
 export const ROW_CURRENT_CLASS = "ui-row--current";
 
+/**
+ * A row that reveals inline actions (#7915): the element whose hover, keyboard
+ * focus-within and selected state show them. A `SidebarListItem` row is one;
+ * so is the tree's row wrapper, which holds the row button and the actions
+ * beside it.
+ */
+export const ROW_REVEAL_CLASS = "ui-row-reveal";
+
+/**
+ * An inline action group of a {@link ROW_REVEAL_CLASS} row: hidden at rest,
+ * shown while its row is hovered, holds keyboard focus or is selected, with
+ * one fade. `row.css` draws the reveal; no list draws its own.
+ */
+export const ROW_ACTIONS_CLASS = "ui-row-actions";
+
+/**
+ * An action group shown at rest too: an errored row's recovery actions, a
+ * row's run control, a starred row's star.
+ */
+export const ROW_ACTIONS_PINNED_CLASS = "ui-row-actions--pinned";
+
+/** The class list of a row's inline action group; see {@link ROW_ACTIONS_CLASS}. */
+export function rowActionsClassName({ pinned = false }: { pinned?: boolean } = {}): string {
+  return pinned ? `${ROW_ACTIONS_CLASS} ${ROW_ACTIONS_PINNED_CLASS}` : ROW_ACTIONS_CLASS;
+}
+
 /** The states a row shows; see {@link rowClassName}. */
 export interface RowState {
   /** The row is selected: the theme's selection set (tint, bar, outline). */
@@ -38,6 +64,11 @@ export interface RowState {
    * takes the `--selected-row-secondary-*` pair.
    */
   onSecondary?: boolean;
+  /**
+   * The row reveals inline actions ({@link ROW_REVEAL_CLASS}): its action
+   * groups carry {@link rowActionsClassName}.
+   */
+  reveal?: boolean;
 }
 
 /** The class list for a row in the given state: `ui-row` plus its modifiers. */
@@ -45,8 +76,10 @@ export function rowClassName({
   selected = false,
   active = false,
   onSecondary = false,
+  reveal = false,
 }: RowState = {}): string {
   let className = ROW_CLASS;
+  if (reveal) className += ` ${ROW_REVEAL_CLASS}`;
   if (onSecondary) className += ` ${ROW_CLASS}--on-secondary`;
   if (selected) className += ` ${ROW_CLASS}--selected`;
   if (active) className += ` ${ROW_CLASS}--active`;

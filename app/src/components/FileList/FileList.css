@@ -52,15 +52,8 @@
   padding-right: var(--spacing-xs);
 }
 
-/* The "…" button shows while the pointer is on the row. */
-.file-list__menu-reveal {
-  opacity: 0;
-  transition: opacity var(--transition-fast);
-}
-
-.file-list__row:hover .file-list__menu-reveal {
-  opacity: 1;
-}
+/* The "…" button is the row's inline action: the shared reveal (ui/row.css,
+   #7915) shows it while the row is hovered, focused or selected. */
 
 /* Drag and drop: the dragged rows dim; a folder row under the pointer shows
    whether the drop would land (accent) or be refused — into itself,
@@ -97,10 +90,4 @@
   min-height: 28px;
   padding: var(--spacing-xxs) var(--spacing-sm);
   background-color: var(--bg-active);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .file-list__menu-reveal {
-    transition: none;
-  }
 }

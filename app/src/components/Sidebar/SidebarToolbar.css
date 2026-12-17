@@ -21,3 +21,13 @@
 .sidebar-toolbar--justify-end {
   justify-content: flex-end;
 }
+
+/* Actions plus trailing content (#7907): the actions take the room, the rest ends the strip. */
+.sidebar-toolbar--trailing {
+  align-items: center;
+}
+
+.sidebar-toolbar__responsive {
+  flex: 1;
+  min-width: 0;
+}

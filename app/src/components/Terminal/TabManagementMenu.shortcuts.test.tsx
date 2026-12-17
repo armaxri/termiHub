@@ -108,8 +108,8 @@ describe("tab menu shortcut hints (#7173)", () => {
     openMenu();
     expect(shortcut("tab-context-pin")).toBe("Ctrl+F8");
     expect(shortcut("tab-context-close")).toBeUndefined();
-    // Items without a key invent none.
-    expect(shortcut("tab-context-rename")).toBeUndefined();
+    // Rename shows the focused tab's F2 (#7929); items without a key invent none.
+    expect(shortcut("tab-context-rename")).toBe("F2");
     expect(shortcut("tab-context-close-others")).toBeUndefined();
   });
 

@@ -6,13 +6,23 @@ interface RenameDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   currentTitle: string;
+  /** What an empty name saves: the tab's automatic title (#7929). */
+  emptyTitle: string;
   onRename: (newTitle: string) => void;
 }
 
 /**
- * Dialog for renaming a terminal tab.
+ * Dialog for renaming the zoomed tab, which has no tab strip to rename it in
+ * place (#7929). Everywhere else a tab renames inline. Clearing the name
+ * restores the tab's automatic title.
  */
-export function RenameDialog({ open, onOpenChange, currentTitle, onRename }: RenameDialogProps) {
+export function RenameDialog({
+  open,
+  onOpenChange,
+  currentTitle,
+  emptyTitle,
+  onRename,
+}: RenameDialogProps) {
   const [title, setTitle] = useState(currentTitle);
 
   useEffect(() => {
@@ -22,11 +32,9 @@ export function RenameDialog({ open, onOpenChange, currentTitle, onRename }: Ren
   }, [open, currentTitle]);
 
   const handleSubmit = () => {
-    const trimmed = title.trim();
-    if (trimmed) {
-      onRename(trimmed);
-      onOpenChange(false);
-    }
+    const trimmed = title.trim() || emptyTitle.trim();
+    if (trimmed) onRename(trimmed);
+    onOpenChange(false);
   };
 
   return (
@@ -56,6 +64,8 @@ export function RenameDialog({ open, onOpenChange, currentTitle, onRename }: Ren
           if (isImeComposing(e)) return;
           if (e.key === "Enter") handleSubmit();
         }}
+        placeholder={emptyTitle}
+        aria-label="Tab name"
         autoFocus
         data-testid="rename-dialog-input"
       />

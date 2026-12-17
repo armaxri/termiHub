@@ -18,7 +18,8 @@ import "./SidebarToolbar.css";
  * {@link ResponsiveToolbar} — labelled buttons while they all fit, otherwise the
  * `primary` action next to a single overflow "…" menu holding the rest (#4824) —
  * so no control is ever clipped or hidden in a narrow sidebar. `children` remains for
- * content that is not a list of actions; it renders verbatim.
+ * content that is not a list of actions; it renders verbatim, and after `actions`
+ * it ends the strip (a foldered list's tree menu, #7907).
  */
 export interface SidebarToolbarProps {
   /** Free-form content laid out in the strip (prefer `actions`). */
@@ -63,6 +64,20 @@ export function SidebarToolbar({
   if (align === "center") classes.push("sidebar-toolbar--align-center");
   if (justify === "end") classes.push("sidebar-toolbar--justify-end");
   if (className) classes.push(className);
+  if (actions && children) {
+    return (
+      <div className={[...classes, "sidebar-toolbar--trailing"].join(" ")} data-testid={testId}>
+        <ResponsiveToolbar
+          actions={actions}
+          aria-label={ariaLabel ?? "Actions"}
+          overflowLabel={overflowLabel}
+          overflowTestId={overflowTestId}
+          className="sidebar-toolbar__responsive"
+        />
+        {children}
+      </div>
+    );
+  }
   if (actions) {
     return (
       <ResponsiveToolbar

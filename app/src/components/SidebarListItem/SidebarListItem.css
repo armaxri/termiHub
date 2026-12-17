@@ -3,9 +3,8 @@
    follow). */
 
 .sidebar-list-item {
-  /* The surface the hover-revealed actions paint over the name with — kept in
-     step with the row's own background so the overlay reads as part of it. */
-  --sidebar-list-item-surface: var(--sidebar-bg);
+  /* The row's surface (ui/row.css), for an overlay a list adds itself. */
+  --sidebar-list-item-surface: var(--ui-row-surface);
   display: flex;
   flex-direction: column;
   padding: var(--spacing-xs-sm) var(--spacing-md);
@@ -14,21 +13,8 @@
 }
 
 /* Hover, selection and focus come from the shared row states (ui/row.css,
-   #7905). The overlay's surface follows them: a translucent selection tint is
-   layered on the sidebar so the overlay stays opaque over the name. */
-.sidebar-list-item:hover {
-  --sidebar-list-item-surface: var(--bg-hover);
-}
-
-.sidebar-list-item.ui-row--selected {
-  --sidebar-list-item-surface:
-    linear-gradient(var(--selected-row-bg), var(--selected-row-bg)), var(--sidebar-bg);
-}
-
-.sidebar-list-item.ui-row--selected:hover {
-  --sidebar-list-item-surface:
-    linear-gradient(var(--selected-row-hover-bg), var(--selected-row-hover-bg)), var(--sidebar-bg);
-}
+   #7905), and so do the actions' reveal and the surface the overlay paints
+   over the name with (#7915). */
 
 .sidebar-list-item__header {
   position: relative;
@@ -78,11 +64,10 @@
   white-space: nowrap;
 }
 
-/* Hover/focus actions overlay the trailing edge of the header instead of
-   sitting in the flex row: while hidden they reserve no width, so the name
-   gets the whole row (#4709 — names used to truncate to two letters behind
-   four invisible buttons). They stay in the DOM and focusable; keyboard focus
-   reveals them through :focus-within. */
+/* The revealed actions (shown by the shared reveal in ui/row.css, #7915)
+   overlay the trailing edge of the header instead of sitting in the flex row:
+   while hidden they reserve no width, so the name gets the whole row (#4709 —
+   names used to truncate to two letters behind four invisible buttons). */
 .sidebar-list-item__actions {
   position: absolute;
   top: 0;
@@ -97,15 +82,7 @@
   align-items: center;
   gap: var(--spacing-xxs);
   padding-left: var(--spacing-xs);
-  background: var(--sidebar-list-item-surface);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.sidebar-list-item:hover .sidebar-list-item__actions,
-.sidebar-list-item:focus-within .sidebar-list-item__actions {
-  opacity: 1;
-  pointer-events: auto;
+  background: var(--ui-row-surface);
 }
 
 /* While the overlay shows, the name gives way to it (#6853): the header keeps
@@ -114,7 +91,7 @@
    tail of a middle-cut name end before the actions instead of running on
    under them. The overlay is positioned against the header's padding box, so
    it stays where it was. */
-.sidebar-list-item:is(:hover, :focus-within):not(
+.sidebar-list-item:is(:hover, :focus-within, .ui-row--selected):not(
     .sidebar-list-item--error,
     .sidebar-list-item--actions-visible,
     .sidebar-list-item--stacked-actions
@@ -138,8 +115,8 @@
    sets the modifier from measurements that do not change on hover, so the
    reveal never flips the layout under the pointer. The row grows downward
    only: the hovered row's top and its first line stay where they were. */
-.sidebar-list-item--stacked-actions:hover .sidebar-list-item__header,
-.sidebar-list-item--stacked-actions:focus-within .sidebar-list-item__header {
+.sidebar-list-item--stacked-actions:is(:hover, :focus-within, .ui-row--selected)
+  .sidebar-list-item__header {
   flex-wrap: wrap;
   /* Grow by no more than the buttons' own height: a smaller jump keeps the
      pointer on the row below when it moves down onto it. */
@@ -149,17 +126,19 @@
 /* The first line keeps its resting height, so the name does not shift up when
    the second line appears. A zero basis keeps a long name on the first line
    (it still fills the remaining width and ellipsizes as before). */
-.sidebar-list-item--stacked-actions:not(.sidebar-list-item--primary-action):hover
-  .sidebar-list-item__name,
-.sidebar-list-item--stacked-actions:not(.sidebar-list-item--primary-action):focus-within
+.sidebar-list-item--stacked-actions:not(.sidebar-list-item--primary-action):is(
+    :hover,
+    :focus-within,
+    .ui-row--selected
+  )
   .sidebar-list-item__name {
   flex-basis: 0;
   flex-grow: 1;
   line-height: var(--control-height-md);
 }
 
-.sidebar-list-item--stacked-actions:hover .sidebar-list-item__actions,
-.sidebar-list-item--stacked-actions:focus-within .sidebar-list-item__actions {
+.sidebar-list-item--stacked-actions:is(:hover, :focus-within, .ui-row--selected)
+  .sidebar-list-item__actions {
   position: static;
   flex: 1 0 100%;
   background: none;
@@ -174,8 +153,6 @@
   flex-shrink: 0;
   padding-left: 0;
   background: none;
-  opacity: 1;
-  pointer-events: auto;
 }
 
 /* Rows that opt into always-visible actions (a schedule's enable switch and
@@ -186,8 +163,6 @@
   flex-shrink: 0;
   padding-left: 0;
   background: none;
-  opacity: 1;
-  pointer-events: auto;
 }
 
 /*
@@ -195,7 +170,7 @@
  * it visible at rest in the header's flow after the name; it is one square
  * `md` icon button. The other actions form a group positioned against the
  * header that overlays the name's tail just before the run control on
- * hover/focus, like the shared hover-reveal, so the name keeps the row at
+ * hover/focus/selection, through the shared reveal, so the name keeps the row at
  * rest. A narrow row wraps the group onto a second line over the details
  * instead of clipping it. Mirrors the macro row's Play (#5636).
  */
@@ -218,15 +193,7 @@
   align-items: center;
   gap: var(--spacing-xxs);
   padding-left: var(--spacing-xs);
-  background: var(--sidebar-list-item-surface);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.sidebar-list-item:hover .sidebar-list-item__more,
-.sidebar-list-item:focus-within .sidebar-list-item__more {
-  opacity: 1;
-  pointer-events: auto;
+  background: var(--ui-row-surface);
 }
 
 /* With a run control, the revealed group stands in the flow before it on
@@ -234,7 +201,7 @@
    it (#6853), as on an errored row. It was first in the group all along, so
    the run control does not move. A row that keeps the group an overlay
    (`moreOverlaysName`, the automation row, #6723) opts out. */
-.sidebar-list-item--primary-action:is(:hover, :focus-within):not(
+.sidebar-list-item--primary-action:is(:hover, :focus-within, .ui-row--selected):not(
     .sidebar-list-item--error,
     .sidebar-list-item--stacked-actions,
     .sidebar-list-item--more-overlay
@@ -250,18 +217,30 @@
    (#6853): the name and the run control keep the first line, the group takes
    the next one, so the group never covers the name down to nothing. The
    actions wrapper steps aside so the two can sit on different lines. */
-.sidebar-list-item--primary-action.sidebar-list-item--stacked-actions:is(:hover, :focus-within)
+.sidebar-list-item--primary-action.sidebar-list-item--stacked-actions:is(
+    :hover,
+    :focus-within,
+    .ui-row--selected
+  )
   .sidebar-list-item__actions {
   display: contents;
 }
 
-.sidebar-list-item--primary-action.sidebar-list-item--stacked-actions:is(:hover, :focus-within)
+.sidebar-list-item--primary-action.sidebar-list-item--stacked-actions:is(
+    :hover,
+    :focus-within,
+    .ui-row--selected
+  )
   .sidebar-list-item__name {
   flex-basis: 0;
   flex-grow: 1;
 }
 
-.sidebar-list-item--primary-action.sidebar-list-item--stacked-actions:is(:hover, :focus-within)
+.sidebar-list-item--primary-action.sidebar-list-item--stacked-actions:is(
+    :hover,
+    :focus-within,
+    .ui-row--selected
+  )
   .sidebar-list-item__more {
   position: static;
   order: 1;
@@ -278,8 +257,6 @@
   flex-wrap: nowrap;
   padding-left: 0;
   background: none;
-  opacity: 1;
-  pointer-events: auto;
 }
 
 /* Every line under the name starts at the name's left edge, in every sidebar

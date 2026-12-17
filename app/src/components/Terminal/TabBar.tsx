@@ -32,7 +32,8 @@ import { useTabStripOverflow } from "./useTabStripOverflow";
 import { usePinnedTabGroup } from "./usePinnedTabGroup";
 import { useTerminalTabStatusMaps } from "./useTerminalTabStatusMaps";
 import { ColorPickerDialog } from "./ColorPickerDialog";
-import { RenameDialog } from "./RenameDialog";
+import { useTabInlineRename } from "./useTabInlineRename";
+import type { InlineRename } from "@/hooks/useInlineRename";
 import { errorMessage } from "@/utils/errorMessage";
 import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
@@ -46,9 +47,14 @@ import "./TabBar.css";
 interface TabBarProps {
   panelId: string;
   tabs: TerminalTab[];
+  /**
+   * The panel's inline tab rename (#7929), shared with the terminal's own
+   * menu so its "Rename" edits the tab here. The strip makes its own when omitted.
+   */
+  renaming?: InlineRename;
 }
 
-export function TabBar({ panelId, tabs }: TabBarProps) {
+export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const isFocused = useActivePanelId() === panelId;
   const rootPanel = useLayoutRenderTree();
   const setActiveTab = useAppStore((s) => s.setActiveTab);
@@ -58,7 +64,6 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   const setTabHorizontalScrolling = useAppStore((s) => s.setTabHorizontalScrolling);
   const tabColors = useAppStore((s) => s.tabColors);
   const setTabColor = useAppStore((s) => s.setTabColor);
-  const renameTab = useAppStore((s) => s.renameTab);
   const setTabPinned = useAppStore((s) => s.setTabPinned);
   const moveTabToWindow = useAppStore((s) => s.moveTabToWindow);
   const reorderTabs = useAppStore((s) => s.reorderTabs);
@@ -113,7 +118,8 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   } = useTerminalRegistry();
 
   const [colorPickerTabId, setColorPickerTabId] = useState<string | null>(null);
-  const [renameTabId, setRenameTabId] = useState<string | null>(null);
+  const ownRenaming = useTabInlineRename();
+  const renaming = renamingProp ?? ownRenaming;
   // Open native windows for the "Move to window ▸" picker (#1901). Refreshed
   // each time a tab context menu opens, since windows live in separate JS
   // contexts and can open/close without notifying this one.
@@ -172,8 +178,6 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       setUnsavedCloseTabId(tabId);
     }
   };
-
-  const renameTabData = renameTabId ? tabs.find((t) => t.id === renameTabId) : null;
 
   // Editor-tab title disambiguation (#1640) is judged across the whole active
   // tab group, so two same-basename editor tabs are distinguishable even when
@@ -321,7 +325,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     copyToClipboard: (tabId) => copyTerminalToClipboard(tabId),
     toggleHorizontalScrolling: (tabId) =>
       setTabHorizontalScrolling(tabId, !(tabHorizontalScrolling[tabId] ?? false)),
-    rename: setRenameTabId,
+    rename: (tabId) => renaming.start(tabId),
     closeOthers: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "others")),
     closeToRight: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "right")),
     closeAll: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "all")),
@@ -440,6 +444,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
         status={status}
         statusLabel={tab.contentType === "remote-desktop" ? statusLabelOf(tab) : undefined}
         moveTargets={moveTargets}
+        rename={renaming.fieldFor(tab.id, tab.title, tab.autoTitle ?? tab.title)}
       />
     );
   };
@@ -534,16 +539,6 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
         currentColor={colorPickerTabId ? tabColors[colorPickerTabId] : undefined}
         onColorChange={(color) => {
           if (colorPickerTabId) setTabColor(colorPickerTabId, color);
-        }}
-      />
-      <RenameDialog
-        open={renameTabId !== null}
-        onOpenChange={(open) => {
-          if (!open) setRenameTabId(null);
-        }}
-        currentTitle={renameTabData?.title ?? ""}
-        onRename={(newTitle) => {
-          if (renameTabId) renameTab(renameTabId, newTitle);
         }}
       />
       <ConfirmDialog

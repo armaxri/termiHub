@@ -83,7 +83,7 @@ describe("TabGroupChips — no nested interactive controls", () => {
     const { first } = seedTwoGroups();
     await render();
     const chip = chipOf(first);
-    expect(chip.getAttribute("aria-keyshortcuts")).toBe("Delete");
+    expect(chip.getAttribute("aria-keyshortcuts")).toBe("F2 Delete");
     act(() => {
       chip.focus();
       chip.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));

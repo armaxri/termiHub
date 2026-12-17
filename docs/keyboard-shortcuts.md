@@ -445,6 +445,7 @@ The tab strip has one Tab stop: the active tab. When a tab has focus:
 | <kbd>←</kbd> / <kbd>→</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another tab                                 |
 | <kbd>Enter</kbd> / <kbd>Space</kbd>                                         | Show the tab; a terminal tab takes focus            |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Close the tab, after the same confirmation as its X |
+| <kbd>F2</kbd>                                                               | Rename the tab in place                             |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the tab's context menu                         |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Move the tab left / right                           |
 
@@ -454,9 +455,10 @@ first, exactly as its **X** does (see [Closing tabs](#closing-tabs)).
 
 A **tab-group chip** above the strip answers to:
 
-| Key                                      | Action              |
-| ---------------------------------------- | ------------------- |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Close the tab group |
+| Key                                      | Action                        |
+| ---------------------------------------- | ----------------------------- |
+| <kbd>F2</kbd>                            | Rename the tab group in place |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Close the tab group           |
 
 ## Moving tabs between panels
 

@@ -257,8 +257,17 @@ export interface LayoutSlice {
    */
   releaseConnectOnShow: (tabId: string) => Promise<void>;
 
-  // Rename tab
+  /**
+   * Set a tab's title from code (a saved file's new name, a renamed
+   * connection): it becomes the automatic title again.
+   */
   renameTab: (tabId: string, newTitle: string) => void;
+
+  /**
+   * Rename a tab as the user typed it (#7929). The automatic title is kept,
+   * and an empty name, or the automatic title itself, restores it.
+   */
+  renameTabByUser: (tabId: string, name: string) => void;
 
   /**
    * Pin or unpin a tab (#7060). A pinned tab moves to the end of its panel's
@@ -1143,7 +1152,24 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
         const leaf = findLeafByTab(getComposedLayout(raw).rootPanel, tabId);
         if (!leaf) return raw;
         return {
-          tabContent: patchTabContentEntry(raw.tabContent, tabId, { title: newTitle }),
+          tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+            title: newTitle,
+            autoTitle: undefined,
+          }),
+        };
+      }),
+
+    renameTabByUser: (tabId, name) =>
+      set((raw) => {
+        const content = raw.tabContent[tabId];
+        if (!content || !findLeafByTab(getComposedLayout(raw).rootPanel, tabId)) return raw;
+        const auto = content.autoTitle ?? content.title;
+        const title = name.trim() || auto;
+        return {
+          tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+            title,
+            autoTitle: title === auto ? undefined : auto,
+          }),
         };
       }),
 

@@ -187,7 +187,8 @@ describe("the tab menu per session state (#7928)", () => {
 
   it("words the items once: Rename, Save to file…, Set color…, with the clear key", () => {
     renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
-    expect(q("tab-context-rename")!.textContent?.trim()).toBe("Rename");
+    // Rename carries its F2 key (#7929).
+    expect(q("tab-context-rename")!.textContent?.trim()).toBe("RenameF2");
     expect(q("tab-context-save")!.textContent?.trim()).toBe("Save to file…");
     expect(q("tab-context-set-color")!.textContent?.trim()).toBe("Set color…");
     expect(q("tab-context-clear")!.querySelector(".ui-menu__shortcut")).not.toBeNull();

@@ -1,6 +1,7 @@
 import { SavedConnection, ConnectionFolder } from "@/types/connection";
 import { connectionConfigHost } from "@/utils/connectionConfigFields";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
+import { filterFolderTree } from "@/utils/folderTree";
 import type { MatchRange } from "@/utils/textHighlight";
 
 /**
@@ -131,54 +132,9 @@ export function filterConnectionTree(
   folders: ConnectionFolder[],
   connections: SavedConnection[]
 ): ConnectionTreeFilter | null {
-  const normalizedQuery = query.trim().toLowerCase();
-  if (!normalizedQuery) return null;
-
-  const matchingConnectionIds = new Set<string>();
-  for (const c of connections) {
-    if (connectionMatchesQuery(c, normalizedQuery)) matchingConnectionIds.add(c.id);
-  }
-  const ownMatches = matchingConnectionIds.size;
-
-  const childFolders = (parentId: string | null) => folders.filter((f) => f.parentId === parentId);
-  const folderConnections = (folderId: string | null) =>
-    connections.filter((c) => c.folderId === folderId);
-
-  const matchedFolderIds = new Set<string>();
-  const visibleFolderIds = new Set<string>();
-
-  // A folder whose name matches shows everything inside it (#6840), the way a
-  // name-matched agent shows its full tree (#2485).
-  function revealSubtree(folder: ConnectionFolder): void {
-    visibleFolderIds.add(folder.id);
-    for (const c of folderConnections(folder.id)) matchingConnectionIds.add(c.id);
-    childFolders(folder.id).forEach(revealSubtree);
-  }
-
-  // Post-order pass: a folder is visible when its own name matches or any of
-  // its descendants match.
-  function markVisible(folder: ConnectionFolder): boolean {
-    if (textFieldsMatchQuery([folder.name], normalizedQuery)) {
-      matchedFolderIds.add(folder.id);
-      // Nested matching folders count too, and the whole subtree shows.
-      childFolders(folder.id).forEach(markVisible);
-      revealSubtree(folder);
-      return true;
-    }
-    let hasMatch = folderConnections(folder.id).some((c) => matchingConnectionIds.has(c.id));
-    for (const child of childFolders(folder.id)) {
-      if (markVisible(child)) hasMatch = true;
-    }
-    if (hasMatch) visibleFolderIds.add(folder.id);
-    return hasMatch;
-  }
-  childFolders(null).forEach(markVisible);
-
-  return {
-    query: normalizedQuery,
-    matchingConnectionIds,
-    visibleFolderIds,
-    matchedFolderIds,
-    matchCount: matchedFolderIds.size + ownMatches,
-  };
+  // The one folder tree's search (#7907), with connection words.
+  const filter = filterFolderTree(query, folders, connections, connectionMatchesQuery);
+  if (!filter) return null;
+  const { matchingItemIds, ...rest } = filter;
+  return { ...rest, matchingConnectionIds: matchingItemIds };
 }

@@ -366,9 +366,12 @@ export const importedWorkflowSchema = z.object({
   updatedAt: z.string().catch(""),
 });
 const _workflowExact: AssertExact<z.output<typeof importedWorkflowSchema>, Workflow> = true;
-/* An automation has the same fields, plus the provenance and the import mark, which an import drops. */
+/*
+ * An automation has the same fields, plus the provenance, the import mark and
+ * its folder in this library (#7907), which an import drops.
+ */
 const _automationFieldsExact: AssertExact<
-  Exclude<keyof Automation, "legacy" | "importedInPart">,
+  Exclude<keyof Automation, "legacy" | "importedInPart" | "folderId">,
   keyof z.output<typeof importedWorkflowSchema>
 > = true;
 

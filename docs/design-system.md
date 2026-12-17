@@ -255,8 +255,15 @@ Every sidebar view stacks the same parts in the same order (#7904):
   means the keyboard or mouse picked the row. A row can be both.
 - One row height per density. File lists (the File browser and the Transfer panes) are the one
   dense list, and they use the same row states.
-- Hover-revealed inline actions use one mechanism, the `SidebarListItem` action overlay, in trees and
-  flat lists alike. A run control stays visible at rest.
+- Inline row actions use one reveal (#7915), drawn by `ui/row.css`: the row takes
+  `rowClassName({ reveal: true })`, each action group `rowActionsClassName()`. The actions are
+  hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This
+  holds for `SidebarListItem` rows, the tree's Connect, star and background-session actions,
+  Services and tunnel rows, and the file lists' "…". A run control, an errored row's recovery
+  actions and a starred row's star stay visible at rest (`rowActionsClassName({ pinned: true })`).
+  An action group laid over the name paints `--ui-row-surface`, the row's own ground in its
+  current state. A tree row's wrapper draws the hover and selected ground under the row button
+  and the actions alike, so a list never repaints its action strip itself.
 - Status is a `StatusDot`.
 
 ### Row menu and keys
@@ -283,7 +290,11 @@ show the same items (#7908).
   its manifest's and a run has no name of its own, so neither offers F2. In the automation history
   Enter shows or hides a row's details.
 - **Rename** is inline: F2 or "Rename" turns the name into an inline input, Enter commits, Escape
-  cancels. One inline-rename hook serves folders, connections, automations and file rows.
+  cancels. One inline-rename hook serves folders, connections, automations, file rows, session
+  tabs and tab-group chips. Where an item has an automatic name (a tab's connection name, "Group
+  N"), clearing the field restores it. A menu that is not a `RowMenu` (a tab's, a chip's, the
+  terminal's) wraps itself in `MenuAfterCloseContext` so its "Rename" opens the field only after
+  the menu has closed.
 
 It is implemented once: `RowMenu` (`app/src/components/ui/`) renders the right-click menu and the
 "…" button from one item list, and `RowMenuItems` holds the shared "Edit…", "Rename",
@@ -342,6 +353,15 @@ confirmation of its own.
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
   hint, tree keyboard navigation and multi-select with the selection count line. Search shows
   matches with their folder path.
+- **The folder tree is implemented once.** `utils/folderTree.ts` flattens and filters folders and
+  items (`flattenFolderTree`, `filterFolderTree`, `withoutHiddenFolders` while a delete waits for
+  Undo); `TreeFolderRow` draws the folder row; `useFolderRowDnd` makes it a drop target and drags
+  it; `FolderRowMenuItems` is its menu (New subfolder, Rename, Sort by name, Move to folder,
+  Delete folder); `InlineFolderInput` and `useFolderRename` create and rename; `handleFolderTreeKey`
+  gives ArrowLeft/ArrowRight; `MoveToFolderSubmenu`, `FolderTreeMenu` (Collapse all, Expand all,
+  Sort by name), `EmptyFolderHint` and `folderDeleteDetails` (the confirm text) complete it. A
+  folder delete goes through `useUndoableDelete`, and its contents move to the parent. A guard
+  test fails when a foldered list builds its own. Agent connection folders move onto it in #7986.
 - Workspaces, schedules and monitors have no folders.
 - **Services is sorted by state**, not by the user, and its header says so. It has no drag reorder
   and no folders.
