@@ -23,3 +23,13 @@
   flex-shrink: 0;
   color: var(--color-warning);
 }
+
+/* The agent's name keeps priority over the badge's word in a narrow sidebar
+   (#7880): the shield and its tint stay, and the badge still says
+   "Unverified" on hover and to screen readers. `agent-row` is the header's
+   container (ConnectionList.css). */
+@container agent-row (max-width: 299px) {
+  .agent-unverified-badge__label {
+    display: none;
+  }
+}

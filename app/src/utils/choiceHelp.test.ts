@@ -1,6 +1,13 @@
 /** The plain words for bare-word choices (#6036). */
 import { describe, expect, it } from "vitest";
-import { CHOICE_VALUES, choiceHelp, schemaChoiceTopic, type ChoiceTopic } from "./choiceHelp";
+import {
+  CHOICE_VALUES,
+  agentBinarySourceSummary,
+  agentBinarySourceTrust,
+  choiceHelp,
+  schemaChoiceTopic,
+  type ChoiceTopic,
+} from "./choiceHelp";
 
 const TOPICS = Object.keys(CHOICE_VALUES) as ChoiceTopic[];
 
@@ -34,5 +41,43 @@ describe("choiceHelp", () => {
     expect(schemaChoiceTopic("securityMode")).toBe("securityMode");
     expect(schemaChoiceTopic("jumpHostSource")).toBeUndefined();
     expect(schemaChoiceTopic("authMethod")).toBeUndefined();
+  });
+});
+
+describe("agent binary source trust (#7879)", () => {
+  it("says each source's trust in a release build", () => {
+    expect(agentBinarySourceTrust("github", null)).toBe(
+      "Signed by termiHub; checked before install"
+    );
+    expect(agentBinarySourceTrust("branch", null)).toBe(
+      "Not signed: the agent is marked Unverified"
+    );
+    expect(agentBinarySourceTrust("local", null)).toBe(
+      "Verified only if a .sig file sits next to it; otherwise you confirm it"
+    );
+  });
+
+  it("names the dev channel in a dev build, for the download only", () => {
+    expect(agentBinarySourceTrust("github", "develop")).toBe(
+      "Dev build (develop): checked against the dev key before install"
+    );
+    expect(agentBinarySourceTrust("branch", "develop")).toBe(
+      agentBinarySourceTrust("branch", null)
+    );
+    expect(agentBinarySourceTrust("local", "main")).toBe(agentBinarySourceTrust("local", null));
+  });
+
+  it("calls the download the released agent only in a release build", () => {
+    expect(agentBinarySourceSummary("github", null)).toBe(
+      choiceHelp("agentBinarySource", "github")!.summary
+    );
+    expect(agentBinarySourceSummary("github", null)).toContain("released");
+    const dev = agentBinarySourceSummary("github", "develop");
+    expect(dev).not.toContain("released");
+    expect(dev).toContain("develop");
+    expect(dev).not.toMatch(/\.$/);
+    expect(agentBinarySourceSummary("local", "develop")).toBe(
+      choiceHelp("agentBinarySource", "local")!.summary
+    );
   });
 });

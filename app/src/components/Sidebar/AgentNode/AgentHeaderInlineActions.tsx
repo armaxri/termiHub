@@ -28,6 +28,7 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
     setupElapsed,
     reasonOffersSetup,
     canUpdateAgent,
+    canReplaceUnverified,
   } = view;
   const {
     toggleRemoteAgent,
@@ -176,6 +177,8 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
             agentId={agent.id}
             agentName={agent.name}
             canUpdate={canUpdateAgent}
+            canReplaceUnverified={canReplaceUnverified}
+            onReplaceUnverified={() => openSetupDialog("replace", "github")}
             onNewFolder={() => {
               newFolderMenu.request();
               if (!agent.isExpanded) toggleRemoteAgent(agent.id);

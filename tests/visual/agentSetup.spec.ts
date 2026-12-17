@@ -1,7 +1,10 @@
 /**
  * #6648: the agent setup dialog once detection settled: the ready form for a
  * detected host, the form for an architecture termiHub ships no agent for,
- * and a detection that failed (with Retry). The detecting, uploading and
+ * and a detection that failed (with Retry). #7879: a dev build's source list
+ * (the dev channel's download, the branch build and the local file, each saying
+ * its trust before it is picked) and a chosen local file with no `.sig` next to
+ * it. The detecting, uploading and
  * failed-setup states are agentSetupProgress.spec.ts's (#6647). Each at the
  * default and the minimum window, in dark and light, audited for layout.
  *
@@ -22,10 +25,29 @@ const STATES = {
   "ready-unsupported":
     "Set up an agent on a host with an architecture termiHub ships no agent for.",
   "detection-failed": "Set up an agent on a host that refuses the sign-in: what now?",
+  "dev-sources":
+    "Set up an agent from a dev build: can the three sources be compared by trust before one is picked?",
+  "local-unverified":
+    "Set up an agent from a local file with no .sig file next to it: does the dialog say it is not verified?",
 } as const;
 type State = keyof typeof STATES;
 
 const CAPTURES = new CaptureSet<State>("agent-setup", STATES);
+
+/** A detected Linux ARM host, as `detect_agent_arch` answers it (RemoteArchInfo). */
+const ARM_HOST = {
+  arch: "aarch64",
+  os: "Linux",
+  archSuffix: "linux-arm64",
+  downloadBaseUrl:
+    "https://github.com/armaxri/termiHub/releases/download/dev-develop-latest/termihub-agent-",
+  downloadUrl:
+    "https://github.com/armaxri/termiHub/releases/download/dev-develop-latest/termihub-agent-linux-arm64",
+  buildBranch: null,
+  // A dev build of develop: it offers branch builds and names its channel (#7879).
+  branchBuildsAllowed: true,
+  devChannel: "develop",
+};
 
 /** What each state's `detect_agent_arch` does (the choice-help scenario answers it). */
 const SCENARIOS: Record<State, VisualScenario> = {
@@ -43,6 +65,14 @@ const SCENARIOS: Record<State, VisualScenario> = {
         downloadUrl: null,
         buildBranch: null,
       },
+    },
+  },
+  "dev-sources": { choiceHelp: true, answers: { detect_agent_arch: ARM_HOST } },
+  "local-unverified": {
+    choiceHelp: true,
+    answers: {
+      detect_agent_arch: ARM_HOST,
+      check_local_agent_binary: { status: "unverified" },
     },
   },
   "detection-failed": {
@@ -97,6 +127,30 @@ for (const win of CAPTURE_WINDOWS) {
               );
               await expect(page.locator(id("agent-setup-arch-warning"))).toContainText(
                 "Linux / riscv64"
+              );
+              await expect(page.locator(id("agent-setup-submit"))).toBeDisabled();
+              break;
+            case "dev-sources":
+              // #7879: each source says its trust before it is picked, and the
+              // download names the dev channel instead of "released".
+              await expect(page.locator(id("agent-setup-source-github-trust"))).toHaveText(
+                "Dev build (develop): checked against the dev key before install"
+              );
+              await expect(page.locator(id("agent-setup-source-branch-trust"))).toHaveText(
+                "Not signed: the agent is marked Unverified"
+              );
+              await expect(page.locator(id("agent-setup-source-local-trust"))).toContainText(
+                ".sig file"
+              );
+              await expect(page.locator(id("agent-setup-source-github-summary"))).not.toContainText(
+                "released"
+              );
+              break;
+            case "local-unverified":
+              await page.locator(id("agent-setup-source-local")).click();
+              await page.locator(id("agent-setup-binary-path")).fill("/home/ops/termihub-agent");
+              await expect(page.locator(id("agent-setup-local-unverified"))).toContainText(
+                "not verified by termiHub"
               );
               await expect(page.locator(id("agent-setup-submit"))).toBeDisabled();
               break;

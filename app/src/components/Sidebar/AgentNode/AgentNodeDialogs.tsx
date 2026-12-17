@@ -61,6 +61,7 @@ export function AgentNodeDialogs({
     setupDialogOpen,
     setSetupDialogOpen,
     setupDialogMode,
+    setupDialogPreset,
     openSetupDialog,
     connectionError,
     errorDialogOpen,
@@ -104,6 +105,7 @@ export function AgentNodeDialogs({
         onOpenChange={setSetupDialogOpen}
         agent={agent}
         mode={setupDialogMode}
+        presetSource={setupDialogPreset}
         installedVersion={agentVersion ?? null}
         availableVersion={desktopVersion ?? null}
       />

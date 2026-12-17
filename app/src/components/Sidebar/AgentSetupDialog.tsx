@@ -8,6 +8,7 @@
  */
 
 import { useState, useCallback, useEffect, useId, useRef } from "react";
+import { Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import { open } from "@/services/nativeDialog";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { RemoteAgentConfig } from "@/types/terminal";
@@ -34,7 +35,12 @@ import {
   Progress,
   toast,
 } from "@/components/ui";
-import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
+import {
+  agentBinarySourceSummary,
+  agentBinarySourceTrust,
+  choiceHelp,
+  type ChoiceValue,
+} from "@/utils/choiceHelp";
 import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
 import { AgentSetupLocalFileNotice } from "./AgentSetupLocalFileNotice";
 import { useLocalAgentBinaryCheck } from "./useLocalAgentBinaryCheck";
@@ -66,14 +72,28 @@ interface AgentSetupDialogProps {
   /**
    * `update`: opened for an agent too old to connect (#7127). The same install
    * runs, but the dialog says "Update agent on …" with an Update button and
-   * the versions, so the step's words carry through. Default `setup`.
+   * the versions, so the step's words carry through. `replace`: opened to
+   * replace an Unverified agent with a verified one (#7880), again the same
+   * install, said as a replacement. Default `setup`.
    */
-  mode?: "setup" | "update";
+  mode?: AgentSetupDialogMode;
   /** The installed agent's version, when known (update mode). */
   installedVersion?: string | null;
   /** The version the update installs: this termiHub's (update mode). */
   availableVersion?: string | null;
+  /**
+   * The binary source the dialog opens on, over the remembered and defaulted
+   * one (#7880): `github`, the verified download, to replace an Unverified
+   * agent. A host no agent is built for still opens on the local file.
+   */
+  presetSource?: AgentSetupSource;
 }
+
+/** What the setup dialog is opened for: see {@link AgentSetupDialogProps.mode}. */
+export type AgentSetupDialogMode = "setup" | "update" | "replace";
+
+/** Where the setup dialog takes the agent binary from. */
+export type AgentSetupSource = "github" | "branch" | "local";
 
 /** "v0.2.1 → v0.4.0", "v0.4.0" or `null`: the versions an update moves between. */
 export function agentUpdateVersions(
@@ -165,12 +185,20 @@ export function AgentSetupDialog({
   mode = "setup",
   installedVersion,
   availableVersion,
+  presetSource,
 }: AgentSetupDialogProps) {
   const updating = mode === "update";
+  const replacing = mode === "replace";
   const versions = updating ? agentUpdateVersions(installedVersion, availableVersion) : null;
   const [loading, setLoading] = useState(false);
-  const busyLabel = updating ? "Updating…" : "Setting up…";
-  const submitLabel = loading ? busyLabel : updating ? "Update" : "Start setup";
+  const busyLabel = updating ? "Updating…" : replacing ? "Replacing…" : "Setting up…";
+  const submitLabel = loading
+    ? busyLabel
+    : updating
+      ? "Update"
+      : replacing
+        ? "Replace"
+        : "Start setup";
   const [phase, setPhase] = useState<DialogPhase>({ kind: "detecting" });
   // `null` until a build is chosen: a host no agent is built for gets no
   // guessed preselection (#6659).
@@ -178,7 +206,7 @@ export function AgentSetupDialog({
   const [allowMismatch, setAllowMismatch] = useState(false);
   const posixInstallPath = initialPosixInstallPath(agent.config.agentPath);
   const [remotePath, setRemotePath] = useState(posixInstallPath);
-  const [binarySource, setBinarySource] = useState<"github" | "branch" | "local">("github");
+  const [binarySource, setBinarySource] = useState<AgentSetupSource>("github");
   const [branchName, setBranchName] = useState("");
   const [localBinaryPath, setLocalBinaryPath] = useState("");
   // A local file is not verified by termiHub: it needs an explicit confirmation
@@ -218,6 +246,8 @@ export function AgentSetupDialog({
   // Only a dev build offers (unsigned) branch builds; the backend refuses them
   // in a release build too (#7672).
   const branchBuildsAllowed = detectedInfo?.branchBuildsAllowed ?? false;
+  // A dev build downloads its dev channel's agent, not the released one (#7879).
+  const devChannel = detectedInfo?.devChannel ?? null;
   // No build is released for an unsupported host: the network sources have
   // nothing to fetch until the user picks a build for another processor by
   // hand (#6793). Why, said in place on each.
@@ -304,13 +334,23 @@ export function AgentSetupDialog({
         setBinarySource("local");
         setFocusLocalPath(true);
       }
+      // Opened for a source (#7880): it wins over the remembered and the
+      // defaulted one, unless the host has no agent build to download.
+      if (presetSource && (presetSource === "local" || isKnownSuffix(archInfo.archSuffix))) {
+        const presetOffered = presetSource !== "branch" || archInfo.branchBuildsAllowed;
+        if (presetOffered) {
+          setBinarySource(presetSource);
+          setLastDownloadFailed(false);
+          setFocusLocalPath(presetSource === "local");
+        }
+      }
     } catch (err) {
       setPhase({
         kind: "error",
         failure: setupFailureView(setupFailureKindOfError(err), errorMessage(err)),
       });
     }
-  }, [agent, requestPassword, onOpenChange]);
+  }, [agent, requestPassword, onOpenChange, presetSource]);
 
   // Keep the install-path field in sync with the selected target OS: Windows
   // installs to a fixed `%LOCALAPPDATA%` location, POSIX to `~/.local/bin`.
@@ -431,7 +471,9 @@ export function AgentSetupDialog({
               toast.success(
                 updating
                   ? `Updated the agent on ${agent.name}`
-                  : `Agent installed on ${agent.name}`,
+                  : replacing
+                    ? `Replaced the agent on ${agent.name}`
+                    : `Agent installed on ${agent.name}`,
                 { id: agentSetupToastId(agent.id) }
               )
             );
@@ -538,6 +580,7 @@ export function AgentSetupDialog({
     agent,
     addTab,
     updating,
+    replacing,
     onOpenChange,
     stopProgressListener,
     progressListener,
@@ -591,7 +634,12 @@ export function AgentSetupDialog({
   // leads too after a download failed (#7881).
   const localFirst = hostUnsupported || lastDownloadFailed;
   const localOption = (
-    <SourceOption value="local" selected={binarySource === "local"} label="Use local file">
+    <SourceOption
+      value="local"
+      selected={binarySource === "local"}
+      label="Use local file"
+      devChannel={devChannel}
+    >
       {binarySource === "local" && (
         <div className="agent-setup-dialog__file-row">
           <Input
@@ -628,7 +676,13 @@ export function AgentSetupDialog({
     <Modal
       open={isOpen}
       onOpenChange={onOpenChange}
-      title={updating ? `Update agent on ${agent.name}` : `Set up agent: ${agent.name}`}
+      title={
+        updating
+          ? `Update agent on ${agent.name}`
+          : replacing
+            ? `Replace agent on ${agent.name}`
+            : `Set up agent: ${agent.name}`
+      }
       footer={
         phase.kind === "running" ? (
           <Button
@@ -666,6 +720,14 @@ export function AgentSetupDialog({
             Update the agent on {agent.config.host}
             {versions ? ` (${versions})` : ""} so it works with this termiHub. The update is visible
             in an SSH terminal.
+          </p>
+        ) : replacing ? (
+          <p
+            className="agent-setup-dialog__description"
+            data-testid="agent-setup-replace-description"
+          >
+            Replace the unverified agent on {agent.config.host} with a verified one. The install is
+            visible in an SSH terminal.
           </p>
         ) : (
           <p className="agent-setup-dialog__description">
@@ -778,7 +840,7 @@ export function AgentSetupDialog({
               <RadioGroup
                 className="agent-setup-dialog__source-selector"
                 value={binarySource}
-                onValueChange={(v) => setBinarySource(v as "github" | "branch" | "local")}
+                onValueChange={(v) => setBinarySource(v as AgentSetupSource)}
                 aria-labelledby="agent-setup-binary-source-label"
               >
                 {localFirst && localOption}
@@ -786,6 +848,7 @@ export function AgentSetupDialog({
                   value="github"
                   selected={binarySource === "github"}
                   label="Download from GitHub"
+                  devChannel={devChannel}
                   disabledReason={networkSourcesReason}
                 >
                   {effectiveDownloadUrl && <AgentSetupUrl url={effectiveDownloadUrl} />}
@@ -796,6 +859,7 @@ export function AgentSetupDialog({
                     value="branch"
                     selected={binarySource === "branch"}
                     label="Branch build"
+                    devChannel={devChannel}
                     disabledReason={networkSourcesReason}
                   >
                     {binarySource === "branch" && (
@@ -877,6 +941,11 @@ interface SourceOptionProps {
   label: string;
   selected: boolean;
   /**
+   * The dev channel a dev build downloads from (`develop`, `main`), or `null`
+   * in a release build: the download names it instead of "released" (#7879).
+   */
+  devChannel: string | null;
+  /**
    * Why this source cannot be used here, said in place of its summary; the
    * option is disabled while set (#6793).
    */
@@ -886,16 +955,26 @@ interface SourceOptionProps {
 }
 
 /**
- * One binary source: its radio and name, and a line saying what it means
- * (#6036). The chosen one also says how it works and when to pick it, in
- * place under it, so the options stay in view while comparing; the others
+ * One binary source: its radio and name, a line saying what it means
+ * (#6036) and one saying how far it is trusted, so the sources can be
+ * compared by trust before one is picked (#7879). The chosen one also says
+ * how it works and when to pick it, in place under it, so the options stay
+ * in view while comparing; the others
  * carry it as their description. The help's lead sentence only restates the
  * summary line, so it is said once (#6721).
  */
-function SourceOption({ value, label, selected, disabledReason, children }: SourceOptionProps) {
+function SourceOption({
+  value,
+  label,
+  selected,
+  devChannel,
+  disabledReason,
+  children,
+}: SourceOptionProps) {
   const id = useId();
   const help = choiceHelp("agentBinarySource", value)!;
   const more = help.lines.slice(1).join(" ");
+  const TrustIcon = value === "github" ? ShieldCheck : value === "branch" ? ShieldAlert : Shield;
   if (disabledReason) {
     // Only the name and why it is off: a source that cannot be picked needs no
     // explanation of how it works, and the one that can stays in view (#6793).
@@ -929,7 +1008,7 @@ function SourceOption({ value, label, selected, disabledReason, children }: Sour
         <RadioGroupItem
           value={value}
           aria-label={label}
-          aria-describedby={`${id}-summary ${id}-lines`}
+          aria-describedby={`${id}-summary ${id}-trust ${id}-lines`}
           data-testid={`agent-setup-source-${value}`}
         />
         <span>{label}</span>
@@ -939,7 +1018,19 @@ function SourceOption({ value, label, selected, disabledReason, children }: Sour
         id={`${id}-summary`}
         data-testid={`agent-setup-source-${value}-summary`}
       >
-        {help.summary}
+        {agentBinarySourceSummary(value, devChannel)}
+      </div>
+      <div
+        className={`agent-setup-dialog__source-summary agent-setup-dialog__source-trust agent-setup-dialog__source-trust--${value}`}
+      >
+        <TrustIcon
+          className="agent-setup-dialog__source-trust-icon"
+          size={ICON_SIZE.sm}
+          aria-hidden="true"
+        />
+        <span id={`${id}-trust`} data-testid={`agent-setup-source-${value}-trust`}>
+          {agentBinarySourceTrust(value, devChannel)}
+        </span>
       </div>
       {selected ? (
         <div

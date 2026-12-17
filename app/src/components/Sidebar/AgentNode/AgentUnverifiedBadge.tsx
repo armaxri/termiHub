@@ -1,9 +1,13 @@
 import { ShieldAlert } from "lucide-react";
+import { t } from "@/i18n/catalog";
 import "./AgentUnverifiedBadge.css";
 
-/** What the badge says, on hover and to screen readers. */
-export const UNVERIFIED_AGENT_DESCRIPTION =
-  "Unverified agent: installed from a binary no termiHub key verified. A verified update replaces it.";
+/**
+ * What the badge says, on hover and to screen readers: what it means and how
+ * to fix it (#7880). A verified update came only with a newer release, so it
+ * points at the row menu's "Replace with verified agent…" instead.
+ */
+export const UNVERIFIED_AGENT_DESCRIPTION = t("agent.unverified.description");
 
 /** Props for {@link AgentUnverifiedBadge}. */
 export interface AgentUnverifiedBadgeProps {

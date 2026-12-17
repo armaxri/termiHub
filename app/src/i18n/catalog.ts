@@ -1933,6 +1933,15 @@ const en = {
   "choice.agentBinarySource.local.how":
     "It must be built for the system and processor chosen above, or it will not start.",
   "choice.agentBinarySource.local.example": "No internet here, or an agent you built yourself.",
+  // How far each source is trusted, said before it is picked (#7879). A dev
+  // build names its dev channel instead of "the released agent".
+  "choice.agentBinarySource.github.trust": "Signed by termiHub; checked before install",
+  "choice.agentBinarySource.github.devSummary": "The latest {channel} dev build; the usual choice",
+  "choice.agentBinarySource.github.devTrust":
+    "Dev build ({channel}): checked against the dev key before install",
+  "choice.agentBinarySource.branch.trust": "Not signed: the agent is marked Unverified",
+  "choice.agentBinarySource.local.trust":
+    "Verified only if a .sig file sits next to it; otherwise you confirm it",
   // ── Reopening tabs at startup (#7078) ──────────────────────────────────
   // "Session" is one live shell or connection (the quit dialog's word); what
   // comes back at startup is the tabs. Reopened tabs connect again: shells and
@@ -1987,6 +1996,10 @@ const en = {
   // Disconnect and Shut down agent (#7123). Shutting the agent down ends its
   // tabs and stops its tunnels and services, but background sessions are
   // detached, not stopped: they keep running and reattach on the next connect.
+  // An Unverified agent (#7776) says how to fix it and offers the fix (#7880).
+  "agent.unverified.description":
+    "Unverified: installed from a file termiHub could not check. Replace it with a verified agent from the row menu.",
+  "agent.replaceUnverified.label": "Replace with verified agent…",
   "agent.disconnect.label": "Disconnect",
   "agent.disconnect.description": "Background sessions keep running.",
   "agent.shutdown.label": "Shut down agent…",

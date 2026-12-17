@@ -120,7 +120,7 @@ describe("AgentNode — unverified agent badge (#7776)", () => {
     const badge = render(makeAgent({ unverifiedInstall: true }));
     expect(badge).not.toBeNull();
     expect(badge?.textContent).toBe("Unverified");
-    expect(badge?.getAttribute("aria-label")).toContain("no termiHub key verified");
+    expect(badge?.getAttribute("aria-label")).toContain("termiHub could not check");
   });
 
   it("shows no badge for a verified agent", () => {

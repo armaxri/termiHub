@@ -5,6 +5,7 @@ import {
   Power,
   RefreshCw,
   Terminal,
+  ShieldCheck,
   Unplug,
 } from "lucide-react";
 import {
@@ -26,6 +27,9 @@ export interface AgentMoreMenuProps {
   agentName: string;
   /** Offer "Update agent…" (the agent can be updated from here). */
   canUpdate: boolean;
+  /** Offer "Replace with verified agent…": the agent was installed unverified (#7880). */
+  canReplaceUnverified: boolean;
+  onReplaceUnverified: () => void;
   onNewFolder: () => void;
   onRefresh: () => void;
   onRunningSessions: () => void;
@@ -49,6 +53,8 @@ export function AgentMoreMenu({
   agentId,
   agentName,
   canUpdate,
+  canReplaceUnverified,
+  onReplaceUnverified,
   onNewFolder,
   onRefresh,
   onRunningSessions,
@@ -92,6 +98,15 @@ export function AgentMoreMenu({
           <MenuItem onSelect={onUpdate} data-testid={`agent-update-${agentId}`}>
             <ArrowUpCircle size={ICON_SIZE.sm} />
             Update agent…
+          </MenuItem>
+        )}
+        {canReplaceUnverified && (
+          <MenuItem
+            onSelect={onReplaceUnverified}
+            data-testid={`agent-replace-unverified-${agentId}`}
+          >
+            <ShieldCheck size={ICON_SIZE.sm} />
+            {t("agent.replaceUnverified.label")}
           </MenuItem>
         )}
         <MenuSeparator />

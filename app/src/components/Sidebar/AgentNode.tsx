@@ -281,6 +281,7 @@ export function AgentNode({
           setupElapsed,
           reasonOffersSetup,
           canUpdateAgent,
+          canReplaceUnverified: agent.unverifiedInstall === true,
           canMoveUp,
           canMoveDown,
         }}

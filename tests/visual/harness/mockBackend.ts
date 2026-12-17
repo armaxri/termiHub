@@ -97,6 +97,8 @@ export interface VisualScenario {
   agentErrors?: Record<string, string>;
   /** Agents with `agentErrors` to show expanded (#7262: the expanded not-installed row). */
   agentErrorsExpanded?: string[];
+  /** The connected lab agent was installed unverified: it carries the badge (#7880). */
+  unverifiedAgent?: boolean;
   /** Agents whose link dropped and is being reconnected, expanded (#7125). */
   agentReconnecting?: string[];
   /** Live sessions on each agent, by agent id (#7039: the update strip's session list). */
@@ -1350,6 +1352,14 @@ function regionView(region: string, populated: boolean): unknown {
         ),
       };
     }
+    if (window.__VISUAL_SCENARIO__?.unverifiedAgent) {
+      return {
+        ...AGENTS_VIEW,
+        agents: AGENTS_VIEW.agents.map((a) =>
+          a.id === "agent-lab" ? { ...a, unverifiedInstall: true } : a
+        ),
+      };
+    }
     if (window.__VISUAL_SCENARIO__?.oldAgent) {
       const old = { connectionTypes: [], maxSessions: 4 };
       return {
@@ -1780,6 +1790,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
         downloadUrl:
           "https://github.com/armaxri/termiHub/releases/download/v0.1.0/termihub-agent-linux-arm64",
         buildBranch: null,
+        branchBuildsAllowed: false,
+        devChannel: null,
       };
     case "setup_remote_agent":
       // The setup then streams `agent-setup-progress` events (#6647).

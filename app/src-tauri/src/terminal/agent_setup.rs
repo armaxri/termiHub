@@ -143,6 +143,10 @@ pub struct RemoteArchInfo {
     /// Whether this build offers branch builds of the agent (#7672). `false` in a
     /// release build: branch builds are unsigned, and setup refuses them there.
     pub branch_builds_allowed: bool,
+    /// The branch whose dev build "Download from GitHub" installs (`develop` or
+    /// `main`), or `None` in a release build, which downloads the released agent
+    /// (#7879). The dialog names the channel instead of "the released agent".
+    pub dev_channel: Option<String>,
 }
 
 /// Detect the remote host's architecture via a temporary SSH connection.
@@ -179,6 +183,7 @@ pub fn detect_agent_arch_info(config: &RemoteAgentConfig) -> Result<RemoteArchIn
         download_url,
         build_branch,
         branch_builds_allowed: channel.allows_branch_builds(),
+        dev_channel: agent_binary::current_dev_channel(version).map(str::to_string),
     })
 }
 
@@ -1743,6 +1748,7 @@ mod tests {
             download_url: Some(format!("{base}linux-arm64")),
             build_branch: None,
             branch_builds_allowed: false,
+            dev_channel: None,
         };
         let json = serde_json::to_string(&info).unwrap();
         assert!(json.contains("archSuffix"));
@@ -1767,6 +1773,7 @@ mod tests {
             download_url: None,
             build_branch: None,
             branch_builds_allowed: false,
+            dev_channel: None,
         };
         let json = serde_json::to_string(&info).unwrap();
         let back: RemoteArchInfo = serde_json::from_str(&json).unwrap();
@@ -1789,12 +1796,15 @@ mod tests {
             download_url: Some(format!("{base}linux-x64")),
             build_branch: Some("feature/666-my-branch".to_string()),
             branch_builds_allowed: true,
+            dev_channel: Some("main".to_string()),
         };
         let json = serde_json::to_string(&info).unwrap();
         assert!(json.contains("buildBranch"));
         assert!(json.contains("feature/666-my-branch"));
+        assert!(json.contains("\"devChannel\":\"main\""), "got: {json}");
         let back: RemoteArchInfo = serde_json::from_str(&json).unwrap();
         assert_eq!(back.build_branch.as_deref(), Some("feature/666-my-branch"));
+        assert_eq!(back.dev_channel.as_deref(), Some("main"));
     }
 
     #[test]

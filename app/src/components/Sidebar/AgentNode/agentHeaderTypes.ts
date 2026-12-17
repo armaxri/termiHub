@@ -8,6 +8,7 @@ import type { AgentSetupPhase } from "@/store/agentSetupStatus";
 import type { SetupElapsedView } from "../agentSetupElapsed";
 import type { OpenAfterMenuClose } from "../useOpenAfterMenuClose";
 import type { AgentRowPresentation } from "./agentRowPresentation";
+import type { AgentSetupDialogMode, AgentSetupSource } from "../AgentSetupDialog";
 
 /** The agent's state as its header shows it. */
 export interface AgentHeaderView {
@@ -25,6 +26,8 @@ export interface AgentHeaderView {
   reasonOffersSetup: boolean;
   /** An outdated or incompatible agent offers Update agent (#4038). */
   canUpdateAgent: boolean;
+  /** The agent was installed unverified: offer to replace it (#7880). */
+  canReplaceUnverified: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
 }
@@ -35,7 +38,7 @@ export interface AgentHeaderActions {
   handleConnect: () => Promise<void>;
   handleCancelConnect: () => Promise<void>;
   handleStopReconnecting: () => Promise<void>;
-  openSetupDialog: (mode?: "setup" | "update") => void;
+  openSetupDialog: (mode?: AgentSetupDialogMode, presetSource?: AgentSetupSource) => void;
   handleNewConnection: (folderId?: string | null) => void;
   /** Opens the root New Folder input once the menu has closed (#5337). */
   newFolderMenu: OpenAfterMenuClose;
