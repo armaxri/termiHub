@@ -43,14 +43,19 @@
   justify-content: center;
 }
 
-/* "Don't start", "Cancel", "Keep running": after the state and why. */
+/* "Don't start", "Cancel", "Keep running": after the state and why. After an
+   error, the step that clears it is the button and Retry a quiet word after
+   it (#7874); the two stay together when the line wraps. */
 .service-row__control {
   display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
   vertical-align: middle;
 }
 
 .service-row__control .ui-btn {
   height: var(--service-row-line);
+  min-height: var(--service-row-line);
   white-space: nowrap;
 }
 

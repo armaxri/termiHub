@@ -2,9 +2,9 @@ import { Activity } from "lucide-react";
 import { useEditorViews } from "@/components/ServiceEditor/editorView";
 import { Button } from "@/components/ui";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
-import type { ServiceModel } from "@/utils/serviceModel";
+import { serviceFix, type ServiceModel } from "@/utils/serviceModel";
 import { fireAndForget } from "@/utils/frontendLog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -14,13 +14,20 @@ interface ServiceRemediesProps {
   sshConnectionId?: string;
   /** Before a step leaves this place for the service's editor. */
   onLeave?: () => void;
+  /** Start it again after an error: after the fix, if it has one (#7874). */
+  onRetry?: () => Promise<void>;
 }
 
 /**
  * The next steps of a service and its Activity, outside the Services view: in
  * Open connections (#6028, slice 10). The same steps as its row and its Activity.
  */
-export function ServiceRemedies({ model, sshConnectionId, onLeave }: ServiceRemediesProps) {
+export function ServiceRemedies({
+  model,
+  sshConnectionId,
+  onLeave,
+  onRetry,
+}: ServiceRemediesProps) {
   const showIn = useEditorViews((s) => s.show);
   const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
   const openServerEditorTab = useAppStore((s) => s.openServerEditorTab);
@@ -46,12 +53,28 @@ export function ServiceRemedies({ model, sshConnectionId, onLeave }: ServiceReme
   });
 
   const ids = `oc-service-${model.id}`;
+  // The step that clears the reason is the button and comes first; Retry, which
+  // fails again until it is done, follows as a quiet one (#7874).
+  const fix = serviceFix(model);
+  const steps = fix ? [fix, ...model.nextSteps.filter((step) => step !== fix)] : model.nextSteps;
+  const retry = onRetry && (
+    <Button
+      variant={fix ? "ghost" : "secondary"}
+      size="sm"
+      onClick={onRetry}
+      aria-label={tf("service.action.retry.named", { name: model.name })}
+      data-testid="oc-row-retry"
+    >
+      {t("service.action.retry")}
+    </Button>
+  );
   return (
     <span className="oc-row__remedies" data-testid={`${ids}-remedies`}>
-      {model.nextSteps.map((step) => (
+      {!fix && retry}
+      {steps.map((step) => (
         <Button
           key={step.id}
-          variant="ghost"
+          variant={step === fix ? "secondary" : "ghost"}
           size="sm"
           onClick={() => fireAndForget(Promise.resolve(take(step)), `${step.id} ${model.id}`)}
           data-testid={`${ids}-next-${step.id}`}
@@ -59,6 +82,7 @@ export function ServiceRemedies({ model, sshConnectionId, onLeave }: ServiceReme
           {step.label}
         </Button>
       ))}
+      {fix && retry}
       <Button
         variant="ghost"
         size="sm"

@@ -1433,6 +1433,8 @@ const en = {
   "service.action.cancel": "Cancel",
   "service.action.stopWaiting": "Don't start",
   "service.action.retry": "Retry",
+  // Its accessible name in Open connections, where rows of many services meet (#7874).
+  "service.action.retry.named": "Retry {name}",
   "service.action.copyAddress": "Copy address",
   "service.action.copyAddress.onlyOn": "Copy address (works only on {machine})",
   "service.action.openInBrowser": "Open in browser",

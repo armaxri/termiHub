@@ -13,12 +13,13 @@ import { hostChoice } from "@/utils/hostChoice";
 import { isAgentHost } from "@/utils/runLocation";
 import { TunnelDiagram } from "@/components/TunnelEditor/TunnelDiagram";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import type {
-  ServiceAction,
-  ServiceActionId,
-  ServiceKind,
-  ServiceModel,
-  ServiceNextStep,
+import {
+  serviceFix,
+  type ServiceAction,
+  type ServiceActionId,
+  type ServiceKind,
+  type ServiceModel,
+  type ServiceNextStep,
 } from "@/utils/serviceModel";
 import { ServerAccessLog, hostAgentFor } from "./ServerAccessLog";
 import {
@@ -62,6 +63,11 @@ function ServiceActivity({
   const since = sinceOf(model, events);
   const use = howToUse(model);
   const lines = eventLines(model.kind, events);
+  // The step that clears the reason is the button, in Retry's place (#7874).
+  const fix = serviceFix(model);
+  const steps = model.nextSteps.filter((step) => step !== fix);
+  const take = (step: ServiceNextStep) =>
+    fireAndForget(Promise.resolve(onNextStep(step)), `${step.id} ${model.id}`);
 
   const perform = (id: ServiceActionId): void | Promise<void> => {
     if (id === "copyAddress") return address?.copy ? writeClipboard(address.copy) : undefined;
@@ -76,7 +82,7 @@ function ServiceActivity({
   const button = (action: ServiceAction) => (
     <Button
       key={action.id}
-      variant={action.id === offered[0]?.id ? "secondary" : "ghost"}
+      variant={!fix && action.id === offered[0]?.id ? "secondary" : "ghost"}
       size="sm"
       icon={<ActionIcon id={action.id} size={ICON_SIZE.xs} />}
       // Copy changes nothing else on screen.
@@ -105,20 +111,28 @@ function ServiceActivity({
           </span>
         )}
         <span className="service-activity__actions">
+          {fix && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => take(fix)}
+              data-testid={`service-activity-next-${fix.id}`}
+            >
+              {fix.label}
+            </Button>
+          )}
           {offered.filter(({ id }) => id !== "copyAddress" && id !== "openInBrowser").map(button)}
         </span>
       </div>
-      {(model.reason || model.nextSteps.length > 0) && (
+      {(model.reason || steps.length > 0) && (
         <p className="service-activity__reason" role="status" data-testid="service-activity-reason">
           {model.reason}
-          {model.nextSteps.map((step) => (
+          {steps.map((step) => (
             <button
               key={step.id}
               type="button"
               className="service-activity__next"
-              onClick={() =>
-                fireAndForget(Promise.resolve(onNextStep(step)), `${step.id} ${model.id}`)
-              }
+              onClick={() => take(step)}
               data-testid={`service-activity-next-${step.id}`}
             >
               {step.label}

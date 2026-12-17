@@ -390,6 +390,36 @@ describe("what the row says", () => {
     expect(onAction).toHaveBeenCalledWith("retry");
   });
 
+  it("an error with a fix: the fix is the button, Retry a quiet word after it (#7874)", () => {
+    const onNextStep = vi.fn();
+    const nextSteps = [
+      { id: "usePort" as const, label: "Use 8081", port: 8081, fix: true },
+      { id: "edit" as const, label: "Edit" },
+    ];
+    render({ ...serverIn("error"), nextSteps }, { onNextStep });
+    const fix = q("server-use-port-s")!;
+    const retry = q("server-retry-s")!;
+    expect(fix.className).toContain("ui-btn--secondary");
+    expect(retry.className).not.toContain("ui-btn--secondary");
+    expect(retry.textContent).toBe("Retry");
+    expect(fix.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Exactly one bordered button on the row.
+    expect(rowOf(serverIn("error")).querySelectorAll(".ui-btn--secondary")).toHaveLength(1);
+    // The other step stays beside the reason; the fix is not said twice.
+    expect(q("server-reason-s")?.textContent).toBe("why Edit");
+    act(() => fix.click());
+    expect(onNextStep).toHaveBeenCalledWith(nextSteps[0]);
+    act(() => retry.click());
+    expect(onAction).toHaveBeenCalledWith("retry");
+  });
+
+  it("an error without a fix keeps Retry as the button (#7874)", () => {
+    const nextSteps = [{ id: "openTerminal" as const, label: "Open a terminal" }];
+    render({ ...tunnelIn("error"), nextSteps }, { onNextStep: vi.fn() });
+    expect(q("tunnel-retry-t")!.className).toContain("ui-btn--secondary");
+    expect(q("tunnel-open-terminal-t")!.className).not.toContain("ui-btn--secondary");
+  });
+
   it("keeps Start and Stop as icons in the run slot", () => {
     for (const status of ["stopped", "running"] as const) {
       render(serverIn(status));
