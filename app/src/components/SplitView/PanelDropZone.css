@@ -54,10 +54,17 @@
 .panel-drop-zone__preview {
   position: absolute;
   pointer-events: none;
-  /* Track the active theme accent instead of a fixed VS-Code blue. */
-  background-color: color-mix(in srgb, var(--accent-color) 15%, transparent);
-  border: 2px solid color-mix(in srgb, var(--accent-color) 50%, transparent);
+  /* Track the active theme accent instead of a fixed VS-Code blue. The tint
+     strengths are per color scheme (themes/engine.ts, #7936). */
+  background-color: color-mix(in srgb, var(--accent-color) var(--drop-preview-fill), transparent);
+  border: 2px solid color-mix(in srgb, var(--accent-color) var(--drop-preview-edge), transparent);
   border-radius: var(--radius-sm);
+  /* The label sits at the top of the area the tab will take, clear of the
+     pointer and the drag chip, which hover over the zone mid-panel. */
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--spacing-lg);
   transition:
     top 150ms ease,
     left 150ms ease,
@@ -83,12 +90,14 @@
   width: 50%;
 }
 
-/* Top split — highlight top 50% */
+/* Top split — highlight top 50%. The pointer is in the top strip, so the
+   label goes to the preview's bottom. */
 .panel-drop-zone__preview--top {
   top: 0;
   left: 0;
   right: 0;
   height: 50%;
+  align-items: flex-end;
 }
 
 /* Bottom split — highlight bottom 50% */
@@ -105,6 +114,27 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: color-mix(in srgb, var(--accent-color) 8%, transparent);
-  border-color: color-mix(in srgb, var(--accent-color) 30%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--accent-color) var(--drop-preview-center-fill),
+    transparent
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--accent-color) var(--drop-preview-center-edge),
+    transparent
+  );
+}
+
+/* What the drop does ("Split right", "Move here"; #7936): accent text colours
+   are the app's button pairing, so the label reads on every theme. */
+.panel-drop-zone__label {
+  padding: var(--spacing-xs) var(--spacing-sm-md);
+  border-radius: var(--radius-sm);
+  background-color: var(--accent-color);
+  color: var(--text-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
 }

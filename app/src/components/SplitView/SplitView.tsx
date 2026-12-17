@@ -110,6 +110,7 @@ import {
   MenuSeparator,
 } from "@/components/ui";
 import { PanelDropZone } from "./PanelDropZone";
+import { keepDragChipInWindow } from "./tabDragPreview";
 import { EmptyWindowState } from "./EmptyWindowState";
 import { PanelErrorBoundary } from "./PanelErrorBoundary";
 import { ZoomOverlay } from "./ZoomOverlay";
@@ -517,7 +518,8 @@ export function SplitView() {
                   shows another one, and the dragged tab must stay visible (#6201). */}
               {ownsDrag &&
                 createPortal(
-                  <DragOverlay dropAnimation={null}>
+                  // The chip stays fully inside the window (#7936).
+                  <DragOverlay dropAnimation={null} modifiers={DRAG_CHIP_MODIFIERS}>
                     {activeDragTab && <TabDragOverlay tab={activeDragTab} />}
                   </DragOverlay>,
                   document.body
@@ -1463,6 +1465,9 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
     </div>
   );
 }
+
+/** Stable, so the overlay does not see a new modifier list every render. */
+const DRAG_CHIP_MODIFIERS = [keepDragChipInWindow];
 
 function TabDragOverlay({ tab }: { tab: TerminalTab }) {
   const NonTerminalIcon =
