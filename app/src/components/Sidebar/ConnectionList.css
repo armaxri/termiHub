@@ -316,7 +316,7 @@
   align-items: center;
   gap: var(--spacing-xs);
   width: 100%;
-  height: 22px;
+  /* Height and vertical padding: the tree row density (ui/row.css, #7916). */
   padding-right: var(--spacing-sm);
   color: var(--text-primary);
   font-size: var(--font-size-sm);
@@ -338,11 +338,11 @@
 
 /* A connection with a description (#5757): the name, then the user's short
    description muted on a second line; the row grows to fit both. */
-.connection-tree__item--described {
+/* Two classes: it overrides the tree density's fixed height (ui/row.css). */
+.ui-row--tree.connection-tree__item--described {
   height: auto;
-  min-height: 22px;
-  padding-top: var(--spacing-xxs);
-  padding-bottom: var(--spacing-xxs);
+  min-height: var(--row-height-tree);
+  padding-block: var(--row-padding-block-two-line);
 }
 
 .connection-tree__text {
@@ -414,7 +414,7 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
-  height: 22px;
+  height: var(--row-height-tree);
   padding-right: var(--spacing-xs);
 }
 
@@ -891,7 +891,7 @@
    rename field, at the row's indent; a rejected name's line shows under it. */
 .connection-tree__item--editing {
   height: auto;
-  min-height: 22px;
+  min-height: var(--row-height-tree);
   overflow: visible;
   white-space: normal;
   padding-right: var(--spacing-xs);

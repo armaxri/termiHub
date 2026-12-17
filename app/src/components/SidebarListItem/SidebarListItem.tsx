@@ -363,7 +363,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
     }, [hasActions, measure]);
 
     const classes = [
-      rowClassName({ selected, active, justSaved, reveal: hasActions }),
+      rowClassName({ selected, active, justSaved, reveal: hasActions, density: "list" }),
       "sidebar-list-item",
       error ? "sidebar-list-item--error" : "",
       inFlow ? "sidebar-list-item--actions-visible" : "",

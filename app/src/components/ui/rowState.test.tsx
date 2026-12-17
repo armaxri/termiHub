@@ -41,6 +41,37 @@ describe("rowClassName", () => {
       "ui-row ui-row--selected ui-row--active"
     );
   });
+
+  it("adds the density modifier (#7916)", () => {
+    expect(rowClassName({ density: "tree" })).toBe("ui-row ui-row--tree");
+    expect(rowClassName({ density: "list", selected: true })).toBe(
+      "ui-row ui-row--list ui-row--selected"
+    );
+  });
+});
+
+describe("row density (#7916)", () => {
+  it("tree rows take the tree density, SidebarListItem rows the list density", () => {
+    act(() =>
+      root.render(
+        <>
+          <SidebarListItem testId="list" name="Deploy" actions={null} />
+          <TreeFolderRow
+            buttonRef={() => {}}
+            label="Prod"
+            expanded={false}
+            indentPx={8}
+            ariaLevel={1}
+            tabIndex={0}
+          />
+        </>
+      )
+    );
+    expect(container.querySelector('[data-testid="list"]')!.classList).toContain("ui-row--list");
+    expect(container.querySelector(".connection-tree__folder")!.classList).toContain(
+      "ui-row--tree"
+    );
+  });
 });
 
 describe("the just-saved row state (#7954)", () => {

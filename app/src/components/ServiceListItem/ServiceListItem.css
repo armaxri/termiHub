@@ -9,8 +9,6 @@
   --service-row-indent: calc(var(--spacing-sm) + var(--spacing-xs-sm));
   /* One line of the row and the buttons on it. */
   --service-row-line: calc(var(--control-height-sm) - var(--spacing-xs));
-  padding-top: var(--spacing-xs);
-  padding-bottom: var(--spacing-sm);
 }
 
 .service-row .sidebar-list-item__details {

@@ -254,8 +254,18 @@ Every sidebar view stacks the same parts in the same order (#7904):
 
 - "Active" means the item is in use, such as the open workspace or a connected session. Selected
   means the keyboard or mouse picked the row. A row can be both.
-- One row height per density. File lists (the File browser and the Transfer panes) are the one
-  dense list, and they use the same row states.
+- One row height per density (#7916). `rowClassName({ density })` gives a row its height and
+  top and bottom padding from the row density tokens, drawn by `ui/row.css`; no list sets its
+  own (`styles/rowDensity.test.ts`):
+
+  | Density | Rows                                                                           | Tokens                                                                                                                                                                                                                            |
+  | ------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `tree`  | Connections tree folders and connections                                       | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-two-line`                                                                                                                    |
+  | `list`  | `SidebarListItem` rows (Services, Plugins, Automations, Workspaces, Schedules) | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`; an Automations history run is one `--row-height-list` line with `--row-padding-block-two-line`, so several runs fit (#6418) |
+
+  File lists (the File browser and the Transfer panes) are the one dense list, with their own
+  height for now (#7911), and they use the same row states.
+
 - Inline row actions use one reveal (#7915), drawn by `ui/row.css`: the row takes
   `rowClassName({ reveal: true })`, each action group `rowActionsClassName()`. The actions are
   hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This
