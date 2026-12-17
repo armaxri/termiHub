@@ -14,6 +14,8 @@ right-clicks (the event bubbles to the row's menu).
   folder (#7842).
 - The Latin-1 folder ``caf\\xE9/`` opens (not its lossy twin ``caf\\uFFFD/``),
   and a file copied out of it is that folder's, not the twin's (#7842).
+- A large copy of the Latin-1 file runs as a Transfer Queue row and lands
+  under its own bytes (#7853).
 
 Linux only: ext4 and tmpfs hold any byte string as a name, while APFS refuses
 a name that is not valid UTF-8 and Windows names are UTF-16. Everything is
@@ -31,6 +33,7 @@ import pytest
 from termihub_harness import (
     ConnectionsUi,
     FilesUi,
+    ProjectionHarness,
     SidebarUi,
     SystemTest,
     TabsUi,
@@ -196,3 +199,60 @@ class TestFileBrowserUndecodableFolder(_UndecodableWorkspace):
         # The Latin-1 folder's file, never the twin's.
         assert (self._workspace / "notes.txt").read_bytes() == b"real"
         assert (self._workspace / LOSSY_FOLDER / "notes.txt").read_bytes() == b"decoy"
+
+
+#: A size past the 8 MiB direct-copy threshold, so the copy is queued.
+LARGE_BYTES = 9 * 1024 * 1024
+
+
+class TestFileBrowserUndecodableLargeCopy(ProjectionHarness, _UndecodableWorkspace):
+    """A large file of such a name goes through the Transfer Queue (#7853)."""
+
+    @pytest.fixture(autouse=True)
+    def large(self, workspace):
+        """Make the Latin-1 file large (sparse) and add an empty ``dest``."""
+        with open(os.path.join(os.fsencode(workspace), RAW_NAME), "r+b") as f:
+            f.truncate(LARGE_BYTES)
+        (workspace / "dest").mkdir()
+
+    def _queue_rows(self) -> list[dict]:
+        """The Transfer Queue rows, read from the ``transfers`` region."""
+        if getattr(self, "_transfers_sub", None) is None:
+            self._transfers_sub = self.projection_subscribe("transfers")[
+                "subscriptionId"
+            ]
+        cache = self.driver.projection_state(self._transfers_sub).get("cache") or {}
+        return list(((cache.get("view") or {}).get("queue") or {}).values())
+
+    def test_a_large_copy_is_queued_and_keeps_its_bytes(self):
+        self._browse_workspace()
+        self._open_flagged_menu()
+        self.driver.click(CTX_COPY)
+        self.driver.context_menu("file-row-dest")
+        self.wait(lambda: self.driver.exists(CTX_OPEN), what="the dest row's menu")
+        self.driver.click(CTX_OPEN)
+        self.wait_for_path_contains("dest")
+        self.wait(
+            lambda: self.driver.get_attribute(self.PASTE, "disabled") is None,
+            what="Paste enabled",
+        )
+        self.driver.click(self.PASTE)
+        dest = self._workspace / "dest"
+        self.wait(
+            lambda: (
+                _names(dest) == {RAW_NAME}
+                and os.path.getsize(os.path.join(os.fsencode(dest), RAW_NAME))
+                == LARGE_BYTES
+            ),
+            what="the large copy under its own bytes",
+            timeout=60.0,
+        )
+        # It ran as a queue row, named by its lossy text, that completed.
+        self.wait(
+            lambda: any(
+                row.get("name") == LOSSY and row.get("state") == "completed"
+                for row in self._queue_rows()
+            ),
+            what="a completed Transfer Queue row for the copy",
+        )
+        assert (self._workspace / LOSSY).read_bytes() == b"decoy"
