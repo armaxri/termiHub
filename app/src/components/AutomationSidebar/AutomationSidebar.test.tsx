@@ -59,7 +59,7 @@ import { resetRememberedRunTargetChoice } from "@/components/Automations/runTarg
 import { AUTOMATION_JUST_SAVED_MS } from "./AutomationRow";
 import { AutomationEditorHost, useAutomationEditor } from "@/components/AutomationEditor";
 import { AutomationSidebar } from "./AutomationSidebar";
-import { useAutomationSections } from "./automationSections";
+import { automationSectionOpen, useAutomationSections } from "./automationSections";
 import { IMPORT_AUTOMATIONS_ANCHOR } from "@/components/Settings/settingsAnchors";
 
 setupConnectionsRegion();
@@ -781,10 +781,8 @@ describe("row actions", () => {
       action: { kind: "automation", automationId: "macro-1" },
     });
     choose("macro-1", "history");
-    expect(useAutomationSections.getState()).toMatchObject({
-      historyOpen: true,
-      historyAutomationId: "macro-1",
-    });
+    expect(automationSectionOpen("history")).toBe(true);
+    expect(useAutomationSections.getState().historyAutomationId).toBe("macro-1");
     choose("workflow-1", "duplicate");
     expect(storeFns.duplicateAutomation).toHaveBeenCalledWith("workflow-1");
     choose("workflow-1", "run");
