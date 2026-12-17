@@ -91,6 +91,19 @@ describe("FileMenuItems — name that is not valid UTF-8 (#7735)", () => {
     expect(onContextAction).toHaveBeenCalledWith(expect.anything(), "copyName");
   });
 
+  it("enables download, rename and delete when the entry has a raw path (#7824)", () => {
+    const onContextAction = renderMenu({ ...base, undecodableName: true, rawPath: "Y2Fm6S50eHQ" });
+    expect(note()?.textContent).toContain("You can download, rename or delete it");
+    const actionable = ["download", "rename", "delete"];
+    for (const id of ADDRESSING) {
+      const disabled = item(id)?.getAttribute("data-disabled");
+      if (actionable.includes(id)) expect(disabled, id).toBeNull();
+      else expect(disabled, id).not.toBeNull();
+    }
+    act(() => item("rename")!.click());
+    expect(onContextAction).toHaveBeenCalledWith(expect.anything(), "rename");
+  });
+
   it("leaves a real name with U+FFFD alone when it is not flagged", () => {
     renderMenu(base);
     expect(note()).toBeNull();

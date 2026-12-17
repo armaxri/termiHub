@@ -224,10 +224,18 @@ A transfer never destroys the user's file before the new one is complete:
   path whose name has such a twin in its folder (`ensure_addressable` in
   `crates/core/src/files/local.rs`) instead of acting on another file. The local listing (on the
   desktop and on the agent) sets `undecodableName` on such an entry; the file browser dims and
-  marks the row, says why in its tooltip and menu, and disables every action that addresses it
-  except **Copy name** (`app/src/utils/undecodableName.ts`). An SFTP listing cannot set the flag:
-  `russh-sftp` decodes the name lossily before termiHub sees it, so the copy engines still fall
-  back to the U+FFFD in the name.
+  marks the row and says why in its tooltip and menu (`app/src/utils/undecodableName.ts`). An
+  SFTP listing cannot set the flag: `russh-sftp` decodes the name lossily before termiHub sees it,
+  so the copy engines still fall back to the U+FFFD in the name.
+- **Acting by raw bytes.** On Unix the local listing and stat also send such an entry's path as
+  raw bytes (`rawPath`, unpadded base64url; `crates/core/src/files/raw_path.rs`). The file
+  browser downloads, renames and deletes the entry by its **raw address**: a NUL, `raw:` and the
+  `rawPath`, given in place of the path to the same commands and agent methods as any other path.
+  No real path holds a NUL, so every layer passes it through as text, and only the local
+  filesystem functions decode it into the path's bytes. A rename's new name is valid UTF-8, which
+  is the usual fix. Every other action (open, edit, copy, move, a folder download) stays disabled,
+  as do all of them for an entry without `rawPath`: an SFTP listing, an older agent, and Windows,
+  whose names are UTF-16 rather than bytes. **Copy name** always works.
 
 ## Persistence and relaunch
 

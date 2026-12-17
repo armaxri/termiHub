@@ -23,6 +23,7 @@ fn entry(name: &str, is_directory: bool) -> FileEntry {
         symlink_target: None,
         hidden: false,
         undecodable_name: false,
+        raw_path: None,
     }
 }
 
@@ -284,6 +285,7 @@ fn a_listing_keeps_the_undecodable_name_flag() {
     let store = FileBrowserStore::new();
     let undecodable = FileEntry {
         undecodable_name: true,
+        raw_path: Some("Y2Fm6S50eHQ".to_string()),
         ..entry("caf\u{FFFD}.txt", false)
     };
     store.load_succeeded(
@@ -295,6 +297,9 @@ fn a_listing_keeps_the_undecodable_name_flag() {
     let out = store.snapshot(C);
     assert_eq!(out["local"]["entries"][0]["undecodableName"], json!(true));
     assert!(out["local"]["entries"][1].get("undecodableName").is_none());
+    // Its raw path rides along so the pane can act on it (#7824).
+    assert_eq!(out["local"]["entries"][0]["rawPath"], json!("Y2Fm6S50eHQ"));
+    assert!(out["local"]["entries"][1].get("rawPath").is_none());
 }
 
 #[test]

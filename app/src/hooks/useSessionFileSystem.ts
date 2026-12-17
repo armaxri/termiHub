@@ -35,6 +35,7 @@ import {
   pasteVerbLabels,
   type PasteOptions,
   type UploadTargetOptions,
+  type RenameOptions,
   type WriteTargetOptions,
 } from "@/utils/fileDragMove";
 import {
@@ -463,13 +464,15 @@ export function useSessionFileSystem() {
   // confirmation an entry created remotely between the check and the rename
   // may still be replaced on the clobbering transports (TOCTOU).
   const renameEntry = useCallback(
-    async (oldPath: string, newName: string, options?: WriteTargetOptions) => {
+    async (oldPath: string, newName: string, options?: RenameOptions) => {
       if (!sessionFileBrowserId) return;
       const sessionId = sessionFileBrowserId;
       const dir = parentDir(oldPath);
       const newPath = joinPath(dir, newName);
+      // A name that is not valid UTF-8 is renamed by its raw address (#7824).
+      const source = options?.source ?? oldPath;
       try {
-        await sessionRenameFile(sessionId, oldPath, newPath);
+        await sessionRenameFile(sessionId, source, newPath);
       } catch (err) {
         if (!options?.overwrite) throw err;
         const target = (await sessionListFiles(sessionId, dir)).find((e) => e.name === newName);
@@ -481,7 +484,7 @@ export function useSessionFileSystem() {
         const aside = `${newPath}.termihub-replaced-${clock.now()}`;
         await sessionRenameFile(sessionId, newPath, aside);
         try {
-          await sessionRenameFile(sessionId, oldPath, newPath);
+          await sessionRenameFile(sessionId, source, newPath);
         } catch (retryErr) {
           await sessionRenameFile(sessionId, aside, newPath);
           throw retryErr;

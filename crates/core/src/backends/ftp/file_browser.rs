@@ -409,6 +409,7 @@ impl FileBrowser for FtpFileBrowser {
                 symlink_target: None,
                 hidden: false,
                 undecodable_name: false,
+                raw_path: None,
             });
         }
 
