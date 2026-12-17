@@ -22,6 +22,7 @@ import { listHttpMonitorChecks } from "@/services/networkHistoryApi";
 import type { HttpCheckResult, HttpMonitorState } from "@/types/network";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { withTooltip } from "@/test/tooltip";
+import { useMonitorShowRequest } from "./monitorShowRequest";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorStart: vi.fn(() => Promise.resolve("mon-new")),
@@ -85,6 +86,12 @@ async function click(testId: string) {
   await flush();
 }
 
+/** Open a monitor, as its sidebar row's Open does (#6830). */
+async function openMonitor(id: string) {
+  await act(async () => useMonitorShowRequest.getState().request(id));
+  await flush();
+}
+
 async function mount() {
   await act(async () => {
     root.render(withTooltip(<HttpMonitorPanel />));
@@ -121,7 +128,7 @@ describe("HttpMonitorPanel — persisted check history (#3462)", () => {
     await mount();
     expect(container.querySelector('[data-testid="http-monitor-history"]')).toBeNull();
 
-    await click("monitor-show-mon-1");
+    await openMonitor("mon-1");
 
     expect(listHttpMonitorChecks).toHaveBeenCalledWith("mon-1", 120);
     expect(container.querySelector('[data-testid="http-monitor-history"]')).not.toBeNull();
@@ -129,7 +136,7 @@ describe("HttpMonitorPanel — persisted check history (#3462)", () => {
     expect(container.querySelector('[data-testid="http-monitor-chart"]')).not.toBeNull();
   });
 
-  it("says a failed check's reason once: in its row, not again in the summary (#6327)", async () => {
+  it("says a failed check's reason once: in its table, not again in the summary (#6327)", async () => {
     vi.mocked(listHttpMonitorChecks).mockResolvedValue([
       check(1, {
         ok: false,
@@ -139,7 +146,7 @@ describe("HttpMonitorPanel — persisted check history (#3462)", () => {
       }),
     ]);
     await mount();
-    await click("monitor-show-mon-1");
+    await openMonitor("mon-1");
     const stats = container.querySelector('[data-testid="http-monitor-stats"]')!.textContent;
     expect(stats).toBe("Checks: 1 · Success: 0 · Loss: 100.0%");
     const table = container.querySelector('[data-testid="http-monitor-history"]')!.textContent;
@@ -148,6 +155,7 @@ describe("HttpMonitorPanel — persisted check history (#3462)", () => {
 
   it("rehydrates the history on resume and appends live checks", async () => {
     await mount();
+    await openMonitor("mon-1");
 
     await act(async () => {
       container
@@ -192,14 +200,16 @@ describe("HttpMonitorPanel — persisted check history (#3462)", () => {
     await click("http-monitor-stop");
 
     expect(historyRows()).toBe(1);
-    // The stopped monitor can be started again from the form.
-    expect(container.querySelector('[data-testid="http-monitor-start"]')).not.toBeNull();
+    // The stopped monitor is started again from its header (#7955, #7999).
+    expect(container.querySelector('[data-testid="http-monitor-resume"]')?.textContent).toContain(
+      "Start"
+    );
   });
 
   it("exports the monitor's full history as CSV", async () => {
     vi.mocked(save).mockResolvedValue("/tmp/out.csv");
     await mount();
-    await click("monitor-show-mon-1");
+    await openMonitor("mon-1");
 
     await click("http-monitor-export");
 

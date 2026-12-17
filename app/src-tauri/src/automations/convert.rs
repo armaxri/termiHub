@@ -96,6 +96,7 @@ pub fn from_macro(source: &Macro) -> Automation {
             extra: Default::default(),
         }),
         imported_in_part: Vec::new(),
+        folder_id: None,
         extra: automation_extra(&source.extra),
     }
 }
@@ -120,6 +121,7 @@ pub fn from_workflow(source: &Workflow) -> Automation {
             extra: Default::default(),
         }),
         imported_in_part: Vec::new(),
+        folder_id: None,
         extra: automation_extra(&source.extra),
     }
 }

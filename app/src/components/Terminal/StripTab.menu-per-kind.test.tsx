@@ -190,12 +190,14 @@ describe("tab menu per tab kind (#7061)", () => {
     }
   });
 
-  it.each(KINDS)("$kind: the shared items call the tab's actions", ({ kind, extra }) => {
+  it.each(KINDS)("$kind: the shared items call the tab's actions", async ({ kind, extra }) => {
     const actions = makeActions();
     renderStripTab(makeTab(kind, extra), actions);
     openMenu();
     click("tab-context-rename");
-    expect(actions.rename).toHaveBeenCalledWith("t1");
+    // Rename starts once the menu has closed (#7929), so its focus return
+    // never ends the inline field.
+    await vi.waitFor(() => expect(actions.rename).toHaveBeenCalledWith("t1"));
     openMenu();
     click("tab-context-move-new-window");
     expect(actions.moveToNewWindow).toHaveBeenCalledWith("t1");

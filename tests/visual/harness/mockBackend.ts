@@ -164,6 +164,8 @@ export interface VisualScenario {
   /** Answer the automation and schedule lists with these (#5818). */
   automationData?: {
     automations?: unknown[];
+    /** The Automations list's folders (#7907). */
+    folders?: unknown[];
     runs?: unknown[];
     schedules?: { paused: boolean; schedules: unknown[] };
   };
@@ -1888,6 +1890,23 @@ export function handleCommand(cmd: string, args: Args): unknown {
       ];
       return null;
     }
+    case "list_automation_folders":
+      return scenario.automationData?.folders ?? [];
+    case "save_automation_folders": {
+      // The folders of the Automations list (#7907): the whole list is stored.
+      (scenario.automationData ??= {}).folders = (args?.folders as unknown[]) ?? [];
+      return null;
+    }
+    case "move_automations_to_folder": {
+      const ids = (args?.automationIds as string[]) ?? [];
+      const folderId = (args?.folderId as string | null) ?? undefined;
+      const data = (scenario.automationData ??= {});
+      const list = (data.automations ?? (populated ? AUTOMATIONS : [])) as { id: string }[];
+      data.automations = list.map((a) => (ids.includes(a.id) ? { ...a, folderId } : a));
+      return null;
+    }
+    case "delete_automation_folder":
+      return null;
     case "reorder_workspaces":
     case "reorder_schedules":
       return null;

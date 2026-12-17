@@ -5,7 +5,7 @@
 
 use tauri::State;
 
-use crate::automations::config::Automation;
+use crate::automations::config::{Automation, AutomationFolder};
 use crate::automations::history::AutomationRun;
 use crate::automations::history_manager::AutomationRunHistoryManager;
 use crate::automations::manager::AutomationManager;
@@ -70,6 +70,43 @@ pub fn reorder_automations(
     manager: State<'_, AutomationManager>,
 ) -> Result<(), TerminalError> {
     manager.reorder(&automation_ids)
+}
+
+/// The Automations list's folders (#7907), in sibling order.
+#[tauri::command]
+pub fn list_automation_folders(
+    manager: State<'_, AutomationManager>,
+) -> Result<Vec<AutomationFolder>, TerminalError> {
+    manager.folders()
+}
+
+/// Store the whole folder list (#7907): create, rename, move, sort, and the
+/// remembered collapse state. A list that does not hold together is refused.
+#[tauri::command]
+pub fn save_automation_folders(
+    folders: Vec<AutomationFolder>,
+    manager: State<'_, AutomationManager>,
+) -> Result<(), TerminalError> {
+    manager.save_folders(folders)
+}
+
+/// Delete a folder; its automations and subfolders move to its parent (#7907).
+#[tauri::command]
+pub fn delete_automation_folder(
+    folder_id: String,
+    manager: State<'_, AutomationManager>,
+) -> Result<(), TerminalError> {
+    manager.delete_folder(&folder_id)
+}
+
+/// Put automations into a folder; `None` is the top level (#7907).
+#[tauri::command]
+pub fn move_automations_to_folder(
+    automation_ids: Vec<String>,
+    folder_id: Option<String>,
+    manager: State<'_, AutomationManager>,
+) -> Result<(), TerminalError> {
+    manager.move_to_folder(&automation_ids, folder_id.as_deref())
 }
 
 /// Delete an automation by id.

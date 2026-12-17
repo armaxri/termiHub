@@ -200,7 +200,9 @@ describe("TerminalContextMenu", () => {
     const rows = Array.from(menu.children)
       .filter((el) => !el.hasAttribute("data-scroll-cue"))
       .map((el) => (el.getAttribute("role") === "separator" ? "|" : (el.textContent ?? "").trim()));
-    const labels = rows.map((r) => (r === "|" ? r : r.replace(/(Cmd|Ctrl|Shift|Alt|\+).*$/, "")));
+    const labels = rows.map((r) =>
+      r === "|" ? r : r.replace(/(Cmd|Ctrl|Shift|Alt|F2|\+).*$/, "")
+    );
     expect(labels).toEqual([
       "Copy selection",
       "Paste",

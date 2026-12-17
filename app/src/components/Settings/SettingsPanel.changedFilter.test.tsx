@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
+import { getPlatform } from "@/utils/platform";
 import { SettingsPanel } from "./SettingsPanel";
 
 /**
@@ -105,7 +106,34 @@ const CHANGES: Partial<AppSettings> = {
   showRecentSessions: false,
   experimentalFeaturesEnabled: true,
   closeLiveSessionConfirm: "never",
+  // The pages that used to compute their own default (#7925).
+  confirmCloseAttachedTab: false,
+  warnMultiLinePaste: false,
+  confirmUndoableDelete: false,
+  warnLargePortScan: false,
+  warnLargePingSweep: false,
+  pluginUpdateCheckEnabled: true,
+  terminalKeyPassthrough: false,
+  editorShortcutDelegation: false,
+  // The opposite of this platform's default, and stop-when-idle beside it.
+  provideXServerAutomatically: getPlatform() !== "windows",
+  stopXServerWhenIdle: false,
+  updates: { autoCheck: false },
+  shellIntegration: {
+    entries: [],
+    fallback: "systemDefaultShell",
+    openInNewWindow: true,
+    registered: false,
+    linuxFileManagers: { nautilus: false, kde: false, thunar: false },
+    firstLaunchBannerDismissed: false,
+  },
 };
+
+/**
+ * The markers CHANGES moves off their default: one per key, plus Cursor blink
+ * again on Accessibility, and the file-manager integration's two fields.
+ */
+const CHANGED_MARKERS = Object.keys(CHANGES).length + 1 + 1;
 
 describe("SettingsPanel — the changed filter (#7920)", () => {
   beforeEach(() => {
@@ -169,7 +197,7 @@ describe("SettingsPanel — the changed filter (#7920)", () => {
     expect(results().querySelectorAll(".settings-default-marker__tag")).toHaveLength(0);
     // …and each changed setting offers its reset. Cursor blink shows on
     // Terminal and on Accessibility, so it counts twice.
-    expect(resetButtons()).toHaveLength(Object.keys(CHANGES).length + 1);
+    expect(resetButtons()).toHaveLength(CHANGED_MARKERS);
   });
 
   it("narrows the changed settings by the other words", async () => {

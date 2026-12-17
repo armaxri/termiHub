@@ -10,6 +10,7 @@ import { networkHttpMonitorList } from "@/services/networkApi";
 import type { HttpMonitorState } from "@/types/network";
 import { withTooltip } from "@/test/tooltip";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
+import { useMonitorEditRequest } from "./monitorEditRequest";
 
 const { start, remove, update, resume } = vi.hoisted(() => ({
   start: vi.fn(() => Promise.resolve("new-1")),
@@ -87,7 +88,8 @@ describe("save and start (round 2)", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    await act(async () => q("monitor-step-setUpAgain-odd")!.click());
+    // "Set it up again" on its sidebar row (#7955).
+    await act(async () => useMonitorEditRequest.getState().request("odd", "repair"));
     await act(async () => q("http-monitor-run-location")!.click());
     await act(async () => q("http-monitor-start")!.click());
     for (let i = 0; i < 3; i++) {

@@ -42,7 +42,7 @@ import { t, tf } from "@/i18n/catalog";
 import "./ShellIntegrationSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { SettingsField } from "./SettingsField";
-import { selectDefault, switchDefault } from "./settingDefault";
+import { registeredDefaultState } from "./settingDefaultRules";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** The Linux file managers rendered as install toggles, with their detection id. */
@@ -58,7 +58,7 @@ const LINUX_MANAGERS: {
 
 /** The sensors' options, one object each for every render: dnd-kit memoises a sensor on its
  * options' identity, so inline options re-render every draggable (#6623). */
-/** The built-in defaults the fields' default markers compare against (#7897). */
+/** The built-in defaults the fields' resets restore (#7897). */
 const SI_DEFAULTS = defaultShellIntegrationSettings();
 
 const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
@@ -74,7 +74,8 @@ const KEYBOARD_SENSOR_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates 
  * name the same place (`fileManagerPlace`, #5845).
  */
 export function ShellIntegrationSettings() {
-  const storedSi = useProjectedSettings().shellIntegration;
+  const settings = useProjectedSettings();
+  const storedSi = settings.shellIntegration;
   const { connections } = useProjectedConnections();
   const updateShellIntegration = useAppStore((s) => s.updateShellIntegration);
 
@@ -327,9 +328,12 @@ export function ShellIntegrationSettings() {
         htmlFor="shell-integration-fallback"
         help={t("fileManagerIntegration.fallback.hint")}
         helpTestId="shell-integration-fallback-help"
-        defaultState={selectDefault(si.fallback, SI_DEFAULTS.fallback, fallbackOptions, () => {
-          void persist({ ...si, fallback: SI_DEFAULTS.fallback });
-        })}
+        defaultState={registeredDefaultState(
+          "shellIntegrationFallback",
+          settings,
+          () => void persist({ ...si, fallback: SI_DEFAULTS.fallback }),
+          { options: fallbackOptions }
+        )}
       >
         <Select
           id="shell-integration-fallback"
@@ -347,9 +351,11 @@ export function ShellIntegrationSettings() {
       <SettingsField
         label="Always open a new window"
         hint="Instead of a tab in the running instance."
-        defaultState={switchDefault(si.openInNewWindow, SI_DEFAULTS.openInNewWindow, () => {
-          void persist({ ...si, openInNewWindow: SI_DEFAULTS.openInNewWindow });
-        })}
+        defaultState={registeredDefaultState(
+          "shellIntegrationNewWindow",
+          settings,
+          () => void persist({ ...si, openInNewWindow: SI_DEFAULTS.openInNewWindow })
+        )}
       >
         <Toggle
           checked={si.openInNewWindow}

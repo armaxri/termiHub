@@ -27,6 +27,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 
 import { reorderAndPersist } from "@/store/listReorder";
+import { automationFolderActions, type AutomationFoldersState } from "./automationFolders";
 import type { AppState } from "../appStore";
 import { getActiveTab } from "../layoutHelpers";
 import { syncWorkflowOutputTriggers } from "../workflowSessionTriggers";
@@ -55,14 +56,14 @@ export interface RunAutomationOptions {
  * workflows slices are thin adapters that read the derived `macros` /
  * `workflows` / `macroRuns` / `workflowRuns` views and write through here.
  */
-export interface AutomationsSlice {
+export interface AutomationsSlice extends AutomationFoldersState {
   /** Every stored automation, in store order. */
   automations: Automation[];
   /** Every recorded run, newest first. Metadata only. */
   automationRuns: AutomationRun[];
   /** The first load has finished, whether it found anything or not (#6350). */
   automationsLoaded: boolean;
-  /** Load the library from the backend. Logs (never throws) on failure. */
+  /** Load the library and its folders from the backend. Logs (never throws) on failure. */
   loadAutomations: () => Promise<void>;
   /** Save (add or update) an automation, then refresh the library. */
   saveAutomationToBackend: (automation: Automation) => Promise<Automation>;
@@ -138,13 +139,18 @@ export const createAutomationsSlice: StateCreator<AppState, [], [], AutomationsS
   };
 
   return {
+    // The list's folders (#7907): the one folder tree's store half.
+    ...automationFolderActions(set, get),
     automations: [],
     automationRuns: [],
     automationsLoaded: false,
 
     loadAutomations: async () => {
       try {
-        const automations = await apiListAutomations();
+        const [automations] = await Promise.all([
+          apiListAutomations(),
+          get().loadAutomationFolders(),
+        ]);
         applyLibrary(Array.isArray(automations) ? automations : []);
       } catch (err) {
         frontendLog("app_store", `Failed to load automations: ${errorMessage(err)}`);

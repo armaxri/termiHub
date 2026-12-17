@@ -1,6 +1,6 @@
 /**
- * A monitor whose machine termiHub cannot read is set up again from its row:
- * its settings fill the form, where Run on is chosen next.
+ * A monitor whose machine termiHub cannot read is set up again from its
+ * sidebar row (#7955): its settings fill the form, where Run on is chosen next.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -9,6 +9,7 @@ import { networkHttpMonitorList } from "@/services/networkApi";
 import type { HttpMonitorState } from "@/types/network";
 import { withTooltip } from "@/test/tooltip";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
+import { useMonitorEditRequest } from "./monitorEditRequest";
 
 const { start, remove } = vi.hoisted(() => ({
   start: vi.fn(() => Promise.resolve("new-1")),
@@ -68,8 +69,8 @@ async function openRepair() {
   await act(async () => {
     await Promise.resolve();
   });
-  expect(q("monitor-resume-odd")).toBeNull();
-  await act(async () => q("monitor-step-setUpAgain-odd")!.click());
+  // "Set it up again" on its sidebar row (#7955).
+  await act(async () => useMonitorEditRequest.getState().request("odd", "repair"));
 }
 
 describe("set it up again", () => {

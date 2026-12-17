@@ -16,6 +16,7 @@ const baseProps = {
   open: true,
   onOpenChange: () => {},
   currentTitle: "old-name",
+  emptyTitle: "web-01",
   onRename: () => {},
 };
 
@@ -67,6 +68,26 @@ describe("RenameDialog", () => {
     });
 
     expect(onRename).toHaveBeenCalledWith("new-name");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("an empty name restores the automatic title (#7929)", () => {
+    const onRename = vi.fn();
+    const onOpenChange = vi.fn();
+    render(<RenameDialog {...baseProps} onRename={onRename} onOpenChange={onOpenChange} />);
+    const input = document.querySelector('[data-testid="rename-dialog-input"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    )!.set!;
+    act(() => {
+      setter.call(input, "   ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      (document.querySelector('[data-testid="rename-dialog-apply"]') as HTMLElement).click();
+    });
+    expect(onRename).toHaveBeenCalledWith("web-01");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 

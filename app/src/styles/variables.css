@@ -71,6 +71,12 @@
   /* The active pane's tab strip in a split (#7062): a light accent tint of the
      strip, so text on it keeps its contrast in every theme. */
   --tab-bar-active-pane-bg: color-mix(in srgb, var(--accent-color) 10%, var(--tab-bg));
+  /* Tab drop preview tint strengths (#7936): dark-scheme values; the theme
+     engine writes the set for the active color scheme. */
+  --drop-preview-fill: 15%;
+  --drop-preview-edge: 50%;
+  --drop-preview-center-fill: 8%;
+  --drop-preview-center-edge: 30%;
   --tab-height: 35px;
   /* Tab sizing (#5557): tabs grow to fit their title up to the max and shrink
      toward the min only when the strip is full. 360px (#5980) fits an agent

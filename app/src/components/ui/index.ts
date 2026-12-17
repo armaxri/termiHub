@@ -75,7 +75,7 @@ export type {
   MenuSubContentProps,
 } from "./Menu";
 
-export { RowMenu, RowMenuButton } from "./RowMenu";
+export { RowMenu, RowMenuButton, useMenuAfterClose, MenuAfterCloseContext } from "./RowMenu";
 export type { RowMenuProps, RowMenuButtonProps } from "./RowMenu";
 export {
   EditMenuItem,
@@ -162,10 +162,14 @@ export type { ChipProps } from "./Chip";
 
 export { StatusDot } from "./StatusDot";
 export {
+  ROW_ACTIONS_CLASS,
+  ROW_ACTIONS_PINNED_CLASS,
   ROW_CLASS,
   ROW_CURRENT_CLASS,
   ROW_FOCUS_CLASS,
   ROW_LIST_CLASS,
+  ROW_REVEAL_CLASS,
+  rowActionsClassName,
   rowClassName,
 } from "./rowState";
 export type { RowState } from "./rowState";

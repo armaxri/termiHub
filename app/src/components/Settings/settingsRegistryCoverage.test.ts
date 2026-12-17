@@ -47,6 +47,8 @@ const PANEL_CATEGORY: Record<string, SettingsCategory> = {
   "SyntaxHighlightingSettings.tsx": "terminal",
   "AccessibilitySettings.tsx": "accessibility",
   "KeyboardSettings.tsx": "keyboard",
+  // Rendered inside KeyboardSettings (#7925).
+  "KeyboardBehaviourFields.tsx": "keyboard",
   "SessionSettings.tsx": "sessions",
   "SafetyPromptSettings.tsx": "safety-prompts",
   "XServerSettings.tsx": "x-server",

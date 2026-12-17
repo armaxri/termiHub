@@ -24,8 +24,10 @@ export interface InlineRename {
   /**
    * The field's props for the row of item `id` while it is being renamed
    * (pass them to the row's `rename` prop), otherwise `undefined`.
+   * `emptyName` is what clearing the field saves (the item's automatic name);
+   * without it an empty name is rejected.
    */
-  fieldFor: (id: string, name: string) => InlineRenameInputProps | undefined;
+  fieldFor: (id: string, name: string, emptyName?: string) => InlineRenameInputProps | undefined;
 }
 
 /**
@@ -64,10 +66,11 @@ export function useInlineRename({ rename, validate, focusRow }: InlineRenameOpti
   }, [renamingId, refocusId]);
 
   const fieldFor = useCallback(
-    (id: string, name: string): InlineRenameInputProps | undefined => {
+    (id: string, name: string, emptyName?: string): InlineRenameInputProps | undefined => {
       if (renamingId !== id) return undefined;
       return {
         initialName: name,
+        emptyName,
         ariaLabel: tf("rowMenu.renameLabel", { name }),
         validate: (next) => optionsRef.current.validate?.(id, next) ?? null,
         onConfirm: (next) => {

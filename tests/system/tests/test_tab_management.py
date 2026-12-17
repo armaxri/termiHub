@@ -76,10 +76,40 @@ class TestTabManagement(TerminalUi, TabsUi, SystemTest):
         self.driver.context_menu(f"tab-{tab}")
         self.wait(lambda: self.driver.exists("tab-context-rename"), what="the rename item")
         self.driver.click("tab-context-rename")
-        self.wait(lambda: self.driver.exists("rename-dialog-input"), what="the rename dialog")
-        self.driver.type("rename-dialog-input", "Renamed Tab")
-        self.driver.click("rename-dialog-apply")
+        # The tab's title turns into the inline field (#7929), no dialog.
+        field = f"tab-rename-input-{tab}"
+        self.wait(lambda: self.driver.exists(field), what="the inline rename field")
+        assert not self.driver.exists("rename-dialog-input"), "a tab renames inline, not in a dialog"
+        self.driver.type(field, "Renamed Tab")
+        self.driver.press_key("Enter", field)
         self.wait(lambda: self.find_tab("Renamed Tab") is not None, what="the renamed tab")
+
+    def test_f2_renames_the_focused_tab_and_an_empty_name_restores_it(self):
+        self._reset()
+        tab = self.tab_ids()[0]
+        field = f"tab-rename-input-{tab}"
+        original = self._title_of(tab)
+        self.driver.press_key("F2", f"tab-{tab}")
+        self.wait(lambda: self.driver.exists(field), what="the inline rename field after F2")
+        self.driver.type(field, "F2 Renamed")
+        self.driver.press_key("Enter", field)
+        self.wait(lambda: self._title_of(tab) == "F2 Renamed", what="the renamed tab")
+        # Escape leaves the name as it is.
+        self.driver.press_key("F2", f"tab-{tab}")
+        self.wait(lambda: self.driver.exists(field), what="the inline rename field again")
+        self.driver.type(field, "Not kept")
+        self.driver.press_key("Escape", field)
+        self.wait(lambda: not self.driver.exists(field), what="the field to close on Escape")
+        assert self._title_of(tab) == "F2 Renamed", "Escape must not rename the tab"
+        # An empty name brings back the tab's automatic title.
+        self.driver.press_key("F2", f"tab-{tab}")
+        self.wait(lambda: self.driver.exists(field), what="the inline rename field once more")
+        self.driver.type(field, "")
+        self.driver.press_key("Enter", field)
+        self.wait(lambda: self._title_of(tab) == original, what="the automatic title back")
+
+    def _title_of(self, tab_id: str) -> str:
+        return next(t.get("title", "") for t in self._all_tabs() if t.get("id") == tab_id)
 
     def test_set_tab_color_via_context_menu(self):
         self._reset()

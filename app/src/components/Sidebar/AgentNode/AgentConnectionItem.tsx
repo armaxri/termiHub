@@ -30,7 +30,14 @@ import {
 } from "@/utils/treeRowKeys";
 import { localKeyShortcut } from "@/services/localKeys";
 import { PersistentStateDot } from "../PersistentStateDot";
-import { TreeItemRow, TreeLabel, treeItemPaddingLeft, treeRowPaddingLeft } from "../TreeRow";
+import {
+  TreeItemRow,
+  TreeLabel,
+  treeItemPaddingLeft,
+  treeItemRowClassName,
+  treeRowPaddingLeft,
+} from "../TreeRow";
+import { rowActionsClassName } from "@/components/ui/rowState";
 import { FavoriteToggleButton } from "../FavoriteToggleButton";
 import { favoriteToggleLabel, toggleAgentDefinitionFavorite } from "@/utils/connectionFavorites";
 import { useAgentDefinitionStarred } from "@/hooks/useAgentDefinitionStarred";
@@ -169,7 +176,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
   return (
     <ContextMenuRoot>
       <ContextMenuTrigger asChild>
-        <div className="connection-tree__item-row" role="none">
+        <div className={treeItemRowClassName({ selected: isSelected })} role="none">
           <TreeItemRow
             buttonRef={setRowNode}
             indentPx={atRoot ? treeRowPaddingLeft(depth) : treeItemPaddingLeft(depth)}
@@ -274,7 +281,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
           {/* Beside the row button, not in it (#7270): a button holds no other.
                 Left of the star, in the row's flow; Tab reaches each one. */}
           {definition.persistent ? (
-            <span className="connection-tree__persistent-actions">
+            <span className={`connection-tree__persistent-actions ${rowActionsClassName()}`}>
               {!runState || runState === "stopped" || runState === "error" ? (
                 <Tooltip content="Start session" side="top">
                   <Button
@@ -283,6 +290,8 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                     iconOnly
                     icon={<Play size={ICON_SIZE.xs} />}
                     aria-label="Start session"
+                    // Tab reaches only the current row's actions (#7915).
+                    tabIndex={tabStop ? undefined : -1}
                     data-testid={`persistent-start-${definition.id}`}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -299,6 +308,8 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                       iconOnly
                       icon={<Link size={ICON_SIZE.xs} />}
                       aria-label="Attach new tab"
+                      // Tab reaches only the current row's actions (#7915).
+                      tabIndex={tabStop ? undefined : -1}
                       data-testid={`persistent-attach-${definition.id}`}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -313,6 +324,8 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                       iconOnly
                       icon={<Square size={ICON_SIZE.xs} />}
                       aria-label="Stop session"
+                      // Tab reaches only the current row's actions (#7915).
+                      tabIndex={tabStop ? undefined : -1}
                       data-testid={`persistent-stop-${definition.id}`}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -327,6 +340,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
           {/* Beside the row button, not in it: a button holds no other. */}
           <FavoriteToggleButton
             starred={starred}
+            pinned={starred}
             onToggle={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
             testId={`agent-definition-favorite-${definition.id}`}
           />

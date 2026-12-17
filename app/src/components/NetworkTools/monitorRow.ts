@@ -82,26 +82,6 @@ function monitorStateKind(monitor: HttpMonitorState, now: number): MonitorStateK
   return lastResult.ok ? "up" : "down";
 }
 
-/**
- * The last check in a few words (round 2): "HTTP 200, 12s ago", or why
- * it failed; nothing before the first check.
- */
-export function monitorLastResult(monitor: HttpMonitorState, now: number): string | undefined {
-  const last = monitor.lastResult;
-  if (!last) return undefined;
-  const age = formatCheckedAgo(last.timestampMs, now);
-  if (last.ok || last.statusCode == null) {
-    return last.ok || !last.error
-      ? tf("monitor.last.status", { status: last.statusCode ?? "?", age })
-      : tf("monitor.last.error", { error: last.error, age });
-  }
-  return tf("monitor.last.unexpected", {
-    status: last.statusCode,
-    expected: monitor.config.expectedStatus ?? 200,
-    age,
-  });
-}
-
 /** What a monitor row offers to run now, as a Services row does. */
 export interface MonitorRunActions {
   pause: boolean;
@@ -150,6 +130,36 @@ export function monitorNextSteps(
     return [{ id: "connectAgent", label: t("service.next.connectAgent") }];
   }
   return [];
+}
+
+/**
+ * Why the last check of `monitor` failed, in words (#7955): the check's error,
+ * or the status that came back and the one expected. Nothing when its last
+ * check passed, or when it has a reason of its own (its agent, its machine),
+ * which is what keeps it from checking.
+ */
+export function monitorFailure(monitor: HttpMonitorState): string | undefined {
+  const last = monitor.lastResult;
+  if (!last || last.ok || monitor.reason) return undefined;
+  if (last.error) return last.error;
+  if (last.statusCode == null) return undefined;
+  return tf("monitor.failure.unexpected", {
+    status: last.statusCode,
+    expected: monitor.config.expectedStatus ?? 200,
+  });
+}
+
+/**
+ * What helps with a failed check, as a failed service's fix and Retry
+ * (#7955): Edit… is the fix; Start is offered when it is stopped, as a running
+ * one checks again on its own.
+ */
+export function monitorFailureSteps(
+  monitor: HttpMonitorState,
+  runs: MonitorRunActions
+): { edit: boolean; start: boolean } {
+  if (monitorFailure(monitor) === undefined) return { edit: false, start: false };
+  return { edit: true, start: !monitor.running && runs.resume };
 }
 
 /**

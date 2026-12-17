@@ -137,17 +137,18 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
             }
             hintVariant={staleDefaultShell ? "warning" : "default"}
             anchor={DEFAULT_SHELL_ANCHOR}
-            defaultState={{
-              isDefault: settings.defaultShell === undefined,
+            defaultState={registeredDefaultState(
+              "defaultShell",
+              settings,
               // An "Other shell…" path goes with it (#7896).
-              onReset: () =>
+              () =>
                 onChange((prev) => ({
                   ...prev,
                   defaultShell: undefined,
                   defaultCustomShellPath: undefined,
                 })),
-              defaultText: shellDisplayName(platformDefaultShell),
-            }}
+              { defaultText: shellDisplayName(platformDefaultShell) }
+            )}
           >
             <Select
               data-testid="settings-default-shell"

@@ -35,6 +35,7 @@ export const SettingsSearch = forwardRef<HTMLInputElement, SettingsSearchProps>(
           aria-label="Search settings"
           aria-keyshortcuts="Control+F Meta+F"
           clearLabel="Clear search"
+          data-testid="settings-search-input"
         />
       </div>
     );

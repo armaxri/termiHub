@@ -32,7 +32,8 @@ import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { useSidebarSection } from "./sidebarSections";
-import { TreeItemRow, TreeLabel, treeRowPaddingLeft } from "./TreeRow";
+import { TreeItemRow, TreeLabel, treeItemRowClassName, treeRowPaddingLeft } from "./TreeRow";
+import { rowActionsClassName } from "@/components/ui/rowState";
 
 /** Props of {@link FavoritesGroup}. */
 export interface FavoritesGroupProps {
@@ -239,7 +240,7 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
             return (
               <ContextMenuRoot key={entry.key}>
                 <ContextMenuTrigger asChild>
-                  <div className="connection-tree__item-row" role="none">
+                  <div className={treeItemRowClassName()} role="none">
                     <TreeItemRow
                       buttonRef={(el) => {
                         rows.current[index] = el;
@@ -289,7 +290,7 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
                         variant="ghost"
                         size="xs"
                         iconOnly
-                        className="connection-tree__connect"
+                        className={`connection-tree__connect ${rowActionsClassName()}`}
                         icon={<Play size={ICON_SIZE.sm} />}
                         aria-label={`Connect to ${name}`}
                         tabIndex={-1}
