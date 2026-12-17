@@ -5,7 +5,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ROW_JUST_SAVED_MS } from "@/components/ui/rowState";
 import { JustSavedRowsContext } from "@/hooks/useJustSavedRow";
-import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { agentDefinitionRowKey, markRowSaved } from "@/store/savedRows";
 import { useJustSavedTreeRows } from "./useJustSavedTreeRows";
 import React, { act } from "react";
@@ -114,8 +113,7 @@ function makeDef(overrides: Partial<AgentDefinitionInfo> = {}): AgentDefinitionI
 
 /** The agent's tree as Connections shows it: the list provides the saved rows. */
 function Tree({ agent }: { agent: RemoteAgentDefinition }) {
-  const { agentDefinitions } = useProjectedAgents();
-  const justSaved = useJustSavedTreeRows([], agentDefinitions);
+  const justSaved = useJustSavedTreeRows();
   return React.createElement(
     JustSavedRowsContext.Provider,
     { value: justSaved },
