@@ -855,6 +855,74 @@
   padding-right: var(--row-hover-reserve);
 }
 
+/*
+ * The row's "…" (#7966): the shared row menu's button, revealed with the
+ * row's other actions (ui/row.css) and laid over the row's very end. While it
+ * shows, Connect and the star step one slot left of it, and the name keeps
+ * that slot free too, so the "…" never covers its tail.
+ */
+.connection-tree__item-row {
+  --tree-row-slot: calc(var(--control-height-sm) + var(--spacing-xs));
+}
+
+.connection-tree__more {
+  position: absolute;
+  right: var(--spacing-sm);
+}
+
+.connection-tree__item-row:has(.connection-tree__more):is(:hover, :focus-within, .ui-row--selected)
+  > :is(.connection-tree__connect, .connection-tree__favorite-toggle) {
+  right: calc(var(--spacing-sm) + var(--tree-row-slot));
+}
+
+.connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__connect):is(
+    :hover,
+    :focus-within,
+    .ui-row--selected
+  )
+  > .connection-tree__favorite-toggle {
+  right: calc(var(--spacing-sm) + 2 * var(--tree-row-slot));
+}
+
+.connection-tree__item-row:has(.connection-tree__more):is(:hover, :focus-within, .ui-row--selected)
+  > .connection-tree__item {
+  --row-hover-reserve: calc(2 * var(--tree-row-slot));
+}
+
+.connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__connect):has(
+    > .connection-tree__favorite-toggle
+  ):is(:hover, :focus-within, .ui-row--selected)
+  > .connection-tree__item {
+  --row-hover-reserve: calc(3 * var(--tree-row-slot));
+}
+
+/* A background session's Start/Attach/Stop stay left of the star and the "…". */
+.connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__favorite-toggle)
+  > .connection-tree__persistent-actions {
+  padding-right: calc(var(--spacing-sm) + 2 * var(--tree-row-slot));
+}
+
+/* A folder row's name and count end before its "…" while it shows. */
+.connection-tree__item-row:has(.connection-tree__more):is(:hover, :focus-within, .ui-row--selected)
+  > .connection-tree__folder {
+  padding-right: calc(var(--spacing-sm) + var(--tree-row-slot));
+}
+
+/* A connection renamed in place (#7966): its icon and the shared inline
+   rename field, at the row's indent; a rejected name's line shows under it. */
+.connection-tree__item--editing {
+  height: auto;
+  min-height: 22px;
+  overflow: visible;
+  white-space: normal;
+  padding-right: var(--spacing-xs);
+}
+
+.connection-tree__item--editing .ui-inline-rename__input {
+  height: 18px;
+  font-size: var(--font-size-sm);
+}
+
 /* A narrow row keeps its name over a second hover action, as the agent row
    keeps its name over its marker (#6721): the star steps back while Connect
    shows, and stays in the row's menu and the palette. */
@@ -918,6 +986,23 @@
     )
     .connection-tree__persistent-badge {
     display: none;
+  }
+}
+
+/* Narrow, the star steps back while Connect shows (above): Connect and the
+   "…" take the row's end, and a background session's actions end before
+   the "…" alone. */
+@container tree-row (max-width: 239px) {
+  .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__connect):has(
+      > .connection-tree__favorite-toggle
+    ):is(:hover, :focus-within, .ui-row--selected)
+    > .connection-tree__item {
+    --row-hover-reserve: calc(2 * var(--tree-row-slot));
+  }
+
+  .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__favorite-toggle)
+    > .connection-tree__persistent-actions {
+    padding-right: calc(var(--spacing-sm) + var(--tree-row-slot));
   }
 }
 

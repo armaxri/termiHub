@@ -27,6 +27,11 @@ export interface RowMenuItemProps {
   testId?: string;
   /** Greyed out, with the row saying why. */
   disabled?: boolean;
+  /**
+   * The item's words for a multi-selection ("Delete 3 connections…"); the
+   * shared word otherwise.
+   */
+  label?: string;
 }
 
 /** "Edit…": opens the item's editor. */
@@ -34,6 +39,7 @@ export function EditMenuItem({
   onSelect,
   testId,
   disabled,
+  label,
   enterOpens = false,
 }: RowMenuItemProps & {
   /** Show Enter as its key: Enter on the row opens the editor too. */
@@ -47,7 +53,7 @@ export function EditMenuItem({
       shortcut={enterOpens ? localKeyShortcut("listRow", "activate") : undefined}
       data-testid={testId}
     >
-      {t("rowMenu.edit")}
+      {label ?? t("rowMenu.edit")}
     </MenuItem>
   );
 }
@@ -71,15 +77,25 @@ export function RenameMenuItem({ onSelect, testId, disabled }: RowMenuItemProps)
 }
 
 /** "Duplicate": saves a copy of the item. */
-export function DuplicateMenuItem({ onSelect, testId, disabled }: RowMenuItemProps) {
+export function DuplicateMenuItem({
+  onSelect,
+  testId,
+  disabled,
+  label,
+  shortcut,
+}: RowMenuItemProps & {
+  /** Its key, in a list that duplicates with one (the connection tree's Mod+D). */
+  shortcut?: string;
+}) {
   return (
     <MenuItem
       icon={<Copy size={ICON_SIZE.sm} />}
       onSelect={onSelect}
       disabled={disabled}
+      shortcut={shortcut}
       data-testid={testId}
     >
-      {t("rowMenu.duplicate")}
+      {label ?? t("rowMenu.duplicate")}
     </MenuItem>
   );
 }
@@ -156,6 +172,7 @@ export function DeleteMenuItem({
   onSelect,
   testId,
   disabled,
+  label,
   kind = "item",
 }: RowMenuItemProps & {
   /** A folder says "Delete folder…", a history entry "Remove from history". */
@@ -172,7 +189,7 @@ export function DeleteMenuItem({
         shortcut={localKeyShortcut("listRow", "delete")}
         data-testid={testId}
       >
-        {t(DELETE_LABELS[kind])}
+        {label ?? t(DELETE_LABELS[kind])}
       </MenuItem>
     </>
   );
