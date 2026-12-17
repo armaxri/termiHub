@@ -270,6 +270,12 @@ show the same items (#7908).
 - **Rename** is inline: F2 or "Rename" turns the name into an inline input, Enter commits, Escape
   cancels. One inline-rename hook serves folders, connections, automations and file rows.
 
+A terminal tab follows the same rule (#7928): its tab menu and the menu inside the terminal render
+one item list, `terminalTabMenuItems` (`app/src/components/Terminal/`), with one wording, key hint
+and test id per item. The in-terminal menu adds its selection and split items above the list and
+leaves out what only a tab strip can do. An ended, dropped or failed session offers the
+session-end strip's action ("Reconnect", "Restart" or "Start new shell") first among the tab's items in both menus.
+
 ### Delete
 
 Every saved item deletes through one flow (#7909): the shared delete confirmation (a
