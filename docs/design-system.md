@@ -283,6 +283,13 @@ Every sidebar view stacks the same parts in the same order (#7904):
   Never put a `Button` straight into a `SettingsField` or build a button strip by hand;
   `settingsRowActions.guard.test.ts` enforces it. A settings list's add action sits beside the
   section title (`settings-panel__section-header`).
+- A Settings page points to another Settings page through one component, `SettingsPageLink`
+  (#8077): a `link` button in the link colour with a trailing chevron that opens the page via
+  `openSettingsTab`. It is the link in a "… is set under X" line (`settings-panel__link-line`),
+  the action of an Accessibility row for a setting that lives elsewhere, and the action of a row
+  whose only job is to go to another page (Passwords and Import & migration ▸ Backup & restore).
+  Never call `openSettingsTab` from a page's own button; `settingsPageLink.guard.test.ts`
+  enforces it.
 - Inline row actions use one reveal (#7915), drawn by `ui/row.css`: the row takes
   `rowClassName({ reveal: true })`, each action group `rowActionsClassName()`. The actions are
   hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This
