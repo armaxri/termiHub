@@ -174,6 +174,9 @@ const STATES = {
     "See which terminal settings still follow their default and which were changed (#7893).",
   "terminal--changed": "Undo one changed setting without resetting everything (#7893).",
   "general--defaults": "See whether the default shell and log level were changed (#7893).",
+  "general--other-shell":
+    "Make a shell termiHub does not detect the default for New terminal (#7896).",
+  "general--other-shell-missing": "Notice that the Other shell path cannot start, and why (#7896).",
   "accessibility--page":
     "Stop the cursor blinking, or find where the text size and theme are set (#6559).",
   "editor--page": "Change how the built-in editor shows and saves files.",
@@ -474,6 +477,38 @@ for (const viewport of WINDOWS) {
         );
         await page.locator(id("settings-cursor-style")).scrollIntoViewIfNeeded();
         await shot(page, "terminal--changed");
+      });
+
+      test("default shell: other shell by its path (#7896)", async ({ page }) => {
+        await boot(page, theme, "general", {
+          settingsOverrides: {
+            defaultShell: "custom",
+            defaultCustomShellPath: "/opt/local/bin/tcsh",
+          },
+          answers: { check_custom_shell_path: null },
+        });
+        await expect(page.locator(id("settings-default-shell"))).toContainText("Other shell…");
+        await expect(page.locator(id("settings-default-shell-path"))).toHaveValue(
+          "/opt/local/bin/tcsh"
+        );
+        await expect(page.locator(id("settings-default-shell-path-hint"))).toContainText(
+          "The program New terminal opens."
+        );
+        await shot(page, "general--other-shell");
+      });
+
+      test("default shell: other shell path not found (#7896)", async ({ page }) => {
+        await boot(page, theme, "general", {
+          settingsOverrides: {
+            defaultShell: "custom",
+            defaultCustomShellPath: "/opt/local/bin/tcsh",
+          },
+          answers: { check_custom_shell_path: "notFound" },
+        });
+        await expect(page.locator(id("settings-default-shell-path-hint"))).toHaveText(
+          "The shell program /opt/local/bin/tcsh was not found. New terminal cannot open it."
+        );
+        await shot(page, "general--other-shell-missing");
       });
 
       test("accessibility, editor and keyboard", async ({ page }) => {
