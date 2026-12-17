@@ -1,9 +1,15 @@
 import { Button, EmptyState } from "@/components/ui";
+import { isChangedFilterQuery, searchWords } from "./settingsRegistry";
 
 /** Props for {@link SettingsNoResults}. */
 export interface SettingsNoResultsProps {
   /** The search as typed. */
   query: string;
+  /**
+   * The search is the "changed" filter (#7920): nothing found means no
+   * (matching) setting differs from its default, so the dead-end help is moot.
+   */
+  changedOnly?: boolean;
   /** Empty the search box. */
   onClear: () => void;
   /** Open Settings ▸ Keyboard (unfiltered: nothing there matched either). */
@@ -18,10 +24,36 @@ export interface SettingsNoResultsProps {
  */
 export function SettingsNoResults({
   query,
+  changedOnly = false,
   onClear,
   onBrowseShortcuts,
   onOpenPalette,
 }: SettingsNoResultsProps) {
+  if (changedOnly) {
+    return (
+      <EmptyState
+        variant="panel"
+        className="settings-panel__no-results"
+        data-testid="settings-no-results"
+        title={
+          isChangedFilterQuery(query) && searchWords(query).length === 1
+            ? "Every setting is at its default."
+            : `No changed settings match “${query.trim()}”.`
+        }
+        description="A setting you change shows Reset to default and is listed here."
+        action={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onClear}
+            data-testid="settings-no-results-clear"
+          >
+            Clear search
+          </Button>
+        }
+      />
+    );
+  }
   return (
     <EmptyState
       variant="panel"

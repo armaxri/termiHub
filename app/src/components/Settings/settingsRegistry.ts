@@ -1731,6 +1731,23 @@ export interface SettingsFilterOptions {
    * entries marked `experimental` are never returned (#5365).
    */
   experimental?: boolean;
+  /**
+   * The registry ids whose setting differs from its default
+   * (`changedSettingIds`), for a query with a {@link CHANGED_FILTER_WORDS}
+   * word (#7920). Missing means none is changed.
+   */
+  changedIds?: ReadonlySet<string>;
+}
+
+/**
+ * Query words that list only the settings changed from their default (#7920):
+ * "changed" shows every one, "changed cursor" the changed cursor settings.
+ */
+export const CHANGED_FILTER_WORDS: readonly string[] = ["changed", "modified"];
+
+/** Whether the query asks for the settings changed from their default. */
+export function isChangedFilterQuery(query: string): boolean {
+  return searchWords(query).some((word) => CHANGED_FILTER_WORDS.includes(word));
 }
 
 /**
@@ -1756,16 +1773,20 @@ export function containsEveryWord(haystack: string, words: readonly string[]): b
  * somewhere in the label, description, category (id and nav name) or keywords,
  * in any order (#7139: "dark theme" finds Theme, whose keywords say "dark").
  * Case-insensitive. Experimental-only entries are excluded unless
- * `options.experimental` is true.
+ * `options.experimental` is true. A {@link CHANGED_FILTER_WORDS} word keeps
+ * only the entries in `options.changedIds` (#7920).
  */
 export function filterSettings(
   query: string,
-  { experimental = false }: SettingsFilterOptions = {}
+  { experimental = false, changedIds }: SettingsFilterOptions = {}
 ): SettingDefinition[] {
-  const words = searchWords(query);
-  const available = experimental
+  const allWords = searchWords(query);
+  const words = allWords.filter((word) => !CHANGED_FILTER_WORDS.includes(word));
+  const changedOnly = words.length < allWords.length;
+  let available = experimental
     ? SETTINGS_REGISTRY
     : SETTINGS_REGISTRY.filter((setting) => !setting.experimental);
+  if (changedOnly) available = available.filter((setting) => changedIds?.has(setting.id));
   if (words.length === 0) return available;
 
   return available.filter((setting) => {
