@@ -192,6 +192,12 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
           "Run or open the highlighted result; with no match, connect to a typed host or search Settings",
       },
       {
+        id: "new-session",
+        keys: ["Alt+Enter"],
+        action:
+          "On a connection that is already open, open another session (Enter goes to its tab)",
+      },
+      {
         id: "back",
         keys: ["Backspace"],
         action: "With an empty search in a sub-list, go back to the main list",

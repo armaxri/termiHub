@@ -254,6 +254,16 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    // Finds an open tab by name in any panel or tab group (#7930). Ships
+    // unbound: the palette has it, and its own search finds tabs too.
+    action: "go-to-tab",
+    label: "Go to tab…",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
     action: "reopen-closed-tab",
     label: "Reopen closed tab",
     category: "terminal",
