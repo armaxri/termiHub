@@ -1214,14 +1214,12 @@ impl SessionManager {
             Ok(mut backend) if cancel.is_cancelled() => {
                 close_backend(&mut backend).await;
                 self.agent_forward.stop_listener(&id).await;
-                self.pending_creates.lock().await.remove(&id);
+                self.release_failed_create(&id).await;
                 return Err(SessionCreateError::Cancelled);
             }
             Ok(backend) => backend,
             Err(e) => {
-                // Release the reservation so a failed create never leaks a slot
-                // or blocks a retry.
-                self.pending_creates.lock().await.remove(&id);
+                self.release_failed_create(&id).await;
                 return Err(SessionCreateError::from_backend(e));
             }
         };
@@ -1283,6 +1281,15 @@ impl SessionManager {
         }
 
         Ok(snapshot)
+    }
+
+    /// Drop the reservation of a create that did not come up, so it never
+    /// leaks a slot or blocks a retry. It counted as busy for a deferred
+    /// update (#7961), so an update that waited for it applies now if the
+    /// agent is left idle.
+    async fn release_failed_create(&self, id: &str) {
+        self.pending_creates.lock().await.remove(id);
+        self.apply_deferred_update_if_idle().await;
     }
 
     /// Create the appropriate backend for a connection type.
@@ -1996,7 +2003,7 @@ impl SessionManager {
     ///
     /// Settles any naturally-exited sessions to [`SessionStatus::Exited`] first
     /// (#2369) so the "is the agent idle?" decision reflects reality, then — when
-    /// no `Running` session is left — applies the pending update (a no-op when
+    /// no `Running` session and no create in flight (#7961) is left — applies the pending update (a no-op when
     /// none is staged). Shared by the explicit-close path
     /// ([`close`](SessionManager::close)) and the natural-exit path (the
     /// output-forwarder marking the last backend dead), so a staged update
@@ -2004,14 +2011,7 @@ impl SessionManager {
     /// session ended (#2378). Persistent daemon sessions still counted as running
     /// keep the agent busy and defer the apply, exactly as before.
     async fn apply_deferred_update_if_idle(&self) {
-        let idle = {
-            let mut sessions = self.sessions.lock().await;
-            settle_exited(&mut sessions);
-            !sessions
-                .values()
-                .any(|s| s.status == SessionStatus::Running)
-        } && self.live_unattached_count().await == 0;
-        if idle {
+        if self.busy_count().await == 0 {
             // Another worker may have cancelled the wait (#7126): with an
             // update staged, read the shared state before deciding, not this
             // worker's copy.
@@ -2662,6 +2662,28 @@ impl SessionManager {
         held + self.live_unattached_count().await
     }
 
+    /// How many sessions keep a deferred update waiting: the
+    /// [`active_count`](Self::active_count) plus every create still in flight
+    /// (#7961).
+    ///
+    /// A session that is still being created is busy: the user opened it and
+    /// is waiting for it, so "Apply Now" waits for it like for a live one
+    /// instead of tearing it down mid-connect. Lock order `sessions →
+    /// pending_creates`; a finishing create moves from one to the other under
+    /// the `sessions` lock, so it is never missed or counted twice.
+    async fn busy_count(&self) -> u32 {
+        let held = {
+            let mut sessions = self.sessions.lock().await;
+            settle_exited(&mut sessions);
+            let running = sessions
+                .values()
+                .filter(|s| s.status == SessionStatus::Running)
+                .count();
+            running + self.pending_creates.lock().await.len()
+        } as u32;
+        held + self.live_unattached_count().await
+    }
+
     /// Number of recovery-found unattached orphans (#3369) whose daemon endpoint
     /// is still present and that this worker has not since adopted.
     async fn live_unattached_count(&self) -> u32 {
@@ -2715,8 +2737,10 @@ impl SessionManager {
     /// apply path verifies it again immediately before the swap.
     ///
     /// The update is applied immediately **only** when there are zero active
-    /// sessions; otherwise it is deferred until the last session disconnects
-    /// (see [`SessionManager::close`]). Active sessions are never interrupted.
+    /// sessions and no session create in flight (#7961); otherwise it is
+    /// deferred until the last session disconnects (see
+    /// [`SessionManager::close`]) or the last pending create fails. Active
+    /// sessions are never interrupted.
     pub async fn request_deferred_update(
         &self,
         binary_path: Option<String>,
@@ -2788,7 +2812,7 @@ impl SessionManager {
         })
         .await;
 
-        let active = self.active_count().await;
+        let active = self.busy_count().await;
         if should_apply_deferred_update(active, true) {
             self.apply_pending_update().await.map_err(map_apply_error)?;
             Ok(DeferredUpdateOutcome::Applying)
@@ -6425,6 +6449,9 @@ mod tests {
 
     /// A release whose binary did not start is not applied again (#7702).
     mod rolled_back_update_tests;
+
+    /// A session still being created keeps a deferred update waiting (#7961).
+    mod pending_create_update_tests;
 
     /// Daemon reattach / buffer I/O runs outside the sessions lock (#4286).
     #[cfg(unix)]

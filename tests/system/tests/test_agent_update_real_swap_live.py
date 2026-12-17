@@ -185,11 +185,17 @@ class TestAgentUpdateRealSwapLive(
         assert self.wait_for_output(history).count(history) == 1
         self.close_all_tabs()
 
-        # Busy applier: a live shell session holds up an immediate apply.
+        # Busy applier: a live shell session holds up an immediate apply. A tab
+        # still connecting is already a readable terminal, so has_terminal alone
+        # raced the agent's create (#7961): wait for the shell to answer, which
+        # it does only once the agent runs the session.
         before = self.tab_count()
         self.new_shell_session(applier["name"])
         self.wait(lambda: self.tab_count() > before, what="the applier's shell tab")
-        self.wait(self.has_terminal, what="the applier's shell session to go live")
+        self.wait(self.has_terminal, what="the applier's shell tab to show a terminal")
+        live = unique_name("swap-applier-live")
+        self.run_command(ShellCommands.portable_echo_marker(live))
+        self.wait_for_output(live)
 
         # Banner → Apply Now → deferred. The hook's on-attach announcement already
         # raised it; it is re-announced through the real listener (as in
@@ -199,7 +205,10 @@ class TestAgentUpdateRealSwapLive(
         self.apply_agent_update_now(applier["id"])
         # Deferred: the strip turns into the waiting note (#7126).
         self.wait_agent_update_waiting(applier["id"])
-        assert self.has_terminal(), "the deferred request must not tear down the busy session"
+        # The update waits: the busy shell still answers after the request.
+        still = unique_name("swap-applier-still")
+        self.run_command(ShellCommands.portable_echo_marker(still))
+        self.wait_for_output(still)
         assert host.sha256(host.installed_agent) == installed_before, (
             "a deferred update must not swap while a session is busy"
         )
