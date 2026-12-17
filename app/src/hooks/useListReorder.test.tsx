@@ -5,6 +5,7 @@ import { DndContext } from "@dnd-kit/core";
 import {
   applyReorderMove,
   dropReorderMove,
+  dropTargetClassName,
   neighbourReorderMove,
   reorderAnnouncement,
   reorderKeyShortcuts,
@@ -92,6 +93,14 @@ describe("the shared reorder look (#7906)", () => {
     expect(reorderRowClassName({})).toBe("");
     expect(reorderRowClassName({ dragging: true })).toBe("ui-row--dragging");
     expect(reorderRowClassName({ reorderOver: true })).toBe("ui-row--reorder-over");
+  });
+
+  it("gives every move-into drop target the ui-row drop modifiers (#7993)", () => {
+    expect(dropTargetClassName({})).toBe("");
+    expect(dropTargetClassName({ over: true })).toBe("ui-row--drop-over");
+    expect(dropTargetClassName({ refused: true })).toBe("ui-row--drop-refused");
+    // A refused target never also looks like it would take the drop.
+    expect(dropTargetClassName({ over: true, refused: true })).toBe("ui-row--drop-refused");
   });
 });
 

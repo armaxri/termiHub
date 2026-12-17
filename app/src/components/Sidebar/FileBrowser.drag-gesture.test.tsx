@@ -202,6 +202,8 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
     expect(seen["file-row-docs"].attributes["data-drop-highlight"]).toBe("valid");
     expect(seen[CHIP].exists).toBe(true);
     expect(seen[CHIP].text).toBe('Move "a.txt"');
+    // The chip is the shared drag preview (#7993).
+    expect(seen[CHIP].attributes.class).toContain("ui-drag-preview");
     expect(calls("local_rename")).toEqual([
       { oldPath: "/home/a.txt", newPath: "/home/docs/a.txt" },
     ]);
@@ -220,6 +222,8 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
     });
 
     expect(seen["file-browser-crumb-/"].attributes["data-drop-highlight"]).toBe("valid");
+    // The breadcrumb draws the shared move-into look (#7993).
+    expect(seen["file-browser-crumb-/"].attributes.class).toContain("ui-row--drop-over");
     expect(calls("local_rename")).toEqual([{ oldPath: "/home/a.txt", newPath: "/a.txt" }]);
   });
 

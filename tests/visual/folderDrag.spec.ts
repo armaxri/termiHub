@@ -78,7 +78,7 @@ for (const theme of ["dark", "light"] as const) {
     await expect(page.locator("[data-testid=connection-tree-folder-drag-overlay]")).toContainText(
       "Lab"
     );
-    await expect(target).toHaveClass(/connection-tree__folder--drop-over/);
+    await expect(target).toHaveClass(/ui-row--drop-over/);
     // An accepted target gives no reason (#6895).
     await expect(page.locator("[data-testid=connection-tree-folder-drag-refusal]")).toHaveCount(0);
     const file = join(SCREENS, "folder-drag", `nest-${theme}.png`);
@@ -103,8 +103,8 @@ for (const theme of ["dark", "light"] as const) {
     const sub = folderRow(page, "Work/Dev");
     await dragOver(page, folderRow(page, "Work"), sub);
 
-    await expect(sub).toHaveClass(/connection-tree__folder--drop-refused/);
-    await expect(sub).not.toHaveClass(/connection-tree__folder--drop-over/);
+    await expect(sub).toHaveClass(/ui-row--drop-refused/);
+    await expect(sub).not.toHaveClass(/ui-row--drop-over/);
     // The drag preview says why, while dragging (#6895): below the folder's
     // name, inside the preview, in the refused outline's colour.
     const overlay = page.locator("[data-testid=connection-tree-folder-drag-overlay]");

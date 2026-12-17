@@ -27,10 +27,6 @@ const SELECTED_REDIRECTS: [string, string][] = [
     "components/Sidebar/ConnectionList.css",
     ".connection-tree__item-row:has(> .connection-tree__item--selected)\n  > .connection-tree__persistent-actions",
   ],
-  // The one file list's folder drop target (#7911).
-  ["components/FileList/FileList.css", ".file-list__row--drop-valid"],
-  ["components/FileList/FileList.css", ".file-list__row--drop-valid:hover"],
-  ["components/TransferView/TransferView.css", ".transfer-pane--drop-target"],
 ];
 
 /**
@@ -39,8 +35,6 @@ const SELECTED_REDIRECTS: [string, string][] = [
  * with plain `--text-secondary` / `--text-muted`.
  */
 const EXEMPT: Record<string, string> = {
-  // Breadcrumb drop target: a single label already recoloured to --text-primary.
-  ".file-browser__crumb--drop-valid": "text is --text-primary",
   // Info banner: plain text in --text-primary (#5407), no secondary/muted children.
   ".network-panel__info": "text is --text-primary",
   // xterm decoration overlay: no DOM text of its own.
