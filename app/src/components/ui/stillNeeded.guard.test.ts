@@ -72,11 +72,14 @@ describe("every editor's still-needed line comes from the shared one (#8080)", (
   });
 
   it("the linked line is rendered only by the shared component", () => {
-    for (const file of LINKED_EDITORS) {
+    const offLine = LINKED_EDITORS.filter((file) => {
       const text = SOURCES.find((s) => s.file === file)?.text ?? "";
-      expect(text, file).toContain('from "@/components/ui/StillNeededMessage"');
-      expect(text, file).toMatch(/<StillNeededMessage\b/);
-    }
+      return (
+        !text.includes('from "@/components/ui/StillNeededMessage"') ||
+        !/<StillNeededMessage\b/.test(text)
+      );
+    });
+    expect(offLine).toEqual([]);
     const definers = SOURCES.filter(({ text }) =>
       /export function StillNeededMessage\b/.test(text)
     ).map(({ file }) => file);

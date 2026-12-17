@@ -1029,6 +1029,12 @@ const en = {
 
   // ── Automation rows and run history (#5680, #5818) ──────────────────────
   // Sentence case; one empty-state wording for the run history.
+  // The automation editor's still-needed line (#8080).
+  "automation.missing.stepList": "at least one step",
+  "automation.missing.step": "step {number} ({kind})",
+  "automation.missing.steps": "the steps",
+  "automation.missing.triggers": "the triggers",
+  "automation.unsavedNote": "It cannot be saved yet. {missing}.",
   "automation.run.target": "Run in {target} ({keys})",
   "automation.run.noTarget": "Run… (no active terminal: choose where)",
   "automation.run.label": "Run {name}",
