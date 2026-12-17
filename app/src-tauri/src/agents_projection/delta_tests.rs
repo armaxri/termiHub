@@ -158,6 +158,7 @@ fn session(id: &str) -> AgentSession {
 
 fn seed(id: &str, host: &str) -> SavedAgentSeed {
     SavedAgentSeed {
+        unverified_install: false,
         favorite_connections: Vec::new(),
         favorite_connection_details: Default::default(),
         description: None,

@@ -267,7 +267,8 @@ class TestProductRunSsh(
                 "the host-key dialog with the red 'key has changed' warning, the connection's"
                 " name, the previously trusted and the now presented fingerprint with their"
                 " key types, grouped in fours and each with a different block glyph, a line"
-                " saying what changed, and a 'Replace trusted key' button"
+                " saying what changed, a 'Remember in termiHub' button and a copyable"
+                " ssh-keygen -R command, because the old key is in known_hosts (#7819)"
             ),
             screenshot=False,
         ):
@@ -300,7 +301,9 @@ class TestProductRunSsh(
                 assert "SHA256:" in shown["fingerprint"], shown["fingerprint"]
                 assert wrong_fp not in shown["fingerprint"], "the presented key is the recorded one"
                 assert "ed25519" in shown["type"].lower(), shown["type"]
-                assert shown["remember"] == "Replace trusted key", shown["remember"]
+                # The old key is in known_hosts, which termiHub never writes, so the
+                # button must not promise a permanent replace (#7819).
+                assert shown["remember"] == "Remember in termiHub", shown["remember"]
                 self._measure_hostkey_emphasis(
                     "changed-key prompt", lambda: self.hostkey_emphasis_problems(changed=True)
                 )

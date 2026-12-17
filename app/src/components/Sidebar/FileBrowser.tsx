@@ -144,6 +144,7 @@ import { parentDir } from "@/utils/paths";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { FileBrowserMoreEntries } from "./FileBrowserMoreEntries";
 import { CutName } from "@/components/ui/TruncatedText";
 import { FileRowSymlinkTarget } from "./FileRowSymlinkTarget";
 /**
@@ -2392,6 +2393,9 @@ export function FileBrowser() {
       </AgentChangesBlockedContext.Provider>
       {/* The drop target announces itself only during a drag, via the drag
           overlay, in both modes (#5624) — no permanent "Drop files here". */}
+      {mode === "session" && (
+        <FileBrowserMoreEntries path={currentPath} shownCount={fileEntries.length} />
+      )}
       {selectedPaths.size > 0 && (
         <div className="file-browser__statusbar">
           <span className="file-browser__selected-count" data-testid="file-browser-selected-count">

@@ -99,6 +99,7 @@ async fn git_bash_host_deploys_through_encoded_powershell() {
             success: true,
             installed_version: Some(VERSION.to_string()),
             installed_path: Some(LAUNCH_PATH.to_string()),
+            legacy_service_command: None,
         }
     );
     let st = state.lock().expect("host");

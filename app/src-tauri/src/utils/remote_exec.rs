@@ -320,8 +320,11 @@ pub fn is_windows_arch(arch: &str) -> bool {
 
 // ── SFTP upload ──────────────────────────────────────────────────────
 
-/// Upload a local file to a remote path via SFTP, aborting promptly when
+/// Upload in-memory bytes to a remote path via SFTP, aborting promptly when
 /// `cancel` fires (#4060).
+///
+/// It takes bytes, not a path: the caller uploads exactly the bytes it
+/// verified, never a file re-read after the check (#7776).
 ///
 /// Opens a fresh SFTP subsystem on the session for the transfer. This avoids
 /// sharing a single SFTP session across threads. Every step is bounded by
@@ -336,28 +339,22 @@ pub fn is_windows_arch(arch: &str) -> bool {
 /// `progress(sent, total)` is called once before the first chunk (`sent ==
 /// 0`) and after every chunk write (#6647). The caller throttles what it
 /// shows; this reports every chunk.
-pub fn upload_via_sftp_with_progress(
+pub fn upload_bytes_via_sftp_with_progress(
     session: &SshSession,
-    local_path: &str,
+    data: &[u8],
     remote_path: &str,
     cancel: Option<&CancellationToken>,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<u64, TerminalError> {
-    debug!(local_path, remote_path, "Uploading file via SFTP");
-    block_on(async {
-        let data = tokio::fs::read(local_path)
-            .await
-            .map_err(|e| TerminalError::SpawnFailed(format!("open local file failed: {e}")))?;
-        upload_bytes_async(
-            session,
-            &data,
-            remote_path,
-            DEFAULT_SFTP_STALL_TIMEOUT,
-            cancel,
-            progress,
-        )
-        .await
-    })
+    debug!(remote_path, size = data.len(), "Uploading bytes via SFTP");
+    block_on(upload_bytes_async(
+        session,
+        data,
+        remote_path,
+        DEFAULT_SFTP_STALL_TIMEOUT,
+        cancel,
+        progress,
+    ))
 }
 
 /// Upload in-memory bytes to a remote path via SFTP.
@@ -372,7 +369,7 @@ pub fn upload_bytes_via_sftp(
 }
 
 /// [`upload_bytes_via_sftp`] that also aborts promptly when `cancel` fires
-/// (#4060). See [`upload_via_sftp_with_progress`] for the cancel semantics.
+/// (#4060). See [`upload_bytes_via_sftp_with_progress`] for the cancel semantics.
 pub fn upload_bytes_via_sftp_cancellable(
     session: &SshSession,
     data: &[u8],
@@ -1383,7 +1380,7 @@ mod tests {
     // ── Docker-backed integration test ───────────────────────────────────
     //
     // Exercises the real agent-deploy SFTP path (`connect_and_authenticate` +
-    // `upload_via_sftp_with_progress` + `run_remote_command`) against a live SSH server. These
+    // `upload_bytes_via_sftp_with_progress` + `run_remote_command`) against a live SSH server. These
     // helpers are the exact #828/#837 crash surface: they bridge async russh to
     // sync callers via `block_in_place` + `Handle::current()`, which require a
     // multi-threaded Tokio runtime worker context. The test runs them from
@@ -1491,17 +1488,11 @@ mod tests {
             // binary upload uses. The UUID suffix keeps concurrent tests (and
             // parallel runs sharing a container) from colliding on the remote file.
             let payload = b"termihub-agent-deploy-integration-payload\n";
-            let dir = tempfile::tempdir()
-                .map_err(|e| TerminalError::SpawnFailed(format!("tempdir: {e}")))?;
-            let local_path = dir.path().join("agent-deploy-payload");
-            std::fs::write(&local_path, payload)
-                .map_err(|e| TerminalError::SpawnFailed(format!("write local: {e}")))?;
-
             let remote_path = format!("/tmp/termihub-agent-deploy-test-{}", uuid::Uuid::new_v4());
 
-            let uploaded = upload_via_sftp_with_progress(
+            let uploaded = upload_bytes_via_sftp_with_progress(
                 &session,
-                local_path.to_str().expect("utf-8 temp path"),
+                payload,
                 &remote_path,
                 None,
                 &mut |_, _| {},

@@ -243,6 +243,7 @@ pub(super) fn assert_rolled_back(
         reason,
         restored_version,
         installed_path,
+        ..
     } = &outcome.result
     else {
         panic!(

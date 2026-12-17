@@ -152,6 +152,7 @@ fn a_posix_setup_is_done_only_after_its_path_is_stored() {
         app.handle(),
         "a1",
         "/opt/termihub-agent",
+        BinaryTrust::Verified,
         ShellEnd::Exited(0),
     );
     assert_eq!(step, "done");
@@ -169,9 +170,74 @@ fn a_posix_setup_is_done_only_after_its_path_is_stored() {
 fn a_posix_setup_that_did_not_install_ends_without_claiming_it() {
     for end in [ShellEnd::Exited(1), ShellEnd::NoStatus] {
         let (_dir, app, _agents) = app_with_agent();
-        let (step, message) = finish_posix_setup(app.handle(), "a1", "/opt/termihub-agent", end);
+        let (step, message) = finish_posix_setup(
+            app.handle(),
+            "a1",
+            "/opt/termihub-agent",
+            BinaryTrust::Unverified,
+            end,
+        );
         assert_eq!(step, "ended", "{end:?}");
         assert!(!message.is_empty());
         assert_eq!(stored_agent_path(&app), None, "{end:?}");
+        assert!(
+            !stored_unverified(&app),
+            "a failed setup marks nothing: {end:?}"
+        );
     }
+}
+
+// ── Unverified agent badge (#7776) ──────────────────────────────────────
+
+fn stored_unverified(app: &App<MockRuntime>) -> bool {
+    app.state::<ConnectionManager>()
+        .load_unified_view()
+        .unwrap()
+        .agents
+        .into_iter()
+        .find(|a| a.id == "a1")
+        .is_some_and(|a| a.unverified_install)
+}
+
+#[test]
+fn an_unverified_install_marks_the_agent_and_reaches_the_region() {
+    let (_dir, app, agents) = app_with_agent();
+    finish_posix_setup(
+        app.handle(),
+        "a1",
+        "/opt/termihub-agent",
+        BinaryTrust::Unverified,
+        ShellEnd::Exited(0),
+    );
+    assert!(stored_unverified(&app));
+    assert!(agents.get("a1").expect("in the region").unverified_install);
+}
+
+#[test]
+fn a_verified_install_clears_the_mark() {
+    let (_dir, app, agents) = app_with_agent();
+    record_install_trust(app.handle(), "a1", BinaryTrust::Unverified);
+    assert!(stored_unverified(&app));
+    finish_posix_setup(
+        app.handle(),
+        "a1",
+        "/opt/termihub-agent",
+        BinaryTrust::Verified,
+        ShellEnd::Exited(0),
+    );
+    assert!(!stored_unverified(&app));
+    assert!(!agents.get("a1").unwrap().unverified_install);
+}
+
+#[test]
+fn saving_the_agent_from_the_editor_keeps_the_mark() {
+    let (_dir, app, _agents) = app_with_agent();
+    record_install_trust(app.handle(), "a1", BinaryTrust::Unverified);
+    let manager = app.state::<ConnectionManager>();
+    let mut agent = manager.load_unified_view().unwrap().agents.remove(0);
+    // The frontend never owns the mark: a save that drops it keeps it.
+    agent.unverified_install = false;
+    agent.name = "Renamed".to_string();
+    manager.save_agent(agent).unwrap();
+    assert!(stored_unverified(&app));
 }

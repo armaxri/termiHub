@@ -11,6 +11,7 @@ import type { ConnectionTypeInfo } from "./generated/ConnectionTypeInfo";
 import type { LayoutConfig } from "./generated/LayoutConfig";
 import type { SerialPortScanPrefix } from "./generated/SerialPortScanPrefix";
 import type { CustomLanguageGrammar } from "./generated/CustomLanguageGrammar";
+import type { FileEntry } from "./generated/FileEntry";
 import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { AppSettings } from "./generated/AppSettings";
 import type { AgentCapabilities } from "./generated/AgentCapabilities";
@@ -214,6 +215,12 @@ export interface RemoteAgentDefinition {
    * what the Favorites group shows while the agent is offline. Absent = none.
    */
   favoriteConnectionDetails?: Record<string, FavoriteConnectionDetails>;
+  /**
+   * The installed agent came from a binary no termiHub key verified (#7776),
+   * such as a local file without a valid signature. Set and cleared by the
+   * backend; the row shows an "Unverified agent" badge. Absent = verified.
+   */
+  unverifiedInstall?: boolean;
   isExpanded: boolean;
   connectionState: "disconnected" | "connecting" | "connected" | "reconnecting";
   capabilities?: AgentCapabilities;
@@ -337,6 +344,17 @@ export type { ConfigMigrationResult } from "./generated/ConfigMigrationResult";
  * payloads persisted before those fields existed still decode.
  */
 export type { FileEntry } from "./generated/FileEntry";
+
+/**
+ * One page of a session folder listing (#7747), as `session_list_files_page`
+ * returns it: the page's entries and the cursor of the next page, `null`
+ * when this page ends the folder. A listing carries at most 50,000 entries,
+ * so a larger folder lists in pages.
+ */
+export interface FileListPage {
+  entries: FileEntry[];
+  nextCursor: string | null;
+}
 
 /**
  * Authoritative writability of a specific remote file, decided by a

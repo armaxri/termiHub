@@ -67,6 +67,9 @@ pub struct Disk {
     /// folder or file (a dangling link answers `NoSuchFile`), `lstat` reports
     /// the link, `remove` removes the link, and `rmdir` refuses it.
     pub link_targets: HashMap<String, String>,
+    /// What `realpath(".")` answers, as Win32-OpenSSH names the home folder
+    /// (`/C:/Users/alice`); `.` itself when unset.
+    pub home: Option<String>,
 }
 
 impl Disk {
@@ -421,6 +424,11 @@ impl russh_sftp::server::Handler for Subsystem {
     }
 
     async fn realpath(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
+        let home = self.disk.lock().expect("disk").home.clone();
+        let path = match home {
+            Some(home) if path == "." => home,
+            _ => path,
+        };
         Ok(Name {
             id,
             files: vec![File::dummy(path)],
@@ -580,10 +588,10 @@ impl super::host_key::HostKeyVerifier for TrustAll {
     }
 }
 
-/// A file browser on its own connection to `disk`, over an in-memory stream.
-/// Also for other crates' tests (the desktop's "Edit in VS Code" upload, #7726).
+/// An authenticated SSH session on its own connection to `disk`, over an
+/// in-memory stream.
 #[cfg(any(test, feature = "ssh-test-support"))]
-pub async fn browser(disk: &SharedDisk) -> Arc<super::SftpFileBrowser> {
+pub(crate) async fn session(disk: &SharedDisk) -> super::handler::SshSession {
     let config = crate::config::SshConfig {
         host: "locking".to_string(),
         port: 22,
@@ -599,6 +607,14 @@ pub async fn browser(disk: &SharedDisk) -> Arc<super::SftpFileBrowser> {
     )
     .await
     .expect("login");
+    session
+}
+
+/// A file browser on its own connection to `disk`, over an in-memory stream.
+/// Also for other crates' tests (the desktop's "Edit in VS Code" upload, #7726).
+#[cfg(any(test, feature = "ssh-test-support"))]
+pub async fn browser(disk: &SharedDisk) -> Arc<super::SftpFileBrowser> {
+    let session = session(disk).await;
     let browser = super::SftpFileBrowser::from_session(Arc::new(session))
         .await
         .expect("sftp");

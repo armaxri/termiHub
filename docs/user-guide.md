@@ -164,8 +164,12 @@ the agent runs as that user.
 5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
    **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
    **Use local file** sends a binary you already have) and the **Remote install path**, then
-   click **Start setup**. termiHub does not verify a local file, so the dialog says so and asks
-   you to confirm that you trust it before it installs it.
+   click **Start setup**. A local file with a `.sig` signature file next to it
+   (`termihub-agent.sig`) is checked: a valid termiHub signature shows it as verified, and a
+   signature that does not verify stops the setup. Without a signature, termiHub cannot verify
+   the file, so the dialog says so and asks you to confirm that you trust it before it installs
+   it. The agent's row then shows an **Unverified** badge until a verified setup or update
+   replaces the agent.
 
 termiHub uploads the agent over SFTP and runs a setup script in a terminal tab, so you can follow
 each step. When it finishes, termiHub says "Agent installed on …" and the agent's row offers
@@ -205,6 +209,11 @@ installed and available versions. When other termiHubs are connected to the same
 dialog lists them and the button reads **Tell other termiHubs and update**: they are told, and
 their sessions reconnect on their own when the agent is back. A termiHub whose agent is updated
 by someone else says "… is being updated by another termiHub…".
+
+Earlier versions could install the agent as a root service. An update removes that service when
+the host allows `sudo` without a password. Otherwise termiHub says the service is still there:
+run **Set up agent** again, which asks for your `sudo` password, or run the command it shows as
+root.
 
 When an update is ready while sessions run on the agent, a strip under the agent's row offers
 **Update when sessions close** (the update then waits for the last session to close; **Cancel**
