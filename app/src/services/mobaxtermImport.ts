@@ -13,6 +13,7 @@ import type { ConnectionFolder, MobaxtermSession, SavedConnection } from "@/type
 import { uniqueConnectionName } from "@/services/sshConfigImport";
 import { createPresenceIndex } from "@/services/importPresence";
 import { clock } from "@/utils/clock";
+import { ensureFolderPath, findFolderByPath } from "@/utils/folderTree";
 
 /** The folders and connections an import creates, parents before children. */
 export interface MobaxtermImportPlan {
@@ -66,26 +67,22 @@ export function buildMobaxtermImportPlan(
     return taken;
   };
 
-  const resolveFolder = (path: string[]): string | null => {
-    let parent = targetFolderId;
-    for (const level of path) {
-      const found = allFolders.find((f) => (f.parentId ?? null) === parent && f.name === level);
-      if (found) {
-        parent = found.id;
-        continue;
-      }
-      const folder: ConnectionFolder = {
-        id: folderPathId(parent, level),
-        name: level,
-        parentId: parent,
-        isExpanded: true,
-      };
-      allFolders.push(folder);
-      newFolders.push(folder);
-      parent = folder.id;
-    }
-    return parent;
-  };
+  const resolveFolder = (path: string[]): string | null =>
+    ensureFolderPath(
+      allFolders,
+      path,
+      (parentId, name) => {
+        const folder: ConnectionFolder = {
+          id: folderPathId(parentId, name),
+          name,
+          parentId,
+          isExpanded: true,
+        };
+        newFolders.push(folder);
+        return folder;
+      },
+      targetFolderId
+    );
 
   const now = clock.now();
   const connections = sessions.filter(isImportable).map((session, i) => {
@@ -120,13 +117,7 @@ function existingFolderFor(
   targetFolderId: string | null,
   folders: ConnectionFolder[]
 ): string | null | undefined {
-  let parent = targetFolderId;
-  for (const level of path) {
-    const found = folders.find((f) => (f.parentId ?? null) === parent && f.name === level);
-    if (!found) return undefined;
-    parent = found.id;
-  }
-  return parent;
+  return findFolderByPath(folders, path, targetFolderId);
 }
 
 /**

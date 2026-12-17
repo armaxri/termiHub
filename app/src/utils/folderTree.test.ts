@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  ensureFolderPath,
   filterFolderTree,
+  findFolderByPath,
   flattenFolderTree,
+  folderNames,
   folderPath,
+  folderPaths,
   itemCountsByFolder,
   withoutHiddenFolders,
   type TreeFolder,
@@ -80,5 +84,43 @@ describe("the one folder tree (#7907)", () => {
     const view = withoutHiddenFolders(folders, items, new Set(["x"]));
     expect(view.folders).toBe(folders);
     expect(view.items).toBe(items);
+  });
+});
+
+describe("folder paths (#7987)", () => {
+  it("names a folder by the names from the top", () => {
+    expect(folderNames(folders, "b")).toEqual(["A", "B"]);
+    expect(folderNames(folders, undefined)).toEqual([]);
+    expect(folderNames(folders, "gone")).toEqual([]);
+  });
+
+  it("lists every folder's path, parents first and siblings in order", () => {
+    expect(folderPaths(folders)).toEqual([["A"], ["A", "B"], ["C"]]);
+  });
+
+  it("finds a folder by its path, telling siblings of other parents apart", () => {
+    const tree = [...folders, { ...folder("b2", "c"), name: "B" }];
+    expect(findFolderByPath(tree, ["A", "B"])).toBe("b");
+    expect(findFolderByPath(tree, ["C", "B"])).toBe("b2");
+    expect(findFolderByPath(tree, ["B"])).toBeUndefined();
+    expect(findFolderByPath(tree, [], "a")).toBe("a");
+  });
+
+  it("creates only the levels that do not exist, once", () => {
+    const tree = [...folders];
+    let n = 0;
+    const create = (parentId: string | null, name: string) => ({
+      id: `new${++n}`,
+      name,
+      parentId,
+      isExpanded: true,
+    });
+    expect(ensureFolderPath(tree, ["A", "B", "Deep"], create)).toBe("new1");
+    expect(ensureFolderPath(tree, ["A", "B", "Deep"], create)).toBe("new1");
+    expect(ensureFolderPath(tree, ["C", "B"], create)).toBe("new2");
+    expect(tree.slice(folders.length).map((f) => [f.name, f.parentId])).toEqual([
+      ["Deep", "b"],
+      ["B", "c"],
+    ]);
   });
 });

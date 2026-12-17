@@ -382,11 +382,22 @@ export const KNOWN_STEP_KINDS: ReadonlySet<string> = new Set(
 export const KNOWN_TRIGGER_KINDS: ReadonlySet<string> = new Set(
   triggerOptions.map((option) => option.shape.kind.value)
 );
-/** Keys an entry may have that are not imported on purpose: nothing is lost with them. */
+/**
+ * The folder an automation of a file is in (#7987): the folder names from the
+ * top level down, `["Deploy", "Prod"]`. A path, not the library's folder id,
+ * which means nothing in another library.
+ */
+export const folderPathSchema = z.array(nonBlankStringSchema()).min(1);
+
+/**
+ * Keys an entry may have that are not imported on purpose: nothing is lost with
+ * them. `folderPath` is read on its own (`automationFileIo.ts`).
+ */
 export const KNOWN_ENTRY_KEYS: readonly string[] = [
   ...Object.keys(importedWorkflowSchema.shape),
   "legacy",
   "importedInPart",
+  "folderPath",
 ];
 
 /* Reference the compile-time guards so `noUnusedLocals`/eslint stay quiet. */

@@ -7,9 +7,11 @@ vi.mock("@/services/automationApi", () => ({
   // Only an import marks it as one (#6019).
   saveAutomation: vi.fn(() => Promise.reject(new Error("not for a file"))),
   importAutomation: vi.fn((a: unknown) => Promise.resolve(a)),
+  listAutomationFolders: vi.fn(() => Promise.resolve([])),
+  saveAutomationFolders: vi.fn(() => Promise.resolve()),
 }));
 
-import { listAutomations, importAutomation } from "@/services/automationApi";
+import { listAutomations, importAutomation, saveAutomationFolders } from "@/services/automationApi";
 import type { Automation } from "@/types/generated/Automation";
 import { matchHotkeyAutomation } from "@/services/workflowTriggers";
 import { useAppStore } from "./appStore";
@@ -35,6 +37,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(listAutomations).mockResolvedValue([]);
   vi.mocked(importAutomation).mockImplementation((a) => Promise.resolve(a));
+  vi.mocked(saveAutomationFolders).mockResolvedValue();
 });
 
 describe("importAutomations", () => {
@@ -146,5 +149,46 @@ describe("an imported hotkey (#6701)", () => {
     const imported = await importArmed([caller]);
     expect(imported.name).toBe("Caller (imported)");
     expect(matchHotkeyAutomation(press(), useAppStore.getState().automations)).toBe("caller");
+  });
+});
+
+describe("importAutomations: folders (#7987)", () => {
+  const file = JSON.stringify({
+    version: 1,
+    folders: [["Deploy"], ["Deploy", "Prod"], ["Empty"]],
+    automations: [{ name: "Ship", steps: [], folderPath: ["Deploy", "Prod"] }],
+  });
+  const deploy = { id: "f-deploy", name: "Deploy", parentId: null, isExpanded: false };
+
+  it("stores the merged folder list before the automations, which go into them", async () => {
+    useAppStore.setState({ automationFolders: [deploy] });
+    const order: string[] = [];
+    vi.mocked(saveAutomationFolders).mockImplementation(() => {
+      order.push("folders");
+      return Promise.resolve();
+    });
+    vi.mocked(importAutomation).mockImplementation((a) => {
+      order.push(a.name);
+      return Promise.resolve(a);
+    });
+    const result = await useAppStore.getState().importAutomations(file);
+    expect(order).toEqual(["folders", "Ship"]);
+    const [folders] = vi.mocked(saveAutomationFolders).mock.calls[0];
+    expect(folders.map((f) => f.name)).toEqual(["Deploy", "Prod", "Empty"]);
+    expect(folders[0]).toBe(deploy);
+    const prod = folders.find((f) => f.name === "Prod")!;
+    expect(prod.parentId).toBe("f-deploy");
+    expect(result.automations[0].folderId).toBe(prod.id);
+    expect(result.entries[0].folder).toBe("Deploy / Prod");
+  });
+
+  it("stores no folders when every one exists, and imports nothing when they fail", async () => {
+    await expect(useAppStore.getState().importAutomations(macroFile("A"))).resolves.toBeTruthy();
+    expect(saveAutomationFolders).not.toHaveBeenCalled();
+    vi.mocked(saveAutomationFolders).mockRejectedValueOnce(new Error("disk full"));
+    await expect(useAppStore.getState().importAutomations(file)).rejects.toThrow(
+      "The folders could not be created (disk full). Imported 0."
+    );
+    expect(vi.mocked(importAutomation).mock.calls.map(([a]) => a.name)).toEqual(["A"]);
   });
 });
