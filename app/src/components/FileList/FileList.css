@@ -52,14 +52,13 @@
   padding-right: var(--spacing-xs);
 }
 
-/* The "…" button shows on hover and on the selected row. */
+/* The "…" button shows while the pointer is on the row. */
 .file-list__menu-reveal {
   opacity: 0;
   transition: opacity var(--transition-fast);
 }
 
-.file-list__row:hover .file-list__menu-reveal,
-.file-list__row.ui-row--selected .file-list__menu-reveal {
+.file-list__row:hover .file-list__menu-reveal {
   opacity: 1;
 }
 

@@ -305,7 +305,9 @@ describe("FileBrowser.css – truncation + scroll rules (#5623, #2798)", () => {
     const meta = ruleBody(".file-browser__meta");
     expect(meta).toContain("position: absolute");
     expect(meta).toContain("opacity: 0");
-    expect(ruleBody(".file-browser__row-wrapper")).toContain("position: relative");
+    // The overlay is placed against the one file list's row (#7911).
+    const fileListCss = readFileSync("app/src/components/FileList/FileList.css", "utf8");
+    expect(fileListCss).toMatch(/\.file-list__row \{[^}]*position: relative/);
   });
 
   it("drops the middot separator rule entirely", () => {

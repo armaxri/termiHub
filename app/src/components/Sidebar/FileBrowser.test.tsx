@@ -1185,7 +1185,9 @@ describe("FileBrowser – Multi-file selection", () => {
       row.click();
     });
 
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(1);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      1
+    );
   });
 
   it("adds to selection on Ctrl+click", async () => {
@@ -1215,7 +1217,9 @@ describe("FileBrowser – Multi-file selection", () => {
       beta.dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true }));
     });
 
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(2);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      2
+    );
   });
 
   it("deselects an already-selected file on Ctrl+click", async () => {
@@ -1240,12 +1244,16 @@ describe("FileBrowser – Multi-file selection", () => {
     act(() => {
       alpha.click();
     });
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(1);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      1
+    );
 
     act(() => {
       alpha.dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true }));
     });
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(0);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      0
+    );
   });
 
   it("selects a range on Shift+click", async () => {
@@ -1275,7 +1283,9 @@ describe("FileBrowser – Multi-file selection", () => {
       gamma.dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true }));
     });
 
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(3);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      3
+    );
   });
 
   it("replaces selection on plain click after multi-select", async () => {
@@ -1306,18 +1316,22 @@ describe("FileBrowser – Multi-file selection", () => {
     act(() => {
       beta.dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true }));
     });
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(2);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      2
+    );
 
     // Plain click on gamma — should replace selection
     act(() => {
       gamma.click();
     });
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(1);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      1
+    );
     expect(
       container
         .querySelector('[data-testid="file-row-gamma.txt"]')
         ?.closest(".file-browser__row-wrapper")
-        ?.classList.contains("file-browser__row-wrapper--selected")
+        ?.classList.contains("ui-row--selected")
     ).toBe(true);
   });
 });
@@ -1934,7 +1948,7 @@ describe("FileBrowser – navigation UX (#1361)", () => {
     await act(async () => {
       list.dispatchEvent(new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true }));
     });
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
       navEntries.length
     );
   });
@@ -1956,12 +1970,14 @@ describe("FileBrowser – navigation UX (#1361)", () => {
       list.dispatchEvent(new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true }));
     });
     expect(
-      container.querySelectorAll(".file-browser__row-wrapper--selected").length
+      container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length
     ).toBeGreaterThan(0);
     await act(async () => {
       list.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(0);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      0
+    );
   });
 
   it("shows no permanent 'Drop files here' footer (only the drag overlay, #5624)", async () => {

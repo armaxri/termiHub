@@ -152,7 +152,7 @@ describe("FileBrowser – virtualization", () => {
     await renderLocalBrowser(makeEntries(40));
     const secondRow = container
       .querySelector('[data-testid="file-row-item-0001"]')
-      ?.closest(".file-browser__virtual-row") as HTMLElement | null;
+      ?.closest(".file-list__slot") as HTMLElement | null;
     expect(secondRow).toBeTruthy();
     expect(secondRow?.style.transform).toBe("translateY(28px)");
   });
@@ -176,18 +176,24 @@ describe("FileBrowser – virtualization", () => {
     act(() => {
       row(2).click();
     });
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(1);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      1
+    );
 
     act(() => {
       row(6).dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true }));
     });
     // Range 2..6 inclusive = 5 rows, computed from the full display order.
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(5);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      5
+    );
 
     act(() => {
       row(10).dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true }));
     });
-    expect(container.querySelectorAll(".file-browser__row-wrapper--selected").length).toBe(6);
+    expect(container.querySelectorAll(".file-browser__row-wrapper.ui-row--selected").length).toBe(
+      6
+    );
   });
 
   it("keeps Ctrl+A selecting the entire (virtualized) directory", async () => {

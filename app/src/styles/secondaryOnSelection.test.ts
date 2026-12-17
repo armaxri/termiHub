@@ -34,7 +34,6 @@ const ROW_STATE_REDIRECTS: [string, string][] = [
   ],
   ["components/Settings/KeyPathInput.css", ".key-path-input__option:hover"],
   ["components/Sidebar/ConnectionList.css", ".connection-tree__folder--drop-over"],
-  ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper:hover"],
   ["components/Sidebar/FileBrowser.css", ".file-bookmarks__row:hover"],
   // Every sidebar and list row's hover (#7905).
   ["components/ui/row.css", ".ui-row:hover"],
@@ -42,7 +41,6 @@ const ROW_STATE_REDIRECTS: [string, string][] = [
   ["components/StatusBar/StatusBar.css", ".status-bar__item--interactive:hover"],
   ["components/CommandPalette/CommandPalette.css", ".command-palette__item--active"],
   ["components/TransferQueue/TransferQueue.css", ".transfer-row:hover"],
-  ["components/TransferView/TransferView.css", ".transfer-pane__row:hover"],
   ["components/AutomationEditor/AutomationEditor.css", ".automation-step"],
   ["components/ui/ui.css", ".ui-select__item[data-highlighted]"],
   ["components/ui/ui.css", ".ui-menu__item:hover"],

@@ -76,15 +76,6 @@
   color: var(--text-secondary);
 }
 
-.file-browser__menu-reveal {
-  opacity: 0;
-  transition: opacity var(--transition-fast);
-}
-
-.file-browser__row-wrapper:hover .file-browser__menu-reveal {
-  opacity: 1;
-}
-
 /* A flex item defaults to `min-height: auto`, so the tall virtualizer inner
    spacer would grow this element to full content height and it would never
    establish a bounded scroll viewport — the list stopped scrolling and its
@@ -105,85 +96,6 @@
      container queries zero a hidden column's share. */
   --file-list-modified-space: calc(var(--file-list-col-modified) + var(--spacing-xs));
   --file-list-size-space: calc(var(--file-list-col-size) + var(--spacing-xs));
-}
-
-/* Virtualized list (@tanstack/react-virtual): an inner spacer sized to the full
-   list height reserves the scroll range, and the visible window of rows is
-   absolutely positioned inside it. The scroll + scrollbar stay on
-   .file-browser__list, so the global scrollbar styling applies unchanged and no
-   per-row transition is introduced (one scrollbar, one motion language). */
-.file-browser__list-inner {
-  position: relative;
-  width: 100%;
-}
-
-.file-browser__virtual-row {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-}
-
-.file-browser__row-wrapper {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.file-browser__row-wrapper:hover {
-  /* #5249: secondary text here sits on --bg-hover / --bg-active. */
-  --text-secondary: var(--text-secondary-on-selection);
-  background-color: var(--bg-hover);
-}
-
-/* #5591: the shared selected-row surfaces, as in the connection tree. */
-.file-browser__row-wrapper--selected {
-  /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected
-     (or a theme's opaque --selected-row-bg). */
-  --text-secondary: var(--text-secondary-on-selection);
-  --text-muted: var(--text-muted-on-selection);
-  background-color: var(--selected-row-bg);
-  box-shadow: var(--selected-row-shadow);
-}
-
-.file-browser__row-wrapper--selected:hover {
-  background-color: var(--selected-row-hover-bg);
-}
-
-/* The rename editor overlays its row's virtual slot (the row's option is not
-   rendered while it is renamed), offset by an inline translateY like the
-   virtual rows themselves (#4637). */
-.file-browser__row-wrapper--renaming {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-}
-
-/* Single-line row: the icon, the filename (ellipsized when too long) and the
-   Modified / Size columns sit on one baseline; permissions are a hover-reveal
-   overlay (below). The fixed height
-   MUST equal ROW_HEIGHT in FileBrowser.tsx — the virtualizer sizes the scroll
-   range from that constant, so the two drift the windowing math apart if they
-   disagree. */
-.file-browser__row {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  flex: 1;
-  height: 28px;
-  padding: 0 var(--spacing-sm);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  text-align: left;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.file-browser__row-menu {
-  position: relative;
-  flex-shrink: 0;
-  padding-right: var(--spacing-xs);
 }
 
 .file-browser__icon {
@@ -322,20 +234,20 @@
 }
 
 .file-browser__row-wrapper:hover .file-browser__meta,
-.file-browser__row-wrapper--selected .file-browser__meta {
+.file-browser__row-wrapper.ui-row--selected .file-browser__meta {
   opacity: 1;
 }
 
 /* The overlay must hide the name's tail, but the default selection is a
    translucent tint: an opaque sidebar layer under a tint layer rebuilds the
    row's own colour, and both fade in from transparent (#5591). */
-.file-browser__row-wrapper--selected .file-browser__meta {
+.file-browser__row-wrapper.ui-row--selected .file-browser__meta {
   background:
     linear-gradient(to right, transparent, var(--selected-row-bg) var(--spacing-xl)),
     linear-gradient(to right, transparent, var(--sidebar-bg) var(--spacing-xl));
 }
 
-.file-browser__row-wrapper--selected:hover .file-browser__meta {
+.file-browser__row-wrapper.ui-row--selected:hover .file-browser__meta {
   background:
     linear-gradient(to right, transparent, var(--selected-row-hover-bg) var(--spacing-xl)),
     linear-gradient(to right, transparent, var(--sidebar-bg) var(--spacing-xl));
@@ -497,28 +409,6 @@
   border-bottom: 1px solid var(--border-secondary);
 }
 
-/* The New File / New Folder / rename inline editors compose the shared `Input`
-   primitive (compact `size="sm"` variant); only the row height needs to relax
-   so the input isn't clipped. */
-.file-browser__row--renaming {
-  height: auto;
-  padding: var(--spacing-xxs) var(--spacing-sm);
-}
-
-/* The line under the rename editor of a name that is not valid UTF-8
-   (#7868): it overlays the next row, so it carries the sidebar background. */
-.file-browser__rename-hint {
-  padding: var(--spacing-xxs) var(--spacing-sm) var(--spacing-xs);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  background-color: var(--sidebar-bg);
-  border-bottom: 1px solid var(--border-secondary);
-}
-
-.file-browser__rename-hint--error {
-  color: var(--color-error);
-}
-
 /* Placeholder for unsupported connection types */
 
 /* Recovery controls (Retry / Dismiss) shown under a failed-connect message. */
@@ -658,24 +548,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Bottom status bar: the N-selected indicator */
-.file-browser__statusbar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border-top: 1px solid var(--border-secondary);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
-.file-browser__selected-count {
-  margin-left: auto;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
 }
 
 /* --- Permissions (chmod) editor dialog --- */
@@ -844,29 +716,9 @@
   color: var(--color-error);
 }
 
-/* Drag-to-move: the dragged source rows dim, a folder row or a
-   breadcrumb under the pointer shows whether the drop would land (accent) or be
-   refused — into itself / read-only (error). */
-.file-browser__row-wrapper--dragging {
-  opacity: 0.5;
-}
-
-.file-browser__row-wrapper--drop-valid,
-.file-browser__row-wrapper--drop-valid:hover {
-  /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected. */
-  --text-secondary: var(--text-secondary-on-selection);
-  --text-muted: var(--text-muted-on-selection);
-  background-color: var(--bg-selected);
-  box-shadow: inset 0 0 0 1px var(--accent-color);
-}
-
-.file-browser__row-wrapper--drop-invalid,
-.file-browser__row-wrapper--drop-invalid:hover {
-  background-color: var(--color-error-bg);
-  box-shadow: inset 0 0 0 1px var(--color-error);
-  cursor: not-allowed;
-}
-
+/* A breadcrumb under a file drag shows whether the drop would land (accent)
+   or be refused (error); a folder row shows it the one file list's way
+   (FileList/FileList.css, #7911). */
 .file-browser__crumb--drop-valid {
   background-color: var(--bg-selected);
   box-shadow: inset 0 0 0 1px var(--accent-color);
