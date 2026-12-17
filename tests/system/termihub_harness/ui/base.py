@@ -62,6 +62,11 @@ COMMON_MODAL_MARKERS: tuple[str, ...] = (
     "zoom-overlay",
 )
 
+#: The shared delete confirmation (``ConfirmDeleteDialog``, #7909) and its
+#: Delete button (``testIdBase="confirm-delete"``).
+CONFIRM_DELETE_DIALOG = "confirm-delete-dialog"
+CONFIRM_DELETE_BUTTON = "confirm-delete-confirm"
+
 #: The unsaved-changes prompt's Discard ("Just close") button.
 UNSAVED_DISCARD = "unsaved-changes-just-close"
 
@@ -120,6 +125,21 @@ class HarnessMixin:
         """Which of :data:`COMMON_MODAL_MARKERS` plus ``markers`` are mounted now."""
         watched = dict.fromkeys((*COMMON_MODAL_MARKERS, *markers))
         return [marker for marker in watched if self.driver.exists(marker)]
+
+    def confirm_delete(self, what: str = "the delete confirmation") -> None:
+        """Answer the shared delete confirmation with Delete and wait for it to close.
+
+        Every saved-item delete asks through the one ``ConfirmDeleteDialog``
+        (#7909): monitors, automations, schedules, workspaces, services and
+        connections. The Delete button or menu item only *arms* it; left open,
+        its ``confirm-delete-dialog-overlay`` swallows every later click (#7970).
+        """
+        self.wait(lambda: self.driver.exists(CONFIRM_DELETE_BUTTON), what=what)
+        self.driver.click(CONFIRM_DELETE_BUTTON)
+        self.wait(
+            lambda: not self.driver.exists(CONFIRM_DELETE_DIALOG),
+            what=f"{what} to close",
+        )
 
     def dismiss_modals(self, *markers: str, timeout: float = 10.0) -> None:
         """Close every open modal the reset knows about; raise naming survivors.
