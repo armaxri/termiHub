@@ -19,6 +19,7 @@ import { DefaultNumberInput, formatSettingNumber, isAtDefault } from "./DefaultN
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import type { SelectOption } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
+import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
 import { selectDefault, switchDefault } from "./settingDefault";
 import { SyntaxHighlightingSettings } from "./SyntaxHighlightingSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -86,117 +87,132 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
           </p>
         )}
         {show("defaultHorizontalScrolling") && (
-          <SettingsField
-            label="Default horizontal scrolling"
-            hint="Enable horizontal scrolling for new terminals by default."
-            defaultState={switchDefault(
-              settings.defaultHorizontalScrolling,
-              false,
-              unset("defaultHorizontalScrolling")
-            )}
-          >
-            <Toggle
-              checked={settings.defaultHorizontalScrolling ?? false}
-              data-testid="settings-default-horizontal-scrolling"
-              onCheckedChange={(checked) =>
-                onChange({ ...settings, defaultHorizontalScrolling: checked })
-              }
-            />
-          </SettingsField>
+          <>
+            <ConnectionOverrideNotice optionKey="horizontalScrolling" />
+            <SettingsField
+              label="Default horizontal scrolling"
+              hint="Enable horizontal scrolling for new terminals by default."
+              defaultState={switchDefault(
+                settings.defaultHorizontalScrolling,
+                false,
+                unset("defaultHorizontalScrolling")
+              )}
+            >
+              <Toggle
+                checked={settings.defaultHorizontalScrolling ?? false}
+                data-testid="settings-default-horizontal-scrolling"
+                onCheckedChange={(checked) =>
+                  onChange({ ...settings, defaultHorizontalScrolling: checked })
+                }
+              />
+            </SettingsField>
+          </>
         )}
         {show("scrollbackBuffer") && (
-          <SettingsField
-            label="Scrollback buffer"
-            hint={`Lines kept in the terminal scrollback (${MIN_SCROLLBACK}–${MAX_SCROLLBACK}).`}
-            error={scrollbackError}
-            help="Larger values use more memory: roughly 1–2 MB per 10000 lines of typical output."
-            helpTestId="settings-scrollback-buffer-help"
-            hintTestId="settings-scrollback-buffer-hint"
-            labelAccessory={
-              <SettingDefaultMarker
-                isDefault={isAtDefault(settings.scrollbackBuffer, DEFAULT_SCROLLBACK)}
-                onReset={() => onChange({ ...settings, scrollbackBuffer: undefined })}
-                name="Scrollback buffer"
-                defaultText={formatSettingNumber(DEFAULT_SCROLLBACK)}
+          <>
+            <ConnectionOverrideNotice optionKey="scrollbackBuffer" />
+            <SettingsField
+              label="Scrollback buffer"
+              hint={`Lines kept in the terminal scrollback (${MIN_SCROLLBACK}–${MAX_SCROLLBACK}).`}
+              error={scrollbackError}
+              help="Larger values use more memory: roughly 1–2 MB per 10000 lines of typical output."
+              helpTestId="settings-scrollback-buffer-help"
+              hintTestId="settings-scrollback-buffer-hint"
+              labelAccessory={
+                <SettingDefaultMarker
+                  isDefault={isAtDefault(settings.scrollbackBuffer, DEFAULT_SCROLLBACK)}
+                  onReset={() => onChange({ ...settings, scrollbackBuffer: undefined })}
+                  name="Scrollback buffer"
+                  defaultText={formatSettingNumber(DEFAULT_SCROLLBACK)}
+                  data-testid="settings-scrollback-buffer"
+                />
+              }
+            >
+              <DefaultNumberInput
+                min={MIN_SCROLLBACK}
+                max={MAX_SCROLLBACK}
+                unit="lines"
+                value={settings.scrollbackBuffer}
+                defaultValue={DEFAULT_SCROLLBACK}
+                onChange={(v) => onChange({ ...settings, scrollbackBuffer: v })}
+                onErrorChange={setScrollbackError}
                 data-testid="settings-scrollback-buffer"
               />
-            }
-          >
-            <DefaultNumberInput
-              min={MIN_SCROLLBACK}
-              max={MAX_SCROLLBACK}
-              unit="lines"
-              value={settings.scrollbackBuffer}
-              defaultValue={DEFAULT_SCROLLBACK}
-              onChange={(v) => onChange({ ...settings, scrollbackBuffer: v })}
-              onErrorChange={setScrollbackError}
-              data-testid="settings-scrollback-buffer"
-            />
-          </SettingsField>
+            </SettingsField>
+          </>
         )}
         {show("cursorStyle") && (
-          <SettingsField
-            label="Cursor style"
-            hint="Terminal cursor shape."
-            defaultState={selectDefault(
-              settings.cursorStyle,
-              "block",
-              CURSOR_STYLE_OPTIONS,
-              unset("cursorStyle")
-            )}
-          >
-            <Select
-              data-testid="settings-cursor-style"
-              value={settings.cursorStyle ?? "block"}
-              onChange={(value) =>
-                onChange({
-                  ...settings,
-                  cursorStyle: value as "block" | "underline" | "bar",
-                })
-              }
-              options={CURSOR_STYLE_OPTIONS}
-            />
-          </SettingsField>
+          <>
+            <ConnectionOverrideNotice optionKey="cursorStyle" />
+            <SettingsField
+              label="Cursor style"
+              hint="Terminal cursor shape."
+              defaultState={selectDefault(
+                settings.cursorStyle,
+                "block",
+                CURSOR_STYLE_OPTIONS,
+                unset("cursorStyle")
+              )}
+            >
+              <Select
+                data-testid="settings-cursor-style"
+                value={settings.cursorStyle ?? "block"}
+                onChange={(value) =>
+                  onChange({
+                    ...settings,
+                    cursorStyle: value as "block" | "underline" | "bar",
+                  })
+                }
+                options={CURSOR_STYLE_OPTIONS}
+              />
+            </SettingsField>
+          </>
         )}
         {show("cursorBlink") && (
-          <SettingsField
-            label="Cursor blink"
-            hint="Whether the terminal cursor blinks."
-            defaultState={switchDefault(settings.cursorBlink, true, unset("cursorBlink"))}
-          >
-            <Toggle
-              checked={settings.cursorBlink ?? true}
-              onCheckedChange={(checked) => onChange({ ...settings, cursorBlink: checked })}
-              data-testid="settings-cursor-blink"
-            />
-          </SettingsField>
+          <>
+            <ConnectionOverrideNotice optionKey="cursorBlink" />
+            <SettingsField
+              label="Cursor blink"
+              hint="Whether the terminal cursor blinks."
+              defaultState={switchDefault(settings.cursorBlink, true, unset("cursorBlink"))}
+            >
+              <Toggle
+                checked={settings.cursorBlink ?? true}
+                onCheckedChange={(checked) => onChange({ ...settings, cursorBlink: checked })}
+                data-testid="settings-cursor-blink"
+              />
+            </SettingsField>
+          </>
         )}
         {show("defaultLineEnding") && (
-          <SettingsField
-            label="Line ending"
-            hint="What Enter sends. Each connection can override it."
-            help="Pasted text is converted to the same line ending, so Windows CRLF does not insert blank lines on Unix shells and serial devices."
-            hintTestId="settings-line-ending-hint"
-            helpTestId="settings-line-ending-help"
-            defaultState={selectDefault(
-              settings.defaultLineEnding,
-              DEFAULT_LINE_ENDING,
-              LINE_ENDING_SELECT_OPTIONS,
-              unset("defaultLineEnding")
-            )}
-          >
-            <Select
-              data-testid="settings-line-ending"
-              value={settings.defaultLineEnding ?? DEFAULT_LINE_ENDING}
-              onChange={(value) =>
-                onChange({
-                  ...settings,
-                  defaultLineEnding: value as LineEnding,
-                })
-              }
-              options={LINE_ENDING_SELECT_OPTIONS}
-            />
-          </SettingsField>
+          <>
+            <ConnectionOverrideNotice optionKey="lineEnding" />
+            <SettingsField
+              label="Line ending"
+              hint="What Enter sends. Each connection can override it."
+              help="Pasted text is converted to the same line ending, so Windows CRLF does not insert blank lines on Unix shells and serial devices."
+              hintTestId="settings-line-ending-hint"
+              helpTestId="settings-line-ending-help"
+              defaultState={selectDefault(
+                settings.defaultLineEnding,
+                DEFAULT_LINE_ENDING,
+                LINE_ENDING_SELECT_OPTIONS,
+                unset("defaultLineEnding")
+              )}
+            >
+              <Select
+                data-testid="settings-line-ending"
+                value={settings.defaultLineEnding ?? DEFAULT_LINE_ENDING}
+                onChange={(value) =>
+                  onChange({
+                    ...settings,
+                    defaultLineEnding: value as LineEnding,
+                  })
+                }
+                options={LINE_ENDING_SELECT_OPTIONS}
+              />
+            </SettingsField>
+          </>
         )}
         {show("rightClickBehavior") && (
           <SettingsField
