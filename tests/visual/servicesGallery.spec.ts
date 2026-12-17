@@ -1196,6 +1196,24 @@ for (const viewport of WINDOWS) {
             );
             await expect(page.locator(id(`${kind}-restart-to-apply-${first}`))).toBeVisible();
           }
+          if (/--(why|error)$/.test(state)) {
+            // #7874: an errored row has one bordered button, the step most likely
+            // to clear the error: its fix, else Retry.
+            const errored = page.locator(".service-row", {
+              has: page.locator('.service-row__reason[data-state="error"]'),
+            });
+            for (const row of await errored.all()) {
+              await expect(row.locator(".ui-btn--secondary")).toHaveCount(1);
+            }
+            if (state === "tunnels--why") {
+              const button = (testId: string) => page.locator(`${id(testId)}.ui-btn--secondary`);
+              await expect(button("tunnel-edit-connection-db")).toBeVisible();
+              await expect(button("tunnel-review-key-key")).toBeVisible();
+              await expect(button("tunnel-edit-port-web")).toBeVisible();
+              // Nothing the user changes helps a silent server: Retry stays.
+              await expect(button("tunnel-retry-silent")).toBeVisible();
+            }
+          }
           const over = /--(hover|menu|tooltip|stop|delete)$/.test(state);
           await shot(page, state, id("services-sidebar"), over);
         });
@@ -1452,7 +1470,7 @@ for (const viewport of WINDOWS) {
               over = true;
               break;
             case "services--open-connections":
-            case "services--open-connections-why":
+            case "services--open-connections-why": {
               if (!(await page.locator(id("services-open-connections")).isVisible())) {
                 await page.locator(id("services-more")).click();
               }
@@ -1460,8 +1478,17 @@ for (const viewport of WINDOWS) {
               await page.locator(id("open-connections-services-section")).waitFor();
               await settle(page);
               expect.soft(await page.evaluate(openConnectionsProblems), state).toEqual([]);
+              // #7874: every service row has one bordered button, the fix before Retry.
+              const services = page.locator(id("open-connections-services-section"));
+              const serviceRows = services.locator(".oc-row", {
+                has: page.locator(".oc-row__remedies"),
+              });
+              for (const row of await serviceRows.all()) {
+                expect.soft(await row.locator(".ui-btn--secondary").count(), state).toBe(1);
+              }
               over = true;
               break;
+            }
             case "services--quit":
               await page.evaluate(() => {
                 const store = window.__visual.store.getState() as unknown as {
