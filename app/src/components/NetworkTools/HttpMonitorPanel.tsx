@@ -33,7 +33,7 @@ import {
   draftFromMonitor,
   type HttpMonitorDraft,
 } from "./httpMonitorDraft";
-import { useMonitorEditRequest } from "./monitorEditRequest";
+import { useMonitorEditRequest, type MonitorEditKind } from "./monitorEditRequest";
 import { useMonitorShowRequest } from "./monitorShowRequest";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { savedStatusNow } from "./httpMonitorSaved";
@@ -337,7 +337,7 @@ export function HttpMonitorPanel() {
   );
 
   const handleEdit = useCallback(
-    (id: string, kind: "edit" | "repair" = "edit") => {
+    (id: string, kind: MonitorEditKind = "edit") => {
       const monitor = monitors.find((m) => m.config.id === id);
       if (monitor) loadIntoForm(kind, monitor);
     },
