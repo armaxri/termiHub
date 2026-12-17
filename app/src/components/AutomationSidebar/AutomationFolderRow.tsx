@@ -11,7 +11,6 @@ import type { AutomationFolder } from "@/types/generated/AutomationFolder";
 import { findMatchRange } from "@/utils/connectionSearch";
 import type { FolderTreeFilter } from "@/utils/folderTree";
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
-import { reorderKeyShortcuts } from "@/hooks/useListReorder";
 import {
   AUTOMATION_FOLDER_DRAG_TYPE,
   AUTOMATION_FOLDER_DROP_TYPE,
@@ -123,7 +122,7 @@ export function AutomationFolderRow({
           count={expanded ? undefined : count}
           countLabel={automationCountLabel}
           onClick={(e) => onToggle(folder.id, e.altKey)}
-          aria-keyshortcuts={`${treeRowKeyShortcuts({ rename: true, delete: true })} ${reorderKeyShortcuts()}`}
+          aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
         />
       </ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={subfolderMenu.onCloseAutoFocus}>

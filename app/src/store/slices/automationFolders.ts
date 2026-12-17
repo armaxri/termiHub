@@ -70,17 +70,20 @@ type Set = (partial: Partial<AutomationFoldersState & { automations: Automation[
 
 /** The automation folder actions, given the slice's `set` and `get`. */
 export function automationFolderActions(set: Set, get: () => FolderStore): AutomationFoldersState {
+  /** What a failed change shows: its own `toast.failure`, with a title written out. */
+  type ShowFailure = (err: unknown) => void;
+
   /** Reload what is stored after a failed change, and say what failed. */
-  const failed = (what: string, err: unknown) => {
-    frontendLog("app_store", `${what}: ${errorMessage(err)}`);
-    toast.failure({ title: what, reason: err });
+  const failed = (err: unknown, show: ShowFailure) => {
+    frontendLog("app_store", `Automation folder change failed: ${errorMessage(err)}`);
+    show(err);
     void get().loadAutomations();
   };
 
   /** Show `folders` at once and store them. */
-  const storeFolders = (folders: AutomationFolder[], what: string): Promise<void> => {
+  const storeFolders = (folders: AutomationFolder[], show: ShowFailure): Promise<void> => {
     set({ automationFolders: folders });
-    return apiSaveFolders(folders).catch((err: unknown) => failed(what, err));
+    return apiSaveFolders(folders).catch((err: unknown) => failed(err, show));
   };
 
   const runMove = (folderId: string, placement: FolderPlacement, offerUndo: boolean): void => {
@@ -95,9 +98,8 @@ export function automationFolderActions(set: Set, get: () => FolderStore): Autom
       toast.failure({ title: `Couldn't move “${folder.name}”`, reason: refusal });
       return;
     }
-    void storeFolders(
-      placeFolder(folders, folderId, placement),
-      `Couldn't move folder “${folder.name}”`
+    void storeFolders(placeFolder(folders, folderId, placement), (err) =>
+      toast.failure({ title: `Couldn't move folder “${folder.name}”`, reason: err })
     ).then(() => {
       if (!offerUndo) return;
       showUndoToast(`Moved “${folder.name}”`, {
@@ -111,7 +113,9 @@ export function automationFolderActions(set: Set, get: () => FolderStore): Autom
     const folders = get().automationFolders.map((f) =>
       ids.has(f.id) ? { ...f, isExpanded: expanded(f) } : f
     );
-    void storeFolders(folders, "Couldn't remember the folder state");
+    void storeFolders(folders, (err) =>
+      toast.failure({ title: "Couldn't remember the folder state", reason: err })
+    );
   };
 
   return {
@@ -130,14 +134,16 @@ export function automationFolderActions(set: Set, get: () => FolderStore): Autom
       const id = newId("automation-folder");
       await storeFolders(
         [...get().automationFolders, { id, name, parentId, isExpanded: true }],
-        `Couldn't create folder “${name}”`
+        (err) => toast.failure({ title: `Couldn't create folder “${name}”`, reason: err })
       );
       return id;
     },
 
     updateAutomationFolder: (folder) => {
       const folders = get().automationFolders.map((f) => (f.id === folder.id ? folder : f));
-      void storeFolders(folders, `Couldn't rename folder “${folder.name}”`);
+      void storeFolders(folders, (err) =>
+        toast.failure({ title: `Couldn't rename folder “${folder.name}”`, reason: err })
+      );
     },
 
     toggleAutomationFolder: (folderId) => setExpanded(new Set([folderId]), (f) => !f.isExpanded),
@@ -165,8 +171,10 @@ export function automationFolderActions(set: Set, get: () => FolderStore): Autom
       );
       const byId = new Map(automations.map((a) => [a.id, a]));
       set({ automations: ids.map((id) => byId.get(id) as Automation) });
-      void storeFolders(folders, "Couldn't sort by name");
-      apiReorderAutomations(ids).catch((err: unknown) => failed("Couldn't sort by name", err));
+      const sortFailed: ShowFailure = (err) =>
+        toast.failure({ title: "Couldn't sort by name", reason: err });
+      void storeFolders(folders, sortFailed);
+      apiReorderAutomations(ids).catch((err: unknown) => failed(err, sortFailed));
     },
 
     moveAutomationsToFolder: (automationIds, folderId) => {
@@ -184,11 +192,10 @@ export function automationFolderActions(set: Set, get: () => FolderStore): Autom
         moving.map((a) => a.id),
         folderId
       ).catch((err: unknown) =>
-        failed(
+        failed(err, () =>
           moving.length === 1
-            ? `Couldn't move “${moving[0].name}”`
-            : `Couldn't move ${moving.length} automations`,
-          err
+            ? toast.failure({ title: `Couldn't move “${moving[0].name}”`, reason: err })
+            : toast.failure({ title: `Couldn't move ${moving.length} automations`, reason: err })
         )
       );
     },

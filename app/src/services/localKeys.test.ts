@@ -21,6 +21,7 @@ const DOCS = resolve(SRC, "..", "..", "docs", "keyboard-shortcuts.md");
  * declares keys must be added here — with its keys in `localKeys.ts` (#6597).
  */
 const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
+  "components/AutomationSidebar/AutomationFolderRow.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentConnectionItem.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentFolderNode.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentHeader.tsx": ["treeRow"],
