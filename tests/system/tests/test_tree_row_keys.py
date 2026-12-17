@@ -7,8 +7,9 @@ the same keys into the built app on macOS, Windows and Linux:
 
 * **Shift+F10 / the ContextMenu key** open the focused row's context menu, and
   Escape closes it and gives focus back to the row.
-* **F2** opens a connection's (or an agent's) editor tab, and starts the inline
-  rename on a folder, which Enter commits and Escape cancels.
+* **F2** starts the inline rename on a connection (#7966) and on a folder,
+  which Enter commits and Escape cancels; on an agent's header it opens the
+  agent's editor.
 * **Delete** opens the delete confirm. Cancel keeps the row and gives focus
   back to it; confirming deletes it, and for a folder the Undo toast restores it.
 
@@ -55,6 +56,8 @@ CONFIRM_DIALOG = "confirm-delete-dialog"
 CONFIRM_CANCEL = "confirm-delete-cancel"
 CONFIRM_DELETE = "confirm-delete-confirm"
 RENAME_INPUT = "inline-folder-name-input"
+#: The shared inline rename field of a connection row (#7966).
+CONNECTION_RENAME_INPUT = "inline-rename-input"
 FOLDER_UNDO_TOAST = "folder-delete-undo-toast"
 #: The toast's Undo button: ``showUndoToast`` tags it ``<toast testid>-undo``.
 FOLDER_UNDO = f"{FOLDER_UNDO_TOAST}-undo"
@@ -65,7 +68,9 @@ UNDO_WINDOW_S = 10
 MENU_KEYS = [("F10", True), ("ContextMenu", False)]
 
 
-class TestTreeRowKeys(TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, SystemTest):
+class TestTreeRowKeys(
+    TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, SystemTest
+):
     """One app for the suite; each test makes its own rows."""
 
     # The first store read of a fresh app can outlast the 10 s bridge default
@@ -99,7 +104,9 @@ class TestTreeRowKeys(TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, Sys
         self.driver.os_input_probe(reset=True)
         self.driver.press_key("Shift")
         events = self.driver.os_input_probe()["events"]
-        keydowns = [e for e in events if e.get("type") == "keydown" and e.get("key") == "Shift"]
+        keydowns = [
+            e for e in events if e.get("type") == "keydown" and e.get("key") == "Shift"
+        ]
         return keydowns[-1].get("testId") if keydowns else None
 
     def wait_focus_on(self, testid: str, *, what: str) -> None:
@@ -133,7 +140,9 @@ class TestTreeRowKeys(TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, Sys
 
     def agent_row(self, name: str) -> str:
         """Save a remote agent (never connected); the testid of its header row."""
-        agent = self.create_remote_agent(name, host="127.0.0.1", port=1, username="nobody")
+        agent = self.create_remote_agent(
+            name, host="127.0.0.1", port=1, username="nobody"
+        )
         row = self.agent_header_testid(agent["id"])
         self.wait(lambda: self.driver.exists(row), what=f"the {name!r} agent row")
         return row
@@ -144,17 +153,30 @@ class TestTreeRowKeys(TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, Sys
             label = f"{'Shift+' if shift else ''}{key}"
             assert not self.driver.exists(sentinel), f"a menu is open before {label}"
             self.driver.press_key(key, row, shift=shift)
-            self.wait(lambda: self.driver.exists(sentinel), what=f"{label} to open the row menu")
+            self.wait(
+                lambda: self.driver.exists(sentinel),
+                what=f"{label} to open the row menu",
+            )
             self.driver.press_key("Escape")
-            self.wait(lambda: not self.driver.exists(sentinel), what="Escape to close the menu")
-            self.wait_focus_on(row, what=f"focus back on the row after the {label} menu")
+            self.wait(
+                lambda: not self.driver.exists(sentinel),
+                what="Escape to close the menu",
+            )
+            self.wait_focus_on(
+                row, what=f"focus back on the row after the {label} menu"
+            )
 
     def grade_delete_cancel(self, row: str) -> None:
         """Delete opens the confirm; Cancel keeps the row and focuses it again."""
         self.driver.press_key("Delete", row)
-        self.wait(lambda: self.driver.exists(CONFIRM_DIALOG), what="Delete to open the confirm")
+        self.wait(
+            lambda: self.driver.exists(CONFIRM_DIALOG),
+            what="Delete to open the confirm",
+        )
         self.driver.click(CONFIRM_CANCEL)
-        self.wait(lambda: not self.driver.exists(CONFIRM_DIALOG), what="the confirm to close")
+        self.wait(
+            lambda: not self.driver.exists(CONFIRM_DIALOG), what="the confirm to close"
+        )
         assert self.driver.exists(row), "Cancel removed the row"
         self.wait_focus_on(row, what="focus back on the row after Cancel")
 
@@ -163,16 +185,50 @@ class TestTreeRowKeys(TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, Sys
         row = self.connection_row(unique_name("keys-menu"))
         self.grade_menu_keys(row, CTX_CONNECTION_CONNECT)
 
-    def test_connection_row_f2_opens_editor(self):
+    def test_connection_row_f2_renames_in_place(self):
         name = unique_name("keys-f2")
         row = self.connection_row(name)
         self.close_all_tabs()
+
+        # Escape cancels: the name stays, no editor opens, focus is back on the row.
         self.driver.press_key("F2", row)
-        self.wait(lambda: self.find_tab(f"Edit: {name}") is not None, what="F2 to open the editor")
         self.wait(
-            lambda: self.driver.get_value(self.EDITOR_NAME) == name,
-            what="the editor to show the connection",
+            lambda: self.driver.exists(CONNECTION_RENAME_INPUT),
+            what="F2 to start the rename",
         )
+        assert self.driver.get_value(CONNECTION_RENAME_INPUT) == name
+        assert self.tab_count() == 0, "F2 on a connection opened a tab"
+        self.driver.type(CONNECTION_RENAME_INPUT, name + "-nope")
+        self.driver.press_key("Escape", CONNECTION_RENAME_INPUT)
+        self.wait(
+            lambda: not self.driver.exists(CONNECTION_RENAME_INPUT),
+            what="Escape to end the rename",
+        )
+        assert self.find_connection(name) is not None
+        assert self.find_connection(name + "-nope") is None
+        self.wait_focus_on(row, what="focus back on the connection after Escape")
+
+        # Enter commits: the connection is renamed (and re-keyed), focus follows it.
+        renamed = name + "-renamed"
+        self.driver.press_key("F2", row)
+        self.wait(
+            lambda: self.driver.exists(CONNECTION_RENAME_INPUT),
+            what="F2 to start the rename again",
+        )
+        self.driver.type(CONNECTION_RENAME_INPUT, renamed)
+        self.driver.press_key("Enter", CONNECTION_RENAME_INPUT)
+        self.wait(
+            lambda: not self.driver.exists(CONNECTION_RENAME_INPUT),
+            what="Enter to end the rename",
+        )
+        conn = self.require_stable_connection(renamed)
+        self.wait(lambda: self.find_connection(name) is None, what="the old name to go")
+        new_row = connection_item_testid(conn["id"])
+        self.wait(
+            lambda: self.driver.exists(new_row), what="the renamed connection row"
+        )
+        self.wait_focus_on(new_row, what="focus on the renamed connection row")
+        assert self.tab_count() == 0, "renaming a connection opened a tab"
 
     def test_connection_row_delete_confirm(self):
         name = unique_name("keys-del")
@@ -183,7 +239,9 @@ class TestTreeRowKeys(TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, Sys
         self.driver.press_key("Delete", row)
         self.wait(lambda: self.driver.exists(CONFIRM_DELETE), what="the confirm, again")
         self.driver.click(CONFIRM_DELETE)
-        self.wait(lambda: self.find_connection(name) is None, what="the connection to go")
+        self.wait(
+            lambda: self.find_connection(name) is None, what="the connection to go"
+        )
 
     # ── folder row ──────────────────────────────────────────────────────────────
     def test_folder_row_menu_keys(self):
@@ -196,12 +254,17 @@ class TestTreeRowKeys(TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, Sys
 
         # Escape cancels: the name stays, focus is back on the row.
         self.driver.press_key("F2", row)
-        self.wait(lambda: self.driver.exists(RENAME_INPUT), what="F2 to start the rename")
+        self.wait(
+            lambda: self.driver.exists(RENAME_INPUT), what="F2 to start the rename"
+        )
         assert self.driver.get_value(RENAME_INPUT) == name
         assert self.tab_count() == 0, "F2 on a folder opened a tab"
         self.driver.type(RENAME_INPUT, name + "-nope")
         self.driver.press_key("Escape", RENAME_INPUT)
-        self.wait(lambda: not self.driver.exists(RENAME_INPUT), what="Escape to end the rename")
+        self.wait(
+            lambda: not self.driver.exists(RENAME_INPUT),
+            what="Escape to end the rename",
+        )
         assert self.find_folder(name) is not None
         assert self.find_folder(name + "-nope") is None
         self.wait_focus_on(row, what="focus back on the folder after Escape")
@@ -209,10 +272,15 @@ class TestTreeRowKeys(TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, Sys
         # Enter commits: the folder is renamed (and re-keyed), focus follows it.
         renamed = name + "-renamed"
         self.driver.press_key("F2", row)
-        self.wait(lambda: self.driver.exists(RENAME_INPUT), what="F2 to start the rename again")
+        self.wait(
+            lambda: self.driver.exists(RENAME_INPUT),
+            what="F2 to start the rename again",
+        )
         self.driver.type(RENAME_INPUT, renamed)
         self.driver.press_key("Enter", RENAME_INPUT)
-        self.wait(lambda: not self.driver.exists(RENAME_INPUT), what="Enter to end the rename")
+        self.wait(
+            lambda: not self.driver.exists(RENAME_INPUT), what="Enter to end the rename"
+        )
 
         def settled():
             folder = self.find_folder(renamed)
@@ -242,7 +310,9 @@ class TestTreeRowKeys(TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, Sys
         self.wait(lambda: not self.driver.exists(row), what="the folder row to go")
         self.wait(lambda: self.driver.exists(FOLDER_UNDO), what="the Undo toast")
         self.driver.click(FOLDER_UNDO)
-        self.wait(lambda: self.driver.exists(row), what="Undo to bring the folder row back")
+        self.wait(
+            lambda: self.driver.exists(row), what="Undo to bring the folder row back"
+        )
         # Undo dropped the delete: the folder is still saved after the window.
         time.sleep(UNDO_WINDOW_S + 1)
         assert self.find_folder(name) is not None, "the undone delete was committed"
@@ -258,8 +328,10 @@ class TestTreeRowKeys(TabsUi, SidebarUi, SettingsUi, AgentUi, ConnectionsUi, Sys
 
         self.driver.press_key("F2", row)
         self.wait(
-            lambda: self.driver.exists(self.EDITOR_NAME)
-            and self.driver.get_value(self.EDITOR_NAME) == name,
+            lambda: (
+                self.driver.exists(self.EDITOR_NAME)
+                and self.driver.get_value(self.EDITOR_NAME) == name
+            ),
             what="F2 to open the agent's editor",
         )
         self.close_all_tabs()
