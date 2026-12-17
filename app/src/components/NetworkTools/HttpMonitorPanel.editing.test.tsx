@@ -134,7 +134,8 @@ describe("HttpMonitorPanel — one editing meaning (#6341)", () => {
     // The displayed monitor's Stop sits with its checks, outside the form.
     const stop = q("http-monitor-stop");
     expect(stop).not.toBeNull();
-    expect(q("http-monitor-editor")?.contains(stop)).toBe(false);
+    // The form is folded after the save (#7999), so Stop cannot be part of it.
+    expect(q("http-monitor-editor")).toBeNull();
     expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
     // Nothing labelled a bare "Start" besides the saved entry's own.
     const starts = [...container.querySelectorAll("button")].filter(
