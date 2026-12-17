@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { Activity, HardDrive, Plus, Server, Square } from "lucide-react";
-import { MiddleEllipsis, ServiceCounts } from "@/components/ServiceListItem";
+import { ServiceCounts } from "@/components/ServiceListItem";
+import { SidebarListItem } from "@/components/SidebarListItem";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { useSidebarSections } from "@/components/Sidebar/sidebarSections";
@@ -14,7 +15,6 @@ import {
   StatusDot,
   rowClassName,
   toast,
-  Tooltip,
 } from "@/components/ui";
 import type { InlineRenameInputProps, ToolbarMenuEntry } from "@/components/ui";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
@@ -654,27 +654,27 @@ function AgentHeader({ row, onConnect, onKeepAll, rowRef, rowProps }: AgentHeade
     if (e.key === "Enter" || e.key === " ") e.stopPropagation();
   };
   return (
-    <Tooltip content={agentTooltip(own, pending).join(" · ")} side="right">
-      <div
-        ref={rowRef}
-        {...rowProps}
-        className={`${rowClassName()} services-sidebar__agent`}
-        data-testid={`service-agent-${row.agentId}`}
-      >
-        <span className="services-sidebar__agent-head">
-          <HardDrive size={ICON_SIZE.xs} aria-hidden="true" />
-          <span className="services-sidebar__agent-name">
-            <MiddleEllipsis text={row.name} />
-          </span>
-          <span
-            className="services-sidebar__group-count"
-            data-testid={`service-agent-count-${row.agentId}`}
-          >
-            <span className="services-sidebar__agent-state">{t("service.agent.offline")}</span>
-            {" · "}
-            {agentCount(own.length)}
-          </span>
+    // The shared row (#7916): a SidebarListItem like every other row of the list.
+    <SidebarListItem
+      ref={rowRef}
+      {...rowProps}
+      className="services-sidebar__agent"
+      testId={`service-agent-${row.agentId}`}
+      status={<HardDrive size={ICON_SIZE.xs} aria-hidden="true" />}
+      name={row.name}
+      tooltip={agentTooltip(own, pending)}
+      nameSuffix={
+        <span
+          className="services-sidebar__group-count"
+          data-testid={`service-agent-count-${row.agentId}`}
+        >
+          <span className="services-sidebar__agent-state">{t("service.agent.offline")}</span>
+          {" · "}
+          {agentCount(own.length)}
         </span>
+      }
+      actions={null}
+      details={
         <span className="services-sidebar__agent-text">
           <span data-testid={`service-agent-note-${row.agentId}`}>{agentNote(own, pending)}</span>{" "}
           <button
@@ -707,8 +707,8 @@ function AgentHeader({ row, onConnect, onKeepAll, rowRef, rowProps }: AgentHeade
             </>
           )}
         </span>
-      </div>
-    </Tooltip>
+      }
+    />
   );
 }
 
