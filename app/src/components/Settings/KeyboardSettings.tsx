@@ -2,7 +2,6 @@ import { useState, useCallback, useEffect, useMemo } from "react";
 import { RotateCcw, Download } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
-import { useProjectedSettings } from "@/store/useProjectedSettings";
 import {
   KeyCombo,
   KeyBinding,
@@ -24,7 +23,6 @@ import {
   isValidModifierOnlyCombo,
   releaseBindingFrom,
   onOverridesReplaced,
-  modKeyAccelerator,
 } from "@/services/keybindings";
 import {
   modifierOnlyRecordingInstructions,
@@ -38,20 +36,8 @@ import {
 import { KeybindingRow, type RecordRejection, type RowNotice } from "./KeybindingRow";
 import { serializeKeybindings, parseKeybindingEnvelope } from "@/services/keybindingIo";
 import { exportCheatSheet } from "@/utils/cheatSheetPdf";
-import {
-  Button,
-  Checkbox,
-  ConfirmDialog,
-  Field,
-  Select,
-  Toggle,
-  SearchInput,
-  type SelectOption,
-} from "@/components/ui";
-import { isMac } from "@/utils/platform";
-import type { CommandKeyMode } from "@/components/RemoteDesktop/keyboardInput";
-import { SettingsField } from "./SettingsField";
-import { selectDefault, switchDefault } from "./settingDefault";
+import { Button, Checkbox, ConfirmDialog, Field, SearchInput } from "@/components/ui";
+import { hasVisibleKeyboardField, KeyboardBehaviourFields } from "./KeyboardBehaviourFields";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { customBindingCount, restoreKeybindings } from "./restoreKeybindings";
 import { orderKeyPairs, pairKeyNote, settingsRowLabel } from "./keybindingPairs";
@@ -65,12 +51,6 @@ import { containsEveryWord, searchWords } from "./settingsRegistry";
 import { SHORTCUT_CATEGORY_LABELS } from "./shortcutSearch";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-/** What the ⌘ Command key sends to a remote desktop on macOS (#6930). */
-const COMMAND_KEY_OPTIONS: SelectOption[] = [
-  { value: "ctrl", label: "Ctrl (⌘C copies, ⌘V pastes)" },
-  { value: "meta", label: "Windows key" },
-];
-
 /**
  * Searchable text of a keybinding: its label, action id, category, and its
  * currently-effective combo string. Module-level so the {@link useListFilter}
@@ -152,7 +132,6 @@ export function KeyboardSettings({
   // still list every platform for sharing.
   const [cheatSheetAllPlatforms, setCheatSheetAllPlatforms] = useState(false);
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
-  const settings = useProjectedSettings();
 
   // Force re-render when overrides change
   const [, forceRender] = useState(0);
@@ -243,39 +222,6 @@ export function KeyboardSettings({
       });
     });
   }, [importKeybindingsFromFile, confirmReplace, replaceOverrides]);
-
-  const passthroughEnabled = settings.terminalKeyPassthrough !== false;
-  const handleTogglePassthrough = useCallback(() => {
-    updateSettingsWith((s) => ({ ...s, terminalKeyPassthrough: !passthroughEnabled }));
-  }, [passthroughEnabled, updateSettingsWith]);
-
-  const editorDelegationEnabled = settings.editorShortcutDelegation !== false;
-  const handleToggleEditorDelegation = useCallback(() => {
-    updateSettingsWith((s) => ({ ...s, editorShortcutDelegation: !editorDelegationEnabled }));
-  }, [editorDelegationEnabled, updateSettingsWith]);
-
-  const commandKey: CommandKeyMode = settings.remoteDesktopCommandKey ?? "ctrl";
-  // Each reset stores "unset", so the setting follows its default again (#7897).
-  const passthroughDefault = switchDefault(settings.terminalKeyPassthrough, true, () => {
-    void updateSettingsWith((s) => ({ ...s, terminalKeyPassthrough: undefined }));
-  });
-  const editorDelegationDefault = switchDefault(settings.editorShortcutDelegation, true, () => {
-    void updateSettingsWith((s) => ({ ...s, editorShortcutDelegation: undefined }));
-  });
-  const commandKeyDefault = selectDefault(
-    settings.remoteDesktopCommandKey,
-    "ctrl",
-    COMMAND_KEY_OPTIONS,
-    () => {
-      void updateSettingsWith((s) => ({ ...s, remoteDesktopCommandKey: undefined }));
-    }
-  );
-  const handleCommandKeyChange = useCallback(
-    (value: string) => {
-      updateSettingsWith((s) => ({ ...s, remoteDesktopCommandKey: value as CommandKeyMode }));
-    },
-    [updateSettingsWith]
-  );
 
   const handleResetOne = useCallback(
     (binding: KeyBinding) => {
@@ -414,8 +360,16 @@ export function KeyboardSettings({
     [persistOverrides, bindings]
   );
 
-  const show = !visibleFields || visibleFields.has("keybindings");
-  if (!show) return null;
+  // A search that matches only the switches above the table shows just those.
+  if (visibleFields && !visibleFields.has("keybindings")) {
+    if (!hasVisibleKeyboardField(visibleFields)) return null;
+    return (
+      <div className="settings-panel__category">
+        <SettingsSectionHeading>Keyboard shortcuts</SettingsSectionHeading>
+        <KeyboardBehaviourFields visibleFields={visibleFields} />
+      </div>
+    );
+  }
 
   const groupedBindings = CATEGORY_ORDER.map((cat) => ({
     category: cat,
@@ -438,46 +392,7 @@ export function KeyboardSettings({
         />
       </div>
 
-      <div className="settings-form">
-        <SettingsField
-          label="Pass through shell keys when terminal is focused"
-          hint={
-            "Common shell, tmux, vim, and SSH keys (Ctrl+letter, Ctrl+\\, Alt+letter) are sent to the terminal instead of triggering an app shortcut while a terminal pane has focus."
-          }
-          defaultState={passthroughDefault}
-        >
-          <Toggle
-            checked={passthroughEnabled}
-            onCheckedChange={handleTogglePassthrough}
-            data-testid="keyboard-settings-passthrough"
-          />
-        </SettingsField>
-        <SettingsField
-          label="Let editor tabs handle their own editing shortcuts"
-          hint={`When on, shortcuts like Find (${modKeyAccelerator("F")}), Replace, and Select All go to the focused editor or input instead of the global app while an editor tab is active.`}
-          defaultState={editorDelegationDefault}
-        >
-          <Toggle
-            checked={editorDelegationEnabled}
-            onCheckedChange={handleToggleEditorDelegation}
-            data-testid="keyboard-settings-editor-delegation"
-          />
-        </SettingsField>
-        {isMac() && (
-          <SettingsField
-            label="⌘ Command key in remote desktops sends"
-            hint="Ctrl makes ⌘C, ⌘V, ⌘A and ⌘Z copy, paste, select all and undo on a Windows remote. With Ctrl, the remote desktop toolbar has a Send Windows key button."
-            defaultState={commandKeyDefault}
-          >
-            <Select
-              data-testid="keyboard-settings-remote-command-key"
-              value={commandKey}
-              onChange={handleCommandKeyChange}
-              options={COMMAND_KEY_OPTIONS}
-            />
-          </SettingsField>
-        )}
-      </div>
+      <KeyboardBehaviourFields />
 
       <div
         className="sr-only"

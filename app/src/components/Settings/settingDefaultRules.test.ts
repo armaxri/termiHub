@@ -117,4 +117,60 @@ describe("settingDefaultRules (#7920)", () => {
     });
     expect(state).toMatchObject({ isDefault: false, defaultText: "Block", onReset: reset });
   });
+
+  it("reads the file-manager integration's fallback and new-window defaults (#7925)", () => {
+    const si = (patch: Partial<NonNullable<AppSettings["shellIntegration"]>>) => ({
+      ...FRESH,
+      shellIntegration: {
+        entries: [],
+        fallback: "picker" as const,
+        openInNewWindow: false,
+        registered: false,
+        linuxFileManagers: { nautilus: false, kde: false, thunar: false },
+        firstLaunchBannerDismissed: false,
+        ...patch,
+      },
+    });
+    expect(isSettingAtDefault("shellIntegrationFallback", si({}), MAC)).toBe(true);
+    expect(
+      isSettingAtDefault("shellIntegrationFallback", si({ fallback: "systemDefaultShell" }), MAC)
+    ).toBe(false);
+    expect(isSettingAtDefault("shellIntegrationNewWindow", si({}), MAC)).toBe(true);
+    expect(
+      isSettingAtDefault("shellIntegrationNewWindow", si({ openInNewWindow: true }), MAC)
+    ).toBe(false);
+  });
+
+  it("reads the keyboard switches and the macOS-only command key (#7925)", () => {
+    expect(isSettingAtDefault("terminalKeyPassthrough", FRESH, MAC)).toBe(true);
+    expect(
+      isSettingAtDefault("terminalKeyPassthrough", { ...FRESH, terminalKeyPassthrough: false }, MAC)
+    ).toBe(false);
+    expect(
+      isSettingAtDefault(
+        "editorShortcutDelegation",
+        { ...FRESH, editorShortcutDelegation: false },
+        MAC
+      )
+    ).toBe(false);
+    const meta = { ...FRESH, remoteDesktopCommandKey: "meta" as const };
+    expect(isSettingAtDefault("remoteDesktopCommandKey", meta, MAC)).toBe(false);
+    // The select only shows on macOS, so elsewhere it is never listed as changed.
+    expect(isSettingAtDefault("remoteDesktopCommandKey", meta, LINUX)).toBe(true);
+  });
+
+  it("follows stop-when-idle only while termiHub provides the X server (#7925)", () => {
+    const off = { ...FRESH, stopXServerWhenIdle: false };
+    // Not provided on Linux by default: the switch shows off with no marker.
+    expect(isSettingAtDefault("stopXServerWhenIdle", off, LINUX)).toBe(true);
+    expect(isSettingAtDefault("stopXServerWhenIdle", off, WINDOWS)).toBe(false);
+  });
+
+  it("names the default shell by the text the page passes (#7925)", () => {
+    const state = registeredDefaultState("defaultShell", FRESH, () => {}, {
+      defaultText: "zsh",
+      ctx: MAC,
+    });
+    expect(state).toMatchObject({ isDefault: true, defaultText: "zsh" });
+  });
 });

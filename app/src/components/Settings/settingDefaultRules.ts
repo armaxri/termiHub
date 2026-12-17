@@ -28,6 +28,7 @@ import {
   defaultHighlightingConfig,
 } from "@/services/syntaxHighlightingConfig";
 import type { SettingDefaultState } from "./settingDefault";
+import { defaultShellIntegrationSettings } from "./shellIntegrationEntries";
 
 /** What a default can depend on besides the settings themselves. */
 export interface SettingDefaultContext {
@@ -103,6 +104,25 @@ export const DEFAULT_FILE_LOG_LEVEL: NonNullable<AppSettings["fileLogLevel"]> = 
 export const DEFAULT_RESTORE_LAST_SESSION_MODE = "ask";
 
 const cursorBlink = valueRule("cursorBlink", true);
+
+/** Whether termiHub provides the X server: stored, or this platform's default. */
+function providesXServer(settings: AppSettings, ctx: SettingDefaultContext): boolean {
+  return settings.provideXServerAutomatically ?? ctx.platform === "windows";
+}
+
+/** The file-manager integration's defaults, mirrored from the backend. */
+const SHELL_INTEGRATION_DEFAULTS = defaultShellIntegrationSettings();
+
+/** A file-manager integration field that follows its default while unset or equal to it. */
+function shellIntegrationRule<K extends "fallback" | "openInNewWindow">(
+  key: K
+): SettingDefaultRule {
+  const defaultValue = SHELL_INTEGRATION_DEFAULTS[key];
+  return {
+    isDefault: (settings) => followsDefault(settings.shellIntegration?.[key], defaultValue),
+    defaultValue: () => defaultValue,
+  };
+}
 const linuxDefault = (ctx: SettingDefaultContext) => ctx.platform === "linux";
 
 /**
@@ -152,6 +172,18 @@ export const SETTING_DEFAULT_RULES = {
   a11yCursorBlink: cursorBlink,
   interfaceZoom: unsetRule("interfaceZoom"),
   strongerTerminalContrast: valueRule("strongerTerminalContrast", false),
+  // File-manager integration
+  shellIntegrationFallback: shellIntegrationRule("fallback"),
+  shellIntegrationNewWindow: shellIntegrationRule("openInNewWindow"),
+  // Keyboard
+  terminalKeyPassthrough: valueRule("terminalKeyPassthrough", true),
+  editorShortcutDelegation: valueRule("editorShortcutDelegation", true),
+  remoteDesktopCommandKey: {
+    // The select only shows on macOS, so elsewhere it never counts as changed.
+    isDefault: (settings, ctx) =>
+      ctx.platform !== "macos" || followsDefault(settings.remoteDesktopCommandKey, "ctrl"),
+    defaultValue: () => "ctrl",
+  },
   // Sessions
   restoreLastSessionOnStartup: {
     // The legacy boolean resolves to "always" or "never" while no mode is stored.
@@ -180,7 +212,13 @@ export const SETTING_DEFAULT_RULES = {
     "provideXServerAutomatically",
     (ctx) => ctx.platform === "windows"
   ),
-  stopXServerWhenIdle: valueRule("stopXServerWhenIdle", true),
+  stopXServerWhenIdle: {
+    // While termiHub does not provide the X server the switch shows off with no
+    // marker, so it does not count as changed either.
+    isDefault: (settings, ctx) =>
+      !providesXServer(settings, ctx) || followsDefault(settings.stopXServerWhenIdle, true),
+    defaultValue: () => true,
+  },
   // Monitoring
   powerMonitoring: valueRule("powerMonitoringEnabled", true),
   monitorLocalShells: valueRule("monitorLocalShells", false),
@@ -208,7 +246,6 @@ export const SETTINGS_WITHOUT_DEFAULT: readonly string[] = [
   "a11yTheme",
   "shellIntegrationRegistration",
   "shellIntegrationEntries",
-  "shellIntegrationFallback",
   "shellIntegrationLinux",
   "keybindings",
   "credentialStorageMode",

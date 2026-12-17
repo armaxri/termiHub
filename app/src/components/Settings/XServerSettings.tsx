@@ -2,7 +2,7 @@ import { AppSettings } from "@/types/connection";
 import { getPlatform, type Platform } from "@/utils/platform";
 import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
-import { switchDefault } from "./settingDefault";
+import { registeredDefaultState } from "./settingDefaultRules";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -72,10 +72,11 @@ export function XServerSettings({
           label="Provide X server automatically"
           hint={PROVIDE_X_SERVER_HINTS[platform]}
           hintTestId="settings-provide-x-server-hint"
-          defaultState={switchDefault(
-            settings.provideXServerAutomatically,
-            platform === "windows",
-            () => onChange((prev) => ({ ...prev, provideXServerAutomatically: undefined }))
+          defaultState={registeredDefaultState(
+            "provideXServerAutomatically",
+            settings,
+            () => onChange((prev) => ({ ...prev, provideXServerAutomatically: undefined })),
+            { ctx: { platform } }
           )}
         >
           <Toggle
@@ -102,8 +103,11 @@ export function XServerSettings({
             // beside it would contradict what is shown.
             defaultState={
               provides
-                ? switchDefault(settings.stopXServerWhenIdle, true, () =>
-                    onChange((prev) => ({ ...prev, stopXServerWhenIdle: undefined }))
+                ? registeredDefaultState(
+                    "stopXServerWhenIdle",
+                    settings,
+                    () => onChange((prev) => ({ ...prev, stopXServerWhenIdle: undefined })),
+                    { ctx: { platform } }
                   )
                 : undefined
             }

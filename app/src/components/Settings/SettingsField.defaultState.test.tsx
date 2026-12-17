@@ -7,7 +7,6 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { SettingsField } from "./SettingsField";
 import { Toggle } from "../ui/Toggle";
-import { selectDefault, switchDefault } from "./settingDefault";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -29,7 +28,10 @@ describe("SettingsField defaultState (#7893)", () => {
   it("shows Default at the default, named after the control's test id", () => {
     act(() =>
       root.render(
-        <SettingsField label="Cursor blink" defaultState={switchDefault(undefined, true, vi.fn())}>
+        <SettingsField
+          label="Cursor blink"
+          defaultState={{ isDefault: true, onReset: vi.fn(), defaultText: "on" }}
+        >
           <Toggle checked onCheckedChange={() => {}} data-testid="blink" />
         </SettingsField>
       )
@@ -44,7 +46,10 @@ describe("SettingsField defaultState (#7893)", () => {
     const onReset = vi.fn();
     act(() =>
       root.render(
-        <SettingsField label="Cursor blink" defaultState={switchDefault(false, true, onReset)}>
+        <SettingsField
+          label="Cursor blink"
+          defaultState={{ isDefault: false, onReset, defaultText: "on" }}
+        >
           <Toggle checked={false} onCheckedChange={() => {}} data-testid="blink" />
         </SettingsField>
       )
@@ -54,21 +59,6 @@ describe("SettingsField defaultState (#7893)", () => {
     expect(reset.getAttribute("aria-label")).toBe("Reset cursor blink to the default (on)");
     act(() => reset.click());
     expect(onReset).toHaveBeenCalledTimes(1);
-  });
-
-  it("names a select's default by its option label", () => {
-    const state = selectDefault(
-      "bar",
-      "block",
-      [
-        { value: "block", label: "Block" },
-        { value: "bar", label: "Bar" },
-      ],
-      vi.fn()
-    );
-    expect(state.isDefault).toBe(false);
-    expect(state.defaultText).toBe("Block");
-    expect(selectDefault("block", "block", [], vi.fn()).isDefault).toBe(true);
   });
 
   it("uses an explicit test id over the control's", () => {
