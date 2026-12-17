@@ -169,19 +169,19 @@ pub struct FileEntry {
     /// `name` and `path` then hold a lossy decode (each undecodable byte
     /// becomes U+FFFD), so they do not address the entry: the UI marks it and
     /// disables the actions that would act on it. Set by the local listing
-    /// (the desktop and the agent); the SFTP backend cannot tell yet because
-    /// its library decodes names lossily before termiHub sees them. Omitted
+    /// (the desktop and the agent) and the SFTP backend (#7825). Omitted
     /// from the wire when `false`; `#[serde(default)]` keeps older agents and
     /// persisted JSON without the field deserializing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub undecodable_name: bool,
     /// The entry's full path as raw bytes, when it is not valid UTF-8 (#7824):
-    /// unpadded base64url of the Unix path bytes. Set by the local listing
-    /// and stat on Unix (the desktop and the agent), never on Windows, whose
-    /// names are UTF-16, nor by a remote backend. A request addresses the
-    /// entry by [`raw_path::raw_address`] of it, in place of the lossy
-    /// `path`. Omitted from the wire when `None`; older agents never send it,
+    /// unpadded base64url of the path bytes. Set by the local listing and
+    /// stat on Unix (the desktop and the agent), never for a local entry on
+    /// Windows, whose names are UTF-16; and by SFTP on any desktop, as the
+    /// server names files by bytes (#7825). No other remote backend sets it.
+    /// A request addresses the entry by [`raw_path::raw_address`] of it, in
+    /// place of the lossy `path`. Omitted from the wire when `None`; older agents never send it,
     /// so the UI keeps such an entry's actions disabled there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]

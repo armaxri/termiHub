@@ -55,6 +55,10 @@ mod sftp {
             "SSH error"
         }
 
+        fn unacked_write_window(&self) -> u64 {
+            crate::backends::ssh::sftp_unacked_write_window()
+        }
+
         async fn link(&self) -> Result<Box<dyn EndpointLink>, String> {
             let channel = self
                 .browser

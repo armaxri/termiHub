@@ -100,7 +100,7 @@ describe("RemoteNameGuard — raw names between this computer and an agent", () 
     vi.restoreAllMocks();
   });
 
-  it("still skips a flagged name that carries no bytes (an SFTP listing)", () => {
+  it("still skips a flagged name that carries no bytes (FTP, an older agent)", () => {
     setUserAgent("Mozilla/5.0 (X11; Linux x86_64)");
     const flagged = { ...named("caf�.txt"), undecodableName: true };
     expect(RemoteNameGuard.forLocalDestination().accept(flagged)).toBe(false);

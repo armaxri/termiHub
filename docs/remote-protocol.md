@@ -2451,8 +2451,10 @@ builds a path below such a folder on its bytes: the folder's bytes, `/`, and the
 bytes, given as plain text when the result is valid UTF-8 and as a raw address otherwise. The new path of a rename is an ordinary path, so a rename to a valid UTF-8 name fixes the
 entry. A malformed raw address is refused with `-32012`.
 
-`rawPath` is never sent on Windows, whose names are UTF-16 (a name with an unpaired surrogate is
-flagged `undecodableName` only), nor by a session backend on another host (SSH, Docker, FTP, WSL).
+An agent-hosted SSH session sends `rawPath` too, whatever the agent host's OS, and takes raw
+addresses the same way: its SFTP server names files by bytes. A local `rawPath` is never sent on
+Windows, whose names are UTF-16 (a name with an unpaired surrogate is flagged `undecodableName`
+only), and no other session backend (Docker, FTP, WSL) sends it.
 An agent that predates raw paths sends neither field and fails a raw address on its NUL instead of
 acting on another file; a client sends a raw address only for an entry that carried `rawPath`.
 

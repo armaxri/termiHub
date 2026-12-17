@@ -27,7 +27,9 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use crate::backends::ssh::{ReplacePlan, SftpFileBrowser, SftpTransferChannel};
+use crate::backends::ssh::{
+    sftp_unacked_write_window, ReplacePlan, SftpFileBrowser, SftpTransferChannel,
+};
 use crate::files::copy::run_chunked_copy;
 use tokio::io::AsyncWriteExt;
 use tracing::{debug, warn};
@@ -42,6 +44,7 @@ use super::attempt::{
 };
 use super::mode::{local_mode, refused};
 use super::registry::{TransferHandle, TransferRegistry};
+use super::retry::rewind_unacked;
 use super::state::TransferEvent;
 use super::{ProgressSink, TransferDirection, TransferPhase, CHUNK_SIZE};
 use crate::files::copy::CopyPhase;
@@ -324,6 +327,7 @@ async fn run_attempts(
             apply_partial_gate(cursor, handle, sink, current, partial, BACKEND);
         }
 
+        let started = cursor.offset;
         let progress = Arc::new(AtomicU64::new(cursor.offset));
         let mut reporter = ProgressReporter::new(
             handle.clone(),
@@ -396,7 +400,15 @@ async fn run_attempts(
             SftpTransferError::Ssh,
         )
         .await;
-        cursor.offset = progress.load(Ordering::Relaxed);
+        let reached = progress.load(Ordering::Relaxed);
+        // An upload that failed may have left a hole among its last
+        // pipelined writes (#7825): resume before them.
+        cursor.offset = match (&result, direction) {
+            (Err(_), TransferDirection::Upload) => {
+                rewind_unacked(started, reached, sftp_unacked_write_window())
+            }
+            _ => reached,
+        };
 
         if let Some(outcome) = settle_attempt(
             result,

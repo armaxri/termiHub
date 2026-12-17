@@ -53,6 +53,7 @@ mod sftp_mutation;
 #[cfg(any(test, feature = "ssh-test-support"))]
 pub mod sftp_only_test_server;
 pub mod sftp_ops;
+pub mod sftp_path;
 mod side_session;
 mod terminal_reply;
 pub mod unattended;
@@ -67,7 +68,8 @@ pub use self::exec::{
     EXEC_PROBE_MARKER,
 };
 pub use self::file_browser::{
-    ReplacePlan, SftpAdvancedOps, SftpFileBrowser, SftpTransferChannel, POSIX_RENAME,
+    sftp_unacked_write_window, ReplacePlan, SftpAdvancedOps, SftpFileBrowser, SftpTransferChannel,
+    POSIX_RENAME,
 };
 
 use std::io::Read;

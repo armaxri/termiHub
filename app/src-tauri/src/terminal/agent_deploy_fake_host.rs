@@ -539,10 +539,11 @@ impl russh_sftp::server::Handler for HostSftp {
     async fn open(
         &mut self,
         id: u32,
-        filename: String,
+        filename: russh_sftp::protocol::SftpString,
         pflags: OpenFlags,
         _attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
+        let filename = filename.to_string_lossy().into_owned();
         let path = resolve(&filename);
         {
             let mut st = self.state.lock().expect("host");
@@ -560,10 +561,18 @@ impl russh_sftp::server::Handler for HostSftp {
         self.next_handle += 1;
         let handle = format!("h{}", self.next_handle);
         self.handles.insert(handle.clone(), path);
-        Ok(Handle { id, handle })
+        Ok(Handle {
+            id,
+            handle: handle.into(),
+        })
     }
 
-    async fn close(&mut self, id: u32, handle: String) -> Result<Status, Self::Error> {
+    async fn close(
+        &mut self,
+        id: u32,
+        handle: russh_sftp::protocol::SftpHandle,
+    ) -> Result<Status, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         self.handles.remove(&handle);
         Ok(ok_status(id))
     }
@@ -571,10 +580,11 @@ impl russh_sftp::server::Handler for HostSftp {
     async fn write(
         &mut self,
         id: u32,
-        handle: String,
+        handle: russh_sftp::protocol::SftpHandle,
         offset: u64,
         data: Vec<u8>,
     ) -> Result<Status, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         let cancel = self
             .state
             .lock()
@@ -612,7 +622,12 @@ impl russh_sftp::server::Handler for HostSftp {
         Ok(ok_status(id))
     }
 
-    async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+    async fn stat(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Attrs, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let st = self.state.lock().expect("host");
         let file = st
             .files
@@ -625,11 +640,20 @@ impl russh_sftp::server::Handler for HostSftp {
         Ok(Attrs { id, attrs })
     }
 
-    async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+    async fn lstat(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Attrs, Self::Error> {
         self.stat(id, path).await
     }
 
-    async fn remove(&mut self, id: u32, filename: String) -> Result<Status, Self::Error> {
+    async fn remove(
+        &mut self,
+        id: u32,
+        filename: russh_sftp::protocol::SftpString,
+    ) -> Result<Status, Self::Error> {
+        let filename = filename.to_string_lossy().into_owned();
         let path = resolve(&filename);
         let mut st = self.state.lock().expect("host");
         st.sftp_removes.push(path.clone());
@@ -642,7 +666,12 @@ impl russh_sftp::server::Handler for HostSftp {
             .ok_or(StatusCode::NoSuchFile)
     }
 
-    async fn realpath(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
+    async fn realpath(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Name, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let resolved = if path == "." || path.is_empty() {
             HOME.to_string()
         } else {

@@ -1,22 +1,23 @@
 //! Paths that are not valid UTF-8, carried by their raw bytes (#7824).
 //!
-//! A Unix file name is a byte string, and a listing has to decode it to show
-//! it: a name that is not valid UTF-8 is shown lossily (each undecodable byte
-//! becomes U+FFFD), and that lossy string addresses nothing, or another file
-//! whose name really is the lossy string. So the local listing (on the
-//! desktop and on the agent) also sends such an entry's raw path, as
+//! A Unix file name is a byte string (so is an SFTP server's), and a listing
+//! has to decode it to show it: a name that is not valid UTF-8 is shown
+//! lossily (each undecodable byte becomes U+FFFD), and that lossy string
+//! addresses nothing, or another file whose name really is the lossy string.
+//! So the local listing (on the desktop and on the agent) and the SFTP
+//! listing also send such an entry's raw path, as
 //! [`FileEntry::raw_path`](super::FileEntry::raw_path): the path's bytes in
 //! unpadded base64url.
 //!
 //! An operation addresses that entry by its *raw address*: [`RAW_PATH_PREFIX`]
 //! followed by the `raw_path`, given wherever a request takes a path. The
 //! prefix starts with a NUL, which no real path can hold, so a raw address
-//! never collides with a path. Only the local filesystem decodes it
-//! ([`fs_path`]); every layer above passes it through as an ordinary string,
-//! and an older agent or another backend fails on the NUL instead of acting
-//! on another file.
+//! never collides with a path. Only the local filesystem ([`fs_path`]) and
+//! SFTP (`backends::ssh::sftp_path`, #7825) decode it; every layer above
+//! passes it through as an ordinary string, and an older agent or another
+//! backend fails on the NUL instead of acting on another file.
 //!
-//! Unix only: a Windows name is UTF-16, and the only names there that are not
+//! Local names on Unix only: a Windows name is UTF-16, and the only names there that are not
 //! valid Unicode hold an unpaired surrogate. Such an entry is still flagged
 //! `undecodable_name` but carries no `raw_path`, and a raw address is refused.
 
