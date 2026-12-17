@@ -136,13 +136,17 @@ fn notes(backup: Vec<BackupSection>, id: &str) -> Vec<String> {
 #[test]
 fn the_preview_says_what_is_kept_and_what_the_backup_would_have_allowed() {
     let generous = notes(vec![generous()], "settings");
-    assert!(generous[0].contains("stays as it is here"), "{generous:?}");
-    assert!(
-        generous[1].contains(
-            "experimental features turned on, JavaScript plugins turned on, running local programs turned on, \
-             2 allowed programs, 1 allowed script file, 1 confirmed workspace command"
-        ),
-        "{generous:?}"
+    assert_eq!(
+        generous,
+        [
+            "What may run on this computer stays as it is: experimental features, JavaScript \
+             plugins, running local programs, the allowed programs and script files, and \
+             confirmed workspace commands.",
+            "Turned on in the backup but not restored: experimental features, JavaScript \
+             plugins, running local programs. Turn them on in Settings if you need them.",
+            "Not restored: 2 allowed programs, 1 allowed script file, 1 confirmed workspace \
+             command. You confirm each one again on this computer before it runs.",
+        ]
     );
     let version = <AppSettings as VersionedStore>::CURRENT_VERSION.to_string();
     let plain = notes(
@@ -153,6 +157,36 @@ fn the_preview_says_what_is_kept_and_what_the_backup_would_have_allowed() {
         "settings",
     );
     assert_eq!(plain.len(), 1, "{plain:?}");
+}
+
+/// The notes sit in a dialog: "here" read as "in this dialog", which has no
+/// switch to turn on (#7956). They point at Settings or say what happens.
+#[test]
+fn the_preview_points_at_no_control_the_dialog_lacks() {
+    for note in notes(vec![generous()], "settings") {
+        assert!(!note.contains("here"), "{note}");
+        assert!(!note.contains("when something asks"), "{note}");
+    }
+}
+
+/// Only allowed lists: nothing to turn on in Settings, so no such sentence.
+#[test]
+fn the_preview_names_settings_only_for_switches() {
+    let version = <AppSettings as VersionedStore>::CURRENT_VERSION.to_string();
+    let lists = notes(
+        vec![section(
+            "settings",
+            json!({ "version": version, "workspaceImportAllowlist": ["a", "b", "c"] }),
+        )],
+        "settings",
+    );
+    assert_eq!(
+        lists[1..],
+        [
+            "Not restored: 3 confirmed workspace commands. You confirm each one again on this \
+          computer before it runs."
+        ]
+    );
 }
 
 fn library(automations: Value) -> BackupSection {
