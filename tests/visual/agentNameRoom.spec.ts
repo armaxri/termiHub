@@ -7,6 +7,10 @@
  * shown on hover and focus. The unverified badge and the update marker show
  * as one marker whose tooltip lists both. Dark and light.
  *
+ * #8050: the agent row's "+" and "…" take the shared row-action button size
+ * of the connection tree's rows, so on hover and focus, with the "+" shown,
+ * the name still shows 8+ of its characters (start and kept end together).
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentNameRoom --workers=1`.
  * The shots land in `test-results/screens/agent-name-room/`.
  */
@@ -28,6 +32,10 @@ const SIDEBAR_MIN_WIDTH = 200;
 const MIN_HEAD_CHARS = 4;
 /** The fewest characters of the name's kept end (`MIN_ONE_LINE_TAIL_CHARS`). */
 const MIN_TAIL_CHARS = 3;
+/** The fewest name characters (start and kept end) with the "+" shown (#8050). */
+const MIN_REVEALED_CHARS = 8;
+/** `--control-height-sm`: the shared row-action button's (and hit target's) size. */
+const ROW_ACTION_SIZE = 24;
 
 test.use({ viewport: { width: 800, height: 600 } });
 
@@ -74,7 +82,20 @@ function agentNameRoom(agentId: string): NameRoom {
     label.querySelector<HTMLElement>(".ui-truncate__head") ??
     label.querySelector<HTMLElement>(".ui-two-lines__line") ??
     label;
-  const headRight = Math.min(limit, head.getBoundingClientRect().left + head.clientWidth);
+  // A head cut with text-overflow draws its "…" over the end of its box: a
+  // character under it is not readable.
+  let ellipsis = 0;
+  if (head.scrollWidth > head.clientWidth) {
+    const ctx = document.createElement("canvas").getContext("2d");
+    if (ctx) {
+      ctx.font = getComputedStyle(head).font;
+      ellipsis = ctx.measureText("…").width;
+    }
+  }
+  const headRight = Math.min(
+    limit,
+    head.getBoundingClientRect().left + head.clientWidth - ellipsis
+  );
   let readable = 0;
   const walker = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -124,16 +145,30 @@ async function bootNarrowAgent(page: Page, theme: string): Promise<void> {
   await page.waitForTimeout(200);
 }
 
-async function expectNameRoom(page: Page, state: string): Promise<void> {
+async function expectNameRoom(page: Page, state: string, minChars = 0): Promise<void> {
   const room = await page.evaluate(agentNameRoom, AGENT);
   const what = `${state}: "${room.shown}"`;
+  const tailChars = Array.from(room.tail.replace(/^…/u, "")).length;
   expect
     .soft(room.readable, `${what} keeps a readable start`)
     .toBeGreaterThanOrEqual(MIN_HEAD_CHARS);
-  expect
-    .soft(Array.from(room.tail.replace(/^…/u, "")).length, `${what} keeps its end`)
-    .toBeGreaterThanOrEqual(MIN_TAIL_CHARS);
+  expect.soft(tailChars, `${what} keeps its end`).toBeGreaterThanOrEqual(MIN_TAIL_CHARS);
   expect.soft(room.tailClear, `${what}: its end shows before the markers`).toBe(true);
+  expect
+    .soft(room.readable + tailChars, `${what} shows ${minChars}+ of its characters`)
+    .toBeGreaterThanOrEqual(minChars);
+}
+
+/**
+ * The "+" and "…" are the connection tree's row-action size (#8050): no
+ * larger, and no smaller than the shared hit target.
+ */
+async function expectRowActionSize(page: Page): Promise<void> {
+  for (const testId of [`agent-new-connection-${AGENT}`, `agent-more-${AGENT}`]) {
+    const box = await page.locator(id(testId)).boundingBox();
+    expect.soft(box?.width, `${testId} width`).toBe(ROW_ACTION_SIZE);
+    expect.soft(box?.height, `${testId} height`).toBe(ROW_ACTION_SIZE);
+  }
 }
 
 /** Whether the "+" is drawn (not hidden by the shared reveal). */
@@ -166,7 +201,8 @@ for (const theme of CAPTURE_THEMES) {
       await page.locator(id(`agent-header-${AGENT}`)).hover();
       await settle(page);
       expect.soft(await plusShown(page), 'the "+" shows on hover').toBe(true);
-      await expectNameRoom(page, "hovered");
+      await expectNameRoom(page, "hovered", MIN_REVEALED_CHARS);
+      await expectRowActionSize(page);
       await page
         .locator(id("sidebar"))
         .screenshot({ path: join(DIR, `hover--${theme}.png`), animations: "disabled" });
@@ -183,7 +219,8 @@ for (const theme of CAPTURE_THEMES) {
       await settle(page);
       await expect(page.locator(id(`agent-new-connection-${AGENT}`))).toBeFocused();
       expect.soft(await plusShown(page), 'the "+" shows on keyboard focus').toBe(true);
-      await expectNameRoom(page, "focused");
+      await expectNameRoom(page, "focused", MIN_REVEALED_CHARS);
+      await expectRowActionSize(page);
       await page
         .locator(id("sidebar"))
         .screenshot({ path: join(DIR, `focus--${theme}.png`), animations: "disabled" });

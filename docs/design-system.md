@@ -288,7 +288,9 @@ Every sidebar view stacks the same parts in the same order (#7904):
   hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This
   holds for `SidebarListItem` rows, the tree's Connect, star and background-session actions,
   Services and tunnel rows, the file lists' "…" and a connected agent's "+" (#8042). A run control, an errored row's recovery
-  actions and a starred row's star stay visible at rest (`rowActionsClassName({ pinned: true })`).
+  actions, a starred row's star and a connected agent's "…" stay visible at rest
+  (`rowActionsClassName({ pinned: true })`). The tree rows' and an agent row's icon actions are one size,
+  `ROW_ACTION_BUTTON_SIZE` (`xs`, `--control-height-sm`), with no size rule of their own (#8050).
   An action group laid over the name paints `--ui-row-surface`, the row's own ground in its
   current state. A tree row's wrapper draws the hover and selected ground under the row button
   and the actions alike, so a list never repaints its action strip itself.
