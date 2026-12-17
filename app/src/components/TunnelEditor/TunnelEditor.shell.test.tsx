@@ -323,7 +323,7 @@ describe("a running tunnel", () => {
     act(() => useEditorViews.getState().show("db", "settings"));
     expect(subtitle()?.textContent).toContain("Restart to apply your changes.");
     type("local-port", "15433");
-    expect(text("note")).toBe("Starts only when you start it.");
+    expect(text("note")).toBe("Changes apply when it restarts.");
     expect(text("save")).toBe("Save, apply later");
     expect(text("save-start")).toBe("Save and restart");
     await press("save-start");
@@ -340,6 +340,105 @@ describe("a running tunnel", () => {
     expect(text("save-start")).toBe("Save and start");
     await press("save-start");
     expect(actions.startTunnel).toHaveBeenCalledWith("db");
+  });
+});
+
+describe("Save and restart while it runs (#7873)", () => {
+  /** A connected tunnel, `open` people connected through it, saved changes waiting or not. */
+  const running = (open: number, restartPending = false) =>
+    useAppStore.setState({
+      tunnels: [DB],
+      tunnelStates: {
+        db: {
+          tunnelId: "db",
+          status: "connected",
+          stats: {
+            bytesSent: 0,
+            bytesReceived: 0,
+            activeConnections: open,
+            totalConnections: open,
+          },
+          restartPending,
+        },
+      },
+    });
+  const dialog = () => byTestId("confirm-service-lifecycle-dialog");
+  const disabled = (name: string) => field(name)?.getAttribute("aria-disabled");
+
+  it("asks first when someone is connected, as the row's Restart does", async () => {
+    running(2);
+    await render({ tunnelId: "db" });
+    type("local-port", "15433");
+    await press("save-start");
+    expect(dialog()?.textContent).toContain('Restart "Shop database"?');
+    expect(actions.saveTunnel).not.toHaveBeenCalled();
+    expect(actions.reconnectTunnel).not.toHaveBeenCalled();
+    await act(async () => byTestId("confirm-service-lifecycle-confirm")!.click());
+    await flushAsync();
+    expect(saved().localPort).toBe(15433);
+    expect(actions.reconnectTunnel).toHaveBeenCalledWith("db");
+    expect(actions.closeTab).toHaveBeenCalledWith(TAB, "p");
+  });
+
+  it("keeps the editor and the tunnel as they are when the ask is cancelled", async () => {
+    running(1);
+    await render({ tunnelId: "db" });
+    type("local-port", "15433");
+    await press("save-start");
+    await act(async () => byTestId("confirm-service-lifecycle-cancel")!.click());
+    await flushAsync();
+    expect(dialog()).toBeNull();
+    expect(actions.saveTunnel).not.toHaveBeenCalled();
+    expect(actions.reconnectTunnel).not.toHaveBeenCalled();
+    expect(actions.closeTab).not.toHaveBeenCalled();
+  });
+
+  it("restarts at once when nobody is connected", async () => {
+    running(0);
+    await render({ tunnelId: "db" });
+    type("local-port", "15433");
+    await press("save-start");
+    expect(dialog()).toBeNull();
+    expect(actions.reconnectTunnel).toHaveBeenCalledWith("db");
+  });
+
+  it("does nothing to it while nothing changed, and says so", async () => {
+    running(2);
+    await render({ tunnelId: "db" });
+    expect(text("note")).toBe("No changes yet.");
+    expect(disabled("save")).toBe("true");
+    expect(disabled("save-start")).toBe("true");
+    await press("save-start");
+    await press("save");
+    expect(dialog()).toBeNull();
+    expect(actions.saveTunnel).not.toHaveBeenCalled();
+    expect(actions.reconnectTunnel).not.toHaveBeenCalled();
+    expect(actions.closeTab).not.toHaveBeenCalled();
+  });
+
+  it("with saved changes waiting, only restarts, after the same ask", async () => {
+    running(1, true);
+    await render({ tunnelId: "db" });
+    expect(text("note")).toBe("Changes apply when it restarts.");
+    expect(disabled("save")).toBe("true");
+    expect(text("save-start")).toBe("Restart");
+    await press("save-start");
+    expect(dialog()?.textContent).toContain('Restart "Shop database"?');
+    await act(async () => byTestId("confirm-service-lifecycle-confirm")!.click());
+    await flushAsync();
+    expect(actions.saveTunnel).not.toHaveBeenCalled();
+    expect(actions.reconnectTunnel).toHaveBeenCalledWith("db");
+  });
+
+  it("says that changes apply when it restarts, and the start mode once stopped", async () => {
+    running(0);
+    await render({ tunnelId: "db" });
+    type("name", "Shop DB");
+    expect(text("note")).toBe("Changes apply when it restarts.");
+    expect(disabled("save")).toBe("false");
+    act(() => seed(DB));
+    await flushAsync();
+    expect(text("note")).toBe("Starts only when you start it.");
   });
 });
 

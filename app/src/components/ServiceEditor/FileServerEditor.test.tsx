@@ -656,7 +656,8 @@ describe("a saved one", () => {
     expect(hint()).not.toContain("Saving stops it");
     await act(async () => byTestId("pick-agent")!.click());
     expect(hint()).toContain("It is running. Saving stops it");
-    expect(note()).toBe("Changes apply when it restarts.");
+    // It is stopped, not restarted.
+    expect(note()).toBe("Starts only when you start it.");
     await press("save");
     expect(saved().host).toEqual({ kind: "agent", agentId: "a1" });
   });

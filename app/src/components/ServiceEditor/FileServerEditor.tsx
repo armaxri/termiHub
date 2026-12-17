@@ -162,7 +162,8 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
   const restartPending = !!existing && !!states[existing.id]?.restartPending;
   const moves = existing !== undefined && !sameHost(form.host, hostChoice(existing.host));
   // While it runs, an unchanged draft never restarts it (#7873).
-  const whileRunning = runningFooter(active, isDirty, restartPending);
+  // Moved to another machine, it is stopped: then the start mode is the note.
+  const whileRunning = runningFooter(active && !moves, isDirty, restartPending);
 
   // ── What it is for ─────────────────────────────────────────────────────────
   const [choosing, setChoosing] = useState(false);
