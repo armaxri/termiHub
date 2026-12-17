@@ -8,6 +8,9 @@ import {
 } from "./FileBrowserPathBar";
 import { TooltipProvider } from "@/components/ui";
 import type { Platform } from "@/utils/platform";
+import { t } from "@/i18n/catalog";
+import { addressOfBytes, rawBytes } from "@/utils/rawPath";
+import { joinPath } from "@/utils/paths";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -234,6 +237,74 @@ describe("FileBrowserPathBar", () => {
     const input = query("file-browser-path-input") as HTMLInputElement;
     keyDown(input, "Enter");
     expect(onNavigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("FileBrowserPathBar — a folder whose name is not valid UTF-8 (#7866)", () => {
+  /** `/tmp/bad\xFF`, shown as `/tmp/bad\uFFFD`. */
+  const RAW = addressOfBytes(Uint8Array.from([...new TextEncoder().encode("/tmp/bad"), 0xff]));
+  const SUB = joinPath(RAW, "sub");
+  const LOSSY = t("files.typedPath.lossy");
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  function openEditor(): HTMLInputElement {
+    act(() => query("file-browser-path-edit")?.click());
+    return query("file-browser-path-input") as HTMLInputElement;
+  }
+
+  it("shows the lossy text and stays put when it is committed unchanged", () => {
+    const onNavigate = render(SUB);
+    const input = openEditor();
+    expect(input.value).toBe("/tmp/bad\uFFFD/sub");
+    keyDown(input, "Enter");
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("opens a typed child of the raw folder by its bytes, never the lossy twin", () => {
+    const onNavigate = render(SUB);
+    const input = openEditor();
+    typeInto(input, "/tmp/bad\uFFFD/sub/deeper");
+    keyDown(input, "Enter");
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    const target = onNavigate.mock.calls[0][0] as string;
+    expect(rawBytes(target)).toEqual(rawBytes(joinPath(SUB, "deeper")));
+  });
+
+  it("opens a raw ancestor typed by its shown text by its bytes", () => {
+    const onNavigate = render(SUB);
+    const input = openEditor();
+    typeInto(input, "/tmp/bad\uFFFD");
+    keyDown(input, "Enter");
+    expect(onNavigate).toHaveBeenCalledWith(RAW);
+  });
+
+  it("refuses a typed U+FFFD it cannot map to bytes, and says why inline", () => {
+    const onNavigate = render("/tmp");
+    const input = openEditor();
+    typeInto(input, "/tmp/bad\uFFFD");
+    keyDown(input, "Enter");
+    expect(onNavigate).not.toHaveBeenCalled();
+    // The editor stays open with the reason; editing clears it.
+    expect(query("file-browser-path-input")).not.toBeNull();
+    const error = query("file-browser-path-error");
+    expect(error?.textContent).toBe(LOSSY);
+    expect(error?.getAttribute("role")).toBe("alert");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    typeInto(input, "/tmp/other");
+    expect(query("file-browser-path-error")).toBeNull();
+    keyDown(input, "Enter");
+    expect(onNavigate).toHaveBeenCalledWith("/tmp/other");
   });
 });
 

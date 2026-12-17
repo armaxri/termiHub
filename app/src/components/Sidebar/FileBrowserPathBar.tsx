@@ -7,7 +7,8 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { eventMatchesSingleBinding } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { fromDisplayPath, toDisplayPath } from "@/utils/paths";
-import { displayAddress } from "@/utils/rawPath";
+import { displayAddress, resolveTypedPath } from "@/utils/rawPath";
+import { t } from "@/i18n/catalog";
 import type { Platform } from "@/utils/platform";
 import "./FileBrowserPathBar.css";
 
@@ -154,6 +155,8 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
     );
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(() => show(currentPath));
+    // Why the typed path was refused (#7866); the editor stays open meanwhile.
+    const [error, setError] = useState<string | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
     const startEditing = useCallback(() => {
@@ -172,6 +175,7 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
     useEffect(() => {
       if (editing) {
         setDraft(show(currentPath));
+        setError(null);
         // Focus + select on the next frame so the freshly-mounted input is ready.
         requestAnimationFrame(() => {
           inputRef.current?.focus();
@@ -182,28 +186,46 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
 
     const commit = () => {
       const typed = draft.trim();
-      const next = localPlatform ? fromDisplayPath(typed, localPlatform) : typed;
-      setEditing(false);
       // The shown text of a raw folder (#7842) is not its address: left
       // unchanged it stays where it is instead of opening its lossy twin.
-      if (typed === show(currentPath).trim()) return;
+      if (typed === show(currentPath).trim()) {
+        setEditing(false);
+        return;
+      }
+      // A kept raw prefix keeps its bytes; any other U+FFFD is refused (#7866).
+      const resolved = resolveTypedPath(
+        localPlatform ? fromDisplayPath(typed, localPlatform) : typed,
+        currentPath
+      );
+      if (resolved.kind === "lossy") {
+        setError(t("files.typedPath.lossy"));
+        return;
+      }
+      setEditing(false);
+      const next = resolved.path;
       if (next && next !== currentPath) onNavigate(next);
     };
 
     const cancel = () => {
       setEditing(false);
+      setError(null);
       setDraft(show(currentPath));
     };
 
     if (editing && !disabled) {
       return (
-        <div className="file-browser__path-bar">
+        <div className={`file-browser__path-bar${error ? " file-browser__path-bar--error" : ""}`}>
           <Input
             ref={inputRef}
             size="sm"
             className="file-browser__path-input"
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setError(null);
+            }}
+            error={error !== null}
+            aria-describedby={error ? `${testIdPrefix}-path-error` : undefined}
             onKeyDown={(e) => {
               if (isImeComposing(e)) return;
               if (e.key === "Enter") {
@@ -222,6 +244,16 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
             title={show(currentPath)}
             data-testid={`${testIdPrefix}-path-input`}
           />
+          {error && (
+            <p
+              id={`${testIdPrefix}-path-error`}
+              className="file-browser__path-error"
+              role="alert"
+              data-testid={`${testIdPrefix}-path-error`}
+            >
+              {error}
+            </p>
+          )}
         </div>
       );
     }

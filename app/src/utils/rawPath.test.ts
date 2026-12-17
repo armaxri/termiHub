@@ -13,6 +13,7 @@ import {
   rawBytes,
   rawCrumbs,
   rawParentDir,
+  resolveTypedPath,
 } from "./rawPath";
 import {
   getBasename,
@@ -140,5 +141,46 @@ describe("session path joins below a raw folder (#7865)", () => {
 
   it("appendToName appends to a text path as text", () => {
     expect(appendToName("/srv/b.txt", ".old")).toBe("/srv/b.txt.old");
+  });
+});
+
+describe("resolveTypedPath (#7866)", () => {
+  const SUB = joinPath(FOLDER, "sub");
+
+  it("maps the shown text of the current raw folder back to its address", () => {
+    expect(resolveTypedPath("/srv/caf�/sub", SUB)).toEqual({ kind: "path", path: SUB });
+    expect(resolveTypedPath("/srv/caf�/sub/", SUB)).toEqual({ kind: "path", path: SUB });
+  });
+
+  it("keeps the bytes of a raw ancestor the user left unchanged", () => {
+    expect(resolveTypedPath("/srv/caf�", SUB)).toEqual({ kind: "path", path: FOLDER });
+    const deeper = resolveTypedPath("/srv/caf�/sub/deeper/x", SUB);
+    expect(deeper.kind).toBe("path");
+    if (deeper.kind === "path") {
+      expect(rawBytes(deeper.path)).toEqual(bytes("/srv/caf", [0xe9], "/sub/deeper/x"));
+    }
+    const sibling = resolveTypedPath("/srv/caf�/other/", SUB);
+    if (sibling.kind === "path") {
+      expect(rawBytes(sibling.path)).toEqual(bytes("/srv/caf", [0xe9], "/other"));
+    } else {
+      throw new Error("expected a path");
+    }
+  });
+
+  it("passes plain text paths through unchanged", () => {
+    expect(resolveTypedPath("/srv", SUB)).toEqual({ kind: "path", path: "/srv" });
+    expect(resolveTypedPath("/home/me", "/tmp")).toEqual({ kind: "path", path: "/home/me" });
+    expect(resolveTypedPath("relative/x", SUB)).toEqual({ kind: "path", path: "relative/x" });
+  });
+
+  it("refuses a typed U+FFFD that is not a kept raw prefix (the lossy twin)", () => {
+    // Typed in a text folder: could be the raw folder or a folder really named so.
+    expect(resolveTypedPath("/srv/caf�", "/srv")).toEqual({ kind: "lossy" });
+    // A U+FFFD typed below the kept raw prefix names nothing by its bytes.
+    expect(resolveTypedPath("/srv/caf�/sub/x�", SUB)).toEqual({ kind: "lossy" });
+    // A different spelling of the shown prefix is not the raw folder.
+    expect(resolveTypedPath("/srv/caf��", SUB)).toEqual({ kind: "lossy" });
+    expect(resolveTypedPath("/other/caf�", SUB)).toEqual({ kind: "lossy" });
+    expect(resolveTypedPath("caf�", "/srv")).toEqual({ kind: "lossy" });
   });
 });
