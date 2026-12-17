@@ -323,7 +323,8 @@ confirmation of its own.
   `useReorderRow`, which makes a row draggable and a drop target; `ReorderList`
   (`app/src/components/ui/`) is a flat list's drag context; `MoveMenuItems` gives the row menu
   **Move up** / **Move down**; `ui/row.css` draws the one look (`.ui-row--reorder-over`, a solid
-  accent line at the top of the row the dragged one lands on, and `.ui-row--dragging`). A flat
+  accent line at the top of the row the dragged one lands on, `.ui-row--dragging`, and the
+  drag preview `.ui-drag-preview`). A flat
   list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
   through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`. Connections,
   folders, remote agents, automations, workspaces and schedules use them; a guard test fails when
