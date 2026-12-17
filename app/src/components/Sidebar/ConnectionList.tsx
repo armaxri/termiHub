@@ -3,6 +3,7 @@ import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { FOLDER_DRAG_TYPE, TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
 import { DROP_LIST_OVER_CLASS, dropReorderMove, useReorderRow } from "@/hooks/useListReorder";
+import { DropFocusBridge, useDropFocus } from "@/hooks/useDropFocus";
 import { type FolderMoveActions } from "./FolderMoveMenuItems";
 import { FolderRowMenuItems } from "./FolderRowMenuItems";
 import { MoveToFolderSubmenu } from "./MoveToFolderSubmenu";
@@ -1895,8 +1896,11 @@ export function ConnectionList() {
   const stableConnectionClick = useStableCallback(handleConnectionClick);
   const stableRowKeyDown = useStableCallback(handleRowKeyDown);
 
+  // A drop that hides the focused row keeps focus in the tree (#7991).
+  const dropFocus = useDropFocus();
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
+      dropFocus.onDragStart(event);
       const data = event.active.data.current;
       setDraggingFolder(
         data?.type === FOLDER_DRAG_TYPE ? ((data.folder as ConnectionFolder) ?? null) : null
@@ -1941,7 +1945,7 @@ export function ConnectionList() {
         }
       }
     },
-    [remoteAgents, selectedConnectionIds, selectConnectionSingle]
+    [remoteAgents, selectedConnectionIds, selectConnectionSingle, dropFocus]
   );
 
   // A dragged folder's overlay says why the target under it refuses it (#6895).
@@ -1961,6 +1965,7 @@ export function ConnectionList() {
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
+      dropFocus.onDragEnd(event);
       setDraggingConnection(null);
       setDraggingFolder(null);
       setFolderDropReason(null);
@@ -2071,6 +2076,7 @@ export function ConnectionList() {
       clearConnectionSelection,
       folders,
       moveFolder,
+      dropFocus,
     ]
   );
 
@@ -2266,10 +2272,12 @@ export function ConnectionList() {
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
         onDragCancel={() => {
+          dropFocus.onDragCancel();
           setDraggingFolder(null);
           setFolderDropReason(null);
         }}
       >
+        <DropFocusBridge dropFocus={dropFocus} />
         <TreeDragSourceProvider>
           <div
             ref={(el) => {

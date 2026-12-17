@@ -19,8 +19,6 @@ const COMPONENTS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "comp
 const ROW_HINT_OVERRIDES: [string, string][] = [
   ["Spawn/SpawnPicker.css", ".spawn-picker__row:hover .spawn-picker__row-hint"],
   ["Spawn/SpawnPicker.css", ".spawn-picker__row--selected .spawn-picker__row-hint"],
-  ["Plugins/Plugins.css", ".plugin-row:hover .plugin-row__description"],
-  ["Plugins/Plugins.css", ".plugin-row--selected .plugin-row__description"],
   ["Plugins/Plugins.css", ".plugin-row:hover .plugin-row__marker:not(.plugin-row__marker--error)"],
   [
     "Plugins/Plugins.css",

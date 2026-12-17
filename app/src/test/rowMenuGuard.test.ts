@@ -22,6 +22,10 @@ const ROW_FILES = [
   "components/RecentSessionsSidebar/RecentSessionItem.tsx",
   "components/ServiceListItem/ServiceListItem.tsx",
   "components/NetworkTools/NetworkToolsSidebar.tsx",
+  // #7967: the plugin list and the automation history.
+  "components/Plugins/PluginRow.tsx",
+  "components/AutomationSidebar/HistoryRunRow.tsx",
+  "components/AutomationSidebar/HistoryGapRow.tsx",
 ];
 
 /** Each list and the row keys it handles: F2 only where a row can be renamed. */
@@ -34,6 +38,10 @@ const LISTS: { file: string; keys: ("onRename" | "onDelete")[] }[] = [
   // A service row answers Delete with its own run keys (localKeys "serviceRow").
   { file: "components/ServicesSidebar/ServicesSidebar.tsx", keys: ["onRename"] },
   { file: "components/NetworkTools/NetworkToolsSidebar.tsx", keys: ["onRename", "onDelete"] },
+  // A plugin's name is its manifest's: Delete uninstalls (#7967).
+  { file: "components/Plugins/PluginManagerView.tsx", keys: ["onDelete"] },
+  // A run has no name of its own: Delete removes it from the history (#7967).
+  { file: "components/AutomationSidebar/HistorySection.tsx", keys: ["onDelete"] },
 ];
 
 describe("one row menu in every saved-item list (#7908)", () => {
@@ -43,8 +51,11 @@ describe("one row menu in every saved-item list (#7908)", () => {
     expect(source).not.toMatch(/<(ContextMenuRoot|DropdownMenuRoot)\b/);
   });
 
-  /** Where each list's menu items live (an automation's in its own file). */
-  const ITEM_FILES = ROW_FILES.map((file) =>
+  /**
+   * Where each list's menu items live (an automation's in its own file). A
+   * missed schedule time is not a record of its own: it has nothing to delete.
+   */
+  const ITEM_FILES = ROW_FILES.filter((file) => !file.endsWith("HistoryGapRow.tsx")).map((file) =>
     file.replace("AutomationRow.tsx", "AutomationRowMenu.tsx")
   );
 

@@ -51,16 +51,13 @@ function componentSheets(): string[] {
 
 /** A row's inline action groups, by the lists' own class names. */
 const ACTION_SUBJECT =
-  /\.(sidebar-list-item__(actions|more|primary)|connection-tree__(connect|favorite-toggle|persistent-actions)|file-list__menu-reveal|automation-item__edit)(--[\w-]+)?(:[\w-]+)*$/;
+  /\.(sidebar-list-item__(actions|more|primary)|connection-tree__(connect|favorite-toggle|persistent-actions)|file-list__menu-reveal|automation-item__edit|automation-history__more)(--[\w-]+)?(:[\w-]+)*$/;
 
 /**
  * Lists still revealing an action group themselves, with the issue that moves
  * them onto the shared reveal.
  */
-const OWN_REVEAL_PENDING: Record<string, string> = {
-  // The automation row's overlaid Edit (#6723): #8008.
-  "components/AutomationSidebar/AutomationSidebar.css": "#8008",
-};
+const OWN_REVEAL_PENDING: Record<string, string> = {};
 
 /** The declarations that hide or show an element without changing layout. */
 const REVEAL_DECL = /(^|[\s;])(opacity|visibility|pointer-events|transition)\s*:/;
@@ -131,6 +128,21 @@ describe("one inline-action reveal (#7915)", () => {
       const body = sheet.find(([s]) => s === sel)?.[1] ?? "";
       expect(body, sel).toMatch(/background:\s*var\(--ui-row-surface\)/);
     }
+  });
+
+  it("the automation row's overlaid Edit paints the row's own surface (#8008)", () => {
+    const sheet = rules(read("components/AutomationSidebar/AutomationSidebar.css"));
+    const overlay = sheet.filter(([s]) => /\.automation-item__edit$/.test(s));
+    expect(overlay.length).toBeGreaterThan(0);
+    for (const [sel, body] of overlay.filter(([, b]) => /background/.test(b))) {
+      expect(body, sel).toMatch(/background:\s*var\(--ui-row-surface\)/);
+    }
+    expect(overlay.some(([, b]) => /background:\s*var\(--ui-row-surface\)/.test(b))).toBe(true);
+  });
+
+  it("no sheet paints through a per-list alias of the row surface", () => {
+    const offenders = componentSheets().filter((f) => /--sidebar-list-item-surface/.test(read(f)));
+    expect(offenders).toEqual([]);
   });
 
   it("no row component hides its actions with an inline style", () => {

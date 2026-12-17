@@ -1,6 +1,13 @@
 import { AlertTriangle, Ban, Hand, Pencil, Play, Square } from "lucide-react";
 import { blockedByMissingCallee, missingCalleeStep } from "@/utils/runBlocked";
-import { Button, RowMenu, Spinner, Tooltip, type InlineRenameInputProps } from "@/components/ui";
+import {
+  Button,
+  RowMenu,
+  Spinner,
+  Tooltip,
+  rowActionsClassName,
+  type InlineRenameInputProps,
+} from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import type { FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import { t, tf } from "@/i18n/catalog";
@@ -312,7 +319,9 @@ export function AutomationRow({
   const editButton = (
     <Tooltip content="Edit" side="top">
       <Button
-        className="automation-item__edit"
+        // The shared row-action reveal (#7915, #8008): shown on hover, focus and
+        // selection; pinned on the selected row, where it sits in the line.
+        className={`automation-item__edit ${rowActionsClassName({ pinned: selected })}`}
         variant="ghost"
         size="sm"
         iconOnly
