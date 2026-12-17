@@ -4,7 +4,6 @@
  * inline field. Enter or leaving the field saves, Escape cancels, and an empty
  * name restores the tab's automatic title. No dialog opens.
  */
-import { flushAsync } from "@/test/flushAsync";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -140,8 +139,8 @@ describe("TabBar — inline tab rename (#7929)", () => {
     await act(async () => {
       item!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    await flushAsync();
-    expect(field("t1")).not.toBeNull();
+    // The field opens once the menu has finished closing.
+    await vi.waitFor(() => expect(field("t1")).not.toBeNull());
     expect(document.querySelector('[data-testid="tab-context-rename"]')).toBeNull();
   });
 

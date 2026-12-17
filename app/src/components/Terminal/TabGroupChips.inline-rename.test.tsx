@@ -113,8 +113,8 @@ describe("TabGroupChips — inline rename (#7929)", () => {
     await act(async () => {
       item.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    await flushAsync();
-    expect(field(id)).not.toBeNull();
+    // The field opens once the menu has finished closing.
+    await vi.waitFor(() => expect(field(id)).not.toBeNull());
   });
 
   it("Enter saves and puts focus back on the chip", async () => {

@@ -757,7 +757,8 @@ describe("SplitView in-panel terminal dialogs (#5171)", () => {
   it("rename edits the right-clicked tab inline in its strip (#7929)", async () => {
     await openTerminalMenu("t3");
     act(() => menuItem(/Rename/).click());
-    await settle();
+    // The field opens once the menu has finished closing.
+    await vi.waitFor(() => expect(q("tab-rename-input-t3")).not.toBeNull());
     // No dialog: the tab's title in the strip is the field.
     expect(q("rename-dialog-input")).toBeNull();
     const input = q("tab-rename-input-t3") as HTMLInputElement;
