@@ -1780,6 +1780,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
         downloadUrl:
           "https://github.com/armaxri/termiHub/releases/download/v0.1.0/termihub-agent-linux-arm64",
         buildBranch: null,
+        branchBuildsAllowed: false,
+        devChannel: null,
       };
     case "setup_remote_agent":
       // The setup then streams `agent-setup-progress` events (#6647).

@@ -1933,6 +1933,15 @@ const en = {
   "choice.agentBinarySource.local.how":
     "It must be built for the system and processor chosen above, or it will not start.",
   "choice.agentBinarySource.local.example": "No internet here, or an agent you built yourself.",
+  // How far each source is trusted, said before it is picked (#7879). A dev
+  // build names its dev channel instead of "the released agent".
+  "choice.agentBinarySource.github.trust": "Signed by termiHub; checked before install",
+  "choice.agentBinarySource.github.devSummary": "The latest {channel} dev build; the usual choice",
+  "choice.agentBinarySource.github.devTrust":
+    "Dev build ({channel}): checked against the dev key before install",
+  "choice.agentBinarySource.branch.trust": "Not signed: the agent is marked Unverified",
+  "choice.agentBinarySource.local.trust":
+    "Verified only if a .sig file sits next to it; otherwise you confirm it",
   // ── Reopening tabs at startup (#7078) ──────────────────────────────────
   // "Session" is one live shell or connection (the quit dialog's word); what
   // comes back at startup is the tabs. Reopened tabs connect again: shells and

@@ -9,7 +9,7 @@
  * ({@link schemaChoiceTopic}); the jump host and agent binary sources are
  * asked by their own editors.
  */
-import { t, type MessageId } from "@/i18n/catalog";
+import { t, tf, type MessageId } from "@/i18n/catalog";
 
 /** The values of each choice, in the order its control lists them. */
 export const CHOICE_VALUES = {
@@ -61,4 +61,41 @@ export function choiceHelp(topic: ChoiceTopic, value: string): ChoiceHelp | unde
   if (!values.includes(value)) return undefined;
   const key = (part: Part) => t(KEYS_ARE_MESSAGES(`choice.${topic}.${value}.${part}` as ChoiceKey));
   return { summary: key("summary"), lines: [key("lead"), key("how"), key("example")] };
+}
+
+/**
+ * What an agent binary source's line under it says (#7879): its summary, but
+ * a dev build's GitHub download names the dev channel (`develop`, `main`) it
+ * installs from instead of "the released agent".
+ */
+export function agentBinarySourceSummary(
+  value: ChoiceValue<"agentBinarySource">,
+  devChannel: string | null
+): string {
+  if (value === "github" && devChannel) {
+    return tf("choice.agentBinarySource.github.devSummary", { channel: devChannel });
+  }
+  return choiceHelp("agentBinarySource", value)!.summary;
+}
+
+/**
+ * How far an agent binary source is trusted, said before it is picked (#7879):
+ * the download is signed and checked (against the dev key in a dev build, whose
+ * channel it names), a branch build is not signed and installs an Unverified
+ * agent, and a local file is verified only with a `.sig` file next to it.
+ */
+export function agentBinarySourceTrust(
+  value: ChoiceValue<"agentBinarySource">,
+  devChannel: string | null
+): string {
+  switch (value) {
+    case "github":
+      return devChannel
+        ? tf("choice.agentBinarySource.github.devTrust", { channel: devChannel })
+        : t("choice.agentBinarySource.github.trust");
+    case "branch":
+      return t("choice.agentBinarySource.branch.trust");
+    case "local":
+      return t("choice.agentBinarySource.local.trust");
+  }
 }

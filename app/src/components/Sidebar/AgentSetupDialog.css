@@ -219,6 +219,25 @@
   color: var(--text-secondary);
 }
 
+/* How far the source is trusted (#7879): said on every source, before it is picked. */
+.agent-setup-dialog__source-trust {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.agent-setup-dialog__source-trust-icon {
+  flex-shrink: 0;
+}
+
+.agent-setup-dialog__source-trust--github .agent-setup-dialog__source-trust-icon {
+  color: var(--color-success);
+}
+
+.agent-setup-dialog__source-trust--branch .agent-setup-dialog__source-trust-icon {
+  color: var(--color-warning);
+}
+
 /* Architecture warning (#6659): no agent for the host, or a build for another processor. */
 .agent-setup-dialog__warning {
   display: flex;

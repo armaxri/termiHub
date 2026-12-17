@@ -35,4 +35,10 @@ buildBranch: string | null,
  * Whether this build offers branch builds of the agent (#7672). `false` in a
  * release build: branch builds are unsigned, and setup refuses them there.
  */
-branchBuildsAllowed: boolean, };
+branchBuildsAllowed: boolean, 
+/**
+ * The branch whose dev build "Download from GitHub" installs (`develop` or
+ * `main`), or `None` in a release build, which downloads the released agent
+ * (#7879). The dialog names the channel instead of "the released agent".
+ */
+devChannel: string | null, };

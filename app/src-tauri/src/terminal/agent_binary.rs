@@ -516,6 +516,25 @@ fn dev_download_tag(branch: &str) -> &'static str {
     }
 }
 
+/// The branch whose rolling dev build a build downloads agents from (#7879):
+/// `develop` for `dev-develop-latest`, `main` for `dev-latest`, and `None` for
+/// a release build. The setup dialog names it instead of "the released agent".
+fn dev_channel(is_dev: bool, branch: &str) -> Option<&'static str> {
+    if !is_dev {
+        return None;
+    }
+    Some(if dev_download_tag(branch) == "dev-develop-latest" {
+        "develop"
+    } else {
+        "main"
+    })
+}
+
+/// [`dev_channel`] of the running build.
+pub fn current_dev_channel(version: &str) -> Option<&'static str> {
+    dev_channel(is_dev_build(version), env!("TERMIHUB_BUILD_BRANCH"))
+}
+
 /// The release download directory URL (ending in `/`) for a tag.
 fn download_dir_url(tag: &str) -> String {
     format!("https://github.com/{GITHUB_REPO}/releases/download/{tag}/")
@@ -2001,6 +2020,28 @@ mod tests {
         assert!(is_dev_build("0.1.0-dev.12"));
         assert!(is_dev_build("0.1.0-dev"));
         assert_eq!(is_dev_build("0.1.0"), is_dev_build("0.2.0-beta.1"));
+    }
+
+    /// #7879: the setup dialog names the dev channel a dev build downloads
+    /// from. It is the branch the dev tag is published from: `dev-develop-latest`
+    /// from develop, `dev-latest` from main (also for feature-branch builds).
+    #[test]
+    fn dev_channel_names_the_branch_of_the_dev_download_tag() {
+        assert_eq!(dev_channel(false, "develop"), None);
+        assert_eq!(dev_channel(false, "main"), None);
+        assert_eq!(dev_channel(true, "develop"), Some("develop"));
+        assert_eq!(dev_channel(true, "main"), Some("main"));
+        assert_eq!(dev_channel(true, "feature/7879-x"), Some("main"));
+        for branch in ["develop", "main", "feature/7879-x"] {
+            let channel = dev_channel(true, branch).unwrap();
+            let tag = dev_download_tag(branch);
+            let expected = if channel == "develop" {
+                "dev-develop-latest"
+            } else {
+                "dev-latest"
+            };
+            assert_eq!(tag, expected, "branch {branch}");
+        }
     }
 
     /// Regression (#7666): the cache is keyed by channel, so a dev and a release
