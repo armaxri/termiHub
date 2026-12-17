@@ -59,10 +59,30 @@ export function useRunAfterMenuClose(): (action: () => void) => void {
   );
 }
 
+/**
+ * A row's one item list (#7908): the items themselves, or a function that
+ * builds them for the menu showing them. Use the function only where a test
+ * harness tells the two menus' items apart by test id; the items must be the
+ * same.
+ */
+export type RowMenuItems = React.ReactNode | ((menu: "context" | "dropdown") => React.ReactNode);
+
+function itemsFor(items: RowMenuItems, menu: "context" | "dropdown"): React.ReactNode {
+  return typeof items === "function" ? items(menu) : items;
+}
+
+/**
+ * A menu is portaled out of the list, but its key events reach the row and the
+ * list through the React tree: Enter on "Delete…" must not also open the row.
+ */
+function stopAtMenu(event: React.KeyboardEvent): void {
+  event.stopPropagation();
+}
+
 /** Props of {@link RowMenuButton}. */
 export interface RowMenuButtonProps {
-  /** The menu's items: the same element the row's right-click menu shows. */
-  items: React.ReactNode;
+  /** The menu's items: the same list the row's right-click menu shows. */
+  items: RowMenuItems;
   /** Accessible name, e.g. "More actions for web-01". */
   label: string;
   /** Test hook for the button. */
@@ -101,8 +121,9 @@ export function RowMenuButton({ items, label, testId, contentTestId }: RowMenuBu
         sideOffset={4}
         data-testid={contentTestId}
         onCloseAutoFocus={afterClose?.onCloseAutoFocus}
+        onKeyDown={stopAtMenu}
       >
-        {items}
+        {itemsFor(items, "dropdown")}
       </DropdownMenuContent>
     </DropdownMenuRoot>
   );
@@ -115,13 +136,15 @@ export interface RowMenuProps {
    * shared row-menu items (`EditMenuItem`, `RenameMenuItem`, …). Both the
    * right-click menu and the "…" button show exactly these items.
    */
-  items: React.ReactNode;
+  items: RowMenuItems;
   /** Accessible name of the "…" button, e.g. `tf("rowMenu.more", { name })`. */
   label: string;
   /** Test hook for the "…" button. */
   buttonTestId?: string;
   /** Test hook for the right-click menu's surface. */
   contextTestId?: string;
+  /** Accessible name of the right-click menu's surface. */
+  contextLabel?: string;
   /** Test hook for the "…" menu's surface. */
   dropdownTestId?: string;
   /** Leave the row without a right-click menu (it is being renamed). */
@@ -151,6 +174,7 @@ export function RowMenu({
   label,
   buttonTestId,
   contextTestId,
+  contextLabel,
   dropdownTestId,
   disabled = false,
   children,
@@ -172,9 +196,11 @@ export function RowMenu({
         </ContextMenuTrigger>
         <ContextMenuContent
           data-testid={contextTestId}
+          aria-label={contextLabel}
           onCloseAutoFocus={afterClose.onCloseAutoFocus}
+          onKeyDown={stopAtMenu}
         >
-          {items}
+          {itemsFor(items, "context")}
         </ContextMenuContent>
       </ContextMenuRoot>
     </AfterCloseContext.Provider>

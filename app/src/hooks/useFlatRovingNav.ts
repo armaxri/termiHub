@@ -109,6 +109,8 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const target = e.target as HTMLElement;
+      // A row's menu is portaled out of the list; its keys are its own.
+      if (!(e.currentTarget as Node).contains(target)) return;
       const index = Number(target.dataset?.rovingIndex);
       const item = Number.isInteger(index) ? items[index] : undefined;
       if (item !== undefined) {
