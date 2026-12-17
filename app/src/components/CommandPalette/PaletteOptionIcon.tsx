@@ -1,4 +1,5 @@
-import { LayoutGrid, Radio, Settings, TerminalSquare, Zap, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Radio, Settings, Zap, type LucideIcon } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { favoriteDetailsIconConfig } from "@/utils/connectionFavorites";
@@ -7,7 +8,7 @@ import type { PaletteEntry } from "./paletteEntry";
 
 /** A command row's glyph: its own, or the generic command glyph (#6158). */
 function CommandGlyph({ icon: Icon }: { icon?: LucideIcon }) {
-  return Icon ? <Icon size={ICON_SIZE.md} /> : <TerminalSquare size={ICON_SIZE.md} />;
+  return Icon ? <Icon size={ICON_SIZE.md} /> : <MEANING_ICONS.command size={ICON_SIZE.md} />;
 }
 
 /** Props of {@link PaletteOptionIcon}. */

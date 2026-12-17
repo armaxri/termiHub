@@ -42,7 +42,6 @@ import {
   Settings,
   Square,
   SquareStack,
-  SquareTerminal,
   TextSelect,
   X,
   ExternalLink,
@@ -58,9 +57,10 @@ import {
   ToggleRight,
   type LucideIcon,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 /** The glyph of a command that has none of its own. */
-export const DEFAULT_COMMAND_ICON: LucideIcon = SquareTerminal;
+export const DEFAULT_COMMAND_ICON: LucideIcon = MEANING_ICONS.command;
 
 const ACTION_ICONS: Record<string, LucideIcon> = {
   "toggle-sidebar": PanelLeft,
@@ -71,7 +71,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "stop-all-services": Square,
   "lock-passwords": Lock,
   "show-shortcuts": Keyboard,
-  "new-terminal": SquareTerminal,
+  "new-terminal": MEANING_ICONS.terminal,
   "close-tab": X,
   "next-tab": ChevronRight,
   "go-to-tab": ListTree,

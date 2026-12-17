@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Cable } from "lucide-react";
+import { Network } from "lucide-react";
 
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -53,7 +53,7 @@ export function ConnectionOverrideNotice({ optionKey }: ConnectionOverrideNotice
   return (
     <div className="connection-override-notice" data-testid={`connection-override-${optionKey}`}>
       <div className="connection-override-notice__row">
-        <Cable
+        <Network
           className="connection-override-notice__icon"
           size={ICON_SIZE.xs}
           aria-hidden="true"

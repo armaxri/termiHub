@@ -11,13 +11,13 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { isCompactSettingsWidth } from "./settingsCompact";
 import { logSettingsShown } from "./settingsShownLog";
 import { frontendLog } from "@/utils/frontendLog";
 import {
   Settings2,
   Palette,
-  TerminalSquare,
   Cable,
   Accessibility,
   FolderOpen,
@@ -139,7 +139,7 @@ const SETTINGS_ICONS: Record<SettingsCategory, LucideIcon> = {
   general: Settings2,
   "connection-defaults": Network,
   appearance: Palette,
-  terminal: TerminalSquare,
+  terminal: MEANING_ICONS.terminal,
   serial: Cable,
   accessibility: Accessibility,
   "shell-integration": FolderOpen,
