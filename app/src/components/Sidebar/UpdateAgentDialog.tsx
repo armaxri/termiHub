@@ -110,7 +110,7 @@ export function UpdateAgentDialog({
         ? await updateAgentForce(agentId, config, effectiveDeployConfig)
         : await updateAgent(agentId, config, effectiveDeployConfig);
     } catch (err) {
-      reportAgentUpdateError(err, agentName, { testId: failureTestId });
+      reportAgentUpdateError(err, { agentName }, { testId: failureTestId });
       throw keepOpen();
     }
   };

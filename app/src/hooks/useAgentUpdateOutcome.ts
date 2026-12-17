@@ -28,6 +28,7 @@ export function useAgentUpdateOutcome(): void {
   const waiting = useAppStore((s) => s.agentUpdatesWaiting);
   const clearWaiting = useAppStore((s) => s.clearAgentUpdateWaiting);
   const dismissAgentUpdate = useAppStore((s) => s.dismissAgentUpdate);
+  const setRefused = useAppStore((s) => s.setAgentUpdateRefused);
   const { remoteAgents } = useProjectedAgents();
   // Agents seen away (not connected) since their update began to apply.
   const dropped = useRef(new Set<string>());
@@ -51,6 +52,8 @@ export function useAgentUpdateOutcome(): void {
         dismissAgentUpdate(agentId);
       } else if (w.phase === "applying" && dropped.current.has(agentId)) {
         finish(agentId);
+        // The strip stops offering the version that did not start (#7882).
+        setRefused(agentId, { version: w.version, kind: "rolledBack" });
         reportAgentUpdateFailure(
           "rolledBack",
           { agentName: agent.name, restoredVersion: version ?? w.fromVersion },
@@ -65,7 +68,7 @@ export function useAgentUpdateOutcome(): void {
       timers.current.delete(agentId);
       clearWaiting(agentId);
     }
-  }, [waiting, remoteAgents, clearWaiting, dismissAgentUpdate]);
+  }, [waiting, remoteAgents, clearWaiting, dismissAgentUpdate, setRefused]);
 
   // Give up on a restart that never comes back.
   useEffect(() => {

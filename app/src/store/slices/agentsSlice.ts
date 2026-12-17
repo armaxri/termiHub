@@ -41,6 +41,7 @@ import {
   markAgentDisconnectIntent,
 } from "@/store/agentDisconnectIntent";
 import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
+import type { AgentUpdateFailureKind } from "@/components/AgentUpdateBanner/agentUpdateFailureKind";
 import type { AgentUpdateReconnectEvent } from "@/types/generated/AgentUpdateReconnectEvent";
 import { toast, type ToastOptions } from "@/components/ui";
 import { fireAndForget, frontendError, frontendLog } from "@/utils/frontendLog";
@@ -89,6 +90,18 @@ export interface AgentUpdateWaiting {
   phase: "waiting" | "applying";
 }
 
+/**
+ * A version an agent update refused (#7882): applying it again cannot work,
+ * so the update strip shows why and one next step that can, instead of the
+ * offer. Cleared when another version is offered.
+ */
+export interface AgentUpdateRefused {
+  /** The refused version. */
+  version: string;
+  /** Why it was refused. */
+  kind: AgentUpdateFailureKind;
+}
+
 export interface AgentsSlice {
   /**
    * Updates this desktop asked for that have not run yet, by agent id (#7126).
@@ -107,6 +120,10 @@ export interface AgentsSlice {
   setAgentUpdateAvailable: (agentId: string, update: AgentPendingUpdate) => void;
   /** Hide the deferred-update banner for an agent for this session. */
   dismissAgentUpdate: (agentId: string) => void;
+  /** The refused update version per agent id (#7882). */
+  agentUpdatesRefused: Record<string, AgentUpdateRefused>;
+  /** Record that an agent refused `refused.version`. */
+  setAgentUpdateRefused: (agentId: string, refused: AgentUpdateRefused) => void;
   /**
    * Coordinated updates in progress on an agent, initiated by another termiHub,
    * from `agent.update_pending` (#1602). Keyed by agent id.
@@ -286,12 +303,28 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
   agentUpdatesDismissed: {},
 
   setAgentUpdateAvailable: (agentId, update) => {
-    set((s) => ({
-      agentUpdates: { ...s.agentUpdates, [agentId]: update },
-      // A freshly reported update re-arms the banner even if a prior one was
-      // dismissed this session.
-      agentUpdatesDismissed: { ...s.agentUpdatesDismissed, [agentId]: false },
-    }));
+    set((s) => {
+      // Another version than the refused one is offered again (#7882).
+      const refused = s.agentUpdatesRefused[agentId];
+      let agentUpdatesRefused = s.agentUpdatesRefused;
+      if (refused && refused.version !== update.availableVersion) {
+        agentUpdatesRefused = { ...s.agentUpdatesRefused };
+        delete agentUpdatesRefused[agentId];
+      }
+      return {
+        agentUpdates: { ...s.agentUpdates, [agentId]: update },
+        // A freshly reported update re-arms the banner even if a prior one was
+        // dismissed this session.
+        agentUpdatesDismissed: { ...s.agentUpdatesDismissed, [agentId]: false },
+        agentUpdatesRefused,
+      };
+    });
+  },
+
+  agentUpdatesRefused: {},
+
+  setAgentUpdateRefused: (agentId, refused) => {
+    set((s) => ({ agentUpdatesRefused: { ...s.agentUpdatesRefused, [agentId]: refused } }));
   },
 
   dismissAgentUpdate: (agentId) => {
