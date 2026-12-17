@@ -10,8 +10,8 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { collectLiveTabs, getActiveTab, getComposedLayout, useAppStore } from "@/store/appStore";
-import { openTabPlacesIn, type OpenTabPlace } from "@/store/openTabPlaces";
+import { collectLiveTabs, useAppStore } from "@/store/appStore";
+import type { OpenTabPlace } from "@/store/openTabPlaces";
 import { showTerminal } from "@/utils/showTerminal";
 import { formatComboForDisplay } from "@/services/keybindings";
 import { STATUS_LABELS } from "@/components/Terminal/tabStatusIcons";
@@ -19,53 +19,26 @@ import type { TabStatus } from "@/utils/tabStatus";
 import { TabStatusMark } from "@/components/Terminal/TabStatusMark";
 import { OpenTabGlyph } from "./OpenTabGlyph";
 import { useOpenTabStatus } from "./useOpenTabStatus";
-import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
-import { useProjectedConnections } from "@/store/useProjectedConnections";
-import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
-import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
-import { useExperimentalFeatures, useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
-import { useProjectedSettings } from "@/store/useProjectedSettings";
-import {
-  browseFilesOf,
-  fileCapableConnections,
-  openTabOfConnection,
-} from "@/utils/connectionFileActions";
+import { browseFilesOf, openTabOfConnection } from "@/utils/connectionFileActions";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
 import { Modal, Input, EmptyState, Button } from "@/components/ui";
 import type { Automation } from "@/types/generated/Automation";
-import { useProjectedAgents } from "@/store/useProjectedAgents";
 import "./CommandPalette.css";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 import { isImeComposing } from "@/utils/imeComposition";
 import { paletteRecents, rememberPaletteEntry } from "./paletteRecents";
 import {
-  agentFavoriteCandidates,
   favoriteDetailsIconConfig,
   favoriteToggleLabel,
   toggleAgentDefinitionFavorite,
   toggleConnectionFavorite,
 } from "@/utils/connectionFavorites";
-import { serviceEntries } from "./paletteServiceEntries";
-import { commandEntries, recordLabelOf } from "./paletteCommandEntries";
-import {
-  automationEntries,
-  broadcastEntries,
-  connectionEntries,
-  settingEntries,
-  workspaceEntries,
-} from "./paletteRootEntries";
-import {
-  broadcastPickEntries,
-  browseFilesEntries,
-  favoritePickEntries,
-  tabEntries,
-} from "./palettePickerEntries";
+import { usePaletteEntries } from "./usePaletteEntries";
 import { emptyQuerySections, isGoneTarget, searchSections } from "./paletteRanking";
-import { useBulkEditRequest } from "@/components/Sidebar/bulkEditRequest";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -129,123 +102,28 @@ function automationDoes(automation: Automation, terminal: string): string {
 export function CommandPalette(): React.ReactElement {
   const open = useAppStore((s) => s.commandPaletteOpen);
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
-  const { connections } = useProjectedConnections();
-  const automations = useAppStore((s) => s.automations);
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   const runAutomation = useAppStore((s) => s.runAutomation);
-  const experimental = useExperimentalFeatures();
-  // Connections saved on remote agents, for "Toggle favorite…" (#7237).
-  const { remoteAgents, agentDefinitions } = useProjectedAgents();
-  const agentCandidates = useMemo(
-    () => (experimental ? agentFavoriteCandidates(remoteAgents, agentDefinitions) : []),
-    [experimental, remoteAgents, agentDefinitions]
-  );
-  const localSwitches = useLocalProcessSwitches();
-  // Where an automation would type: the active terminal tab's title.
   // "asks where" needs something to choose from.
   const anyTerminal = useAppStore((s) =>
     collectLiveTabs(s).some((tab) => tab.contentType === "terminal")
   );
-  const recording = useAppStore((s) => s.recording !== null);
-  const runTarget = useAppStore((s) => {
-    const tab = getActiveTab(s);
-    return tab?.contentType === "terminal" ? tab.title || "Terminal" : null;
-  });
-  const workspaces = useAppStore((s) => s.workspaces);
   const requestLaunchWorkspace = useAppStore((s) => s.requestLaunchWorkspace);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const getBroadcastTargetTabIds = useAppStore((s) => s.getBroadcastTargetTabIds);
-  const { entries: serviceList } = useServiceEntries(false);
-  const serviceModels = useMemo(() => serviceList.map((entry) => entry.model), [serviceList]);
-  // Subscribed so the broadcast entry appears/disappears as broadcasting toggles.
-  const broadcast = useProjectedBroadcast();
-  // Context-bound command availability depends on live panel/terminal state;
-  // subscribe so the entry list (and its disabled affordances) recompute when
-  // the focused panel, its tabs, or the active panel change.
-  const rootPanel = useLayoutRenderTree();
-  const activePanelId = useActivePanelId();
   const { connect } = useConnectSavedConnection();
   // "Browse files on…" connects like the sidebar: plain FTP asks first (#7099).
   const { connect: guardedConnect, dialog: insecureFtpDialog } = useGuardedConnect();
-  const fileBrowserEnabled = useProjectedSettings().fileBrowserEnabled;
-  const browsableConnections = useMemo(
-    () => fileCapableConnections(connections, connectionTypes, fileBrowserEnabled),
-    [connections, connectionTypes, fileBrowserEnabled]
-  );
-
-  // Every open tab and where it is (#7930); the composed layout is a stable
-  // reference while the layout is unchanged.
-  const layout = useAppStore((s) => getComposedLayout(s));
-  const tabPlaces = useMemo(() => openTabPlacesIn(layout), [layout]);
   const tabStatusOf = useOpenTabStatus();
   const startPicker = useAppStore((s) => s.commandPalettePicker);
-
-  const bulkSelection = useBulkEditRequest((s) => s.selection);
-  const openBulkEdit = useBulkEditRequest((s) => s.open);
 
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<PaletteMode>("root");
   // What was picked lately (#6478), kept in settings and shared by every window
   // (#6676); read each time the palette opens.
   const [recentKeys, setRecentKeys] = useState<readonly string[]>(paletteRecents);
-
-  // All entries, by kind; the empty list regroups them (emptyQuerySections).
-  // What it does now, not what it can do.
-  const recordLabel = recordLabelOf(recording, runTarget);
-  const entries = useMemo<PaletteEntry[]>(() => {
-    const tabs = tabEntries(tabPlaces, connections);
-    if (mode === "tabs") return tabs;
-    if (mode === "broadcast") return broadcastPickEntries(automations);
-    if (mode === "favorite") return favoritePickEntries(connections, agentCandidates);
-    if (mode === "browse-files") return browseFilesEntries(browsableConnections);
-    const commands = commandEntries({
-      recordLabel,
-      canBrowseFiles: browsableConnections.length > 0,
-      canToggleFavorite: connections.length > 0 || agentCandidates.length > 0,
-      bulkSelection,
-      openBulkEdit,
-    });
-    const services = serviceEntries(serviceModels);
-    return [
-      ...commands,
-      ...services,
-      ...broadcastEntries(
-        broadcast.active,
-        () => getBroadcastTargetTabIds().length,
-        automations.length
-      ),
-      ...automationEntries(automations, localSwitches),
-      ...workspaceEntries(workspaces),
-      ...tabs,
-      ...connectionEntries(connections, tabPlaces, layout.activeTabGroupId),
-      ...settingEntries(experimental),
-    ];
-    // buildCommands() reads live panel/terminal state via the store to compute
-    // each context command's availability; rootPanel and activePanelId are listed
-    // so the entries (and their disabled affordances) recompute when focus moves,
-    // even though they are not referenced directly in this closure.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    mode,
-    open,
-    broadcast,
-    getBroadcastTargetTabIds,
-    connections,
-    agentCandidates,
-    automations,
-    experimental,
-    workspaces,
-    browsableConnections,
-    rootPanel,
-    activePanelId,
-    recordLabel,
-    serviceModels,
-    bulkSelection,
-    openBulkEdit,
-    tabPlaces,
-    layout.activeTabGroupId,
-  ]);
+  const { entries, runTarget } = usePaletteEntries(mode, open);
 
   // Ranked results. An empty root query lists every entry in labelled parts,
   // what was picked lately first (#6478); a sub-picker lists its own in order.
