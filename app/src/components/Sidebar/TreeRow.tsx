@@ -37,10 +37,14 @@ import type { MatchRange } from "@/utils/textHighlight";
 /**
  * Class list of the wrapper around a tree item row and the inline actions
  * beside its button (#7270, #7915): the row that reveals the actions and draws
- * the row's hover and selected states under the button and the actions alike.
+ * the row's hover and selected states under the button and the actions alike,
+ * and the just-saved wash (#7954).
  */
-export function treeItemRowClassName({ selected = false }: { selected?: boolean } = {}): string {
-  return `connection-tree__item-row ${rowClassName({ selected, reveal: true })}`;
+export function treeItemRowClassName({
+  selected = false,
+  justSaved = false,
+}: { selected?: boolean; justSaved?: boolean } = {}): string {
+  return `connection-tree__item-row ${rowClassName({ selected, justSaved, reveal: true })}`;
 }
 
 /** Left padding (px) for a tree row at `depth`, matching the shared indent. */

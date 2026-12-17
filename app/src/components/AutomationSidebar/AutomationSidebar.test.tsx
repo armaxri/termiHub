@@ -56,7 +56,7 @@ import { setWorkflowRunViewForTest } from "@/store/workflowRunBridge";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { parseAutomationFile } from "@/services/automationFileIo";
 import { resetRememberedRunTargetChoice } from "@/components/Automations/runTargetChoice";
-import { AUTOMATION_JUST_SAVED_MS } from "./AutomationRow";
+import { ROW_JUST_SAVED_MS } from "@/components/ui/rowState";
 import { AutomationEditorHost, useAutomationEditor } from "@/components/AutomationEditor";
 import { AutomationSidebar } from "./AutomationSidebar";
 import { automationSectionOpen, useAutomationSections } from "./automationSections";
@@ -1086,13 +1086,13 @@ describe("the editor", () => {
         });
         const row = query(`automation-item-${id}`)!;
         expect(row.getAttribute("data-just-saved")).toBe("true");
-        expect(row.classList.contains("automation-item--just-saved")).toBe(true);
+        expect(row.classList.contains("ui-row--just-saved")).toBe(true);
         expect(scrolled.filter((s) => s.testId === `automation-item-${id}`)).toEqual([
           { testId: `automation-item-${id}`, opts: { block: "nearest", behavior: "smooth" } },
         ]);
         expect(query("automation-item-workflow-1")!.hasAttribute("data-just-saved")).toBe(false);
         act(() => {
-          vi.advanceTimersByTime(AUTOMATION_JUST_SAVED_MS);
+          vi.advanceTimersByTime(ROW_JUST_SAVED_MS);
         });
         expect(query(`automation-item-${id}`)!.hasAttribute("data-just-saved")).toBe(false);
         expect(toastSuccess).not.toHaveBeenCalled();

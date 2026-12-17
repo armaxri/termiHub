@@ -215,49 +215,6 @@
   border-color: var(--text-secondary);
 }
 
-/*
- * The row just saved from an editor (#5687): a faint accent wash and a leading
- * accent bar, so the user sees which automation changed. The wash is lighter
- * than the selection's fill and never on the selected row, so it does not read
- * as a second selected row (live review history-3, store-2). It holds, then
- * fades out over AUTOMATION_JUST_SAVED_MS (3 s); under reduced motion it stays
- * static until the sidebar unmarks the row at the same time.
- */
-.sidebar-list-item.automation-item--just-saved {
-  box-shadow: inset 2px 0 0 var(--accent-color);
-}
-
-.sidebar-list-item.automation-item--just-saved:not(.automation-item--selected) {
-  background: var(--bg-just-saved);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  /* Hold 2 s, then fade 1 s — 3 s in all, matching AUTOMATION_JUST_SAVED_MS. */
-  .automation-item--just-saved {
-    animation: automation-item-just-saved 1s ease-out 2s forwards;
-  }
-
-  /* The wash fades with the bar; the selected row keeps its own fill. */
-  .automation-item--just-saved:not(.automation-item--selected) {
-    animation-name: automation-item-just-saved-wash;
-  }
-}
-
-/* Fades the bar (above) out. */
-@keyframes automation-item-just-saved {
-  to {
-    box-shadow: inset 2px 0 0 transparent;
-  }
-}
-
-/* Fades the bar and the wash out. */
-@keyframes automation-item-just-saved-wash {
-  to {
-    box-shadow: inset 2px 0 0 transparent;
-    background: transparent;
-  }
-}
-
 /* Several terminals: "On N terminals" and their "Stop all (N)" head the list,
    so the controls never squeeze the name beside them (#7548). */
 .automation-item__line--targets-head {
