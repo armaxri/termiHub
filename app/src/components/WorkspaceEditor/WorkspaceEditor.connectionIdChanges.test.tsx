@@ -4,6 +4,7 @@
  * id back over the backend's follow of the saved workspace (#3596). Following a
  * rename is not a user edit, so it never marks an unedited editor dirty (#4413).
  */
+import { useSavedRows } from "@/store/savedRows";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -141,6 +142,8 @@ describe("WorkspaceEditor — follows connection id changes (#3603)", () => {
 
     expect(saveWorkspace).toHaveBeenCalledTimes(1);
     const saved = saveWorkspace.mock.calls[0][0];
+    // Its row in Workspaces is marked as just saved (#8029).
+    expect(useSavedRows.getState().saved.workspaces?.id).toBe(saved.id);
     expect(saved.tabGroups[0].layout).toEqual({
       type: "split",
       direction: "horizontal",
