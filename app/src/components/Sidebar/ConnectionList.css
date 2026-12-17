@@ -253,6 +253,20 @@
   color: var(--text-primary);
 }
 
+/* A connected agent's "+" (#8042) shows on hover and focus through the
+   shared row-action reveal (ui/row.css). In a narrow row it also gives its
+   room to the agent's name at rest, so the name keeps a readable start and
+   its end beside the markers and the "…". */
+.connection-list__group-new {
+  display: inline-flex;
+}
+
+@container agent-row (max-width: 299px) {
+  .connection-list__group-header--agent:not(:hover, :focus-within) .connection-list__group-new {
+    display: none;
+  }
+}
+
 /* A state word in place of the row action, e.g. "Installing…" (#5906). */
 .connection-list__group-status {
   flex-shrink: 0;
