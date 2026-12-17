@@ -10,13 +10,15 @@
 # crates/agent/install.sh installs, is left alone. $LEGACY_SUDO is the prefix
 # for the changes; the unit itself is world-readable.
 LEGACY_UNIT_DIR=/etc/systemd/system
+LEGACY_UNIT="$LEGACY_UNIT_DIR/termihub-agent.service"
+# Whether that root unit is there. Reads only, so it needs no sudo (#7858).
+legacy_service_present() {
+    [ -f "$LEGACY_UNIT" ] &&
+        grep -qx "Description=termiHub Agent" "$LEGACY_UNIT" 2>/dev/null &&
+        ! grep -q "^ *User=" "$LEGACY_UNIT" 2>/dev/null
+}
 remove_legacy_service() {
-    LEGACY_UNIT="$LEGACY_UNIT_DIR/termihub-agent.service"
-    [ -f "$LEGACY_UNIT" ] || return 0
-    if ! grep -qx "Description=termiHub Agent" "$LEGACY_UNIT" 2>/dev/null ||
-        grep -q "^ *User=" "$LEGACY_UNIT" 2>/dev/null; then
-        return 0
-    fi
+    legacy_service_present || return 0
     say "[..] Removing the termihub-agent service an earlier setup installed (it ran as root)"
     $LEGACY_SUDO systemctl stop termihub-agent >/dev/null 2>&1 || true
     $LEGACY_SUDO systemctl disable --quiet termihub-agent >/dev/null 2>&1 || true

@@ -1129,6 +1129,15 @@ async fn run_immediate_update(
         &result,
         outcome.signature_verified,
     );
+    // The agent row keeps a leftover root service in view until it is gone
+    // (#7858), not only the one toast of this update.
+    if let Some(command) = result.legacy_service_check() {
+        crate::commands::connection::record_agent_legacy_service(
+            &record_app,
+            &record_id,
+            command.map(str::to_string),
+        );
+    }
     Ok(result)
 }
 

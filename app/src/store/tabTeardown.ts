@@ -32,6 +32,7 @@ export const PER_TAB_STATE_KEYS = [
   "terminalSearchVisible",
   "terminalSpawnErrors",
   "terminalSpawnErrorKinds",
+  "terminalRefusedHostKeys",
   "terminalRetryCounters",
   "terminalConnectDeadline",
   "terminalStartContainerOnConnect",

@@ -59,8 +59,8 @@ import { FolderWalkGuard, isLinkedFolder } from "@/services/folderWalkGuard";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { seedTransferQueueRow } from "./transferFeedback";
 import { withLoggedFallback } from "@/utils/loggedFallback";
-import { joinPath } from "@/utils/paths";
-import { isRawAddress, joinEntryName } from "@/utils/rawPath";
+import { joinRemotePath } from "@/utils/paths";
+import { joinEntryName } from "@/utils/rawPath";
 
 /**
  * Link a file transfer to the recorded folder paste it belongs to (#3643), so
@@ -320,11 +320,8 @@ async function copySnapshot(
   let tracked = false;
   for (const { entry: child, children } of nodes) {
     // Below a folder whose path is not valid UTF-8, or for such a name, the
-    // destination is built on the bytes (#7842).
-    const childDest =
-      isRawAddress(destPath) || isRawAddress(child.path)
-        ? joinEntryName(destPath, child, joinPath)
-        : `${destPath}/${child.name}`;
+    // destination is built on the bytes (#7842, #7865).
+    const childDest = joinEntryName(destPath, child, joinRemotePath);
     if (child.isDirectory) {
       tracked = (await copySnapshot(t, child.path, children, childDest, sourceKept)) || tracked;
     } else if (!(t.continueExisting && alreadyCopied(child, existing))) {

@@ -89,9 +89,13 @@ const BY_CATEGORY: Record<
     steps: ["review-key", "edit"],
   },
   // Refused without a prompt (#7818): no key to review, and no retry changes
-  // it; Edit connection only for a wrong host or port.
+  // it; Edit connection only for a wrong host or port. The row names the key
+  // type; Show error has the fingerprint to copy (#7859).
   "host-key-revoked": {
-    text: (host) => `The host key of ${host} is revoked in known_hosts.`,
+    text: (host, error) =>
+      error.refusedHostKey
+        ? `The ${error.refusedHostKey.keyType} host key of ${host} is revoked in known_hosts.`
+        : `The host key of ${host} is revoked in known_hosts.`,
     steps: ["edit"],
   },
   // An unusable key or a refusing proxy is fixed in the connection; no

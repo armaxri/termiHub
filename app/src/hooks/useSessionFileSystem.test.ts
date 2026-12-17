@@ -67,6 +67,7 @@ vi.mock("@/services/api", () => ({
   sessionCheckPaste: vi.fn(() => Promise.resolve()),
   sessionCopy: vi.fn(() => Promise.resolve()),
   sessionSetPermissions: vi.fn(() => Promise.resolve()),
+  sessionCreateSymlink: vi.fn(() => Promise.resolve()),
   sessionDownload: vi.fn(() => Promise.resolve(0)),
   sessionUpload: vi.fn(() => Promise.resolve(0)),
   sessionCopyRemote: vi.fn(() => Promise.resolve(0)),
@@ -938,7 +939,9 @@ import {
   sessionDeleteFile,
   sessionRenameFile,
   sessionSetPermissions,
+  sessionCreateSymlink,
 } from "@/services/api";
+import { encodeBytes, rawAddress, rawBytes } from "@/utils/rawPath";
 
 describe("useSessionFileSystem — mutation + clipboard wiring", () => {
   let container: HTMLDivElement;
@@ -1049,6 +1052,82 @@ describe("useSessionFileSystem — mutation + clipboard wiring", () => {
       "\u0000raw:abc",
       "/remote/dir/cafe.txt"
     );
+  });
+
+  // A folder below a name that is not valid UTF-8 is addressed by its bytes
+  // (#7842); a child built by string concatenation appends to the base64 text
+  // and the backend rejects it (#7865).
+  describe("in a folder whose path is not valid UTF-8 (#7865)", () => {
+    const utf8 = new TextEncoder();
+    const rawDirBytes = Uint8Array.from([...utf8.encode("/remote/caf"), 0xe9]);
+    const rawDir = rawAddress(encodeBytes(rawDirBytes));
+    const childOf = (name: string) =>
+      rawAddress(encodeBytes(Uint8Array.from([...rawDirBytes, ...utf8.encode(`/${name}`)])));
+
+    it("createDirectory sends the folder's bytes joined with the name", async () => {
+      const api = await mountHook(rawDir);
+      await act(async () => {
+        await api.createDirectory("sub");
+      });
+      expect(vi.mocked(sessionMkdir)).toHaveBeenCalledWith("ssh-1", childOf("sub"));
+      expect(rawBytes(childOf("sub"))).not.toBeNull();
+    });
+
+    it("createFile sends the folder's bytes joined with the name", async () => {
+      const api = await mountHook(rawDir);
+      await act(async () => {
+        await api.createFile("empty.txt");
+      });
+      expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledWith(
+        "ssh-1",
+        childOf("empty.txt"),
+        [],
+        false
+      );
+    });
+
+    it("createSymlink sends the folder's bytes joined with the link name", async () => {
+      const api = await mountHook(rawDir);
+      await act(async () => {
+        await api.createSymlink("/target", "link");
+      });
+      expect(vi.mocked(sessionCreateSymlink)).toHaveBeenCalledWith(
+        "ssh-1",
+        "/target",
+        childOf("link")
+      );
+    });
+
+    it("a confirmed rename-and-replace sets the file aside under a decodable address", async () => {
+      vi.mocked(sessionRenameFile).mockRejectedValueOnce(new Error("Failure"));
+      vi.mocked(sessionListFiles).mockResolvedValueOnce([
+        {
+          name: "b.txt",
+          path: childOf("b.txt"),
+          isDirectory: false,
+          size: 1,
+          modified: "",
+          permissions: null,
+          writable: null,
+        },
+      ]);
+      const api = await mountHook(rawDir);
+      await act(async () => {
+        await api.renameEntry(childOf("a.txt"), "b.txt", { overwrite: true });
+      });
+      const calls = vi.mocked(sessionRenameFile).mock.calls;
+      expect(calls).toHaveLength(3);
+      expect(calls[0]).toEqual(["ssh-1", childOf("a.txt"), childOf("b.txt")]);
+      const aside = calls[1][2];
+      expect(calls[1]).toEqual(["ssh-1", childOf("b.txt"), aside]);
+      const asideBytes = rawBytes(aside);
+      expect(asideBytes).not.toBeNull();
+      const prefix = Uint8Array.from([...rawDirBytes, ...utf8.encode("/b.txt.termihub-replaced-")]);
+      expect(Array.from(asideBytes!.subarray(0, prefix.length))).toEqual(Array.from(prefix));
+      expect(new TextDecoder().decode(asideBytes!.subarray(prefix.length))).toMatch(/^\d+$/);
+      expect(calls[2]).toEqual(["ssh-1", childOf("a.txt"), childOf("b.txt")]);
+      expect(sessionDeleteFile).toHaveBeenCalledWith("ssh-1", aside);
+    });
   });
 
   describe("renameEntry — confirmed replacement (#5157)", () => {

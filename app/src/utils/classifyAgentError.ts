@@ -3,6 +3,7 @@
  */
 
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
+import type { RefusedHostKey } from "@/types/generated/RefusedHostKey";
 import {
   SECOND_FACTOR_FAILED_CODE,
   SECOND_FACTOR_FAILED_MESSAGE,
@@ -56,6 +57,11 @@ export interface ClassifiedAgentError {
    * ssh-agent start command), or `null`.
    */
   hint: ConnectionErrorHint | null;
+  /**
+   * The host key refused because known_hosts marks it revoked (#7859), from
+   * the backend's structured details; the error dialog shows and copies it.
+   */
+  refusedHostKey?: RefusedHostKey;
 }
 
 /**
@@ -177,6 +183,7 @@ export function classifyAgentError(error: unknown): ClassifiedAgentError {
         rawError: raw,
         kind,
         hint,
+        ...(parsed.refusedHostKey && { refusedHostKey: parsed.refusedHostKey }),
       };
     }
   }

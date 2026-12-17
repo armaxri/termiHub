@@ -685,6 +685,8 @@ impl ConnectionManager {
             agent.extra = std::mem::take(&mut existing.extra);
             // The backend owns the unverified-install mark (#7776).
             agent.unverified_install = existing.unverified_install;
+            // And the leftover root service it found (#7858).
+            agent.legacy_service_command = existing.legacy_service_command.clone();
             *existing = agent;
         } else {
             store.agents.push(agent);
@@ -807,6 +809,32 @@ impl ConnectionManager {
         self.storage
             .save_flat(&store)
             .context("Failed to persist the agent's verification mark")?;
+        Ok(true)
+    }
+
+    /// Record that `agent_id`'s host still runs the root service an earlier
+    /// setup installed, with the root `command` that removes it, or clear it
+    /// with `None` (#7858). Persists only on a change; returns whether it
+    /// changed.
+    pub fn record_agent_legacy_service(
+        &self,
+        agent_id: &str,
+        command: Option<String>,
+    ) -> Result<bool> {
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        self.sync_from_disk(&mut store);
+        let agent = store
+            .agents
+            .iter_mut()
+            .find(|a| a.id == agent_id)
+            .ok_or_else(|| anyhow::anyhow!("Agent {} not found", agent_id))?;
+        if agent.legacy_service_command == command {
+            return Ok(false);
+        }
+        agent.legacy_service_command = command;
+        self.storage
+            .save_flat(&store)
+            .context("Failed to persist the agent's leftover root service")?;
         Ok(true)
     }
 
@@ -2452,6 +2480,7 @@ mod tests {
     ) -> SavedRemoteAgent {
         SavedRemoteAgent {
             unverified_install: false,
+            legacy_service_command: None,
             favorite_connections: Vec::new(),
             favorite_connection_details: Default::default(),
             description: None,

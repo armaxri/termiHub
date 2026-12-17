@@ -76,6 +76,46 @@
   line-height: 1.5;
 }
 
+/* The host key a revoked-key failure refused (#7859): its type, then its
+   fingerprint in full on a row of its own with the copy button beside it. */
+.terminal-connection-overlay__key-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--spacing-xs) var(--spacing-md);
+  max-width: 520px;
+  width: 100%;
+  margin: 0;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background-color: var(--bg-secondary);
+  border-radius: var(--radius-sm);
+  text-align: left;
+  align-items: baseline;
+  font-size: var(--font-size-sm);
+}
+
+.terminal-connection-overlay__key-facts dt {
+  color: var(--text-secondary);
+}
+
+.terminal-connection-overlay__key-facts dd {
+  margin: 0;
+  color: var(--text-primary);
+  /* Selectable, so it can also be copied by hand. */
+  user-select: text;
+}
+
+.terminal-connection-overlay__key-facts .terminal-connection-overlay__key-fingerprint {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+
+.terminal-connection-overlay__key-fingerprint .ui-trust-prompt__fingerprint {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* The technical error of a network failure, secondary to its hint (#5183). */
 .terminal-connection-overlay__details {
   max-width: 520px;

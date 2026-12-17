@@ -99,6 +99,17 @@ export function joinPath(dir: string, name: string): string {
   return base.endsWith("/") ? `${base}${name}` : `${base}/${name}`;
 }
 
+/**
+ * Join a remote (POSIX) folder and an entry name with a single `/`. A raw
+ * folder (#7842) is joined on its bytes; a text folder is kept as it is
+ * (unlike {@link joinPath}: on POSIX a backslash is part of a name, not a separator).
+ */
+export function joinRemotePath(dir: string, name: string): string {
+  const raw = rawJoin(dir, name);
+  if (raw !== null) return raw;
+  return dir.endsWith("/") ? `${dir}${name}` : `${dir}/${name}`;
+}
+
 /** A Windows drive path (`C:`, `C:/…`, `C:\…`) or UNC path (`//srv/…`, `\\srv\…`). */
 const WINDOWS_ABSOLUTE = /^(?:[A-Za-z]:(?:[/\\]|$)|[/\\]{2}[^/\\])/;
 

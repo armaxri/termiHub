@@ -433,10 +433,19 @@ fn no_common_algorithm_is_typed() {
 
 /// A key revoked in known_hosts is refused with words that say so, typed as
 /// a revoked host key of its own, so the user is neither told to "connect
-/// interactively" to trust it (#7754) nor offered to review it (#7818).
+/// interactively" to trust it (#7754) nor offered to review it (#7818). The
+/// refused key travels with it, so the failure screen can show it (#7859).
 #[test]
 fn a_revoked_key_is_typed_and_named() {
-    let err = host_key_error(&config(), Some(HostKeyRefusal::Revoked), russh::Error::Kex);
+    let key = crate::errors::RefusedHostKey {
+        key_type: "ssh-ed25519".to_string(),
+        fingerprint: "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s".to_string(),
+    };
+    let err = host_key_error(
+        &config(),
+        Some(HostKeyRefusal::Revoked(key.clone())),
+        russh::Error::Kex,
+    );
     assert_eq!(
         err.connect_failure_kind(),
         Some(ConnectFailureKind::HostKeyRevoked),
@@ -445,6 +454,10 @@ fn a_revoked_key_is_typed_and_named() {
     let message = err.user_message();
     assert!(message.contains("hostkey-5185.invalid:2222"), "{message}");
     assert!(message.contains("revoked"), "{message}");
+    assert_eq!(
+        crate::errors::RefusedHostKey::from_message(&message),
+        Some(key)
+    );
     // A user's own reject keeps its kind and its words.
     let rejected = host_key_error(
         &config(),

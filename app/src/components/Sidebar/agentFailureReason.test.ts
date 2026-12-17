@@ -68,6 +68,18 @@ describe("agentFailureReason (#6160)", () => {
     expect(steps("[thub-code:host_key_revoked] x")).toEqual(["edit", "details"]);
   });
 
+  it("names the refused key's type on a revoked host key (#7859)", () => {
+    const error = classifyAgentError({
+      code: "host_key_revoked",
+      message: "revoked",
+      details: { refusedHostKey: { keyType: "ssh-ed25519", fingerprint: "SHA256:abc" } },
+    });
+    expect(error.refusedHostKey).toEqual({ keyType: "ssh-ed25519", fingerprint: "SHA256:abc" });
+    expect(agentFailureReason(error, "box.example").text).toBe(
+      "The ssh-ed25519 host key of box.example is revoked in known_hosts."
+    );
+  });
+
   it("offers Edit connection for a key or proxy failure, not for the server's side", () => {
     expect(reason("[thub-code:key_unusable] x").text).toBe("The SSH key file can't be read.");
     expect(steps("[thub-code:key_unusable] x")).toEqual(["edit", "details"]);
