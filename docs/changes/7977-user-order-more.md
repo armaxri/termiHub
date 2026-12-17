@@ -11,4 +11,4 @@
 - Network monitors no longer change places between refreshes and restarts
   (#7977).
 
-<!-- system-test-gap: #8036 the reorder system suite does not cover monitors and favorites yet -->
+<!-- system-test: tests/system/tests/test_sidebar_list_reorder.py -->
