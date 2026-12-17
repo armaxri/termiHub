@@ -352,7 +352,12 @@ use termihub_core::monitoring::{
 /// `connection.reconnect`: ModemManager runs on the agent host and may take
 /// the port's first bytes. An older desktop ignores the member; an older agent
 /// never sends it, so the desktop shows no note.
-const AGENT_PROTOCOL_VERSION: &str = "0.62.0";
+/// Bumped to 0.63.0 for the `sshRawPaths` capability (#7946): the
+/// `connection.files.*` methods of an agent-hosted SSH session take a raw
+/// address (a path that is not valid UTF-8, by its bytes) and send its bytes
+/// to the server. An older agent does not advertise it, and the desktop never
+/// copies such a name onto its SSH sessions.
+const AGENT_PROTOCOL_VERSION: &str = "0.63.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -1314,6 +1319,7 @@ fn register_initialize(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
                 file_truncate: true,
                 file_replace: true,
                 request_cancel: true,
+                ssh_raw_paths: true,
             },
         };
         result.to_wire_value(&negotiated_version).map_err(|e| {
@@ -4581,8 +4587,8 @@ mod tests {
     /// with what they work on (#7365), 0.59.0 `request.cancel` with its
     /// `requestCancel` capability (#7397), 0.60.0 the `createId` of a
     /// relayed prompt round (#7409), 0.61.0 a `service.stop` that cancels
-    /// a start in flight (#7429), and 0.62.0 the serial `serial_advisory`
-    /// (#7497).
+    /// a start in flight (#7429), 0.62.0 the serial `serial_advisory`
+    /// (#7497), and 0.63.0 the `sshRawPaths` capability (#7946).
     /// #7497: only a serial session's port is checked for the ModemManager
     /// advisory.
     #[test]
@@ -4598,7 +4604,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.62.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.63.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
@@ -7938,6 +7944,14 @@ mod tests {
         let handler = make_handler();
         let result = dispatch(&handler, "initialize", init_params(), 1).await;
         assert_eq!(result["result"]["capabilities"]["requestCancel"], true);
+    }
+
+    /// #7946: the agent says its SSH sessions decode raw addresses.
+    #[tokio::test]
+    async fn initialize_advertises_ssh_raw_paths() {
+        let handler = make_handler();
+        let result = dispatch(&handler, "initialize", init_params(), 1).await;
+        assert_eq!(result["result"]["capabilities"]["sshRawPaths"], true);
     }
 
     #[tokio::test]

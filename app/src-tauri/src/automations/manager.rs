@@ -234,7 +234,7 @@ impl AutomationManager {
 
     /// Put the automations in the order of `ids`, the order the user gave
     /// them in the sidebar (#7906), and persist it. Unnamed automations keep
-    /// their order after the named ones; see [`reorder_by_ids`].
+    /// their order after the named ones; see `reorder_by_ids`.
     pub fn reorder(&self, ids: &[String]) -> Result<(), TerminalError> {
         let mut store = self.lock()?;
         let mut next = store.clone();

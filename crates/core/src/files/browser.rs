@@ -208,6 +208,16 @@ pub trait FileBrowser: Send {
     fn filesystem_hint(&self) -> Option<FilesystemHint> {
         None
     }
+
+    /// Whether this browser holds a name as bytes and takes a raw address for
+    /// it ([`crate::files::raw_path`]), so a name that is not valid UTF-8 can
+    /// be written here by its bytes, also from another session (#7946). The
+    /// default asks the filesystem
+    /// ([`FilesystemId::keeps_raw_names`](crate::files::shared_fs::FilesystemId::keeps_raw_names));
+    /// a browser that cannot tell its filesystem keeps none.
+    fn keeps_raw_names(&self) -> bool {
+        self.filesystem_id().is_some_and(|fs| fs.keeps_raw_names())
+    }
 }
 
 #[cfg(test)]

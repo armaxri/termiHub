@@ -554,6 +554,60 @@ describe("rejected sign-in — re-entry is the primary action (#6485)", () => {
   });
 });
 
+describe("auth-failed strip — one action row like every session-end strip (#7934)", () => {
+  async function renderStrip(tabId: string) {
+    harness.transport.setSession(tabId, authFailed("Permission denied (password)."));
+    act(() => {
+      root.render(withTooltip(<TerminalDisconnectOverlay tabId={tabId} isActive />));
+    });
+    await flushSessionRegion();
+  }
+
+  const actionRow = () =>
+    q("terminal-disconnect-overlay")?.querySelector<HTMLElement>(".ui-content-overlay__actions");
+  const actionIds = () =>
+    Array.from(actionRow()?.children ?? []).map((el) => el.getAttribute("data-testid"));
+
+  it("puts Update credentials beside Retry in the action row, primary first", async () => {
+    await renderStrip(sshTab(PASSWORD, { connectionId: "conn-1" }));
+    expect(actionIds()).toEqual([
+      "terminal-credential-reentry-open-btn",
+      "terminal-disconnect-reconnect-btn",
+    ]);
+    // The hint and Details stay in the body, out of the action row.
+    const body = q("terminal-disconnect-overlay")?.querySelector(".ui-content-overlay");
+    const details = q("terminal-connection-error-details");
+    expect(details?.parentElement).toBe(body);
+    expect(actionRow()?.contains(details)).toBe(false);
+    expect(actionRow()?.textContent).not.toContain("rejected the sign-in");
+  });
+
+  it("opens the form in the body and drops the button from the row", async () => {
+    await renderStrip(sshTab(PASSWORD, { connectionId: "conn-1" }));
+    click("terminal-credential-reentry-open-btn");
+    const form = q("terminal-credential-reentry-form");
+    expect(form?.parentElement).toBe(
+      q("terminal-disconnect-overlay")?.querySelector(".ui-content-overlay")
+    );
+    expect(actionIds()).toEqual(["terminal-disconnect-reconnect-btn"]);
+    click("terminal-credential-reentry-cancel");
+    expect(actionIds()[0]).toBe("terminal-credential-reentry-open-btn");
+  });
+
+  it("starts from the button again after the strip leaves and returns", async () => {
+    const tabId = sshTab(PASSWORD, { connectionId: "conn-1" });
+    await renderStrip(tabId);
+    click("terminal-credential-reentry-open-btn");
+    expect(q("terminal-credential-reentry-form")).not.toBeNull();
+    harness.transport.setSession(tabId, connecting());
+    await flushSessionRegion();
+    harness.transport.setSession(tabId, authFailed());
+    await flushSessionRegion();
+    expect(q("terminal-credential-reentry-form")).toBeNull();
+    expect(actionIds()[0]).toBe("terminal-credential-reentry-open-btn");
+  });
+});
+
 describe("credential re-entry first-use storage chooser (#5187)", () => {
   beforeEach(() => {
     useAppStore.setState({
