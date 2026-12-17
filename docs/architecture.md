@@ -149,7 +149,7 @@ graph TB
 | `crates/plugin-runner/` | `termihub-plugin-runner` | Sandboxed native-plugin host process, plus the loader/IPC library core shares with it                                              |
 | `crates/rdp-sidecar/`   | `termihub-rdp-helper`    | IronRDP sidecar; outside the workspace with its own `Cargo.lock` (IronRDP and russh pin incompatible crypto pre-releases)          |
 | `crates/win-security/`  | `win-security`           | Windows current-user SID and protected-DACL helper shared by core and the runner                                                   |
-| `crates/vendor/`        | `vnc-rs`, `serial2`      | In-tree forks of third-party crates, registered in `crates/vendor/vendored-forks.json` (see [Supply chain](supply-chain.md))       |
+| `crates/vendor/`        | `vnc-rs`                 | In-tree forks of third-party crates, registered in `crates/vendor/vendored-forks.json` (see [Supply chain](supply-chain.md))       |
 | `examples/plugins/`     | example plugins          | Native echo backend and JavaScript theme/widget examples; built in CI against the ABI                                              |
 | `tests/`                | system tests             | Python bridge harness (`tests/system/`), Docker fixtures (`tests/docker/`), visual tests                                           |
 | `scripts/`              | dev scripts              | Setup, dev, build, test and check scripts (`.sh` + `.cmd`); `scripts/internal/` holds CI checks                                    |

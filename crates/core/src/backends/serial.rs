@@ -1891,11 +1891,10 @@ mod tests {
 
     /// Live PTY round-trips through the backend on macOS (#3701).
     ///
-    /// Upstream `serial2` set every macOS serial speed with the `IOSSIOSPEED`
-    /// ioctl, which a pseudo-terminal rejects with `ENOTTY`, so a `socat` pair
-    /// or serial emulator could not be opened at all. The vendored `serial2`
-    /// fork (upstream de-vri-es/serial2-rs#72) sets standard rates with plain
-    /// `tcsetattr` and uses the ioctl only for non-standard ones; these tests
+    /// A pseudo-terminal rejects the `IOSSIOSPEED` ioctl with `ENOTTY`. Since
+    /// `serial2` 0.2.41 (de-vri-es/serial2-rs#72) standard rates are set with
+    /// plain `tcsetattr` and the ioctl is used only for non-standard ones, so a
+    /// `socat` pair or serial emulator opens; these tests
     /// open the slave end of an `openpty()` pair exactly like a
     /// `socat pty,raw,echo=0` endpoint.
     #[cfg(target_os = "macos")]
