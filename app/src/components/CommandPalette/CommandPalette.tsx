@@ -1,47 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  TerminalSquare,
-  LayoutGrid,
-  Radio,
-  ChevronLeft,
-  Search,
-  Plus,
-  Settings,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronLeft, Search, Plus } from "lucide-react";
 import { collectLiveTabs, useAppStore } from "@/store/appStore";
-import type { OpenTabPlace } from "@/store/openTabPlaces";
 import { showTerminal } from "@/utils/showTerminal";
-import { formatComboForDisplay } from "@/services/keybindings";
-import { STATUS_LABELS } from "@/components/Terminal/tabStatusIcons";
-import type { TabStatus } from "@/utils/tabStatus";
-import { TabStatusMark } from "@/components/Terminal/TabStatusMark";
-import { OpenTabGlyph } from "./OpenTabGlyph";
-import { useOpenTabStatus } from "./useOpenTabStatus";
 import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
-import { browseFilesOf, openTabOfConnection } from "@/utils/connectionFileActions";
-import { ConnectionIcon } from "@/utils/connectionIcons";
-import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
-import { Modal, Input, EmptyState, Button } from "@/components/ui";
-import type { Automation } from "@/types/generated/Automation";
-import "./CommandPalette.css";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
+import { browseFilesOf, openTabOfConnection } from "@/utils/connectionFileActions";
+import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
 import { isImeComposing } from "@/utils/imeComposition";
-import { paletteRecents, rememberPaletteEntry } from "./paletteRecents";
 import {
-  favoriteDetailsIconConfig,
-  favoriteToggleLabel,
   toggleAgentDefinitionFavorite,
   toggleConnectionFavorite,
 } from "@/utils/connectionFavorites";
+import { Modal, Input, EmptyState, Button } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
+import "./CommandPalette.css";
+import { useOpenTabStatus } from "./useOpenTabStatus";
+import { paletteRecents, rememberPaletteEntry } from "./paletteRecents";
 import { usePaletteEntries } from "./usePaletteEntries";
 import { emptyQuerySections, isGoneTarget, searchSections } from "./paletteRanking";
-
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import { CutName } from "@/components/ui/TruncatedText";
+import { PaletteOption } from "./PaletteOption";
+import type { PaletteTrailContext } from "./PaletteOptionTrail";
 import {
   LIST_ID,
   PICKERS,
@@ -52,31 +32,6 @@ import {
   type PaletteMode,
   type PaletteSection,
 } from "./paletteEntry";
-
-/** The key that opens another session of a connection with an open tab (#7930). */
-const NEW_SESSION_KEY = formatComboForDisplay({ key: "Enter", alt: true });
-
-/** Where an open tab is, on its row: "Lab · Right panel", "Current tab". */
-function tabPlaceText({ where, current }: OpenTabPlace): string {
-  return current ? (where ? `Current tab · ${where}` : "Current tab") : where;
-}
-
-/** What Enter does on a connection with an open tab: "Go to open tab · Lab". */
-function openTabHint({ where, current }: OpenTabPlace): string {
-  if (current) return "Open in the current tab";
-  return where ? `Go to open tab · ${where}` : "Go to open tab";
-}
-
-/**
- * What Enter on an automation does, as the row's trailing hint: "Run in bash".
- * The name leads the row and the step count is the editor's business
- * (#5519, #6700).
- */
-function automationDoes(automation: Automation, terminal: string): string {
-  const { steps } = automation;
-  const local = steps.length > 0 && steps.every((s) => s.kind === "run-local-process");
-  return local ? "Run on this computer" : `Run in ${terminal}`;
-}
 
 /**
  * Command palette (Cmd/Ctrl+P): a keyboard-first modal that fuzzy-matches both
@@ -302,152 +257,23 @@ export function CommandPalette(): React.ReactElement {
   const activeEntry = nav.activeIndex >= 0 ? results[nav.activeIndex] : undefined;
   const activeReason = activeEntry ? disabledReason(activeEntry) : undefined;
 
-  const renderOption = (entry: PaletteEntry, index: number) => {
-    const disabled = isDisabled(entry);
-    // The option's role and state are spelled out so the a11y lint sees them.
-    const {
-      role: _role,
-      "aria-selected": selected,
-      onClick: select,
-      ...optionProps
-    } = nav.getOptionProps(index);
-    // An automation says it on its target line; the others on a line of their own.
-    const reason = disabled && entry.kind !== "automation" ? disabledReason(entry) : undefined;
-    const reasonId = reason ? `${optionProps.id}-reason` : undefined;
-    // A connection that is open says what Alt+Enter does (#7930).
-    const anotherSession = mode === "root" && opensAnotherSession(entry);
-    const anotherId = anotherSession ? `${optionProps.id}-another` : undefined;
-    // Alt+click is Alt+Enter's twin (#7930); the keys live on the input.
-    const pointer = {
-      onClick: (event: React.MouseEvent) => {
-        if (anotherSession && event.altKey) activate(entry, { newSession: true });
-        else select();
-      },
-    };
-    return (
-      <li
-        key={entry.key}
-        role="option"
-        aria-selected={selected}
-        {...optionProps}
-        {...pointer}
-        aria-disabled={disabled || undefined}
-        aria-describedby={reasonId ?? anotherId}
-        className={`command-palette__item${
-          index === nav.activeIndex ? " command-palette__item--active" : ""
-        }${disabled ? " command-palette__item--disabled" : ""}`}
-        data-testid={`command-palette-item-${entry.key}`}
-      >
-        <span className="command-palette__icon" aria-hidden="true">
-          {entry.kind === "command" ? (
-            <CommandGlyph icon={entry.icon} />
-          ) : entry.kind === "broadcast" ? (
-            <Radio size={ICON_SIZE.md} />
-          ) : entry.kind === "automation" || entry.kind === "broadcast-pick" ? (
-            <Zap size={ICON_SIZE.md} />
-          ) : entry.kind === "workspace" ? (
-            <LayoutGrid size={ICON_SIZE.md} />
-          ) : entry.kind === "setting" ? (
-            <Settings size={ICON_SIZE.md} />
-          ) : entry.kind === "tab" ? (
-            <OpenTabGlyph tab={entry.place.tab} />
-          ) : entry.kind === "agent-favorite" ? (
-            <ConnectionIcon
-              config={favoriteDetailsIconConfig(entry.details)}
-              customIcon={entry.details.icon}
-              iconColor={entry.details.iconColor}
-              iconEmoji={entry.details.iconEmoji}
-              size={ICON_SIZE.md}
-            />
-          ) : (
-            <ConnectionIcon
-              config={entry.connection.config}
-              customIcon={entry.connection.icon}
-              iconColor={entry.connection.iconColor}
-              iconEmoji={entry.connection.iconEmoji}
-              size={ICON_SIZE.md}
-            />
-          )}
-        </span>
-        <span className="command-palette__label">
-          {entry.kind === "broadcast-pick" ? (
-            <span className="command-palette__verb">Run </span>
-          ) : null}
-          <CutName text={entry.label} tooltip />
-        </span>
-        {reason ? (
-          <span
-            id={reasonId}
-            className="command-palette__reason"
-            data-testid={`command-palette-reason-${entry.key}`}
-          >
-            {reason}
-          </span>
-        ) : null}
-        {entry.kind === "command" ? (
-          entry.accelerator ? (
-            <span className="command-palette__accelerator">{entry.accelerator}</span>
-          ) : null
-        ) : entry.kind === "automation" ? (
-          <>
-            <PaletteTarget
-              text={`${
-                entry.blocked !== null
-                  ? `Cannot run: ${entry.blockedShort}`
-                  : runTarget === null
-                    ? anyTerminal
-                      ? "Run: asks where"
-                      : "open a terminal first"
-                    : automationDoes(entry.automation, runTarget)
-              }${entry.blocked === null && entry.notice ? ` · ${entry.notice}` : ""}${
-                entry.triggersOff ? " · triggers off" : ""
-              }`}
-            />
-            <span className="command-palette__type">Automation</span>
-          </>
-        ) : entry.kind === "broadcast" || entry.kind === "broadcast-pick" ? (
-          <span className="command-palette__type">Broadcast</span>
-        ) : entry.kind === "workspace" ? (
-          <span className="command-palette__type">Workspace</span>
-        ) : entry.kind === "setting" ? (
-          <>
-            <PaletteTarget text={entry.page} />
-            <span className="command-palette__type">Setting</span>
-          </>
-        ) : entry.kind === "tab" ? (
-          <OpenTabTrail
-            place={entry.place}
-            status={tabStatusOf(entry.place.tab)}
-            text={tabPlaceText(entry.place)}
-          />
-        ) : entry.kind === "agent-favorite" ? (
-          <PaletteTarget text={`${favoriteToggleLabel(entry.starred)} · On ${entry.agentName}`} />
-        ) : mode === "favorite" ? (
-          <PaletteTarget text={favoriteToggleLabel(entry.connection.favorite === true)} />
-        ) : (
-          <>
-            {anotherSession && entry.openTab ? (
-              <>
-                <PaletteTarget text={openTabHint(entry.openTab)} />
-                <span
-                  id={anotherId}
-                  className="command-palette__accelerator command-palette__another"
-                  data-testid={`command-palette-another-${entry.key}`}
-                >
-                  {`${NEW_SESSION_KEY}: new session`}
-                </span>
-              </>
-            ) : null}
-            <span className="command-palette__type">
-              {/* The type's own name ("SSH"), sentence case like the rest (#6183). */}
-              {connectionTypes.find((ct) => ct.typeId === entry.connection.config.type)
-                ?.displayName ?? entry.connection.config.type}
-            </span>
-          </>
-        )}
-      </li>
-    );
+  const trailContext: PaletteTrailContext = {
+    mode,
+    runTarget,
+    anyTerminal,
+    connectionTypes,
+    tabStatusOf,
   };
+  const renderOption = (entry: PaletteEntry, index: number) => (
+    <PaletteOption
+      key={entry.key}
+      entry={entry}
+      optionProps={nav.getOptionProps(index)}
+      active={index === nav.activeIndex}
+      context={trailContext}
+      activate={activate}
+    />
+  );
 
   return (
     <>
@@ -574,48 +400,5 @@ export function CommandPalette(): React.ReactElement {
         </div>
       </Modal>
     </>
-  );
-}
-
-/** An open tab row's end (#7930): where it is, its status mark, and "Tab". */
-function OpenTabTrail({
-  place,
-  status,
-  text,
-}: {
-  place: OpenTabPlace;
-  status: TabStatus | undefined;
-  text: string;
-}) {
-  return (
-    <>
-      {text ? <PaletteTarget text={text} /> : null}
-      {status ? (
-        <TabStatusMark
-          status={status}
-          label={STATUS_LABELS[status]}
-          testId={`command-palette-tab-status-${place.tab.id}`}
-          className="command-palette__tab-status"
-        />
-      ) : null}
-      <span className="command-palette__type">Tab</span>
-    </>
-  );
-}
-
-/** A command row's glyph: its own, or the generic command glyph (#6158). */
-function CommandGlyph({ icon: Icon }: { icon?: LucideIcon }) {
-  return Icon ? <Icon size={ICON_SIZE.md} /> : <TerminalSquare size={ICON_SIZE.md} />;
-}
-
-/**
- * An automation row's target line (#6439): it ends with the name it acts on,
- * so it is cut in its middle and named in full on hover.
- */
-function PaletteTarget({ text }: { text: string }) {
-  return (
-    <span className="command-palette__target">
-      <CutName text={text} tooltip />
-    </span>
   );
 }
