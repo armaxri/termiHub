@@ -7,4 +7,4 @@
   which folder each automation went into. A replaced automation stays where it was, and files
   from older versions import at the top level (#7987).
 
-<!-- system-test-gap: #8020 covered by unit, store and import-dialog component tests; a real-app round trip test is filed -->
+<!-- system-test: tests/system/tests/test_automation_export_folders.py -->
