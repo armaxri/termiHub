@@ -352,6 +352,19 @@ pub struct SftpTransferChannel {
     sftp: SftpSession,
 }
 
+/// The most bytes a [`SftpTransferChannel`] writer can report written that the
+/// server has not yet acknowledged.
+///
+/// The writer pipelines its writes, and a server that refuses one may still
+/// accept the ones after it, so the error surfaces only after later bytes were
+/// counted and the file has a hole. A failed attempt therefore cannot trust its
+/// last window of counted bytes: the next one resumes before it (#7825).
+pub fn sftp_unacked_write_window() -> u64 {
+    let config = russh_sftp::client::Config::default();
+    // Each write carries at most `max_write_packet_len` bytes of data.
+    config.max_concurrent_writes as u64 * u64::from(config.max_write_packet_len)
+}
+
 /// Whether `e` is the status a server gives without saying why.
 fn is_bare_failure(e: &russh_sftp::client::error::Error) -> bool {
     matches!(e, russh_sftp::client::error::Error::Status(s) if s.status_code == StatusCode::Failure)

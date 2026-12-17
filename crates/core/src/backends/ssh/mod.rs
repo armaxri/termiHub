@@ -68,7 +68,8 @@ pub use self::exec::{
     EXEC_PROBE_MARKER,
 };
 pub use self::file_browser::{
-    ReplacePlan, SftpAdvancedOps, SftpFileBrowser, SftpTransferChannel, POSIX_RENAME,
+    sftp_unacked_write_window, ReplacePlan, SftpAdvancedOps, SftpFileBrowser, SftpTransferChannel,
+    POSIX_RENAME,
 };
 
 use std::io::Read;
