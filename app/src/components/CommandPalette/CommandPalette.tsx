@@ -5,7 +5,6 @@ import {
   Radio,
   ChevronLeft,
   Search,
-  Server,
   Plus,
   Settings,
   Zap,
@@ -26,11 +25,7 @@ import { useOpenTabStatus } from "./useOpenTabStatus";
 import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
-import { newServiceGroups } from "@/components/ServicesSidebar/newServiceEntries";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
-import type { ServiceModel } from "@/utils/serviceModel";
-import { toast } from "@/components/ui";
-import { tf } from "@/i18n/catalog";
 import { buildCommands } from "@/services/commands";
 import { useExperimentalFeatures, useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import {
@@ -68,6 +63,7 @@ import {
   toggleConnectionFavorite,
 } from "@/utils/connectionFavorites";
 import { paletteSettings } from "./paletteSettings";
+import { serviceEntries } from "./paletteServiceEntries";
 import { emptyQuerySections, isGoneTarget, searchSections } from "./paletteRanking";
 import { bulkEditLabel, useBulkEditRequest } from "@/components/Sidebar/bulkEditRequest";
 
@@ -165,24 +161,6 @@ function automationDoes(automation: Automation, terminal: string): string {
  * that search reads as a host (`db01.example.com`, `user@10.0.0.5:2222`), a
  * new SSH connection to it is offered first, and Enter takes it (#6685).
  */
-/** Start a service from the palette. A failure is said, and stays on its row. */
-function startService({ kind, id, name }: ServiceModel): Promise<void> {
-  const store = useAppStore.getState();
-  const start = kind === "tunnel" ? store.startTunnel(id) : store.startEmbeddedServer(id);
-  return start.catch(
-    (err: unknown) => void toast.failure({ title: `Couldn't start ${name}`, reason: err })
-  );
-}
-
-/** Stop a service from the palette, whose entry names what is open. */
-function stopService({ kind, id, name }: ServiceModel): Promise<void> {
-  const store = useAppStore.getState();
-  const stop = kind === "tunnel" ? store.stopTunnel(id) : store.stopEmbeddedServer(id);
-  return stop.catch(
-    (err: unknown) => void toast.failure({ title: `Couldn't stop ${name}`, reason: err })
-  );
-}
-
 export function CommandPalette(): React.ReactElement {
   const open = useAppStore((s) => s.commandPaletteOpen);
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
@@ -371,59 +349,7 @@ export function CommandPalette(): React.ReactElement {
       icon: Pencil,
       run: () => openBulkEdit(bulkSelection),
     });
-    const serviceEntries: PaletteEntry[] = [
-      // Start and stop each service from here (#6028, slice 6).
-      ...serviceModels.flatMap((model): PaletteEntry[] => {
-        const can = (id: string) => model.actions.some((action) => action.id === id);
-        const entry = (verb: "start" | "stop", label: string, run: () => void): PaletteEntry => ({
-          kind: "command",
-          key: `command:${verb}-service-${model.id}`,
-          label,
-          accelerator: null,
-          available: true,
-          aliases: [label, model.technical, model.what],
-          icon: Server,
-          service: true,
-          run,
-        });
-        const open = model.counters?.active ?? 0;
-        if (can("start") || can("retry")) {
-          return [
-            entry(
-              "start",
-              tf("service.palette.start", { name: model.name }),
-              () => void startService(model)
-            ),
-          ];
-        }
-        if (can("stop") || can("stopWaiting")) {
-          const label =
-            open > 0
-              ? tf("service.palette.stop.open", { name: model.name, count: String(open) })
-              : tf("service.palette.stop", { name: model.name });
-          return [entry("stop", label, () => void stopService(model))];
-        }
-        return [];
-      }),
-      ...newServiceGroups().flatMap((group) =>
-        group.entries.map((entry): PaletteEntry => {
-          const label = tf("service.palette.new", {
-            what: entry.label,
-            technical: entry.technical,
-          });
-          return {
-            kind: "command",
-            key: `command:new-service-${entry.id}`,
-            label,
-            accelerator: null,
-            available: true,
-            aliases: [label, entry.example ?? "", ...entry.words],
-            service: true,
-            run: entry.open,
-          };
-        })
-      ),
-    ];
+    const services = serviceEntries(serviceModels);
     const connectionEntries: PaletteEntry[] = connections.map((conn) => ({
       kind: "connection",
       key: `connection:${conn.id}`,
@@ -480,7 +406,7 @@ export function CommandPalette(): React.ReactElement {
     }));
     return [
       ...commandEntries,
-      ...serviceEntries,
+      ...services,
       ...broadcastEntries,
       ...automationEntries,
       ...workspaceEntries,
