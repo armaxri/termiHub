@@ -164,7 +164,7 @@ describe("automation folders (#7907)", () => {
     typeInto(input, "Ops");
     key(input, { key: "Enter" });
     await flushAsync();
-    const saved = calls("save_automation_folders").at(-1) as { folders: AutomationFolder[] };
+    const saved = calls("save_automation_folders").slice(-1)[0] as { folders: AutomationFolder[] };
     expect(saved.folders.map((f) => f.name)).toEqual(["Deploy", "Ops"]);
   });
 
@@ -245,7 +245,7 @@ describe("automation folders (#7907)", () => {
     act(() => q("automation-list-collapse-all")!.click());
     await flushAsync();
     expect(rows()).toEqual(["folder:deploy", "b", "c"]);
-    const saved = calls("save_automation_folders").at(-1) as { folders: AutomationFolder[] };
+    const saved = calls("save_automation_folders").slice(-1)[0] as { folders: AutomationFolder[] };
     expect(saved.folders.every((f) => !f.isExpanded)).toBe(true);
   });
 

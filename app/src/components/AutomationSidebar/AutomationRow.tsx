@@ -18,9 +18,10 @@ import { AutomationRowMenu, type AutomationRowActions } from "./AutomationRowMen
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useReorderRow } from "@/hooks/useListReorder";
+import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
+import { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
 
-/** The drag type of an automation row (#7906). */
-export const AUTOMATION_REORDER_TYPE = "automation";
+export { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
 
 /**
  * How long a row stays marked after it is saved from an editor (#5687). The
@@ -75,6 +76,8 @@ export interface AutomationRowProps {
   siblingNames?: readonly string[];
   /** The inline rename field while the row is being renamed (#7908). */
   rename?: InlineRenameInputProps;
+  /** Its depth in the folder tree (#7907); 0 at the top level. */
+  depth?: number;
 }
 
 /**
@@ -106,14 +109,20 @@ export function AutomationRow({
   rowProps,
   siblingNames,
   rename,
+  depth = 0,
 }: AutomationRowProps) {
   const { id, name } = automation;
+  const folderId = depth > 0 ? (automation.folderId ?? null) : null;
   const { ref, ...rovingProps } = rowProps;
   // The shared reorder row (#7906): drag it onto another automation to put
   // it there, as in Connections. Not while its name is being edited.
+  // It reorders among the rows of its own folder; dropped on a row of another
+  // folder it goes into that folder (#7907), as a connection row does.
   const reorder = useReorderRow({
     id,
     type: AUTOMATION_REORDER_TYPE,
+    data: { folderId },
+    accepts: (dragged) => ((dragged.folderId as string | null | undefined) ?? null) === folderId,
     disabled: rename !== undefined,
   });
   const running = targets.length > 0;
@@ -157,6 +166,7 @@ export function AutomationRow({
   const menu = (
     <AutomationRowMenu
       automationId={id}
+      folderId={folderId}
       running={running}
       blocked={blocked !== null}
       canUseInNew={isMacroShaped(automation)}
@@ -348,6 +358,8 @@ export function AutomationRow({
         <SidebarListItem
           ref={ref}
           {...rovingProps}
+          // Inside a folder it is indented like a connection in one (#7907).
+          style={depth > 0 ? { paddingLeft: treeItemPaddingLeft(depth) } : undefined}
           reorder={reorder}
           rename={rename}
           aria-label={rowLabel}

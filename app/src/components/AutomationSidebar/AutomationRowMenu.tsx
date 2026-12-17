@@ -10,6 +10,8 @@ import {
   RenameMenuItem,
   ShowInHistoryMenuItem,
 } from "@/components/ui";
+import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
+import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Everything a row's menus can do with one automation. */
@@ -40,10 +42,16 @@ export interface AutomationRowActions {
   onMove: (automationId: string, delta: -1 | 1) => void;
   /** Whether it can move up / down (the first / last row cannot). */
   canMove: (automationId: string, delta: -1 | 1) => boolean;
+  /** Every folder by its path, for Move to folder (#7907). */
+  folderTargets: readonly FolderMoveTarget[];
+  /** Put it into a folder; `null` is the top level (#7907). */
+  onMoveToFolder: (automationId: string, folderId: string | null) => void;
 }
 
 interface AutomationRowMenuProps {
   automationId: string;
+  /** The folder it is in; `null` at the top level. */
+  folderId: string | null;
   running: boolean;
   /** It cannot run; the row says why. */
   blocked: boolean;
@@ -58,6 +66,7 @@ interface AutomationRowMenuProps {
  */
 export function AutomationRowMenu({
   automationId: id,
+  folderId,
   running,
   blocked,
   canUseInNew,
@@ -132,6 +141,12 @@ export function AutomationRowMenu({
       >
         Export…
       </MenuItem>
+      <MoveToFolderSubmenu
+        currentFolderId={folderId}
+        targets={actions.folderTargets}
+        onMove={(target) => actions.onMoveToFolder(id, target)}
+        testIdPrefix={`automation-menu-move-folder-${id}`}
+      />
       <MoveMenuItems
         onMove={(delta) => actions.onMove(id, delta)}
         canMoveUp={actions.canMove(id, -1)}
