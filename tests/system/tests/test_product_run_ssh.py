@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from pathlib import Path
 from typing import Callable, ClassVar
 
 import pytest
@@ -339,6 +340,72 @@ class TestProductRunSsh(
                 self._measure_hostkey_layout("rejected-key screen", self.rejected_screen_problems)
             finally:
                 known_hosts.untrust(SSH_HOST, bastion)
+        self.close_all_tabs()
+
+    def test_02b_remove_stale_known_hosts_key(self):
+        name = unique_name("pr-ssh-kh-remove")
+        with self.step(
+            "ssh.hostkey.known_hosts_remove",
+            "Remove old key removes only the stale known_hosts entry after a confirm, then connects",
+            expect=(
+                "a confirmation naming [host]:port, the old and the new fingerprint and the"
+                " known_hosts file; after 'Remove and trust new key' the tab connects, the"
+                " old entry is gone, other entries stay and known_hosts.old holds the old"
+                " file (#7819)"
+            ),
+            screenshot=False,
+        ):
+            native = self.need_native()
+            bastion = native.target.jump_port
+            wrong_pub = SSH_KEY_PATH.with_name(SSH_KEY_PATH.name + ".pub")
+            algorithm, wrong = key_blob(wrong_pub)
+            wrong_fp = host_key_fingerprint(wrong_pub)
+            token = known_hosts.trust(SSH_HOST, bastion, algorithm, wrong)
+            # Another host's entry with the same key must survive.
+            other = known_hosts.trust("other.example", 22, algorithm, wrong)
+            file = known_hosts.known_hosts_file()
+            backup = file.with_name("known_hosts.old")
+            try:
+                self.switch_to_connections_sidebar()
+                self.create_ssh_connection(
+                    name, host=SSH_HOST, port=bastion, username=native.target.username,
+                    auth_method="key", key_path=str(native.client_key), auto_reconnect=False,
+                    connect=True,
+                )
+                shown = self.wait_hostkey_prompt()
+                assert shown["remember"] == "Remember in termiHub", shown["remember"]
+                self.driver.click("ssh-hostkey-known-hosts-remove")
+                self.wait(
+                    lambda: self.driver.exists("ssh-known-hosts-remove-old"),
+                    what="the removal confirmation with the old key",
+                )
+                host_text = self.driver.get_text("ssh-known-hosts-remove-host").strip()
+                old_text = self.driver.get_text("ssh-known-hosts-remove-old").strip()
+                new_text = self.driver.get_text("ssh-known-hosts-remove-new").strip()
+                file_text = self.driver.get_text("ssh-known-hosts-remove-file").strip()
+                self.evidence(f"confirm: {host_text} old={old_text} new={new_text} file={file_text}")
+                self.shot(label="confirm")
+                assert host_text == token, host_text
+                assert old_text == wrong_fp, old_text
+                assert new_text == shown["fingerprint"].strip(), new_text
+                assert Path(file_text).resolve() == file.resolve(), file_text
+                assert wrong in file.read_text(), "the confirmation changed known_hosts"
+                self.driver.click("ssh-known-hosts-remove-confirm")
+                self.wait(lambda: not self.hostkey_prompt_open(), what="the host-key prompt to close")
+                tab_id = self.tab_id_of(name)
+                self.wait_connected(tab_id)
+                kept = file.read_text().splitlines()
+                self.evidence(f"known_hosts after: {kept}")
+                firsts = [line.split(maxsplit=1)[0] for line in kept if line.strip()]
+                assert token not in firsts, "the stale entry is still in known_hosts"
+                assert other in firsts, "another host's entry was removed"
+                assert backup.exists(), "no known_hosts.old backup"
+                assert f"{token} {algorithm} {wrong}" in backup.read_text(), "backup lacks the old entry"
+                assert self._trusted(bastion), "the new key was not trusted"
+            finally:
+                known_hosts.untrust(SSH_HOST, bastion)
+                known_hosts.untrust("other.example", 22)
+                backup.unlink(missing_ok=True)
         self.close_all_tabs()
 
     # ── other auth methods ───────────────────────────────────────────────────
