@@ -1267,6 +1267,10 @@ mod delete_tests;
 mod raw_name_tests;
 
 #[cfg(test)]
+#[path = "sftp_slow_link_tests.rs"]
+mod slow_link_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
