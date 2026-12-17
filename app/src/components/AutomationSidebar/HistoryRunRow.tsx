@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import {
   CalendarClock,
   CheckCircle2,
@@ -9,7 +9,9 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
-import { rowClassName, TruncatedText } from "@/components/ui";
+import { DeleteMenuItem, RowMenu, rowClassName, TruncatedText } from "@/components/ui";
+import { tf } from "@/i18n/catalog";
+import { HistoryRunMenuItems } from "./HistoryRunMenuItems";
 import type { RunSchedule } from "./historyEntries";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { formatAbsoluteTime } from "@/utils/formatters";
@@ -53,6 +55,12 @@ export interface HistoryRunRowProps {
   showSeconds?: boolean;
   /** How deep it sits under the run that started it (#6342); `0` = a top-level run. */
   depth?: number;
+  /** Remove the run from the history, with Undo (Delete, the menu's last item). */
+  onRemove: (run: AutomationRun) => void;
+  /** Roving-tabindex ref wiring the row into the history's keyboard navigation. */
+  rowRef?: (el: HTMLDivElement | null) => void;
+  /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus). */
+  rowProps?: HTMLAttributes<HTMLDivElement>;
 }
 
 /** The icon beside a run's outcome word: its shape, not only its colour, differs (#6214). */
@@ -98,6 +106,11 @@ function originMark(origin: AutomationRun["origin"]): {
  * icon of its own shape, so colour is never the only signal (#6214);
  * runs of one minute in the whole history show seconds. The rest is in the
  * details the row discloses.
+ *
+ * The row is a tree row with the one row menu (#7967): right-click, "…" and
+ * Shift+F10 show or hide its details, open its automation, run it again or
+ * show its terminal, and "Remove from history" last (Delete). Enter shows or
+ * hides the details.
  */
 export function HistoryRunRow({
   run,
@@ -108,6 +121,9 @@ export function HistoryRunRow({
   showSeconds = false,
   depth = 0,
   nameKeepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
+  onRemove,
+  rowRef,
+  rowProps,
 }: HistoryRunRowProps) {
   const detailsId = `automation-run-details-${run.id}`;
   const row = useRef<HTMLDivElement>(null);
@@ -220,7 +236,7 @@ export function HistoryRunRow({
     <div
       ref={row}
       className="automation-history__run"
-      role="listitem"
+      role="none"
       data-testid={`automation-run-${run.id}`}
       data-origin={run.origin}
       data-status={run.status}
@@ -228,74 +244,95 @@ export function HistoryRunRow({
       data-depth={depth}
       style={depth > 0 ? ({ "--automation-history-depth": depth } as CSSProperties) : undefined}
     >
-      <button
-        type="button"
-        className={`${rowClassName()} automation-history__row`}
-        aria-expanded={expanded}
-        aria-controls={expanded ? detailsId : undefined}
-        data-testid={`automation-run-toggle-${run.id}`}
-        onClick={() => onToggle(run.id)}
+      <RowMenu
+        items={
+          <>
+            <HistoryRunMenuItems run={run} expanded={expanded} onToggle={onToggle} />
+            <DeleteMenuItem
+              kind="historyEntry"
+              onSelect={() => onRemove(run)}
+              testId={`automation-run-menu-remove-${run.id}`}
+            />
+          </>
+        }
+        label={tf("rowMenu.more", { name: run.automationName })}
+        buttonTestId={`automation-run-more-${run.id}`}
+        buttonSize="xs"
       >
-        <ChevronRight
-          size={ICON_SIZE.xs}
-          aria-hidden="true"
-          className={
-            expanded
-              ? "automation-history__chevron automation-history__chevron--open"
-              : "automation-history__chevron"
-          }
-        />
-        <OutcomeIcon
-          size={ICON_SIZE.xs}
-          aria-hidden="true"
-          className="automation-history__outcome-icon"
-          data-tone={tone}
-          data-testid={`automation-run-outcome-icon-${run.id}`}
-        />
-        <span className="automation-history__main">
-          {/* Who started it is a mark after the name, not a column before it,
+        {(more) => (
+          // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a roving-tabindex tree row: its role, tabIndex and focus come with rowProps, and the tree's onKeyDown handles its keys (Enter shows or hides the details)
+          <div
+            ref={rowRef}
+            {...rowProps}
+            className={`${rowClassName()} automation-history__row`}
+            aria-expanded={expanded}
+            aria-controls={expanded ? detailsId : undefined}
+            data-testid={`automation-run-toggle-${run.id}`}
+            onClick={() => onToggle(run.id)}
+          >
+            <ChevronRight
+              size={ICON_SIZE.xs}
+              aria-hidden="true"
+              className={
+                expanded
+                  ? "automation-history__chevron automation-history__chevron--open"
+                  : "automation-history__chevron"
+              }
+            />
+            <OutcomeIcon
+              size={ICON_SIZE.xs}
+              aria-hidden="true"
+              className="automation-history__outcome-icon"
+              data-tone={tone}
+              data-testid={`automation-run-outcome-icon-${run.id}`}
+            />
+            <span className="automation-history__main">
+              {/* Who started it is a mark after the name, not a column before it,
               so every row's text starts at the same x (#6326, hist-r2). */}
-          <span className="automation-history__name-line">
-            <TruncatedText
-              className="automation-history__name"
-              data-testid={`automation-run-name-${run.id}`}
-              keepEnd={nameKeepEnd}
-            >
-              {run.automationName}
-            </TruncatedText>
-            {mark ? (
-              <mark.Icon
-                size={ICON_SIZE.xs}
-                className="automation-history__origin"
-                role="img"
-                aria-label={mark.label}
-                data-kind={mark.kind}
-                data-testid={`automation-run-origin-icon-${run.id}`}
-              />
-            ) : null}
-          </span>
-          {/* The second line: trigger · terminal · time · outcome, so the name keeps the width
+              <span className="automation-history__name-line">
+                <TruncatedText
+                  className="automation-history__name"
+                  data-testid={`automation-run-name-${run.id}`}
+                  keepEnd={nameKeepEnd}
+                >
+                  {run.automationName}
+                </TruncatedText>
+                {mark ? (
+                  <mark.Icon
+                    size={ICON_SIZE.xs}
+                    className="automation-history__origin"
+                    role="img"
+                    aria-label={mark.label}
+                    data-kind={mark.kind}
+                    data-testid={`automation-run-origin-icon-${run.id}`}
+                  />
+                ) : null}
+              </span>
+              {/* The second line: trigger · terminal · time · outcome, so the name keeps the width
               (#6247). Each part carries its own separator and wraps with it as one
               unit; the line clips the separator that would lead a line, so a wrap
               never leaves a "·" dangling or leading (#6318). All of it is in the
               tooltip, however much is cut (#6326). */}
-          <span
-            className="automation-history__line"
-            title={lineParts.map((part) => part.text).join(" · ")}
-          >
-            <span className="automation-history__parts">
-              {lineParts.map((part) => (
-                <span key={part.key} className="automation-history__part" data-part={part.key}>
-                  <span className="automation-history__sep" aria-hidden="true">
-                    ·
-                  </span>
-                  {part.node}
+              <span
+                className="automation-history__line"
+                title={lineParts.map((part) => part.text).join(" · ")}
+              >
+                <span className="automation-history__parts">
+                  {lineParts.map((part) => (
+                    <span key={part.key} className="automation-history__part" data-part={part.key}>
+                      <span className="automation-history__sep" aria-hidden="true">
+                        ·
+                      </span>
+                      {part.node}
+                    </span>
+                  ))}
                 </span>
-              ))}
+              </span>
             </span>
-          </span>
-        </span>
-      </button>
+            <span className="automation-history__more">{more}</span>
+          </div>
+        )}
+      </RowMenu>
       {expanded ? (
         <HistoryRunDetails run={run} schedule={schedule} id={detailsId} onShowRun={onShowRun} />
       ) : null}

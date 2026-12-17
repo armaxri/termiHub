@@ -89,6 +89,19 @@
 
 /* Hover and focus: the shared row states (ui/row.css, #7905). */
 
+/* The row menu's "…" (#7967): shown while the row is hovered or has focus, or
+   while its menu is open, like every sidebar row's. */
+.automation-history__more {
+  display: inline-flex;
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+.automation-history__row:is(:hover, :focus-within) > .automation-history__more,
+.automation-history__more:has([data-state="open"]) {
+  opacity: 1;
+}
+
 .automation-history__chevron {
   flex-shrink: 0;
   color: var(--text-secondary);
