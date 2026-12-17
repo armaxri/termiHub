@@ -341,6 +341,22 @@ describe("FileBrowserTab", () => {
       );
     });
 
+    // #7818: a host key revoked in known_hosts is refused on every attempt.
+    it("a revoked host key names itself and offers Edit connection, not Retry", async () => {
+      mockedCreateTerminal.mockRejectedValueOnce({
+        code: "host_key_revoked",
+        message: "The host key of h:22 is marked as revoked in known_hosts",
+      });
+      await mount("Work/ftp");
+      expect(phaseOf()).toBe("failed");
+      const text = q("file-browser-tab-error")?.textContent ?? "";
+      expect(text).toContain("This server's host key has been revoked");
+      expect(text).not.toMatch(/You rejected/);
+      expect(q("file-browser-tab-retry")).toBeNull();
+      expect(q("file-browser-tab-edit")).not.toBeNull();
+      expect(q("terminal-connection-review-key-btn")).toBeNull();
+    });
+
     // #6485: a rejected sign-in leads to a new password, not a blind retry.
     it("a rejected sign-in makes Update credentials the focused primary action", async () => {
       vi.useRealTimers();

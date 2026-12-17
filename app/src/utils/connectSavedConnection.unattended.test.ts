@@ -144,6 +144,13 @@ describe("connectSavedConnection — unattended refusals (#3527)", () => {
     expectNoPromptAndNoTab();
   });
 
+  it("refuses a host key revoked in known_hosts as revoked, not untrusted (#7818)", async () => {
+    mockedCreateTerminal.mockRejectedValue(ipcError("host_key_revoked"));
+    const result = await connectSavedConnection(ssh("agent"), unattended);
+    expect(result).toEqual({ status: "refused", reason: "host key revoked" });
+    expectNoPromptAndNoTab();
+  });
+
   it("refuses a keyboard-interactive / one-time-code round from the typed code", async () => {
     mockedCreateTerminal.mockRejectedValue(ipcError("interaction_required"));
     const result = await connectSavedConnection(ssh("keyboard-interactive"), unattended);

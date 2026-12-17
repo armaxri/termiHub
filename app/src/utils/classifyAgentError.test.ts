@@ -235,6 +235,12 @@ describe("classifyAgentError", () => {
         title: "You rejected the host key",
       },
       {
+        code: "host_key_revoked",
+        category: "host-key-revoked",
+        kind: "host-key-revoked",
+        title: "This server's host key has been revoked",
+      },
+      {
         code: "key_unusable",
         category: "connect-failure",
         kind: "key-unusable",

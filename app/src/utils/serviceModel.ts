@@ -225,6 +225,7 @@ const FAILING_PART: Partial<Record<ServiceCause, TunnelPart>> = {
   serverSilent: "server",
   signInRefused: "server",
   hostKeyUntrusted: "server",
+  hostKeyRevoked: "server",
   remotePortRefused: "server",
 };
 
@@ -406,6 +407,10 @@ function nextStepsFor(
       return via ? [{ id: "openTerminal", label: tf("service.next.openTerminal", { via }) }] : [];
     case "hostKeyUntrusted":
       return [{ id: "reviewKey", label: t("service.next.reviewKey") }];
+    // Revoked in known_hosts (#7818): reviewing the key cannot help; only a
+    // wrong host or port is the connection's to fix.
+    case "hostKeyRevoked":
+      return [{ id: "editConnection", label: t("service.next.editConnection") }];
     case "remotePortRefused":
       return [{ id: "edit", label: t("service.next.edit") }];
     case "folderMissing":

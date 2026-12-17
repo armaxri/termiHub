@@ -298,6 +298,8 @@ describe("state, reason and next step", () => {
     ["error", "signInRefused", ["Edit connection"]],
     ["error", "serverSilent", ["Open a terminal on shop-web"]],
     ["error", "hostKeyUntrusted", ["Review key"]],
+    // Revoked in known_hosts: nothing to review (#7818).
+    ["error", "hostKeyRevoked", ["Edit connection"]],
     ["error", "remotePortRefused", ["Edit"]],
     ["reconnecting", undefined, ["Retry now"]],
     ["error", "other", []],
@@ -583,6 +585,7 @@ describe("which part of the path fails (#6028, slice 10)", () => {
     ["error", "signInRefused", "server"],
     ["error", "serverSilent", "server"],
     ["error", "hostKeyUntrusted", "server"],
+    ["error", "hostKeyRevoked", "server"],
     ["error", "remotePortRefused", "server"],
     ["error", "storeLocked", undefined],
     ["error", undefined, undefined],

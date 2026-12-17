@@ -25,6 +25,9 @@ pub enum ServiceCause {
     SignInRefused,
     /// The host key of its SSH server is not trusted: changed, or turned down.
     HostKeyUntrusted,
+    /// The host key of its SSH server is marked revoked in `known_hosts`
+    /// (#7818): reviewing the key cannot help.
+    HostKeyRevoked,
     /// Its SSH server did not allow the port of a remote tunnel.
     RemotePortRefused,
     /// The folder of a file server does not exist.
@@ -118,6 +121,7 @@ mod tests {
             (ServiceCause::ServerSilent, "\"serverSilent\""),
             (ServiceCause::SignInRefused, "\"signInRefused\""),
             (ServiceCause::HostKeyUntrusted, "\"hostKeyUntrusted\""),
+            (ServiceCause::HostKeyRevoked, "\"hostKeyRevoked\""),
             (ServiceCause::RemotePortRefused, "\"remotePortRefused\""),
             (ServiceCause::FolderMissing, "\"folderMissing\""),
         ] {

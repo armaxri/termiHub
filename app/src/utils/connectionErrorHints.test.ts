@@ -211,6 +211,8 @@ describe("connectionErrorHint — every kind for every family", () => {
     // SSH has a host key to reject (#5185); a remote desktop a server
     // certificate (#6590).
     "host-key-rejected": ["ssh", "rdp", "vnc", "unknown"],
+    // Only an SSH host key is checked against known_hosts (#7818).
+    "host-key-revoked": ["ssh", "unknown"],
     // A stopped container; Docker / Podman not running (#6588).
     "not-running": ["docker"],
     "runtime-unavailable": FAMILIES,
@@ -341,6 +343,33 @@ describe("network failure kinds (#5183)", () => {
     expect(connectionErrorKindFromCode(parsed.code)).toBe("refused");
     expect(parsed.message).toBe("db.internal:2222: Connection refused (os error 61)");
     expect(parsed.message).not.toMatch(/failed:.*failed:/i);
+  });
+});
+
+describe("revoked host key (#7818)", () => {
+  it("maps host_key_revoked to its own kind, heading and hint", () => {
+    expect(connectionErrorKindFromCode("host_key_revoked")).toBe("host-key-revoked");
+    expect(connectionErrorHeading("host-key-revoked")).toBe(
+      "This server's host key has been revoked"
+    );
+    const hint = connectionErrorHint("ssh", "host-key-revoked")?.text ?? "";
+    expect(hint).toMatch(/known_hosts marks this key as revoked/);
+    expect(hint).toMatch(/Ask the server's administrator/);
+    expect(hint).not.toMatch(/review the key/i);
+  });
+
+  it("offers no Retry, keeps Edit connection and its raw text behind Details", () => {
+    expect(isRetryableErrorKind("host-key-revoked")).toBe(false);
+    expect(isEditableErrorKind("host-key-revoked")).toBe(true);
+    expect(isSelfExplainingErrorKind("host-key-revoked")).toBe(false);
+    const hint = connectionErrorHint("ssh", "host-key-revoked");
+    expect(isHintLedErrorKind("host-key-revoked", hint)).toBe(true);
+  });
+
+  it("leaves a user's own rejection worded as before", () => {
+    expect(connectionErrorKindFromCode("host_key_untrusted")).toBe("host-key-rejected");
+    expect(connectionErrorHeading("host-key-rejected", "ssh")).toBe("You rejected the host key");
+    expect(isRetryableErrorKind("host-key-rejected")).toBe(true);
   });
 });
 

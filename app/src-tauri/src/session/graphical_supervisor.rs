@@ -603,11 +603,11 @@ impl<S: GraphicalEventSink> Supervisor<S> {
 }
 
 /// Whether `err` waits on a decision only the user can make (#6756) — a
-/// rejected certificate or host key, or input nobody typed — so no automatic
-/// re-dial may answer it.
+/// rejected certificate or host key, or input nobody typed — or is a host key
+/// revoked in known_hosts (#7818), so no automatic re-dial may answer it.
 fn awaits_user_decision(err: &SessionError) -> bool {
     err.connect_failure_kind()
-        .is_some_and(|kind| kind.awaits_user_decision())
+        .is_some_and(|kind| kind.ends_auto_reconnect())
 }
 
 #[cfg(test)]

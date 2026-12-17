@@ -2373,6 +2373,11 @@ fn start_reason(tunnel: &TunnelType, server: &str, direct: bool, error: &Termina
             format!("The host key of {server} is not trusted. It may have changed."),
             ServiceCause::HostKeyUntrusted,
         ),
+        // Revoked in known_hosts (#7818): no review of the key helps.
+        C::HostKeyRevoked => said(
+            format!("The host key of {server} is marked as revoked in known_hosts."),
+            ServiceCause::HostKeyRevoked,
+        ),
         C::Timeout => said(
             format!("{server} did not answer in time."),
             ServiceCause::ServerSilent,
@@ -3426,6 +3431,11 @@ mod tests {
                 kind(ConnectFailureKind::HostKeyUntrusted, "not trusted"),
                 "The host key of Build Box is not trusted. It may have changed.",
                 ServiceCause::HostKeyUntrusted,
+            ),
+            (
+                kind(ConnectFailureKind::HostKeyRevoked, "revoked"),
+                "The host key of Build Box is marked as revoked in known_hosts.",
+                ServiceCause::HostKeyRevoked,
             ),
             (
                 kind(ConnectFailureKind::Timeout, "after 15 s"),
