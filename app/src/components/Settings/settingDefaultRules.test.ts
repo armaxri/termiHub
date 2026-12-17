@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import type { AppSettings } from "@/types/connection";
+import { SETTINGS_REGISTRY } from "./settingsRegistry";
+import {
+  changedSettingIds,
+  isSettingAtDefault,
+  registeredDefaultState,
+  SETTING_DEFAULT_RULES,
+  SETTINGS_WITHOUT_DEFAULT,
+  type SettingDefaultContext,
+} from "./settingDefaultRules";
+
+/** Settings as a fresh install stores them: only the required keys. */
+const FRESH: AppSettings = {
+  version: "1",
+  externalConnectionFiles: [],
+  powerMonitoringEnabled: true,
+  fileBrowserEnabled: true,
+} as AppSettings;
+
+const MAC: SettingDefaultContext = { platform: "macos" };
+const LINUX: SettingDefaultContext = { platform: "linux" };
+const WINDOWS: SettingDefaultContext = { platform: "windows" };
+
+describe("settingDefaultRules (#7920)", () => {
+  it("classifies every registry entry: a default rule or explicitly none", () => {
+    const withRule = new Set(Object.keys(SETTING_DEFAULT_RULES));
+    const without = new Set(SETTINGS_WITHOUT_DEFAULT);
+    for (const { id } of SETTINGS_REGISTRY) {
+      expect(withRule.has(id) || without.has(id), `${id} is unclassified`).toBe(true);
+      expect(withRule.has(id) && without.has(id), `${id} is in both lists`).toBe(false);
+    }
+  });
+
+  it("names only real registry ids", () => {
+    const ids = new Set(SETTINGS_REGISTRY.map((s) => s.id));
+    for (const id of [...Object.keys(SETTING_DEFAULT_RULES), ...SETTINGS_WITHOUT_DEFAULT]) {
+      expect(ids.has(id), id).toBe(true);
+    }
+  });
+
+  it("finds nothing changed on a fresh install, on every platform", () => {
+    for (const ctx of [MAC, LINUX, WINDOWS]) {
+      expect([...changedSettingIds(FRESH, ctx)], ctx.platform).toEqual([]);
+    }
+  });
+
+  it("finds one changed switch, and nothing once it is reset", () => {
+    const changed = { ...FRESH, cursorBlink: false };
+    // Accessibility shows the same setting, so both of its entries change.
+    expect([...changedSettingIds(changed, MAC)].sort()).toEqual(["a11yCursorBlink", "cursorBlink"]);
+    expect([...changedSettingIds({ ...changed, cursorBlink: undefined }, MAC)]).toEqual([]);
+  });
+
+  it("treats a stored value equal to the default as the default", () => {
+    expect(isSettingAtDefault("fontSize", { ...FRESH, fontSize: 14 }, MAC)).toBe(true);
+    expect(isSettingAtDefault("fontSize", { ...FRESH, fontSize: 16 }, MAC)).toBe(false);
+  });
+
+  it("counts a stored choice as changed where only unset is the default", () => {
+    expect(isSettingAtDefault("reduceMotion", { ...FRESH, reduceMotion: "system" }, MAC)).toBe(
+      false
+    );
+  });
+
+  it("follows the platform default for copy-on-select and the X server", () => {
+    const on = { ...FRESH, copyOnSelect: true };
+    expect(isSettingAtDefault("copyOnSelect", on, LINUX)).toBe(true);
+    expect(isSettingAtDefault("copyOnSelect", on, MAC)).toBe(false);
+    const provide = { ...FRESH, provideXServerAutomatically: true };
+    expect(isSettingAtDefault("provideXServerAutomatically", provide, WINDOWS)).toBe(true);
+    expect(isSettingAtDefault("provideXServerAutomatically", provide, LINUX)).toBe(false);
+  });
+
+  it("compares status bar metrics as a set", () => {
+    expect(
+      isSettingAtDefault(
+        "statusBarMetrics",
+        { ...FRESH, statusBarMetrics: ["network", "disk", "memory", "cpu"] },
+        MAC
+      )
+    ).toBe(true);
+    expect(
+      isSettingAtDefault("statusBarMetrics", { ...FRESH, statusBarMetrics: ["cpu"] }, MAC)
+    ).toBe(false);
+  });
+
+  it("reads a legacy restore boolean as changed", () => {
+    expect(
+      isSettingAtDefault(
+        "restoreLastSessionOnStartup",
+        { ...FRESH, restoreLastSessionOnStartup: true },
+        MAC
+      )
+    ).toBe(false);
+    expect(
+      isSettingAtDefault(
+        "restoreLastSessionOnStartup",
+        { ...FRESH, restoreLastSessionMode: "ask", restoreLastSessionOnStartup: true },
+        MAC
+      )
+    ).toBe(true);
+  });
+
+  it("names a boolean default on/off and a select default by its option label", () => {
+    const reset = () => {};
+    expect(registeredDefaultState("cursorBlink", FRESH, reset, { ctx: MAC }).defaultText).toBe(
+      "on"
+    );
+    const options = [
+      { value: "block", label: "Block" },
+      { value: "bar", label: "Bar" },
+    ];
+    const state = registeredDefaultState("cursorStyle", { ...FRESH, cursorStyle: "bar" }, reset, {
+      options,
+      ctx: MAC,
+    });
+    expect(state).toMatchObject({ isDefault: false, defaultText: "Block", onReset: reset });
+  });
+});

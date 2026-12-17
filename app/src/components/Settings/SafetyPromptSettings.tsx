@@ -1,3 +1,4 @@
+import { isSettingAtDefault } from "./settingDefaultRules";
 import { AppSettings } from "@/types/connection";
 import { Select, Toggle } from "@/components/ui";
 import {
@@ -88,7 +89,7 @@ export function SafetyPromptSettings({
               helpTestId="settings-close-live-session-confirm-help"
               labelAccessory={
                 <SettingDefaultMarker
-                  isDefault={settings.closeLiveSessionConfirm === undefined}
+                  isDefault={isSettingAtDefault("closeLiveSessionConfirm", settings)}
                   onReset={() =>
                     onChange((prev) => ({ ...prev, closeLiveSessionConfirm: undefined }))
                   }
@@ -124,7 +125,7 @@ export function SafetyPromptSettings({
               helpTestId="settings-shell-exit-tab-action-help"
               labelAccessory={
                 <SettingDefaultMarker
-                  isDefault={settings.shellExitTabAction === undefined}
+                  isDefault={isSettingAtDefault("shellExitTabAction", settings)}
                   onReset={() => onChange((prev) => ({ ...prev, shellExitTabAction: undefined }))}
                   name="When a shell exits normally"
                   defaultText={SHELL_EXIT_TAB_ACTION_LABELS[DEFAULT_SHELL_EXIT_TAB_ACTION]}

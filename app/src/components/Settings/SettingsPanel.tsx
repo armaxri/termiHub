@@ -67,7 +67,8 @@ import { Button, toast } from "@/components/ui";
 import { applyEffectiveTheme } from "@/services/workspaceSettings";
 import { AppSettings } from "@/types/connection";
 import { SettingsCategory, CATEGORIES, CATEGORY_GROUPS } from "./settingsRegistry";
-import { filterSettings, getMatchingCategories } from "./settingsRegistry";
+import { filterSettings, getMatchingCategories, isChangedFilterQuery } from "./settingsRegistry";
+import { changedSettingIds } from "./settingDefaultRules";
 import { searchShortcutActions } from "./shortcutSearch";
 import { ShortcutSearchResults } from "./ShortcutSearchResults";
 import { SettingsNoResults } from "./SettingsNoResults";
@@ -691,14 +692,22 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
 
   // Search filtering
   const isSearchActive = searchQuery.trim().length > 0;
+  // "changed" lists only the settings that show "Reset to default" (#7920).
+  const changedOnly = isChangedFilterQuery(searchQuery);
+  const searchOptions = useMemo(
+    () => ({ experimental, changedIds: changedOnly ? changedSettingIds(settings) : undefined }),
+    [experimental, changedOnly, settings]
+  );
   const settingCategories = useMemo(
-    () => (isSearchActive ? getMatchingCategories(searchQuery, { experimental }) : undefined),
-    [isSearchActive, searchQuery, experimental]
+    () => (isSearchActive ? getMatchingCategories(searchQuery, searchOptions) : undefined),
+    [isSearchActive, searchQuery, searchOptions]
   );
   // Shortcut actions the search names, listed as results of their own (#7139).
+  // The changed filter is about settings, so it lists none.
   const shortcutResults = useMemo(
-    () => (isSearchActive ? searchShortcutActions(searchQuery, { experimental }) : []),
-    [isSearchActive, searchQuery, experimental]
+    () =>
+      isSearchActive && !changedOnly ? searchShortcutActions(searchQuery, { experimental }) : [],
+    [isSearchActive, changedOnly, searchQuery, experimental]
   );
   // The nav marks Keyboard when only its shortcuts match.
   const highlightedCategories = useMemo(() => {
@@ -716,9 +725,9 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const openPalette = useCallback(() => setCommandPaletteOpen(true), [setCommandPaletteOpen]);
   const visibleFields = useMemo(() => {
     if (!isSearchActive) return undefined;
-    const matched = filterSettings(searchQuery, { experimental });
+    const matched = filterSettings(searchQuery, searchOptions);
     return new Set(matched.map((s) => s.id));
-  }, [isSearchActive, searchQuery, experimental]);
+  }, [isSearchActive, searchQuery, searchOptions]);
 
   // Announce how many settings and shortcuts match once typing rests (#7174):
   // the results replace the page silently otherwise.
@@ -860,6 +869,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       return (
         <SettingsNoResults
           query={searchQuery}
+          changedOnly={changedOnly}
           onClear={clearSearch}
           onBrowseShortcuts={() => openShortcuts("")}
           onOpenPalette={openPalette}

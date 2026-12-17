@@ -1,8 +1,8 @@
+import { registeredDefaultState } from "./settingDefaultRules";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
-import { switchDefault } from "./settingDefault";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { MonitoringSettingsFields } from "./MonitoringSettingsFields";
 
@@ -45,7 +45,7 @@ export function MonitoringSettings() {
           help={POWER_MONITORING_HELP}
           hintTestId="settings-power-monitoring-hint"
           helpTestId="settings-power-monitoring-help"
-          defaultState={switchDefault(settings.powerMonitoringEnabled, true, () =>
+          defaultState={registeredDefaultState("powerMonitoring", settings, () =>
             updateSettingsWith((s) => ({ ...s, powerMonitoringEnabled: true }))
           )}
         >
