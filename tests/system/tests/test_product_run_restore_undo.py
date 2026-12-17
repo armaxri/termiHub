@@ -15,11 +15,13 @@ grades each screen:
    connection, restore Connections with **Replace** (safety copy on), and let
    termiHub restart.
 3. **notice**: "Backup restored" names the backup file and the parts; the
-   added connection is gone; the copy is in ``restore-safety/`` and its key is
-   in the run's keychain service (``termiHub-restore-safety-copy-dev-<run>``).
+   added connection is gone; the copy is in ``restore-safety/``. The run is in
+   master-password mode, so the copy's key is wrapped with the vault key in
+   ``restore-safety/keys/<id>.json`` (#7673), not in the run's keychain service
+   (``termiHub-restore-safety-copy-dev-<run>``).
 4. **undo**: Undo restore asks first, then "Undo and restart".
 5. **undone**: "Restore undone" names the backup; the replaced connection is
-   back; ``restore-safety/`` holds no copy, the key is gone, and no secret of
+   back; ``restore-safety/`` holds no copy, the key file is gone, and no secret of
    the run is readable anywhere in the config dir.
 
 No sshd and no container: the SSH connection only saves its password (it never
@@ -68,6 +70,8 @@ SAFETY_KEY_BASE = "termiHub-restore-safety-copy"
 #: The safety-copy folder and file prefix in the config dir (``safety_copy.rs``).
 SAFETY_DIR = "restore-safety"
 COPY_PREFIX = "termihub-before-restore-"
+#: Where master-password mode keeps a copy's vault-wrapped key (``safety_keys.rs``, #7673).
+KEYS_DIR = "keys"
 #: The run namespace tags ``product-run.sh`` creates and cleans up.
 RUN_DEV_NAME = re.compile(r"^product-run-[0-9][0-9A-Za-z]*$")
 #: Files larger than this are not scanned for plaintext secrets.
@@ -135,6 +139,32 @@ def safety_copies(config_dir: Path) -> list[str]:
     if not folder.is_dir():
         return []
     return sorted(p.name for p in folder.iterdir() if p.name.startswith(COPY_PREFIX))
+
+
+def wrapped_key_file(config_dir: Path, copy_id: str) -> Path:
+    """The vault-wrapped key of the copy ``copy_id`` in master-password mode (#7673)."""
+    return config_dir / SAFETY_DIR / KEYS_DIR / f"{copy_id}.json"
+
+
+def key_placement_problems(
+    config_dir: Path, copy_id: str, *, in_keychain: bool | None, removed: bool
+) -> list[str]:
+    """Whether a master-password-mode copy's key is where #7673 puts it, or ``[]``.
+
+    The key is wrapped with the vault key in ``restore-safety/keys/<id>.json``
+    and never in the OS keychain. ``removed``: after the undo the key file is
+    gone. ``in_keychain`` is the keychain lookup (``None`` where none ran).
+    """
+    problems: list[str] = []
+    path = wrapped_key_file(config_dir, copy_id)
+    rel = path.relative_to(config_dir).as_posix()
+    if removed and path.exists():
+        problems.append(f"the copy's wrapped key {rel} is left")
+    if not removed and not path.is_file():
+        problems.append(f"the copy's wrapped key {rel} is missing")
+    if in_keychain:
+        problems.append("the copy's key is in the OS keychain; master-password mode wraps it")
+    return problems
 
 
 def stored_notice(config_dir: Path) -> dict[str, Any] | None:
@@ -212,6 +242,23 @@ class TestProductRunRestoreUndo(
 
     def _key_service(self) -> str:
         return run_service(SAFETY_KEY_BASE)
+
+    def _key_problems(self, record: Mapping[str, Any], *, removed: bool) -> list[str]:
+        """Where the copy's key is: the run is in master-password mode (#7673, #7951)."""
+        copy_id = str(record.get("id") or "")
+        if not copy_id:
+            return ["the notice record has no copy id"]
+        in_keychain = None
+        if sys.platform == "darwin":
+            in_keychain = keychain_has(self._key_service(), copy_id)
+        else:
+            self.evidence("keychain lookup is macOS-only; only the wrapped key file is graded")
+        keys = wrapped_key_file(self.config_dir, copy_id).parent
+        listing = sorted(p.name for p in keys.iterdir()) if keys.is_dir() else []
+        self.evidence(f"{SAFETY_DIR}/{KEYS_DIR}/: {listing}; in keychain: {in_keychain}")
+        return key_placement_problems(
+            self.config_dir, copy_id, in_keychain=in_keychain, removed=removed
+        )
 
     def test_10_restore_restart_undo_restart(self):
         kept = unique_name("pr-undo-kept")
@@ -312,11 +359,7 @@ class TestProductRunRestoreUndo(
             self.evidence(f"{SAFETY_DIR}/: {copies}")
             if record.get("fileName") not in copies:
                 problems.append(f"the copy {record.get('fileName')!r} is not in {copies}")
-            if sys.platform == "darwin" and record.get("id"):
-                if not keychain_has(self._key_service(), str(record["id"])):
-                    problems.append(f"the copy's key is not in {self._key_service()}")
-            else:
-                self.evidence("keychain lookup is macOS-only; key placement not graded here")
+            problems += self._key_problems(record, removed=False)
             self.switch_to_connections_sidebar()
             self.wait(lambda: self.find_connection(kept), what="the restored connection")
             if self.find_connection(added) is not None:
@@ -380,10 +423,8 @@ class TestProductRunRestoreUndo(
             copies = safety_copies(self.config_dir)
             self.evidence(f"{SAFETY_DIR}/ after the undo: {copies}")
             problems = [f"a safety copy is left: {name}" for name in copies]
-            if sys.platform == "darwin" and record.get("id"):
-                # The key is deleted when the notice is read after the undo.
-                if keychain_has(self._key_service(), str(record["id"])):
-                    problems.append(f"the copy's key is still in {self._key_service()}")
+            # The key is deleted when the notice is read after the undo.
+            problems += self._key_problems(record, removed=True)
             hits = plaintext_hits(
                 self.config_dir, (SAVED_SECRET, MASTER_PASSWORD, BACKUP_PASSPHRASE)
             )
@@ -504,3 +545,27 @@ def test_plaintext_secrets_are_found_anywhere_under_the_config_dir(tmp_path):
         f"{Path('sub') / 'leak.log'}: {SAVED_SECRET}"
     ]
     assert plaintext_hits(tmp_path, [MASTER_PASSWORD]) == []
+
+
+def test_a_wrapped_key_beside_the_copy_passes(tmp_path):
+    # #7951: master-password mode keeps the key in restore-safety/keys/<id>.json.
+    wrapped_key_file(tmp_path, "abc").parent.mkdir(parents=True)
+    wrapped_key_file(tmp_path, "abc").write_text("{}", encoding="utf-8")
+    assert key_placement_problems(tmp_path, "abc", in_keychain=False, removed=False) == []
+    assert key_placement_problems(tmp_path, "abc", in_keychain=None, removed=False) == []
+
+
+def test_a_missing_or_keychain_key_fails(tmp_path):
+    assert key_placement_problems(tmp_path, "abc", in_keychain=True, removed=False) == [
+        "the copy's wrapped key restore-safety/keys/abc.json is missing",
+        "the copy's key is in the OS keychain; master-password mode wraps it",
+    ]
+
+
+def test_a_key_left_after_the_undo_fails(tmp_path):
+    assert key_placement_problems(tmp_path, "abc", in_keychain=False, removed=True) == []
+    wrapped_key_file(tmp_path, "abc").parent.mkdir(parents=True)
+    wrapped_key_file(tmp_path, "abc").write_text("{}", encoding="utf-8")
+    assert key_placement_problems(tmp_path, "abc", in_keychain=None, removed=True) == [
+        "the copy's wrapped key restore-safety/keys/abc.json is left"
+    ]

@@ -6,6 +6,7 @@ import re
 from typing import Callable
 
 from ..colors import Rgba, parse_color
+from .editor_layout import is_footer_action
 
 #: Words that keep their capitals mid-label (proper nouns, acronyms, letters).
 #: Words that keep their capitals mid-label; "termiHub" is a proper noun with a
@@ -287,7 +288,12 @@ def connection_editor_layout_problems(m: dict) -> list[str]:
 
 
 def _footer_layout_problems(buttons: "list[dict]") -> list[str]:
-    """Test left of Cancel, every footer button on one row (#5835)."""
+    """Test left of Cancel, every footer action button on one row (#5835).
+
+    The "Still needed" field links (#7912) sit inline in the footer's text and
+    are not graded (#7949).
+    """
+    buttons = [b for b in buttons if is_footer_action(b["testId"])]
     if not buttons:
         return []
     problems: list[str] = []
