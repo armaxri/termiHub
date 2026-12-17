@@ -351,12 +351,22 @@ describe("FavoritesGroup — one row menu and keys (#7966)", () => {
   };
   const savedEntry: FavoriteEntry = { kind: "saved", key: "saved:c1", connection: saved };
   /** A menu entry's words without the key hint after them. */
-  const words = (entry: string) => entry.replace(/(Enter|F2|Delete)$/, "");
+  const words = (entry: string) =>
+    entry.replace(/(Enter|F2|Delete)$/, "").replace(/(Ctrl|⌘|Cmd)\+Shift\+[↑↓]$/, "");
 
   it("opens one menu by right-click, … and Shift+F10, in the shared words", () => {
     render([savedEntry]);
     const entries = expectOneRowMenu(q("favorite-item-saved:c1")!).map(words);
-    expect(entries).toEqual(["Connect", "Edit…", "Rename", "---", "Remove from favorites"]);
+    // Move up / Move down: the user's order (#7977).
+    expect(entries).toEqual([
+      "Connect",
+      "Edit…",
+      "Rename",
+      "Move up",
+      "Move down",
+      "---",
+      "Remove from favorites",
+    ]);
     expect(q("favorite-more-saved:c1")).not.toBeNull();
   });
 

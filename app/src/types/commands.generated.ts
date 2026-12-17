@@ -649,6 +649,7 @@ export interface Commands {
   network_http_monitor_list: { args: undefined; result: Array<HttpMonitorState> };
   network_http_monitor_pause: { args: { monitorId: string }; result: unknown };
   network_http_monitor_remove: { args: { monitorId: string }; result: unknown };
+  network_http_monitor_reorder: { args: { monitorIds: Array<string> }; result: unknown };
   network_http_monitor_resume: { args: { monitorId: string }; result: unknown };
   network_http_monitor_start: {
     args: {
@@ -891,6 +892,7 @@ export interface Commands {
   rename_named_credential: { args: { id: string; name: string }; result: NamedCredential };
   reorder_automations: { args: { automationIds: Array<string> }; result: unknown };
   reorder_connections: { args: { connectionIds: Array<string> }; result: unknown };
+  reorder_favorites: { args: { keys: Array<string> }; result: unknown };
   reorder_remote_agents: { args: { agentIds: Array<string> }; result: unknown };
   reorder_schedules: { args: { scheduleIds: Array<string> }; result: unknown };
   reorder_workspaces: { args: { workspaceIds: Array<string> }; result: unknown };

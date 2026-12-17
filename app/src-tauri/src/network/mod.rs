@@ -15,6 +15,7 @@ pub mod http_monitor_storage;
 pub mod monitor_history;
 pub mod monitor_history_manager;
 pub mod monitor_history_storage;
+mod monitor_order;
 mod monitor_update;
 pub mod tool_history;
 pub mod tool_history_manager;
@@ -112,6 +113,10 @@ pub struct NetworkManager {
     /// through this registry — the same core `ToolRegistry` an agent's `tool.*`
     /// methods dispatch to — so each tool has one code path wherever it runs.
     tool_registry: Arc<ToolRegistry>,
+    /// The user's order of the HTTP monitors (#7977): the ids of the persisted
+    /// configs, in the order `http-monitors.json` stores them. The list is
+    /// shown in this order; see `monitor_order`.
+    monitor_order: Mutex<Vec<String>>,
     /// Saved Wake-on-LAN devices (persisted to disk).
     wol_devices: Mutex<Vec<WolDevice>>,
     /// App config directory for persistence.
@@ -138,6 +143,7 @@ impl NetworkManager {
             run_location: RunLocationResolver::new(),
             run_locations: Mutex::new(HashMap::new()),
             tool_registry: Arc::new(ToolRegistry::with_builtin_network_tools()),
+            monitor_order: Mutex::new(Vec::new()),
             wol_devices: Mutex::new(Vec::new()),
             config_dir: PathBuf::new(),
             app_handle: Arc::new(Mutex::new(None)),
@@ -298,6 +304,7 @@ impl NetworkManager {
         };
         // Stops agents owed before the app ended are sent again (#6051).
         self.agent_monitors = Arc::new(AgentMonitors::stored(&config_dir));
+        self.remember_monitor_order(&configs);
         for config in configs {
             self.load_http_monitor_stopped(config);
         }
@@ -830,8 +837,7 @@ impl NetworkManager {
         let mut configs = self.load_persisted_monitor_configs();
         // Keep the entry's unknown on-disk fields, drop the IPC copy's (#3951).
         upsert_keeping_extra(&mut configs, config);
-        http_monitor_storage::save_http_monitors(&self.config_dir, &configs)
-            .map_err(|e| TerminalError::InternalError(e.to_string()))
+        self.save_monitor_configs(&configs)
     }
 
     /// Remove the persisted config for a monitor. No-op if the file has no such
@@ -843,8 +849,7 @@ impl NetworkManager {
         if configs.len() == before {
             return Ok(());
         }
-        http_monitor_storage::save_http_monitors(&self.config_dir, &configs)
-            .map_err(|e| TerminalError::InternalError(e.to_string()))
+        self.save_monitor_configs(&configs)
     }
 
     /// Stop and remove **all** running HTTP monitors.
@@ -888,6 +893,8 @@ impl NetworkManager {
             .unwrap_or_default();
         // A monitor on an agent says what is known there (#6052).
         states.extend(self.agent_monitors.states(self.app_handle().as_ref()));
+        // In the user's order (#7977), not the maps' random one.
+        self.sort_in_monitor_order(&mut states);
         states
     }
 

@@ -1,0 +1,19 @@
+/*
+ * The one map from an automation's run state to its colour (#8062). The wait
+ * bar, the sidebar row and the tab badge name the state with a class
+ * (utils/automationRunTone.ts, runToneClass) and paint with var(--run-tone), so
+ * one state has one colour wherever it shows. Change a state's tone here only;
+ * styles/automationRunTone.test.ts rejects a run-state colour anywhere else.
+ */
+.run-tone--running {
+  --run-tone: var(--macro-accent);
+}
+
+.run-tone--waiting {
+  --run-tone: var(--color-warning);
+}
+
+.run-tone--failed,
+.run-tone--blocked {
+  --run-tone: var(--color-error);
+}

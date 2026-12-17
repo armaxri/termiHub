@@ -6,7 +6,8 @@ import { isMac } from "@/utils/platform";
 /**
  * The one reorder implementation of the sidebar (#7906, design-system Rule 7):
  * every list with a user order (Connections, Remote agents, Automations,
- * Workspaces, Schedules) moves a row the same way, with the same look.
+ * Workspaces, Schedules, Network monitors, Favorites) moves a row the same
+ * way, with the same look.
  *
  * - **Drag**: a row is both draggable and a drop target ({@link useReorderRow});
  *   dropping it on a sibling puts it in that sibling's place. The row it would

@@ -322,11 +322,20 @@ export function BackupExportDialog({ open, onOpenChange }: BackupExportDialogPro
             checked={includeCredentials}
             onCheckedChange={setIncludeCredentials}
             disabled={credentialsBlocked !== null}
+            aria-describedby={credentialsBlocked ? "backup-export-credentials-detail" : undefined}
             data-testid="backup-export-credentials"
           />
-          <label htmlFor="backup-export-credentials" className="backup-restore__label">
+          <label
+            htmlFor="backup-export-credentials"
+            className="backup-restore__label"
+            data-disabled={credentialsBlocked !== null || undefined}
+          >
             <span className="backup-restore__name">Credentials</span>
-            <span className="backup-restore__detail" data-testid="backup-export-credentials-detail">
+            <span
+              id="backup-export-credentials-detail"
+              className="backup-restore__detail"
+              data-testid="backup-export-credentials-detail"
+            >
               {credentialsDetail}
             </span>
           </label>
@@ -400,12 +409,21 @@ export function BackupExportDialog({ open, onOpenChange }: BackupExportDialogPro
           checked={!encrypt}
           onCheckedChange={setPlain}
           disabled={plainBlocked !== null}
+          aria-describedby={plainBlocked ? "backup-export-plain-detail" : undefined}
           data-testid="backup-export-plain"
         />
-        <label htmlFor="backup-export-plain" className="backup-restore__label">
+        <label
+          htmlFor="backup-export-plain"
+          className="backup-restore__label"
+          data-disabled={plainBlocked !== null || undefined}
+        >
           <span className="backup-restore__name">Save without a passphrase</span>
           {plainBlocked && (
-            <span className="backup-restore__detail" data-testid="backup-export-plain-detail">
+            <span
+              id="backup-export-plain-detail"
+              className="backup-restore__detail"
+              data-testid="backup-export-plain-detail"
+            >
               {plainBlocked}
             </span>
           )}

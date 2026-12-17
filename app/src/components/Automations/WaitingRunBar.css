@@ -1,7 +1,8 @@
 .waiting-runs {
   display: flex;
   flex-direction: column;
-  border-bottom: 1px solid var(--border-warning);
+  /* The waiting tone of the one run-state map (#8062), as --border-warning mixes it. */
+  border-bottom: 1px solid color-mix(in srgb, var(--run-tone) 45%, transparent);
 }
 
 /* The text wraps rather than loses the sentence that says what to do. */
@@ -11,7 +12,8 @@
   align-items: center;
   gap: var(--spacing-xs) var(--spacing-sm);
   padding: var(--spacing-xs) var(--spacing-sm);
-  background: var(--bg-warning);
+  /* As --bg-warning mixes it, from the waiting tone (#8062). */
+  background: color-mix(in srgb, var(--run-tone) 12%, transparent);
   color: var(--text-primary);
   font-size: var(--font-size-sm);
 }

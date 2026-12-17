@@ -261,11 +261,17 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
 
     it("opens the same menu by right-click, … and Shift+F10, in the shared words", async () => {
       await render([monitor("run")]);
-      expect(expectOneRowMenu(row("run")).map((e) => e.replace(/(Enter|F2|Delete)$/, ""))).toEqual([
+      const words = expectOneRowMenu(row("run")).map((e) =>
+        e.replace(/(Enter|F2|Delete)$/, "").replace(/(Ctrl|⌘|Cmd)\+Shift\+[↑↓]$/, "")
+      );
+      // Move up / Move down: the user's order (#7977).
+      expect(words).toEqual([
         "Open",
         "---",
         "Edit…",
         "Rename",
+        "Move up",
+        "Move down",
         "---",
         "Delete…",
       ]);
