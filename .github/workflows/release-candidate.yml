@@ -14,8 +14,8 @@ name: "Release Candidate: Full Integration"
 #   * integration-fixtures.yml — crates/core/tests against the live Docker fixtures and the
 #                                polkit D-Bus verifier
 #   * release-linux-arm64-smoke.yml — the linux-arm64 install smoke (#4934, #5178)
-#                                against the Dev Build pre-release built from this
-#                                exact commit (see the arm64-smoke-tag job)
+#                                against the .deb and .rpm this run builds from
+#                                this exact commit (see the linux-arm64-build job)
 #   * product-run-windows.yml — the product run on Windows, unattended (#7640):
 #                                builds the test app from this commit and grades
 #                                every automated product step; human and hardware
@@ -81,59 +81,127 @@ jobs:
   # The linux-arm64 install smoke on every candidate (#5178). release.yml runs it
   # again on the published tag, but that is after the release exists; here it
   # grades the candidate before the tag ships. The candidate has no release of its
-  # own yet, so the smoke installs the Dev Build pre-release built from this exact
-  # commit: dev-build.yml publishes `dev-latest` from main and
-  # `dev-<branch>-latest` from develop, each with `target_commitish` set to the
-  # built sha. This job picks the one whose target is `github.sha`. When the Dev
-  # Build run for the sha is still in flight it waits for it (bounded by the job
-  # timeout); when no pre-release was built from the sha, the job fails and names
-  # the fix, so the candidate never smokes a different commit's packages.
-  arm64-smoke-tag:
-    name: Resolve the arm64 smoke pre-release
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      tag: ${{ steps.resolve.outputs.tag }}
+  # own yet, so this job builds the linux-arm64 .deb and .rpm from this exact
+  # commit, the same way Dev Build's linux-arm64 leg does (dev-stamped version,
+  # TERMIHUB_DEV_BUILD), and hands them to the smoke as a workflow artifact
+  # (#7959). It never reads a Dev Build pre-release: Dev Build cancels in-flight
+  # runs on every develop push, so on a busy develop no pre-release of the
+  # candidate's commit may ever exist, and a rolling dev tag can move on mid-run.
+  linux-arm64-build:
+    name: Build the Linux arm64 packages
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 120
     steps:
-      - name: Find the Dev Build pre-release for this commit
-        id: resolve
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          targets: aarch64-unknown-linux-gnu
+
+      # Restore-only: Dev Build never persists the linux-arm64 cache (#1006), so
+      # this usually starts cold, and a candidate run must not save one either.
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: tauri-aarch64-unknown-linux-gnu-jammy
+          save-if: false
+
+      - name: Make apt retry downloads
+        uses: ./.github/actions/apt-retries
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libasound2-dev \
+            patchelf \
+            libarchive-tools
+
+      - name: Install frontend dependencies
+        # --ignore-scripts (#4360), as in dev-build.yml.
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # Both sidecars are Tauri externalBins (tauri.sidecar.conf.json) and must be
+      # staged before the app build, as in dev-build.yml.
+      - name: Build RDP sidecar for bundling
+        run: ./scripts/build-rdp-sidecar.sh --release --target aarch64-unknown-linux-gnu --tauri-externalbin
+
+      - name: Build plugin runner for bundling
+        run: ./scripts/build-plugin-runner.sh --release --target aarch64-unknown-linux-gnu --tauri-externalbin
+
+      # <version>-dev.<run> (#7666), so the candidate's packages never look like
+      # the release; the run number is this Release Candidate run's.
+      - name: Stamp the dev version
+        run: node scripts/internal/dev-build-version.mjs stamp --run "${{ github.run_number }}"
+
+      - name: Build Tauri app
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TERMIHUB_DEV_BUILD: "true"
+          TERMIHUB_BUILD_BRANCH: ${{ github.ref_name }}
+        with:
+          tagName: ""
+          releaseName: ""
+          releaseBody: ""
+          releaseDraft: false
+          prerelease: false
+          args: --config app/src-tauri/tauri.sidecar.conf.json --target aarch64-unknown-linux-gnu --bundles deb,rpm
+
+      # The smoke takes `*linux-arm64.deb` and `*linux-arm64.rpm` from the
+      # release-app-linux-arm64 artifact (its artifact mode).
+      - name: Collect the .deb and .rpm
         run: |
           set -euo pipefail
-          # Wait for an in-flight Dev Build of this sha (main or develop push).
-          run_id="$(gh run list --workflow dev-build.yml --commit "$SHA" --event push \
-            --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty')"
-          if [ -n "$run_id" ]; then
-            echo "Dev Build run $run_id for $SHA is in flight; waiting for it"
-            gh run watch "$run_id" --interval 60 >/dev/null || true
-          fi
-          for tag in dev-latest dev-develop-latest; do
-            target="$(gh release view "$tag" --json targetCommitish --jq .targetCommitish 2>/dev/null || true)"
-            echo "$tag -> ${target:-<none>}"
-            if [ "$target" = "$SHA" ]; then
-              echo "tag=$tag" >> "$GITHUB_OUTPUT"
-              echo "linux-arm64 smoke will install $tag (built from $SHA)"
-              exit 0
-            fi
-          done
-          echo "::error::no Dev Build pre-release (dev-latest, dev-develop-latest) is built from" \
-            "$SHA. Let Dev Build finish on the candidate's branch, then re-dispatch this workflow."
-          exit 1
+          B=target/aarch64-unknown-linux-gnu/release/bundle
+          DEB="$(find "$B/deb" -name '*.deb' | head -n1)"
+          RPM="$(find "$B/rpm" -name '*.rpm' | head -n1)"
+          [ -n "$DEB" ] || { echo "::error::no .deb built under $B/deb"; exit 1; }
+          [ -n "$RPM" ] || { echo "::error::no .rpm built under $B/rpm"; exit 1; }
+          cp "$DEB" termiHub-dev-linux-arm64.deb
+          cp "$RPM" termiHub-dev-linux-arm64.rpm
+
+      - name: Upload the packages for the smoke
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-app-linux-arm64
+          path: |
+            termiHub-dev-linux-arm64.deb
+            termiHub-dev-linux-arm64.rpm
+          if-no-files-found: error
+          retention-days: 7
 
   linux-arm64-smoke:
     name: Linux arm64 install smoke
-    needs: [arm64-smoke-tag]
+    needs: [linux-arm64-build]
     uses: ./.github/workflows/release-linux-arm64-smoke.yml
     with:
-      tag: ${{ needs.arm64-smoke-tag.outputs.tag }}
-      # The rolling dev tag may move on before the smoke downloads (#7637).
-      expected_sha: ${{ github.sha }}
+      # The candidate's own build, not a published release: artifact mode with
+      # the dev-candidate stand-in tag.
+      tag: dev-candidate
+      artifacts: true
 
   # The Windows product run on the candidate commit (#7640). Neither skipped nor
   # tolerated: the release gate reads this run's conclusion, so a failed step

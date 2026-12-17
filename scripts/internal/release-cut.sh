@@ -556,8 +556,8 @@ cmd_gate() {
 
   # The six lanes release-integration-gate.mjs requires on this commit. The
   # rehearsal needs nothing from the push runs, so it starts first and runs
-  # alongside them. The candidate installs the commit's Dev Build (#5178), so it
-  # is dispatched only once the push runs are green.
+  # alongside them. The candidate is the longest run, so it is dispatched only
+  # once the push runs are green and a red push run does not waste it.
   ensure_dispatched update-rehearsal.yml
   wait_green code-quality.yml push
   wait_green build.yml push

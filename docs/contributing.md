@@ -1965,14 +1965,14 @@ Integration Lanes**, runs
 and refuses to publish unless the **newest** run of each of these is green on the tag's
 exact commit:
 
-| Required run                                                                                   | Event               | What it covers                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Release Candidate: Full Integration](../.github/workflows/release-candidate.yml)              | `workflow_dispatch` | `system-integration.yml` (bridge integration lane on Linux/macOS/Windows, display-critical grades, agent Docker suites, linux-arm64 core + agent tests) + `integration-fixtures.yml` (no path filter) + the linux-arm64 install smoke against the commit's Dev Build pre-release + `product-run-windows.yml` (the unattended Windows product run, built from the commit) |
-| [Code Quality](../.github/workflows/code-quality.yml) (post-merge push run on that commit)     | `push`              | the full three-OS test matrix, **Rust Code Quality (Windows)** and **Agent Live Tests (Windows, serial)**                                                                                                                                                                                                                                                                |
-| [Dev Build](../.github/workflows/dev-build.yml) (post-merge push run on that commit)           | `push`              | the full app build on all five platforms plus all seven agent binaries, incl. Windows x64 and ARM64                                                                                                                                                                                                                                                                      |
-| [Security Audit](../.github/workflows/security-audit.yml) (post-merge push run on that commit) | `push`              | cargo audit/deny, the pnpm production and full-tree audits, the pnpm-overrides check and the third-party notices gate                                                                                                                                                                                                                                                    |
-| [Build](../.github/workflows/build.yml) (post-merge push run on that commit)                   | `push`              | the Linux release compile and Vite production bundle plus its release-binary guards: plugin-runner digest, no test-bridge code, shell-integration CLI smoke                                                                                                                                                                                                              |
-| [Update Rehearsal](../.github/workflows/update-rehearsal.yml)                                  | `workflow_dispatch` | the in-app updater end to end with a throw-away key: a tampered update is refused and a signed one installs in place (AppImage, macOS `.app`, Windows MSI). It has no push trigger on `main`, so it is dispatched on the release ref like the candidate                                                                                                                  |
+| Required run                                                                                   | Event               | What it covers                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Release Candidate: Full Integration](../.github/workflows/release-candidate.yml)              | `workflow_dispatch` | `system-integration.yml` (bridge integration lane on Linux/macOS/Windows, display-critical grades, agent Docker suites, linux-arm64 core + agent tests) + `integration-fixtures.yml` (no path filter) + the linux-arm64 install smoke against arm64 packages built from the commit in the same run + `product-run-windows.yml` (the unattended Windows product run, built from the commit) |
+| [Code Quality](../.github/workflows/code-quality.yml) (post-merge push run on that commit)     | `push`              | the full three-OS test matrix, **Rust Code Quality (Windows)** and **Agent Live Tests (Windows, serial)**                                                                                                                                                                                                                                                                                  |
+| [Dev Build](../.github/workflows/dev-build.yml) (post-merge push run on that commit)           | `push`              | the full app build on all five platforms plus all seven agent binaries, incl. Windows x64 and ARM64                                                                                                                                                                                                                                                                                        |
+| [Security Audit](../.github/workflows/security-audit.yml) (post-merge push run on that commit) | `push`              | cargo audit/deny, the pnpm production and full-tree audits, the pnpm-overrides check and the third-party notices gate                                                                                                                                                                                                                                                                      |
+| [Build](../.github/workflows/build.yml) (post-merge push run on that commit)                   | `push`              | the Linux release compile and Vite production bundle plus its release-binary guards: plugin-runner digest, no test-bridge code, shell-integration CLI smoke                                                                                                                                                                                                                                |
+| [Update Rehearsal](../.github/workflows/update-rehearsal.yml)                                  | `workflow_dispatch` | the in-app updater end to end with a throw-away key: a tampered update is refused and a signed one installs in place (AppImage, macOS `.app`, Windows MSI). It has no push trigger on `main`, so it is dispatched on the release ref like the candidate                                                                                                                                    |
 
 The newest run decides, so a later red re-run outranks an earlier green one. A run that is
 still in progress fails the gate too.
@@ -2023,11 +2023,9 @@ branch, and a dispatch runs that branch's copy of it and of the lanes it calls. 
 gh workflow run release-candidate.yml --ref develop
 ```
 
-Dispatch it once the newest Dev Build run on `develop` is green and nothing has merged
-since. The arm64 smoke installs the `dev-develop-latest` pre-release and refuses it unless
-that release was built from the dispatched commit. A merge to `develop` during the run
-replaces that release, and the smoke then fails and names the cause. A develop run does not
-count for the release, because the release commit on `main` is a different commit.
+The run grades the dispatched commit only, so `develop` may keep moving while it runs. A
+develop run does not count for the release, because the release commit on `main` is a
+different commit.
 
 `./scripts/release-check.sh` runs this same gate against your checkout's `HEAD`
 (`RELEASE_GATE_LOCAL=1`) and prints the dispatch command when a run is missing.
@@ -2052,13 +2050,13 @@ pushes to `develop` that touch the code its suites drive (the `paths:` list in
 each entry); the nightly run and this gate catch everything else before it ships.
 
 The candidate run also installs the **linux-arm64** packages before the tag ships:
-its `arm64-smoke-tag` job finds the Dev Build pre-release whose `target_commitish` is the
-candidate sha (`dev-latest` from `main`, `dev-develop-latest` from `develop`), waiting for
-an in-flight Dev Build of that sha, and calls
-[Release Linux arm64 Smoke](../.github/workflows/release-linux-arm64-smoke.yml) on it. When
-no pre-release was built from the sha, the job fails: let Dev Build finish on the
-candidate's branch and re-dispatch. The Release workflow runs the same smoke again on the
-published tag.
+its `linux-arm64-build` job builds the arm64 `.deb` and `.rpm` from the candidate commit
+on `ubuntu-22.04-arm`, the same way Dev Build's linux-arm64 leg does (a `-dev.<run>`
+version), and passes them as a workflow artifact to
+[Release Linux arm64 Smoke](../.github/workflows/release-linux-arm64-smoke.yml) (artifact
+mode, stand-in tag `dev-candidate`). It does not use a Dev Build pre-release, so a Dev Build
+cancelled by a newer push does not affect it. The Release workflow runs the same smoke again
+on the published tag.
 
 ### Release evidence pack
 
@@ -2108,8 +2106,10 @@ Each smoke can also be run against any published release from the Actions tab
 artifact. A dispatched [release dry run](#release-dry-run) runs all five against its own
 build artifacts before any tag exists: a `workflow_call` with `artifacts: true` downloads
 the calling run's workflow artifacts instead of the release assets and skips only the
-attestation check. Artifact mode accepts only the dry-run tag `v0.0.0-dryrun`, so a tag
-run keeps every check:
+attestation check. Artifact mode accepts only the dry-run tag `v0.0.0-dryrun`, plus, for
+the Linux arm64 smoke, the stand-in tag `dev-candidate` that the
+[Release Candidate](#release-integration-gate) passes with its own build of the candidate
+commit. A tag run keeps every check:
 
 | Workflow                                                                            | Runner(s)                                                  | What it asserts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
