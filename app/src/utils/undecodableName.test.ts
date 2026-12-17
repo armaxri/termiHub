@@ -110,7 +110,7 @@ describe("undecodableName", () => {
     expect(undecodableBlocks(entry("plain.txt"), "copyPath")).toBe(false);
   });
 
-  it("keeps every action but Copy name disabled without a raw path (SFTP, older agents)", () => {
+  it("keeps every action but Copy name disabled without a raw path (FTP, older agents)", () => {
     const flagged = entry("caf�.txt", true);
     for (const action of ["download", "rename", "delete"]) {
       expect(undecodableBlocks(flagged, action)).toBe(true);
