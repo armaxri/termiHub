@@ -107,7 +107,7 @@ export const AgentFolderNode = memo(function AgentFolderNode({
   const deletion = useAgentItemDelete(agentId, "folder");
 
   const [creatingSubfolder, setCreatingSubfolder] = useState(false);
-  // The New subfolder input opens only once the menu has closed: opened
+  // The subfolder input opens only once the menu has closed: opened
   // earlier, the menu's focus return blurs (and so cancels) it (#5322).
   const subfolderMenu = useOpenAfterMenuClose(() => setCreatingSubfolder(true));
 

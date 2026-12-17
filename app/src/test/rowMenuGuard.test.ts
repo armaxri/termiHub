@@ -88,7 +88,6 @@ const TREE_ITEM_FILES = [
   "components/Sidebar/ConnectionRowMenuItems.tsx",
   "components/Sidebar/FolderRowMenuItems.tsx",
   "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
-  "components/Sidebar/AgentNode/AgentFolderNode.tsx",
 ];
 
 /** The trees' F2 handlers: each `onRename:` in these files. */
