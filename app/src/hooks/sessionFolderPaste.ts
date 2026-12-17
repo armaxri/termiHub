@@ -60,7 +60,7 @@ import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { seedTransferQueueRow } from "./transferFeedback";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { joinRemotePath } from "@/utils/paths";
-import { joinEntryName } from "@/utils/rawPath";
+import { displayAddress, joinEntryName } from "@/utils/rawPath";
 
 /**
  * Link a file transfer to the recorded folder paste it belongs to (#3643), so
@@ -544,12 +544,13 @@ export function resolveLiveSession(endpoint: FolderPasteEndpoint): string | null
 
 /** A short display name for an endpoint (its label, else its path). */
 export function endpointLabel(endpoint: FolderPasteEndpoint): string {
-  return endpoint.label ?? endpoint.path;
+  return endpoint.label ?? displayAddress(endpoint.path);
 }
 
 /** The last path segment of a folder path. */
 export function folderName(path: string): string {
-  const parts = path.replace(/\\/g, "/").split("/").filter(Boolean);
+  // A raw folder (#7824) is named by its lossy text, as the listing shows it (#7867).
+  const parts = displayAddress(path).replace(/\\/g, "/").split("/").filter(Boolean);
   return parts[parts.length - 1] ?? path;
 }
 

@@ -10,6 +10,7 @@ import {
 } from "@/store/restoredRemoteEditor";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { Button, EmptyState } from "@/components/ui";
+import { displayAddress } from "@/utils/rawPath";
 
 interface RemoteEditorGateProps {
   tabId: string;
@@ -50,13 +51,15 @@ export function RemoteEditorGate({ tabId, children }: RemoteEditorGateProps) {
   if (!waiting) return <>{children}</>;
   const saved = currentConnectionsView().connections.find((c) => c.id === meta.connectionId);
   const name = saved?.name ?? "its connection";
+  // A file below a raw folder (#7824) is shown by its text (#7867).
+  const shownPath = displayAddress(meta.filePath);
   return (
     <>
       <EmptyState
         variant="card"
         loading={!!sessionId}
-        title={sessionId ? `Opening ${meta.filePath}…` : `Waiting for ${name} to connect`}
-        description={sessionId ? undefined : `${meta.filePath} opens once ${name} is connected.`}
+        title={sessionId ? `Opening ${shownPath}…` : `Waiting for ${name} to connect`}
+        description={sessionId ? undefined : `${shownPath} opens once ${name} is connected.`}
         action={
           !sessionId && saved ? (
             <Button variant="primary" onClick={() => void connect(saved)}>

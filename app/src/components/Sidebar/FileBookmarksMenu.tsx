@@ -20,6 +20,7 @@ import { FileBookmarksDialog } from "./FileBookmarksDialog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
+import { displayAddress } from "@/utils/rawPath";
 /** Props for {@link FileBookmarksMenu}. */
 export interface FileBookmarksMenuProps {
   /** The current connection's bookmark scope; `null` when it cannot be scoped. */
@@ -127,7 +128,8 @@ function BookmarkEntries({
               key={b.id}
               className="file-bookmarks__item"
               onSelect={() => onNavigate(b.path)}
-              title={b.path}
+              // A raw folder (#7824) shows its text, never its address (#7867).
+              title={displayAddress(b.path)}
               data-testid={`file-bookmark-item-${b.id}`}
             >
               {b.id === current?.id ? (
@@ -136,7 +138,7 @@ function BookmarkEntries({
                 <Bookmark size={ICON_SIZE.sm} aria-hidden="true" />
               )}
               <span className="file-bookmarks__name">
-                <CutName text={b.name} tooltip />
+                <CutName text={displayAddress(b.name)} tooltip />
               </span>
             </MenuItem>
           ))}

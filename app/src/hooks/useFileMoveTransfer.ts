@@ -18,7 +18,7 @@ import {
 } from "@/utils/fileDragMove";
 import { errorMessage } from "@/utils/errorMessage";
 import { parentDir } from "@/utils/paths";
-import { entryNameKey } from "@/utils/rawPath";
+import { displayAddress, entryNameKey } from "@/utils/rawPath";
 
 /** A move/copy waiting on the user's overwrite confirmation. */
 export interface PendingFileMoveConflict {
@@ -387,7 +387,7 @@ export function useFileMoveTransfer({
           // themselves (or clobber the source on a copy): say so, do nothing.
           // toast-policy: explains-outcome — nothing moves, and this says why
           toast.info(
-            `${describeEntries(entries)} ${entries.length === 1 ? "is" : "are"} already in ${destDir}`
+            `${describeEntries(entries)} ${entries.length === 1 ? "is" : "are"} already in ${displayAddress(destDir)}`
           );
           return;
         }

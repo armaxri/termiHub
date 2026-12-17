@@ -10,6 +10,7 @@
 //! * [`MAX_BOOKMARKS_TOTAL`] — bookmarks across every scope.
 //! * [`MAX_PATH_CHARS`], [`MAX_NAME_CHARS`], [`MAX_SCOPE_CHARS`] — field sizes.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
@@ -23,6 +24,7 @@ use super::bookmarks_storage::FileBookmarkStorage;
 use crate::connection::manager::ConnectionIdChange;
 use crate::connection::recovery::RecoveryWarning;
 use crate::utils::errors::TerminalError;
+use termihub_core::files::raw_path;
 
 /// The most bookmarks a single connection scope can hold.
 pub const MAX_BOOKMARKS_PER_SCOPE: usize = 200;
@@ -186,7 +188,7 @@ impl FileBookmarkManager {
 
         let name = match name.map(str::trim).filter(|n| !n.is_empty()) {
             Some(n) => shorten(n),
-            None => shorten(default_name(path)),
+            None => shorten(&default_name(path)),
         };
         let bookmark = FileBookmark {
             id: uuid::Uuid::new_v4().to_string(),
@@ -386,12 +388,27 @@ fn invalid(message: &str) -> TerminalError {
 }
 
 /// The last segment of a `/`- or `\`-separated path; the path itself for a
-/// root (`/`, `C:\`, `~`).
-fn default_name(path: &str) -> &str {
-    let trimmed = path.trim_end_matches(['/', '\\']);
+/// root (`/`, `C:\`, `~`). A raw address (a path that is not UTF-8) is named
+/// by its lossy text, as the listing shows it, never by the address.
+fn default_name(path: &str) -> String {
+    let shown = shown_path(path);
+    let trimmed = shown.trim_end_matches(['/', '\\']);
     match trimmed.rsplit(['/', '\\']).next() {
-        Some(last) if !last.is_empty() && !last.ends_with(':') => last,
-        _ => path,
+        Some(last) if !last.is_empty() && !last.ends_with(':') => last.to_string(),
+        _ => shown.into_owned(),
+    }
+}
+
+/// `path` as shown: a raw address as the lossy text of its bytes. Decoded
+/// here rather than with `raw_path::display_path`, which decodes only on
+/// Unix, because a bookmark may hold an agent's raw address on any desktop.
+fn shown_path(path: &str) -> Cow<'_, str> {
+    match path
+        .strip_prefix(raw_path::RAW_PATH_PREFIX)
+        .and_then(raw_path::decode_bytes)
+    {
+        Some(bytes) => Cow::Owned(String::from_utf8_lossy(&bytes).into_owned()),
+        None => Cow::Borrowed(path),
     }
 }
 

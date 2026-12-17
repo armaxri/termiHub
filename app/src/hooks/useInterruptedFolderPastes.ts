@@ -3,6 +3,7 @@ import { toast } from "@/components/ui";
 import { folderPasteTakeInterrupted, type InterruptedFolderPaste } from "@/services/api";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { displayAddress } from "@/utils/rawPath";
 import {
   endpointLabel,
   folderName,
@@ -14,7 +15,7 @@ import {
 function interruptedPasteDescription(paste: InterruptedFolderPaste): string {
   return (
     `Some files may not have been copied to ${endpointLabel(paste.destination)}` +
-    ` (${paste.destination.path}). Retry copies only the missing files.`
+    ` (${displayAddress(paste.destination.path)}). Retry copies only the missing files.`
   );
 }
 

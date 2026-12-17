@@ -115,6 +115,23 @@ export function displayAddress(path: string): string {
   return bytes ? lossyText(bytes) : path;
 }
 
+/** A raw address inside a longer text: the prefix and its base64url. */
+const RAW_ADDRESS_IN_TEXT = new RegExp(`${RAW_PATH_PREFIX}[A-Za-z0-9_-]*`, "g");
+
+/**
+ * `text` with every raw address in it shown as {@link displayAddress} does,
+ * for a message or a log line that interpolates paths (#7867). A malformed
+ * one is not decoded but loses its NUL, so no NUL reaches the text. Display
+ * only, like {@link displayAddress}.
+ */
+export function displayAddressesIn(text: string): string {
+  if (!text.includes(RAW_PATH_PREFIX)) return text;
+  return text.replace(RAW_ADDRESS_IN_TEXT, (address) => {
+    const shown = displayAddress(address);
+    return shown === address ? address.slice(1) : shown;
+  });
+}
+
 /** The bytes of any path: a raw address's own, a text path's UTF-8, without trailing `/`. */
 export function pathBytes(path: string): Uint8Array {
   return trimTrailingSlashes(rawBytes(path) ?? encoder.encode(path));

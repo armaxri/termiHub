@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { LogEntry } from "@/types/terminal";
 import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
+import { displayAddressesIn } from "@/utils/rawPath";
 
 type LogCallback = (entry: LogEntry) => void;
 
@@ -150,7 +151,8 @@ function emitFrontendLog(
     timestampMs: now,
     level,
     target: `frontend::${target}`,
-    message,
+    // A raw address (#7824) is shown as its text and never writes a NUL (#7867).
+    message: displayAddressesIn(message),
   };
   history.push(entry);
   if (history.length > FRONTEND_LOG_HISTORY_LIMIT) {

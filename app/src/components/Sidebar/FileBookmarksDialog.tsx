@@ -4,6 +4,7 @@ import { Button, Input, Modal, Tooltip, toast, EmptyState } from "@/components/u
 import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
 import type { FileBookmark } from "@/types/fileBookmark";
 import { isImeComposing } from "@/utils/imeComposition";
+import { displayAddress } from "@/utils/rawPath";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -88,7 +89,7 @@ export function FileBookmarksDialog({
         <EmptyState title="No bookmarks for this connection." data-testid="file-bookmarks-empty" />
       ) : (
         <ul className="file-bookmarks__list" aria-label="Bookmarked folders">
-          {bookmarks.map((b) => (
+          {bookmarks.map(shownBookmark).map((b) => (
             <li
               key={b.id}
               className="file-bookmarks__row"
@@ -120,8 +121,8 @@ export function FileBookmarksDialog({
                     <CutName text={b.name} tooltip />
                   </span>
                 )}
-                <span className="file-bookmarks__path" title={b.path}>
-                  {b.path}
+                <span className="file-bookmarks__path" title={displayAddress(b.path)}>
+                  {displayAddress(b.path)}
                 </span>
               </div>
               <Tooltip content="Open" side="top">
@@ -160,4 +161,12 @@ export function FileBookmarksDialog({
       )}
     </Modal>
   );
+}
+
+/**
+ * `b` with its name as shown: a bookmark saved before #7867 inside a raw
+ * folder was named with the raw address itself. Its path stays the address.
+ */
+function shownBookmark(b: FileBookmark): FileBookmark {
+  return { ...b, name: displayAddress(b.name) };
 }
