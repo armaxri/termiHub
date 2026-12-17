@@ -59,6 +59,8 @@ UNDO = f"{UNDO_TOAST}-undo"
 UNDO_WINDOW_S = 10.0
 #: The class a folder row shows while a drag it takes is over it (``TreeRow.tsx``).
 DROP_OVER = "connection-tree__folder--drop-over"
+#: The row copy that follows the pointer during a drag (``AutomationSidebar.tsx``).
+DRAG_PREVIEW = "automation-drag-preview"
 
 
 # ── Pure helpers (tested app-free below) ─────────────────────────────────────
@@ -293,6 +295,11 @@ class TestAutomationFolders(AutomationSidebarUi, ConnectionsUi, SidebarUi, Syste
         )
         self._expect_members(
             ids, {first: folder_id, second: None}, "a drag into the folder"
+        )
+        # The drag preview animates back after the drop and covers the row.
+        self.wait(
+            lambda: not self.driver.exists(DRAG_PREVIEW),
+            what="the drag preview to go after the drop",
         )
 
         # 3. Close and open the folder: its row goes and comes back.
