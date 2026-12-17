@@ -306,6 +306,10 @@ have no entry point.
 Open terminals appear as tabs with type-specific icons and optional colored borders. Actions:
 
 - **Click** to switch, **drag** to reorder or move between panels
+- **Rename** a tab in place: press <kbd>F2</kbd> on the focused tab, double-click it or choose
+  **Rename** in its menu. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels,
+  and an empty name brings back the tab's own name (the connection's). A zoomed tab, which has no
+  tab strip, renames in a small dialog.
 - **Right-click** a tab for its menu: Rename, Pin tab, Run automation…, End session (or
   Disconnect), the Move items, Save to file…, Open in editor, Copy all, Clear terminal, Horizontal
   scrolling, Set color… and the Close items.
@@ -391,7 +395,8 @@ sessions in a hidden group keep running, so switching groups never disconnects a
 - With two or more groups, each shows as a chip on the left of the toolbar. Click a chip to switch
   to it; `Cmd+Shift+]` / `Cmd+Shift+[` (`Ctrl+Shift+]` / `Ctrl+Shift+[`) go to the next or
   previous group.
-- **Double-click** a chip to rename it. **Right-click** it for Rename, Set color…, Move left,
+- **Double-click** a chip or press <kbd>F2</kbd> on it to rename it in place, as a tab renames; an
+  empty name brings back "Group N". **Right-click** it for Rename, Set color…, Move left,
   Move right and Close group. Drag chips to reorder them; chips that do not fit move into an
   "N more" menu.
 - **Drag a tab onto a chip** to move it into that group. Hold it over the chip for half a second

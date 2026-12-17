@@ -193,9 +193,11 @@ class TestWorkspaceRestoreUi(
         driver.context_menu(f"tab-{tab_id}")
         self.wait(lambda: driver.exists("tab-context-rename"), what="the tab rename item")
         driver.click("tab-context-rename")
-        self.wait(lambda: driver.exists("rename-dialog-input"), what="the rename dialog")
-        driver.type("rename-dialog-input", title)
-        driver.click("rename-dialog-apply")
+        # The title turns into the inline rename field (#7929).
+        field = f"tab-rename-input-{tab_id}"
+        self.wait(lambda: driver.exists(field), what="the inline rename field")
+        driver.type(field, title)
+        driver.press_key("Enter", field)
         self.wait(
             lambda: any(
                 t.get("id") == tab_id and t.get("title") == title

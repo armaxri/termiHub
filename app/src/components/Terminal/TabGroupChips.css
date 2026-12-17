@@ -194,3 +194,14 @@
   background-color: var(--bg-hover);
   border: 1px dashed var(--border-primary);
 }
+
+/* A chip being renamed (#7929): the shared inline field, as small as a chip so
+   the toolbar row keeps its height and the field's focus ring shows whole. */
+.tab-group-chip--renaming {
+  padding-block: 0;
+  cursor: default;
+}
+
+.tab-group-chip--renaming .ui-inline-rename__input {
+  height: var(--control-height-sm);
+}

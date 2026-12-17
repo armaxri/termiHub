@@ -280,7 +280,11 @@ show the same items (#7908).
   "Rename", "Duplicate", the list's own management items, and "Delete…" last after its separator.
   In Recent the last item is "Remove from history".
 - **Rename** is inline: F2 or "Rename" turns the name into an inline input, Enter commits, Escape
-  cancels. One inline-rename hook serves folders, connections, automations and file rows.
+  cancels. One inline-rename hook serves folders, connections, automations, file rows, session
+  tabs and tab-group chips. Where an item has an automatic name (a tab's connection name, "Group
+  N"), clearing the field restores it. A menu that is not a `RowMenu` (a tab's, a chip's, the
+  terminal's) wraps itself in `MenuAfterCloseContext` so its "Rename" opens the field only after
+  the menu has closed.
 
 It is implemented once: `RowMenu` (`app/src/components/ui/`) renders the right-click menu and the
 "…" button from one item list, and `RowMenuItems` holds the shared "Edit…", "Rename",

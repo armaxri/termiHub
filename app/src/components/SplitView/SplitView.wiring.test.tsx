@@ -236,7 +236,7 @@ const ops = {
   moveTabToGroupPanel: vi.fn(),
   setDraggingTabId: vi.fn(),
   setPanelSizes: vi.fn(),
-  renameTab: vi.fn(),
+  renameTabByUser: vi.fn(),
   setTabColor: vi.fn(),
   setTabHorizontalScrolling: vi.fn(),
 };
@@ -607,7 +607,7 @@ describe("SplitView zoomed tab menu and dialogs (#5171)", () => {
     });
     await clickItem("rename-dialog-apply");
 
-    expect(ops.renameTab).toHaveBeenCalledWith("t1", "build box");
+    expect(ops.renameTabByUser).toHaveBeenCalledWith("t1", "build box");
     expect(q("rename-dialog-input")).toBeNull();
   });
 
@@ -616,7 +616,7 @@ describe("SplitView zoomed tab menu and dialogs (#5171)", () => {
     await openTitleMenu();
     await clickItem("zoom-context-rename");
     await clickItem("rename-dialog-cancel");
-    expect(ops.renameTab).not.toHaveBeenCalled();
+    expect(ops.renameTabByUser).not.toHaveBeenCalled();
     expect(q("rename-dialog-input")).toBeNull();
   });
 
@@ -754,14 +754,27 @@ describe("SplitView in-panel terminal dialogs (#5171)", () => {
     await render();
   });
 
-  it("rename round-trips for the right-clicked tab", async () => {
+  it("rename edits the right-clicked tab inline in its strip (#7929)", async () => {
     await openTerminalMenu("t3");
     act(() => menuItem(/Rename/).click());
-    await settle();
-    const input = q("rename-dialog-input") as HTMLInputElement;
+    // The field opens once the menu has finished closing.
+    await vi.waitFor(() => expect(q("tab-rename-input-t3")).not.toBeNull());
+    // No dialog: the tab's title in the strip is the field.
+    expect(q("rename-dialog-input")).toBeNull();
+    const input = q("tab-rename-input-t3") as HTMLInputElement;
     expect(input.value).toBe("Title t3");
-    await clickItem("rename-dialog-apply");
-    expect(ops.renameTab).toHaveBeenCalledWith("t3", "Title t3");
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, "build box");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      );
+    });
+    expect(ops.renameTabByUser).toHaveBeenCalledWith("t3", "build box");
+    expect(q("tab-rename-input-t3")).toBeNull();
   });
 
   it("set colour round-trips for the right-clicked tab", async () => {

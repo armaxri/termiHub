@@ -112,6 +112,31 @@ describe("appStore — tabContent by-id map (#2283)", () => {
     expect(useAppStore.getState().tabContent[id]).toEqual(extractTabContent(tab));
   });
 
+  it("renameTabByUser keeps the automatic title; an empty name restores it (#7929)", () => {
+    const id = layoutState().addTab("web-01", "local", LOCAL_CONFIG);
+    const content = () => useAppStore.getState().tabContent[id];
+    useAppStore.getState().renameTabByUser(id, "  build box  ");
+    expect(content().title).toBe("build box");
+    expect(content().autoTitle).toBe("web-01");
+    // A second rename keeps the first automatic title.
+    useAppStore.getState().renameTabByUser(id, "deploy");
+    expect(content().autoTitle).toBe("web-01");
+    // Clearing the name brings the automatic title back.
+    useAppStore.getState().renameTabByUser(id, "   ");
+    expect(content().title).toBe("web-01");
+    expect(content().autoTitle).toBeUndefined();
+    const tab = allTabs().find((t) => t.id === id)!;
+    expect(content()).toEqual(extractTabContent(tab));
+  });
+
+  it("renameTab from code makes the new title the automatic one (#7929)", () => {
+    const id = layoutState().addTab("web-01", "local", LOCAL_CONFIG);
+    useAppStore.getState().renameTabByUser(id, "mine");
+    useAppStore.getState().renameTab(id, "notes.txt");
+    expect(useAppStore.getState().tabContent[id].title).toBe("notes.txt");
+    expect(useAppStore.getState().tabContent[id].autoTitle).toBeUndefined();
+  });
+
   it("setTabSessionId mirrors the session id into the map, in sync with the tree", () => {
     const id = layoutState().addTab("Shell", "local", LOCAL_CONFIG);
     useAppStore.getState().setTabSessionId(id, "sess-42");

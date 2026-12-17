@@ -48,6 +48,15 @@ function useAfterClose(): AfterClose {
 }
 
 /**
+ * Gives a menu that is not a {@link RowMenu} (a tab's, a tab group's, the
+ * terminal's) the same deferred Rename (#7929): wrap the menu in
+ * `<MenuAfterCloseContext.Provider value={afterClose}>` and pass
+ * `afterClose.onCloseAutoFocus` to its content.
+ */
+export const useMenuAfterClose = useAfterClose;
+export const MenuAfterCloseContext = AfterCloseContext;
+
+/**
  * Wrap a menu item's action that opens an inline field: inside a
  * {@link RowMenu} it runs once the menu has closed, elsewhere at once.
  */

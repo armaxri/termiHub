@@ -18,8 +18,10 @@ import {
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
+  MenuAfterCloseContext,
   MenuItem,
   MenuSeparator,
+  useMenuAfterClose,
 } from "@/components/ui";
 import { isWindows } from "@/utils/platform";
 import { useTerminalRightClickRouting } from "./terminalRightClick";
@@ -138,6 +140,8 @@ export function TerminalContextMenu({
   const splitPanel = useAppStore((s) => s.splitPanel);
   // Find… opens the search bar, which focuses its own field; the menu must not
   // pull focus back to the terminal as it closes.
+  // The tab items' Rename opens the field once the menu has closed (#7929).
+  const afterClose = useMenuAfterClose();
   const keepFocusOnCloseRef = useRef(false);
 
   const handleSplit = useCallback(
@@ -217,110 +221,113 @@ export function TerminalContextMenu({
   }
 
   return (
-    <ContextMenuRoot
-      onOpenChange={(open) => {
-        if (open) setMenuSelection(getTerminalSelection(tabId) ?? null);
-      }}
-    >
-      <ContextMenuTrigger
-        asChild
-        // Preventing default before Radix's own handler keeps the menu
-        // closed when the right-click belongs to the app (#3801).
-        onContextMenu={(e) => rightClickRouting.claimRightClick(e, tabId)}
-      >
-        <div
-          data-testid={triggerTestId}
-          onMouseDownCapture={(e) => rightClickRouting.onMouseDownCapture(e, tabId)}
-          className={className}
-        >
-          {children}
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent
-        container={portalContainer}
-        onCloseAutoFocus={(e) => {
-          if (keepFocusOnCloseRef.current) {
-            keepFocusOnCloseRef.current = false;
-            e.preventDefault();
-          }
+    <MenuAfterCloseContext.Provider value={afterClose}>
+      <ContextMenuRoot
+        onOpenChange={(open) => {
+          if (open) setMenuSelection(getTerminalSelection(tabId) ?? null);
         }}
       >
-        {/* Mounted only while open, so each opening reads the current bindings. */}
-        {menuSelection && (
-          <MenuItem
-            icon={<Copy size={ICON_SIZE.sm} />}
-            shortcut={getActionAccelerator("copy")}
-            onSelect={() => copySelectionToClipboard(tabId)}
-            data-testid="terminal-context-copy-selection"
+        <ContextMenuTrigger
+          asChild
+          // Preventing default before Radix's own handler keeps the menu
+          // closed when the right-click belongs to the app (#3801).
+          onContextMenu={(e) => rightClickRouting.claimRightClick(e, tabId)}
+        >
+          <div
+            data-testid={triggerTestId}
+            onMouseDownCapture={(e) => rightClickRouting.onMouseDownCapture(e, tabId)}
+            className={className}
           >
-            Copy selection
-          </MenuItem>
-        )}
-        <MenuItem
-          icon={<ClipboardPaste size={ICON_SIZE.sm} />}
-          shortcut={getActionAccelerator("paste")}
-          onSelect={() => pasteToTerminal(tabId)}
-          data-testid="terminal-context-paste"
-        >
-          Paste
-        </MenuItem>
-        <MenuItem
-          icon={<TextSelect size={ICON_SIZE.sm} />}
-          shortcut={getActionAccelerator("select-all")}
-          onSelect={() => selectAllInTerminal(tabId)}
-          data-testid="terminal-context-select-all"
-        >
-          Select all
-        </MenuItem>
-        <MenuItem
-          icon={<Search size={ICON_SIZE.sm} />}
-          shortcut={getActionAccelerator("find-in-terminal")}
-          onSelect={() => {
-            // The search bar pre-fills a single-line selection on open (#6527).
-            keepFocusOnCloseRef.current = true;
-            setTerminalSearchVisible(tabId, true);
+            {children}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent
+          container={portalContainer}
+          onCloseAutoFocus={(e) => {
+            afterClose.onCloseAutoFocus(e);
+            if (keepFocusOnCloseRef.current) {
+              keepFocusOnCloseRef.current = false;
+              e.preventDefault();
+            }
           }}
-          data-testid="terminal-context-find"
         >
-          Find…
-        </MenuItem>
-        {serialSessionId && (
-          <SerialLineMenuItems
-            tab={{ id: tabId, sessionId: serialSessionId }}
-            testIdPrefix="terminal-context"
+          {/* Mounted only while open, so each opening reads the current bindings. */}
+          {menuSelection && (
+            <MenuItem
+              icon={<Copy size={ICON_SIZE.sm} />}
+              shortcut={getActionAccelerator("copy")}
+              onSelect={() => copySelectionToClipboard(tabId)}
+              data-testid="terminal-context-copy-selection"
+            >
+              Copy selection
+            </MenuItem>
+          )}
+          <MenuItem
+            icon={<ClipboardPaste size={ICON_SIZE.sm} />}
+            shortcut={getActionAccelerator("paste")}
+            onSelect={() => pasteToTerminal(tabId)}
+            data-testid="terminal-context-paste"
+          >
+            Paste
+          </MenuItem>
+          <MenuItem
+            icon={<TextSelect size={ICON_SIZE.sm} />}
+            shortcut={getActionAccelerator("select-all")}
+            onSelect={() => selectAllInTerminal(tabId)}
+            data-testid="terminal-context-select-all"
+          >
+            Select all
+          </MenuItem>
+          <MenuItem
+            icon={<Search size={ICON_SIZE.sm} />}
+            shortcut={getActionAccelerator("find-in-terminal")}
+            onSelect={() => {
+              // The search bar pre-fills a single-line selection on open (#6527).
+              keepFocusOnCloseRef.current = true;
+              setTerminalSearchVisible(tabId, true);
+            }}
+            data-testid="terminal-context-find"
+          >
+            Find…
+          </MenuItem>
+          {serialSessionId && (
+            <SerialLineMenuItems
+              tab={{ id: tabId, sessionId: serialSessionId }}
+              testIdPrefix="terminal-context"
+            />
+          )}
+          {panelId && (
+            <>
+              <MenuSeparator />
+              <MenuItem
+                icon={<SquareSplitHorizontal size={ICON_SIZE.sm} />}
+                shortcut={getActionAccelerator("split-right")}
+                onSelect={() => handleSplit("horizontal")}
+                data-testid="terminal-context-split-right"
+              >
+                Split right
+              </MenuItem>
+              <MenuItem
+                icon={<SquareSplitVertical size={ICON_SIZE.sm} />}
+                shortcut={getActionAccelerator("split-down")}
+                onSelect={() => handleSplit("vertical")}
+                data-testid="terminal-context-split-down"
+              >
+                Split down
+              </MenuItem>
+            </>
+          )}
+          <MenuSeparator />
+          <TerminalTabMenuSection
+            tab={tab}
+            horizontalScrolling={horizontalScrolling}
+            onToggleHorizontalScrolling={onToggleHorizontalScrolling}
+            onRename={onRename}
+            onSetColor={onSetColor}
+            onClose={onClose}
           />
-        )}
-        {panelId && (
-          <>
-            <MenuSeparator />
-            <MenuItem
-              icon={<SquareSplitHorizontal size={ICON_SIZE.sm} />}
-              shortcut={getActionAccelerator("split-right")}
-              onSelect={() => handleSplit("horizontal")}
-              data-testid="terminal-context-split-right"
-            >
-              Split right
-            </MenuItem>
-            <MenuItem
-              icon={<SquareSplitVertical size={ICON_SIZE.sm} />}
-              shortcut={getActionAccelerator("split-down")}
-              onSelect={() => handleSplit("vertical")}
-              data-testid="terminal-context-split-down"
-            >
-              Split down
-            </MenuItem>
-          </>
-        )}
-        <MenuSeparator />
-        <TerminalTabMenuSection
-          tab={tab}
-          horizontalScrolling={horizontalScrolling}
-          onToggleHorizontalScrolling={onToggleHorizontalScrolling}
-          onRename={onRename}
-          onSetColor={onSetColor}
-          onClose={onClose}
-        />
-      </ContextMenuContent>
-    </ContextMenuRoot>
+        </ContextMenuContent>
+      </ContextMenuRoot>
+    </MenuAfterCloseContext.Provider>
   );
 }

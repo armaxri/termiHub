@@ -33,7 +33,11 @@ import {
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
+  InlineRenameInput,
+  MenuAfterCloseContext,
   MenuItem,
+  useMenuAfterClose,
+  type InlineRenameInputProps,
 } from "@/components/ui";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { WindowInfo } from "@/types/window";
@@ -215,6 +219,11 @@ interface TabProps {
   moveTargets?: readonly PanelMoveTarget[];
   /** Move the tab into the existing panel `panelId` (#6750). */
   onMoveToPanel?: (panelId: string) => void;
+  /**
+   * The inline rename field while the tab is being renamed (#7929): F2,
+   * double-click and the menu's Rename turn the title into it.
+   */
+  rename?: InlineRenameInputProps;
 }
 
 export function Tab({
@@ -263,6 +272,7 @@ export function Tab({
   onMoveToNewPanel,
   moveTargets,
   onMoveToPanel,
+  rename,
 }: TabProps) {
   const shownTitle = displayTitle ?? tab.title;
   // The tab's tooltip always carries the full title (#5557) — the title is
@@ -283,9 +293,13 @@ export function Tab({
   // Under reduced motion the connecting glyph is static (#4039), so a steady
   // text label beside it carries the "still connecting" signal instead.
   const reducedMotion = usePrefersReducedMotion();
+  // The menus' Rename opens the field once the menu has closed (#7929).
+  const afterClose = useMenuAfterClose();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: tab.id,
     data: { panelId: tab.panelId, type: "tab" },
+    // A tab being renamed does not drag: the pointer selects its text.
+    disabled: rename !== undefined,
   });
 
   const style = {
@@ -329,6 +343,7 @@ export function Tab({
   //   through the same guarded path as the X.
   // - Shift+F10 / the ContextMenu key open its context menu (#5182), which
   //   WKWebView does not do natively.
+  // - F2 renames it in place (#7929), as every named item does.
   // The dnd-kit keyboard listener still runs for every other key.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const onTabItself = e.target === e.currentTarget;
@@ -343,6 +358,12 @@ export function Tab({
       e.preventDefault();
       e.stopPropagation();
       (onKeyboardActivate ?? onActivate)();
+      return;
+    }
+    if (plain && e.key === "F2" && onRename) {
+      e.preventDefault();
+      e.stopPropagation();
+      onRename();
       return;
     }
     if (plain && (e.key === "Delete" || e.key === "Backspace")) {
@@ -366,7 +387,7 @@ export function Tab({
     <div
       ref={setNodeRef}
       style={style}
-      className={`tab ${tab.isActive ? "tab--active" : ""}${pinned ? " tab--pinned" : ""}`}
+      className={`tab ${tab.isActive ? "tab--active" : ""}${pinned ? " tab--pinned" : ""}${rename ? " tab--renaming" : ""}`}
       onClick={onActivate}
       onAuxClick={(e) => {
         // Middle-click closes the tab (routes through the same live-session
@@ -396,7 +417,7 @@ export function Tab({
       aria-selected={tab.isActive}
       aria-label={tabLabel}
       tabIndex={tab.isActive ? 0 : -1}
-      aria-keyshortcuts="Enter Space Delete"
+      aria-keyshortcuts={onRename ? "Enter Space F2 Delete" : "Enter Space Delete"}
       onKeyDown={handleKeyDown}
     >
       {NonTerminalIcon ? (
@@ -420,13 +441,17 @@ export function Tab({
           {statusLabelProp ?? serviceState?.word ?? connectionStateHeading("connecting")}
         </span>
       )}
-      <TabTitle
-        title={shownTitle}
-        tabId={tab.id}
-        isDirty={isDirty}
-        otherTitles={otherTitles}
-        onFloorChange={onTitleFloor}
-      />
+      {rename ? (
+        <InlineRenameInput {...rename} testId={`tab-rename-input-${tab.id}`} />
+      ) : (
+        <TabTitle
+          title={shownTitle}
+          tabId={tab.id}
+          isDirty={isDirty}
+          otherTitles={otherTitles}
+          onFloorChange={onTitleFloor}
+        />
+      )}
       {isBroadcast && (
         <span
           className="tab__broadcast-badge"
@@ -505,7 +530,8 @@ export function Tab({
           closed by a stray click. Close tab in the menu, a middle-click,
           Delete and the close shortcut still close it. The pin is a labelled
           image, so the tab's name says it is pinned. */}
-      {pinned ? (
+      {/* Being renamed, the field's own Save and Cancel take the close's place. */}
+      {rename ? null : pinned ? (
         <Tooltip content="Pinned" side="bottom">
           <span
             className="tab__pin"
@@ -585,11 +611,16 @@ export function Tab({
   });
 
   return (
-    <ContextMenuRoot onOpenChange={(open) => onContextMenuOpenChange?.(open)}>
-      <ContextMenuTrigger asChild>{tabElement}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <TabMenuEntries entries={menuEntries} />
-      </ContextMenuContent>
-    </ContextMenuRoot>
+    <MenuAfterCloseContext.Provider value={afterClose}>
+      <ContextMenuRoot onOpenChange={(open) => onContextMenuOpenChange?.(open)}>
+        {/* No menu on a tab being renamed: a right-click edits the text. */}
+        <ContextMenuTrigger asChild disabled={rename !== undefined}>
+          {tabElement}
+        </ContextMenuTrigger>
+        <ContextMenuContent onCloseAutoFocus={afterClose.onCloseAutoFocus}>
+          <TabMenuEntries entries={menuEntries} />
+        </ContextMenuContent>
+      </ContextMenuRoot>
+    </MenuAfterCloseContext.Provider>
   );
 }

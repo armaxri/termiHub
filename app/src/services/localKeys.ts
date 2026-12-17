@@ -78,6 +78,7 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         keys: ["Delete", "Backspace"],
         action: "Close the tab, after the same confirmation as its X",
       },
+      { id: "rename", keys: ["F2"], action: "Rename the tab in place" },
       menuKey("Open the tab's context menu"),
       {
         id: "reorder",
@@ -90,7 +91,10 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
     id: "tabGroupChip",
     label: "Tab-group chip",
     docsSection: "Session tab keys",
-    keys: [{ id: "close", keys: ["Delete", "Backspace"], action: "Close the tab group" }],
+    keys: [
+      { id: "rename", keys: ["F2"], action: "Rename the tab group in place" },
+      { id: "close", keys: ["Delete", "Backspace"], action: "Close the tab group" },
+    ],
   },
   {
     id: "serviceRow",
