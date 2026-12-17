@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ConnectionFolder, SavedConnection } from "@/types/connection";
+import type { TreeFolder } from "@/utils/folderTree";
 import { folderRenameError } from "@/utils/folderRename";
-import type { InlineFolderCancelReason } from "./InlineFolderInput";
+import type { InlineFolderCancelReason } from "@/components/Sidebar/InlineFolderInput";
 import { clock } from "@/utils/clock";
 
 /** How long a finished rename keeps putting focus back on its row, in ms. */
 const RENAME_FOCUS_WINDOW_MS = 2000;
 
-/** Inline folder rename in the Connections tree (#5233), threaded to every folder row. */
-export interface ConnectionFolderRenameActions {
+/** Inline folder rename of a foldered list (#5233, #7907), threaded to every folder row. */
+export interface FolderRenameActions<F extends TreeFolder = TreeFolder> {
   /** The folder whose row currently shows the rename input, or `null`. */
   renamingId: string | null;
   /** Start renaming a folder (the menu's Rename item, or F2 on its row). */
   start: (folderId: string) => void;
   /** Reject an empty name or one a sibling folder or connection already uses. */
-  validate: (folder: ConnectionFolder, name: string) => string | null;
+  validate: (folder: F, name: string) => string | null;
   /**
    * The same check for a new folder under `parentId` (`null` = top level), so
    * creating a clashing name is refused inline instead of being renamed to
@@ -22,16 +22,20 @@ export interface ConnectionFolderRenameActions {
    */
   validateNew: (parentId: string | null, name: string) => string | null;
   /** Save the new name and put focus back on the folder's row. */
-  commit: (folder: ConnectionFolder, name: string) => void;
+  commit: (folder: F, name: string) => void;
   /** Leave the input; focus returns to the row unless it left by blur. */
-  cancel: (folder: ConnectionFolder, reason: InlineFolderCancelReason) => void;
+  cancel: (folder: F, reason: InlineFolderCancelReason) => void;
 }
 
-interface Options {
-  folders: ConnectionFolder[];
-  /** Every saved connection — a folder may not take a sibling connection's name. */
-  connections: SavedConnection[];
-  updateFolder: (folder: ConnectionFolder) => void;
+interface Options<F extends TreeFolder> {
+  folders: readonly F[];
+  /**
+   * The item names beside a folder under `parentId` that it may not take, too
+   * (a connection folder's id is its path, so it may not share a sibling
+   * connection's name). Omit where only sibling folders count.
+   */
+  itemNamesIn?: (parentId: string | null) => readonly string[];
+  updateFolder: (folder: F) => void;
   /** Flattened-list index of a row by id (`-1` when not visible). */
   getNodeIndex: (id: string) => number;
   /** Make a row the roving-tabindex row and focus it. */
@@ -46,9 +50,10 @@ interface FocusIntent {
 }
 
 /**
- * State and actions for renaming a connection folder in place (#5233).
+ * State and actions for renaming a folder in place (#5233), the one rename of
+ * every foldered list (#7907): connections and automations.
  *
- * A desktop folder's id is its path (`Parent/Name`), so the backend re-ids a
+ * A desktop connection folder's id is its path (`Parent/Name`), so the backend re-ids a
  * renamed folder — and everything under it, credentials and open references
  * included (`ConnectionManager::save_folder`). The row therefore unmounts and
  * re-mounts under the new id once the store catches up. To keep keyboard focus
@@ -57,13 +62,13 @@ interface FocusIntent {
  * runs on renders only (no polling) and ends once the re-keyed row has focus,
  * focus moves elsewhere, or after {@link RENAME_FOCUS_WINDOW_MS}.
  */
-export function useConnectionFolderRename({
+export function useFolderRename<F extends TreeFolder>({
   folders,
-  connections,
+  itemNamesIn,
   updateFolder,
   getNodeIndex,
   focusRow,
-}: Options): ConnectionFolderRenameActions {
+}: Options<F>): FolderRenameActions<F> {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   // Mirrors `renamingId` synchronously, so a blur racing a commit is ignored.
   const renamingRef = useRef<string | null>(null);
@@ -86,13 +91,13 @@ export function useConnectionFolderRename({
     (parentId: string | null, exceptId: string | null, name: string) =>
       folderRenameError(name, [
         ...folders.filter((f) => f.parentId === parentId && f.id !== exceptId).map((f) => f.name),
-        ...connections.filter((c) => c.folderId === parentId).map((c) => c.name),
+        ...(itemNamesIn?.(parentId) ?? []),
       ]),
-    [folders, connections]
+    [folders, itemNamesIn]
   );
 
   const validate = useCallback(
-    (folder: ConnectionFolder, name: string) => siblingError(folder.parentId, folder.id, name),
+    (folder: F, name: string) => siblingError(folder.parentId, folder.id, name),
     [siblingError]
   );
 
@@ -102,7 +107,7 @@ export function useConnectionFolderRename({
   );
 
   const commit = useCallback(
-    (folder: ConnectionFolder, name: string) => {
+    (folder: F, name: string) => {
       if (renamingRef.current !== folder.id) return;
       finish({ oldId: folder.id, parentId: folder.parentId, name });
       if (name !== folder.name) updateFolder({ ...folder, name });
@@ -111,7 +116,7 @@ export function useConnectionFolderRename({
   );
 
   const cancel = useCallback(
-    (folder: ConnectionFolder, reason: InlineFolderCancelReason) => {
+    (folder: F, reason: InlineFolderCancelReason) => {
       if (renamingRef.current !== folder.id) return;
       finish(
         reason === "blur"

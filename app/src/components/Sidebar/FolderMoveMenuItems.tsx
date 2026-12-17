@@ -9,7 +9,7 @@ import {
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
-import type { ConnectionFolder } from "@/types/connection";
+import type { TreeFolder } from "@/utils/folderTree";
 
 /** Keyboard / menu moves for a folder row (#6839); see `moveFolder` in the store. */
 export interface FolderMoveActions {
@@ -32,7 +32,7 @@ export interface FolderMoveActions {
 
 /** Props for {@link FolderMoveMenuItems}. */
 export interface FolderMoveMenuItemsProps {
-  folder: ConnectionFolder;
+  folder: Pick<TreeFolder, "id" | "parentId">;
   actions: FolderMoveActions;
 }
 

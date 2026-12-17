@@ -3,7 +3,8 @@ import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { FOLDER_DRAG_TYPE, TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
 import { dropReorderMove, useReorderRow } from "@/hooks/useListReorder";
-import { FolderMoveMenuItems, type FolderMoveActions } from "./FolderMoveMenuItems";
+import { type FolderMoveActions } from "./FolderMoveMenuItems";
+import { FolderRowMenuItems } from "./FolderRowMenuItems";
 import { ConnectionFileMenuItems } from "./ConnectionFileMenuItems";
 import {
   folderMoveTargetsFor,
@@ -15,7 +16,6 @@ import {
 import {
   DndContext,
   DragOverlay,
-  useDraggable,
   useDroppable,
   pointerWithin,
   DragEndEvent,
@@ -103,6 +103,8 @@ import {
   connectionAncestorFolderIds,
 } from "@/hooks/useSidebarFollowsActiveTab";
 import { useRovingListNav } from "@/hooks/useRovingListNav";
+import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
+import { useFolderRowDnd } from "@/hooks/useFolderRowDnd";
 import { computeVisibleTreeNodes, type VisibleTreeNode } from "@/utils/computeVisibleTreeNodes";
 import { experimentalTypeIds } from "@/utils/experimentalTypes";
 import { pluginConnectionIssue } from "@/utils/pluginConnectionTypes";
@@ -146,10 +148,7 @@ import { subscribeRemoteAgentReveal } from "./remoteAgentReveal";
 import { ConnectionPathDialog } from "./ConnectionPathDialog";
 import { InlineFolderInput } from "./InlineFolderInput";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
-import {
-  useConnectionFolderRename,
-  type ConnectionFolderRenameActions,
-} from "./useConnectionFolderRename";
+import { useFolderRename, type FolderRenameActions } from "@/hooks/useFolderRename";
 import {
   TreeFolderRow,
   TreeItemRow,
@@ -171,7 +170,7 @@ import {
   toggleConnectionFavorite,
 } from "@/utils/connectionFavorites";
 import { ConnectionsNewMenu } from "./ConnectionsNewMenu";
-import { ConnectionsTreeMenu } from "./ConnectionsTreeMenu";
+import { FolderTreeMenu } from "./FolderTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import "./ConnectionList.css";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -243,7 +242,7 @@ interface TreeNavProps {
   /** Keyboard / menu move commands for connection rows (#4528). */
   moveActions: ConnectionMoveActions;
   /** Inline rename for folder rows (#5233). */
-  folderRename: ConnectionFolderRenameActions;
+  folderRename: FolderRenameActions<ConnectionFolder>;
 }
 
 /**
@@ -357,39 +356,20 @@ const TreeNode = memo(function TreeNode({
     visibleConnections.map((c) => c.name)
   );
 
-  const { setNodeRef, isOver } = useDroppable({
-    id: folder.id,
-    data: { type: "folder" },
-  });
   // A folder row is also draggable (#6839): dropped on another folder it nests
   // there, dropped on the tree's empty space it moves to the top level. The
   // subtree it cannot go into is worked out only when a drag starts.
   const subtreeIds = moveActions.folders.subtreeIds;
-  const {
-    attributes: dragAttributes,
-    listeners: dragListeners,
-    setNodeRef: setDragRef,
-    isDragging,
-  } = useDraggable({
-    id: `folder-drag:${folder.id}`,
-    data: {
-      type: FOLDER_DRAG_TYPE,
-      folder,
-      blockedFolderIds: () => subtreeIds(folder.id),
-    },
-  });
   const rowIndex = getNodeIndex(folder.id);
   const rowRef = getRowRef(rowIndex);
-  // Merge the droppable, draggable and roving-nav refs so the folder button is
-  // a drop target, a drag handle and a focusable roving-tabindex row.
-  const setRowNode = useCallback(
-    (el: HTMLButtonElement | null) => {
-      setNodeRef(el);
-      setDragRef(el);
-      rowRef(el);
-    },
-    [setNodeRef, setDragRef, rowRef]
-  );
+  // The one folder row drag wiring (#7907): drop target, drag handle and roving row.
+  const { setRowNode, isOver, isDragging, dragAttributes, dragListeners } = useFolderRowDnd({
+    folderId: folder.id,
+    dropType: "folder",
+    dragType: FOLDER_DRAG_TYPE,
+    dragData: { folder, blockedFolderIds: () => subtreeIds(folder.id) },
+    rowRef,
+  });
   const drag = useTreeDragSource();
   // A refused target says why (#6895): itself, a subfolder, or a same-named
   // sibling. Worked out only for the row the folder is over.
@@ -453,57 +433,38 @@ const TreeNode = memo(function TreeNode({
               subfolderMenu.onCloseAutoFocus(event);
             }}
           >
-            <MenuItem
-              onSelect={() => onNewConnectionInFolder(folder.id)}
-              data-testid="context-folder-new-connection"
-            >
-              <Plus size={ICON_SIZE.sm} /> New connection
-            </MenuItem>
-            <MenuItem
-              onSelect={() => {
+            <FolderRowMenuItems
+              folder={folder}
+              newItem={{
+                label: "New connection",
+                onSelect: () => onNewConnectionInFolder(folder.id),
+                testId: "context-folder-new-connection",
+              }}
+              onNewSubfolder={() => {
                 subfolderMenu.request();
                 // The input renders inside the children, so open the folder.
                 if (!expanded) onToggle(folder.id);
               }}
-              data-testid="context-folder-new-subfolder"
-            >
-              <FolderPlus size={ICON_SIZE.sm} /> New subfolder
-            </MenuItem>
-            <MenuItem
-              onSelect={() => onFolderAppearance(folder.id)}
-              data-testid="context-folder-appearance"
-            >
-              <Palette size={ICON_SIZE.sm} /> Appearance…
-            </MenuItem>
-            <MenuItem
-              onSelect={() => folderRename.start(folder.id)}
-              shortcut={localKeyShortcut("treeRow", "rename")}
-              data-testid="context-folder-rename"
-            >
-              <Pencil size={ICON_SIZE.sm} /> Rename
-            </MenuItem>
-            <MenuItem
-              onSelect={() => sortFolderByName(folder.id)}
-              data-testid="context-folder-sort-by-name"
-            >
-              <ArrowDownAZ size={ICON_SIZE.sm} /> Sort by name
-            </MenuItem>
-            <PasteMenuItem
-              clipboard={moveActions.clipboard}
-              folderId={folder.id}
-              testId="context-folder-paste"
+              beforeRename={
+                <MenuItem
+                  onSelect={() => onFolderAppearance(folder.id)}
+                  data-testid="context-folder-appearance"
+                >
+                  <Palette size={ICON_SIZE.sm} /> Appearance…
+                </MenuItem>
+              }
+              onRename={() => folderRename.start(folder.id)}
+              onSortByName={() => sortFolderByName(folder.id)}
+              afterSort={
+                <PasteMenuItem
+                  clipboard={moveActions.clipboard}
+                  folderId={folder.id}
+                  testId="context-folder-paste"
+                />
+              }
+              move={moveActions.folders}
+              onDelete={() => onDeleteFolder(folder.id)}
             />
-            <MenuSeparator />
-            <FolderMoveMenuItems folder={folder} actions={moveActions.folders} />
-            <MenuSeparator />
-            <MenuItem
-              danger
-              onSelect={() => onDeleteFolder(folder.id)}
-              shortcut={localKeyShortcut("treeRow", "delete")}
-              data-testid="context-folder-delete"
-            >
-              <Trash2 size={ICON_SIZE.sm} /> Delete folder
-            </MenuItem>
           </ContextMenuContent>
         </ContextMenuRoot>
       )}
@@ -1723,28 +1684,17 @@ export function ConnectionList() {
         if (node.kind === "connection") toggleConnectionSelected(node.id);
         return;
       }
+      // The folder keys every foldered tree shares (#7907).
+      if (
+        handleFolderTreeKey(event, {
+          nodes: treeNodes,
+          index,
+          toggleFolder: handleToggleFolder,
+          focusRow,
+        })
+      )
+        return;
       switch (event.key) {
-        case "ArrowRight": {
-          if (node.kind !== "folder") return;
-          event.preventDefault();
-          if (!node.isExpanded && node.hasChildren) {
-            handleToggleFolder(node.id);
-          } else if (node.isExpanded) {
-            const child = treeNodes[index + 1];
-            if (child && child.depth > node.depth) focusRow(index + 1);
-          }
-          return;
-        }
-        case "ArrowLeft": {
-          event.preventDefault();
-          if (node.kind === "folder" && node.isExpanded) {
-            handleToggleFolder(node.id);
-          } else if (node.parentId) {
-            const parentIndex = getNodeIndex(node.parentId);
-            if (parentIndex >= 0) focusRow(parentIndex);
-          }
-          return;
-        }
         case " ": {
           event.preventDefault();
           activateNode(node);
@@ -1837,9 +1787,15 @@ export function ConnectionList() {
   );
 
   // Inline folder rename (#5233): the menu's Rename item and F2 on a folder row.
-  const folderRename = useConnectionFolderRename({
+  // A folder may not take a sibling connection's name: its id is its path.
+  const connectionNamesIn = useCallback(
+    (parentId: string | null) =>
+      allConnections.filter((c) => c.folderId === parentId).map((c) => c.name),
+    [allConnections]
+  );
+  const folderRename = useFolderRename({
     folders,
-    connections: allConnections,
+    itemNamesIn: connectionNamesIn,
     updateFolder,
     getNodeIndex,
     focusRow,
@@ -2290,7 +2246,8 @@ export function ConnectionList() {
           }}
           onImport={handleOpenImportSettings}
         />
-        <ConnectionsTreeMenu
+        <FolderTreeMenu
+          testIdPrefix="connection-list"
           hasFolders={folders.length > 0}
           onCollapseAll={() => handleSetAllFoldersExpanded(false)}
           onExpandAll={() => handleSetAllFoldersExpanded(true)}

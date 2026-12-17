@@ -8,6 +8,7 @@
  * no extra rule.
  */
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
+import { itemCountsByFolder } from "@/utils/folderTree";
 
 const nameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -24,28 +25,9 @@ export function naturalNameCompare(a: string, b: string): number {
 
 /**
  * The number of connections in each folder, counting every subfolder below
- * it too. Folders with none map to 0. A connection whose folder is unknown is
- * not counted anywhere; a corrupt parent cycle cannot loop.
+ * it too: the one folder tree's count (#7907).
  */
-export function connectionCountsByFolder(
-  folders: readonly ConnectionFolder[],
-  connections: readonly SavedConnection[]
-): Map<string, number> {
-  const parentOf = new Map<string, string | null>();
-  for (const folder of folders) parentOf.set(folder.id, folder.parentId ?? null);
-  const counts = new Map<string, number>();
-  for (const folder of folders) counts.set(folder.id, 0);
-  for (const connection of connections) {
-    let current: string | null = connection.folderId ?? null;
-    const seen = new Set<string>();
-    while (current !== null && parentOf.has(current) && !seen.has(current)) {
-      seen.add(current);
-      counts.set(current, (counts.get(current) ?? 0) + 1);
-      current = parentOf.get(current) ?? null;
-    }
-  }
-  return counts;
-}
+export const connectionCountsByFolder = itemCountsByFolder;
 
 /** "1 connection" / "12 connections", for a folder's accessible name. */
 export function connectionCountLabel(count: number): string {
