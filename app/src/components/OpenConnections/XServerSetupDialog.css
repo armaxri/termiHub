@@ -46,50 +46,6 @@
   color: var(--text-primary);
 }
 
-/* Progress bar */
-.x-server-setup__progress {
-  position: relative;
-  width: 100%;
-  height: 6px;
-  overflow: hidden;
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-full);
-}
-
-.x-server-setup__progress-fill {
-  height: 100%;
-  background: var(--accent-color);
-  border-radius: var(--radius-full);
-  transition: width var(--transition-normal);
-}
-
-.x-server-setup__progress-fill--indeterminate {
-  width: 40%;
-  animation: x-server-setup-indeterminate 1.2s ease-in-out infinite;
-}
-
-@keyframes x-server-setup-indeterminate {
-  0% {
-    margin-left: -40%;
-  }
-  100% {
-    margin-left: 100%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .x-server-setup__progress-fill {
-    transition: none;
-  }
-  .x-server-setup__progress-fill--indeterminate {
-    /* Show a static partial bar instead of a looping animation. */
-    animation: none;
-    margin-left: 0;
-    width: 100%;
-    opacity: 0.6;
-  }
-}
-
 /* Dependency install command block, with a copy affordance (#1819) */
 .x-server-setup__command-row {
   display: flex;

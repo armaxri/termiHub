@@ -143,8 +143,8 @@ export type { CutNameProps, TruncatedTextProps } from "./TruncatedText";
 export { BreakableToken } from "./BreakableToken";
 export type { BreakableTokenProps } from "./BreakableToken";
 
-export { Progress } from "./Progress";
-export type { ProgressProps } from "./Progress";
+export { Progress, progressToneClass } from "./Progress";
+export type { ProgressProps, ProgressTone } from "./Progress";
 
 export { Spinner } from "./Spinner";
 export type { SpinnerProps, SpinnerSize } from "./Spinner";

@@ -61,7 +61,7 @@ export const solarizedLightTheme: ThemeDefinition = {
     // Borders
     borderPrimary: "#cac4b3",
     borderSecondary: "#eee8d5",
-    borderInput: "#8a8a80", // #6154: 3:1 on the input and around it
+    borderInput: "#848479", // #6154: 3:1 on the input and around it; #8079: and on bgSecondary
 
     // Accent / focus
     // #5164: blue darkened (same hue) so white button text reaches AA

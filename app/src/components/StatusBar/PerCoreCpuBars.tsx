@@ -1,4 +1,5 @@
-import { severityLevel } from "./monitoringSeverity";
+import { Progress } from "@/components/ui/Progress";
+import { severityTone } from "./monitoringSeverity";
 
 interface PerCoreCpuBarsProps {
   /**
@@ -26,26 +27,23 @@ export function PerCoreCpuBars({ values }: PerCoreCpuBarsProps) {
         <span className="monitoring-menu__value">{values.length}</span>
       </div>
       <div className="monitoring-menu__cores-grid">
-        {values.map((pct, i) => {
-          const clamped = Math.min(100, Math.max(0, pct));
-          return (
-            <div
-              key={i}
-              className="monitoring-menu__core"
-              title={`Core ${i}: ${pct.toFixed(0)}%`}
-              data-testid={`monitoring-core-${i}`}
-            >
-              <div className="monitoring-menu__core-track">
-                <div
-                  className={`monitoring-menu__core-fill monitoring-menu__core-fill--${severityLevel(
-                    pct
-                  )}`}
-                  style={{ height: `${clamped}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
+        {values.map((pct, i) => (
+          <div
+            key={i}
+            className="monitoring-menu__core"
+            title={`Core ${i}: ${pct.toFixed(0)}%`}
+            data-testid={`monitoring-core-${i}`}
+          >
+            <Progress
+              kind="meter"
+              orientation="vertical"
+              className="monitoring-menu__core-bar"
+              value={pct}
+              tone={severityTone(pct)}
+              label={`Core ${i} usage`}
+            />
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -517,38 +517,10 @@
   margin-top: var(--spacing-xxs);
 }
 
-.monitoring-menu__core-track {
-  display: flex;
-  align-items: flex-end;
+/* Each core is the shared bar (#8079), sized as a narrow vertical meter. */
+.monitoring-menu__core-bar.ui-progress {
   width: var(--spacing-sm);
   height: var(--spacing-xl);
-  background-color: var(--bg-tertiary);
-  border-radius: var(--radius-xs);
-  overflow: hidden;
-}
-
-.monitoring-menu__core-fill {
-  width: 100%;
-  border-radius: var(--radius-xs);
-  transition: height var(--transition-fast);
-}
-
-.monitoring-menu__core-fill--normal {
-  background-color: var(--text-accent);
-}
-
-.monitoring-menu__core-fill--warning {
-  background-color: var(--color-warning);
-}
-
-.monitoring-menu__core-fill--critical {
-  background-color: var(--color-error);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .monitoring-menu__core-fill {
-    transition: none;
-  }
 }
 
 .monitoring-menu__label {
@@ -853,27 +825,20 @@
   white-space: nowrap;
 }
 
+/* The legend swatch takes a bar tone's own fill (progressToneClass). */
 .monitoring-menu__swatch {
   width: var(--spacing-sm);
   height: var(--spacing-sm);
   border-radius: var(--radius-xs);
+  background: var(--ui-progress-fill);
 }
 
-/* A percentage metric's usage bar in the host menu (#6183, states-3), sized
-   like the row's sparkline; its fill takes the per-core tones. */
-.monitoring-menu__usage {
-  display: flex;
+/* A percentage metric's usage bar in the host menu (#6183, states-3): the
+   shared bar (#8079), sized like the row's sparkline. */
+.monitoring-menu__usage.ui-progress {
   flex-shrink: 0;
   width: 72px;
   height: var(--spacing-sm);
-  overflow: hidden;
-  border-radius: var(--radius-xs);
-  background-color: var(--bg-tertiary);
-}
-
-.monitoring-menu__usage-fill {
-  height: 100%;
-  border-radius: var(--radius-xs);
 }
 
 /* The background sessions by name, under the chip's tooltip line (#7498). */

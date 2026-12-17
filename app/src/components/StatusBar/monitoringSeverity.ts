@@ -1,3 +1,5 @@
+import type { ProgressTone } from "@/components/ui/Progress";
+
 /**
  * Severity mapping for monitoring percentages (CPU, memory, disk, swap, and
  * per-core CPU). The per-core mini-bars use {@link severityLevel}; the ambient
@@ -14,6 +16,18 @@ export function severityLevel(value: number): Severity {
   if (value >= MENU_CRITICAL_PERCENT) return "critical";
   if (value >= MENU_WARNING_PERCENT) return "warning";
   return "normal";
+}
+
+/** The shared bar's tone for a severity band (#8079): normal is the accent. */
+const SEVERITY_TONE: Record<Severity, ProgressTone> = {
+  normal: "accent",
+  warning: "warning",
+  critical: "critical",
+};
+
+/** The bar tone for a 0–100 percentage in the host menu (#8079). */
+export function severityTone(value: number): ProgressTone {
+  return SEVERITY_TONE[severityLevel(value)];
 }
 
 /** Where the host menu's bars turn amber (#6734 states it under the bars). */

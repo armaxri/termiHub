@@ -95,8 +95,8 @@ describe("MonitoringMetricRows (#6183, states-3)", () => {
       )
     );
     const tone = (key: string) =>
-      q(`[data-testid="monitoring-metric-${key}"] .monitoring-menu__usage-fill`)!.className;
-    expect(tone("a")).toContain("--normal");
+      q(`[data-testid="monitoring-metric-${key}"] [role="meter"]`)!.className;
+    expect(tone("a")).toContain("--accent");
     expect(tone("b")).toContain("--warning");
     expect(tone("c")).toContain("--critical");
   });
