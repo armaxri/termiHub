@@ -1,0 +1,121 @@
+import { FolderOpen, Pencil, Star } from "lucide-react";
+import { buildCommands } from "@/services/commands";
+import { ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES } from "@/utils/connectionFavorites";
+import { bulkEditLabel } from "@/components/Sidebar/bulkEditRequest";
+import { PICKERS, type PaletteEntry } from "./paletteEntry";
+
+/** Words that find the Services view (#6028): what it was called, and its parts. */
+const SERVICE_WORDS = [
+  "Show services",
+  "SSH tunnels",
+  "Tunnels",
+  "File servers",
+  "Embedded servers",
+  "Port forwarding",
+  "Forward a port",
+  "Proxy",
+  "SOCKS",
+  "Share a folder",
+  "HTTP",
+  "FTP",
+  "TFTP",
+];
+
+const COMMAND_ALIASES: Record<string, string[]> = {
+  "show-services": SERVICE_WORDS,
+  "stop-all-services": ["Stop all tunnels", "Stop all file servers"],
+  "quit-app": ["Exit termiHub", "Close all windows"],
+  "lock-passwords": ["Lock credential store", "Lock master password", "Lock now"],
+  "toggle-macro-recording": ["Record macro"],
+  "play-macro": ["Play macro", "Run macro", "Run workflow"],
+};
+
+/** What the record command does now, not what it can do. */
+export function recordLabelOf(recording: boolean, runTarget: string | null): string {
+  if (recording) return "Stop recording";
+  return runTarget === null ? "Open a terminal and record" : `Start recording in ${runTarget}`;
+}
+
+/** What the palette's own commands need to know of the app. */
+export interface PaletteCommandContext {
+  /** The record command's label, from {@link recordLabelOf}. */
+  recordLabel: string;
+  /** Some saved connection can browse files (#7099). */
+  canBrowseFiles: boolean;
+  /** Some connection, saved here or on an agent, can be starred (#7230). */
+  canToggleFavorite: boolean;
+  /** The connection tree's multi-selection (#7231). */
+  bulkSelection: readonly string[];
+  /** Opens the bulk editor on a selection. */
+  openBulkEdit: (ids: readonly string[]) => void;
+}
+
+/** The app's commands, as palette entries. */
+function appCommandEntries(recordLabel: string): PaletteEntry[] {
+  return buildCommands().map((cmd) => ({
+    kind: "command",
+    key: `command:${cmd.id}`,
+    label: cmd.id === "toggle-macro-recording" ? recordLabel : cmd.label,
+    accelerator: cmd.accelerator,
+    available: cmd.available,
+    unavailableReason: cmd.unavailableReason,
+    aliases: [...(COMMAND_ALIASES[cmd.id] ?? []), ...(cmd.aliases ?? []), cmd.label],
+    icon: cmd.icon,
+    // From the palette, "Go to tab…" is its sub-picker (#7930).
+    ...(cmd.id === "go-to-tab" ? { picker: "tabs" as const } : {}),
+    run: cmd.run,
+  }));
+}
+
+/** The commands only the palette offers: two sub-pickers and the bulk editor. */
+function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
+  const { bulkSelection, openBulkEdit } = context;
+  return [
+    // "Browse files on…" picks a saved connection that browses files (#7099).
+    {
+      kind: "command",
+      key: "command:browse-files-on",
+      label: PICKERS["browse-files"].title,
+      accelerator: null,
+      available: context.canBrowseFiles,
+      unavailableReason: "No saved connection can browse files",
+      aliases: ["Files", "SFTP", "FTP", "Open files on a server", "Remote files"],
+      icon: FolderOpen,
+      picker: "browse-files",
+      run: () => {},
+    },
+    // "Toggle favorite…" stars or unstars a saved connection (#7230).
+    {
+      kind: "command",
+      key: "command:toggle-favorite",
+      label: PICKERS.favorite.title,
+      accelerator: null,
+      available: context.canToggleFavorite,
+      unavailableReason: "No saved connections",
+      aliases: ["Favourite", "Star", "Unstar", ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES],
+      icon: Star,
+      picker: "favorite",
+      run: () => {},
+    },
+    // "Edit N connections…" for the tree's multi-selection (#7231).
+    {
+      kind: "command",
+      key: "command:bulk-edit-connections",
+      label:
+        bulkSelection.length > 1
+          ? bulkEditLabel(bulkSelection.length)
+          : "Edit selected connections…",
+      accelerator: null,
+      available: bulkSelection.length > 1,
+      unavailableReason: "Select two or more connections in the tree",
+      aliases: ["Bulk edit", "Edit several connections", "Username", "Jump host", "Icon color"],
+      icon: Pencil,
+      run: () => openBulkEdit(bulkSelection),
+    },
+  ];
+}
+
+/** Every command of the root list: the app's, then the palette's own. */
+export function commandEntries(context: PaletteCommandContext): PaletteEntry[] {
+  return [...appCommandEntries(context.recordLabel), ...paletteOnlyEntries(context)];
+}
