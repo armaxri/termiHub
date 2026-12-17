@@ -37,6 +37,7 @@ import {
   undoUntilText,
 } from "./RestoreSafetyNotice";
 import { formatCalendarDate } from "@/utils/formatters";
+import { UNDO_RESTORE_CONFIRM, UNDO_RESTORE_TITLE } from "./UndoRestoreConfirm";
 
 const RESTORED: RestoreSafetyNotice = {
   kind: "restored",
@@ -140,10 +141,35 @@ describe("RestoreSafetyNoticeHost", () => {
     expect(query("restore-safety-message")?.textContent).toMatch(/old-laptop\.json/);
     await click("restore-safety-undo");
     expect(undoBackupRestore).not.toHaveBeenCalled();
-    expect(query("restore-safety-message")?.textContent).toMatch(/restarts termiHub/);
-    await click("restore-safety-undo-confirm");
+    expect(query("undo-restore-dialog")?.textContent).toContain(undoConfirmText(RESTORED));
+    // The notice keeps its sentence; the question is in the shared confirm (#8049).
+    expect(query("restore-safety-message")?.textContent).toBe(noticeText(RESTORED));
+    await click("undo-restore-confirm");
     expect(undoBackupRestore).toHaveBeenCalledTimes(1);
     expect(restartAfterBackupRestore).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks through the shared undo-restore confirm, Settings' question (#8049)", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    await render();
+    await click("restore-safety-undo");
+    const dialog = query("undo-restore-dialog")!;
+    expect(dialog.textContent).toContain(UNDO_RESTORE_TITLE);
+    const labels = Array.from(dialog.querySelectorAll("button.ui-btn"), (b) =>
+      b.textContent?.trim()
+    );
+    expect(labels).toEqual(["Cancel", UNDO_RESTORE_CONFIRM]);
+    expect(query("undo-restore-confirm")!.className).toContain("ui-btn--primary");
+  });
+
+  it("cancelling the undo keeps the notice as it was", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    await render();
+    await click("restore-safety-undo");
+    await click("undo-restore-cancel");
+    expect(undoBackupRestore).not.toHaveBeenCalled();
+    expect(query("undo-restore-dialog")).toBeNull();
+    expect(query("restore-safety-undo")).not.toBeNull();
   });
 
   it("reports the undo in place when no restart is needed", async () => {
@@ -159,11 +185,12 @@ describe("RestoreSafetyNoticeHost", () => {
     });
     await render();
     await click("restore-safety-undo");
-    await click("restore-safety-undo-confirm");
+    await click("undo-restore-confirm");
     expect(undoBackupRestore).toHaveBeenCalledTimes(1);
     expect(restartAfterBackupRestore).not.toHaveBeenCalled();
     expect(query("restore-safety-message")?.textContent).toMatch(/old-laptop\.json was undone/);
     expect(query("restore-safety-close")).not.toBeNull();
+    expect(query("undo-restore-dialog")).toBeNull();
   });
 
   it("shows an undo failure in place", async () => {
@@ -174,9 +201,12 @@ describe("RestoreSafetyNoticeHost", () => {
     });
     await render();
     await click("restore-safety-undo");
-    await click("restore-safety-undo-confirm");
+    await click("undo-restore-confirm");
     expect(query("restore-safety-error")?.textContent).toMatch(/Unlock the credential store/);
     expect(restartAfterBackupRestore).not.toHaveBeenCalled();
+    // The question closes; the notice stays with its Undo restore for a retry.
+    expect(query("undo-restore-dialog")).toBeNull();
+    expect(query("restore-safety-undo")).not.toBeNull();
   });
 
   it("is one sentence and two actions: Keep and the primary Undo restore (#8043)", async () => {
