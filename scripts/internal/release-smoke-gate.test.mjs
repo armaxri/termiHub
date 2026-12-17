@@ -260,14 +260,22 @@ describe.each(SMOKE_FILES)("%s artifact mode is the dry run's alone (#6271)", (f
     expect(dispatch).not.toMatch(/artifacts|app_version/);
   });
 
-  it("refuses artifact mode for any tag but v0.0.0-dryrun", () => {
+  it("refuses artifact mode for any tag but v0.0.0-dryrun (and the arm64 RC's own)", () => {
     // The shared resolve-release-tag action holds the check for the workflows
     // that use it; they must hand it the boolean input as "true"/"false".
     const resolver = text.includes(RESOLVE_ACTION_USE)
       ? (expect(text).toContain("artifacts: ${{ inputs.artifacts == true }}"), RESOLVE_ACTION)
       : (expect(text).toContain("ARTIFACTS: ${{ inputs.artifacts == true }}"), text);
+    // The Linux arm64 smoke also takes release-candidate.yml's own build of the
+    // candidate commit, under the stand-in tag dev-candidate (#7959).
+    const candidate =
+      file === "release-linux-arm64-smoke.yml" ? ' && \\[ "\\$TAG" != dev-candidate \\]' : "";
     expect(resolver).toMatch(
-      /if \[ "\$ARTIFACTS" = true \]; then\n\s+if \[ "\$TAG" != v0\.0\.0-dryrun \]; then\n\s+echo "::error::[^\n]*"\n\s+exit 1/
+      new RegExp(
+        String.raw`if \[ "\$ARTIFACTS" = true \]; then\n\s+if \[ "\$TAG" != v0\.0\.0-dryrun \]` +
+          candidate +
+          String.raw`; then\n\s+echo "::error::[^\n]*"\n\s+exit 1`
+      )
     );
     // app_version is for artifact mode only: a release reports its tag's version.
     expect(resolver).toMatch(
@@ -390,24 +398,55 @@ describe("release-candidate.yml runs the linux-arm64 install smoke (#5178)", () 
   const text = read(`${WORKFLOWS}/release-candidate.yml`);
   const jobs = parseWorkflowJobs(text);
 
-  it("calls the arm64 smoke on the candidate's own Dev Build pre-release", () => {
+  it("smokes the packages this run builds, in artifact mode", () => {
     const body = jobBody(text, "linux-arm64-smoke");
     expect(body).toMatch(/^ {4}uses: \.\/\.github\/workflows\/release-linux-arm64-smoke\.yml\s*$/m);
-    expect(body).toContain("tag: ${{ needs.arm64-smoke-tag.outputs.tag }}");
-    expect(jobs.get("linux-arm64-smoke").needs).toEqual(["arm64-smoke-tag"]);
+    expect(body).toMatch(/^ {6}tag: dev-candidate$/m);
+    expect(body).toMatch(/^ {6}artifacts: true$/m);
+    expect(body).not.toMatch(/app_version:/);
+    expect(jobs.get("linux-arm64-smoke").needs).toEqual(["linux-arm64-build"]);
     // Neither job may be skipped or tolerated: the release gate reads this
     // run's conclusion.
-    for (const id of ["arm64-smoke-tag", "linux-arm64-smoke"]) {
+    for (const id of ["linux-arm64-build", "linux-arm64-smoke"]) {
       expect(jobs.get(id).if, id).toBeUndefined();
       expect(jobs.get(id).continueOnError, id).toBe(false);
     }
   });
 
-  it("only accepts a pre-release built from the candidate sha", () => {
-    const body = jobBody(text, "arm64-smoke-tag");
-    expect(body).toContain("SHA: ${{ github.sha }}");
-    expect(body).toMatch(/targetCommitish/);
-    expect(body).toMatch(/if \[ "\$target" = "\$SHA" \]/);
+  // Dev Build cancels in-flight runs on every develop push, so a Dev Build
+  // pre-release of the candidate commit may never exist (#7959).
+  it("builds the candidate commit itself instead of reading a Dev Build pre-release", () => {
+    const body = jobBody(text, "linux-arm64-build");
+    expect(body).toMatch(/^ {4}runs-on: ubuntu-22\.04-arm$/m);
+    expect(body).toContain("ref: ${{ github.sha }}");
+    expect(body).toContain("--target aarch64-unknown-linux-gnu --bundles deb,rpm");
+    expect(body).toContain("tauri.sidecar.conf.json");
+    expect(body).toMatch(/^ {10}name: release-app-linux-arm64$/m);
+    expect(body).toContain("termiHub-dev-linux-arm64.deb");
+    expect(body).toContain("termiHub-dev-linux-arm64.rpm");
+    expect(text).not.toMatch(/gh release (view|download)|dev-build\.yml --commit/);
+    expect(jobs.has("arm64-smoke-tag")).toBe(false);
+  });
+});
+
+describe("release-linux-arm64-smoke.yml reads a dev tag's commit from the tag ref (#7959)", () => {
+  const text = read(`${WORKFLOWS}/release-linux-arm64-smoke.yml`);
+  const [download] = stepsContaining(text, "gh release download");
+
+  it("never trusts targetCommitish, which can be a branch name", () => {
+    expect(text).not.toMatch(/--json targetCommitish/);
+    expect(download).toContain('gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG"');
+    // An annotated tag is peeled to its commit.
+    expect(download).toContain('gh api "repos/$GITHUB_REPOSITORY/git/tags/${obj#* }"');
+  });
+
+  it("refuses a download during which the tag moved", () => {
+    expect(download).toMatch(
+      /before="\$\(tag_commit\)"[\s\S]*gh release download[\s\S]*after="\$\(tag_commit\)"/
+    );
+    expect(download).toMatch(
+      /if \[ "\$after" != "\$before" \]; then\n\s+echo "::error::[^\n]*"\n\s+exit 1/
+    );
   });
 });
 

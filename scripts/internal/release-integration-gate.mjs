@@ -33,7 +33,7 @@ import { isMainModule } from "./is-main-module.mjs";
  *   Linux/macOS/Windows, the display-critical grades, the agent Docker suites)
  *   and integration-fixtures (crates/core/tests against live Docker fixtures + polkit),
  *   with no path filter, on the dispatched ref, plus the linux-arm64 install
- *   smoke against the Dev Build pre-release of that commit (#5178).
+ *   smoke against linux-arm64 packages the run builds from that commit (#5178, #7959).
  * - code-quality.yml's push run is the post-merge full lane: the three-OS test
  *   matrix and "Agent Live Tests (Windows, serial)". Only a `push` run counts —
  *   a pull_request run is path-filtered and never keyed to the merge commit.
