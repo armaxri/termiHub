@@ -553,8 +553,11 @@ sign. termiHub can only show such a name approximately. On this computer and thr
 still opens, edits, downloads, copies, moves, renames and deletes the item by its exact name, also
 inside such a folder, and copies it between this computer (on Linux) and an agent under its exact
 name; a large one shows its progress in the Transfer Queue. Only copying its path, opening it in
-another app and sharing it need a name that is valid text. Over SFTP and on Windows, rename it in a
-terminal first; a copy onto macOS, Windows or an SFTP server skips it and says so.
+another app and sharing it need a name that is valid text; inside such a folder, the menu names the
+folder to rename. Renaming such an item starts on a suggested valid name, with each `�` replaced by
+`_`. Over SFTP and on Windows, rename it in a terminal first. A copy onto macOS, Windows or an SFTP
+server skips it and says so; to get it onto a Mac or Windows PC, use **Download**, which saves it
+under a name you choose, or rename it first.
 
 **Drag and drop:** drop files from your system's file manager onto the browser to upload them into
 the folder shown; drag rows out of the window onto your file manager to copy them there.
