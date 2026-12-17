@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Button, Field, Input, Modal, Select, toast } from "@/components/ui";
+import { Button, Field, Input, Modal, SecretField, Select, toast } from "@/components/ui";
 import {
   createNamedCredential,
   isNamedCredentialError,
@@ -114,6 +113,7 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
     (mode.kind === "create" ? kind : mode.credential.kind) === "password"
       ? "password"
       : "passphrase";
+  const secretName = secretLabel === "password" ? "Password" : "Passphrase";
 
   return (
     <Modal
@@ -169,21 +169,17 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
                 next connect.
               </p>
             )}
-            <PasswordInput
-              className="ui-input"
+            <SecretField
+              label={mode.kind === "rotate" ? `New ${secretLabel}` : secretName}
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
-              placeholder={mode.kind === "rotate" ? `New ${secretLabel}` : `The ${secretLabel}`}
-              aria-label={mode.kind === "rotate" ? `New ${secretLabel}` : `The ${secretLabel}`}
               autoFocus={mode.kind === "rotate"}
               data-testid="shared-credential-secret"
             />
-            <PasswordInput
-              className="ui-input"
+            <SecretField
+              label={`Confirm ${secretLabel}`}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
-              placeholder={`Confirm ${secretLabel}`}
-              aria-label={`Confirm ${secretLabel}`}
               data-testid="shared-credential-confirm"
             />
           </>

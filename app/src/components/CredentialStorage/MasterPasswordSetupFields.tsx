@@ -1,7 +1,6 @@
 import { useId } from "react";
 import { Check, Circle, TriangleAlert } from "lucide-react";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Field } from "@/components/ui";
+import { SecretField } from "@/components/ui";
 import {
   MASTER_PASSWORD_MISMATCH_TEXT,
   MIN_MASTER_PASSWORD_LENGTH,
@@ -81,9 +80,8 @@ export function MasterPasswordSetupFields({
         />
         <span>{MASTER_PASSWORD_NOT_RECOVERABLE_TEXT}</span>
       </p>
-      <Field
+      <SecretField
         label="Master password"
-        htmlFor={passwordId}
         hint={
           checklist ? undefined : (
             <span
@@ -95,34 +93,27 @@ export function MasterPasswordSetupFields({
             </span>
           )
         }
-        data-testid={`${testIdPrefix}-field`}
-      >
-        <PasswordInput
-          id={passwordId}
-          className={inputClassName}
-          value={password}
-          onChange={(e) => onPasswordChange(e.target.value)}
-          aria-describedby={checklist ? checklistId : hintId}
-          autoFocus
-          data-testid={`${testIdPrefix}-input`}
-        />
-      </Field>
-      <Field
+        fieldTestId={`${testIdPrefix}-field`}
+        id={passwordId}
+        inputClassName={inputClassName}
+        value={password}
+        onChange={(e) => onPasswordChange(e.target.value)}
+        aria-describedby={checklist ? checklistId : hintId}
+        autoFocus
+        data-testid={`${testIdPrefix}-input`}
+      />
+      <SecretField
         label="Confirm password"
-        htmlFor={confirmId}
         error={mismatch ? MASTER_PASSWORD_MISMATCH_TEXT : undefined}
         errorTestId={`${testIdPrefix}-mismatch`}
-        data-testid={`${testIdPrefix}-confirm-field`}
-      >
-        <PasswordInput
-          id={confirmId}
-          className={inputClassName}
-          value={confirm}
-          onChange={(e) => onConfirmChange(e.target.value)}
-          aria-describedby={checklist ? checklistId : undefined}
-          data-testid={`${testIdPrefix}-confirm-input`}
-        />
-      </Field>
+        fieldTestId={`${testIdPrefix}-confirm-field`}
+        id={confirmId}
+        inputClassName={inputClassName}
+        value={confirm}
+        onChange={(e) => onConfirmChange(e.target.value)}
+        aria-describedby={checklist ? checklistId : undefined}
+        data-testid={`${testIdPrefix}-confirm-input`}
+      />
       {checklist && (
         <ul
           id={checklistId}

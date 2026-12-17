@@ -85,6 +85,7 @@ color alone.
 | `Combobox`                                                            | An editable field with a list of suggestions                                                                                                                                                                                               |
 | `Select` (+ `SelectItem`, `SelectGroup`, …)                           | Picking one value from a fixed list                                                                                                                                                                                                        |
 | `Field`                                                               | Label + control + inline hint or error; `variant="settings"` for the settings layout                                                                                                                                                       |
+| `SecretField`                                                         | Every password and passphrase prompt: a visible label, no placeholder, show/hide and the Caps Lock warning                                                                                                                                 |
 | `Toggle`                                                              | A boolean that applies immediately                                                                                                                                                                                                         |
 | `Checkbox`                                                            | A boolean that applies on confirm                                                                                                                                                                                                          |
 | `RadioGroup`                                                          | One of a few visible choices; a `cards` variant for larger options                                                                                                                                                                         |
@@ -105,6 +106,14 @@ color alone.
 | `LiveRegion`, `Announcer`                                             | Screen-reader announcements                                                                                                                                                                                                                |
 | `ErrorBoundary`, `CrashFallback`                                      | Containing a render crash to one region, with Retry                                                                                                                                                                                        |
 | `toast`, `ToastProvider`                                              | Toasts and the notification history, see below                                                                                                                                                                                             |
+
+Every password and passphrase prompt uses `SecretField`: the unlock dialog, the connect password
+and key passphrase prompts, sudo, backup restore, vault and export imports, and the
+change-password forms. Its label sits above the field and says what to type ("Backup
+passphrase"); there is no placeholder, which would repeat the label and vanish on the first
+keystroke. Explanations go in `hint`, mismatches in `error`. Only the editor fields that show a
+"saved" marker for a stored secret compose `PasswordInput` directly;
+`app/src/components/ui/secretFieldGuard.test.ts` enforces this.
 
 Every button of a `ContentOverlay` or a `PaneNotice` goes in its `actions` row, primary first; the
 body holds only text, hints, details and forms. A control that opens a form in place, such as

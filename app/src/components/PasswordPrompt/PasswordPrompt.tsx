@@ -1,8 +1,7 @@
 import { useState, useCallback, useId } from "react";
 import { LockOpen } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Modal, Button, Checkbox } from "@/components/ui";
+import { Modal, Button, Checkbox, SecretField } from "@/components/ui";
 import "./PasswordPrompt.css";
 import { isImeComposing } from "@/utils/imeComposition";
 import { t, tf } from "@/i18n/catalog";
@@ -119,8 +118,7 @@ export function PasswordPrompt() {
     : unencrypted
       ? tf("passwordPrompt.description.telnet", { target })
       : tf("passwordPrompt.description.password", { target });
-  const inputPlaceholder = isPassphrase ? "Passphrase" : "Password";
-  const inputAriaLabel = isPassphrase
+  const inputLabel = isPassphrase
     ? t("passwordPrompt.input.keyPassphrase")
     : secretLabel || tf("passwordPrompt.input.password", { transport: transportName });
   const secretNoun = isPassphrase ? "passphrase" : "password";
@@ -241,15 +239,14 @@ export function PasswordPrompt() {
             {waitingText}
           </p>
         )}
-        <PasswordInput
-          className="ui-input"
+        <SecretField
+          label={inputLabel}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={inputPlaceholder}
-          aria-label={inputAriaLabel}
           autoFocus
           data-testid="password-prompt-input"
+          fieldTestId="password-prompt-field"
         />
         {saveable && (
           <label className="password-prompt__save-label" data-testid="password-prompt-save-label">

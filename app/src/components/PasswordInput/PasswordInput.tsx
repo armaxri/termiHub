@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Eye, EyeOff, AlertTriangle } from "lucide-react";
-import { Input } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./PasswordInput.css";
 
@@ -13,6 +13,10 @@ interface PasswordInputProps {
   className?: string;
   id?: string;
   disabled?: boolean;
+  /** Sets `aria-required` on the input (no native validation bubble). */
+  required?: boolean;
+  /** Autofill hint for the input (`off`, `current-password`, `new-password`). */
+  autoComplete?: string;
   /** Accessible name for the input when no visible <label> is associated. */
   "aria-label"?: string;
   /** Space-separated ids of elements describing this input (e.g. an error message). */
@@ -45,6 +49,8 @@ export function PasswordInput({
   className,
   id,
   disabled,
+  required,
+  autoComplete,
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
   "aria-invalid": ariaInvalid,
@@ -76,6 +82,8 @@ export function PasswordInput({
         placeholder={placeholder}
         autoFocus={autoFocus}
         disabled={disabled}
+        aria-required={required || undefined}
+        autoComplete={autoComplete}
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}
         error={ariaInvalid ?? false}

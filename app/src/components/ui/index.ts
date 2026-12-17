@@ -29,6 +29,9 @@ export type { TextareaProps } from "./Textarea";
 export { Field } from "./Field";
 export type { FieldProps } from "./Field";
 
+export { SecretField } from "./SecretField";
+export type { SecretFieldProps } from "./SecretField";
+
 export { Select, SelectItem, SelectGroup, SelectSeparator, SelectLabel } from "./Select";
 export type {
   SelectProps,

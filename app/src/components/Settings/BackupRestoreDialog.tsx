@@ -18,8 +18,7 @@ import type {
   OtherFileKind,
 } from "@/types/backup";
 import type { VaultConflictStrategy } from "@/types/credential";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Modal, Button, Checkbox, toast } from "@/components/ui";
+import { Modal, Button, Checkbox, SecretField, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { BackupSectionRow, type SectionChoice } from "./BackupSectionRow";
@@ -419,13 +418,12 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
               </p>
             )}
             {header?.needsPassphrase && (
-              <PasswordInput
-                className="ui-input"
+              <SecretField
+                label="Backup passphrase"
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
-                placeholder="Backup passphrase"
-                aria-label="Backup passphrase"
                 data-testid="backup-restore-passphrase"
+                fieldTestId="backup-restore-passphrase-field"
               />
             )}
           </form>
