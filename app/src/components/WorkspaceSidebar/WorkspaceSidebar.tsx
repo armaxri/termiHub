@@ -14,7 +14,9 @@ import { exportWorkspaces, importWorkspaces } from "@/services/workspaceApi";
 import { formatUntrustedImportNotice } from "@/services/workspaceImportTrust";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
-import { useDeleteConfirm } from "@/hooks/useDeleteConfirm";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { hiddenWorkspaces } from "@/store/hiddenWhileDeleting";
+import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { exportImportActions } from "@/components/Sidebar/ExportImportButtons";
 import type { WorkspaceSummary } from "@/types/workspace";
@@ -22,7 +24,6 @@ import { WorkspaceListItem } from "./WorkspaceListItem";
 import { WorkspacesEmptyState } from "./WorkspacesEmptyState";
 import { updateDropsTabs, useActiveWorkspaceSummary } from "./activeWorkspace";
 import { SaveWorkspaceDialog, SaveWorkspaceScope } from "./SaveWorkspaceDialog";
-import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import "./WorkspaceSidebar.css";
 import { errorMessage } from "@/utils/errorMessage";
 
@@ -35,7 +36,12 @@ interface UpdateEdits {
 }
 
 export function WorkspaceSidebar() {
-  const workspaces = useAppStore((s) => s.workspaces);
+  // A deleted workspace is hidden while its delete can be undone (#7909).
+  const workspaces = useWithoutHidden(
+    hiddenWorkspaces,
+    useAppStore((s) => s.workspaces),
+    itemId
+  );
   const deleteWorkspace = useAppStore((s) => s.deleteWorkspaceFromBackend);
   const duplicateWorkspace = useAppStore((s) => s.duplicateWorkspaceInBackend);
   const openWorkspaceEditorTab = useAppStore((s) => s.openWorkspaceEditorTab);
@@ -64,15 +70,16 @@ export function WorkspaceSidebar() {
   // The delete/export/import flows come from the shared sidebar hooks.
   const exportWorkspacesToFile = useJsonFileExport("workspaces");
   const importWorkspacesFromFile = useJsonFileImport("workspaces");
-  const workspaceDelete = useDeleteConfirm<{ id: string; name: string }>(async ({ id }) => {
-    try {
-      // The store only removes the item from local state after the backend
-      // resolves, so a failed delete leaves the workspace visible.
-      await deleteWorkspace(id);
-    } catch (err) {
-      const message = errorMessage(err);
-      toast.failure({ title: `Couldn't delete workspace`, reason: message });
-    }
+  const workspaceDelete = useUndoableDelete<{ id: string; name: string }>({
+    entity: "workspace",
+    describe: ({ name }) => ({ name }),
+    removal: {
+      hidden: hiddenWorkspaces,
+      id: ({ id }) => id,
+      // The store removes it from local state only once the backend resolved.
+      commit: ({ id }) => deleteWorkspace(id),
+      toastTestId: "workspace-delete-undo-toast",
+    },
   });
   const requestDelete = workspaceDelete.request;
 
@@ -423,14 +430,7 @@ export function WorkspaceSidebar() {
         onConfirm={handleConfirmOverwrite}
         onCancel={() => setPendingOverwrite(null)}
       />
-      <ConfirmDeleteDialog
-        {...workspaceDelete.dialogProps}
-        message={
-          workspaceDelete.pending
-            ? `Delete workspace "${workspaceDelete.pending.name}"? This cannot be undone.`
-            : ""
-        }
-      />
+      {workspaceDelete.dialog}
     </div>
   );
 }

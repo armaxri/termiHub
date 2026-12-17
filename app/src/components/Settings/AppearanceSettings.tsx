@@ -46,7 +46,7 @@ import {
   resolveEffectiveSettings,
   useActiveWorkspace,
 } from "@/services/workspaceSettings";
-import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import { useUndoableDeleteOptOut } from "@/hooks/useUndoableDeleteOptOut";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { restoreTheme } from "./restoreTheme";

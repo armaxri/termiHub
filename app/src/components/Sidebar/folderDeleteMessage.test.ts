@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
-import { folderDeleteMessage } from "./folderDeleteMessage";
+import { folderDeleteDetails } from "./folderDeleteMessage";
 
 const folder = (id: string, parentId: string | null): ConnectionFolder => ({
   id,
@@ -15,23 +15,21 @@ const conn = (id: string, folderId: string): SavedConnection => ({
   config: { type: "local", config: {} },
 });
 
-describe("folderDeleteMessage (#5158)", () => {
+describe("folderDeleteDetails (#5158)", () => {
   it("names an empty folder only", () => {
-    expect(folderDeleteMessage([folder("A", null)], [], "A")).toBe("Delete folder “A”?");
+    expect(folderDeleteDetails([folder("A", null)], [], "A")).toBeNull();
   });
 
   it("says a top-level folder's contents move to the top level", () => {
     const folders = [folder("A", null), folder("A/B", "A")];
-    const message = folderDeleteMessage(folders, [conn("x", "A"), conn("y", "A")], "A");
-    expect(message).toBe(
-      "Delete folder “A”? Its 2 connections and 1 subfolder will move to the top level."
-    );
+    const message = folderDeleteDetails(folders, [conn("x", "A"), conn("y", "A")], "A");
+    expect(message).toBe("Its 2 connections and 1 subfolder will move to the top level.");
   });
 
   it("names the parent a nested folder's contents move to", () => {
     const folders = [folder("A", null), folder("A/B", "A")];
-    expect(folderDeleteMessage(folders, [conn("x", "A/B")], "A/B")).toBe(
-      "Delete folder “B”? Its 1 connection will move to “A”."
+    expect(folderDeleteDetails(folders, [conn("x", "A/B")], "A/B")).toBe(
+      "Its 1 connection will move to “A”."
     );
   });
 });

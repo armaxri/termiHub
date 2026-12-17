@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CalendarClock, Pause, Play, Plus } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { Button, StatusDot, Tooltip, toast, SidebarEmptyState } from "@/components/ui";
-import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import { AUTOMATION_JUST_SAVED_MS } from "@/components/AutomationSidebar/AutomationRow";
 import {
   showHistoryInSidebar,
@@ -10,7 +9,9 @@ import {
 } from "@/components/AutomationSidebar/automationSections";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { useElementWidth } from "@/hooks/useElementWidth";
-import { useDeleteConfirm } from "@/hooks/useDeleteConfirm";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { hiddenSchedules } from "@/store/hiddenWhileDeleting";
+import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import type { ScheduleView } from "@/types/schedule";
 import { t } from "@/i18n/catalog";
@@ -51,7 +52,12 @@ export interface SchedulesSectionProps {
 export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectionProps) {
   const contentId = useId();
   const open = collapse?.expanded ?? true;
-  const schedules = useAppStore((s) => s.schedules);
+  // A deleted schedule is hidden while its delete can be undone (#7909).
+  const schedules = useWithoutHidden(
+    hiddenSchedules,
+    useAppStore((s) => s.schedules),
+    itemId
+  );
   // The names the list shows side by side: each is cut against them (#6461).
   const scheduleNames = useSiblingNames(schedules.map((s) => s.name));
   const paused = useAppStore((s) => s.schedulesPaused);
@@ -66,12 +72,15 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const [headerRef, headerWidth] = useElementWidth<HTMLElement>();
   const compactHeader = headerWidth !== null && headerWidth < SCHEDULES_HEADER_COMPACT_WIDTH;
 
-  const scheduleDelete = useDeleteConfirm<{ id: string; name: string }>(async ({ id }) => {
-    try {
-      await deleteSchedule(id);
-    } catch (err) {
-      toast.failure({ title: `Couldn't delete schedule`, reason: err });
-    }
+  const scheduleDelete = useUndoableDelete<{ id: string; name: string }>({
+    entity: "schedule",
+    describe: ({ name }) => ({ name }),
+    removal: {
+      hidden: hiddenSchedules,
+      id: ({ id }) => id,
+      commit: ({ id }) => deleteSchedule(id),
+      toastTestId: "schedule-delete-undo-toast",
+    },
   });
 
   const enable = useCallback(
@@ -290,10 +299,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
         </div>
       )}
       <ScheduleSwitchOn schedule={confirming} onDone={() => setConfirming(null)} />
-      <ConfirmDeleteDialog
-        {...scheduleDelete.dialogProps}
-        message={scheduleDelete.pending ? `Delete schedule “${scheduleDelete.pending.name}”?` : ""}
-      />
+      {scheduleDelete.dialog}
     </section>
   );
 }

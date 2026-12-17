@@ -22,8 +22,9 @@ export function tunnelPortMapping(tunnel: TunnelConfig): string {
 }
 
 /**
- * What to say before deleting `tunnelId`, or `null` when the delete is safe to
- * run directly (an idle, unchained tunnel).
+ * What deleting `tunnelId` does beyond removing it, or `null` when the delete
+ * is safe to run directly (an idle, unchained tunnel). The delete confirmation
+ * adds that it can be undone (#7909).
  *
  * - a chained companion: deleting it breaks localhost while the agent port keeps
  *   running (#2597);
@@ -43,5 +44,5 @@ export function tunnelDeleteConfirmMessage(
   if (isServiceActive(state)) says.push(serviceDeleteEffect(state, open));
   if (target?.companionOf) says.push(t("service.delete.hop"));
   else if (companion) says.push(tf("service.delete.parent", { name: companion.name }));
-  return says.length > 0 ? [...says, t("service.delete.undo")].join(" ") : null;
+  return says.length > 0 ? says.join(" ") : null;
 }

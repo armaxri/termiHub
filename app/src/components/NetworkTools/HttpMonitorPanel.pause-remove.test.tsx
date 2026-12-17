@@ -171,6 +171,10 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     await act(async () => {
       removeBtn!.click();
     });
+    // The one delete flow asks first (#7909).
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="confirm-delete-confirm"]')!.click();
+    });
     await flush();
     // Gone from the list at once; removed once the Undo window ends (#6831).
     expect(container.querySelector('[data-testid="monitor-row-mon-1"]')).toBeNull();
@@ -186,6 +190,12 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
       container
         .querySelector<HTMLButtonElement>('[aria-label="Delete monitor https://example.com"]')!
         .click();
+    });
+    expect(document.querySelector('[data-testid="confirm-delete-dialog"]')!.textContent).toContain(
+      "Its recorded checks are deleted with it."
+    );
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="confirm-delete-confirm"]')!.click();
     });
     await flush();
 

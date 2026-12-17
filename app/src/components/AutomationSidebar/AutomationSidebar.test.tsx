@@ -49,6 +49,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
 });
 
 import { useAppStore } from "@/store/appStore";
+import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { automationLibraryState } from "@/store/slices/automationStoreState";
 import { setWorkflowRunViewForTest } from "@/store/workflowRunBridge";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
@@ -808,27 +809,56 @@ describe("row actions", () => {
     expect(query("automation-menu-use-in-new-workflow-1")).toBeNull();
   });
 
-  it("deletes only after a confirmation", async () => {
+  it("deletes only after a confirmation, with Undo (#7909)", async () => {
     await render();
     choose("workflow-1", "delete");
     expect(storeFns.deleteAutomationFromBackend).not.toHaveBeenCalled();
     expect(query("confirm-delete-dialog")!.textContent).toContain(
-      "Delete automation “Deploy prep”? This cannot be undone."
+      "Delete automation “Deploy prep”?"
     );
+    expect(query("confirm-delete-dialog")!.textContent).toContain("You can undo it right after.");
     expect(query("confirm-delete-dialog")!.textContent).not.toContain("It is used by");
     click("confirm-delete-confirm");
-    await flushAsync();
+    // The row goes at once; the backend delete waits out the Undo window.
+    expect(query("automation-item-workflow-1")).toBeNull();
+    expect(toastInfo).toHaveBeenCalledWith(
+      "Deleted automation “Deploy prep”",
+      expect.objectContaining({ testId: "automation-delete-undo-toast" })
+    );
+    await act(() => flushPendingDeletes());
     expect(storeFns.deleteAutomationFromBackend).toHaveBeenCalledWith("workflow-1");
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
-  it("reports a failed delete", async () => {
+  it("Undo restores a deleted automation and never deletes it (#7909)", async () => {
+    await render();
+    choose("workflow-1", "delete");
+    click("confirm-delete-confirm");
+    const [, opts] = toastInfo.mock.calls[0] as [string, { action: { onClick: () => void } }];
+    act(() => opts.action.onClick());
+    expect(query("automation-item-workflow-1")).not.toBeNull();
+    await act(() => flushPendingDeletes());
+    expect(storeFns.deleteAutomationFromBackend).not.toHaveBeenCalled();
+  });
+
+  it("Cancel keeps the automation", async () => {
+    await render();
+    choose("workflow-1", "delete");
+    click("confirm-delete-cancel");
+    expect(query("automation-item-workflow-1")).not.toBeNull();
+    await act(() => flushPendingDeletes());
+    expect(storeFns.deleteAutomationFromBackend).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed delete and shows the automation again", async () => {
     storeFns.deleteAutomationFromBackend.mockRejectedValue(new Error("disk full"));
     await render();
     choose("macro-1", "delete");
     click("confirm-delete-confirm");
+    await act(() => flushPendingDeletes());
     await flushAsync();
-    expect(toastError).toHaveBeenCalledWith("Couldn't delete automation — disk full");
+    expect(toastError).toHaveBeenCalledWith("Couldn't delete automation “Sudo login” — disk full");
+    expect(query("automation-item-macro-1")).not.toBeNull();
   });
 
   it("opens the same menu on right-click", async () => {

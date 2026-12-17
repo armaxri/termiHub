@@ -86,6 +86,8 @@ export type {
   ConfirmAlternateAction,
 } from "./ConfirmDialog";
 
+export { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+
 export { Toggle } from "./Toggle";
 export type { ToggleProps } from "./Toggle";
 

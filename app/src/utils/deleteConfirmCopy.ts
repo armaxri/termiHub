@@ -10,6 +10,7 @@
  *   no trash, least of all on a remote host).
  */
 
+import { t } from "@/i18n/catalog";
 import type { FileEntry } from "@/types/connection";
 
 /** The parts of an entry the wording needs. */
@@ -60,6 +61,7 @@ export function deleteConfirmCopy(
   } else if (!single && entries.some((e) => e.isDirectory)) {
     sentences.push("Folders are deleted with everything in them.");
   }
-  sentences.push("This cannot be undone.");
+  // Confirm-only (#7909): a file delete cannot be undone, and says so.
+  sentences.push(t("delete.permanent"));
   return { title, message: sentences.join(" ") };
 }
