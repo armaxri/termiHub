@@ -327,6 +327,18 @@ and test id per item. The in-terminal menu adds its selection and split items ab
 leaves out what only a tab strip can do. An ended, dropped or failed session offers the
 session-end strip's action ("Reconnect", "Restart" or "Start new shell") first among the tab's items in both menus.
 
+### On/off menu entries
+
+Every on/off entry in every menu is one row (#8044): `MenuCheckboxItem` (`app/src/components/ui/Menu.tsx`).
+It draws its own check box before the icon, empty while off and ticked while on, and carries
+`role="menuitemcheckbox"` and `aria-checked`. Callers pass the label and an optional icon, never a
+tick of their own. A single choice among several (sort order, baud rate, line ending) is a radio row
+with a tick (`MenuRadioItem` + `MenuItemIndicator`). A running action such as recording or
+broadcast is a command whose words say what a click does ("Stop recording"), not a ticked row. In a
+menu that mixes on/off rows and commands, the command rows take the empty check-box column
+(`MenuCheckSlot`) so the labels line up. Menu group labels are in sentence case. A guard test
+(`app/src/components/ui/menuCheckRow.guard.test.ts`) fails when a menu draws its own on/off mark.
+
 ### Delete
 
 Every saved item deletes through one flow (#7909): the shared delete confirmation (a
