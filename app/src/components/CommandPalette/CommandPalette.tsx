@@ -1,18 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Modal, Input } from "@/components/ui";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Modal } from "@/components/ui";
 import "./CommandPalette.css";
-import { paletteRecents } from "./paletteRecents";
 import { usePaletteEntries } from "./usePaletteEntries";
 import { usePaletteActivate } from "./usePaletteActivate";
 import { usePaletteFallbacks } from "./usePaletteFallbacks";
 import { usePaletteKeyboard } from "./usePaletteKeyboard";
+import { usePaletteQuery, usePaletteSections } from "./usePaletteQuery";
+import { PaletteSearchField } from "./PaletteSearchField";
+import { PaletteAnnouncements } from "./PaletteAnnouncements";
 import { PaletteList } from "./PaletteList";
 import { PaletteNoMatch } from "./PaletteNoMatch";
-import { emptyQuerySections, searchSections } from "./paletteRanking";
-import { PICKERS, disabledReason, type PaletteMode, type PaletteSection } from "./paletteEntry";
 
 /**
  * Command palette (Cmd/Ctrl+P): a keyboard-first modal that fuzzy-matches both
@@ -38,13 +35,8 @@ import { PICKERS, disabledReason, type PaletteMode, type PaletteSection } from "
 export function CommandPalette(): React.ReactElement {
   const open = useAppStore((s) => s.commandPaletteOpen);
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
-  const startPicker = useAppStore((s) => s.commandPalettePicker);
-
-  const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<PaletteMode>("root");
-  // What was picked lately (#6478), kept in settings and shared by every window
-  // (#6676); read each time the palette opens.
-  const [recentKeys, setRecentKeys] = useState<readonly string[]>(paletteRecents);
+  const paletteQuery = usePaletteQuery(open);
+  const { query, setQuery, mode, setMode } = paletteQuery;
   const { entries, runTarget } = usePaletteEntries(mode, open);
   const { activate, insecureFtpDialog } = usePaletteActivate({
     mode,
@@ -53,27 +45,7 @@ export function CommandPalette(): React.ReactElement {
     setMode,
     setQuery,
   });
-
-  // Ranked results. An empty root query lists every entry in labelled parts,
-  // what was picked lately first (#6478); a sub-picker lists its own in order.
-  const sections = useMemo<PaletteSection[]>(() => {
-    if (query.trim() !== "") return searchSections(entries, query);
-    if (mode !== "root") return [{ id: "results", label: null, entries }];
-    return emptyQuerySections(entries, recentKeys);
-  }, [entries, query, mode, recentKeys]);
-  const results = useMemo(() => sections.flatMap((section) => section.entries), [sections]);
-
-  // Reset the query (and, via the nav hook's reset key, the selection) each
-  // time the palette opens.
-  // "Go to tab…" opens it on the open tabs (#7930).
-  useEffect(() => {
-    if (open) {
-      setQuery("");
-      setMode(startPicker ?? "root");
-      setRecentKeys(paletteRecents());
-    }
-  }, [open, startPicker]);
-
+  const { sections, results } = usePaletteSections(entries, paletteQuery);
   const fallbacks = usePaletteFallbacks(mode, query);
   const { nav, handleInputKeyDown } = usePaletteKeyboard({
     open,
@@ -84,10 +56,6 @@ export function CommandPalette(): React.ReactElement {
     activate,
     fallbacks,
   });
-
-  // Arrowing onto an entry that does nothing says why (#6478).
-  const activeEntry = nav.activeIndex >= 0 ? results[nav.activeIndex] : undefined;
-  const activeReason = activeEntry ? disabledReason(activeEntry) : undefined;
 
   return (
     <>
@@ -102,54 +70,19 @@ export function CommandPalette(): React.ReactElement {
         data-testid="command-palette"
       >
         <div className="command-palette">
-          {mode !== "root" && (
-            <button
-              type="button"
-              className="command-palette__picker"
-              onClick={() => {
-                setMode("root");
-                setQuery("");
-              }}
-              title="Back to commands (Backspace)"
-              data-testid="command-palette-picker"
-            >
-              <ChevronLeft size={ICON_SIZE.sm} aria-hidden="true" />
-              {PICKERS[mode].title}
-            </button>
-          )}
-          <Input
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={
-              mode === "root"
-                ? "Type a command, connection, tab or setting…"
-                : PICKERS[mode].placeholder
-            }
-            aria-label="Command or connection search"
-            {...nav.inputProps}
+          <PaletteSearchField
+            mode={mode}
+            query={query}
+            setQuery={setQuery}
+            onBack={() => {
+              setMode("root");
+              setQuery("");
+            }}
+            inputProps={nav.inputProps}
             onKeyDown={handleInputKeyDown}
-            aria-expanded={results.length > 0}
-            data-testid="command-palette-input"
+            expanded={results.length > 0}
           />
-          {/* The count, for a screen reader (#6158). */}
-          <span
-            className="sr-only"
-            role="status"
-            aria-live="polite"
-            data-testid="command-palette-count"
-          >
-            {results.length === 1 ? "1 result" : `${results.length} results`}
-          </span>
-          {/* Why the highlighted entry does nothing, for a screen reader (#6478). */}
-          <span
-            className="sr-only"
-            role="status"
-            aria-live="polite"
-            data-testid="command-palette-unavailable"
-          >
-            {activeEntry && activeReason ? `${activeEntry.label}: ${activeReason}` : ""}
-          </span>
+          <PaletteAnnouncements count={results.length} activeEntry={nav.activeItem} />
           {results.length === 0 ? (
             <PaletteNoMatch mode={mode} query={query} fallbacks={fallbacks} />
           ) : (
