@@ -509,6 +509,20 @@
   padding: var(--spacing-xxs) var(--spacing-sm);
 }
 
+/* The line under the rename editor of a name that is not valid UTF-8
+   (#7868): it overlays the next row, so it carries the sidebar background. */
+.file-browser__rename-hint {
+  padding: var(--spacing-xxs) var(--spacing-sm) var(--spacing-xs);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  background-color: var(--sidebar-bg);
+  border-bottom: 1px solid var(--border-secondary);
+}
+
+.file-browser__rename-hint--error {
+  color: var(--color-error);
+}
+
 /* Placeholder for unsupported connection types */
 
 /* Recovery controls (Retry / Dismiss) shown under a failed-connect message. */

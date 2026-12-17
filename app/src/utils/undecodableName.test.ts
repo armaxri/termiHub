@@ -8,10 +8,14 @@ import {
   entryAddress,
   isRawAddressed,
   isUndecodableEntry,
+  currentFolderTextPathUnavailable,
   refuseUndecodable,
+  suggestValidName,
   undecodableAllows,
   undecodableBlocks,
+  undecodableNameExplanation,
 } from "./undecodableName";
+import { encodeBytes, rawAddress } from "./rawPath";
 
 function entry(name: string, undecodableName?: boolean, rawPath?: string): FileEntry {
   return {
@@ -101,7 +105,7 @@ describe("undecodableName", () => {
     expect(undecodableBlocks(child, "copyPath")).toBe(true);
     expect(refuseUndecodable([child], "vscode")).toBe(true);
     expect(ui.toast.failure).toHaveBeenCalledWith(
-      expect.objectContaining({ reason: expect.stringContaining("A folder above this item") })
+      expect.objectContaining({ reason: expect.stringContaining("above this item") })
     );
     expect(undecodableBlocks(entry("plain.txt"), "copyPath")).toBe(false);
   });
@@ -128,5 +132,56 @@ describe("undecodableName", () => {
   it("never refuses Copy name", () => {
     expect(refuseUndecodable([entry("x�", true)], "copyName")).toBe(false);
     expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+});
+
+/** The raw address of `before` + the byte 0xFF + `after` (`/tmp/bad\xff/...`). */
+function rawPathWithFF(before: string, after: string): string {
+  const enc = new TextEncoder();
+  return rawAddress(
+    encodeBytes(new Uint8Array([...enc.encode(before), 0xff, ...enc.encode(after)]))
+  );
+}
+
+/** The dead ends of a name that is not valid UTF-8 (#7868). */
+describe("undecodableName — the way out (#7868)", () => {
+  it("suggests a valid name: each run of U+FFFD becomes _, the replacements selected", () => {
+    expect(suggestValidName("caf\uFFFD.txt")).toEqual({
+      name: "caf_.txt",
+      selectionStart: 3,
+      selectionEnd: 4,
+    });
+    expect(suggestValidName("a\uFFFD\uFFFDb\uFFFD.txt")).toEqual({
+      name: "a_b_.txt",
+      selectionStart: 1,
+      selectionEnd: 4,
+    });
+  });
+
+  it("keeps a name without U+FFFD and selects its base name", () => {
+    expect(suggestValidName("plain.txt")).toEqual({
+      name: "plain.txt",
+      selectionStart: 0,
+      selectionEnd: 5,
+    });
+  });
+
+  it("names the folder above an item that needs renaming", () => {
+    const child = { ...entry("notes.txt"), path: rawPathWithFF("/tmp/bad", "/notes.txt") };
+    const note = undecodableNameExplanation(child);
+    expect(note).toContain("“bad\uFFFD”");
+    expect(note).toContain("Rename “bad\uFFFD” to valid text");
+  });
+
+  it("names the first such folder above the current folder", () => {
+    const note = currentFolderTextPathUnavailable(rawPathWithFF("/tmp/bad", "/sub/deeper"));
+    expect(note).toContain("“bad\uFFFD”");
+    expect(note).toContain("Rename “bad\uFFFD” to valid text");
+  });
+
+  it("says the current folder itself is the one to rename", () => {
+    const note = currentFolderTextPathUnavailable(rawPathWithFF("/tmp/bad", ""));
+    expect(note).toContain("This folder's name “bad\uFFFD”");
+    expect(note).toContain("Rename it to valid text");
   });
 });

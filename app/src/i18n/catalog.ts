@@ -2157,6 +2157,33 @@ const en = {
   // current raw folder's shown text (#7866): it could open the lossy twin.
   "files.typedPath.lossy":
     "This path contains “\uFFFD”, which stands for a name that isn't valid text (UTF-8), so termiHub can't tell which folder you mean. Pick the folder from the list or the breadcrumbs instead.",
+  // The notes above, naming the first folder whose name is not valid UTF-8
+  // and saying that renaming it re-enables the actions (#7868).
+  "files.undecodableName.explanation.inFolder.named":
+    "The folder “{folder}” above this item has a name that is not valid text (UTF-8), so this item can't be shared or opened in another app, and its path can't be copied. Rename “{folder}” to valid text to use these.",
+  "files.undecodableName.explanation.currentFolder.self":
+    "This folder's name “{folder}” is not valid text (UTF-8), so it can't be shared or opened in another app or a terminal, and its path can't be copied. Rename it to valid text to use these.",
+  "files.undecodableName.explanation.currentFolder.above":
+    "The folder “{folder}” above this one has a name that is not valid text (UTF-8), so this folder can't be shared or opened in another app or a terminal, and its path can't be copied. Rename “{folder}” to valid text to use these.",
+  // The inline rename of such a name (#7868): it starts on a suggested valid
+  // name, and the shown name, which is not the real one, is refused in place.
+  "files.undecodableName.rename.hint":
+    "This name is not valid text (UTF-8). Each “\uFFFD” became “_”: press Enter to use this name, or type another.",
+  "files.undecodableName.rename.unchanged":
+    "This is only how the name is shown, not its real name. Replace the “\uFFFD” characters to give it a valid name, or press Escape to cancel.",
+  // Copying such a name onto this computer on macOS or Windows (#7868),
+  // which can't hold it: the reason names this computer, and the way out is
+  // Download (Save as… under a new name) or renaming it first.
+  "files.undecodableName.copyHere.problem":
+    "this computer can't hold a name that isn't valid text (UTF-8)",
+  "files.undecodableName.copyHere.reason.one":
+    "This computer can't hold a name that isn't valid text (UTF-8), so it was skipped.",
+  "files.undecodableName.copyHere.reason":
+    "This computer can't hold names that aren't valid text (UTF-8), so they were skipped.",
+  "files.undecodableName.copyHere.next":
+    "Use Download to save it here under a valid name, or rename it to valid text first.",
+  "files.undecodableName.copyHere.refused":
+    "“{name}” can't be copied here: this computer can't hold a name that isn't valid text (UTF-8). Use Download to save it here under a valid name, or rename it to valid text first.",
   "files.undecodableName.refused.title.one": "Can't act on “{name}”",
   "files.undecodableName.refused.title": "Can't act on {count} of the selected items",
   // A session folder larger than one listing shows only its first pages
