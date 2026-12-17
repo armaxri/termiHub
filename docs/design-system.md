@@ -100,15 +100,26 @@ color alone.
 | `TreeRow`, `SidebarListItem`, `rowClassName`                          | Sidebar and list rows: `TreeRow` for trees, `SidebarListItem` (`selected`, `active`) for flat lists. Both take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
 | `StatusDot`, `Chip`                                                   | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                     |
 | `ContentOverlay`, `ConnectProgress`                                   | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                      |
+| `PaneNotice`                                                          | The one notice pinned to the top of a pane: session ended, reconnecting, advisories                                                                                                                                                        |
 | `InlineStatus`                                                        | An action's result shown beside the button                                                                                                                                                                                                 |
 | `LiveRegion`, `Announcer`                                             | Screen-reader announcements                                                                                                                                                                                                                |
 | `ErrorBoundary`, `CrashFallback`                                      | Containing a render crash to one region, with Retry                                                                                                                                                                                        |
 | `toast`, `ToastProvider`                                              | Toasts and the notification history, see below                                                                                                                                                                                             |
 
-Every button of a `ContentOverlay` goes in its `actions` row, primary first; the body holds only
-text, hints, details and forms. On a session-end strip (`DisconnectStrip`) that row sits at the right
-edge, every button at its natural width. A control that opens a form in place, such as "Update
-credentials" (`useCredentialReentry`), puts its button in the row and its opened form in the body.
+Every button of a `ContentOverlay` or a `PaneNotice` goes in its `actions` row, primary first; the
+body holds only text, hints, details and forms. A control that opens a form in place, such as
+"Update credentials" (`useCredentialReentry`), puts its button in the row and its opened form in the
+body.
+
+Every notice at the top of a terminal pane is a `PaneNotice` (through `TerminalPaneNotice`, which
+pushes the terminal below it): the session-end strip, the view-mode banner after it is dismissed,
+the reconnect strip and the advisory strips (serial, SSH agent forwarding, starting directory,
+plugin exit, agent setup). It has one layout: a 16px icon, the heading in semibold with its status
+on the same line, one short body line under it, the actions at the right edge at their natural
+width, then the dismiss "x" when the notice can be dismissed. The tone is `neutral` (a calm end, an
+advisory), `warning` (a dropped link, a running reconnect) or `error` (a failure). The action that
+resolves the state is the primary button (Reconnect, Restart, Retry now); the others are
+secondary. A running reconnect has no "x": **Stop reconnecting** ends it.
 
 An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner, optional
 `pendingLabel`), then a success flash (`successFlash`), or an error toast on rejection
