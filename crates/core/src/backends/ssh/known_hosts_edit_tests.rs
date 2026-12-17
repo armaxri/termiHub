@@ -148,9 +148,8 @@ fn only_confirmed_fingerprints_are_removed() {
 
 #[test]
 fn marker_lines_are_never_removed() {
-    let before = format!(
-        "@revoked server.example {OLD_KEY}\n@cert-authority server.example {OLD_KEY}\n"
-    );
+    let before =
+        format!("@revoked server.example {OLD_KEY}\n@cert-authority server.example {OLD_KEY}\n");
     let home = Home::with(&before);
     let done = home.remove("server.example", 22, &[fp(OLD_KEY)]);
     assert!(done.removed.is_empty());
@@ -196,7 +195,9 @@ fn non_utf8_lines_are_kept_byte_for_byte() {
 #[test]
 fn permissions_are_kept() {
     use std::os::unix::fs::PermissionsExt;
-    let home = Home::with(&format!("server.example {OLD_KEY}\nb.example {OTHER_KEY}\n"));
+    let home = Home::with(&format!(
+        "server.example {OLD_KEY}\nb.example {OTHER_KEY}\n"
+    ));
     std::fs::set_permissions(home.file(), std::fs::Permissions::from_mode(0o640)).unwrap();
     home.remove("server.example", 22, &[fp(OLD_KEY)]);
     let mode = std::fs::metadata(home.file()).unwrap().permissions().mode();
@@ -210,7 +211,10 @@ fn a_symlinked_file_is_changed_at_its_target() {
     let link = home.dir.path().join("link_hosts");
     std::os::unix::fs::symlink(home.file(), &link).unwrap();
     remove_known_host_keys(&link, "server.example", 22, &[fp(OLD_KEY)]).unwrap();
-    assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+    assert!(std::fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
     assert_eq!(home.contents(), "");
 }
 

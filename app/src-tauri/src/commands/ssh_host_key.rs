@@ -183,7 +183,10 @@ pub enum SshKnownHostsRemoval {
     /// written.
     NothingRemoved { file: String },
     /// The file could not be changed and is as it was; `reason` says why.
-    Failed { file: Option<String>, reason: String },
+    Failed {
+        file: Option<String>,
+        reason: String,
+    },
 }
 
 /// Preview removing `host:port` from the user's known_hosts (#7819).
@@ -213,7 +216,8 @@ pub async fn ssh_known_hosts_remove(
 }
 
 /// The reason given when there is no home directory to find known_hosts in.
-const NO_HOME: &str = "termiHub could not find your home directory, so it cannot change known_hosts.";
+const NO_HOME: &str =
+    "termiHub could not find your home directory, so it cannot change known_hosts.";
 
 fn display(path: &Path) -> String {
     path.display().to_string()
@@ -336,7 +340,10 @@ mod known_hosts_tests {
     fn nothing_matching_writes_nothing() {
         let (_dir, file) = temp_known_hosts(&format!("other.example {OLD_KEY}\n"));
         let outcome = remove_at(Some(&file), "server.example", 22, &["SHA256:x".into()]);
-        assert!(matches!(outcome, SshKnownHostsRemoval::NothingRemoved { .. }));
+        assert!(matches!(
+            outcome,
+            SshKnownHostsRemoval::NothingRemoved { .. }
+        ));
     }
 
     #[test]
