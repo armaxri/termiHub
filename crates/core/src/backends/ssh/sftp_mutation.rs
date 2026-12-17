@@ -15,8 +15,9 @@
 
 use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::client::SftpSession;
-use russh_sftp::protocol::StatusCode;
+use russh_sftp::protocol::{SftpString, StatusCode};
 
+use super::sftp_path::{self, shown};
 use crate::errors::FileError;
 
 /// One SFTP mutation, for the wording of its errors.
@@ -52,6 +53,8 @@ impl Mutation {
 
 /// Map a failed SFTP mutation on `path` to a [`FileError`].
 pub(super) fn mutation_error(op: Mutation, path: &str, err: SftpError) -> FileError {
+    let shown_path = shown(path);
+    let path: &str = &shown_path;
     match &err {
         SftpError::Status(status) if status.status_code == StatusCode::PermissionDenied => {
             FileError::PermissionDenied(op.denied(path))
@@ -72,6 +75,8 @@ pub(super) fn mutation_error(op: Mutation, path: &str, err: SftpError) -> FileEr
 /// [`FileError::timed_out`]. Every other failure stays an
 /// [`FileError::OperationFailed`] that names the operation.
 pub(super) fn op_error(what: &str, path: &str, err: SftpError) -> FileError {
+    let shown_path = shown(path);
+    let path: &str = &shown_path;
     let message = format!("{what} {path} failed: {err}");
     match &err {
         SftpError::Status(status) => match status.status_code {
@@ -98,58 +103,49 @@ pub(super) fn not_connected() -> FileError {
 pub(super) fn handle_io_error(what: &str, path: &str, err: std::io::Error) -> FileError {
     FileError::Io(std::io::Error::new(
         err.kind(),
-        format!("{what} {path} failed: {err}"),
+        format!("{what} {} failed: {err}", shown(path)),
     ))
 }
 
 /// Why copying `src` (canonical) to `dest` (canonical) must be refused, if it
-/// must: the same entry, or a folder copied into itself.
-pub(super) fn copy_conflict(src: &str, dest: &str, src_is_dir: bool) -> Option<&'static str> {
-    let src = src.trim_end_matches('/');
-    let dest = dest.trim_end_matches('/');
+/// must: the same entry, or a folder copied into itself. Compared on the
+/// bytes the server gave, so two names that only decode alike stay apart
+/// (#7825).
+pub(super) fn copy_conflict(
+    src: impl AsRef<[u8]>,
+    dest: impl AsRef<[u8]>,
+    src_is_dir: bool,
+) -> Option<&'static str> {
+    let trim = |p: &[u8]| -> Vec<u8> {
+        let end = p.len() - p.iter().rev().take_while(|&&b| b == b'/').count();
+        p[..end].to_vec()
+    };
+    let src = trim(src.as_ref());
+    let dest = trim(dest.as_ref());
     if src == dest {
         return Some("source and destination are the same file");
     }
     // The root folder trims to "", so every absolute path lies inside it.
-    if src_is_dir && dest.starts_with(&format!("{src}/")) {
+    if src_is_dir && dest.starts_with(&src) && dest.get(src.len()) == Some(&b'/') {
         return Some("the destination is inside the source folder");
     }
     None
-}
-
-/// Split a remote path into its parent folder and final name.
-fn split_parent(path: &str) -> (&str, &str) {
-    let trimmed = path.trim_end_matches('/');
-    match trimmed.rfind('/') {
-        Some(0) => ("/", &trimmed[1..]),
-        Some(i) => (&trimmed[..i], &trimmed[i + 1..]),
-        None => (".", trimmed),
-    }
 }
 
 /// Canonical form of a copy destination that may not exist yet: the path
 /// itself when the server resolves it, else its resolved parent plus the
 /// final name. `None` when neither resolves (the copy then reports its own
 /// error).
-async fn canonical_dest(sftp: &SftpSession, dest: &str) -> Option<String> {
-    if let Ok(path) = sftp.canonicalize(dest).await {
-        return Some(path.to_string_lossy().into_owned());
+async fn canonical_dest(sftp: &SftpSession, dest: &SftpString) -> Option<SftpString> {
+    if let Ok(path) = sftp.canonicalize(dest.clone()).await {
+        return Some(path);
     }
-    let (parent, name) = split_parent(dest);
-    if name.is_empty() || name == "." || name == ".." {
+    let (parent, name) = sftp_path::split(dest);
+    if name.is_empty() || name == b"." || name == b".." {
         return None;
     }
-    let parent = sftp
-        .canonicalize(parent)
-        .await
-        .ok()?
-        .to_string_lossy()
-        .into_owned();
-    Some(if parent.ends_with('/') {
-        format!("{parent}{name}")
-    } else {
-        format!("{parent}/{name}")
-    })
+    let parent = sftp.canonicalize(parent).await.ok()?;
+    Some(SftpString::from(sftp_path::join_bytes(&parent, name)))
 }
 
 /// Refuse a copy of `src` onto itself or of a folder into itself, before
@@ -161,16 +157,17 @@ pub(super) async fn ensure_copy_allowed(
     dest: &str,
     src_is_dir: bool,
 ) -> Result<(), FileError> {
-    let Ok(src_canon) = sftp.canonicalize(src).await else {
+    let Ok(src_canon) = sftp.canonicalize(sftp_path::wire(src)?).await else {
         return Ok(());
     };
-    let src_canon = src_canon.to_string_lossy();
-    let Some(dest_canon) = canonical_dest(sftp, dest).await else {
+    let Some(dest_canon) = canonical_dest(sftp, &sftp_path::wire(dest)?).await else {
         return Ok(());
     };
     match copy_conflict(&src_canon, &dest_canon, src_is_dir) {
         Some(reason) => Err(FileError::OperationFailed(format!(
-            "copy {src} to {dest} refused: {reason}"
+            "copy {} to {} refused: {reason}",
+            shown(src),
+            shown(dest)
         ))),
         None => Ok(()),
     }
@@ -269,13 +266,17 @@ mod tests {
         // A file is never "inside" another file.
         assert!(copy_conflict("/a/f", "/a/f/x", false).is_none());
         assert!(copy_conflict("/a/f", "/a/g", false).is_none());
+        // Two names that only decode alike are two files (#7825).
+        assert!(copy_conflict(&b"/a/\xE9"[..], "/a/\u{FFFD}", false).is_none());
+        assert!(copy_conflict(&b"/a/\xE9"[..], &b"/a/\xE9/x"[..], true).is_some());
     }
 
     #[test]
     fn split_parent_handles_root_relative_and_trailing_slash() {
-        assert_eq!(split_parent("/a/b"), ("/a", "b"));
-        assert_eq!(split_parent("/b"), ("/", "b"));
-        assert_eq!(split_parent("/a/b/"), ("/a", "b"));
-        assert_eq!(split_parent("b"), (".", "b"));
+        use super::sftp_path::split;
+        assert_eq!(split(b"/a/b"), (&b"/a"[..], &b"b"[..]));
+        assert_eq!(split(b"/b"), (&b"/"[..], &b"b"[..]));
+        assert_eq!(split(b"/a/b/"), (&b"/a"[..], &b"b"[..]));
+        assert_eq!(split(b"b"), (&b"."[..], &b"b"[..]));
     }
 }

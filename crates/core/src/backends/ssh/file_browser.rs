@@ -33,6 +33,7 @@ use super::sftp_mutation::{
     ensure_copy_allowed, handle_io_error, mutation_error, not_connected, op_error, Mutation,
 };
 use super::sftp_ops::{self, ElevatedWriteResult, Writability};
+use super::sftp_path::{self, shown, wire};
 
 /// Map a failed SFTP `stat` to a [`FileError`]: only the server's definite
 /// `NO_SUCH_FILE` is [`FileError::NotFound`] (#4299). Every other failure —
@@ -45,7 +46,7 @@ fn stat_error(path: &str, e: russh_sftp::client::error::Error) -> FileError {
         russh_sftp::client::error::Error::Status(status)
             if status.status_code == StatusCode::NoSuchFile =>
         {
-            FileError::NotFound(path.to_string())
+            FileError::NotFound(shown(path).into_owned())
         }
         other => FileError::OperationFailed(format!("stat failed: {other}")),
     }
@@ -267,6 +268,9 @@ impl SftpFileBrowser {
         let Some(state) = guard.as_ref() else {
             return 0;
         };
+        let Ok(path) = wire(path) else {
+            return 0;
+        };
         match state.sftp.metadata(path).await {
             Ok(meta) => meta.size.unwrap_or(0),
             Err(_) => 0,
@@ -363,10 +367,13 @@ async fn open_failed(
     e: russh_sftp::client::error::Error,
 ) -> FileError {
     let in_use = is_bare_failure(&e)
-        && sftp
-            .metadata(path)
-            .await
-            .is_ok_and(|meta| meta.file_type().is_file());
+        && match wire(path) {
+            Ok(bytes) => sftp
+                .metadata(bytes)
+                .await
+                .is_ok_and(|meta| meta.file_type().is_file()),
+            Err(_) => false,
+        };
     let hint = if in_use {
         ". The file may still be open, for example in a connection that was lost"
     } else {
@@ -381,7 +388,7 @@ impl SftpTransferChannel {
     /// The returned handle implements [`AsyncRead`](tokio::io::AsyncRead), so the
     /// caller reads it in chunks without touching russh directly.
     pub async fn open_read(&self, path: &str) -> Result<File, FileError> {
-        match self.sftp.open(path).await {
+        match self.sftp.open(wire(path)?).await {
             Ok(file) => Ok(file),
             Err(e) => Err(open_failed(&self.sftp, path, "open remote file failed", e).await),
         }
@@ -393,7 +400,7 @@ impl SftpTransferChannel {
     /// The returned handle implements [`AsyncWrite`](tokio::io::AsyncWrite), so
     /// the caller writes it in chunks without touching russh directly.
     pub async fn create_write(&self, path: &str) -> Result<File, FileError> {
-        match self.sftp.create(path).await {
+        match self.sftp.create(wire(path)?).await {
             Ok(file) => Ok(file),
             Err(e) => Err(open_failed(&self.sftp, path, "create remote file failed", e).await),
         }
@@ -410,7 +417,7 @@ impl SftpTransferChannel {
         let mut file = self
             .sftp
             .open_with_flags(
-                path,
+                wire(path)?,
                 OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE,
             )
             .await
@@ -458,7 +465,7 @@ impl SftpTransferChannel {
     /// restart-from-zero resume.
     pub async fn open_write_at(&self, path: &str, offset: u64) -> Result<File, FileError> {
         let flags = OpenFlags::CREATE | OpenFlags::WRITE;
-        let mut file = match self.sftp.open_with_flags(path, flags).await {
+        let mut file = match self.sftp.open_with_flags(wire(path)?, flags).await {
             Ok(file) => file,
             Err(e) => {
                 let what = "open remote file for append failed";
@@ -480,7 +487,11 @@ impl SftpTransferChannel {
     /// so the caller treats an un-stattable destination as "cannot trust the
     /// partial" and restarts from zero.
     pub async fn remote_file_size(&self, path: &str) -> Option<u64> {
-        self.sftp.metadata(path).await.ok().and_then(|m| m.size)
+        self.sftp
+            .metadata(wire(path).ok()?)
+            .await
+            .ok()
+            .and_then(|m| m.size)
     }
 
     /// Shorten a remote file to `len` bytes via SFTP `setstat` (size only), then
@@ -496,7 +507,7 @@ impl SftpTransferChannel {
             ..Default::default()
         };
         self.sftp
-            .set_metadata(path, attrs)
+            .set_metadata(wire(path)?, attrs)
             .await
             .map_err(|e| FileError::OperationFailed(format!("trim remote file failed: {e}")))?;
         match self.remote_file_size(path).await {
@@ -512,7 +523,7 @@ impl SftpTransferChannel {
     /// (#3567). `None` when the file is absent or reports no size, so the caller
     /// cannot trust a resume against it and restarts from zero.
     pub async fn remote_fingerprint(&self, path: &str) -> Option<SourceFingerprint> {
-        let meta = self.sftp.metadata(path).await.ok()?;
+        let meta = self.sftp.metadata(wire(path).ok()?).await.ok()?;
         Some(SourceFingerprint {
             size: meta.size?,
             mtime: meta.mtime.map(u64::from),
@@ -524,7 +535,7 @@ impl SftpTransferChannel {
     /// or the server reports no permissions.
     pub async fn remote_mode(&self, path: &str) -> Option<u32> {
         use crate::files::transfer::mode::carried_mode;
-        let meta = self.sftp.metadata(path).await.ok()?;
+        let meta = self.sftp.metadata(wire(path).ok()?).await.ok()?;
         if meta.is_dir() {
             return None;
         }
@@ -538,7 +549,7 @@ impl SftpTransferChannel {
             ..Default::default()
         };
         self.sftp
-            .set_metadata(path, attrs)
+            .set_metadata(wire(path)?, attrs)
             .await
             .map_err(|e| FileError::OperationFailed(format!("set remote mode failed: {e}")))
     }
@@ -558,7 +569,7 @@ impl SftpTransferChannel {
         let flags = OpenFlags::CREATE | OpenFlags::READ;
         let mut file = self
             .sftp
-            .open_with_flags_and_attributes(path, flags, attrs)
+            .open_with_flags_and_attributes(wire(path)?, flags, attrs)
             .await
             .map_err(|e| FileError::OperationFailed(format!("create remote file failed: {e}")))?;
         file.shutdown()
@@ -573,7 +584,7 @@ impl SftpTransferChannel {
     pub async fn remove_partial(&self, path: &str) -> Result<(), FileError> {
         let mut again = 8;
         loop {
-            match self.sftp.remove_file(path).await {
+            match self.sftp.remove_file(wire(path)?).await {
                 Err(e) if again > 0 && is_bare_failure(&e) => {
                     again -= 1;
                     tokio::time::sleep(std::time::Duration::from_millis(250)).await;
@@ -590,7 +601,7 @@ impl SftpTransferChannel {
     /// Remove a remote file — used to clean up a partial upload on cancel/error.
     pub async fn remove_file(&self, path: &str) -> Result<(), FileError> {
         self.sftp
-            .remove_file(path)
+            .remove_file(wire(path)?)
             .await
             .map_err(|e| FileError::OperationFailed(format!("remove remote file failed: {e}")))
     }
@@ -603,9 +614,10 @@ impl FileBrowser for SftpFileBrowser {
         let (channel, lister) = self.listing_channels().await?;
         // On the listing channel a folder over the bound is refused after
         // reading no more than the bound (#7736).
+        let bytes = wire(path)?;
         let listed = match lister {
-            Some(raw) => sftp::list_dir_raw(&raw, path).await,
-            None => sftp::list_dir(&channel, path).await,
+            Some(raw) => sftp::list_dir_raw(&raw, &bytes).await,
+            None => sftp::list_dir(&channel, &bytes).await,
         };
         listed.map_err(|e| e.into_file_error(|e| op_error("readdir", path, e)))
     }
@@ -619,13 +631,13 @@ impl FileBrowser for SftpFileBrowser {
         // Reject an oversized file up front so a multi-GB / hostile file is never
         // streamed into memory. `stat` may not report a size (returns
         // `None`), in which case the bounded read below is the backstop.
-        if let Ok(meta) = state.sftp.metadata(path).await {
+        if let Ok(meta) = state.sftp.metadata(wire(path)?).await {
             if let Some(size) = meta.size {
                 crate::files::check_read_size(size)?;
             }
         }
 
-        let file = match state.sftp.open(path).await {
+        let file = match state.sftp.open(wire(path)?).await {
             Ok(file) => file,
             Err(e) => return Err(open_failed(&state.sftp, path, "open failed", e).await),
         };
@@ -667,20 +679,20 @@ impl FileBrowser for SftpFileBrowser {
         // it points at, and a dangling link can be removed at all (#7729).
         let meta = state
             .sftp
-            .symlink_metadata(path)
+            .symlink_metadata(wire(path)?)
             .await
             .map_err(|e| op_error("lstat", path, e))?;
 
         if meta.is_dir() {
             state
                 .sftp
-                .remove_dir(path)
+                .remove_dir(wire(path)?)
                 .await
                 .map_err(|e| op_error("rmdir", path, e))?;
         } else {
             state
                 .sftp
-                .remove_file(path)
+                .remove_file(wire(path)?)
                 .await
                 .map_err(|e| op_error("unlink", path, e))?;
         }
@@ -697,7 +709,7 @@ impl FileBrowser for SftpFileBrowser {
 
         state
             .sftp
-            .rename(from, to)
+            .rename(wire(from)?, wire(to)?)
             .await
             .map_err(|e| op_error("rename", from, e))?;
 
@@ -712,7 +724,7 @@ impl FileBrowser for SftpFileBrowser {
 
         state
             .sftp
-            .create_dir(path)
+            .create_dir(wire(path)?)
             .await
             .map_err(|e| op_error("mkdir", path, e))?;
 
@@ -725,7 +737,7 @@ impl FileBrowser for SftpFileBrowser {
         let guard = self.state.lock().await;
         let state = guard.as_ref().ok_or_else(not_connected)?;
 
-        sftp::stat(&state.sftp, path)
+        sftp::stat(&state.sftp, &wire(path)?)
             .await
             .map_err(|e| stat_error(path, e))
     }
@@ -745,7 +757,7 @@ impl FileBrowser for SftpFileBrowser {
         };
         state
             .sftp
-            .set_metadata(path, attrs)
+            .set_metadata(wire(path)?, attrs)
             .await
             .map_err(|e| mutation_error(Mutation::Chmod, path, e))?;
 
@@ -767,7 +779,7 @@ impl FileBrowser for SftpFileBrowser {
         // reset to 0 — matching `chown`'s "leave unchanged" semantics.
         let current = state
             .sftp
-            .metadata(path)
+            .metadata(wire(path)?)
             .await
             .map_err(|e| mutation_error(Mutation::Chown, path, e))?;
 
@@ -778,7 +790,7 @@ impl FileBrowser for SftpFileBrowser {
         };
         state
             .sftp
-            .set_metadata(path, attrs)
+            .set_metadata(wire(path)?, attrs)
             .await
             .map_err(|e| mutation_error(Mutation::Chown, path, e))?;
 
@@ -797,7 +809,7 @@ impl FileBrowser for SftpFileBrowser {
         // creates `link_path` pointing at `target` (#5320).
         state
             .sftp
-            .symlink(target, link_path)
+            .symlink(wire(target)?, wire(link_path)?)
             .await
             .map_err(|e| mutation_error(Mutation::Symlink, link_path, e))?;
 
@@ -814,7 +826,7 @@ impl FileBrowser for SftpFileBrowser {
         // and is deliberately not routed here.
         let src_is_dir = state
             .sftp
-            .metadata(src)
+            .metadata(wire(src)?)
             .await
             .map(|meta| meta.is_dir())
             .unwrap_or(false);
@@ -872,9 +884,10 @@ impl PagedListing for SftpFileBrowser {
     async fn list_dir_page(&self, path: &str, page: PageRequest) -> Result<ListPage, FileError> {
         let path = &self.resolve_home(path).await?;
         let (channel, lister) = self.listing_channels().await?;
+        let bytes = wire(path)?;
         let listed = match lister {
-            Some(raw) => sftp::list_dir_page(&raw, path, page).await,
-            None => match sftp::list_dir(&channel, path).await {
+            Some(raw) => sftp::list_dir_page(&raw, &bytes, page).await,
+            None => match sftp::list_dir(&channel, &bytes).await {
                 Ok(all) => crate::files::listing::page_of_listing(all, page)
                     .map_err(sftp::ListDirError::TooLarge),
                 Err(e) => Err(e),
@@ -895,7 +908,7 @@ impl RangedFileAccess for SftpFileBrowser {
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
         let state = guard.as_ref().ok_or_else(not_connected)?;
-        let mut file = match state.sftp.open(path).await {
+        let mut file = match state.sftp.open(wire(path)?).await {
             Ok(file) => file,
             Err(e) => return Err(open_failed(&state.sftp, path, "open failed", e).await),
         };
@@ -918,14 +931,14 @@ impl RangedFileAccess for SftpFileBrowser {
         let guard = self.state.lock().await;
         let state = guard.as_ref().ok_or_else(not_connected)?;
         let mut file = if offset == 0 {
-            match state.sftp.create(path).await {
+            match state.sftp.create(wire(path)?).await {
                 Ok(file) => file,
                 Err(e) => return Err(open_failed(&state.sftp, path, "create failed", e).await),
             }
         } else {
             let present = state
                 .sftp
-                .metadata(path)
+                .metadata(wire(path)?)
                 .await
                 .map_err(|e| FileError::OperationFailed(format!("stat failed: {e}")))?
                 .size
@@ -933,7 +946,11 @@ impl RangedFileAccess for SftpFileBrowser {
             if present != offset {
                 return Err(crate::files::ranged::offset_mismatch(path, present, offset));
             }
-            let mut file = match state.sftp.open_with_flags(path, OpenFlags::WRITE).await {
+            let mut file = match state
+                .sftp
+                .open_with_flags(wire(path)?, OpenFlags::WRITE)
+                .await
+            {
                 Ok(file) => file,
                 Err(e) => return Err(open_failed(&state.sftp, path, "open failed", e).await),
             };
@@ -964,7 +981,7 @@ impl RangedFileAccess for SftpFileBrowser {
         let state = guard.as_ref().ok_or_else(not_connected)?;
         let meta = state
             .sftp
-            .symlink_metadata(path)
+            .symlink_metadata(wire(path)?)
             .await
             .map_err(|e| stat_error(path, e))?;
         if !meta.file_type().is_file() {
@@ -979,7 +996,7 @@ impl RangedFileAccess for SftpFileBrowser {
         state
             .sftp
             .set_metadata(
-                path,
+                wire(path)?,
                 russh_sftp::protocol::FileAttributes {
                     size: Some(len),
                     ..Default::default()
@@ -989,7 +1006,7 @@ impl RangedFileAccess for SftpFileBrowser {
             .map_err(|e| FileError::OperationFailed(format!("trim failed: {e}")))?;
         state
             .sftp
-            .symlink_metadata(path)
+            .symlink_metadata(wire(path)?)
             .await
             .map_err(|e| stat_error(path, e))?
             .size
@@ -1021,12 +1038,12 @@ impl RangedFileAccess for SftpFileBrowser {
     }
 }
 
-/// Join a remote (POSIX) directory path with a child name.
-fn join_remote(dir: &str, name: &str) -> String {
-    if dir.ends_with('/') {
-        format!("{dir}{name}")
-    } else {
-        format!("{dir}/{name}")
+/// The address of a listed entry: its raw address when its path is not valid
+/// UTF-8 (#7825), else its path.
+fn entry_address(entry: &FileEntry) -> String {
+    match &entry.raw_path {
+        Some(raw) => crate::files::raw_path::raw_address(raw),
+        None => entry.path.clone(),
     }
 }
 
@@ -1045,13 +1062,14 @@ fn sftp_copy_path<'a>(
     dest: &'a str,
 ) -> Pin<Box<dyn Future<Output = Result<(), FileError>> + Send + 'a>> {
     Box::pin(async move {
+        let src_bytes = wire(src)?;
         let meta = sftp
-            .metadata(src)
+            .metadata(src_bytes.clone())
             .await
             .map_err(|e| FileError::OperationFailed(format!("stat failed: {e}")))?;
 
         if meta.is_dir() {
-            sftp.create_dir(dest)
+            sftp.create_dir(wire(dest)?)
                 .await
                 .map_err(|e| FileError::OperationFailed(format!("mkdir failed: {e}")))?;
 
@@ -1063,11 +1081,13 @@ fn sftp_copy_path<'a>(
             let mut cursor = Some(PageRequest::first());
             while let Some(request) = cursor.take() {
                 let page = match lister {
-                    Some(raw) => sftp::list_dir_page(raw, src, request)
+                    Some(raw) => sftp::list_dir_page(raw, &src_bytes, request)
                         .await
                         .map_err(readdir_failed)?,
                     None => ListPage {
-                        entries: sftp::list_dir(sftp, src).await.map_err(readdir_failed)?,
+                        entries: sftp::list_dir(sftp, &src_bytes)
+                            .await
+                            .map_err(readdir_failed)?,
                         next_cursor: None,
                     },
                 };
@@ -1075,17 +1095,24 @@ fn sftp_copy_path<'a>(
                     cursor = Some(PageRequest::parse(Some(next), None)?);
                 }
                 for entry in page.entries {
-                    let child_src = join_remote(src, &entry.name);
-                    let child_dest = join_remote(dest, &entry.name);
+                    // By the bytes the server listed, so a name that is not
+                    // valid UTF-8 is copied as itself (#7825).
+                    let child_src = entry_address(&entry);
+                    let child_src_bytes = wire(&child_src)?;
+                    let name = sftp_path::file_name(&child_src_bytes);
+                    let child_dest = sftp_path::child(dest, name)?;
                     if entry.is_symlink {
                         // Recreate the link verbatim (do not follow it): a link with an
                         // unreadable target is skipped rather than aborting the copy.
-                        if let Some(target) = entry.symlink_target {
+                        // The listing shows the target lossily; its bytes are read again.
+                        if let Ok(target) = sftp.read_link(child_src_bytes.clone()).await {
                             // Target first: OpenSSH's reversed SYMLINK order, as in
                             // `create_symlink`.
-                            sftp.symlink(target, child_dest).await.map_err(|e| {
-                                FileError::OperationFailed(format!("symlink failed: {e}"))
-                            })?;
+                            sftp.symlink(target, wire(&child_dest)?)
+                                .await
+                                .map_err(|e| {
+                                    FileError::OperationFailed(format!("symlink failed: {e}"))
+                                })?;
                         }
                     } else {
                         sftp_copy_path(sftp, lister, &child_src, &child_dest).await?;
@@ -1093,11 +1120,11 @@ fn sftp_copy_path<'a>(
                 }
             }
         } else {
-            let mut reader = match sftp.open(src).await {
+            let mut reader = match sftp.open(src_bytes).await {
                 Ok(file) => file,
                 Err(e) => return Err(open_failed(sftp, src, "open failed", e).await),
             };
-            let mut writer = match sftp.create(dest).await {
+            let mut writer = match sftp.create(wire(dest)?).await {
                 Ok(file) => file,
                 Err(e) => return Err(open_failed(sftp, dest, "create failed", e).await),
             };
@@ -1214,6 +1241,10 @@ mod shared_fs_tests;
 #[cfg(test)]
 #[path = "file_browser_delete_tests.rs"]
 mod delete_tests;
+
+#[cfg(test)]
+#[path = "sftp_raw_name_tests.rs"]
+mod raw_name_tests;
 
 #[cfg(test)]
 mod tests {

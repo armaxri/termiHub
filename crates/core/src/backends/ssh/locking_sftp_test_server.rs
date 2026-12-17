@@ -109,7 +109,27 @@ struct Subsystem {
 fn ssh_string(data: &[u8]) -> Option<(String, &[u8])> {
     let len = u32::from_be_bytes(data.get(..4)?.try_into().ok()?) as usize;
     let bytes = data.get(4..4 + len)?;
-    Some((String::from_utf8(bytes.to_vec()).ok()?, &data[4 + len..]))
+    Some((key(bytes), &data[4 + len..]))
+}
+
+/// The [`Disk`] key of the path `bytes`: the text when it is valid UTF-8,
+/// else its raw address (#7825). Lossless, so a test seeds a name that is
+/// not valid UTF-8 with [`key`] of its bytes and the server answers with
+/// those bytes again.
+pub fn key(bytes: impl AsRef<[u8]>) -> String {
+    super::sftp_path::address(bytes.as_ref())
+}
+
+/// The bytes of the [`Disk`] key `key`.
+fn bytes_of(key: &str) -> Vec<u8> {
+    crate::files::raw_path::raw_bytes(key).unwrap_or_else(|| key.as_bytes().to_vec())
+}
+
+/// Whether the key `path` lies inside the folder key `dir`.
+fn inside(path: &str, dir: &str) -> bool {
+    let dir = bytes_of(dir);
+    let path = bytes_of(path);
+    path.len() > dir.len() + 1 && path.starts_with(&dir) && path[dir.len()] == b'/'
 }
 
 fn status(id: u32) -> Status {
@@ -189,7 +209,7 @@ impl russh_sftp::server::Handler for Subsystem {
         id: u32,
         path: russh_sftp::protocol::SftpString,
     ) -> Result<Handle, Self::Error> {
-        let path = path.to_string_lossy().into_owned();
+        let path = key(&path);
         self.next += 1;
         let handle = format!("d{}", self.next);
         self.dirs.insert(handle.clone(), Some(path));
@@ -211,22 +231,25 @@ impl russh_sftp::server::Handler for Subsystem {
             .ok_or(StatusCode::Failure)?
             .take()
             .ok_or(StatusCode::Eof)?;
-        let prefix = if dir.ends_with('/') {
-            dir
-        } else {
-            format!("{dir}/")
-        };
+        let mut prefix = bytes_of(&dir);
+        if !prefix.ends_with(b"/") {
+            prefix.push(b'/');
+        }
         let disk = self.disk.lock().expect("disk");
         let files = disk
             .files
             .keys()
-            .filter_map(|p| p.strip_prefix(&prefix).map(|name| (p, name)))
-            .filter(|(_, name)| !name.contains('/'))
+            .filter_map(|p| {
+                let name = bytes_of(p).strip_prefix(prefix.as_slice())?.to_vec();
+                Some((p, name))
+            })
+            .filter(|(_, name)| !name.contains(&b'/'))
             .map(|(path, name)| {
                 let links = disk.links.get(path).copied().unwrap_or(1);
+                let shown = String::from_utf8_lossy(&name).into_owned();
                 File {
                     filename: name.into(),
-                    longname: format!("-rw-r--r-- {links} u g 0 Jan 01 2025 {name}"),
+                    longname: format!("-rw-r--r-- {links} u g 0 Jan 01 2025 {shown}"),
                     attrs: FileAttributes::default(),
                 }
             })
@@ -241,7 +264,7 @@ impl russh_sftp::server::Handler for Subsystem {
         flags: OpenFlags,
         _attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
-        let path = path.to_string_lossy().into_owned();
+        let path = key(&path);
         let writes = flags.contains(OpenFlags::WRITE);
         let mut disk = self.disk.lock().expect("disk");
         let (readers, writers) = disk.open(&path);
@@ -346,7 +369,7 @@ impl russh_sftp::server::Handler for Subsystem {
         id: u32,
         path: russh_sftp::protocol::SftpString,
     ) -> Result<Attrs, Self::Error> {
-        let path = path.to_string_lossy().into_owned();
+        let path = key(&path);
         let disk = self.disk.lock().expect("disk");
         let path = disk.link_targets.get(&path).cloned().unwrap_or(path);
         if disk.folders.contains(&path) {
@@ -378,7 +401,7 @@ impl russh_sftp::server::Handler for Subsystem {
         id: u32,
         path: russh_sftp::protocol::SftpString,
     ) -> Result<Attrs, Self::Error> {
-        let path = path.to_string_lossy().into_owned();
+        let path = key(&path);
         if self
             .disk
             .lock()
@@ -409,7 +432,7 @@ impl russh_sftp::server::Handler for Subsystem {
         path: russh_sftp::protocol::SftpString,
         attrs: FileAttributes,
     ) -> Result<Status, Self::Error> {
-        let path = path.to_string_lossy().into_owned();
+        let path = key(&path);
         let mut disk = self.disk.lock().expect("disk");
         if disk.open(&path).1 > 0 {
             return Err(StatusCode::Failure);
@@ -429,7 +452,7 @@ impl russh_sftp::server::Handler for Subsystem {
         id: u32,
         path: russh_sftp::protocol::SftpString,
     ) -> Result<Status, Self::Error> {
-        let path = path.to_string_lossy().into_owned();
+        let path = key(&path);
         let mut disk = self.disk.lock().expect("disk");
         if disk.open(&path) != (0, 0) {
             return Err(StatusCode::Failure);
@@ -451,16 +474,15 @@ impl russh_sftp::server::Handler for Subsystem {
         id: u32,
         path: russh_sftp::protocol::SftpString,
     ) -> Result<Status, Self::Error> {
-        let path = path.to_string_lossy().into_owned();
+        let path = key(&path);
         let mut disk = self.disk.lock().expect("disk");
         // A link is not a folder, whatever it points at (POSIX `ENOTDIR`).
         if !disk.folders.contains(&path) {
             return Err(StatusCode::Failure);
         }
-        let prefix = format!("{path}/");
-        let holds_anything = disk.files.keys().any(|p| p.starts_with(&prefix))
-            || disk.folders.iter().any(|p| p.starts_with(&prefix))
-            || disk.link_targets.keys().any(|p| p.starts_with(&prefix));
+        let holds_anything = disk.files.keys().any(|p| inside(p, &path))
+            || disk.folders.iter().any(|p| inside(p, &path))
+            || disk.link_targets.keys().any(|p| inside(p, &path));
         if holds_anything {
             return Err(StatusCode::Failure);
         }
@@ -473,7 +495,7 @@ impl russh_sftp::server::Handler for Subsystem {
         id: u32,
         path: russh_sftp::protocol::SftpString,
     ) -> Result<Name, Self::Error> {
-        let path = path.to_string_lossy().into_owned();
+        let path = key(&path);
         let home = self.disk.lock().expect("disk").home.clone();
         let path = match home {
             Some(home) if path == "." => home,
@@ -481,8 +503,51 @@ impl russh_sftp::server::Handler for Subsystem {
         };
         Ok(Name {
             id,
-            files: vec![File::dummy(path)],
+            files: vec![File::dummy(bytes_of(&path))],
         })
+    }
+
+    async fn mkdir(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+        _attrs: FileAttributes,
+    ) -> Result<Status, Self::Error> {
+        let path = key(&path);
+        let mut disk = self.disk.lock().expect("disk");
+        if disk.folders.contains(&path) || disk.files.contains_key(&path) {
+            return Err(StatusCode::Failure);
+        }
+        disk.folders.insert(path);
+        Ok(status(id))
+    }
+
+    /// SFTP v3 `rename`: a file or an empty folder, never over an existing
+    /// name.
+    async fn rename(
+        &mut self,
+        id: u32,
+        oldpath: russh_sftp::protocol::SftpString,
+        newpath: russh_sftp::protocol::SftpString,
+    ) -> Result<Status, Self::Error> {
+        let (from, to) = (key(&oldpath), key(&newpath));
+        let mut disk = self.disk.lock().expect("disk");
+        if disk.files.contains_key(&to) || disk.folders.contains(&to) {
+            return Err(StatusCode::Failure);
+        }
+        if disk.folders.remove(&from) {
+            disk.folders.insert(to);
+            return Ok(status(id));
+        }
+        if disk.open(&from) != (0, 0) {
+            return Err(StatusCode::Failure);
+        }
+        let file = disk.files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
+        disk.files.insert(to.clone(), file);
+        if let Some(mode) = disk.modes.remove(&from) {
+            disk.modes.insert(to, mode);
+        }
+        Ok(status(id))
     }
 }
 

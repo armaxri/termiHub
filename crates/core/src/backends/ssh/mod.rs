@@ -52,6 +52,7 @@ mod sftp_mutation;
 #[cfg(any(test, feature = "ssh-test-support"))]
 pub mod sftp_only_test_server;
 pub mod sftp_ops;
+pub mod sftp_path;
 mod side_session;
 mod terminal_reply;
 pub mod unattended;

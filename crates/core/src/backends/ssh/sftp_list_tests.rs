@@ -182,7 +182,7 @@ async fn raw_session() -> (RawSftp, Counters) {
 #[tokio::test]
 async fn a_folder_over_the_listing_bound_is_refused() {
     let (sftp, readlinks) = session().await;
-    let listed = list_dir(&sftp, "/big").await;
+    let listed = list_dir(&sftp, &"/big".into()).await;
     assert!(listed.is_err(), "listed {} entries", listed.unwrap().len());
     assert_eq!(readlinks.load(Ordering::SeqCst), 0);
 }
@@ -192,7 +192,7 @@ async fn a_folder_over_the_listing_bound_is_refused() {
 #[tokio::test]
 async fn an_ordinary_folder_lists_every_entry_with_its_link_targets() {
     let (sftp, readlinks) = session().await;
-    let listed = list_dir(&sftp, "/links").await.unwrap();
+    let listed = list_dir(&sftp, &"/links".into()).await.unwrap();
     let names: Vec<&str> = listed.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["a.txt", "b.txt", "l0", "l1", "l2", "l3", "l4"]);
     for (i, entry) in listed[2..].iter().enumerate() {
@@ -218,7 +218,7 @@ async fn a_folder_of_120k_entries_lists_completely_across_pages() {
     let mut pages = 0;
     loop {
         let request = PageRequest::parse(cursor.as_deref(), None).unwrap();
-        let page = list_dir_page(&raw, "/big", request).await.unwrap();
+        let page = list_dir_page(&raw, &"/big".into(), request).await.unwrap();
         pages += 1;
         assert!(page.entries.len() <= crate::files::MAX_LISTING_ENTRIES);
         let line = serde_json::to_string(&page.entries).unwrap();
@@ -241,7 +241,7 @@ async fn a_folder_of_120k_entries_lists_completely_across_pages() {
 async fn a_page_stops_reading_once_it_is_full() {
     let (raw, counters) = raw_session().await;
     let request = PageRequest::parse(None, Some(5_000)).unwrap();
-    let page = list_dir_page(&raw, "/big", request).await.unwrap();
+    let page = list_dir_page(&raw, &"/big".into(), request).await.unwrap();
     assert_eq!(page.entries.len(), 5_000);
     assert_eq!(page.next_cursor.as_deref(), Some("5000"));
     let readdirs = counters.readdirs.load(Ordering::SeqCst);
@@ -253,7 +253,7 @@ async fn a_page_stops_reading_once_it_is_full() {
 #[tokio::test]
 async fn a_whole_listing_stops_at_the_bound() {
     let (raw, counters) = raw_session().await;
-    let listed = list_dir_raw(&raw, "/big").await;
+    let listed = list_dir_raw(&raw, &"/big".into()).await;
     match listed {
         Err(ListDirError::TooLarge(e)) => {
             assert_eq!(e.kind(), crate::errors::FileErrorKind::TooLarge);
@@ -273,7 +273,7 @@ async fn a_whole_listing_stops_at_the_bound() {
 #[tokio::test]
 async fn a_page_resolves_its_link_targets() {
     let (raw, counters) = raw_session().await;
-    let page = list_dir_page(&raw, "/links", PageRequest::first())
+    let page = list_dir_page(&raw, &"/links".into(), PageRequest::first())
         .await
         .unwrap();
     let names: Vec<&str> = page.entries.iter().map(|e| e.name.as_str()).collect();
@@ -284,7 +284,9 @@ async fn a_page_resolves_its_link_targets() {
 
     // A page that starts mid-folder resolves only its own links.
     let request = PageRequest::parse(Some("5"), None).unwrap();
-    let page = list_dir_page(&raw, "/links", request).await.unwrap();
+    let page = list_dir_page(&raw, &"/links".into(), request)
+        .await
+        .unwrap();
     let names: Vec<&str> = page.entries.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["l3", "l4"]);
     assert_eq!(counters.readlinks.load(Ordering::SeqCst), 7);
