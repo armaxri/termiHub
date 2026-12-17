@@ -19,7 +19,7 @@ const EMPTY_FOLDERS: AgentFolderInfo[] = [];
  * `definitions` without the hidden ones; one in a hidden folder moves to the
  * top level.
  */
-export function definitionsWithoutHidden(
+function definitionsWithoutHidden(
   definitions: AgentDefinitionInfo[],
   hiddenIds: readonly string[],
   hiddenFolderIds: readonly string[]
@@ -31,7 +31,7 @@ export function definitionsWithoutHidden(
 }
 
 /** `folders` without the hidden ones; a subfolder of one moves to the top level. */
-export function foldersWithoutHidden(
+function foldersWithoutHidden(
   folders: AgentFolderInfo[],
   hiddenIds: readonly string[]
 ): AgentFolderInfo[] {

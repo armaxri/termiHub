@@ -3,7 +3,7 @@ import { clock, type TimerHandle } from "@/utils/clock";
 import type { HiddenSet } from "@/utils/hiddenItems";
 
 export { createHiddenSet, itemId, useWithoutHidden, withoutHidden } from "@/utils/hiddenItems";
-export type { HiddenItems, HiddenSet } from "@/utils/hiddenItems";
+export type { HiddenSet } from "@/utils/hiddenItems";
 
 /**
  * How long a delete stays undoable: the Undo toast's lifetime, and for a
