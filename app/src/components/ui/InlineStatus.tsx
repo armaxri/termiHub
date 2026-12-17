@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CheckCircle2, Info, XCircle } from "lucide-react";
 
 /** Props for {@link InlineStatus}. */
@@ -7,8 +8,11 @@ export interface InlineStatusProps {
    * a failed result shown in place (a failed connection test, #6645).
    */
   kind: "success" | "info" | "error";
-  /** The status text; `null` renders an empty (still announced) live region. */
-  message: string | null;
+  /**
+   * The status text; `null` renders an empty (still announced) live region.
+   * May hold inline links (the editor's "Still needed" fields, #7912).
+   */
+  message: ReactNode;
   /** Optional quieter second part of the line. */
   detail?: string;
   /** `data-testid` for the line. */
