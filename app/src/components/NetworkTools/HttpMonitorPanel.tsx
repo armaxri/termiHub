@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { Plus, RefreshCw } from "lucide-react";
-import { Button, Tooltip, toast, EmptyState } from "@/components/ui";
+import { Button, Tooltip, toast, EmptyState, InlineStatus } from "@/components/ui";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useAppStore } from "@/store/appStore";
 import { useListenerGroup } from "@/hooks/useTauriListener";
@@ -18,7 +18,8 @@ import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { hostChoice } from "@/utils/hostChoice";
 import { listHttpMonitorChecks } from "@/services/networkHistoryApi";
 import { HttpMonitorChecks } from "./HttpMonitorChecks";
-import { HttpMonitorList } from "./HttpMonitorList";
+import { HttpMonitorOpenActions } from "./HttpMonitorOpenActions";
+import { HttpMonitorOpenReason } from "./HttpMonitorOpenReason";
 import {
   HttpMonitorEditor,
   monitorTitle,
@@ -36,7 +37,7 @@ import { useMonitorEditRequest } from "./monitorEditRequest";
 import { useMonitorShowRequest } from "./monitorShowRequest";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { savedStatusNow } from "./httpMonitorSaved";
-import type { MonitorNextStep } from "./monitorRow";
+import { monitorNextSteps, monitorRunActions, type MonitorNextStep } from "./monitorRow";
 import { t, tf } from "@/i18n/catalog";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { exportNetworkResults } from "./exportResults";
@@ -76,8 +77,9 @@ export function HttpMonitorPanel() {
   const [error, setError] = useState<string | null>(null);
   const { remoteAgents: agents } = useProjectedAgents();
   const connectAgent = useConnectAgent();
-  // What the last save did, said beside the buttons (#6341): the form is then
-  // a blank new-monitor draft again, never the saved one.
+  // What the last save did, said beside the buttons (#6341): after a new one the
+  // form is a blank draft again; after an edit it folds, the edited one in view
+  // (#7955).
   const [saved, setSaved] = useState<SavedStatus | null>(null);
   // Whether the form shows (#6830). A monitor opened from the sidebar shows its
   // checks at the top, with the New monitor form folded behind a button.
@@ -321,9 +323,11 @@ export function HttpMonitorPanel() {
             : "monitor.form.savedChanges";
         setSaved({ name, monitorId: id, ran: run || wasRunning, message: tf(key, { name }) });
         resetDraft();
+        // The edited monitor stays in view, the form folded behind New monitor:
+        // its Save and start would make another one (#7955).
+        setFormOpen(false);
         await loadMonitors();
-        // A running one's checks show, now with the new settings.
-        if ((run || wasRunning) && activeMonitorIdRef.current !== id) await showMonitor(id);
+        if (activeMonitorIdRef.current !== id) await showMonitor(id);
       } catch (err) {
         setError(errorMessage(err));
         frontendLog("http_monitor", `Save failed: ${errorMessage(err)}`);
@@ -333,20 +337,22 @@ export function HttpMonitorPanel() {
   );
 
   const handleEdit = useCallback(
-    (id: string) => {
+    (id: string, kind: "edit" | "repair" = "edit") => {
       const monitor = monitors.find((m) => m.config.id === id);
-      if (monitor) loadIntoForm("edit", monitor);
+      if (monitor) loadIntoForm(kind, monitor);
     },
     [monitors, loadIntoForm]
   );
 
-  // "Edit" on a sidebar row opens this page with that monitor in the form.
+  // "Edit" (or "Set it up again") on a sidebar row opens this page with that
+  // monitor in the form.
   const editRequest = useMonitorEditRequest((s) => s.editId);
+  const editKind = useMonitorEditRequest((s) => s.kind);
   useEffect(() => {
     if (!editRequest || !monitors.some((m) => m.config.id === editRequest)) return;
-    handleEdit(editRequest);
+    handleEdit(editRequest, editKind);
     useMonitorEditRequest.getState().clear();
-  }, [editRequest, monitors, handleEdit]);
+  }, [editRequest, editKind, monitors, handleEdit]);
 
   /** Unfold the New monitor form and put the cursor in its URL. */
   const openForm = useCallback(() => {
@@ -395,23 +401,6 @@ export function HttpMonitorPanel() {
       });
     }
   }, [loadMonitors]);
-
-  const handleStopMonitor = useCallback(
-    async (id: string) => {
-      try {
-        await networkHttpMonitorStop(id);
-        await loadMonitors();
-      } catch (err) {
-        setError(errorMessage(err));
-        toast.failure({
-          title: "Couldn't stop monitor",
-          reason: err,
-          retry: () => void handleStopMonitor(id),
-        });
-      }
-    },
-    [loadMonitors]
-  );
 
   const handlePauseMonitor = useCallback(
     async (id: string) => {
@@ -487,10 +476,21 @@ export function HttpMonitorPanel() {
   // Tear the listener down on unmount.
   useEffect(() => stopListening, [stopListening]);
 
-  const activeMonitor = monitors.find((m) => m.config.id === activeMonitorId);
-  // The header offers Stop while the displayed monitor runs. A monitor missing
-  // from the list was just started (the list refresh is still in flight).
-  const activeRunning = activeMonitorId !== null && (activeMonitor?.running ?? true);
+  const activeMonitor = shownMonitors.find((m) => m.config.id === activeMonitorId);
+  const activeHost = activeMonitor ? hostChoice(activeMonitor.config.host) : undefined;
+  // What the open monitor's header offers (#7955). A monitor missing from the
+  // list was just started (the list refresh is still in flight): Stop only.
+  const activeRuns =
+    activeMonitor && activeHost
+      ? monitorRunActions(activeMonitor, activeHost)
+      : { pause: false, resume: false, stop: activeMonitorId !== null };
+  const activeAgent =
+    activeHost?.kind === "agent" ? agents.find((a) => a.id === activeHost.agentId) : undefined;
+  const activeSteps =
+    activeMonitor && activeHost
+      ? monitorNextSteps(activeMonitor, activeHost, activeAgent?.connectionState === "connected")
+      : [];
+  const folded = !(formOpen || (!activeMonitorId && !showRequest));
 
   return (
     <>
@@ -515,7 +515,7 @@ export function HttpMonitorPanel() {
           }
         />
 
-        {formOpen || (!activeMonitorId && !showRequest) ? (
+        {!folded ? (
           <HttpMonitorEditor
             key={editorKey}
             mode={shownMode}
@@ -529,16 +529,24 @@ export function HttpMonitorPanel() {
             onCancel={resetDraft}
           />
         ) : (
-          <Button
-            variant="secondary"
-            size="sm"
-            className="network-panel__new-monitor"
-            icon={<Plus size={ICON_SIZE.sm} />}
-            onClick={openForm}
-            data-testid="http-monitor-new"
-          >
-            {t("monitor.form.title")}
-          </Button>
+          <div className="network-panel__new-monitor-row">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="network-panel__new-monitor"
+              icon={<Plus size={ICON_SIZE.sm} />}
+              onClick={openForm}
+              data-testid="http-monitor-new"
+            >
+              {t("monitor.form.title")}
+            </Button>
+            {/* What the last save did, the form being folded (#7955). */}
+            <InlineStatus
+              kind="success"
+              message={savedStatusNow(saved, monitors)?.message ?? null}
+              testId="http-monitor-saved"
+            />
+          </div>
         )}
 
         {error && <div className="network-panel__error">{error}</div>}
@@ -550,22 +558,30 @@ export function HttpMonitorPanel() {
             intervalMs={activeMonitor?.config.intervalMs}
             onExport={handleExport}
             title={activeMonitor ? monitorTitle(activeMonitor) : (saved?.name ?? "")}
-            onStop={activeRunning ? handleStop : undefined}
+            actions={
+              <HttpMonitorOpenActions
+                monitor={activeMonitor}
+                runs={activeRuns}
+                onEdit={() => handleEdit(activeMonitorId)}
+                onPause={() => handlePauseMonitor(activeMonitorId)}
+                onResume={() => handleResumeMonitor(activeMonitorId)}
+                onStop={handleStop}
+                onDelete={() => handleRemoveMonitor(activeMonitorId)}
+              />
+            }
+            reason={
+              activeMonitor && (
+                <HttpMonitorOpenReason
+                  monitor={activeMonitor}
+                  nextSteps={activeSteps}
+                  onNextStep={(step) => handleNextStep(step, activeMonitorId)}
+                />
+              )
+            }
           />
         )}
 
-        {/* All monitors (running, paused, and stopped-but-listed) */}
-        <HttpMonitorList
-          monitors={shownMonitors}
-          agents={agents}
-          onNextStep={handleNextStep}
-          onShow={(id) => void showMonitor(id)}
-          onEdit={handleEdit}
-          onPause={handlePauseMonitor}
-          onResume={handleResumeMonitor}
-          onStop={handleStopMonitor}
-          onRemove={handleRemoveMonitor}
-        />
+        {/* The sidebar is the one list of monitors (#7955). */}
 
         {shownMonitors.length === 0 && !activeMonitorId && (
           <EmptyState

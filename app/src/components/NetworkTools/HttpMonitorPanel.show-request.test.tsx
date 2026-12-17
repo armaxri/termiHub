@@ -125,7 +125,7 @@ describe("HttpMonitorPanel — open a monitor (#6830)", () => {
   it("Edit unfolds the form with the monitor in it", async () => {
     useMonitorShowRequest.getState().request("mon-a");
     await render();
-    await act(async () => q("monitor-edit-mon-b")!.click());
+    await act(async () => useMonitorEditRequest.getState().request("mon-b"));
     await flush();
     expect(q("http-monitor-form-title")?.textContent).toBe("Edit Billing");
   });

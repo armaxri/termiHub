@@ -82,26 +82,6 @@ function monitorStateKind(monitor: HttpMonitorState, now: number): MonitorStateK
   return lastResult.ok ? "up" : "down";
 }
 
-/**
- * The last check in a few words (round 2): "HTTP 200, 12s ago", or why
- * it failed; nothing before the first check.
- */
-export function monitorLastResult(monitor: HttpMonitorState, now: number): string | undefined {
-  const last = monitor.lastResult;
-  if (!last) return undefined;
-  const age = formatCheckedAgo(last.timestampMs, now);
-  if (last.ok || last.statusCode == null) {
-    return last.ok || !last.error
-      ? tf("monitor.last.status", { status: last.statusCode ?? "?", age })
-      : tf("monitor.last.error", { error: last.error, age });
-  }
-  return tf("monitor.last.unexpected", {
-    status: last.statusCode,
-    expected: monitor.config.expectedStatus ?? 200,
-    age,
-  });
-}
-
 /** What a monitor row offers to run now, as a Services row does. */
 export interface MonitorRunActions {
   pause: boolean;

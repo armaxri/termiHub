@@ -16,6 +16,7 @@ import { networkHttpMonitorStop, networkHttpMonitorList } from "@/services/netwo
 import type { HttpMonitorState } from "@/types/network";
 import { toast } from "@/components/ui";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
+import { useMonitorShowRequest } from "./monitorShowRequest";
 import { withTooltip } from "@/test/tooltip";
 
 vi.mock("@/services/networkApi", () => ({
@@ -157,6 +158,8 @@ describe("HttpMonitorPanel — stop feedback (#1147 gap #10)", () => {
 
   it("raises no toast when stopping a listed running monitor (#5859)", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-2")]);
+    // Opened from its sidebar row: its header holds Stop (#7955).
+    useMonitorShowRequest.getState().request("mon-2");
     await act(async () => {
       root.render(withTooltip(<HttpMonitorPanel />));
     });
@@ -176,6 +179,8 @@ describe("HttpMonitorPanel — stop feedback (#1147 gap #10)", () => {
 
   it("shows an error toast when stopping a listed running monitor fails", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-2")]);
+    // Opened from its sidebar row: its header holds Stop (#7955).
+    useMonitorShowRequest.getState().request("mon-2");
     vi.mocked(networkHttpMonitorStop).mockRejectedValueOnce(new Error("boom"));
     await act(async () => {
       root.render(withTooltip(<HttpMonitorPanel />));

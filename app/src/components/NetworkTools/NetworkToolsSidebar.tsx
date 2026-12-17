@@ -616,7 +616,10 @@ export function NetworkToolsSidebar() {
     );
   };
 
-  /** A reason's next step: connect its agent, or open it to set it up again. */
+  /**
+   * A reason's next step: connect its agent, or open the monitor page with it
+   * in the form to set it up again (#7955: the page lists it no second time).
+   */
   const handleNextStep = (step: MonitorNextStep["id"], id: string) => {
     const monitor = httpMonitors.find((m) => m.config.id === id);
     const host = monitor ? hostChoice(monitor.config.host) : undefined;
@@ -624,6 +627,7 @@ export function NetworkToolsSidebar() {
       void connectAgent(host.agentId);
       return;
     }
+    useMonitorEditRequest.getState().request(id, "repair");
     openNetworkDiagnosticTab("http-monitor");
   };
 

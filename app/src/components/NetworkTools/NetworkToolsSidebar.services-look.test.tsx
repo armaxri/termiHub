@@ -12,6 +12,7 @@ import { useAppStore } from "@/store/appStore";
 import { seedAgentsRegion, setupAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { withTooltip } from "@/test/tooltip";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
+import { useMonitorEditRequest } from "./monitorEditRequest";
 
 const { connectAgent } = vi.hoisted(() => ({ connectAgent: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/hooks/useConnectAgent", () => ({ useConnectAgent: () => connectAgent }));
@@ -141,5 +142,8 @@ describe("a monitor row in the words of Services", () => {
     expect(step.textContent).toBe("Set it up again");
     await act(async () => step.click());
     expect(openTab).toHaveBeenCalled();
+    // The page takes it into its form to set it up again (#7955).
+    expect(useMonitorEditRequest.getState()).toMatchObject({ editId: "odd", kind: "repair" });
+    useMonitorEditRequest.getState().clear();
   });
 });

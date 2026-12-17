@@ -441,70 +441,28 @@
 }
 
 /* ===================================================================
-   HTTP monitor row
+   The open HTTP monitor's header (#7955)
    =================================================================== */
 
-.http-monitor-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xxs);
-  padding: var(--spacing-sm) 0;
-  border-bottom: 1px solid var(--border-secondary);
-}
-
-/* The URL and the state word on one line. */
-.http-monitor-row__head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--spacing-sm);
-  min-width: 0;
-}
-
-.http-monitor-row__url {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--font-size-sm);
-  font-family: var(--font-mono);
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A name the user gave it reads as text, not as an address. */
-.http-monitor-row__url--name {
-  font-family: inherit;
-}
-
-.http-monitor-row__state {
-  flex-shrink: 0;
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-}
-
-.http-monitor-row__state[data-state="notStarted"],
-.http-monitor-row__state[data-state="down"],
-.http-monitor-row__state[data-state="lastCheckFailed"],
-.http-monitor-row__reason[data-state="notStarted"],
-.http-monitor-row__reason[data-state="down"],
-.http-monitor-row__reason[data-state="lastCheckFailed"] {
-  color: var(--color-error);
-}
-
-/* The URL and the reason wrap at their joints (BreakableToken, #6392). */
-.http-monitor-row__meta,
-.http-monitor-row__reason {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  overflow-wrap: break-word;
-}
-
-/* Labelled actions on a line of their own: they never wrap between rows. */
-.http-monitor-row__actions {
+/* What can be done with the open monitor, beside its title. */
+.network-panel__open-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--spacing-xs);
-  margin-left: calc(-1 * var(--spacing-sm));
+}
+
+/* Why it does not check, or why its last check failed, under its title. */
+.network-panel__open-reason {
+  font-size: var(--font-size-sm);
+}
+
+/* New monitor, folded, with what the last save did beside it. */
+.network-panel__new-monitor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
 }
 
 /* ===================================================================
