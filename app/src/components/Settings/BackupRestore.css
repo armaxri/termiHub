@@ -136,6 +136,41 @@
   color: var(--text-primary);
 }
 
+/* The last restore's kept safety copy, still undoable here (#7895). Not an alarm: plain text. */
+.backup-restore__kept {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.backup-restore__kept-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  overflow-wrap: anywhere;
+}
+
+.backup-restore__kept-line svg {
+  flex-shrink: 0;
+  margin-top: var(--spacing-xxs);
+  color: var(--text-secondary);
+}
+
+.backup-restore__kept-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.backup-restore__kept-error {
+  margin: 0;
+  color: var(--color-error);
+}
+
 /* Restore passwords from an older export (#5860): below the backup actions, set apart. */
 .backup-restore__older {
   margin-top: var(--spacing-lg);

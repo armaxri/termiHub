@@ -331,3 +331,30 @@ describe("AccessibilitySettings", () => {
     });
   });
 });
+
+describe("AccessibilitySettings — default markers (#7893)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+  it.each([
+    ["settings-screen-reader-mode", "screenReaderMode", true],
+    ["settings-a11y-cursor-blink", "cursorBlink", false],
+    ["settings-stronger-terminal-contrast", "strongerTerminalContrast", true],
+  ] as const)("%s shows Default, then Reset that unsets it", (id, key, changed) => {
+    renderWith(defaultSettings);
+    expect(q(`${id}-default`)).not.toBeNull();
+    const onChange = renderWith({ ...defaultSettings, [key]: changed });
+    act(() => q(`${id}-reset`)!.click());
+    expect(onChange.mock.calls[0][0][key]).toBeUndefined();
+  });
+});

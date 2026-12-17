@@ -16,6 +16,7 @@ import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 import { frontendError } from "@/utils/frontendLog";
 import { CrashDiagnosticsFields } from "./CrashDiagnosticsFields";
 import { SettingsField } from "./SettingsField";
+import { selectDefault, switchDefault } from "./settingDefault";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { DEFAULT_SHELL_ANCHOR } from "./settingsAnchors";
@@ -23,6 +24,18 @@ import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/util
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 type FileLogLevel = NonNullable<AppSettings["fileLogLevel"]>;
+
+/** The log level used while the setting is unset. */
+const DEFAULT_FILE_LOG_LEVEL: FileLogLevel = "info";
+
+const FILE_LOG_LEVEL_OPTIONS = [
+  { value: "off", label: "Off" },
+  { value: "error", label: "Error" },
+  { value: "warn", label: "Warning" },
+  { value: "info", label: "Info" },
+  { value: "debug", label: "Debug" },
+  { value: "trace", label: "Trace" },
+];
 
 /** Sentinel value for the "platform default" shell option (Radix Select forbids empty-string item values). */
 const PLATFORM_DEFAULT_SHELL = "__platform_default__";
@@ -64,10 +77,11 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
   // Changing the log level both persists it (through the normal settings
   // document, via onChange) and applies it live to the running app.
   const handleLogLevelChange = useCallback(
-    (value: FileLogLevel) => {
+    (value: FileLogLevel | undefined) => {
+      // Unset on reset (#7893), so a later change of the default still applies.
       onChange((prev) => ({ ...prev, fileLogLevel: value }));
       // The select shows the new level (#5859).
-      setFileLogLevel(value).catch((err) => {
+      setFileLogLevel(value ?? DEFAULT_FILE_LOG_LEVEL).catch((err) => {
         const message = errorMessage(err);
         frontendError("general_settings", `failed to set log level: ${message}`);
         toast.failure({ title: `Couldn't change log verbosity`, reason: message });
@@ -120,6 +134,11 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
             }
             hintVariant={staleDefaultShell ? "warning" : "default"}
             anchor={DEFAULT_SHELL_ANCHOR}
+            defaultState={{
+              isDefault: settings.defaultShell === undefined,
+              onReset: () => onChange((prev) => ({ ...prev, defaultShell: undefined })),
+              defaultText: shellDisplayName(platformDefaultShell),
+            }}
           >
             <Select
               data-testid="settings-default-shell"
@@ -162,6 +181,9 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
             label={EXPERIMENTAL_SETTING_LABEL}
             hint={EXPERIMENTAL_SETTING_HINT}
             hintVariant="warning"
+            defaultState={switchDefault(settings.experimentalFeaturesEnabled, false, () =>
+              onChange((prev) => ({ ...prev, experimentalFeaturesEnabled: undefined }))
+            )}
           >
             <Toggle
               checked={settings.experimentalFeaturesEnabled ?? false}
@@ -190,18 +212,17 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
                 }
                 hintTestId="settings-file-log-level-hint"
                 helpTestId="settings-file-log-level-help"
+                defaultState={selectDefault(
+                  settings.fileLogLevel,
+                  DEFAULT_FILE_LOG_LEVEL,
+                  FILE_LOG_LEVEL_OPTIONS,
+                  () => handleLogLevelChange(undefined)
+                )}
               >
                 <Select
-                  value={settings.fileLogLevel ?? "info"}
+                  value={settings.fileLogLevel ?? DEFAULT_FILE_LOG_LEVEL}
                   onChange={(value) => handleLogLevelChange(value as FileLogLevel)}
-                  options={[
-                    { value: "off", label: "Off" },
-                    { value: "error", label: "Error" },
-                    { value: "warn", label: "Warning" },
-                    { value: "info", label: "Info (default)" },
-                    { value: "debug", label: "Debug" },
-                    { value: "trace", label: "Trace" },
-                  ]}
+                  options={FILE_LOG_LEVEL_OPTIONS}
                   aria-label="Log file verbosity"
                   data-testid="settings-file-log-level"
                 />

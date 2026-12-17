@@ -123,7 +123,7 @@ describe("one row look (#7905)", () => {
 
   it("documents --selected-row-shadow in the design system's token table", () => {
     const doc = readFileSync(join(SRC, "..", "..", "docs", "design-system.md"), "utf8");
-    const tokenRow = doc.split("\n").find((line) => line.startsWith("| Selected rows"));
-    expect(tokenRow).toContain("`--selected-row-shadow`");
+    const tokenRows = doc.split("\n").filter((line) => /^\| Selected (rows|shadow)/.test(line));
+    expect(tokenRows.join("\n")).toContain("`--selected-row-shadow`");
   });
 });

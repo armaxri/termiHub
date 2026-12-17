@@ -72,6 +72,35 @@ const BACKUP: VisualScenario = {
   },
 };
 
+/**
+ * Saved connections, one on the lab agent, that set their own font size,
+ * cursor and line ending (#7894). The fixture's Build Box sets a font size too.
+ */
+const CONNECTION_OVERRIDES: VisualScenario = {
+  extraConnections: [
+    {
+      id: "ovr-prod",
+      name: "Prod DB",
+      folderId: null,
+      config: { type: "local", config: { shell: "bash" } },
+      terminalOptions: { fontSize: 18, cursorStyle: "underline" },
+    },
+  ],
+  agentDefinitions: {
+    "agent-lab": [
+      {
+        id: "ovr-bench",
+        name: "Bench board",
+        sessionType: "shell",
+        config: { shell: "bash" },
+        persistent: false,
+        folderId: null,
+        terminalOptions: { fontSize: 20, lineEnding: "crlf" },
+      },
+    ],
+  },
+};
+
 /** A remembered key with its type and the date it was trusted (#6968). */
 const KEY = (fingerprint: string, keyType: string | null, addedAt: string | null) => ({
   fingerprint,
@@ -170,6 +199,14 @@ const STATES = {
   "advanced--portable": "Find portable mode, folded under Advanced.",
   "terminal--font-link":
     "Change the terminal font: it is not on the Terminal page, but where is it?",
+  "terminal--defaults":
+    "See which terminal settings still follow their default and which were changed (#7893).",
+  "terminal--changed": "Undo one changed setting without resetting everything (#7893).",
+  "general--defaults": "See whether the default shell and log level were changed (#7893).",
+  "appearance--connection-overrides":
+    "Change the font size, and see which connections keep their own and open one (#7894).",
+  "terminal--connection-overrides":
+    "Change the cursor or line ending, and see that some connections keep their own (#7894).",
   "accessibility--page":
     "Stop the cursor blinking, or find where the text size and theme are set (#6559).",
   "editor--page": "Change how the built-in editor shows and saves files.",
@@ -444,6 +481,51 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("older-password-import-setup-storage"))).toBeVisible();
         await expect(page.locator(id("backup-restore-import-link"))).toBeVisible();
         await shot(page, "data--backup-off");
+      });
+
+      test("default markers on selects and switches (#7893)", async ({ page }) => {
+        await boot(page, theme, "terminal");
+        await expect(page.locator(id("settings-cursor-style-default"))).toHaveText("Default");
+        await expect(page.locator(id("settings-cursor-blink-default"))).toHaveText("Default");
+        await page.locator(id("settings-cursor-style")).scrollIntoViewIfNeeded();
+        await shot(page, "terminal--defaults");
+        await open(page, "general");
+        await expect(page.locator(id("settings-default-shell-default"))).toHaveText("Default");
+        await expect(page.locator(id("settings-file-log-level-default"))).toBeAttached();
+        await shot(page, "general--defaults");
+      });
+
+      test("reset on changed selects and switches (#7893)", async ({ page }) => {
+        await boot(page, theme, "terminal", {
+          settingsOverrides: { cursorStyle: "bar", cursorBlink: false, defaultLineEnding: "lf" },
+        });
+        for (const field of ["cursor-style", "cursor-blink", "line-ending"]) {
+          await expect(page.locator(id(`settings-${field}-reset`))).toHaveText("Reset to default");
+        }
+        await expect(page.locator(id("settings-right-click-behavior-default"))).toHaveText(
+          "Default"
+        );
+        await page.locator(id("settings-cursor-style")).scrollIntoViewIfNeeded();
+        await shot(page, "terminal--changed");
+      });
+
+      test("connections that keep their own value (#7894)", async ({ page }) => {
+        await boot(page, theme, "appearance", CONNECTION_OVERRIDES);
+        await expect(page.locator(id("connection-override-fontSize"))).toContainText(
+          "3 connections use their own font size and keep it."
+        );
+        await page.locator(id("connection-override-toggle-fontSize")).click();
+        await expect(page.locator(`${id("connection-override-list-fontSize")} button`)).toHaveCount(
+          3
+        );
+        await page.locator(id("connection-override-fontSize")).scrollIntoViewIfNeeded();
+        await shot(page, "appearance--connection-overrides");
+        await open(page, "terminal");
+        await expect(page.locator(id("connection-override-lineEnding"))).toContainText(
+          "2 connections use their own line ending and keep it."
+        );
+        await page.locator(id("connection-override-cursorStyle")).scrollIntoViewIfNeeded();
+        await shot(page, "terminal--connection-overrides");
       });
 
       test("accessibility, editor and keyboard", async ({ page }) => {

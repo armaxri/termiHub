@@ -1714,8 +1714,10 @@ export function handleCommand(cmd: string, args: Args): unknown {
         portable: false,
         detectedFileManagers: [],
       };
-    // get_restore_safety_notice: no restore to undo unless a scenario answers one (#6811).
+    // get_restore_safety_notice / get_kept_restore_safety_copy: no restore to undo
+    // unless a scenario answers one (#6811, #7895).
     case "get_restore_safety_notice":
+    case "get_kept_restore_safety_copy":
     case "get_crash_report_notice":
     case "take_pending_spawn":
     case "get_active_workspace":

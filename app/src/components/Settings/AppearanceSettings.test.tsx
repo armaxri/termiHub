@@ -500,3 +500,31 @@ describe("AppearanceSettings — font family (#5561)", () => {
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ fontFamily: undefined }));
   });
 });
+
+describe("AppearanceSettings — theme default marker (#7893)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+  it("shows Default for the default theme", () => {
+    renderWith(defaultSettings);
+    expect(q("appearance-theme-select-default")?.textContent).toBe("Default");
+  });
+
+  it("resets a changed theme to unset", () => {
+    const onChange = renderWith({ ...defaultSettings, theme: "light" });
+    const reset = q("appearance-theme-select-reset")!;
+    expect(reset.getAttribute("aria-label")).toBe("Reset theme to the default (Dark)");
+    act(() => reset.click());
+    expect(onChange.mock.calls[0][0].theme).toBeUndefined();
+  });
+});

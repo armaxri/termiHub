@@ -811,13 +811,18 @@ passphrase-locked file and restores it on any computer.
   passphrase.
 - **Restore…** opens a backup and lets you pick, part by part, whether to restore it and whether
   to merge it with what you have or replace it. Replace removes what is not in the backup.
+  Unless you turn it off, a restore first saves a safety copy of what it changes. After the
+  restart a notice offers **Undo restore**. Once that notice is closed, the same page lists the
+  safety copy with its date until it is deleted (at the next restore or after 30 days):
+  **Undo that restore…** puts your previous setup back and restarts termiHub, and **Delete
+  safety copy…** removes it.
 
 Imports from other tools, and import or export of single parts such as connections, are on
 **Settings → Import & migration**.
 
 ## Settings
 
-Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved.
+Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved. A setting that follows its built-in default says **Default** beside its label; once changed it shows **Reset to default**, which returns only that setting to the default. Saved connections can keep their own font family, font size, scrollback buffer, cursor style, cursor blink, line ending and horizontal scrolling; while any do, a line above that setting says how many, and **Show** lists them — click one to open its connection editor.
 
 termiHub stores its configuration in a per-system folder (listed in
 [Privacy](privacy.md#deleting-it-all)). To use another folder, start termiHub from the

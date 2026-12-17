@@ -19,6 +19,8 @@ import { DefaultNumberInput, formatSettingNumber, isAtDefault } from "./DefaultN
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import type { SelectOption } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
+import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
+import { selectDefault, switchDefault } from "./settingDefault";
 import { SyntaxHighlightingSettings } from "./SyntaxHighlightingSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { getPlatform } from "@/utils/platform";
@@ -59,6 +61,9 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
   const show = (field: string) => !visibleFields || visibleFields.has(field);
   const platform = getPlatform();
   const [scrollbackError, setScrollbackError] = useState<string | undefined>();
+  /** Reset a setting to "unset", so a later change of its default still applies. */
+  const unset = (key: keyof AppSettings) => () => onChange({ ...settings, [key]: undefined });
+  const linuxDefault = platform === "linux";
 
   return (
     <>
@@ -82,92 +87,132 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
           </p>
         )}
         {show("defaultHorizontalScrolling") && (
-          <SettingsField
-            label="Default horizontal scrolling"
-            hint="Enable horizontal scrolling for new terminals by default."
-          >
-            <Toggle
-              checked={settings.defaultHorizontalScrolling ?? false}
-              onCheckedChange={(checked) =>
-                onChange({ ...settings, defaultHorizontalScrolling: checked })
-              }
-            />
-          </SettingsField>
+          <>
+            <ConnectionOverrideNotice optionKey="horizontalScrolling" />
+            <SettingsField
+              label="Default horizontal scrolling"
+              hint="Enable horizontal scrolling for new terminals by default."
+              defaultState={switchDefault(
+                settings.defaultHorizontalScrolling,
+                false,
+                unset("defaultHorizontalScrolling")
+              )}
+            >
+              <Toggle
+                checked={settings.defaultHorizontalScrolling ?? false}
+                data-testid="settings-default-horizontal-scrolling"
+                onCheckedChange={(checked) =>
+                  onChange({ ...settings, defaultHorizontalScrolling: checked })
+                }
+              />
+            </SettingsField>
+          </>
         )}
         {show("scrollbackBuffer") && (
-          <SettingsField
-            label="Scrollback buffer"
-            hint={`Lines kept in the terminal scrollback (${MIN_SCROLLBACK}–${MAX_SCROLLBACK}).`}
-            error={scrollbackError}
-            help="Larger values use more memory: roughly 1–2 MB per 10000 lines of typical output."
-            helpTestId="settings-scrollback-buffer-help"
-            hintTestId="settings-scrollback-buffer-hint"
-            labelAccessory={
-              <SettingDefaultMarker
-                isDefault={isAtDefault(settings.scrollbackBuffer, DEFAULT_SCROLLBACK)}
-                onReset={() => onChange({ ...settings, scrollbackBuffer: undefined })}
-                name="Scrollback buffer"
-                defaultText={formatSettingNumber(DEFAULT_SCROLLBACK)}
+          <>
+            <ConnectionOverrideNotice optionKey="scrollbackBuffer" />
+            <SettingsField
+              label="Scrollback buffer"
+              hint={`Lines kept in the terminal scrollback (${MIN_SCROLLBACK}–${MAX_SCROLLBACK}).`}
+              error={scrollbackError}
+              help="Larger values use more memory: roughly 1–2 MB per 10000 lines of typical output."
+              helpTestId="settings-scrollback-buffer-help"
+              hintTestId="settings-scrollback-buffer-hint"
+              labelAccessory={
+                <SettingDefaultMarker
+                  isDefault={isAtDefault(settings.scrollbackBuffer, DEFAULT_SCROLLBACK)}
+                  onReset={() => onChange({ ...settings, scrollbackBuffer: undefined })}
+                  name="Scrollback buffer"
+                  defaultText={formatSettingNumber(DEFAULT_SCROLLBACK)}
+                  data-testid="settings-scrollback-buffer"
+                />
+              }
+            >
+              <DefaultNumberInput
+                min={MIN_SCROLLBACK}
+                max={MAX_SCROLLBACK}
+                unit="lines"
+                value={settings.scrollbackBuffer}
+                defaultValue={DEFAULT_SCROLLBACK}
+                onChange={(v) => onChange({ ...settings, scrollbackBuffer: v })}
+                onErrorChange={setScrollbackError}
                 data-testid="settings-scrollback-buffer"
               />
-            }
-          >
-            <DefaultNumberInput
-              min={MIN_SCROLLBACK}
-              max={MAX_SCROLLBACK}
-              unit="lines"
-              value={settings.scrollbackBuffer}
-              defaultValue={DEFAULT_SCROLLBACK}
-              onChange={(v) => onChange({ ...settings, scrollbackBuffer: v })}
-              onErrorChange={setScrollbackError}
-              data-testid="settings-scrollback-buffer"
-            />
-          </SettingsField>
+            </SettingsField>
+          </>
         )}
         {show("cursorStyle") && (
-          <SettingsField label="Cursor style" hint="Terminal cursor shape.">
-            <Select
-              data-testid="settings-cursor-style"
-              value={settings.cursorStyle ?? "block"}
-              onChange={(value) =>
-                onChange({
-                  ...settings,
-                  cursorStyle: value as "block" | "underline" | "bar",
-                })
-              }
-              options={CURSOR_STYLE_OPTIONS}
-            />
-          </SettingsField>
+          <>
+            <ConnectionOverrideNotice optionKey="cursorStyle" />
+            <SettingsField
+              label="Cursor style"
+              hint="Terminal cursor shape."
+              defaultState={selectDefault(
+                settings.cursorStyle,
+                "block",
+                CURSOR_STYLE_OPTIONS,
+                unset("cursorStyle")
+              )}
+            >
+              <Select
+                data-testid="settings-cursor-style"
+                value={settings.cursorStyle ?? "block"}
+                onChange={(value) =>
+                  onChange({
+                    ...settings,
+                    cursorStyle: value as "block" | "underline" | "bar",
+                  })
+                }
+                options={CURSOR_STYLE_OPTIONS}
+              />
+            </SettingsField>
+          </>
         )}
         {show("cursorBlink") && (
-          <SettingsField label="Cursor blink" hint="Whether the terminal cursor blinks.">
-            <Toggle
-              checked={settings.cursorBlink ?? true}
-              onCheckedChange={(checked) => onChange({ ...settings, cursorBlink: checked })}
-              data-testid="settings-cursor-blink"
-            />
-          </SettingsField>
+          <>
+            <ConnectionOverrideNotice optionKey="cursorBlink" />
+            <SettingsField
+              label="Cursor blink"
+              hint="Whether the terminal cursor blinks."
+              defaultState={switchDefault(settings.cursorBlink, true, unset("cursorBlink"))}
+            >
+              <Toggle
+                checked={settings.cursorBlink ?? true}
+                onCheckedChange={(checked) => onChange({ ...settings, cursorBlink: checked })}
+                data-testid="settings-cursor-blink"
+              />
+            </SettingsField>
+          </>
         )}
         {show("defaultLineEnding") && (
-          <SettingsField
-            label="Line ending"
-            hint="What Enter sends. Each connection can override it."
-            help="Pasted text is converted to the same line ending, so Windows CRLF does not insert blank lines on Unix shells and serial devices."
-            hintTestId="settings-line-ending-hint"
-            helpTestId="settings-line-ending-help"
-          >
-            <Select
-              data-testid="settings-line-ending"
-              value={settings.defaultLineEnding ?? DEFAULT_LINE_ENDING}
-              onChange={(value) =>
-                onChange({
-                  ...settings,
-                  defaultLineEnding: value as LineEnding,
-                })
-              }
-              options={LINE_ENDING_SELECT_OPTIONS}
-            />
-          </SettingsField>
+          <>
+            <ConnectionOverrideNotice optionKey="lineEnding" />
+            <SettingsField
+              label="Line ending"
+              hint="What Enter sends. Each connection can override it."
+              help="Pasted text is converted to the same line ending, so Windows CRLF does not insert blank lines on Unix shells and serial devices."
+              hintTestId="settings-line-ending-hint"
+              helpTestId="settings-line-ending-help"
+              defaultState={selectDefault(
+                settings.defaultLineEnding,
+                DEFAULT_LINE_ENDING,
+                LINE_ENDING_SELECT_OPTIONS,
+                unset("defaultLineEnding")
+              )}
+            >
+              <Select
+                data-testid="settings-line-ending"
+                value={settings.defaultLineEnding ?? DEFAULT_LINE_ENDING}
+                onChange={(value) =>
+                  onChange({
+                    ...settings,
+                    defaultLineEnding: value as LineEnding,
+                  })
+                }
+                options={LINE_ENDING_SELECT_OPTIONS}
+              />
+            </SettingsField>
+          </>
         )}
         {show("rightClickBehavior") && (
           <SettingsField
@@ -176,6 +221,12 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             help="Context menu shows the full right-click menu. Quick copy/paste copies selected text or pastes if nothing is selected. Default: Context menu on macOS and Linux, Quick copy/paste on Windows."
             hintTestId="settings-right-click-behavior-hint"
             helpTestId="settings-right-click-behavior-help"
+            defaultState={selectDefault(
+              settings.rightClickBehavior,
+              RIGHT_CLICK_PLATFORM_DEFAULT,
+              RIGHT_CLICK_OPTIONS,
+              unset("rightClickBehavior")
+            )}
           >
             <Select
               data-testid="settings-right-click-behavior"
@@ -200,6 +251,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             help="The text is copied when you release the mouse button and stays selected. Default: on for Linux, off on macOS and Windows."
             hintTestId="settings-copy-on-select-hint"
             helpTestId="settings-copy-on-select-help"
+            defaultState={switchDefault(settings.copyOnSelect, linuxDefault, unset("copyOnSelect"))}
           >
             <Toggle
               data-testid="settings-copy-on-select"
@@ -215,6 +267,11 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             help="On Linux it pastes the selected text (the primary selection), or the clipboard if there is none. Elsewhere it pastes the clipboard. Programs that use the mouse, such as vim or tmux with mouse support, get the click instead. Default: on for Linux, off on macOS and Windows."
             hintTestId="settings-middle-click-paste-hint"
             helpTestId="settings-middle-click-paste-help"
+            defaultState={switchDefault(
+              settings.middleClickPaste,
+              linuxDefault,
+              unset("middleClickPaste")
+            )}
           >
             <Toggle
               data-testid="settings-middle-click-paste"
@@ -230,6 +287,11 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             help="Supports SIXEL and the iTerm2 inline image protocol (img2sixel, imgcat). Oversized images are dropped and each terminal's image memory is capped; images are not kept across reconnects."
             hintTestId="settings-terminal-inline-images-hint"
             helpTestId="settings-terminal-inline-images-help"
+            defaultState={switchDefault(
+              settings.terminalInlineImages,
+              true,
+              unset("terminalInlineImages")
+            )}
           >
             <Toggle
               data-testid="settings-terminal-inline-images"
@@ -247,6 +309,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             help="Some shells count the parts of such an emoji separately, which can make the cursor drift on lines that contain one. Applies to new output."
             hintTestId="settings-terminal-combine-emoji-hint"
             helpTestId="settings-terminal-combine-emoji-help"
+            defaultState={switchDefault(settings.combineEmoji, false, unset("combineEmoji"))}
           >
             <Toggle
               data-testid="settings-terminal-combine-emoji"
@@ -313,6 +376,9 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
           help={COMMAND_MARKS_HELP}
           hintTestId="settings-terminal-command-decorations-hint"
           helpTestId="settings-terminal-command-decorations-help"
+          defaultState={switchDefault(settings.terminalCommandDecorations, true, () =>
+            onChange({ ...settings, terminalCommandDecorations: undefined })
+          )}
         >
           <Toggle
             data-testid="settings-terminal-command-decorations"
@@ -332,6 +398,9 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
             help="Off by default because the hook sends one line of shell code when a session starts. Each connection can still turn it on or off."
             hintTestId="settings-default-shell-integration-hint"
             helpTestId="settings-default-shell-integration-help"
+            defaultState={switchDefault(settings.defaultShellIntegration, false, () =>
+              onChange({ ...settings, defaultShellIntegration: undefined })
+            )}
           >
             <Toggle
               data-testid="settings-default-shell-integration"
