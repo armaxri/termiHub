@@ -46,4 +46,16 @@ symlinkTarget?: string | null,
  * (#7185). Omitted from the wire when `false`; `#[serde(default)]` keeps
  * older agents and persisted JSON without the field deserializing.
  */
-hidden?: boolean, };
+hidden?: boolean, 
+/**
+ * True when the entry's name is not valid UTF-8 on its system (#7735).
+ *
+ * `name` and `path` then hold a lossy decode (each undecodable byte
+ * becomes U+FFFD), so they do not address the entry: the UI marks it and
+ * disables the actions that would act on it. Set by the local listing
+ * (the desktop and the agent); the SFTP backend cannot tell yet because
+ * its library decodes names lossily before termiHub sees them. Omitted
+ * from the wire when `false`; `#[serde(default)]` keeps older agents and
+ * persisted JSON without the field deserializing.
+ */
+undecodableName?: boolean, };

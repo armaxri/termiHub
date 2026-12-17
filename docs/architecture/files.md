@@ -77,8 +77,9 @@ flowchart LR
   links (SFTP, an agent); otherwise, and always on a download, the link is skipped and listed in
   one failure toast, and a move keeps its source. A file link is still copied as its file. As a
   backstop for a backend that cannot tell a link from a folder (FTP `MLSD`), the walk stops with
-  an error past 32 folder levels or 100,000 entries. Drag-out staging and the server-side SFTP
-  copy follow the same rule.
+  an error past 32 folder levels or 1,000,000 entries, counted page by page in a paged folder so a
+  peer that lists without end stops at the bound. Past 10,000 entries, one toast shows how many the
+  copy has found so far. Drag-out staging and the server-side SFTP copy follow the same rule.
 
 ### Transfer state machine
 
@@ -221,7 +222,12 @@ A transfer never destroys the user's file before the new one is complete:
   so the name and path it reports do not address the file. A folder copy skips and reports such a
   name in either direction, a picked entry is refused, and the local file operations refuse a
   path whose name has such a twin in its folder (`ensure_addressable` in
-  `crates/core/src/files/local.rs`) instead of acting on another file.
+  `crates/core/src/files/local.rs`) instead of acting on another file. The local listing (on the
+  desktop and on the agent) sets `undecodableName` on such an entry; the file browser dims and
+  marks the row, says why in its tooltip and menu, and disables every action that addresses it
+  except **Copy name** (`app/src/utils/undecodableName.ts`). An SFTP listing cannot set the flag:
+  `russh-sftp` decodes the name lossily before termiHub sees it, so the copy engines still fall
+  back to the U+FFFD in the name.
 
 ## Persistence and relaunch
 

@@ -97,6 +97,11 @@ pub struct FileEntry {
     /// filter and dim it; omitted when `false`, like the core `FileEntry`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// The name was not valid UTF-8 on its system (#7735), carried through so
+    /// the pane can mark the row; omitted when `false`, like the core
+    /// `FileEntry`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undecodable_name: bool,
 }
 
 /// The copy/cut clipboard, mirroring the frontend `FileClipboard`.

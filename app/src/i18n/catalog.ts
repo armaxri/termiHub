@@ -2111,6 +2111,13 @@ const en = {
   "transfer.unsafeName.problem.undecodable": "the name is not valid text (UTF-8) on its system",
   "transfer.unsafeName.problem.caseCollision":
     "another item in the folder has the same name apart from case",
+  // A listed name that is not valid UTF-8 (#7735): the row is marked and the
+  // actions that would address it are disabled, with this explanation.
+  "files.undecodableName.badge": "Name is not valid text",
+  "files.undecodableName.explanation":
+    "This name is not valid text (UTF-8), so termiHub shows it approximately and can't open, copy, move, rename or delete it. Rename it in a terminal first.",
+  "files.undecodableName.refused.title.one": "Can't act on “{name}”",
+  "files.undecodableName.refused.title": "Can't act on {count} of the selected items",
   // A folder copy never follows a symbolic link to a folder (#7723): it
   // recreates the link where the destination can hold one, else skips it.
   "transfer.linkedFolder.skipped.title.one": "Didn't copy the linked folder “{name}”",
@@ -2120,6 +2127,7 @@ const en = {
   "transfer.folderWalk.tooDeep":
     "The copy stopped at “{path}”: it is nested deeper than {max} folders. A folder that contains itself through a link can cause this.",
   "transfer.folderWalk.tooMany": "The copy stopped: the folder holds more than {max} items.",
+  "transfer.folderWalk.progress": "Copying a large folder: {count} items found so far…",
 } as const;
 
 /** A stable id naming one catalog message. */

@@ -305,6 +305,8 @@ fn entry_from_metadata(
         is_symlink,
         symlink_target,
         hidden: false,
+        // The callers pass an already lossily decoded name (#7735).
+        undecodable_name: false,
     }
 }
 

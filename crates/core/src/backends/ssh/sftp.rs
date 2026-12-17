@@ -128,6 +128,9 @@ fn attrs_to_file_entry(
         is_symlink: meta.is_symlink(),
         symlink_target,
         hidden: false,
+        // russh-sftp decodes names lossily before they reach termiHub, so a
+        // name that was not valid UTF-8 cannot be told apart here (#7735).
+        undecodable_name: false,
     }
 }
 

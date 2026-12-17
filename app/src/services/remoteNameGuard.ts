@@ -17,6 +17,7 @@ import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { FileEntry } from "@/types/connection";
 import { foldFileName } from "@/utils/fileDragMove";
 import { isMac, isWindows } from "@/utils/platform";
+import { isUndecodableEntry } from "@/utils/undecodableName";
 import { entryNameProblem, type EntryNameProblem } from "@/utils/remoteEntryName";
 
 /**
@@ -101,8 +102,14 @@ export class RemoteNameGuard {
     return new RemoteNameGuard(false, false, false);
   }
 
-  /** Why `name` may not be copied on its own, or `null` when it may. */
-  private problemOf(name: string): GuardProblem | null {
+  /**
+   * Why `entry` may not be copied on its own, or `null` when it may. A name
+   * the backend flagged as not valid UTF-8 (#7735) is undecodable; a backend
+   * that cannot flag it (SFTP) is still caught by its U+FFFD.
+   */
+  private problemOf(entry: FileEntry): GuardProblem | null {
+    const { name } = entry;
+    if (isUndecodableEntry(entry)) return "undecodable";
     if (this.rules.pathComponent) {
       const problem = entryNameProblem(name, this.rules.windows);
       if (problem !== null) return problem;
@@ -117,7 +124,7 @@ export class RemoteNameGuard {
    * rejected, so it never overwrites it (#7728).
    */
   accept(entry: FileEntry, siblings?: Set<string>): boolean {
-    let problem = this.problemOf(entry.name);
+    let problem = this.problemOf(entry);
     if (problem === null && siblings) {
       const key = this.rules.ignoreCase ? foldFileName(entry.name) : entry.name;
       if (siblings.has(key)) problem = "case_collision";
@@ -134,7 +141,7 @@ export class RemoteNameGuard {
    * writing it.
    */
   require(entry: FileEntry): void {
-    const problem = this.problemOf(entry.name);
+    const problem = this.problemOf(entry);
     if (problem === null) return;
     throw new Error(
       tf("transfer.unsafeName.refused", {
