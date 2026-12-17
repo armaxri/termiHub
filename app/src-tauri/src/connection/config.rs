@@ -355,8 +355,8 @@ pub struct SavedRemoteAgent {
     /// service" option wrote is still on the host (#7858): the root command
     /// that removes it. Set when an update could not remove it, cleared once
     /// a setup or update finds it gone. The agent row keeps a warning strip
-    /// while it is set. Owned by the backend like
-    /// [`Self::unverified_install`]. Absent when there is none.
+    /// while it is set. Owned by the backend, like the
+    /// unverified-install mark. Absent when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub legacy_service_command: Option<String>,

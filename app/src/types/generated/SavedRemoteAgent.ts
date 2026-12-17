@@ -38,4 +38,13 @@ agentSettings: AgentSettings,
  * install or update replaces it. Owned by the backend: a save from the
  * editor keeps the stored value. Absent when false.
  */
-unverifiedInstall?: boolean, };
+unverifiedInstall?: boolean, 
+/**
+ * The root `termihub-agent` service an earlier setup's "Install as
+ * service" option wrote is still on the host (#7858): the root command
+ * that removes it. Set when an update could not remove it, cleared once
+ * a setup or update finds it gone. The agent row keeps a warning strip
+ * while it is set. Owned by the backend, like the
+ * unverified-install mark. Absent when there is none.
+ */
+legacyServiceCommand?: string, };
