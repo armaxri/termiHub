@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AgentSetupDialog } from "./AgentSetupDialog";
 import { forgetAgentSetupChoices } from "./agentSetupChoices";
+import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { withTooltip } from "@/test/tooltip";
 import type { RemoteArchInfo } from "@/services/api";
 import type { RemoteAgentDefinition } from "@/types/connection";
@@ -120,6 +121,7 @@ describe("AgentSetupDialog — the previous choices (#7326)", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     forgetAgentSetupChoices();
+    useAgentSetupStatus.setState({ lastFailureKind: {} });
     setupRemoteAgent.mockClear();
   });
 
@@ -171,5 +173,43 @@ describe("AgentSetupDialog — the previous choices (#7326)", () => {
     await renderDialog(true);
 
     expect(byTestId("agent-setup-binary-path")).toBeNull();
+  });
+
+  describe("after a failed download (#7881)", () => {
+    /** Start a GitHub download, then let it fail with `kind`. */
+    async function failGithubSetup(kind: "notPublished" | "downloadFailed" | "unreachable") {
+      await renderDialog(true);
+      await act(async () => byTestId("agent-setup-submit")!.click());
+      await flush();
+      expect(setupRemoteAgent).toHaveBeenCalledTimes(1);
+      act(() =>
+        useAgentSetupStatus.getState().applyProgress("agent-1", "error", "HTTP 404", null, kind)
+      );
+      await renderDialog(false);
+      await renderDialog(true);
+    }
+
+    it.each(["notPublished", "downloadFailed"] as const)(
+      "Set up again after a %s failure leads with the local file",
+      async (kind) => {
+        await failGithubSetup(kind);
+        expect(byTestId("agent-setup-binary-path")).not.toBeNull();
+        expect(byTestId("agent-setup-last-download-failed")?.textContent).toMatch(
+          /last download failed/i
+        );
+        // The local file is the first source, right under the note.
+        const local = byTestId("agent-setup-source-local")!;
+        const github = byTestId("agent-setup-source-github")!;
+        expect(
+          local.compareDocumentPosition(github) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+      }
+    );
+
+    it("another failure reopens on the source of the last run", async () => {
+      await failGithubSetup("unreachable");
+      expect(byTestId("agent-setup-binary-path")).toBeNull();
+      expect(byTestId("agent-setup-last-download-failed")).toBeNull();
+    });
   });
 });

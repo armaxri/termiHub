@@ -59,3 +59,23 @@ describe("agentSetupToast — one surface for a setup whose dialog closed (#6721
     expect(toastMock[kind]).toHaveBeenCalledWith(text, { id: ID });
   });
 });
+
+describe("agentSetupToast — plain failure copy (#7881)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    forgetBackgroundSetupToast("a");
+  });
+
+  it("says a known failure in plain words with one next step, the raw text behind Details", () => {
+    showBackgroundSetupToast("a", "box");
+    expect(settleBackgroundSetupToast("a", "error", "HTTP 404 for https://x", "notPublished")).toBe(
+      true
+    );
+    const shown = toastMock.failure.mock.calls[0][0];
+    expect(shown.title).toBe("Couldn't set up the agent on box");
+    expect(shown.reason).toBe("No agent build is published for this version");
+    expect(shown.next).toMatch(/local file/i);
+    expect(shown.details).toEqual(["HTTP 404 for https://x"]);
+    expect(shown.id).toBe(ID);
+  });
+});
