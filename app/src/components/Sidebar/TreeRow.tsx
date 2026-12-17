@@ -207,7 +207,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     const composedRef = useComposedButtonRef(ref, buttonRef);
     const Chevron = expanded ? ChevronDown : ChevronRight;
     // Hover and focus come from the shared row states (#7905).
-    let className = `${rowClassName()} connection-tree__folder`;
+    let className = `${rowClassName({ density: "tree" })} connection-tree__folder`;
     if (dropOver) className += " connection-tree__folder--drop-over";
     if (dropRefused) className += " connection-tree__folder--drop-refused";
     if (dragging) className += ` ${reorderRowClassName({ dragging })}`;
@@ -361,7 +361,7 @@ function treeItemClassName({
 }): string {
   // Hover, selection and focus come from the shared row states (#7905); the
   // `--selected` modifier stays as a hook for the row's own layout rules.
-  let className = `${rowClassName({ selected })} connection-tree__item`;
+  let className = `${rowClassName({ selected, density: "tree" })} connection-tree__item`;
   if (selected) className += " connection-tree__item--selected";
   if (persistent) className += " connection-tree__item--persistent";
   if (unavailable) className += " connection-tree__item--unavailable";

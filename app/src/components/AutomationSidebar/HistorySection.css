@@ -77,9 +77,15 @@
   gap: var(--spacing-xs-sm);
   width: 100%;
   min-width: 0;
-  min-height: var(--control-height-md);
-  padding: var(--spacing-xxs) var(--spacing-md) var(--spacing-xxs)
-    calc(var(--spacing-md) + var(--automation-history-depth) * var(--automation-history-step));
+  /* The list row density (#7916): the same height and padding as the
+     automation rows above it. */
+  min-height: calc(var(--row-height-list) + 2 * var(--row-padding-block-list));
+  padding-block: var(--row-padding-block-list);
+  padding-right: var(--row-padding-inline-list);
+  padding-left: calc(
+    var(--row-padding-inline-list) + var(--automation-history-depth) *
+      var(--automation-history-step)
+  );
   border: none;
   color: var(--text-primary);
   font: inherit;

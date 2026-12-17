@@ -172,7 +172,7 @@ export {
   rowActionsClassName,
   rowClassName,
 } from "./rowState";
-export type { RowState } from "./rowState";
+export type { RowDensity, RowState } from "./rowState";
 export type { StatusDotProps, StatusTone, StatusDotSize } from "./StatusDot";
 
 export { ContentOverlay } from "./ContentOverlay";

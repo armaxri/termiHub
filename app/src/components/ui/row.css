@@ -6,6 +6,22 @@
  * lists". Tokens only.
  */
 
+/* Density (#7916): the row's height and its top and bottom padding, from the
+   row density tokens (variables.css), given by rowClassName({ density }).
+   :where() keeps them at zero specificity, so a list's own layout rule (the
+   tree's indent, a described tree row growing) still applies, but no list
+   sets a height or vertical padding of its own (styles/rowDensity.test.ts). */
+:where(.ui-row--tree) {
+  height: var(--row-height-tree);
+  padding-block: var(--row-padding-block-tree);
+}
+
+:where(.ui-row--list) {
+  min-height: calc(var(--row-height-list) + 2 * var(--row-padding-block-list));
+  padding-block: var(--row-padding-block-list);
+  padding-inline: var(--row-padding-inline-list);
+}
+
 /* --ui-row-surface: the row's ground in each state, for an action group laid
    over the name (#4709, #7915). A translucent selection tint is layered on the
    row's ground, so the overlay stays opaque. */
