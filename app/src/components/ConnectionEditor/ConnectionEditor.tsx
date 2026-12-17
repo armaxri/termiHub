@@ -21,6 +21,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { agentDefinitionRowKey, markRowSaved } from "@/store/savedRows";
 import { useAppStore } from "@/store/appStore";
 import { useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -310,6 +311,14 @@ interface ConnectionEditorDraft {
   selectedType: string;
   connSettings: Record<string, unknown>;
   topLevel: TopLevelFormValues;
+}
+
+/**
+ * Its row in the sidebar shows the shared just-saved mark (#8029), keyed by the
+ * id the backend stored it under; `null` is a failed persist.
+ */
+function markConnectionSaved(persistedId: string | null): void {
+  if (persistedId) markRowSaved("connections", persistedId);
 }
 
 export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorProps) {
@@ -1265,17 +1274,17 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       // agent would ignore the key, so its definitions never carry it.
       description: agentStoresDescription ? normalizeItemDescription(description) : undefined,
     };
-    if (existingAgentDef) {
-      await updateAgentDef(
-        existingAgent.id,
-        buildAgentConnectionUpdate(existingAgentDef.id, draft)
-      );
-    } else {
-      await saveAgentDef(
-        existingAgent.id,
-        buildAgentConnectionCreate(draft, meta.agentFolderId ?? null)
-      );
-    }
+    const savedId = existingAgentDef
+      ? (await updateAgentDef(
+          existingAgent.id,
+          buildAgentConnectionUpdate(existingAgentDef.id, draft)
+        )) && existingAgentDef.id
+      : await saveAgentDef(
+          existingAgent.id,
+          buildAgentConnectionCreate(draft, meta.agentFolderId ?? null)
+        );
+    // Its row in the agent's tree shows the shared just-saved mark (#8029).
+    if (savedId) markRowSaved("agentConnections", agentDefinitionRowKey(existingAgent.id, savedId));
     return true;
   }, [
     applyOwnSecretClears,
@@ -1413,6 +1422,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         if (moved) void confirmOnceSaved(Promise.resolve(moved.id), moved.config);
         if (moved) announceSessionsOnOldSettings(existingConnection, moved);
         if (moved) await generatedKey.storeAfterSave(connSettings, moved, moved.id);
+        if (moved) markConnectionSaved(moved.id);
         return moved ? { entry: moved, persistedId: Promise.resolve(moved.id) } : null;
       }
 
@@ -1425,6 +1435,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         if (id !== null) announceSessionsOnOldSettings(before, saved);
       });
       await generatedKey.storeAfterSave(connSettings, saved, await persistedId);
+      markConnectionSaved(await persistedId);
       return { entry: saved, persistedId };
     } else {
       const saved: SavedConnection = {
@@ -1443,6 +1454,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       const persistedId = addConnection(saved);
       void confirmOnceSaved(persistedId, saved.config);
       await generatedKey.storeAfterSave(connSettings, saved, await persistedId);
+      markConnectionSaved(await persistedId);
       return { entry: saved, persistedId };
     }
   }, [

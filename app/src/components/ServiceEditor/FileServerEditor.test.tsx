@@ -1,4 +1,5 @@
 /** The file server's editor tab (#6028, slice 7). */
+import { serviceItemKey, useSavedRows } from "@/store/savedRows";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -182,6 +183,10 @@ describe("a new one", () => {
       host: { kind: "thisComputer" },
     });
     expect(saved().id).not.toBe("");
+    // Its row in Services is marked as just saved (#8029).
+    expect(useSavedRows.getState().saved.services?.id).toBe(
+      serviceItemKey("fileServer", saved().id)
+    );
     expect(actions.closeTab).toHaveBeenCalledWith(TAB, PANEL);
     expect(actions.startEmbeddedServer).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();

@@ -20,6 +20,8 @@ import type { InlineRenameInputProps, ToolbarMenuEntry } from "@/components/ui";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
+import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
+import { serviceItemKey } from "@/store/savedRows";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
@@ -70,6 +72,13 @@ export function ServicesSidebar() {
   const tunnels = useAppStore((s) => s.tunnels);
   const tunnelStates = useAppStore((s) => s.tunnelStates);
   const servers = useAppStore((s) => s.embeddedServers);
+  // The service just saved from its editor shows the shared mark (#8029).
+  const justSaved = useJustSavedRowOf(
+    "services",
+    (key) =>
+      tunnels.some((item) => serviceItemKey("tunnel", item.id) === key) ||
+      servers.some((item) => serviceItemKey("fileServer", item.id) === key)
+  );
   const serverStates = useAppStore((s) => s.embeddedServerStates);
   const { remoteAgents: agents } = useProjectedAgents();
   const { entries, context } = useServiceEntries(true);
@@ -147,9 +156,9 @@ export function ServicesSidebar() {
   const renaming = useInlineRename({
     rename: async (key, name) => {
       try {
-        const tunnel = tunnels.find((item) => renameKey("tunnel", item.id) === key);
+        const tunnel = tunnels.find((item) => serviceItemKey("tunnel", item.id) === key);
         if (tunnel) return await saveTunnel({ ...tunnel, name });
-        const server = servers.find((item) => renameKey("fileServer", item.id) === key);
+        const server = servers.find((item) => serviceItemKey("fileServer", item.id) === key);
         if (server) await saveEmbeddedServer({ ...server, name });
       } catch (err) {
         toast.failure({ title: t("service.rename.failed"), reason: err });
@@ -159,14 +168,15 @@ export function ServicesSidebar() {
       nav.focusRow(
         rows.findIndex(
           (row) =>
-            row.type === "service" && renameKey(row.entry.model.kind, row.entry.model.id) === key
+            row.type === "service" &&
+            serviceItemKey(row.entry.model.kind, row.entry.model.id) === key
         )
       ),
   });
   const nav = useFlatRovingNav<ServiceRow, HTMLDivElement>(rows, rowLabel, activate, {
     onRename: (row) => {
       if (row.type === "service")
-        renaming.start(renameKey(row.entry.model.kind, row.entry.model.id));
+        renaming.start(serviceItemKey(row.entry.model.kind, row.entry.model.id));
     },
   });
 
@@ -419,8 +429,9 @@ export function ServicesSidebar() {
                     const props = {
                       rowRef: ref,
                       rowProps: { ...item, "aria-level": level, "aria-keyshortcuts": rowKeys },
-                      onRename: () => renaming.start(renameKey(kind, id)),
-                      rename: renaming.fieldFor(renameKey(kind, id), name),
+                      onRename: () => renaming.start(serviceItemKey(kind, id)),
+                      rename: renaming.fieldFor(serviceItemKey(kind, id), name),
+                      justSaved: justSaved?.id === serviceItemKey(kind, id),
                     };
                     return (
                       <div
@@ -460,11 +471,8 @@ interface RowProps {
   /** A service row's inline rename (#7908); headers have none. */
   onRename?: () => void;
   rename?: InlineRenameInputProps;
-}
-
-/** The id an inline rename knows a service by: tunnels and file servers apart. */
-function renameKey(kind: ServiceKind, id: string): string {
-  return `${kind}:${id}`;
+  /** The service was just saved from its editor (#8029). */
+  justSaved?: boolean;
 }
 
 function rowLabel(row: ServiceRow): string {

@@ -40,4 +40,9 @@ export interface VisualHandle {
    * take-over the backend would fold.
    */
   setSessions(sessions: Record<string, unknown>): void;
+  /**
+   * Mark a list's row as just saved from its editor (#8029): `list` is a
+   * `SavedRowList`, `id` the row's saved-row key.
+   */
+  markRowSaved(list: string, id: string): void;
 }

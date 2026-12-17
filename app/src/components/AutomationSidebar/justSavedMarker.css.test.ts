@@ -89,4 +89,17 @@ describe("the just-saved mark", () => {
       .map((path) => relative(srcRoot, path));
     expect(offenders).toEqual([]);
   });
+
+  it("is driven by the one saved-row signal in every list that saves from an editor (#8029)", () => {
+    const lists = {
+      "components/Sidebar/useJustSavedTreeRows.ts":
+        /useJustSavedRowOf\("connections"[\s\S]*useJustSavedRowOf\("agentConnections"/,
+      "components/WorkspaceSidebar/WorkspaceSidebar.tsx": /useJustSavedRowOf\("workspaces"/,
+      "components/ServicesSidebar/ServicesSidebar.tsx": /useJustSavedRowOf\(\s*"services"/,
+      "components/NetworkTools/NetworkToolsSidebar.tsx": /useJustSavedRowOf\("monitors"/,
+    };
+    for (const [path, signal] of Object.entries(lists)) {
+      expect(readFileSync(join(srcRoot, path), "utf8"), path).toMatch(signal);
+    }
+  });
 });

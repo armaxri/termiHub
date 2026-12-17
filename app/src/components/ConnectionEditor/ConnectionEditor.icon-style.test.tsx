@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
+import { agentDefinitionRowKey, useSavedRows } from "@/store/savedRows";
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
@@ -251,7 +252,7 @@ describe("ConnectionEditor icon colour + emoji", () => {
   });
 
   it("saves a picked palette colour and an emoji from the picker", async () => {
-    const addConnection = vi.fn();
+    const addConnection = vi.fn(() => Promise.resolve<string | null>("Prod"));
     useAppStore.setState({ addConnection });
     renderEditor("new");
     await flush();
@@ -268,9 +269,11 @@ describe("ConnectionEditor icon colour + emoji", () => {
     clickSave();
     await flush();
 
-    const saved = addConnection.mock.calls[0][0] as SavedConnection;
+    const saved = (addConnection.mock.calls[0] as unknown as [SavedConnection])[0];
     expect(saved.iconColor).toBe("red");
     expect(saved.iconEmoji).toBe("🐳");
+    // Its row is marked as just saved, by the id it is stored under (#8029).
+    expect(useSavedRows.getState().saved.connections?.id).toBe("Prod");
   });
 
   it("blocks Save with an inline error for a non-emoji value", async () => {
@@ -335,7 +338,7 @@ function makeStylingAgent(): RemoteAgentDefinition {
 
 describe("ConnectionEditor icon colour + emoji for agent definitions (#5021)", () => {
   it("creates a definition with a colour and emoji", async () => {
-    const saveAgentDef = vi.fn(() => Promise.resolve());
+    const saveAgentDef = vi.fn(() => Promise.resolve("def-new"));
     useAppStore.setState({ saveAgentDef });
     const agent = makeStylingAgent();
     seedAgentsRegion({ remoteAgents: [agent], agentDefinitions: { [agent.id]: [] } });
@@ -355,10 +358,14 @@ describe("ConnectionEditor icon colour + emoji for agent definitions (#5021)", (
     const [agentId, params] = saveAgentDef.mock.calls[0] as unknown as [string, unknown];
     expect(agentId).toBe(agent.id);
     expect(params).toMatchObject({ name: "Styled", icon_color: "red", icon_emoji: "🚀" });
+    // Its row in the agent's tree is marked as just saved (#8029).
+    expect(useSavedRows.getState().saved.agentConnections?.id).toBe(
+      agentDefinitionRowKey(agent.id, "def-new")
+    );
   });
 
   it("loads an existing definition's style clean and clears it on save", async () => {
-    const updateAgentDef = vi.fn(() => Promise.resolve());
+    const updateAgentDef = vi.fn(() => Promise.resolve(true));
     useAppStore.setState({ updateAgentDef });
     const agent = makeStylingAgent();
     seedAgentsRegion({
@@ -392,6 +399,9 @@ describe("ConnectionEditor icon colour + emoji for agent definitions (#5021)", (
     clickSave();
     await flush();
 
+    expect(useSavedRows.getState().saved.agentConnections?.id).toBe(
+      agentDefinitionRowKey(agent.id, "def-1")
+    );
     expect(updateAgentDef).toHaveBeenCalledTimes(1);
     const [, params] = updateAgentDef.mock.calls[0] as unknown as [string, unknown];
     expect(params).toMatchObject({ id: "def-1", icon_color: null, icon_emoji: null });
