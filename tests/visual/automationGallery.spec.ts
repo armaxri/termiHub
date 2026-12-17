@@ -2034,7 +2034,14 @@ for (const viewport of WINDOWS) {
       test("schedules, a new one", async ({ page }) => {
         await bootSchedules(page, SCHEDULES);
         await newSchedule(page, "failed");
+        // The shared still-needed line, its names linked to their fields (#8085).
+        const stillNeeded = page.locator(id("schedule-editor-still-needed"));
+        await expect(stillNeeded).toHaveText(
+          "Still needed: a name, a connection, what happens if a connection is closed"
+        );
         await shot(page, "schedules--new", SCHEDULE_EDITOR);
+        await page.locator(id("schedule-editor-still-needed-ifClosed")).click();
+        await expect(page.locator(id("schedule-editor-closed-connect"))).toBeFocused();
         await page.locator(id("schedule-editor-save")).click({ force: true });
         await page.getByText("Choose what to do with a closed connection.").waitFor();
         await shot(page, "schedules--new-refused", SCHEDULE_EDITOR);

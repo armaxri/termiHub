@@ -2,8 +2,8 @@
 /**
  * Every editor says what Save still needs with the one shared line (#8080):
  * "Still needed: a name, host", built by `ui/stillNeeded.ts` and rendered with
- * links by `ui/StillNeededMessage.tsx`. The automation editor once said "To
- * save: …" in its own words, squeezed beside its buttons. This guard keeps a
+ * links by `ui/StillNeededMessage.tsx`. The automation and schedule editors
+ * once said "To save: …" in words of their own (#8085). This guard keeps a
  * second wording or a second rendering from coming back.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -40,14 +40,15 @@ const CATALOG = "i18n/catalog.ts";
 
 /**
  * Copy that still says "To save: …" in words of its own, as `file: catalog key`
- * or `file`. A ratchet: it only shrinks. The schedule editor's summary is #8085.
+ * or `file`. Empty since the schedule editor joined the shared line (#8085).
  */
-const OWN_WORDING_ALLOWED = ["i18n/catalog.ts: schedule.summary.toSave"];
+const OWN_WORDING_ALLOWED: string[] = [];
 
 /** The editors whose missing-fields line links each field to it. */
 const LINKED_EDITORS = [
   "components/ConnectionEditor/ConnectionEditor.tsx",
   "components/AutomationEditor/AutomationEditorDialog.tsx",
+  "components/Schedules/ScheduleEditorDialog.tsx",
 ];
 
 describe("every editor's still-needed line comes from the shared one (#8080)", () => {
