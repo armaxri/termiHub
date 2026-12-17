@@ -833,9 +833,10 @@ passphrase-locked file and restores it on any computer.
 - **Restore…** opens a backup and lets you pick, part by part, whether to restore it and whether
   to merge it with what you have or replace it. Replace removes what is not in the backup.
   Unless you turn it off, a restore first saves a safety copy of what it changes. After the
-  restart a notice offers **Undo restore**. Once that notice is closed, the same page lists the
-  safety copy with its date until it is deleted (at the next restore or after 30 days):
-  **Undo that restore…** puts your previous setup back and restarts termiHub, and **Delete
+  restart a notice says what was restored and until when you can undo it, with **Keep** and
+  **Undo restore**. Once that notice is closed, the same page lists the safety copy with its date
+  until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts your
+  previous setup back and restarts termiHub, **Show safety copy** opens its folder, and **Delete
   safety copy…** removes it.
 
 Imports from other tools, and import or export of single parts such as connections, are on
