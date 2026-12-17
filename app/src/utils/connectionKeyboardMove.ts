@@ -10,7 +10,11 @@
  * and dragging all end up in the same place.
  */
 import type { SavedConnection } from "@/types/connection";
-import { isMac } from "@/utils/platform";
+import {
+  neighbourReorderMove,
+  reorderShortcutDelta,
+  reorderShortcutHint,
+} from "@/hooks/useListReorder";
 
 /** The folder shape shared by local connection folders and agent folders. */
 export interface MoveTargetFolder {
@@ -66,7 +70,7 @@ export function connectionReorderIndices(
   const connection = siblingsSource.find((c) => c.id === connectionId);
   if (!connection) return null;
   const siblings = siblingsSource.filter((c) => c.folderId === connection.folderId);
-  return neighbourReorderIndices(connectionId, delta, siblings, allConnections);
+  return neighbourReorderMove(connectionId, delta, siblings, allConnections);
 }
 
 /**
@@ -85,45 +89,14 @@ export function agentReorderIndices(
   visibleAgents: readonly { id: string }[],
   allAgents: readonly { id: string }[]
 ): { oldIndex: number; newIndex: number } | null {
-  return neighbourReorderIndices(agentId, delta, visibleAgents, allAgents);
-}
-
-/** Shared core: swap `id` with its neighbour in `siblings`, as indices into `all`. */
-function neighbourReorderIndices(
-  id: string,
-  delta: -1 | 1,
-  siblings: readonly { id: string }[],
-  all: readonly { id: string }[]
-): { oldIndex: number; newIndex: number } | null {
-  const position = siblings.findIndex((item) => item.id === id);
-  if (position === -1) return null;
-  const neighbour = siblings[position + delta];
-  if (!neighbour) return null;
-  const oldIndex = all.findIndex((item) => item.id === id);
-  const newIndex = all.findIndex((item) => item.id === neighbour.id);
-  if (oldIndex === -1 || newIndex === -1) return null;
-  return { oldIndex, newIndex };
+  return neighbourReorderMove(agentId, delta, visibleAgents, allAgents);
 }
 
 /**
- * Whether a keydown is the "move this row" shortcut: Ctrl/Cmd+Shift+ArrowUp or
- * ArrowDown (no Alt). Returns the direction, or `null` for any other key.
+ * Whether a keydown is the "move this row" shortcut (Ctrl/Cmd+Shift+ArrowUp /
+ * ArrowDown): the one reorder key of every list (#7906).
  */
-export function moveShortcutDelta(event: {
-  key: string;
-  ctrlKey: boolean;
-  metaKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-}): -1 | 1 | null {
-  if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey) return null;
-  if (event.key === "ArrowUp") return -1;
-  if (event.key === "ArrowDown") return 1;
-  return null;
-}
+export const moveShortcutDelta = reorderShortcutDelta;
 
-/** Shortcut hint shown next to Move Up / Move Down (Cmd on macOS, Ctrl elsewhere). */
-export function moveShortcutHint(direction: "Up" | "Down"): string {
-  const arrow = direction === "Up" ? "\u2191" : "\u2193";
-  return isMac() ? `\u2318\u21e7${arrow}` : `Ctrl+Shift+${arrow}`;
-}
+/** Shortcut hint shown next to Move up / Move down (Cmd on macOS, Ctrl elsewhere). */
+export const moveShortcutHint = reorderShortcutHint;

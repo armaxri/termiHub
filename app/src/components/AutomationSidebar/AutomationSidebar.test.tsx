@@ -865,7 +865,8 @@ describe("row actions", () => {
   it("opens the same menu by right-click, … and Shift+F10, in the shared words (#7908)", async () => {
     await render();
     const entries = expectOneRowMenu(query("automation-item-macro-1")!);
-    expect(entries.map((e) => e.replace(/(Enter|F2|Delete)$/, ""))).toEqual([
+    const hint = /(Enter|F2|Delete|Ctrl\+Shift\+[↑↓]|⌘⇧[↑↓])$/;
+    expect(entries.map((e) => e.replace(hint, ""))).toEqual([
       "Run",
       "Run on…",
       "Schedule…",
@@ -876,6 +877,8 @@ describe("row actions", () => {
       "Duplicate",
       "New automation from this…",
       "Export…",
+      "Move up",
+      "Move down",
       "---",
       "Delete…",
     ]);

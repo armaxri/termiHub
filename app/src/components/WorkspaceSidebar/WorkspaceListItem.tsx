@@ -3,6 +3,7 @@ import { Play, Check } from "lucide-react";
 import {
   Button,
   DeleteMenuItem,
+  MoveMenuItems,
   DuplicateMenuItem,
   EditMenuItem,
   MenuItem,
@@ -14,6 +15,7 @@ import {
   type InlineRenameInputProps,
 } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
+import { useReorderRow } from "@/hooks/useListReorder";
 import { WorkspaceSummary } from "@/types/workspace";
 import { t, tf } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
@@ -62,7 +64,14 @@ interface WorkspaceListItemProps {
   rowProps?: React.HTMLAttributes<HTMLDivElement>;
   /** The inline rename field while the row is being renamed (#7908). */
   rename?: InlineRenameInputProps;
+  /** Move it one row up (`-1`) or down (`1`) in the user's order (#7906). */
+  onMove?: (workspaceId: string, delta: -1 | 1) => void;
+  /** Whether it can move up / down (the first / last row cannot). */
+  canMove?: (workspaceId: string, delta: -1 | 1) => boolean;
 }
+
+/** The drag type of a workspace row (#7906). */
+export const WORKSPACE_REORDER_TYPE = "workspace";
 
 export function WorkspaceListItem({
   workspace,
@@ -76,8 +85,17 @@ export function WorkspaceListItem({
   rowRef,
   rowProps,
   rename,
+  onMove,
+  canMove,
 }: WorkspaceListItemProps) {
   const id = workspace.id;
+  // The shared reorder row (#7906): drag it onto another workspace to put it
+  // there, as in Connections. Not while its name is being edited.
+  const reorder = useReorderRow({
+    id,
+    type: WORKSPACE_REORDER_TYPE,
+    disabled: rename !== undefined,
+  });
   // One item list for the right-click menu, "…" and Shift+F10 (#7908). Launch
   // stays on the row as its run control.
   const menu = (
@@ -95,6 +113,14 @@ export function WorkspaceListItem({
       <EditMenuItem onSelect={() => onEdit(id)} testId={`workspace-edit-${id}`} />
       <RenameMenuItem onSelect={() => onRename(id)} testId={`workspace-rename-${id}`} />
       <DuplicateMenuItem onSelect={() => onDuplicate(id)} testId={`workspace-duplicate-${id}`} />
+      {onMove && (
+        <MoveMenuItems
+          onMove={(delta) => onMove(id, delta)}
+          canMoveUp={canMove?.(id, -1) ?? true}
+          canMoveDown={canMove?.(id, 1) ?? true}
+          testIdOf={(d) => `workspace-move-${d}-${id}`}
+        />
+      )}
       <DeleteMenuItem onSelect={() => onDelete(id)} testId={`workspace-delete-${id}`} />
     </>
   );
@@ -109,6 +135,7 @@ export function WorkspaceListItem({
         <SidebarListItem
           ref={rowRef}
           {...rowProps}
+          reorder={reorder}
           rename={rename}
           className={active ? "workspace-list-item--active" : undefined}
           active={active}

@@ -6,6 +6,7 @@ import {
   DeleteMenuItem,
   EditMenuItem,
   MenuSeparator,
+  MoveMenuItems,
   RenameMenuItem,
   RowMenu,
   ShowInHistoryMenuItem,
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui";
 import type { FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import { SidebarListItem } from "@/components/SidebarListItem";
+import { useReorderRow } from "@/hooks/useListReorder";
 import { MiddleEllipsis } from "@/components/ServiceListItem/MiddleEllipsis";
 import { t, tf } from "@/i18n/catalog";
 import type { ScheduleView } from "@/types/schedule";
@@ -55,7 +57,14 @@ export interface ScheduleRowProps {
   rovingProps?: Omit<FlatRovingItemProps<HTMLDivElement>, "ref">;
   /** The inline rename field while the row is being renamed. */
   rename?: InlineRenameInputProps;
+  /** Move it one row up (`-1`) or down (`1`) in the user's order (#7906). */
+  onMove?: (delta: -1 | 1) => void;
+  /** Whether it can move up / down (the first / last row cannot). */
+  canMove?: (delta: -1 | 1) => boolean;
 }
+
+/** The drag type of a schedule row (#7906). */
+export const SCHEDULE_REORDER_TYPE = "schedule";
 
 /**
  * One schedule in the list (#6024). Unlike other rows it shows more than names:
@@ -83,9 +92,18 @@ export const ScheduleRow = forwardRef<HTMLDivElement, ScheduleRowProps>(function
     onDelete,
     rovingProps,
     rename,
+    onMove,
+    canMove,
   },
   ref
 ) {
+  // The shared reorder row (#7906): drag it onto another schedule to put it
+  // there, as in Connections. Not while its name is being edited.
+  const reorder = useReorderRow({
+    id: s.id,
+    type: SCHEDULE_REORDER_TYPE,
+    disabled: rename !== undefined,
+  });
   const state = scheduleState(s, paused, blocked !== null);
   const last = s.lastResult ? summarizeAttempt(s.lastResult) : null;
   const what = tf("schedule.row.what", { action, targets });
@@ -98,6 +116,14 @@ export const ScheduleRow = forwardRef<HTMLDivElement, ScheduleRowProps>(function
       <MenuSeparator />
       <EditMenuItem onSelect={onEdit} enterOpens testId={`schedule-menu-edit-${s.id}`} />
       <RenameMenuItem onSelect={onRename} testId={`schedule-menu-rename-${s.id}`} />
+      {onMove && (
+        <MoveMenuItems
+          onMove={onMove}
+          canMoveUp={canMove?.(-1) ?? true}
+          canMoveDown={canMove?.(1) ?? true}
+          testIdOf={(d) => `schedule-menu-move-${d}-${s.id}`}
+        />
+      )}
       <DeleteMenuItem onSelect={onDelete} testId={`schedule-menu-delete-${s.id}`} />
     </>
   );
@@ -112,6 +138,7 @@ export const ScheduleRow = forwardRef<HTMLDivElement, ScheduleRowProps>(function
         <SidebarListItem
           ref={ref}
           {...rovingProps}
+          reorder={reorder}
           rename={rename}
           testId={`schedule-item-${s.id}`}
           className={justSaved ? "automation-item--just-saved" : undefined}

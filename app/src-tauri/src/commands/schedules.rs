@@ -51,6 +51,19 @@ pub fn delete_schedule<R: Runtime>(
     Ok(())
 }
 
+/// Put the schedules in the given id order, the user's order in the sidebar
+/// (#7906).
+#[tauri::command]
+pub fn reorder_schedules<R: Runtime>(
+    schedule_ids: Vec<String>,
+    app: AppHandle<R>,
+    manager: State<'_, Arc<ScheduleManager>>,
+) -> Result<(), TerminalError> {
+    manager.reorder(&schedule_ids)?;
+    notify(&app);
+    Ok(())
+}
+
 /// Enable or disable a schedule. The first enable must pass `confirmed: true`
 /// (the user confirmed the hosts it sends input to).
 #[tauri::command]

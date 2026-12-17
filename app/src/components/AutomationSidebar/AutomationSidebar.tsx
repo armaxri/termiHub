@@ -24,7 +24,9 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { t, tf } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
 import { runBlockedReason } from "@/utils/runBlocked";
-import { AUTOMATION_JUST_SAVED_MS, AutomationRow } from "./AutomationRow";
+import { AUTOMATION_JUST_SAVED_MS, AUTOMATION_REORDER_TYPE, AutomationRow } from "./AutomationRow";
+import { useListMoves } from "@/hooks/useListReorder";
+import { ReorderList } from "@/components/ui/ReorderList";
 import type { AutomationRowActions } from "./AutomationRowMenu";
 import { HistorySection } from "./HistorySection";
 import { nextScheduledRun, summarizeRuns, triggerState } from "./automationRowInfo";
@@ -45,6 +47,9 @@ import { clock } from "@/utils/clock";
 const AUTOMATIONS_COMPACT_WIDTH = 240;
 
 const NO_TARGETS: never[] = [];
+
+/** An automation's name, for the move announcement. */
+const automationName = (automation: Automation) => automation.name;
 
 /**
  * The Automations sidebar (#5818, slice 6): the one place to find, run and
@@ -108,6 +113,17 @@ export function AutomationSidebar() {
   const setSchedulesOpen = useAutomationSections((s) => s.setSchedulesOpen);
 
   const { query, setQuery, filtered } = useListFilter(automations, nameDescriptionTagsFields);
+  // The user's order (#7906): drag, the move keys and the menu's Move up /
+  // down, the same as in Connections. A search keeps the order and moves
+  // among the rows it shows.
+  const allAutomations = useAppStore((s) => s.automations);
+  const reorderAutomations = useAppStore((s) => s.reorderAutomations);
+  const moves = useListMoves({
+    visible: filtered,
+    all: allAutomations,
+    reorder: reorderAutomations,
+    nameOf: automationName,
+  });
   // The names the list shows side by side: each is cut against them (#6461).
   const automationNames = useSiblingNames(filtered.map((a) => a.name));
   // The search sits above the list's header (#7904); searching a closed list
@@ -245,9 +261,12 @@ export function AutomationSidebar() {
         const automation = automations.find((a) => a.id === id);
         if (automation) requestDelete({ id: automation.id, name: automation.name });
       },
+      onMove: moves.moveBy,
+      canMove: moves.canMoveBy,
     }),
     [
       automations,
+      moves,
       duplicateAutomation,
       edit,
       exportOne,
@@ -293,6 +312,7 @@ export function AutomationSidebar() {
     {
       onRename: (automation) => startRename(automation.id),
       onDelete: (automation) => actions.onDelete(automation.id),
+      onMove: (automation, delta) => moves.moveBy(automation.id, delta),
     }
   );
   const handleListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -455,32 +475,39 @@ export function AutomationSidebar() {
           aria-label="Automations"
           onKeyDown={handleListKeyDown}
         >
-          {filtered.map((automation, index) => (
-            <AutomationRow
-              key={automation.id}
-              automation={automation}
-              targets={running.get(automation.id) ?? NO_TARGETS}
-              runs={runSummaries.get(automation.id)}
-              runTarget={runTarget}
-              compact={compact}
-              connectionName={connectionName}
-              resolve={resolve}
-              blocked={runBlockedReason(automation, resolve, localSwitches)}
-              nextRun={nextScheduledRun(
-                automation.id,
-                schedules,
-                schedulesPaused,
-                blockedShort,
-                triggerState(automation, { connectionName, resolve })?.on === false
-              )}
-              onSetTriggers={(id, on) => void handleSetTriggers(id, on)}
-              actions={actions}
-              justSaved={justSaved?.id === automation.id}
-              rowProps={nav.getItemProps(index)}
-              rename={renaming.fieldFor(automation.id, automation.name)}
-              siblingNames={automationNames}
-            />
-          ))}
+          <ReorderList
+            type={AUTOMATION_REORDER_TYPE}
+            items={allAutomations}
+            onReorder={moves.onReorder}
+            nameOf={(id) => allAutomations.find((a) => a.id === id)?.name ?? id}
+          >
+            {filtered.map((automation, index) => (
+              <AutomationRow
+                key={automation.id}
+                automation={automation}
+                targets={running.get(automation.id) ?? NO_TARGETS}
+                runs={runSummaries.get(automation.id)}
+                runTarget={runTarget}
+                compact={compact}
+                connectionName={connectionName}
+                resolve={resolve}
+                blocked={runBlockedReason(automation, resolve, localSwitches)}
+                nextRun={nextScheduledRun(
+                  automation.id,
+                  schedules,
+                  schedulesPaused,
+                  blockedShort,
+                  triggerState(automation, { connectionName, resolve })?.on === false
+                )}
+                onSetTriggers={(id, on) => void handleSetTriggers(id, on)}
+                actions={actions}
+                justSaved={justSaved?.id === automation.id}
+                rowProps={nav.getItemProps(index)}
+                rename={renaming.fieldFor(automation.id, automation.name)}
+                siblingNames={automationNames}
+              />
+            ))}
+          </ReorderList>
         </div>
       )}
       <SchedulesSection collapse={{ expanded: schedulesOpen, onChange: setSchedulesOpen }} />

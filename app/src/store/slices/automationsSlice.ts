@@ -8,6 +8,7 @@ import {
   importAutomation as apiImportAutomation,
   listAutomationRuns as apiListAutomationRuns,
   listAutomations as apiListAutomations,
+  reorderAutomations as apiReorderAutomations,
   saveAutomation as apiSaveAutomation,
 } from "@/services/automationApi";
 import {
@@ -25,6 +26,7 @@ import { newId } from "@/services/transport/ids";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 
+import { reorderAndPersist } from "@/store/listReorder";
 import type { AppState } from "../appStore";
 import { getActiveTab } from "../layoutHelpers";
 import { syncWorkflowOutputTriggers } from "../workflowSessionTriggers";
@@ -66,6 +68,11 @@ export interface AutomationsSlice {
   saveAutomationToBackend: (automation: Automation) => Promise<Automation>;
   /** Delete an automation; the store changes only after the backend delete resolves. */
   deleteAutomationFromBackend: (automationId: string) => Promise<void>;
+  /**
+   * Move an automation in the user's order and store it (#7906). New ones are
+   * added at the end; a search keeps the order.
+   */
+  reorderAutomations: (oldIndex: number, newIndex: number) => Promise<void>;
   /**
    * Find an automation to run by id. A miss in the local library (another
    * window created it moments ago) asks the backend once and reloads the
@@ -156,6 +163,17 @@ export const createAutomationsSlice: StateCreator<AppState, [], [], AutomationsS
       await apiDeleteAutomation(automationId);
       applyLibrary(get().automations.filter((a) => a.id !== automationId));
     },
+
+    reorderAutomations: (oldIndex, newIndex) =>
+      reorderAndPersist(
+        {
+          current: () => get().automations,
+          apply: applyLibrary,
+          persist: apiReorderAutomations,
+          thing: "automation",
+        },
+        { oldIndex, newIndex }
+      ),
 
     fetchAutomationForRun: async (automationId) => {
       const local = automationForRun(get(), automationId);

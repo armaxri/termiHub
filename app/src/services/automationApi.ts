@@ -41,6 +41,11 @@ export async function importAutomation(
   return await invoke<Automation>("import_automation", { automation, replace });
 }
 
+/** Store the automations in this id order, the user's order (#7906). */
+export async function reorderAutomations(automationIds: string[]): Promise<void> {
+  await invoke("reorder_automations", { automationIds });
+}
+
 /** Delete an automation by id. */
 export async function deleteAutomation(automationId: string): Promise<void> {
   await invoke("delete_automation", { automationId });

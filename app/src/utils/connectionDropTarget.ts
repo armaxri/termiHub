@@ -4,6 +4,7 @@
  * root / folder / reorder decision can be unit-tested without dnd-kit.
  */
 import type { SavedConnection } from "@/types/connection";
+import { dropReorderMove } from "@/hooks/useListReorder";
 
 /** The drop target as dnd-kit reports it (`over.id` + `over.data.current`). */
 export interface ConnectionDropOver {
@@ -61,12 +62,9 @@ export function resolveConnectionDrop(ctx: ConnectionDropContext): ConnectionDro
     const targetConn = over.connection;
     if (targetConn.id === dragged.id) return { kind: "clear" };
     if (!isMultiDrag && dragged.folderId === targetConn.folderId) {
-      const oldIndex = allConnections.findIndex((c) => c.id === dragged.id);
-      const newIndex = allConnections.findIndex((c) => c.id === targetConn.id);
-      if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
-        return { kind: "reorder", oldIndex, newIndex };
-      }
-      return { kind: "clear" };
+      // The shared reorder move (#7906), as every reorderable list computes it.
+      const move = dropReorderMove(allConnections, dragged.id, targetConn.id);
+      return move ? { kind: "reorder", ...move } : { kind: "clear" };
     }
     targetFolderId = targetConn.folderId;
   }

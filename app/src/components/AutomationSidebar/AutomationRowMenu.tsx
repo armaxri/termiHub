@@ -6,6 +6,7 @@ import {
   EditMenuItem,
   MenuItem,
   MenuSeparator,
+  MoveMenuItems,
   RenameMenuItem,
   ShowInHistoryMenuItem,
 } from "@/components/ui";
@@ -35,6 +36,10 @@ export interface AutomationRowActions {
   onExport: (automationId: string) => void;
   /** Ask, then delete it. */
   onDelete: (automationId: string) => void;
+  /** Move it one row up (`-1`) or down (`1`) in the user's order (#7906). */
+  onMove: (automationId: string, delta: -1 | 1) => void;
+  /** Whether it can move up / down (the first / last row cannot). */
+  canMove: (automationId: string, delta: -1 | 1) => boolean;
 }
 
 interface AutomationRowMenuProps {
@@ -127,6 +132,12 @@ export function AutomationRowMenu({
       >
         Export…
       </MenuItem>
+      <MoveMenuItems
+        onMove={(delta) => actions.onMove(id, delta)}
+        canMoveUp={actions.canMove(id, -1)}
+        canMoveDown={actions.canMove(id, 1)}
+        testIdOf={(d) => `automation-menu-move-${d}-${id}`}
+      />
       <DeleteMenuItem
         onSelect={() => actions.onDelete(id)}
         testId={`automation-menu-delete-${id}`}

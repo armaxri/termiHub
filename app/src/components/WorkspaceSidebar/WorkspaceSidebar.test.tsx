@@ -186,12 +186,16 @@ describe("WorkspaceSidebar", () => {
 
     expect(query("workspace-launch-ws-1")).not.toBeNull();
     const entries = expectOneRowMenu(query("workspace-item-ws-1")!);
-    expect(entries.map((e) => e.replace(/(Enter|F2|Delete)$/, ""))).toEqual([
+    expect(
+      entries.map((e) => e.replace(/(Enter|F2|Delete|Ctrl\+Shift\+[↑↓]|⌘⇧[↑↓])$/, ""))
+    ).toEqual([
       "Launch",
       "---",
       "Edit…",
       "Rename",
       "Duplicate",
+      "Move up",
+      "Move down",
       "---",
       "Delete…",
     ]);

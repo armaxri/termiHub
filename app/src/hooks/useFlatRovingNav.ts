@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { reorderKeyShortcuts, reorderShortcutDelta } from "./useListReorder";
 import { useRovingListNav } from "./useRovingListNav";
 import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 
@@ -37,6 +38,12 @@ export interface FlatRowKeyActions<T> {
   onRename?: (item: T, index: number, row: HTMLElement) => void;
   /** Start the item's delete flow (Delete / Backspace). Omit where it cannot be deleted. */
   onDelete?: (item: T, index: number, row: HTMLElement) => void;
+  /**
+   * Move the item one row up (`-1`) or down (`1`): Ctrl/Cmd+Shift+ArrowUp/Down,
+   * the shared reorder keys (#7906). Omit in a list without a user order. The
+   * moved row keeps focus.
+   */
+  onMove?: (item: T, delta: -1 | 1) => void;
 }
 
 /** Public surface of {@link useFlatRovingNav}. */
@@ -88,6 +95,16 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
   actionsRef.current = actions;
   const canRename = actions.onRename !== undefined;
   const canDelete = actions.onDelete !== undefined;
+  const canMove = actions.onMove !== undefined;
+  // The row a move left focus for: it keeps focus at its new place once the
+  // re-ordered list renders.
+  const refocusIndexRef = useRef<number | null>(null);
+  useEffect(() => {
+    const index = refocusIndexRef.current;
+    if (index === null) return;
+    refocusIndexRef.current = null;
+    focusRow(index);
+  }, [items, focusRow]);
 
   // A flat single-select list uses none of the tree/multi-select callbacks;
   // only Enter activation is meaningful here.
@@ -124,6 +141,16 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
           target
         );
         if (handled) return;
+        const delta = actionsRef.current.onMove ? reorderShortcutDelta(e) : null;
+        if (delta !== null) {
+          e.preventDefault();
+          e.stopPropagation();
+          const next = index + delta;
+          if (next < 0 || next >= items.length) return;
+          refocusIndexRef.current = next;
+          actionsRef.current.onMove?.(item, delta);
+          return;
+        }
       }
       // Backspace is a delete key here, never "go up": a flat list has no parent.
       if (e.key === "Backspace") return;
@@ -142,10 +169,15 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
       onFocus: () => setActiveIndex(index),
       role: "treeitem",
       "aria-level": 1,
-      "aria-keyshortcuts": treeRowKeyShortcuts({ rename: canRename, delete: canDelete }),
+      "aria-keyshortcuts": [
+        treeRowKeyShortcuts({ rename: canRename, delete: canDelete }),
+        canMove ? reorderKeyShortcuts() : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
       "data-roving-index": index,
     }),
-    [getRowRef, activeIndex, setActiveIndex, canRename, canDelete]
+    [getRowRef, activeIndex, setActiveIndex, canRename, canDelete, canMove]
   );
 
   return { activeIndex, onKeyDown, getItemProps, focusRow };
