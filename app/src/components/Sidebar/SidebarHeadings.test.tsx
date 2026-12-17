@@ -14,7 +14,6 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { checkA11y } from "@/test/axe";
 import { withTooltip } from "@/test/tooltip";
-import { SidebarGroupHeader } from "./SidebarGroupHeader";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { NetworkToolsSidebar } from "@/components/NetworkTools/NetworkToolsSidebar";
 import { PluginManagerView } from "@/components/Plugins/PluginManagerView";
@@ -62,33 +61,40 @@ afterEach(() => {
   container.remove();
 });
 
-describe("SidebarGroupHeader heading (#6598)", () => {
+describe("SidebarSectionHeader with a hint and actions (#6598, #7904)", () => {
   for (const arrayActions of [false, true]) {
     it(`is an h3 around the toggle (${arrayActions ? "responsive" : "plain"} actions)`, () => {
       act(() =>
         root.render(
           withTooltip(
-            <SidebarGroupHeader
+            <SidebarSectionHeader
               title="Saved"
-              expanded
-              onToggle={() => {}}
+              collapse={{
+                expanded: true,
+                onToggle: () => {},
+                controls: "saved",
+                testId: "connection-list-group-toggle",
+              }}
               actions={
-                arrayActions
-                  ? [{ id: "new", label: "New", icon: null, onClick: () => {} }]
-                  : undefined
+                arrayActions ? (
+                  [{ id: "new", label: "New", icon: null, onClick: () => {} }]
+                ) : (
+                  <button type="button">New</button>
+                )
               }
               hint="Connections saved on this computer"
-              headerTestId="sidebar-group-header-connections"
-              toggleTestId="connection-list-group-toggle"
+              data-testid="sidebar-group-header-connections"
             />
           )
         )
       );
       const heading = container.querySelector("h3");
       expect(heading?.textContent).toContain("Saved");
+      expect(heading?.textContent).not.toContain("New");
       const toggle = heading?.querySelector('[data-testid="connection-list-group-toggle"]');
       expect(toggle?.tagName).toBe("BUTTON");
       expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+      expect(toggle?.getAttribute("aria-description")).toBe("Connections saved on this computer");
       expect(
         container.querySelector('[data-testid="sidebar-group-header-connections"]')
       ).not.toBeNull();
@@ -100,7 +106,10 @@ describe("SidebarGroupHeader heading (#6598)", () => {
       root.render(
         <aside aria-label="Connections">
           <h2>Connections</h2>
-          <SidebarGroupHeader title="Saved" expanded={false} onToggle={() => {}} />
+          <SidebarSectionHeader
+            title="Saved"
+            collapse={{ expanded: false, onToggle: () => {}, controls: "saved" }}
+          />
         </aside>
       )
     );
@@ -172,7 +181,9 @@ describe("NetworkToolsSidebar section titles (#6626)", () => {
     const refresh = container.querySelector('[data-testid="network-refresh-monitors"]');
     expect(refresh).not.toBeNull();
     expect(refresh?.closest("h3")).toBeNull();
-    expect(container.querySelectorAll(".network-sidebar__section-title")).toHaveLength(3);
+    expect(
+      container.querySelectorAll(".network-sidebar__section > .sidebar-section-header")
+    ).toHaveLength(3);
   });
 
   it("has no axe violations", async () => {
@@ -215,9 +226,9 @@ describe("PluginManagerView section title (#6626)", () => {
     );
   }
 
-  it("is an h3 that keeps its class", async () => {
+  it("is the one section header's h3", async () => {
     await renderView();
-    const heading = container.querySelector("h3.plugin-manager__sep");
+    const heading = container.querySelector('[data-testid="plugin-installed-header"] h3');
     expect(heading?.textContent).toBe("Installed (1)");
   });
 
