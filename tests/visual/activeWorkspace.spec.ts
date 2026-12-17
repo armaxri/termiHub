@@ -1,6 +1,6 @@
 /**
  * The active workspace (#6523) in the rendered app: its sidebar row is marked
- * (accent bar, "Active", `aria-current`), the status bar names it with the
+ * ("Active", `aria-current`), the status bar names it with the
  * settings it overrides, and the toolbar offers "Update" beside "Save as new".
  * Gallery state "workspace active": shots land in
  * `test-results/screens/active-workspace/`.
@@ -82,9 +82,10 @@ for (const viewport of [
       await marker.evaluate((el) => el.scrollWidth <= Math.ceil(el.getBoundingClientRect().width))
     ).toBe(true);
 
-    // The accent bar: an inset shadow on the leading edge.
+    // "Active" is a marker, not a second selection style (#7905): no accent
+    // bar on the row's leading edge.
     const shadow = await active.evaluate((el) => getComputedStyle(el).boxShadow);
-    expect(shadow).toMatch(/inset/);
+    expect(shadow).not.toMatch(/inset/);
 
     // The status bar names it, with what it overrides (at the wide window the
     // whole item fits; at the minimum one it may shorten or fold into "+N").
