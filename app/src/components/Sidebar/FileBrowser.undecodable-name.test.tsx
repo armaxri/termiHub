@@ -91,17 +91,24 @@ describe("FileMenuItems — name that is not valid UTF-8 (#7735)", () => {
     expect(onContextAction).toHaveBeenCalledWith(expect.anything(), "copyName");
   });
 
-  it("enables download, rename and delete when the entry has a raw path (#7824)", () => {
+  it("enables every action that works by the raw path (#7824, #7842)", () => {
     const onContextAction = renderMenu({ ...base, undecodableName: true, rawPath: "Y2Fm6S50eHQ" });
-    expect(note()?.textContent).toContain("You can download, rename or delete it");
-    const actionable = ["download", "rename", "delete"];
+    expect(note()?.textContent).toContain("its path can't be copied");
+    const textOnly = ["vscode", "copy-path", "symlink"];
     for (const id of ADDRESSING) {
       const disabled = item(id)?.getAttribute("data-disabled");
-      if (actionable.includes(id)) expect(disabled, id).toBeNull();
-      else expect(disabled, id).not.toBeNull();
+      if (textOnly.includes(id)) expect(disabled, id).not.toBeNull();
+      else expect(disabled, id).toBeNull();
     }
-    act(() => item("rename")!.click());
-    expect(onContextAction).toHaveBeenCalledWith(expect.anything(), "rename");
+    act(() => item("edit")!.click());
+    expect(onContextAction).toHaveBeenCalledWith(expect.anything(), "edit");
+  });
+
+  it("explains the limits on an item inside a raw folder (#7842)", () => {
+    renderMenu({ ...base, name: "notes.txt", path: "\u0000raw:L2Mv6S9ub3Rlcy50eHQ" });
+    expect(note()?.textContent).toContain("A folder above this item");
+    expect(item("copy-path")?.getAttribute("data-disabled")).not.toBeNull();
+    expect(item("copy")?.getAttribute("data-disabled")).toBeNull();
   });
 
   it("leaves a real name with U+FFFD alone when it is not flagged", () => {

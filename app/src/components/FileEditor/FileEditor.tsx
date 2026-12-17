@@ -1,3 +1,4 @@
+import { displayAddress } from "@/utils/rawPath";
 import { useState, useEffect, useRef, useCallback, useId, useMemo } from "react";
 import Editor, { loader } from "@monaco-editor/react";
 // Before any editor exists: route Monaco workers to bundled files, not data: URLs (#3632).
@@ -1865,8 +1866,9 @@ export function FileEditor({
               Unsaved
             </span>
           )}
-          <span className="file-editor__filepath" title={effectivePath}>
-            {effectivePath}
+          {/* A path that is not valid UTF-8 shows as its lossy text (#7842). */}
+          <span className="file-editor__filepath" title={displayAddress(effectivePath)}>
+            {displayAddress(effectivePath)}
           </span>
         </div>
         {offerEditWithSudo ? (

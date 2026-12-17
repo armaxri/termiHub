@@ -1,6 +1,7 @@
 import type { FileEntry } from "@/types/connection";
 import type { FileClipboard } from "@/store/appStore";
 import { normalizeDirPath, parentDir } from "@/utils/paths";
+import { entryNameKey, isRawAddress, pathBytes } from "@/utils/rawPath";
 import { errorMessage } from "@/utils/errorMessage";
 import { fileOpFailureKind } from "@/utils/fileOpError";
 import { isMac, isWindows } from "@/utils/platform";
@@ -30,11 +31,23 @@ export type FileDropPlan =
 
 /** True when `dir` is `entryPath` itself or lies somewhere beneath it. */
 export function isSameOrDescendant(entryPath: string, dir: string): boolean {
+  // A raw address (#7842) is compared on its bytes, written out lossily is
+  // not enough: two raw names can share their lossy text.
+  if (isRawAddress(entryPath) || isRawAddress(dir)) {
+    return isSameOrDescendantBytes(pathBytes(entryPath), pathBytes(dir));
+  }
   const src = normalizeDirPath(entryPath);
   const dest = normalizeDirPath(dir);
   if (dest === src) return true;
   const prefix = src.endsWith("/") ? src : `${src}/`;
   return dest.startsWith(prefix);
+}
+
+/** Whether the folder `dest` is `src` or below it, both given as bytes. */
+function isSameOrDescendantBytes(src: Uint8Array, dest: Uint8Array): boolean {
+  if (dest.length < src.length) return false;
+  for (let i = 0; i < src.length; i++) if (src[i] !== dest[i]) return false;
+  return dest.length === src.length || src[src.length - 1] === 0x2f || dest[src.length] === 0x2f;
 }
 
 /**
@@ -100,18 +113,30 @@ export function foldFileName(name: string): string {
 }
 
 /**
+ * The key `name` is compared by: folded on a case-insensitive destination,
+ * except a name that is not valid UTF-8, which only its own bytes match
+ * (#7842).
+ */
+function compareKey(name: string, ignoreCase: boolean): string {
+  return ignoreCase && !isRawAddress(name) ? foldFileName(name) : name;
+}
+
+/**
  * Entries whose name already exists among `existingNames` in the destination.
  * With `ignoreCase` (a case-insensitive destination) a name that differs only
  * in case or normalization counts too: writing it would replace that entry.
+ * Names are compared as {@link entryNameKey} gives them, so a name that is not
+ * valid UTF-8 never matches the sibling named by its lossy text (#7842).
  */
 export function findNameConflicts(
   entries: FileEntry[],
   existingNames: Iterable<string>,
   ignoreCase = false
 ): string[] {
-  const key = ignoreCase ? foldFileName : (name: string) => name;
-  const existing = new Set(Array.from(existingNames, key));
-  return entries.filter((e) => existing.has(key(e.name))).map((e) => e.name);
+  const existing = new Set(Array.from(existingNames, (n) => compareKey(n, ignoreCase)));
+  return entries
+    .filter((e) => existing.has(compareKey(entryNameKey(e), ignoreCase)))
+    .map((e) => e.name);
 }
 
 /**
@@ -129,7 +154,8 @@ export function caseVariantNames(
   const folded = new Map(names.map((n) => [foldFileName(n), n]));
   const variants: Record<string, string> = {};
   for (const entry of entries) {
-    if (exact.has(entry.name)) continue;
+    // A name that is not valid UTF-8 has no other spelling (#7842).
+    if (isRawAddress(entryNameKey(entry)) || exact.has(entry.name)) continue;
     const existing = folded.get(foldFileName(entry.name));
     if (existing !== undefined) variants[entry.path] = existing;
   }

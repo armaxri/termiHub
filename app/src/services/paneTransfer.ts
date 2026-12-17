@@ -47,6 +47,7 @@ import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import type { FileEntry } from "@/types/connection";
 import { fileOpFailureKind } from "@/utils/fileOpError";
 import { joinPath } from "@/utils/paths";
+import { isRawAddress } from "@/utils/rawPath";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 
 /** Which pane of the transfer view. */
@@ -146,7 +147,9 @@ export async function uploadLocalFile(
   overwrite: boolean,
   onRegistered?: (transferId: string) => void
 ): Promise<boolean> {
-  if (remote.queueCapable) {
+  // The transfer queue keeps text paths, so a local path that is not valid
+  // UTF-8 (#7842) takes the backend's direct byte copy.
+  if (remote.queueCapable && !isRawAddress(localPath)) {
     await startQueuedUpload(remote.sessionId, localPath, remotePath, overwrite, onRegistered);
     return true;
   }
@@ -168,7 +171,8 @@ export async function downloadToLocal(
   onRegistered?: (transferId: string) => void
 ): Promise<boolean> {
   const { sessionId, queueCapable } = remote;
-  if (queueCapable) {
+  // As for an upload: a local raw address copies directly (#7842).
+  if (queueCapable && !isRawAddress(localPath)) {
     await startQueuedDownload(sessionId, remotePath, localPath, overwrite, onRegistered);
     return true;
   }

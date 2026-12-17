@@ -1,29 +1,28 @@
 import { MenuLabel, MenuSeparator } from "@/components/ui";
-import { undecodableNameExplanation } from "@/utils/undecodableName";
+import type { FileEntry } from "@/types/connection";
+import {
+  isRawAddressed,
+  isUndecodableEntry,
+  undecodableNameExplanation,
+} from "@/utils/undecodableName";
 
 /** Props for {@link UndecodableNameMenuNote}. */
 export interface UndecodableNameMenuNoteProps {
-  /** Whether the menu's entry has a name that is not valid UTF-8. */
-  undecodable: boolean;
-  /** Whether the entry has a raw path, so some actions still work (#7824). */
-  actionable?: boolean;
+  /** The menu's entry. */
+  entry: Pick<FileEntry, "undecodableName" | "rawPath" | "path">;
 }
 
 /**
  * The first line of a row menu whose entry has a name that is not valid
- * UTF-8 (#7735): it says once why the actions below are disabled, and which
- * still work when the entry has a raw path (#7824). Renders
- * nothing for any other entry.
+ * UTF-8 (#7735), or sits in a folder of such a name (#7842): it says once
+ * why some actions below are disabled. Renders nothing for any other entry.
  */
-export function UndecodableNameMenuNote({
-  undecodable,
-  actionable = false,
-}: UndecodableNameMenuNoteProps) {
-  if (!undecodable) return null;
+export function UndecodableNameMenuNote({ entry }: UndecodableNameMenuNoteProps) {
+  if (!isUndecodableEntry(entry) && !isRawAddressed(entry)) return null;
   return (
     <>
       <MenuLabel className="ui-menu__label--note" data-testid="undecodable-name-menu-note">
-        {undecodableNameExplanation(actionable)}
+        {undecodableNameExplanation(entry)}
       </MenuLabel>
       <MenuSeparator />
     </>
