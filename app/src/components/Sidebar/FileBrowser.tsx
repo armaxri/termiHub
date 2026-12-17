@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect, useRef, useMemo } from "react";
+import { useCallback, useState, useEffect, useRef, useMemo, useId } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import {
@@ -122,6 +122,7 @@ import {
   entryAddress,
   isUndecodableEntry,
   refuseUndecodable,
+  suggestValidName,
   undecodableBlocks,
   undecodableNameExplanation,
 } from "@/utils/undecodableName";
@@ -564,6 +565,11 @@ function FileEntryIcon({ entry }: { entry: FileEntry }) {
  * are presentational, so a text box inside either is invalid ARIA. While the
  * rename runs, the row's option is simply not rendered and this labelled text
  * box takes its place visually.
+ *
+ * A name that is not valid UTF-8 (#7868) starts on a suggested valid name
+ * (each U+FFFD run as `_`, selected) with a line that says so. Its shown
+ * name is not its real name, so submitting it keeps the editor open and says
+ * why instead of closing without a word.
  */
 function RenameRow({
   entry,
@@ -577,6 +583,10 @@ function RenameRow({
   onSubmit: (entry: FileEntry, newName: string) => void;
   onCancel: () => void;
 }) {
+  const undecodable = isUndecodableEntry(entry);
+  const suggestion = undecodable ? suggestValidName(entry.name) : null;
+  const [shownNameRefused, setShownNameRefused] = useState(false);
+  const hintId = useId();
   return (
     <div
       className="file-browser__row-wrapper file-browser__row-wrapper--renaming"
@@ -586,14 +596,22 @@ function RenameRow({
         <FileEntryIcon entry={entry} />
         <Input
           size="sm"
-          defaultValue={entry.name}
+          defaultValue={suggestion ? suggestion.name : entry.name}
           autoFocus
           spellCheck={false}
           data-testid="file-row-rename-input"
           aria-label={`Rename ${entry.name}`}
+          aria-describedby={suggestion ? hintId : undefined}
+          error={shownNameRefused}
+          onChange={() => setShownNameRefused(false)}
           onFocus={(e) => {
-            // Pre-select the base name, preserving the extension.
-            e.currentTarget.setSelectionRange(0, baseNameSelectionEnd(entry.name));
+            // Pre-select the base name, preserving the extension; for a
+            // suggested name, the characters that replaced U+FFFD.
+            if (suggestion) {
+              e.currentTarget.setSelectionRange(suggestion.selectionStart, suggestion.selectionEnd);
+            } else {
+              e.currentTarget.setSelectionRange(0, baseNameSelectionEnd(entry.name));
+            }
           }}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
@@ -604,6 +622,10 @@ function RenameRow({
             if (isImeComposing(e)) return;
             if (e.key === "Enter") {
               e.preventDefault();
+              if (undecodable && e.currentTarget.value.trim() === entry.name) {
+                setShownNameRefused(true);
+                return;
+              }
               onSubmit(entry, e.currentTarget.value);
             } else if (e.key === "Escape") {
               e.preventDefault();
@@ -612,6 +634,20 @@ function RenameRow({
           }}
         />
       </div>
+      {suggestion && (
+        <div
+          id={hintId}
+          className={`file-browser__rename-hint${shownNameRefused ? " file-browser__rename-hint--error" : ""}`}
+          data-testid="file-row-rename-hint"
+          aria-live="polite"
+        >
+          {t(
+            shownNameRefused
+              ? "files.undecodableName.rename.unchanged"
+              : "files.undecodableName.rename.hint"
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -20,7 +20,8 @@
  */
 
 import { toast } from "@/components/ui";
-import { isRawAddress, rawAddress } from "@/utils/rawPath";
+import { isRawAddress, rawAddress, rawCrumbs, REPLACEMENT_CHARACTER } from "@/utils/rawPath";
+import { baseNameSelectionEnd } from "@/utils/fileNameSelection";
 import { t, tf } from "@/i18n/catalog";
 import type { FileEntry } from "@/types/connection";
 
@@ -98,11 +99,65 @@ export function undecodableNameExplanation(
   if (!entry || !isRawAddressed({ rawPath: entry.rawPath, path: entry.path ?? "" })) {
     return t("files.undecodableName.explanation");
   }
-  return t(
-    isUndecodableEntry(entry)
-      ? "files.undecodableName.explanation.actionable"
-      : "files.undecodableName.explanation.inFolder"
-  );
+  if (isUndecodableEntry(entry)) return t("files.undecodableName.explanation.actionable");
+  const folder = firstRawFolder(entry.rawPath ? rawAddress(entry.rawPath) : (entry.path ?? ""));
+  return folder
+    ? tf("files.undecodableName.explanation.inFolder.named", { folder: folder.label })
+    : t("files.undecodableName.explanation.inFolder");
+}
+
+/**
+ * The first segment of the raw address `path` whose name is not valid UTF-8,
+ * shown as text, and whether it is `path`'s last segment (#7868): the folder
+ * to rename so the actions that hand the path on as text work again. `null`
+ * when `path` is not a raw address.
+ */
+function firstRawFolder(path: string): { label: string; isLast: boolean } | null {
+  const crumbs = rawCrumbs(path);
+  if (!crumbs) return null;
+  const index = crumbs.findIndex((crumb) => isRawAddress(crumb.path));
+  if (index < 0) return null;
+  return { label: crumbs[index].label, isLast: index === crumbs.length - 1 };
+}
+
+/** A valid name to suggest for one that is not valid UTF-8, and what to select. */
+export interface SuggestedName {
+  /** The shown name with each run of U+FFFD replaced by `_`. */
+  name: string;
+  /** Where the selection starts: the first replacement, or 0. */
+  selectionStart: number;
+  /** Where it ends: after the last replacement, or the base name's end. */
+  selectionEnd: number;
+}
+
+/**
+ * The name an inline rename of a name that is not valid UTF-8 starts on
+ * (#7868): its shown text with each run of U+FFFD (which stands for bytes
+ * that are not valid UTF-8) replaced by `_`, the replacements selected so
+ * typing replaces them. Accepting it gives the entry a valid name. A name
+ * without U+FFFD is kept, its base name selected as for any rename.
+ */
+export function suggestValidName(shown: string): SuggestedName {
+  let name = "";
+  let selectionStart = -1;
+  let selectionEnd = -1;
+  let inRun = false;
+  for (const ch of shown) {
+    if (ch === REPLACEMENT_CHARACTER) {
+      if (!inRun) {
+        if (selectionStart < 0) selectionStart = name.length;
+        name += "_";
+        selectionEnd = name.length;
+      }
+      inRun = true;
+    } else {
+      name += ch;
+      inRun = false;
+    }
+  }
+  if (selectionStart < 0)
+    return { name, selectionStart: 0, selectionEnd: baseNameSelectionEnd(name) };
+  return { name, selectionStart, selectionEnd };
 }
 
 /**
@@ -130,7 +185,16 @@ export function refuseUndecodable(entries: readonly FileEntry[], action: string)
  * text (Copy path, the file manager, VS Code, cd the terminal here) are
  * disabled, or `null` when they are not: the folder is addressed by its raw
  * bytes because its own name or one above it is not valid UTF-8 (#7852).
+ * The reason names that folder and says renaming it fixes this (#7868).
  */
 export function currentFolderTextPathUnavailable(currentPath: string): string | null {
-  return isRawAddress(currentPath) ? t("files.undecodableName.explanation.currentFolder") : null;
+  if (!isRawAddress(currentPath)) return null;
+  const folder = firstRawFolder(currentPath);
+  if (!folder) return t("files.undecodableName.explanation.currentFolder");
+  return tf(
+    folder.isLast
+      ? "files.undecodableName.explanation.currentFolder.self"
+      : "files.undecodableName.explanation.currentFolder.above",
+    { folder: folder.label }
+  );
 }

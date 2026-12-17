@@ -94,7 +94,9 @@ describe("RemoteNameGuard — raw names between this computer and an agent", () 
     setUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
     expect(RemoteNameGuard.forLocalDestination().accept(raw)).toBe(false);
     setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-    expect(() => RemoteNameGuard.forLocalDestination().require(raw)).toThrow(/not valid text/);
+    expect(() => RemoteNameGuard.forLocalDestination().require(raw)).toThrow(
+      /can't hold a name that isn't valid text/
+    );
     vi.restoreAllMocks();
   });
 
@@ -160,7 +162,7 @@ describe("RemoteNameGuard — a raw name copied onto this Mac (#7868)", () => {
     } catch (err) {
       message = (err as Error).message;
     }
-    expect(message).toContain("This computer can't hold a name that isn't valid text (UTF-8)");
+    expect(message).toContain("this computer can't hold a name that isn't valid text (UTF-8)");
     expect(message).toContain("Download");
     expect(message).not.toContain("its system");
     vi.restoreAllMocks();

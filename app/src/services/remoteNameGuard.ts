@@ -15,6 +15,10 @@
  * #7853) when its entry carries them (`rawPath`) and the destination holds
  * names as bytes: the same session, this computer on Linux, or an agent host
  * (`sessionKeepsRawNames`).
+ *
+ * On macOS and Windows, this computer can't hold such a name at all. A copy
+ * onto it says so, and points to Download (Save as… under a valid name) or
+ * renaming it first (#7868).
  */
 
 import { toast } from "@/components/ui";
@@ -91,6 +95,12 @@ interface NameRules {
    * then copied by its bytes instead of skipped, when its entry carries them.
    */
   rawNamesKept: boolean;
+  /**
+   * The destination is this computer, and it can't hold a name that is not
+   * valid UTF-8 (macOS, Windows): such a name gets its own reason and a way
+   * out (#7868).
+   */
+  hereHoldsNoRawNames: boolean;
 }
 
 /**
@@ -102,8 +112,14 @@ export class RemoteNameGuard {
   readonly rejected: RejectedEntry[] = [];
   private readonly rules: NameRules;
 
-  constructor(windows: boolean, ignoreCase = false, pathComponent = true, rawNamesKept = false) {
-    this.rules = { pathComponent, windows, ignoreCase, rawNamesKept };
+  constructor(
+    windows: boolean,
+    ignoreCase = false,
+    pathComponent = true,
+    rawNamesKept = false,
+    hereHoldsNoRawNames = false
+  ) {
+    this.rules = { pathComponent, windows, ignoreCase, rawNamesKept, hereHoldsNoRawNames };
   }
 
   /**
@@ -112,7 +128,8 @@ export class RemoteNameGuard {
    * such a name, so there it is skipped.
    */
   static forLocalDestination(): RemoteNameGuard {
-    return new RemoteNameGuard(isWindows(), isWindows() || isMac(), true, localKeepsRawNames());
+    const keepsRaw = localKeepsRawNames();
+    return new RemoteNameGuard(isWindows(), isWindows() || isMac(), true, keepsRaw, !keepsRaw);
   }
 
   /**
@@ -174,6 +191,21 @@ export class RemoteNameGuard {
   }
 
   /**
+   * Whether `problem` is a name that is not valid UTF-8 copied onto this
+   * computer, which can't hold it (#7868).
+   */
+  private cantHoldHere(problem: GuardProblem): boolean {
+    return problem === "undecodable" && this.rules.hereHoldsNoRawNames;
+  }
+
+  /** The plain wording of `problem` for this copy's destination. */
+  private describe(problem: GuardProblem): string {
+    return this.cantHoldHere(problem)
+      ? t("files.undecodableName.copyHere.problem")
+      : describeEntryNameProblem(problem);
+  }
+
+  /**
    * Throw when a top-level entry the user picked has a name that may not be
    * copied, so its copy fails (and a move keeps its source) instead of
    * writing it.
@@ -181,6 +213,11 @@ export class RemoteNameGuard {
   require(entry: FileEntry): void {
     const problem = this.problemOf(entry);
     if (problem === null) return;
+    if (this.cantHoldHere(problem)) {
+      throw new Error(
+        tf("files.undecodableName.copyHere.refused", { name: printable(entry.name) })
+      );
+    }
     throw new Error(
       tf("transfer.unsafeName.refused", {
         name: printable(entry.name),
@@ -197,23 +234,41 @@ export class RemoteNameGuard {
     const count = this.rejected.length;
     if (count === 0) return;
     const [first] = this.rejected;
-    const reason =
-      count === 1
-        ? tf("transfer.unsafeName.skipped.reason.one", {
-            problem: describeEntryNameProblem(first.problem),
-          })
-        : t("transfer.unsafeName.skipped.reason");
+    // Only names this computer can't hold: say so, and how to get them here
+    // instead (#7868). "Could land outside the folder" does not apply.
+    const cantHold = this.rejected.every((r) => this.cantHoldHere(r.problem));
+    let reason: string;
+    if (cantHold) {
+      reason = t(
+        count === 1
+          ? "files.undecodableName.copyHere.reason.one"
+          : "files.undecodableName.copyHere.reason"
+      );
+    } else {
+      reason =
+        count === 1
+          ? tf("transfer.unsafeName.skipped.reason.one", {
+              problem: describeEntryNameProblem(first.problem),
+            })
+          : t("transfer.unsafeName.skipped.reason");
+    }
+    const next = [
+      ...(this.rejected.some((r) => this.cantHoldHere(r.problem))
+        ? [t("files.undecodableName.copyHere.next")]
+        : []),
+      ...(sourceKept ? [t("transfer.unsafeName.sourceKept")] : []),
+    ].join(" ");
     toast.failure({
       title:
         count === 1
           ? tf("transfer.unsafeName.skipped.title.one", { name: printable(first.name) })
           : tf("transfer.unsafeName.skipped.title", { count }),
       reason,
-      ...(sourceKept ? { next: t("transfer.unsafeName.sourceKept") } : {}),
+      ...(next ? { next } : {}),
       details: this.rejected.map((r) =>
         tf("transfer.unsafeName.detail", {
           path: printable(displayAddress(r.path)),
-          problem: describeEntryNameProblem(r.problem),
+          problem: this.describe(r.problem),
         })
       ),
     });

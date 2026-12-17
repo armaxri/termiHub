@@ -106,7 +106,9 @@ describe("FileMenuItems — name that is not valid UTF-8 (#7735)", () => {
 
   it("explains the limits on an item inside a raw folder (#7842)", () => {
     renderMenu({ ...base, name: "notes.txt", path: "\u0000raw:L2Mv6S9ub3Rlcy50eHQ" });
-    expect(note()?.textContent).toContain("A folder above this item");
+    // The note names the folder to rename (#7868).
+    expect(note()?.textContent).toContain("The folder “\uFFFD” above this item");
+    expect(note()?.textContent).toContain("Rename “\uFFFD” to valid text");
     expect(item("copy-path")?.getAttribute("data-disabled")).not.toBeNull();
     expect(item("copy")?.getAttribute("data-disabled")).toBeNull();
   });

@@ -14,7 +14,7 @@ vi.mock("@/hooks/useElementWidth", () => ({
 
 import { TooltipProvider } from "@/components/ui";
 import { openFileBrowserMoreMenu } from "@/test/fileBrowserMenu";
-import { t } from "@/i18n/catalog";
+import { tf } from "@/i18n/catalog";
 import { encodeBytes, rawAddress } from "@/utils/rawPath";
 import { currentFolderTextPathUnavailable } from "@/utils/undecodableName";
 import { FileBrowserActions } from "./FileBrowserActions";
@@ -25,7 +25,8 @@ import { buildFileBrowserActions, type FileBrowserActionsInput } from "./fileBro
 const RAW_FOLDER = rawAddress(
   encodeBytes(new Uint8Array([...new TextEncoder().encode("/tmp/bad"), 0xff, 0x2f, 0x73]))
 );
-const REASON = t("files.undecodableName.explanation.currentFolder");
+/** The reason names the folder to rename (#7868). */
+const REASON = tf("files.undecodableName.explanation.currentFolder.above", { folder: "bad\uFFFD" });
 
 /** The actions that hand the current folder's path on as text. */
 const TEXT_PATH_ACTIONS = [
