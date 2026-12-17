@@ -238,5 +238,5 @@
   margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-error);
-  white-space: normal;
+  white-space: pre-line;
 }
