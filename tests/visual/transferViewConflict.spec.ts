@@ -1,0 +1,153 @@
+/**
+ * #8039: the transfer view's name clash asks the file browser's shared
+ * conflict question — Skip, Keep both, Copy and replace — and a long
+ * destination path wraps at its joints inside the dialog instead of running
+ * off its edge under a sideways scrollbar.
+ *
+ * A file is copied from the remote pane onto a local folder deep enough that
+ * its path cannot fit on one line, at 1280x768 and 800x600, dark and light.
+ * Screenshots land in screens/transfer-view-conflict/ for human review.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const tid = (page: Page, id: string) => page.locator(`[data-testid="${id}"]`);
+
+/** The local folder the copy lands in: too long for one dialog line. */
+const DEEP =
+  "/Users/visual/work/git/termiHubDev/dev6/termiHub/tests/system/artifacts/product-run/20261217T111746Z/shots/transfer";
+const FILE = "report.txt";
+
+function fileEntry(dir: string) {
+  return {
+    name: FILE,
+    path: `${dir}/${FILE}`,
+    isDirectory: false,
+    size: 1_834,
+    modified: "2026-12-17T11:17:46Z",
+    permissions: "-rw-r--r--",
+    writable: true,
+  };
+}
+
+const SCENARIO: VisualScenario = {
+  builtinTypes: true,
+  answers: {
+    local_list_dir: [fileEntry(DEEP)],
+    session_list_files: [fileEntry("/srv/app")],
+    session_supports_transfer_queue: true,
+    session_keeps_raw_names: false,
+  },
+};
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  await settle(page);
+  const file = join(SCREENS, "transfer-view-conflict", `${name}.png`);
+  await page.screenshot({ path: file, animations: "disabled" });
+  await testInfo.attach(name, { path: file, contentType: "image/png" });
+}
+
+/** Open the transfer view paired with an SSH session, its local pane on {@link DEEP}. */
+async function openPaired(page: Page, theme: string): Promise<void> {
+  await page.addInitScript((sc) => {
+    window.__VISUAL_SCENARIO__ = sc;
+  }, SCENARIO);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+  await page.evaluate(
+    ([localPath]) => {
+      const store = window.__visual.store as unknown as {
+        getState(): {
+          tabContent: Record<string, unknown>;
+          openTransferViewTab(meta: {
+            remoteTabId: string | null;
+            localPath?: string;
+            remotePath?: string;
+          }): void;
+        };
+        setState(patch: Record<string, unknown>): void;
+      };
+      store.setState({
+        tabContent: {
+          ...store.getState().tabContent,
+          "tab-ssh": {
+            id: "tab-ssh",
+            sessionId: "s1",
+            title: "files.example.com",
+            connectionType: "ssh",
+            contentType: "terminal",
+            config: { type: "ssh", config: { host: "files.example.com" } },
+          },
+        },
+      });
+      store
+        .getState()
+        .openTransferViewTab({ remoteTabId: "tab-ssh", localPath, remotePath: "/srv/app" });
+    },
+    [DEEP] as const
+  );
+  await tid(page, `transfer-pane-remote-row-${FILE}`).waitFor();
+}
+
+for (const viewport of [
+  { width: 1280, height: 768 },
+  { width: 800, height: 600 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+  for (const theme of ["dark", "light"] as const) {
+    test(`a copy onto an existing name asks the shared question at ${size} (${theme})`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(viewport);
+      await openPaired(page, theme);
+      await tid(page, `transfer-pane-remote-row-${FILE}`).click();
+      await tid(page, "transfer-view-copy-to-local").click();
+
+      const dialog = tid(page, "file-move-conflict-dialog");
+      await expect(dialog).toContainText("Copy and replace?");
+      await expect(dialog).toContainText(`"${FILE}" already exists in ${DEEP}`);
+      await expect(tid(page, "file-move-conflict-cancel")).toHaveText("Skip");
+      await expect(tid(page, "file-move-conflict-alternate")).toHaveText("Keep both");
+      await expect(tid(page, "file-move-conflict-confirm")).toHaveText("Copy and replace");
+
+      // Nothing in the dialog scrolls sideways, and the path wraps inside it.
+      const overflow = await dialog.evaluate((root) => {
+        const box = root.getBoundingClientRect();
+        const sideways = [root, ...Array.from(root.querySelectorAll<HTMLElement>("*"))].filter(
+          (el) =>
+            el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible"
+        );
+        const wrap = root.querySelector(".ui-wrap-token")!.getBoundingClientRect();
+        return {
+          sideways: sideways.map((el) => el.className || el.tagName),
+          pathInside: wrap.left >= box.left - 1 && wrap.right <= box.right + 1,
+        };
+      });
+      expect(overflow.sideways).toEqual([]);
+      expect(overflow.pathInside).toBe(true);
+      await shot(page, testInfo, `conflict-${size}-${theme}`);
+    });
+  }
+}

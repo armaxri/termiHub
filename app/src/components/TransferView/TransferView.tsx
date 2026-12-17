@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DndContext, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import { Plus } from "lucide-react";
-import { Button, ConfirmDialog, Select, TOAST_AVOID_PROPS, toast } from "@/components/ui";
+import { Button, Select, TOAST_AVOID_PROPS } from "@/components/ui";
 import { TransferEntryRow } from "@/components/TransferQueue";
+import { FileMoveConflictDialog } from "@/components/Sidebar/FileMoveConflictDialog";
+import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
 import { useTransferControls } from "@/hooks/useTransferControls";
 import { sessionSupportsTransferQueue } from "@/services/api";
 import {
@@ -19,12 +21,7 @@ import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import type { FileEntry, SavedConnection } from "@/types/connection";
 import type { TransferViewMeta } from "@/types/terminal";
-import {
-  caseVariantNames,
-  describeEntries,
-  findNameConflicts,
-  localNamesIgnoreCase,
-} from "@/utils/fileDragMove";
+import { caseVariantNames, describeEntries, localNamesIgnoreCase } from "@/utils/fileDragMove";
 import { fileBookmarkScope, LOCAL_BOOKMARK_SCOPE } from "@/utils/fileBookmarkScope";
 import { frontendLog } from "@/utils/frontendLog";
 import { transferRemoteOptions } from "@/utils/transferViewRemotes";
@@ -51,11 +48,11 @@ export interface TransferViewProps {
   isVisible: boolean;
 }
 
-/** A copy waiting for the user to confirm replacing existing items. */
-interface PendingCopy {
-  request: PaneCopyRequest;
-  conflicts: string[];
-}
+/**
+ * The transfer view only writes through the shared conflict engine's write
+ * path (#8039); it never pastes a clipboard.
+ */
+const NO_PASTE = async () => {};
 
 /** Whether `sessionId` drives the transfer queue; `false` until the probe resolves. */
 function useQueueCapable(sessionId: string | null): boolean {
@@ -147,8 +144,19 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const remoteListing = usePaneListing("remote", sessionId, meta.remotePath);
   const [localSelected, setLocalSelected] = useState<ReadonlySet<string>>(new Set());
   const [remoteSelected, setRemoteSelected] = useState<ReadonlySet<string>>(new Set());
-  const [pending, setPending] = useState<PendingCopy | null>(null);
   const [running, setRunning] = useState(0);
+  // The file browser's conflict engine, one per destination side, so a copy
+  // asks the same question as an upload there: Replace, Keep both or Skip,
+  // and per item for several files (#8039).
+  const toRemote = useFileMoveTransfer({
+    mode: sessionId ? "session" : "none",
+    sessionId,
+    pasteEntry: NO_PASTE,
+  });
+  const toLocal = useFileMoveTransfer({ mode: "local", sessionId: null, pasteEntry: NO_PASTE });
+  const asking = toRemote.pendingConflict ? toRemote : toLocal;
+  const writeToRemote = toRemote.requestWriteBatch;
+  const writeToLocal = toLocal.requestWriteBatch;
 
   const run = useCallback(
     async (request: PaneCopyRequest) => {
@@ -166,8 +174,9 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
 
   /**
    * Copy `entries` out of the `from` pane into `destDir` (the other pane's
-   * folder by default, or a folder row dropped on, #6643), asking first when
-   * names clash there.
+   * folder by default, or a folder row dropped on, #6643). Names that clash
+   * there are asked about in the file browser's shared conflict dialog
+   * (#8039): replace, keep both or skip, for all of them or per item.
    */
   const requestCopy = useCallback(
     async (from: PaneSide, entries: FileEntry[], destDir?: string) => {
@@ -178,7 +187,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       // An upload keeps a name that is not valid UTF-8 onto a session that
       // holds names as bytes (an agent host, #7853).
       const rawNames = from === "local" && (await probeKeepsRawNames(sessionId));
-      let request: PaneCopyRequest = {
+      const base: PaneCopyRequest = {
         from,
         entries,
         destDir: target,
@@ -188,27 +197,41 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
         "transfer_view",
         `copy ${describeEntries(entries)} ${from} → ${target} (queue: ${queueCapable})`
       );
-      let existing: FileEntry[];
-      try {
-        existing = target === dest.path ? dest.entries : await dest.ops.list(target);
-      } catch (err) {
-        toast.failure({ title: `Couldn't open ${target}`, reason: err });
-        return;
-      }
-      const existingNames = existing.map((e) => e.name);
       // This computer's folders may compare names without case (#7728):
-      // Readme.md would replace README.md there.
-      const ignoreCase = from === "remote" && localNamesIgnoreCase();
-      const conflicts = findNameConflicts(entries, existingNames, ignoreCase);
-      if (conflicts.length > 0) {
-        const destNames = ignoreCase ? caseVariantNames(entries, existingNames) : {};
-        if (Object.keys(destNames).length > 0) request = { ...request, destNames };
-        setPending({ request, conflicts });
-        return;
+      // Readme.md would replace README.md there, so it is asked about under
+      // the spelling that is there.
+      let caseNames: Record<string, string> = {};
+      if (from === "remote" && localNamesIgnoreCase()) {
+        try {
+          const existing = target === dest.path ? dest.entries : await dest.ops.list(target);
+          caseNames = caseVariantNames(
+            entries,
+            existing.map((e) => e.name)
+          );
+        } catch {
+          // Unlisted: the conflict engine lists it again and asks before
+          // writing into a folder it could not check.
+        }
       }
-      void run(request);
+      const requests: FileWriteRequest[] = entries.map((entry) => ({
+        verb: "Copy",
+        destDir: target,
+        name: caseNames[entry.path] ?? entry.name,
+        isDirectory: entry.isDirectory,
+        allowKeepBoth: true,
+        incoming: entry.isDirectory ? null : { size: entry.size, modified: entry.modified || null },
+        // Only a confirmed Replace may write over a file (#7734).
+        run: (name, overwrite) =>
+          run({
+            ...base,
+            entries: [entry],
+            ...(name !== entry.name && { destNames: { [entry.path]: name } }),
+            ...(overwrite && { overwrite: true }),
+          }),
+      }));
+      await (from === "local" ? writeToRemote : writeToLocal)(requests);
     },
-    [sessionId, queueCapable, local, remoteListing, run]
+    [sessionId, queueCapable, local, remoteListing, run, writeToRemote, writeToLocal]
   );
 
   const selectionOf = (side: PaneSide): FileEntry[] => {
@@ -368,29 +391,12 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
           ))}
         </div>
       )}
-      <ConfirmDialog
-        open={pending !== null}
-        variant="warn"
-        title="Replace existing items?"
-        message={
-          pending
-            ? `${pending.conflicts.join(", ")} already exist${
-                pending.conflicts.length === 1 ? "s" : ""
-              } in ${pending.request.destDir}. Copying replaces ${
-                pending.conflicts.length === 1 ? "it" : "them"
-              }.`
-            : null
-        }
-        confirmLabel="Replace"
-        onConfirm={() => {
-          const request = pending?.request;
-          setPending(null);
-          // Only a confirmed Replace may write over a file (#7734).
-          if (request) void run({ ...request, overwrite: true });
-        }}
-        onCancel={() => setPending(null)}
-        testIdBase="transfer-view-replace"
-        data-testid="transfer-view-replace-dialog"
+      <FileMoveConflictDialog
+        pending={asking.pendingConflict}
+        onConfirm={asking.confirmConflict}
+        onKeepBoth={asking.keepBothConflict}
+        onCancel={asking.cancelConflict}
+        onBatchAnswer={asking.answerBatch}
       />
       {connectDialog}
     </div>

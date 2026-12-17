@@ -1,8 +1,8 @@
 /**
  * Dual-pane transfer view (#3558): local and remote listings side by
  * side, copy via buttons / F5 / drag between panes (through the transfer engine),
- * a replace confirmation on name clashes, keyboard navigation, and the remote
- * session's transfer queue rows with their controls.
+ * keyboard navigation, and the remote session's transfer queue rows with
+ * their controls. Name clashes: TransferView.conflict.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, type ComponentProps } from "react";
@@ -48,7 +48,7 @@ const controls = vi.hoisted(() => ({
   handleRetry: vi.fn(),
 }));
 vi.mock("@/hooks/useTransferControls", () => ({ useTransferControls: () => controls }));
-vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), frontendDurableInfo: vi.fn() }));
 const bookmarksApi = vi.hoisted(() => ({
   listFileBookmarks: vi.fn(),
   addFileBookmark: vi.fn(),
@@ -281,46 +281,6 @@ describe("TransferView", () => {
     }
   });
 
-  it("confirms before replacing an item that exists at the destination", async () => {
-    await render({ remoteTabId: "tab-ssh" });
-    await click("transfer-pane-local-row-a.txt");
-    await click("transfer-view-copy-to-remote");
-    expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("a.txt already exists in /srv/app");
-    await click("transfer-view-replace-confirm");
-    expect(engine.copyBetweenPanes).toHaveBeenCalledTimes(1);
-  });
-
-  it("confirms before Readme.md replaces README.md on a Mac (#7728)", async () => {
-    platform.mac = true;
-    // The virtualized panes' known flushSync warning (#3897) would push this
-    // file over its console budget; anything else still reaches the console.
-    const error = console.error;
-    const quiet = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      if (!String(args[0]).includes("flushSync was called")) error(...args);
-    });
-    try {
-      api.sessionListFiles.mockImplementation(async () => [entry("/srv/app/Readme.md")]);
-      api.localListDir.mockImplementation(async () => [entry("/home/me/README.md")]);
-      await render({ remoteTabId: "tab-ssh" });
-      await click("transfer-pane-remote-row-Readme.md");
-      await click("transfer-view-copy-to-local");
-      expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
-      expect(document.body.textContent).toContain("Readme.md already exists in /home/me");
-      await click("transfer-view-replace-confirm");
-      // The confirmed download lands on the file that is there, by its name.
-      expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
-        expect.objectContaining({
-          from: "remote",
-          destNames: { "/srv/app/Readme.md": "README.md" },
-        })
-      );
-    } finally {
-      platform.mac = false;
-      quiet.mockRestore();
-    }
-  });
-
   it("navigates and copies from the keyboard", async () => {
     await render({ remoteTabId: "tab-ssh" });
     const list = q("transfer-pane-local-list") as HTMLElement;
@@ -398,22 +358,6 @@ describe("TransferView", () => {
     expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
       expect.objectContaining({ from: "remote", entries: dragged, destDir: "/home/me/docs" })
     );
-  });
-
-  it("asks before replacing an item in the folder row dropped on (#6643)", async () => {
-    await render({ remoteTabId: "tab-ssh" });
-    const dragged = [entry("/srv/app/inner.md")];
-    await act(async () => {
-      dndProps?.onDragEnd?.({
-        active: { data: { current: { type: "file-entries", origin: "remote", entries: dragged } } },
-        over: {
-          data: { current: { type: "file-dest", origin: "local", destDir: "/home/me/docs" } },
-        },
-      } as unknown as DndCore.DragEndEvent);
-    });
-    await flush();
-    expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("inner.md already exists in /home/me/docs");
   });
 
   it("ignores a drop back onto the pane the rows came from", async () => {
