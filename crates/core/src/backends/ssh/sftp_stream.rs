@@ -84,12 +84,37 @@ async fn within<T>(
         .unwrap_or_else(|_| Err(stalled()))
 }
 
-/// Read `file` to its end, but no more than `limit` bytes: a file longer
-/// than that returns `limit + 1` bytes, so the caller can tell.
+/// Read `file` to its end, but no more than `limit` bytes, and close it: a
+/// file longer than that returns `limit + 1` bytes, so the caller can tell.
+///
+/// The close is awaited, not left to the drop: the stream's channel is not
+/// the one the caller's next request goes on, so a handle closed on drop may
+/// still be open on the server when, say, the editor saves the file it just
+/// read, and a server that locks open files refuses that save.
+pub(super) async fn read_to_end_and_close(mut file: File, limit: u64) -> io::Result<Vec<u8>> {
+    let read = read_to_end(&mut file, limit).await;
+    close_reader(file, &read).await;
+    read
+}
+
+/// Close a file a stream read, after a read that ended with `read`, and wait
+/// for the server's reply within [`STREAM_STALL_BOUND`]. The bytes read are
+/// whole either way, so a refused close is only logged; after a stall the
+/// file is closed on drop, without waiting again.
+pub(super) async fn close_reader<T>(mut file: File, read: &io::Result<T>) {
+    if matches!(read, Err(e) if e.kind() == io::ErrorKind::TimedOut) {
+        return;
+    }
+    if let Err(e) = within(STREAM_STALL_BOUND, file.shutdown()).await {
+        tracing::warn!("SFTP: closing a file that was read failed: {e}");
+    }
+}
+
+/// Read `file` to its end, but no more than `limit` bytes.
 ///
 /// Each read returns once the oldest pipelined reply is in, so each must
 /// finish within [`STREAM_STALL_BOUND`].
-pub(super) async fn read_to_end(file: &mut File, limit: u64) -> io::Result<Vec<u8>> {
+async fn read_to_end(file: &mut File, limit: u64) -> io::Result<Vec<u8>> {
     let mut data = Vec::new();
     let mut buf = vec![0u8; 256 * 1024];
     let cap = usize::try_from(limit.saturating_add(1)).unwrap_or(usize::MAX);
@@ -172,9 +197,11 @@ impl Writer {
     }
 }
 
-/// Copy `reader` to the end into `writer`, then close `writer`.
-pub(super) async fn copy(reader: &mut File, mut writer: Writer) -> io::Result<()> {
-    let streamed = pump(reader, &mut writer).await;
+/// Copy `reader` to the end into `writer`, then close both, waiting for the
+/// server (see [`read_to_end_and_close`]).
+pub(super) async fn copy(mut reader: File, mut writer: Writer) -> io::Result<()> {
+    let streamed = pump(&mut reader, &mut writer).await;
+    close_reader(reader, &streamed).await;
     writer.finish(streamed).await
 }
 

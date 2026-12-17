@@ -247,3 +247,42 @@ async fn a_listing_on_a_silent_server_still_gives_up_fast() {
         started.elapsed()
     );
 }
+
+// A stream's channel is not the one the next request goes on, so a file it
+// read is closed before the operation returns: the editor saves the file it
+// just opened, and a server that locks open files refuses that save while
+// the read handle is still open there.
+
+#[tokio::test(start_paused = true)]
+async fn the_editor_closes_the_file_it_read_before_it_returns() {
+    let disk = disk(Duration::ZERO, Duration::ZERO);
+    disk.lock()
+        .expect("disk")
+        .files
+        .insert(REMOTE.to_string(), content(1024));
+    disk.lock().expect("disk").close_lag = Duration::from_secs(1);
+    let browser = browser(&disk).await;
+
+    browser.read_file(REMOTE).await.expect("read");
+    assert_eq!(disk.lock().expect("disk").open(REMOTE), (0, 0));
+    browser
+        .write_file(REMOTE, &content(16))
+        .await
+        .expect("the file just read saves at once");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_copy_in_the_session_closes_both_files_before_it_returns() {
+    let disk = disk(Duration::ZERO, Duration::ZERO);
+    disk.lock()
+        .expect("disk")
+        .files
+        .insert(REMOTE.to_string(), content(1024));
+    disk.lock().expect("disk").close_lag = Duration::from_secs(1);
+    let browser = browser(&disk).await;
+
+    browser.copy(REMOTE, "/srv/copy.bin").await.expect("copy");
+    let disk = disk.lock().expect("disk");
+    assert_eq!(disk.open(REMOTE), (0, 0));
+    assert_eq!(disk.open("/srv/copy.bin"), (0, 0));
+}

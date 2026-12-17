@@ -677,7 +677,7 @@ impl FileBrowser for SftpFileBrowser {
 
         let channel = self.stream_channel().await?;
         let sftp = channel.for_requests();
-        let mut file = match sftp.open(wire(path)?).await {
+        let file = match sftp.open(wire(path)?).await {
             Ok(file) => file,
             Err(e) => return Err(open_failed(sftp, path, "open failed", e).await),
         };
@@ -688,7 +688,7 @@ impl FileBrowser for SftpFileBrowser {
         // huge file past the up-front check. Read at most `limit + 1` bytes; going
         // past the limit means the file exceeds the cap.
         let limit = crate::files::MAX_REMOTE_READ_BYTES;
-        let data = stream::read_to_end(&mut file, limit)
+        let data = stream::read_to_end_and_close(file, limit)
             .await
             .map_err(|e| handle_io_error("read", path, e))?;
         if data.len() as u64 > limit {
@@ -1171,7 +1171,7 @@ fn sftp_copy_path<'a>(
             // The bytes move on the stream channel, which may wait long for
             // a reply; the walk stays on the browsing session (#8002).
             let streams = channel.for_requests();
-            let mut reader = match streams.open(src_bytes).await {
+            let reader = match streams.open(src_bytes).await {
                 Ok(file) => file,
                 Err(e) => return Err(open_failed(streams, src, "open failed", e).await),
             };
@@ -1181,7 +1181,7 @@ fn sftp_copy_path<'a>(
             };
             channel.for_streams();
             // The copy is there only once the server has closed it (#6040).
-            stream::copy(&mut reader, stream::Writer::new(writer))
+            stream::copy(reader, stream::Writer::new(writer))
                 .await
                 .map_err(|e| FileError::OperationFailed(format!("copy failed: {e}")))?;
         }
