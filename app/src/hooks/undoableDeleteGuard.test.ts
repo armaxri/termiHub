@@ -45,6 +45,7 @@ const LISTS: Record<string, string> = {
   "file servers": "components/ServicesSidebar/useFileServerActions.ts",
   monitors: "components/NetworkTools/monitorDelete.ts",
   "recent sessions": "components/RecentSessionsSidebar/RecentSessionsSidebar.tsx",
+  "custom themes": "components/Settings/AppearanceSettings.tsx",
 };
 
 function collect(dir: string): string[] {
@@ -91,12 +92,21 @@ describe("one delete flow (#7909)", () => {
       .sort();
     expect(users).toEqual(
       [
-        "components/Settings/AppearanceSettings.tsx",
         "components/Sidebar/FileBrowser.tsx",
         "components/TransferView/usePaneFileActions.tsx",
         "hooks/useUndoableDelete.tsx",
       ].sort()
     );
+  });
+
+  it("the custom theme delete has no flow of its own (#7940)", () => {
+    const source = readFileSync(
+      join(SRC_DIR, "components/Settings/AppearanceSettings.tsx"),
+      "utf8"
+    );
+    expect(source).not.toMatch(/\bConfirmDeleteDialog\b/);
+    expect(source).not.toMatch(/\buseUndoableDeleteOptOut\b/);
+    expect(source).not.toMatch(/\bshowUndoToast\b/);
   });
 
   it("Services has no ConfirmDialog other than the lifecycle one", () => {
