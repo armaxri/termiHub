@@ -512,10 +512,12 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.monitor",
-            "A monitor row shows its name, its description muted under it and, stopped after "
-            "its check failed, 'Stopped, last check failed' on a line of its own with why it "
+            "Save and start on a new monitor folds the form and shows it; a monitor row shows "
+            "its name, its description muted under it and, stopped after its check failed, 'Stopped, last check failed' on a line of its own with why it "
             "failed, Edit… and Start; the URL, method and interval are in the tooltip",
-            expect="the Network Tools sidebar: 'Rows monitor …' with a grey dot, 'Shop health' "
+            expect="Save and start folds the form behind 'New monitor' with 'Saved and started "
+            "“Rows monitor …”' beside it and the new monitor's checks in view, as after an "
+            "edit; the Network Tools sidebar: 'Rows monitor …' with a grey dot, 'Shop health' "
             "muted under it, 'Stopped, last check failed' on its own line below and under it "
             "the reason ('Connection refused …') with an 'Edit…' button and a 'Start' link, as "
             "a failed Services row; the page titled 'HTTP monitor' shows its checks by its "
@@ -525,7 +527,7 @@ class TestProductRunRowsNames(
             "chart says 'No successful checks yet'; Edit… on the row titles the form 'Edit "
             "Rows monitor …', and Save renames its row in place, still stopped, folds the form "
             "behind 'New monitor' and keeps the renamed monitor's checks in view (#5789, "
-            "#6215, #6249, #6327, #6341, #6343, #7955)",
+            "#6215, #6249, #6327, #6341, #6343, #7955, #7999)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -534,12 +536,18 @@ class TestProductRunRowsNames(
                 url, allow_private_network=True, name=name, description="Shop health"
             )
             self.wait(lambda: self.driver.exists("http-monitor-stop"), what="the monitor to start")
-            # One editing meaning (#6341): once saved, the form is a blank new-monitor
-            # draft again, and its Save and start is the page's only form action.
-            form = self.driver.get_text("http-monitor-form-title").strip()
-            assert form == "New monitor", f"the form is titled {form!r}"
-            left = self.driver.get_value("http-monitor-name")
-            assert left == "", f"the saved monitor's name stays in the form: {left!r}"
+            # Saved, the page ends as after an edit (#7955, #7999): the form folds
+            # behind New monitor, says what was saved and shows the new monitor.
+            self.wait(
+                lambda: not self.driver.exists("http-monitor-editor"), what="the form to fold"
+            )
+            assert self.driver.exists("http-monitor-new"), "New monitor is not behind its button"
+            said = self.driver.get_text("http-monitor-saved") or ""
+            assert f"Saved and started “{name}”" in said, f"the save line reads {said!r}"
+            self.wait(
+                lambda: name in (self.driver.get_text("http-monitor-displayed-title") or ""),
+                what="the new monitor's checks in view",
+            )
 
             def find(pred):
                 return next(

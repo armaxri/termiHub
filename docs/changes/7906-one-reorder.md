@@ -12,4 +12,4 @@
   show one drop line and dim the dragged row the same way, and screen readers
   hear where a moved row went (#7906).
 
-<!-- system-test-gap: #7978 the reorder is covered by component, store and Rust persistence tests; a real-app reorder-and-restart test is filed -->
+<!-- system-test: tests/system/tests/test_sidebar_list_reorder.py -->

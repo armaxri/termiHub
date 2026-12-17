@@ -15,6 +15,7 @@
 
 pub mod config;
 pub mod convert;
+pub mod folders;
 pub mod history;
 pub mod history_manager;
 pub mod legacy;
@@ -29,6 +30,8 @@ pub mod trust;
 mod config_tests;
 #[cfg(test)]
 mod convert_tests;
+#[cfg(test)]
+mod folders_tests;
 #[cfg(test)]
 mod history_tests;
 #[cfg(test)]

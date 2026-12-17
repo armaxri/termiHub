@@ -4,14 +4,19 @@
  * `apply_folder_move` (app/src-tauri/src/connection/folder_move.rs), so the
  * optimistic tree and the refusals match what the backend does.
  *
- * Sibling order is array order among the folders sharing a parent.
+ * Sibling order is array order among the folders sharing a parent. The one
+ * folder tree (#7907) moves every list's folders with them: connections,
+ * agent connections and automations.
  */
-import type { ConnectionFolder } from "@/types/connection";
+import type { TreeFolder } from "@/utils/folderTree";
+
+/** The part of a folder a move reads. */
+type MovableFolder = Pick<TreeFolder, "id" | "name" | "parentId">;
 import { folderMoveTargets, type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 
 /** Whether `candidateId` is `folderId` or lies anywhere under it. */
 export function isSelfOrDescendant(
-  folders: readonly ConnectionFolder[],
+  folders: readonly MovableFolder[],
   folderId: string,
   candidateId: string | null
 ): boolean {
@@ -32,7 +37,7 @@ export interface FolderPlacement {
   index: number | null;
 }
 
-function placeName(folders: readonly ConnectionFolder[], parentId: string | null): string {
+function placeName(folders: readonly MovableFolder[], parentId: string | null): string {
   const parent = parentId === null ? undefined : folders.find((f) => f.id === parentId);
   return parent ? `in “${parent.name}”` : "at the top level";
 }
@@ -43,7 +48,7 @@ function placeName(folders: readonly ConnectionFolder[], parentId: string | null
  * to a sibling with the same name.
  */
 export function folderMoveRefusal(
-  folders: readonly ConnectionFolder[],
+  folders: readonly MovableFolder[],
   folderId: string,
   parentId: string | null
 ): string | null {
@@ -65,16 +70,16 @@ export function folderMoveRefusal(
 }
 
 /** The folder's siblings (same parent, itself included) in order. */
-export function folderSiblings(
-  folders: readonly ConnectionFolder[],
+export function folderSiblings<F extends MovableFolder>(
+  folders: readonly F[],
   parentId: string | null
-): ConnectionFolder[] {
+): F[] {
   return folders.filter((f) => (f.parentId ?? null) === parentId);
 }
 
 /** The folder's current placement (its parent and position among its siblings). */
 export function currentFolderPlacement(
-  folders: readonly ConnectionFolder[],
+  folders: readonly MovableFolder[],
   folderId: string
 ): FolderPlacement | null {
   const folder = folders.find((f) => f.id === folderId);
@@ -89,13 +94,13 @@ export function currentFolderPlacement(
  * optimistic shape until the backend answers with the recomputed path ids.
  * Unchanged (the same array) for an unknown folder.
  */
-export function placeFolder(
-  folders: readonly ConnectionFolder[],
+export function placeFolder<F extends MovableFolder>(
+  folders: readonly F[],
   folderId: string,
   placement: FolderPlacement
-): ConnectionFolder[] {
+): F[] {
   const from = folders.findIndex((f) => f.id === folderId);
-  if (from === -1) return folders as ConnectionFolder[];
+  if (from === -1) return folders as F[];
   const moved = { ...folders[from], parentId: placement.parentId };
   const rest = folders.filter((_, i) => i !== from);
   const siblingPositions = rest
@@ -115,7 +120,7 @@ export function placeFolder(
  * among its siblings, or `null` when it is already first / last.
  */
 export function folderNeighbourPlacement(
-  folders: readonly ConnectionFolder[],
+  folders: readonly MovableFolder[],
   folderId: string,
   delta: -1 | 1
 ): FolderPlacement | null {
@@ -132,17 +137,14 @@ export function folderNeighbourPlacement(
  * its subfolders (a move there is refused), labelled with its full path.
  */
 export function folderMoveTargetsFor(
-  folders: readonly ConnectionFolder[],
+  folders: readonly MovableFolder[],
   folderId: string
 ): FolderMoveTarget[] {
   return folderMoveTargets(folders).filter((t) => !isSelfOrDescendant(folders, folderId, t.id));
 }
 
 /** The folder and every folder under it. */
-export function folderSubtreeIds(
-  folders: readonly ConnectionFolder[],
-  folderId: string
-): Set<string> {
+export function folderSubtreeIds(folders: readonly MovableFolder[], folderId: string): Set<string> {
   return new Set(
     folders.filter((f) => isSelfOrDescendant(folders, folderId, f.id)).map((f) => f.id)
   );
@@ -163,7 +165,7 @@ export interface FolderDropOver {
  * refuses it with the reason.
  */
 export function resolveFolderDrop(
-  folders: readonly ConnectionFolder[],
+  folders: readonly MovableFolder[],
   folderId: string,
   over: FolderDropOver
 ): FolderPlacement | null {
@@ -184,7 +186,7 @@ export function resolveFolderDrop(
  * the same reasons {@link folderMoveRefusal} gives the store.
  */
 export function folderDropRefusal(
-  folders: readonly ConnectionFolder[],
+  folders: readonly MovableFolder[],
   folderId: string,
   over: FolderDropOver | null
 ): string | null {

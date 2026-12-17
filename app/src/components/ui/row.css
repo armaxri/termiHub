@@ -6,13 +6,18 @@
  * lists". Tokens only.
  */
 
+/* --ui-row-surface: the row's ground in each state, for an action group laid
+   over the name (#4709, #7915). A translucent selection tint is layered on the
+   row's ground, so the overlay stays opaque. */
 .ui-row {
+  --ui-row-surface: var(--sidebar-bg);
   transition: background-color var(--transition-fast);
 }
 
 /* Hover: the full-width --bg-hover band. #5249: secondary text sits on it. */
 .ui-row:hover {
   --text-secondary: var(--text-secondary-on-selection);
+  --ui-row-surface: var(--bg-hover);
   background-color: var(--bg-hover);
 }
 
@@ -22,23 +27,37 @@
 .ui-row.ui-row--selected {
   --text-secondary: var(--text-secondary-on-selection);
   --text-muted: var(--text-muted-on-selection);
+  --ui-row-surface:
+    linear-gradient(var(--selected-row-bg), var(--selected-row-bg)), var(--sidebar-bg);
   background-color: var(--selected-row-bg);
   box-shadow: var(--selected-row-shadow);
 }
 
 .ui-row.ui-row--selected:hover {
+  --ui-row-surface:
+    linear-gradient(var(--selected-row-hover-bg), var(--selected-row-hover-bg)), var(--sidebar-bg);
   background-color: var(--selected-row-hover-bg);
 }
 
 /* A row on a --bg-secondary surface (a dialog's list) takes the -secondary
    pair (#5591), which a fixed-palette theme sets for that surface. */
+.ui-row.ui-row--on-secondary {
+  --ui-row-surface: var(--bg-secondary);
+}
+
 .ui-row.ui-row--on-secondary.ui-row--selected {
   --text-secondary: var(--text-secondary-on-selection);
   --text-muted: var(--text-muted-on-selection);
+  --ui-row-surface:
+    linear-gradient(var(--selected-row-secondary-bg), var(--selected-row-secondary-bg)),
+    var(--bg-secondary);
   background-color: var(--selected-row-secondary-bg);
 }
 
 .ui-row.ui-row--on-secondary.ui-row--selected:hover {
+  --ui-row-surface:
+    linear-gradient(var(--selected-row-secondary-hover-bg), var(--selected-row-secondary-hover-bg)),
+    var(--bg-secondary);
   background-color: var(--selected-row-secondary-hover-bg);
 }
 
@@ -108,6 +127,36 @@
   flex-wrap: wrap;
 }
 
+/* Inline row actions (#7915): one reveal for every row that has them (the
+   SidebarListItem rows, the tree's Connect, star and background-session
+   actions, the Services and tunnel rows). Hidden at rest, shown while the row
+   (rowClassName({ reveal: true })) is hovered, holds keyboard focus or is
+   selected, with one fade. A hidden group stays in the DOM and keeps its
+   place in the tab order, so keyboard focus on an action reveals it. Where
+   a group sits (over the name's tail, in the row's flow, on a second line) is
+   the list's layout; whether it shows is only this. */
+.ui-row-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+
+.ui-row-reveal:is(:hover, :focus-within, .ui-row--selected) .ui-row-actions,
+.ui-row-actions.ui-row-actions--pinned {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* A row whose actions sit beside its own focusable row (the tree's row button,
+   #7270: a button holds no other) is drawn by the wrapper: the wrapper takes
+   the hover and selected states, so the row and its actions read as one row
+   wherever the pointer is; the inner row only keeps its focus ring. */
+.ui-row-reveal
+  > .ui-row:is(:hover, .ui-row--selected):not(.ui-row--reorder-over, .ui-row--drop-over) {
+  background-color: transparent;
+  box-shadow: none;
+}
+
 /* "Active" (the open workspace) is a marker the row shows in words and an
    icon, on top of these states: never a second selection style. */
 
@@ -123,7 +172,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-row {
+  .ui-row,
+  .ui-row-actions {
     transition: none;
   }
 }

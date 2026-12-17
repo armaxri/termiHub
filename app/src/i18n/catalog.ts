@@ -1403,7 +1403,6 @@ const en = {
   "monitor.form.title": "New monitor",
   "monitor.form.saveAndStart": "Save and start",
   "monitor.form.saved": "Saved and started “{name}”.",
-  "monitor.form.savedDetail": "It is listed under Monitors, where it is started and stopped.",
   "monitor.form.repairKeeps": "{name} keeps its recorded checks.",
   "monitor.checks.title": "Checks of {name}",
   "monitor.form.editTitle": "Edit {name}",

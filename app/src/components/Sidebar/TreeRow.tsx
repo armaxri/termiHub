@@ -8,6 +8,8 @@ import { dropTargetClassName, reorderRowClassName } from "@/hooks/useListReorder
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { connectionCountLabel } from "@/utils/connectionTreeTools";
+// The tree rows' look; every foldered list shows them (#7907).
+import "./ConnectionList.css";
 import type { MatchRange } from "@/utils/textHighlight";
 /**
  * Shared row primitives for the connection + agent sidebar trees.
@@ -31,6 +33,15 @@ import type { MatchRange } from "@/utils/textHighlight";
  * the raw `<button>` did — the trigger's injected ref and pointer/context-menu
  * handlers reach the button, composed with the roving-nav / drag wiring.
  */
+
+/**
+ * Class list of the wrapper around a tree item row and the inline actions
+ * beside its button (#7270, #7915): the row that reveals the actions and draws
+ * the row's hover and selected states under the button and the actions alike.
+ */
+export function treeItemRowClassName({ selected = false }: { selected?: boolean } = {}): string {
+  return `connection-tree__item-row ${rowClassName({ selected, reveal: true })}`;
+}
 
 /** Left padding (px) for a tree row at `depth`, matching the shared indent. */
 export function treeRowPaddingLeft(depth: number): number {
@@ -156,6 +167,8 @@ export interface TreeFolderRowProps extends Omit<
    * of 0 is only in the name: an empty folder shows no number (#6895).
    */
   count?: number;
+  /** The count in words for the accessible name; "12 connections" by default (#7907). */
+  countLabel?: (count: number) => string;
   /** Part of the label a filter matched, highlighted (#6840). */
   labelHighlight?: MatchRange | null;
 }
@@ -185,6 +198,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
       containsActiveLabel,
       labelSiblings,
       count,
+      countLabel = connectionCountLabel,
       labelHighlight,
       ...rest
     },
@@ -218,7 +232,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     // the row's flex children.
     const countedName =
       count !== undefined && typeof label === "string"
-        ? [label, connectionCountLabel(count), containsActiveLabel].filter(Boolean).join(", ")
+        ? [label, countLabel(count), containsActiveLabel].filter(Boolean).join(", ")
         : undefined;
     return (
       <button

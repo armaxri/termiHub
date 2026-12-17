@@ -468,6 +468,35 @@ pub struct Automation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub imported_in_part: Vec<String>,
+    /// The folder the automation is in (#7907); absent at the top level. Only
+    /// the folder commands change it: a save keeps the stored one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub folder_id: Option<String>,
+    /// Keys this build does not know, kept verbatim (#6009).
+    #[serde(flatten, default)]
+    #[cfg_attr(test, ts(skip))]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A folder of the Automations list (#7907): the same shape as a connection
+/// folder, so both render through the one folder tree. Sibling order is the
+/// order of the stored list.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationFolder {
+    /// Unique folder identifier.
+    pub id: String,
+    /// The folder's name, unique among its siblings.
+    pub name: String,
+    /// The folder it is in; `null` at the top level.
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    /// Whether the folder shows its contents (the remembered collapse state).
+    #[serde(default = "default_true")]
+    pub is_expanded: bool,
     /// Keys this build does not know, kept verbatim (#6009).
     #[serde(flatten, default)]
     #[cfg_attr(test, ts(skip))]

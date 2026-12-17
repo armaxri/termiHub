@@ -104,7 +104,13 @@ describe("one reorder implementation (#7906)", () => {
     expect(source).toMatch(/\buseReorderRow\(/);
   });
 
-  it.each(REORDERABLE_LISTS.filter((l) => l.list !== "components/Sidebar/ConnectionList.tsx"))(
+  // The foldered lists are trees (#7907): they move among a folder's rows.
+  const TREES = [
+    "components/Sidebar/ConnectionList.tsx",
+    "components/AutomationSidebar/AutomationSidebar.tsx",
+  ];
+
+  it.each(REORDERABLE_LISTS.filter((l) => !TREES.includes(l.list)))(
     "$name list moves through the shared list pieces",
     ({ list }) => {
       const source = read(list);
@@ -119,6 +125,15 @@ describe("one reorder implementation (#7906)", () => {
     expect(tree).toMatch(/\bdropReorderMove\(/);
     expect(read("utils/connectionDropTarget.ts")).toMatch(/\bdropReorderMove\(/);
     expect(read("utils/connectionKeyboardMove.ts")).toMatch(/\bneighbourReorderMove\(/);
+  });
+
+  it("the automation tree moves through the shared helpers and ReorderList (#7907)", () => {
+    expect(read("components/AutomationSidebar/useAutomationTree.ts")).toMatch(
+      /\bneighbourReorderMove\(/
+    );
+    const list = read("components/AutomationSidebar/AutomationSidebar.tsx");
+    expect(list).toMatch(/<ReorderList\b/);
+    expect(list).toMatch(/onMove:/);
   });
 
   it("no sidebar uses dnd-kit's useSortable", () => {

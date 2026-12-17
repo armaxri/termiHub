@@ -1,4 +1,4 @@
-import { RowMenu, ROW_FOCUS_CLASS, rowClassName } from "@/components/ui";
+import { RowMenu, ROW_FOCUS_CLASS, rowActionsClassName, rowClassName } from "@/components/ui";
 import type { RowMenuItems } from "@/components/ui/RowMenu";
 import type { FileEntry } from "@/types/connection";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
@@ -91,7 +91,7 @@ export function FileListRow({
   });
   const rowClass = [
     "file-list__row",
-    rowClassName({ selected, onSecondary }),
+    rowClassName({ selected, onSecondary, reveal: true }),
     // The shared drag look (#7993): the dragged rows dim, a folder row shows
     // whether the drop would land in it or be refused.
     reorderRowClassName({ dragging: dnd.isDragging }),
@@ -124,7 +124,7 @@ export function FileListRow({
         items={menuItems}
         label={menuLabel}
         buttonTestId={menuTestId}
-        buttonClassName="file-list__menu-reveal"
+        buttonClassName={`file-list__menu-reveal ${rowActionsClassName()}`}
         buttonPointerOnly
       >
         {(more) => (

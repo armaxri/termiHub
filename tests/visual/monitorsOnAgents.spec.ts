@@ -52,6 +52,8 @@ const STATES = {
     "A Down monitor opened from the sidebar: its checks on top, the New monitor form folded.",
   "panel--edit-saved":
     "An edit saved: the form folded behind New monitor, the edited monitor's checks in view.",
+  "panel--new-saved":
+    "A new monitor saved and started: the form folded behind New monitor, its checks in view.",
 } as const;
 type State = keyof typeof STATES;
 
@@ -129,6 +131,15 @@ const FAILED = {
     error: "Connection refused: nothing is listening on 127.0.0.1:65381",
   },
   status: "stopped",
+};
+
+/** A new monitor, as the list has it once Save and start made it (#7999). */
+const STARTED = {
+  config: { ...config("started", "https://status.example.com/"), name: "Status page" },
+  running: true,
+  paused: false,
+  lastResult: ok("started"),
+  status: "running",
 };
 
 async function settle(page: Page): Promise<void> {
@@ -348,6 +359,28 @@ for (const viewport of WINDOWS) {
         );
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--edit-saved", ".network-panel");
+      });
+
+      test("panel--new-saved", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [STARTED, ...MONITORS],
+          network_http_monitor_start: "started",
+        });
+        await openPanel(page);
+        await page.locator(id("http-monitor-url")).fill("https://status.example.com/");
+        await page.locator(id("http-monitor-name")).fill("Status page");
+        await page.locator(id("http-monitor-start")).click();
+        // Saved: the same view as after an edit (#7955, #7999): the form folds
+        // behind New monitor and the new monitor's checks are in view.
+        await expect(page.locator(id("http-monitor-editor"))).toHaveCount(0);
+        await expect(page.locator(id("http-monitor-new"))).toBeVisible();
+        await expect(page.locator(id("http-monitor-saved"))).toContainText(
+          "Saved and started “Status page”."
+        );
+        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Status page");
+        await expect(page.locator(id("http-monitor-edit"))).toBeVisible();
+        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--new-saved", ".network-panel");
       });
 
       test("panel--set-up-again", async ({ page }) => {
