@@ -204,7 +204,7 @@ class TestProductRunRaspberryPi(
             self.evidence(f"detected build {build!r}; binary source {source!r}")
             self.shot(label="wizard", expect=self.SETUP_ARCH)
             assert build == "linux-arm64", f"the wizard picked {build!r}, not linux-arm64"
-            self.driver.click(self.SETUP_SUBMIT)
+            self.submit_agent_setup()
 
             def ended() -> Optional[str]:
                 self.accept_pi_hostkey()

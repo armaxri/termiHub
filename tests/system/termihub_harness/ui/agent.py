@@ -129,6 +129,8 @@ class AgentUi(HarnessMixin):
     SETUP_SUBMIT = "agent-setup-submit"
     SETUP_SOURCE_LOCAL = "agent-setup-source-local"
     SETUP_BINARY_PATH = "agent-setup-binary-path"
+    #: The "install this unverified binary" confirmation a local file needs (#7672).
+    SETUP_ALLOW_UNVERIFIED = "agent-setup-allow-unverified"
     SETUP_PROGRESS = "agent-setup-progress"
     SETUP_CANCEL_RUNNING = "agent-setup-cancel-running"
 
@@ -256,6 +258,23 @@ class AgentUi(HarnessMixin):
         path) as the agent's ``agentPath`` (#5533). Closes the setup tab.
         """
         self.open_agent_setup(name)
+        try:
+            return self._run_agent_setup_deploy(
+                name, binary=binary, password=password, expected_path=expected_path
+            )
+        except BaseException:
+            # A failed setup must not leave its dialog over the next test's
+            # buttons: every later click would fail as covered (#7672 cascade).
+            try:
+                self.close_agent_setup_if_present()
+            except Exception:  # noqa: BLE001 - best effort; the original error wins
+                pass
+            raise
+
+    def _run_agent_setup_deploy(
+        self, name: str, *, binary: str, password: str, expected_path: str
+    ) -> dict[str, Any]:
+        """The body of :meth:`deploy_agent_through_setup` after its Setup opened."""
 
         def ready() -> bool:
             if getattr(self, "password_prompt_open")():
@@ -750,12 +769,35 @@ class AgentUi(HarnessMixin):
             what="the local-binary path field",
         )
         self.driver.type(self.SETUP_BINARY_PATH, binary_path)
-        self.driver.click(self.SETUP_SUBMIT)
+        # A local file is not verified by termiHub: Start Setup stays disabled
+        # until the user confirms it (#7672). The notice renders once a path is set.
+        self.wait(
+            lambda: self.driver.exists(self.SETUP_ALLOW_UNVERIFIED),
+            what="the unverified-binary confirmation",
+        )
+        self.submit_agent_setup()
         self.wait(
             lambda: self.driver.exists(self.SETUP_CANCEL_RUNNING),
             what="the agent setup to enter its running phase",
             timeout=40.0,
         )
+
+    def confirm_unverified_binary_if_shown(self) -> None:
+        """Tick the "install this unverified binary" box if the form shows it.
+
+        A local-file source (and only that) asks the user to confirm a binary no
+        termiHub key verified before Start Setup is enabled (#7672). A no-op when
+        the box is absent or already ticked.
+        """
+        if not self.driver.exists(self.SETUP_ALLOW_UNVERIFIED):
+            return
+        if self.driver.get_attribute(self.SETUP_ALLOW_UNVERIFIED, "data-state") != "checked":
+            self.driver.click(self.SETUP_ALLOW_UNVERIFIED)
+
+    def submit_agent_setup(self) -> None:
+        """Click Start Setup, confirming an unverified local binary first (#7672)."""
+        self.confirm_unverified_binary_if_shown()
+        self.driver.click(self.SETUP_SUBMIT)
 
     def cancel_running_agent_setup(self) -> None:
         """Click Cancel Setup on a running setup and wait for the dialog to close."""
