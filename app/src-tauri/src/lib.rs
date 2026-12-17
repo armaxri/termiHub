@@ -709,6 +709,8 @@ pub fn run() -> anyhow::Result<()> {
             commands::ssh_host_key::ssh_host_key_decision,
             commands::ssh_host_key::ssh_trust_list,
             commands::ssh_host_key::ssh_trust_forget,
+            commands::ssh_host_key::ssh_known_hosts_removal_preview,
+            commands::ssh_host_key::ssh_known_hosts_remove,
             // SSH keyboard-interactive / OTP prompts (#3371)
             commands::ssh_host_key::ssh_keyboard_interactive_respond,
             // Stateless-UI projection substrate (#2149)
@@ -771,6 +773,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::session::list_local_sessions,
             commands::session::list_available_shells,
             commands::session::get_default_shell,
+            commands::session::check_custom_shell_path,
             commands::session::list_serial_ports,
             commands::session::list_serial_port_infos,
             commands::session::check_docker_available,

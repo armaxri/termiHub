@@ -30,6 +30,7 @@ import {
   FileText,
   Keyboard,
   Layers,
+  ListTree,
   Maximize2,
   PanelLeft,
   Pin,
@@ -73,6 +74,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "new-terminal": SquareTerminal,
   "close-tab": X,
   "next-tab": ChevronRight,
+  "go-to-tab": ListTree,
   "reopen-closed-tab": Undo2,
   "toggle-pin-tab": Pin,
   ...Object.fromEntries(

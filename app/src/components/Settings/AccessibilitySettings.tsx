@@ -1,3 +1,4 @@
+import { registeredDefaultState, isSettingAtDefault } from "./settingDefaultRules";
 import { useState } from "react";
 import { AppSettings } from "@/types/connection";
 import { Select, Toggle } from "@/components/ui";
@@ -23,7 +24,6 @@ import { AccessibilityLinkRow } from "./AccessibilityLinkRow";
 import { DefaultNumberInput } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
-import { switchDefault } from "./settingDefault";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 /** Visible label of each Reduce motion choice. */
@@ -126,7 +126,7 @@ export function AccessibilitySettings({
             help="Adds some rendering overhead, so turn it on only if you use a screen reader."
             hintTestId="settings-screen-reader-mode-hint"
             helpTestId="settings-screen-reader-mode-help"
-            defaultState={switchDefault(settings.screenReaderMode, false, () =>
+            defaultState={registeredDefaultState("screenReaderMode", settings, () =>
               onChange({ ...settings, screenReaderMode: undefined })
             )}
           >
@@ -151,7 +151,7 @@ export function AccessibilitySettings({
               helpTestId="settings-reduce-motion-help"
               labelAccessory={
                 <SettingDefaultMarker
-                  isDefault={settings.reduceMotion === undefined}
+                  isDefault={isSettingAtDefault("reduceMotion", settings)}
                   onReset={() => onChange({ ...settings, reduceMotion: undefined })}
                   name="Reduce motion"
                   defaultText={REDUCE_MOTION_LABELS[DEFAULT_REDUCE_MOTION]}
@@ -177,7 +177,7 @@ export function AccessibilitySettings({
               label="Cursor blink"
               hint="A blinking cursor can distract. The same setting as under Terminal."
               hintTestId="settings-a11y-cursor-blink-hint"
-              defaultState={switchDefault(settings.cursorBlink, true, () =>
+              defaultState={registeredDefaultState("a11yCursorBlink", settings, () =>
                 onChange({ ...settings, cursorBlink: undefined })
               )}
             >
@@ -211,7 +211,7 @@ export function AccessibilitySettings({
               error={zoomError}
               labelAccessory={
                 <SettingDefaultMarker
-                  isDefault={settings.interfaceZoom === undefined}
+                  isDefault={isSettingAtDefault("interfaceZoom", settings)}
                   onReset={() => onChange({ ...settings, interfaceZoom: undefined })}
                   name="Interface size"
                   defaultText={`${DEFAULT_ZOOM_PERCENT} %`}
@@ -274,7 +274,7 @@ export function AccessibilitySettings({
               hintTestId="settings-stronger-terminal-contrast-hint"
               help="Only text that falls below the ratio is adjusted; theme colors that already pass stay as they are."
               helpTestId="settings-stronger-terminal-contrast-help"
-              defaultState={switchDefault(settings.strongerTerminalContrast, false, () =>
+              defaultState={registeredDefaultState("strongerTerminalContrast", settings, () =>
                 onChange({ ...settings, strongerTerminalContrast: undefined })
               )}
             >

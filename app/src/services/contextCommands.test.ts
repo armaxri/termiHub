@@ -75,6 +75,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "focus-left",
         "focus-right",
         "focus-up",
+        // #7930
+        "go-to-tab",
         "move-tab-to-new-window",
         "next-tab",
         "next-tab-group",

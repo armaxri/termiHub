@@ -203,6 +203,9 @@ const STATES = {
     "See which terminal settings still follow their default and which were changed (#7893).",
   "terminal--changed": "Undo one changed setting without resetting everything (#7893).",
   "general--defaults": "See whether the default shell and log level were changed (#7893).",
+  "general--other-shell":
+    "Make a shell termiHub does not detect the default for New terminal (#7896).",
+  "general--other-shell-missing": "Notice that the Other shell path cannot start, and why (#7896).",
   "safety--defaults": "See that every confirmation and warning is still at its default (#7897).",
   "safety--changed": "Turn one switched-off warning back on without hunting for it (#7897).",
   "x-server--changed":
@@ -220,6 +223,9 @@ const STATES = {
   "search--advanced": "Search by the old group name 'advanced': find what used to be folded there.",
   "search--ssh-default": "Search 'default user': find the SSH default where it lives now.",
   "search--host-key": "Search 'host key': find the remembered host keys on Trusted hosts (#6677).",
+  "search--changed": "Search 'changed': see every setting changed from its default (#7920).",
+  "search--changed-none":
+    "Search 'changed' with nothing changed: learn all are at default (#7920).",
 } as const;
 type State = keyof typeof STATES;
 
@@ -514,6 +520,38 @@ for (const viewport of WINDOWS) {
         await shot(page, "terminal--changed");
       });
 
+      test("default shell: other shell by its path (#7896)", async ({ page }) => {
+        await boot(page, theme, "general", {
+          settingsOverrides: {
+            defaultShell: "custom",
+            defaultCustomShellPath: "/opt/local/bin/tcsh",
+          },
+          answers: { check_custom_shell_path: null },
+        });
+        await expect(page.locator(id("settings-default-shell"))).toContainText("Other shell…");
+        await expect(page.locator(id("settings-default-shell-path"))).toHaveValue(
+          "/opt/local/bin/tcsh"
+        );
+        await expect(page.locator(id("settings-default-shell-path-hint"))).toContainText(
+          "The program New terminal opens."
+        );
+        await shot(page, "general--other-shell");
+      });
+
+      test("default shell: other shell path not found (#7896)", async ({ page }) => {
+        await boot(page, theme, "general", {
+          settingsOverrides: {
+            defaultShell: "custom",
+            defaultCustomShellPath: "/opt/local/bin/tcsh",
+          },
+          answers: { check_custom_shell_path: "notFound" },
+        });
+        await expect(page.locator(id("settings-default-shell-path-hint"))).toHaveText(
+          "The shell program /opt/local/bin/tcsh was not found. New terminal cannot open it."
+        );
+        await shot(page, "general--other-shell-missing");
+      });
+
       test("default markers on the remaining pages (#7897)", async ({ page }) => {
         await boot(page, theme, "safety-prompts");
         for (const field of ["confirm-close-attached-tab", "warn-multi-line-paste"]) {
@@ -600,6 +638,30 @@ for (const viewport of WINDOWS) {
           "Trusted hosts"
         );
         await shot(page, "search--host-key");
+      });
+
+      test("search, changed settings (#7920)", async ({ page }) => {
+        await boot(page, theme, "general", {
+          settingsOverrides: { cursorBlink: false, fontSize: 16, theme: "light" },
+        });
+        const search = page.locator(`${PANEL} [aria-label="Search settings"]`);
+        await search.fill("changed");
+        await expect(page.locator(id("settings-font-size-reset"))).toHaveText("Reset to default");
+        await expect(page.locator(id("settings-cursor-blink-reset"))).toBeVisible();
+        await expect(page.locator(`${PANEL} .settings-default-marker__tag`)).toHaveCount(0);
+        await shot(page, "search--changed");
+      });
+
+      test("search, nothing changed (#7920)", async ({ page }) => {
+        // The harness turns experimental features on; back to the default.
+        await boot(page, theme, "general", {
+          settingsOverrides: { experimentalFeaturesEnabled: false },
+        });
+        await page.locator(`${PANEL} [aria-label="Search settings"]`).fill("changed");
+        await expect(page.locator(id("settings-no-results"))).toContainText(
+          "Every setting is at its default."
+        );
+        await shot(page, "search--changed-none");
       });
     });
   }

@@ -1434,6 +1434,29 @@ const pendingConnects = new Map<string, () => void>();
 /** Terminal sessions created so far (each `create_connection` makes one). */
 let terminalSessions = 0;
 
+/**
+ * The `session-lifecycle` region a spec sets through `__visual.setSessions`
+ * (#7931): the backend folds every drop, reconnect, exit and take-over into it,
+ * so a spec shows a terminal end state by pushing the record the backend would.
+ * Until a spec sets it, the region is empty, as before.
+ */
+const sessionLifecycle = {
+  channels: [] as { onmessage?: (frame: unknown) => void }[],
+  sessions: {} as Record<string, unknown>,
+};
+
+/** Replace the `session-lifecycle` region's records and push it to the page. */
+export function setSessions(sessions: Record<string, unknown>): void {
+  sessionLifecycle.sessions = sessions;
+  const frame = {
+    kind: "snapshot" as const,
+    region: "session-lifecycle",
+    version: ++version,
+    view: { sessions },
+  };
+  for (const channel of sessionLifecycle.channels) channel.onmessage?.(frame);
+}
+
 /** Runs recorded while the page is open. */
 const recordedRuns: unknown[] = [];
 
@@ -1552,6 +1575,17 @@ export function handleCommand(cmd: string, args: Args): unknown {
       }
       if (region === "agents" && args?.channel) {
         agentStatus.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
+      }
+      if (region === "session-lifecycle") {
+        if (args?.channel) {
+          sessionLifecycle.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
+        }
+        return {
+          kind: "snapshot",
+          region,
+          version: ++version,
+          view: { sessions: sessionLifecycle.sessions },
+        };
       }
       const view = regionView(region, populated);
       return {

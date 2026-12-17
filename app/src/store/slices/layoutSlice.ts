@@ -62,6 +62,7 @@ import {
 } from "@/store/layoutBridge";
 import { mirrorSessionIntent, mirrorSessionLive } from "@/store/sessionBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
+import { localShellProgram, newTerminalShell } from "@/utils/defaultShellConfig";
 import { createLayoutCommit } from "./layoutCommit";
 import { numberedTabTitle, shellTabName } from "@/utils/defaultTabTitle";
 import { prunedSessionState, prunedTabState, releaseTabFromSharedRegions } from "../tabTeardown";
@@ -593,9 +594,10 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
         const targetPanelId = panelId ?? state.activePanelId ?? allLeaves[0]?.id;
         if (!targetPanelId) return state;
 
+        // Settings ▸ Default shell, an "Other shell…" path included (#7896).
         const defaultConfig: ConnectionConfig = config ?? {
           type: "local",
-          config: { shell: state.defaultShell },
+          config: { ...newTerminalShell(currentSettingsView(), state.defaultShell) },
         };
         const baseTab = createTab(
           tabTitle,
@@ -681,10 +683,17 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
     },
 
     addLocalShellTab: (options) =>
-      get().addTab(shellTabName(get().defaultShell), "local", undefined, {
-        ...options,
-        numberTitle: true,
-      }),
+      get().addTab(
+        shellTabName(
+          localShellProgram(newTerminalShell(currentSettingsView(), get().defaultShell))
+        ),
+        "local",
+        undefined,
+        {
+          ...options,
+          numberTitle: true,
+        }
+      ),
 
     editorDirtyTabs: {},
 

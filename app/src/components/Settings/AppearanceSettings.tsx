@@ -1,3 +1,4 @@
+import { registeredDefaultState, isSettingAtDefault } from "./settingDefaultRules";
 import { useState } from "react";
 import { open, save } from "@/services/nativeDialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
@@ -14,7 +15,7 @@ import {
   MIN_FONT_SIZE,
   MIN_LINE_HEIGHT,
 } from "@/components/Terminal/terminalDefaults";
-import { DefaultNumberInput, formatSettingNumber, isAtDefault } from "./DefaultNumberInput";
+import { DefaultNumberInput, formatSettingNumber } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import {
   createCustomTheme,
@@ -38,7 +39,6 @@ import { useInstalledMonospaceFonts } from "./useInstalledMonospaceFonts";
 import { FontFamilyInput } from "./FontFamilyInput";
 import { SettingsField } from "./SettingsField";
 import { BUILTIN_THEME_OPTIONS } from "./themeOptions";
-import { selectDefault } from "./settingDefault";
 import { WorkspaceOverrideNotice } from "./WorkspaceOverrideNotice";
 import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
 import {
@@ -240,13 +240,13 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           <SettingsField
             label="Theme"
             hint="Application color theme."
-            defaultState={{
-              ...selectDefault(settings.theme, "dark", BUILTIN_THEME_OPTIONS, () =>
-                onChange({ ...settings, theme: undefined })
-              ),
+            defaultState={registeredDefaultState(
+              "theme",
+              settings,
+              () => onChange({ ...settings, theme: undefined }),
               // The Select sits inside a TooltipProvider, so name the marker here.
-              testId: "appearance-theme-select",
-            }}
+              { options: BUILTIN_THEME_OPTIONS, testId: "appearance-theme-select" }
+            )}
           >
             {/* Local provider so each option can reveal a hover preview even when
                 this panel renders outside the app-root TooltipProvider. */}
@@ -376,7 +376,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           hintTestId="settings-font-family-hint"
           labelAccessory={
             <SettingDefaultMarker
-              isDefault={!settings.fontFamily}
+              isDefault={isSettingAtDefault("fontFamily", settings)}
               onReset={() => onChange({ ...settings, fontFamily: undefined })}
               name="Font family"
               data-testid="settings-font-family"
@@ -405,7 +405,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           error={fontSizeError}
           labelAccessory={
             <SettingDefaultMarker
-              isDefault={isAtDefault(settings.fontSize, DEFAULT_FONT_SIZE)}
+              isDefault={isSettingAtDefault("fontSize", settings)}
               onReset={() => onChange({ ...settings, fontSize: undefined })}
               name="Font size"
               defaultText={formatSettingNumber(DEFAULT_FONT_SIZE)}
@@ -435,7 +435,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           hintTestId="settings-line-height-hint"
           labelAccessory={
             <SettingDefaultMarker
-              isDefault={isAtDefault(settings.lineHeight, DEFAULT_LINE_HEIGHT)}
+              isDefault={isSettingAtDefault("lineHeight", settings)}
               onReset={() => onChange({ ...settings, lineHeight: undefined })}
               name="Line height"
               defaultText={formatSettingNumber(DEFAULT_LINE_HEIGHT, 0.1)}

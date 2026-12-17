@@ -17,7 +17,9 @@
  * `ssh-keygen -R` command, which must fit in the dialog), a host known only
  * under another key type, and the certificate-authority notice. In both
  * known_hosts states the note that termiHub will ask again, and the command,
- * are in view without scrolling, at 800x600 too (#7860).
+ * are in view without scrolling, at 800x600 too (#7860). The confirmation
+ * before termiHub removes the old known_hosts key shows the host and port, both
+ * fingerprints and the file in full (#7819).
  *
  * Runs the real app against the in-browser IPC mock; the SSH prompts arrive as
  * backend events, the RDP prompt as the session's pending prompt.
@@ -324,6 +326,60 @@ for (const viewport of VIEWPORTS) {
       await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-fingerprint", NEW_FP);
       await expectRejectApart(page, "ssh-hostkey", true);
       await shoot(page, "ssh-hostkey-prompt", "ssh-changed-known-hosts", size);
+    });
+
+    test("removing the old known_hosts key asks first, naming host, keys and file (#7819)", async ({
+      page,
+    }) => {
+      const file = "/Users/ana/.ssh/known_hosts";
+      await boot(page, {
+        answers: {
+          ssh_known_hosts_removal_preview: {
+            file,
+            keys: [{ key_type: "ssh-ed25519", fingerprint: OLD_FP }],
+            wildcard_lines: [],
+            error: null,
+          },
+        },
+      });
+      await sshPrompt(page, true, false, { port: 2222, source: "knownHosts" });
+      await page.locator("[data-testid=ssh-hostkey-known-hosts-remove]").click();
+      const confirm = page.locator("[data-testid=ssh-known-hosts-remove]");
+      await confirm.waitFor();
+      await expect(page.locator("[data-testid=ssh-known-hosts-remove-host]")).toHaveText(
+        "[prod.example]:2222"
+      );
+      await expect(page.locator("[data-testid=ssh-known-hosts-remove-file]")).toHaveText(file);
+      await expect(page.locator("[data-testid=ssh-known-hosts-remove-confirm]")).toBeEnabled();
+      await settle(page);
+      // Both fingerprints and the file in full, inside the dialog, nothing cut.
+      const report = await page.evaluate(() => {
+        const dialog = document.querySelector<HTMLElement>("[data-testid=ssh-known-hosts-remove]");
+        const ids = [
+          "ssh-known-hosts-remove-old",
+          "ssh-known-hosts-remove-new",
+          "ssh-known-hosts-remove-file",
+        ];
+        if (!dialog) return null;
+        const d = dialog.getBoundingClientRect();
+        return ids.map((id) => {
+          const el = document.querySelector<HTMLElement>(`[data-testid=${id}]`);
+          const r = el?.getBoundingClientRect();
+          return {
+            id,
+            text: el?.textContent ?? null,
+            inside: !!r && r.left >= d.left && r.right <= d.right && r.width > 0,
+            scrolls: !!el && el.scrollWidth > el.clientWidth + 1,
+          };
+        });
+      });
+      expect(report).not.toBeNull();
+      expect(report!.map((r) => r.text)).toEqual([OLD_FP, NEW_FP, file]);
+      for (const r of report!) {
+        expect(r.inside, `${r.id} inside the dialog`).toBe(true);
+        expect(r.scrolls, `${r.id} not cut`).toBe(false);
+      }
+      await shoot(page, "ssh-known-hosts-remove", "ssh-known-hosts-remove-confirm", size);
     });
 
     test("a host known only under another key type says so once (#7768, #7819)", async ({

@@ -1,0 +1,446 @@
+/**
+ * #7931: the terminal's drop and end states, so a reviewer can grade the
+ * recovery surfaces from screenshots. Each state is the `session-lifecycle`
+ * record the backend folds (the mock pushes it through `__visual.setSessions`,
+ * no network): the reconnect strip while auto-reconnect runs, the give-up
+ * after the last attempt, the server closing the link and a timeout, a drop
+ * with auto-reconnect off, a rejected sign-in, a session lost after the link
+ * came back, a local process that exited non-zero, an unplugged serial device,
+ * a session another desktop took over, and the same ends on background tabs
+ * (their tab-strip marks; the connecting mark under reduced motion).
+ *
+ * At the default and the minimum window, in dark and light, audited for layout.
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts terminalSessionEnd.spec --workers=1`.
+ * The shots land in `test-results/screens/terminal-session-end/`, named
+ * `<state>--<window>--<theme>.png`, with `index.json` beside them.
+ */
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { boot, CAPTURE_THEMES, CAPTURE_WINDOWS, CaptureSet, id, restPointer } from "./captureKit";
+
+const STATES = {
+  "reconnect-strip":
+    "My SSH link dropped and auto-reconnect is running: what happened, which attempt is this, can I retry now or stop?",
+  "retries-exhausted":
+    "Every reconnect attempt failed: why did it end, and how do I try again from here?",
+  "server-closed": "The server closed my SSH session: is it clear the server ended it, what now?",
+  "timed-out": "My SSH session timed out: is it clear it timed out rather than ended, what now?",
+  "auto-reconnect-off":
+    "The link dropped on a connection with auto-reconnect off: why did nothing retry, and where do I turn it on?",
+  "auth-failed":
+    "The server rejected my password while reconnecting: what failed, and how do I enter a new one?",
+  "session-lost":
+    "The agent link came back but my shell is gone: is it clear the session ended, how do I start a new one?",
+  exited:
+    "My local shell's process exited with code 1: is it clear it exited, how do I restart it?",
+  "serial-unplugged":
+    "I unplugged the serial device: is the tab waiting for it, and does it say my typing is paused?",
+  evicted:
+    "Another desktop took this session over: is it still running, and how do I take it back?",
+  "background-tabs":
+    "Several background tabs ended in different ways: can I tell from the tab strip which dropped, exited, failed or is still connecting?",
+} as const;
+type State = keyof typeof STATES;
+
+const CAPTURES = new CaptureSet<State>("terminal-session-end", STATES);
+
+test.beforeAll(() => CAPTURES.writeIndex());
+
+const NOTICE = id("terminal-disconnect-overlay");
+
+/** The saved SSH connection of the wire fixture, so the editor link has a target. */
+const BUILD_BOX = "Work/Build Box";
+
+const SSH = {
+  type: "ssh",
+  config: { host: "build.example.com", port: 22, username: "ci", autoReconnect: true },
+};
+const SSH_NO_RECONNECT = {
+  type: "ssh",
+  config: { host: "build.example.com", port: 22, username: "ci", autoReconnect: false },
+};
+const SSH_PASSWORD = {
+  type: "ssh",
+  config: {
+    host: "build.example.com",
+    port: 22,
+    username: "ci",
+    authMethod: "password",
+    autoReconnect: true,
+  },
+};
+const SERIAL = {
+  type: "serial",
+  config: { port: "/dev/tty.usbserial-A10K3P2Q", baudRate: 115200 },
+};
+const LOCAL = { type: "local", config: {} };
+
+const ESC = "\x1b[";
+const PROMPT = `${ESC}1;32mci@build-01${ESC}0m:${ESC}1;34m~/app${ESC}0m$ `;
+
+/** Output the drop leaves in the scrollback, so the shot shows it stays readable. */
+const SCROLLBACK = [
+  `${PROMPT}cargo build --release`,
+  `${ESC}1;32m   Compiling${ESC}0m termihub-core v0.1.0`,
+  `${ESC}1;32m   Compiling${ESC}0m termihub v0.1.0`,
+  `${ESC}1;32m    Finished${ESC}0m release [optimized] target(s) in 41.27s`,
+  `${PROMPT}tail -f /var/log/app.log`,
+  "09:15:02 INFO  GET  /products        200  12ms",
+  "09:15:03 INFO  GET  /products/42     200   8ms",
+  "09:15:05 WARN  slow query: stock lookup took 312ms",
+  "",
+].join("\r\n");
+
+/** A connected record, the state every tab starts from. */
+const CONNECTED = { status: "connected", reconnect: { phase: "idle", attempt: 0, delayMs: 0 } };
+
+/** Open a terminal tab and return its id. */
+async function openTab(
+  page: Page,
+  title: string,
+  config: { type: string; config: Record<string, unknown> },
+  options: Record<string, unknown> = {}
+): Promise<string> {
+  return page.evaluate(
+    ([t, cfg, opts]) =>
+      window.__visual.store
+        .getState()
+        .addTab(t, cfg.type, cfg, { contentType: "terminal", ...opts }) as string,
+    [title, config, options] as const
+  );
+}
+
+/** The backend session id the tab is bound to, once its connect resolved. */
+async function sessionOf(page: Page, tabId: string): Promise<string> {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (t) =>
+          (
+            window.__visual.store.getState() as unknown as {
+              tabContent: Record<string, { sessionId?: string | null }>;
+            }
+          ).tabContent[t]?.sessionId ?? null,
+        tabId
+      )
+    )
+    .not.toBeNull();
+  return page.evaluate(
+    (t) =>
+      (
+        window.__visual.store.getState() as unknown as {
+          tabContent: Record<string, { sessionId: string }>;
+        }
+      ).tabContent[t].sessionId,
+    tabId
+  );
+}
+
+/** Write `text` into the tab's terminal. */
+async function output(page: Page, tabId: string, text: string): Promise<void> {
+  const session = await sessionOf(page, tabId);
+  await expect(page.locator(id(`terminal-renderer-${tabId}`))).toBeAttached();
+  // Let the terminal mount and fit before the output arrives.
+  await page.waitForTimeout(400);
+  await page.evaluate(
+    ([sid, data]) => {
+      const bytes = new TextEncoder().encode(data);
+      const base64 = btoa(String.fromCharCode(...bytes));
+      return window.__visual.emit("terminal-output", { session_id: sid, data: base64 });
+    },
+    [session, text] as const
+  );
+}
+
+/** Push the `session-lifecycle` records, by tab id. */
+async function setSessions(page: Page, sessions: Record<string, unknown>): Promise<void> {
+  await page.evaluate((s) => window.__visual.setSessions(s), sessions);
+}
+
+/** Boot, open one terminal tab with scrollback, and return its id. */
+async function bootTab(
+  page: Page,
+  theme: string,
+  title: string,
+  config: { type: string; config: Record<string, unknown> },
+  options: Record<string, unknown> = {},
+  scrollback = SCROLLBACK
+): Promise<string> {
+  await boot(page, { populated: true, terminal: true }, theme);
+  const tabId = await openTab(page, title, config, options);
+  await output(page, tabId, scrollback);
+  await setSessions(page, { [tabId]: CONNECTED });
+  return tabId;
+}
+
+for (const win of CAPTURE_WINDOWS) {
+  for (const theme of CAPTURE_THEMES) {
+    test.describe(`terminal session end at ${win.width}x${win.height}, ${theme}`, () => {
+      test.use({ viewport: win });
+
+      test("reconnect strip", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
+        await setSessions(page, {
+          [tab]: {
+            status: "reconnecting",
+            reconnect: { phase: "waiting", attempt: 2, delayMs: 30_000 },
+            endCause: "io_error",
+            lastAttemptError: "build.example.com:22: Connection refused (os error 61)",
+          },
+        });
+        const strip = page.locator(NOTICE);
+        await expect(strip).toHaveAttribute("data-variant", "strip");
+        await expect(page.locator(id("terminal-auto-reconnect-countdown"))).toContainText(
+          /attempt 3 of \d+/i
+        );
+        await expect(page.locator(id("terminal-auto-reconnect-retry-now-btn"))).toBeVisible();
+        await expect(page.locator(id("terminal-auto-reconnect-cancel-btn"))).toBeVisible();
+        await expect(page.locator(id("terminal-reconnect-last-attempt-reason"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "reconnect-strip", win, theme, NOTICE);
+      });
+
+      test("retries exhausted", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
+        await setSessions(page, {
+          [tab]: {
+            status: "failed",
+            reconnect: { phase: "gaveup", attempt: 10, delayMs: 0 },
+            endReason: "error",
+            endCause: "io_error",
+            error: "build.example.com:22: Connection refused (os error 61)",
+          },
+        });
+        const notice = page.locator(NOTICE);
+        await expect(notice).toHaveAttribute("data-variant", "failed");
+        await expect(notice).toContainText("All reconnect attempts were exhausted.");
+        await expect(page.locator(id("terminal-disconnect-reconnect-btn"))).toHaveClass(
+          /ui-btn--primary/
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(page, "retries-exhausted", win, theme, NOTICE);
+      });
+
+      for (const [state, endCause, words] of [
+        ["server-closed", "remote_closed", /server/i],
+        ["timed-out", "timeout", /timed out/i],
+      ] as const) {
+        test(state, async ({ page }) => {
+          const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
+          await setSessions(page, {
+            [tab]: {
+              status: "disconnected",
+              reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+              endReason: "unexpected",
+              endCause,
+              exit: { reason: "dropped", code: null },
+            },
+          });
+          const notice = page.locator(NOTICE);
+          await expect(notice).toHaveAttribute("data-variant", "disconnected");
+          await expect(notice).toContainText(words);
+          await expect(page.locator(id("terminal-disconnect-reconnect-btn"))).toHaveAttribute(
+            "data-action",
+            "reconnect"
+          );
+          await restPointer(page);
+          await CAPTURES.shoot(page, state, win, theme, NOTICE);
+        });
+      }
+
+      test("auto-reconnect off", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Build Box", SSH_NO_RECONNECT, {
+          connectionId: BUILD_BOX,
+        });
+        await setSessions(page, {
+          [tab]: {
+            status: "disconnected",
+            reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+            endReason: "unexpected",
+            endCause: "io_error",
+            exit: { reason: "dropped", code: null },
+          },
+        });
+        await expect(page.locator(id("terminal-disconnect-auto-reconnect-off"))).toBeVisible();
+        await expect(page.locator(id("terminal-disconnect-turn-on-auto-reconnect"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "auto-reconnect-off", win, theme, NOTICE);
+      });
+
+      test("auth failed", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Build Box", SSH_PASSWORD, {
+          connectionId: BUILD_BOX,
+        });
+        await setSessions(page, {
+          [tab]: {
+            status: "authFailed",
+            reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+            endReason: "error",
+            error: "Permission denied (publickey,password).",
+          },
+        });
+        const notice = page.locator(NOTICE);
+        await expect(notice).toContainText("Authentication failed");
+        await expect(page.locator(id("terminal-credential-reentry-open-btn"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "auth-failed", win, theme, NOTICE, [
+          {
+            kind: "text-overlap",
+            match: /terminal-credential-reentry-open-btn/,
+            why: "known bug #7934: Update credentials stretches over the hint; its fix deletes this",
+          },
+        ]);
+      });
+
+      test("session lost", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
+        await setSessions(page, {
+          [tab]: {
+            status: "sessionLost",
+            reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+            endReason: "error",
+            error: "The agent restarted, so the shell it ran has ended.",
+          },
+        });
+        await expect(page.locator(id("terminal-session-lost"))).toBeVisible();
+        await expect(page.locator(id("terminal-session-lost-new-shell-btn"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "session-lost", win, theme, NOTICE);
+      });
+
+      test("exited", async ({ page }) => {
+        const tab = await bootTab(
+          page,
+          theme,
+          "zsh",
+          LOCAL,
+          {},
+          [
+            `${ESC}1;32mdev@laptop${ESC}0m ~/app % ./scripts/check.sh`,
+            "Checking formatting... ok",
+            "Checking lint...",
+            `${ESC}31merror${ESC}0m: 3 problems found`,
+            "",
+          ].join("\r\n")
+        );
+        await setSessions(page, {
+          [tab]: {
+            status: "disconnected",
+            reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+            endReason: "unexpected",
+            exit: { reason: "clean", code: 1 },
+          },
+        });
+        const notice = page.locator(NOTICE);
+        await expect(notice).toHaveAttribute("data-variant", "disconnected");
+        await expect(page.locator(id("terminal-disconnect-reconnect-btn"))).toHaveAttribute(
+          "data-action",
+          "restart"
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(page, "exited", win, theme, NOTICE);
+      });
+
+      test("serial unplugged", async ({ page }) => {
+        const tab = await bootTab(
+          page,
+          theme,
+          "Lab board",
+          SERIAL,
+          {},
+          [
+            "U-Boot 2024.01 (Jan 08 2024)",
+            "DRAM:  512 MiB",
+            "Hit any key to stop autoboot:  0",
+            "",
+          ].join("\r\n")
+        );
+        await setSessions(page, {
+          [tab]: {
+            status: "reconnecting",
+            reconnect: { phase: "waiting", attempt: 0, delayMs: 0 },
+            endCause: "device_gone",
+            waitingForDevice: SERIAL.config.port,
+            reconnectError: `Serial port ${SERIAL.config.port} is not present.`,
+          },
+        });
+        await expect(page.locator(NOTICE)).toHaveAttribute("data-variant", "strip");
+        await expect(page.locator(id("terminal-reconnect-input-paused"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "serial-unplugged", win, theme, NOTICE);
+      });
+
+      test("evicted", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
+        await setSessions(page, {
+          [tab]: {
+            status: "evicted",
+            reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+            error: "Taken over by the desktop on studio-mac.",
+          },
+        });
+        const overlay = page.locator(id("terminal-evicted-overlay"));
+        await expect(overlay).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "evicted", win, theme, id("terminal-evicted-overlay"));
+      });
+
+      test("background tabs", async ({ page }) => {
+        await boot(page, { populated: true, terminal: true }, theme);
+        const dropped = await openTab(page, "Build Box", SSH, { connectionId: BUILD_BOX });
+        const exited = await openTab(page, "zsh", LOCAL);
+        const failed = await openTab(page, "Staging", SSH);
+        const connecting = await openTab(page, "Lab board", SERIAL);
+        const lost = await openTab(page, "Agent shell", SSH);
+        const live = await openTab(page, "Notes", LOCAL);
+        await output(page, live, `${PROMPT}vim notes.md\r\n`);
+        const idle = { phase: "idle", attempt: 0, delayMs: 0 };
+        await setSessions(page, {
+          [dropped]: {
+            status: "disconnected",
+            reconnect: idle,
+            endReason: "unexpected",
+            endCause: "remote_closed",
+            exit: { reason: "dropped", code: null },
+          },
+          [exited]: {
+            status: "disconnected",
+            reconnect: idle,
+            endReason: "unexpected",
+            exit: { reason: "clean", code: 1 },
+          },
+          [failed]: {
+            status: "failed",
+            reconnect: { phase: "gaveup", attempt: 10, delayMs: 0 },
+            endReason: "error",
+            endCause: "io_error",
+            error: "staging.example.com:22: Connection refused (os error 61)",
+          },
+          [connecting]: {
+            status: "reconnecting",
+            reconnect: { phase: "connecting", attempt: 1, delayMs: 0 },
+            endCause: "device_gone",
+          },
+          [lost]: { status: "sessionLost", reconnect: idle, endReason: "error" },
+          [live]: CONNECTED,
+        });
+        for (const [tab, status] of [
+          [dropped, "disconnected"],
+          [exited, "exited"],
+          [failed, "failed"],
+          [connecting, "connecting"],
+          [lost, "disconnected"],
+        ] as const) {
+          await expect(page.locator(id(`tab-state-dot-${tab}`))).toHaveClass(
+            new RegExp(`tab__state-dot--${status}`)
+          );
+        }
+        // The config's reduced motion: the connecting tab says it in words.
+        await expect(page.locator(id(`tab-state-label-${connecting}`))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "background-tabs", win, theme, "body");
+      });
+    });
+  }
+}

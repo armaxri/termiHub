@@ -66,7 +66,7 @@ The import lives under **Settings → Import & migration**. It always shows a pr
 
 ## Connection Types
 
-- **Local shell** — Opens a local terminal using an auto-detected shell (zsh, bash, sh on macOS/Linux; PowerShell, cmd, Git Bash on Windows). Select the shell in the connection editor. A connection's **Initial command** is typed once the shell waits at its prompt, never into a question an rc file asks during startup. bash and zsh from 5.1 announce their prompt by turning bracketed paste on; if you turned it off (`unset zle_bracketed_paste`, `set enable-bracketed-paste off`), the tab shows "Waiting for the shell prompt — initial command not sent yet" after about 10 seconds. Choose **Send now** to type the command at once, or **Hide** the notice to leave it unsent. termiHub never sends it on its own; the notice goes away by itself if the prompt appears and the command goes out. With **Command marks** on, the shell-integration setup waits for the same prompt, and the initial command waits for the marks it brings: the notice then reads "command marks and initial command not sent yet" (or "command marks not set up yet" without an initial command), and **Send now** types the setup, then the command. Older bash / zsh (before 5.1, such as macOS's `/bin/bash` 3.2) never type the setup blind either: if the startup files take longer than about 10 seconds, the same notice appears, and the setup still goes in by itself once the prompt shows.
+- **Local shell** — Opens a local terminal using an auto-detected shell (zsh, bash, sh on macOS/Linux; PowerShell, cmd, Git Bash on Windows). Select the shell in the connection editor. For a shell termiHub does not detect (tcsh, ksh, a shell under a custom prefix, a wrapper script), choose **Custom...** and type or choose its **Shell executable path**. **Settings → General → Default shell** picks the shell **New terminal** opens; its **Other shell…** option takes such a path the same way and warns when the file is missing, a folder or not executable. A connection's **Initial command** is typed once the shell waits at its prompt, never into a question an rc file asks during startup. bash and zsh from 5.1 announce their prompt by turning bracketed paste on; if you turned it off (`unset zle_bracketed_paste`, `set enable-bracketed-paste off`), the tab shows "Waiting for the shell prompt — initial command not sent yet" after about 10 seconds. Choose **Send now** to type the command at once, or **Hide** the notice to leave it unsent. termiHub never sends it on its own; the notice goes away by itself if the prompt appears and the command goes out. With **Command marks** on, the shell-integration setup waits for the same prompt, and the initial command waits for the marks it brings: the notice then reads "command marks and initial command not sent yet" (or "command marks not set up yet" without an initial command), and **Send now** types the setup, then the command. Older bash / zsh (before 5.1, such as macOS's `/bin/bash` 3.2) never type the setup blind either: if the startup files take longer than about 10 seconds, the same notice appears, and the setup still goes in by itself once the prompt shows.
 - **SSH** — Remote terminal via SSH. See [SSH configuration](ssh.md) for authentication, jump hosts, X11 forwarding, and SFTP details.
 - **Telnet** — Remote terminal via Telnet protocol. Configure host and port (default: 23). See [Telnet](telnet.md) for window size, terminal type, and auto-login.
 - **Serial** — Connect to serial devices (USB-to-serial adapters, IoT, networking equipment). Configure port, baud rate, data/stop bits, parity, and flow control. Resizing the tab does not tell the device the new size (serial has no channel for it). See [Serial port setup](serial.md) for platform-specific instructions and [Terminal Size](serial.md#terminal-size).
@@ -683,9 +683,16 @@ are and opens that list, also when the Automations view is hidden from the activ
 
 `Cmd+P` / `Ctrl+Shift+P` (or **Command palette…** in the gear menu) opens one search over
 everything you can open or run. With nothing typed, it lists what you picked lately (**Recent**),
-then **Connections**, **Workspaces**, **Automations**, **Commands** and **Services**. A search
-ranks all of these together and lists matching settings below them, so you can jump straight to a
-setting.
+then **Open tabs**, **Connections**, **Workspaces**, **Automations**, **Commands** and
+**Services**. A search ranks all of these together and lists matching settings below them, so you
+can jump straight to a setting.
+
+**Open tabs** lists every tab of the window, in any panel or tab group, with where it is (for
+example "Lab · Right panel") and its status. Choosing one shows its group, panel and tab and
+focuses it; it is found by its title or its connection's name. A saved connection that is already
+open goes to its tab instead of opening a second session, and its row says where; `Alt+Enter` (or
+`Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
+unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 Some commands ask a second question in the palette:
 
@@ -822,7 +829,7 @@ Imports from other tools, and import or export of single parts such as connectio
 
 ## Settings
 
-Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved. A setting that follows its built-in default says **Default** beside its label; once changed it shows **Reset to default**, which returns only that setting to the default. Saved connections can keep their own font family, font size, scrollback buffer, cursor style, cursor blink, line ending and horizontal scrolling; while any do, a line above that setting says how many, and **Show** lists them — click one to open its connection editor.
+Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved. A setting that follows its built-in default says **Default** beside its label; once changed it shows **Reset to default**, which returns only that setting to the default. Type **changed** (or **modified**) in the search to list only the settings that differ from their default; add words to narrow it, e.g. **changed cursor**. Saved connections can keep their own font family, font size, scrollback buffer, cursor style, cursor blink, line ending and horizontal scrolling; while any do, a line above that setting says how many, and **Show** lists them — click one to open its connection editor.
 
 termiHub stores its configuration in a per-system folder (listed in
 [Privacy](privacy.md#deleting-it-all)). To use another folder, start termiHub from the
