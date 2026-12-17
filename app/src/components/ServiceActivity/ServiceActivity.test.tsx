@@ -191,6 +191,25 @@ describe("a failed one", () => {
     expect(q("service-activity-address")).toBeNull();
   });
 
+  it("makes the fix the button and Retry quiet (#7874)", async () => {
+    tunnelIn("error", "Build Box refused the sign-in.", 0, "signInRefused");
+    await render("tunnel", "db");
+    const fix = q("service-activity-next-editConnection")!;
+    expect(fix.className).toContain("ui-btn--secondary");
+    expect(q("service-activity-action-retry")!.className).not.toContain("ui-btn--secondary");
+    expect(container.querySelectorAll(".ui-btn--secondary")).toHaveLength(1);
+    // In Retry's place, before it.
+    const retry = q("service-activity-action-retry")!;
+    expect(fix.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("keeps Retry the button when nothing else clears the error (#7874)", async () => {
+    tunnelIn("error", "Build Box did not answer in time.", 0, "serverSilent");
+    await render("tunnel", "db");
+    expect(q("service-activity-action-retry")!.className).toContain("ui-btn--secondary");
+    expect(q("service-activity-next-openTerminal")!.className).not.toContain("ui-btn--secondary");
+  });
+
   it("an edit step opens Settings", async () => {
     useAppStore.setState({ tunnels: [{ ...DB, sshConnectionId: "gone" }], tunnelStates: {} });
     useAppStore.setState({

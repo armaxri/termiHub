@@ -1,0 +1,110 @@
+/**
+ * The step that clears the reason of a service, drawn as its button in place of
+ * Retry (#7874): Retry alone fails again until the user does it.
+ */
+import { describe, expect, it } from "vitest";
+import type { EmbeddedServerConfig, ServerState } from "@/types/embeddedServer";
+import type { ServiceCause } from "@/types/generated/ServiceCause";
+import type { TunnelConfig, TunnelState, TunnelStatus } from "@/types/tunnel";
+import {
+  fileServerModel,
+  serviceFix,
+  tunnelModel,
+  withoutAgent,
+  type ServiceContext,
+} from "./serviceModel";
+
+const CONTEXT: ServiceContext = {
+  agents: [{ id: "edge", name: "Edge box", config: { host: "edge.example" } as never }],
+  connections: [],
+};
+const EDGE = { kind: "agent", agentId: "edge" } as const;
+const STATS = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
+
+const TUNNEL: TunnelConfig = {
+  id: "t",
+  name: "Shop database",
+  sshConnectionId: "shop",
+  autoStart: false,
+  reconnectOnDisconnect: false,
+  tunnelType: {
+    type: "local",
+    config: { localHost: "127.0.0.1", localPort: 15002, remoteHost: "db", remotePort: 5432 },
+  },
+};
+const SERVER: EmbeddedServerConfig = {
+  id: "s",
+  name: "Docs",
+  serverType: "http",
+  rootDirectory: "/srv",
+  bindHost: "127.0.0.1",
+  port: 8080,
+  autoStart: false,
+  readOnly: true,
+};
+
+const tunnelState = (status: TunnelStatus, cause?: ServiceCause): TunnelState => ({
+  tunnelId: "t",
+  status,
+  error: "why",
+  cause,
+  stats: STATS,
+});
+const tunnelWith = (status: TunnelStatus, cause?: ServiceCause, over: Partial<TunnelConfig> = {}) =>
+  tunnelModel({ ...TUNNEL, ...over }, tunnelState(status, cause), CONTEXT);
+const serverWith = (cause?: ServiceCause, over: Partial<EmbeddedServerConfig> = {}) => {
+  const state: ServerState = { serverId: "s", status: "error", error: "why", cause, stats: STATS };
+  return fileServerModel({ ...SERVER, ...over }, state, CONTEXT);
+};
+
+describe("the fix of each cause (#7874)", () => {
+  it.each<[TunnelStatus, ServiceCause | undefined, string | undefined]>([
+    // The port is held: the next free one clears it.
+    ["error", "portInUse", "Use 15003"],
+    ["error", "signInRefused", "Edit connection"],
+    ["error", "connection", "Edit connection"],
+    ["error", "hostKeyRevoked", "Edit connection"],
+    ["error", "hostKeyUntrusted", "Review key"],
+    ["error", "remotePortRefused", "Edit"],
+    ["error", "storeLocked", "Unlock"],
+    ["waiting", "storeLocked", "Unlock"],
+    // Nothing the user changes helps: Retry stays the button.
+    ["error", "serverSilent", undefined],
+    ["error", "other", undefined],
+    ["error", undefined, undefined],
+    ["notReachable", "agentSilent", undefined],
+    ["reconnecting", undefined, undefined],
+  ])("a tunnel that is %s because of %s: %s", (status, cause, fix) => {
+    expect(serviceFix(tunnelWith(status, cause))?.label).toBe(fix);
+  });
+
+  it("a port in use with no free one to offer: Edit is the fix", () => {
+    const model = tunnelWith("error", "portInUse", { host: EDGE });
+    expect(model.nextSteps.map((step) => step.id)).toEqual(["edit"]);
+    expect(serviceFix(model)?.id).toBe("edit");
+  });
+
+  it("the other step stays a step, not a second fix", () => {
+    const model = tunnelWith("error", "portInUse");
+    expect(model.nextSteps.filter((step) => step.fix).map((step) => step.id)).toEqual(["usePort"]);
+  });
+
+  it("a deleted SSH connection: choosing another is the fix", () => {
+    expect(serviceFix(tunnelWith("missingConnection"))?.id).toBe("chooseConnection");
+  });
+
+  it("an offline agent: connecting it is the fix, unless a stop waits for it", () => {
+    const host = { host: EDGE };
+    expect(serviceFix(tunnelWith("error", "agentOffline", host))?.id).toBe("connectAgent");
+    // Keep running is that row's button already.
+    expect(serviceFix(tunnelWith("stopping", "agentOffline", host))).toBeUndefined();
+    // Under the agent's line, which connects it, the row has no fix of its own.
+    expect(serviceFix(withoutAgent(tunnelWith("error", "agentOffline", host)))).toBeUndefined();
+  });
+
+  it("the same for a file server", () => {
+    expect(serviceFix(serverWith("portInUse"))?.label).toBe("Use 8081");
+    expect(serviceFix(serverWith("folderMissing"))?.id).toBe("chooseFolder");
+    expect(serviceFix(serverWith("other"))).toBeUndefined();
+  });
+});

@@ -210,6 +210,36 @@ describe("OpenConnectionsModal — errored tunnels (#1240)", () => {
     expect(openConnectionEditorTab).toHaveBeenCalledWith("ssh-1");
   });
 
+  it("makes the fix the button and Retry a quiet step after it (#7874)", async () => {
+    useAppStore.setState({
+      tunnels: [tunnelConfig("t1", "expose-web")],
+      tunnelStates: {
+        t1: { ...erroredState("t1", "Build Box refused the sign-in."), cause: "signInRefused" },
+      },
+    });
+    await renderModal();
+    const row = tunnelRows()[0];
+    const fix = row.querySelector<HTMLElement>(
+      '[data-testid="oc-service-t1-next-editConnection"]'
+    )!;
+    const retry = row.querySelector<HTMLElement>("[data-testid='oc-row-retry']")!;
+    expect(fix.className).toContain("ui-btn--secondary");
+    expect(retry.className).not.toContain("ui-btn--secondary");
+    // The fix first, then Retry.
+    expect(fix.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.querySelectorAll(".oc-row__actions .ui-btn--secondary")).toHaveLength(1);
+  });
+
+  it("keeps Retry the button when nothing else clears the error (#7874)", async () => {
+    useAppStore.setState({
+      tunnels: [tunnelConfig("t1", "expose-web")],
+      tunnelStates: { t1: erroredState("t1", "SSH session closed by peer") },
+    });
+    await renderModal();
+    const retry = tunnelRows()[0].querySelector<HTMLElement>("[data-testid='oc-row-retry']")!;
+    expect(retry.className).toContain("ui-btn--secondary");
+  });
+
   it("says when its target refuses while it runs", async () => {
     useAppStore.setState({
       tunnels: [tunnelConfig("t1", "expose-web")],
