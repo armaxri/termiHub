@@ -2692,6 +2692,12 @@
   white-space: nowrap;
 }
 
+/* A name too narrow for its head's readable start and a tail (#7884): cut at
+   its end, and the "…" is drawn, never a clipped stub. */
+.ui-two-lines__line--end-cut {
+  text-overflow: ellipsis;
+}
+
 /* A URL shown as a name (#6439): the domain and the last segment stay whole,
    the path's middle and then the subdomains give way to a "…" (UrlCut sets a
    dropped piece's width to the ellipsis's), and then the path goes to a second

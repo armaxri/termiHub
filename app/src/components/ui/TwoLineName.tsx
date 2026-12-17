@@ -1,6 +1,11 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 
 import { breakAtJoints } from "@/utils/breakAtJoints";
+import {
+  minCutHead,
+  nameSplitLadder,
+  splitNameForMiddleTruncation,
+} from "@/utils/middleTruncation";
 import { paintMatch, type MatchRange } from "@/utils/textHighlight";
 import { textMeasurer } from "@/utils/textMeasure";
 import { CutName } from "./TruncatedText";
@@ -98,12 +103,49 @@ export function secondLineTail(
   return start;
 }
 
+/** The fewest characters a shortened one-line tail keeps (#7884): `…wall`, never `…ll`. */
+export const MIN_ONE_LINE_TAIL_CHARS = 3;
+
+/**
+ * Where the tail of a name cut on one line starts when its usual tail leaves
+ * the head no room for a readable start and "…" (#7884): a label too narrow
+ * for the first word drew `Rfirewall`, the head squeezed to a clipped `R`
+ * with no "…". The tail then gives way to the most characters of its last
+ * word that leave room for {@link minCutHead} (`Rasp…wall`), and with fewer
+ * than {@link MIN_ONE_LINE_TAIL_CHARS} left the name is cut at its end
+ * (`text.length`: `Raspberry…`). `undefined` when the name fits, or its
+ * shortest usual tail leaves the head room: the shared cut takes it.
+ */
+export function oneLineTail(el: HTMLElement, text: string, room: number): number | undefined {
+  const width = textMeasurer(el);
+  const full = width(text);
+  if (room <= 0 || full === 0 || full <= room + 0.5) return undefined;
+  const ladder = nameSplitLadder(text, splitNameForMiddleTruncation(text));
+  const shortest = ladder[ladder.length - 1];
+  const headRoom = width(minCutHead(text));
+  if (shortest.tail === "" || headRoom + width(shortest.tail) <= room + 0.5) return undefined;
+  // Only the last word gives way, from its start on: never a tail that
+  // starts with a space or inside a surrogate pair.
+  const lastWord = text.search(/\S+$/u);
+  if (lastWord < 0) return text.length;
+  for (let i = lastWord; i <= text.length - MIN_ONE_LINE_TAIL_CHARS; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xdc00 && code <= 0xdfff) continue;
+    const tail = text.slice(i);
+    if (Array.from(tail).length < MIN_ONE_LINE_TAIL_CHARS) break;
+    if (headRoom + width(tail) <= room + 0.5) return i;
+  }
+  return text.length;
+}
+
 /**
  * A name that may take two lines (an agent's in a narrow sidebar, #6439): the
  * words that fit stay whole on the first line, the rest goes to the second and
  * only that line is cut, in its middle ({@link CutName}) — never a first line
  * cut as well (`Edge gateway in…` over `datacenter rack`). A name with no
- * room for its first word is cut in its middle on one line. The whole name is
+ * room for its first word is cut in its middle on one line, its tail shortened
+so the head keeps a readable start and "…" ({@link oneLineTail}, #7884), or
+at its end when no tail fits. The whole name is
  * the label's text; the caller names it on hover. With `joints` it also
  * breaks after `- _ . /` (a service's name, #6469).
  */
@@ -127,7 +169,9 @@ export function TwoLineName({
       const next = secondLineStart(el, text, el.clientWidth, joints);
       setSplit((prev) => (prev === next ? prev : next));
       setTailStart(
-        next < 0 ? undefined : secondLineTail(el, text.slice(next), el.clientWidth, joints)
+        next < 0
+          ? oneLineTail(el, text, el.clientWidth)
+          : secondLineTail(el, text.slice(next), el.clientWidth, joints)
       );
     };
     measure();
@@ -152,9 +196,12 @@ export function TwoLineName({
   const classes = ["ui-two-lines", className ?? ""].filter(Boolean).join(" ");
   return (
     <span ref={ref} className={classes} data-full={text} data-testid={testId}>
-      {split < 0 ? (
+      {split < 0 && tailStart !== undefined && tailStart >= text.length ? (
+        // No readable tail fits beside the head: cut at the end, with its "…".
+        <span className="ui-two-lines__line ui-two-lines__line--end-cut">{text}</span>
+      ) : split < 0 ? (
         <span className="ui-two-lines__line">
-          <CutName text={text} />
+          <CutName text={text} tailStart={tailStart} />
         </span>
       ) : (
         <>
