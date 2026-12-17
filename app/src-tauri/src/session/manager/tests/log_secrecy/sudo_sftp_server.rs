@@ -105,6 +105,7 @@ pub async fn serve(files: &[(&str, &str)]) -> SudoSftpServer {
                 observed: task_observed.clone(),
                 pending: HashMap::new(),
                 exec: HashMap::new(),
+                sftp: std::collections::HashSet::new(),
             };
             let config = config.clone();
             tokio::spawn(async move {
@@ -135,6 +136,10 @@ struct ConnectionHandler {
     /// channel object would otherwise fill up and stall the connection).
     pending: HashMap<ChannelId, Channel<Msg>>,
     exec: HashMap<ChannelId, ExecState>,
+    /// SFTP channels: their data belongs to the subsystem's stream alone, so
+    /// the shell echo must not answer it (russh-sftp 4 rejects the echoed
+    /// request packets and drops the session, #7825).
+    sftp: std::collections::HashSet<ChannelId>,
 }
 
 impl ConnectionHandler {
@@ -273,6 +278,7 @@ impl russh::server::Handler for ConnectionHandler {
     ) -> Result<(), Self::Error> {
         match (name, self.pending.remove(&channel)) {
             ("sftp", Some(ch)) => {
+                self.sftp.insert(channel);
                 session.channel_success(channel)?;
                 let handler = MemorySftp {
                     observed: self.observed.clone(),
@@ -295,6 +301,7 @@ impl russh::server::Handler for ConnectionHandler {
     ) -> Result<(), Self::Error> {
         match self.exec.get_mut(&channel) {
             Some(state) => state.stdin.extend_from_slice(data),
+            None if self.sftp.contains(&channel) => {}
             None => session.data(channel, data.to_vec())?,
         }
         Ok(())
