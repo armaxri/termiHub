@@ -269,10 +269,19 @@ Every sidebar view stacks the same parts in the same order (#7904):
   top and bottom padding from the row density tokens, drawn by `ui/row.css`; no list sets its
   own (`styles/rowDensity.test.ts`):
 
-  | Density | Rows                                                                           | Tokens                                                                                                                                                                                                                            |
-  | ------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `tree`  | Connections tree folders and connections                                       | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-two-line`                                                                                                                    |
-  | `list`  | `SidebarListItem` rows (Services, Plugins, Automations, Workspaces, Schedules) | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`; an Automations history run is one `--row-height-list` line with `--row-padding-block-two-line`, so several runs fit (#6418) |
+  | Density    | Rows                                                                           | Tokens                                                                                                         |
+  | ---------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+  | `tree`     | Connections tree folders and connections                                       | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-two-line` |
+  | `list`     | `SidebarListItem` rows (Services, Plugins, Automations, Workspaces, Schedules) | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`           |
+  | `two-line` | Automations history runs                                                       | `--row-height-list`, `--row-padding-block-two-line`, so several runs fit (#6418)                               |
+
+  A history run is a two-line row (#8076): line 1 is the outcome icon and the automation's name;
+  line 2 is how it started · the terminal · the time · the outcome word, on one line that never
+  wraps. When the parts do not fit, the terminal goes first (whole), then the trigger is cut in its
+  name and goes, then the time; the outcome word stays. A run told apart from a twin only by its
+  terminal (#7246) keeps the terminal, cut in its middle, before the trigger. The whole line is in
+  its tooltip. Its opened details keep each value's pieces whole: a piece moves down whole or is
+  cut with the shared `TruncatedText`, never broken mid-word.
 
   File lists (the File browser and the Transfer panes) are the one dense list, with their own
   height for now (#7911), and they use the same row states.
