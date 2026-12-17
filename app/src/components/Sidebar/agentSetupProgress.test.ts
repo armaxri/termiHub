@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  isDownloadFailure,
   setupFailureKindOfError,
+  setupFailureToast,
   setupFailureView,
   setupStepLabel,
   setupStepView,
@@ -82,4 +84,48 @@ describe("setupFailureKindOfError (#6647)", () => {
   it("does not guess from text", () => {
     expect(setupFailureKindOfError("Connection refused")).toBe("other");
   });
+});
+
+describe("download failures (#7881)", () => {
+  it("tells an unpublished build apart from a network problem", () => {
+    const notPublished = setupFailureView("notPublished", "HTTP 404 Not Found");
+    expect(notPublished.title).toBe("No agent build is published for this version");
+    expect(notPublished.nextStep).toMatch(/local file/i);
+    expect(notPublished.nextStep).not.toMatch(/internet|connection/i);
+    expect(notPublished.details).toBe("HTTP 404 Not Found");
+
+    const network = setupFailureView("downloadFailed", "connection refused");
+    expect(network.nextStep).toMatch(/internet connection/i);
+  });
+
+  it.each([
+    ["downloadFailed", true],
+    ["notPublished", true],
+    ["unreachable", false],
+    ["other", false],
+    [undefined, false],
+  ] as const)("counts %s as a failed download: %s", (kind, expected) => {
+    expect(isDownloadFailure(kind)).toBe(expected);
+  });
+});
+
+describe("setupFailureToast (#7881)", () => {
+  it("names a known failure in plain words, the raw text behind Details", () => {
+    expect(setupFailureToast("box", "notPublished", "HTTP 404 for https://x")).toEqual({
+      title: "Couldn't set up the agent on box",
+      reason: "No agent build is published for this version",
+      next: setupFailureView("notPublished", "").nextStep,
+      details: ["HTTP 404 for https://x"],
+    });
+  });
+
+  it.each([undefined, null, "other"] as const)(
+    "keeps the raw text as the reason when the kind (%s) says nothing more",
+    (kind) => {
+      expect(setupFailureToast("box", kind, "why")).toEqual({
+        title: "Couldn't set up the agent on box",
+        reason: "why",
+      });
+    }
+  );
 });

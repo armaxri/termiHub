@@ -4,6 +4,8 @@
  * saying to connect "from the sidebar". #7326: a setup that failed offers Set up
  * again before Close tab, and an installed agent that is already reconnecting
  * says so instead of "ready to connect", in amber rather than green (#7546).
+ * #7881: a failed download says the setup dialog's plain title and next step,
+ * the raw text behind Details, and Set up again leads with the local file.
  * At the default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentSetupTab.spec --workers=1`.
@@ -32,7 +34,8 @@ test.beforeAll(() => CAPTURES.writeIndex());
 async function installAgent(
   page: Page,
   step: "installed" | "failed" = "installed",
-  message = "Agent installed"
+  message = "Agent installed",
+  failureKind?: string
 ): Promise<void> {
   await page.evaluate(() => {
     const s = window.__visual.store.getState() as unknown as {
@@ -50,14 +53,15 @@ async function installAgent(
   await submit.click();
   await page.locator(id("agent-setup-progress")).waitFor();
   await page.evaluate(
-    ([s, m]) =>
+    ([s, m, k]) =>
       window.__visual.emit("agent-setup-progress", {
         agentId: "agent-edge",
         sessionId: "visual-agent-setup",
         step: s,
         message: m,
+        ...(k ? { failureKind: k } : {}),
       }),
-    [step, message]
+    [step, message, failureKind] as const
   );
   // The dialog steps aside: the setup tab under it is what this shows.
   await page.keyboard.press("Escape");
@@ -90,10 +94,21 @@ for (const win of CAPTURE_WINDOWS) {
 
       test("failed", async ({ page }) => {
         await boot(page, { populated: true, choiceHelp: true }, theme);
-        await installAgent(page, "failed", "The download of the agent failed: HTTP 404.");
+        await installAgent(
+          page,
+          "failed",
+          "Failed to obtain agent binary: Download failed: HTTP 404 Not Found for https://github.com/armaxri/termiHub/releases/download/dev-develop-latest/termihub-agent-linux-x64",
+          "notPublished"
+        );
         const strip = page.locator(STRIP);
         await expect(strip).toHaveAttribute("data-variant", "agent-setup-failed");
-        await expect(strip).toContainText("Agent setup failed");
+        // #7881: the dialog's plain words, not the raw HTTP line.
+        await expect(strip).toContainText("No agent build is published for this version");
+        await expect(strip).toContainText("Use a local file");
+        await expect(strip).not.toContainText("internet");
+        await expect(page.locator(id("agent-setup-tab-reason-details"))).not.toHaveAttribute(
+          "open"
+        );
         const again = page.locator(id("agent-setup-tab-again-btn"));
         await expect(again).toHaveText("Set up again");
         await expect(again).toHaveClass(/ui-btn--primary/);
@@ -104,11 +119,13 @@ for (const win of CAPTURE_WINDOWS) {
         await restPointer(page);
         await CAPTURES.shoot(page, "failed", win, theme, STRIP);
 
-        // It opens the agent's setup dialog; the tab and its output stay.
+        // It opens the agent's setup dialog on the local file, not on the
+        // download that just failed (#7881); the tab and its output stay.
         await again.click();
         await page.locator(id("password-prompt-input")).fill("secret");
         await page.locator(id("password-prompt-connect")).click();
-        await expect(page.locator(id("agent-setup-submit"))).toBeEnabled();
+        await expect(page.locator(id("agent-setup-last-download-failed"))).toBeVisible();
+        await expect(page.locator(id("agent-setup-binary-path"))).toBeVisible();
         await expect(strip).toBeAttached();
       });
 

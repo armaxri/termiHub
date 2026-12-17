@@ -384,6 +384,44 @@ describe("AgentSetupTabStrip (#5865)", () => {
     expect(useAgentSetupStatus.getState().phases).toEqual({});
   });
 
+  it.each([
+    ["notPublished", "No agent build is published for this version", /local file/i],
+    ["downloadFailed", "Could not download the agent", /internet connection/i],
+  ] as const)(
+    "a %s failure says the dialog's plain title and next step, the raw text behind Details (#7881)",
+    (failureKind, title, nextStep) => {
+      useAgentSetupStatus.setState({
+        tabs: {
+          [TAB]: setupTab({
+            progress: { kind: "failed", message: "HTTP 404 Not Found for https://x", failureKind },
+          }),
+        },
+      });
+      const strip = render(exit(1));
+      expect(strip.dataset.variant).toBe("agent-setup-failed");
+      expect(strip.textContent).toContain(title);
+      expect(strip.textContent).not.toContain("The output below says what went wrong");
+      expect(strip.textContent).toMatch(nextStep);
+      const details = q("agent-setup-tab-reason-details") as HTMLDetailsElement | null;
+      expect(details?.tagName).toBe("DETAILS");
+      expect(details?.open).toBe(false);
+      expect(details?.textContent).toContain("HTTP 404 Not Found for https://x");
+      expect(q("agent-setup-tab-reason")).toBeNull();
+    }
+  );
+
+  it("a 404 never tells the user to check their internet (#7881)", () => {
+    useAgentSetupStatus.setState({
+      tabs: {
+        [TAB]: setupTab({
+          progress: { kind: "failed", message: "HTTP 404", failureKind: "notPublished" },
+        }),
+      },
+    });
+    const strip = render(undefined, false);
+    expect(strip.textContent).not.toMatch(/internet|connection/i);
+  });
+
   it("a backend failure on a live shell keeps the terminal's focus", () => {
     useAgentSetupStatus.setState({
       tabs: { [TAB]: setupTab({ progress: { kind: "failed", message: "Download failed" } }) },

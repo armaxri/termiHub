@@ -131,6 +131,18 @@ pub(super) fn transfer_failure_kind(error: &TerminalError) -> AgentSetupFailureK
     }
 }
 
+/// The kind of a failed agent binary download (#7881): a server that answered
+/// "not found" (404/410) means no build is published for this version, channel
+/// and processor, which a working connection cannot fix; anything else is a
+/// download that did not get through.
+pub(super) fn download_failure_kind(error: &anyhow::Error) -> AgentSetupFailureKind {
+    if crate::utils::download::is_not_found_error(error) {
+        AgentSetupFailureKind::NotPublished
+    } else {
+        AgentSetupFailureKind::DownloadFailed
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,5 +251,32 @@ mod tests {
         );
         let other = TerminalError::SshError("write failed: broken pipe".into());
         assert_eq!(transfer_failure_kind(&other), AgentSetupFailureKind::Other);
+    }
+
+    #[test]
+    fn a_download_the_server_does_not_have_is_not_published() {
+        use crate::utils::download::HttpStatusError;
+        for (status, kind) in [
+            (404, AgentSetupFailureKind::NotPublished),
+            (410, AgentSetupFailureKind::NotPublished),
+            (500, AgentSetupFailureKind::DownloadFailed),
+            (403, AgentSetupFailureKind::DownloadFailed),
+        ] {
+            let error = anyhow::Error::new(HttpStatusError {
+                status,
+                url: "https://example.invalid/termihub-agent-linux-x64".into(),
+            })
+            .context("Failed to obtain agent binary");
+            assert_eq!(download_failure_kind(&error), kind, "HTTP {status}");
+        }
+    }
+
+    #[test]
+    fn a_download_that_did_not_get_through_is_a_download_failure() {
+        let error = anyhow::anyhow!("Failed to start download from https://example.invalid/a");
+        assert_eq!(
+            download_failure_kind(&error),
+            AgentSetupFailureKind::DownloadFailed
+        );
     }
 }

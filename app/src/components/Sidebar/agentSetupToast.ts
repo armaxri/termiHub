@@ -6,6 +6,8 @@
  * app-wide progress listener sees the setup end.
  */
 import { toast } from "@/components/ui";
+import type { AgentSetupFailureKind } from "@/types/generated/AgentSetupFailureKind";
+import { setupFailureToast } from "./agentSetupProgress";
 
 /** The toast id of an agent's setup, so every report about it replaces the last. */
 export function agentSetupToastId(agentId: string): string {
@@ -28,11 +30,14 @@ export function showBackgroundSetupToast(agentId: string, agentName: string): vo
  * Resolve an agent's background setup toast from a progress step. Returns
  * true when the step was reported here, so the caller adds no second toast.
  * In-flight steps keep the loading toast; `sent` hands the setup to its tab.
+ * A failure with a known `failureKind` is said in the dialog's plain words,
+ * with the raw `message` behind Details (#7881).
  */
 export function settleBackgroundSetupToast(
   agentId: string,
   step: string,
-  message: string
+  message: string,
+  failureKind?: AgentSetupFailureKind
 ): boolean {
   const agentName = pending.get(agentId);
   if (agentName === undefined) return false;
@@ -47,7 +52,7 @@ export function settleBackgroundSetupToast(
     case "error":
     case "failed":
       pending.delete(agentId);
-      toast.failure({ title: `Couldn't set up the agent on ${agentName}`, reason: message, id });
+      toast.failure({ ...setupFailureToast(agentName, failureKind, message), id });
       return true;
     case "cancelled":
       pending.delete(agentId);

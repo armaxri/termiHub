@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use tracing::info;
 
 /// Bound the initial connect so an unreachable host fails fast instead of
@@ -25,6 +25,53 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// makes progress — so this caps stalls without capping a large-but-steady
 /// download by wall-clock time.
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// A download the server answered with a non-success HTTP status.
+///
+/// Kept as a typed error in the `anyhow` chain so a caller can tell an asset
+/// that is not published (404/410) from a network failure without reading the
+/// message text (#7881).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpStatusError {
+    /// The HTTP status code the server answered with.
+    pub status: u16,
+    /// The URL that was requested.
+    pub url: String,
+}
+
+impl HttpStatusError {
+    /// Whether the status says the file does not exist there (404 Not Found,
+    /// 410 Gone): the server was reached, but nothing is published at the URL.
+    pub fn is_not_found(&self) -> bool {
+        matches!(self.status, 404 | 410)
+    }
+}
+
+impl std::fmt::Display for HttpStatusError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let reason = reqwest::StatusCode::from_u16(self.status)
+            .ok()
+            .and_then(|s| s.canonical_reason())
+            .map(|r| format!(" {r}"))
+            .unwrap_or_default();
+        write!(
+            f,
+            "Download failed: HTTP {}{reason} for {}",
+            self.status, self.url
+        )
+    }
+}
+
+impl std::error::Error for HttpStatusError {}
+
+/// Whether `error` (or any error it wraps) is a download the server answered
+/// with "not found" (404/410), as opposed to a network or I/O failure (#7881).
+pub fn is_not_found_error(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .filter_map(|e| e.downcast_ref::<HttpStatusError>())
+        .any(HttpStatusError::is_not_found)
+}
 
 /// Size of the streaming read buffer; the body is copied to disk in chunks of
 /// this size, with a progress report emitted per chunk.
@@ -78,7 +125,11 @@ where
         .with_context(|| format!("Failed to start download from {url}"))?;
 
     if !response.status().is_success() {
-        bail!("Download failed: HTTP {} for {url}", response.status());
+        return Err(HttpStatusError {
+            status: response.status().as_u16(),
+            url: url.to_string(),
+        }
+        .into());
     }
 
     let total = response.content_length().unwrap_or(0);
@@ -304,6 +355,51 @@ mod tests {
         assert!(
             !dest.exists(),
             "nothing must be written to dest on a failed download"
+        );
+    }
+
+    #[test]
+    fn a_not_found_status_is_a_typed_not_found_error() {
+        for (status, not_found) in [
+            ("404 Not Found", true),
+            ("410 Gone", true),
+            ("500 Internal Server Error", false),
+            ("403 Forbidden", false),
+        ] {
+            let (url, server) = serve_once(status, true, b"x");
+            let tmp = tempfile::tempdir().unwrap();
+            let err = download_to_file(&url, &tmp.path().join("out.bin"), |_, _| {}).unwrap_err();
+            server.join().unwrap();
+            assert_eq!(is_not_found_error(&err), not_found, "{status}: {err:#}");
+            // Context added by a caller keeps the typed error in the chain.
+            let wrapped = err.context("Failed to obtain agent binary");
+            assert_eq!(is_not_found_error(&wrapped), not_found, "{status} wrapped");
+        }
+    }
+
+    #[test]
+    fn a_connect_failure_is_not_a_not_found_error() {
+        // Bind and drop a listener: its port refuses the connection.
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let tmp = tempfile::tempdir().unwrap();
+        let url = format!("http://127.0.0.1:{port}/file");
+        let err = download_to_file(&url, &tmp.path().join("out.bin"), |_, _| {}).unwrap_err();
+        assert!(!is_not_found_error(&err), "{err:#}");
+    }
+
+    #[test]
+    fn http_status_error_names_status_and_url() {
+        let err = HttpStatusError {
+            status: 404,
+            url: "https://example.invalid/a".into(),
+        };
+        assert_eq!(
+            err.to_string(),
+            "Download failed: HTTP 404 Not Found for https://example.invalid/a"
         );
     }
 }

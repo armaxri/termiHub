@@ -21,7 +21,7 @@ use crate::terminal::agent_setup_outcome::{
 };
 use crate::terminal::agent_setup_posix::generate_setup_script;
 use crate::terminal::agent_setup_progress::{
-    connect_failure_kind, transfer_failure_kind, SetupPlan, UploadThrottle,
+    connect_failure_kind, download_failure_kind, transfer_failure_kind, SetupPlan, UploadThrottle,
     UPLOAD_PROGRESS_INTERVAL,
 };
 use crate::terminal::agent_setup_source_policy::{self, BuildChannel};
@@ -236,8 +236,13 @@ pub enum AgentSetupFailureKind {
     /// No agent build exists for the host's platform, or the chosen binary
     /// is built for another one.
     UnsupportedArchitecture,
-    /// The agent binary could not be downloaded.
+    /// The agent binary could not be downloaded: the server could not be
+    /// reached or the transfer broke off.
     DownloadFailed,
+    /// The download server has no agent build for this version, channel and
+    /// processor (HTTP 404/410): the connection works, the file is not
+    /// published (#7881).
+    NotPublished,
     /// The install path is one the setup refuses.
     InvalidInstallPath,
     /// Anything else; the raw message says what happened.
@@ -1141,12 +1146,7 @@ fn resolve_binary_path(
                 Err(e) => {
                     let msg = format!("Failed to obtain agent binary: {}", e);
                     error!("Agent setup: {}", msg);
-                    emit_failure(
-                        app_handle,
-                        agent_id,
-                        AgentSetupFailureKind::DownloadFailed,
-                        &msg,
-                    );
+                    emit_failure(app_handle, agent_id, download_failure_kind(&e), &msg);
                     inject_setup_error(
                         is_windows,
                         sftp_session,
@@ -1212,12 +1212,7 @@ fn resolve_binary_path(
                 Err(e) => {
                     let msg = format!("Failed to obtain branch build binary: {}", e);
                     error!("Agent setup: {}", msg);
-                    emit_failure(
-                        app_handle,
-                        agent_id,
-                        AgentSetupFailureKind::DownloadFailed,
-                        &msg,
-                    );
+                    emit_failure(app_handle, agent_id, download_failure_kind(&e), &msg);
                     inject_setup_error(
                         is_windows,
                         sftp_session,

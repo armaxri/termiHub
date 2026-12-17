@@ -12,7 +12,8 @@ type ProgressCallback = (
   agentId: string,
   step: string,
   message: string,
-  sessionId?: string | null
+  sessionId?: string | null,
+  detail?: { failureKind?: string }
 ) => void;
 let progressCallback: ProgressCallback | null = null;
 
@@ -122,6 +123,33 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
     });
     // The setup is still folded into the row's phase.
     expect(useAgentSetupStatus.getState().phases.a).toBe("installed");
+    act(() => root.unmount());
+  });
+
+  it("carries the failure kind into the tab and a closed dialog's toast (#7881)", async () => {
+    vi.clearAllMocks();
+    forgetBackgroundSetupToast("a");
+    useAgentSetupStatus
+      .getState()
+      .registerSetupTab("t1", { agentId: "a", agentName: "box", reportsExit: true });
+    const root = createRoot(document.createElement("div"));
+    await act(async () => {
+      root.render(<Probe />);
+      await Promise.resolve();
+    });
+    showBackgroundSetupToast("a", "box");
+    act(() => progressCallback?.("a", "error", "HTTP 404", null, { failureKind: "notPublished" }));
+    expect(useAgentSetupStatus.getState().tabs.t1.progress).toEqual({
+      kind: "failed",
+      message: "HTTP 404",
+      failureKind: "notPublished",
+    });
+    expect(toastMock.failure).toHaveBeenCalledTimes(1);
+    expect(toastMock.failure.mock.calls[0][0]).toMatchObject({
+      title: "Couldn't set up the agent on box",
+      reason: "No agent build is published for this version",
+      details: ["HTTP 404"],
+    });
     act(() => root.unmount());
   });
 });
