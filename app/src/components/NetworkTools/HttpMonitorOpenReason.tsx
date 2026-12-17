@@ -1,5 +1,6 @@
 import { BreakableToken } from "@/components/ui";
 import type { HttpMonitorState } from "@/types/network";
+import { monitorServiceState } from "@/utils/serviceState";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { monitorFailure, type MonitorNextStep } from "./monitorRow";
 
@@ -23,7 +24,9 @@ export function HttpMonitorOpenReason({
   return (
     <span
       className="service-row__reason network-panel__open-reason"
-      data-state="error"
+      // Coloured as on its sidebar row: a failed check or one not started is
+      // an error, an offline agent is not.
+      data-state={monitor.reason ? monitorServiceState(monitor) : "error"}
       data-testid="http-monitor-reason"
     >
       {reason && <BreakableToken text={reason} />}
