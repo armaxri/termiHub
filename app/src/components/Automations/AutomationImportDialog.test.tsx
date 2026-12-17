@@ -10,7 +10,7 @@ vi.mock("@/store/useProjectedSettings", () => ({ useProjectedSettings: () => set
 import { useAppStore } from "@/store/appStore";
 import { AutomationImportDialog } from "./AutomationImportDialog";
 
-function result(localProcess: boolean): AutomationImport {
+function result(localProcess: boolean, more: Partial<ImportedEntry> = {}): AutomationImport {
   const entry: ImportedEntry = {
     automation: { id: "a", name: "Helper" } as Automation,
     leftOut: [],
@@ -18,8 +18,16 @@ function result(localProcess: boolean): AutomationImport {
     localProcess,
     removedScriptPaths: [],
     outside: [],
+    ...more,
   };
-  return { automations: [entry.automation], entries: [entry], refused: [], skipped: [] };
+  return {
+    automations: [entry.automation],
+    entries: [entry],
+    refused: [],
+    skipped: [],
+    folders: [],
+    addedFolders: [],
+  };
 }
 
 let container: HTMLDivElement;
@@ -71,5 +79,30 @@ describe("AutomationImportDialog: the switch a local program waits for (live rev
     settings.experimentalFeaturesEnabled = false;
     await render(false);
     expect(q("automation-import-open-setting")).toBeNull();
+  });
+});
+
+describe("AutomationImportDialog: the folder an automation went into (#7987)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("names the folder, and nothing for the top level", async () => {
+    const show = (r: AutomationImport) =>
+      act(async () =>
+        root.render(<AutomationImportDialog result={r} onClose={vi.fn()} onShow={vi.fn()} />)
+      );
+    await show(result(false, { folder: "Deploy / Prod" }));
+    expect(q("automation-import-entry-Helper")!.textContent).toContain(
+      "imported, into the folder “Deploy / Prod”"
+    );
+    await show(result(false));
+    expect(q("automation-import-entry-Helper")!.textContent).not.toContain("folder");
   });
 });

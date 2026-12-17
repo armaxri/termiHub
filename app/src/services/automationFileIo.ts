@@ -8,6 +8,15 @@
  * file); their entries are converted on reading. An older build cannot read
  * `automations` and refuses the file without importing anything.
  *
+ * ## Folders (#7987)
+ *
+ * An entry in a folder carries the folder's path, `folderPath: ["Deploy", "Prod"]`:
+ * the library's folder id means nothing in another library. An export of the
+ * whole library also lists every folder's path in `folders`, so the empty ones
+ * and the folders' order come along. An import puts each entry into the folder of
+ * that path, creating the levels that do not exist and using the ones that do (by
+ * name, among the same parent). A file without paths imports at the top level.
+ *
  * ## A file is not trusted
  *
  * Every entry is validated (`workflowSchema.ts`) and only the keys this build
@@ -19,7 +28,12 @@
 import { child, isNonBlankString, isRecord } from "@/services/importEnvelope";
 import { parseMacroEnvelope } from "@/services/macroIo";
 import { WORKFLOW_EXPORT_VERSION, parseStepEntries } from "@/services/workflowIo";
-import { KNOWN_ENTRY_KEYS, KNOWN_STEP_KINDS, KNOWN_TRIGGER_KINDS } from "@/services/workflowSchema";
+import {
+  KNOWN_ENTRY_KEYS,
+  KNOWN_STEP_KINDS,
+  KNOWN_TRIGGER_KINDS,
+  folderPathSchema,
+} from "@/services/workflowSchema";
 import { triggerKindLabel } from "@/components/AutomationEditor/stepText";
 import { referencedAutomations } from "@/services/automationRunner";
 import { newId } from "@/services/transport/ids";
@@ -27,7 +41,9 @@ import { joinWords } from "@/utils/joinWords";
 import { macroToAutomation, workflowToAutomation } from "@/store/slices/automationViews";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
+import type { AutomationFolder } from "@/types/generated/AutomationFolder";
 import type { AutomationTrigger } from "@/types/generated/AutomationTrigger";
+import { ensureFolderPath, folderNames, folderPath, folderPaths } from "@/utils/folderTree";
 
 /** The lists a file may hold, in the order their entries are imported. */
 const LIST_KEYS = ["automations", "macros", "workflows"] as const;
@@ -36,14 +52,31 @@ type ListKey = (typeof LIST_KEYS)[number];
 /** The version of the export format. */
 export const AUTOMATION_FILE_VERSION = WORKFLOW_EXPORT_VERSION;
 
+/** What an export writes besides the automations (#7987). */
+export interface SerializeOptions {
+  /** The library's folders: each automation's folder is written as its path. */
+  folders?: readonly AutomationFolder[];
+  /** Also list every folder, the empty ones included (an export of the whole library). */
+  allFolders?: boolean;
+}
+
 /** Serialize automations into an export file. */
-export function serializeAutomations(automations: readonly Automation[]): string {
-  // What an import left out, and the folder it is in here (#7907), are about
-  // this library's copy, not the automation.
-  const entries = automations.map(
-    ({ importedInPart: _importedInPart, folderId: _folderId, ...entry }) => entry
-  );
-  return `${JSON.stringify({ version: AUTOMATION_FILE_VERSION, automations: entries }, null, 2)}\n`;
+export function serializeAutomations(
+  automations: readonly Automation[],
+  { folders = [], allFolders = false }: SerializeOptions = {}
+): string {
+  // What an import left out is about this library's copy, not the automation.
+  // Its folder is written as a path (#7987): the id means nothing elsewhere.
+  const entries = automations.map(({ importedInPart: _importedInPart, folderId, ...entry }) => {
+    const path = folderNames(folders, folderId);
+    return path.length > 0 ? { ...entry, folderPath: path } : entry;
+  });
+  const file = {
+    version: AUTOMATION_FILE_VERSION,
+    ...(allFolders && folders.length > 0 ? { folders: folderPaths(folders) } : {}),
+    automations: entries,
+  };
+  return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 /**
@@ -70,6 +103,8 @@ export interface ParsedEntry {
   automation: Automation;
   /** The parts of it this build does not know, which were left out: "a setting of step 2 (“later”)". */
   leftOut: string[];
+  /** The folder it is in in the file, names from the top (#7987); absent at the top level. */
+  folderPath?: string[];
 }
 
 /** What a file holds, per list. */
@@ -77,6 +112,8 @@ export interface ParsedAutomationFile {
   entries: Record<ListKey, ParsedEntry[]>;
   /** Entries of a newer build that were refused, and the kind that is not known. */
   refused: { name: string; kind: string }[];
+  /** The folders the file lists, empty ones included, parents first (#7987). */
+  folders: string[][];
 }
 
 /**
@@ -195,10 +232,18 @@ export function parseAutomationFile(json: string): ParsedAutomationFile {
   ): ParsedEntry[] => {
     if (!(key in file)) return [];
     const list = readable(key);
-    return parse(JSON.stringify({ version, [key]: list })).map((entry, i) => ({
-      automation: convert(entry),
-      leftOut: leftOutParts(entry, child(list, i), KNOWN_ENTRY_KEYS),
-    }));
+    return parse(JSON.stringify({ version, [key]: list })).map((entry, i) => {
+      const raw = child(list, i);
+      const leftOut = leftOutParts(entry, raw, KNOWN_ENTRY_KEYS);
+      const rawPath = child(raw, "folderPath");
+      if (rawPath === undefined) return { automation: convert(entry), leftOut };
+      const path = folderPathSchema.safeParse(rawPath);
+      // A path that cannot be read puts the entry at the top level, and says so.
+      if (!path.success) {
+        return { automation: convert(entry), leftOut: [...leftOut, partName(["folderPath"])] };
+      }
+      return { automation: convert(entry), leftOut, folderPath: path.data };
+    });
   };
   const entries = {
     automations: read(
@@ -209,7 +254,14 @@ export function parseAutomationFile(json: string): ParsedAutomationFile {
     macros: read("macros", parseMacroEnvelope, macroToAutomation),
     workflows: read("workflows", (t) => parseStepEntries(t, "workflows"), workflowToAutomation),
   };
-  return { entries, refused };
+  // The folder list is a convenience: a path that cannot be read is not created.
+  const folders = Array.isArray(file.folders)
+    ? file.folders.flatMap((path: unknown) => {
+        const read = folderPathSchema.safeParse(path);
+        return read.success ? [read.data] : [];
+      })
+    : [];
+  return { entries, refused, folders };
 }
 
 /** One imported automation, and what the user should know about it. */
@@ -230,6 +282,8 @@ export interface ImportedEntry {
   outside: (string | null)[];
   /** The name in the file, when that was taken and it was imported as a copy. */
   renamedFrom?: string;
+  /** The folder it was put into, `Deploy / Prod` (#7987); absent at the top level. */
+  folder?: string;
   /** It took the place of the automation of this library with its name (#6224). */
   replaced?: true;
   /**
@@ -278,6 +332,13 @@ export interface AutomationImport {
   refused: { name: string; kind: string }[];
   /** The names the user chose to skip because they exist already (#6224). */
   skipped: string[];
+  /**
+   * The library's folders with the ones the import creates (#7987), to store
+   * before the automations; the same list as the library's when none is new.
+   */
+  folders: AutomationFolder[];
+  /** The folders the import creates, parents first. */
+  addedFolders: AutomationFolder[];
 }
 
 /** A trigger in the dialog's words: "Hotkey F9", "On connect". */
@@ -334,13 +395,18 @@ function hasLocalProcess(steps: readonly AutomationStep[]): boolean {
  *   what starts by itself;
  * - a script file to read from disk is removed (#4310): a file never
  *   decides which local file is typed into a terminal;
+ * - an entry goes into the folder of its path (#7987): a folder of `libraryFolders`
+ *   with that path, or a new one; the file's empty folders are created too. A
+ *   replaced entry stays in the folder of the one it replaces, as it keeps its id;
  * - the backend stamps the dates.
  */
 export function prepareAutomationImport(
   file: ParsedAutomationFile,
   library: readonly Automation[],
   generateId: () => string = () => newId("automation"),
-  choices: Readonly<Record<string, ExistingChoice>> = {}
+  choices: Readonly<Record<string, ExistingChoice>> = {},
+  libraryFolders: readonly AutomationFolder[] = [],
+  generateFolderId: () => string = () => newId("automation-folder")
 ): AutomationImport {
   const entries = LIST_KEYS.flatMap((key) => file.entries[key]);
   const existing = new Map(importConflicts(file, library).map((c) => [c.name, c.existingId]));
@@ -365,14 +431,26 @@ export function prepareAutomationImport(
     copies.set(id, target.kind === "skip" ? { id: target.id, skipped: name } : { id: target.id });
   });
 
+  const folders = [...libraryFolders];
+  const addedFolders: AutomationFolder[] = [];
+  const placeIn = (path: readonly string[]): string | null =>
+    ensureFolderPath(folders, path, (parentId, folderName) => {
+      const folder = { id: generateFolderId(), name: folderName, parentId, isExpanded: true };
+      addedFolders.push(folder);
+      return folder;
+    });
+  for (const path of file.folders) placeIn(path);
+
   const names = new Set(library.map((a) => a.name));
   const result: AutomationImport = {
     automations: [],
     entries: [],
     refused: file.refused,
     skipped: [],
+    folders,
+    addedFolders,
   };
-  entries.forEach(({ automation: entry, leftOut }, i) => {
+  entries.forEach(({ automation: entry, leftOut, folderPath: path }, i) => {
     const target = targets[i];
     if (target.kind === "skip") {
       if (!result.skipped.includes(entry.name)) result.skipped.push(entry.name);
@@ -402,7 +480,7 @@ export function prepareAutomationImport(
       return step;
     });
 
-    const { triggersEnabled: _armed, ...kept } = entry;
+    const { triggersEnabled: _armed, folderId: _folderId, ...kept } = entry;
     const automation: Automation = {
       ...kept,
       id: target.id,
@@ -411,6 +489,9 @@ export function prepareAutomationImport(
       createdAt: "",
       updatedAt: "",
     };
+    // A replace keeps the place of the one it replaces; the backend keeps its folder.
+    const folderId = target.kind === "copy" && path ? placeIn(path) : null;
+    if (folderId !== null) automation.folderId = folderId;
     if (automation.triggers.length > 0) automation.triggersEnabled = false;
     // Its row says so until the user has looked at it and saved it.
     if (leftOut.length > 0) automation.importedInPart = leftOut;
@@ -423,6 +504,7 @@ export function prepareAutomationImport(
       // Its name was taken: it is a copy under another name (live review files-1).
       ...(name !== entry.name ? { renamedFrom: entry.name } : {}),
       ...(target.kind === "replace" ? { replaced: true as const } : {}),
+      ...(folderId !== null ? { folder: folderPath(folders, folderId) } : {}),
       ...(runsKept.size > 0 ? { runsKept: [...runsKept] } : {}),
       removedScriptPaths,
       outside: [...outside],

@@ -245,6 +245,7 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
                     {entry.renamedFrom !== undefined &&
                       ` as a copy, because “${entry.renamedFrom}” is already in your library`}
                     {entry.replaced && ", in place of the one in your library"}
+                    {entry.folder !== undefined && `, into the folder “${entry.folder}”`}
                   </p>
                   {notes.length > 0 && (
                     <ul className="automation-import__notes">

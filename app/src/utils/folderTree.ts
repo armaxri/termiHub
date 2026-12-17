@@ -209,18 +209,102 @@ export function flattenFolderTree<I extends FolderedItem>(
   return nodes;
 }
 
-/** The folder's path from the top, e.g. `Work / Dev`; empty at the top level. */
-export function folderPath(folders: readonly TreeFolder[], folderId: string | null): string {
+/**
+ * The names of the folder and of every folder above it, from the top, e.g.
+ * `["Work", "Dev"]`; empty at the top level. A corrupt parent cycle cannot loop.
+ */
+export function folderNames(
+  folders: readonly PathFolder[],
+  folderId: string | null | undefined
+): string[] {
   const names: string[] = [];
-  let current = folderId;
+  let current = folderId ?? null;
   for (let i = 0; i <= folders.length && current !== null; i++) {
     const id: string = current;
     const folder = folders.find((f) => f.id === id);
     if (!folder) break;
     names.unshift(folder.name);
-    current = folder.parentId;
+    current = folder.parentId ?? null;
   }
-  return names.join(" / ");
+  return names;
+}
+
+/** The folder's path from the top, e.g. `Work / Dev`; empty at the top level. */
+export function folderPath(folders: readonly TreeFolder[], folderId: string | null): string {
+  return folderNames(folders, folderId).join(" / ");
+}
+
+/** What a folder path is resolved against: a folder's id, name and parent. */
+export interface PathFolder {
+  id: string;
+  name: string;
+  parentId?: string | null;
+}
+
+/**
+ * The folder at `path` (names from `parentId` down), or `undefined` when a
+ * level of it does not exist. An empty path is `parentId` itself. Sibling names
+ * are told apart exactly, so `Prod` under `Deploy` is not `Prod` under `Test`.
+ */
+export function findFolderByPath(
+  folders: readonly PathFolder[],
+  path: readonly string[],
+  parentId: string | null = null
+): string | null | undefined {
+  let parent = parentId;
+  for (const name of path) {
+    const found = folders.find((f) => (f.parentId ?? null) === parent && f.name === name);
+    if (!found) return undefined;
+    parent = found.id;
+  }
+  return parent;
+}
+
+/**
+ * The folder at `path` below `parentId`, creating the levels that do not exist
+ * yet (#7987): an import puts what it brings into the folders of the same names
+ * where they exist, and makes the others. `create` makes one folder; each one is
+ * appended to `folders`, so a later path finds it. Returns the folder's id
+ * (`parentId` for an empty path).
+ */
+export function ensureFolderPath<F extends PathFolder>(
+  folders: F[],
+  path: readonly string[],
+  create: (parentId: string | null, name: string) => F,
+  parentId: string | null = null
+): string | null {
+  let parent = parentId;
+  for (const name of path) {
+    const found = findFolderByPath(folders, [name], parent);
+    if (found !== undefined) {
+      parent = found;
+      continue;
+    }
+    const folder = create(parent, name);
+    folders.push(folder);
+    parent = folder.id;
+  }
+  return parent;
+}
+
+/**
+ * Every folder's path, parents before children and siblings in their order:
+ * creating them in this order rebuilds the tree, the empty folders included.
+ */
+export function folderPaths(folders: readonly TreeFolder[]): string[][] {
+  const paths: string[][] = [];
+  const seen = new Set<string>();
+  const walk = (parentId: string | null, above: readonly string[]) => {
+    for (const folder of folders) {
+      if (folder.parentId !== parentId || seen.has(folder.id)) continue;
+      seen.add(folder.id);
+      const path = [...above, folder.name];
+      paths.push(path);
+      walk(folder.id, path);
+    }
+  };
+  walk(null, []);
+  return paths;
 }
 
 /**
