@@ -9,8 +9,8 @@
 //!   I/O, a resize, and a close that tears the session daemon down (no orphaned
 //!   process on the agent host).
 //! - **MT-AGENT-27** — the agent host's own credentials: key auth with the
-//!   default key path `~/.ssh/id_rsa` (the editor's placeholder — an empty path
-//!   is rejected by config validation), which the agent resolves under its own
+//!   default key path `~/.ssh/id_rsa` (an empty path also tries it, as one of
+//!   the default identity files, #7899), which the agent resolves under its own
 //!   home, `%USERPROFILE%` on windows; and `authMethod = agent` through the
 //!   host's SSH agent (the `\\.\pipe\openssh-ssh-agent` named pipe on
 //!   windows, `SSH_AUTH_SOCK` on unix).

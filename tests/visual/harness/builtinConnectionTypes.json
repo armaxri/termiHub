@@ -474,13 +474,14 @@
               }
             },
             {
+              "description": "Leave blank to try ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519 in turn, as ssh does.",
               "fieldType": {
                 "kind": "file",
                 "type": "filePath"
               },
               "key": "keyPath",
               "label": "Key path",
-              "placeholder": "~/.ssh/id_rsa",
+              "placeholder": "Blank: the default keys in ~/.ssh",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": true,

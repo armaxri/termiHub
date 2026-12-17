@@ -4,10 +4,10 @@
 
 Pick the **Method** in the connection editor's Authentication group:
 
-- **SSH key** (default) — Provide a path to your private key file. Recommended for frequent connections. The editor checks the file as you pick it and says which kind of private key it is (a public key or an unknown format is flagged). When the key is encrypted, termiHub asks for its passphrase when you connect. Tick the prompt's save box to keep the passphrase in the credential store, so reconnects and later connects do not ask again; the passphrase is never written to the configuration file. If a saved passphrase stops working, the prompt appears again and the save box replaces the old one once the new passphrase connects.
-- **Password** — termiHub asks for the password when you connect. With **Save credentials** on, the password is kept in the credential store (OS keychain or master-password vault) and used for later connects. Passwords are never stored in the configuration file.
-- **SSH agent** — Use the keys loaded in your local SSH agent (`ssh-agent` via `SSH_AUTH_SOCK`, or the OpenSSH Authentication Agent on Windows).
-- **Keyboard-interactive (OTP / 2FA)** — Answer the server's prompts (one-time codes, 2FA, PAM) in a dialog. termiHub also shows these prompts when a server asks for a second factor after key, agent or password authentication, or offers keyboard-interactive after refusing a password.
+- **SSH key** (default) — A private key file on this computer; the usual choice. Leave **Key path** blank to sign in the way `ssh` does without `-i`: termiHub tries `~/.ssh/id_rsa`, `~/.ssh/id_ecdsa` and `~/.ssh/id_ed25519` in that order (OpenSSH's order), skips the ones that do not exist, and offers each to the server until one is accepted. A default key protected by a passphrase is skipped rather than prompted for, unless a passphrase is configured; choose it in **Key path** to be asked for its passphrase. Security-key (`_sk`) identities are not tried, because they sign on the hardware token. A blank Key path on a jump host hop works the same way. The editor checks the file as you pick it and says which kind of private key it is (a public key or an unknown format is flagged). When the key is encrypted, termiHub asks for its passphrase when you connect. Tick the prompt's save box to keep the passphrase in the credential store, so reconnects and later connects do not ask again; the passphrase is never written to the configuration file. If a saved passphrase stops working, the prompt appears again and the save box replaces the old one once the new passphrase connects.
+- **Password** — The account password; the server must allow password login. termiHub asks for the password when you connect. With **Save credentials** on, the password is kept in the credential store (OS keychain or master-password vault) and used for later connects. Passwords are never stored in the configuration file.
+- **SSH agent** — Keys already loaded in your running ssh-agent (`ssh-add`). termiHub uses the keys loaded in your local SSH agent (`ssh-agent` via `SSH_AUTH_SOCK`, or the OpenSSH Authentication Agent on Windows).
+- **Keyboard-interactive (OTP / 2FA)** — The server asks questions, such as a one-time code. Answer the server's prompts (one-time codes, 2FA, PAM) in a dialog. termiHub also shows these prompts when a server asks for a second factor after key, agent or password authentication, or offers keyboard-interactive after refusing a password.
 
 **SSH Agent Forwarding** — Turn on **Forward SSH agent** to make your local agent's keys available on the target (and through the jump-host chain), so onward SSH from that host works without copying private keys. It is off by default.
 
@@ -38,7 +38,7 @@ Install the public key on the server:
 ssh-copy-id -i ~/.ssh/id_ed25519.pub user@hostname
 ```
 
-In termiHub, set **Method** to **SSH key** and **Key path** to `~/.ssh/id_ed25519`.
+In termiHub, set **Method** to **SSH key**. Leave **Key path** blank to use `~/.ssh/id_ed25519`, or set it to the key you want.
 
 ## Platform-Specific Key Setup
 
@@ -122,7 +122,7 @@ termiHub checks every SSH server's host key itself, including jump hosts and the
 | Port                       | SSH port                                                                                    | 22      |
 | Username                   | Remote username                                                                             | —       |
 | Method                     | SSH key, Password, SSH agent, or Keyboard-interactive (OTP / 2FA)                           | SSH key |
-| Key path                   | Path to private key (when using key auth)                                                   | —       |
+| Key path                   | Path to private key (when using key auth); blank tries the default keys in `~/.ssh`         | —       |
 | Save credentials           | Keep the password or key passphrase in the credential store                                 | Off     |
 | X11 forwarding             | Forward remote GUI apps to local display                                                    | Off     |
 | X11 fallback               | Forward X11 through a port on the server when the server refuses X11 forwarding             | Off     |

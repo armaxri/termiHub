@@ -256,6 +256,8 @@ describe("wire contract: session create", () => {
     expect(failures.runtimeUnavailable.message).not.toMatch(/failed:/i);
     // SSH key, algorithm, proxy and shell failures carry their kinds (#6589).
     expect(connectionErrorKindFromCode(failures.keyUnusable.code)).toBe("key-unusable");
+    // A missing key file is its own kind (#7900).
+    expect(connectionErrorKindFromCode(failures.keyMissing.code)).toBe("key-missing");
     expect(connectionErrorKindFromCode(failures.noCommonAlgorithm.code)).toBe(
       "no-common-algorithm"
     );

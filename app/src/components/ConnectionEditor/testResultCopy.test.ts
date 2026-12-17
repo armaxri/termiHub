@@ -67,6 +67,34 @@ describe("classifyTestFailure (#6645)", () => {
     expect(failure.fields[0]).toBe("keyPath");
   });
 
+  // #7900: Test and connect agree on a missing key file.
+  it("names a missing key file and suggests no ssh-keygen command", () => {
+    const failure = classifyTestFailure(
+      { code: "key_missing", message: "SSH key file not found: ~/.ssh/id_work" },
+      "ssh",
+      { keyPath: "~/.ssh/id_work" }
+    );
+    expect(failure.heading).toBe("SSH key file not found");
+    expect(failure.hint).toBe(
+      "termiHub looked for ~/.ssh/id_work. Pick the key this server knows in the connection."
+    );
+    expect(failure.command).toBeNull();
+    expect(failure.raw).toBe("SSH key file not found: ~/.ssh/id_work");
+    expect(failure.fields[0]).toBe("keyPath");
+  });
+
+  it("names the default keys a blank key path tried when none exists", () => {
+    const failure = classifyTestFailure(
+      { code: "key_missing", message: "No SSH key found" },
+      "ssh",
+      {
+        keyPath: "",
+      }
+    );
+    expect(failure.hint).toContain("~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519");
+    expect(failure.command).toBeNull();
+  });
+
   it("points a refused RDP security negotiation at the Security setting (#7108)", () => {
     const failure = classifyTestFailure(
       { code: "security_unsupported", message: "negotiation failure" },
