@@ -3,6 +3,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { ChevronDown, ChevronRight, Folder } from "lucide-react";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { rowClassName } from "@/components/ui/rowState";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { connectionCountLabel } from "@/utils/connectionTreeTools";
@@ -190,7 +191,8 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
   ) {
     const composedRef = useComposedButtonRef(ref, buttonRef);
     const Chevron = expanded ? ChevronDown : ChevronRight;
-    let className = "connection-tree__folder";
+    // Hover and focus come from the shared row states (#7905).
+    let className = `${rowClassName()} connection-tree__folder`;
     if (dropOver) className += " connection-tree__folder--drop-over";
     if (dropRefused) className += " connection-tree__folder--drop-refused";
     if (dragging) className += " connection-tree__folder--dragging";
@@ -342,7 +344,9 @@ function treeItemClassName({
   unavailable?: boolean;
   described?: boolean;
 }): string {
-  let className = "connection-tree__item";
+  // Hover, selection and focus come from the shared row states (#7905); the
+  // `--selected` modifier stays as a hook for the row's own layout rules.
+  let className = `${rowClassName({ selected })} connection-tree__item`;
   if (dragging) className += " connection-tree__item--dragging";
   if (selected) className += " connection-tree__item--selected";
   if (persistent) className += " connection-tree__item--persistent";

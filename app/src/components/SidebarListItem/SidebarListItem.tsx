@@ -1,6 +1,7 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { BreakableToken } from "../ui/BreakableToken";
 import { StatusDot } from "../ui/StatusDot";
+import { rowClassName } from "../ui/rowState";
 import { Tooltip } from "../ui/Tooltip";
 import { MiddleCutText, TruncatedText } from "../ui/TruncatedText";
 import {
@@ -91,6 +92,18 @@ export interface SidebarListItemProps extends React.HTMLAttributes<HTMLDivElemen
   testId?: string;
   /** Apply the error modifier (keeps recovery actions visible). */
   error?: boolean;
+  /**
+   * The row is selected (#7905): the shared selection set from `ui/row.css`,
+   * the same tint, bar and outline as a selected tree row. Visual only: set
+   * `aria-selected` yourself where the row's role supports it.
+   */
+  selected?: boolean;
+  /**
+   * The row is the current one of its kind (the open workspace, #6523): sets
+   * `aria-current`. Show it with a marker (an icon and a word, e.g. through
+   * `nameSuffix`); it is never a second selection style (#7905).
+   */
+  active?: boolean;
   /**
    * Keep the actions visible in the row's flow instead of revealing them on
    * hover/focus (#5612): for rows whose controls are the point of the list (a
@@ -246,6 +259,8 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       testId,
       className,
       error = false,
+      selected = false,
+      active = false,
       actionsVisible = false,
       description,
       descriptionTestId,
@@ -316,6 +331,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
     }, [hasActions, measure]);
 
     const classes = [
+      rowClassName({ selected, active }),
       "sidebar-list-item",
       error ? "sidebar-list-item--error" : "",
       inFlow ? "sidebar-list-item--actions-visible" : "",
@@ -389,6 +405,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
         className={classes}
         data-testid={testId}
         aria-description={rowTooltipDescription(tooltipLines)}
+        aria-current={active ? "true" : undefined}
         {...rest}
       >
         <div ref={headerRef} className="sidebar-list-item__header">

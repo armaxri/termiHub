@@ -77,32 +77,33 @@ color alone.
 
 ## Primitives
 
-| Primitive                                                             | Use it for                                                                                                                              |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`                                                              | Every button. Variants `primary` (default), `secondary`, `ghost`, `link`, `danger`, `danger-filled`; sizes `md` 32, `sm` 28, `xs` 24 px |
-| `Input`, `NumberInput`, `Textarea`, `SearchInput`                     | Text, numeric (`number \| ""`, a cleared field stays blank), multi-line and search fields                                               |
-| `ColorInput`                                                          | A color swatch picker                                                                                                                   |
-| `Combobox`                                                            | An editable field with a list of suggestions                                                                                            |
-| `Select` (+ `SelectItem`, `SelectGroup`, …)                           | Picking one value from a fixed list                                                                                                     |
-| `Field`                                                               | Label + control + inline hint or error; `variant="settings"` for the settings layout                                                    |
-| `Toggle`                                                              | A boolean that applies immediately                                                                                                      |
-| `Checkbox`                                                            | A boolean that applies on confirm                                                                                                       |
-| `RadioGroup`                                                          | One of a few visible choices; a `cards` variant for larger options                                                                      |
-| `Menu` (`ContextMenu*`, `DropdownMenu*`, `MenuItem`, …)               | Every context and dropdown menu                                                                                                         |
-| `Modal`, `UnsavedChangesDialog`                                       | Dialogs (`size` `md`, `lg`, `full`). A modal holding unsaved input sets `dirty`, so closing it asks first                               |
-| `ConfirmDialog`                                                       | Confirming an action, see [ConfirmDialog](#confirmdialog)                                                                               |
-| `TrustPrompt`, `FingerprintText`                                      | Trust-on-first-use decisions for host keys and certificates; fingerprints grouped for comparison                                        |
-| `Tooltip`, `HelpTip`                                                  | Hover/focus hints; a "?" help tip beside a label                                                                                        |
-| `ResponsiveToolbar`                                                   | A toolbar that folds its secondary actions into one "…" menu when narrow                                                                |
-| `TruncatedText`, `CutName`, `TwoLineName`, `UrlCut`, `BreakableToken` | Long names cut in the middle, URLs, and paths that wrap only at `/ \ - _ . : @`                                                         |
-| `EmptyState`, `SidebarEmptyState`                                     | Empty and loading states; the one first-use layout for sidebar areas                                                                    |
-| `Spinner`, `Progress`                                                 | Indeterminate and determinate progress                                                                                                  |
-| `StatusDot`, `Chip`                                                   | A status dot (tone mapped to status tokens); a small icon + label pill                                                                  |
-| `ContentOverlay`, `ConnectProgress`                                   | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                   |
-| `InlineStatus`                                                        | An action's result shown beside the button                                                                                              |
-| `LiveRegion`, `Announcer`                                             | Screen-reader announcements                                                                                                             |
-| `ErrorBoundary`, `CrashFallback`                                      | Containing a render crash to one region, with Retry                                                                                     |
-| `toast`, `ToastProvider`                                              | Toasts and the notification history, see below                                                                                          |
+| Primitive                                                             | Use it for                                                                                                                                                                                                                                 |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Button`                                                              | Every button. Variants `primary` (default), `secondary`, `ghost`, `link`, `danger`, `danger-filled`; sizes `md` 32, `sm` 28, `xs` 24 px                                                                                                    |
+| `Input`, `NumberInput`, `Textarea`, `SearchInput`                     | Text, numeric (`number \| ""`, a cleared field stays blank), multi-line and search fields                                                                                                                                                  |
+| `ColorInput`                                                          | A color swatch picker                                                                                                                                                                                                                      |
+| `Combobox`                                                            | An editable field with a list of suggestions                                                                                                                                                                                               |
+| `Select` (+ `SelectItem`, `SelectGroup`, …)                           | Picking one value from a fixed list                                                                                                                                                                                                        |
+| `Field`                                                               | Label + control + inline hint or error; `variant="settings"` for the settings layout                                                                                                                                                       |
+| `Toggle`                                                              | A boolean that applies immediately                                                                                                                                                                                                         |
+| `Checkbox`                                                            | A boolean that applies on confirm                                                                                                                                                                                                          |
+| `RadioGroup`                                                          | One of a few visible choices; a `cards` variant for larger options                                                                                                                                                                         |
+| `Menu` (`ContextMenu*`, `DropdownMenu*`, `MenuItem`, …)               | Every context and dropdown menu                                                                                                                                                                                                            |
+| `Modal`, `UnsavedChangesDialog`                                       | Dialogs (`size` `md`, `lg`, `full`). A modal holding unsaved input sets `dirty`, so closing it asks first                                                                                                                                  |
+| `ConfirmDialog`                                                       | Confirming an action, see [ConfirmDialog](#confirmdialog)                                                                                                                                                                                  |
+| `TrustPrompt`, `FingerprintText`                                      | Trust-on-first-use decisions for host keys and certificates; fingerprints grouped for comparison                                                                                                                                           |
+| `Tooltip`, `HelpTip`                                                  | Hover/focus hints; a "?" help tip beside a label                                                                                                                                                                                           |
+| `ResponsiveToolbar`                                                   | A toolbar that folds its secondary actions into one "…" menu when narrow                                                                                                                                                                   |
+| `TruncatedText`, `CutName`, `TwoLineName`, `UrlCut`, `BreakableToken` | Long names cut in the middle, URLs, and paths that wrap only at `/ \ - _ . : @`                                                                                                                                                            |
+| `EmptyState`, `SidebarEmptyState`                                     | Empty and loading states; the one first-use layout for sidebar areas                                                                                                                                                                       |
+| `Spinner`, `Progress`                                                 | Indeterminate and determinate progress                                                                                                                                                                                                     |
+| `TreeRow`, `SidebarListItem`, `rowClassName`                          | Sidebar and list rows: `TreeRow` for trees, `SidebarListItem` (`selected`, `active`) for flat lists. Both take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
+| `StatusDot`, `Chip`                                                   | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                     |
+| `ContentOverlay`, `ConnectProgress`                                   | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                      |
+| `InlineStatus`                                                        | An action's result shown beside the button                                                                                                                                                                                                 |
+| `LiveRegion`, `Announcer`                                             | Screen-reader announcements                                                                                                                                                                                                                |
+| `ErrorBoundary`, `CrashFallback`                                      | Containing a render crash to one region, with Retry                                                                                                                                                                                        |
+| `toast`, `ToastProvider`                                              | Toasts and the notification history, see below                                                                                                                                                                                             |
 
 An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner, optional
 `pendingLabel`), then a success flash (`successFlash`), or an error toast on rejection
@@ -231,14 +232,15 @@ Every sidebar view stacks the same parts in the same order (#7904):
 
 - **Tree content** (folders, nesting) uses `TreeRow` (`app/src/components/Sidebar/TreeRow.tsx`).
 - **Flat lists** use `SidebarListItem` (`app/src/components/SidebarListItem/`).
-- Both draw their states from one shared row-state stylesheet (#7905):
+- Both draw their states from one shared row-state stylesheet (#7905),
+  `app/src/components/ui/row.css`, through `rowClassName()`; a list never adds its own rules:
 
-| State    | Look                                                                                     |
-| -------- | ---------------------------------------------------------------------------------------- |
-| Hover    | `--bg-hover`, a full-width band, the same text tokens in trees and flat lists            |
-| Selected | `--selected-row-bg` + `--selected-row-shadow`; hovered, `--selected-row-hover-bg`        |
-| Active   | A marker (icon plus label) on top of the other states, never a second selection style    |
-| Focus    | The one focus-ring token (`--focus-border`, `--focus-ring-width`, `--focus-ring-offset`) |
+| State    | Look                                                                                  |
+| -------- | ------------------------------------------------------------------------------------- |
+| Hover    | `--bg-hover`, a full-width band, the same text tokens in trees and flat lists         |
+| Selected | `--selected-row-bg` + `--selected-row-shadow`; hovered, `--selected-row-hover-bg`     |
+| Active   | A marker (icon plus label) on top of the other states, never a second selection style |
+| Focus    | The one focus ring (`--focus-border` at `--focus-ring-width`), drawn inside the row   |
 
 - "Active" means the item is in use, such as the open workspace or a connected session. Selected
   means the keyboard or mouse picked the row. A row can be both.

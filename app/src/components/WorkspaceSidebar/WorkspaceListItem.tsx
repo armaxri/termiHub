@@ -36,8 +36,9 @@ interface WorkspaceListItemProps {
    */
   launchDisabled?: boolean;
   /**
-   * The open tabs come from this workspace (#6523): the row is marked with an
-   * accent bar and "Active", and carries `aria-current`.
+   * The open tabs come from this workspace (#6523): the row is marked with a
+   * check and "Active", and carries `aria-current` (#7905: a marker, not a
+   * second selection style).
    */
   active?: boolean;
   /** Roving-tabindex ref wiring the row into the sidebar's keyboard navigation. */
@@ -62,7 +63,7 @@ export function WorkspaceListItem({
       ref={rowRef}
       {...rowProps}
       className={active ? "workspace-list-item--active" : undefined}
-      aria-current={active ? "true" : undefined}
+      active={active}
       data-active={active ? "true" : undefined}
       testId={`workspace-item-${workspace.id}`}
       nameTestId={`workspace-name-${workspace.id}`}

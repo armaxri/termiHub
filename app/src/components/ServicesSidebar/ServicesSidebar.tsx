@@ -10,6 +10,8 @@ import {
   EmptyState,
   SearchInput,
   SidebarEmptyState,
+  StatusDot,
+  rowClassName,
   toast,
   Tooltip,
 } from "@/components/ui";
@@ -497,7 +499,7 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
       <div
         ref={rowRef}
         {...rowProps}
-        className="services-sidebar__group"
+        className={`${rowClassName()} services-sidebar__group`}
         aria-expanded={row.open}
         onClick={onToggle}
         onKeyDown={onKeyDown}
@@ -518,6 +520,15 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
                   <Fragment key={id}>
                     {index > 0 && " · "}
                     <span className={`services-sidebar__problem services-sidebar__problem--${id}`}>
+                      {/* The shared dot, decorative beside its words (#7905). */}
+                      {id === "error" && (
+                        <StatusDot
+                          tone="error"
+                          size="sm"
+                          ariaHidden
+                          className="services-sidebar__problem-dot"
+                        />
+                      )}
                       {label}
                     </span>
                   </Fragment>
@@ -611,7 +622,7 @@ function AgentHeader({ row, onConnect, onKeepAll, rowRef, rowProps }: AgentHeade
       <div
         ref={rowRef}
         {...rowProps}
-        className="services-sidebar__agent"
+        className={`${rowClassName()} services-sidebar__agent`}
         data-testid={`service-agent-${row.agentId}`}
       >
         <span className="services-sidebar__agent-head">

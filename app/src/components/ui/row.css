@@ -1,0 +1,63 @@
+/*
+ * One row look (#7905): the hover, selected and focus states of every sidebar
+ * and list row: tree rows (TreeRow), SidebarListItem rows, the plugin list and
+ * the Services group rows. Rows take them through rowClassName() in
+ * rowState.ts; no list draws its own. See docs/design-system.md, "Sidebars and
+ * lists". Tokens only.
+ */
+
+.ui-row {
+  transition: background-color var(--transition-fast);
+}
+
+/* Hover: the full-width --bg-hover band. #5249: secondary text sits on it. */
+.ui-row:hover {
+  --text-secondary: var(--text-secondary-on-selection);
+  background-color: var(--bg-hover);
+}
+
+/* Selected: the theme's selection set (#5562, #5853, #5888): the tint, the
+   2px leading bar and, in themes that define one, a 1px outline. #5398: the
+   secondary and muted text inside the row sits on the tint. */
+.ui-row.ui-row--selected {
+  --text-secondary: var(--text-secondary-on-selection);
+  --text-muted: var(--text-muted-on-selection);
+  background-color: var(--selected-row-bg);
+  box-shadow: var(--selected-row-shadow);
+}
+
+.ui-row.ui-row--selected:hover {
+  background-color: var(--selected-row-hover-bg);
+}
+
+/* A row on a --bg-secondary surface (a dialog's list) takes the -secondary
+   pair (#5591), which a fixed-palette theme sets for that surface. */
+.ui-row.ui-row--on-secondary.ui-row--selected {
+  --text-secondary: var(--text-secondary-on-selection);
+  --text-muted: var(--text-muted-on-selection);
+  background-color: var(--selected-row-secondary-bg);
+}
+
+.ui-row.ui-row--on-secondary.ui-row--selected:hover {
+  background-color: var(--selected-row-secondary-hover-bg);
+}
+
+/* "Active" (the open workspace) is a marker the row shows in words and an
+   icon, on top of these states: never a second selection style. */
+
+/* Keyboard focus: the one row focus ring, drawn inside the row so it never
+   reaches onto the rows above and below. It is the global ring's colour and
+   width (global.css), so forced colours and the pointer-modality rule treat
+   it the same way. */
+.ui-row:focus-visible,
+.ui-row-focus:focus-visible,
+.ui-row-list:focus-visible .ui-row--current {
+  outline: var(--focus-ring-width) solid var(--focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-row {
+    transition: none;
+  }
+}

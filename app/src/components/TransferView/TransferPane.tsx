@@ -10,6 +10,7 @@ import {
   EmptyState,
   Spinner,
   Tooltip,
+  ROW_LIST_CLASS,
 } from "@/components/ui";
 import { FileBookmarksMenu } from "@/components/Sidebar/FileBookmarksMenu";
 import { FileBrowserHistoryButtons } from "@/components/Sidebar/FileBrowserHistoryButtons";
@@ -493,7 +494,7 @@ export function TransferPane({
           <ContextMenuTrigger asChild>
             <div
               ref={listRef}
-              className="transfer-pane__list"
+              className={`${ROW_LIST_CLASS} transfer-pane__list`}
               role="listbox"
               aria-multiselectable="true"
               aria-label={`${title}: ${path || "loading"}`}

@@ -219,14 +219,8 @@
   align-items: center;
 }
 
-/* The row the keys act on, as in the other lists. */
-.sidebar-list-item.automation-item--selected {
-  /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected. */
-  --text-secondary: var(--text-secondary-on-selection);
-  --text-muted: var(--text-muted-on-selection);
-  --sidebar-list-item-surface: color-mix(in srgb, var(--accent-color) 18%, var(--sidebar-bg));
-  background: var(--bg-selected);
-}
+/* The row the keys act on takes the shared selected state (ui/row.css, #7905)
+   through SidebarListItem's `selected`, as in every other list. */
 
 /* Off, the track has the row's own tone here; its edge shows it. */
 .automation-item--selected .ui-toggle[data-state="unchecked"] {

@@ -77,27 +77,13 @@
   font-size: var(--font-size-sm);
   text-align: left;
   color: inherit;
-  background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
-.diagnostics__row--button:hover {
-  background: var(--bg-hover);
-}
-
-.diagnostics__row--button[aria-pressed="true"] {
-  background: var(--bg-selected);
-  border-color: var(--border-primary);
-  --text-secondary: var(--text-secondary-on-selection);
-  --text-muted: var(--text-muted-on-selection);
-}
-
-.diagnostics__row--button:focus-visible {
-  outline: var(--focus-ring-width) solid var(--focus-border);
-  outline-offset: calc(-1 * var(--focus-ring-width));
-}
+/* Hover, the pressed (selected) state and focus: the shared row states
+   (ui/row.css, #7905). */
 
 .diagnostics__preview {
   margin-top: var(--spacing-md);

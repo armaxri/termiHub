@@ -393,11 +393,7 @@
   }
 }
 
-/* Keyboard focus ring for roving-tabindex list navigation. */
-.file-browser__row:focus-visible {
-  outline: 1px solid var(--text-accent);
-  outline-offset: -1px;
-}
+/* Keyboard focus: the shared row focus ring (`ui-row-focus`, ui/row.css, #7905). */
 
 .file-browser__permissions {
   flex-shrink: 0;
