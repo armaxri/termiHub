@@ -29,6 +29,7 @@ import {
   type SessionEndNotice,
 } from "./dropCopy";
 import { markTerminalRefocusPending } from "./terminalRefocus";
+import { START_NEW_SHELL_LABEL } from "./terminalTabMenuItems";
 import { TerminalPluginExitOverlay } from "./TerminalPluginExitOverlay";
 import { TerminalReconnectStrip } from "./TerminalReconnectStrip";
 import { SESSION_END_ICONS } from "./sessionEndIcons";
@@ -252,7 +253,7 @@ export function TerminalDisconnectOverlay({
               onClick={handleStartNewShell}
               data-testid="terminal-session-lost-new-shell-btn"
             >
-              Start new shell
+              {START_NEW_SHELL_LABEL}
             </Button>
           }
         >

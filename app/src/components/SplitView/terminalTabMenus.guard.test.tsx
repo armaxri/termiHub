@@ -258,9 +258,18 @@ describe("one item list for both terminal-tab menus (#7928)", () => {
   });
 
   it("neither menu hand-builds the tab items", () => {
+    const read = (file: string) => readFileSync(resolve(__dirname, file), "utf8");
+    // Both menus build their tab items with the one list…
+    for (const file of ["../Terminal/Tab.tsx", "./TerminalTabMenuSection.tsx"]) {
+      expect(read(file), file).toContain("terminalTabMenuItems(");
+    }
+    expect(read("./TerminalContextMenu.tsx")).toContain("<TerminalTabMenuSection");
+    // …and neither spells out an item of it.
     for (const file of ["../Terminal/Tab.tsx", "./TerminalContextMenu.tsx"]) {
-      const src = readFileSync(resolve(__dirname, file), "utf8");
-      expect(src, file).toContain("terminalTabMenuItems(");
+      const src = read(file);
+      for (const word of ["Save to file", "Copy all", "Clear terminal", "Rename", "Set color"]) {
+        expect(src, `${file}: ${word}`).not.toMatch(new RegExp(`>\\s*${word}`));
+      }
       for (const id of ["save", "copy", "clear", "rename", "horizontal-scroll", "disconnect"]) {
         expect(src, `${file}: tab-context-${id}`).not.toContain(`"tab-context-${id}"`);
       }

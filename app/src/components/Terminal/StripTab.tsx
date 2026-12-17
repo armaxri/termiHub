@@ -8,6 +8,7 @@ import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { sessionTabPanelId } from "@/components/SplitView/paneA11y";
 import { Tab } from "./Tab";
 import { tabMenuCapabilities } from "./tabMenuCapabilities";
+import type { SessionMenuAction } from "./terminalTabMenuItems";
 import { bulkCloseCounts, isPinned } from "@/utils/pinnedTabs";
 
 /**
@@ -32,6 +33,8 @@ export interface StripTabActions {
   togglePinned: (tabId: string) => void;
   setColor: (tabId: string) => void;
   disconnect: (tabId: string) => void;
+  /** Reconnect, restart or replace an ended session, as its strip does (#7928). */
+  sessionAction: (tabId: string, action: SessionMenuAction) => void;
   contextMenuOpenChange: (open: boolean) => void;
   moveToNewWindow: (tabId: string) => void;
   moveToWindow: (tabId: string, label: string) => void;
@@ -58,6 +61,11 @@ interface StripTabProps {
   pinnedCount: number;
   /** It holds a live session, so "Disconnect" is offered. */
   liveSession: boolean;
+  /**
+   * What an ended, dropped or failed session offers in the menu (#7928):
+   * Reconnect, Restart or Start new shell. `null` or omitted while live.
+   */
+  sessionAction?: SessionMenuAction | null;
   horizontalScrolling: boolean;
   isDirty: boolean;
   tabColor?: string;
@@ -132,6 +140,7 @@ export const StripTab = memo(function StripTab({
       // action replaces. Persistent tabs (whose close merely detaches) are
       // excluded by `tabHasLiveSession`.
       onDisconnect={liveSession ? () => actions.disconnect(id) : undefined}
+      onSessionAction={(action) => actions.sessionAction(id, action)}
       onContextMenuOpenChange={actions.contextMenuOpenChange}
       onMoveToNewWindow={can.moveToWindow ? () => actions.moveToNewWindow(id) : undefined}
       onMoveToWindow={can.moveToWindow ? (label) => actions.moveToWindow(id, label) : undefined}

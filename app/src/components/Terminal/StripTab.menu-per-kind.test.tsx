@@ -102,6 +102,7 @@ function makeActions(): StripTabActions {
     togglePinned: fn(),
     setColor: fn(),
     disconnect: fn(),
+    sessionAction: fn(),
     contextMenuOpenChange: fn(),
     moveToNewWindow: fn(),
     moveToWindow: fn(),

@@ -15,9 +15,20 @@ const registry = {
   pasteToTerminal: vi.fn(() => Promise.resolve()),
   selectAllInTerminal: vi.fn(),
   saveTerminalToFile: vi.fn(),
+  openTerminalInEditor: vi.fn(),
   clearTerminal: vi.fn(),
   isMouseReportingActive: vi.fn(() => false),
 };
+vi.mock("@/components/Terminal/useTerminalTabMenuState", () => ({
+  useTerminalTabMenuState: () => ({
+    sessionAction: null,
+    liveSession: true,
+    automationRunning: false,
+  }),
+  runSessionMenuAction: vi.fn(),
+  runAutomationIntoTab: vi.fn(),
+}));
+
 vi.mock("@/components/Terminal/TerminalRegistry", () => ({
   useTerminalRegistry: () => registry,
 }));
@@ -51,8 +62,20 @@ vi.mock("@/services/api", async (importOriginal) => ({
   ...api,
 }));
 
+import type { TerminalTab } from "@/types/terminal";
 import { TerminalContextMenu } from "./TerminalContextMenu";
 import { useSerialLineStore } from "@/services/serialLine";
+
+const TAB: TerminalTab = {
+  id: "t1",
+  sessionId: "sess-1",
+  title: "bash",
+  connectionType: "local",
+  contentType: "terminal",
+  config: { type: "local", config: {} },
+  panelId: "p1",
+  isActive: true,
+};
 
 let container: HTMLDivElement;
 let root: Root;
@@ -77,6 +100,7 @@ function Harness({ serialSessionId }: { serialSessionId: string | null }) {
   return (
     <TerminalContextMenu
       tabId="t1"
+      tab={TAB}
       quickAction={false}
       triggerTestId="trigger-t1"
       className="terminal-context-trigger"

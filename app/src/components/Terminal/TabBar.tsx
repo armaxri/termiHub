@@ -39,7 +39,8 @@ import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import { panelMoveTargets } from "@/utils/panelTargets";
 import { moveTabToPanel } from "@/utils/panelMove";
 import { isPinned, pinnedCount, tabsOutOfView } from "@/utils/pinnedTabs";
-import { openRunPicker } from "@/services/contextCommands";
+import { sessionMenuActionFor } from "./terminalTabMenuItems";
+import { runAutomationIntoTab, runSessionMenuAction } from "./useTerminalTabMenuState";
 import "./TabBar.css";
 
 interface TabBarProps {
@@ -330,6 +331,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     },
     setColor: setColorPickerTabId,
     disconnect: (tabId) => disconnectTerminal(tabId),
+    sessionAction: runSessionMenuAction,
     contextMenuOpenChange: refreshWindowsOnOpen,
     moveToNewWindow: (tabId) => handleMoveTabToWindow(tabId, { kind: "new" }),
     moveToWindow: (tabId, label) => handleMoveTabToWindow(tabId, { kind: "existing", label }),
@@ -343,10 +345,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       else if (running?.stop.kind === "workflow") cancelWorkflowRun(running.stop.runId);
     },
     // Aimed at this tab (#7159): it is made active, and the picker starts on it.
-    runAutomation: (tabId) => {
-      setActiveTab(tabId, panelId);
-      openRunPicker(undefined, tabId);
-    },
+    runAutomation: (tabId) => runAutomationIntoTab(tabId, panelId),
     focusOwningWindow: handleFocusOwningWindow,
   };
   const tabActions = useMemo<StripTabActions>(() => {
@@ -370,6 +369,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       togglePinned: call("togglePinned"),
       setColor: call("setColor"),
       disconnect: call("disconnect"),
+      sessionAction: call("sessionAction"),
       contextMenuOpenChange: call("contextMenuOpenChange"),
       moveToNewWindow: call("moveToNewWindow"),
       moveToWindow: call("moveToWindow"),
@@ -410,31 +410,39 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     overflow.revealActive();
   };
 
-  const renderTab = ({ tab, index }: { tab: TerminalTab; index: number }) => (
-    <StripTab
-      key={tab.id}
-      tab={tab}
-      actions={tabActions}
-      index={index}
-      count={tabs.length}
-      pinnedCount={stripPinnedCount}
-      liveSession={tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
-      horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
-      isDirty={editorDirtyTabs[tab.id] ?? false}
-      tabColor={tabColors[tab.id]}
-      windows={windows}
-      currentWindowLabel={currentWindowLabel}
-      displayTitle={displayTitles[index]}
-      otherTitles={otherTitles[index]}
-      isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
-      isRecording={recordedTabId === tab.id}
-      runningAutomation={automationByTab.get(tab.id) ?? null}
-      controlledByWindow={controllerByTab.get(tab.id) ?? null}
-      status={statusOf(tab)}
-      statusLabel={tab.contentType === "remote-desktop" ? statusLabelOf(tab) : undefined}
-      moveTargets={moveTargets}
-    />
-  );
+  const renderTab = ({ tab, index }: { tab: TerminalTab; index: number }) => {
+    const status = statusOf(tab);
+    return (
+      <StripTab
+        key={tab.id}
+        tab={tab}
+        actions={tabActions}
+        index={index}
+        count={tabs.length}
+        pinnedCount={stripPinnedCount}
+        liveSession={tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
+        sessionAction={sessionMenuActionFor(
+          tab,
+          status,
+          !!statusMaps.terminalSessionLost?.[tab.id]
+        )}
+        horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
+        isDirty={editorDirtyTabs[tab.id] ?? false}
+        tabColor={tabColors[tab.id]}
+        windows={windows}
+        currentWindowLabel={currentWindowLabel}
+        displayTitle={displayTitles[index]}
+        otherTitles={otherTitles[index]}
+        isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
+        isRecording={recordedTabId === tab.id}
+        runningAutomation={automationByTab.get(tab.id) ?? null}
+        controlledByWindow={controllerByTab.get(tab.id) ?? null}
+        status={status}
+        statusLabel={tab.contentType === "remote-desktop" ? statusLabelOf(tab) : undefined}
+        moveTargets={moveTargets}
+      />
+    );
+  };
 
   return (
     <div className={`tab-bar${isFocused ? " tab-bar--focused" : ""}`} data-testid="tab-bar">
