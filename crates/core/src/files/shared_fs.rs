@@ -72,8 +72,10 @@ impl FilesystemId {
     /// WSL), so such a name is skipped instead. An agent host on Windows
     /// refuses a raw address, and an agent that predates raw paths fails on
     /// its NUL; neither acts on another file. An SSH session hosted on an
-    /// agent is left out: an agent that predates #7825 would send the raw
-    /// address to its server as text.
+    /// agent is left out here: an agent that predates #7825 would send the
+    /// raw address to its server as text, so its browser reports it per the
+    /// agent's `sshRawPaths` capability instead
+    /// ([`FileBrowser::keeps_raw_names`](crate::files::FileBrowser::keeps_raw_names), #7946).
     pub fn keeps_raw_names(&self) -> bool {
         match self {
             Self::Local => LOCAL_NAMES_ARE_BYTES,

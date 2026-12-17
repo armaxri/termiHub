@@ -156,6 +156,24 @@ impl RemoteCopyEndpoint {
             RemoteCopyEndpoint::Ranged(target) => target.filesystem_id(),
         }
     }
+
+    /// Whether this end takes a raw address for a name that is not valid
+    /// UTF-8 (#7946): an SFTP end always (#7825), a ranged end when its
+    /// session keeps raw names (an agent host, an agent-hosted SSH session
+    /// on an agent that says it decodes them), a container never.
+    pub fn keeps_raw_names(&self) -> bool {
+        match self {
+            #[cfg(feature = "ssh")]
+            RemoteCopyEndpoint::Sftp(browser) => {
+                crate::files::FileBrowser::keeps_raw_names(browser.as_ref())
+            }
+            #[cfg(feature = "docker")]
+            RemoteCopyEndpoint::Docker(_) => false,
+            #[cfg(feature = "local-transfer")]
+            RemoteCopyEndpoint::Ranged(target) => target.keeps_raw_names(),
+        }
+    }
+
     /// A weaker sign that this end may reach another's filesystem (#5430):
     /// the SFTP browser's server under any login, a ranged end's own
     /// `RangedTransferTarget::filesystem_hint`. A
@@ -264,6 +282,21 @@ pub async fn ensure_copy_across_allowed(
         },
     )
     .await
+}
+
+/// Refuse a copy whose destination is a raw address (a name that is not
+/// valid UTF-8, [`crate::files::raw_path`]) on an end that cannot take one
+/// (#7946), before anything is opened. The frontend skips such a name onto
+/// that end already; this keeps a raw address from reaching a backend that
+/// would send it on as text.
+pub fn ensure_raw_name_kept(dst_end: &RemoteCopyEndpoint, dst_path: &str) -> Result<(), FileError> {
+    if !crate::files::raw_path::is_raw_address(dst_path) || dst_end.keeps_raw_names() {
+        return Ok(());
+    }
+    Err(FileError::OperationFailed(format!(
+        "copy to {} refused: the destination cannot hold a name that is not valid UTF-8",
+        crate::files::raw_path::display_path(dst_path)
+    )))
 }
 
 impl std::fmt::Debug for RemoteCopyEndpoint {

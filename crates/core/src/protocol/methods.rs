@@ -474,6 +474,13 @@ pub struct Capabilities {
     /// (protocol 0.59.0, #7397). Absent (read as `false`) on older agents:
     /// the desktop answers their open prompts with a cancel instead.
     pub request_cancel: bool,
+    /// Whether the `connection.files.*` methods of an agent-hosted **SSH**
+    /// session decode a raw address (a path that is not valid UTF-8, sent by
+    /// its bytes, #7825) and send those bytes to the SFTP server (protocol
+    /// 0.63.0, #7946). Absent (read as `false`) on older agents, which would
+    /// send the raw address to the server as text: the desktop never gives
+    /// them one for such a session.
+    pub ssh_raw_paths: bool,
 }
 
 /// One prompt of a [`KbdInteractivePromptNotification`] round.
@@ -3355,6 +3362,7 @@ mod tests {
                 host_addresses: true,
                 file_replace: true,
                 request_cancel: true,
+                ssh_raw_paths: true,
                 available_shells: vec!["/bin/bash".to_string(), "/bin/zsh".to_string()],
                 available_serial_ports: vec!["/dev/ttyUSB0".to_string()],
                 docker_available: false,
@@ -3402,6 +3410,8 @@ mod tests {
         assert_eq!(v["capabilities"]["fileReplace"], true);
         // #7397: `request.cancel` for a connect in flight.
         assert_eq!(v["capabilities"]["requestCancel"], true);
+        // #7946: agent-hosted SSH sessions decode raw addresses.
+        assert_eq!(v["capabilities"]["sshRawPaths"], true);
         assert!(v["capabilities"]["availableDockerImages"]
             .as_array()
             .unwrap()

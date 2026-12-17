@@ -343,10 +343,13 @@ describe("wire contract: agent connect / definitions", () => {
       "sessionFiles",
       "sessionMonitoring",
       "sessionProcesses",
+      "sshRawPaths",
       "toolStreaming",
       "unattendedConnect",
     ]);
     expect(result.capabilities.availableShells).toEqual([]);
+    // #7946: an older agent's SSH sessions never get a raw address.
+    expect(result.capabilities.sshRawPaths).toBe(false);
     expect(result.capabilities.dockerAvailable).toBe(false);
     expect(result.capabilities.agentVersion).toBe("");
     // #4433: an older agent never gets an exclusive create.

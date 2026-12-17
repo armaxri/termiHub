@@ -883,6 +883,13 @@ impl FileBrowser for SftpFileBrowser {
         }
     }
 
+    /// SFTP names files by bytes and every operation decodes a raw address
+    /// (#7825), also on a browser riding a borrowed session, which has no
+    /// filesystem id (#7946).
+    fn keeps_raw_names(&self) -> bool {
+        true
+    }
+
     /// SFTP `setstat` / `symlink` back chmod, chown and symlink creation.
     fn attribute_ops(&self) -> crate::files::FileAttributeOps {
         crate::files::FileAttributeOps::ALL
