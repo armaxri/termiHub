@@ -13,6 +13,11 @@ export interface InlineStatusProps {
   detail?: string;
   /** `data-testid` for the line. */
   testId?: string;
+  /**
+   * `status` (default): a polite live region. `alert`: announced at once, for
+   * a failure the user has to notice (a failed "Load more" page, #7822).
+   */
+  role?: "status" | "alert";
 }
 
 /**
@@ -23,13 +28,19 @@ export interface InlineStatusProps {
  * reader announces it the way it would a toast. Same look as a dialog's inline
  * status line (#5830).
  */
-export function InlineStatus({ kind, message, detail, testId }: InlineStatusProps) {
+export function InlineStatus({
+  kind,
+  message,
+  detail,
+  testId,
+  role = "status",
+}: InlineStatusProps) {
   const Icon = kind === "success" ? CheckCircle2 : kind === "error" ? XCircle : Info;
   return (
     <div
       className="ui-inline-status"
-      role="status"
-      aria-live="polite"
+      role={role}
+      aria-live={role === "status" ? "polite" : undefined}
       data-kind={kind}
       data-testid={testId}
     >

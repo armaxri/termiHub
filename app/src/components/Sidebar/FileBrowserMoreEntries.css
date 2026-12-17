@@ -14,3 +14,9 @@
   flex: 1;
   min-width: 0;
 }
+
+/* A failed page (#7822): the shared inline error line, filling the row. */
+.file-browser-more .ui-inline-status {
+  flex: 1;
+  font-size: var(--font-size-xs);
+}

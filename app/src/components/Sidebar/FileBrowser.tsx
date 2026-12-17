@@ -151,8 +151,13 @@ import { parentDir } from "@/utils/paths";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { t } from "@/i18n/catalog";
-import { FileBrowserMoreEntries } from "./FileBrowserMoreEntries";
+import { t, tf } from "@/i18n/catalog";
+import { resolveUiLocale } from "@/utils/locale";
+import {
+  FileBrowserLoadMoreButton,
+  FileBrowserMoreEntries,
+  useSessionListingMore,
+} from "./FileBrowserMoreEntries";
 import { CutName } from "@/components/ui/TruncatedText";
 import { FileRowSymlinkTarget } from "./FileRowSymlinkTarget";
 /**
@@ -1302,11 +1307,15 @@ export function FileBrowser() {
   // Hidden filter first, then sort, then the text filter — shared with the
   // transfer view's panes (#6643); the single source of order for both the
   // rendered rows and keyboard navigation.
-  const { displayEntries, columns } = useFileListView(fileEntries, {
+  const { visibleEntries, displayEntries, columns } = useFileListView(fileEntries, {
     showHidden: showHiddenFiles,
     sort,
     filterQuery,
   });
+  // A session folder larger than one listing holds only its first pages
+  // (#7747): filter, sort and count then cover only those, and say so (#7822).
+  const sessionMore = useSessionListingMore(currentPath);
+  const listingMore = mode === "session" ? sessionMore : null;
 
   // Scroll container for the row list; the virtualizer measures and scrolls it.
   const listRef = useRef<HTMLDivElement>(null);
@@ -2355,9 +2364,25 @@ export function FileBrowser() {
                   }}
                 >
                   {displayEntries.length === 0 ? (
-                    <EmptyState
-                      title={filterQuery ? "No files match the filter" : "This folder is empty"}
-                    />
+                    filterQuery && listingMore ? (
+                      <EmptyState
+                        title={tf("files.paged.noMatch.title", {
+                          count: fileEntries.length.toLocaleString(resolveUiLocale()),
+                        })}
+                        description={t("files.paged.noMatch.description")}
+                        action={
+                          <FileBrowserLoadMoreButton
+                            more={listingMore}
+                            testId="file-browser-filter-load-more"
+                          />
+                        }
+                        data-testid="file-browser-filter-partial-empty"
+                      />
+                    ) : (
+                      <EmptyState
+                        title={filterQuery ? "No files match the filter" : "This folder is empty"}
+                      />
+                    )
                   ) : (
                     <div
                       className="file-browser__list-inner"
@@ -2444,7 +2469,15 @@ export function FileBrowser() {
       {/* The drop target announces itself only during a drag, via the drag
           overlay, in both modes (#5624) — no permanent "Drop files here". */}
       {mode === "session" && (
-        <FileBrowserMoreEntries path={currentPath} shownCount={fileEntries.length} />
+        <FileBrowserMoreEntries
+          path={currentPath}
+          counts={{
+            loaded: fileEntries.length,
+            hidden: fileEntries.length - visibleEntries.length,
+            filterQuery,
+            matches: displayEntries.length,
+          }}
+        />
       )}
       {selectedPaths.size > 0 && (
         <div className="file-browser__statusbar">

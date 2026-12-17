@@ -2124,6 +2124,19 @@ const en = {
     "This name is not valid text (UTF-8), so termiHub shows it approximately and can't open, copy, move, rename or delete it. Rename it in a terminal first.",
   "files.undecodableName.refused.title.one": "Can't act on “{name}”",
   "files.undecodableName.refused.title": "Can't act on {count} of the selected items",
+  // A session folder larger than one listing shows only its first pages
+  // (#7747). Sort, filter and the count say so, and offer the rest (#7822).
+  "files.paged.loaded": "Loaded the first {count} entries. More are available.",
+  "files.paged.loadedHidden":
+    "Loaded the first {count} entries ({hidden} hidden). More are available.",
+  "files.paged.matches.one": "1 match in the first {count} entries. More are available.",
+  "files.paged.matches": "{matches} matches in the first {count} entries. More are available.",
+  "files.paged.partialOrder": "Sort and filter cover only the loaded entries.",
+  "files.paged.noMatch.title": "No match in the first {count} entries",
+  "files.paged.noMatch.description": "The rest of this folder isn't loaded yet.",
+  "files.paged.loadMore": "Load more",
+  "files.paged.loading": "Loading…",
+  "files.paged.retry": "Retry",
   // A folder copy never follows a symbolic link to a folder (#7723): it
   // recreates the link where the destination can hold one, else skips it.
   "transfer.linkedFolder.skipped.title.one": "Didn't copy the linked folder “{name}”",
