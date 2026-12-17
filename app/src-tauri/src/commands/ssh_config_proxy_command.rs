@@ -124,8 +124,7 @@ fn translate_ssh_w(args: &[&str]) -> Option<Vec<JumpHop>> {
             }
             continue;
         };
-        let mut chars = opts.char_indices();
-        while let Some((at, flag)) = chars.next() {
+        for (at, flag) in opts.char_indices() {
             if NO_ARG_FLAGS.contains(flag) {
                 continue;
             }
