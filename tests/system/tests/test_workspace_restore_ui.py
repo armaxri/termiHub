@@ -165,6 +165,22 @@ class TestWorkspaceRestoreUi(
         except (OSError, ValueError):
             return []
 
+    def _saved_last_session_shown_group(self) -> Optional[int]:
+        """The group ``last-session.json`` will show on restore, or ``None``.
+
+        It is the group flagged ``active`` (#7057), else the stored
+        ``activeGroupIndex``, as the restore reads it (``shownGroupIndex``).
+        """
+        try:
+            data = json.loads((self.config_dir / LAST_SESSION_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        groups = data.get("tabGroups") if isinstance(data, dict) else None
+        if not isinstance(groups, list):
+            return None
+        flagged = [i for i, g in enumerate(groups) if isinstance(g, dict) and g.get("active")]
+        return flagged[0] if flagged else data.get("activeGroupIndex", 0)
+
     def _workspace_id(self, name: str) -> Optional[str]:
         for ws in self.driver.get_state("workspaces") or []:
             if isinstance(ws, dict) and ws.get("name") == name:
@@ -390,13 +406,17 @@ class TestWorkspaceRestoreUi(
         expected = self._layout_shape()
         focus = self._focus()
 
-        # Persisted on layout change, not on quit: wait until the file holds
-        # every renamed tab so the ungraceful kill cannot race the save.
+        # Persisted on layout change (debounced), not on quit: wait until the
+        # file holds every renamed tab *and* shows the second group, so the
+        # ungraceful kill cannot race the save. The titles were saved long
+        # before the group switch, so they alone do not prove the switch's save
+        # landed: a kill inside its debounce restored group 0 (#6353).
         tab_count = sum(len(_flat_titles(group)) for group in expected)
         self.wait(
             lambda: len(saved := self._saved_last_session_titles()) == tab_count
-            and set(titles) <= set(saved),
-            what="the last session to hold every tab",
+            and set(titles) <= set(saved)
+            and self._saved_last_session_shown_group() == 1,
+            what="the last session to hold every tab with the second group shown",
         )
         # settings.json still holds "always", which the relaunch reads.
         assert self._saved_restore_mode() == "always"

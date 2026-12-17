@@ -537,7 +537,14 @@ class SystemTest:
         ``args`` are extra command-line arguments for this relaunch only — e.g.
         ``["--workspace", name]`` to launch a saved workspace at startup (#3778).
         """
-        self.app.restart(between, args=args)
+        def while_down() -> None:
+            # The killed app's windows must not be handed out as the relaunch's
+            # (a late-closing socket, #6353).
+            self.bridge.retire_connections()
+            if between is not None:
+                between()
+
+        self.app.restart(while_down, args=args)
         self._reacquire_driver()
 
     def adopt_app_self_restart(self, timeout: float = 60.0) -> None:

@@ -88,6 +88,8 @@ class _Connection:
         self._ws = ws
         self._loop = loop
         self.window = window
+        #: The bridge's per-connection number, as in ``bridge-events.txt``.
+        self.number = 0
         self._next_id = 1
         self._pending: dict[int, asyncio.Future] = {}
         self._closed = False
@@ -1304,6 +1306,32 @@ class Bridge:
             return None
         return Driver(connection, self._loop, request_timeout=request_timeout, bridge=self)
 
+    def retire_connections(self) -> int:
+        """Retire every connection open now, as the app behind them is gone.
+
+        Call while the app is down for a relaunch (``SystemTest.restart_app``).
+        A killed app's sockets are not always seen to close at once: on Windows
+        the old ``win-1`` socket closed 2 s after the relaunched main window had
+        connected, so ``wait_for_window`` handed out the dead window and every
+        read failed with "bridge connection closed" (nightly 50043129537,
+        #6353). A retired connection is closed for every driver bound to it and
+        leaves the window registry, so window lookups wait for the relaunch.
+        Returns how many were retired.
+        """
+        if self._loop is None:
+            raise RuntimeError("bridge is not started")
+
+        async def retire() -> int:
+            retired = [conn for conn in self._windows.values() if not conn._closed]
+            for conn in retired:
+                conn._fail_all()
+                self._record_event(f"retire window={conn.window} conn=#{conn.number}")
+            self._windows.clear()
+            self._signal_windows_changed()
+            return len(retired)
+
+        return asyncio.run_coroutine_threadsafe(retire(), self._loop).result(5)
+
     def _record_event(self, text: str) -> None:
         """Append one timestamped line to the connect/close log (bridge loop)."""
         now = time.time()
@@ -1399,6 +1427,7 @@ class Bridge:
             connection = _Connection(ws, loop, window=window)
             self._connection_count += 1
             number = self._connection_count
+            connection.number = number
             self._record_event(f"connect window={window} conn=#{number}")
             self._windows[window] = connection
             self._signal_windows_changed()
