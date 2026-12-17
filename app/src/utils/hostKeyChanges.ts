@@ -1,5 +1,5 @@
 import type { SshHostKeyPromptPayload } from "@/types/sshHostKey";
-import { t, tf } from "@/i18n/catalog";
+import { tf } from "@/i18n/catalog";
 
 /**
  * What changed about a server's host key, in plain sentences for the
@@ -8,8 +8,9 @@ import { t, tf } from "@/i18n/catalog";
  * known. Empty for first contact.
  *
  * A host that `known_hosts` records only under other key types
- * (`other_key_type`, #7768) is said so, as OpenSSH does: the recorded
- * type(s), then the presented one.
+ * (`other_key_type`, #7768) gets the recorded type(s), then the presented one.
+ * The dialog's lead already says that keys of a different type are known, so
+ * the list does not repeat it (#7819).
  *
  * termiHub's trust store keeps fingerprints only, and `known_hosts` keeps no
  * dates, so there is no "first trusted on" to report.
@@ -33,12 +34,10 @@ export function hostKeyChanges(
   // known_hosts records the host only under other key types (#7768). When
   // termiHub itself remembers the presented key, the #7755 wording fits better.
   if (prompt.other_key_type && !remembered) {
-    return [
-      types.length > 0
-        ? tf("sshHostKey.otherType.recorded", { types: types.join(", ") })
-        : t("sshHostKey.otherType.recordedUnnamed"),
-      tf("sshHostKey.otherType.presented", { type: prompt.key_type }),
-    ];
+    const presented = tf("sshHostKey.otherType.presented", { type: prompt.key_type });
+    return types.length > 0
+      ? [tf("sshHostKey.otherType.recorded", { types: types.join(", ") }), presented]
+      : [presented];
   }
   const lines = [
     remembered
@@ -54,4 +53,34 @@ export function hostKeyChanges(
     lines.push(`The key type changed from ${types.join(", ")} to ${prompt.key_type}.`);
   }
   return lines;
+}
+
+/**
+ * Whether `~/.ssh/known_hosts` holds the record that made this key "changed"
+ * (#7819): a previous key from known_hosts (alone or also in termiHub's store),
+ * or a host recorded there only under other key types. termiHub checks
+ * known_hosts first and never writes it, so remembering the new key in
+ * termiHub does not stop the prompt; only updating that entry does.
+ */
+export function knownHostsHoldsOldKey(
+  prompt: Pick<SshHostKeyPromptPayload, "changed" | "previous_keys" | "other_key_type">
+): boolean {
+  if (!prompt.changed) return false;
+  if (prompt.other_key_type) return true;
+  return (prompt.previous_keys ?? []).some((k) => k.source === "knownHosts" || k.source === "both");
+}
+
+/** Characters a host name may carry without shell quoting. */
+const SHELL_SAFE = /^[A-Za-z0-9._:%-]+$/;
+
+/**
+ * The OpenSSH command that removes a host's entries from `~/.ssh/known_hosts`
+ * (#7819). known_hosts names a host on a non-default port `[host]:port`, so
+ * that form is used for any port but 22. A name a shell would expand (the
+ * brackets of `[host]:port` are a glob) is single-quoted.
+ */
+export function knownHostsRemoveCommand(host: string, port: number): string {
+  const target = port === 22 ? host : `[${host}]:${port}`;
+  const arg = SHELL_SAFE.test(target) ? target : `'${target.replace(/'/g, `'\\''`)}'`;
+  return `ssh-keygen -R ${arg}`;
 }

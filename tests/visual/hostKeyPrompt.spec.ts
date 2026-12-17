@@ -12,6 +12,11 @@
  * - Reject is set apart from the accepts by a wider gap than the accepts
  *   have between them, and has focus.
  *
+ * The #7755/#7768/#7769 states are shot too (#7819): an old key recorded in
+ * known_hosts (the "Remember in termiHub" button and the copyable
+ * `ssh-keygen -R` command, which must fit in the dialog), a host known only
+ * under another key type, and the certificate-authority notice.
+ *
  * Runs the real app against the in-browser IPC mock; the SSH prompts arrive as
  * backend events, the RDP prompt as the session's pending prompt.
  */
@@ -65,26 +70,80 @@ async function boot(page: Page, scenario: VisualScenario = {}): Promise<void> {
   await page.locator("[data-testid=sidebar]").waitFor();
 }
 
-async function sshPrompt(page: Page, changed: boolean, hop = false): Promise<void> {
+/** Extra fields for one SSH prompt: the #7755/#7768/#7769 states (#7819). */
+interface SshPromptExtra {
+  port?: number;
+  /** Where the old key is recorded (#7755). */
+  source?: "termihub" | "knownHosts" | "both";
+  /** The old key's type, e.g. `ssh-rsa` for another key type (#7768). */
+  previousType?: string;
+  otherKeyType?: boolean;
+  certAuthority?: boolean;
+}
+
+async function sshPrompt(
+  page: Page,
+  changed: boolean,
+  hop = false,
+  extra: SshPromptExtra = {}
+): Promise<void> {
   await page.evaluate(
-    ([isChanged, oldFp, newFp, isHop]) =>
+    ([isChanged, oldFp, newFp, isHop, x]) =>
       window.__visual.emit("ssh-host-key-prompt", {
         prompt_id: "visual-hostkey",
         host: isHop ? "bastion.example.com" : "prod.example",
-        port: 22,
+        port: x.port ?? 22,
         key_type: "ssh-ed25519",
         fingerprint: newFp,
         changed: isChanged,
-        previous_keys: isChanged ? [{ key_type: "ssh-ed25519", fingerprint: oldFp }] : null,
+        previous_keys: isChanged
+          ? [
+              {
+                key_type: x.previousType ?? "ssh-ed25519",
+                fingerprint: oldFp,
+                ...(x.source ? { source: x.source } : {}),
+              },
+            ]
+          : null,
         owner: null,
         connection_name: "prod",
         // #6968: a jump host's prompt says it is for a hop.
         ...(isHop ? { role: { kind: "jumpHost", index: 1, count: 2 } } : {}),
+        ...(x.otherKeyType ? { other_key_type: true } : {}),
+        ...(x.certAuthority ? { cert_authority: true } : {}),
       }),
-    [changed, OLD_FP, NEW_FP, hop] as const
+    [changed, OLD_FP, NEW_FP, hop, extra] as const
   );
   await page.locator("[data-testid=ssh-hostkey-prompt]").waitFor();
   await settle(page);
+}
+
+/** The ssh-keygen command is shown whole, inside the dialog, its copy button beside it. */
+async function expectCommandFits(page: Page, command: string) {
+  const report = await page.evaluate(() => {
+    const code = document.querySelector<HTMLElement>(
+      "[data-testid=ssh-hostkey-known-hosts-command]"
+    );
+    const copy = document.querySelector<HTMLElement>(
+      "[data-testid=ssh-hostkey-known-hosts-command-copy]"
+    );
+    const modal = document.querySelector<HTMLElement>("[data-testid=ssh-hostkey-prompt]");
+    if (!code || !copy || !modal) return null;
+    const c = code.getBoundingClientRect();
+    const b = copy.getBoundingClientRect();
+    const m = modal.getBoundingClientRect();
+    return {
+      text: code.textContent,
+      scrolls: code.scrollWidth > code.clientWidth + 1,
+      inDialog: c.left >= m.left && c.right <= m.right && b.right <= m.right,
+      copyGap: b.left - c.right,
+    };
+  });
+  expect(report, "ssh-keygen command rendered").not.toBeNull();
+  expect(report!.text).toBe(command);
+  expect(report!.scrolls).toBe(false);
+  expect(report!.inDialog).toBe(true);
+  expect(report!.copyGap).toBeGreaterThanOrEqual(MIN_COPY_GAP);
 }
 
 /**
@@ -221,6 +280,49 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator("[data-testid=ssh-hostkey-connection]")).toHaveText("prod");
       await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-fingerprint", NEW_FP);
       await shoot(page, "ssh-hostkey-prompt", "ssh-unknown-jump-host", size);
+    });
+
+    test("an old key in known_hosts says termiHub asks again and shows ssh-keygen -R (#7819)", async ({
+      page,
+    }) => {
+      await boot(page);
+      await sshPrompt(page, true, false, { port: 2222, source: "knownHosts" });
+      await expect(page.locator("[data-testid=ssh-hostkey-accept-remember]")).toHaveText(
+        "Remember in termiHub"
+      );
+      await expectCommandFits(page, "ssh-keygen -R '[prod.example]:2222'");
+      await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-prev-fingerprint", OLD_FP);
+      await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-fingerprint", NEW_FP);
+      await expectRejectApart(page, "ssh-hostkey", true);
+      await shoot(page, "ssh-hostkey-prompt", "ssh-changed-known-hosts", size);
+    });
+
+    test("a host known only under another key type says so once (#7768, #7819)", async ({
+      page,
+    }) => {
+      await boot(page);
+      await sshPrompt(page, true, false, {
+        source: "knownHosts",
+        previousType: "ssh-rsa",
+        otherKeyType: true,
+      });
+      await expect(page.locator("[data-testid=ssh-hostkey-changes]")).toHaveText(
+        "Recorded: ssh-rsa.The server now presents ssh-ed25519."
+      );
+      await expectCommandFits(page, "ssh-keygen -R prod.example");
+      await expectRejectApart(page, "ssh-hostkey", true);
+      await shoot(page, "ssh-hostkey-prompt", "ssh-other-key-type", size);
+    });
+
+    test("a host a known_hosts CA covers shows the certificate notice (#7769)", async ({
+      page,
+    }) => {
+      await boot(page);
+      await sshPrompt(page, false, false, { certAuthority: true });
+      await expect(page.locator("[data-testid=ssh-hostkey-cert-authority]")).toBeVisible();
+      await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-fingerprint", NEW_FP);
+      await expectRejectApart(page, "ssh-hostkey", false);
+      await shoot(page, "ssh-hostkey-prompt", "ssh-cert-authority", size);
     });
 
     test("a changed RDP certificate shows the old and the new fingerprint in full", async ({
