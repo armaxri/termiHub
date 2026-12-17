@@ -33,7 +33,7 @@ import { clock, type TimerHandle } from "@/utils/clock";
  */
 
 /** How long after a drop a removal of the dragged row still counts as the drop's. */
-export const DROP_FOCUS_WINDOW_MS = 5000;
+const DROP_FOCUS_WINDOW_MS = 5000;
 
 /** dnd-kit's row nodes, by drag / drop id. */
 interface DndNodeLookup {
