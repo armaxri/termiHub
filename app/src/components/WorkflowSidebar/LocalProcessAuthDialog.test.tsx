@@ -201,6 +201,46 @@ describe("LocalProcessAuthDialog", () => {
     });
   });
 
+  describe("remembering reads as a choice like the others (#8060)", () => {
+    const answers = [
+      "local-process-auth-cancel",
+      "local-process-auth-once",
+      "local-process-auth-always",
+    ];
+    const button = (testId: string) => query(testId) as HTMLButtonElement;
+
+    it.each([
+      ["one's own", {}],
+      ["imported", { remember: "command" as const, imported: ["Deploy"] }],
+    ])("gives all three answers one enabled look: %s", (_name, over) => {
+      render();
+      openPrompt("make", ["all"], "/usr/bin/make", over);
+      for (const testId of answers) {
+        const b = button(testId);
+        expect(b.className, testId).toContain("ui-btn--secondary");
+        expect(b.className, testId).not.toContain("ui-btn--ghost");
+        expect(b.disabled, testId).toBe(false);
+        expect(b.getAttribute("aria-disabled"), testId).toBeNull();
+        expect(b.tabIndex, testId).toBe(0);
+      }
+    });
+
+    it("focuses Don't allow, and the remember answer takes focus from the keyboard", () => {
+      render();
+      const spy = openPrompt("make", ["all"], "/usr/bin/make", {
+        remember: "command",
+        imported: ["Deploy"],
+      });
+      expect(document.activeElement).toBe(button("local-process-auth-cancel"));
+      const always = button("local-process-auth-always");
+      act(() => always.focus());
+      expect(document.activeElement).toBe(always);
+      expect(always.textContent).toBe("Allow this command");
+      click("local-process-auth-always");
+      expect(spy).toHaveBeenCalledWith("always");
+    });
+  });
+
   it("shows an argument as it is, also what would not show", () => {
     render();
     openPrompt("make", ["", "a  b", "safe\u202ehs.live", "x\ny"], "/usr/bin/make");
