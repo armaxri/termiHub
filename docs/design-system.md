@@ -350,7 +350,12 @@ confirmation of its own.
   (`app/src/components/ui/`) is a flat list's drag context; `MoveMenuItems` gives the row menu
   **Move up** / **Move down**; `ui/row.css` draws the one look (`.ui-row--reorder-over`, a solid
   accent line at the top of the row the dragged one lands on, `.ui-row--dragging`, and the
-  drag preview `.ui-drag-preview`). A flat
+  drag preview `.ui-drag-preview`). Moving into a folder has one look too (#7993), for a
+  connection or folder dropped on a tree folder and files dropped on a file-list folder row or a
+  breadcrumb: `dropTargetClassName()` gives `.ui-row--drop-over` (a dashed accent outline) or
+  `.ui-row--drop-refused` (a dashed error outline and the no-drop cursor), and a whole list or
+  pane that takes the drop (the connection tree's root, a Transfer pane) shows
+  `.ui-row-list--drop-over`. A flat
   list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
   through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`. Connections,
   folders, remote agents, automations, workspaces and schedules use them; a guard test fails when

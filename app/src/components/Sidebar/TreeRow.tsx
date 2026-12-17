@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Folder } from "lucide-react";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rowClassName } from "@/components/ui/rowState";
-import { reorderRowClassName } from "@/hooks/useListReorder";
+import { dropTargetClassName, reorderRowClassName } from "@/hooks/useListReorder";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { connectionCountLabel } from "@/utils/connectionTreeTools";
@@ -208,8 +208,8 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     const Chevron = expanded ? ChevronDown : ChevronRight;
     // Hover and focus come from the shared row states (#7905).
     let className = `${rowClassName()} connection-tree__folder`;
-    if (dropOver) className += " connection-tree__folder--drop-over";
-    if (dropRefused) className += " connection-tree__folder--drop-refused";
+    const drop = dropTargetClassName({ over: dropOver, refused: dropRefused });
+    if (drop) className += ` ${drop}`;
     if (dragging) className += ` ${reorderRowClassName({ dragging })}`;
     // Same merge as TreeItemRow: dnd-kit's handlers compose with Radix's.
     const mergedProps = mergeButtonProps(

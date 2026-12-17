@@ -2,7 +2,7 @@ import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { FOLDER_DRAG_TYPE, TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
-import { dropReorderMove, useReorderRow } from "@/hooks/useListReorder";
+import { DROP_LIST_OVER_CLASS, dropReorderMove, useReorderRow } from "@/hooks/useListReorder";
 import { DropFocusBridge, useDropFocus } from "@/hooks/useDropFocus";
 import { type FolderMoveActions } from "./FolderMoveMenuItems";
 import { FolderRowMenuItems } from "./FolderRowMenuItems";
@@ -2441,7 +2441,7 @@ function RootDropZone({
         {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus, jsx-a11y/click-events-have-key-events -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG); a click on empty space clears the selection, as Escape on a row does */}
         <div
           ref={setNodeRef}
-          className={`connection-list__tree${isConnectionOver ? " connection-tree__root-drop--over" : ""}`}
+          className={`connection-list__tree${isConnectionOver ? ` ${DROP_LIST_OVER_CLASS}` : ""}`}
           onClick={onTreeAreaClick}
           role="tree"
           aria-label="Connections"

@@ -6,6 +6,7 @@ import {
   useDroppable,
   type CollisionDetection,
 } from "@dnd-kit/core";
+import { dropTargetClassName } from "@/hooks/useListReorder";
 import type { FileEntry } from "@/types/connection";
 
 /**
@@ -60,6 +61,14 @@ export type FileDropHighlight = "valid" | "invalid" | null;
  * Transfer pane's own rows during a drag that started in it).
  */
 export type FileDropJudge = (drag: FileDragData, drop: FileDropData) => FileDropHighlight;
+
+/**
+ * The shared move-into look of a file drop target (#7993): a folder row or
+ * breadcrumb draws the same `ui/row.css` look as a connection tree folder.
+ */
+export function fileDropClassName(highlight: FileDropHighlight): string {
+  return dropTargetClassName({ over: highlight === "valid", refused: highlight === "invalid" });
+}
 
 const acceptEverything: FileDropJudge = () => "valid";
 

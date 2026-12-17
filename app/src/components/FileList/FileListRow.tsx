@@ -2,7 +2,8 @@ import { RowMenu, ROW_FOCUS_CLASS, rowActionsClassName, rowClassName } from "@/c
 import type { RowMenuItems } from "@/components/ui/RowMenu";
 import type { FileEntry } from "@/types/connection";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
-import { useFileRowDnd } from "./fileListDnd";
+import { reorderRowClassName } from "@/hooks/useListReorder";
+import { fileDropClassName, useFileRowDnd } from "./fileListDnd";
 import "./FileList.css";
 
 /** Props for {@link FileListRow}. */
@@ -91,8 +92,10 @@ export function FileListRow({
   const rowClass = [
     "file-list__row",
     rowClassName({ selected, onSecondary, reveal: true }),
-    dnd.isDragging && "file-list__row--dragging",
-    dnd.highlight && `file-list__row--drop-${dnd.highlight}`,
+    // The shared drag look (#7993): the dragged rows dim, a folder row shows
+    // whether the drop would land in it or be refused.
+    reorderRowClassName({ dragging: dnd.isDragging }),
+    fileDropClassName(dnd.highlight),
     className,
   ]
     .filter(Boolean)

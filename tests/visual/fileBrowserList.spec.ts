@@ -4,7 +4,9 @@
  * a multi-selection, the row menu, the delete confirms (#7100: one wording
  * for the sidebar and the transfer view), the Change permissions dialog (special
  * bits, and a mode it cannot parse), Change owner and Create symlink; and the
- * dual-pane transfer view with both panes listed. Each at the default and the
+ * dual-pane transfer view with both panes listed; a file dragged onto a folder
+ * and a folder dragged onto itself (#7993: the shared move-into look of
+ * ui/row.css, the same as a connection dragged onto a tree folder). Each at the default and the
  * minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts fileBrowserList --workers=1`.
@@ -47,6 +49,8 @@ const STATES = {
   "delete-folder":
     "Delete a folder: does it say the folder goes with its contents and cannot be undone?",
   "delete-many": "Delete several files: which ones go, and is it permanent?",
+  "drop-over": "Drag a file onto a folder: is it clear which folder it lands in?",
+  "drop-refused": "Drag a folder onto itself: is it clear the drop is refused?",
   "transfer-delete-remote":
     "Delete a folder on a server from the transfer view: which host, and is it permanent?",
 } as const;
@@ -95,6 +99,13 @@ const LINK_TARGET_CUT: ByDesign = {
   kind: "truncated-text",
   match: /^span\.ui-truncate__head "releases\/" — /,
   why: "a symlink's target is cut first so its name stays whole; the tooltip names it",
+};
+
+/** The drag preview follows the pointer, so it lies over the row it is dropped on. */
+const DRAG_PREVIEW_OVER_TARGET: ByDesign = {
+  kind: "text-overlap",
+  match: /^span "Move ".*" — text "Move" overlaps \[data-testid=file-row-/,
+  why: "the drag preview under the pointer covers the folder row it would land in",
 };
 
 const row = (name: string) => id(`file-row-${name}`);
@@ -160,6 +171,19 @@ async function pickRowAction(page: Page, name: string, action: string): Promise<
   await openRowMenu(page, name);
   await page.locator(id(`file-menu-${action}`)).click();
   await page.locator(DIALOG).waitFor();
+}
+
+/**
+ * Press on `from`'s row and hold the drag over `to`'s row (the pointer stays
+ * down so the shot shows the drop look; the caller releases it).
+ */
+async function holdDragOver(page: Page, from: string, to: string): Promise<void> {
+  const a = (await page.locator(row(from)).boundingBox())!;
+  const b = (await page.locator(row(to)).boundingBox())!;
+  await page.mouse.move(a.x + 40, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 60, a.y + a.height / 2, { steps: 3 });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
 }
 
 /** Open the transfer view on an SSH terminal's session and wait for both panes. */
@@ -299,6 +323,38 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(dialog).toContainText("This cannot be undone.");
         await restPointer(page);
         await CAPTURES.shoot(page, "transfer-delete-remote", win, theme, CONFIRM);
+      });
+
+      test("a drag shows the shared move-into look (#7993)", async ({ page }) => {
+        await openFiles(page, theme);
+        const folder = row("projects");
+
+        // A file over a folder: the dashed accent outline, the shared preview.
+        await holdDragOver(page, LISTING_NAMES.notes, "projects");
+        await expect(page.locator(folder)).toHaveAttribute("data-drop-highlight", "valid");
+        await expect(page.locator(`.ui-row--drop-over:has(> ${folder})`)).toHaveCount(1);
+        await expect(page.locator(".ui-row--dragging")).toHaveCount(1);
+        await expect(page.locator(".ui-drag-preview")).toContainText(
+          `Move "${LISTING_NAMES.notes}"`
+        );
+        await CAPTURES.shoot(page, "drop-over", win, theme, SIDEBAR, [
+          LINK_TARGET_CUT,
+          DRAG_PREVIEW_OVER_TARGET,
+        ]);
+        await page.keyboard.press("Escape");
+        await page.mouse.up();
+        await expect(page.locator(".ui-row--drop-over")).toHaveCount(0);
+
+        // A folder over itself: the dashed error outline.
+        await holdDragOver(page, "projects", "projects");
+        await expect(page.locator(folder)).toHaveAttribute("data-drop-highlight", "invalid");
+        await expect(page.locator(`.ui-row--drop-refused:has(> ${folder})`)).toHaveCount(1);
+        await CAPTURES.shoot(page, "drop-refused", win, theme, SIDEBAR, [
+          LINK_TARGET_CUT,
+          DRAG_PREVIEW_OVER_TARGET,
+        ]);
+        await page.keyboard.press("Escape");
+        await page.mouse.up();
       });
 
       test("transfer view with both panes listed", async ({ page }) => {

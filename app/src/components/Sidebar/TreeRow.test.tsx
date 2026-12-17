@@ -71,7 +71,7 @@ describe("TreeFolderRow", () => {
     );
     const btn = treeitem();
     expect(btn.classList.contains("connection-tree__folder")).toBe(true);
-    expect(btn.classList.contains("connection-tree__folder--drop-over")).toBe(false);
+    expect(btn.classList.contains("ui-row--drop-over")).toBe(false);
     expect(btn.getAttribute("aria-expanded")).toBe("false");
     expect(btn.getAttribute("aria-level")).toBe("2");
     // A folder never joins the selection, and says so (#6190).
@@ -121,10 +121,30 @@ describe("TreeFolderRow", () => {
       )
     );
     const btn = treeitem();
-    expect(btn.classList.contains("connection-tree__folder--drop-over")).toBe(true);
+    expect(btn.classList.contains("ui-row--drop-over")).toBe(true);
     expect(btn.getAttribute("aria-expanded")).toBe("true");
     expect(btn.tabIndex).toBe(0);
     expect(btn.hasAttribute("data-testid")).toBe(false);
+  });
+
+  it("draws a refused drop with the shared refused look, not the drop-over one (#7993)", () => {
+    act(() =>
+      root.render(
+        <TreeFolderRow
+          buttonRef={() => {}}
+          label="Servers"
+          expanded
+          indentPx={8}
+          ariaLevel={1}
+          tabIndex={0}
+          dropOver
+          dropRefused
+        />
+      )
+    );
+    const btn = treeitem();
+    expect(btn.classList.contains("ui-row--drop-refused")).toBe(true);
+    expect(btn.classList.contains("ui-row--drop-over")).toBe(false);
   });
 
   it("wires up the click handler", () => {

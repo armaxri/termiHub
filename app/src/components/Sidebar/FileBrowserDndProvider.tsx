@@ -328,7 +328,7 @@ export function FileBrowserDndProvider({
       <FileDragSourceProvider judge={moveJudge}>{children}</FileDragSourceProvider>
       <DragOverlay dropAnimation={null}>
         {dragging && (
-          <div className="file-browser__drag-chip" data-testid="file-browser-drag-chip">
+          <div className="ui-drag-preview" data-testid="file-browser-drag-chip">
             {copyMode ? <Copy size={ICON_SIZE.xs} /> : <MoveRight size={ICON_SIZE.xs} />}
             <span>
               {copyMode ? "Copy" : "Move"} {describeEntries(dragging)}

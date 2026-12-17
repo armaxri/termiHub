@@ -16,7 +16,11 @@ import { fileURLToPath } from "url";
  *   had) — the sortable strategies stay in the tab strip and editors;
  * - the drop line, the dragged row's dimming and the drag preview are styled
  *   only in `ui/row.css` (`.ui-row--reorder-over`, `.ui-row--dragging`,
- *   `.ui-drag-preview`).
+ *   `.ui-drag-preview`);
+ * - so is the move-into look (#7993): a folder row or breadcrumb a drag
+ *   would land in (`.ui-row--drop-over`) or refuses (`.ui-row--drop-refused`),
+ *   and a whole list or pane a drag would land in (`.ui-row-list--drop-over`).
+ *   File, connection and automation drags look the same.
  *
  * A new list with a user order joins {@link REORDERABLE_LISTS}.
  */
@@ -52,6 +56,23 @@ const REORDERABLE_LISTS: { name: string; row: string; list: string }[] = [
     list: "components/Schedules/SchedulesSection.tsx",
   },
 ];
+
+/**
+ * The areas whose drags draw the shared look (#7993): no CSS file here draws
+ * its own drop target, dragged row or drag preview.
+ */
+const DRAG_LOOK_DIRS = [
+  "components/FileList",
+  "components/Sidebar",
+  "components/TransferView",
+  "components/AutomationSidebar",
+  "components/WorkspaceSidebar",
+  "components/Schedules",
+];
+
+/** A selector drawing a drag look of its own: drop target, dragged row, preview. */
+const OWN_DRAG_LOOK =
+  /\.[\w-]+(--drop-(over|refused|valid|invalid|target)|root-drop|--dragging|__drag-chip|__drag-preview)\b/;
 
 /** The sidebar areas: no `useSortable` there. */
 const SIDEBAR_DIRS = [
@@ -127,6 +148,29 @@ describe("one reorder implementation (#7906)", () => {
       .filter((file) => file.endsWith(".css") && rel(file) !== "components/ui/row.css")
       .filter((file) =>
         /--reorder-over|ui-row--dragging|ui-drag-preview/.test(readFileSync(file, "utf8"))
+      )
+      .map(rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it("the file list, file browser and connection tree draw no drag look of their own (#7993)", () => {
+    const offenders = DRAG_LOOK_DIRS.flatMap((dir) => productionSources(join(SRC_DIR, dir)))
+      .filter((file) => file.endsWith(".css"))
+      .flatMap((file) =>
+        readFileSync(file, "utf8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .split("\n")
+          .filter((line) => OWN_DRAG_LOOK.test(line))
+          .map((line) => `${rel(file)}: ${line.trim()}`)
+      );
+    expect(offenders).toEqual([]);
+  });
+
+  it("only ui/row.css styles the move-into look (#7993)", () => {
+    const offenders = productionSources(SRC_DIR)
+      .filter((file) => file.endsWith(".css") && rel(file) !== "components/ui/row.css")
+      .filter((file) =>
+        /ui-row--drop-(over|refused)|ui-row-list--drop-over/.test(readFileSync(file, "utf8"))
       )
       .map(rel);
     expect(offenders).toEqual([]);
