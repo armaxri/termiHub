@@ -244,6 +244,58 @@ describe("KeyboardSettings", () => {
     expect(currentSettingsView().editorShortcutDelegation).toBe(false);
   });
 
+  describe("default markers (#7897)", () => {
+    const q = (id: string) =>
+      container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+
+    it.each([
+      ["keyboard-settings-passthrough", "terminalKeyPassthrough"],
+      ["keyboard-settings-editor-delegation", "editorShortcutDelegation"],
+    ] as const)("%s shows Default, then Reset that unsets it", async (id, key) => {
+      seedSettings({ [key]: undefined });
+      await renderComponent();
+      expect(q(`${id}-default`)?.textContent).toBe("Default");
+      expect(q(`${id}-reset`)).toBeNull();
+
+      act(() => root.unmount());
+      root = createRoot(container);
+      seedSettings({ [key]: false });
+      await renderComponent();
+      expect(q(`${id}-default`)).toBeNull();
+      await act(async () => {
+        q(`${id}-reset`)!.click();
+        await Promise.resolve();
+      });
+      expect(currentSettingsView()[key]).toBeUndefined();
+      expect(q(`${id}-default`)?.textContent).toBe("Default");
+    });
+
+    it("marks the ⌘ Command key select and resets it to Ctrl", async () => {
+      const ua = vi
+        .spyOn(navigator, "userAgent", "get")
+        .mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)");
+      try {
+        seedSettings({ remoteDesktopCommandKey: undefined });
+        await renderComponent();
+        expect(q("keyboard-settings-remote-command-key-default")?.textContent).toBe("Default");
+
+        act(() => root.unmount());
+        root = createRoot(container);
+        seedSettings({ remoteDesktopCommandKey: "meta" });
+        await renderComponent();
+        const reset = q("keyboard-settings-remote-command-key-reset")!;
+        expect(reset.getAttribute("aria-label") ?? reset.textContent).toMatch(/Ctrl|Reset/);
+        await act(async () => {
+          reset.click();
+          await Promise.resolve();
+        });
+        expect(currentSettingsView().remoteDesktopCommandKey).toBeUndefined();
+      } finally {
+        ua.mockRestore();
+      }
+    });
+  });
+
   it("renders nothing when visibleFields excludes keybindings", async () => {
     await renderComponent(new Set(["other"]));
     expect(container.innerHTML).toBe("");
