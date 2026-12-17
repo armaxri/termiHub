@@ -7,9 +7,10 @@
  * the attached tabs follow. Any other session — ad hoc, or an orphan nobody
  * holds — is closed on the agent directly; the agent adopts an unattached
  * session first so it can end it. A session another desktop holds is left
- * alone by the agent, so it must be taken over first. That takeover is not done
- * here: only the confirmed stop in "Running sessions…" does it (#3395 — taking
- * over is always an explicit, confirmed user action), then calls this.
+ * alone by the agent, so it must be taken over first. `stopAgentSession` never
+ * does that; only {@link endListedAgentSession} does, and only confirmed stops
+ * call it (#3395 — taking over is always an explicit, confirmed user action;
+ * `services/takeoverAudit.test.ts` holds this).
  */
 import { closeAgentSession, takeOverAgentSession } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
