@@ -28,7 +28,7 @@ export function useFolderRowDnd({
   dragData,
   rowRef,
 }: FolderRowDndOptions) {
-  const { setNodeRef, isOver } = useDroppable({ id: folderId, data: { type: dropType } });
+  const { setNodeRef, isOver, active } = useDroppable({ id: folderId, data: { type: dropType } });
   const {
     attributes: dragAttributes,
     listeners: dragListeners,
@@ -43,5 +43,9 @@ export function useFolderRowDnd({
     },
     [setNodeRef, setDragRef, rowRef]
   );
-  return { setRowNode, isOver, isDragging, dragAttributes, dragListeners };
+  /** The drag over the row, for its highlight: what it is decides whether it may drop. */
+  const activeData = isOver
+    ? (active?.data.current as Record<string, unknown> | undefined)
+    : undefined;
+  return { setRowNode, isOver, activeData, isDragging, dragAttributes, dragListeners };
 }

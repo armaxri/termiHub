@@ -242,3 +242,37 @@ export function folderAncestorIds(
   }
   return ids;
 }
+
+/**
+ * The tree as it shows while folders are being deleted (their Undo window,
+ * #7909): the hidden folders are gone and what was in them shows in the
+ * nearest folder above that is not, as it will once the delete is stored.
+ * Unchanged (the same arrays) when nothing is hidden.
+ */
+export function withoutHiddenFolders<F extends TreeFolder, I extends FolderedItem>(
+  folders: readonly F[],
+  items: readonly I[],
+  hidden: ReadonlySet<string>
+): { folders: readonly F[]; items: readonly I[] } {
+  if (!folders.some((f) => hidden.has(f.id))) return { folders, items };
+  const parentOf = new Map(folders.map((f) => [f.id, f.parentId]));
+  const shownAbove = (id: string | null): string | null => {
+    let current = id;
+    for (let i = 0; i <= folders.length && current !== null && hidden.has(current); i++) {
+      current = parentOf.get(current) ?? null;
+    }
+    return current;
+  };
+  return {
+    folders: folders
+      .filter((f) => !hidden.has(f.id))
+      .map((f) => {
+        const parentId = shownAbove(f.parentId);
+        return parentId === f.parentId ? f : { ...f, parentId };
+      }),
+    items: items.map((item) => {
+      const folderId = shownAbove(item.folderId ?? null);
+      return folderId === (item.folderId ?? null) ? item : { ...item, folderId };
+    }),
+  };
+}

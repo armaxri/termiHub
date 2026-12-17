@@ -8,6 +8,8 @@ import { reorderRowClassName } from "@/hooks/useListReorder";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { connectionCountLabel } from "@/utils/connectionTreeTools";
+// The tree rows' look; every foldered list shows them (#7907).
+import "./ConnectionList.css";
 import type { MatchRange } from "@/utils/textHighlight";
 /**
  * Shared row primitives for the connection + agent sidebar trees.
@@ -156,6 +158,8 @@ export interface TreeFolderRowProps extends Omit<
    * of 0 is only in the name: an empty folder shows no number (#6895).
    */
   count?: number;
+  /** The count in words for the accessible name; "12 connections" by default (#7907). */
+  countLabel?: (count: number) => string;
   /** Part of the label a filter matched, highlighted (#6840). */
   labelHighlight?: MatchRange | null;
 }
@@ -185,6 +189,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
       containsActiveLabel,
       labelSiblings,
       count,
+      countLabel = connectionCountLabel,
       labelHighlight,
       ...rest
     },
@@ -218,7 +223,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     // the row's flex children.
     const countedName =
       count !== undefined && typeof label === "string"
-        ? [label, connectionCountLabel(count), containsActiveLabel].filter(Boolean).join(", ")
+        ? [label, countLabel(count), containsActiveLabel].filter(Boolean).join(", ")
         : undefined;
     return (
       <button
