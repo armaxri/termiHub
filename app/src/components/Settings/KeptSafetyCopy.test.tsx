@@ -25,6 +25,7 @@ import type { RestoreSafetyNotice } from "@/types/backup";
 import { checkA11y } from "@/test/axe";
 import { formatCalendarDate } from "@/utils/formatters";
 import { DELETE_CONFIRM_TEXT, undoConfirmText } from "../RestoreSafety/RestoreSafetyNotice";
+import { UNDO_RESTORE_CONFIRM, UNDO_RESTORE_TITLE } from "../RestoreSafety/UndoRestoreConfirm";
 import { KeptSafetyCopy, keptSafetyCopyText } from "./KeptSafetyCopy";
 
 const KEPT: RestoreSafetyNotice = {
@@ -130,19 +131,33 @@ describe("KeptSafetyCopy", () => {
     await render();
     await click("backup-kept-safety-copy-undo");
     expect(undoBackupRestore).not.toHaveBeenCalled();
-    expect(query("backup-kept-undo-dialog")?.textContent).toContain(undoConfirmText(KEPT));
-    await click("backup-kept-undo-confirm");
+    expect(query("undo-restore-dialog")?.textContent).toContain(undoConfirmText(KEPT));
+    await click("undo-restore-confirm");
     expect(undoBackupRestore).toHaveBeenCalledTimes(1);
     expect(restartAfterBackupRestore).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks through the shared undo-restore confirm, the notice's question (#8049)", async () => {
+    vi.mocked(getKeptRestoreSafetyCopy).mockResolvedValue(KEPT);
+    await render();
+    await click("backup-kept-safety-copy-undo");
+    const dialog = query("undo-restore-dialog")!;
+    expect(dialog.textContent).toContain(UNDO_RESTORE_TITLE);
+    expect(UNDO_RESTORE_TITLE).toBe("Undo restore?");
+    const labels = Array.from(dialog.querySelectorAll("button.ui-btn"), (b) =>
+      b.textContent?.trim()
+    );
+    expect(labels).toEqual(["Cancel", UNDO_RESTORE_CONFIRM]);
+    expect(query("undo-restore-confirm")!.className).toContain("ui-btn--primary");
   });
 
   it("cancelling the undo changes nothing", async () => {
     vi.mocked(getKeptRestoreSafetyCopy).mockResolvedValue(KEPT);
     await render();
     await click("backup-kept-safety-copy-undo");
-    await click("backup-kept-undo-cancel");
+    await click("undo-restore-cancel");
     expect(undoBackupRestore).not.toHaveBeenCalled();
-    expect(query("backup-kept-undo-dialog")).toBeNull();
+    expect(query("undo-restore-dialog")).toBeNull();
     expect(query("backup-kept-safety-copy")).not.toBeNull();
   });
 
@@ -154,7 +169,7 @@ describe("KeptSafetyCopy", () => {
     });
     await render();
     await click("backup-kept-safety-copy-undo");
-    await click("backup-kept-undo-confirm");
+    await click("undo-restore-confirm");
     expect(restartAfterBackupRestore).not.toHaveBeenCalled();
     expect(query("backup-kept-error")?.textContent).toMatch(/safety copy/);
     expect(query("backup-kept-safety-copy")).not.toBeNull();

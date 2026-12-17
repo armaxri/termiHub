@@ -1,18 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  dismissRestoreSafetyNotice,
-  getRestoreSafetyNotice,
-  isVaultError,
-  restartAfterBackupRestore,
-  undoBackupRestore,
-} from "@/services/api";
+import { dismissRestoreSafetyNotice, getRestoreSafetyNotice, isVaultError } from "@/services/api";
 import type { RestoreSafetyNotice as Notice } from "@/types/backup";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
 import { useAppStore } from "@/store/appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { RestoreSafetyNotice } from "./RestoreSafetyNotice";
+import { undoRestoreAndRestart } from "./UndoRestoreConfirm";
 
 /**
  * Shows, once per start and in the main window, the notice that offers to undo
@@ -46,18 +41,7 @@ export function RestoreSafetyNoticeHost() {
     }
   }, []);
 
-  const handleUndo = useCallback(
-    () =>
-      run(async () => {
-        const result = await undoBackupRestore();
-        if (result.restartRequired) {
-          await restartAfterBackupRestore();
-        } else {
-          await reload();
-        }
-      }),
-    [run, reload]
-  );
+  const handleUndo = useCallback(() => run(() => undoRestoreAndRestart(reload)), [run, reload]);
   const handleClose = useCallback(
     () =>
       run(async () => {
