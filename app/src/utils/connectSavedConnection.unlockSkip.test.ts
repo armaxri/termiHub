@@ -244,7 +244,8 @@ describe("connectSavedConnection — the unlock dialog names the connect (#5684)
 
     // Both connects report the cancel, into the same toast: the later one
     // replaces the earlier instead of stacking a second toast beside it.
-    const ids = new Set(infoSpy.mock.calls.map(([, opts]) => (opts as ToastOptions).id));
+    const calls = infoSpy.mock.calls as [string, ToastOptions][];
+    const ids = new Set(calls.map(([, opts]) => opts.id));
     expect(ids.size).toBe(1);
     expect(addTabSpy).not.toHaveBeenCalled();
   });
