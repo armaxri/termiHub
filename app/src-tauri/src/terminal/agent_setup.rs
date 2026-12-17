@@ -14,6 +14,7 @@ use crate::session::manager::SessionManager;
 use crate::terminal::agent_binary;
 use crate::terminal::agent_cancel::bail_if_cancelled;
 use crate::terminal::agent_install;
+use crate::terminal::agent_setup_binary::{self, BinaryTrust, SetupBinary};
 use crate::terminal::agent_setup_outcome::{
     recover_and_check_host, sha256_hex, windows_setup_outcome, SessionEndWatch, SetupOutcome,
     ShellEnd, CHECK_TIMEOUT, SHELL_END_CEILING,
@@ -32,7 +33,7 @@ use crate::terminal::agent_setup_windows::{
 use crate::terminal::backend::RemoteAgentConfig;
 use crate::utils::errors::TerminalError;
 use crate::utils::remote_exec::{
-    detect_remote_info, remove_via_sftp, upload_bytes_via_sftp, upload_via_sftp_with_progress,
+    detect_remote_info, remove_via_sftp, upload_bytes_via_sftp, upload_bytes_via_sftp_with_progress,
 };
 use crate::utils::ssh_auth::connect_and_authenticate;
 use termihub_core::backends::ssh::handler::SshSession;
@@ -358,7 +359,7 @@ fn setup_tab_config(
 /// context.
 ///
 /// The background phase calls SSH/SFTP helpers (`connect_and_authenticate`,
-/// `upload_via_sftp_with_progress`) that run async russh code via `block_in_place` plus
+/// `upload_bytes_via_sftp_with_progress`) that run async russh code via `block_in_place` plus
 /// `Handle::current().block_on(..)` internally. Both require a Tokio runtime
 /// context on the calling thread. A raw `std::thread` carries none, so invoking
 /// the helpers there aborts the whole process — the same crash fixed for the
@@ -467,8 +468,9 @@ fn run_setup_background(
         return;
     }
 
-    // Resolve binary path (download from GitHub or validate local file)
-    let binary_path = match resolve_binary(
+    // Resolve the binary and read it once: the bytes checked are the bytes
+    // uploaded (#7776).
+    let binary = match resolve_binary(
         setup_config,
         app_handle,
         agent_id,
@@ -477,7 +479,7 @@ fn run_setup_background(
         session_id,
         rt_handle,
     ) {
-        Some(p) => p,
+        Some(binary) => binary,
         None => return,
     };
 
@@ -531,9 +533,9 @@ fn run_setup_background(
             emit_upload_progress(app_handle, agent_id, plan, sent, total);
         }
     };
-    match upload_via_sftp_with_progress(
+    match upload_bytes_via_sftp_with_progress(
         &sftp_session,
-        &binary_path,
+        &binary.bytes,
         upload_path,
         cancel,
         &mut on_chunk,
@@ -594,7 +596,7 @@ fn run_setup_background(
             session_id,
             plan,
             &sftp_session,
-            &binary_path,
+            &binary,
             app_handle,
             session_manager,
             rt_handle,
@@ -699,7 +701,7 @@ fn run_setup_background(
     let end = watch.wait(SHELL_END_CEILING, || {
         session_is_open(session_manager, session_id, rt_handle)
     });
-    let (step, message) = finish_posix_setup(app_handle, agent_id, remote_path, end);
+    let (step, message) = finish_posix_setup(app_handle, agent_id, remote_path, binary.trust, end);
     info!("Agent setup: POSIX shell end {end:?}: {step}");
     emit_progress(app_handle, agent_id, step, &message);
 }
@@ -718,10 +720,12 @@ fn finish_posix_setup<R: Runtime>(
     app_handle: &AppHandle<R>,
     agent_id: &str,
     remote_path: &str,
+    trust: BinaryTrust,
     end: ShellEnd,
 ) -> (&'static str, String) {
     if installs_agent(end) {
         crate::commands::connection::record_setup_agent_path(app_handle, agent_id, remote_path);
+        record_install_trust(app_handle, agent_id, trust);
         return ("done", "Agent installed".to_string());
     }
     let message = match end {
@@ -805,7 +809,7 @@ fn run_windows_install(
     session_id: &str,
     plan: SetupPlan,
     sftp_session: &SshSession,
-    binary_path: &str,
+    binary: &SetupBinary,
     app_handle: &AppHandle,
     session_manager: &SessionManager,
     rt_handle: &tokio::runtime::Handle,
@@ -891,9 +895,8 @@ fn run_windows_install(
     let end = watch.wait(SHELL_END_CEILING, || {
         session_is_open(session_manager, session_id, rt_handle)
     });
-    let check = std::fs::read(binary_path)
-        .map_err(|e| TerminalError::RemoteError(format!("Failed to read binary: {e}")))
-        .and_then(|bytes| recover_and_check_host(sftp_session, &sha256_hex(&bytes), CHECK_TIMEOUT));
+    // The host is checked against the bytes that were uploaded, not a re-read.
+    let check = recover_and_check_host(sftp_session, &sha256_hex(&binary.bytes), CHECK_TIMEOUT);
     let outcome = windows_setup_outcome(end, &check);
     info!("Agent setup: Windows shell end {end:?}, host check {check:?}: {outcome:?}");
     // The install lands at the managed Windows location, not the POSIX default
@@ -905,6 +908,7 @@ fn run_windows_install(
             agent_id,
             agent_install::resolve_windows_install_path(sftp_session, shell),
         );
+        record_install_trust(app_handle, agent_id, binary.trust);
     }
     let (step, message) = outcome.progress();
     emit_session_progress(app_handle, agent_id, session_id, step, message);
@@ -926,6 +930,16 @@ fn record_setup_install_path<R: Runtime>(
         }
         Err(e) => warn!("Agent setup: could not resolve the install path for {agent_id}: {e}"),
     }
+}
+
+/// Mark the agent row as running an unverified agent, or clear the mark,
+/// after a setup installed bytes of `trust` (#7776).
+fn record_install_trust<R: Runtime>(app_handle: &AppHandle<R>, agent_id: &str, trust: BinaryTrust) {
+    crate::commands::connection::record_agent_install_trust(
+        app_handle,
+        agent_id,
+        trust == BinaryTrust::Unverified,
+    );
 }
 
 /// Inject a setup error into the terminal using the OS-appropriate mechanism.
@@ -969,10 +983,11 @@ fn inject_windows_error(
     );
 }
 
-/// Resolve the agent binary to a local path, downloading or validating as needed.
+/// Resolve the agent binary and read it once into memory, checked under the
+/// build's signature policy (#7776): the bytes returned are the bytes the
+/// setup uploads, so a file swapped after resolution is never installed.
 ///
-/// Returns `Some(path)` on success. On error, emits progress events and injects
-/// an error into the terminal, then returns `None`.
+/// Returns `None` after reporting a failure (progress event + terminal error).
 fn resolve_binary(
     setup_config: &AgentSetupConfig,
     app_handle: &AppHandle,
@@ -981,7 +996,65 @@ fn resolve_binary(
     session_manager: &SessionManager,
     session_id: &str,
     rt_handle: &tokio::runtime::Handle,
-) -> Option<String> {
+) -> Option<SetupBinary> {
+    let path = resolve_binary_path(
+        setup_config,
+        app_handle,
+        agent_id,
+        sftp_session,
+        session_manager,
+        session_id,
+        rt_handle,
+    )?;
+    let policy = agent_binary::deploy_signature_policy(env!("CARGO_PKG_VERSION"));
+    let read = match &setup_config.binary_source {
+        AgentBinarySource::LocalFile { .. } => {
+            agent_setup_binary::read_local_binary(&path, &policy)
+        }
+        _ => agent_setup_binary::read_resolved_binary(&path, &policy),
+    };
+    match read {
+        Ok(binary) => {
+            if binary.trust == BinaryTrust::Unverified {
+                // Its architecture was checked against the host before the
+                // setup started (`agent_setup_target`, #6659). No termiHub key
+                // verified it: the user confirmed that in the dialog (#7672).
+                warn!(
+                    "Agent setup: installing an unverified binary: {}",
+                    path.display()
+                );
+            }
+            Some(binary)
+        }
+        Err(msg) => {
+            error!("Agent setup: {msg}");
+            emit_failure(app_handle, agent_id, AgentSetupFailureKind::Other, &msg);
+            inject_setup_error(
+                agent_binary::is_windows_os(&setup_config.remote_os),
+                sftp_session,
+                session_manager,
+                session_id,
+                &msg,
+                rt_handle,
+            );
+            None
+        }
+    }
+}
+
+/// Resolve the agent binary to a local path, downloading as needed.
+///
+/// Returns `Some(path)` on success. On error, emits progress events and injects
+/// an error into the terminal, then returns `None`.
+fn resolve_binary_path(
+    setup_config: &AgentSetupConfig,
+    app_handle: &AppHandle,
+    agent_id: &str,
+    sftp_session: &SshSession,
+    session_manager: &SessionManager,
+    session_id: &str,
+    rt_handle: &tokio::runtime::Handle,
+) -> Option<std::path::PathBuf> {
     let is_windows = agent_binary::is_windows_os(&setup_config.remote_os);
     let plan = SetupPlan::for_config(setup_config);
     match &setup_config.binary_source {
@@ -1034,7 +1107,7 @@ fn resolve_binary(
                         "download",
                         &format!("Binary ready ({})", arch_suffix),
                     );
-                    Some(path.to_string_lossy().to_string())
+                    Some(path)
                 }
                 Err(e) => {
                     let msg = format!("Failed to obtain agent binary: {}", e);
@@ -1105,7 +1178,7 @@ fn resolve_binary(
                         "download",
                         &format!("Branch binary ready ({arch_suffix})"),
                     );
-                    Some(path.to_string_lossy().to_string())
+                    Some(path)
                 }
                 Err(e) => {
                     let msg = format!("Failed to obtain branch build binary: {}", e);
@@ -1128,13 +1201,7 @@ fn resolve_binary(
                 }
             }
         }
-        AgentBinarySource::LocalFile { path } => {
-            // Its architecture was checked against the host before the setup
-            // started (`agent_setup_target`, #6659). No termiHub key verified it:
-            // the user confirmed that in the dialog (#7672).
-            warn!("Agent setup: installing an unverified local binary: {path}");
-            Some(path.clone())
-        }
+        AgentBinarySource::LocalFile { path } => Some(std::path::PathBuf::from(path)),
     }
 }
 

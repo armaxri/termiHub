@@ -683,6 +683,8 @@ impl ConnectionManager {
 
         if let Some(existing) = store.agents.iter_mut().find(|a| a.id == agent.id) {
             agent.extra = std::mem::take(&mut existing.extra);
+            // The backend owns the unverified-install mark (#7776).
+            agent.unverified_install = existing.unverified_install;
             *existing = agent;
         } else {
             store.agents.push(agent);
@@ -781,6 +783,31 @@ impl ConnectionManager {
                 &posix_default,
             )
         })
+    }
+
+    /// Mark (or clear) `agent_id` as running an agent installed from an
+    /// unverified binary (#7776). Persists only on a change; returns whether
+    /// it changed.
+    pub fn record_agent_unverified_install(
+        &self,
+        agent_id: &str,
+        unverified: bool,
+    ) -> Result<bool> {
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        self.sync_from_disk(&mut store);
+        let agent = store
+            .agents
+            .iter_mut()
+            .find(|a| a.id == agent_id)
+            .ok_or_else(|| anyhow::anyhow!("Agent {} not found", agent_id))?;
+        if agent.unverified_install == unverified {
+            return Ok(false);
+        }
+        agent.unverified_install = unverified;
+        self.storage
+            .save_flat(&store)
+            .context("Failed to persist the agent's verification mark")?;
+        Ok(true)
     }
 
     /// Store the install path the user chose in the POSIX setup wizard as the
@@ -2424,6 +2451,7 @@ mod tests {
         save_password: Option<bool>,
     ) -> SavedRemoteAgent {
         SavedRemoteAgent {
+            unverified_install: false,
             favorite_connections: Vec::new(),
             favorite_connection_details: Default::default(),
             description: None,

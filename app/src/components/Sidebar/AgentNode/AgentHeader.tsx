@@ -21,6 +21,7 @@ import { MarkedText } from "./MarkedText";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 import { AgentHeaderInlineActions } from "./AgentHeaderInlineActions";
 import { AgentHeaderMenu } from "./AgentHeaderMenu";
+import { AgentUnverifiedBadge } from "./AgentUnverifiedBadge";
 import type { AgentUpdateState } from "@/utils/agentVersion";
 
 /** Props of {@link AgentHeader}. */
@@ -144,6 +145,10 @@ export function AgentHeader({
                   state={agentUpdateState}
                   data-testid={`agent-version-badge-${agent.id}`}
                 />
+              )}
+              {/* Installed from a binary no termiHub key verified (#7776). */}
+              {agent.unverifiedInstall && (
+                <AgentUnverifiedBadge data-testid={`agent-unverified-badge-${agent.id}`} />
               )}
               {/* A staged self-update: only a marker on the row; the words and
                   the action are in the strip under it (#5821). */}

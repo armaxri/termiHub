@@ -360,3 +360,36 @@ fn unreadable_details_file_loads_keys_without_details() {
     assert_eq!(store.lookup("a:22", FP_A), TrustLookup::Trusted);
     assert_eq!(store.keys_for("a:22")[0].added_at, None);
 }
+
+/// #7770: the key types remembered for a host, in stored order and each once;
+/// keys remembered without a type are skipped.
+#[test]
+fn key_types_for_lists_each_recorded_type_once() {
+    let store = SshTrustStore::in_memory();
+    assert!(store.key_types_for("host:22").is_empty(), "unknown host");
+
+    store.remember_key("host:22", FP_A, Some("ssh-ed25519"));
+    store.remember_key("host:22", FP_B, None);
+    store.remember_key("host:22", "SHA256:CCDDEE", Some("ecdsa-sha2-nistp256"));
+    store.remember_key("host:22", "SHA256:FFEEDD", Some("ssh-ed25519"));
+    store.remember_key("other:22", "SHA256:OTHER", Some("ssh-rsa"));
+
+    assert_eq!(
+        store.key_types_for("host:22"),
+        vec!["ssh-ed25519".to_string(), "ecdsa-sha2-nistp256".to_string()]
+    );
+    assert_eq!(store.key_types_for("host:2222"), Vec::<String>::new());
+}
+
+/// #7770: the key types survive a reload from the metadata file.
+#[test]
+fn key_types_for_survives_a_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    SshTrustStore::open(dir.path().to_path_buf()).remember_key(
+        "host:22",
+        FP_A,
+        Some("ssh-ed25519"),
+    );
+    let reloaded = SshTrustStore::open(dir.path().to_path_buf());
+    assert_eq!(reloaded.key_types_for("host:22"), vec!["ssh-ed25519"]);
+}

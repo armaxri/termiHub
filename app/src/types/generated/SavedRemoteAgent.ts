@@ -30,4 +30,12 @@ favoriteConnectionDetails?: { [key in string]: FavoriteConnectionDetails },
 /**
  * Runtime preferences sent to the agent on startup and on live updates.
  */
-agentSettings: AgentSettings, };
+agentSettings: AgentSettings, 
+/**
+ * The installed agent came from a binary no trusted termiHub key verified
+ * (#7776): a local file without a valid `.sig`, or an unsigned dev build.
+ * The agent row shows an "Unverified agent" badge until a verified
+ * install or update replaces it. Owned by the backend: a save from the
+ * editor keeps the stored value. Absent when false.
+ */
+unverifiedInstall?: boolean, };

@@ -169,6 +169,56 @@ pub fn geometry_to_save(
     }
 }
 
+/// Whether a maximized window is only a frame that the next resize or move
+/// ends, so the restore must not un-maximize it first (#7801).
+///
+/// - macOS: "maximized" is the zoom state, which AppKit derives from the frame
+///   (`isZoomed` compares it with the zoomed frame). A window opened bigger
+///   than a small screen is constrained to the work area and so reads as
+///   zoomed at launch. Un-maximizing it is a `zoom:` that tao runs later, on
+///   the main dispatch queue; since tao 0.38 (Tauri 2.13) the resize and the
+///   move run at once, so the queued `zoom:` came after them and zoomed the
+///   just-placed window back to the whole work area. Placing the frame ends
+///   the zoom by itself.
+/// - Windows and Linux: maximized is a window state of its own, which a
+///   resize does not leave, so the window is un-maximized first.
+#[cfg(target_os = "macos")]
+pub const ZOOM_IS_A_FRAME: bool = true;
+#[cfg(not(target_os = "macos"))]
+pub const ZOOM_IS_A_FRAME: bool = false;
+
+/// One step of putting a window back at its saved rect (#7801).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestoreStep {
+    /// Leave the maximized state.
+    Unmaximize,
+    /// Set the saved size and position.
+    Place,
+    /// Maximize again, over the placed rect.
+    Maximize,
+}
+
+/// The steps that put a window back at a saved rect, in order (#7801).
+///
+/// `is_maximized` is the window's state now, `restore_maximized` the saved
+/// flag, and `zoom_is_a_frame` [`ZOOM_IS_A_FRAME`]. Placing always happens;
+/// it is never followed by an un-maximize, which would undo it.
+pub fn restore_steps(
+    is_maximized: bool,
+    restore_maximized: bool,
+    zoom_is_a_frame: bool,
+) -> Vec<RestoreStep> {
+    let mut steps = Vec::with_capacity(3);
+    if is_maximized && !zoom_is_a_frame {
+        steps.push(RestoreStep::Unmaximize);
+    }
+    steps.push(RestoreStep::Place);
+    if restore_maximized {
+        steps.push(RestoreStep::Maximize);
+    }
+    steps
+}
+
 #[cfg(test)]
 #[path = "normal_rect_tests.rs"]
 mod tests;

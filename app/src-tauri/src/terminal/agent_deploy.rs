@@ -193,6 +193,13 @@ pub enum AgentDeployResult {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
         installed_path: Option<String>,
+        /// Set when the deploy could not remove the root `termihub-agent`
+        /// service an earlier setup installed (#7774): the root command that
+        /// removes it. The update's plain exec has no password prompt for
+        /// `sudo`, so the unit stays until the user runs the setup again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        legacy_service_command: Option<String>,
     },
     /// The new binary failed its `--version` verify, so the previous binary
     /// was moved back into place and proven to run (#5207). The update did
@@ -211,6 +218,13 @@ pub enum AgentDeployResult {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
         installed_path: Option<String>,
+        /// Set when the deploy could not remove the root `termihub-agent`
+        /// service an earlier setup installed (#7774): the root command that
+        /// removes it. The update's plain exec has no password prompt for
+        /// `sudo`, so the unit stays until the user runs the setup again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        legacy_service_command: Option<String>,
     },
     /// The update installed a binary that runs but reports a version other
     /// than this desktop's (#7668). The update did **not** reach the expected
@@ -225,6 +239,13 @@ pub enum AgentDeployResult {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
         installed_path: Option<String>,
+        /// Set when the deploy could not remove the root `termihub-agent`
+        /// service an earlier setup installed (#7774): the root command that
+        /// removes it. The update's plain exec has no password prompt for
+        /// `sudo`, so the unit stays until the user runs the setup again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        legacy_service_command: Option<String>,
     },
     /// The update was blocked by the connected-host guard: other hosts are
     /// connected to the agent. The update would not cut them off — each runs its
@@ -679,9 +700,13 @@ pub fn install_agent_bytes(
 
     // Remove the root systemd unit an earlier setup's "Install as service"
     // option wrote (#7662). Windows never had one.
-    if windows_shell.is_none() {
-        remove_legacy_service(session);
-    }
+    // Without passwordless sudo it stays; the result then carries the command
+    // that removes it, so the user learns it is there (#7774).
+    let legacy_service_command = if windows_shell.is_none() {
+        remove_legacy_service(session)
+    } else {
+        None
+    };
 
     // Before touching anything, settle a backup left by an earlier deploy that
     // died between backup and cleanup (#5207). `previous_version` is the version
@@ -796,6 +821,7 @@ pub fn install_agent_bytes(
                     reason: reason.to_string(),
                     restored_version,
                     installed_path,
+                    legacy_service_command,
                 })
             }
             Err(why) => Err(TerminalError::RemoteError(format!(
@@ -837,6 +863,7 @@ pub fn install_agent_bytes(
         success,
         installed_version,
         installed_path,
+        legacy_service_command,
     })
 }
 
@@ -955,8 +982,14 @@ fn cleanup_stale_images(
 /// "Install as service" option wrote (#7662), with
 /// [`legacy_service_cleanup_command`]. Best effort: the deploy never fails on
 /// it. Without passwordless sudo the unit stays and the next setup, whose sudo
-/// may ask for the password, removes it; the log says so.
-fn remove_legacy_service(session: &termihub_core::backends::ssh::handler::SshSession) {
+/// may ask for the password, removes it.
+///
+/// Returns the root command that removes the unit when it is still there
+/// (#7774), so the update can tell the user; `None` when there was no such
+/// unit, it was removed, or the check itself could not run.
+fn remove_legacy_service(
+    session: &termihub_core::backends::ssh::handler::SshSession,
+) -> Option<String> {
     match run_remote_command(session, &legacy_service_cleanup_command()) {
         Ok(output) => {
             for line in output.lines().filter(|l| !l.trim().is_empty()) {
@@ -966,10 +999,34 @@ fn remove_legacy_service(session: &termihub_core::backends::ssh::handler::SshSes
                     info!("Legacy agent service: {}", line.trim());
                 }
             }
+            legacy_service_left_behind(&output)
         }
-        Err(e) => warn!("Could not check for the legacy agent service: {e}"),
+        Err(e) => {
+            warn!("Could not check for the legacy agent service: {e}");
+            None
+        }
     }
 }
+
+/// The root command that removes a legacy service the cleanup could not
+/// remove, read from the cleanup's `output` (#7774). The cleanup prints a
+/// `[warn]` line and then the command, indented. `None` when it printed no
+/// `[warn]`; a `[warn]` without the command line falls back to
+/// [`LEGACY_SERVICE_ROOT_COMMAND`].
+pub(crate) fn legacy_service_left_behind(output: &str) -> Option<String> {
+    let mut lines = output.lines().skip_while(|l| !l.contains("[warn]"));
+    lines.next()?;
+    let command = lines
+        .next()
+        .filter(|l| l.starts_with(' ') && !l.trim().is_empty())
+        .map(|l| l.trim().to_string());
+    Some(command.unwrap_or_else(|| LEGACY_SERVICE_ROOT_COMMAND.to_string()))
+}
+
+/// The root command that removes the legacy `termihub-agent` unit, as the
+/// cleanup script prints it.
+const LEGACY_SERVICE_ROOT_COMMAND: &str = "systemctl disable --now termihub-agent; \
+     rm /etc/systemd/system/termihub-agent.service; systemctl daemon-reload";
 
 /// The note added to "Install command failed" when the restore of the backup
 /// also failed (#5254). `previous_version` is what the install path ran before
@@ -1140,12 +1197,14 @@ fn check_installed_version(result: AgentDeployResult, expected_version: &str) ->
             success: true,
             installed_version: Some(installed),
             installed_path,
+            legacy_service_command,
         } if installed.split_whitespace().next() != Some(expected_version) => {
             warn!("Agent update installed v{installed}, expected v{expected_version}");
             AgentDeployResult::VersionMismatch {
                 expected_version: expected_version.to_string(),
                 installed_version: installed,
                 installed_path,
+                legacy_service_command,
             }
         }
         other => other,
@@ -1428,6 +1487,80 @@ mod tests {
     }
 
     #[test]
+    fn legacy_service_left_behind_reads_the_command_after_the_warning() {
+        let output = "[..] Removing the termihub-agent service\n\
+                      [warn] The service could not be removed. Remove it as root:\n\
+                      \x20      systemctl disable --now x; rm /y; systemctl daemon-reload";
+        assert_eq!(
+            legacy_service_left_behind(output).as_deref(),
+            Some("systemctl disable --now x; rm /y; systemctl daemon-reload")
+        );
+    }
+
+    #[test]
+    fn legacy_service_left_behind_is_none_without_a_warning() {
+        assert_eq!(legacy_service_left_behind(""), None);
+        assert_eq!(
+            legacy_service_left_behind("[..] Removing the service\n[ok] Service removed"),
+            None
+        );
+    }
+
+    #[test]
+    fn legacy_service_left_behind_falls_back_to_the_known_command() {
+        assert_eq!(
+            legacy_service_left_behind("[warn] The service could not be removed.").as_deref(),
+            Some(LEGACY_SERVICE_ROOT_COMMAND)
+        );
+    }
+
+    /// The fallback command is the one the cleanup script prints.
+    #[test]
+    fn legacy_service_root_command_matches_the_cleanup_script() {
+        let script = include_str!("agent_legacy_service.sh")
+            .replace("$LEGACY_UNIT_DIR", "/etc/systemd/system")
+            .replace("$LEGACY_UNIT", "/etc/systemd/system/termihub-agent.service");
+        assert!(
+            script.contains(&format!("say \"       {LEGACY_SERVICE_ROOT_COMMAND}\"")),
+            "the cleanup script no longer prints {LEGACY_SERVICE_ROOT_COMMAND}"
+        );
+    }
+
+    #[test]
+    fn a_version_mismatch_keeps_the_legacy_service_command() {
+        let result = check_installed_version(
+            AgentDeployResult::Deployed {
+                success: true,
+                installed_version: Some("0.8.0".into()),
+                installed_path: None,
+                legacy_service_command: Some("cmd".into()),
+            },
+            "0.9.0",
+        );
+        assert!(
+            matches!(
+                &result,
+                AgentDeployResult::VersionMismatch { legacy_service_command: Some(c), .. } if c == "cmd"
+            ),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn deploy_result_serializes_the_legacy_service_command() {
+        let result = AgentDeployResult::Deployed {
+            success: true,
+            installed_version: Some("0.1.0".to_string()),
+            installed_path: None,
+            legacy_service_command: Some("cmd".to_string()),
+        };
+        let json = serde_json::to_string(&result).unwrap();
+        assert!(json.contains("\"legacyServiceCommand\":\"cmd\""), "{json}");
+        let parsed: AgentDeployResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, result);
+    }
+
+    #[test]
     fn deploy_config_default_remote_path() {
         let config: AgentDeployConfig = serde_json::from_str("{}").unwrap();
         assert!(config.remote_path.is_none());
@@ -1441,6 +1574,7 @@ mod tests {
             success: true,
             installed_version: Some("0.1.0".to_string()),
             installed_path: Some("/home/user/.local/bin/termihub-agent".to_string()),
+            legacy_service_command: None,
         };
         let json = serde_json::to_string(&result).unwrap();
         assert!(json.contains("\"kind\":\"deployed\""));
@@ -1454,6 +1588,7 @@ mod tests {
             success: false,
             installed_version: None,
             installed_path: None,
+            legacy_service_command: None,
         };
         let json = serde_json::to_string(&result).unwrap();
         // installed_path is omitted from JSON when None.
@@ -1469,6 +1604,7 @@ mod tests {
             success,
             installed_version: None,
             installed_path: path(),
+            legacy_service_command: None,
         };
         assert_eq!(deployed(true).launchable_install_path(), path().as_deref());
         assert_eq!(deployed(false).launchable_install_path(), None);
@@ -1476,6 +1612,7 @@ mod tests {
             reason: "verify failed".into(),
             restored_version: "0.8.0".into(),
             installed_path: path(),
+            legacy_service_command: None,
         };
         assert_eq!(rolled_back.launchable_install_path(), path().as_deref());
         let blocked = AgentDeployResult::OtherHostsConnected { hosts: Vec::new() };

@@ -5,7 +5,7 @@
   service ran the agent as root from `~/.local/bin`, which the login user can write, so any
   process of that user could get root on the next restart (#7662). Only the unit the option
   wrote is removed; the agent and its data stay. Without passwordless `sudo`, an update leaves
-  the unit and logs how to remove it; the setup asks for the `sudo` password.
+  the unit and says how to remove it; the setup asks for the `sudo` password.
 
 ### Removed
 
