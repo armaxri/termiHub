@@ -1,5 +1,5 @@
 import type React from "react";
-import { Check, ChevronDown, Square, SquareCheck } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import {
   Button,
   DropdownMenuContent,
@@ -43,7 +43,7 @@ export function keepFieldFocus(event: Event): void {
   event.preventDefault();
 }
 
-/** A tick column for a toggle or radio entry; it keeps its room when unchecked. */
+/** The tick column of a radio entry ("Sort by"); it keeps its room when unchecked. */
 export function MenuTick(): React.ReactElement {
   return (
     <span className="file-browser__menu-tick">
@@ -55,28 +55,8 @@ export function MenuTick(): React.ReactElement {
 }
 
 /**
- * The check box of an on/off menu entry ("Show hidden files", #6698): an empty
- * box while off and a ticked box while on, so the row reads as a setting with
- * two states rather than a command. Radio-like choices keep {@link MenuTick}.
- */
-export function MenuCheckBox({ checked }: { checked: boolean }): React.ReactElement {
-  const Icon = checked ? SquareCheck : Square;
-  return (
-    <span
-      className={`file-browser__menu-tick file-browser__menu-box${
-        checked ? " file-browser__menu-box--on" : ""
-      }`}
-      data-state={checked ? "checked" : "unchecked"}
-      aria-hidden="true"
-    >
-      <Icon size={ICON_SIZE.sm} />
-    </span>
-  );
-}
-
-/**
- * One action as an overflow-menu entry: a plain command, a toggle (a checkbox
- * entry whose box sits in the icon column, #5832, #6698), a sub-menu of its
+ * One action as an overflow-menu entry: a plain command, a toggle (the shared
+ * check-box row, whose box sits in the icon column, #5832, #8044), a sub-menu of its
  * `children` ("New ▸ File / Folder"), or the action's own `menuNode`.
  */
 export function ActionMenuEntry({ action }: { action: FileBrowserAction }): React.ReactElement {
@@ -103,7 +83,6 @@ export function ActionMenuEntry({ action }: { action: FileBrowserAction }): Reac
         onSelect={entrySelect(action)}
         data-testid={action.testId}
       >
-        <MenuCheckBox checked={action.checked} />
         {action.label}
       </MenuCheckboxItem>
     );

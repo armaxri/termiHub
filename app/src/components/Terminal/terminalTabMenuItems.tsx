@@ -1,7 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import {
   ArrowRightLeft,
-  Check,
   CircleStop,
   ClipboardCopy,
   Eraser,
@@ -14,7 +13,7 @@ import {
   Unplug,
   type LucideIcon,
 } from "lucide-react";
-import { MenuCheckboxItem, MenuItem, MenuItemIndicator, MenuSeparator } from "@/components/ui";
+import { MenuCheckboxItem, MenuItem, MenuSeparator } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { getActionAccelerator } from "@/services/keybindings";
 import type { TerminalTab } from "@/types/terminal";
@@ -351,9 +350,6 @@ export function TabMenuEntries({ entries }: { entries: readonly TabMenuEntry[] }
                 onSelect={() => entry.onSelect()}
                 data-testid={entry.testId}
               >
-                <MenuItemIndicator>
-                  <Check size={ICON_SIZE.sm} />
-                </MenuItemIndicator>
                 <Icon size={ICON_SIZE.sm} /> {entry.label}
               </MenuCheckboxItem>
             );
