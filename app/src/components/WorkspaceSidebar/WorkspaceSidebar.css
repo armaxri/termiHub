@@ -54,12 +54,9 @@
   accent-color: var(--accent-color);
 }
 
-/* The active workspace (#6523): an accent bar on the row's leading edge and an
-   "Active" marker after the name. */
-.sidebar-list-item.workspace-list-item--active {
-  box-shadow: inset 2px 0 0 var(--accent-color);
-}
-
+/* The active workspace (#6523): an "Active" marker after the name. The row
+   keeps the shared row states (ui/row.css, #7905); an accent bar here read as
+   a second selection. */
 .workspace-list-item__active {
   display: inline-flex;
   flex-shrink: 0;

@@ -29,10 +29,7 @@
   user-select: none;
 }
 
-.services-sidebar__group:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
+/* Hover and focus: the shared row states (ui/row.css, #7905). */
 
 .services-sidebar__group > svg {
   flex-shrink: 0;
@@ -54,14 +51,9 @@
   color: var(--color-error);
 }
 
-.services-sidebar__problem--error::before {
-  content: "";
-  display: inline-block;
-  width: var(--spacing-xs);
-  height: var(--spacing-xs);
+/* The error count leads with the shared StatusDot (#7905). */
+.services-sidebar__problem-dot {
   margin-right: var(--spacing-xs);
-  border-radius: var(--radius-circle);
-  background: currentcolor;
   vertical-align: middle;
 }
 
@@ -76,12 +68,6 @@
   color: var(--text-secondary);
 }
 
-.services-sidebar__group:focus-visible,
-.services-sidebar__agent:focus-visible {
-  outline: 2px solid var(--focus-border);
-  outline-offset: -2px;
-}
-
 /* ── An offline agent ─────────────────────────────────────────────────────── */
 
 .services-sidebar__agent {
@@ -91,10 +77,6 @@
   padding: var(--spacing-xs) var(--spacing-md);
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
-}
-
-.services-sidebar__agent:hover {
-  background: var(--bg-hover);
 }
 
 /* Name, state and count on one line, like the line of a group (#6888). */

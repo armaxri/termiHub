@@ -9,7 +9,7 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
-import { TruncatedText } from "@/components/ui";
+import { rowClassName, TruncatedText } from "@/components/ui";
 import type { RunSchedule } from "./historyEntries";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { formatAbsoluteTime } from "@/utils/formatters";
@@ -230,7 +230,7 @@ export function HistoryRunRow({
     >
       <button
         type="button"
-        className="automation-history__row"
+        className={`${rowClassName()} automation-history__row`}
         aria-expanded={expanded}
         aria-controls={expanded ? detailsId : undefined}
         data-testid={`automation-run-toggle-${run.id}`}

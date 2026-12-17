@@ -38,6 +38,7 @@ import {
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
+import { rowClassName } from "@/components/ui/rowState";
 /**
  * Searchable text of a plugin: its manifest name and short description
  * (#5789). Module-level so the {@link useListFilter} memo stays stable.
@@ -254,9 +255,9 @@ export function PluginManagerView() {
                     {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet; it carries the tooltip lines like every sidebar row (rowTooltipDescription) */}
                     <button
                       type="button"
-                      className={`plugin-row${isSelected ? " plugin-row--selected" : ""}${
-                        dot === "disabled" ? " plugin-row--disabled" : ""
-                      }`}
+                      className={`${rowClassName({ selected: isSelected })} plugin-row${
+                        isSelected ? " plugin-row--selected" : ""
+                      }${dot === "disabled" ? " plugin-row--disabled" : ""}`}
                       onClick={() => selectPlugin(manifest.id)}
                       aria-description={rowTooltipDescription(tooltip)}
                       data-testid={`plugin-row-${manifest.id}`}

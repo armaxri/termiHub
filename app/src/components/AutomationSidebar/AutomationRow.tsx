@@ -339,6 +339,7 @@ export function AutomationRow({
           ref={ref}
           {...rovingProps}
           aria-label={rowLabel}
+          selected={selected}
           className={[
             "automation-item",
             selected ? "automation-item--selected" : "",

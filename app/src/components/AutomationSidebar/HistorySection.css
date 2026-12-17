@@ -79,7 +79,6 @@
   padding: var(--spacing-xxs) var(--spacing-md) var(--spacing-xxs)
     calc(var(--spacing-md) + var(--automation-history-depth) * var(--automation-history-step));
   border: none;
-  background: transparent;
   color: var(--text-primary);
   font: inherit;
   /* The same title size as the automation rows above it (#6342, history-3). */
@@ -88,15 +87,7 @@
   cursor: pointer;
 }
 
-.automation-history__row:hover {
-  --text-secondary: var(--text-secondary-on-selection);
-  background: var(--bg-hover);
-}
-
-.automation-history__row:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus);
-}
+/* Hover and focus: the shared row states (ui/row.css, #7905). */
 
 .automation-history__chevron {
   flex-shrink: 0;

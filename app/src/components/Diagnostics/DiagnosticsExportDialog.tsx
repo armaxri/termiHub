@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { save } from "@/services/nativeDialog";
-import { BreakableToken, Button, Modal, toast } from "@/components/ui";
+import { BreakableToken, Button, Modal, rowClassName, toast } from "@/components/ui";
 import {
   exportDiagnosticsBundle,
   listAgentCrashReports,
@@ -244,7 +244,10 @@ export function DiagnosticsExportDialog() {
             <li key={e.name}>
               <button
                 type="button"
-                className="diagnostics__row diagnostics__row--button"
+                className={`${rowClassName({
+                  selected: preview?.name === e.name,
+                  onSecondary: true,
+                })} diagnostics__row diagnostics__row--button`}
                 aria-pressed={preview?.name === e.name}
                 onClick={() => handlePreview(e.name)}
                 data-testid={`diagnostics-export-entry-${e.name}`}

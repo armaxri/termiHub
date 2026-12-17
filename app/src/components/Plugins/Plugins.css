@@ -50,37 +50,14 @@
   width: 100%;
   padding: var(--spacing-xs-sm) var(--spacing-md);
   border: none;
-  background: none;
   color: var(--text-primary);
-  font-size: var(--font-size-md);
+  /* The same text size as every other sidebar row (#7905). */
+  font-size: var(--font-size-sm);
   text-align: left;
   cursor: pointer;
 }
 
-.plugin-row:hover {
-  /* #5249: secondary text here sits on --bg-hover / --bg-active. */
-  --text-secondary: var(--text-secondary-on-selection);
-  background: var(--bg-hover);
-}
-
-/* #5591: the shared selected-row surfaces, as in the connection tree. */
-.plugin-row--selected {
-  /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected
-     (or a theme's opaque --selected-row-bg). */
-  --text-secondary: var(--text-secondary-on-selection);
-  --text-muted: var(--text-muted-on-selection);
-  background: var(--selected-row-bg);
-  box-shadow: var(--selected-row-shadow);
-}
-
-.plugin-row--selected:hover {
-  background: var(--selected-row-hover-bg);
-}
-
-.plugin-row:focus-visible {
-  outline: 2px solid var(--focus-border);
-  outline-offset: -2px;
-}
+/* Hover, selection and focus: the shared row states (ui/row.css, #7905). */
 
 .plugin-row--disabled {
   color: var(--text-secondary);
