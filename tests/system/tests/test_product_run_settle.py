@@ -122,6 +122,13 @@ class FakeDriver:
     def get_computed_style(self, prop, test_id=None):
         return "800px"
 
+    # The capture's subject is in frame (#8059); these tests grade the settle wait.
+    def exists(self, test_id: str) -> bool:
+        return True
+
+    def measure_element(self, test_id: str, descendants=None) -> dict[str, Any]:
+        return {"rect": {"x": 10, "y": 10, "width": 100, "height": 20}}
+
 
 class Suite(ProductRunUi):
     phase = "settle"
