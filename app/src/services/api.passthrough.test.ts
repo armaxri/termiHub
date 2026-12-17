@@ -149,6 +149,7 @@ import {
   moveConnectionToFile,
   getRecoveryWarnings,
   getDefaultShell,
+  checkCustomShellPath,
   listLocalSessions,
   startPersistentSession,
   stopPersistentSession,
@@ -1699,6 +1700,17 @@ describe("api pass-through wrappers (#2975)", () => {
 
       expect(mockedInvoke).toHaveBeenCalledWith("get_default_shell");
       expect(result).toBe("/bin/zsh");
+    });
+
+    it("checkCustomShellPath passes the path and returns the problem (#7896)", async () => {
+      mockedInvoke.mockResolvedValue("notExecutable");
+
+      const result = await checkCustomShellPath("/opt/local/bin/tcsh");
+
+      expect(mockedInvoke).toHaveBeenCalledWith("check_custom_shell_path", {
+        path: "/opt/local/bin/tcsh",
+      });
+      expect(result).toBe("notExecutable");
     });
 
     it("listLocalSessions returns the local sessions", async () => {

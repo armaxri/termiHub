@@ -771,6 +771,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::session::list_local_sessions,
             commands::session::list_available_shells,
             commands::session::get_default_shell,
+            commands::session::check_custom_shell_path,
             commands::session::list_serial_ports,
             commands::session::list_serial_port_infos,
             commands::session::check_docker_available,

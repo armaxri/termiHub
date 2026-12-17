@@ -410,6 +410,12 @@ pub struct AppSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub default_shell: Option<String>,
+    /// The program Settings ▸ Default shell ▸ Other shell… runs (#7896), read
+    /// only while `default_shell` is `"custom"`. New terminal opens it the way
+    /// a saved local-shell connection opens its `customShellPath`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub default_custom_shell_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(
         test,
@@ -952,6 +958,7 @@ impl Default for AppSettings {
             default_user: None,
             default_ssh_key_path: None,
             default_shell: None,
+            default_custom_shell_path: None,
             theme: None,
             custom_themes: None,
             font_family: None,
@@ -1950,6 +1957,42 @@ mod tests {
         let reloaded = storage.load_with_recovery().unwrap().data;
         assert_eq!(reloaded.version, "5");
         assert!(reloaded.default_shell_integration);
+    }
+
+    /// Settings ▸ Default shell ▸ Other shell… (#7896): the custom default
+    /// shell and its path survive a save and a reload.
+    #[test]
+    fn custom_default_shell_path_survives_reload() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let settings = AppSettings {
+            default_shell: Some("custom".to_string()),
+            default_custom_shell_path: Some("/opt/local/bin/tcsh".to_string()),
+            ..Default::default()
+        };
+        storage.save(&settings).unwrap();
+
+        let raw = std::fs::read_to_string(&storage.file_path).unwrap();
+        let on_disk: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(on_disk["defaultShell"], serde_json::json!("custom"));
+        assert_eq!(
+            on_disk["defaultCustomShellPath"],
+            serde_json::json!("/opt/local/bin/tcsh")
+        );
+
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(reloaded.default_shell.as_deref(), Some("custom"));
+        assert_eq!(
+            reloaded.default_custom_shell_path.as_deref(),
+            Some("/opt/local/bin/tcsh")
+        );
+    }
+
+    /// Unset, the path is left out of the file, like every optional setting.
+    #[test]
+    fn unset_custom_default_shell_path_is_not_written() {
+        let json = serde_json::to_value(AppSettings::default()).unwrap();
+        assert!(json.get("defaultCustomShellPath").is_none());
     }
 
     #[test]

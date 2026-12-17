@@ -102,6 +102,21 @@ describe("buildTypeDefaults — default shell (#6996)", () => {
     expect(buildTypeDefaults(localType(), { defaultShell: "fish" }).shell).toBe("pwsh");
   });
 
+  it("carries Other shell… over as Custom... with its path (#7896)", () => {
+    const defaults = buildTypeDefaults(localType(), {
+      defaultShell: "custom",
+      defaultCustomShellPath: "C:\\tools\\elvish.exe",
+    });
+    expect(defaults.shell).toBe("custom");
+    expect(defaults.customShellPath).toBe("C:\\tools\\elvish.exe");
+  });
+
+  it("keeps the platform default when Other shell… has no path (#7896)", () => {
+    const defaults = buildTypeDefaults(localType(), { defaultShell: "custom" });
+    expect(defaults.shell).toBe("pwsh");
+    expect(defaults).not.toHaveProperty("customShellPath");
+  });
+
   it("does not apply to other connection types", () => {
     const wsl = { ...localType(), typeId: "wsl" };
     expect(buildTypeDefaults(wsl, { defaultShell: "gitbash" }).shell).toBe("pwsh");

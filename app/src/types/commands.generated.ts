@@ -250,6 +250,10 @@ export interface Commands {
     args: { currentPassword: string; newPassword: string };
     result: unknown;
   };
+  check_custom_shell_path: {
+    args: { path: string };
+    result: null | "notFound" | "isDirectory" | "notExecutable";
+  };
   check_docker_available: { args: undefined; result: boolean };
   check_embedded_servers: { args: undefined; result: unknown };
   check_for_updates: { args: { force: boolean }; result: UpdateInfo };
