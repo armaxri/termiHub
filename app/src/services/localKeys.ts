@@ -160,11 +160,11 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         action: "Collapse / expand a folder, or move to its parent / first child",
       },
       { id: "activate", keys: ["Enter", "Space"], action: "Connect, or open / close the folder" },
-      menuKey("Open the row's context menu (the right-click menu)"),
+      menuKey("Open the row's menu (the same menu as right-click and its … button)"),
       {
         id: "rename",
         keys: ["F2"],
-        action: "Rename: open the connection's or agent's editor, or rename a folder in place",
+        action: "Rename the connection or folder in place (an agent: open its editor)",
       },
       {
         id: "delete",

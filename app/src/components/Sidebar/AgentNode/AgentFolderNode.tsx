@@ -1,15 +1,9 @@
 import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useDroppable } from "@dnd-kit/core";
-import { Plus, Pencil, Trash2, FolderPlus } from "lucide-react";
+import { Plus, FolderPlus } from "lucide-react";
 import type { NetworkTool } from "@/types/terminal";
 import { type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
-import {
-  ContextMenuContent,
-  ContextMenuRoot,
-  ContextMenuTrigger,
-  MenuItem,
-  MenuSeparator,
-} from "@/components/ui";
+import { DeleteMenuItem, MenuItem, RenameMenuItem } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 import { AgentReconnectingMenuNote, useAgentChangesBlocked } from "../AgentReconnectingMenuNote";
@@ -20,12 +14,12 @@ import {
   handleTreeRowActionKey,
   treeRowKeyShortcuts,
 } from "@/utils/treeRowKeys";
-import { localKeyShortcut } from "@/services/localKeys";
 import { useAgentItemDelete } from "./useAgentItemDelete";
 import { InlineFolderInput, type InlineFolderCancelReason } from "../InlineFolderInput";
 import { useOpenAfterMenuClose } from "../useOpenAfterMenuClose";
 import { folderRenameError } from "@/utils/folderRename";
-import { TreeFolderRow, treeRowPaddingLeft } from "../TreeRow";
+import { TreeFolderRow, treeItemRowClassName, treeRowPaddingLeft } from "../TreeRow";
+import { TreeRowMenu } from "../TreeRowMenu";
 import { EmptyFolderHint } from "../EmptyFolderHint";
 import { findMatchRange } from "@/utils/connectionSearch";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -219,85 +213,85 @@ export const AgentFolderNode = memo(function AgentFolderNode({
           onCancel={(reason: InlineFolderCancelReason) => endRename(reason !== "blur")}
         />
       ) : (
-        <ContextMenuRoot>
-          <ContextMenuTrigger asChild>
-            <TreeFolderRow
-              buttonRef={setRowNode}
-              label={folder.name}
-              labelSiblings={siblingNames}
-              labelHighlight={folderHighlight}
-              testId={`agent-folder-toggle-${folder.id}`}
-              expanded={expanded}
-              indentPx={treeRowPaddingLeft(depth)}
-              ariaLevel={depth}
-              tabIndex={rowIndex === activeIndex ? 0 : -1}
-              dropOver={isAgentConnectionOver}
-              onClick={() => onToggleFolder(folder.id)}
-              onKeyDown={(e) => {
-                // Row-action keys (#5181): Shift+F10 menu, F2 rename (#5233),
-                // Delete confirm.
-                const handled = handleTreeRowActionKey(e, {
-                  onRename: startRename,
-                  onDelete: (row) => {
-                    if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
-                    deletion.focusAfter.current = captureNeighborFocus(
-                      row,
-                      undefined,
-                      agentTreeScope(agentId)
-                    );
-                    requestDelete();
-                  },
-                });
-                if (!handled) onTreeKeyDown(e, folder.id);
-              }}
-              onFocus={() => onRowFocus(rowIndex)}
-              aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
-            />
-          </ContextMenuTrigger>
-          <ContextMenuContent onCloseAutoFocus={subfolderMenu.onCloseAutoFocus}>
-            <AgentReconnectingMenuNote blocked={changesBlocked} />
-            <MenuItem
-              disabled={changesBlocked}
-              onSelect={() => onNewConnection(folder.id)}
-              data-testid="context-agent-folder-new-connection"
-            >
-              <Plus size={ICON_SIZE.sm} />
-              New connection
-            </MenuItem>
-            <MenuItem
-              disabled={changesBlocked}
-              data-testid="context-agent-folder-new-subfolder"
-              onSelect={() => {
-                subfolderMenu.request();
-                // The input renders inside the children, so open the folder.
-                if (!expanded) onToggleFolder(folder.id);
-              }}
-            >
-              <FolderPlus size={ICON_SIZE.sm} />
-              New subfolder
-            </MenuItem>
-            <MenuItem
-              disabled={changesBlocked}
-              onSelect={startRename}
-              shortcut={localKeyShortcut("treeRow", "rename")}
-              data-testid="context-agent-folder-rename"
-            >
-              <Pencil size={ICON_SIZE.sm} />
-              Rename
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem
-              danger
-              disabled={changesBlocked}
-              onSelect={requestDelete}
-              shortcut={localKeyShortcut("treeRow", "delete")}
-              data-testid="context-agent-folder-delete"
-            >
-              <Trash2 size={ICON_SIZE.sm} />
-              Delete folder
-            </MenuItem>
-          </ContextMenuContent>
-        </ContextMenuRoot>
+        <TreeRowMenu
+          items={
+            <>
+              <AgentReconnectingMenuNote blocked={changesBlocked} />
+              <MenuItem
+                disabled={changesBlocked}
+                onSelect={() => onNewConnection(folder.id)}
+                data-testid="context-agent-folder-new-connection"
+              >
+                <Plus size={ICON_SIZE.sm} />
+                New connection
+              </MenuItem>
+              <MenuItem
+                disabled={changesBlocked}
+                data-testid="context-agent-folder-new-subfolder"
+                onSelect={() => {
+                  subfolderMenu.request();
+                  // The input renders inside the children, so open the folder.
+                  if (!expanded) onToggleFolder(folder.id);
+                }}
+              >
+                <FolderPlus size={ICON_SIZE.sm} />
+                New subfolder
+              </MenuItem>
+              <RenameMenuItem
+                disabled={changesBlocked}
+                onSelect={startRename}
+                testId="context-agent-folder-rename"
+              />
+              <DeleteMenuItem
+                kind="folder"
+                disabled={changesBlocked}
+                onSelect={requestDelete}
+                testId="context-agent-folder-delete"
+              />
+            </>
+          }
+          name={folder.name}
+          buttonTestId={`agent-folder-more-${folder.id}`}
+          onCloseAutoFocus={subfolderMenu.onCloseAutoFocus}
+        >
+          {(more) => (
+            <div className={treeItemRowClassName()} role="none">
+              <TreeFolderRow
+                buttonRef={setRowNode}
+                label={folder.name}
+                labelSiblings={siblingNames}
+                labelHighlight={folderHighlight}
+                testId={`agent-folder-toggle-${folder.id}`}
+                expanded={expanded}
+                indentPx={treeRowPaddingLeft(depth)}
+                ariaLevel={depth}
+                tabIndex={rowIndex === activeIndex ? 0 : -1}
+                dropOver={isAgentConnectionOver}
+                onClick={() => onToggleFolder(folder.id)}
+                onKeyDown={(e) => {
+                  // Row-action keys (#5181): Shift+F10 menu, F2 rename (#5233),
+                  // Delete confirm.
+                  const handled = handleTreeRowActionKey(e, {
+                    onRename: startRename,
+                    onDelete: (row) => {
+                      if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
+                      deletion.focusAfter.current = captureNeighborFocus(
+                        row,
+                        undefined,
+                        agentTreeScope(agentId)
+                      );
+                      requestDelete();
+                    },
+                  });
+                  if (!handled) onTreeKeyDown(e, folder.id);
+                }}
+                onFocus={() => onRowFocus(rowIndex)}
+                aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
+              />
+              {more}
+            </div>
+          )}
+        </TreeRowMenu>
       )}
       {deletion.dialog}
 

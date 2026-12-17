@@ -92,7 +92,9 @@ test("the connection and folder menus show Enter, F2 and Delete", async ({ page 
   await page.locator("[data-testid=context-connection-connect]").waitFor();
 
   await expect(shortcut(page, "context-connection-connect")).toHaveText("Enter");
-  await expect(shortcut(page, "context-connection-edit")).toHaveText("F2");
+  // Edit… opens the editor; Rename carries F2 (#7966).
+  await expect(shortcut(page, "context-connection-edit")).toHaveCount(0);
+  await expect(shortcut(page, "context-connection-rename")).toHaveText("F2");
   await expect(shortcut(page, "context-connection-delete")).toHaveText("Delete");
   await shoot(page, "connection-menu");
 

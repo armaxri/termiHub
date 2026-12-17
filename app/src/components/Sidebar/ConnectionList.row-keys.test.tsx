@@ -1,8 +1,8 @@
 /**
  * Keyboard access to the Connections tree's context actions (#5181): on a
  * focused connection or folder row, Shift+F10 / the ContextMenu key open its
- * context menu, F2 opens a connection's editor (where it is renamed) or renames
- * a folder in place (#5233), and
+ * context menu, F2 renames a connection (#7966) or a folder (#5233) in place,
+ * and
  * Delete / Backspace start the same confirmed delete as the menu. Focus
  * returns to the row when the menu or dialog closes, and moves to the
  * neighbouring row once the row is deleted. A focused terminal never sees
@@ -148,7 +148,9 @@ describe("ConnectionList — row action keys (#5181)", () => {
       press(focused(connRow("b")), "F10", { shiftKey: true });
       await flushAsync();
       expect(shortcut("context-connection-connect")).toBe("Enter");
-      expect(shortcut("context-connection-edit")).toBe("F2");
+      // Edit… opens the editor; Rename carries F2 (#7966).
+      expect(shortcut("context-connection-edit")).toBeUndefined();
+      expect(shortcut("context-connection-rename")).toBe("F2");
       expect(shortcut("context-connection-delete")).toBe("Delete");
       press(document.activeElement as HTMLElement, "Escape");
       await flushAsync();
@@ -175,10 +177,11 @@ describe("ConnectionList — row action keys (#5181)", () => {
   });
 
   describe("F2", () => {
-    it("opens the connection's editor", async () => {
+    it("renames the connection in place instead of opening its editor (#7966)", async () => {
       await render();
       press(focused(connRow("b")), "F2");
-      expect(openConnectionEditorTab).toHaveBeenCalledWith("b");
+      expect(openConnectionEditorTab).not.toHaveBeenCalled();
+      expect((q("inline-rename-input") as HTMLInputElement).value).toBe("Conn b");
     });
 
     it("renames a folder in place instead of opening an editor (#5233)", async () => {
