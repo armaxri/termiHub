@@ -6,7 +6,7 @@
  * `session_list_files` and answers it page by page on
  * `session_list_files_page`, each page naming the cursor of the next.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fakeBackend } from "@/test/fakeBackend";
 import type { FileEntry, FileListPage } from "@/types/connection";
 
@@ -18,7 +18,10 @@ vi.mock("@/hooks/transferFeedback", () => ({
     return true;
   }),
 }));
-vi.mock("@/components/ui", () => ({ toast: { failure: vi.fn() } }));
+const ui = vi.hoisted(() => ({
+  toast: { failure: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+}));
+vi.mock("@/components/ui", () => ui);
 
 import { sessionListAllPages, sessionListFiles, sessionListFirstPage } from "./api";
 import { copyPaneEntry } from "./paneTransfer";
@@ -98,6 +101,20 @@ describe("session listing helpers", () => {
     expect(first.nextCursor).toBe("50000");
   });
 
+  it("tells the caller the size of each page as it arrives (#7807)", async () => {
+    hugeFolderBackend("/huge", folder("/huge", 120_000), 50_000);
+    const pages: number[] = [];
+    await sessionListFiles("s1", "/huge", (n) => pages.push(n));
+    expect(pages).toEqual([50_000, 50_000, 20_000]);
+  });
+
+  it("tells the caller the size of a whole-folder listing", async () => {
+    fakeBackend({ session_list_files: () => folder("/d", 3) });
+    const pages: number[] = [];
+    await sessionListFiles("s1", "/d", (n) => pages.push(n));
+    expect(pages).toEqual([3]);
+  });
+
   it("refuses a peer that repeats a page instead of looping forever", async () => {
     fakeBackend({
       session_list_files_page: () => ({ entries: folder("/d", 1), nextCursor: "1" }),
@@ -134,5 +151,57 @@ describe("a folder copy walks every page (#7747)", () => {
     expect(backend.callsTo("session_download_to_local_file").map((a) => a.localPath)).toEqual(
       all.map((e) => `/l/huge/${e.name}`)
     );
+  });
+});
+
+describe("a folder copy walks past 100,000 entries (#7807)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const remote = { sessionId: "s1", queueCapable: false };
+
+  it("downloads every file of a 120,000-entry remote folder and reports progress", async () => {
+    const all = folder("/r/huge", 120_000);
+    const backend = hugeFolderBackend("/r/huge", all, 50_000);
+    backend.handle({
+      local_mkdir: () => undefined,
+      session_download_to_local_file: () => undefined,
+    });
+    const huge: FileEntry = { ...file("/r", "huge"), isDirectory: true };
+
+    await copyPaneEntry("remote", huge, "/l", remote);
+
+    const downloads = backend.callsTo("session_download_to_local_file");
+    expect(downloads).toHaveLength(120_000);
+    expect(downloads[119_999].localPath).toBe("/l/huge/f119999");
+    // The walk showed how far it got, then closed its toast.
+    expect(ui.toast.loading).toHaveBeenCalled();
+    const progress = ui.toast.loading.mock.calls;
+    expect(progress[progress.length - 1][0]).toContain("120,000");
+    expect(ui.toast.dismiss).toHaveBeenCalledTimes(1);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("stops a peer that pages on without end at the entry bound", async () => {
+    const page = folder("/r/endless", 50_000);
+    const backend = fakeBackend({
+      session_list_files: () => Promise.reject(TOO_LARGE),
+      session_list_files_page: ({ cursor }) => ({
+        entries: page,
+        nextCursor: String(Number(cursor ?? 0) + 1),
+      }),
+      local_mkdir: () => undefined,
+      session_download_to_local_file: () => undefined,
+    });
+    const endless: FileEntry = { ...file("/r", "endless"), isDirectory: true };
+
+    await expect(copyPaneEntry("remote", endless, "/l", remote)).rejects.toThrow(
+      /more than 1,000,000 items/
+    );
+    // 20 pages reach the bound exactly; the 21st passes it, and no more is asked for.
+    expect(backend.callsTo("session_list_files_page")).toHaveLength(21);
+    expect(backend.callsTo("session_download_to_local_file")).toHaveLength(0);
+    expect(ui.toast.dismiss).toHaveBeenCalledTimes(1);
   });
 });
