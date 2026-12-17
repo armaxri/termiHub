@@ -837,7 +837,8 @@ passphrase-locked file and restores it on any computer.
   **Undo restore**. Once that notice is closed, the same page lists the safety copy with its date
   until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts your
   previous setup back and restarts termiHub, **Show safety copy** opens its folder, and **Delete
-  safety copy…** removes it.
+  safety copy…** removes it. Both undo buttons first ask the same "Undo restore?" question, with
+  **Cancel** and **Undo and restart**.
 
 Imports from other tools, and import or export of single parts such as connections, are on
 **Settings → Import & migration**.
