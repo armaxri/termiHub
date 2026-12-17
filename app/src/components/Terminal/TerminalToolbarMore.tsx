@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import {
-  Check,
   CircleDot,
   Merge,
   Columns3,
@@ -16,8 +15,8 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
   MenuCheckboxItem,
+  MenuCheckSlot,
   MenuItem,
-  MenuItemIndicator,
   MenuSeparator,
   Tooltip,
 } from "@/components/ui";
@@ -77,11 +76,12 @@ export interface TerminalToolbarMoreProps {
  * each with its keyboard shortcut right-aligned (from the keybinding registry,
  * so it follows the platform and any user override).
  *
- * Session logging and recording are on/off states, so their rows are
- * checkbox rows (#5849): the label stays put ("Log session output") and
- * a tick plus `aria-checked` say whether it is on, instead of a row whose
- * wording flips and says nothing while off. Every row keeps a tick column so
- * the labels line up.
+ * Session logging is an on/off setting, so its row is the shared check-box row
+ * (#5849, #8044): the label stays put ("Log session output") and the box plus
+ * `aria-checked` say whether it is on. Recording is a running action like
+ * broadcast and playback, so its row names what a click does: "Record
+ * automation", and "Stop recording" while one runs (the chip's words, #8044).
+ * Every row keeps the check-box column so the labels line up.
  *
  * An action that is running stays visible without opening the menu: it shows
  * as a labelled chip beside the layout icons ("Broadcasting", "Recording", …),
@@ -257,7 +257,7 @@ function MoreMenuItems({
           : t("terminalToolbar.broadcast.start")}
       </MenuItem>
       <MenuCheckboxItem
-        icon={<RowIcon toggle icon={<ScrollText size={ICON_SIZE.sm} />} />}
+        icon={<ScrollText size={ICON_SIZE.sm} />}
         shortcut={getActionAccelerator("toggle-session-logging")}
         checked={loggingActive}
         onSelect={onToggleLogging}
@@ -268,16 +268,25 @@ function MoreMenuItems({
         {t("terminalToolbar.logging.start")}
       </MenuCheckboxItem>
       <MenuSeparator />
-      <MenuCheckboxItem
-        icon={<RowIcon toggle icon={<CircleDot size={ICON_SIZE.sm} />} />}
+      <MenuItem
+        icon={
+          <RowIcon
+            icon={
+              recording ? (
+                <Square size={ICON_SIZE.xs} fill="currentColor" />
+              ) : (
+                <CircleDot size={ICON_SIZE.sm} />
+              )
+            }
+          />
+        }
         shortcut={getActionAccelerator("toggle-macro-recording")}
-        checked={recording}
         onSelect={onToggleRecording}
         data-active={recording}
         data-testid="terminal-view-record"
       >
-        {t("terminalToolbar.record.start")}
-      </MenuCheckboxItem>
+        {recording ? t("terminalToolbar.record.stop") : t("terminalToolbar.record.start")}
+      </MenuItem>
       <MenuItem
         icon={
           <RowIcon
@@ -304,7 +313,7 @@ function MoreMenuItems({
       {serialTab && (
         <SerialLineMenuItems
           tab={serialTab}
-          rowIcon={(icon, toggle) => <RowIcon icon={icon} toggle={toggle} />}
+          rowIcon={(icon) => <RowIcon icon={icon} />}
           testIdPrefix="terminal-view"
         />
       )}
@@ -313,20 +322,13 @@ function MoreMenuItems({
 }
 
 /**
- * A row's leading column: the tick slot, then the action's icon. The slot is
- * filled only on a checked toggle row; on every other row it stays empty so
- * all labels line up.
+ * A command row's leading column: the empty check-box column, then the
+ * action's icon, so its label lines up with the check-box rows' (#8044).
  */
-function RowIcon({ icon, toggle = false }: { icon: ReactNode; toggle?: boolean }) {
+function RowIcon({ icon }: { icon: ReactNode }) {
   return (
     <>
-      <span className="ui-menu__indicator" aria-hidden>
-        {toggle && (
-          <MenuItemIndicator>
-            <Check size={ICON_SIZE.sm} />
-          </MenuItemIndicator>
-        )}
-      </span>
+      <MenuCheckSlot />
       {icon}
     </>
   );

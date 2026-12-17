@@ -575,13 +575,6 @@
   font-size: var(--font-size-xs);
 }
 
-/* These menu labels are sentences, not section caps (#5628). */
-.ui-menu__label.monitoring-menu__interval-label,
-.ui-menu__label.monitoring-menu__label {
-  text-transform: none;
-  letter-spacing: var(--letter-spacing-ui);
-}
-
 /* Radio-style interval items: reserve space for the leading tick indicator. */
 .ui-menu__item.monitoring-menu__radio {
   /* Geometry, not spacing: the tick indicator's footprint (#3170). */
@@ -792,12 +785,10 @@
   color: inherit;
 }
 
-/* The SSH details popover's heading reads in sentence case, "Connection
-   security" (#5956): it is a title, not one of a menu's uppercase group
-   labels. Two classes outrank the shared `.ui-menu__label`. */
+/* The SSH details popover's heading, "Connection security" (#5956): a title,
+   larger than a menu's group labels. Two classes outrank the shared
+   `.ui-menu__label`. */
 .ui-menu__label.status-bar__ssh-title {
-  text-transform: none;
-  letter-spacing: var(--letter-spacing-ui);
   font-size: var(--font-size-sm);
   color: var(--text-primary);
 }

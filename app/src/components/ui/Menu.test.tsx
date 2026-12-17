@@ -15,9 +15,12 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
   MenuCheckboxItem,
+  MenuCheckSlot,
   MenuItem,
   MenuItemIndicator,
   MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuSeparator,
   MenuSub,
   MenuSubContent,
@@ -186,20 +189,123 @@ describe("ui/Menu", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
-  it("renders a checked checkbox item with its indicator", () => {
+  it("draws a ticked check box on a checked on/off row (#8044)", () => {
     act(() =>
       root.render(
         <OpenDropdown>
           <MenuCheckboxItem checked data-testid="check">
-            <MenuItemIndicator data-testid="tick">✓</MenuItemIndicator>
             Wrap
           </MenuCheckboxItem>
         </OpenDropdown>
       )
     );
-    expect(q("check")!.getAttribute("role")).toBe("menuitemcheckbox");
-    expect(q("check")!.getAttribute("aria-checked")).toBe("true");
-    expect(q("tick")!.classList.contains("ui-menu__indicator")).toBe(true);
+    const row = q("check")!;
+    expect(row.getAttribute("role")).toBe("menuitemcheckbox");
+    expect(row.getAttribute("aria-checked")).toBe("true");
+    const box = row.querySelector(".ui-menu__check")!;
+    expect(box.getAttribute("data-menu-check")).toBe("checked");
+    expect(box.classList.contains("ui-menu__check--on")).toBe(true);
+    expect(box.getAttribute("aria-hidden")).toBe("true");
+    expect(box.querySelector(".lucide-square-check")).not.toBeNull();
+  });
+
+  it("draws an empty check box on an unchecked on/off row, before its icon (#8044)", () => {
+    act(() =>
+      root.render(
+        <OpenDropdown>
+          <MenuCheckboxItem checked={false} icon={<span data-testid="glyph" />} data-testid="check">
+            Wrap
+          </MenuCheckboxItem>
+        </OpenDropdown>
+      )
+    );
+    const row = q("check")!;
+    expect(row.getAttribute("aria-checked")).toBe("false");
+    const box = row.querySelector(".ui-menu__check")!;
+    expect(box.getAttribute("data-menu-check")).toBe("unchecked");
+    expect(box.classList.contains("ui-menu__check--on")).toBe(false);
+    expect(box.querySelector(".lucide-square")).not.toBeNull();
+    // The box leads the row, then the icon, then the label.
+    expect(row.firstElementChild).toBe(box);
+    expect(box.nextElementSibling).toBe(q("glyph"));
+  });
+
+  it("draws the same check box in a context menu", () => {
+    act(() =>
+      root.render(
+        <ContextMenuRoot>
+          <ContextMenuTrigger data-testid="area">area</ContextMenuTrigger>
+          <ContextMenuContent>
+            <MenuCheckboxItem checked data-testid="check">
+              Wrap
+            </MenuCheckboxItem>
+          </ContextMenuContent>
+        </ContextMenuRoot>
+      )
+    );
+    act(() => {
+      q("area")!.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, clientX: 10, clientY: 10 })
+      );
+    });
+    const row = q("check")!;
+    expect(row.getAttribute("role")).toBe("menuitemcheckbox");
+    expect(row.querySelector(".ui-menu__check")?.getAttribute("data-menu-check")).toBe("checked");
+  });
+
+  it.each(["Enter", " "])("toggles an on/off row with %j from the keyboard", (key) => {
+    const onCheckedChange = vi.fn();
+    act(() =>
+      root.render(
+        <OpenDropdown>
+          <MenuCheckboxItem checked={false} onCheckedChange={onCheckedChange} data-testid="check">
+            Wrap
+          </MenuCheckboxItem>
+        </OpenDropdown>
+      )
+    );
+    const row = q("check")!;
+    act(() => row.focus());
+    act(() => {
+      row.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    });
+    expect(onCheckedChange).toHaveBeenCalledWith(true);
+  });
+
+  it("ticks only the chosen radio row, and draws no check box there", () => {
+    act(() =>
+      root.render(
+        <OpenDropdown>
+          <MenuRadioGroup value="b">
+            <MenuRadioItem value="a" data-testid="a">
+              <MenuItemIndicator data-testid="tick-a">✓</MenuItemIndicator>A
+            </MenuRadioItem>
+            <MenuRadioItem value="b" data-testid="b">
+              <MenuItemIndicator data-testid="tick-b">✓</MenuItemIndicator>B
+            </MenuRadioItem>
+          </MenuRadioGroup>
+        </OpenDropdown>
+      )
+    );
+    expect(q("b")!.getAttribute("aria-checked")).toBe("true");
+    expect(q("tick-b")!.classList.contains("ui-menu__indicator")).toBe(true);
+    expect(q("tick-a")).toBeNull();
+    expect(document.querySelector(".ui-menu__check")).toBeNull();
+  });
+
+  it("gives a command row the check box's empty column (MenuCheckSlot)", () => {
+    act(() =>
+      root.render(
+        <OpenDropdown>
+          <MenuItem icon={<MenuCheckSlot />} data-testid="cmd">
+            Run
+          </MenuItem>
+        </OpenDropdown>
+      )
+    );
+    const slot = q("cmd")!.querySelector(".ui-menu__check")!;
+    expect(slot.getAttribute("aria-hidden")).toBe("true");
+    expect(slot.childElementCount).toBe(0);
   });
 
   it("renders a submenu trigger with the sub-trigger skin and chevron", () => {

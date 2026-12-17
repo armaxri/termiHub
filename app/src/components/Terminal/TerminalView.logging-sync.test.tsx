@@ -180,7 +180,7 @@ describe("TerminalView — session logging status sync (#5172)", () => {
 
     expect(sessionLoggingStatus).toHaveBeenCalledWith("sess-t1");
     expect(pressed()).toBe("true");
-    // #5849: a checkbox row — the label stays, the tick and aria-checked flip.
+    // #5849, #8044: the shared check-box row — the label stays, the box and aria-checked flip.
     expect(loggingButton().textContent).toBe("Log session output");
     expect(loggingButton().getAttribute("aria-checked")).toBe("true");
     // #5756: logging stays visible as a chip while the "…" menu is closed.
