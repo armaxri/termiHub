@@ -34,6 +34,10 @@ name: "Release Candidate: Full Integration"
 #
 #   gh workflow run release-candidate.yml --ref main       # or --ref vX.Y.Z
 #
+# The same dispatch with `--ref develop` rehearses the gate on develop's tip
+# before the release cut (#7637). It grades that commit only; the release gate
+# still needs a run on the release commit itself.
+#
 # ADVISORY coverage summary (#3658): the fixtures lane runs instrumented
 # here (measure_coverage), and the "Release coverage summary" job merges its lcov
 # with the unit lcov of the Coverage run on the same commit. The bridge harness
@@ -128,6 +132,8 @@ jobs:
     uses: ./.github/workflows/release-linux-arm64-smoke.yml
     with:
       tag: ${{ needs.arm64-smoke-tag.outputs.tag }}
+      # The rolling dev tag may move on before the smoke downloads (#7637).
+      expected_sha: ${{ github.sha }}
 
   # The Windows product run on the candidate commit (#7640). Neither skipped nor
   # tolerated: the release gate reads this run's conclusion, so a failed step

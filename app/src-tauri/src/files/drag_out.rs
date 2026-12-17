@@ -177,8 +177,38 @@ pub fn plan_staged_tree(entries: &[StagingEntry]) -> Result<Vec<PathBuf>, String
     Ok(out)
 }
 
+/// `raw` with every `/` turned into the Windows separator `\`.
+///
+/// The file browser names local Windows paths with forward slashes
+/// (`C:/Users/…`). Win32 file calls accept them, but the shell does not:
+/// `ILCreateFromPathW` cannot resolve them, so drag 2.2 — which hands an
+/// absolute path to the shell as given instead of canonicalizing it like 2.1
+/// did — refused every drag-out with `InvalidShellPath` (#7800). A verbatim
+/// `\\?\` path is left alone: there `/` is not a separator.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_separators(raw: &str) -> String {
+    if raw.starts_with(r"\\?\") {
+        raw.to_string()
+    } else {
+        raw.replace('/', "\\")
+    }
+}
+
+/// `raw` as a path the platform's shell resolves (see [`windows_separators`]).
+fn shell_path(raw: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        PathBuf::from(windows_separators(raw))
+    }
+    #[cfg(not(windows))]
+    {
+        PathBuf::from(raw)
+    }
+}
+
 /// Validate the paths a drag-out request carries: non-empty, bounded, absolute,
-/// free of `..` components, and existing on disk.
+/// free of `..` components, and existing on disk. On Windows each path comes
+/// back with `\` separators, the form the shell resolves.
 pub fn validate_drag_paths(paths: &[String]) -> Result<Vec<PathBuf>, String> {
     if paths.is_empty() {
         return Err("nothing to drag".to_string());
@@ -192,7 +222,7 @@ pub fn validate_drag_paths(paths: &[String]) -> Result<Vec<PathBuf>, String> {
     paths
         .iter()
         .map(|raw| {
-            let path = PathBuf::from(raw);
+            let path = shell_path(raw);
             if !path.is_absolute() {
                 return Err(format!("not an absolute path: {raw}"));
             }
@@ -712,6 +742,47 @@ mod tests {
         ];
         let out = validate_drag_paths(&paths).expect("valid");
         assert_eq!(out, vec![file, tmp.path().to_path_buf()]);
+    }
+
+    #[test]
+    fn windows_separators_turn_forward_slashes_into_backslashes() {
+        // The file browser's form of a Windows path (#7800).
+        assert_eq!(
+            windows_separators("C:/Users/runneradmin/AppData/Local/Temp/drag-out.txt"),
+            r"C:\Users\runneradmin\AppData\Local\Temp\drag-out.txt"
+        );
+        assert_eq!(
+            windows_separators("//server/share/dir/file.txt"),
+            r"\\server\share\dir\file.txt"
+        );
+        assert_eq!(
+            windows_separators(r"C:/mixed\sep/a.txt"),
+            r"C:\mixed\sep\a.txt"
+        );
+    }
+
+    #[test]
+    fn windows_separators_keep_native_and_verbatim_paths() {
+        let native = r"C:\Users\me\notes.txt";
+        assert_eq!(windows_separators(native), native);
+        let verbatim = r"\\?\C:\Users\me\a/b.txt";
+        assert_eq!(windows_separators(verbatim), verbatim);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn validate_hands_the_shell_backslash_paths_on_windows() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("drag-out.txt");
+        std::fs::write(&file, b"x").unwrap();
+        let forward = file.to_string_lossy().replace('\\', "/");
+        let out = validate_drag_paths(&[forward]).expect("valid");
+        assert_eq!(out, vec![file.clone()]);
+        assert!(
+            !out[0].to_string_lossy().contains('/'),
+            "{}",
+            out[0].display()
+        );
     }
 
     #[test]

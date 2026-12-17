@@ -527,11 +527,82 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
     expect(dialog).toContain("Keys of a different type are already known for this host");
     expect(dialog).not.toContain("a different host key than the one you trusted");
     const changes = q("ssh-hostkey-changes")?.textContent ?? "";
-    expect(changes).toContain("already known for this host: ssh-rsa.");
-    expect(changes).toContain("now presents an ssh-ed25519 key");
+    expect(changes).toContain("Recorded: ssh-rsa.");
+    expect(changes).toContain("The server now presents ssh-ed25519.");
     expect(changes).not.toContain("The fingerprint is different");
+    // The lead says it; the changes list does not repeat it (#7819).
+    expect(dialog.split("Keys of a different type are already known").length - 1).toBe(1);
+    expect(changes).not.toContain("Keys of a different type");
     expect(q("ssh-hostkey-mitm-warning")).not.toBeNull();
-    expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Replace trusted key");
+    // known_hosts holds the other-type record, so remembering does not stop the prompt.
+    expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Remember in termiHub");
+    expect(q("ssh-hostkey-known-hosts-command")?.textContent).toBe(
+      "ssh-keygen -R '[server.example]:2222'"
+    );
+  });
+
+  describe("an old key recorded in ~/.ssh/known_hosts (#7819)", () => {
+    const withSource = (source: "termihub" | "knownHosts" | "both", port = 2222) => ({
+      ...changedWithPriorPrompt,
+      port,
+      previous_keys: [{ key_type: "ssh-ed25519", fingerprint: "SHA256:AABBCCDD", source }],
+    });
+
+    it("keeps the replace copy when only termiHub remembers the old key", async () => {
+      render(<SshHostKeyPrompt />);
+      await fire(withSource("termihub"));
+      expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Replace trusted key");
+      const dialog = q("ssh-hostkey-prompt")?.textContent ?? "";
+      expect(dialog).toContain("so you are not asked again");
+      expect(q("ssh-hostkey-known-hosts-command")).toBeNull();
+    });
+
+    it.each(["knownHosts", "both"] as const)(
+      "says termiHub will ask again and offers ssh-keygen -R (source %s)",
+      async (source) => {
+        render(<SshHostKeyPrompt />);
+        await fire(withSource(source));
+        expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Remember in termiHub");
+        const dialog = q("ssh-hostkey-prompt")?.textContent ?? "";
+        expect(dialog).not.toContain("so you are not asked again");
+        expect(dialog).not.toContain("Replace trusted key");
+        expect(dialog).toContain("termiHub will ask again until that entry is updated");
+        expect(dialog).toContain("termiHub does not change known_hosts");
+        expect(q("ssh-hostkey-known-hosts-command")?.textContent).toBe(
+          "ssh-keygen -R '[server.example]:2222'"
+        );
+      }
+    );
+
+    it("names the bare host for the default port", async () => {
+      render(<SshHostKeyPrompt />);
+      await fire(withSource("knownHosts", 22));
+      expect(q("ssh-hostkey-known-hosts-command")?.textContent).toBe(
+        "ssh-keygen -R server.example"
+      );
+    });
+
+    it("copies the command from its copy button", async () => {
+      render(<SshHostKeyPrompt />);
+      await fire(withSource("knownHosts", 22));
+      await act(async () => click("ssh-hostkey-known-hosts-command-copy"));
+      expect(writeClipboard).toHaveBeenCalledWith("ssh-keygen -R server.example");
+    });
+
+    it("describes the remember button with the honest hint", async () => {
+      render(<SshHostKeyPrompt />);
+      await fire(withSource("knownHosts"));
+      const btn = q("ssh-hostkey-accept-remember");
+      const hint = document.getElementById(btn?.getAttribute("aria-describedby") ?? "");
+      expect(hint?.textContent).toContain("Your ~/.ssh/known_hosts records the old key");
+    });
+
+    it("still remembers the key for the host when chosen", async () => {
+      render(<SshHostKeyPrompt />);
+      await fire(withSource("knownHosts"));
+      click("ssh-hostkey-accept-remember");
+      expect(decisionMock).toHaveBeenCalledWith("p-3", true, true);
+    });
   });
 
   it("keeps the changed-key copy for a same-type key change (#7768)", async () => {
