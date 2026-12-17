@@ -168,3 +168,85 @@ describe("every row's text starts at the same x (#6326, hist-r2)", () => {
     expect(rule(".automation-history__origin")).toMatch(/flex-shrink:\s*0/);
   });
 });
+
+describe("every run is a two-line row that never wraps (#8076)", () => {
+  it("is a shared two-line row: the name on line 1, every other part on line 2", () => {
+    render(NESTED, BY_HAND);
+    for (const id of ["nested", "you"]) {
+      const toggle = q(`automation-run-toggle-${id}`)!;
+      expect(toggle.classList.contains("ui-row--two-line")).toBe(true);
+      const main = toggle.querySelector(".automation-history__main")!;
+      // Exactly two lines: the name's and the parts'.
+      expect(Array.from(main.children).map((c) => c.className)).toEqual([
+        "automation-history__name-line",
+        "automation-history__line",
+      ]);
+    }
+    // The row takes its height and padding from the shared density, not its own.
+    expect(rule(".automation-history__row")).not.toMatch(/min-height|padding-block/);
+  });
+
+  it("keeps line 2 on one line: its parts never wrap, and the outcome and time stay whole", () => {
+    expect(rule(".automation-history__parts")).toMatch(/flex-wrap:\s*nowrap/);
+    expect(rule(".automation-history__parts")).toMatch(/white-space:\s*nowrap/);
+    expect(rule(".automation-history__line")).toMatch(/overflow:\s*hidden/);
+    // The parts that give way are the names in the trigger and the terminal;
+    // the time and the outcome word never shrink.
+    expect(rule('.automation-history__part:is([data-part="time"], [data-part="outcome"])')).toMatch(
+      /flex:\s*0 0 auto/
+    );
+    render(NESTED);
+    const parts = q("automation-run-toggle-nested")!.querySelectorAll(".automation-history__part");
+    expect(Array.from(parts).map((p) => p.getAttribute("data-part"))).toEqual([
+      "tag",
+      "target",
+      "time",
+      "outcome",
+    ]);
+  });
+
+  it("names the whole cut line in its tooltip", () => {
+    render(NESTED);
+    const line = q("automation-run-toggle-nested")!.querySelector(".automation-history__line")!;
+    expect(line.getAttribute("title")).toBe(
+      "by History caller ec8811fa · on pr-hist-local-ec8811fa · 01:56:15 · Completed"
+    );
+  });
+});
+
+describe("an open run's details never break a value mid-word (#8076)", () => {
+  function renderOpen(r: AutomationRun) {
+    act(() =>
+      root.render(
+        withTooltip(
+          <HistoryRunRow run={r} expanded onToggle={vi.fn()} onRemove={vi.fn()} showSeconds />
+        )
+      )
+    );
+  }
+
+  it("cuts a long value on its one line, keeping its end, instead of wrapping it", () => {
+    renderOpen(NESTED);
+    const origin = q("automation-run-origin-nested")!;
+    const target = q("automation-run-target-nested")!;
+    const when = q("automation-run-when-nested")!;
+    for (const dd of [origin, target, when]) {
+      // One shared cut per value, with its tooltip for the whole text.
+      const cut = dd.querySelector(".ui-truncate")!;
+      expect(cut, dd.getAttribute("data-testid")!).not.toBeNull();
+      expect(cut.hasAttribute("data-full-text-tooltip")).toBe(true);
+    }
+    // Names keep the end that tells them apart.
+    expect(target.querySelector(".ui-truncate__tail")!.textContent).toBe("ec8811fa");
+    expect(target.textContent).toBe("pr-hist-local-ec8811fa");
+    expect(when.textContent).toBe("today 01:56:14 · took 1s");
+  });
+
+  it("never breaks a word to fit: the values' cell does not break inside words", () => {
+    const dd = rule(".automation-history__facts dd");
+    expect(dd).not.toMatch(/overflow-wrap:\s*(break-word|anywhere)/);
+    expect(dd).not.toMatch(/word-break:\s*break-all/);
+    expect(dd).toMatch(/min-width:\s*0/);
+    expect(rule(".automation-history__value")).toMatch(/white-space:\s*nowrap/);
+  });
+});

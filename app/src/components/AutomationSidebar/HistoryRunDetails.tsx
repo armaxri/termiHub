@@ -1,5 +1,6 @@
 import { Pencil, Play, SquareTerminal } from "lucide-react";
-import { BreakableToken, Button } from "@/components/ui";
+import { BreakableToken, Button, TruncatedText } from "@/components/ui";
+import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { useAutomationEditor } from "@/components/AutomationEditor";
 import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
 import { openRunPicker } from "@/services/contextCommands";
@@ -38,6 +39,11 @@ export interface HistoryRunDetailsProps {
  * #6247), why, what to do next, who started it, when to the second and how long
  * it took, its terminal, and the ways on: its automation, its terminal, another
  * run (which asks where).
+ *
+ * A value that names something (who started it, when, its terminal) stays on
+ * one line and is cut, never wrapped mid-name: a name keeps its end, the part
+ * that tells it apart, and the whole value is in its tooltip (#8076). Only the
+ * sentences (why, what to do) wrap, between words.
  */
 export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDetailsProps) {
   const automation = useAppStore((s) => s.automations.find((a) => a.id === run.automationId));
@@ -86,27 +92,37 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
         ) : null}
         <dt>Started by</dt>
         <dd data-testid={`automation-run-origin-${run.id}`}>
-          {run.origin === "run-by-automation" && run.startedByName ? (
-            // The automation that started it, by name; its run is a link (#6183).
-            run.startedByRunId && onShowRun ? (
-              <button
-                type="button"
-                className="automation-history__link"
-                onClick={() => onShowRun(run.startedByRunId!)}
-                data-testid={`automation-run-caller-${run.id}`}
-              >
-                {run.startedByName}
-              </button>
+          <span className="automation-history__value">
+            {run.origin === "run-by-automation" && run.startedByName ? (
+              // The automation that started it, by name; its run is a link (#6183).
+              run.startedByRunId && onShowRun ? (
+                <button
+                  type="button"
+                  className="automation-history__link"
+                  onClick={() => onShowRun(run.startedByRunId!)}
+                  data-testid={`automation-run-caller-${run.id}`}
+                >
+                  <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>
+                    {run.startedByName}
+                  </TruncatedText>
+                </button>
+              ) : (
+                <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>
+                  {run.startedByName}
+                </TruncatedText>
+              )
             ) : (
-              run.startedByName
-            )
-          ) : (
-            automationRunStarter(run.origin, schedule?.name)
-          )}
-          {via ? <span className="automation-history__via"> · {via}</span> : null}
-          {schedule?.leftOut ? (
-            <span data-testid={`automation-run-schedule-${run.id}`}> · {schedule.leftOut}</span>
-          ) : null}
+              <TruncatedText>{automationRunStarter(run.origin, schedule?.name)}</TruncatedText>
+            )}
+            {via ? (
+              <TruncatedText className="automation-history__via">{` · ${via}`}</TruncatedText>
+            ) : null}
+            {schedule?.leftOut ? (
+              <TruncatedText data-testid={`automation-run-schedule-${run.id}`}>
+                {` · ${schedule.leftOut}`}
+              </TruncatedText>
+            ) : null}
+          </span>
         </dd>
         {run.status !== "failed" ? (
           <>
@@ -118,14 +134,22 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
         ) : null}
         <dt>Started</dt>
         <dd data-testid={`automation-run-when-${run.id}`}>
-          {formatDayTime(run.startedAt, undefined, { seconds: true })}
-          {took ? ` · ${took}` : ""}
+          <span className="automation-history__value">
+            <TruncatedText>
+              {formatDayTime(run.startedAt, undefined, { seconds: true }) +
+                (took ? ` · ${took}` : "")}
+            </TruncatedText>
+          </span>
         </dd>
         {targets.length > 0 ? (
           <>
             <dt>{targets.length === 1 ? "Terminal" : "Terminals"}</dt>
             <dd data-testid={`automation-run-target-${run.id}`}>
-              <BreakableToken text={targets.join(", ")} />
+              <span className="automation-history__value">
+                <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>
+                  {targets.join(", ")}
+                </TruncatedText>
+              </span>
             </dd>
           </>
         ) : null}

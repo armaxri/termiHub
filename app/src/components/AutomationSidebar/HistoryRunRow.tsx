@@ -97,17 +97,18 @@ function originMark(origin: AutomationRun["origin"]): {
 }
 
 /**
- * One row of the Automation history (#5818, slice 9): its outcome icon, who
- * started it, and on two lines the automation's name, then its outcome in
- * words and when it ended (#6247). The name has the row's full width; a long
+ * One row of the Automation history (#5818, slice 9), a shared two-line row
+ * (#8076): its outcome icon, then on exactly two lines the automation's name,
+ * and how it started, where, when and how it ended (#6247). The name has the row's full width; a long
  * one is cut so the part that tells it apart from the other names stays
  * (`nameKeepEnd`), and shows in full in a tooltip. Filtered or not, the row
  * reads the same (#6318): the name, then how it started ("by you", "from
  * palette", "by History caller") · the terminal it ran on ("on pr-auto-ssh",
  * #7246) · time · outcome, so rows that all completed still read apart
  * (#6700), and so do two runs of one automation on two terminals that ended
- * together (#7246). A part that does not fit
- * moves to the next line whole, never after a dangling "·". Every outcome is a
+ * together (#7246). Line 2 never wraps: when it is too long, the names in the
+ * trigger and the terminal are cut, the time and the outcome word stay whole,
+ * and the whole line is in its tooltip (#8076). Every outcome is a
  * word with an
  * icon of its own shape, so colour is never the only signal (#6214);
  * runs of one minute in the whole history show seconds. The rest is in the
@@ -158,9 +159,8 @@ export function HistoryRunRow({
         key: "tag",
         text: trigger,
         node: (
-          // When it does not fit beside the time it moves to a line of its own,
-          // whole; only a trigger longer than that line is cut (#6318), and then
-          // only the name in it, with an ellipsis, never "by" / "from" (#6326).
+          // When the line is too long, only the name in it is cut, with an
+          // ellipsis, never "by" / "from" (#6326, #8076).
           // A caller's name keeps its end, the part that tells callers apart.
           <span className="automation-history__tag" data-testid={`automation-run-tag-${run.id}`}>
             <span
@@ -270,7 +270,7 @@ export function HistoryRunRow({
           <div
             ref={rowRef}
             {...rowProps}
-            className={`${rowClassName({ reveal: true })} automation-history__row`}
+            className={`${rowClassName({ reveal: true, density: "two-line" })} automation-history__row`}
             aria-expanded={expanded}
             aria-controls={expanded ? detailsId : undefined}
             data-testid={`automation-run-toggle-${run.id}`}
@@ -315,10 +315,10 @@ export function HistoryRunRow({
                 ) : null}
               </span>
               {/* The second line: trigger · terminal · time · outcome, so the name keeps the width
-              (#6247). Each part carries its own separator and wraps with it as one
-              unit; the line clips the separator that would lead a line, so a wrap
-              never leaves a "·" dangling or leading (#6318). All of it is in the
-              tooltip, however much is cut (#6326). */}
+              (#6247). It never wraps (#8076): the trigger's and the terminal's names
+              give way, the time and the outcome stay whole. Each part carries its own
+              separator; the line clips the one that would lead it (#6318). All of it
+              is in the tooltip, however much is cut (#6326). */}
               <span
                 className="automation-history__line"
                 title={lineParts.map((part) => part.text).join(" · ")}
