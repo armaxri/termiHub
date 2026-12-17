@@ -44,6 +44,14 @@ export const ROW_ACTIONS_CLASS = "ui-row-actions";
  */
 export const ROW_ACTIONS_PINNED_CLASS = "ui-row-actions--pinned";
 
+/**
+ * The size of a row's inline action buttons (#8050): `xs`, a
+ * `--control-height-sm` (24px) square, the connection tree's Connect and "…".
+ * The tree rows' and the agent rows' icon actions take it, so neither row's
+ * actions are larger than the other's and neither sets a button size of its own.
+ */
+export const ROW_ACTION_BUTTON_SIZE = "xs" as const;
+
 /** The class list of a row's inline action group; see {@link ROW_ACTIONS_CLASS}. */
 export function rowActionsClassName({ pinned = false }: { pinned?: boolean } = {}): string {
   return pinned ? `${ROW_ACTIONS_CLASS} ${ROW_ACTIONS_PINNED_CLASS}` : ROW_ACTIONS_CLASS;

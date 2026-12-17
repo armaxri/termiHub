@@ -4,7 +4,7 @@ import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentMoreMenu } from "../AgentMoreMenu";
 import { connectionVerb } from "@/utils/connectionStateCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { rowActionsClassName } from "@/components/ui/rowState";
+import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 
 /** Props of {@link AgentHeaderInlineActions}. */
@@ -164,15 +164,16 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
         // hover, so the agent's menu is there to find (#7548); the "+"
         // shows on hover and focus through the shared row-action reveal,
         // like every other row's inline action, and a narrow row gives
-        // its room to the name at rest (#8042).
+        // its room to the name at rest (#8042). Both are the shared
+        // row-action size, as the connection tree's rows' (#8050).
         <div className="connection-list__group-actions connection-list__group-actions--inline connection-list__group-actions--muted">
           <span className={`${rowActionsClassName()} connection-list__group-new`}>
             <Tooltip content="New connection" side="top">
               <Button
                 variant="ghost"
-                size="sm"
+                size={ROW_ACTION_BUTTON_SIZE}
                 iconOnly
-                icon={<Plus size={ICON_SIZE.md} />}
+                icon={<Plus size={ICON_SIZE.sm} />}
                 onClick={() => handleNewConnection(null)}
                 aria-label="New connection"
                 data-testid={`agent-new-connection-${agent.id}`}

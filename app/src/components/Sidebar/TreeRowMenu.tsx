@@ -1,7 +1,7 @@
 import type React from "react";
 import { InlineRenameInput, RowMenu, type InlineRenameInputProps } from "@/components/ui";
 import type { RowMenuItems } from "@/components/ui/RowMenu";
-import { rowActionsClassName } from "@/components/ui/rowState";
+import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
 import { tf } from "@/i18n/catalog";
 
 /** Props of {@link TreeRowMenu}. */
@@ -43,7 +43,7 @@ export function TreeRowMenu({
       items={items}
       label={tf("rowMenu.more", { name })}
       buttonTestId={buttonTestId}
-      buttonSize="xs"
+      buttonSize={ROW_ACTION_BUTTON_SIZE}
       buttonClassName={`connection-tree__more ${rowActionsClassName()}`}
       buttonPointerOnly
       onCloseAutoFocus={onCloseAutoFocus}
