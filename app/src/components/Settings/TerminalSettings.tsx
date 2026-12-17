@@ -2,8 +2,7 @@ import { registeredDefaultState, isSettingAtDefault } from "./settingDefaultRule
 import { AppSettings } from "@/types/connection";
 import { LineEnding } from "@/types/terminal";
 import { DEFAULT_LINE_ENDING, LINE_ENDING_OPTIONS } from "@/utils/lineEndings";
-import { Button, Select, Toggle } from "@/components/ui";
-import { useAppStore } from "@/store/appStore";
+import { Select, Toggle } from "@/components/ui";
 import { useState } from "react";
 import {
   DEFAULT_SCROLLBACK,
@@ -20,6 +19,7 @@ import { DefaultNumberInput, formatSettingNumber } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import type { SelectOption } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
+import { SettingsPageLink } from "./SettingsPageLink";
 import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
 import { SyntaxHighlightingSettings } from "./SyntaxHighlightingSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -58,7 +58,6 @@ interface TerminalSettingsProps {
 }
 
 export function TerminalSettings({ settings, onChange, visibleFields }: TerminalSettingsProps) {
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const show = (field: string) => !visibleFields || visibleFields.has(field);
   const platform = getPlatform();
   const [scrollbackError, setScrollbackError] = useState<string | undefined>();
@@ -76,14 +75,12 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             data-testid="settings-terminal-font-link-line"
           >
             The terminal&apos;s font and colors are set under Appearance.
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => openSettingsTab({ category: "appearance" })}
+            <SettingsPageLink
+              to={{ category: "appearance" }}
               data-testid="settings-terminal-font-link"
             >
               Open appearance
-            </Button>
+            </SettingsPageLink>
           </p>
         )}
         {show("defaultHorizontalScrolling") && (

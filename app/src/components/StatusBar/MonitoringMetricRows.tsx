@@ -1,6 +1,7 @@
 import { formatRate } from "@/utils/formatters";
 import { MetricSparkline } from "./MetricSparkline";
-import { MENU_CRITICAL_PERCENT, MENU_WARNING_PERCENT, severityLevel } from "./monitoringSeverity";
+import { Progress, progressToneClass } from "@/components/ui/Progress";
+import { MENU_CRITICAL_PERCENT, MENU_WARNING_PERCENT, severityTone } from "./monitoringSeverity";
 import { alignBlockStarts, latestValue, type MetricBlock } from "./monitoringHistoryModel";
 
 /** Inline sparkline geometry for a compact metric row (#5628). */
@@ -26,22 +27,15 @@ function blockValueLabel(block: MetricBlock): string {
  * rule for every value. It takes the per-core bars' tones.
  */
 function UsageBar({ block }: { block: MetricBlock }) {
-  const latest = latestValue(block.values) ?? 0;
-  const value = Math.max(0, Math.min(100, latest));
+  const value = latestValue(block.values) ?? 0;
   return (
-    <span
+    <Progress
+      kind="meter"
       className="monitoring-menu__usage"
-      role="meter"
-      aria-label={`${block.label} usage`}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(value)}
-    >
-      <span
-        className={`monitoring-menu__usage-fill monitoring-menu__core-fill--${severityLevel(value)}`}
-        style={{ width: `${value}%` }}
-      />
-    </span>
+      value={value}
+      tone={severityTone(value)}
+      label={`${block.label} usage`}
+    />
   );
 }
 
@@ -96,14 +90,14 @@ export function UsageThresholds() {
     <div className="monitoring-menu__thresholds" data-testid="monitoring-thresholds">
       <span className="monitoring-menu__threshold">
         <span
-          className="monitoring-menu__swatch monitoring-menu__core-fill--warning"
+          className={`monitoring-menu__swatch ${progressToneClass("warning")}`}
           aria-hidden="true"
         />
         Amber from {MENU_WARNING_PERCENT}%
       </span>
       <span className="monitoring-menu__threshold">
         <span
-          className="monitoring-menu__swatch monitoring-menu__core-fill--critical"
+          className={`monitoring-menu__swatch ${progressToneClass("critical")}`}
           aria-hidden="true"
         />
         Red from {MENU_CRITICAL_PERCENT}%

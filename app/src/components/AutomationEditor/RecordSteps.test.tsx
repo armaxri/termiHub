@@ -72,8 +72,12 @@ async function stop(): Promise<void> {
   act(() => store().stopRecording());
   await flushAsync();
 }
+/** The kinds of the step rows, in list order. */
 const kinds = () =>
-  Array.from(document.querySelectorAll("[data-kind]"), (el) => (el as HTMLElement).dataset.kind);
+  Array.from(
+    document.querySelectorAll(".automation-step__kind[data-kind]"),
+    (el) => (el as HTMLElement).dataset.kind
+  );
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState());

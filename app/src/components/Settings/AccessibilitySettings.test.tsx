@@ -277,7 +277,7 @@ describe("AccessibilitySettings", () => {
       expect(link.textContent).toBe(text);
       expect(link.getAttribute("aria-label")).toMatch(new RegExp(`^${text}: `));
       expect(link.querySelector("svg.lucide-chevron-right")).not.toBeNull();
-      expect(link.className).toContain("accessibility-link-row__action");
+      expect(link.className).toContain("settings-page-link");
     });
 
     it("renders cursor blink as a toggle, on by default (#6559)", () => {

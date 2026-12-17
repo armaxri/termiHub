@@ -1,7 +1,7 @@
 import { displayAddress } from "@/utils/rawPath";
 import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowDown, Clock } from "lucide-react";
-import { Progress, Tooltip } from "@/components/ui";
+import { Progress, Tooltip, type ProgressTone } from "@/components/ui";
 import { formatThroughput, type TransferEntry, type TransferQueueState } from "@/types/transfer";
 import { formatBytes, formatElapsed } from "@/utils/formatters";
 import { TransferControls } from "./TransferControls";
@@ -219,14 +219,24 @@ export function splitTransferLocation(path: string, name: string): { head: strin
   return { head: folder.slice(0, cut), tail: folder.slice(cut) };
 }
 
+/** The bar tone of each transfer state (#8079): paused amber, done green, failed red. */
+export const TRANSFER_BAR_TONE: Record<TransferQueueState, ProgressTone> = {
+  queued: "accent",
+  active: "accent",
+  paused: "warning",
+  completed: "success",
+  failed: "critical",
+  cancelled: "critical",
+};
+
 /**
  * A single Transfer Queue row (#1337): direction icon, name, remote path, a
  * per-state coloured progress bar, percent, transferred/total bytes, throughput,
  * an estimated time-remaining, a status label, and the state-appropriate
  * {@link TransferControls}.
  *
- * The progress bar composes the shared {@link Progress} primitive; per-state
- * colour comes from tokens via a BEM modifier class (`transfer-row__bar--*`).
+ * The progress bar is the shared {@link Progress} primitive; its per-state
+ * colour is the bar's tone (#8079, {@link TRANSFER_BAR_TONE}).
  * Byte counts and the ETA reuse the shared {@link formatBytes} /
  * {@link formatElapsed} formatters.
  *
@@ -329,7 +339,8 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         </div>
         {reasonLine}
         <Progress
-          className={`transfer-row__bar transfer-row__bar--${state}`}
+          className="transfer-row__bar"
+          tone={TRANSFER_BAR_TONE[state]}
           value={entry.percent ?? 0}
           max={100}
           indeterminate={indeterminate}
@@ -357,7 +368,8 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       )}
 
       <Progress
-        className={`transfer-row__bar transfer-row__bar--${state}`}
+        className="transfer-row__bar"
+        tone={TRANSFER_BAR_TONE[state]}
         value={entry.percent ?? 0}
         max={100}
         indeterminate={indeterminate}

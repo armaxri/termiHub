@@ -102,6 +102,9 @@ describe("XServerSetupContent", () => {
     const bar = query("x-server-setup-progress");
     expect(bar).not.toBeNull();
     expect(bar?.getAttribute("aria-valuenow")).toBe("50");
+    // The shared bar (#8079), not a bar of the dialog's own.
+    expect(bar?.getAttribute("role")).toBe("progressbar");
+    expect(bar?.classList.contains("ui-progress")).toBe(true);
     // No footer actions while work is in flight.
     expect(query("x-server-setup-enable")).toBeNull();
     expect(query("x-server-setup-not-now")).toBeNull();

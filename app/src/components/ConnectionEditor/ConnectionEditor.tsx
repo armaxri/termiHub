@@ -1,4 +1,5 @@
 import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
 import { announceSessionsOnOldSettings } from "@/store/savedConnectionSessions";
@@ -12,7 +13,6 @@ import { iconColorSchema, iconEmojiSchema } from "@/utils/connectionIconStyle";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import {
   PlugZap,
-  TerminalSquare,
   Palette,
   Settings,
   KeyRound,
@@ -112,7 +112,7 @@ import { ConnectionTerminalSettings } from "./ConnectionTerminalSettings";
 import { ConnectionAppearanceSettings } from "./ConnectionAppearanceSettings";
 import { AgentExternalFilesSettings } from "./AgentExternalFilesSettings";
 import { connectionStillNeededFields, STILL_NEEDED_NAME_KEY } from "./stillNeeded";
-import { StillNeededMessage } from "./StillNeededMessage";
+import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
 import { deriveConnectionName, uniqueName } from "./derivedName";
 import { TestFailureActions } from "./TestFailureActions";
 import {
@@ -224,7 +224,7 @@ const AGENT_DEF_CATEGORIES = [
 
 const EDITOR_ICONS: Record<EditorCategory, LucideIcon> = {
   connection: PlugZap,
-  terminal: TerminalSquare,
+  terminal: MEANING_ICONS.terminal,
   appearance: Palette,
   agent: Settings,
 };
@@ -2422,7 +2422,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           <Button
             variant="secondary"
             size="sm"
-            icon={<TerminalSquare size={ICON_SIZE.xs} aria-hidden />}
+            icon={<MEANING_ICONS.terminal size={ICON_SIZE.xs} aria-hidden />}
             onClick={() => setGitBashSetupOpen(true)}
             data-testid="connection-editor-git-bash-setup"
           >
@@ -2713,7 +2713,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             kind="info"
             message={
               !blockedShown && !testOutcome && stillNeeded.length > 0 ? (
-                <StillNeededMessage fields={stillNeeded} onGoToField={goToStillNeededField} />
+                <StillNeededMessage
+                  fields={stillNeeded}
+                  onGoToField={goToStillNeededField}
+                  testIdPrefix="connection-editor-still-needed-"
+                />
               ) : null
             }
             testId="connection-editor-still-needed"

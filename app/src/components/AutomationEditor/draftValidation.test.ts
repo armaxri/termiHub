@@ -3,7 +3,14 @@ import { automationWith } from "@/test/automationEditorHarness";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
 import type { AutomationTrigger } from "@/types/generated/AutomationTrigger";
 import { toDraft } from "./automationDraft";
-import { draftErrors, draftValues, firstStepProblem, missingSummary } from "./draftValidation";
+import {
+  draftErrors,
+  draftValues,
+  firstStepProblem,
+  missingFields,
+  missingSummary,
+  unsavedNote,
+} from "./draftValidation";
 
 const condition = { left: " ", op: "eq" as const, right: "" };
 const errorsOf = (steps: AutomationStep[], triggers: AutomationTrigger[] = []) => {
@@ -69,13 +76,44 @@ describe("fields a step cannot do without", () => {
 
 it.each<[Record<string, string>, string | null]>([
   [{}, null],
-  [{ name: "x" }, "To save: give it a name."],
-  [{ name: "x", stepList: "x" }, "To save: give it a name and add at least one step."],
+  [{ name: "x" }, "Still needed: a name"],
+  [{ name: "x", stepList: "x" }, "Still needed: a name, at least one step"],
   [
     { name: "x", "steps.a.command": "x", "triggers.b.binding": "x" },
-    "To save: give it a name and complete the steps and the triggers.",
+    "Still needed: a name, the steps, the triggers",
   ],
-])("says what is missing: %j", (errors, text) => expect(missingSummary(errors)).toBe(text));
+])("says what is missing in the shared line (#8080): %j", (errors, text) =>
+  expect(missingSummary(errors)).toBe(text)
+);
+
+describe("the fields the still-needed line links (#8080)", () => {
+  it("names each thing to fix with the key its link goes to, in form order", () => {
+    const errors = { name: "x", stepList: "x", "triggers.b.binding": "x" };
+    expect(missingFields(errors)).toEqual([
+      { key: "name", label: "a name" },
+      { key: "add-step", label: "at least one step" },
+      { key: "triggers", label: "the triggers" },
+    ]);
+  });
+
+  it("names the step to fix, and what is wrong with it after the link", () => {
+    const { errors, draft } = errorsOf([{ kind: "send-command", command: " " }]);
+    expect(missingFields(errors, firstStepProblem(draft, errors))).toEqual([
+      { key: "step", label: "step 1 (Run command)", detail: "enter the command" },
+    ]);
+  });
+
+  it("is empty when nothing is missing", () => {
+    expect(missingFields({})).toEqual([]);
+  });
+
+  it("the unsaved-changes prompt says the same line", () => {
+    expect(unsavedNote(missingSummary({ name: "x" }))).toBe(
+      "It cannot be saved yet. Still needed: a name."
+    );
+    expect(unsavedNote(null)).toBeNull();
+  });
+});
 
 describe("the save hint names the step to fix (#6183, editor-4)", () => {
   it("names the first step with a problem, its kind and what is wrong", () => {
@@ -93,7 +131,7 @@ describe("the save hint names the step to fix (#6183, editor-4)", () => {
     // The first clause of the error, without its long "use …" advice.
     expect(problem?.message).toBe('unknown escape "\\q"');
     expect(missingSummary(errors, problem)).toBe(
-      'To save: fix step 2 (Type keys): unknown escape "\\q".'
+      'Still needed: step 2 (Type keys): unknown escape "\\q"'
     );
   });
 
@@ -114,7 +152,7 @@ describe("the save hint names the step to fix (#6183, editor-4)", () => {
     const { errors, draft } = errorsOf([{ kind: "send-command", command: " " }]);
     const all = { ...errors, name: "Name is required." };
     expect(missingSummary(all, firstStepProblem(draft, all))).toBe(
-      "To save: give it a name and fix step 1 (Run command): enter the command."
+      "Still needed: a name, step 1 (Run command): enter the command"
     );
   });
 

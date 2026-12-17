@@ -107,6 +107,22 @@
   white-space: pre;
 }
 
+/*
+ * A row's end (#8083): target, joint, kind, shortcut. It lays its parts out
+ * in the row itself, so the target keeps its share of the row's width.
+ */
+.command-palette__trail {
+  display: contents;
+}
+
+/* The " · " between a row's target and its kind, the same on every row. */
+.command-palette__joint {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  white-space: pre;
+}
+
 .command-palette__accelerator {
   flex-shrink: 0;
   padding-left: var(--spacing-md);
@@ -145,6 +161,11 @@
 .command-palette__tab-status {
   flex-shrink: 0;
   margin: 0 var(--spacing-sm);
+}
+
+/* After the joint the mark needs no gap of its own before it. */
+.command-palette__joint + .command-palette__tab-status {
+  margin-left: 0;
 }
 
 .command-palette__type {

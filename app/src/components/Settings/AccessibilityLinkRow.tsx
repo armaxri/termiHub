@@ -1,9 +1,6 @@
-import { ChevronRight } from "lucide-react";
 import type { SettingsCategory } from "./settingsRegistry";
-import { Button } from "@/components/ui";
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import { useAppStore } from "@/store/appStore";
 import { SettingsField } from "./SettingsField";
+import { SettingsPageLink } from "./SettingsPageLink";
 
 interface AccessibilityLinkRowProps {
   /** The row label, e.g. "Text size". */
@@ -32,24 +29,19 @@ export function AccessibilityLinkRow({
   action,
   "data-testid": testId,
 }: AccessibilityLinkRowProps) {
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   return (
     <SettingsField
       label={label}
       hint={hint}
       hintTestId={`${testId}-hint`}
       actions={
-        <Button
-          variant="ghost"
-          size="sm"
-          className="accessibility-link-row__action"
-          onClick={() => openSettingsTab({ category })}
+        <SettingsPageLink
+          to={{ category }}
           aria-label={`${action}: ${label.toLowerCase()}`}
           data-testid={testId}
         >
           {action}
-          <ChevronRight size={ICON_SIZE.sm} aria-hidden="true" />
-        </Button>
+        </SettingsPageLink>
       }
     />
   );

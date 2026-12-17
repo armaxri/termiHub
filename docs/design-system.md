@@ -97,7 +97,7 @@ color alone.
 | `ResponsiveToolbar`                                                   | A toolbar that folds its secondary actions into one "…" menu when narrow                                                                                                                                                                   |
 | `TruncatedText`, `CutName`, `TwoLineName`, `UrlCut`, `BreakableToken` | Long names cut in the middle, URLs, and paths that wrap only at `/ \ - _ . : @`                                                                                                                                                            |
 | `EmptyState`, `SidebarEmptyState`                                     | Empty and loading states; the one first-use layout for sidebar areas                                                                                                                                                                       |
-| `Spinner`, `Progress`                                                 | Indeterminate and determinate progress                                                                                                                                                                                                     |
+| `Spinner`, `Progress`                                                 | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                       |
 | `TreeRow`, `SidebarListItem`, `rowClassName`                          | Sidebar and list rows: `TreeRow` for trees, `SidebarListItem` (`selected`, `active`) for flat lists. Both take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
 | `StatusDot`, `Chip`                                                   | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                     |
 | `ContentOverlay`, `ConnectProgress`                                   | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                      |
@@ -168,6 +168,19 @@ draws its own gutter scrollbar with the same tokens, because in horizontal-scrol
 widened `.xterm` element would drift. A strip that scrolls sideways under its own controls (the tab
 bar) uses `.scrollbar-hidden` and is scrolled with the wheel, the keyboard and its "N more" list.
 
+## Bars
+
+`Progress` (`ui/Progress.tsx`) draws every bar in the app: transfer and setup progress
+(`kind="progress"`, ARIA `progressbar`, indeterminate when the total is unknown) and readings
+within a range such as the monitoring menu's usage and per-core CPU bars (`kind="meter"`, ARIA
+`meter`, `orientation="vertical"` for the per-core bars). Its track is `--bg-tertiary` with a 1px
+`--border-input` boundary, which reaches 3:1 on every surface a bar sits on in every built-in
+theme, so a low value still reads as part of a whole. The fill colour is a `tone`: `accent`,
+`success`, `warning` or `critical`; a legend swatch takes the same colour with
+`progressToneClass(tone)`. A call site sets only the bar's size with a class, never its colours.
+`themes/barTrackContrast.test.ts` grades the track and fills, and
+`components/ui/oneBar.guard.test.ts` fails when a component draws a bar of its own.
+
 ## Motion
 
 Dialogs and toasts share one enter (fade and a small rise) and exit, timed with the
@@ -176,6 +189,26 @@ Dialogs and toasts share one enter (fade and a small rise) and exit, timed with 
 blocks to also answer to `data-reduce-motion` on `<html>`, and `usePrefersReducedMotion()` reads the
 same attribute. Essential spinners (`.motion-essential-spinner`, used by `Spinner`) stand still
 under reduced motion, beside a text label that carries the progress.
+
+## Icons
+
+One glyph means one thing. A connection type's glyph is how a user tells an SSH row from a local
+one at a glance, so it is drawn only for that type. `TYPE_ICONS` in `utils/connectionIcons.tsx`
+owns the type glyphs; a surface that shows a type draws `ConnectionIcon` or `ConnectionTypeIcon`.
+Generic meanings take their glyph from `MEANING_ICONS` in `utils/meaningIcons.ts`, never a direct
+import of a type's glyph.
+
+| Meaning                                                            | Glyph (lucide)                                   | Owner                    |
+| ------------------------------------------------------------------ | ------------------------------------------------ | ------------------------ |
+| SSH connection                                                     | `square-terminal`                                | `TYPE_ICONS.ssh`         |
+| Local shell connection                                             | `terminal` (`>_`)                                | `TYPE_ICONS.local`       |
+| Serial · Telnet · Docker                                           | `cable` · `router` · `container`                 | `TYPE_ICONS`             |
+| VNC · RDP · WSL · agent                                            | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`             |
+| A terminal: Settings ▸ Terminal, New/Show terminal, exited process | `panel-bottom`                                   | `MEANING_ICONS.terminal` |
+| A palette command without its own glyph                            | `chevrons-right`                                 | `MEANING_ICONS.command`  |
+
+`utils/meaningIcons.guard.test.ts` fails when a production file imports the SSH, serial, Telnet,
+Docker, VNC or RDP glyph outside the type map and that type's own surfaces.
 
 ## Token discipline
 
@@ -301,6 +334,13 @@ Every sidebar view stacks the same parts in the same order (#7904):
   Never put a `Button` straight into a `SettingsField` or build a button strip by hand;
   `settingsRowActions.guard.test.ts` enforces it. A settings list's add action sits beside the
   section title (`settings-panel__section-header`).
+- A Settings page points to another Settings page through one component, `SettingsPageLink`
+  (#8077): a `link` button in the link colour with a trailing chevron that opens the page via
+  `openSettingsTab`. It is the link in a "… is set under X" line (`settings-panel__link-line`),
+  the action of an Accessibility row for a setting that lives elsewhere, and the action of a row
+  whose only job is to go to another page (Passwords and Import & migration ▸ Backup & restore).
+  Never call `openSettingsTab` from a page's own button; `settingsPageLink.guard.test.ts`
+  enforces it.
 - Inline row actions use one reveal (#7915), drawn by `ui/row.css`: the row takes
   `rowClassName({ reveal: true })`, each action group `rowActionsClassName()`. The actions are
   hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This

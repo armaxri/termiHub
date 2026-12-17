@@ -4,6 +4,7 @@
  * table test.
  */
 import { z } from "zod";
+import { stillNeededText } from "@/components/ui/stillNeeded";
 import { t, tf } from "@/i18n/catalog";
 import { DEFAULT_PORTS, type EmbeddedServerConfig, type ServerType } from "@/types/embeddedServer";
 import { hostChoice, type HostChoice } from "@/utils/hostChoice";
@@ -179,8 +180,8 @@ export function missingText(errors: Readonly<Record<string, string | undefined>>
     errors["username"] && t("server.editor.missing.username"),
     errors["password"] && t("server.editor.missing.password"),
     errors["name"] && t("server.editor.missing.name"),
-  ].filter(Boolean);
-  return tf("server.editor.missing", { fields: fields.join(", ") });
+  ].filter((f): f is string => Boolean(f));
+  return stillNeededText(fields);
 }
 
 /**

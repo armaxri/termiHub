@@ -86,6 +86,7 @@ const chosen = (what: "connect" | "skip") =>
   query(`schedule-editor-closed-${what}`)!.getAttribute("aria-checked") === "true";
 const summary = () =>
   [...query("schedule-editor-summary")!.children].map((line) => line.textContent);
+const stillNeeded = () => query("schedule-editor-still-needed")?.textContent ?? null;
 
 function render(props: {
   enabled?: boolean;
@@ -144,14 +145,38 @@ describe("ScheduleEditorDialog", () => {
     const save = () => query("schedule-editor-save") as HTMLButtonElement;
     expect(save().getAttribute("aria-disabled")).toBeNull();
     expect(save().disabled).toBe(false);
-    expect(summary()[0]).toBe(
-      "To save: give it a name, choose a connection and choose what happens if a connection is closed."
+    // The shared line of every editor (#8085), in the summary.
+    expect(stillNeeded()).toBe(
+      "Still needed: a name, a connection, what happens if a connection is closed"
     );
+    expect(summary()).toEqual([stillNeeded()]);
     setInput("schedule-editor-name", "Nightly");
     act(() => query("schedule-editor-connection-c2")!.click());
-    expect(summary()[0]).toBe("To save: choose what happens if a connection is closed.");
+    expect(stillNeeded()).toBe("Still needed: what happens if a connection is closed");
     choose("skip");
-    expect(summary().join()).not.toContain("To save");
+    expect(query("schedule-editor-still-needed")).toBeNull();
+    expect(summary().join()).not.toContain("Still needed");
+  });
+
+  it("links each missing field to it (#8085)", async () => {
+    render({});
+    const link = (key: string) =>
+      query(`schedule-editor-still-needed-${key}`) as HTMLButtonElement | null;
+    expect(link("name")!.textContent).toBe("a name");
+    act(() => link("ifClosed")!.click());
+    expect(document.activeElement).toBe(query("schedule-editor-closed-connect"));
+    // Following a link shows the errors, as Save would.
+    expect(query("schedule-editor-dialog")!.textContent).toContain(
+      "Choose what to do with a closed connection."
+    );
+    act(() => link("connectionIds")!.click());
+    expect(document.activeElement).toBe(query("schedule-editor-connections"));
+    act(() => link("name")!.click());
+    expect(document.activeElement).toBe(query("schedule-editor-name"));
+    await everyMinutes();
+    setInput("schedule-editor-every", "0");
+    act(() => link("when")!.click());
+    expect(document.activeElement).toBe(query("schedule-editor-every"));
   });
 
   it("saves to be switched on, when it would run", async () => {
@@ -392,7 +417,7 @@ describe("ScheduleEditorDialog", () => {
       act(() => query("schedule-editor-connection-c1")!.click());
       const save = query("schedule-editor-save")!;
       expect(query("schedule-editor-save-on")).toBeNull();
-      expect(summary()[0]).toBe("To save: choose a connection that still exists.");
+      expect(stillNeeded()).toBe("Still needed: a connection that still exists");
       expect(query("schedule-editor-dialog")!.textContent).toContain(
         "All chosen connections were deleted. Pick another one."
       );

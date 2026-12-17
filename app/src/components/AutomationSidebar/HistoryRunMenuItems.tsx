@@ -1,4 +1,5 @@
-import { ChevronRight, Play, SquareTerminal } from "lucide-react";
+import { ChevronRight, Play } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { EditMenuItem, MenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAutomationEditor } from "@/components/AutomationEditor";
@@ -73,7 +74,7 @@ export function HistoryRunMenuItems({ run, expanded, onToggle }: HistoryRunMenuI
       ) : null}
       {terminalOpen && run.tabId !== undefined ? (
         <MenuItem
-          icon={<SquareTerminal size={ICON_SIZE.sm} />}
+          icon={<MEANING_ICONS.terminal size={ICON_SIZE.sm} />}
           onSelect={() => showTerminal(run.tabId ?? "")}
           data-testid={`automation-run-menu-show-${run.id}`}
         >

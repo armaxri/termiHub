@@ -1,9 +1,9 @@
 import { registeredDefaultState } from "./settingDefaultRules";
 import { AppSettings } from "@/types/connection";
-import { Button, Input, Toggle } from "@/components/ui";
-import { useAppStore } from "@/store/appStore";
+import { Input, Toggle } from "@/components/ui";
 import { KeyPathInput } from "./KeyPathInput";
 import { SettingsField } from "./SettingsField";
+import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import type { SettingsUpdate } from "./GeneralSettings";
 
@@ -35,7 +35,6 @@ export function ConnectionDefaultsSettings({
   visibleFields,
 }: ConnectionDefaultsSettingsProps) {
   const show = (field: string) => !visibleFields || visibleFields.has(field);
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
 
   return (
     <div data-testid="connection-defaults-settings">
@@ -99,14 +98,12 @@ export function ConnectionDefaultsSettings({
           {show("defaultX11Forwarding") && (
             <p className="settings-panel__description settings-panel__link-line">
               termiHub can start an X server for these windows.
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => openSettingsTab({ category: "x-server" })}
+              <SettingsPageLink
+                to={{ category: "x-server" }}
                 data-testid="settings-default-x11-xserver-link"
               >
                 X server settings
-              </Button>
+              </SettingsPageLink>
             </p>
           )}
         </div>

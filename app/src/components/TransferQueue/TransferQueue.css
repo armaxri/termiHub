@@ -129,19 +129,6 @@
   min-width: 60px;
 }
 
-.transfer-row__bar--paused .ui-progress__fill {
-  background: var(--state-connecting);
-}
-
-.transfer-row__bar--completed .ui-progress__fill {
-  background: var(--state-connected);
-}
-
-.transfer-row__bar--failed .ui-progress__fill,
-.transfer-row__bar--cancelled .ui-progress__fill {
-  background: var(--state-disconnected);
-}
-
 .transfer-row__pct {
   flex: 0 0 38px;
   text-align: right;

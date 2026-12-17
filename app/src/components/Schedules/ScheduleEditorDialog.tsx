@@ -9,6 +9,7 @@ import {
   BreakableToken,
   Button,
   Field,
+  InlineStatus,
   Input,
   Modal,
   ModalClose,
@@ -16,6 +17,7 @@ import {
   RadioGroup,
   Select,
 } from "@/components/ui";
+import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
 import type { SavedConnection } from "@/types/connection";
 import type { Automation } from "@/types/generated/Automation";
 import type { ScheduleAction, ScheduleInput } from "@/types/schedule";
@@ -35,7 +37,12 @@ import {
   TARGET_OPTIONS,
 } from "./scheduleEditorOptions";
 import { ScheduleConnectionPicker } from "./ScheduleConnectionPicker";
-import { needsNewConfirmation, scheduleSummary } from "./scheduleSummary";
+import {
+  needsNewConfirmation,
+  scheduleStillNeeded,
+  scheduleSummary,
+  STILL_NEEDED_KEY,
+} from "./scheduleSummary";
 import { useNextRun, type PreviewNextRun } from "./useNextRun";
 import {
   blankScheduleForm,
@@ -92,13 +99,19 @@ export interface ScheduleEditorDialogProps {
   backLabel?: string;
 }
 
-/** What is still to be given before it can be saved, in words. */
-function missingParts(errors: Partial<Record<keyof ScheduleFormValues, string>>): string[] {
-  const parts = (
-    ["name", "automationId", "connectionIds", "groupId", "ifClosed", "days", "description"] as const
-  ).flatMap((field) => (errors[field] ? [t(`schedule.missing.${field}`)] : []));
-  return errors.everyMinutes || errors.time ? [...parts, t("schedule.missing.when")] : parts;
-}
+/** The field a link of the still-needed line focuses (#8085), by its key. */
+const STILL_NEEDED_TARGET: Record<string, string> = {
+  name: "#schedule-editor-name",
+  automationId: "#schedule-editor-automation",
+  [STILL_NEEDED_KEY.pick]: "#schedule-editor-automation",
+  connectionIds: "#schedule-editor-connections",
+  [STILL_NEEDED_KEY.targets]: "#schedule-editor-connections",
+  groupId: "#schedule-editor-group",
+  ifClosed: '[data-testid="schedule-editor-closed"] [role="radio"]',
+  [STILL_NEEDED_KEY.when]: "#schedule-editor-every, #schedule-editor-time",
+  days: '[data-testid^="schedule-editor-day-"]',
+  description: "#schedule-editor-description",
+};
 
 /**
  * Create/edit a schedule: which automation to run (one picker,
@@ -231,21 +244,26 @@ export function ScheduleEditorDialog({
   const targetsRefused = noneLeft && current.targets !== schedule?.targets;
 
   const next = useNextRun(open ? ruleOf(watched) : null, previewNextRun);
+  const stillNeeded = scheduleStillNeeded({ errors: allErrors, pickRefused, targetsRefused });
   const summary = scheduleSummary({
     next,
     rule: ruleOf(watched),
     targets: targetNames,
     cannotRun: cannotRun !== null,
-    missing: [
-      ...missingParts(allErrors),
-      ...(pickRefused ? [t("schedule.missing.pick")] : []),
-      ...(targetsRefused ? [t("schedule.missing.targets")] : []),
-    ],
+    incomplete: stillNeeded.length > 0,
     ifClosed: watched.ifClosed,
     isOn: schedule !== null && enabled,
     switchesOff: schedule !== null && enabled && needsNewConfirmation(schedule, current),
     paused,
   });
+
+  /** A link of the still-needed line: show the errors, then go to its field. */
+  const goToStillNeeded = (key: string) => {
+    revealAndFocus();
+    const field = document.querySelector<HTMLElement>(STILL_NEEDED_TARGET[key] ?? "");
+    field?.scrollIntoView?.({ block: "nearest" });
+    field?.focus();
+  };
 
   const handleSave = (switchOn: boolean) => {
     // Save stays enabled while invalid: activating it then points at the problem
@@ -297,6 +315,21 @@ export function ScheduleEditorDialog({
             {summary.map((line) => (
               <BreakableToken key={line} text={line} />
             ))}
+            {/* What is still missing: the same line, wording and links as every
+                other editor (#8085). */}
+            {stillNeeded.length > 0 ? (
+              <InlineStatus
+                kind="info"
+                message={
+                  <StillNeededMessage
+                    fields={stillNeeded}
+                    onGoToField={goToStillNeeded}
+                    testIdPrefix="schedule-editor-still-needed-"
+                  />
+                }
+                testId="schedule-editor-still-needed"
+              />
+            ) : null}
           </div>
           {/* Routed through the Modal so a dirty form asks first. */}
           <ModalClose>
