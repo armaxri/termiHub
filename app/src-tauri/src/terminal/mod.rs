@@ -16,6 +16,7 @@ mod agent_setup_source_policy;
 mod agent_setup_target;
 mod agent_setup_windows;
 pub mod agent_update_auth;
+pub(crate) mod agent_update_trust;
 pub mod backend;
 pub mod jsonrpc;
 pub mod output_route;

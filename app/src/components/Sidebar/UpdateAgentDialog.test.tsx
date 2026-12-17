@@ -8,6 +8,7 @@ import * as api from "@/services/api";
 import { toast } from "@/components/ui/Toast";
 import { recordToastCalls } from "@/test/inlineStatusProbe";
 import { useAppStore } from "@/store/appStore";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
@@ -382,13 +383,20 @@ describe("UpdateAgentDialog", () => {
 
   describe("result message (#6718)", () => {
     /** The dialog under a parent that really closes it, as the agent row does. */
-    function Host() {
+    function Host({ onSetupAgent }: { onSetupAgent?: () => void }) {
       const [open, setOpen] = useState(true);
-      return <UpdateAgentDialog {...baseProps()} open={open} onOpenChange={setOpen} />;
+      return (
+        <UpdateAgentDialog
+          {...baseProps()}
+          open={open}
+          onOpenChange={setOpen}
+          onSetupAgent={onSetupAgent}
+        />
+      );
     }
 
-    async function confirm() {
-      render(<Host />);
+    async function confirm(props: { onSetupAgent?: () => void } = {}) {
+      render(<Host {...props} />);
       await act(async () => {
         (document.querySelector('[data-testid="update-agent-confirm"]') as HTMLElement).click();
       });
@@ -455,19 +463,70 @@ describe("UpdateAgentDialog", () => {
       expect(document.querySelector('[data-testid="update-agent-dialog"]')).toBeNull();
       expect(calls).toEqual([
         {
-          message: "A root service from an earlier setup is still on prod-server-1",
+          message: "A root service from an earlier setup is still running on prod-server-1",
           inline: false,
         },
       ]);
       const opts = vi.mocked(toast.info).mock.calls[0][1];
       expect(opts?.description).toBe(
-        "Run Set up agent again to remove it. It asks for your sudo password."
+        "It runs the agent as root. Set up agent removes it and asks for your sudo password."
       );
       expect(opts?.details).toEqual([`Or remove it as root: ${LEGACY_COMMAND}`]);
       expect(opts?.duration).toBe(Infinity);
       expect(opts?.testId).toBe("update-agent-legacy-service-agent-1");
       // The update itself still succeeded.
       expect(toast.success).toHaveBeenCalledWith("Updated the agent on prod-server-1 to v0.3.0.");
+    });
+
+    /** The options of the legacy service note raised by an update that left it. */
+    async function legacyNoteOptions(props: { onSetupAgent?: () => void } = {}) {
+      mockedUpdateAgent.mockResolvedValue({
+        kind: "deployed",
+        success: true,
+        installedVersion: "0.3.0",
+        legacyServiceCommand: LEGACY_COMMAND,
+      });
+      await confirm(props);
+      const opts = vi.mocked(toast.info).mock.calls[0][1];
+      expect(opts).toBeDefined();
+      return opts!;
+    }
+
+    it("offers Set up agent on the legacy root service note (#7821)", async () => {
+      const onSetupAgent = vi.fn();
+      const opts = await legacyNoteOptions({ onSetupAgent });
+      expect(opts.action?.label).toBe("Set up agent…");
+      expect(opts.action?.testId).toBe("update-agent-legacy-service-agent-1-setup");
+      opts.action?.onClick();
+      expect(onSetupAgent).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers no Set up agent button without a way to open it (#7821)", async () => {
+      const opts = await legacyNoteOptions();
+      expect(opts.action).toBeUndefined();
+    });
+
+    it("copies the manual root command from the legacy service note (#7821)", async () => {
+      const opts = await legacyNoteOptions();
+      expect(opts.cancel?.label).toBe("Copy command");
+      expect(opts.cancel?.testId).toBe("update-agent-legacy-service-agent-1-copy");
+      await act(async () => {
+        opts.cancel?.onClick();
+      });
+      expect(vi.mocked(writeText)).toHaveBeenCalledWith(LEGACY_COMMAND);
+      expect(toast.success).toHaveBeenCalledWith("Root command copied to clipboard");
+    });
+
+    it("says when the root command could not be copied (#7821)", async () => {
+      const opts = await legacyNoteOptions();
+      vi.mocked(writeText).mockRejectedValueOnce(new Error("clipboard unavailable"));
+      await act(async () => {
+        opts.cancel?.onClick();
+      });
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringMatching(/^Couldn't copy the root command — .*clipboard unavailable/)
+      );
+      expect(toast.success).not.toHaveBeenCalledWith("Root command copied to clipboard");
     });
 
     it("says nothing about a legacy service the update removed (#7774)", async () => {
@@ -489,7 +548,7 @@ describe("UpdateAgentDialog", () => {
         (document.querySelector('[data-testid="update-agent-cancel"]') as HTMLElement).click();
       });
       expect(toast.info).toHaveBeenCalledWith(
-        "A root service from an earlier setup is still on prod-server-1",
+        "A root service from an earlier setup is still running on prod-server-1",
         expect.objectContaining({ id: "agent-legacy-service-agent-1" })
       );
     });

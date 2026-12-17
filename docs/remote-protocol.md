@@ -660,6 +660,7 @@ A serial session whose port ModemManager may open adds `"serial_advisory": { "po
 | `busy`                 | The target is held by another application (e.g. a serial port)                              |
 | `auth_failed`          | The server rejected the credentials                                                         |
 | `host_key_untrusted`   | Unattended only: the host key is not already trusted                                        |
+| `host_key_revoked`     | The host key is marked `@revoked` in `known_hosts`; refused without a prompt                |
 | `interaction_required` | Unattended only: a one-time code, a password or a key passphrase would have to be asked for |
 | `refused`              | The host refused the TCP connection: nothing listens on that port                           |
 | `unreachable`          | No route to the host or its network: it is offline, or a VPN / network link is down         |

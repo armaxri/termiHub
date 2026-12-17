@@ -178,6 +178,7 @@ fn agent_start_cause(error: &TerminalError) -> Option<ServiceCause> {
             Some(ServiceCause::SignInRefused)
         }
         C::HostKeyUntrusted => Some(ServiceCause::HostKeyUntrusted),
+        C::HostKeyRevoked => Some(ServiceCause::HostKeyRevoked),
         C::Timeout => Some(ServiceCause::ServerSilent),
         C::Refused | C::Unreachable | C::Dns => Some(ServiceCause::Connection),
         _ => None,

@@ -163,6 +163,12 @@ export interface ConnectFailureActionsProps {
    */
   retrySecondary?: boolean;
   /**
+   * Show Edit connection as the primary action: the screen offers no Retry,
+   * and editing the host or port is the only fix in reach (a host key revoked
+   * in known_hosts, #7818).
+   */
+  editPrimary?: boolean;
+  /**
    * Actions that follow Retry and come before Edit connection, as on a
    * terminal's failure screen: the network step (Ping host, Look up host,
    * #6833). Retry stays first, so it is the one that takes focus (#7113).
@@ -181,6 +187,7 @@ export function ConnectFailureActions({
   onClose,
   testIds,
   retrySecondary = false,
+  editPrimary = false,
   afterRetry,
 }: ConnectFailureActionsProps) {
   return (
@@ -200,7 +207,7 @@ export function ConnectFailureActions({
       {onEdit && (
         <Button
           size="sm"
-          variant="secondary"
+          variant={editPrimary ? "primary" : "secondary"}
           icon={<Pencil size={ICON_SIZE.sm} />}
           onClick={onEdit}
           data-testid={testIds.edit}

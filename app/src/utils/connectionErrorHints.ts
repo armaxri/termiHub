@@ -66,6 +66,7 @@ export type ConnectionErrorKind =
   | "unreachable"
   | "dns"
   | "host-key-rejected"
+  | "host-key-revoked"
   | "not-running"
   | "runtime-unavailable"
   | "key-unusable"
@@ -96,6 +97,9 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   // RDP server's certificate — in the trust prompt (#5185, #6590); an
   // unattended refusal never opens a tab.
   host_key_untrusted: "host-key-rejected",
+  // A host key marked `@revoked` in known_hosts, refused without a prompt
+  // (#7818): not the user's reject, and no review of the key can help.
+  host_key_revoked: "host-key-revoked",
   // A stopped attach target, and an unreachable Docker / Podman (#6588).
   not_running: "not-running",
   runtime_unavailable: "runtime-unavailable",
@@ -126,9 +130,13 @@ export function isNetworkErrorKind(kind: ConnectionErrorKind): boolean {
 
 /**
  * Failure kinds a retry can never fix, so the failure screen offers no
- * **Retry** (#6590): a missing or damaged RDP helper needs a reinstall.
+ * **Retry** (#6590): a missing or damaged RDP helper needs a reinstall, and a
+ * host key revoked in known_hosts is refused on every attempt (#7818).
  */
-const NOT_RETRYABLE_KINDS: ReadonlySet<ConnectionErrorKind> = new Set(["helper-unavailable"]);
+const NOT_RETRYABLE_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
+  "helper-unavailable",
+  "host-key-revoked",
+]);
 
 /** Whether the failure screen hides **Retry** for `kind` (#6590). */
 export function isRetryableErrorKind(kind: ConnectionErrorKind): boolean {
@@ -196,6 +204,9 @@ const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   "tls-failed",
   "helper-unavailable",
   "security-unsupported",
+  // The hint says what a revoked key means and what to do; the backend's
+  // sentence stays behind Details (#7818).
+  "host-key-revoked",
 ]);
 
 /**
@@ -272,6 +283,8 @@ export function connectionErrorHeading(
       return rejectsCertificate(family)
         ? t("connection.heading.certificateRejected")
         : t("connection.heading.hostKeyRejected");
+    case "host-key-revoked":
+      return t("connection.heading.hostKeyRevoked");
     // Only the container backend raises these today (#6588).
     case "not-running":
       return t("connection.heading.notRunning");
@@ -623,6 +636,11 @@ export function connectionErrorHint(
       if (rejectsCertificate(family)) return { text: t("connection.hint.certificateRejected") };
       return family === "ssh" || family === "unknown"
         ? { text: t("connection.hint.hostKeyRejected") }
+        : null;
+    case "host-key-revoked":
+      // Only an SSH host key is checked against known_hosts (#7818).
+      return family === "ssh" || family === "unknown"
+        ? { text: t("connection.hint.hostKeyRevoked") }
         : null;
     case "not-running":
       // A stopped container attached to by name (#6588); the failure screen

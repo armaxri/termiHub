@@ -60,4 +60,13 @@ describe("InlineStatus (#5859)", () => {
     expect(line().textContent).toBe("Host not found");
     expect(line().querySelector("svg")).not.toBeNull();
   });
+
+  it("can be an alert for a failure the user has to notice (#7822)", () => {
+    act(() =>
+      root.render(<InlineStatus kind="error" role="alert" message="Failed" testId="status" />)
+    );
+    expect(line().getAttribute("role")).toBe("alert");
+    expect(line().hasAttribute("aria-live")).toBe(false);
+    expect(line().getAttribute("data-kind")).toBe("error");
+  });
 });

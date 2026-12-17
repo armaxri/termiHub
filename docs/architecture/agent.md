@@ -266,8 +266,14 @@ sequenceDiagram
   under the build's signature policy and uploads the same bytes, so a file swapped after
   resolution is refused. A local file is verified when a `.sig` sidecar next to it verifies; a
   sidecar that does not verify refuses the file. An install from unverified bytes stores
-  `unverifiedInstall` on the saved agent, which the agent row shows as an "Unverified" badge; a
-  verified setup, or a desktop update in a release build, clears it.
+  `unverifiedInstall` on the saved agent, which the agent row shows as an "Unverified" badge.
+  Every install of a signature-verified agent clears it
+  (`app/src-tauri/src/terminal/agent_update_trust.rs`): a verified setup; a desktop update whose
+  pushed bytes a trusted key verified, at once when it installed, or when the agent next connects
+  running that version when it deferred the update; and a self-update the agent staged, when it
+  next connects running the staged version. An unsigned dev-build update keeps the badge. The
+  pending versions are kept in memory only, so after a desktop restart the badge stays until the
+  next verified install.
 - **Deferred update**: the pending update is recorded in `state.json` and applied when the last
   session closes; the swap re-execs the agent (Unix) while the session daemons keep running.
 - The optional self-update (`crates/agent/src/update/github.rs`, off unless the agent's

@@ -222,23 +222,26 @@ fn signature_policy(require_verified: bool) -> SignaturePolicy {
 /// tolerates only a *missing* signature. Callers that re-read the binary before
 /// deploying (the coordinated push) pass the digest of the bytes they actually
 /// upload, so a file swapped after resolution is still caught.
+///
+/// Returns the verdict, so a caller can tell a verified binary from an unsigned
+/// one a dev build let through (#7810).
 pub fn verify_signature_for_digest(
     binary_path: &Path,
     digest_hex: &str,
     policy: &SignaturePolicy,
-) -> Result<()> {
+) -> Result<SignatureVerdict> {
     let signature = read_signature_sidecar(binary_path);
     match policy.verify(digest_hex, signature.as_deref()) {
         Ok(SignatureVerdict::Verified) => {
             debug!("Agent binary signature verified: {}", binary_path.display());
-            Ok(())
+            Ok(SignatureVerdict::Verified)
         }
         Ok(SignatureVerdict::UnsignedDevBuild) => {
             warn!(
                 "No signature sidecar for {} — deploying an unsigned agent binary (dev build only)",
                 binary_path.display()
             );
-            Ok(())
+            Ok(SignatureVerdict::UnsignedDevBuild)
         }
         Err(e) => bail!(
             "Signature verification failed for {}: {e}. Refusing to deploy this agent binary.",
@@ -256,8 +259,12 @@ pub fn deploy_signature_policy(version: &str) -> SignaturePolicy {
 
 /// Re-verify the signature over the exact bytes a deploy path is about to
 /// upload (read after resolution), closing the window in which the resolved file
-/// could be swapped between verification and upload.
-pub fn verify_deploy_bytes(binary_path: &Path, bytes: &[u8], version: &str) -> Result<()> {
+/// could be swapped between verification and upload. Returns the verdict.
+pub fn verify_deploy_bytes(
+    binary_path: &Path,
+    bytes: &[u8],
+    version: &str,
+) -> Result<SignatureVerdict> {
     verify_signature_for_digest(
         binary_path,
         &sha256_hex_of_bytes(bytes),
@@ -269,7 +276,7 @@ pub fn verify_deploy_bytes(binary_path: &Path, bytes: &[u8], version: &str) -> R
 /// on-disk bytes. See [`verify_signature_for_digest`].
 fn verify_adjacent_signature(binary_path: &Path, policy: &SignaturePolicy) -> Result<()> {
     let digest = file_sha256_hex(binary_path)?;
-    verify_signature_for_digest(binary_path, &digest, policy)
+    verify_signature_for_digest(binary_path, &digest, policy).map(|_| ())
 }
 
 /// Verify a resolved binary before it may be deployed: the `.sha256` checksum
@@ -1657,12 +1664,31 @@ mod tests {
     #[test]
     fn signature_is_checked_over_the_deployed_bytes() {
         let (_tmp, bin) = resolved_entry(Some(&sig_of_abc()));
-        verify_signature_for_digest(&bin, SHA256_OF_ABC, &release_policy()).unwrap();
+        assert_eq!(
+            verify_signature_for_digest(&bin, SHA256_OF_ABC, &release_policy()).unwrap(),
+            SignatureVerdict::Verified
+        );
         // The file on disk still verifies, but the bytes about to be uploaded
         // were swapped after resolution — refused.
         assert!(
             verify_signature_for_digest(&bin, &sha256_hex_of_bytes(b"abd"), &release_policy())
                 .is_err()
+        );
+    }
+
+    /// A dev build reports whether the bytes it lets through were signed, so a
+    /// verified dev update can clear the unverified-agent mark (#7810).
+    #[test]
+    fn a_dev_policy_reports_signed_and_unsigned_verdicts() {
+        let (_tmp, signed) = resolved_entry(Some(&sig_of_abc()));
+        assert_eq!(
+            verify_signature_for_digest(&signed, SHA256_OF_ABC, &dev_policy()).unwrap(),
+            SignatureVerdict::Verified
+        );
+        let (_tmp2, unsigned) = resolved_entry(None);
+        assert_eq!(
+            verify_signature_for_digest(&unsigned, SHA256_OF_ABC, &dev_policy()).unwrap(),
+            SignatureVerdict::UnsignedDevBuild
         );
     }
 

@@ -155,6 +155,10 @@ pub enum IpcErrorCode {
     /// server's host key is not already trusted. Nothing was rejected, so
     /// nothing stored may be discarded.
     HostKeyUntrusted,
+    /// The server's host key is marked `@revoked` in `known_hosts`, from a
+    /// core `ConnectFailureKind::HostKeyRevoked` (#7818). Refused without a
+    /// prompt; no retry or review of the key can get past it.
+    HostKeyRevoked,
     /// An unattended connect (#3527) was refused because the server asked for
     /// interactive input (a keyboard-interactive / one-time-code round).
     InteractionRequired,
@@ -295,6 +299,7 @@ impl IpcErrorCode {
             // `auth_failed` category as a direct one.
             K::AuthFailed => Self::AuthFailed,
             K::HostKeyUntrusted => Self::HostKeyUntrusted,
+            K::HostKeyRevoked => Self::HostKeyRevoked,
             K::InteractionRequired => Self::InteractionRequired,
             K::Refused => Self::Refused,
             // A typed no-route failure is the same `unreachable` category the
@@ -858,6 +863,11 @@ mod tests {
                 K::HostKeyUntrusted,
                 IpcErrorCode::HostKeyUntrusted,
                 "host_key_untrusted",
+            ),
+            (
+                K::HostKeyRevoked,
+                IpcErrorCode::HostKeyRevoked,
+                "host_key_revoked",
             ),
             (
                 K::InteractionRequired,

@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { resolveUiLocale } from "@/utils/locale";
 import type { SessionListingMore } from "@/store/slices/fileBrowsersSlice";
-import { FileBrowserMoreEntries } from "./FileBrowserMoreEntries";
+import { FileBrowserMoreEntries, type FileBrowserListingCounts } from "./FileBrowserMoreEntries";
 
 function more(overrides: Partial<SessionListingMore> = {}): SessionListingMore {
   return {
@@ -20,13 +20,22 @@ function more(overrides: Partial<SessionListingMore> = {}): SessionListingMore {
 let container: HTMLDivElement;
 let root: Root;
 
-function render(path: string, shownCount: number): void {
-  act(() => root.render(<FileBrowserMoreEntries path={path} shownCount={shownCount} />));
+function counts(overrides: Partial<FileBrowserListingCounts> = {}): FileBrowserListingCounts {
+  return { loaded: 50000, hidden: 0, filterQuery: "", matches: 50000, ...overrides };
 }
+
+function render(path: string, loaded: number, extra: Partial<FileBrowserListingCounts> = {}): void {
+  act(() =>
+    root.render(<FileBrowserMoreEntries path={path} counts={counts({ loaded, ...extra })} />)
+  );
+}
+
+const n = (value: number) => value.toLocaleString(resolveUiLocale());
+const PARTIAL = "Sort and filter cover only the loaded entries.";
 
 const byTestId = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-describe("FileBrowserMoreEntries (#7747)", () => {
+describe("FileBrowserMoreEntries (#7747, #7822)", () => {
   const loadMoreSession = vi.fn(() => Promise.resolve());
 
   afterEach(() => {
@@ -46,11 +55,13 @@ describe("FileBrowserMoreEntries (#7747)", () => {
     });
   });
 
-  it("says only the first entries are shown and loads more on click", () => {
+  it("says only the first entries are loaded, that order is partial, and loads more", () => {
     render("/huge", 50000);
-    expect(byTestId("file-browser-more-text")?.textContent).toBe(
-      `Showing the first ${(50000).toLocaleString(resolveUiLocale())} entries. More are available.`
+    const text = byTestId("file-browser-more-text");
+    expect(text?.textContent).toBe(
+      `Loaded the first ${n(50000)} entries. More are available. ${PARTIAL}`
     );
+    expect(text?.getAttribute("role")).toBe("status");
     act(() => byTestId("file-browser-load-more")?.click());
     expect(loadMoreSession).toHaveBeenCalledTimes(1);
   });
@@ -63,11 +74,37 @@ describe("FileBrowserMoreEntries (#7747)", () => {
     expect(button.textContent).toContain("Loading…");
   });
 
-  it("shows a failed page's error with a Retry", () => {
+  it("counts the hidden entries among the loaded ones", () => {
+    render("/huge", 50000, { hidden: 1300, matches: 48700 });
+    expect(byTestId("file-browser-more-text")?.textContent).toBe(
+      `Loaded the first ${n(50000)} entries (${n(1300)} hidden). More are available. ${PARTIAL}`
+    );
+  });
+
+  it("counts the filter's matches within the loaded entries", () => {
+    render("/huge", 50000, { filterQuery: "log", matches: 12 });
+    expect(byTestId("file-browser-more-text")?.textContent).toBe(
+      `12 matches in the first ${n(50000)} entries. More are available. ${PARTIAL}`
+    );
+    render("/huge", 50000, { filterQuery: "app.log", matches: 1 });
+    expect(byTestId("file-browser-more-text")?.textContent).toBe(
+      `1 match in the first ${n(50000)} entries. More are available. ${PARTIAL}`
+    );
+  });
+
+  it("shows a failed page as an error alert with a Retry", () => {
     useAppStore.setState({ sessionListingMore: more({ error: "Couldn't open this folder." }) });
     render("/huge", 50000);
-    expect(byTestId("file-browser-more-text")?.textContent).toBe("Couldn't open this folder.");
-    expect(byTestId("file-browser-load-more")?.textContent).toContain("Retry");
+    const text = byTestId("file-browser-more-text");
+    expect(text?.textContent).toBe("Couldn't open this folder.");
+    expect(text?.getAttribute("role")).toBe("alert");
+    expect(text?.getAttribute("data-kind")).toBe("error");
+    expect(text?.querySelector("svg")).not.toBeNull();
+    expect(byTestId("file-browser-more")?.getAttribute("data-state")).toBe("error");
+    const retry = byTestId("file-browser-load-more");
+    expect(retry?.textContent).toContain("Retry");
+    act(() => retry?.click());
+    expect(loadMoreSession).toHaveBeenCalledTimes(1);
   });
 
   it("renders nothing for the whole folder, another folder or another session", () => {

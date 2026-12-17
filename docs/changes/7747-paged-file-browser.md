@@ -1,7 +1,7 @@
 ### Added
 
 - File browser: a folder with more than 50,000 entries opens again. Over SFTP and on
-  agent-hosted connections, the sidebar shows the first 50,000 entries with "Showing the first
+  agent-hosted connections, the sidebar shows the first 50,000 entries with "Loaded the first
   50,000 entries. More are available." and a **Load more** button that appends the next part
   (#7747). Copying such a folder, and the transfer view's panes, now list it in full instead of
   failing with "too many entries".

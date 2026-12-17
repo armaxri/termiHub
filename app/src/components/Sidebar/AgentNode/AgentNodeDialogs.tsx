@@ -61,6 +61,7 @@ export function AgentNodeDialogs({
     setupDialogOpen,
     setSetupDialogOpen,
     setupDialogMode,
+    openSetupDialog,
     connectionError,
     errorDialogOpen,
     setErrorDialogOpen,
@@ -118,6 +119,7 @@ export function AgentNodeDialogs({
           installedVersion={agentVersion ?? null}
           availableVersion={desktopVersion}
           otherHosts={updateDialog.otherHosts}
+          onSetupAgent={() => openSetupDialog("setup")}
           onUpdated={(result) => {
             // A host connected after the dialog opened: the guard refused the
             // plain update. Show the hosts so the next confirm forces it.

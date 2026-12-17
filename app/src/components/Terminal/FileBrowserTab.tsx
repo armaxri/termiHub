@@ -18,6 +18,7 @@ import {
   connectionErrorHint,
   connectionErrorKindFromCode,
   isNetworkErrorKind,
+  isRetryableErrorKind,
   isSelfExplainingErrorKind,
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
@@ -388,10 +389,15 @@ function FailureScreen({
   // remote desktops); like a network failure's OS detail (#5183), the
   // server's own words go behind "Details".
   const authFailure = phase === "failed" && failure.kind === "auth";
+  // A host key revoked in known_hosts is refused on every attempt (#7818):
+  // the hint says why, Retry is gone, and Edit connection leads.
+  const hostKeyRevoked = phase === "failed" && failure.kind === "host-key-revoked";
   const detailsOnly =
     phase === "failed" &&
     failure.message !== "" &&
-    (isNetworkErrorKind(failure.kind) || (authFailure && hint !== null));
+    (isNetworkErrorKind(failure.kind) ||
+      (authFailure && hint !== null) ||
+      (hostKeyRevoked && hint !== null));
   // After a rejected sign-in the fix is a new password, so "Update
   // credentials" is the primary, focused action and Retry is secondary.
   const authReentry = authFailure && reentry ? reentry : null;
@@ -423,10 +429,11 @@ function FailureScreen({
       }
       actions={
         <ConnectFailureActions
-          onRetry={onRetry}
+          onRetry={isRetryableErrorKind(failure.kind) ? onRetry : undefined}
           onEdit={phase === "aborted" ? undefined : onEdit}
           onClose={onClose}
           retrySecondary={authReentry !== null}
+          editPrimary={hostKeyRevoked}
           testIds={{
             retry: "file-browser-tab-retry",
             edit: "file-browser-tab-edit",

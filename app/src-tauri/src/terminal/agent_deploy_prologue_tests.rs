@@ -269,6 +269,7 @@ async fn staging_on_a_windows_host_uploads_nothing() {
             upload_path: None,
             expected_sha256: String::new(),
             signature: None,
+            signature_verified: false,
         }
     );
     assert!(requested(&requests).is_empty(), "nothing is resolved");
@@ -444,6 +445,69 @@ async fn update_shuts_the_agent_down_then_deploys() {
     );
     assert!(listed && shut_down);
     assert_eq!(installed(&state), Some(bytes));
+}
+
+/// Run [`update_agent_reporting_verdict`] for the local unsigned `binary`
+/// against a fresh fake host, forcing the prepared verdict to `force_verdict`
+/// when given (no test can sign with an embedded key).
+async fn update_reporting_verdict(
+    binary: PathBuf,
+    force_verdict: Option<SignatureVerdict>,
+) -> AgentUpdateOutcome {
+    let (port, _state) =
+        fake_host::listen(&[(DEFAULT_INSTALLED, fake_binary("0.8.0", 1024))]).await;
+    on_blocking(move || {
+        let config = config(port);
+        let deploy_config = AgentDeployConfig { remote_path: None };
+        let resolve = local_resolver(binary, Requests::default());
+        update_agent_reporting_verdict(
+            "agent-1",
+            true,
+            NEW_VERSION,
+            || Ok(Vec::new()),
+            || Ok(0),
+            || {
+                let mut prepared =
+                    prepare_deploy_with("agent-1", &config, &deploy_config, None, resolve)?;
+                if let Some(verdict) = force_verdict {
+                    prepared.verdict = verdict;
+                }
+                Ok(prepared)
+            },
+        )
+    })
+    .await
+    .expect("update")
+}
+
+/// The update reports the verdict over the bytes it installed (#7810): an
+/// unsigned dev binary is not verified; a verified one is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn update_reports_whether_a_trusted_key_verified_the_binary() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let binary = resolved_binary(&dir, &fake_binary(NEW_VERSION, BINARY_SIZE), None);
+
+    let unsigned = update_reporting_verdict(binary.clone(), None).await;
+    assert!(
+        matches!(
+            unsigned.result,
+            AgentDeployResult::Deployed { success: true, .. }
+        ),
+        "{:?}",
+        unsigned.result
+    );
+    assert!(!unsigned.signature_verified, "an unsigned dev binary");
+
+    let verified = update_reporting_verdict(binary, Some(SignatureVerdict::Verified)).await;
+    assert!(
+        matches!(
+            verified.result,
+            AgentDeployResult::Deployed { success: true, .. }
+        ),
+        "{:?}",
+        verified.result
+    );
+    assert!(verified.signature_verified);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
