@@ -625,11 +625,10 @@ function FileRow({
             onPaste={onPaste}
             hasClipboard={hasClipboard}
           />
+        ) : menu === "context" ? (
+          <FileMenuItems {...menuItemProps} testIdPrefix="context-file" />
         ) : (
-          <FileMenuItems
-            {...menuItemProps}
-            testIdPrefix={menu === "context" ? "context-file" : "file-menu"}
-          />
+          <FileMenuItems {...menuItemProps} testIdPrefix="file-menu" />
         )
       }
       menuLabel="File actions"
