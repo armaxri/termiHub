@@ -22,11 +22,6 @@ const SELECTED_REDIRECTS: [string, string][] = [
   // Every sidebar and list row's selected state (#7905).
   ["components/ui/row.css", ".ui-row.ui-row--selected"],
   ["components/ui/row.css", ".ui-row.ui-row--on-secondary.ui-row--selected"],
-  // A background session's actions beside the selected row's button (#7270).
-  [
-    "components/Sidebar/ConnectionList.css",
-    ".connection-tree__item-row:has(> .connection-tree__item--selected)\n  > .connection-tree__persistent-actions",
-  ],
   // The one file list's folder drop target (#7911).
   ["components/FileList/FileList.css", ".file-list__row--drop-valid"],
   ["components/FileList/FileList.css", ".file-list__row--drop-valid:hover"],

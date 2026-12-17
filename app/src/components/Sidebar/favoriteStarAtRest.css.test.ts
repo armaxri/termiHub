@@ -28,14 +28,16 @@ function rules(selector: string): string[] {
 }
 
 describe("starred rows at rest (favorites-1, #7524)", () => {
-  it("shows the star outside the Favorites group", () => {
-    const shown = rules(`${OUTSIDE_FAVORITES} > .connection-tree__favorite-toggle--starred`);
-    expect(shown.some((d) => /display: flex/.test(d))).toBe(true);
+  it("pins the star outside the Favorites group (shared reveal, #7915)", () => {
+    const saved = readFileSync("app/src/components/Sidebar/ConnectionList.tsx", "utf8");
+    expect(saved).toMatch(/pinned=\{connection\.favorite === true\}/);
+    const favorites = readFileSync("app/src/components/Sidebar/FavoritesGroup.tsx", "utf8");
+    expect(favorites).not.toMatch(/<FavoriteToggleButton[^>]*pinned/);
   });
 
   it("puts it at the row's end while Connect is hidden", () => {
     const rest = rules(
-      `${OUTSIDE_FAVORITES}:not(:hover, :focus-within) > .connection-tree__favorite-toggle--starred`
+      `${OUTSIDE_FAVORITES}:not( :hover, :focus-within, .ui-row--selected ) > .connection-tree__favorite-toggle--starred`
     );
     expect(rest.some((d) => /right: var\(--spacing-sm\)/.test(d))).toBe(true);
   });

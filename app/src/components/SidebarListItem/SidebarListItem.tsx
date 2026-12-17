@@ -2,7 +2,7 @@ import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { BreakableToken } from "../ui/BreakableToken";
 import { InlineRenameInput, type InlineRenameInputProps } from "../ui/InlineRenameInput";
 import { StatusDot } from "../ui/StatusDot";
-import { rowClassName } from "../ui/rowState";
+import { rowActionsClassName, rowClassName } from "../ui/rowState";
 import { Tooltip } from "../ui/Tooltip";
 import { MiddleCutText, TruncatedText } from "../ui/TruncatedText";
 import {
@@ -356,7 +356,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
     }, [hasActions, measure]);
 
     const classes = [
-      rowClassName({ selected, active }),
+      rowClassName({ selected, active, reveal: hasActions }),
       "sidebar-list-item",
       error ? "sidebar-list-item--error" : "",
       inFlow ? "sidebar-list-item--actions-visible" : "",
@@ -445,13 +445,13 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
           {nameEl}
           {rename ? null : nameSuffix}
           {rename ? null : hasPrimary ? (
-            <div className="sidebar-list-item__actions">
+            <div className={`sidebar-list-item__actions ${rowActionsClassName({ pinned: true })}`}>
               <span className="sidebar-list-item__primary" data-testid={primaryActionTestId}>
                 {primaryAction}
               </span>
               {actions != null && (
                 <span
-                  className="sidebar-list-item__more"
+                  className={`sidebar-list-item__more ${rowActionsClassName({ pinned: error })}`}
                   role="group"
                   aria-label={moreActionsLabel}
                   data-testid={moreActionsTestId}
@@ -461,7 +461,15 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
               )}
             </div>
           ) : (
-            actions != null && <div className="sidebar-list-item__actions">{actions}</div>
+            actions != null && (
+              <div
+                className={`sidebar-list-item__actions ${rowActionsClassName({
+                  pinned: error || actionsVisible,
+                })}`}
+              >
+                {actions}
+              </div>
+            )
           )}
         </div>
         {(shownDescription || details || stateLine) && (
