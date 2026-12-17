@@ -135,9 +135,8 @@ describe("ImportMigrationSettings", () => {
 
   function mobaxtermDescription(): string {
     return (
-      container.querySelector(
-        '[data-testid="import-migration-mobaxterm"] .settings-panel__description'
-      )?.textContent ?? ""
+      container.querySelector('[data-testid="import-migration-mobaxterm"] .import-migration__line')
+        ?.textContent ?? ""
     );
   }
 
