@@ -341,9 +341,20 @@ class TestVncJpegPassThrough(_VncSuite):
         assert self.driver.get_attribute(self.CANVAS, "data-jpeg-fallback") is None, (
             "the canvas fell back to RGBA: a JPEG rect failed to decode"
         )
-        # The plain background is untouched by the JPEG path.
-        grey = self.sample_framebuffer([(900.5, 100.5), (100.5, 600.5)], FB_SIZE, "pixel")
-        assert all(color_matches(rgba, JPEG_GREY) for rgba in grey), grey
+        # The plain background is untouched by the JPEG path. A Windows nightly
+        # sampled it right after the gradient matched and read it still
+        # unpainted, [0, 0, 0, 0] (49838749892, #6353), so wait for the grey.
+        # A JPEG bleed paints another colour there and still times out.
+        last: list = []
+
+        def grey_background() -> bool:
+            last[:] = self.sample_framebuffer([(900.5, 100.5), (100.5, 600.5)], FB_SIZE, "pixel")
+            return all(color_matches(rgba, JPEG_GREY) for rgba in last)
+
+        try:
+            self.wait(grey_background, timeout=PAINT_TIMEOUT, what="the grey background")
+        except AssertionError as exc:
+            raise AssertionError(f"{exc}; last samples: {last}") from None
 
     def test_copy_rect_over_the_jpeg_area_shows_the_gradient(self):
         # Same tab as the previous method. The container fills the target grey
