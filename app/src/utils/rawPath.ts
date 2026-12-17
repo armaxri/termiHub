@@ -115,6 +115,23 @@ export function displayAddress(path: string): string {
   return bytes ? lossyText(bytes) : path;
 }
 
+/** A raw address inside a longer text: the prefix and its base64url. */
+const RAW_ADDRESS_IN_TEXT = new RegExp(`${RAW_PATH_PREFIX}[A-Za-z0-9_-]*`, "g");
+
+/**
+ * `text` with every raw address in it shown as {@link displayAddress} does,
+ * for a message or a log line that interpolates paths (#7867). A malformed
+ * one is not decoded but loses its NUL, so no NUL reaches the text. Display
+ * only, like {@link displayAddress}.
+ */
+export function displayAddressesIn(text: string): string {
+  if (!text.includes(RAW_PATH_PREFIX)) return text;
+  return text.replace(RAW_ADDRESS_IN_TEXT, (address) => {
+    const shown = displayAddress(address);
+    return shown === address ? address.slice(1) : shown;
+  });
+}
+
 /** The bytes of any path: a raw address's own, a text path's UTF-8, without trailing `/`. */
 export function pathBytes(path: string): Uint8Array {
   return trimTrailingSlashes(rawBytes(path) ?? encoder.encode(path));
@@ -235,4 +252,49 @@ export function joinEntryName(
 ): string {
   const segment = rawLastSegment(entry.path);
   return segment ? joinBytes(destDir, segment) : join(destDir, entry.name);
+}
+
+/** U+FFFD, the character a lossy decode puts where bytes are not valid UTF-8. */
+export const REPLACEMENT_CHARACTER = "�";
+
+/** How a path the user typed resolves (#7866): to an address, or refused. */
+export type TypedPathResolution =
+  /** The address to act on: the typed text, or a raw address it spells. */
+  | { kind: "path"; path: string }
+  /**
+   * The text holds U+FFFD outside a raw prefix it keeps: it may stand for a
+   * name that is not valid UTF-8 or for a name that really holds U+FFFD, so
+   * acting on it could open the lossy twin. Refuse it and say why.
+   */
+  | { kind: "lossy" };
+
+/**
+ * Resolve a path the user typed into a free-text path field (the path bar's
+ * editor, the Move to… / Copy to… destination) against the folder `current`
+ * it was edited from (#7866). Those fields show a raw address as its lossy
+ * text, so the typed text cannot be sent as it is:
+ *
+ * - When it starts with the shown text of `current` or of one of its raw
+ *   ancestors (whole segments), that prefix keeps its bytes and the rest is
+ *   joined onto them as text: leaving the shown path unchanged gives `current`,
+ *   appending `/sub` gives the raw child.
+ * - Otherwise a text holding U+FFFD is refused (`lossy`): it could name a raw
+ *   folder or a folder whose name really holds that character (its lossy
+ *   twin), and acting on the twin is the mistake #7824 prevents. Such a folder
+ *   is still reachable from the listing or the breadcrumbs.
+ * - Any other text is returned unchanged; the caller resolves a relative one.
+ */
+export function resolveTypedPath(typed: string, current: string): TypedPathResolution {
+  const rawPrefixes = (rawCrumbs(current) ?? [])
+    .filter((crumb) => isRawAddress(crumb.path))
+    .reverse();
+  for (const { path } of rawPrefixes) {
+    const shown = displayAddress(path);
+    if (typed !== shown && !typed.startsWith(`${shown}/`)) continue;
+    const rest = typed.slice(shown.length).replace(/^\/+|\/+$/g, "");
+    if (rest === "") return { kind: "path", path };
+    if (rest.includes(REPLACEMENT_CHARACTER)) return { kind: "lossy" };
+    return { kind: "path", path: joinBytes(path, encoder.encode(rest)) };
+  }
+  return typed.includes(REPLACEMENT_CHARACTER) ? { kind: "lossy" } : { kind: "path", path: typed };
 }

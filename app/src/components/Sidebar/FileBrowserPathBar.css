@@ -226,3 +226,17 @@
   min-width: 0;
   font-size: var(--font-size-xs);
 }
+
+/* A typed path the editor refused (#7866): the reason wraps below the input. */
+.file-browser__path-bar--error {
+  flex-wrap: wrap;
+  padding-bottom: var(--spacing-xxs);
+}
+
+.file-browser__path-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-error);
+  white-space: pre-line;
+}

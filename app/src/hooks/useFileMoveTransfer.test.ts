@@ -31,6 +31,7 @@ vi.mock("@/store/fileBrowsersBridge", () => ({
 }));
 
 import { toast } from "@/components/ui";
+import { RAW_DIR, RAW_DIR_SHOWN, RAW_FILE } from "@/test/rawAddressFixture";
 import { localListDir, sessionListFiles } from "@/services/api";
 import type { FileEntry } from "@/types/connection";
 import type { FileClipboard } from "@/store/appStore";
@@ -358,6 +359,17 @@ describe("useFileMoveTransfer", () => {
         await api.requestPaste("/home/u");
       });
       expect(toast.info).toHaveBeenCalledWith('"a.txt" is already in /home/u');
+      expect(pasteEntry).not.toHaveBeenCalled();
+    });
+
+    it("names a raw folder by its text when the items are already in it (#7867)", async () => {
+      const file = { ...entry(RAW_FILE), name: "notes.txt" };
+      mockClipboard = clip({ entries: [file], operation: "cut", sourcePath: RAW_DIR });
+      await mount();
+      await act(async () => {
+        await api.requestPaste(RAW_DIR);
+      });
+      expect(toast.info).toHaveBeenCalledWith(`"notes.txt" is already in ${RAW_DIR_SHOWN}`);
       expect(pasteEntry).not.toHaveBeenCalled();
     });
 

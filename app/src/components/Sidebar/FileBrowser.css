@@ -827,6 +827,13 @@
   flex: 1;
 }
 
+/* A destination refused because it could name a lossy twin (#7866). */
+.move-to-dialog__error {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-error);
+}
+
 /* Drag-to-move: the dragged source rows dim, a folder row or a
    breadcrumb under the pointer shows whether the drop would land (accent) or be
    refused — into itself / read-only (error). */

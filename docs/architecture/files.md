@@ -243,6 +243,14 @@ A transfer never destroys the user's file before the new one is complete:
   path bar, the editor header and the Transfer Queue show the lossy text, and each breadcrumb
   segment navigates by its bytes. A copy keeps a name's bytes, and the name-conflict check
   compares such a name by its bytes, never with a sibling named by its lossy text.
+- **Typed paths.** The path bar's editor and the **Move to…** / **Copy to…** destination show such
+  a folder's lossy text (`resolveTypedPath` in `app/src/utils/rawPath.ts`). Typed text that keeps
+  the shown text of the current folder or of a raw ancestor, as whole segments, keeps that
+  prefix's bytes, and the rest is joined onto them; so submitting it unchanged, or with `/sub`
+  appended, reaches the raw folder. A relative destination is joined onto the raw folder's bytes.
+  Any other typed text that holds U+FFFD is refused with an inline reason: it could name the raw
+  folder or a folder whose name really holds U+FFFD (its lossy twin). Such a folder is still
+  reached from the listing or the breadcrumbs.
 - **Copies and the transfer queue.** A raw address travels through the transfer queue as text: the
   queue keeps, persists and relaunches it as such, the row shows its lossy text, and every local
   file a transfer opens (the local copy executor, and the local end of an SFTP, FTP, Docker or

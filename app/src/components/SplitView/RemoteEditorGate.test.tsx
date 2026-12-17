@@ -28,6 +28,7 @@ import { bindRestoredRemoteEditor } from "@/store/restoredRemoteEditor";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
 import { RemoteEditorGate } from "./RemoteEditorGate";
+import { RAW_FILE, RAW_FILE_SHOWN } from "@/test/rawAddressFixture";
 
 function tab(id: string, rest: Partial<TerminalTab>): TerminalTab {
   return {
@@ -107,6 +108,36 @@ describe("RemoteEditorGate (#7070)", () => {
     expect(q("body")).toBeNull();
     expect(q("remote-editor-waiting-ed")?.textContent).toContain("Waiting for");
     expect(bindRestoredRemoteEditor).not.toHaveBeenCalled();
+  });
+
+  it("names a file below a raw folder by its shown path (#7867)", () => {
+    const raw = tab("ed", {
+      title: "notes.txt",
+      editorMeta: { filePath: RAW_FILE, isRemote: true, connectionId: "ssh-1" },
+    });
+    seed([raw]);
+    render();
+    const text = q("remote-editor-waiting-ed")?.textContent ?? "";
+    expect(text).toContain(`${RAW_FILE_SHOWN} opens once`);
+    expect(text).not.toContain("\u0000");
+  });
+
+  it("shows the opening state of a raw file by its shown path (#7867)", () => {
+    const raw = tab("ed", {
+      title: "notes.txt",
+      editorMeta: { filePath: RAW_FILE, isRemote: true, connectionId: "ssh-1" },
+    });
+    const browser = tab("fb", {
+      contentType: "file-browser",
+      connectionType: "ssh",
+      connectionId: "ssh-1",
+      sessionId: "s-9",
+    });
+    seed([raw, browser]);
+    render();
+    const text = q("remote-editor-waiting-ed")?.textContent ?? "";
+    expect(text).toContain(`Opening ${RAW_FILE_SHOWN}`);
+    expect(text).not.toContain("\u0000");
   });
 
   it("binds the tab once a session of its connection is connected", () => {

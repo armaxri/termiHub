@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { RAW_DIR, RAW_DIR_SHOWN, rawPathOf } from "@/test/rawAddressFixture";
 
 vi.mock("@/services/storage", () => ({
   loadConnections: vi.fn(() =>
@@ -847,6 +848,28 @@ describe("useLocalFileSystem — action wiring", () => {
       expect(vi.mocked(localCopyStart)).toHaveBeenCalledTimes(2);
       expect(toastMock.success).toHaveBeenCalledTimes(1);
       expect(toastMock.success).toHaveBeenCalledWith("Pasted 2 items", { id: "toast-id" });
+    });
+
+    it("pasteEntry names a raw destination folder by its text (#7867)", async () => {
+      const api = await mountHook("/dest");
+      await act(async () => {
+        await api.pasteEntry({
+          clipboard: {
+            entries: [fileEntry("a.txt", "/src")],
+            operation: "cut",
+            sourceMode: "local",
+            sourcePath: "/src",
+          },
+          destDir: RAW_DIR,
+        });
+      });
+      expect(vi.mocked(localRename)).toHaveBeenCalledWith(
+        "/src/a.txt",
+        rawPathOf("/tmp/caf", 0xff, "/bad", 0xfe, "/a.txt")
+      );
+      expect(toastMock.success).toHaveBeenCalledWith(`Pasted "a.txt" to ${RAW_DIR_SHOWN}`, {
+        id: "toast-id",
+      });
     });
 
     it("pasteEntry of a queued (large) copy seeds a local queue row and defers the toast", async () => {

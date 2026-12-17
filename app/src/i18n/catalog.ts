@@ -2153,6 +2153,10 @@ const en = {
   // the header's actions that hand its path on as text are disabled.
   "files.undecodableName.explanation.currentFolder":
     "This folder or one above it has a name that is not valid text (UTF-8), so it can't be shared or opened in another app or a terminal, and its path can't be copied.",
+  // A path typed into the path bar or Move to… that holds U+FFFD outside the
+  // current raw folder's shown text (#7866): it could open the lossy twin.
+  "files.typedPath.lossy":
+    "This path contains “\uFFFD”, which stands for a name that isn't valid text (UTF-8), so termiHub can't tell which folder you mean. Pick the folder from the list or the breadcrumbs instead.",
   "files.undecodableName.refused.title.one": "Can't act on “{name}”",
   "files.undecodableName.refused.title": "Can't act on {count} of the selected items",
   // A session folder larger than one listing shows only its first pages

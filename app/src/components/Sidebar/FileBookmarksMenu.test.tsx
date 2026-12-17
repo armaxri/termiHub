@@ -45,6 +45,7 @@ vi.mock("@/components/ui/Toast", async () => {
 import { TooltipProvider } from "@/components/ui";
 import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
 import { FileBookmarksMenu } from "./FileBookmarksMenu";
+import { RAW_DIR, RAW_DIR_SHOWN as RAW_SHOWN } from "@/test/rawAddressFixture";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -146,6 +147,18 @@ describe("FileBookmarksMenu", () => {
     expect(useFileBookmarksStore.getState().bookmarks.some((b) => b.id === "n")).toBe(true);
   });
 
+  it("titles a raw folder's bookmark with its shown path (#7867)", async () => {
+    useFileBookmarksStore.setState({
+      bookmarks: [bookmark("r", "connection:c1", RAW_DIR, "bad\uFFFD")],
+      loaded: true,
+    });
+    const onNavigate = render("connection:c1");
+    await openMenu();
+    expect(q("file-bookmark-item-r")?.getAttribute("title")).toBe(RAW_SHOWN);
+    await select("file-bookmark-item-r");
+    expect(onNavigate).toHaveBeenCalledWith(RAW_DIR);
+  });
+
   it("offers removing the bookmark when the current folder is bookmarked", async () => {
     api.removeFileBookmark.mockResolvedValue(undefined);
     render("connection:c1", "/var/log");
@@ -243,6 +256,20 @@ describe("FileBookmarksMenu", () => {
       await select("file-bookmark-remove-a");
       expect(api.removeFileBookmark).toHaveBeenCalledWith("a");
       expect(q("file-bookmark-row-a")).toBeNull();
+    });
+
+    it("shows a raw folder's path as text and still opens its address (#7867)", async () => {
+      useFileBookmarksStore.setState({
+        bookmarks: [bookmark("r", "connection:c1", RAW_DIR, RAW_DIR)],
+        loaded: true,
+      });
+      const onNavigate = await openDialog();
+      const row = q("file-bookmark-row-r");
+      expect(row?.textContent).toContain(RAW_SHOWN);
+      expect(row?.textContent).not.toContain("\u0000");
+      expect(row?.querySelector("[title]")?.getAttribute("title")).not.toContain("\u0000");
+      await select("file-bookmark-open-r");
+      expect(onNavigate).toHaveBeenCalledWith(RAW_DIR);
     });
 
     it("opens a bookmark and closes the dialog", async () => {

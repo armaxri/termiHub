@@ -38,7 +38,7 @@ import {
   type WriteTargetOptions,
 } from "@/utils/fileDragMove";
 import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
-import { joinEntryName } from "@/utils/rawPath";
+import { displayAddress, joinEntryName } from "@/utils/rawPath";
 
 /** How many skipped paths a toast names before summarising the rest. */
 const SKIPPED_NAMED = 3;
@@ -287,7 +287,7 @@ export function useLocalFileSystem() {
       const verb = options?.verb ?? "Paste";
       const labels = pasteVerbLabels(verb);
       const what = describeEntries(clipboard.entries);
-      const where = options?.destDir ? ` to ${destDir}` : "";
+      const where = options?.destDir ? ` to ${displayAddress(destDir)}` : "";
 
       // A rename or a small/folder copy is a blocking round-trip with no
       // transfer-progress event, so own the loading → success/error feedback here
