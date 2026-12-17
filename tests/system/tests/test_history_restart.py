@@ -64,6 +64,10 @@ HISTORY_RECORDING_TOGGLE = "settings-network-tool-history-enabled"
 #: How many rows the monitor's "Recent Checks" table lists at most.
 MONITOR_TABLE_ROWS = 20
 
+#: How long a confirmed monitor delete may take to reach disk: the app commits
+#: it once its 10 s Undo window ends (``UNDO_WINDOW_MS``, #7909), plus margin.
+MONITOR_DELETE_COMMIT_TIMEOUT = 30.0
+
 
 @pytest.fixture
 def http_target() -> Iterator[int]:
@@ -378,8 +382,11 @@ class TestHistoryRestart(
             what="the resumed monitor to stop",
         )
 
-        # Remove drops the monitor and its recorded checks.
+        # Remove drops the monitor and its recorded checks. It asks through the
+        # shared delete confirmation first (#7909); left open, its overlay
+        # blocks the cleanup's clicks (#7970).
         self.driver.click(f"monitor-remove-{monitor_id}")
+        self.confirm_delete("the delete-monitor confirm dialog")
         # (The sidebar's Monitors section reuses ``monitor-row-<id>``, so wait on the
         # panel-only Show button instead.)
         self.wait(
@@ -387,8 +394,10 @@ class TestHistoryRestart(
             what="the monitor to be removed",
         )
         assert not self.driver.exists("http-monitor-history")
+        # The backend forgets it only once the 10 s Undo window has ended.
         self.wait(
             lambda: not self._stored_monitor_checks(monitor_id),
+            timeout=MONITOR_DELETE_COMMIT_TIMEOUT,
             what=f"the checks to leave {HTTP_MONITOR_HISTORY_FILE}",
         )
         self.wait(

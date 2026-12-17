@@ -3,8 +3,8 @@
 No app: a scripted driver stands in for the file browser, the connection tree
 and the Favorites group, so the helper logic of ``test_favorites.py``,
 ``test_bulk_edit.py``, the Back / Forward tests of ``test_file_browser_local.py``
-and the "This PC" test of ``test_windows_shells.py`` is graded in the normal
-lane. Those suites themselves need the real app.
+the "This PC" test of ``test_windows_shells.py`` and the shared delete
+confirmation (#7909, #7970) is graded in the normal lane. Those suites themselves need the real app.
 """
 
 from __future__ import annotations
@@ -13,6 +13,11 @@ import json
 
 import pytest
 
+from termihub_harness.ui.base import (
+    CONFIRM_DELETE_BUTTON,
+    CONFIRM_DELETE_DIALOG,
+    HarnessMixin,
+)
 from termihub_harness.ui.bulk_edit import (
     BULK_EDIT_DIALOG,
     BULK_EDIT_SAVE,
@@ -392,3 +397,51 @@ def test_a_drive_pick_from_its_root_returns_that_root():
     files = _Files(browser)
     files.open_drive_menu()
     assert files.switch_drive("D") == "D:\\"
+
+
+# ── the shared delete confirmation (#7909, #7970) ─────────────────────────────
+class _DeleteDialog:
+    """The dialog shows after ``show_after`` polls and closes when confirmed."""
+
+    def __init__(self, *, show_after: int = 1, closes: bool = True) -> None:
+        self.show_after = show_after
+        self.closes = closes
+        self.polls = 0
+        self.open = False
+        self.clicks: list[str] = []
+
+    def exists(self, test_id: str) -> bool:
+        self.polls += 1
+        if not self.clicks and self.polls >= self.show_after:
+            self.open = True
+        return test_id in (CONFIRM_DELETE_DIALOG, CONFIRM_DELETE_BUTTON) and self.open
+
+    def click(self, test_id: str) -> None:
+        self.clicks.append(test_id)
+        if test_id == CONFIRM_DELETE_BUTTON and self.closes:
+            self.open = False
+
+
+class _Confirm(_Harness, HarnessMixin):
+    def __init__(self, dialog: _DeleteDialog) -> None:
+        self.driver = dialog
+
+
+def test_confirm_delete_clicks_delete_and_waits_for_the_dialog_to_close():
+    dialog = _DeleteDialog(show_after=3)
+    _Confirm(dialog).confirm_delete()
+    assert dialog.clicks == [CONFIRM_DELETE_BUTTON]
+    assert not dialog.open
+
+
+def test_confirm_delete_without_a_dialog_times_out_naming_it():
+    dialog = _DeleteDialog(show_after=10**9)
+    with pytest.raises(AssertionError, match="the delete-monitor confirm dialog"):
+        _Confirm(dialog).confirm_delete("the delete-monitor confirm dialog")
+    assert dialog.clicks == []
+
+
+def test_confirm_delete_fails_while_the_dialog_stays_open():
+    # A dialog left open covers the next clicks with its overlay (#7970).
+    with pytest.raises(AssertionError, match="to close"):
+        _Confirm(_DeleteDialog(closes=False)).confirm_delete()
