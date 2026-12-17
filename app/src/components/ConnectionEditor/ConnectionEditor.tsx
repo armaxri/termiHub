@@ -110,7 +110,8 @@ import { GitBashSetupDialog } from "@/components/OpenConnections/GitBashSetupDia
 import { ConnectionTerminalSettings } from "./ConnectionTerminalSettings";
 import { ConnectionAppearanceSettings } from "./ConnectionAppearanceSettings";
 import { AgentExternalFilesSettings } from "./AgentExternalFilesSettings";
-import { connectionStillNeeded } from "./stillNeeded";
+import { connectionStillNeededFields, STILL_NEEDED_NAME_KEY } from "./stillNeeded";
+import { StillNeededMessage } from "./StillNeededMessage";
 import { deriveConnectionName, uniqueName } from "./derivedName";
 import { TestFailureActions } from "./TestFailureActions";
 import {
@@ -1066,11 +1067,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   saveBlockerRef.current = saveBlocker;
 
   // Why Save and connect is dimmed, before any click (#6321).
+  // Each named field links to itself (#7912).
   const stillNeeded = useMemo(
     () =>
       canSave
-        ? null
-        : connectionStillNeeded(
+        ? []
+        : connectionStillNeededFields(
             nameError === BLANK_NAME_ISSUE,
             schemaErrors,
             currentTypeInfo?.schema
@@ -1959,6 +1961,24 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   // Autofocus (and select any prefilled name when editing) the primary field.
   const nameRef = useAutofocusSelect<HTMLInputElement>();
+
+  // A "Still needed" link: the Name is a top-level input, the rest are schema
+  // fields (#7912).
+  const goToStillNeededField = useCallback(
+    (key: string) => {
+      if (key !== STILL_NEEDED_NAME_KEY) {
+        focusFirstShownField([key]);
+        return;
+      }
+      setActiveCategory("connection");
+      requestAnimationFrame(() => {
+        nameRef.current?.scrollIntoView?.({ block: "center" });
+        nameRef.current?.focus();
+      });
+    },
+    [focusFirstShownField, nameRef]
+  );
+
   const nameInputId = useId();
   const descriptionInputId = useId();
   const typeSelectId = useId();
@@ -2078,6 +2098,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     }
   }, [selectedType, runtimesLoading, currentSchema, connSettings.runtime]);
 
+  // Description, Favorite and the rest of the optional block, when any shows.
+  const showDetails =
+    !isAgentDefinitionMode ||
+    agentStoresDescription ||
+    !!favoriteTarget ||
+    !!existingConnection ||
+    (!isAnyAgentMode && enabledExternalFiles.length > 0);
+
   const renderConnectionContent = () => (
     <>
       <div className="settings-panel__category">
@@ -2191,63 +2219,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             </Field>
           )}
         />
-        {/* A saved agent connection (definition) lives on the agent, whose
-            store holds a description only when it advertises
-            `connectionDescription` (#5769); the agent itself is saved here
-            and always can (#5770). */}
-        {(!isAgentDefinitionMode || agentStoresDescription) && (
-          <Controller
-            name="description"
-            control={topLevelControl}
-            render={({ field }) => (
-              <Field
-                variant="settings"
-                label="Description (optional)"
-                htmlFor={descriptionInputId}
-                hint="One short line shown under the name in the sidebar."
-              >
-                <Input
-                  id={descriptionInputId}
-                  type="text"
-                  value={field.value ?? ""}
-                  onChange={(e) => field.onChange(e.target.value)}
-                  onBlur={field.onBlur}
-                  maxLength={ITEM_DESCRIPTION_MAX_LENGTH}
-                  placeholder={
-                    isAgentTransportMode ? "What this agent is for" : "What this connection is for"
-                  }
-                  data-testid="connection-editor-description-input"
-                />
-              </Field>
-            )}
-          />
-        )}
-        {favoriteTarget && <EditorFavoriteField target={favoriteTarget} />}
         {isAgentTunnelledGraphical && (
           <p className="settings-form__hint" data-testid="connection-editor-agent-tunnel-hint">
             Runs on this computer and connects through a tunnel on the agent — the host and port
             must be reachable from the agent host.
           </p>
-        )}
-        {existingConnection && <ConnectionAutomationsLine connectionId={existingConnection.id} />}
-        {!isAnyAgentMode && enabledExternalFiles.length > 0 && (
-          <Controller
-            name="sourceFile"
-            control={topLevelControl}
-            render={({ field }) => (
-              <SettingsField label="Storage file">
-                <Select
-                  value={field.value ?? DEFAULT_STORAGE_FILE}
-                  onChange={(v) => field.onChange(v === DEFAULT_STORAGE_FILE ? null : v)}
-                  options={[
-                    { value: DEFAULT_STORAGE_FILE, label: "Default (connections.json)" },
-                    ...enabledExternalFiles.map((f) => ({ value: f.path, label: f.path })),
-                  ]}
-                  data-testid="connection-editor-source-file"
-                />
-              </SettingsField>
-            )}
-          />
         )}
       </div>
 
@@ -2357,6 +2333,68 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             !isAnyAgentMode && selectedType === "ssh" ? { connectionName: name } : undefined
           }
         />
+      )}
+
+      {/* The type's own fields come first, so a small window shows what the
+          connection needs (host, user) rather than these optional ones (#7912). */}
+      {showDetails && (
+        <div className="settings-panel__category" data-testid="connection-editor-details">
+          <h3 className="settings-panel__category-title">Details</h3>
+          {/* A saved agent connection (definition) lives on the agent, whose
+            store holds a description only when it advertises
+            `connectionDescription` (#5769); the agent itself is saved here
+            and always can (#5770). */}
+          {(!isAgentDefinitionMode || agentStoresDescription) && (
+            <Controller
+              name="description"
+              control={topLevelControl}
+              render={({ field }) => (
+                <Field
+                  variant="settings"
+                  label="Description (optional)"
+                  htmlFor={descriptionInputId}
+                  hint="One short line shown under the name in the sidebar."
+                >
+                  <Input
+                    id={descriptionInputId}
+                    type="text"
+                    value={field.value ?? ""}
+                    onChange={(e) => field.onChange(e.target.value)}
+                    onBlur={field.onBlur}
+                    maxLength={ITEM_DESCRIPTION_MAX_LENGTH}
+                    placeholder={
+                      isAgentTransportMode
+                        ? "What this agent is for"
+                        : "What this connection is for"
+                    }
+                    data-testid="connection-editor-description-input"
+                  />
+                </Field>
+              )}
+            />
+          )}
+          {favoriteTarget && <EditorFavoriteField target={favoriteTarget} />}
+          {existingConnection && <ConnectionAutomationsLine connectionId={existingConnection.id} />}
+          {!isAnyAgentMode && enabledExternalFiles.length > 0 && (
+            <Controller
+              name="sourceFile"
+              control={topLevelControl}
+              render={({ field }) => (
+                <SettingsField label="Storage file">
+                  <Select
+                    value={field.value ?? DEFAULT_STORAGE_FILE}
+                    onChange={(v) => field.onChange(v === DEFAULT_STORAGE_FILE ? null : v)}
+                    options={[
+                      { value: DEFAULT_STORAGE_FILE, label: "Default (connections.json)" },
+                      ...enabledExternalFiles.map((f) => ({ value: f.path, label: f.path })),
+                    ]}
+                    data-testid="connection-editor-source-file"
+                  />
+                </SettingsField>
+              )}
+            />
+          )}
+        </div>
       )}
 
       {showSshConfigImport && (
@@ -2661,7 +2699,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           {/* What is still missing, before any click (#6321). */}
           <InlineStatus
             kind="info"
-            message={!blockedShown && !testOutcome ? stillNeeded : null}
+            message={
+              !blockedShown && !testOutcome && stillNeeded.length > 0 ? (
+                <StillNeededMessage fields={stillNeeded} onGoToField={goToStillNeededField} />
+              ) : null
+            }
             testId="connection-editor-still-needed"
           />
           {/* The test's result shows beside its button, not in a toast (#5859),
