@@ -38,8 +38,11 @@ export const AUTOMATION_FILE_VERSION = WORKFLOW_EXPORT_VERSION;
 
 /** Serialize automations into an export file. */
 export function serializeAutomations(automations: readonly Automation[]): string {
-  // What an import left out is about this library's copy, not the automation.
-  const entries = automations.map(({ importedInPart: _importedInPart, ...entry }) => entry);
+  // What an import left out, and the folder it is in here (#7907), are about
+  // this library's copy, not the automation.
+  const entries = automations.map(
+    ({ importedInPart: _importedInPart, folderId: _folderId, ...entry }) => entry
+  );
   return `${JSON.stringify({ version: AUTOMATION_FILE_VERSION, automations: entries }, null, 2)}\n`;
 }
 

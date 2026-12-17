@@ -2,8 +2,12 @@ import { useCallback, useEffect, useRef } from "react";
 
 /** What {@link useKeepFocusFromMenuItem} returns. */
 export interface KeepFocusFromMenuItem {
-  /** Wrap an item's action for its `onSelect`. */
-  select: (run: () => void) => () => void;
+  /**
+   * Wrap an item's action for its `onSelect`. With `afterClose` the action runs
+   * once the menu has closed, for one that opens a field the closing menu's
+   * focus return would otherwise blur (a new folder's name, #7907).
+   */
+  select: (run: () => void, afterClose?: boolean) => () => void;
   /** Pass to the menu content's `onCloseAutoFocus`. */
   onCloseAutoFocus: (event: Event) => void;
 }
@@ -23,6 +27,7 @@ export interface KeepFocusFromMenuItem {
  */
 export function useKeepFocusFromMenuItem(): KeepFocusFromMenuItem {
   const wantedRef = useRef<HTMLElement | null>(null);
+  const afterCloseRef = useRef<(() => void) | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
 
   const stop = useCallback(() => {
@@ -32,25 +37,37 @@ export function useKeepFocusFromMenuItem(): KeepFocusFromMenuItem {
   useEffect(() => stop, [stop]);
 
   const select = useCallback(
-    (run: () => void) => () => {
-      stop();
-      wantedRef.current = null;
-      const remember = (event: FocusEvent) => {
-        const target = event.target;
-        if (target instanceof HTMLElement && !target.closest('[role="menu"]')) {
-          wantedRef.current = target;
+    (run: () => void, afterClose = false) =>
+      () => {
+        stop();
+        wantedRef.current = null;
+        if (afterClose) {
+          afterCloseRef.current = run;
+          return;
         }
-      };
-      document.addEventListener("focusin", remember, true);
-      stopRef.current = () => document.removeEventListener("focusin", remember, true);
-      run();
-    },
+        const remember = (event: FocusEvent) => {
+          const target = event.target;
+          if (target instanceof HTMLElement && !target.closest('[role="menu"]')) {
+            wantedRef.current = target;
+          }
+        };
+        document.addEventListener("focusin", remember, true);
+        stopRef.current = () => document.removeEventListener("focusin", remember, true);
+        run();
+      },
     [stop]
   );
 
   const onCloseAutoFocus = useCallback(
     (event: Event) => {
       stop();
+      const pending = afterCloseRef.current;
+      if (pending) {
+        afterCloseRef.current = null;
+        event.preventDefault();
+        pending();
+        return;
+      }
       const wanted = wantedRef.current;
       wantedRef.current = null;
       if (!wanted?.isConnected) return;

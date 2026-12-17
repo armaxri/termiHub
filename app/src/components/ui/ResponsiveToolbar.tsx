@@ -30,6 +30,8 @@ export type ToolbarMenuEntry =
       label: React.ReactNode;
       icon?: React.ReactNode;
       onSelect: () => void;
+      /** Run once the menu has closed: the action opens a field to type in (#7907). */
+      afterClose?: boolean;
       disabled?: boolean;
       testId?: string;
     }
@@ -184,7 +186,7 @@ function runFromMenu(action: ToolbarAction): void {
  */
 function renderEntries(
   entries: ToolbarMenuEntry[],
-  select: (run: () => void) => () => void
+  select: (run: () => void, afterClose?: boolean) => () => void
 ): React.ReactNode {
   return entries.map((entry) => {
     if (entry.type === "separator") return <MenuSeparator key={entry.id} />;
@@ -194,7 +196,7 @@ function renderEntries(
         key={entry.id}
         icon={entry.icon}
         disabled={entry.disabled}
-        onSelect={select(entry.onSelect)}
+        onSelect={select(entry.onSelect, entry.afterClose)}
         data-testid={entry.testId}
       >
         {entry.label}

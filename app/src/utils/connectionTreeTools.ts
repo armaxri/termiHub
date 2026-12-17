@@ -8,6 +8,7 @@
  * no extra rule.
  */
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
+import { itemCountsByFolder, type FolderedItem, type TreeFolder } from "@/utils/folderTree";
 
 const nameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -24,28 +25,9 @@ export function naturalNameCompare(a: string, b: string): number {
 
 /**
  * The number of connections in each folder, counting every subfolder below
- * it too. Folders with none map to 0. A connection whose folder is unknown is
- * not counted anywhere; a corrupt parent cycle cannot loop.
+ * it too: the one folder tree's count (#7907).
  */
-export function connectionCountsByFolder(
-  folders: readonly ConnectionFolder[],
-  connections: readonly SavedConnection[]
-): Map<string, number> {
-  const parentOf = new Map<string, string | null>();
-  for (const folder of folders) parentOf.set(folder.id, folder.parentId ?? null);
-  const counts = new Map<string, number>();
-  for (const folder of folders) counts.set(folder.id, 0);
-  for (const connection of connections) {
-    let current: string | null = connection.folderId ?? null;
-    const seen = new Set<string>();
-    while (current !== null && parentOf.has(current) && !seen.has(current)) {
-      seen.add(current);
-      counts.set(current, (counts.get(current) ?? 0) + 1);
-      current = parentOf.get(current) ?? null;
-    }
-  }
-  return counts;
-}
+export const connectionCountsByFolder = itemCountsByFolder;
 
 /** "1 connection" / "12 connections", for a folder's accessible name. */
 export function connectionCountLabel(count: number): string {
@@ -54,7 +36,7 @@ export function connectionCountLabel(count: number): string {
 
 /** The ids of the folders directly under `parentId` (`null` = top level), in order. */
 export function siblingFolderIds(
-  folders: readonly ConnectionFolder[],
+  folders: readonly Pick<TreeFolder, "id" | "parentId">[],
   parentId: string | null
 ): string[] {
   return folders.filter((f) => (f.parentId ?? null) === parentId).map((f) => f.id);
@@ -103,8 +85,8 @@ export interface TreeLevelOrder {
  * order. Deeper levels are left as they are.
  */
 export function sortedLevelOrder(
-  folders: readonly ConnectionFolder[],
-  connections: readonly SavedConnection[],
+  folders: readonly Pick<TreeFolder, "id" | "name" | "parentId">[],
+  connections: readonly (FolderedItem & { name: string })[],
   parentId: string | null
 ): TreeLevelOrder {
   const byName = <T extends { name: string }>(a: T, b: T) => naturalNameCompare(a.name, b.name);
@@ -137,18 +119,18 @@ export function currentLevelOrder(
  * `folderIds` (into the slots they already hold); other folders, and siblings
  * not named, are left alone. Never mutates its input.
  */
-export function orderSiblingFolders(
-  folders: readonly ConnectionFolder[],
+export function orderSiblingFolders<F extends Pick<TreeFolder, "id" | "parentId">>(
+  folders: readonly F[],
   parentId: string | null,
   folderIds: readonly string[]
-): ConnectionFolder[] {
+): F[] {
   const byId = new Map(folders.map((f) => [f.id, f]));
   const siblings = new Set(siblingFolderIds(folders, parentId));
   const ordered = reorderWithinSlots(
     folders.map((f) => f.id),
     folderIds.filter((id) => siblings.has(id))
   );
-  return ordered.map((id) => byId.get(id) as ConnectionFolder);
+  return ordered.map((id) => byId.get(id) as F);
 }
 
 /**

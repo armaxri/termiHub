@@ -7,7 +7,8 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 use tauri::{AppHandle, Runtime};
 
-use super::config::{Automation, AutomationTrigger, UnknownTrigger};
+use super::config::{Automation, AutomationFolder, AutomationTrigger, UnknownTrigger};
+use super::folders;
 use super::storage::StoreFile;
 use super::store::{AutomationStore, UnreadableAutomation};
 use super::trust::{ConfirmedCommand, SaveOrigin, Standing, TrustBook};
@@ -53,9 +54,11 @@ impl AutomationManager {
         warnings.extend(result.data.unreadable.iter().map(unreadable_warning));
         let (trust, trust_warnings) = TrustBook::load(storage.dir(), &result.data);
         warnings.extend(trust_warnings);
+        let mut data = result.data;
+        folders::repair_loaded(&mut data);
         Ok(Self {
             trust: Mutex::new(trust),
-            store: Mutex::new(result.data),
+            store: Mutex::new(data),
             storage,
             recovery_warnings: Mutex::new(warnings),
         })
@@ -185,6 +188,15 @@ impl AutomationManager {
             }
             _ => {}
         }
+        // Only the folder commands move an automation (#7907): an update keeps
+        // the stored folder, and a new one keeps its folder only when it exists.
+        automation.folder_id = match &before {
+            Some(existing) => existing.folder_id.clone(),
+            None => automation
+                .folder_id
+                .take()
+                .filter(|id| next.folders.iter().any(|f| f.id == *id)),
+        };
         match next.automations.iter_mut().find(|a| a.id == automation.id) {
             // The file's automation takes its place whole (#6224): only the id and
             // when it was first made stay.
@@ -227,6 +239,49 @@ impl AutomationManager {
         let mut store = self.lock()?;
         let mut next = store.clone();
         if !reorder_by_ids(&mut next.automations, ids, |a| a.id.as_str()) {
+            return Ok(());
+        }
+        self.persist(&next)?;
+        *store = next;
+        Ok(())
+    }
+
+    /// The Automations list's folders (#7907), in sibling order.
+    pub fn folders(&self) -> Result<Vec<AutomationFolder>, TerminalError> {
+        Ok(self.lock()?.folders.clone())
+    }
+
+    /// Store the whole folder list (#7907): created, renamed, moved, sorted or
+    /// opened and closed folders. A list that does not hold together is refused
+    /// with the reason; an automation whose folder is no longer in it moves to
+    /// the top level.
+    pub fn save_folders(&self, list: Vec<AutomationFolder>) -> Result<(), TerminalError> {
+        self.update(|next| folders::replace_folders(next, list).map(|()| true))
+    }
+
+    /// Delete a folder; what is in it moves to its parent (#7907).
+    pub fn delete_folder(&self, folder_id: &str) -> Result<(), TerminalError> {
+        self.update(|next| folders::delete_folder(next, folder_id).map(|()| true))
+    }
+
+    /// Put automations into a folder (`None` = the top level) (#7907).
+    pub fn move_to_folder(
+        &self,
+        ids: &[String],
+        folder_id: Option<&str>,
+    ) -> Result<(), TerminalError> {
+        self.update(|next| folders::move_to_folder(next, ids, folder_id))
+    }
+
+    /// Apply `change` to a copy of the store and persist it when it says it
+    /// changed something; the store is unchanged when it fails.
+    fn update(
+        &self,
+        change: impl FnOnce(&mut AutomationStore) -> Result<bool, String>,
+    ) -> Result<(), TerminalError> {
+        let mut store = self.lock()?;
+        let mut next = store.clone();
+        if !change(&mut next).map_err(TerminalError::AutomationError)? {
             return Ok(());
         }
         self.persist(&next)?;

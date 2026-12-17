@@ -1,5 +1,6 @@
 import { SavedConnection, ConnectionFolder } from "@/types/connection";
 import { ConnectionTreeFilter } from "./connectionSearch";
+import { flattenFolderTree } from "./folderTree";
 
 /**
  * A single rendered row of the connection tree, flattened into visual order.
@@ -35,58 +36,17 @@ export function computeVisibleTreeNodes(
   connections: SavedConnection[],
   filter: ConnectionTreeFilter | null
 ): VisibleTreeNode[] {
-  const nodes: VisibleTreeNode[] = [];
-
-  const isFolderRendered = (folder: ConnectionFolder) =>
-    filter ? filter.visibleFolderIds.has(folder.id) : true;
-  const isFolderExpanded = (folder: ConnectionFolder) => (filter ? true : folder.isExpanded);
-  const isConnRendered = (conn: SavedConnection) =>
-    filter ? filter.matchingConnectionIds.has(conn.id) : true;
-
-  const childFolders = (parentId: string | null) =>
-    folders.filter((f) => f.parentId === parentId && isFolderRendered(f));
-  const folderConnections = (folderId: string | null) =>
-    connections.filter((c) => c.folderId === folderId && isConnRendered(c));
-
-  function pushFolder(folder: ConnectionFolder, depth: number): void {
-    const kids = childFolders(folder.id);
-    const conns = folderConnections(folder.id);
-    const expanded = isFolderExpanded(folder);
-    nodes.push({
-      id: folder.id,
-      kind: "folder",
-      depth,
-      isExpanded: expanded,
-      hasChildren: kids.length + conns.length > 0,
-      parentId: folder.parentId,
-    });
-    if (!expanded) return;
-    kids.forEach((k) => pushFolder(k, depth + 1));
-    conns.forEach((c) =>
-      nodes.push({
-        id: c.id,
-        kind: "connection",
-        depth: depth + 1,
-        isExpanded: false,
-        hasChildren: false,
-        parentId: folder.id,
-        connection: c,
-      })
-    );
-  }
-
-  childFolders(null).forEach((f) => pushFolder(f, 0));
-  folderConnections(null).forEach((c) =>
-    nodes.push({
-      id: c.id,
-      kind: "connection",
-      depth: 0,
-      isExpanded: false,
-      hasChildren: false,
-      parentId: null,
-      connection: c,
-    })
-  );
-
-  return nodes;
+  // The one folder tree (#7907): the connection tree's rows are its rows.
+  const shared = filter
+    ? { visibleFolderIds: filter.visibleFolderIds, matchingItemIds: filter.matchingConnectionIds }
+    : null;
+  return flattenFolderTree(folders, connections, shared).map((node) => ({
+    id: node.id,
+    kind: node.kind === "folder" ? "folder" : "connection",
+    depth: node.depth,
+    isExpanded: node.isExpanded,
+    hasChildren: node.hasChildren,
+    parentId: node.parentId,
+    ...(node.item ? { connection: node.item } : {}),
+  }));
 }

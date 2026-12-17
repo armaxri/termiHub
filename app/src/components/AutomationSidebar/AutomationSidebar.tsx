@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { ArrowDownUp, CircleDot, Keyboard, ListPlus, Plus, Square, Zap } from "lucide-react";
+import {
+  ArrowDownUp,
+  CircleDot,
+  FolderPlus,
+  Keyboard,
+  ListPlus,
+  Plus,
+  Square,
+  Zap,
+} from "lucide-react";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { SidebarEmptyState, SidebarNoResults, SidebarSearch, toast } from "@/components/ui";
@@ -19,14 +28,28 @@ import { useElementWidth } from "@/hooks/useElementWidth";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
-import { nameDescriptionTagsFields, useListFilter } from "@/hooks/useListFilter";
+
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { t, tf } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
 import { runBlockedReason } from "@/utils/runBlocked";
-import { AUTOMATION_JUST_SAVED_MS, AUTOMATION_REORDER_TYPE, AutomationRow } from "./AutomationRow";
-import { useListMoves } from "@/hooks/useListReorder";
+import { AUTOMATION_JUST_SAVED_MS, AutomationRow } from "./AutomationRow";
+import { reorderShortcutDelta } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
+import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
+import { useFolderRename } from "@/hooks/useFolderRename";
+import { FolderTreeMenu } from "@/components/Sidebar/FolderTreeMenu";
+import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
+import { itemCountsByFolder } from "@/utils/folderTree";
+import { AutomationFolderNode } from "./AutomationFolderNode";
+import { useAutomationFolderDelete } from "./useAutomationFolderDelete";
+import { AutomationTreeRoot } from "./AutomationTreeRoot";
+import {
+  AUTOMATION_FOLDER_DRAG_TYPE,
+  AUTOMATION_REORDER_TYPE,
+  useAutomationTree,
+  type AutomationTreeNode,
+} from "./useAutomationTree";
 import type { AutomationRowActions } from "./AutomationRowMenu";
 import { HistorySection } from "./HistorySection";
 import { nextScheduledRun, summarizeRuns, triggerState } from "./automationRowInfo";
@@ -48,8 +71,15 @@ const AUTOMATIONS_COMPACT_WIDTH = 240;
 
 const NO_TARGETS: never[] = [];
 
-/** An automation's name, for the move announcement. */
-const automationName = (automation: Automation) => automation.name;
+/** The row with this test id anywhere in the list (rows sit inside folders, #7907). */
+function rowByTestId(list: HTMLElement | null, testId: string): Element | undefined {
+  return Array.from(list?.querySelectorAll("[data-testid]") ?? []).find(
+    (el) => el.getAttribute("data-testid") === testId
+  );
+}
+
+/** A tree row's name, for type-ahead. */
+const nodeName = (node: AutomationTreeNode) => node.folder?.name ?? node.item?.name ?? "";
 
 /**
  * The Automations sidebar (#5818, slice 6): the one place to find, run and
@@ -112,20 +142,20 @@ export function AutomationSidebar() {
   const schedulesOpen = useAutomationSections((s) => s.schedulesOpen);
   const setSchedulesOpen = useAutomationSections((s) => s.setSchedulesOpen);
 
-  const { query, setQuery, filtered } = useListFilter(automations, nameDescriptionTagsFields);
-  // The user's order (#7906): drag, the move keys and the menu's Move up /
-  // down, the same as in Connections. A search keeps the order and moves
-  // among the rows it shows.
+  const [query, setQuery] = useState("");
+  // The list is a folder tree (#7907), the one connections have: folders,
+  // the user's order within each (#7906), and a search that shows matches
+  // inside their folders.
   const allAutomations = useAppStore((s) => s.automations);
-  const reorderAutomations = useAppStore((s) => s.reorderAutomations);
-  const moves = useListMoves({
-    visible: filtered,
-    all: allAutomations,
-    reorder: reorderAutomations,
-    nameOf: automationName,
-  });
+  const tree = useAutomationTree(automations, query);
+  const { nodes, folders } = tree;
+  const filtered = useMemo(() => nodes.flatMap((n) => (n.item ? [n.item] : [])), [nodes]);
+  const counts = useMemo(
+    () => itemCountsByFolder(folders, tree.automations),
+    [folders, tree.automations]
+  );
   // The names the list shows side by side: each is cut against them (#6461).
-  const automationNames = useSiblingNames(filtered.map((a) => a.name));
+  const automationNames = useSiblingNames(nodes.map((n) => n.folder?.name ?? n.item?.name ?? ""));
   // The search sits above the list's header (#7904); searching a closed list
   // opens it, so the matches show.
   const search = useCallback(
@@ -155,9 +185,9 @@ export function AutomationSidebar() {
   useEffect(() => {
     if (waitingIds === "") return;
     for (const id of waitingIds.split("\n")) {
-      Array.from(listRef.current?.children ?? [])
-        .find((row) => row.getAttribute("data-testid") === `automation-item-${id}`)
-        ?.scrollIntoView?.({ block: "nearest" });
+      rowByTestId(listRef.current, `automation-item-${id}`)?.scrollIntoView?.({
+        block: "nearest",
+      });
     }
   }, [waitingIds]);
 
@@ -177,6 +207,16 @@ export function AutomationSidebar() {
     },
   });
   const requestDelete = deletion.request;
+
+  // Folders (#7907): created, renamed and deleted as connection folders are.
+  const addFolder = useAppStore((s) => s.addAutomationFolder);
+  const updateFolder = useAppStore((s) => s.updateAutomationFolder);
+  const sortFolderByName = useAppStore((s) => s.sortAutomationFolderByName);
+  const moveAutomationsToFolder = useAppStore((s) => s.moveAutomationsToFolder);
+  /** Where the new-folder input shows: `null` = the top level; `undefined` = nowhere. */
+  const [creatingIn, setCreatingIn] = useState<string | null | undefined>(undefined);
+  const folderDelete = useAutomationFolderDelete(folders, tree.automations);
+  const requestFolderDelete = folderDelete.request;
 
   // "Run on…" (#5818, slice 5): the run picker for one automation.
   const [runOnId, setRunOnId] = useState<string | null>(null);
@@ -236,9 +276,15 @@ export function AutomationSidebar() {
       automations.some((a) => a.id !== id && a.name.toLowerCase() === name.toLowerCase())
         ? `An automation named “${name}” already exists.`
         : null,
-    focusRow: (id) => nav.focusRow(filtered.findIndex((a) => a.id === id)),
+    focusRow: (id) => nav.focusRow(nodes.findIndex((n) => n.id === id)),
   });
   const startRename = renaming.start;
+  const folderRename = useFolderRename({
+    folders,
+    updateFolder,
+    getNodeIndex: (id) => nodes.findIndex((n) => n.id === id),
+    focusRow: (index) => nav.focusRow(index),
+  });
 
   const actions = useMemo<AutomationRowActions>(
     () => ({
@@ -261,12 +307,15 @@ export function AutomationSidebar() {
         const automation = automations.find((a) => a.id === id);
         if (automation) requestDelete({ id: automation.id, name: automation.name });
       },
-      onMove: moves.moveBy,
-      canMove: moves.canMoveBy,
+      onMove: tree.moveItem,
+      canMove: tree.canMoveItem,
+      folderTargets: tree.folderTargets,
+      onMoveToFolder: (id, folderId) => moveAutomationsToFolder([id], folderId),
     }),
     [
       automations,
-      moves,
+      tree,
+      moveAutomationsToFolder,
       duplicateAutomation,
       edit,
       exportOne,
@@ -293,9 +342,7 @@ export function AutomationSidebar() {
   useEffect(() => {
     if (!justSaved || scrolledSeq.current === justSaved.seq) return;
     const rowTestId = `automation-item-${justSaved.id}`;
-    const row = Array.from(listRef.current?.children ?? []).find(
-      (el) => el.getAttribute("data-testid") === rowTestId
-    );
+    const row = rowByTestId(listRef.current, rowTestId);
     if (!(row instanceof HTMLElement)) return;
     scrolledSeq.current = justSaved.seq;
     row.scrollIntoView?.({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
@@ -304,17 +351,29 @@ export function AutomationSidebar() {
   // Roving-tabindex keyboard navigation over the filtered list, matching the
   // other management sidebars. Enter opens the editor, like a double-click:
   // nothing but Run types into a terminal (#6026). Ctrl/Cmd+Enter is Run.
-  const handleActivate = useCallback((automation: Automation) => edit(automation.id), [edit]);
-  const nav = useFlatRovingNav<Automation, HTMLDivElement>(
-    filtered,
-    (automation) => automation.name,
-    handleActivate,
-    {
-      onRename: (automation) => startRename(automation.id),
-      onDelete: (automation) => actions.onDelete(automation.id),
-      onMove: (automation, delta) => moves.moveBy(automation.id, delta),
-    }
+  // On a folder, Enter opens or closes it (#7907).
+  const toggleFolder = tree.toggle;
+  const handleActivate = useCallback(
+    (node: AutomationTreeNode) => (node.kind === "folder" ? toggleFolder(node.id) : edit(node.id)),
+    [edit, toggleFolder]
   );
+  const nav = useFlatRovingNav<AutomationTreeNode, HTMLElement>(nodes, nodeName, handleActivate, {
+    onRename: (node) =>
+      node.kind === "folder" ? folderRename.start(node.id) : startRename(node.id),
+    onDelete: (node) =>
+      node.kind === "folder" ? requestFolderDelete({ id: node.id }) : actions.onDelete(node.id),
+    onMove: (node, delta) => tree.moveItem(node.id, delta),
+  });
+  // A moved folder keeps focus by its id: its rows move with it (#7907).
+  const refocusFolderRef = useRef<string | null>(null);
+  useEffect(() => {
+    const id = refocusFolderRef.current;
+    if (id === null) return;
+    const index = nodes.findIndex((n) => n.id === id);
+    if (index < 0) return;
+    refocusFolderRef.current = null;
+    nav.focusRow(index);
+  }, [nodes, nav]);
   const handleListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     // A row's open menu is portaled out of the list, but its key events reach
@@ -323,14 +382,84 @@ export function AutomationSidebar() {
     // Enter and typing on a row's own button belong to the button.
     const onRow = target.getAttribute("role") === "treeitem";
     if (!onRow && (e.key === "Enter" || e.key.length === 1)) return;
+    const index = Number(target.dataset?.rovingIndex);
+    const node = onRow && Number.isInteger(index) ? nodes[index] : undefined;
+    // The folder keys every foldered tree shares (#7907).
+    if (node && handleFolderTreeKey(e, { nodes, index, toggleFolder, focusRow: nav.focusRow }))
+      return;
+    // A folder moves among its sibling folders, keeping focus by its id.
+    const moveDelta = node?.kind === "folder" ? reorderShortcutDelta(e) : null;
+    if (node && moveDelta !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      refocusFolderRef.current = node.id;
+      tree.folderMoves.moveBy(node.id, moveDelta);
+      return;
+    }
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      const automation = filtered[nav.activeIndex];
+      const automation = nodes[nav.activeIndex]?.item;
       if (!automation || e.repeat || running.has(automation.id)) return;
       if (runBlockedReason(automation, resolve, localSwitches) === null) handleRun(automation.id);
       return;
     }
     nav.onKeyDown(e);
+  };
+
+  const hasRows = automations.length > 0 || folders.length > 0;
+  const reorderAutomations = useAppStore((s) => s.reorderAutomations);
+
+  /** One row of the tree, with what shows below a folder (#7907). */
+  const renderNode = (node: AutomationTreeNode, index: number) => {
+    const rowProps = { ...nav.getItemProps(index), "aria-level": node.depth + 1 };
+    if (node.kind === "folder" && node.folder) {
+      return (
+        <AutomationFolderNode
+          key={node.id}
+          node={node}
+          count={counts.get(node.id) ?? 0}
+          siblingNames={automationNames}
+          filter={tree.filter}
+          rowProps={rowProps}
+          rename={folderRename}
+          moves={tree.folderMoves}
+          creatingIn={creatingIn}
+          setCreatingIn={setCreatingIn}
+          onCreate={(name, parentId) => void addFolder(name, parentId)}
+          onToggle={toggleFolder}
+          onSortByName={sortFolderByName}
+          onDelete={(id) => requestFolderDelete({ id })}
+        />
+      );
+    }
+    const automation = node.item as Automation;
+    return (
+      <AutomationRow
+        key={automation.id}
+        automation={automation}
+        depth={node.depth}
+        targets={running.get(automation.id) ?? NO_TARGETS}
+        runs={runSummaries.get(automation.id)}
+        runTarget={runTarget}
+        compact={compact}
+        connectionName={connectionName}
+        resolve={resolve}
+        blocked={runBlockedReason(automation, resolve, localSwitches)}
+        nextRun={nextScheduledRun(
+          automation.id,
+          schedules,
+          schedulesPaused,
+          blockedShort,
+          triggerState(automation, { connectionName, resolve })?.on === false
+        )}
+        onSetTriggers={(id, on) => void handleSetTriggers(id, on)}
+        actions={actions}
+        justSaved={justSaved?.id === automation.id}
+        rowProps={rowProps}
+        rename={renaming.fieldFor(automation.id, automation.name)}
+        siblingNames={automationNames}
+      />
+    );
   };
 
   return (
@@ -362,6 +491,19 @@ export function AutomationSidebar() {
                 icon: <Keyboard size={ICON_SIZE.sm} />,
                 onSelect: newFromKeys,
                 testId: "automation-new-keys",
+              },
+              {
+                id: "folder",
+                label: "Folder",
+                icon: <FolderPlus size={ICON_SIZE.sm} />,
+                onSelect: () => {
+                  setCreatingIn(null);
+                  if (!useAutomationSections.getState().listOpen) setListOpen(true);
+                },
+                // The name field opens once the menu has closed, or its focus
+                // return would blur and so cancel it (#5323).
+                afterClose: true,
+                testId: "automation-new-folder",
               },
               { type: "separator", id: "files-sep" },
               {
@@ -403,15 +545,30 @@ export function AutomationSidebar() {
                 },
               ]),
         ]}
-      />
+      >
+        {/* Collapse / Expand all and Sort, as in Connections (#7907). */}
+        <FolderTreeMenu
+          testIdPrefix="automation-list"
+          hasFolders={folders.length > 0}
+          onCollapseAll={() => {
+            setQuery("");
+            tree.setAllExpanded(false);
+          }}
+          onExpandAll={() => {
+            setQuery("");
+            tree.setAllExpanded(true);
+          }}
+          onSortByName={() => sortFolderByName(null)}
+        />
+      </SidebarToolbar>
       <SidebarSearch
         things="automations"
-        hasItems={automations.length > 0}
+        hasItems={hasRows}
         value={query}
         onValueChange={search}
         data-testid="automation-search"
       />
-      {automations.length > 0 ? (
+      {hasRows ? (
         // The list closes to leave its room to the History or Schedules (#6418);
         // its header still says how many there are.
         <SidebarSectionHeader
@@ -426,7 +583,7 @@ export function AutomationSidebar() {
           data-testid="automation-list-header"
         />
       ) : null}
-      {automations.length > 0 && !listOpen ? null : automations.length === 0 ? (
+      {hasRows && !listOpen ? null : !hasRows && creatingIn === undefined ? (
         <div className="automation-sidebar__list">
           <SidebarEmptyState
             icon={Zap}
@@ -454,7 +611,7 @@ export function AutomationSidebar() {
             data-testid="automation-empty"
           />
         </div>
-      ) : filtered.length === 0 ? (
+      ) : nodes.length === 0 && creatingIn === undefined ? (
         <div id={listId} className="automation-sidebar__list">
           <SidebarNoResults
             things="automations"
@@ -478,35 +635,29 @@ export function AutomationSidebar() {
           <ReorderList
             type={AUTOMATION_REORDER_TYPE}
             items={allAutomations}
-            onReorder={moves.onReorder}
-            nameOf={(id) => allAutomations.find((a) => a.id === id)?.name ?? id}
+            onReorder={(move) => void reorderAutomations(move.oldIndex, move.newIndex)}
+            onDrop={tree.onDrop}
+            previewTypes={[AUTOMATION_FOLDER_DRAG_TYPE]}
+            nameOf={(id) =>
+              allAutomations.find((a) => a.id === id)?.name ??
+              folders.find((f) => `folder-drag:${f.id}` === id)?.name ??
+              id
+            }
           >
-            {filtered.map((automation, index) => (
-              <AutomationRow
-                key={automation.id}
-                automation={automation}
-                targets={running.get(automation.id) ?? NO_TARGETS}
-                runs={runSummaries.get(automation.id)}
-                runTarget={runTarget}
-                compact={compact}
-                connectionName={connectionName}
-                resolve={resolve}
-                blocked={runBlockedReason(automation, resolve, localSwitches)}
-                nextRun={nextScheduledRun(
-                  automation.id,
-                  schedules,
-                  schedulesPaused,
-                  blockedShort,
-                  triggerState(automation, { connectionName, resolve })?.on === false
-                )}
-                onSetTriggers={(id, on) => void handleSetTriggers(id, on)}
-                actions={actions}
-                justSaved={justSaved?.id === automation.id}
-                rowProps={nav.getItemProps(index)}
-                rename={renaming.fieldFor(automation.id, automation.name)}
-                siblingNames={automationNames}
-              />
-            ))}
+            <AutomationTreeRoot enabled={folders.length > 0}>
+              {creatingIn === null && (
+                <InlineFolderInput
+                  depth={0}
+                  validate={(name) => folderRename.validateNew(null, name)}
+                  onConfirm={(name) => {
+                    setCreatingIn(undefined);
+                    void addFolder(name, null);
+                  }}
+                  onCancel={() => setCreatingIn(undefined)}
+                />
+              )}
+              {nodes.map((node, index) => renderNode(node, index))}
+            </AutomationTreeRoot>
           </ReorderList>
         </div>
       )}
@@ -529,6 +680,7 @@ export function AutomationSidebar() {
         }
       />
       {deletion.dialog}
+      {folderDelete.dialog}
     </div>
   );
 }
