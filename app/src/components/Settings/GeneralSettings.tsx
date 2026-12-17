@@ -21,6 +21,8 @@ import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { DEFAULT_SHELL_ANCHOR } from "./settingsAnchors";
 import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/utils/staleSelectValue";
+import { CUSTOM_SHELL } from "@/utils/defaultShellConfig";
+import { DefaultShellPathField } from "./DefaultShellPathField";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 type FileLogLevel = NonNullable<AppSettings["fileLogLevel"]>;
@@ -110,8 +112,10 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
   // A saved default shell that is no longer installed shows as
   // "<shell> (not found)" with a line saying so, never as a blank select
   // (#6991).
+  const customDefaultShell = settings.defaultShell === CUSTOM_SHELL;
   const staleDefaultShell: ShellType | undefined =
     shellsDetected &&
+    !customDefaultShell &&
     isStaleSelectValue(
       settings.defaultShell,
       availableShells.map((value) => ({ value }))
@@ -136,7 +140,13 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
             anchor={DEFAULT_SHELL_ANCHOR}
             defaultState={{
               isDefault: settings.defaultShell === undefined,
-              onReset: () => onChange((prev) => ({ ...prev, defaultShell: undefined })),
+              // An "Other shell…" path goes with it (#7896).
+              onReset: () =>
+                onChange((prev) => ({
+                  ...prev,
+                  defaultShell: undefined,
+                  defaultCustomShellPath: undefined,
+                })),
               defaultText: shellDisplayName(platformDefaultShell),
             }}
           >
@@ -172,8 +182,14 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
               {offerGitBashSetup && (
                 <SelectItem value={GIT_BASH_SETUP}>Git Bash — set up…</SelectItem>
               )}
+              {/* A shell termiHub does not detect, by its path (#7896). */}
+              <SelectItem value={CUSTOM_SHELL}>Other shell…</SelectItem>
             </Select>
           </SettingsField>
+        )}
+
+        {show("defaultShell") && customDefaultShell && (
+          <DefaultShellPathField settings={settings} onChange={onChange} />
         )}
 
         {show("experimentalFeaturesEnabled") && (

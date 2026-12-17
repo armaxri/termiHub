@@ -185,7 +185,19 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     label: "Default shell",
     description: "Default shell for new local terminal sessions",
     category: "general",
-    keywords: ["shell", "bash", "zsh", "powershell", "terminal"],
+    keywords: [
+      "shell",
+      "bash",
+      "zsh",
+      "powershell",
+      "terminal",
+      // "Other shell…" (#7896).
+      "custom shell",
+      "shell path",
+      "other shell",
+      "tcsh",
+      "ksh",
+    ],
   },
   {
     id: "defaultX11Forwarding",
