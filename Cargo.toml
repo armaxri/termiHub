@@ -31,14 +31,8 @@ members = [
 # *member* would share the root lockfile (and pull russh via other members), so
 # it must be excluded, not added. Built + bundled separately
 # (scripts/build-rdp-sidecar.sh).
-#
-# `crates/vendor/serial2` is a [patch.crates-io] fork (#3701, see the [patch] table
-# below). It is excluded rather than a member: its upstream rustfmt.toml uses
-# unstable options and its `doc-cfg` feature needs nightly, so it cannot sit
-# under the workspace-wide `cargo fmt --all` / `clippy --all-features` gates.
 exclude = [
     "crates/rdp-sidecar",
-    "crates/vendor/serial2",
     "crates/plugin-runner/fuzz",
     "crates/agent/fuzz",
 ]
@@ -134,8 +128,8 @@ async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-serial2 = "0.2.40"
-serial2-tokio = "0.1.27"
+serial2 = "0.2.41"
+serial2-tokio = "0.1.28"
 russh = "0.65"
 russh-sftp = "2.3"
 bollard = "0.18"
@@ -154,11 +148,3 @@ zip = { version = "9.0.3", default-features = false, features = [
     "xz",
     "zstd",
 ] }
-
-# In-tree fork of `serial2` (registered in crates/vendor/vendored-forks.json, see
-# docs/supply-chain.md -> "Vendored forks"). Patched rather than a path dep so
-# `serial2-tokio` (which depends on `serial2` from crates.io) picks it up too.
-# Delta: on macOS, fall back to a termios speed when the IOSSIOSPEED ioctl is
-# rejected (pseudo-terminals, drivers without custom-speed support), #3701.
-[patch.crates-io]
-serial2 = { path = "crates/vendor/serial2" }

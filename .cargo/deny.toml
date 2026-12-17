@@ -115,8 +115,7 @@ private = { ignore = true }
 #
 # In-tree forks are path crates with no external source, so neither this check
 # nor the RUSTSEC/yank advisories gate sees them:
-#   - crates/vendor/vnc-rs     — a workspace member, a path dependency of termihub-core;
-#   - crates/vendor/serial2    — a [patch.crates-io] replacement (root Cargo.toml).
+#   - crates/vendor/vnc-rs     — a workspace member, a path dependency of termihub-core.
 # (The sidecar's own vendored ironrdp-* forks: see crates/rdp-sidecar/deny.toml.)
 # Their upstream drift and advisories are monitored through
 # crates/vendor/vendored-forks.json instead (checked by

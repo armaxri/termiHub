@@ -1656,7 +1656,7 @@ Before creating a release, run the quality scripts and verify:
       is on its latest compatible release, and its advisories and changelog since the last
       release were reviewed (a watchlist advisory outranks any general dependency bump)
 - [ ] No open `supply-chain` issue from the [vendored-fork drift job](supply-chain.md#vendored-forks):
-      upstream fixes and advisories for `vnc-rs`, `serial2` and `ironrdp-rdpdr` were ported or acknowledged
+      upstream fixes and advisories for `vnc-rs` and `ironrdp-rdpdr` were ported or acknowledged
       (run the **Vendored Forks** workflow manually first for a fresh result)
 
 #### What release-check gates on

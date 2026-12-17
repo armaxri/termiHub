@@ -88,7 +88,7 @@ derives its surfaces from `Capabilities`, never from the type id.
 | ------------ | ---------------------------------------------------------------------------------------------- | ------------- | -------------------------------------------------- |
 | `local`      | `local_shell.rs` (portable-pty; ConPTY on Windows)                                             | `local-shell` | core (`register_core_backends`), desktop and agent |
 | `ssh`        | `ssh/` (russh, russh-sftp; auth, SFTP, monitoring, X11, agent forwarding, jump hosts, proxies) | `ssh`         | core, desktop and agent                            |
-| `serial`     | `serial.rs` (serial2, patched fork in `crates/vendor/serial2`)                                 | `serial`      | core, desktop and agent                            |
+| `serial`     | `serial.rs` (serial2, serial2-tokio)                                                           | `serial`      | core, desktop and agent                            |
 | `telnet`     | `telnet/` (tokio TCP; IAC, NAWS, TTYPE, ECHO/SGA, line mode, auto-login)                       | `telnet`      | core, desktop and agent                            |
 | `docker`     | `docker/` (bollard; container lifecycle, file browser, exec transfers)                         | `docker`      | core, desktop and agent                            |
 | `wsl`        | `wsl.rs` (`wsl.exe`), Windows only                                                             | `wsl`         | core, desktop and agent                            |
