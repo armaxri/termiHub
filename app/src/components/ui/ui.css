@@ -1242,20 +1242,55 @@ label[data-disabled] {
 }
 
 /* ── Progress (accessible div) ──────────────────────────────────────── */
+/* The one bar (#8079): progress, usage meters and per-core bars. The track's
+   `--border-input` boundary reaches 3:1 on every surface a bar sits on, so a
+   low value still reads as part of a visible whole; each tone's fill reaches
+   3:1 on the track (themes/barTrackContrast.test.ts). Call sites size it with
+   a class; colours come only from the tone. */
 .ui-progress {
   position: relative;
+  box-sizing: border-box;
   width: 100%;
-  height: 6px;
-  background: var(--bg-active);
+  height: 8px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-xl);
   overflow: hidden;
 }
 
+.ui-progress--accent {
+  --ui-progress-fill: var(--text-accent);
+}
+
+.ui-progress--success {
+  --ui-progress-fill: var(--color-success);
+}
+
+.ui-progress--warning {
+  --ui-progress-fill: var(--color-warning);
+}
+
+.ui-progress--critical {
+  --ui-progress-fill: var(--color-error);
+}
+
 .ui-progress__fill {
   height: 100%;
-  background: var(--accent-color);
-  border-radius: var(--radius-xl);
+  background: var(--ui-progress-fill);
   transition: width var(--transition-normal);
+}
+
+/* A vertical bar fills from the bottom (the per-core CPU bars). */
+.ui-progress--vertical {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  border-radius: var(--radius-xs);
+}
+
+.ui-progress--vertical .ui-progress__fill {
+  width: 100%;
+  transition: height var(--transition-normal);
 }
 
 .ui-progress--indeterminate .ui-progress__fill {
@@ -1691,7 +1726,11 @@ label[data-disabled] {
      "working" rather than as a misleading ~40%- or 100%-complete one. */
   .ui-progress--indeterminate .ui-progress__fill {
     width: 100%;
-    background: repeating-linear-gradient(-45deg, var(--accent-color) 0 6px, transparent 6px 12px);
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--ui-progress-fill) 0 6px,
+      transparent 6px 12px
+    );
   }
 }
 

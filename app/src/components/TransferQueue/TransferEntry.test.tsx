@@ -73,6 +73,19 @@ describe("TransferEntryRow", () => {
     container.remove();
   });
 
+  // #8079: the state colours the shared bar through its tone, not a CSS override.
+  it.each([
+    ["active", "ui-progress--accent"],
+    ["paused", "ui-progress--warning"],
+    ["completed", "ui-progress--success"],
+    ["failed", "ui-progress--critical"],
+  ] as const)("draws a %s transfer's bar in its tone", (state, toneClass) => {
+    render(entry({ state }));
+    const bar = container.querySelector('[role="progressbar"]')!;
+    expect(bar.classList.contains("ui-progress")).toBe(true);
+    expect(bar.classList.contains(toneClass)).toBe(true);
+  });
+
   it("renders name, path, percent, and throughput for an active transfer", () => {
     render(entry());
     expect(query("transfer-row")?.textContent).toContain("report.pdf");

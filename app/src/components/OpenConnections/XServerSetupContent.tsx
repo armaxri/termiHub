@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { openExternalUrl } from "@/services/openExternalUrl";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Copy } from "lucide-react";
-import { Modal, Button, toast } from "@/components/ui";
+import { Modal, Button, Progress, toast } from "@/components/ui";
 import type { XServerError, XServerProgress } from "@/types/xserver";
 import "./XServerSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
@@ -158,23 +158,12 @@ export function XServerSetupContent({
     return (
       <div className="x-server-setup__provisioning">
         <p className="x-server-setup__step">{progress?.message ?? "Starting…"}</p>
-        <div
-          className="x-server-setup__progress"
+        <Progress
           data-testid={`${testIdPrefix}-progress`}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={indeterminate ? undefined : pct}
-        >
-          <div
-            className={
-              indeterminate
-                ? "x-server-setup__progress-fill x-server-setup__progress-fill--indeterminate"
-                : "x-server-setup__progress-fill"
-            }
-            style={indeterminate ? undefined : { width: `${pct}%` }}
-          />
-        </div>
+          value={pct}
+          indeterminate={indeterminate}
+          label="X server setup"
+        />
       </div>
     );
   }

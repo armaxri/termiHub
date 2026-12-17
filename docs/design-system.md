@@ -97,7 +97,7 @@ color alone.
 | `ResponsiveToolbar`                                                   | A toolbar that folds its secondary actions into one "…" menu when narrow                                                                                                                                                                   |
 | `TruncatedText`, `CutName`, `TwoLineName`, `UrlCut`, `BreakableToken` | Long names cut in the middle, URLs, and paths that wrap only at `/ \ - _ . : @`                                                                                                                                                            |
 | `EmptyState`, `SidebarEmptyState`                                     | Empty and loading states; the one first-use layout for sidebar areas                                                                                                                                                                       |
-| `Spinner`, `Progress`                                                 | Indeterminate and determinate progress                                                                                                                                                                                                     |
+| `Spinner`, `Progress`                                                 | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                       |
 | `TreeRow`, `SidebarListItem`, `rowClassName`                          | Sidebar and list rows: `TreeRow` for trees, `SidebarListItem` (`selected`, `active`) for flat lists. Both take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
 | `StatusDot`, `Chip`                                                   | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                     |
 | `ContentOverlay`, `ConnectProgress`                                   | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                      |
@@ -167,6 +167,19 @@ Components never hide or restyle them. The one exception is `Terminal/Terminal.c
 draws its own gutter scrollbar with the same tokens, because in horizontal-scroll mode a bar on the
 widened `.xterm` element would drift. A strip that scrolls sideways under its own controls (the tab
 bar) uses `.scrollbar-hidden` and is scrolled with the wheel, the keyboard and its "N more" list.
+
+## Bars
+
+`Progress` (`ui/Progress.tsx`) draws every bar in the app: transfer and setup progress
+(`kind="progress"`, ARIA `progressbar`, indeterminate when the total is unknown) and readings
+within a range such as the monitoring menu's usage and per-core CPU bars (`kind="meter"`, ARIA
+`meter`, `orientation="vertical"` for the per-core bars). Its track is `--bg-tertiary` with a 1px
+`--border-input` boundary, which reaches 3:1 on every surface a bar sits on in every built-in
+theme, so a low value still reads as part of a whole. The fill colour is a `tone`: `accent`,
+`success`, `warning` or `critical`; a legend swatch takes the same colour with
+`progressToneClass(tone)`. A call site sets only the bar's size with a class, never its colours.
+`themes/barTrackContrast.test.ts` grades the track and fills, and
+`components/ui/oneBar.guard.test.ts` fails when a component draws a bar of its own.
 
 ## Motion
 
