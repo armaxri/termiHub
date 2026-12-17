@@ -544,6 +544,7 @@ search field. While it is open:
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                                                        |
 | <kbd>Enter</kbd>                                               | Run or open the highlighted result; with no match, connect to a typed host or search Settings |
+| <kbd>Alt</kbd>+<kbd>Enter</kbd>                                | On a connection that is already open, open another session (Enter goes to its tab)            |
 | <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list                                  |
 | <kbd>Esc</kbd>                                                 | Close the palette                                                                             |
 
@@ -551,6 +552,13 @@ When nothing matches, <kbd>Enter</kbd> searches Settings for what was typed. Whe
 search reads as a host (`db01.example.com`, `10.0.0.5`, `admin@db01`, `db01:2222`),
 the palette first offers "New connection to …", and <kbd>Enter</kbd> takes that: it
 opens a new SSH connection with the host, and the user and port when typed, filled in.
+
+The palette also lists every **open tab** of the window, in any panel or tab group,
+with where it is and its status. <kbd>Enter</kbd> on one brings its group, panel and
+tab to the front and focuses it. A saved connection that already has an open tab
+goes to that tab too, and says where it is; <kbd>Alt</kbd>+<kbd>Enter</kbd> (or
+<kbd>Alt</kbd>+click) opens another session instead. **Go to tab…** (unbound; bind
+it under **Settings → Keyboard**) opens the palette on the open tabs alone.
 
 ## File transfer list keys
 
