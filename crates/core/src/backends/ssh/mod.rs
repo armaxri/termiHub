@@ -58,6 +58,7 @@ pub mod x11;
 pub(crate) mod x11_fallback;
 pub mod x11_req;
 pub mod x11_untrusted;
+pub(crate) mod x11_xauth_file;
 
 pub use self::exec::{
     exec_probe_indicates_capability, probe_exec_capability, ssh_exec_with_stdin, SshExecOutput,

@@ -79,7 +79,7 @@ The SSH server must also have `X11Forwarding yes` in `/etc/ssh/sshd_config` and 
 
 - It overrides the server administrator's `X11Forwarding no`.
 - Every other user on the server can connect to that port. termiHub lets through only connections that present the session's one-off cookie, but anyone who can read your shell or its history on the server can use that cookie while the session is open.
-- Your real X11 cookie never leaves this computer. A Windows server has no `xauth`, so programs there cannot present the cookie and are refused.
+- Your real X11 cookie never leaves this computer. On a Windows server, which has no `xauth`, termiHub writes the one-off cookie into a file of its own in your profile folder over SFTP, points `XAUTHORITY` at it, and removes the file when the session ends.
 
 **Local X server setup.** termiHub never ships an X server. When an X11 connection opens and no local X server is reachable, termiHub explains what is missing and installs nothing until you choose **Enable**:
 
