@@ -121,7 +121,7 @@ async function clickDelete(id: string) {
 }
 
 async function clickConfirm() {
-  const btn = document.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-confirm"]');
+  const btn = document.querySelector<HTMLButtonElement>('[data-testid="confirm-delete-confirm"]');
   await act(async () => {
     btn!.click();
   });
@@ -129,7 +129,7 @@ async function clickConfirm() {
 }
 
 async function clickCancel() {
-  const btn = document.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-cancel"]');
+  const btn = document.querySelector<HTMLButtonElement>('[data-testid="confirm-delete-cancel"]');
   await act(async () => {
     btn!.click();
   });
@@ -159,7 +159,11 @@ describe("Services, file servers — delete confirmation (#1393)", () => {
     await clickDelete("srv-1");
     // Nothing deleted yet — a confirmation is required first.
     expect(deleteEmbeddedServer).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-testid="confirm-dialog-confirm"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="confirm-delete-confirm"]')).not.toBeNull();
+    // The one delete confirmation, as for tunnels (#7909).
+    expect(document.querySelector('[data-testid="confirm-delete-dialog"]')!.textContent).toContain(
+      "Delete file server “Share”?"
+    );
 
     await clickConfirm();
     expect(deleteEmbeddedServer).toHaveBeenCalledTimes(1);
@@ -176,7 +180,7 @@ describe("Services, file servers — delete confirmation (#1393)", () => {
 
     expect(deleteEmbeddedServer).not.toHaveBeenCalled();
     // Dialog closed.
-    expect(document.querySelector('[data-testid="confirm-dialog-confirm"]')).toBeNull();
+    expect(document.querySelector('[data-testid="confirm-delete-confirm"]')).toBeNull();
   });
 
   it("warns that a running server will be stopped before deletion", async () => {
@@ -196,7 +200,7 @@ describe("Services, file servers — delete confirmation (#1393)", () => {
   describe("like a tunnel, it can be deleted without asking (#6076)", () => {
     const updateSettings = vi.fn((_s: unknown) => Promise.resolve());
     const optOut = () =>
-      document.querySelector<HTMLElement>('[data-testid="confirm-dialog-dont-ask-again"]');
+      document.querySelector<HTMLElement>('[data-testid="confirm-delete-dont-ask-again"]');
     const setup = async (states: Record<string, ServerState> = {}) => {
       const remove = vi.fn(() => Promise.resolve());
       seedStore(remove, [makeServer("srv-1", "Share")], states);

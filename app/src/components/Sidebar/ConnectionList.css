@@ -331,16 +331,9 @@
   color: var(--text-primary);
   font-size: var(--font-size-sm);
   text-align: left;
-  transition: background-color var(--transition-fast);
+  /* Hover, selection and focus: the shared row states (ui/row.css, #7905). */
   white-space: nowrap;
   overflow: hidden;
-}
-
-.connection-tree__folder:hover,
-.connection-tree__item:hover {
-  /* #5249: secondary text here sits on --bg-hover / --bg-active. */
-  --text-secondary: var(--text-secondary-on-selection);
-  background-color: var(--bg-hover);
 }
 
 .connection-tree__chevron {
@@ -464,21 +457,6 @@
   opacity: 0.4;
 }
 
-.connection-tree__item--selected {
-  /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected
-     (or, #5562, a theme's opaque --selected-row-bg). */
-  --text-secondary: var(--text-secondary-on-selection);
-  --text-muted: var(--text-muted-on-selection);
-  background-color: var(--selected-row-bg);
-  /* #5562: the 2px left bar, #5853: a 1px outline; each transparent unless
-     the theme sets one. */
-  box-shadow: var(--selected-row-shadow);
-}
-
-.connection-tree__item--selected:hover {
-  background-color: var(--selected-row-hover-bg);
-}
-
 /* #5706: a collapsed folder hiding the active tab's connection. The left bar
    reuses the selection tokens so the hint reads as "the selected row is in
    here" without claiming the folder itself is selected. #5855: the name is
@@ -586,13 +564,6 @@
   align-items: center;
   flex-shrink: 0;
   padding: var(--spacing-xs) var(--spacing-sm);
-}
-
-/* Keyboard-focus ring for roving-tabindex tree rows */
-.connection-tree__folder:focus-visible,
-.connection-tree__item:focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: -2px;
 }
 
 /* Row wrapper hosting a connection button + its hover Connect affordance */

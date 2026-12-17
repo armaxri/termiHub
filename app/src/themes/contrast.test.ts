@@ -660,17 +660,17 @@ describe("solarized light selection and filled buttons (#5562)", () => {
     }
   });
 
-  it("the connection tree's selected row paints the tokens and the indicator bar", () => {
-    const css = readFileSync(
-      join(SRC_DIR, "components/Sidebar/ConnectionList.css"),
-      "utf8"
-    ).replace(/\/\*[\s\S]*?\*\//g, "");
+  it("the shared selected row paints the tokens and the indicator bar", () => {
+    const css = readFileSync(join(SRC_DIR, "components/ui/row.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      ""
+    );
     const rule = (sel: string) =>
       new RegExp(`${sel.replace(/[.:-]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(css)?.[1];
-    const selected = rule(".connection-tree__item--selected");
+    const selected = rule(".ui-row.ui-row--selected");
     expect(selected).toMatch(/background-color:\s*var\(--selected-row-bg\)/);
     expect(selected).toMatch(/box-shadow:\s*var\(--selected-row-shadow\)/);
-    expect(rule(".connection-tree__item--selected:hover")).toMatch(
+    expect(rule(".ui-row.ui-row--selected:hover")).toMatch(
       /background-color:\s*var\(--selected-row-hover-bg\)/
     );
   });
@@ -756,9 +756,11 @@ describe("solarized dark selection (#5582)", () => {
 describe("selected rows on every surface (#5591)", () => {
   const SURFACES = [
     {
-      list: "connection tree",
-      file: "components/Sidebar/ConnectionList.css",
-      selector: ".connection-tree__item--selected",
+      // Every sidebar and list row: the tree, the plugin list, the automation
+      // list and the other SidebarListItem lists (#7905).
+      list: "shared row",
+      file: "components/ui/row.css",
+      selector: ".ui-row.ui-row--selected",
       base: "sidebarBg",
       pair: "",
     },
@@ -766,13 +768,6 @@ describe("selected rows on every surface (#5591)", () => {
       list: "file browser",
       file: "components/Sidebar/FileBrowser.css",
       selector: ".file-browser__row-wrapper--selected",
-      base: "sidebarBg",
-      pair: "",
-    },
-    {
-      list: "plugin list",
-      file: "components/Plugins/Plugins.css",
-      selector: ".plugin-row--selected",
       base: "sidebarBg",
       pair: "",
     },

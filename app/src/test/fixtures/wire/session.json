@@ -10,10 +10,15 @@
       "details": null,
       "message": "Could not resolve host 'db.internal': failed to lookup address information"
     },
+    "keyMissing": {
+      "code": "key_missing",
+      "details": null,
+      "message": "SSH key file not found: ~/.ssh/id_work"
+    },
     "keyUnusable": {
       "code": "key_unusable",
       "details": null,
-      "message": "Failed to load key: cannot read ~/.ssh/id_work: No such file or directory (os error 2)"
+      "message": "Failed to load key ~/.ssh/id_work: unsupported key format"
     },
     "noCommonAlgorithm": {
       "code": "no_common_algorithm",

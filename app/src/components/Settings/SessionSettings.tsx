@@ -1,3 +1,4 @@
+import { DEFAULT_SESSION_HISTORY_LIMIT, registeredDefaultState } from "./settingDefaultRules";
 import { useState, useEffect, useCallback } from "react";
 import { t } from "@/i18n/catalog";
 import { AppSettings } from "@/types/connection";
@@ -8,7 +9,6 @@ import { ClearSessionHistoryDialog } from "@/components/RecentSessionsSidebar/Cl
 import { ClearNetworkToolHistoryDialog } from "@/components/NetworkTools/ClearNetworkToolHistoryDialog";
 import { SettingsNumberInput } from "./SettingsNumberInput";
 import { SettingsField } from "./SettingsField";
-import { selectDefault, switchDefault } from "./settingDefault";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -26,7 +26,6 @@ const RESTORE_MODE_OPTIONS = [
 ];
 
 /** Recent sessions kept while the limit is unset. */
-const DEFAULT_SESSION_HISTORY_LIMIT = 50;
 
 interface SessionSettingsProps {
   settings: AppSettings;
@@ -100,13 +99,17 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
             help={t("restore.setting.help")}
             helpTestId="settings-restore-last-session-mode-help"
             hintTestId="settings-restore-last-session-mode-hint"
-            defaultState={selectDefault(restoreMode, "ask", RESTORE_MODE_OPTIONS, () =>
+            defaultState={registeredDefaultState(
+              "restoreLastSessionOnStartup",
+              settings,
               // Clears the legacy boolean too, or it would resolve to "never" again.
-              onChange((prev) => ({
-                ...prev,
-                restoreLastSessionMode: undefined,
-                restoreLastSessionOnStartup: undefined,
-              }))
+              () =>
+                onChange((prev) => ({
+                  ...prev,
+                  restoreLastSessionMode: undefined,
+                  restoreLastSessionOnStartup: undefined,
+                })),
+              { options: RESTORE_MODE_OPTIONS }
             )}
           >
             <Select
@@ -138,7 +141,7 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
               help="Recorded sessions can be reconnected from the Recent Sessions panel."
               helpTestId="settings-session-history-enabled-help"
               hintTestId="settings-session-history-enabled-hint"
-              defaultState={switchDefault(settings.sessionHistoryEnabled, true, () =>
+              defaultState={registeredDefaultState("sessionHistoryEnabled", settings, () =>
                 onChange((prev) => ({ ...prev, sessionHistoryEnabled: undefined }))
               )}
             >
@@ -159,13 +162,9 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
               help="When the limit is reached, the least recently used unpinned entry is removed."
               helpTestId="settings-session-history-limit-help"
               hintTestId="settings-session-history-limit-hint"
-              defaultState={{
-                isDefault:
-                  settings.sessionHistoryLimit === undefined ||
-                  settings.sessionHistoryLimit === DEFAULT_SESSION_HISTORY_LIMIT,
-                onReset: () => onChange((prev) => ({ ...prev, sessionHistoryLimit: undefined })),
-                defaultText: String(DEFAULT_SESSION_HISTORY_LIMIT),
-              }}
+              defaultState={registeredDefaultState("sessionHistoryLimit", settings, () =>
+                onChange((prev) => ({ ...prev, sessionHistoryLimit: undefined }))
+              )}
             >
               <SettingsNumberInput
                 unit="sessions"
@@ -187,7 +186,7 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
             <SettingsField
               label="Show recent sessions panel"
               hint="Show the Recent Sessions sidebar panel and its activity-bar icon."
-              defaultState={switchDefault(settings.showRecentSessions, true, () =>
+              defaultState={registeredDefaultState("showRecentSessions", settings, () =>
                 onChange((prev) => ({ ...prev, showRecentSessions: undefined }))
               )}
             >
@@ -255,7 +254,7 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
             }
             helpTestId="settings-network-tool-history-help"
             hintTestId="settings-network-tool-history-hint"
-            defaultState={switchDefault(settings.networkToolHistoryEnabled, true, () =>
+            defaultState={registeredDefaultState("networkToolHistoryEnabled", settings, () =>
               onChange((prev) => ({ ...prev, networkToolHistoryEnabled: undefined }))
             )}
           >

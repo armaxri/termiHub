@@ -1,5 +1,9 @@
 import { toast } from "@/components/ui";
 import { clock, type TimerHandle } from "@/utils/clock";
+import type { HiddenSet } from "@/utils/hiddenItems";
+
+export { createHiddenSet, itemId, useWithoutHidden, withoutHidden } from "@/utils/hiddenItems";
+export type { HiddenSet } from "@/utils/hiddenItems";
 
 /**
  * How long a delete stays undoable: the Undo toast's lifetime, and for a
@@ -140,3 +144,44 @@ export async function flushPendingDeletes(): Promise<void> {
 }
 
 function noop(): void {}
+
+/** Options for {@link deleteWithUndo}. */
+export interface DeleteWithUndoOptions {
+  /** Hides the item at once (an Undo or a failed commit shows it again). */
+  hidden: HiddenSet;
+  id: string;
+  /** Deletes it for good, once the Undo window ended. */
+  commit: () => Promise<void>;
+  /** The Undo toast's text. */
+  message: string;
+  /** Title of the toast when the commit fails. */
+  failureTitle: string;
+  /** Shown when Undo comes after the commit already ran. */
+  alreadyDeleted: string;
+  /** `data-testid` of the Undo toast. */
+  testId?: string;
+}
+
+/**
+ * Delete an item with Undo (#7909): hide it, commit the delete only once the
+ * Undo window ends, and offer Undo meanwhile, which shows it again untouched.
+ * A commit that fails shows the item again and says why.
+ */
+export function deleteWithUndo(opts: DeleteWithUndoOptions): DeferredDelete {
+  const { hidden, id } = opts;
+  hidden.getState().hide(id);
+  const deferred = deferDelete(opts.commit);
+  deferred.promise.catch((err: unknown) => {
+    if (isDeleteUndone(err)) return;
+    hidden.getState().show(id);
+    toast.failure({ title: opts.failureTitle, reason: err });
+  });
+  showUndoToast(opts.message, {
+    testId: opts.testId,
+    onUndo: () => {
+      if (deferred.cancel()) hidden.getState().show(id);
+      else toast.error(opts.alreadyDeleted);
+    },
+  });
+  return deferred;
+}

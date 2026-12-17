@@ -181,7 +181,18 @@ const en = {
   // refused shell (#6589).
   "connection.heading.keyUnusable": "The SSH key file can't be read",
   "connection.hint.keyUnusable":
-    "The key file is missing, unreadable or in a format termiHub can't load. Check the key path in the connection. If the key uses an old encryption, re-encrypt it in the current format:",
+    "termiHub can't load {path}: it is unreadable or in a format termiHub can't load. Check the key path in the connection. If the key uses an old encryption, re-encrypt it in the current format:",
+  // A blank Key path whose default keys exist but none could be offered
+  // (#7899, #7900): Details says why for each.
+  "connection.hint.keyUnusable.defaults":
+    "The Key path is empty, and none of the default keys (~/.ssh/id_rsa, ~/.ssh/id_ecdsa, ~/.ssh/id_ed25519) could be used. Details says why. Pick the key this server knows in the connection; termiHub then asks for its passphrase if it has one.",
+  // A key file that does not exist (#7900): the fix is the key path, never
+  // a re-encryption.
+  "connection.heading.keyMissing": "SSH key file not found",
+  "connection.hint.keyMissing":
+    "termiHub looked for {path}. Pick the key this server knows in the connection.",
+  "connection.hint.keyMissing.defaults":
+    "The Key path is empty, so termiHub looked for ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519. None of them exists. Pick the key this server knows in the connection.",
   "connection.heading.noCommonAlgorithm": "termiHub and the server share no SSH algorithm",
   "connection.hint.noCommonAlgorithm":
     "The server only offers key-exchange, cipher or host-key algorithms termiHub doesn't support. It is likely too old or locked down; ask its administrator to enable a current algorithm, or update its firmware.",
@@ -1395,7 +1406,7 @@ const en = {
   "monitor.deleted": "Deleted monitor “{name}”.",
   "monitor.deleted.checks.one": "Deleted monitor “{name}” and its {count} recorded check.",
   "monitor.deleted.checks.other": "Deleted monitor “{name}” and its {count} recorded checks.",
-  "monitor.deleted.already": "Monitor “{name}” was already deleted",
+  "monitor.delete.details": "Its recorded checks are deleted with it.",
   "wol.deleted": "Deleted device “{name}”.",
   "monitor.menu": "Monitor {name}",
   "service.next.keepRunning": "Keep running",
@@ -1469,7 +1480,6 @@ const en = {
     "{count} are connected to it now. Restarting cuts them all off; they can connect again.",
   "service.confirm.inUse.item": "{name} ({count} connected)",
   "service.confirm.inUse.itemOnAgent": "{name} on {agent} ({count} connected)",
-  "service.delete.title": 'Delete "{name}"?',
   "service.delete.running": "It is running. Deleting stops it.",
   "service.delete.running.one":
     "It is running and someone is connected. Deleting stops it and cuts them off.",
@@ -1480,9 +1490,8 @@ const en = {
     "It may still run on its agent, which is not connected. It will be stopped when the agent is back.",
   "service.delete.hop":
     "It is the part of a chained tunnel on this computer. Without it localhost no longer reaches the port; the part on the agent stays.",
-  "service.delete.parent": 'Its part on this computer, "{name}", is deleted, too.',
+  "service.delete.parent": "Its part on this computer, “{name}”, is deleted, too.",
   "service.delete.folder": "The folder and its files stay.",
-  "service.delete.undo": "You can undo it right after.",
   // The Services sidebar (#6028).
   "service.palette.show": "Show services",
   "service.palette.start": "Start service: {name}",
@@ -1900,6 +1909,35 @@ const en = {
   "choice.securityMode.tls.how":
     "The server starts a session and shows its own login screen before it knows who you are.",
   "choice.securityMode.tls.example": "A server that has NLA turned off, or refuses it.",
+  "choice.sshAuthMethod.key.summary": "A private key file on this computer; the usual choice",
+  "choice.sshAuthMethod.key.lead":
+    "termiHub signs in with a private key file, such as ~/.ssh/id_ed25519.",
+  "choice.sshAuthMethod.key.how":
+    "The server must list its public key in ~/.ssh/authorized_keys. Leave Key path blank to try your default keys.",
+  "choice.sshAuthMethod.key.example":
+    "Most servers, and any key made with ssh-keygen or Generate new key.",
+  "choice.sshAuthMethod.password.summary":
+    "The account password; the server must allow password login",
+  "choice.sshAuthMethod.password.lead":
+    "You sign in with the password of the account on the server.",
+  "choice.sshAuthMethod.password.how":
+    "Many servers turn password login off; then use an SSH key or Keyboard-interactive.",
+  "choice.sshAuthMethod.password.example": "A new server or device that has no key set up yet.",
+  "choice.sshAuthMethod.agent.summary": "Keys already loaded in your running ssh-agent (ssh-add)",
+  "choice.sshAuthMethod.agent.lead":
+    "termiHub asks the SSH agent running on this computer to sign in with the keys it holds.",
+  "choice.sshAuthMethod.agent.how":
+    "Load a key with ssh-add first; the private key and its passphrase stay with the agent.",
+  "choice.sshAuthMethod.agent.example":
+    "Keys you already use with ssh, or keys a password manager offers as an SSH agent.",
+  "choice.sshAuthMethod.keyboard-interactive.summary":
+    "The server asks questions, such as a one-time code",
+  "choice.sshAuthMethod.keyboard-interactive.lead":
+    "The server asks one or more questions, and termiHub shows each one for you to answer.",
+  "choice.sshAuthMethod.keyboard-interactive.how":
+    "It covers one-time codes, two-factor login and other questions the server's PAM asks.",
+  "choice.sshAuthMethod.keyboard-interactive.example":
+    "A server that asks for a verification code from an authenticator app.",
   "choice.jumpHostSource.saved.summary": "An SSH connection you saved",
   "choice.jumpHostSource.saved.lead":
     "Saved connection: the hop reuses a saved SSH connection, with its host, user and sign-in.",
@@ -2309,6 +2347,37 @@ const en = {
     "The copy stopped at “{path}”: it is nested deeper than {max} folders. A folder that contains itself through a link can cause this.",
   "transfer.folderWalk.tooMany": "The copy stopped: the folder holds more than {max} items.",
   "transfer.folderWalk.progress": "Copying a large folder: {count} items found so far…",
+  // ── Deleting a saved item (#7909): one wording for every list ──────────
+  // The confirmation names the item in curly quotes, says what goes with it
+  // and whether it can be undone; the Undo toast names what went.
+  "delete.title": "Delete {noun} “{name}”?",
+  "delete.title.many": "Delete {count} {nouns}?",
+  "delete.undoable": "You can undo it right after.",
+  "delete.permanent": "This cannot be undone.",
+  "delete.done": "Deleted {noun} “{name}”",
+  "delete.done.many": "Deleted {count} {nouns}",
+  "delete.failed": "Couldn't delete {noun} “{name}”",
+  "delete.already": "“{name}” was already deleted",
+  "delete.noun.connection": "connection",
+  "delete.nouns.connection": "connections",
+  "delete.noun.folder": "folder",
+  "delete.nouns.folder": "folders",
+  "delete.noun.automation": "automation",
+  "delete.nouns.automation": "automations",
+  "delete.noun.schedule": "schedule",
+  "delete.nouns.schedule": "schedules",
+  "delete.noun.workspace": "workspace",
+  "delete.nouns.workspace": "workspaces",
+  "delete.noun.tunnel": "tunnel",
+  "delete.nouns.tunnel": "tunnels",
+  "delete.noun.fileServer": "file server",
+  "delete.nouns.fileServer": "file servers",
+  "delete.noun.monitor": "monitor",
+  "delete.nouns.monitor": "monitors",
+  // Removing a history entry needs no confirmation (#5859); it offers Undo.
+  "delete.done.historyEntry": "Removed “{name}” from history",
+  "delete.failed.historyEntry": "Couldn't remove “{name}” from history",
+  "delete.already.historyEntry": "“{name}” was already removed from history",
 } as const;
 
 /** A stable id naming one catalog message. */

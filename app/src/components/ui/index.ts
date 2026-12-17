@@ -86,6 +86,8 @@ export type {
   ConfirmAlternateAction,
 } from "./ConfirmDialog";
 
+export { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+
 export { Toggle } from "./Toggle";
 export type { ToggleProps } from "./Toggle";
 
@@ -141,6 +143,14 @@ export { Chip } from "./Chip";
 export type { ChipProps } from "./Chip";
 
 export { StatusDot } from "./StatusDot";
+export {
+  ROW_CLASS,
+  ROW_CURRENT_CLASS,
+  ROW_FOCUS_CLASS,
+  ROW_LIST_CLASS,
+  rowClassName,
+} from "./rowState";
+export type { RowState } from "./rowState";
 export type { StatusDotProps, StatusTone, StatusDotSize } from "./StatusDot";
 
 export { ContentOverlay } from "./ContentOverlay";

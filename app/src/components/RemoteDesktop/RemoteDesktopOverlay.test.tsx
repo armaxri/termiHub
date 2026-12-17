@@ -261,6 +261,11 @@ describe("RemoteDesktopOverlay", () => {
       const el = query("remote-desktop-overlay-error");
       expect(el?.querySelector(".ui-connect-progress")?.getAttribute("data-phase")).toBe("timeout");
       expect(el?.textContent).toContain("Timed out");
+      // The raw text is behind Details, not a red box above the hint (#7900).
+      expect(el?.querySelector(".ui-connect-progress__error")).toBeNull();
+      expect(query("terminal-connection-error-details")?.textContent).toContain(
+        "timed out after 30s"
+      );
     });
 
     it("state-event code auth_failed shows the credential hint and re-entry (#5380)", () => {

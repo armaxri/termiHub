@@ -2,7 +2,6 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import type React from "react";
 import { Activity, ChevronDown, ChevronRight, HardDrive, Plus, Server, Square } from "lucide-react";
 import { MiddleEllipsis, ServiceCounts } from "@/components/ServiceListItem";
-import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import {
   Button,
@@ -10,6 +9,8 @@ import {
   EmptyState,
   SearchInput,
   SidebarEmptyState,
+  StatusDot,
+  rowClassName,
   toast,
   Tooltip,
 } from "@/components/ui";
@@ -402,14 +403,8 @@ export function ServicesSidebar() {
         testIdBase="confirm-service-lifecycle"
         data-testid="confirm-service-lifecycle-dialog"
       />
-      <ConfirmDeleteDialog {...tunnelActions.deleteDialogProps} />
-      <ConfirmDialog
-        {...serverActions.deleteDialogProps}
-        variant="danger"
-        confirmVariant="danger"
-        confirmLabel="Delete"
-        data-testid="server-delete-confirm"
-      />
+      {tunnelActions.deleteDialog}
+      {serverActions.deleteDialog}
     </div>
   );
 }
@@ -497,7 +492,7 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
       <div
         ref={rowRef}
         {...rowProps}
-        className="services-sidebar__group"
+        className={`${rowClassName()} services-sidebar__group`}
         aria-expanded={row.open}
         onClick={onToggle}
         onKeyDown={onKeyDown}
@@ -518,6 +513,15 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
                   <Fragment key={id}>
                     {index > 0 && " · "}
                     <span className={`services-sidebar__problem services-sidebar__problem--${id}`}>
+                      {/* The shared dot, decorative beside its words (#7905). */}
+                      {id === "error" && (
+                        <StatusDot
+                          tone="error"
+                          size="sm"
+                          ariaHidden
+                          className="services-sidebar__problem-dot"
+                        />
+                      )}
                       {label}
                     </span>
                   </Fragment>
@@ -611,7 +615,7 @@ function AgentHeader({ row, onConnect, onKeepAll, rowRef, rowProps }: AgentHeade
       <div
         ref={rowRef}
         {...rowProps}
-        className="services-sidebar__agent"
+        className={`${rowClassName()} services-sidebar__agent`}
         data-testid={`service-agent-${row.agentId}`}
       >
         <span className="services-sidebar__agent-head">

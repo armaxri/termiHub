@@ -58,6 +58,18 @@ fn auth_status_names_the_method() {
         auth_status(&config("key")),
         "Trying public key ~/.ssh/id_ed25519 for alice@progress-5068.invalid"
     );
+    // A blank Key path tries the default keys, each named as it is offered
+    // (#7899).
+    for blank in [None, Some(String::new())] {
+        let config = SshConfig {
+            key_path: blank,
+            ..config("key")
+        };
+        assert_eq!(
+            auth_status(&config),
+            "Trying the default SSH keys for alice@progress-5068.invalid"
+        );
+    }
     assert_eq!(
         auth_status(&config("password")),
         "Password login as alice@progress-5068.invalid"

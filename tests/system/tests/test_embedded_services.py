@@ -65,7 +65,7 @@ class TestEmbeddedServices(
         # The per-test teardown cleans servers and tabs best-effort, but cannot get
         # past a delete confirm or an unsaved-changes prompt that a failed attempt
         # left open. Close those, then retry the cleanup (#4834).
-        self.dismiss_modals("server-delete-confirm", "unsaved-changes-just-close")
+        self.dismiss_modals("confirm-delete-dialog", "unsaved-changes-just-close")
         self.open_services_sidebar()
         self.cleanup_all_servers()
 

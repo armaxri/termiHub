@@ -176,3 +176,55 @@ describe("XServerSettings", () => {
     expect(query("settings-stop-x-server-idle")).toBeNull();
   });
 });
+
+describe("XServerSettings — default markers (#7897)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it.each([
+    ["windows", true],
+    ["macos", false],
+    ["linux", false],
+  ] as const)("Provide X server follows the %s default (%s)", (platform, platformDefault) => {
+    renderWith(defaultSettings, undefined, platform);
+    expect(query("settings-provide-x-server-default")?.textContent).toBe("Default");
+
+    renderWith(
+      { ...defaultSettings, provideXServerAutomatically: platformDefault },
+      undefined,
+      platform
+    );
+    expect(query("settings-provide-x-server-default")).not.toBeNull();
+
+    const prev = { ...defaultSettings, provideXServerAutomatically: !platformDefault };
+    const onChange = renderWith(prev, undefined, platform);
+    expect(query("settings-provide-x-server-default")).toBeNull();
+    act(() => query("settings-provide-x-server-reset")!.click());
+    expect(applied(onChange, prev).provideXServerAutomatically).toBeUndefined();
+  });
+
+  it("Stop X server when idle shows Default, then Reset that unsets it", () => {
+    renderWith(defaultSettings, undefined, "windows");
+    expect(query("settings-stop-x-server-idle-default")?.textContent).toBe("Default");
+
+    const prev = { ...defaultSettings, stopXServerWhenIdle: false };
+    const onChange = renderWith(prev, undefined, "windows");
+    expect(query("settings-stop-x-server-idle-default")).toBeNull();
+    act(() => query("settings-stop-x-server-idle-reset")!.click());
+    expect(applied(onChange, prev).stopXServerWhenIdle).toBeUndefined();
+  });
+
+  it("shows no marker on Stop X server when idle while it does not apply", () => {
+    renderWith({ ...defaultSettings, stopXServerWhenIdle: false }, undefined, "macos");
+    expect(query("settings-stop-x-server-idle-default")).toBeNull();
+    expect(query("settings-stop-x-server-idle-reset")).toBeNull();
+  });
+});

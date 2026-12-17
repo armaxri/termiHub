@@ -57,6 +57,7 @@ import {
   DropdownMenuTrigger,
   MenuItem,
   MenuSeparator,
+  ROW_FOCUS_CLASS,
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
@@ -89,7 +90,7 @@ import { readConfigString } from "@/utils/connectionConfigFields";
 import { useRovingListNav } from "@/hooks/useRovingListNav";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
 import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
-import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import { deleteConfirmCopy } from "@/utils/deleteConfirmCopy";
 import {
   fileBrowserPlaceholderTitle,
@@ -725,7 +726,7 @@ function FileRow({
         >
           <button
             ref={rowRef}
-            className="file-browser__row"
+            className={`${ROW_FOCUS_CLASS} file-browser__row`}
             // Each row is an option of the multi-selectable file listbox
             // (#4349, #4559); the actions button beside it is hidden from
             // assistive tech and the Tab order, so the listbox only owns options.

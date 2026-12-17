@@ -470,8 +470,11 @@ export function TerminalConnectionOverlay({
   const authFailure = phase === "failed" && errorKind === "auth";
   // A refused start shows the engine's reply inline: it is the reason (#6993).
   const offerStart = phase === "failed" && canStartContainer;
+  // A timed-out connect follows the same hint-led rule: its hint says what
+  // to check, so "Connection timed out after 30s" goes behind Details too
+  // (#7900).
   const detailsOnly =
-    phase === "failed" &&
+    (phase === "failed" || phase === "timeout") &&
     !startFailed &&
     error !== "" &&
     (isHintLedErrorKind(errorKind, hint) || (authFailure && hint !== null));
@@ -479,6 +482,11 @@ export function TerminalConnectionOverlay({
   // credentials" is the primary, focused action and Retry, which would send
   // the same ones again, is secondary (#6485).
   const reentryPrimary = authFailure && canReenter;
+  // A missing key file is fixed in the connection, never by retrying the same
+  // path: Edit connection (which focuses Key path, #6589) is the primary,
+  // focused action and Retry is secondary (#7900).
+  const canEdit = connectionId !== undefined && connectionId !== "" && !viaAgent;
+  const editPrimary = phase === "failed" && errorKind === "key-missing" && canEdit;
   // A key on this computer that the server rejected: offer its public key
   // (#7075). An agent-hosted key lives on the agent's host.
   const copyKeyPath =
@@ -563,7 +571,17 @@ export function TerminalConnectionOverlay({
               </Button>
             ) : hostKeyRevoked ? null : (
               <>
-                {serialHolder && phase !== "aborted" ? (
+                {editPrimary ? (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={<Pencil size={ICON_SIZE.sm} />}
+                    onClick={handleEdit}
+                    data-testid="terminal-connection-edit-btn"
+                  >
+                    {t("connection.action.edit")}
+                  </Button>
+                ) : serialHolder && phase !== "aborted" ? (
                   // The port is open in another tab: going there is the fix,
                   // so it is the primary, focused action (#7109).
                   <Button
@@ -593,7 +611,11 @@ export function TerminalConnectionOverlay({
                 )}
                 <Button
                   size="sm"
-                  variant={reentryPrimary || offerStart || serialHolder ? "secondary" : "primary"}
+                  variant={
+                    reentryPrimary || offerStart || serialHolder || editPrimary
+                      ? "secondary"
+                      : "primary"
+                  }
                   icon={<RefreshCw size={ICON_SIZE.sm} />}
                   onClick={handleRetry}
                   data-testid="terminal-connection-retry-btn"
@@ -629,7 +651,7 @@ export function TerminalConnectionOverlay({
                 {t("connection.action.openSettings")}
               </Button>
             )}
-            {connectionId && !viaAgent && phase !== "aborted" && (
+            {canEdit && !editPrimary && phase !== "aborted" && (
               <Button
                 size="sm"
                 variant="secondary"

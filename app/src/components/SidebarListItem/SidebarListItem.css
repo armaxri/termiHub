@@ -13,11 +13,21 @@
   user-select: none;
 }
 
+/* Hover, selection and focus come from the shared row states (ui/row.css,
+   #7905). The overlay's surface follows them: a translucent selection tint is
+   layered on the sidebar so the overlay stays opaque over the name. */
 .sidebar-list-item:hover {
-  /* #5249: secondary text here sits on --bg-hover / --bg-active. */
-  --text-secondary: var(--text-secondary-on-selection);
   --sidebar-list-item-surface: var(--bg-hover);
-  background: var(--bg-hover);
+}
+
+.sidebar-list-item.ui-row--selected {
+  --sidebar-list-item-surface:
+    linear-gradient(var(--selected-row-bg), var(--selected-row-bg)), var(--sidebar-bg);
+}
+
+.sidebar-list-item.ui-row--selected:hover {
+  --sidebar-list-item-surface:
+    linear-gradient(var(--selected-row-hover-bg), var(--selected-row-hover-bg)), var(--sidebar-bg);
 }
 
 .sidebar-list-item__header {

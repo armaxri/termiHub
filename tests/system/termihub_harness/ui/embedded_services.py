@@ -64,11 +64,10 @@ class EmbeddedServicesUi(HarnessMixin):
     WARNING = "server-dialog-warning"
     DIALOG_SAVE = "server-dialog-save"
     DIALOG_CANCEL = "server-dialog-cancel"
-    # Confirm button of the delete-service confirmation dialog. Deleting an
-    # embedded server became guarded by a confirm dialog in #1393; it renders
-    # through the shared ``ConfirmDialog`` with the default ``testIdBase``, so the
-    # confirm button is ``confirm-dialog-confirm``.
-    DELETE_CONFIRM = "confirm-dialog-confirm"
+    # Confirm button of the delete-service confirmation dialog (#1393). Every
+    # saved-item delete asks through the one ``ConfirmDeleteDialog`` (#7909),
+    # whose confirm button is ``confirm-delete-confirm``.
+    DELETE_CONFIRM = "confirm-delete-confirm"
 
     if TYPE_CHECKING:  # supplied by SettingsUi / SidebarUi when the suite combines them
 

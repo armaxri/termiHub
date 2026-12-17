@@ -113,6 +113,31 @@
   }
 }
 
+/*
+ * "Still needed: host, username": each name is an inline link to its field
+ * (#7912), in the line's own font, underlined in the link colour.
+ */
+.connection-editor__still-needed-link {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--spacing-xxs);
+  cursor: pointer;
+}
+
+.connection-editor__still-needed-link:hover {
+  text-decoration-thickness: var(--focus-ring-width);
+}
+
+.connection-editor__still-needed-link:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-border);
+  outline-offset: var(--focus-ring-offset);
+}
+
 /* A failed test's line, "Go to <field>" and Details sit together (#6645). */
 .connection-editor__test-outcome {
   display: flex;

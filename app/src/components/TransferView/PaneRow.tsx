@@ -1,5 +1,10 @@
 import { File, Folder } from "lucide-react";
-import { ContextMenuContent, ContextMenuRoot, ContextMenuTrigger } from "@/components/ui";
+import {
+  ContextMenuContent,
+  ContextMenuRoot,
+  ContextMenuTrigger,
+  ROW_CURRENT_CLASS,
+} from "@/components/ui";
 import { CutName } from "@/components/ui/TruncatedText";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { FileListColumns } from "@/hooks/useFileListView";
@@ -53,6 +58,8 @@ export function PaneRow({
   const className = [
     "transfer-pane__row",
     active && "transfer-pane__row--active",
+    // The focused list's current row takes the shared ring (#7905).
+    active && ROW_CURRENT_CLASS,
     selected && "transfer-pane__row--selected",
     dnd.isDragging && "transfer-pane__row--dragging",
     dnd.dropTarget && "transfer-pane__row--drop-target",

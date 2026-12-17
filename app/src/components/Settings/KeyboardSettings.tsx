@@ -51,6 +51,7 @@ import {
 import { isMac } from "@/utils/platform";
 import type { CommandKeyMode } from "@/components/RemoteDesktop/keyboardInput";
 import { SettingsField } from "./SettingsField";
+import { selectDefault, switchDefault } from "./settingDefault";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { customBindingCount, restoreKeybindings } from "./restoreKeybindings";
 import { orderKeyPairs, pairKeyNote, settingsRowLabel } from "./keybindingPairs";
@@ -254,6 +255,21 @@ export function KeyboardSettings({
   }, [editorDelegationEnabled, updateSettingsWith]);
 
   const commandKey: CommandKeyMode = settings.remoteDesktopCommandKey ?? "ctrl";
+  // Each reset stores "unset", so the setting follows its default again (#7897).
+  const passthroughDefault = switchDefault(settings.terminalKeyPassthrough, true, () => {
+    void updateSettingsWith((s) => ({ ...s, terminalKeyPassthrough: undefined }));
+  });
+  const editorDelegationDefault = switchDefault(settings.editorShortcutDelegation, true, () => {
+    void updateSettingsWith((s) => ({ ...s, editorShortcutDelegation: undefined }));
+  });
+  const commandKeyDefault = selectDefault(
+    settings.remoteDesktopCommandKey,
+    "ctrl",
+    COMMAND_KEY_OPTIONS,
+    () => {
+      void updateSettingsWith((s) => ({ ...s, remoteDesktopCommandKey: undefined }));
+    }
+  );
   const handleCommandKeyChange = useCallback(
     (value: string) => {
       updateSettingsWith((s) => ({ ...s, remoteDesktopCommandKey: value as CommandKeyMode }));
@@ -428,6 +444,7 @@ export function KeyboardSettings({
           hint={
             "Common shell, tmux, vim, and SSH keys (Ctrl+letter, Ctrl+\\, Alt+letter) are sent to the terminal instead of triggering an app shortcut while a terminal pane has focus."
           }
+          defaultState={passthroughDefault}
         >
           <Toggle
             checked={passthroughEnabled}
@@ -438,6 +455,7 @@ export function KeyboardSettings({
         <SettingsField
           label="Let editor tabs handle their own editing shortcuts"
           hint={`When on, shortcuts like Find (${modKeyAccelerator("F")}), Replace, and Select All go to the focused editor or input instead of the global app while an editor tab is active.`}
+          defaultState={editorDelegationDefault}
         >
           <Toggle
             checked={editorDelegationEnabled}
@@ -449,6 +467,7 @@ export function KeyboardSettings({
           <SettingsField
             label="⌘ Command key in remote desktops sends"
             hint="Ctrl makes ⌘C, ⌘V, ⌘A and ⌘Z copy, paste, select all and undo on a Windows remote. With Ctrl, the remote desktop toolbar has a Send Windows key button."
+            defaultState={commandKeyDefault}
           >
             <Select
               data-testid="keyboard-settings-remote-command-key"

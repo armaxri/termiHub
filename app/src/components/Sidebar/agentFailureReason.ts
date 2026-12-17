@@ -98,7 +98,7 @@ const BY_CATEGORY: Record<
         : `The host key of ${host} is revoked in known_hosts.`,
     steps: ["edit"],
   },
-  // An unusable key or a refusing proxy is fixed in the connection; no
+  // An unusable or missing key or a refusing proxy is fixed in the connection; no
   // shared algorithm or a refused shell is the server's side.
   "connect-failure": {
     text: (_host, error) => `${error.title}.`,
@@ -124,7 +124,11 @@ const BY_CATEGORY: Record<
 };
 
 /** The failure kinds of `connect-failure` whose fix is in the connection's settings. */
-const EDITABLE_KINDS: ReadonlySet<string> = new Set(["key-unusable", "proxy-failed"]);
+const EDITABLE_KINDS: ReadonlySet<string> = new Set([
+  "key-unusable",
+  "key-missing",
+  "proxy-failed",
+]);
 
 /**
  * The next steps for `error`, without Show error (#6591): the row and the

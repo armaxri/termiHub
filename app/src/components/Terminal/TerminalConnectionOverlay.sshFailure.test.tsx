@@ -71,8 +71,10 @@ function heading(): string {
   return document.querySelector(".ui-content-overlay__heading")?.textContent ?? "";
 }
 
-const KEY_MISSING =
-  "Failed to load key: cannot read ~/.ssh/id_work: No such file or directory (os error 2)";
+const KEY_MISSING = "SSH key file not found: ~/.ssh/id_work";
+const KEY_UNREADABLE = "Failed to load key ~/.ssh/id_work: unsupported key format";
+const NO_DEFAULT_KEY =
+  "No SSH key found: the Key path is empty, and none of ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519 exists. Choose your private key in Key path.";
 
 function editRequest() {
   act(() => query("terminal-connection-edit-btn")!.click());
@@ -107,14 +109,16 @@ describe("TerminalConnectionOverlay — SSH failures (#6589)", () => {
   });
 
   it("names an unusable key, offers a copyable ssh-keygen command and edits the key path", async () => {
-    renderFailure("key-unusable", KEY_MISSING, {
+    renderFailure("key-unusable", KEY_UNREADABLE, {
       connectionId: "conn-1",
       keyPath: "~/.ssh/id_work",
     });
     expect(heading()).toBe("The SSH key file can't be read");
+    // The hint names the file, not only Details (#7900).
+    expect(container.textContent).toContain("termiHub can't load ~/.ssh/id_work");
     expect(container.textContent).toContain("ssh-keygen -p -f ~/.ssh/id_work");
     // The raw text is behind Details, not the prominent error box.
-    expect(details()).toContain(KEY_MISSING);
+    expect(details()).toContain(KEY_UNREADABLE);
     expect(document.querySelector(".ui-connect-progress__error")).toBeNull();
 
     act(() => query("terminal-connection-key-copy-btn")!.click());
@@ -124,6 +128,50 @@ describe("TerminalConnectionOverlay — SSH failures (#6589)", () => {
     expect(writeText).toHaveBeenCalledWith("ssh-keygen -p -f ~/.ssh/id_work");
 
     expect(editRequest().field).toBe("keyPath");
+  });
+
+  // #7900: a missing key file is not told to re-encrypt it. The screen names
+  // the path it tried and makes Edit connection the primary, focused action.
+  it("names a missing key file, suggests no ssh-keygen and leads with Edit connection", () => {
+    renderFailure("key-missing", KEY_MISSING, {
+      connectionId: "conn-1",
+      keyPath: "~/.ssh/id_work",
+    });
+    expect(heading()).toBe("SSH key file not found");
+    expect(container.textContent).toContain("termiHub looked for ~/.ssh/id_work.");
+    expect(container.textContent).not.toContain("ssh-keygen");
+    expect(query("terminal-connection-key-copy-btn")).toBeNull();
+    expect(details()).toContain(KEY_MISSING);
+    expect(document.querySelector(".ui-connect-progress__error")).toBeNull();
+
+    const edit = query("terminal-connection-edit-btn")!;
+    const retry = query("terminal-connection-retry-btn")!;
+    expect(edit.className).toContain("primary");
+    expect(retry.className).not.toContain("primary");
+    expect(document.activeElement).toBe(edit);
+    // One Edit connection button, before Retry.
+    expect(document.querySelectorAll('[data-testid="terminal-connection-edit-btn"]')).toHaveLength(
+      1
+    );
+    expect(edit.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(editRequest().field).toBe("keyPath");
+  });
+
+  it("names the default keys tried for a blank key path", () => {
+    renderFailure("key-missing", NO_DEFAULT_KEY, { connectionId: "conn-1" });
+    expect(heading()).toBe("SSH key file not found");
+    expect(container.textContent).toContain(
+      "termiHub looked for ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519"
+    );
+    expect(container.textContent).not.toContain("ssh-keygen");
+    expect(document.activeElement).toBe(query("terminal-connection-edit-btn"));
+  });
+
+  it("keeps Retry primary for a missing key when there is no connection to edit", () => {
+    renderFailure("key-missing", KEY_MISSING, { keyPath: "~/.ssh/id_work" });
+    expect(query("terminal-connection-edit-btn")).toBeNull();
+    expect(query("terminal-connection-retry-btn")!.className).toContain("primary");
   });
 
   it("says no SSH algorithm is shared and keeps russh's lists behind Details", () => {

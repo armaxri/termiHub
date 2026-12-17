@@ -19,7 +19,9 @@ const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** [CSS file under app/src/, selector that paints --bg-selected and must redirect]. */
 const SELECTED_REDIRECTS: [string, string][] = [
-  ["components/Sidebar/ConnectionList.css", ".connection-tree__item--selected"],
+  // Every sidebar and list row's selected state (#7905).
+  ["components/ui/row.css", ".ui-row.ui-row--selected"],
+  ["components/ui/row.css", ".ui-row.ui-row--on-secondary.ui-row--selected"],
   // A background session's actions beside the selected row's button (#7270).
   [
     "components/Sidebar/ConnectionList.css",
@@ -32,12 +34,6 @@ const SELECTED_REDIRECTS: [string, string][] = [
   ["components/TransferView/TransferView.css", ".transfer-pane__row--drop-target"],
   ["components/TransferView/TransferView.css", ".transfer-pane__row--drop-target:hover"],
   ["components/TransferView/TransferView.css", ".transfer-pane__row--selected"],
-  ["components/Plugins/Plugins.css", ".plugin-row--selected"],
-  [
-    "components/AutomationSidebar/AutomationSidebar.css",
-    ".sidebar-list-item.automation-item--selected",
-  ],
-  ["components/Diagnostics/Diagnostics.css", '.diagnostics__row--button[aria-pressed="true"]'],
 ];
 
 /**

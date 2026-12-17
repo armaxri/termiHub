@@ -411,4 +411,31 @@ describe("ShellIntegrationSettings", () => {
       );
     });
   });
+
+  describe("default markers (#7897)", () => {
+    it.each([
+      [
+        "shell-integration-fallback",
+        { fallback: "systemDefaultShell" as const },
+        "fallback",
+        "picker",
+      ],
+      ["shell-integration-new-window", { openInNewWindow: true }, "openInNewWindow", false],
+    ] as const)("%s shows Default, then Reset restores it", async (id, changed, key, value) => {
+      await render();
+      expect(byTestId(`${id}-default`)?.textContent).toBe("Default");
+      expect(byTestId(`${id}-reset`)).toBeNull();
+
+      act(() => root.unmount());
+      root = createRoot(container);
+      seedSettings({ shellIntegration: { ...defaultShellIntegrationSettings(), ...changed } });
+      await render();
+      expect(byTestId(`${id}-default`)).toBeNull();
+      await act(async () => {
+        byTestId(`${id}-reset`)!.click();
+      });
+      const saved = mockedApi.saveShellIntegrationSettings.mock.lastCall![0];
+      expect(saved[key]).toBe(value);
+    });
+  });
 });

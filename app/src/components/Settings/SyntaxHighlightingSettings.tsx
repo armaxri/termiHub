@@ -1,3 +1,4 @@
+import { registeredDefaultState } from "./settingDefaultRules";
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { AppSettings } from "@/types/connection";
@@ -17,7 +18,6 @@ import {
 } from "@/services/customHighlightRules";
 import { CustomRuleEditor } from "./CustomRuleEditor";
 import { SettingsField } from "./SettingsField";
-import { switchDefault } from "./settingDefault";
 import "./SyntaxHighlightingSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -114,7 +114,7 @@ export function SyntaxHighlightingSettings({
         help="Recognizable patterns such as errors, URLs, paths and IP addresses are colored. Colors the remote server already set via ANSI are never overridden."
         hintTestId="settings-syntax-highlighting-enabled-hint"
         helpTestId="settings-syntax-highlighting-enabled-help"
-        defaultState={switchDefault(enabled, DEFAULT_HIGHLIGHTING_ENABLED, () =>
+        defaultState={registeredDefaultState("syntaxHighlighting", settings, () =>
           setMaster(DEFAULT_HIGHLIGHTING_ENABLED)
         )}
       >

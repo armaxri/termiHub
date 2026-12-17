@@ -193,11 +193,16 @@ pub enum ConnectFailureKind {
     /// the connection itself is known to be wrong.
     RuntimeUnavailable,
     /// The SSH private key the connection names cannot be used (#6589): the
-    /// file is missing or unreadable, it is not a private key, or its format
-    /// or encryption cipher is not supported. Distinct from
+    /// file is unreadable, it is not a private key, or its format or
+    /// encryption cipher is not supported. Distinct from
     /// [`AuthFailed`](Self::AuthFailed) (a wrong passphrase): re-entering a
     /// secret cannot fix it; the key path or the key file must change.
     KeyUnusable,
+    /// The SSH private key file the connection names does not exist, or, for
+    /// a blank key path, none of the default identity files does (#7900).
+    /// Distinct from [`KeyUnusable`](Self::KeyUnusable): no re-encryption can
+    /// help; the fix is to pick the right key path.
+    KeyMissing,
     /// The SSH handshake found no key-exchange, cipher, MAC or host-key
     /// algorithm both sides support (#6589) — typically an old or locked-down
     /// server or network device.
@@ -227,7 +232,7 @@ pub enum ConnectFailureKind {
 
 impl ConnectFailureKind {
     /// Every kind, for consumers that map a wire slug back to its kind.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Timeout,
         Self::AgentAuthFailed,
         Self::NotFound,
@@ -243,6 +248,7 @@ impl ConnectFailureKind {
         Self::NotRunning,
         Self::RuntimeUnavailable,
         Self::KeyUnusable,
+        Self::KeyMissing,
         Self::NoCommonAlgorithm,
         Self::ProxyFailed,
         Self::ShellRefused,
@@ -271,6 +277,7 @@ impl ConnectFailureKind {
             Self::NotRunning => "not_running",
             Self::RuntimeUnavailable => "runtime_unavailable",
             Self::KeyUnusable => "key_unusable",
+            Self::KeyMissing => "key_missing",
             Self::NoCommonAlgorithm => "no_common_algorithm",
             Self::ProxyFailed => "proxy_failed",
             Self::ShellRefused => "shell_refused",
@@ -845,6 +852,8 @@ mod tests {
         );
         // SSH key, algorithm, proxy and shell categories (#6589).
         assert_eq!(ConnectFailureKind::KeyUnusable.code(), "key_unusable");
+        // A missing key file is its own category (#7900).
+        assert_eq!(ConnectFailureKind::KeyMissing.code(), "key_missing");
         assert_eq!(
             ConnectFailureKind::NoCommonAlgorithm.code(),
             "no_common_algorithm"

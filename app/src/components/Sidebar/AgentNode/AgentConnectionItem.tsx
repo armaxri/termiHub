@@ -1,4 +1,4 @@
-import { memo, useState, useCallback, useMemo, useRef } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { Pencil, Trash2, Play, Square, Copy, Link, Activity, Star } from "lucide-react";
 import { CONNECTION_NETWORK_TOOLS, connectionNetworkTarget } from "@/utils/networkToolActions";
@@ -19,7 +19,6 @@ import {
 } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { AgentDefinitionInfo } from "@/services/api";
-import { ConfirmDeleteDialog } from "../ConfirmDeleteDialog";
 import { AgentDefFileMenuItems } from "../AgentDefFileMenuItems";
 import { AgentReconnectingMenuNote, useAgentChangesBlocked } from "../AgentReconnectingMenuNote";
 import { refuseAgentChangeWhileReconnecting } from "@/utils/agentReconnectingGate";
@@ -27,9 +26,7 @@ import {
   agentTreeScope,
   captureNeighborFocus,
   handleTreeRowActionKey,
-  rescueFocusAfterRemoval,
   treeRowKeyShortcuts,
-  type FocusTarget,
 } from "@/utils/treeRowKeys";
 import { localKeyShortcut } from "@/services/localKeys";
 import { PersistentStateDot } from "../PersistentStateDot";
@@ -40,6 +37,7 @@ import { useAgentDefinitionStarred } from "@/hooks/useAgentDefinitionStarred";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { agentDefinitionHighlight, type AgentItemNavProps } from "./agentTreeModel";
 import { MarkedText } from "./MarkedText";
+import { useAgentItemDelete } from "./useAgentItemDelete";
 import { AgentDefMoveToFolder } from "./AgentDefMoveToFolder";
 
 export interface AgentConnectionItemProps extends AgentItemNavProps {
@@ -110,7 +108,6 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
   onTreeKeyDown,
   onRowFocus,
 }: AgentConnectionItemProps) {
-  const deleteAgentDef = useAppStore((s) => s.deleteAgentDef);
   // Starred in this agent's favorites (#7230): a boolean, so other rows don't re-render.
   const starred = useAgentDefinitionStarred(agentId, definition.id);
   // Why the row matched the filter (#6848).
@@ -118,10 +115,10 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
     () => agentDefinitionHighlight(definition, highlightQuery),
     [definition, highlightQuery]
   );
-  // Every agent-side delete confirms first (#5158).
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  // Where focus goes once a keyboard-started delete removes this row (#5181).
-  const deleteFocusRef = useRef<FocusTarget | null>(null);
+  // The one delete flow (#7909): confirm, then Undo. A keyboard-started
+  // delete moves focus to a neighbor once the row is gone (#5181).
+  const deletion = useAgentItemDelete(agentId, "connection");
+  const requestDelete = () => deletion.request({ id: definition.id, name: definition.name });
   const persistentEntry = useAppStore((s) => s.persistentSessions[`${agentId}:${definition.id}`]);
   // Where the connection connects to, for its "Network tools" submenu (#6878).
   const hasNetworkTarget = useMemo(
@@ -207,12 +204,12 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                 },
                 onDelete: (row) => {
                   if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
-                  deleteFocusRef.current = captureNeighborFocus(
+                  deletion.focusAfter.current = captureNeighborFocus(
                     row,
                     undefined,
                     agentTreeScope(agentId)
                   );
-                  setConfirmingDelete(true);
+                  requestDelete();
                 },
               });
               if (!handled) onTreeKeyDown(e, definition.id);
@@ -433,7 +430,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
         <MenuItem
           danger
           disabled={changesBlocked}
-          onSelect={() => setConfirmingDelete(true)}
+          onSelect={requestDelete}
           shortcut={localKeyShortcut("treeRow", "delete")}
           data-testid="context-agent-def-delete"
         >
@@ -441,23 +438,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
           Delete
         </MenuItem>
       </ContextMenuContent>
-      {confirmingDelete && (
-        <ConfirmDeleteDialog
-          open
-          message={`Delete connection “${definition.name}” from this agent? This cannot be undone.`}
-          onConfirm={() => {
-            setConfirmingDelete(false);
-            const settled = deleteAgentDef(agentId, definition.id);
-            if (deleteFocusRef.current)
-              rescueFocusAfterRemoval(deleteFocusRef.current, { settled });
-            deleteFocusRef.current = null;
-          }}
-          onCancel={() => {
-            deleteFocusRef.current = null;
-            setConfirmingDelete(false);
-          }}
-        />
-      )}
+      {deletion.dialog}
     </ContextMenuRoot>
   );
 });

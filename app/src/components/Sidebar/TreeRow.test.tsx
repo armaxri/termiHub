@@ -277,7 +277,8 @@ describe("TreeItemRow", () => {
       )
     );
     const btn = treeitem();
-    expect(btn.className).toBe("connection-tree__item");
+    // The shared row states first (#7905), then the tree's own classes.
+    expect(btn.className).toBe("ui-row connection-tree__item");
     expect(btn.getAttribute("aria-level")).toBe("2");
     expect(btn.getAttribute("aria-selected")).toBe("false");
     expect(btn.tabIndex).toBe(-1);
@@ -304,7 +305,7 @@ describe("TreeItemRow", () => {
       )
     );
     expect(treeitem().className).toBe(
-      "connection-tree__item connection-tree__item--dragging connection-tree__item--selected connection-tree__item--persistent connection-tree__item--reorder-over"
+      "ui-row ui-row--selected connection-tree__item connection-tree__item--dragging connection-tree__item--selected connection-tree__item--persistent connection-tree__item--reorder-over"
     );
   });
 

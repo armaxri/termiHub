@@ -1,3 +1,4 @@
+import { isSettingAtDefault } from "./settingDefaultRules";
 import { AppSettings } from "@/types/connection";
 import { Select, Toggle } from "@/components/ui";
 import {
@@ -15,6 +16,7 @@ import {
 import { getActionAccelerator } from "@/services/keybindings";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
+import { switchDefault } from "./settingDefault";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -87,7 +89,7 @@ export function SafetyPromptSettings({
               helpTestId="settings-close-live-session-confirm-help"
               labelAccessory={
                 <SettingDefaultMarker
-                  isDefault={settings.closeLiveSessionConfirm === undefined}
+                  isDefault={isSettingAtDefault("closeLiveSessionConfirm", settings)}
                   onReset={() =>
                     onChange((prev) => ({ ...prev, closeLiveSessionConfirm: undefined }))
                   }
@@ -123,7 +125,7 @@ export function SafetyPromptSettings({
               helpTestId="settings-shell-exit-tab-action-help"
               labelAccessory={
                 <SettingDefaultMarker
-                  isDefault={settings.shellExitTabAction === undefined}
+                  isDefault={isSettingAtDefault("shellExitTabAction", settings)}
                   onReset={() => onChange((prev) => ({ ...prev, shellExitTabAction: undefined }))}
                   name="When a shell exits normally"
                   defaultText={SHELL_EXIT_TAB_ACTION_LABELS[DEFAULT_SHELL_EXIT_TAB_ACTION]}
@@ -155,6 +157,9 @@ export function SafetyPromptSettings({
               help="The notice shows however the tab is closed, including the keyboard shortcut. The session keeps running in the background."
               hintTestId="settings-confirm-close-attached-tab-hint"
               helpTestId="settings-confirm-close-attached-tab-help"
+              defaultState={switchDefault(settings.confirmCloseAttachedTab, true, () =>
+                onChange((prev) => ({ ...prev, confirmCloseAttachedTab: undefined }))
+              )}
             >
               <Toggle
                 checked={settings.confirmCloseAttachedTab ?? true}
@@ -177,6 +182,9 @@ export function SafetyPromptSettings({
             help="Applies when the program in the terminal has bracketed paste off, as serial consoles, telnet devices and plain sh do. Shells with bracketed paste on receive the paste as text and never ask. Pastes over 5,000 characters always ask."
             hintTestId="settings-warn-multi-line-paste-hint"
             helpTestId="settings-warn-multi-line-paste-help"
+            defaultState={switchDefault(settings.warnMultiLinePaste, true, () =>
+              onChange((prev) => ({ ...prev, warnMultiLinePaste: undefined }))
+            )}
           >
             <Toggle
               checked={settings.warnMultiLinePaste ?? true}
@@ -198,6 +206,9 @@ export function SafetyPromptSettings({
             help="The Undo toast appears either way, so the delete can still be undone. Deleting several connections, or one that others use, always asks."
             hintTestId="settings-confirm-undoable-delete-hint"
             helpTestId="settings-confirm-undoable-delete-help"
+            defaultState={switchDefault(settings.confirmUndoableDelete, true, () =>
+              onChange((prev) => ({ ...prev, confirmUndoableDelete: undefined }))
+            )}
           >
             <Toggle
               checked={settings.confirmUndoableDelete ?? true}
@@ -221,6 +232,9 @@ export function SafetyPromptSettings({
               help="The warning shows before the scan starts, when it would probe a very large number of host and port combinations."
               hintTestId="settings-warn-large-port-scan-hint"
               helpTestId="settings-warn-large-port-scan-help"
+              defaultState={switchDefault(settings.warnLargePortScan, true, () =>
+                onChange((prev) => ({ ...prev, warnLargePortScan: undefined }))
+              )}
             >
               <Toggle
                 checked={settings.warnLargePortScan ?? true}
@@ -239,6 +253,9 @@ export function SafetyPromptSettings({
               help="For example a sweep across a wide CIDR block. The warning shows before the sweep starts."
               hintTestId="settings-warn-large-ping-sweep-hint"
               helpTestId="settings-warn-large-ping-sweep-help"
+              defaultState={switchDefault(settings.warnLargePingSweep, true, () =>
+                onChange((prev) => ({ ...prev, warnLargePingSweep: undefined }))
+              )}
             >
               <Toggle
                 checked={settings.warnLargePingSweep ?? true}

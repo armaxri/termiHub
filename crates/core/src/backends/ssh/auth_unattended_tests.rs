@@ -155,10 +155,10 @@ async fn attended_encrypted_key_passphrase_failure_is_auth_failed() {
     }
 }
 
-/// A missing key file is not a credential problem: it stays an untyped
-/// spawn failure that names the file (#5184).
+/// A missing key file is not a credential problem: it is the typed
+/// `KeyMissing` failure that names the file (#5184, #7900).
 #[tokio::test]
-async fn attended_missing_key_file_is_key_unusable() {
+async fn attended_missing_key_file_is_key_missing() {
     use crate::backends::ssh::ki_test_server::connect as ki_connect;
     let dir = tempfile::tempdir().expect("tempdir");
     let missing = dir.path().join("no_such_key");
@@ -173,7 +173,7 @@ async fn attended_missing_key_file_is_key_unusable() {
         matches!(
             err,
             SessionError::Classified {
-                kind: crate::errors::ConnectFailureKind::KeyUnusable,
+                kind: crate::errors::ConnectFailureKind::KeyMissing,
                 ref message,
             } if message.contains("no_such_key")
         ),

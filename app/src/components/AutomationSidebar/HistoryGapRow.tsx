@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { ChevronRight, Pencil, Play } from "lucide-react";
-import { BreakableToken, Button, StatusDot, TruncatedText } from "@/components/ui";
+import { BreakableToken, Button, rowClassName, StatusDot, TruncatedText } from "@/components/ui";
 import { attemptLabel, attemptTone } from "@/components/Schedules/scheduleStatus";
 import { t } from "@/i18n/catalog";
 import { formatAbsoluteTime, formatDayTime } from "@/utils/formatters";
@@ -41,7 +41,7 @@ export function HistoryGapRow({ gap, expanded, onToggle }: HistoryGapRowProps) {
     >
       <button
         type="button"
-        className="automation-history__row"
+        className={`${rowClassName()} automation-history__row`}
         aria-expanded={expanded}
         aria-controls={expanded ? detailsId : undefined}
         data-testid={`automation-gap-toggle-${gap.id}`}

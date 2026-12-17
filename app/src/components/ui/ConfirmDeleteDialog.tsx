@@ -1,5 +1,5 @@
-import { ConfirmDialog } from "@/components/ui";
-import type { ConfirmDontAskAgain } from "@/components/ui";
+import { ConfirmDialog } from "./ConfirmDialog";
+import type { ConfirmDontAskAgain } from "./ConfirmDialog";
 
 interface ConfirmDeleteDialogProps {
   open: boolean;
@@ -12,7 +12,11 @@ interface ConfirmDeleteDialogProps {
   dontAskAgain?: ConfirmDontAskAgain;
 }
 
-/** Themed confirmation dialog for destructive delete actions. */
+/**
+ * The one delete confirmation (#7909): every saved-item list asks through it
+ * (via `useUndoableDelete`), and so do the confirm-only file deletes. Its
+ * wording comes from `deleteConfirmTitle` / `deleteConfirmMessage`.
+ */
 export function ConfirmDeleteDialog({
   open,
   title = "Confirm delete",

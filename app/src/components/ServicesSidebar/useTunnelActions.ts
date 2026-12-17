@@ -42,7 +42,7 @@ export function useTunnelActions(
   const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
   // Confirm + Undo, shared with the connection editor's SSH tunnels
   // (#5158, #5216).
-  const { requestDelete, dialogProps: deleteDialogProps } = useTunnelDeleteConfirm();
+  const { requestDelete, dialog: deleteDialog } = useTunnelDeleteConfirm();
 
   // Its editor, on Settings or on Activity (#6028, slice 9).
   const showIn = useEditorViews((s) => s.show);
@@ -117,6 +117,6 @@ export function useTunnelActions(
     duplicate,
     usePort,
     remove: requestDelete,
-    deleteDialogProps,
+    deleteDialog,
   };
 }

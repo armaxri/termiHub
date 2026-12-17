@@ -222,7 +222,9 @@ export interface VisualScenario {
    * `docker-down` (`runtime_unavailable`, #6588) and `podman-down` (the
    * same, for a Podman connection, #6993), the
    * serial port `/dev/tty.missing` (`not_found`, #6631), and
-   * the SSH hosts `badkey.example` (`key_unusable`) and `oldswitch.example`
+   * the SSH hosts `badkey.example` (`key_missing`, #7900), `nokey.example`
+   * (`key_missing` for a blank key path), `oldkey.example` (`key_unusable`)
+   * and `oldswitch.example`
    * (`no_common_algorithm`, #6589).
    */
   connectOverlay?: boolean;
@@ -1432,6 +1434,29 @@ const pendingConnects = new Map<string, () => void>();
 /** Terminal sessions created so far (each `create_connection` makes one). */
 let terminalSessions = 0;
 
+/**
+ * The `session-lifecycle` region a spec sets through `__visual.setSessions`
+ * (#7931): the backend folds every drop, reconnect, exit and take-over into it,
+ * so a spec shows a terminal end state by pushing the record the backend would.
+ * Until a spec sets it, the region is empty, as before.
+ */
+const sessionLifecycle = {
+  channels: [] as { onmessage?: (frame: unknown) => void }[],
+  sessions: {} as Record<string, unknown>,
+};
+
+/** Replace the `session-lifecycle` region's records and push it to the page. */
+export function setSessions(sessions: Record<string, unknown>): void {
+  sessionLifecycle.sessions = sessions;
+  const frame = {
+    kind: "snapshot" as const,
+    region: "session-lifecycle",
+    version: ++version,
+    view: { sessions },
+  };
+  for (const channel of sessionLifecycle.channels) channel.onmessage?.(frame);
+}
+
 /** Runs recorded while the page is open. */
 const recordedRuns: unknown[] = [];
 
@@ -1550,6 +1575,17 @@ export function handleCommand(cmd: string, args: Args): unknown {
       }
       if (region === "agents" && args?.channel) {
         agentStatus.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
+      }
+      if (region === "session-lifecycle") {
+        if (args?.channel) {
+          sessionLifecycle.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
+        }
+        return {
+          kind: "snapshot",
+          region,
+          version: ++version,
+          view: { sessions: sessionLifecycle.sessions },
+        };
       }
       const view = regionView(region, populated);
       return {
@@ -1985,11 +2021,27 @@ export function handleCommand(cmd: string, args: Args): unknown {
           });
         }
         if (host === "badkey.example") {
-          // A key file that cannot be read: the typed `key_unusable` (#6589).
+          // A key file that does not exist: the typed `key_missing` (#7900).
+          return Promise.reject({
+            code: "key_missing",
+            message: "SSH key file not found: ~/.ssh/id_work",
+          });
+        }
+        if (host === "nokey.example") {
+          // A blank key path and no default key file (#7899, #7900).
+          return Promise.reject({
+            code: "key_missing",
+            message:
+              "No SSH key found: the Key path is empty, and none of ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519 exists. Choose your private key in Key path.",
+          });
+        }
+        if (host === "oldkey.example") {
+          // A key in a format termiHub cannot load: the typed `key_unusable`
+          // (#6589).
           return Promise.reject({
             code: "key_unusable",
             message:
-              "Failed to load key: cannot read ~/.ssh/id_work: No such file or directory (os error 2)",
+              "Failed to load key ~/.ssh/id_old: the key is encrypted with DES-EDE3-CBC, which is not supported.",
           });
         }
         if (host === "oldswitch.example") {

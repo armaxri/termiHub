@@ -319,14 +319,11 @@ fn auth_status(config: &SshConfig) -> String {
     match config.auth_method.as_str() {
         AUTH_METHOD_KEYBOARD_INTERACTIVE => format!("Keyboard-interactive login as {who}"),
         "agent" => format!("Trying SSH agent keys for {who}"),
-        "key" => format!(
-            "Trying public key {} for {who}",
-            config
-                .key_path
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .unwrap_or("~/.ssh/id_rsa")
-        ),
+        // A blank Key path names each default key as it is tried (#7899).
+        "key" => match chosen_key_path(config) {
+            Some(path) => format!("Trying public key {path} for {who}"),
+            None => format!("Trying the default SSH keys for {who}"),
+        },
         _ => format!("Password login as {who}"),
     }
 }
@@ -338,12 +335,33 @@ async fn authenticate(session: &mut SshSession, config: &SshConfig) -> Result<()
     authenticate_with_prompter(session, config, prompter.as_deref()).await
 }
 
+/// The Key path the user chose, or `None` for a blank one, which signs in
+/// with the default identity files (#7899).
+fn chosen_key_path(config: &SshConfig) -> Option<&str> {
+    config.key_path.as_deref().filter(|s| !s.trim().is_empty())
+}
+
 /// [`authenticate`] with an explicit keyboard-interactive prompter, generic over
 /// the client handler so tests can drive it against an in-process server.
 async fn authenticate_with_prompter<H>(
     session: &mut russh::client::Handle<H>,
     config: &SshConfig,
     prompter: Option<&dyn KeyboardInteractivePrompter>,
+) -> Result<(), SessionError>
+where
+    H: russh::client::Handler,
+{
+    let ssh_dir = super::default_identities::default_ssh_dir();
+    authenticate_with_prompter_in(session, config, prompter, &ssh_dir).await
+}
+
+/// [`authenticate_with_prompter`] with the directory a blank Key path takes
+/// its default identity files from (`~/.ssh` outside tests, #7899).
+pub(super) async fn authenticate_with_prompter_in<H>(
+    session: &mut russh::client::Handle<H>,
+    config: &SshConfig,
+    prompter: Option<&dyn KeyboardInteractivePrompter>,
+    ssh_dir: &std::path::Path,
 ) -> Result<(), SessionError>
 where
     H: russh::client::Handler,
@@ -363,13 +381,6 @@ where
         "agent" => authenticate_with_agent(session, &config.username).await?,
 
         "key" => {
-            let key_path_str = config
-                .key_path
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .unwrap_or("~/.ssh/id_rsa");
-            let expanded = expand_config_value(key_path_str);
-            let key_path = PathBuf::from(&expanded);
             let passphrase = config.password.as_deref();
             // Unattended (#3877), an empty stored passphrase is no passphrase:
             // an encrypted key then fails fast instead of trying `""`.
@@ -379,26 +390,30 @@ where
             } else {
                 passphrase
             };
-
-            // A decrypt failure is a typed credential rejection (#5184).
-            let key_pair =
-                super::key_load::load_private_key(&key_path, key_path_str, passphrase, unattended)?;
-
-            // For RSA keys, negotiate the strongest hash the server accepts
-            // (rsa-sha2-512/256); the choice is ignored for ed25519/ecdsa keys.
-            let hash_alg = session
-                .best_supported_rsa_hash()
-                .await
-                .map_err(|e| SessionError::SpawnFailed(format!("Key auth failed: {e}")))?
-                .flatten();
-
-            session
-                .authenticate_publickey(
-                    &config.username,
-                    russh::keys::PrivateKeyWithHashAlg::new(Arc::new(key_pair), hash_alg),
-                )
-                .await
-                .map_err(|e| SessionError::SpawnFailed(format!("Key auth failed: {e}")))?
+            match chosen_key_path(config) {
+                Some(key_path) => {
+                    authenticate_with_key_file(
+                        session,
+                        &config.username,
+                        key_path,
+                        passphrase,
+                        unattended,
+                    )
+                    .await?
+                }
+                // A blank Key path: the default identity files, as `ssh`
+                // tries them (#7899). An empty passphrase was never typed.
+                None => {
+                    super::default_identities::authenticate(
+                        session,
+                        &config.username,
+                        &format!("{}@{}", config.username, config.host),
+                        passphrase.filter(|p| !p.is_empty()),
+                        ssh_dir,
+                    )
+                    .await?
+                }
+            }
         }
 
         _ => {
@@ -429,6 +444,37 @@ where
         // failure and keeps its `SpawnFailed` mapping above.
         Continuation::Rejected => Err(SessionError::AuthFailed),
     }
+}
+
+/// Sign in with the private key the user chose at `key_path_str`.
+async fn authenticate_with_key_file<H: russh::client::Handler>(
+    session: &mut russh::client::Handle<H>,
+    username: &str,
+    key_path_str: &str,
+    passphrase: Option<&str>,
+    unattended: bool,
+) -> Result<russh::client::AuthResult, SessionError> {
+    let key_path = PathBuf::from(expand_config_value(key_path_str));
+
+    // A decrypt failure is a typed credential rejection (#5184).
+    let key_pair =
+        super::key_load::load_private_key(&key_path, key_path_str, passphrase, unattended)?;
+
+    // For RSA keys, negotiate the strongest hash the server accepts
+    // (rsa-sha2-512/256); the choice is ignored for ed25519/ecdsa keys.
+    let hash_alg = session
+        .best_supported_rsa_hash()
+        .await
+        .map_err(|e| SessionError::SpawnFailed(format!("Key auth failed: {e}")))?
+        .flatten();
+
+    session
+        .authenticate_publickey(
+            username,
+            russh::keys::PrivateKeyWithHashAlg::new(Arc::new(key_pair), hash_alg),
+        )
+        .await
+        .map_err(|e| SessionError::SpawnFailed(format!("Key auth failed: {e}")))
 }
 
 /// The saved secret keyboard-interactive may auto-answer with (#7753).

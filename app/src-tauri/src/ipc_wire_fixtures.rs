@@ -249,7 +249,12 @@ fn session_fixture() -> Value {
             "keyUnusable": failure(
                 "keyUnusable",
                 K::KeyUnusable,
-                "Failed to load key: cannot read ~/.ssh/id_work: No such file or directory (os error 2)",
+                "Failed to load key ~/.ssh/id_work: unsupported key format",
+            ),
+            "keyMissing": failure(
+                "keyMissing",
+                K::KeyMissing,
+                "SSH key file not found: ~/.ssh/id_work",
             ),
             "noCommonAlgorithm": failure(
                 "noCommonAlgorithm",

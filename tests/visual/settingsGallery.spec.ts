@@ -206,6 +206,11 @@ const STATES = {
   "general--other-shell":
     "Make a shell termiHub does not detect the default for New terminal (#7896).",
   "general--other-shell-missing": "Notice that the Other shell path cannot start, and why (#7896).",
+  "safety--defaults": "See that every confirmation and warning is still at its default (#7897).",
+  "safety--changed": "Turn one switched-off warning back on without hunting for it (#7897).",
+  "x-server--changed":
+    "See that the X server is no longer provided as shipped, and undo it (#7897).",
+  "updates--changed": "Turn automatic update checks back on after switching them off (#7897).",
   "appearance--connection-overrides":
     "Change the font size, and see which connections keep their own and open one (#7894).",
   "terminal--connection-overrides":
@@ -218,6 +223,9 @@ const STATES = {
   "search--advanced": "Search by the old group name 'advanced': find what used to be folded there.",
   "search--ssh-default": "Search 'default user': find the SSH default where it lives now.",
   "search--host-key": "Search 'host key': find the remembered host keys on Trusted hosts (#6677).",
+  "search--changed": "Search 'changed': see every setting changed from its default (#7920).",
+  "search--changed-none":
+    "Search 'changed' with nothing changed: learn all are at default (#7920).",
 } as const;
 type State = keyof typeof STATES;
 
@@ -544,6 +552,42 @@ for (const viewport of WINDOWS) {
         await shot(page, "general--other-shell-missing");
       });
 
+      test("default markers on the remaining pages (#7897)", async ({ page }) => {
+        await boot(page, theme, "safety-prompts");
+        for (const field of ["confirm-close-attached-tab", "warn-multi-line-paste"]) {
+          await expect(page.locator(id(`settings-${field}-default`))).toHaveText("Default");
+        }
+        await shot(page, "safety--defaults");
+      });
+
+      test("reset on the remaining pages (#7897)", async ({ page }) => {
+        await boot(page, theme, "safety-prompts", {
+          settingsOverrides: {
+            warnMultiLinePaste: false,
+            confirmUndoableDelete: false,
+            provideXServerAutomatically: true,
+            stopXServerWhenIdle: false,
+            updates: { autoCheck: false },
+          },
+        });
+        for (const field of ["warn-multi-line-paste", "confirm-undoable-delete"]) {
+          await expect(page.locator(id(`settings-${field}-reset`))).toHaveText("Reset to default");
+        }
+        await page.locator(id("settings-warn-multi-line-paste")).scrollIntoViewIfNeeded();
+        await shot(page, "safety--changed");
+        const toggle = page.locator(id("settings-navgroup-advanced-toggle"));
+        if (await toggle.isVisible()) await toggle.click();
+        await open(page, "x-server");
+        await expect(page.locator(id("settings-stop-x-server-idle-reset"))).toHaveText(
+          "Reset to default"
+        );
+        await shot(page, "x-server--changed");
+        await open(page, "updates");
+        await expect(page.locator(id("update-auto-check-reset"))).toHaveText("Reset to default");
+        await page.locator(id("update-auto-check")).scrollIntoViewIfNeeded();
+        await shot(page, "updates--changed");
+      });
+
       test("connections that keep their own value (#7894)", async ({ page }) => {
         await boot(page, theme, "appearance", CONNECTION_OVERRIDES);
         await expect(page.locator(id("connection-override-fontSize"))).toContainText(
@@ -594,6 +638,30 @@ for (const viewport of WINDOWS) {
           "Trusted hosts"
         );
         await shot(page, "search--host-key");
+      });
+
+      test("search, changed settings (#7920)", async ({ page }) => {
+        await boot(page, theme, "general", {
+          settingsOverrides: { cursorBlink: false, fontSize: 16, theme: "light" },
+        });
+        const search = page.locator(`${PANEL} [aria-label="Search settings"]`);
+        await search.fill("changed");
+        await expect(page.locator(id("settings-font-size-reset"))).toHaveText("Reset to default");
+        await expect(page.locator(id("settings-cursor-blink-reset"))).toBeVisible();
+        await expect(page.locator(`${PANEL} .settings-default-marker__tag`)).toHaveCount(0);
+        await shot(page, "search--changed");
+      });
+
+      test("search, nothing changed (#7920)", async ({ page }) => {
+        // The harness turns experimental features on; back to the default.
+        await boot(page, theme, "general", {
+          settingsOverrides: { experimentalFeaturesEnabled: false },
+        });
+        await page.locator(`${PANEL} [aria-label="Search settings"]`).fill("changed");
+        await expect(page.locator(id("settings-no-results"))).toContainText(
+          "Every setting is at its default."
+        );
+        await shot(page, "search--changed-none");
       });
     });
   }

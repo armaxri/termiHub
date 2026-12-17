@@ -1,3 +1,4 @@
+import { DEFAULT_FILE_LOG_LEVEL, registeredDefaultState } from "./settingDefaultRules";
 import { useCallback, useState, useEffect } from "react";
 import { AppSettings } from "@/types/connection";
 import { ShellType } from "@/types/terminal";
@@ -16,7 +17,6 @@ import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 import { frontendError } from "@/utils/frontendLog";
 import { CrashDiagnosticsFields } from "./CrashDiagnosticsFields";
 import { SettingsField } from "./SettingsField";
-import { selectDefault, switchDefault } from "./settingDefault";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { DEFAULT_SHELL_ANCHOR } from "./settingsAnchors";
@@ -28,7 +28,6 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 type FileLogLevel = NonNullable<AppSettings["fileLogLevel"]>;
 
 /** The log level used while the setting is unset. */
-const DEFAULT_FILE_LOG_LEVEL: FileLogLevel = "info";
 
 const FILE_LOG_LEVEL_OPTIONS = [
   { value: "off", label: "Off" },
@@ -197,7 +196,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
             label={EXPERIMENTAL_SETTING_LABEL}
             hint={EXPERIMENTAL_SETTING_HINT}
             hintVariant="warning"
-            defaultState={switchDefault(settings.experimentalFeaturesEnabled, false, () =>
+            defaultState={registeredDefaultState("experimentalFeaturesEnabled", settings, () =>
               onChange((prev) => ({ ...prev, experimentalFeaturesEnabled: undefined }))
             )}
           >
@@ -228,11 +227,11 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
                 }
                 hintTestId="settings-file-log-level-hint"
                 helpTestId="settings-file-log-level-help"
-                defaultState={selectDefault(
-                  settings.fileLogLevel,
-                  DEFAULT_FILE_LOG_LEVEL,
-                  FILE_LOG_LEVEL_OPTIONS,
-                  () => handleLogLevelChange(undefined)
+                defaultState={registeredDefaultState(
+                  "fileLogLevel",
+                  settings,
+                  () => handleLogLevelChange(undefined),
+                  { options: FILE_LOG_LEVEL_OPTIONS }
                 )}
               >
                 <Select

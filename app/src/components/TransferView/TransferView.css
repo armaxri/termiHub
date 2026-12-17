@@ -335,10 +335,8 @@
   background-color: var(--selected-row-secondary-hover-bg);
 }
 
-.transfer-pane__list:focus-visible .transfer-pane__row--active {
-  outline: 1px solid var(--text-accent);
-  outline-offset: -1px;
-}
+/* The focused list's current row takes the shared row focus ring
+   (`ui-row-list` / `ui-row--current`, ui/row.css, #7905). */
 
 .transfer-pane__row--dragging {
   opacity: 0.5;

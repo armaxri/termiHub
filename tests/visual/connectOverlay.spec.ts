@@ -215,6 +215,11 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
     config: { host: "timeout.example", port: 23 },
   });
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText("Timed out");
+  // The raw text is behind Details, not a red box above the hint (#7900).
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
+  ).toContainText("Connection timed out after 30s");
   await shoot(page, "timed-out", testInfo);
 
   // A closed port names itself, explains itself and keeps the OS error behind
@@ -453,7 +458,9 @@ test("a missing agent-hosted serial port offers the agent host's ports", async (
 
 // #6589: an unusable SSH key and a server with no shared SSH algorithm each
 // name themselves; the key's screen carries a copyable ssh-keygen command for
-// the configured key, and the raw text stays behind Details.
+// the configured key, and the raw text stays behind Details. A missing key
+// file names the path it tried, suggests no command and leads with Edit
+// connection (#7900).
 test("ssh key and algorithm failures name themselves", async ({ page }, testInfo) => {
   await boot(page);
   await page.evaluate(() => {
@@ -477,9 +484,52 @@ test("ssh key and algorithm failures name themselves", async ({ page }, testInfo
     },
     "saved-badkey"
   );
+  const edit = page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`);
+  await expect(heading).toHaveText("SSH key file not found");
+  await expect(page.locator(OVERLAY)).toContainText("termiHub looked for ~/.ssh/id_work.");
+  await expect(page.locator(OVERLAY)).not.toContainText("ssh-keygen");
+  await expect(details).toContainText("not found: ~/.ssh/id_work");
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
+  await expect(edit).toHaveClass(/ui-btn--primary/);
+  await expect(edit).toBeFocused();
+  await shoot(page, "ssh-key-missing", testInfo);
+
+  await openTab(
+    page,
+    "nokey.example",
+    {
+      type: "ssh",
+      config: { host: "nokey.example", port: 22, username: "admin", authMethod: "key" },
+    },
+    "saved-nokey"
+  );
+  await expect(heading).toHaveText("SSH key file not found");
+  await expect(page.locator(OVERLAY)).toContainText(
+    "termiHub looked for ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519"
+  );
+  await expect(page.locator(OVERLAY)).not.toContainText("ssh-keygen");
+  await expect(edit).toBeFocused();
+  await shoot(page, "ssh-key-missing-default", testInfo);
+
+  await openTab(
+    page,
+    "oldkey.example",
+    {
+      type: "ssh",
+      config: {
+        host: "oldkey.example",
+        port: 22,
+        username: "admin",
+        authMethod: "key",
+        keyPath: "~/.ssh/id_old",
+      },
+    },
+    "saved-oldkey"
+  );
   await expect(heading).toHaveText("The SSH key file can't be read");
-  await expect(page.locator(OVERLAY)).toContainText("ssh-keygen -p -f ~/.ssh/id_work");
-  await expect(details).toContainText("cannot read ~/.ssh/id_work");
+  await expect(page.locator(OVERLAY)).toContainText("termiHub can't load ~/.ssh/id_old");
+  await expect(page.locator(OVERLAY)).toContainText("ssh-keygen -p -f ~/.ssh/id_old");
+  await expect(details).toContainText("DES-EDE3-CBC");
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await shoot(page, "ssh-key-unusable", testInfo);
 

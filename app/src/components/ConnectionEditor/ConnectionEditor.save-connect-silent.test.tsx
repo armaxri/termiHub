@@ -248,6 +248,49 @@ describe("ConnectionEditor — Save and connect never does nothing (#6079)", () 
     expect(stillNeeded()).toBe("");
   });
 
+  it("links each still-needed field to the field itself (#7912)", async () => {
+    seedConnectionsRegion({ connections: [EXISTING] });
+    await render("new");
+    await flush();
+    const host = container.querySelector<HTMLInputElement>('[data-testid="field-host"]')!;
+    const link = container.querySelector<HTMLButtonElement>(
+      '[data-testid="connection-editor-still-needed-host"]'
+    );
+    expect(link?.tagName).toBe("BUTTON");
+    expect(link?.textContent).toBe("host");
+    expect(document.activeElement).not.toBe(host);
+    // The editor focuses on the next frame; run frames at once.
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(0);
+      return 0;
+    });
+    await act(async () => link!.click());
+    await flushAsync();
+    raf.mockRestore();
+    expect(document.activeElement).toBe(host);
+  });
+
+  it("shows the type's own fields before Description and Favorite (#7912)", async () => {
+    seedConnectionsRegion({ connections: [EXISTING] });
+    await render("new");
+    await flush();
+    const host = container.querySelector('[data-testid="field-host"]')!;
+    const description = container.querySelector(
+      '[data-testid="connection-editor-description-input"]'
+    )!;
+    const type = container.querySelector('[data-testid="connection-editor-type-select"]')!;
+    const name = container.querySelector('[data-testid="connection-editor-name-input"]')!;
+    const follows = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    // Type, Name, then the type's fields, then the optional Details block.
+    expect(follows(type, name)).toBe(true);
+    expect(follows(name, host)).toBe(true);
+    expect(follows(host, description)).toBe(true);
+    expect(
+      container.querySelector('[data-testid="connection-editor-details"]')?.contains(description)
+    ).toBe(true);
+  });
+
   it("gives way to the blocked-click line once a click was blocked", async () => {
     const stillNeeded = () =>
       container.querySelector('[data-testid="connection-editor-still-needed"]')?.textContent ?? "";

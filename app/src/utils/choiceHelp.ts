@@ -4,10 +4,10 @@
  * same shape. Each choice has a short summary for the line under it or its
  * card, and three lines for its help: what it is, how it works, when to pick it.
  *
- * Serial parity and flow control, the VNC encoding and the RDP security come
- * from the backends' settings schemas, so they are looked up by the field key
- * ({@link schemaChoiceTopic}); the jump host and agent binary sources are
- * asked by their own editors.
+ * Serial parity and flow control, the VNC encoding, the RDP security and the
+ * SSH sign-in method come from the backends' settings schemas, so they are
+ * looked up by the field key ({@link schemaChoiceTopic}); the jump host and
+ * agent binary sources are asked by their own editors.
  */
 import { t, tf, type MessageId } from "@/i18n/catalog";
 
@@ -17,6 +17,7 @@ export const CHOICE_VALUES = {
   flowControl: ["none", "hardware", "software"],
   preferredEncoding: ["zrle", "raw"],
   securityMode: ["auto", "nla", "tls"],
+  sshAuthMethod: ["key", "password", "agent", "keyboard-interactive"],
   jumpHostSource: ["saved", "inline"],
   agentBinarySource: ["github", "branch", "local"],
 } as const;
@@ -47,8 +48,19 @@ const SCHEMA_TOPICS: ReadonlySet<string> = new Set<ChoiceTopic>([
   "securityMode",
 ]);
 
-/** The choice a settings schema field explains, or `undefined` for any other field. */
-export function schemaChoiceTopic(fieldKey: string): ChoiceTopic | undefined {
+/**
+ * The choice a settings schema field explains, or `undefined` for any other
+ * field. `optionValues` tells choices that share a key apart: an
+ * `authMethod` that offers `key` is the SSH sign-in method (#7899), while
+ * telnet's Login choice of the same key means something else.
+ */
+export function schemaChoiceTopic(
+  fieldKey: string,
+  optionValues: readonly string[] = []
+): ChoiceTopic | undefined {
+  if (fieldKey === "authMethod") {
+    return optionValues.includes("key") ? "sshAuthMethod" : undefined;
+  }
   return SCHEMA_TOPICS.has(fieldKey) ? (fieldKey as ChoiceTopic) : undefined;
 }
 

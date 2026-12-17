@@ -12,19 +12,16 @@ import {
 } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
-import { ConfirmDeleteDialog } from "../ConfirmDeleteDialog";
 import { AgentReconnectingMenuNote, useAgentChangesBlocked } from "../AgentReconnectingMenuNote";
 import { refuseAgentChangeWhileReconnecting } from "@/utils/agentReconnectingGate";
 import {
   agentTreeScope,
   captureNeighborFocus,
   handleTreeRowActionKey,
-  rescueFocusAfterRemoval,
   treeRowKeyShortcuts,
-  type FocusTarget,
 } from "@/utils/treeRowKeys";
 import { localKeyShortcut } from "@/services/localKeys";
-import { agentFolderDeleteMessage } from "../agentDeleteMessages";
+import { useAgentItemDelete } from "./useAgentItemDelete";
 import { InlineFolderInput, type InlineFolderCancelReason } from "../InlineFolderInput";
 import { useOpenAfterMenuClose } from "../useOpenAfterMenuClose";
 import { folderRenameError } from "@/utils/folderRename";
@@ -97,9 +94,7 @@ export const AgentFolderNode = memo(function AgentFolderNode({
   onToggleFolder,
 }: AgentFolderNodeProps) {
   const createAgentFolder = useAppStore((s) => s.createAgentFolder);
-  const deleteAgentFolder = useAppStore((s) => s.deleteAgentFolder);
   const updateAgentFolder = useAppStore((s) => s.updateAgentFolder);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Inline rename (#5233): started by the menu's Rename item or F2 on the row.
   const [renaming, setRenaming] = useState(false);
   // Mirrors `renaming` synchronously, so a blur racing a commit is ignored.
@@ -107,8 +102,9 @@ export const AgentFolderNode = memo(function AgentFolderNode({
   // Whether the row takes focus back once the rename input is gone.
   const refocusRowRef = useRef(false);
   const rowElRef = useRef<HTMLButtonElement | null>(null);
-  // Where focus goes once a keyboard-started delete removes this row (#5181).
-  const deleteFocusRef = useRef<FocusTarget | null>(null);
+  // The one delete flow (#7909): confirm, then Undo. A keyboard-started
+  // delete moves focus to a neighbor once the row is gone (#5181).
+  const deletion = useAgentItemDelete(agentId, "folder");
 
   const [creatingSubfolder, setCreatingSubfolder] = useState(false);
   // The New Subfolder input opens only once the menu has closed: opened
@@ -126,6 +122,12 @@ export const AgentFolderNode = memo(function AgentFolderNode({
 
   const childFolders = buckets.foldersByParent.get(folder.id) ?? NO_AGENT_FOLDERS;
   const childDefinitions = buckets.definitionsByFolder.get(folder.id) ?? NO_AGENT_DEFINITIONS;
+  const requestDelete = () =>
+    deletion.request({
+      id: folder.id,
+      name: folder.name,
+      connectionCount: childDefinitions.length,
+    });
   const visibleChildFolders = useMemo(
     () => (filter ? childFolders.filter((f) => filter.visibleFolderIds.has(f.id)) : childFolders),
     [filter, childFolders]
@@ -238,12 +240,12 @@ export const AgentFolderNode = memo(function AgentFolderNode({
                   onRename: startRename,
                   onDelete: (row) => {
                     if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
-                    deleteFocusRef.current = captureNeighborFocus(
+                    deletion.focusAfter.current = captureNeighborFocus(
                       row,
                       undefined,
                       agentTreeScope(agentId)
                     );
-                    setConfirmingDelete(true);
+                    requestDelete();
                   },
                 });
                 if (!handled) onTreeKeyDown(e, folder.id);
@@ -287,7 +289,7 @@ export const AgentFolderNode = memo(function AgentFolderNode({
             <MenuItem
               danger
               disabled={changesBlocked}
-              onSelect={() => setConfirmingDelete(true)}
+              onSelect={requestDelete}
               shortcut={localKeyShortcut("treeRow", "delete")}
               data-testid="context-agent-folder-delete"
             >
@@ -297,23 +299,7 @@ export const AgentFolderNode = memo(function AgentFolderNode({
           </ContextMenuContent>
         </ContextMenuRoot>
       )}
-      {confirmingDelete && (
-        <ConfirmDeleteDialog
-          open
-          message={agentFolderDeleteMessage(folder.name, childDefinitions.length)}
-          onConfirm={() => {
-            setConfirmingDelete(false);
-            const settled = deleteAgentFolder(agentId, folder.id);
-            if (deleteFocusRef.current)
-              rescueFocusAfterRemoval(deleteFocusRef.current, { settled });
-            deleteFocusRef.current = null;
-          }}
-          onCancel={() => {
-            deleteFocusRef.current = null;
-            setConfirmingDelete(false);
-          }}
-        />
-      )}
+      {deletion.dialog}
 
       {expanded && (
         <div className="connection-tree__children" role="group">

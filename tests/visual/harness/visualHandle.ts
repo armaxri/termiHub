@@ -34,4 +34,10 @@ export interface VisualHandle {
    * starts, 300 ms later) now, and wait until they are done.
    */
   flushWrites(): Promise<void>;
+  /**
+   * Replace the `session-lifecycle` region's records, by tab id, and push them
+   * to the page (#7931): how a spec shows a drop, a reconnect, an exit or a
+   * take-over the backend would fold.
+   */
+  setSessions(sessions: Record<string, unknown>): void;
 }
