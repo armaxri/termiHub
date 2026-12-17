@@ -6,6 +6,8 @@
  * before the connection can be saved.
  */
 
+import { localShellDisplayName } from "@/utils/shellLabels";
+
 /** A non-empty trimmed string setting, or `undefined`. */
 function text(settings: Record<string, unknown>, key: string): string | undefined {
   const value = settings[key];
@@ -18,12 +20,6 @@ function text(settings: Record<string, unknown>, key: string): string | undefine
 function userAtHost(settings: Record<string, unknown>, host: string): string {
   const user = text(settings, "username");
   return user ? `${user}@${host}` : host;
-}
-
-/** The last path segment of a shell path (`/bin/zsh` → `zsh`). */
-function shellName(shell: string): string {
-  const segment = shell.split(/[\\/]/).pop() ?? shell;
-  return segment.replace(/\.exe$/i, "") || shell;
 }
 
 /**
@@ -73,11 +69,11 @@ export function deriveConnectionName(
       break;
     }
     case "local": {
-      const shell =
-        text(settings, "shell") === "custom"
-          ? text(settings, "customShellPath")
-          : text(settings, "shell");
-      if (shell) return shellName(shell);
+      // Named like the tab and the status bar (#8045): `Zsh`, `Fish`.
+      const shell = text(settings, "shell");
+      if (shell && (shell !== "custom" || text(settings, "customShellPath"))) {
+        return localShellDisplayName(settings);
+      }
       break;
     }
     default:

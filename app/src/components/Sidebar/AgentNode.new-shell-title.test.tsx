@@ -145,36 +145,36 @@ describe("AgentNode — new shell session title (#5829)", () => {
     spyAddTab();
     await newShellSession(makeAgent(["/bin/bash"]));
     expect(addTab).toHaveBeenCalledWith(
-      "Lab Box · bash",
+      "Lab Box · Bash",
       "remote-session",
       expect.objectContaining({
         config: expect.objectContaining({
           agentId: AGENT_ID,
           shell: "/bin/bash",
-          title: "Lab Box · bash",
+          title: "Lab Box · Bash",
         }),
       })
     );
   });
 
   it("numbers a second shell tab of the same agent", async () => {
-    useAppStore.getState().addTab("Lab Box · bash", "remote-session");
+    useAppStore.getState().addTab("Lab Box · Bash", "remote-session");
     spyAddTab();
     await newShellSession(makeAgent(["/bin/bash"]));
     expect(addTab).toHaveBeenCalledWith(
-      "Lab Box · bash 2",
+      "Lab Box · Bash 2",
       "remote-session",
       expect.objectContaining({
-        config: expect.objectContaining({ title: "Lab Box · bash 2" }),
+        config: expect.objectContaining({ title: "Lab Box · Bash 2" }),
       })
     );
   });
 
-  it("still names the agent when it reports no shell", async () => {
+  it("names just the agent when it reports no shell", async () => {
     spyAddTab();
     await newShellSession(makeAgent([]));
     const [title] = addTab.mock.calls[0];
-    expect(title).toBe("Lab Box · shell");
+    expect(title).toBe("Lab Box");
     expect(title).not.toMatch(/Shell:|local/u);
   });
 });

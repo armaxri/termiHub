@@ -46,9 +46,9 @@ const id = (testId: string) => `[data-testid="${testId}"]`;
 
 /** The run-20261208T232906Z sessions: three long names (agent.update-notice.narrow). */
 const SESSIONS = [
-  "sys-pr-agent-polish-ce15a8fc · bash",
-  "sys-pr-agent-c2e26391 · bash",
-  "sys-sys-pr-agent-life-d2d3ecb8 · bash",
+  "sys-pr-agent-polish-ce15a8fc · Bash",
+  "sys-pr-agent-c2e26391 · Bash",
+  "sys-sys-pr-agent-life-d2d3ecb8 · Bash",
 ].map((title, i) => ({
   sessionId: `s${i + 1}`,
   title,

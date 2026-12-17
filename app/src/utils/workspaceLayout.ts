@@ -21,7 +21,8 @@ import {
 import { hasTabTerminalOptions, tabTerminalOptionsFrom } from "@/utils/tabTerminalOptions";
 import { SavedConnection } from "@/types/connection";
 import { newId } from "@/services/transport/ids";
-import { agentShellTabTitle, numberedTabTitle, shellTabName } from "@/utils/defaultTabTitle";
+import { agentShellTabTitle, numberedTabTitle } from "@/utils/defaultTabTitle";
+import { shellDisplayName } from "@/utils/shellLabels";
 import {
   buildKindTab,
   captureKindTab,
@@ -402,7 +403,7 @@ export function buildPanelTreeFromWorkspace(
 
 /**
  * Give every untitled shell tab of `trees` its default title (#5899): the
- * shell's name, numbered like a tab opened by hand (`zsh`, `zsh 2`). Titles
+ * shell's name, numbered like a tab opened by hand (`Zsh`, `Zsh 2`). Titles
  * the layout already fixes (saved titles, connection names) are taken first,
  * so a default name never duplicates one of them. Opening a workspace replaces
  * every open tab, so only the layout's own tabs count.
@@ -709,7 +710,7 @@ function resolveTabConfig(
   }
 
   // Default: local shell
-  const base = tabDef.title ? undefined : shellTabName(defaultShell);
+  const base = tabDef.title ? undefined : shellDisplayName(defaultShell);
   return {
     kind: "terminal",
     config: { type: "local", config: { shell: defaultShell } },
@@ -721,7 +722,7 @@ function resolveTabConfig(
 
 /**
  * The default name of an untitled inline-config tab that opens a shell
- * (#5899): a local shell reads its shell (`zsh`), a shell on a known agent
+ * (#5899): a local shell reads its shell (`Zsh`), a shell on a known agent
  * `<agent> · <shell>` — the names #5829 gives such tabs when opened by hand.
  * Any other inline config keeps no default name.
  */
@@ -732,7 +733,7 @@ function inlineShellTitleBase(
 ): string | undefined {
   const fields = (config.config ?? {}) as Record<string, unknown>;
   const shell = typeof fields["shell"] === "string" ? fields["shell"] : undefined;
-  if (config.type === "local") return shellTabName(shell || defaultShell);
+  if (config.type === "local") return shellDisplayName(shell || defaultShell);
   if (config.type === "remote-session" && (fields["sessionType"] ?? "shell") === "shell") {
     const agentId = fields["agentId"];
     const agent = agentContext?.agents.find((a) => a.id === agentId);

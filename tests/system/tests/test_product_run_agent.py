@@ -297,8 +297,8 @@ class TestProductRunAgent(
         with self.step(
             "agent.shell.name",
             "The agent's shell tab names the agent and the shell, not 'Shell: /bin/bash' (#5829)",
-            expect="the agent shell tab titled '<agent name> · bash' (or the agent's shell), "
-            "the agent name uncut unless the tab is too narrow and ' · bash' always whole; "
+            expect="the agent shell tab titled '<agent name> · Bash' (or the agent's shell), "
+            "the agent name uncut unless the tab is too narrow and ' · Bash' always whole; "
             "the agent's saved connection named 'Default shell'",
         ):
             self.require("agent.shell")
