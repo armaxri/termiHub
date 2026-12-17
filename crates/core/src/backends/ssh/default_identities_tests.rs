@@ -206,7 +206,14 @@ async fn no_default_key_names_the_files_looked_for() {
     let dir = ssh_dir(&[]);
     let (result, offered) = sign_in(&["ed25519"], dir.path(), None).await;
     assert!(offered.is_empty());
-    let message = key_unusable_message(result);
+    // None exists: the missing-key kind, not "unusable" (#7900).
+    let err = result.expect_err("no key could be offered");
+    assert_eq!(
+        err.connect_failure_kind(),
+        Some(ConnectFailureKind::KeyMissing),
+        "{err:?}"
+    );
+    let message = err.user_message();
     assert!(
         message.contains("none of ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519 exists"),
         "{message}"

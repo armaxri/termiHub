@@ -95,8 +95,9 @@ pub(super) enum TriedOutcome {
 ///
 /// Returns the server's answer to the last key offered: success, a partial
 /// success that continues with a second factor, or a refusal. When no file
-/// could be offered at all, fails with [`ConnectFailureKind::KeyUnusable`]
-/// naming each file (see [`no_usable_default_key`]).
+/// could be offered at all, fails with [`ConnectFailureKind::KeyMissing`]
+/// when none exists, else [`ConnectFailureKind::KeyUnusable`], naming each
+/// file (see [`no_usable_default_key`]).
 pub(super) async fn authenticate<H: russh::client::Handler>(
     session: &mut russh::client::Handle<H>,
     username: &str,
@@ -187,9 +188,11 @@ fn load(
 
 /// The failure when no default identity file could be offered to the server.
 ///
-/// It is the typed [`ConnectFailureKind::KeyUnusable`], so the frontend opens
-/// the Key path: choosing the key there is the fix in every case (a missing
-/// key, or one that needs its passphrase asked).
+/// When none of the files exists it is the typed
+/// [`ConnectFailureKind::KeyMissing`] (#7900), else
+/// [`ConnectFailureKind::KeyUnusable`]. Either way the frontend opens the Key
+/// path: choosing the key there is the fix in every case (a missing key, or
+/// one that needs its passphrase asked).
 pub(super) fn no_usable_default_key(tried: &[TriedKey]) -> SessionError {
     let found: Vec<String> = tried
         .iter()
@@ -205,20 +208,24 @@ pub(super) fn no_usable_default_key(tried: &[TriedKey]) -> SessionError {
             Some(format!("{} {why}", t.display))
         })
         .collect();
-    let message = if found.is_empty() {
-        format!(
-            "No SSH key found: the Key path is empty, and none of {} exists. \
-             Choose your private key in Key path.",
-            default_identities_listed()
-        )
-    } else {
+    if found.is_empty() {
+        return SessionError::classified(
+            ConnectFailureKind::KeyMissing,
+            format!(
+                "No SSH key found: the Key path is empty, and none of {} exists. \
+                 Choose your private key in Key path.",
+                default_identities_listed()
+            ),
+        );
+    }
+    SessionError::classified(
+        ConnectFailureKind::KeyUnusable,
         format!(
             "No SSH key could be used: the Key path is empty, and {}. \
              Choose the key in Key path; termiHub then asks for its passphrase if it has one.",
             found.join("; ")
-        )
-    };
-    SessionError::classified(ConnectFailureKind::KeyUnusable, message)
+        ),
+    )
 }
 
 #[cfg(test)]

@@ -7,11 +7,13 @@
 //! (for a key connection the secret to re-enter is the key passphrase), and a
 //! saved passphrase is kept rather than discarded (#5156).
 //!
-//! Every other load failure is the typed
+//! A key file that does not exist is the typed
+//! [`ConnectFailureKind::KeyMissing`] (#7900): the fix is to pick the right
+//! key path, never to re-encrypt a key. Every other load failure is the typed
 //! [`ConnectFailureKind::KeyUnusable`] (#6589) with a clear message, because
-//! no passphrase can fix it: the file is missing or unreadable, it is not a
-//! private key, or its format or cipher is not supported. The frontend names
-//! the key file as the problem and opens the key path to fix it.
+//! no passphrase can fix it: the file is unreadable, it is not a private key,
+//! or its format or cipher is not supported. The frontend names the key file
+//! as the problem and opens the key path to fix it.
 //!
 //! A passphrase supplied for an **unencrypted** key is ignored, as OpenSSH
 //! does, whatever the key's format (#5503).
@@ -39,8 +41,13 @@ pub(super) fn load_private_key(
     passphrase: Option<&str>,
     unattended: bool,
 ) -> Result<PrivateKey, SessionError> {
-    let contents = std::fs::read_to_string(key_path)
-        .map_err(|e| key_unusable(format!("Failed to load key: cannot read {display}: {e}")))?;
+    let contents = std::fs::read_to_string(key_path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            key_missing(display)
+        } else {
+            key_unusable(format!("Failed to load key: cannot read {display}: {e}"))
+        }
+    })?;
 
     let original = match russh::keys::decode_secret_key(&contents, passphrase) {
         Ok(key) => return Ok(key),
@@ -114,6 +121,14 @@ fn unsupported_cipher(display: &str, cipher: &str) -> SessionError {
 /// A key that cannot be used, whatever the passphrase (#6589).
 fn key_unusable(message: String) -> SessionError {
     SessionError::classified(ConnectFailureKind::KeyUnusable, message)
+}
+
+/// A key file that does not exist (#7900): the message names the path.
+fn key_missing(display: &str) -> SessionError {
+    SessionError::classified(
+        ConnectFailureKind::KeyMissing,
+        format!("SSH key file not found: {display}"),
+    )
 }
 
 /// The failure for an encrypted key that has no passphrase.
@@ -281,17 +296,33 @@ mod tests {
     }
 
     #[test]
-    fn missing_key_file_is_key_unusable() {
+    fn missing_key_file_is_key_missing() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("does-not-exist");
-        let err = load_private_key(&path, "~/.ssh/missing", Some("pass"), false)
-            .expect_err("missing file");
+        for passphrase in [None, Some("pass")] {
+            let err = load_private_key(&path, "~/.ssh/missing", passphrase, false)
+                .expect_err("missing file");
+            assert_eq!(
+                err.connect_failure_kind(),
+                Some(ConnectFailureKind::KeyMissing)
+            );
+            let msg = err.user_message();
+            assert!(msg.contains("not found: ~/.ssh/missing"), "{msg}");
+            assert!(!msg.contains("ssh-keygen"), "{msg}");
+        }
+    }
+
+    #[test]
+    fn unreadable_key_path_is_key_unusable_not_missing() {
+        // A directory exists but cannot be read as a file: not "not found".
+        let dir = tempfile::tempdir().expect("tempdir");
+        let err = load_private_key(dir.path(), "~/.ssh", None, false).expect_err("a directory");
         assert_eq!(
             err.connect_failure_kind(),
             Some(ConnectFailureKind::KeyUnusable)
         );
         let msg = err.user_message();
-        assert!(msg.contains("cannot read ~/.ssh/missing"), "{msg}");
+        assert!(msg.contains("cannot read ~/.ssh"), "{msg}");
     }
 
     #[test]

@@ -212,9 +212,13 @@ pub enum IpcErrorCode {
     /// A file operation failed for a reason no other code names, from a core
     /// `FileErrorKind::Failed` (#6592). The message says what happened.
     FileOperationFailed,
-    /// The SSH key file is missing, unreadable or in an unsupported format or
-    /// cipher, from a core `ConnectFailureKind::KeyUnusable` (#6589).
+    /// The SSH key file is unreadable or in an unsupported format or cipher,
+    /// from a core `ConnectFailureKind::KeyUnusable` (#6589).
     KeyUnusable,
+    /// The SSH key file does not exist (or, for a blank key path, none of the
+    /// default identity files does), from a core
+    /// `ConnectFailureKind::KeyMissing` (#7900).
+    KeyMissing,
     /// The SSH client and server share no key-exchange, cipher, MAC or
     /// host-key algorithm, from a core `ConnectFailureKind::NoCommonAlgorithm`
     /// (#6589).
@@ -311,6 +315,7 @@ impl IpcErrorCode {
             K::NotRunning => Self::NotRunning,
             K::RuntimeUnavailable => Self::RuntimeUnavailable,
             K::KeyUnusable => Self::KeyUnusable,
+            K::KeyMissing => Self::KeyMissing,
             K::NoCommonAlgorithm => Self::NoCommonAlgorithm,
             K::ProxyFailed => Self::ProxyFailed,
             K::ShellRefused => Self::ShellRefused,
@@ -903,6 +908,8 @@ mod tests {
             ),
             // SSH key, algorithm, proxy and shell failures (#6589).
             (K::KeyUnusable, IpcErrorCode::KeyUnusable, "key_unusable"),
+            // A missing key file (#7900).
+            (K::KeyMissing, IpcErrorCode::KeyMissing, "key_missing"),
             (
                 K::NoCommonAlgorithm,
                 IpcErrorCode::NoCommonAlgorithm,
