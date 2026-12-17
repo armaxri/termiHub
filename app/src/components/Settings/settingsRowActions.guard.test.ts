@@ -26,8 +26,8 @@ const AD_HOC_STRIPS = [
  */
 const NOT_YET_ON_THE_SLOT: Record<string, string> = {
   "WrongFileAction.tsx": "a way forward inside the Restore dialog's error, not a settings row",
-  "ImportMigrationSettings.tsx": "Import & migration's per-source sections: follow-up #8077",
-  "AutomationFileSettings.tsx": "Import & migration's automations section: follow-up #8077",
+  "ImportMigrationSettings.tsx": "Import & migration's per-source sections: follow-up #8064",
+  "AutomationFileSettings.tsx": "Import & migration's automations section: follow-up #8064",
 };
 
 function sources(): [string, ts.SourceFile][] {
