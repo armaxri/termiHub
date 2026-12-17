@@ -186,6 +186,37 @@ export function startModeNote(autoStart: boolean, session?: string): string {
   return t(autoStart ? "service.editor.startsWithTermiHub" : "service.editor.startsByHand");
 }
 
+/** What the footer of a saved service's editor offers while the service runs. */
+export interface RunningFooter {
+  /** "Save, apply later": only with a change to save. */
+  canSave: boolean;
+  /** The run button: with a change, or saved changes it does not run with yet. */
+  canRun: boolean;
+  /** Nothing new to save: the run button only restarts, and says "Restart". */
+  onlyRestart: boolean;
+  /** Beside Save: when the changes apply, or that there are none. */
+  note: string;
+}
+
+/**
+ * The footer of an editor while its service runs (#7873): an unchanged draft
+ * never restarts it, and the note says when changes apply. `undefined` while
+ * it does not run, when the start mode is the note.
+ */
+export function runningFooter(
+  active: boolean,
+  isDirty: boolean,
+  restartPending: boolean
+): RunningFooter | undefined {
+  if (!active) return undefined;
+  return {
+    canSave: isDirty,
+    canRun: isDirty || restartPending,
+    onlyRestart: !isDirty && restartPending,
+    note: t(isDirty || restartPending ? "service.editor.afterRestart" : "service.editor.noChanges"),
+  };
+}
+
 /** What the user should know before saving, beside the field it is about. */
 export function ServiceEditorWarning({
   testId,

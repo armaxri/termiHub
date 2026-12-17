@@ -7,6 +7,7 @@ import {
   BreakableToken,
   Button,
   Checkbox,
+  ConfirmDialog,
   Field,
   Input,
   NumberInput,
@@ -15,6 +16,7 @@ import {
 } from "@/components/ui";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
 import { told } from "@/hooks/useServiceNextStep";
+import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { useCarriedFormDraft, useFormDraftProvider } from "@/hooks/useFormDraftHandoff";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
 import { useServiceContext } from "@/hooks/useServiceContext";
@@ -55,6 +57,7 @@ import {
 } from "./fileServerForm";
 import {
   editorSubtitle,
+  runningFooter,
   ServiceEditorShell,
   ServiceEditorWarning,
   startModeNote,
@@ -158,6 +161,9 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
   // Saved changes it does not run with yet (#6774).
   const restartPending = !!existing && !!states[existing.id]?.restartPending;
   const moves = existing !== undefined && !sameHost(form.host, hostChoice(existing.host));
+  // While it runs, an unchanged draft never restarts it (#7873).
+  // Moved to another machine, it is stopped: then the start mode is the note.
+  const whileRunning = runningFooter(active && !moves, isDirty, restartPending);
 
   // ── What it is for ─────────────────────────────────────────────────────────
   const [choosing, setChoosing] = useState(false);
@@ -231,11 +237,33 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
       : undefined;
 
   // ── Save ───────────────────────────────────────────────────────────────────
+  // A restart cuts off who is connected: asked as the row's Restart asks (#7873).
+  const lifecycle = useServiceLifecycleConfirm();
   const save = async (then: "close" | "run") => {
     if (!canSave) {
       revealAndFocus();
       return;
     }
+    if (whileRunning && !(then === "run" ? whileRunning.canRun : whileRunning.canSave)) return;
+    if (then === "run" && existing && active) {
+      const model = fileServerModel(existing, states[existing.id], context);
+      return lifecycle.request("restart", model, () =>
+        whileRunning?.onlyRestart ? restartAndClose(existing) : store(then)
+      );
+    }
+    return store(then);
+  };
+  /** Restart with the saved changes it does not run with yet: nothing new to save. */
+  const restartAndClose = (server: { id: string; name: string }) => {
+    told("start", server.name, restartEmbeddedServer(server.id), {
+      kind: "fileServer",
+      id: server.id,
+    }).catch((err: unknown) => {
+      frontendLog("embedded_server", `Failed to restart: ${errorMessage(err)}`);
+    });
+    tab.close();
+  };
+  const store = async (then: "close" | "run") => {
     const values = getValues();
     const config = configOf(
       values,
@@ -270,6 +298,8 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
   });
   // A new one is made to be used (#5810).
   const runFirst = !existing;
+  const saves = whileRunning?.canSave ?? true;
+  const runs = whileRunning?.canRun ?? true;
   const button = (then: "close" | "run", label: string, testId: string) => {
     const primary = (then === "run") === runFirst;
     return (
@@ -277,7 +307,7 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
         ref={primary ? primaryRef : undefined}
         variant={primary ? "primary" : "secondary"}
         onClick={() => save(then)}
-        aria-disabled={!canSave}
+        aria-disabled={!canSave || !(then === "run" ? runs : saves)}
         data-invalid={!canSave || undefined}
         data-testid={testId}
       >
@@ -292,7 +322,13 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
   );
   const runButton = button(
     "run",
-    t(active ? "service.editor.saveAndRestart" : "service.editor.saveAndStart"),
+    t(
+      whileRunning?.onlyRestart
+        ? "service.action.restart"
+        : active
+          ? "service.editor.saveAndRestart"
+          : "service.editor.saveAndStart"
+    ),
     "server-dialog-save-start"
   );
 
@@ -353,7 +389,11 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}
       onKeyDown={onKeyDown}
-      note={canSave ? startModeNote(form.autoStart && !form.temporary) : missingText(allErrors)}
+      note={
+        !canSave
+          ? missingText(allErrors)
+          : (whileRunning?.note ?? startModeNote(form.autoStart && !form.temporary))
+      }
       actions={
         <>
           <Button variant="secondary" onClick={tab.cancel} data-testid="server-dialog-cancel">
@@ -605,6 +645,13 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
         </label>
       )}
 
+      <ConfirmDialog
+        {...lifecycle.dialogProps}
+        variant="danger"
+        confirmVariant="danger"
+        testIdBase="confirm-service-lifecycle"
+        data-testid="confirm-service-lifecycle-dialog"
+      />
       <UnsavedChangesDialog
         open={tab.asking}
         subject="file server"

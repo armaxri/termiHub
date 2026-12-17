@@ -17,6 +17,7 @@ import {
   BreakableToken,
   Button,
   Checkbox,
+  ConfirmDialog,
   Field,
   Input,
   NumberInput,
@@ -28,8 +29,10 @@ import {
 } from "@/components/ui";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
 import { useServiceContext } from "@/hooks/useServiceContext";
+import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import {
   editorSubtitle,
+  runningFooter,
   ServiceEditorShell,
   ServiceEditorWarning,
   startModeNote,
@@ -387,6 +390,8 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
     companionOf: existingTunnel?.companionOf,
   });
 
+  // A restart cuts off who is connected: asked as the row's Restart asks (#7873).
+  const lifecycle = useServiceLifecycleConfirm();
   const handleSave = async (andStart: boolean) => {
     // Save stays keyboard-reachable while invalid (aria-disabled, not
     // disabled): activating it then points at the problem instead of saving.
@@ -394,6 +399,24 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       revealAndFocus();
       return;
     }
+    // While it runs, an unchanged draft never restarts it (#7873).
+    if (whileRunning && !(andStart ? whileRunning.canRun : whileRunning.canSave)) return;
+    if (andStart && existingTunnel && active) {
+      const model = tunnelModel(existingTunnel, tunnelStates[existingTunnel.id], context);
+      return lifecycle.request("restart", model, () =>
+        whileRunning?.onlyRestart ? restartAndClose(existingTunnel.id) : store(andStart)
+      );
+    }
+    return store(andStart);
+  };
+  /** Restart with the saved changes it does not run with yet: nothing new to save. */
+  const restartAndClose = (id: string) => {
+    reconnectTunnel(id).catch((err) => {
+      frontendLog("tunnel_editor", `Failed to restart tunnel: ${errorMessage(err)}`);
+    });
+    tab.close();
+  };
+  const store = async (andStart: boolean) => {
     const config = buildConfig(getValues());
 
     try {
@@ -435,6 +458,8 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   const restartPending = !!existingTunnel && !!tunnelStates[existingTunnel.id]?.restartPending;
   const movesRunning =
     existingTunnel !== undefined && active && !sameHost(host, hostChoice(existingTunnel.host));
+  // Moved to another machine, it is stopped: then the start mode is the note.
+  const whileRunning = runningFooter(active && !movesRunning, isDirty, restartPending);
   const hostAgentName = isAgentHost(host)
     ? (remoteAgents.find((a) => a.id === host.agentId)?.name ?? host.agentId)
     : undefined;
@@ -558,11 +583,17 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       ref={saveAndStartIsPrimary ? primaryButtonRef : undefined}
       variant={saveAndStartIsPrimary ? "primary" : "secondary"}
       onClick={() => handleSave(true)}
-      aria-disabled={!canSave}
+      aria-disabled={!canSave || whileRunning?.canRun === false}
       data-invalid={!canSave || undefined}
       data-testid="tunnel-editor-save-start"
     >
-      {t(active ? "service.editor.saveAndRestart" : "service.editor.saveAndStart")}
+      {t(
+        whileRunning?.onlyRestart
+          ? "service.action.restart"
+          : active
+            ? "service.editor.saveAndRestart"
+            : "service.editor.saveAndStart"
+      )}
     </Button>
   );
   const saveButton = (
@@ -570,7 +601,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       ref={saveAndStartIsPrimary ? undefined : primaryButtonRef}
       variant={saveAndStartIsPrimary ? "secondary" : "primary"}
       onClick={() => handleSave(false)}
-      aria-disabled={!canSave}
+      aria-disabled={!canSave || whileRunning?.canSave === false}
       data-invalid={!canSave || undefined}
       data-testid="tunnel-editor-save"
     >
@@ -731,12 +762,13 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       rootProps={rootProps}
       onKeyDown={handleKeyDown}
       note={
-        canSave
-          ? startModeNote(
+        !canSave
+          ? missingText(tunnelType, allFormErrors)
+          : (whileRunning?.note ??
+            startModeNote(
               form.autoStart,
               form.startWithConnection ? (sshLabel ?? t("service.what.unknownServer")) : undefined
-            )
-          : missingText(tunnelType, allFormErrors)
+            ))
       }
       actions={
         <>
@@ -1026,6 +1058,13 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
         onConfirm={handleChainConfirm}
       />
 
+      <ConfirmDialog
+        {...lifecycle.dialogProps}
+        variant="danger"
+        confirmVariant="danger"
+        testIdBase="confirm-service-lifecycle"
+        data-testid="confirm-service-lifecycle-dialog"
+      />
       <UnsavedChangesDialog
         open={tab.asking}
         subject="tunnel"
