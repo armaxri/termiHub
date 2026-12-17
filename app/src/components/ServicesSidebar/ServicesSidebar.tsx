@@ -130,31 +130,18 @@ export function ServicesSidebar() {
     actions.some(({ id }) => id === "stop" || id === "stopWaiting")
   );
   const setOpenConnections = useServicesView((s) => s.setOpenConnections);
+  // It says how many stop and who it cuts off, and asks whenever two or
+  // more run (#6117, #7875).
   const stopAll = (): void | Promise<void> =>
-    lifecycle.request(
-      "stopAll",
-      {
-        name: "",
-        counters: {
-          sent: 0,
-          received: 0,
-          total: 0,
-          active: stoppable.reduce((sum, { counters }) => sum + (counters?.active ?? 0), 0),
-        },
-      },
-      () =>
-        Promise.all(
-          stoppable.map(({ kind, id }) =>
-            kind === "tunnel" ? stopTunnel(id) : stopEmbeddedServer(id)
-          )
-        ).then(
-          () => undefined,
-          (err: unknown) => void toast.failure({ title: t("service.stopAll.failed"), reason: err })
-        ),
-      // Who it cuts off, by name (#6117).
-      stoppable
-        .filter(({ counters }) => (counters?.active ?? 0) > 0)
-        .map(({ name, counters }) => ({ name, count: counters?.active ?? 0 }))
+    lifecycle.requestStopAll(stoppable, () =>
+      Promise.all(
+        stoppable.map(({ kind, id }) =>
+          kind === "tunnel" ? stopTunnel(id) : stopEmbeddedServer(id)
+        )
+      ).then(
+        () => undefined,
+        (err: unknown) => void toast.failure({ title: t("service.stopAll.failed"), reason: err })
+      )
     );
   // A Stop all asked for elsewhere, e.g. by its shortcut (#6028, slice 6).
   const stopAllRequested = useServicesView((s) => s.stopAllRequested);

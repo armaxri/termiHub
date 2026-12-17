@@ -1448,7 +1448,12 @@ const en = {
   // Stop, restart and delete, for both kinds (#6068).
   "service.confirm.stop.title": 'Stop "{name}"?',
   "service.confirm.restart.title": 'Restart "{name}"?',
-  "service.confirm.stopAll.title": "Stop all services?",
+  // Stop all says how many stop and lists who it cuts off (#7875).
+  "service.confirm.stopAll.title": "Stop {count} running services?",
+  "service.confirm.stopAll.inUse.one": "1 is in use. Stopping cuts off who is connected:",
+  "service.confirm.stopAll.inUse": "{count} are in use. Stopping cuts off everyone connected:",
+  "service.confirm.stopAll.idle": "Nobody is connected to them now.",
+  "service.confirm.stopAll.more": "and {count} more",
   "service.stopAll": "Stop all services",
   "service.openConnections": "Open connections",
   "service.stopAll.failed": "Not every service could be stopped",
@@ -1460,9 +1465,8 @@ const en = {
     "Someone is connected to it now. Restarting cuts them off; they can connect again.",
   "service.confirm.inUse.restart":
     "{count} are connected to it now. Restarting cuts them all off; they can connect again.",
-  "service.confirm.inUse.stopAll.one": "{list} is in use. Stopping cuts off who is connected.",
-  "service.confirm.inUse.stopAll": "{list} are in use. Stopping cuts off everyone connected.",
   "service.confirm.inUse.item": "{name} ({count} connected)",
+  "service.confirm.inUse.itemOnAgent": "{name} on {agent} ({count} connected)",
   "service.delete.title": 'Delete "{name}"?',
   "service.delete.running": "It is running. Deleting stops it.",
   "service.delete.running.one":
