@@ -11,8 +11,7 @@ import { useAppStore } from "@/store/appStore";
 import type { BackupSectionInfo } from "@/types/backup";
 import type { CredentialStorageMode, OsAuthInfo } from "@/types/credential";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Modal, Button, Checkbox, Field, toast } from "@/components/ui";
+import { Modal, Button, Checkbox, toast, SecretField } from "@/components/ui";
 import type { ToastOptions } from "@/components/ui";
 import { MIN_EXPORT_PASSPHRASE_LENGTH, ratePassphrase } from "@/utils/passphraseStrength";
 import { errorMessage } from "@/utils/errorMessage";
@@ -361,11 +360,10 @@ export function BackupExportDialog({ open, onOpenChange }: BackupExportDialogPro
       )}
       {encrypt && (
         <>
-          <Field
+          <SecretField
             label="Backup passphrase"
-            htmlFor="backup-export-passphrase"
             labelTestId="backup-export-passphrase-label"
-            data-testid="backup-export-passphrase-field"
+            fieldTestId="backup-export-passphrase-field"
             hint={
               passphrase.length > 0 ? (
                 <span
@@ -379,30 +377,21 @@ export function BackupExportDialog({ open, onOpenChange }: BackupExportDialogPro
                 `At least ${MIN_EXPORT_PASSPHRASE_LENGTH} characters.`
               )
             }
-          >
-            <PasswordInput
-              id="backup-export-passphrase"
-              className="ui-input"
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-              autoFocus
-              data-testid="backup-export-passphrase"
-            />
-          </Field>
-          <Field
+            id="backup-export-passphrase"
+            value={passphrase}
+            onChange={(e) => setPassphrase(e.target.value)}
+            autoFocus
+            data-testid="backup-export-passphrase"
+          />
+          <SecretField
             label="Repeat backup passphrase"
-            htmlFor="backup-export-confirm"
             labelTestId="backup-export-confirm-label"
-            data-testid="backup-export-confirm-field"
-          >
-            <PasswordInput
-              id="backup-export-confirm"
-              className="ui-input"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              data-testid="backup-export-confirm"
-            />
-          </Field>
+            fieldTestId="backup-export-confirm-field"
+            id="backup-export-confirm"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            data-testid="backup-export-confirm"
+          />
         </>
       )}
       <div className="backup-restore__row">
@@ -431,21 +420,16 @@ export function BackupExportDialog({ open, onOpenChange }: BackupExportDialogPro
         Your saved credentials are locked with your master password. Enter it so termiHub can copy
         them into the backup. The file itself stays locked with the backup passphrase.
       </p>
-      <Field
+      <SecretField
         label="Master password"
-        htmlFor="backup-export-master-password"
         labelTestId="backup-export-master-password-label"
-        data-testid="backup-export-master-password-field"
-      >
-        <PasswordInput
-          id="backup-export-master-password"
-          className="ui-input"
-          value={masterPassword}
-          onChange={(e) => setMasterPassword(e.target.value)}
-          autoFocus
-          data-testid="backup-export-master-password"
-        />
-      </Field>
+        fieldTestId="backup-export-master-password-field"
+        id="backup-export-master-password"
+        value={masterPassword}
+        onChange={(e) => setMasterPassword(e.target.value)}
+        autoFocus
+        data-testid="backup-export-master-password"
+      />
     </>
   );
 

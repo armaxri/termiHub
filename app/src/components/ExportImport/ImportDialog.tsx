@@ -2,8 +2,7 @@ import { useState, useCallback, useEffect } from "react";
 import { previewImport, importConnectionsWithCredentials, isImportError } from "@/services/api";
 import type { ConnectionImportResult, ImportPreview } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Modal, Button } from "@/components/ui";
+import { Modal, Button, SecretField } from "@/components/ui";
 import "./ImportDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -244,12 +243,11 @@ export function ImportDialog() {
               <p className="import-dialog__hint">
                 This file contains encrypted credentials. Enter the export password to import them.
               </p>
-              <PasswordInput
-                className="ui-input"
+              <SecretField
+                label="Export password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Export password"
                 autoFocus
                 data-testid="import-password"
               />

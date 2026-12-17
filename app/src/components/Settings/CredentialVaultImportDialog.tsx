@@ -8,8 +8,7 @@ import type {
   VaultImportPreview,
   VaultImportResult,
 } from "@/types/credential";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Modal, Button, RadioGroup, toast } from "@/components/ui";
+import { Modal, Button, RadioGroup, SecretField, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
@@ -189,13 +188,12 @@ export function CredentialVaultImportDialog({
             </Button>
             <span data-testid="vault-import-file-name">{fileName || "No file selected"}</span>
           </div>
-          <PasswordInput
-            className="ui-input"
+          <SecretField
+            label="Export passphrase"
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
-            placeholder="Export passphrase"
-            aria-label="Export passphrase"
             data-testid="vault-import-passphrase"
+            fieldTestId="vault-import-passphrase-field"
           />
         </form>
       ) : (

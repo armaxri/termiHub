@@ -7,8 +7,7 @@ import {
   enableBiometricUnlock,
   isBiometricUnlockError,
 } from "@/services/api";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Button, Toggle, toast } from "@/components/ui";
+import { Button, SecretField, Toggle, toast } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { errorMessage } from "@/utils/errorMessage";
 import { t, tf } from "@/i18n/catalog";
@@ -169,10 +168,9 @@ export function BiometricUnlockSettings() {
       {enabling && !biometric.enabled && (
         <form className="settings-panel__inline-dialog" data-testid="biometric-unlock-enable-form">
           <h4 className="settings-panel__inline-dialog-title">Turn on unlock with {label}</h4>
-          <PasswordInput
-            className="settings-panel__inline-dialog-input"
-            placeholder="Current master password"
-            aria-label="Current master password"
+          <SecretField
+            label="Current master password"
+            inputClassName="settings-panel__inline-dialog-input"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoFocus

@@ -18,6 +18,12 @@ function render() {
   });
 }
 
+/** The visible label text of an input (its `<label for>`). */
+function labelOf(input: Element | null): string | null | undefined {
+  if (!input) return undefined;
+  return document.querySelector(`label[for="${input.id}"]`)?.textContent;
+}
+
 describe("PasswordPrompt", () => {
   beforeEach(() => {
     container = document.createElement("div");
@@ -58,7 +64,7 @@ describe("PasswordPrompt", () => {
     const body = query("password-prompt-body");
     expect(body?.classList.contains("password-prompt__body")).toBe(true);
     expect(query("password-prompt-description")!.parentElement).toBe(body);
-    expect(query("password-prompt-input")!.closest(".password-input")!.parentElement).toBe(body);
+    expect(query("password-prompt-input")!.closest(".ui-field")!.parentElement).toBe(body);
   });
 
   it("labels the prompt as a password by default", async () => {
@@ -71,8 +77,8 @@ describe("PasswordPrompt", () => {
     expect(query("password-prompt-description")?.textContent).toContain(
       "Enter password for alice@example.com"
     );
-    expect(query("password-prompt-input")?.getAttribute("placeholder")).toBe("Password");
-    expect(query("password-prompt-input")?.getAttribute("aria-label")).toBe("SSH password");
+    expect(query("password-prompt-input")?.hasAttribute("placeholder")).toBe(false);
+    expect(labelOf(query("password-prompt-input"))).toBe("SSH password");
   });
 
   it("labels the prompt as a key passphrase when kind is key_passphrase", async () => {
@@ -84,8 +90,8 @@ describe("PasswordPrompt", () => {
     // The prompt must not call a key passphrase the account "SSH password".
     expect(document.querySelector(".ui-modal__title")?.textContent).toBe("SSH key passphrase");
     expect(query("password-prompt-description")?.textContent).toContain("passphrase");
-    expect(query("password-prompt-input")?.getAttribute("placeholder")).toBe("Passphrase");
-    expect(query("password-prompt-input")?.getAttribute("aria-label")).toBe("SSH key passphrase");
+    expect(query("password-prompt-input")?.hasAttribute("placeholder")).toBe(false);
+    expect(labelOf(query("password-prompt-input"))).toBe("SSH key passphrase");
   });
 
   it("labels the save checkbox for the passphrase case", async () => {
@@ -523,7 +529,7 @@ describe("PasswordPrompt", () => {
 
       expect(title()).toBe("Proxy password");
       expect(query("password-prompt-title")?.textContent).toBe("Proxy password");
-      expect(query("password-prompt-input")?.getAttribute("aria-label")).toBe("Proxy password");
+      expect(labelOf(query("password-prompt-input"))).toBe("Proxy password");
       expect(title()).not.toContain("SSH");
     });
 
@@ -584,7 +590,7 @@ describe("PasswordPrompt", () => {
       expect(title()).not.toContain("SSH");
       // The product run reads the title by this hook.
       expect(query("password-prompt-title")?.textContent).toBe("Telnet password");
-      expect(query("password-prompt-input")?.getAttribute("aria-label")).toBe("Telnet password");
+      expect(labelOf(query("password-prompt-input"))).toBe("Telnet password");
       expect(document.body.textContent).not.toContain("SSH");
     });
 
