@@ -3,6 +3,7 @@ import { useAppStore } from "@/store/appStore";
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { lockPasswordsNow, openUnlockPasswords } from "@/utils/credentialLock";
+import { SettingsField } from "./SettingsField";
 import "./PasswordLockState.css";
 
 /** "15 min", "1 hour": the auto-lock timeout as the lock line says it. */
@@ -41,34 +42,39 @@ export function PasswordLockState({ autoLockMinutes }: PasswordLockStateProps) {
   const locked = status.status === "locked";
   const Icon = locked ? Lock : LockOpen;
   return (
-    <div
-      className="settings-panel__field settings-lock-state"
-      data-testid="password-lock-state"
-      data-state={locked ? "locked" : "unlocked"}
-    >
-      <span className="settings-lock-state__text" role="status">
-        <Icon size={ICON_SIZE.sm} aria-hidden="true" />
-        <span data-testid="password-lock-state-text">{lockStateText(locked, autoLockMinutes)}</span>
-      </span>
-      {locked ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={openUnlockPasswords}
-          data-testid="password-unlock-btn"
-        >
-          Unlock…
-        </Button>
-      ) : (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => void lockPasswordsNow()}
-          data-testid="password-lock-now-btn"
-        >
-          Lock now
-        </Button>
-      )}
+    <div data-testid="password-lock-state" data-state={locked ? "locked" : "unlocked"}>
+      <SettingsField
+        label="Saved passwords lock"
+        hint={
+          <span className="settings-lock-state__text" role="status">
+            <Icon size={ICON_SIZE.sm} aria-hidden="true" />
+            <span data-testid="password-lock-state-text">
+              {lockStateText(locked, autoLockMinutes)}
+            </span>
+          </span>
+        }
+        actions={
+          locked ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={openUnlockPasswords}
+              data-testid="password-unlock-btn"
+            >
+              Unlock…
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void lockPasswordsNow()}
+              data-testid="password-lock-now-btn"
+            >
+              Lock now
+            </Button>
+          )
+        }
+      />
     </div>
   );
 }

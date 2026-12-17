@@ -2483,6 +2483,26 @@
   margin-left: auto;
 }
 
+/* A row's action buttons (#8056): one place on every settings page, right of the
+   label and hint. The text column claims a readable width first, so on a narrow
+   panel the buttons move below it (still right-aligned) instead of crushing it. */
+.settings-form__field--actions > .settings-form__field-text {
+  flex: 1 1 var(--settings-row-text-min-width);
+}
+
+.settings-form__field--actions > .settings-form__field-control {
+  max-width: 100%;
+}
+
+.settings-form__field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+  max-width: 100%;
+}
+
 .settings-form__field--inline > .ui-field__msg,
 .settings-form__field--inline > .settings-form__field-details {
   flex-basis: 100%;

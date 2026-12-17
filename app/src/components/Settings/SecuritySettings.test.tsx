@@ -1,4 +1,5 @@
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
+import { inRowActionsSlot } from "@/test/settingsRowActions";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -278,6 +279,10 @@ describe("SecuritySettings", () => {
     await render();
 
     expect(query("change-master-password-btn")).not.toBeNull();
+    // Passwords places its row buttons in the shared actions slot (#8056).
+    for (const id of ["change-master-password-btn", "password-lock-now-btn"]) {
+      expect(inRowActionsSlot(query(id)), id).toBe(true);
+    }
   });
 
   it("hides change master password button in non-master_password mode", async () => {

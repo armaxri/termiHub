@@ -4,6 +4,7 @@ import type { CredentialStorageMode } from "@/types/credential";
 import { Button } from "@/components/ui";
 import { credentialStorageOffText } from "@/utils/credentialStorageCopy";
 import { credentialStoreName } from "@/utils/platform";
+import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -47,22 +48,22 @@ export function PasswordBackupLink() {
           {credentialStorageOffText("back up saved passwords")}
         </p>
       ) : (
-        <p className="settings-panel__description" data-testid="password-backup-description">
-          {text}
-        </p>
-      )}
-      {!storageOff && (
-        <div>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<DatabaseBackup size={ICON_SIZE.sm} />}
-            onClick={() => openSettingsTab({ category: "backup" })}
-            data-testid="password-backup-open"
-          >
-            Open backup &amp; restore
-          </Button>
-        </div>
+        <SettingsField
+          label="Backup & restore"
+          hint={text}
+          hintTestId="password-backup-description"
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<DatabaseBackup size={ICON_SIZE.sm} />}
+              onClick={() => openSettingsTab({ category: "backup" })}
+              data-testid="password-backup-open"
+            >
+              Open backup &amp; restore
+            </Button>
+          }
+        />
       )}
     </div>
   );

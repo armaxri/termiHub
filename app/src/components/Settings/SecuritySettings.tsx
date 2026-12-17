@@ -563,21 +563,25 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
 
               <BiometricUnlockSettings />
 
-              <div className="settings-panel__field">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  data-testid="change-master-password-btn"
-                  onClick={handleOpenChangePassword}
-                  title={
-                    credentialStoreStatus?.status === "locked"
-                      ? "The credential store is locked — you'll be asked to unlock it first."
-                      : undefined
-                  }
-                >
-                  Change master password
-                </Button>
-              </div>
+              <SettingsField
+                label="Master password"
+                hint="The password that unlocks your saved passwords."
+                actions={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="change-master-password-btn"
+                    onClick={handleOpenChangePassword}
+                    title={
+                      credentialStoreStatus?.status === "locked"
+                        ? "The credential store is locked — you'll be asked to unlock it first."
+                        : undefined
+                    }
+                  >
+                    Change master password
+                  </Button>
+                }
+              />
 
               {changingPassword && (
                 <form
