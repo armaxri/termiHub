@@ -342,7 +342,7 @@
 .ui-row--tree.connection-tree__item--described {
   height: auto;
   min-height: var(--row-height-tree);
-  padding-block: var(--row-padding-block-tree-two-line);
+  padding-block: var(--row-padding-block-two-line);
 }
 
 .connection-tree__text {

@@ -257,10 +257,10 @@ Every sidebar view stacks the same parts in the same order (#7904):
   top and bottom padding from the row density tokens, drawn by `ui/row.css`; no list sets its
   own (`styles/rowDensity.test.ts`):
 
-  | Density | Rows                                                                                                | Tokens                                                                                                              |
-  | ------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-  | `tree`  | Connections tree folders and connections                                                            | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-tree-two-line` |
-  | `list`  | `SidebarListItem` rows (Services, Plugins, Automations, Workspaces, Schedules), Automations history | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`                |
+  | Density | Rows                                                                           | Tokens                                                                                                                                                                                                                            |
+  | ------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `tree`  | Connections tree folders and connections                                       | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-two-line`                                                                                                                    |
+  | `list`  | `SidebarListItem` rows (Services, Plugins, Automations, Workspaces, Schedules) | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`; an Automations history run is one `--row-height-list` line with `--row-padding-block-two-line`, so several runs fit (#6418) |
 
   File lists (the File browser and the Transfer panes) are the one dense list, with their own
   height for now (#7911), and they use the same row states.

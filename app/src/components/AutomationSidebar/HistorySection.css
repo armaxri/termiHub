@@ -77,10 +77,10 @@
   gap: var(--spacing-xs-sm);
   width: 100%;
   min-width: 0;
-  /* The list row density (#7916): the same height and padding as the
-     automation rows above it. */
-  min-height: calc(var(--row-height-list) + 2 * var(--row-padding-block-list));
-  padding-block: var(--row-padding-block-list);
+  /* A two-line row (#7916): the list row's line, the two-line padding, so
+     several runs fit at the smallest window (#6418). */
+  min-height: var(--row-height-list);
+  padding-block: var(--row-padding-block-two-line);
   padding-right: var(--row-padding-inline-list);
   padding-left: calc(
     var(--row-padding-inline-list) + var(--automation-history-depth) *

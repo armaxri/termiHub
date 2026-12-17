@@ -75,6 +75,7 @@ describe("row density (#7916)", () => {
       "--row-padding-block-tree",
       "--row-padding-block-list",
       "--row-padding-inline-list",
+      "--row-padding-block-two-line",
     ]) {
       expect(vars, token).toMatch(new RegExp(`${token}:`));
     }
