@@ -206,6 +206,11 @@ const STATES = {
   "general--other-shell":
     "Make a shell termiHub does not detect the default for New terminal (#7896).",
   "general--other-shell-missing": "Notice that the Other shell path cannot start, and why (#7896).",
+  "safety--defaults": "See that every confirmation and warning is still at its default (#7897).",
+  "safety--changed": "Turn one switched-off warning back on without hunting for it (#7897).",
+  "x-server--changed":
+    "See that the X server is no longer provided as shipped, and undo it (#7897).",
+  "updates--changed": "Turn automatic update checks back on after switching them off (#7897).",
   "appearance--connection-overrides":
     "Change the font size, and see which connections keep their own and open one (#7894).",
   "terminal--connection-overrides":
@@ -542,6 +547,42 @@ for (const viewport of WINDOWS) {
           "The shell program /opt/local/bin/tcsh was not found. New terminal cannot open it."
         );
         await shot(page, "general--other-shell-missing");
+      });
+
+      test("default markers on the remaining pages (#7897)", async ({ page }) => {
+        await boot(page, theme, "safety-prompts");
+        for (const field of ["confirm-close-attached-tab", "warn-multi-line-paste"]) {
+          await expect(page.locator(id(`settings-${field}-default`))).toHaveText("Default");
+        }
+        await shot(page, "safety--defaults");
+      });
+
+      test("reset on the remaining pages (#7897)", async ({ page }) => {
+        await boot(page, theme, "safety-prompts", {
+          settingsOverrides: {
+            warnMultiLinePaste: false,
+            confirmUndoableDelete: false,
+            provideXServerAutomatically: true,
+            stopXServerWhenIdle: false,
+            updates: { autoCheck: false },
+          },
+        });
+        for (const field of ["warn-multi-line-paste", "confirm-undoable-delete"]) {
+          await expect(page.locator(id(`settings-${field}-reset`))).toHaveText("Reset to default");
+        }
+        await page.locator(id("settings-warn-multi-line-paste")).scrollIntoViewIfNeeded();
+        await shot(page, "safety--changed");
+        const toggle = page.locator(id("settings-navgroup-advanced-toggle"));
+        if (await toggle.isVisible()) await toggle.click();
+        await open(page, "x-server");
+        await expect(page.locator(id("settings-stop-x-server-idle-reset"))).toHaveText(
+          "Reset to default"
+        );
+        await shot(page, "x-server--changed");
+        await open(page, "updates");
+        await expect(page.locator(id("update-auto-check-reset"))).toHaveText("Reset to default");
+        await page.locator(id("update-auto-check")).scrollIntoViewIfNeeded();
+        await shot(page, "updates--changed");
       });
 
       test("connections that keep their own value (#7894)", async ({ page }) => {

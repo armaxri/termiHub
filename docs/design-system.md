@@ -31,6 +31,9 @@ toasts, empty states) are in [Copy style](copy-style.md).
 6. **A primitive's styles live with the primitive** (`ui.css`, `toast.css` or the global
    stylesheets), never in a consumer's stylesheet: Settings and the connection editor are lazy
    chunks and would render unstyled (`uiCssCoverage.test.ts`).
+7. **One look and one implementation per kind of thing.** Every functionality area that shows the
+   same kind of thing (a sidebar, a list, a row menu, a delete) looks and behaves the same and uses
+   the same shared code. See [Sidebars and lists](#sidebars-and-lists).
 
 ## Tokens
 
@@ -42,6 +45,7 @@ tokens are static.
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Surfaces        | `--bg-primary`, `--bg-secondary`, `--bg-tertiary`, `--bg-hover`, `--bg-active`, `--bg-input`, `--bg-dropdown`, `--bg-selected`, `--bg-selected-hover`, `--bg-warning`, `--bg-banner-*`  |
 | Selected rows   | `--selected-row-bg`, `--selected-row-hover-bg`, `--selected-row-indicator`, `--selected-row-outline` and the `--selected-row-secondary-*` pair                                          |
+| Selected shadow | `--selected-row-shadow`: the left indicator bar plus the outline, drawn on every selected row                                                                                           |
 | Text            | `--text-primary`, `--text-secondary`, `--text-muted`, `--text-disabled` (disabled states only), `--text-accent`, `--text-link`, `--text-on-accent`, `--text-*-on-selection`             |
 | Borders, focus  | `--border-primary`, `--border-secondary`, `--border-input`, `--focus-border`, `--focus-ring-width`, `--focus-ring-offset`, `--shadow-focus`, `--shadow-focus-error`                     |
 | Status          | `--color-success`, `--color-warning`, `--color-error`, `--color-info`, `--color-notice`, `--state-connected`, `--state-connecting`, `--state-disconnected`                              |
@@ -200,3 +204,106 @@ Fixed behavior:
 `onConfirm`. Before opening the dialog, the caller checks the stored preference and runs the action
 directly if the user opted out. Every such preference can be turned back on under **Settings ▸
 Safety prompts**.
+
+## Sidebars and lists
+
+Every sidebar view and every list of saved items follows the rules below, and each rule has one
+shared implementation. An area never builds its own variant of a header, row, menu, delete flow,
+rename, reorder, folder tree or empty state. Wording for these surfaces is in
+[Copy style](copy-style.md) ([List rows](copy-style.md#list-rows-names-not-settings),
+[Empty sidebar areas](copy-style.md#empty-sidebar-areas), [Delete vs Remove](copy-style.md#delete-vs-remove)).
+
+### Header order
+
+Every sidebar view stacks the same parts in the same order (#7904):
+
+1. The view title.
+2. `SidebarToolbar`: **New…** first, then the view's other actions; actions that do not fit fold
+   into its "…" menu.
+3. Search: `SearchInput` through the one sidebar search wrapper. The placeholder reads
+   `Search <things>`, the clear button "Clear search", and an optional match count sits beside it.
+   The search is shown whenever the list has items.
+4. The content. Collapsible sections use the one section header (`SidebarSectionHeader`): one
+   chevron, an optional hint and count, responsive actions, collapse wired with `aria-controls`, and
+   the collapse state kept in one persisted store.
+
+### Rows
+
+- **Tree content** (folders, nesting) uses `TreeRow` (`app/src/components/Sidebar/TreeRow.tsx`).
+- **Flat lists** use `SidebarListItem` (`app/src/components/SidebarListItem/`).
+- Both draw their states from one shared row-state stylesheet (#7905):
+
+| State    | Look                                                                                     |
+| -------- | ---------------------------------------------------------------------------------------- |
+| Hover    | `--bg-hover`, a full-width band, the same text tokens in trees and flat lists            |
+| Selected | `--selected-row-bg` + `--selected-row-shadow`; hovered, `--selected-row-hover-bg`        |
+| Active   | A marker (icon plus label) on top of the other states, never a second selection style    |
+| Focus    | The one focus-ring token (`--focus-border`, `--focus-ring-width`, `--focus-ring-offset`) |
+
+- "Active" means the item is in use, such as the open workspace or a connected session. Selected
+  means the keyboard or mouse picked the row. A row can be both.
+- One row height per density. File lists (the File browser and the Transfer panes) are the one
+  dense list, and they use the same row states.
+- Hover-revealed inline actions use one mechanism, the `SidebarListItem` action overlay, in trees and
+  flat lists alike. A run control stays visible at rest.
+- Status is a `StatusDot`.
+
+### Row menu and keys
+
+One item list per row feeds both the right-click menu and the row's "…" button, so the two always
+show the same items (#7908).
+
+- Labels are the same in every list: "Edit…", "Rename", "Duplicate", "Delete…". Delete is `danger`
+  and comes last, after a separator. Shortcut hints come from the one keymap.
+- Keys work the same in every list:
+
+| Key                      | Action                                         |
+| ------------------------ | ---------------------------------------------- |
+| Shift+F10, the Menu key  | Opens the row menu                             |
+| F2                       | Renames inline, wherever the item has a name   |
+| Enter, or "Edit…"        | Opens the editor (launches, for a launch item) |
+| Delete                   | Deletes, through the delete flow below         |
+| Arrow keys, Home and End | Move through the rows (roving focus)           |
+
+- **Rename** is inline: F2 or "Rename" turns the name into an inline input, Enter commits, Escape
+  cancels. One inline-rename hook serves folders, connections, automations and file rows.
+
+### Delete
+
+Every saved item deletes through one flow (#7909): the shared delete confirmation (a
+[ConfirmDialog](#confirmdialog) with "Don't ask again"), then an Undo toast that restores the item.
+The message names the item in curly quotes, says what goes with it, and whether it can be undone.
+This covers connections, agent connections, folders, automations, schedules, workspaces, tunnels,
+file servers and monitors.
+
+Exceptions:
+
+- **Remote file deletes** (File browser, Transfer) confirm only. They cannot be undone, and the
+  dialog says so.
+- **Removing a history entry** ("Remove from history" in Recent) needs no confirmation; it offers
+  Undo.
+
+### Order and folders
+
+- **A list the user curates keeps the user's order** and reorders by drag and by the keyboard move
+  shortcuts, with the same drop indicators and the same screen-reader announcement everywhere
+  (#7906). This covers connections, agent connections, automations, workspaces, schedules,
+  monitors and favorites. New items append at the end, and search keeps the user's order.
+- **Folders exist where the collection grows**: connections, agent connections and automations
+  (#7907). They share one folder tree and behave identically: create, inline rename, collapse (the
+  state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
+  hint, tree keyboard navigation and multi-select with the selection count line. Search shows
+  matches with their folder path.
+- Workspaces, schedules and monitors have no folders.
+- **Services is sorted by state**, not by the user, and its header says so. It has no drag reorder
+  and no folders.
+- **File lists** (the File browser and the Transfer panes) are one implementation (#7911): the same
+  roving navigation, selection, drag and drop, inline rename, row states and empty and no-results
+  strings. Each surface's own features (bookmarks, two panes) are configuration.
+
+### Empty and no results
+
+- **First use** (the list has no items yet): `SidebarEmptyState`, see
+  [Empty sidebar areas](copy-style.md#empty-sidebar-areas).
+- **No results** (the search hides every item): the one no-results variant, a one-line `EmptyState`
+  that reads `No <things> match “<query>”.` with a **Clear search** button.

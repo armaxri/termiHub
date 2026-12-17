@@ -566,6 +566,25 @@ describe("UpdateSettings", () => {
       expect(query("update-auto-check")?.getAttribute("aria-checked")).toBe("true");
     });
 
+    it("shows Default while automatic checks follow the default (#7897)", async () => {
+      seedSettings({ updates: { autoCheck: true } });
+      await render();
+      expect(query("update-auto-check-default")?.textContent).toBe("Default");
+      expect(query("update-auto-check-reset")).toBeNull();
+    });
+
+    it("offers Reset once turned off, and Reset turns checks back on (#7897)", async () => {
+      seedSettings({ updates: { autoCheck: false } });
+      await render();
+      expect(query("update-auto-check-default")).toBeNull();
+      await act(async () => {
+        (query("update-auto-check-reset") as HTMLElement).click();
+      });
+      expect(mockedInvoke).toHaveBeenCalledWith("set_update_auto_check", { enabled: true });
+      expect(query("update-auto-check")?.getAttribute("aria-checked")).toBe("true");
+      expect(query("update-auto-check-default")?.textContent).toBe("Default");
+    });
+
     it("has no a11y violations", async () => {
       await render();
       expect(await checkA11y(container)).toHaveNoViolations();

@@ -25,6 +25,7 @@ import { CHECK_FAILED_COPY } from "@/components/UpdateNotification/appUpdateErro
 import "./UpdateSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { SettingsField } from "./SettingsField";
+import { switchDefault } from "./settingDefault";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface UpdateSettingsProps {
@@ -271,6 +272,10 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
             label="Check for updates automatically"
             hint="On startup and every 24 hours. “Check now” always works."
             hintTestId="update-auto-check-hint"
+            defaultState={switchDefault(settings.updates?.autoCheck, true, () => {
+              // Through the same save as the switch: the backend keeps its own copy.
+              if (!savingAutoCheck) void handleAutoCheckToggle(true);
+            })}
           >
             <Toggle
               checked={autoCheck}
