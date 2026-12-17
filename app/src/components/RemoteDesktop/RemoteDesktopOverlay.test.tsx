@@ -8,6 +8,17 @@ import {
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
 
+/** How often "Connection aborted" is on screen, and in the live announcement. */
+function timesShown(root: Element | null | undefined): number {
+  const copy = root?.cloneNode(true) as Element | undefined;
+  copy?.querySelectorAll("[data-testid=content-overlay-live]").forEach((n) => n.remove());
+  return copy?.textContent?.match(/Connection aborted/g)?.length ?? 0;
+}
+function timesAnnounced(root: Element | null | undefined): number {
+  const live = root?.querySelector("[data-testid=content-overlay-live]");
+  return live?.textContent?.match(/Connection aborted/g)?.length ?? 0;
+}
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -215,7 +226,9 @@ describe("RemoteDesktopOverlay", () => {
       render("connectFailed", { message: "sidecar exited" });
       const el = query("remote-desktop-overlay-error");
       expect(el?.textContent).toContain("Connection failed");
-      expect(el?.textContent).toContain("sidecar exited");
+      expect(el?.querySelector(".ui-connect-progress__error")?.textContent).toContain(
+        "sidecar exited"
+      );
       expect(query("fake-credential-reentry")).toBeNull();
       expect(query("remote-desktop-retry")).not.toBeNull();
     });
@@ -284,6 +297,12 @@ describe("RemoteDesktopOverlay", () => {
       expect(el?.querySelector(".ui-connect-progress")?.getAttribute("data-phase")).toBe("aborted");
       expect(el?.textContent).toContain("Connection aborted");
       expect(el?.textContent).not.toContain("Session ended");
+      // An abort is the user's choice, not an error: said once, by the
+      // heading, with no red error box repeating it (#8041).
+      expect(el?.querySelector(".ui-connect-progress__error")).toBeNull();
+      // Once on screen and once in the announcement, never repeated.
+      expect(timesShown(el)).toBe(1);
+      expect(timesAnnounced(el)).toBe(1);
       expect(query("remote-desktop-edit")).toBeNull();
       act(() => query("remote-desktop-retry")?.click());
       expect(onReconnect).toHaveBeenCalledOnce();
