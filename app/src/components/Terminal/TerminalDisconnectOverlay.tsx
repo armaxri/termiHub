@@ -7,14 +7,14 @@ import {
   useAppStore,
 } from "@/store/appStore";
 import { useProjectedSessionLifecycle, useSessionAutoReconnect } from "@/store/useSessionLifecycle";
-import { Button, ContentOverlay } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import { t } from "@/i18n/catalog";
 import { backendFamilyFromSessionType, connectionErrorHint } from "@/utils/connectionErrorHints";
 import { useCredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
-import { DisconnectStrip, type DisconnectStripTone } from "./DisconnectStrip";
+import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import {
   disconnectCauseLine,
   disconnectCauseOf,
@@ -25,14 +25,13 @@ import {
   sessionEndNoticeFor,
   type DisconnectCause,
   type DropTransport,
-  type SessionEndKind,
   type SessionEndNotice,
 } from "./dropCopy";
 import { markTerminalRefocusPending } from "./terminalRefocus";
 import { START_NEW_SHELL_LABEL } from "./terminalTabMenuItems";
 import { TerminalPluginExitOverlay } from "./TerminalPluginExitOverlay";
 import { TerminalReconnectStrip } from "./TerminalReconnectStrip";
-import { SESSION_END_ICONS } from "./sessionEndIcons";
+import { SESSION_END_ICONS, SESSION_END_TONES } from "./sessionEndIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { clock } from "@/utils/clock";
 import "./TerminalDisconnectOverlay.css";
@@ -54,17 +53,20 @@ interface TerminalDisconnectOverlayProps {
  */
 const SCROLLBACK_KEPT = t("drop.overlay.scrollbackKept");
 
+/**
+ * The root test id of every session-end notice: the system-test harness finds
+ * "the disconnect notice" by it, whatever the variant.
+ */
+const NOTICE_TESTID = "terminal-disconnect-overlay";
+
+/** The session-end notices' dismiss control. */
+const DISMISS_TESTID = "terminal-disconnect-dismiss-btn";
+
+/** What the dismiss "x" does: the notice goes, the scrollback stays. */
+const DISMISS_LABEL = "Dismiss and view scrollback";
+
 /** The connection editor's Auto-reconnect switch. */
 const AUTO_RECONNECT_FIELD = "autoReconnect";
-
-/** The strip tint per kind of end: a process end is calm, a drop a warning. */
-const END_TONES: Record<SessionEndKind, DisconnectStripTone> = {
-  exited: "neutral",
-  ended: "neutral",
-  user: "neutral",
-  device: "warning",
-  link: "warning",
-};
 
 /** A tab's disconnect cause and what its cause line needs (#5831). */
 interface TabDisconnectCause {
@@ -143,7 +145,7 @@ export function sessionEndNoticeForTab(
  * were hidden, so it is gone.
  *
  * The scrollback buffer is always preserved and fully visible: every variant is
- * a strip that pushes the terminal down below it (#5908, {@link DisconnectStrip}),
+ * a strip that pushes the terminal down below it (#5908, #8040: {@link TerminalPaneNotice}),
  * so no output line is covered and all of it stays selectable.
  */
 export function TerminalDisconnectOverlay({
@@ -247,47 +249,45 @@ export function TerminalDisconnectOverlay({
   // explicit "start new shell" rather than a reconnect — never a silent new shell.
   if (isSessionLost) {
     return (
-      <DisconnectStrip variant="session-lost" tone="error" onDismiss={handleDismiss}>
-        <ContentOverlay
-          className="terminal-disconnect-overlay__body"
-          data-testid="terminal-session-lost"
-          icon={
-            <Unplug
-              size={ICON_SIZE.md}
-              className="terminal-disconnect-overlay__icon terminal-disconnect-overlay__icon--error"
-            />
-          }
-          heading="Session lost"
-          subheading={`The connection was restored, but the live session could not be recovered. Its process has ended. ${SCROLLBACK_KEPT}`}
-          announce="assertive"
-          // Without a backend cause, the heading + subheading are announced.
-          announcement={sessionLostError ? `Session lost. ${sessionLostError}` : undefined}
-          describedBy={sessionLostError ? errorTextId : undefined}
-          autoFocusPrimaryAction={isActive}
-          actions={
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Plus size={ICON_SIZE.sm} />}
-              onClick={handleStartNewShell}
-              data-testid="terminal-session-lost-new-shell-btn"
-            >
-              {START_NEW_SHELL_LABEL}
-            </Button>
-          }
-        >
-          {sessionLostError && (
-            <div
-              className="terminal-disconnect-overlay__error-box"
-              data-testid="terminal-session-lost-error-box"
-            >
-              <span id={errorTextId} className="terminal-disconnect-overlay__error-text">
-                {sessionLostError}
-              </span>
-            </div>
-          )}
-        </ContentOverlay>
-      </DisconnectStrip>
+      <TerminalPaneNotice
+        variant="session-lost"
+        tone="error"
+        onDismiss={handleDismiss}
+        dismissLabel={DISMISS_LABEL}
+        data-testid={NOTICE_TESTID}
+        dismissTestId={DISMISS_TESTID}
+        bodyTestId="terminal-session-lost"
+        icon={<Unplug size={PANE_NOTICE_ICON_SIZE} />}
+        heading="Session lost"
+        subheading={`The connection was restored, but the live session could not be recovered. Its process has ended. ${SCROLLBACK_KEPT}`}
+        announce="assertive"
+        // Without a backend cause, the heading + subheading are announced.
+        announcement={sessionLostError ? `Session lost. ${sessionLostError}` : undefined}
+        describedBy={sessionLostError ? errorTextId : undefined}
+        autoFocusPrimaryAction={isActive}
+        actions={
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<Plus size={ICON_SIZE.sm} />}
+            onClick={handleStartNewShell}
+            data-testid="terminal-session-lost-new-shell-btn"
+          >
+            {START_NEW_SHELL_LABEL}
+          </Button>
+        }
+      >
+        {sessionLostError && (
+          <div
+            className="terminal-disconnect-overlay__error-box"
+            data-testid="terminal-session-lost-error-box"
+          >
+            <span id={errorTextId} className="terminal-disconnect-overlay__error-text">
+              {sessionLostError}
+            </span>
+          </div>
+        )}
+      </TerminalPaneNotice>
     );
   }
 
@@ -325,66 +325,65 @@ export function TerminalDisconnectOverlay({
         )
       : null;
     return (
-      <DisconnectStrip variant="failed" cause={cause} tone="error" onDismiss={handleDismiss}>
-        <ContentOverlay
-          className="terminal-disconnect-overlay__body"
-          icon={
-            <AlertTriangle
-              size={ICON_SIZE.md}
-              className="terminal-disconnect-overlay__icon terminal-disconnect-overlay__icon--error"
-            />
-          }
-          heading={errorHeading}
-          announce="assertive"
-          announcement={`${errorHeading}. ${authHint ? authHint.text : disconnectError}`}
-          describedBy={authHint ? undefined : errorTextId}
-          autoFocusPrimaryAction={isActive}
-          subheading={
-            isAuthFailed
-              ? SCROLLBACK_KEPT
-              : [
-                  isLinkDrop(cause) && cause ? disconnectCauseLine(cause, { device }) : null,
-                  "All reconnect attempts were exhausted.",
-                  SCROLLBACK_KEPT,
-                ]
-                  .filter(Boolean)
-                  .join(" ")
-          }
-          actions={
-            <>
-              {/* Primary first (#7934). */}
-              {reentry.openButton}
-              <Button
-                variant={reentryPrimary ? "secondary" : "primary"}
-                size="sm"
-                icon={<RefreshCw size={ICON_SIZE.sm} />}
-                onClick={handleReconnect}
-                data-testid="terminal-disconnect-reconnect-btn"
-              >
-                {connectionVerb("retry")}
-              </Button>
-            </>
-          }
-        >
-          {authHint ? (
-            <ConnectFailureHint hint={authHint} />
-          ) : (
-            <div
-              className="terminal-disconnect-overlay__error-box"
-              data-testid="terminal-disconnect-error-box"
+      <TerminalPaneNotice
+        variant="failed"
+        cause={cause}
+        tone="error"
+        onDismiss={handleDismiss}
+        dismissLabel={DISMISS_LABEL}
+        data-testid={NOTICE_TESTID}
+        dismissTestId={DISMISS_TESTID}
+        icon={<AlertTriangle size={PANE_NOTICE_ICON_SIZE} />}
+        heading={errorHeading}
+        announce="assertive"
+        announcement={`${errorHeading}. ${authHint ? authHint.text : disconnectError}`}
+        describedBy={authHint ? undefined : errorTextId}
+        autoFocusPrimaryAction={isActive}
+        subheading={
+          isAuthFailed
+            ? SCROLLBACK_KEPT
+            : [
+                isLinkDrop(cause) && cause ? disconnectCauseLine(cause, { device }) : null,
+                "All reconnect attempts were exhausted.",
+                SCROLLBACK_KEPT,
+              ]
+                .filter(Boolean)
+                .join(" ")
+        }
+        actions={
+          <>
+            {/* Primary first (#7934). */}
+            {reentry.openButton}
+            <Button
+              variant={reentryPrimary ? "secondary" : "primary"}
+              size="sm"
+              icon={<RefreshCw size={ICON_SIZE.sm} />}
+              onClick={handleReconnect}
+              data-testid="terminal-disconnect-reconnect-btn"
             >
-              <span id={errorTextId} className="terminal-disconnect-overlay__error-text">
-                {disconnectError}
-              </span>
-            </div>
-          )}
-          {/* A rejected credential: offer to enter a new one inline
+              {connectionVerb("retry")}
+            </Button>
+          </>
+        }
+      >
+        {authHint ? (
+          <ConnectFailureHint hint={authHint} />
+        ) : (
+          <div
+            className="terminal-disconnect-overlay__error-box"
+            data-testid="terminal-disconnect-error-box"
+          >
+            <span id={errorTextId} className="terminal-disconnect-overlay__error-text">
+              {disconnectError}
+            </span>
+          </div>
+        )}
+        {/* A rejected credential: offer to enter a new one inline
                 rather than only re-sending the rejected one (#3089), as the
                 primary action (#6485); the opened form sits in the body. */}
-          {reentry.form}
-          {authHint && <ConnectErrorDetails error={disconnectError} />}
-        </ContentOverlay>
-      </DisconnectStrip>
+        {reentry.form}
+        {authHint && <ConnectErrorDetails error={disconnectError} />}
+      </TerminalPaneNotice>
     );
   }
 
@@ -401,68 +400,65 @@ export function TerminalDisconnectOverlay({
     .join(" ");
 
   return (
-    <DisconnectStrip
+    <TerminalPaneNotice
       variant="disconnected"
       cause={cause ?? "lost"}
-      tone={END_TONES[notice.kind]}
+      tone={SESSION_END_TONES[notice.kind]}
       onDismiss={handleDismiss}
       dismissLabel="Dismiss disconnect notice and view scrollback"
+      data-testid={NOTICE_TESTID}
+      dismissTestId={DISMISS_TESTID}
+      icon={
+        <EndIcon
+          size={PANE_NOTICE_ICON_SIZE}
+          data-testid={`terminal-disconnect-icon-${notice.kind}`}
+        />
+      }
+      heading={notice.heading}
+      subheading={subheading}
+      announce="polite"
+      autoFocusPrimaryAction={isActive}
+      actions={
+        <Button
+          variant="primary"
+          size="sm"
+          icon={
+            notice.action === "restart" ? (
+              <RotateCcw size={ICON_SIZE.sm} />
+            ) : (
+              <RefreshCw size={ICON_SIZE.sm} />
+            )
+          }
+          onClick={handleReconnect}
+          data-testid="terminal-disconnect-reconnect-btn"
+          data-action={notice.action}
+        >
+          {actionLabel}
+        </Button>
+      }
     >
-      <ContentOverlay
-        className="terminal-disconnect-overlay__body"
-        icon={
-          <EndIcon
-            size={ICON_SIZE.md}
-            className={`terminal-disconnect-overlay__icon terminal-disconnect-overlay__icon--${notice.kind}`}
-            data-testid={`terminal-disconnect-icon-${notice.kind}`}
-          />
-        }
-        heading={notice.heading}
-        subheading={subheading}
-        announce="polite"
-        autoFocusPrimaryAction={isActive}
-        actions={
-          <Button
-            variant="primary"
-            size="sm"
-            icon={
-              notice.action === "restart" ? (
-                <RotateCcw size={ICON_SIZE.sm} />
-              ) : (
-                <RefreshCw size={ICON_SIZE.sm} />
-              )
-            }
-            onClick={handleReconnect}
-            data-testid="terminal-disconnect-reconnect-btn"
-            data-action={notice.action}
-          >
-            {actionLabel}
-          </Button>
-        }
-      >
-        {autoReconnectOff && (
-          <p
-            className="terminal-disconnect-overlay__note"
-            data-testid="terminal-disconnect-auto-reconnect-off"
-          >
-            {autoReconnectOffNote}
-            {savedConnectionId && (
-              <>
-                {" "}
-                <Button
-                  variant="link"
-                  size="xs"
-                  className="terminal-disconnect-overlay__note-link"
-                  onClick={handleTurnOnAutoReconnect}
-                  data-testid="terminal-disconnect-turn-on-auto-reconnect"
-                >
-                  {t("drop.turnOnAutoReconnect")}
-                </Button>
-              </>
-            )}
-          </p>
-        )}
-      </ContentOverlay>
-    </DisconnectStrip>
+      {autoReconnectOff && (
+        <p
+          className="terminal-disconnect-overlay__note"
+          data-testid="terminal-disconnect-auto-reconnect-off"
+        >
+          {autoReconnectOffNote}
+          {savedConnectionId && (
+            <>
+              {" "}
+              <Button
+                variant="link"
+                size="xs"
+                className="terminal-disconnect-overlay__note-link"
+                onClick={handleTurnOnAutoReconnect}
+                data-testid="terminal-disconnect-turn-on-auto-reconnect"
+              >
+                {t("drop.turnOnAutoReconnect")}
+              </Button>
+            </>
+          )}
+        </p>
+      )}
+    </TerminalPaneNotice>
   );
 }

@@ -70,7 +70,7 @@ function byTestId(id: string): HTMLElement | null {
 }
 
 function description(): string {
-  const body = container.querySelector(".ui-content-overlay") as HTMLElement;
+  const body = container.querySelector(".ui-content-overlay, .ui-pane-notice") as HTMLElement;
   return (body.getAttribute("aria-describedby") ?? "")
     .split(" ")
     .map((id) => document.getElementById(id)?.textContent ?? "")

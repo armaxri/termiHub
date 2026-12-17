@@ -101,10 +101,11 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
     seedSerialTab();
     await renderWith(waitingForDevice());
     const strip = byTestId("terminal-disconnect-overlay");
-    expect(strip?.querySelector(".terminal-reconnect-strip__heading")?.textContent).toBe(
+    expect(strip?.querySelector(".ui-pane-notice__heading")?.textContent).toBe(
       "Waiting for ttyUSB0"
     );
-    expect(strip?.getAttribute("aria-label")).toBe("Waiting for ttyUSB0");
+    const nameId = strip?.getAttribute("aria-labelledby") ?? "";
+    expect(document.getElementById(nameId)?.textContent).toBe("Waiting for ttyUSB0");
     const status = byTestId("terminal-auto-reconnect-countdown");
     expect(status?.textContent).toBe("It is not present on this computer.");
     expect(status?.getAttribute("title")).toBe(PORT);
@@ -118,10 +119,10 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
   it("says it in two lines: the reason, then what happens next (#7454)", async () => {
     seedSerialTab();
     await renderWith(waitingForDevice());
-    const lines = container.querySelectorAll(".terminal-reconnect-strip__line");
+    const lines = container.querySelectorAll(".ui-pane-notice__body > *");
     expect(lines).toHaveLength(2);
     expect(lines[1].textContent).toBe(
-      "termiHub reopens it when you plug it back in. Typing is paused."
+      "termiHub reopens it when you plug it back in; typing waits until it is back."
     );
     // The port's absence is the status line: no repeated "Last attempt" line.
     expect(byTestId("terminal-reconnect-last-attempt-reason")).toBeNull();
@@ -153,7 +154,7 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
     });
     seedSerialTab(true);
     await renderWith(waitingForDevice());
-    expect(container.querySelector(".terminal-reconnect-strip__heading")?.textContent).toBe(
+    expect(container.querySelector(".ui-pane-notice__heading")?.textContent).toBe(
       "Waiting for ttyUSB0"
     );
     expect(byTestId("terminal-auto-reconnect-countdown")?.textContent).toBe(
@@ -161,7 +162,7 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
     );
     const text = container.textContent ?? "";
     expect(text).not.toMatch(/remote agent reattaches|Reconnecting/);
-    expect(container.querySelectorAll(".terminal-reconnect-strip__line")).toHaveLength(2);
+    expect(container.querySelectorAll(".ui-pane-notice__body > *")).toHaveLength(2);
   });
 
   it("does not repeat the agent's raw reason on a third line (#7484)", async () => {
@@ -175,7 +176,7 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
       ...waitingForDevice(),
       reconnectError: `Serial port ${PORT} is not present.`,
     });
-    expect(container.querySelectorAll(".terminal-reconnect-strip__line")).toHaveLength(2);
+    expect(container.querySelectorAll(".ui-pane-notice__body > *")).toHaveLength(2);
     expect(byTestId("terminal-disconnect-trigger-error-box")).toBeNull();
     expect(container.textContent).not.toContain("is not present.Serial port");
     expect(container.textContent).not.toContain(`Serial port ${PORT} is not present.`);
@@ -212,7 +213,7 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
       endCause: "device_gone",
     });
     const detail = byTestId("terminal-reconnect-detail")?.textContent ?? "";
-    expect(detail).toBe("Scrollback is kept. Waiting for ttyUSB0 to come back.");
+    expect(detail).toBe("Waiting for ttyUSB0; typing waits until it reconnects.");
     expect(container.textContent).not.toContain("remote agent reattaches");
   });
 

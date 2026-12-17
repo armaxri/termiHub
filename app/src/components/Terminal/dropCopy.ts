@@ -176,23 +176,22 @@ export function reconnectStatusFor(transport: DropTransport): string {
 }
 
 /**
- * The strip's one detail line: what survives the drop and what the reconnect
- * brings back. `target` is the serial port path, when known.
+ * The first clause of the reconnect strip's one-sentence note (#8040): what
+ * survives the drop. The strip joins it to the typing clause with "; ".
+ * `target` is the serial port path, when known.
  */
 export function reconnectDetailFor(transport: DropTransport, target?: string): string {
   switch (transport) {
     case "serial":
-      return target
-        ? tf("drop.detail.serial", { port: target })
-        : t("drop.detail.serialUnknownPort");
+      return target ? tf("drop.note.serial", { port: target }) : t("drop.note.serialUnknownPort");
     case "ssh":
-      return t("drop.detail.ssh");
+      return t("drop.note.ssh");
     case "telnet":
-      return t("drop.detail.telnet");
+      return t("drop.note.telnet");
     case "agent":
-      return t("drop.detail.agent");
+      return t("drop.note.agent");
     case "other":
-      return t("drop.detail.other");
+      return t("drop.note.other");
   }
 }
 

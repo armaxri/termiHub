@@ -42,9 +42,8 @@ describe("reconnect strip copy", () => {
   });
 
   it("names the termiHub remote agent, never a bare 'agent', for SSH", () => {
-    expect(reconnectDetailFor("ssh")).toBe(
-      "Scrollback is kept. Your remote shell restarts; running programs are lost."
-    );
+    // The first clause of the strip's one-sentence note (#8040).
+    expect(reconnectDetailFor("ssh")).toBe("Running programs are lost");
     expect(reconnectDetailFor("ssh")).not.toMatch(/agent/i);
     expect(reconnectDetailFor("agent")).toContain("termiHub remote agent");
   });
@@ -52,6 +51,14 @@ describe("reconnect strip copy", () => {
   it("says the telnet connection was closed", () => {
     expect(reconnectHeadingFor("telnet")).toBe("Connection closed — reconnecting…");
     expect(reconnectDetailFor("telnet")).not.toMatch(/agent/i);
+  });
+
+  it("keeps every note clause to one short clause, no sentence of its own (#8040)", () => {
+    for (const transport of ["serial", "ssh", "telnet", "agent", "other"] as const) {
+      const lead = reconnectDetailFor(transport, "/dev/ttyUSB0");
+      expect(lead, transport).not.toMatch(/[.;]/);
+      expect(lead.length, transport).toBeLessThanOrEqual(70);
+    }
   });
 
   it("keeps the shared heading for SSH and agent drops", () => {

@@ -177,6 +177,8 @@ export type { StatusDotProps, StatusTone, StatusDotSize } from "./StatusDot";
 
 export { ContentOverlay } from "./ContentOverlay";
 export type { ContentOverlayProps } from "./ContentOverlay";
+export { PaneNotice, PANE_NOTICE_ICON_SIZE } from "./PaneNotice";
+export type { PaneNoticeIconTone, PaneNoticeProps, PaneNoticeTone } from "./PaneNotice";
 
 export { InlineStatus } from "./InlineStatus";
 export type { InlineStatusProps } from "./InlineStatus";

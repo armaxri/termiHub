@@ -3,7 +3,7 @@ import { Usb, WifiOff } from "lucide-react";
 import { connectionIdentityForTabId, useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { useProjectedSessionLifecycle, useSessionAutoReconnect } from "@/store/useSessionLifecycle";
-import { Button, LiveRegion, Spinner, TOAST_AVOID_PROPS } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE, Spinner } from "@/components/ui";
 import { reconnectAttemptLabel } from "@/utils/reconnectStatus";
 import { t, tf } from "@/i18n/catalog";
 import {
@@ -14,8 +14,7 @@ import {
   reconnectStatusFor,
 } from "./dropCopy";
 import { serialDeviceName } from "@/utils/serialDeviceName";
-import { useTopNoticeInset } from "./topNoticeInset";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import "./TerminalReconnectStrip.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
@@ -37,7 +36,7 @@ interface TerminalReconnectStripProps {
 export const LAST_ATTEMPT_PREFIX = "Last attempt:";
 
 /** What the strip says the user's typing does while the loop is running. */
-export const INPUT_PAUSED_NOTE = "Typing is paused until the session reconnects.";
+export const INPUT_PAUSED_NOTE = t("drop.note.typing");
 
 /**
  * Why the strip waits for an unplugged serial device (#7454): it is not
@@ -54,6 +53,11 @@ function deviceMissingLine(agentId: string | undefined, viaAgent: boolean): stri
   return agent?.name
     ? tf("drop.deviceWait.missingOnAgent", { agent: agent.name })
     : t("drop.deviceWait.missingOnUnknownAgent");
+}
+
+/** `text` with its first letter in lower case, to follow a "; ". */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 /**
@@ -95,9 +99,8 @@ export function TerminalReconnectStrip({
   // loop runs, so the heading says "Server closed the connection" rather than
   // a generic "Connection lost" when the backend knows.
   const { endCause } = useProjectedSessionLifecycle(tabId);
+  // The strip's root, to tell typing in the terminal from keys on the strip.
   const stripRef = useRef<HTMLDivElement>(null);
-  // The terminal search bar opens below the strip, not over Cancel / Stop.
-  useTopNoticeInset(stripRef);
   const waiting = auto?.phase === "waiting";
   // Waiting for an unplugged serial device (#7111): no countdown and no attempt
   // limit; the loop checks every second and reopens it once it is back.
@@ -190,8 +193,9 @@ export function TerminalReconnectStrip({
   // desktop times the loop — an agent reopening its own port runs its attempts
   // itself. A wait for the device checks every second on its own (#7111).
   const canRetryNow = waiting && !waitingForDevice && !identity?.viaAgent;
-  // What happens after the last attempt (#5831); an unbounded loop has
-  // no last attempt, and a wait for the device uses none up (#7111).
+  // What happens after the last attempt (#5831), in the status line's
+  // tooltip (#8040: the note is one sentence); an unbounded loop has no last
+  // attempt, and a wait for the device uses none up (#7111).
   const afterLastAttempt =
     inLoop && !waitingForDevice && auto.maxAttempts > 0
       ? tf("drop.afterLastAttempt", { max: auto.maxAttempts })
@@ -210,7 +214,13 @@ export function TerminalReconnectStrip({
   const shownTriggerError = waitingForDevice ? undefined : reconnectTriggerError;
   const statusTitle = waitingForDevice
     ? [waitingForDevice, reconnectTriggerError].filter(Boolean).join("\n")
-    : undefined;
+    : (afterLastAttempt ?? undefined);
+  // The note is one sentence (#8040): what survives the drop, then what
+  // typing does meanwhile.
+  const noteLead = waitingForDevice
+    ? t("drop.deviceWait.reopens")
+    : reconnectDetailFor(detailTransport, devicePath && serialDeviceName(devicePath));
+  const typingClause = lowerFirst(inputPausedNote);
   const status = !auto
     ? reconnectStatusFor(transport)
     : waitingForDevice
@@ -233,78 +243,46 @@ export function TerminalReconnectStrip({
     : `${heading} ${status}`;
 
   return (
-    <div
-      ref={stripRef}
-      className="terminal-reconnect-strip"
-      // The root id is shared with the full overlay so the system-test harness
-      // finds "the disconnect notice" for every variant.
+    <TerminalPaneNotice
+      rootRef={stripRef}
+      // The root id is shared with the session-end strip so the system-test
+      // harness finds "the disconnect notice" for every variant.
       data-testid="terminal-disconnect-overlay"
-      data-variant="strip"
-      // A toast keep-clear zone (#5823): its Cancel / Stop stays uncovered when
-      // the pane's top edge sits in the toast stack's corner.
-      {...TOAST_AVOID_PROPS}
-      role="region"
-      aria-label={heading}
-      data-cause={cause}
-    >
-      <LiveRegion message={announcement} data-testid="terminal-reconnect-strip-announcement" />
-      {waitingForDevice ? (
-        <Usb size={ICON_SIZE.xs} className="terminal-reconnect-strip__icon" aria-hidden="true" />
-      ) : waiting ? (
-        <WifiOff
-          size={ICON_SIZE.xs}
-          className="terminal-reconnect-strip__icon"
-          aria-hidden="true"
-        />
-      ) : (
-        <Spinner size={ICON_SIZE.xs} label={null} className="terminal-reconnect-strip__icon" />
-      )}
-      <div className="terminal-reconnect-strip__text">
-        <div className="terminal-reconnect-strip__line">
-          <span className="terminal-reconnect-strip__heading">{heading}</span>
-          {inLoop ? (
-            <span
-              className="terminal-reconnect-strip__status"
-              data-testid="terminal-auto-reconnect-countdown"
-              title={statusTitle}
-            >
-              {status}
-            </span>
-          ) : (
-            <span className="terminal-reconnect-strip__status">{status}</span>
-          )}
-        </div>
-        {lastAttemptError && !waitingForDevice && (
-          <div
-            className="terminal-reconnect-strip__line terminal-reconnect-strip__reason"
-            data-testid="terminal-reconnect-last-attempt-reason"
+      variant="strip"
+      cause={cause}
+      tone="warning"
+      icon={
+        waitingForDevice ? (
+          <Usb size={PANE_NOTICE_ICON_SIZE} />
+        ) : waiting ? (
+          <WifiOff size={PANE_NOTICE_ICON_SIZE} />
+        ) : (
+          <Spinner size={PANE_NOTICE_ICON_SIZE} label={null} />
+        )
+      }
+      heading={heading}
+      status={status}
+      statusProps={
+        inLoop
+          ? { "data-testid": "terminal-auto-reconnect-countdown", title: statusTitle }
+          : undefined
+      }
+      subheading={
+        inLoop ? (
+          <span
+            data-testid="terminal-reconnect-detail"
+            title={waitingForDevice ? undefined : devicePath}
           >
-            {LAST_ATTEMPT_PREFIX} {lastAttemptError}
-          </div>
-        )}
-        {inLoop && (
-          <div className="terminal-reconnect-strip__line terminal-reconnect-strip__note">
-            {waitingForDevice ? (
-              <span data-testid="terminal-reconnect-detail">{t("drop.deviceWait.reopens")}</span>
-            ) : (
-              <span data-testid="terminal-reconnect-detail" title={devicePath}>
-                {reconnectDetailFor(detailTransport, devicePath && serialDeviceName(devicePath))}
-              </span>
-            )}{" "}
-            {afterLastAttempt && (
-              <>
-                <span data-testid="terminal-reconnect-after-last">{afterLastAttempt}</span>{" "}
-              </>
-            )}
+            {noteLead};{" "}
             <span
               className={
                 typedWhilePaused
-                  ? "terminal-reconnect-strip__input terminal-reconnect-strip__input--typed"
-                  : "terminal-reconnect-strip__input"
+                  ? "terminal-reconnect-note__input terminal-reconnect-note__input--typed"
+                  : "terminal-reconnect-note__input"
               }
               data-testid="terminal-reconnect-input-paused"
             >
-              {inputPausedNote}
+              {typingClause}
             </span>
             {auto.onReconnectCommand && (
               <span data-testid="terminal-auto-reconnect-command">
@@ -312,32 +290,20 @@ export function TerminalReconnectStrip({
                 Will run <code>{auto.onReconnectCommand}</code> on reconnect.
               </span>
             )}
-          </div>
-        )}
-        {shownTriggerError && (
-          <div
-            className="terminal-reconnect-strip__line terminal-reconnect-strip__error"
-            data-testid="terminal-disconnect-trigger-error-box"
-          >
-            {shownTriggerError}
-          </div>
-        )}
-      </div>
-      {/* Literal testids per control, so the static testid scan (and the
-          system-test harness) sees both. */}
-      {waiting ? (
-        <div className="terminal-reconnect-strip__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleCancel}
-            data-testid="terminal-auto-reconnect-cancel-btn"
-          >
-            {STOP_RECONNECTING}
-          </Button>
+          </span>
+        ) : undefined
+      }
+      announce="polite"
+      announcement={announcement}
+      liveTestId="terminal-reconnect-strip-announcement"
+      actions={
+        // Literal testids per control, so the static testid scan (and the
+        // system-test harness) sees each. Retry now resolves the wait, so it is
+        // the primary action (#8040); Stop reconnecting ends it.
+        <>
           {canRetryNow && (
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
               onClick={handleRetryNow}
               data-testid="terminal-auto-reconnect-retry-now-btn"
@@ -345,17 +311,41 @@ export function TerminalReconnectStrip({
               {t("drop.retryNow")}
             </Button>
           )}
-        </div>
-      ) : (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={handleCancel}
-          data-testid="terminal-disconnect-stop-btn"
+          {waiting ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleCancel}
+              data-testid="terminal-auto-reconnect-cancel-btn"
+            >
+              {STOP_RECONNECTING}
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleCancel}
+              data-testid="terminal-disconnect-stop-btn"
+            >
+              {STOP_RECONNECTING}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {lastAttemptError && !waitingForDevice && (
+        <p
+          className="terminal-reconnect-reason"
+          data-testid="terminal-reconnect-last-attempt-reason"
         >
-          {STOP_RECONNECTING}
-        </Button>
+          {LAST_ATTEMPT_PREFIX} {lastAttemptError}
+        </p>
       )}
-    </div>
+      {shownTriggerError && (
+        <p className="terminal-reconnect-error" data-testid="terminal-disconnect-trigger-error-box">
+          {shownTriggerError}
+        </p>
+      )}
+    </TerminalPaneNotice>
   );
 }

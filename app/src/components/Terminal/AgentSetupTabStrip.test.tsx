@@ -225,8 +225,8 @@ describe("AgentSetupTabStrip (#5865)", () => {
   it("an installed agent reads 'Agent installed' with Connect and Close tab, in a top strip", () => {
     const strip = render(exit(0));
     expect(strip.dataset.variant).toBe("agent-setup-installed");
-    expect(strip.classList).toContain("terminal-disconnect-strip");
-    expect(strip.classList).toContain("terminal-disconnect-strip--neutral");
+    expect(strip.classList).toContain("ui-pane-notice");
+    expect(strip.classList).toContain("ui-pane-notice--neutral");
     expect(q("agent-setup-tab-strip")?.textContent).toContain("Agent installed");
     // The strip's own Connect is the next step, not a trip to the sidebar (#7249).
     expect(strip.textContent).toContain('"build-box" is ready to connect.');
@@ -378,7 +378,7 @@ describe("AgentSetupTabStrip (#5865)", () => {
   it("a failed script is an error strip with the reason, and drops the row's 'installed'", () => {
     const strip = render(exit(1));
     expect(strip.dataset.variant).toBe("agent-setup-failed");
-    expect(strip.classList).toContain("terminal-disconnect-strip--error");
+    expect(strip.classList).toContain("ui-pane-notice--error");
     expect(strip.textContent).toContain("Agent setup failed");
     expect(q("agent-setup-tab-reason")?.textContent).toBe("The setup script exited with code 1.");
     expect(useAgentSetupStatus.getState().phases).toEqual({});
@@ -457,7 +457,7 @@ describe("AgentSetupTabStrip (#5865)", () => {
 
     strip = outcome("unknown", "Checking the installed agent timed out.");
     expect(strip.dataset.variant).toBe("agent-setup-unknown");
-    expect(strip.classList).toContain("terminal-disconnect-strip--neutral");
+    expect(strip.classList).toContain("ui-pane-notice--neutral");
     expect(strip.textContent).toContain("Agent setup outcome unknown");
     expect(strip.textContent).toContain("Check the output below");
     expect(q("agent-setup-tab-reason")?.textContent).toContain("timed out");

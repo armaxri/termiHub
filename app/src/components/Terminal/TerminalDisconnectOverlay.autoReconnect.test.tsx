@@ -98,9 +98,10 @@ describe("TerminalDisconnectOverlay — agentless auto-reconnect variant (#1962)
     expect(container.textContent).toContain("reconnecting");
     const countdown = container.querySelector("[data-testid='terminal-auto-reconnect-countdown']");
     expect(countdown?.textContent).toContain("Attempt 2 of 10");
-    // Honest about agentless continuity.
-    expect(container.textContent).toContain("Scrollback is kept");
-    expect(container.textContent).toContain("Your remote shell restarts");
+    // Honest about agentless continuity, in one sentence (#8040).
+    expect(container.querySelector("[data-testid='terminal-reconnect-detail']")?.textContent).toBe(
+      "Running programs are lost; typing waits until it reconnects."
+    );
   });
 
   it("announces the on-reconnect command when one is configured (#1978)", async () => {

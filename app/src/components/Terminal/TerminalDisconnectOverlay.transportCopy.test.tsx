@@ -73,7 +73,7 @@ describe("TerminalDisconnectOverlay — transport-specific wording", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("Device disconnected — reconnecting…");
     // #5831: the device's short name, the full path in the tooltip.
-    expect(text).toContain("Waiting for ttyUSB0 to come back.");
+    expect(text).toContain("Waiting for ttyUSB0; typing waits until it reconnects.");
     expect(
       container.querySelector("[data-testid='terminal-reconnect-detail']")?.getAttribute("title")
     ).toBe("/dev/ttyUSB0");
@@ -85,7 +85,7 @@ describe("TerminalDisconnectOverlay — transport-specific wording", () => {
     await renderWith(loop);
     const detail = container.querySelector("[data-testid='terminal-reconnect-detail']");
     expect(detail?.textContent).toBe(
-      "Scrollback is kept. Your remote shell restarts; running programs are lost."
+      "Running programs are lost; typing waits until it reconnects."
     );
     expect(container.textContent).not.toMatch(/agent/i);
   });
@@ -117,8 +117,8 @@ describe("TerminalDisconnectOverlay — transport-specific wording", () => {
     seedTab({ type: "telnet", config: { host: "router" } });
     await renderWith(withExit(disconnected("unexpected"), { code: null, reason: "dropped" }));
     const dismiss = container.querySelector("[data-testid='terminal-disconnect-dismiss-btn']");
-    const card = dismiss?.closest(".terminal-disconnect-strip");
+    const card = dismiss?.closest(".ui-pane-notice");
     expect(card).not.toBeNull();
-    expect(card?.querySelector(".ui-content-overlay__heading")?.textContent).toBe("Session ended");
+    expect(card?.querySelector(".ui-pane-notice__heading")?.textContent).toBe("Session ended");
   });
 });

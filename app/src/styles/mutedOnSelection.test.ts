@@ -78,7 +78,6 @@ const CHROME_SCOPED_REDIRECTS: [string, string][] = [
 const CHROME_DIRECT_OVERRIDES: [string, string][] = [
   ["OpenConnections/OpenConnectionsModal.css", ".oc-section__count"],
   ["OpenConnections/OpenConnectionsModal.css", ".oc-row__badge--external"],
-  ["Terminal/TerminalReconnectStrip.css", ".terminal-reconnect-strip__note"],
 ];
 
 describe("muted text on raised chrome uses --text-muted-on-selection (#5459)", () => {

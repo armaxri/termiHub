@@ -311,9 +311,7 @@ describe("status tints keep their labels at AA in every built-in theme (#5740)",
     expect(primary.length).toBeGreaterThan(20);
     const keys = primary.map((p) => p.key);
     // The #5744 secondary-text and link pairs stay in scope.
-    expect(keys).toContain(
-      "components/Terminal/TerminalReconnectStrip.css :: .terminal-reconnect-strip"
-    );
+    expect(keys).toContain("components/ui/PaneNotice.css :: .ui-pane-notice--warning");
     // The plugin install dialog's native-code note lost its tint in #6475; the
     // plugin detail panel's error block stays graded.
     expect(keys).toContain("components/Plugins/Plugins.css :: .plugin-detail__error");

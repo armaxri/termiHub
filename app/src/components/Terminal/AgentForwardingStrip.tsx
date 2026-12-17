@@ -7,12 +7,12 @@ import {
   requestSshAgentForwarding,
   useNoLocalAgentNotice,
 } from "@/store/sshAgentForwardingStore";
-import { Button, ContentOverlay } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
 import { fireAndForget } from "@/utils/frontendLog";
 import { openSshAgentSetupTab } from "@/utils/sshAgentSetup";
-import { DisconnectStrip } from "./DisconnectStrip";
+import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import "./TerminalDisconnectOverlay.css";
 
 interface AgentForwardingStripProps {
@@ -41,36 +41,32 @@ export function AgentForwardingStrip({ tabId }: AgentForwardingStripProps) {
   if (!show || !sessionId) return null;
 
   return (
-    <DisconnectStrip
+    <TerminalPaneNotice
       variant="agent-forwarding-no-agent"
       tone="warning"
       onDismiss={() => dismissSshAgentForwardingNotice(sessionId)}
       dismissLabel={t("terminal.agentForwarding.dismiss")}
-      testId="agent-forwarding-strip"
+      data-testid="agent-forwarding-strip"
       dismissTestId="agent-forwarding-dismiss-btn"
-    >
-      <ContentOverlay
-        className="terminal-disconnect-overlay__body"
-        icon={<KeyRound size={ICON_SIZE.md} className="terminal-disconnect-overlay__icon" />}
-        heading={t("terminal.agentForwarding.heading")}
-        subheading={t("terminal.agentForwarding.detail")}
-        announce="polite"
-        // The shell is live and the user may be typing in it: keep focus.
-        autoFocusPrimaryAction={false}
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<KeyRound size={ICON_SIZE.sm} />}
-            onClick={() =>
-              fireAndForget(openSshAgentSetupTab(addTab), "open the SSH agent setup tab")
-            }
-            data-testid="agent-forwarding-setup-btn"
-          >
-            {t("terminal.agentForwarding.setUp")}
-          </Button>
-        }
-      />
-    </DisconnectStrip>
+      icon={<KeyRound size={PANE_NOTICE_ICON_SIZE} />}
+      heading={t("terminal.agentForwarding.heading")}
+      subheading={t("terminal.agentForwarding.detail")}
+      announce="polite"
+      // The shell is live and the user may be typing in it: keep focus.
+      autoFocusPrimaryAction={false}
+      actions={
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<KeyRound size={ICON_SIZE.sm} />}
+          onClick={() =>
+            fireAndForget(openSshAgentSetupTab(addTab), "open the SSH agent setup tab")
+          }
+          data-testid="agent-forwarding-setup-btn"
+        >
+          {t("terminal.agentForwarding.setUp")}
+        </Button>
+      }
+    />
   );
 }

@@ -564,7 +564,7 @@ describe("auth-failed strip — one action row like every session-end strip (#79
   }
 
   const actionRow = () =>
-    q("terminal-disconnect-overlay")?.querySelector<HTMLElement>(".ui-content-overlay__actions");
+    q("terminal-disconnect-overlay")?.querySelector<HTMLElement>(".ui-pane-notice__actions");
   const actionIds = () =>
     Array.from(actionRow()?.children ?? []).map((el) => el.getAttribute("data-testid"));
 
@@ -575,7 +575,7 @@ describe("auth-failed strip — one action row like every session-end strip (#79
       "terminal-disconnect-reconnect-btn",
     ]);
     // The hint and Details stay in the body, out of the action row.
-    const body = q("terminal-disconnect-overlay")?.querySelector(".ui-content-overlay");
+    const body = q("terminal-disconnect-overlay")?.querySelector(".ui-pane-notice__body");
     const details = q("terminal-connection-error-details");
     expect(details?.parentElement).toBe(body);
     expect(actionRow()?.contains(details)).toBe(false);
@@ -587,7 +587,7 @@ describe("auth-failed strip — one action row like every session-end strip (#79
     click("terminal-credential-reentry-open-btn");
     const form = q("terminal-credential-reentry-form");
     expect(form?.parentElement).toBe(
-      q("terminal-disconnect-overlay")?.querySelector(".ui-content-overlay")
+      q("terminal-disconnect-overlay")?.querySelector(".ui-pane-notice__body")
     );
     expect(actionIds()).toEqual(["terminal-disconnect-reconnect-btn"]);
     click("terminal-credential-reentry-cancel");
