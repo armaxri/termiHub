@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from typing import Any, Optional
 
 import pytest
@@ -37,7 +38,7 @@ EMPTY_RECENT = "empty-window-recent"
 EMPTY_RECENT_PREFIX = "empty-window-recent-"
 
 #: Two saved connections that open the same target: their session-history
-#: title is the same ("zsh"), which is what the old ranking keyed on.
+#: title is the same ("zsh", or "cmd" on Windows), which is what the old ranking keyed on.
 TWIN_A = "Recent twin A"
 TWIN_B = "Recent twin B"
 TWINS = [TWIN_A, TWIN_B]
@@ -101,18 +102,31 @@ def row_text_problems(rows: dict[str, str]) -> list[str]:
 
 
 # ── Live steps ───────────────────────────────────────────────────────────────
-def _local_conn(name: str, home: str, zdotdir: str) -> dict[str, Any]:
-    """A saved zsh connection kept off the user's real HOME and history."""
-    env = [
-        {"key": "HOME", "value": home},
-        {"key": "ZDOTDIR", "value": zdotdir},
-        {"key": "HISTFILE", "value": f"{zdotdir}/.zsh_history"},
-        {"key": "SHELL_SESSION_HISTORY", "value": "0"},
-    ]
+def twin_shell(platform: str = sys.platform) -> str:
+    """The twins' shell: zsh, or on Windows cmd (no zsh there, #7960).
+
+    cmd keeps no history file, so the twins stay off the user's history
+    without the HISTFILE isolation zsh needs.
+    """
+    return "cmd" if platform == "win32" else "zsh"
+
+
+def _local_conn(
+    name: str, home: str, zdotdir: str, platform: str = sys.platform
+) -> dict[str, Any]:
+    """A saved local connection kept off the user's real HOME and history."""
+    shell = twin_shell(platform)
+    env = [{"key": "HOME", "value": home}]
+    if shell == "zsh":
+        env += [
+            {"key": "ZDOTDIR", "value": zdotdir},
+            {"key": "HISTFILE", "value": f"{zdotdir}/.zsh_history"},
+            {"key": "SHELL_SESSION_HISTORY", "value": "0"},
+        ]
     return {
         "type": "connection",
         "name": name,
-        "config": {"type": "local", "config": {"shell": "zsh", "envVars": env}},
+        "config": {"type": "local", "config": {"shell": shell, "envVars": env}},
     }
 
 
@@ -275,3 +289,13 @@ def test_a_row_showing_the_last_used_time_fails():
 def test_a_row_with_other_extra_text_fails_without_a_time_claim():
     problems = row_text_problems({TWIN_A: f"{TWIN_A} zsh"})
     assert problems == [f"the {TWIN_A!r} row reads '{TWIN_A} zsh', want just the name"]
+
+
+def test_twins_use_a_shell_the_platform_has():
+    # Windows has no zsh: the spawn failed and no last-used time was stored (#7960).
+    win = _local_conn(TWIN_A, "C:/home", "C:/zd", platform="win32")["config"]["config"]
+    assert win["shell"] == "cmd"
+    assert {e["key"] for e in win["envVars"]} == {"HOME"}
+    mac = _local_conn(TWIN_A, "/home", "/zd", platform="darwin")["config"]["config"]
+    assert mac["shell"] == "zsh"
+    assert {"key": "HISTFILE", "value": "/zd/.zsh_history"} in mac["envVars"]

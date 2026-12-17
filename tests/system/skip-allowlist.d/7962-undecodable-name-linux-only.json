@@ -1,0 +1,10 @@
+{
+  "reason": "^only Linux filesystems hold a name that is not valid UTF-8$",
+  "nodeid": "test_file_browser_undecodable_name\\.py",
+  "lanes": ["bulk-macos", "bulk-windows"],
+  "why": "APFS refuses a name that is not valid UTF-8 and Windows names are UTF-16, so the raw-byte names exist only on ext4/tmpfs; graded on bulk-linux and bulk-linux-arm64 (#7842, #7853). Budget: the suite's 5 tests",
+  "max_skips": {
+    "bulk-macos": 5,
+    "bulk-windows": 5
+  }
+}
