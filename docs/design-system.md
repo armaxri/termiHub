@@ -271,8 +271,18 @@ show the same items (#7908).
 | Delete                   | Deletes, through the delete flow below         |
 | Arrow keys, Home and End | Move through the rows (roving focus)           |
 
+- **Order**: the item's own actions first (Open, Run, Connect, Launch), a separator, then "Edit…",
+  "Rename", "Duplicate", the list's own management items, and "Delete…" last after its separator.
+  In Recent the last item is "Remove from history".
 - **Rename** is inline: F2 or "Rename" turns the name into an inline input, Enter commits, Escape
   cancels. One inline-rename hook serves folders, connections, automations and file rows.
+
+It is implemented once: `RowMenu` (`app/src/components/ui/`) renders the right-click menu and the
+"…" button from one item list, and `RowMenuItems` holds the shared "Edit…", "Rename",
+"Duplicate", "Show in History" and "Delete…" items with their key hints. A list's keys come from
+`useFlatRovingNav` with its `onRename` and `onDelete` row actions; `useInlineRename` with
+`InlineRenameInput` renames in place. A guard test (`app/src/test/rowMenuGuard.test.ts`) fails when a
+list's row builds a menu of its own.
 
 ### Delete
 
