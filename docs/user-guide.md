@@ -629,7 +629,8 @@ the credential store is ready), **Starting**, **Running**, **Reconnecting** (up 
 **Stopping**, **Error**, **Needs a connection** (its SSH connection was deleted) and **Not
 reachable** (its agent is not connected). The row's actions are, in this order: Start / Stop /
 Retry, **Copy address**, **Open in browser**, **Activity**, **Edit**, **Restart**,
-**Duplicate**, **Delete**. **Stop all services** ends everything the view lists.
+**Duplicate**, **Delete**. **Stop all services** ends everything the view lists; when two or more
+run it first asks, saying how many stop and listing the ones someone is connected to.
 
 ## Automations
 
