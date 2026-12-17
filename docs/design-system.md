@@ -176,17 +176,21 @@ owns the type glyphs; a surface that shows a type draws `ConnectionIcon` or `Con
 Generic meanings take their glyph from `MEANING_ICONS` in `utils/meaningIcons.ts`, never a direct
 import of a type's glyph.
 
-| Meaning                                                            | Glyph (lucide)                                   | Owner                    |
-| ------------------------------------------------------------------ | ------------------------------------------------ | ------------------------ |
-| SSH connection                                                     | `square-terminal`                                | `TYPE_ICONS.ssh`         |
-| Local shell connection                                             | `terminal` (`>_`)                                | `TYPE_ICONS.local`       |
-| Serial · Telnet · Docker                                           | `cable` · `router` · `container`                 | `TYPE_ICONS`             |
-| VNC · RDP · WSL · agent                                            | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`             |
-| A terminal: Settings ▸ Terminal, New/Show terminal, exited process | `panel-bottom`                                   | `MEANING_ICONS.terminal` |
-| A palette command without its own glyph                            | `chevrons-right`                                 | `MEANING_ICONS.command`  |
+| Meaning                                                                         | Glyph (lucide)                                   | Owner                       |
+| ------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------- |
+| SSH connection                                                                  | `square-terminal`                                | `TYPE_ICONS.ssh`            |
+| A shell: a local shell connection or an agent shell session                     | `terminal` (`>_`)                                | `TYPE_ICONS.local`          |
+| Serial · Telnet · Docker                                                        | `cable` · `router` · `container`                 | `TYPE_ICONS`                |
+| VNC · RDP · WSL · remote agent                                                  | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`                |
+| A terminal: Settings ▸ Terminal, New/Show terminal, exited process, cd here     | `panel-bottom`                                   | `MEANING_ICONS.terminal`    |
+| A palette command without its own glyph                                         | `chevrons-right`                                 | `MEANING_ICONS.command`     |
+| A command line: the "Run command" step, a workflow run's command                | `code`                                           | `MEANING_ICONS.commandLine` |
+| A service (SSH tunnel, file server): Services view, indicator, rows, palette    | `radio-tower`                                    | `MEANING_ICONS.service`     |
+| A remote host that is not an agent: SSH host import, jump host, path hop, files | `monitor-cloud`                                  | `MEANING_ICONS.host`        |
 
-`utils/meaningIcons.guard.test.ts` fails when a production file imports the SSH, serial, Telnet,
-Docker, VNC or RDP glyph outside the type map and that type's own surfaces.
+`utils/meaningIcons.guard.test.ts` fails when a production file imports a built-in connection
+type's glyph (SSH, local shell, serial, Telnet, Docker, VNC, RDP or agent) outside the type map and
+that type's own surfaces, which it lists.
 
 ## Token discipline
 
