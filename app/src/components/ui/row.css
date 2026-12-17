@@ -157,6 +157,36 @@
   box-shadow: none;
 }
 
+/* Just saved (#7954): the row just saved from an editor, so the user sees
+   which one changed. One look in every list, given by
+   rowClassName({ justSaved: true }): a faint accent wash and nothing else, no
+   leading bar, so it never reads as a second selected row. It is a layer over
+   the row's ground, so on the selected row the selection shows through it. It
+   holds 2 s, then fades over 1 s (ROW_JUST_SAVED_MS in all); under reduced
+   motion it stays static until the list unmarks the row at the same time. */
+@property --ui-row-just-saved-wash {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+.ui-row.ui-row--just-saved {
+  --ui-row-just-saved-wash: var(--bg-just-saved);
+  background-image: linear-gradient(var(--ui-row-just-saved-wash), var(--ui-row-just-saved-wash));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-row.ui-row--just-saved {
+    animation: ui-row-just-saved 1s ease-out 2s forwards;
+  }
+}
+
+@keyframes ui-row-just-saved {
+  to {
+    --ui-row-just-saved-wash: transparent;
+  }
+}
+
 /* "Active" (the open workspace) is a marker the row shows in words and an
    icon, on top of these states: never a second selection style. */
 

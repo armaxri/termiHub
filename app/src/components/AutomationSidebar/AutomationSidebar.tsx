@@ -30,10 +30,11 @@ import { useInlineRename } from "@/hooks/useInlineRename";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { useJustSavedRow } from "@/hooks/useJustSavedRow";
 import { t, tf } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
 import { runBlockedReason } from "@/utils/runBlocked";
-import { AUTOMATION_JUST_SAVED_MS, AutomationRow } from "./AutomationRow";
+import { AutomationRow } from "./AutomationRow";
 import { reorderShortcutDelta } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
@@ -64,7 +65,6 @@ import { useRunningAutomations } from "./useRunningAutomations";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { IMPORT_AUTOMATIONS_ANCHOR } from "@/components/Settings/settingsAnchors";
 import "./AutomationSidebar.css";
-import { clock } from "@/utils/clock";
 
 /**
  * Sidebar content width (px) below which the rows' markers drop their words and
@@ -174,9 +174,8 @@ export function AutomationSidebar() {
 
   // The row just saved (from the editor or a recording), marked briefly so the
   // user sees which one changed (#5687). What was saved before is not marked.
-  const saved = useAutomationSections((s) => s.saved);
-  const [unmarkedSeq, setUnmarkedSeq] = useState(saved?.seq ?? 0);
-  const justSaved = saved && saved.seq > unmarkedSeq ? saved : null;
+  // The mark is the shared one (#7954), unmarked by useJustSavedRow.
+  const justSaved = useJustSavedRow(useAutomationSections((s) => s.saved));
   const scrolledSeq = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const reducedMotion = usePrefersReducedMotion();
@@ -332,13 +331,6 @@ export function AutomationSidebar() {
       showHistoryOf,
     ]
   );
-
-  // Unmark the saved row once its highlight has played out (#5687).
-  useEffect(() => {
-    if (!justSaved) return;
-    const timer = clock.setTimeout(() => setUnmarkedSeq(justSaved.seq), AUTOMATION_JUST_SAVED_MS);
-    return () => clock.clearTimeout(timer);
-  }, [justSaved]);
 
   // Bring the saved row into view once it renders (a new automation's row may
   // appear a beat after the save resolves). Scroll once per save, so the list
