@@ -66,6 +66,8 @@ import { openMonitor, openNewMonitor } from "./monitorShowRequest";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { rescueMonitorFocus } from "./monitorDeleteFocus";
 import {
+  monitorFailure,
+  monitorFailureSteps,
   monitorNextSteps,
   monitorRowMarker,
   monitorRowName,
@@ -204,6 +206,10 @@ const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorR
   // Only what can be done now, and what helps with why it does not check.
   const runs = monitorRunActions(monitor, host);
   const nextSteps = monitorNextSteps(monitor, host, agentConnected);
+  // Why its last check failed, with the fix and Start, as a failed service
+  // says its reason with its fix and Retry (#7955).
+  const failure = monitorFailure(monitor);
+  const failureSteps = monitorFailureSteps(monitor, runs);
   const state = monitorServiceState(monitor);
   const where =
     runsOn ?? t(host.kind === "thisComputer" ? "monitor.where.here" : "monitor.where.unknown");
@@ -338,7 +344,8 @@ const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorR
                   />
                 </Tooltip>
               )}
-              {runs.resume && (
+              {/* Start after a failed check is the word on its reason line. */}
+              {runs.resume && !failureSteps.start && (
                 <Tooltip content="Resume monitor" side="top">
                   <Button
                     variant="ghost"
@@ -392,13 +399,41 @@ const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorR
               >
                 {markerEl}
               </span>
-              {(monitor.reason || nextSteps.length > 0) && (
+              {(monitor.reason || failure || nextSteps.length > 0) && (
                 <span
                   className="service-row__reason network-sidebar__monitor-reason"
-                  data-state={state}
+                  data-state={failure ? "error" : state}
                   data-testid={`monitor-reason-${config.id}`}
                 >
                   {monitor.reason && <BreakableToken text={monitor.reason} />}
+                  {failure && <BreakableToken text={failure} />}
+                  {failureSteps.edit && (
+                    <>
+                      {" "}
+                      <span className="service-row__control">
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          data-testid={`monitor-step-edit-${config.id}`}
+                          onClick={act(onEdit)}
+                        >
+                          {t("monitor.next.edit")}
+                        </Button>
+                        {failureSteps.start && (
+                          <Button
+                            variant="link"
+                            size="xs"
+                            aria-label={tf("monitor.action.startNamed", { name: label })}
+                            errorToast={false}
+                            data-testid={`monitor-step-start-${config.id}`}
+                            onClick={act(onResume)}
+                          >
+                            {t("service.action.start")}
+                          </Button>
+                        )}
+                      </span>
+                    </>
+                  )}
                   {nextSteps.map((step) => (
                     <span key={step.id}>
                       {" "}

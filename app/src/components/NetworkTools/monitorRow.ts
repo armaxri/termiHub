@@ -153,6 +153,36 @@ export function monitorNextSteps(
 }
 
 /**
+ * Why the last check of `monitor` failed, in words (#7955): the check's error,
+ * or the status that came back and the one expected. Nothing when its last
+ * check passed, or when it has a reason of its own (its agent, its machine),
+ * which is what keeps it from checking.
+ */
+export function monitorFailure(monitor: HttpMonitorState): string | undefined {
+  const last = monitor.lastResult;
+  if (!last || last.ok || monitor.reason) return undefined;
+  if (last.error) return last.error;
+  if (last.statusCode == null) return undefined;
+  return tf("monitor.failure.unexpected", {
+    status: last.statusCode,
+    expected: monitor.config.expectedStatus ?? 200,
+  });
+}
+
+/**
+ * What helps with a failed check, as a failed service's fix and Retry
+ * (#7955): Edit… is the fix; Start is offered when it is stopped, as a running
+ * one checks again on its own.
+ */
+export function monitorFailureSteps(
+  monitor: HttpMonitorState,
+  runs: MonitorRunActions
+): { edit: boolean; start: boolean } {
+  if (monitorFailure(monitor) === undefined) return { edit: false, start: false };
+  return { edit: true, start: !monitor.running && runs.resume };
+}
+
+/**
  * The monitor row's tooltip lines (#5789): the URL (when the row shows a
  * name instead), how it checks, and the latest reading with its age. The
  * row itself shows only the name, the description and a marker that needs
