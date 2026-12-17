@@ -222,7 +222,12 @@ A transfer never destroys the user's file before the new one is complete:
   so the name and path it reports do not address the file. A folder copy skips and reports such a
   name in either direction, a picked entry is refused, and the local file operations refuse a
   path whose name has such a twin in its folder (`ensure_addressable` in
-  `crates/core/src/files/local.rs`) instead of acting on another file.
+  `crates/core/src/files/local.rs`) instead of acting on another file. The local listing (on the
+  desktop and on the agent) sets `undecodableName` on such an entry; the file browser dims and
+  marks the row, says why in its tooltip and menu, and disables every action that addresses it
+  except **Copy name** (`app/src/utils/undecodableName.ts`). An SFTP listing cannot set the flag:
+  `russh-sftp` decodes the name lossily before termiHub sees it, so the copy engines still fall
+  back to the U+FFFD in the name.
 
 ## Persistence and relaunch
 
