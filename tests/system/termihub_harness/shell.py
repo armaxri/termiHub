@@ -139,6 +139,17 @@ class ShellCommands:
             return self._split_marker(marker)
         return f"echo {self._split_marker(marker)}"
 
+    def then_echo_marker(self, command: str, marker: str) -> str:
+        """Run ``command``, then print ``marker`` once it has finished (#6353).
+
+        A wait on part of a long-running command's output returns while the
+        command is still printing, so a grade taken then sees a partial buffer.
+        Wait on ``marker`` instead: the shell prints it only after ``command``
+        exits, and the typed line never contains it. ``;`` sequences the two in
+        POSIX shells and PowerShell alike.
+        """
+        return f"{command}; {self.echo_marker(marker)}"
+
     @staticmethod
     def portable_echo_marker(marker: str) -> str:
         """:meth:`echo_marker` for a shell that may be POSIX or PowerShell.

@@ -9,6 +9,10 @@ output is asserted for shape and is exercised for real on Windows CI (#804).
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+
 import pytest
 
 from termihub_harness.shell import ShellCommands, is_absolute_path
@@ -144,6 +148,35 @@ def test_portable_echo_marker_joins_an_empty_quote_in_both_dialects():
     for bad in ("", "X", "a b", "a'b", "a$b", "a;b", "a(b"):
         with pytest.raises(ValueError):
             ShellCommands.portable_echo_marker(bad)
+
+
+def test_then_echo_marker_sequences_the_marker_after_the_command():
+    loop = "for i in $(seq 1 3); do echo x; done"
+    assert POSIX.then_echo_marker(loop, "lines-done") == f"{loop}; echo 'lines''-done'"
+    ps = "1..3 | ForEach-Object { 'x' }"
+    assert WINDOWS.then_echo_marker(ps, "lines-done") == f'{ps}; ("lines" + "-done")'
+    for builder, command in ((POSIX, loop), (WINDOWS, ps)):
+        assert "lines-done" not in builder.then_echo_marker(command, "lines-done")
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs a POSIX bash")
+def test_then_echo_marker_prints_the_marker_only_after_the_last_line(tmp_path):
+    # #6353: MT-UI-51 waited on the first run of x's and graded the scrollbar
+    # while its loop was still printing. The marker it waits on now is the last
+    # thing the shell prints, after every line of the loop.
+    loop = "for i in $(seq 1 120); do printf 'x%.0s' $(seq 1 40); echo; done"
+    command = POSIX.then_echo_marker(loop, "long-lines-done")
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(tmp_path)}
+    out = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-c", command],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout.splitlines()
+    assert out[-1] == "long-lines-done"
+    assert out[:-1] == ["x" * 40] * 120
 
 
 def test_cmd_echo_marker_carets_the_marker_apart():
