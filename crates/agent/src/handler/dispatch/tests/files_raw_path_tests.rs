@@ -77,7 +77,7 @@ async fn a_raw_address_reads_renames_and_keeps_the_twin() {
     let r = dispatch(
         &handler,
         pm::CONNECTION_FILES_RENAME,
-        json!({"oldPath": address, "newPath": fixed.to_str().expect("utf-8")}),
+        json!({"old_path": address, "new_path": fixed.to_str().expect("utf-8")}),
         5,
     )
     .await;
