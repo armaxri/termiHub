@@ -25,3 +25,44 @@
   font-size: var(--font-size-xs);
   overflow-wrap: anywhere;
 }
+
+/* The known_hosts removal confirmation (#7819): label above value, every
+   fingerprint and the file path in full. */
+.ssh-known-hosts-remove__facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  margin: var(--spacing-sm) 0;
+}
+
+.ssh-known-hosts-remove__fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
+
+.ssh-known-hosts-remove__fact dt {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.ssh-known-hosts-remove__fact dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.ssh-known-hosts-remove__file {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.ssh-known-hosts-remove__backup {
+  margin: 0 0 var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.ssh-hostkey-command__remove {
+  align-self: flex-start;
+}

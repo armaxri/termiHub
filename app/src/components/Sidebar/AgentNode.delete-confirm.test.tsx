@@ -1,13 +1,15 @@
 /**
  * Agent-side deletes confirm first (#5158): a remote agent (whose delete also
  * disconnects it, which the confirm says), an agent's saved connection, and an
- * agent folder. None of them has an Undo, so none offers "don't ask again".
+ * agent folder. The saved connection and the folder go through the one delete
+ * flow (#7909): they offer Undo and so "Don't ask again"; the agent does not.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
+import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { AgentNode } from "./AgentNode";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import type { AgentDefinitionInfo, AgentFolderInfo, AgentHostSessionInfo } from "@/services/api";
@@ -46,7 +48,16 @@ vi.mock("@/services/api", () => ({
 const mockListHost = vi.fn();
 const mockClose = vi.fn();
 
-vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), frontendError: vi.fn() }));
+vi.mock("@/utils/frontendLog", () => ({
+  frontendLog: vi.fn(),
+  frontendError: vi.fn(),
+  fireAndForget: vi.fn(),
+}));
+const toastInfo = vi.fn();
+vi.mock("@/components/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/ui")>();
+  return { ...actual, toast: { ...actual.toast, info: (...a: unknown[]) => toastInfo(...a) } };
+});
 vi.mock("./AgentSetupDialog", () => ({ AgentSetupDialog: () => null }));
 vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null }));
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
@@ -312,16 +323,33 @@ describe("AgentNode — delete confirmations (#5158)", () => {
   });
 
   describe("agent saved connection", () => {
-    it("confirms before deleting; cancel keeps it, confirm deletes it", async () => {
+    it("confirms before deleting; cancel keeps it, confirm hides it and deletes it later", async () => {
       await render();
       await openMenuAndSelect(defRow(), "context-agent-def-delete");
-      expect(q("confirm-delete-dialog")?.textContent).toContain("Build Box");
+      expect(q("confirm-delete-dialog")?.textContent).toContain("Delete connection “Build Box”?");
+      expect(q("confirm-delete-dialog")?.textContent).toContain("You can undo it right after.");
       await click("confirm-delete-cancel");
       expect(deleteAgentDef).not.toHaveBeenCalled();
 
       await openMenuAndSelect(defRow(), "context-agent-def-delete");
       await click("confirm-delete-confirm");
+      expect(q("agent-definition-d1")).toBeNull();
+      expect(deleteAgentDef).not.toHaveBeenCalled();
+      await act(() => flushPendingDeletes());
       expect(deleteAgentDef).toHaveBeenCalledWith(AGENT_ID, "d1");
+    });
+
+    it("Undo brings the connection back and never deletes it (#7909)", async () => {
+      toastInfo.mockClear();
+      await render();
+      await openMenuAndSelect(defRow(), "context-agent-def-delete");
+      await click("confirm-delete-confirm");
+      const [message, opts] = toastInfo.mock.calls[0] as [string, { action: { onClick(): void } }];
+      expect(message).toBe("Deleted connection “Build Box”");
+      act(() => opts.action.onClick());
+      expect(q("agent-definition-d1")).not.toBeNull();
+      await act(() => flushPendingDeletes());
+      expect(deleteAgentDef).not.toHaveBeenCalled();
     });
   });
 
@@ -337,7 +365,25 @@ describe("AgentNode — delete confirmations (#5158)", () => {
 
       await openMenuAndSelect(folderRow(), "context-agent-folder-delete");
       await click("confirm-delete-confirm");
+      // The folder hides at once; its connection shows at the top level.
+      expect(folderRow()).toBeUndefined();
+      expect(q("agent-definition-d2")).not.toBeNull();
+      expect(deleteAgentFolder).not.toHaveBeenCalled();
+      await act(() => flushPendingDeletes());
       expect(deleteAgentFolder).toHaveBeenCalledWith(AGENT_ID, "f1");
+    });
+
+    it("Undo brings the folder back (#7909)", async () => {
+      toastInfo.mockClear();
+      await render();
+      await openMenuAndSelect(folderRow(), "context-agent-folder-delete");
+      await click("confirm-delete-confirm");
+      const [message, opts] = toastInfo.mock.calls[0] as [string, { action: { onClick(): void } }];
+      expect(message).toBe("Deleted folder “Servers”");
+      act(() => opts.action.onClick());
+      expect(folderRow()).toBeDefined();
+      await act(() => flushPendingDeletes());
+      expect(deleteAgentFolder).not.toHaveBeenCalled();
     });
   });
 });

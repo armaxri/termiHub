@@ -1,3 +1,4 @@
+import { registeredDefaultState, isSettingAtDefault } from "./settingDefaultRules";
 import { AppSettings } from "@/types/connection";
 import { LineEnding } from "@/types/terminal";
 import { DEFAULT_LINE_ENDING, LINE_ENDING_OPTIONS } from "@/utils/lineEndings";
@@ -15,12 +16,11 @@ import {
   MIN_SESSION_LOG_MAX_SIZE_MB,
   MIN_SESSION_LOG_RETENTION_DAYS,
 } from "@/components/Terminal/terminalDefaults";
-import { DefaultNumberInput, formatSettingNumber, isAtDefault } from "./DefaultNumberInput";
+import { DefaultNumberInput, formatSettingNumber } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import type { SelectOption } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
-import { selectDefault, switchDefault } from "./settingDefault";
 import { SyntaxHighlightingSettings } from "./SyntaxHighlightingSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { getPlatform } from "@/utils/platform";
@@ -31,6 +31,7 @@ import {
 
 /** Sentinel for the "platform default" right-click option (Radix Select forbids empty-string item values). */
 const RIGHT_CLICK_PLATFORM_DEFAULT = "__platform_default__";
+const RIGHT_CLICK_DEFAULT_LABEL = "Platform default";
 
 /** Static Select option lists, hoisted so they are not rebuilt on every render. */
 const CURSOR_STYLE_OPTIONS: SelectOption[] = [
@@ -45,7 +46,7 @@ const LINE_ENDING_SELECT_OPTIONS: SelectOption[] = LINE_ENDING_OPTIONS.map((opt)
 }));
 
 const RIGHT_CLICK_OPTIONS: SelectOption[] = [
-  { value: RIGHT_CLICK_PLATFORM_DEFAULT, label: "Platform default" },
+  { value: RIGHT_CLICK_PLATFORM_DEFAULT, label: RIGHT_CLICK_DEFAULT_LABEL },
   { value: "contextMenu", label: "Context menu" },
   { value: "quickAction", label: "Quick copy/paste" },
 ];
@@ -63,7 +64,6 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
   const [scrollbackError, setScrollbackError] = useState<string | undefined>();
   /** Reset a setting to "unset", so a later change of its default still applies. */
   const unset = (key: keyof AppSettings) => () => onChange({ ...settings, [key]: undefined });
-  const linuxDefault = platform === "linux";
 
   return (
     <>
@@ -92,9 +92,9 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             <SettingsField
               label="Default horizontal scrolling"
               hint="Enable horizontal scrolling for new terminals by default."
-              defaultState={switchDefault(
-                settings.defaultHorizontalScrolling,
-                false,
+              defaultState={registeredDefaultState(
+                "defaultHorizontalScrolling",
+                settings,
                 unset("defaultHorizontalScrolling")
               )}
             >
@@ -120,7 +120,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
               hintTestId="settings-scrollback-buffer-hint"
               labelAccessory={
                 <SettingDefaultMarker
-                  isDefault={isAtDefault(settings.scrollbackBuffer, DEFAULT_SCROLLBACK)}
+                  isDefault={isSettingAtDefault("scrollbackBuffer", settings)}
                   onReset={() => onChange({ ...settings, scrollbackBuffer: undefined })}
                   name="Scrollback buffer"
                   defaultText={formatSettingNumber(DEFAULT_SCROLLBACK)}
@@ -147,12 +147,9 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             <SettingsField
               label="Cursor style"
               hint="Terminal cursor shape."
-              defaultState={selectDefault(
-                settings.cursorStyle,
-                "block",
-                CURSOR_STYLE_OPTIONS,
-                unset("cursorStyle")
-              )}
+              defaultState={registeredDefaultState("cursorStyle", settings, unset("cursorStyle"), {
+                options: CURSOR_STYLE_OPTIONS,
+              })}
             >
               <Select
                 data-testid="settings-cursor-style"
@@ -174,7 +171,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             <SettingsField
               label="Cursor blink"
               hint="Whether the terminal cursor blinks."
-              defaultState={switchDefault(settings.cursorBlink, true, unset("cursorBlink"))}
+              defaultState={registeredDefaultState("cursorBlink", settings, unset("cursorBlink"))}
             >
               <Toggle
                 checked={settings.cursorBlink ?? true}
@@ -193,11 +190,13 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
               help="Pasted text is converted to the same line ending, so Windows CRLF does not insert blank lines on Unix shells and serial devices."
               hintTestId="settings-line-ending-hint"
               helpTestId="settings-line-ending-help"
-              defaultState={selectDefault(
-                settings.defaultLineEnding,
-                DEFAULT_LINE_ENDING,
-                LINE_ENDING_SELECT_OPTIONS,
-                unset("defaultLineEnding")
+              defaultState={registeredDefaultState(
+                "defaultLineEnding",
+                settings,
+                unset("defaultLineEnding"),
+                {
+                  options: LINE_ENDING_SELECT_OPTIONS,
+                }
               )}
             >
               <Select
@@ -221,11 +220,11 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             help="Context menu shows the full right-click menu. Quick copy/paste copies selected text or pastes if nothing is selected. Default: Context menu on macOS and Linux, Quick copy/paste on Windows."
             hintTestId="settings-right-click-behavior-hint"
             helpTestId="settings-right-click-behavior-help"
-            defaultState={selectDefault(
-              settings.rightClickBehavior,
-              RIGHT_CLICK_PLATFORM_DEFAULT,
-              RIGHT_CLICK_OPTIONS,
-              unset("rightClickBehavior")
+            defaultState={registeredDefaultState(
+              "rightClickBehavior",
+              settings,
+              unset("rightClickBehavior"),
+              { defaultText: RIGHT_CLICK_DEFAULT_LABEL }
             )}
           >
             <Select
@@ -251,7 +250,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             help="The text is copied when you release the mouse button and stays selected. Default: on for Linux, off on macOS and Windows."
             hintTestId="settings-copy-on-select-hint"
             helpTestId="settings-copy-on-select-help"
-            defaultState={switchDefault(settings.copyOnSelect, linuxDefault, unset("copyOnSelect"))}
+            defaultState={registeredDefaultState("copyOnSelect", settings, unset("copyOnSelect"))}
           >
             <Toggle
               data-testid="settings-copy-on-select"
@@ -267,9 +266,9 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             help="On Linux it pastes the selected text (the primary selection), or the clipboard if there is none. Elsewhere it pastes the clipboard. Programs that use the mouse, such as vim or tmux with mouse support, get the click instead. Default: on for Linux, off on macOS and Windows."
             hintTestId="settings-middle-click-paste-hint"
             helpTestId="settings-middle-click-paste-help"
-            defaultState={switchDefault(
-              settings.middleClickPaste,
-              linuxDefault,
+            defaultState={registeredDefaultState(
+              "middleClickPaste",
+              settings,
               unset("middleClickPaste")
             )}
           >
@@ -287,9 +286,9 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             help="Supports SIXEL and the iTerm2 inline image protocol (img2sixel, imgcat). Oversized images are dropped and each terminal's image memory is capped; images are not kept across reconnects."
             hintTestId="settings-terminal-inline-images-hint"
             helpTestId="settings-terminal-inline-images-help"
-            defaultState={switchDefault(
-              settings.terminalInlineImages,
-              true,
+            defaultState={registeredDefaultState(
+              "terminalInlineImages",
+              settings,
               unset("terminalInlineImages")
             )}
           >
@@ -309,7 +308,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             help="Some shells count the parts of such an emoji separately, which can make the cursor drift on lines that contain one. Applies to new output."
             hintTestId="settings-terminal-combine-emoji-hint"
             helpTestId="settings-terminal-combine-emoji-help"
-            defaultState={switchDefault(settings.combineEmoji, false, unset("combineEmoji"))}
+            defaultState={registeredDefaultState("combineEmoji", settings, unset("combineEmoji"))}
           >
             <Toggle
               data-testid="settings-terminal-combine-emoji"
@@ -376,7 +375,7 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
           help={COMMAND_MARKS_HELP}
           hintTestId="settings-terminal-command-decorations-hint"
           helpTestId="settings-terminal-command-decorations-help"
-          defaultState={switchDefault(settings.terminalCommandDecorations, true, () =>
+          defaultState={registeredDefaultState("terminalCommandDecorations", settings, () =>
             onChange({ ...settings, terminalCommandDecorations: undefined })
           )}
         >
@@ -398,7 +397,7 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
             help="Off by default because the hook sends one line of shell code when a session starts. Each connection can still turn it on or off."
             hintTestId="settings-default-shell-integration-hint"
             helpTestId="settings-default-shell-integration-help"
-            defaultState={switchDefault(settings.defaultShellIntegration, false, () =>
+            defaultState={registeredDefaultState("defaultShellIntegration", settings, () =>
               onChange({ ...settings, defaultShellIntegration: undefined })
             )}
           >
@@ -443,10 +442,7 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
           error={daysError}
           labelAccessory={
             <SettingDefaultMarker
-              isDefault={isAtDefault(
-                settings.sessionLogRetentionDays,
-                DEFAULT_SESSION_LOG_RETENTION_DAYS
-              )}
+              isDefault={isSettingAtDefault("sessionLogRetentionDays", settings)}
               onReset={() => onChange({ ...settings, sessionLogRetentionDays: undefined })}
               name="Delete transcripts after"
               defaultText={formatSettingNumber(DEFAULT_SESSION_LOG_RETENTION_DAYS)}
@@ -474,7 +470,7 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
           help="Transcripts that are still being written are never deleted, but they count toward the limit."
           labelAccessory={
             <SettingDefaultMarker
-              isDefault={isAtDefault(settings.sessionLogMaxSizeMb, DEFAULT_SESSION_LOG_MAX_SIZE_MB)}
+              isDefault={isSettingAtDefault("sessionLogMaxSizeMb", settings)}
               onReset={() => onChange({ ...settings, sessionLogMaxSizeMb: undefined })}
               name="Folder size limit"
               defaultText={formatSettingNumber(DEFAULT_SESSION_LOG_MAX_SIZE_MB)}

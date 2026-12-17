@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { toast } from "@/components/ui";
-import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
 import { deleteConfirmCopy } from "@/utils/deleteConfirmCopy";

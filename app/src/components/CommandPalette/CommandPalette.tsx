@@ -15,7 +15,15 @@ import {
   Pencil,
   type LucideIcon,
 } from "lucide-react";
-import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
+import { collectLiveTabs, getActiveTab, getComposedLayout, useAppStore } from "@/store/appStore";
+import { openSessionIn, openTabPlacesIn, type OpenTabPlace } from "@/store/openTabPlaces";
+import { showTerminal } from "@/utils/showTerminal";
+import { formatComboForDisplay } from "@/services/keybindings";
+import { STATUS_LABELS } from "@/components/Terminal/tabStatusIcons";
+import type { TabStatus } from "@/utils/tabStatus";
+import { TabStatusMark } from "@/components/Terminal/TabStatusMark";
+import { OpenTabGlyph } from "./OpenTabGlyph";
+import { useOpenTabStatus } from "./useOpenTabStatus";
 import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
@@ -112,6 +120,21 @@ type PaletteEntry =
       /** Host used as a secondary match key, if any. */
       host: string;
       connection: SavedConnection;
+      /**
+       * Its open session tab, in the root list (#7930): Enter goes there and
+       * Alt+Enter opens another session. Absent in the sub-pickers.
+       */
+      openTab?: OpenTabPlace | null;
+    }
+  | {
+      /** An open tab of this window, in any panel or tab group (#7930). */
+      kind: "tab";
+      key: string;
+      /** The title its tab shows. */
+      label: string;
+      /** Its connection's name, when the title is not it; never shown. */
+      aliases: string[];
+      place: OpenTabPlace;
     }
   | {
       /** A connection saved on a remote agent, in the "Toggle favorite…" picker (#7237). */
@@ -190,7 +213,7 @@ type PaletteEntry =
     };
 
 /** The palette's sub-picker, or `"root"` for the root command list. */
-type PaletteMode = "root" | "broadcast" | "browse-files" | "favorite";
+type PaletteMode = "root" | "broadcast" | "browse-files" | "favorite" | "tabs";
 
 /** A sub-picker's back button, search hint and empty line. */
 const PICKERS: Record<
@@ -211,6 +234,11 @@ const PICKERS: Record<
     title: "Toggle favorite…",
     placeholder: "Pick a connection to add to or remove from favorites…",
     empty: "No matching connections.",
+  },
+  tabs: {
+    title: "Go to tab…",
+    placeholder: "Type part of an open tab's name…",
+    empty: "No matching tabs.",
   },
 };
 
@@ -237,6 +265,7 @@ function sectionOf(entry: PaletteEntry): string {
   if (entry.kind === "workspace") return "workspaces";
   // Never a part of the empty list: only a search finds them (#6675).
   if (entry.kind === "setting") return "settings";
+  if (entry.kind === "tab") return "tabs";
   return "connections";
 }
 
@@ -246,6 +275,8 @@ function sectionOf(entry: PaletteEntry): string {
  * last.
  */
 const EMPTY_QUERY_SECTIONS = [
+  // The sessions already open come right after Recent (#7930).
+  { id: "tabs", label: "Open tabs" },
   { id: "connections", label: "Connections" },
   { id: "workspaces", label: "Workspaces" },
   { id: "automations", label: "Automations" },
@@ -255,7 +286,7 @@ const EMPTY_QUERY_SECTIONS = [
 
 /**
  * The empty-query list in labelled parts (#6478): what was picked lately, then
- * connections, workspaces, automations, commands and services (#6676). In
+ * the open tabs (#7930), connections, workspaces, automations, commands and services (#6676). In
  * each part the entries that can run come first. A recent entry is listed
  * once, under "Recent".
  */
@@ -276,11 +307,37 @@ function emptyQuerySections(entries: PaletteEntry[], recentKeys: readonly string
 
 /**
  * Among equally good matches, an entry that can run beats one that cannot
- * (#6676), so Enter on the top hit does something; then match-sorter's own
- * alphabetical tie-break.
+ * (#6676), so Enter on the top hit does something; an open tab beats the rest,
+ * so Enter goes back to a session rather than opening another (#7930); then
+ * match-sorter's own alphabetical tie-break.
  */
 function availableFirstBaseSort(a: RankedItem<PaletteEntry>, b: RankedItem<PaletteEntry>) {
-  return Number(isDisabled(a.item)) - Number(isDisabled(b.item)) || defaultBaseSortFn(a, b);
+  return (
+    Number(isDisabled(a.item)) - Number(isDisabled(b.item)) ||
+    Number(b.item.kind === "tab") - Number(a.item.kind === "tab") ||
+    defaultBaseSortFn(a, b)
+  );
+}
+
+/** The key that opens another session of a connection with an open tab (#7930). */
+const NEW_SESSION_KEY = formatComboForDisplay({ key: "Enter", alt: true });
+
+/** Where an open tab is, on its row: "Lab · Right panel", "Current tab". */
+function tabPlaceText({ where, current }: OpenTabPlace): string {
+  return current ? (where ? `Current tab · ${where}` : "Current tab") : where;
+}
+
+/** What Enter does on a connection with an open tab: "Go to open tab · Lab". */
+function openTabHint({ where, current }: OpenTabPlace): string {
+  if (current) return "Open in the current tab";
+  return where ? `Go to open tab · ${where}` : "Go to open tab";
+}
+
+/** Whether Alt+Enter on `entry` opens another session of it (#7930). */
+function opensAnotherSession(
+  entry: PaletteEntry | undefined
+): entry is Extract<PaletteEntry, { kind: "connection" }> {
+  return entry?.kind === "connection" && !!entry.openTab;
 }
 
 /** Whether a recent key points at something that was deleted (#6676). */
@@ -359,6 +416,7 @@ function secondaryMatchKeys(entry: PaletteEntry): string | string[] {
     case "automation":
     case "broadcast":
     case "setting":
+    case "tab":
       return entry.aliases;
     case "workspace":
       return entry.searchText;
@@ -482,6 +540,13 @@ export function CommandPalette(): React.ReactElement {
     [connections, connectionTypes, fileBrowserEnabled]
   );
 
+  // Every open tab and where it is (#7930); the composed layout is a stable
+  // reference while the layout is unchanged.
+  const layout = useAppStore((s) => getComposedLayout(s));
+  const tabPlaces = useMemo(() => openTabPlacesIn(layout), [layout]);
+  const tabStatusOf = useOpenTabStatus();
+  const startPicker = useAppStore((s) => s.commandPalettePicker);
+
   const bulkSelection = useBulkEditRequest((s) => s.selection);
   const openBulkEdit = useBulkEditRequest((s) => s.open);
 
@@ -499,6 +564,21 @@ export function CommandPalette(): React.ReactElement {
       ? "Open a terminal and record"
       : `Start recording in ${runTarget}`;
   const entries = useMemo<PaletteEntry[]>(() => {
+    // Open tabs (#7930), the one the user is on last: going there does nothing.
+    const tabEntries: PaletteEntry[] = [
+      ...tabPlaces.filter((p) => !p.current),
+      ...tabPlaces.filter((p) => p.current),
+    ].map((place) => {
+      const connectionName = connections.find((c) => c.id === place.tab.connectionId)?.name;
+      return {
+        kind: "tab",
+        key: `tab:${place.tab.id}`,
+        label: place.title,
+        aliases: connectionName && connectionName !== place.title ? [connectionName] : [],
+        place,
+      };
+    });
+    if (mode === "tabs") return tabEntries;
     if (mode === "broadcast") {
       return automations.map((a) => ({
         kind: "broadcast-pick",
@@ -555,6 +635,8 @@ export function CommandPalette(): React.ReactElement {
       unavailableReason: cmd.unavailableReason,
       aliases: [...(COMMAND_ALIASES[cmd.id] ?? []), ...(cmd.aliases ?? []), cmd.label],
       icon: cmd.icon,
+      // From the palette, "Go to tab…" is its sub-picker (#7930).
+      ...(cmd.id === "go-to-tab" ? { picker: "tabs" as const } : {}),
       run: cmd.run,
     }));
     // "Browse files on…" picks a saved connection that browses files (#7099).
@@ -657,6 +739,7 @@ export function CommandPalette(): React.ReactElement {
       label: conn.name,
       host: readConfigString(conn.config, "host") ?? "",
       connection: conn,
+      openTab: openSessionIn(tabPlaces, layout.activeTabGroupId, conn.id),
     }));
     const resolveAutomation = (id: string) => automations.find((x) => x.id === id);
     const automationEntries: PaletteEntry[] = automations.map((a) => {
@@ -710,6 +793,7 @@ export function CommandPalette(): React.ReactElement {
       ...broadcastEntries,
       ...automationEntries,
       ...workspaceEntries,
+      ...tabEntries,
       ...connectionEntries,
       ...settingEntries,
     ];
@@ -735,6 +819,8 @@ export function CommandPalette(): React.ReactElement {
     serviceModels,
     bulkSelection,
     openBulkEdit,
+    tabPlaces,
+    layout.activeTabGroupId,
   ]);
 
   // Ranked results. An empty root query lists every entry in labelled parts,
@@ -748,23 +834,25 @@ export function CommandPalette(): React.ReactElement {
 
   // Reset the query (and, via the nav hook's reset key, the selection) each
   // time the palette opens.
+  // "Go to tab…" opens it on the open tabs (#7930).
   useEffect(() => {
     if (open) {
       setQuery("");
-      setMode("root");
+      setMode(startPicker ?? "root");
       setRecentKeys(paletteRecents());
     }
-  }, [open]);
+  }, [open, startPicker]);
 
   const activate = useCallback(
-    (entry: PaletteEntry | undefined) => {
+    (entry: PaletteEntry | undefined, { newSession = false }: { newSession?: boolean } = {}) => {
       if (!entry) return;
       // A context-bound command with no applicable target is inert: leave the
       // palette open so the user sees it did nothing (and why, via the disabled
       // affordance) rather than silently dismissing.
       if (isDisabled(entry)) return;
       // A sub-picker's pick is not a root entry, so it is not remembered.
-      if (mode === "root") {
+      // Nor is an open tab: its key ends with the tab.
+      if (mode === "root" && entry.kind !== "tab") {
         const liveKeys = new Set(entries.map((e) => e.key));
         rememberPaletteEntry(entry.key, (key) => isGoneTarget(key, liveKeys));
       }
@@ -779,6 +867,9 @@ export function CommandPalette(): React.ReactElement {
       setOpen(false);
       if (entry.kind === "command") {
         entry.run();
+      } else if (entry.kind === "tab") {
+        // Its group, panel and tab come to the front, and a terminal takes focus.
+        showTerminal(entry.place.tab.id);
       } else if (entry.kind === "automation") {
         // Without a terminal there is nothing to type into: ask where.
         if (runTarget === null) openRunPicker(entry.automationId);
@@ -801,6 +892,9 @@ export function CommandPalette(): React.ReactElement {
       } else if (mode === "browse-files") {
         const conn = entry.connection;
         browseFilesOf(openTabOfConnection(conn.id), (then) => void guardedConnect(conn, then));
+      } else if (entry.openTab && !newSession) {
+        // Already open: go there rather than opening a second session (#7930).
+        showTerminal(entry.openTab.tab.id);
       } else {
         void connect(entry.connection);
       }
@@ -863,8 +957,20 @@ export function CommandPalette(): React.ReactElement {
 
   // Enter with no match takes the one way on: search Settings (#6675).
   const { onKeyDown: navKeyDown } = nav.inputProps;
+  const { activeItem } = nav;
   const handleInputKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
+      // Alt+Enter on a connection that is open opens another session (#7930).
+      if (
+        event.key === "Enter" &&
+        event.altKey &&
+        !isImeComposing(event) &&
+        opensAnotherSession(activeItem)
+      ) {
+        event.preventDefault();
+        activate(activeItem, { newSession: true });
+        return;
+      }
       if (
         event.key === "Enter" &&
         !isImeComposing(event) &&
@@ -880,6 +986,8 @@ export function CommandPalette(): React.ReactElement {
     },
     [
       navKeyDown,
+      activeItem,
+      activate,
       results.length,
       offerSettingsSearch,
       searchSettings,
@@ -895,18 +1003,34 @@ export function CommandPalette(): React.ReactElement {
   const renderOption = (entry: PaletteEntry, index: number) => {
     const disabled = isDisabled(entry);
     // The option's role and state are spelled out so the a11y lint sees them.
-    const { role: _role, "aria-selected": selected, ...optionProps } = nav.getOptionProps(index);
+    const {
+      role: _role,
+      "aria-selected": selected,
+      onClick: select,
+      ...optionProps
+    } = nav.getOptionProps(index);
     // An automation says it on its target line; the others on a line of their own.
     const reason = disabled && entry.kind !== "automation" ? disabledReason(entry) : undefined;
     const reasonId = reason ? `${optionProps.id}-reason` : undefined;
+    // A connection that is open says what Alt+Enter does (#7930).
+    const anotherSession = mode === "root" && opensAnotherSession(entry);
+    const anotherId = anotherSession ? `${optionProps.id}-another` : undefined;
+    // Alt+click is Alt+Enter's twin (#7930); the keys live on the input.
+    const pointer = {
+      onClick: (event: React.MouseEvent) => {
+        if (anotherSession && event.altKey) activate(entry, { newSession: true });
+        else select();
+      },
+    };
     return (
       <li
         key={entry.key}
         role="option"
         aria-selected={selected}
         {...optionProps}
+        {...pointer}
         aria-disabled={disabled || undefined}
-        aria-describedby={reasonId}
+        aria-describedby={reasonId ?? anotherId}
         className={`command-palette__item${
           index === nav.activeIndex ? " command-palette__item--active" : ""
         }${disabled ? " command-palette__item--disabled" : ""}`}
@@ -923,6 +1047,8 @@ export function CommandPalette(): React.ReactElement {
             <LayoutGrid size={ICON_SIZE.md} />
           ) : entry.kind === "setting" ? (
             <Settings size={ICON_SIZE.md} />
+          ) : entry.kind === "tab" ? (
+            <OpenTabGlyph tab={entry.place.tab} />
           ) : entry.kind === "agent-favorite" ? (
             <ConnectionIcon
               config={favoriteDetailsIconConfig(entry.details)}
@@ -986,16 +1112,36 @@ export function CommandPalette(): React.ReactElement {
             <PaletteTarget text={entry.page} />
             <span className="command-palette__type">Setting</span>
           </>
+        ) : entry.kind === "tab" ? (
+          <OpenTabTrail
+            place={entry.place}
+            status={tabStatusOf(entry.place.tab)}
+            text={tabPlaceText(entry.place)}
+          />
         ) : entry.kind === "agent-favorite" ? (
           <PaletteTarget text={`${favoriteToggleLabel(entry.starred)} · On ${entry.agentName}`} />
         ) : mode === "favorite" ? (
           <PaletteTarget text={favoriteToggleLabel(entry.connection.favorite === true)} />
         ) : (
-          <span className="command-palette__type">
-            {/* The type's own name ("SSH"), sentence case like the rest (#6183). */}
-            {connectionTypes.find((ct) => ct.typeId === entry.connection.config.type)
-              ?.displayName ?? entry.connection.config.type}
-          </span>
+          <>
+            {anotherSession && entry.openTab ? (
+              <>
+                <PaletteTarget text={openTabHint(entry.openTab)} />
+                <span
+                  id={anotherId}
+                  className="command-palette__accelerator command-palette__another"
+                  data-testid={`command-palette-another-${entry.key}`}
+                >
+                  {`${NEW_SESSION_KEY}: new session`}
+                </span>
+              </>
+            ) : null}
+            <span className="command-palette__type">
+              {/* The type's own name ("SSH"), sentence case like the rest (#6183). */}
+              {connectionTypes.find((ct) => ct.typeId === entry.connection.config.type)
+                ?.displayName ?? entry.connection.config.type}
+            </span>
+          </>
         )}
       </li>
     );
@@ -1034,7 +1180,9 @@ export function CommandPalette(): React.ReactElement {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
-              mode === "root" ? "Type a command, connection or setting…" : PICKERS[mode].placeholder
+              mode === "root"
+                ? "Type a command, connection, tab or setting…"
+                : PICKERS[mode].placeholder
             }
             aria-label="Command or connection search"
             {...nav.inputProps}
@@ -1123,6 +1271,32 @@ export function CommandPalette(): React.ReactElement {
           )}
         </div>
       </Modal>
+    </>
+  );
+}
+
+/** An open tab row's end (#7930): where it is, its status mark, and "Tab". */
+function OpenTabTrail({
+  place,
+  status,
+  text,
+}: {
+  place: OpenTabPlace;
+  status: TabStatus | undefined;
+  text: string;
+}) {
+  return (
+    <>
+      {text ? <PaletteTarget text={text} /> : null}
+      {status ? (
+        <TabStatusMark
+          status={status}
+          label={STATUS_LABELS[status]}
+          testId={`command-palette-tab-status-${place.tab.id}`}
+          className="command-palette__tab-status"
+        />
+      ) : null}
+      <span className="command-palette__type">Tab</span>
     </>
   );
 }

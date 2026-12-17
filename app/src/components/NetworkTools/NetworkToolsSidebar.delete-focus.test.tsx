@@ -26,7 +26,7 @@ vi.mock("@/services/networkApi", () => ({
 vi.mock("@/services/networkHistoryApi", () => ({
   listHttpMonitorChecks: vi.fn(() => Promise.resolve([])),
 }));
-vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), fireAndForget: vi.fn() }));
 
 const monitor = (id: string): HttpMonitorState =>
   ({
@@ -59,6 +59,11 @@ async function deleteFromMenu(id: string) {
   await flush();
   const item = document.querySelector<HTMLElement>(`[data-testid="monitor-menu-delete-${id}"]`)!;
   act(() => item.click());
+  await flush();
+  // The one delete flow asks first (#7909).
+  const confirm = document.querySelector<HTMLElement>('[data-testid="confirm-delete-confirm"]')!;
+  act(() => confirm.click());
+  await flush();
 }
 
 /** Wait for focus to settle on the element with `testId`. */

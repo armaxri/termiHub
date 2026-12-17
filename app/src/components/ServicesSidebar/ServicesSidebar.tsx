@@ -2,7 +2,6 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import type React from "react";
 import { Activity, ChevronDown, ChevronRight, HardDrive, Plus, Server, Square } from "lucide-react";
 import { MiddleEllipsis, ServiceCounts } from "@/components/ServiceListItem";
-import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import {
   Button,
@@ -404,14 +403,8 @@ export function ServicesSidebar() {
         testIdBase="confirm-service-lifecycle"
         data-testid="confirm-service-lifecycle-dialog"
       />
-      <ConfirmDeleteDialog {...tunnelActions.deleteDialogProps} />
-      <ConfirmDialog
-        {...serverActions.deleteDialogProps}
-        variant="danger"
-        confirmVariant="danger"
-        confirmLabel="Delete"
-        data-testid="server-delete-confirm"
-      />
+      {tunnelActions.deleteDialog}
+      {serverActions.deleteDialog}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { ConnectionTypeInfo } from "@/services/api";
 import { buildDefaults } from "@/utils/schemaDefaults";
+import { CUSTOM_SHELL, customDefaultShellPath } from "@/utils/defaultShellConfig";
 
 /**
  * Build default settings for a new connection of a type, applying the app-level
@@ -17,6 +18,7 @@ export function buildTypeDefaults(
     defaultShellIntegration?: boolean;
     defaultX11Forwarding?: boolean;
     defaultShell?: string;
+    defaultCustomShellPath?: string;
   }
 ): Record<string, unknown> {
   if (!typeInfo) return {};
@@ -64,7 +66,15 @@ export function buildTypeDefaults(
     for (const group of typeInfo.schema.groups) {
       const field = group.fields.find((f) => f.key === "shell");
       if (field?.fieldType.type !== "select") continue;
-      if (field.fieldType.options.some((o) => o.value === appSettings.defaultShell)) {
+      if (appSettings.defaultShell === CUSTOM_SHELL) {
+        // "Other shell…" (#7896) carries over as the editor's own Custom...
+        // entry with its path; without a path it would open nothing.
+        const path = customDefaultShellPath(appSettings);
+        if (path && field.fieldType.options.some((o) => o.value === CUSTOM_SHELL)) {
+          defaults.shell = CUSTOM_SHELL;
+          defaults.customShellPath = path;
+        }
+      } else if (field.fieldType.options.some((o) => o.value === appSettings.defaultShell)) {
         defaults.shell = appSettings.defaultShell;
       }
       break;

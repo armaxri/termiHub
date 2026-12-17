@@ -9,10 +9,11 @@ import type { SessionHistoryEntry } from "@/types/sessionHistory";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(vi.fn()) }));
 
-const { writeClipboard, toastSuccess, toastError } = vi.hoisted(() => ({
+const { writeClipboard, toastSuccess, toastError, toastInfo } = vi.hoisted(() => ({
   writeClipboard: vi.fn().mockResolvedValue(undefined),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  toastInfo: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: (...args: unknown[]) => writeClipboard(...args),
@@ -24,11 +25,12 @@ vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
     ...actual,
-    toast: { ...actual.toast, success: toastSuccess, error: toastError },
+    toast: { ...actual.toast, success: toastSuccess, error: toastError, info: toastInfo },
   };
 });
 
 import { useAppStore } from "@/store/appStore";
+import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { __trustAllSavedConnectionsForTest } from "@/services/savedConnectionTrust";
@@ -214,13 +216,34 @@ describe("RecentSessionsSidebar", () => {
     expect(pinHistoryEntry).toHaveBeenCalledWith("ssh:admin@prod:22", false);
   });
 
-  it("removes an entry via the row action", async () => {
+  it("removes an entry via the row action without asking, with Undo (#5859, #7909)", async () => {
     useAppStore.setState({ sessionHistory: entries });
     await render();
-    act(() =>
-      (query("recent-session-remove-serial:/dev/ttyUSB0:115200") as HTMLButtonElement).click()
+    const remove = "recent-session-remove-serial:/dev/ttyUSB0:115200";
+    act(() => (query(remove) as HTMLButtonElement).click());
+    expect(query("confirm-delete-dialog")).toBeNull();
+    expect(query(remove)).toBeNull();
+    expect(toastInfo).toHaveBeenCalledWith(
+      "Removed “/dev/ttyUSB0” from history",
+      expect.objectContaining({ testId: "history-remove-undo-toast" })
     );
+    await act(() => flushPendingDeletes());
     expect(removeHistoryEntry).toHaveBeenCalledWith("serial:/dev/ttyUSB0:115200");
+  });
+
+  it("Undo brings a removed entry back (#7909)", async () => {
+    useAppStore.setState({ sessionHistory: entries });
+    await render();
+    const remove = "recent-session-remove-serial:/dev/ttyUSB0:115200";
+    act(() => (query(remove) as HTMLButtonElement).click());
+    const [, opts] = toastInfo.mock.calls[toastInfo.mock.calls.length - 1] as [
+      string,
+      { action: { onClick(): void } },
+    ];
+    act(() => opts.action.onClick());
+    expect(query(remove)).not.toBeNull();
+    await act(() => flushPendingDeletes());
+    expect(removeHistoryEntry).not.toHaveBeenCalled();
   });
   it("asks with the shared confirm before clearing, naming the pinned entries (#6810)", async () => {
     useAppStore.setState({ sessionHistory: entries });

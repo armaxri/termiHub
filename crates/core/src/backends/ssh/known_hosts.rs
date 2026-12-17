@@ -34,7 +34,7 @@ use super::host_key::{fingerprint_sha256, KnownHostsStatus, KnownHostsVerdict, R
 
 /// The marker a known_hosts line may start with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Marker {
+pub(super) enum Marker {
     /// `@revoked`: the key must never be accepted.
     Revoked,
     /// `@cert-authority`: the key is a CA that signs host certificates.
@@ -48,11 +48,11 @@ struct Entry {
 }
 
 /// The fields of one known_hosts line, before its key is decoded.
-struct Fields<'a> {
-    marker: Option<Marker>,
-    hosts: &'a str,
-    key_type: &'a str,
-    key_base64: &'a str,
+pub(super) struct Fields<'a> {
+    pub(super) marker: Option<Marker>,
+    pub(super) hosts: &'a str,
+    pub(super) key_type: &'a str,
+    pub(super) key_base64: &'a str,
 }
 
 /// Look `key` up for `host:port` in `files`, in order.
@@ -165,7 +165,7 @@ fn same_key_type(a: &Algorithm, b: &Algorithm) -> bool {
 
 /// The name known_hosts records a host under: `host` on port 22, else
 /// `[host]:port`. Host names compare case-insensitively.
-fn host_entry_name(host: &str, port: u16) -> String {
+pub(super) fn host_entry_name(host: &str, port: u16) -> String {
     let host = host.to_ascii_lowercase();
     if port == 22 {
         host
@@ -198,7 +198,7 @@ pub(crate) fn host_matches(patterns: &str, name: &str) -> bool {
 }
 
 /// Whether a hashed `|1|base64(salt)|base64(hmac)` entry is `name`.
-fn hashed_name_matches(pattern: &str, name: &str) -> bool {
+pub(super) fn hashed_name_matches(pattern: &str, name: &str) -> bool {
     let mut parts = pattern.trim_start_matches("|1|").splitn(2, '|');
     let (Some(salt), Some(hash)) = (parts.next(), parts.next()) else {
         return false;
@@ -301,7 +301,7 @@ fn matching_entry(line: &str, name: &str, file: &Path, line_no: usize) -> Option
 
 /// Split a known_hosts line into its fields: `Ok(None)` for a blank or comment
 /// line, `Err` for a line that is not a host-key entry.
-fn split_line(line: &str) -> Result<Option<Fields<'_>>, &'static str> {
+pub(super) fn split_line(line: &str) -> Result<Option<Fields<'_>>, &'static str> {
     let mut fields = line.split_ascii_whitespace();
     let Some(first) = fields.next() else {
         return Ok(None);

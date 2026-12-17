@@ -9,6 +9,9 @@ import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useListFilter } from "@/hooks/useListFilter";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { hiddenHistoryEntries } from "@/store/hiddenWhileDeleting";
+import { useWithoutHidden } from "@/utils/undoableDelete";
 import type { ConnectionConfig } from "@/types/terminal";
 import type { SavedConnection } from "@/types/connection";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
@@ -38,8 +41,18 @@ function entryFields(entry: SessionHistoryEntry): string[] {
  * Recording, deduplication, and eviction live in the store + backend; this
  * panel is the browse-and-reconnect surface.
  */
+/** A history entry's id: its dedup key. */
+function historyKey(entry: SessionHistoryEntry): string {
+  return entry.dedupKey;
+}
+
 export function RecentSessionsSidebar() {
-  const history = useAppStore((s) => s.sessionHistory);
+  // A removed entry is hidden while its removal can be undone (#7909).
+  const history = useWithoutHidden(
+    hiddenHistoryEntries,
+    useAppStore((s) => s.sessionHistory),
+    historyKey
+  );
   const { folders } = useProjectedConnections();
   const defaultUser = useProjectedSettings().defaultUser;
   const setSidebarView = useAppStore((s) => s.setSidebarView);
@@ -95,15 +108,20 @@ export function RecentSessionsSidebar() {
     [pinHistoryEntry]
   );
 
-  const handleRemove = useCallback(
-    (entry: SessionHistoryEntry) => {
-      // The row goes away; that is the confirmation (#5859).
-      void removeHistoryEntry(entry.dedupKey).catch((err) => {
-        toast.failure({ title: `Couldn't remove entry`, reason: err });
-      });
+  // The one delete flow (#7909), without the confirmation: the row goes away,
+  // that is the confirmation (#5859), and the toast offers Undo.
+  const historyRemoval = useUndoableDelete<SessionHistoryEntry>({
+    entity: "historyEntry",
+    confirm: false,
+    describe: (entry) => ({ name: entry.title }),
+    removal: {
+      hidden: hiddenHistoryEntries,
+      id: (entry) => entry.dedupKey,
+      commit: (entry) => removeHistoryEntry(entry.dedupKey),
+      toastTestId: "history-remove-undo-toast",
     },
-    [removeHistoryEntry]
-  );
+  });
+  const handleRemove = historyRemoval.request;
 
   const handleCopyString = useCallback((entry: SessionHistoryEntry) => {
     const text = connectionString(entry);

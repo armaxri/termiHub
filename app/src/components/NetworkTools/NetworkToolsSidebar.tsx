@@ -50,7 +50,7 @@ import { isMonitorStale } from "./monitorStaleness";
 import { NETWORK_TOOL_ICON } from "./networkToolIcon";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import { openMonitor, openNewMonitor } from "./monitorShowRequest";
-import { deleteMonitorWithUndo, useShownMonitors } from "./monitorDelete";
+import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { rescueMonitorFocus } from "./monitorDeleteFocus";
 import {
   monitorNextSteps,
@@ -520,17 +520,20 @@ export function NetworkToolsSidebar() {
 
   const monitorsRef = useRef<HTMLDivElement>(null);
   /**
-   * Delete with Undo (#6831): its checks go only once the Undo window ends.
-   * Focus moves to the next row, the previous one or the heading (#6850).
+   * The one delete flow (#7909): confirm, then Undo (#6831); its checks go
+   * only once the Undo window ends. Focus moves to the next row, the previous
+   * one or the heading (#6850).
    */
+  const monitorDelete = useMonitorDelete((monitor) => {
+    if (monitorsRef.current) rescueMonitorFocus(monitorsRef.current, monitor.config.id);
+  });
+  const requestMonitorDelete = monitorDelete.request;
   const handleRemoveMonitor = useCallback(
     (id: string) => {
       const monitor = httpMonitors.find((m) => m.config.id === id);
-      if (!monitor) return;
-      if (monitorsRef.current) rescueMonitorFocus(monitorsRef.current, id);
-      void deleteMonitorWithUndo(monitor);
+      if (monitor) requestMonitorDelete(monitor);
     },
-    [httpMonitors]
+    [httpMonitors, requestMonitorDelete]
   );
 
   /** Whether the agent `monitor` runs on is connected. */
@@ -662,6 +665,7 @@ export function NetworkToolsSidebar() {
         <h3 className="ui-section-label network-sidebar__section-title">This computer</h3>
         <QuickAction label="View open ports" tool="open-ports" />
       </div>
+      {monitorDelete.dialog}
     </div>
   );
 }

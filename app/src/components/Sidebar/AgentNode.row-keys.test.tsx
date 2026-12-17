@@ -11,6 +11,7 @@ import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
+import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { AgentNode } from "./AgentNode";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import type { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
@@ -43,7 +44,11 @@ vi.mock("@/services/api", () => ({
   cancelConnectAgent: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), frontendError: vi.fn() }));
+vi.mock("@/utils/frontendLog", () => ({
+  frontendLog: vi.fn(),
+  frontendError: vi.fn(),
+  fireAndForget: vi.fn(),
+}));
 vi.mock("./AgentSetupDialog", () => ({ AgentSetupDialog: () => null }));
 vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null }));
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
@@ -277,6 +282,7 @@ describe("AgentNode — row action keys (#5181)", () => {
       await openWith(folderRow(), "Delete");
       expect(q("confirm-delete-dialog")?.textContent).toContain("Servers");
       act(() => q("confirm-delete-confirm")!.click());
+      await act(() => flushPendingDeletes());
       expect(deleteAgentFolder).toHaveBeenCalledWith(AGENT_ID, "f1");
     });
 
@@ -305,16 +311,18 @@ describe("AgentNode — row action keys (#5181)", () => {
       expect(document.activeElement).toBe(row);
     });
 
-    it("confirm deletes and moves focus to the next row", async () => {
+    it("confirm hides the row, moves focus to the next row and deletes it later", async () => {
       await render();
       await openWith(defRow("d1"), "Delete");
       act(() => q("confirm-delete-confirm")!.click());
-      expect(deleteAgentDef).toHaveBeenCalledWith(AGENT_ID, "d1");
-      // The region update lands asynchronously; focus follows once it has.
+      // The row goes at once (#7909); focus follows it.
       await vi.waitFor(() => {
         expect(defRow("d1")).toBeNull();
         expect(document.activeElement).toBe(defRow("d2"));
       });
+      expect(deleteAgentDef).not.toHaveBeenCalled();
+      await act(() => flushPendingDeletes());
+      expect(deleteAgentDef).toHaveBeenCalledWith(AGENT_ID, "d1");
     });
 
     // #5248: the focus rescue acts only for the removal it was started for.
@@ -325,48 +333,17 @@ describe("AgentNode — row action keys (#5181)", () => {
         expect(document.activeElement).toBe(document.body);
       }
 
-      it("a failed delete does not move focus later", async () => {
-        // The delete settles without removing the row (the store toasts the error).
+      it("a failed delete shows the row again and leaves focus where it is", async () => {
+        // The delete settles without removing it (the store toasts the error).
         deleteAgentDef.mockImplementation(() => Promise.resolve());
-        await render();
-        const row = defRow("d1");
-        await openWith(row, "Delete");
-        act(() => q("confirm-delete-confirm")!.click());
-        await settleFocus();
-        await settleFocus();
-        strand();
-        await settleFocus();
-        expect(defRow("d1")).toBe(row);
-        expect(document.activeElement).toBe(document.body);
-      });
-
-      it("focusing elsewhere cancels it", async () => {
-        let removeRow!: () => void;
-        deleteAgentDef.mockImplementation(
-          (_agentId, defId) =>
-            new Promise<void>((resolve) => {
-              removeRow = () => {
-                seed(DEFINITIONS.filter((d) => d.id !== defId));
-                resolve();
-              };
-            })
-        );
         await render();
         await openWith(defRow("d1"), "Delete");
         act(() => q("confirm-delete-confirm")!.click());
+        await vi.waitFor(() => expect(document.activeElement).toBe(defRow("d2")));
+        await act(() => flushPendingDeletes());
         await settleFocus();
-        const other = document.createElement("input");
-        document.body.appendChild(other);
-        try {
-          act(() => other.focus());
-          strand();
-          await act(async () => removeRow());
-          await settleFocus();
-          expect(defRow("d1")).toBeNull();
-          expect(document.activeElement).toBe(document.body);
-        } finally {
-          other.remove();
-        }
+        expect(defRow("d1")).not.toBeNull();
+        expect(document.activeElement).toBe(defRow("d2"));
       });
 
       it("an agent delete never lands on a header outside its list", async () => {

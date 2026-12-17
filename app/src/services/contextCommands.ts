@@ -3,6 +3,7 @@ import { showSidebarView } from "@/services/sidebarFocus";
 import { hasClosedTab } from "@/utils/closedTabStack";
 import { reopenLastClosedTab } from "@/utils/reopenTab";
 import { useAppStore, getActiveTab } from "@/store/appStore";
+import { collectWindowTabs } from "@/store/layoutHelpers";
 import {
   getActivePanelId,
   getLayoutRenderTree,
@@ -656,6 +657,12 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     unavailableReason: "Passwords are locked",
   },
   ...SERIAL_LINE_COMMANDS,
+  // The palette on its open tabs, from any panel or tab group (#7930).
+  "go-to-tab": {
+    isAvailable: () => collectWindowTabs(useAppStore.getState()).length > 0,
+    run: () => useAppStore.getState().openGoToTab(),
+    unavailableReason: "No tab open",
+  },
   "close-tab-group": {
     isAvailable: hasMultipleTabGroups,
     run: closeActiveTabGroup,

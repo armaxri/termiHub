@@ -1,5 +1,5 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { handleCommand } from "./mockBackend";
+import { handleCommand, setSessions } from "./mockBackend";
 
 mockWindows("main");
 mockIPC((cmd, args) => handleCommand(cmd, args as Record<string, unknown> | undefined), {
@@ -31,4 +31,5 @@ const { flushDebouncedWrites } = await import("../../../app/src/utils/debouncedW
   applyTheme,
   rememberSerialDevices,
   flushWrites: flushDebouncedWrites,
+  setSessions,
 };

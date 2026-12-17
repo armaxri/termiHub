@@ -66,12 +66,11 @@ export function remoteAgentDeleteMessage(
 }
 
 /**
- * Confirmation message for deleting a folder on a remote agent (#5158). The
- * agent moves the folder's connections to its top level.
+ * What goes with a folder deleted on a remote agent (#5158): the agent moves
+ * the folder's connections to its top level.
  */
-export function agentFolderDeleteMessage(name: string, connectionCount: number): string {
-  const base = `Delete folder “${name}” on this agent?`;
-  if (connectionCount === 0) return base;
+export function agentFolderDeleteDetails(connectionCount: number): string | null {
+  if (connectionCount === 0) return null;
   const noun = connectionCount === 1 ? "connection" : "connections";
-  return `${base} Its ${connectionCount} ${noun} will move to the agent's top level.`;
+  return `Its ${connectionCount} ${noun} will move to the agent's top level.`;
 }

@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from "react";
 import { open } from "@/services/nativeDialog";
-import { ChevronDown, FolderOpen, Info, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, Info, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import type { SettingsField, FieldType } from "@/types/schema";
 import { SshKeyActions } from "./SshKeyActions";
+import { BrowseButton, FilePathInput } from "./FilePathInput";
 import { KeyPathInput } from "@/components/Settings/KeyPathInput";
 import { listAgentDockerContainers, listDockerContainers } from "@/services/api";
 import type { DockerContainerInfo } from "@/services/api";
@@ -11,16 +12,7 @@ import {
   groupContainersByComposeProject,
 } from "./dockerContainerGroups";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import {
-  Button,
-  Field,
-  HelpTip,
-  Input,
-  NumberInput,
-  Select,
-  Toggle,
-  Tooltip,
-} from "@/components/ui";
+import { Button, Field, HelpTip, Input, NumberInput, Select, Toggle } from "@/components/ui";
 import { choiceHelp, schemaChoiceTopic } from "@/utils/choiceHelp";
 import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/utils/staleSelectValue";
 import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
@@ -1361,65 +1353,19 @@ function FilePathField({
     );
   }
 
-  const handleBrowse = async () => {
-    const isDirectory = fieldType.kind === "directory";
-    const selected = await open({
-      directory: isDirectory,
-      title: `Select ${field.label}`,
-    });
-    if (selected) {
-      onChange(selected as string);
-    }
-  };
-
   return (
-    <>
-      <div className="settings-form__file-row">
-        <Input
-          id={a11y.id}
-          type="text"
-          value={(value as string) ?? ""}
-          onChange={(e) => onChange(e.target.value || undefined)}
-          placeholder={field.placeholder}
-          aria-required={field.required || undefined}
-          aria-describedby={a11y.describedBy}
-          error={a11y.invalid}
-          data-testid={testIdBase}
-        />
-        <BrowseButton
-          label={fieldType.kind === "directory" ? "Choose folder…" : "Choose file…"}
-          onClick={handleBrowse}
-          testId={`${testIdBase}-browse`}
-        />
-      </div>
-    </>
-  );
-}
-
-/** Props of {@link BrowseButton}. */
-interface BrowseButtonProps {
-  /** What it picks, as its name and tooltip ("Choose folder…"). */
-  label: string;
-  onClick: () => void;
-  testId: string;
-}
-
-/**
- * The button beside a path input that opens the system picker (#6342): a
- * folder icon at the input's height, named by what it picks, not a bare "…".
- */
-function BrowseButton({ label, onClick, testId }: BrowseButtonProps) {
-  return (
-    <Tooltip content={label}>
-      <Button
-        variant="secondary"
-        iconOnly
-        icon={<FolderOpen size={ICON_SIZE.sm} />}
-        aria-label={label}
-        onClick={onClick}
-        data-testid={testId}
-      />
-    </Tooltip>
+    <FilePathInput
+      id={a11y.id}
+      value={(value as string) ?? ""}
+      onChange={onChange}
+      placeholder={field.placeholder}
+      directory={fieldType.kind === "directory"}
+      browseTitle={`Select ${field.label}`}
+      testId={testIdBase}
+      required={field.required}
+      aria-describedby={a11y.describedBy}
+      invalid={a11y.invalid}
+    />
   );
 }
 
