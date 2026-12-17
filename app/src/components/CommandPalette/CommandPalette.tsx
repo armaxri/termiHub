@@ -1,9 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, Search, Plus } from "lucide-react";
 import { collectLiveTabs, useAppStore } from "@/store/appStore";
-import { useComboboxListNav } from "@/hooks/useComboboxListNav";
-import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
-import { isImeComposing } from "@/utils/imeComposition";
 import { Modal, Input, EmptyState, Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./CommandPalette.css";
@@ -11,6 +8,8 @@ import { useOpenTabStatus } from "./useOpenTabStatus";
 import { paletteRecents } from "./paletteRecents";
 import { usePaletteEntries } from "./usePaletteEntries";
 import { usePaletteActivate } from "./usePaletteActivate";
+import { usePaletteFallbacks } from "./usePaletteFallbacks";
+import { usePaletteKeyboard } from "./usePaletteKeyboard";
 import { emptyQuerySections, searchSections } from "./paletteRanking";
 import { PaletteOption } from "./PaletteOption";
 import type { PaletteTrailContext } from "./PaletteOptionTrail";
@@ -18,7 +17,6 @@ import {
   LIST_ID,
   PICKERS,
   disabledReason,
-  opensAnotherSession,
   type PaletteEntry,
   type PaletteMode,
   type PaletteSection,
@@ -53,8 +51,6 @@ export function CommandPalette(): React.ReactElement {
   const anyTerminal = useAppStore((s) =>
     collectLiveTabs(s).some((tab) => tab.contentType === "terminal")
   );
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
-  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const tabStatusOf = useOpenTabStatus();
   const startPicker = useAppStore((s) => s.commandPalettePicker);
 
@@ -92,88 +88,17 @@ export function CommandPalette(): React.ReactElement {
     }
   }, [open, startPicker]);
 
-  // Nothing matches: offer the Settings search for what was typed (#6675).
-  const searchSettings = useCallback(() => {
-    setOpen(false);
-    openSettingsTab({ search: query.trim() });
-  }, [openSettingsTab, query, setOpen]);
-  const offerSettingsSearch = mode === "root" && query.trim() !== "";
-
-  // Nothing matches and the search reads as a host: offer a new connection to
-  // it, with the editor filled in (#6685).
-  const hostQuery = useMemo(
-    () => (offerSettingsSearch ? parseHostQuery(query) : null),
-    [offerSettingsSearch, query]
-  );
-  const offerNewConnection = hostQuery !== null;
-  const newConnection = useCallback(() => {
-    if (!hostQuery) return;
-    setOpen(false);
-    openConnectionEditorTab("new", null, undefined, hostQueryConfig(hostQuery));
-  }, [hostQuery, openConnectionEditorTab, setOpen]);
-
-  // Backspace on an empty sub-picker query returns to the root list.
-  const handleUnhandledKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
-      if (event.key === "Backspace" && mode !== "root" && query === "") {
-        event.preventDefault();
-        setMode("root");
-      }
-    },
-    [mode, query]
-  );
-
-  const nav = useComboboxListNav({
-    items: results,
-    onSelect: activate,
-    // Opening the palette, switching sub-picker and a new query each re-target
-    // the top hit. `open` and `mode` never contain ":", so the key is unambiguous.
-    resetKey: `${open}:${mode}:${query}`,
-    listId: LIST_ID,
-    homeEnd: true,
-    onUnhandledKeyDown: handleUnhandledKeyDown,
+  const fallbacks = usePaletteFallbacks(mode, query);
+  const { offerSettingsSearch, offerNewConnection, searchSettings, newConnection } = fallbacks;
+  const { nav, handleInputKeyDown } = usePaletteKeyboard({
+    open,
+    mode,
+    query,
+    setMode,
+    results,
+    activate,
+    fallbacks,
   });
-
-  // Enter with no match takes the one way on: search Settings (#6675).
-  const { onKeyDown: navKeyDown } = nav.inputProps;
-  const { activeItem } = nav;
-  const handleInputKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      // Alt+Enter on a connection that is open opens another session (#7930).
-      if (
-        event.key === "Enter" &&
-        event.altKey &&
-        !isImeComposing(event) &&
-        opensAnotherSession(activeItem)
-      ) {
-        event.preventDefault();
-        activate(activeItem, { newSession: true });
-        return;
-      }
-      if (
-        event.key === "Enter" &&
-        !isImeComposing(event) &&
-        results.length === 0 &&
-        offerSettingsSearch
-      ) {
-        event.preventDefault();
-        if (offerNewConnection) newConnection();
-        else searchSettings();
-        return;
-      }
-      navKeyDown(event);
-    },
-    [
-      navKeyDown,
-      activeItem,
-      activate,
-      results.length,
-      offerSettingsSearch,
-      searchSettings,
-      offerNewConnection,
-      newConnection,
-    ]
-  );
 
   // Arrowing onto an entry that does nothing says why (#6478).
   const activeEntry = nav.activeIndex >= 0 ? results[nav.activeIndex] : undefined;
