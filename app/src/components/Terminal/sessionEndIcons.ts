@@ -1,4 +1,5 @@
-import { WifiOff, CheckCircle2, Unplug, SquareTerminal, Usb } from "lucide-react";
+import { WifiOff, CheckCircle2, Unplug, Usb } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { PaneNoticeTone } from "@/components/ui";
 import type { SessionEndKind } from "./dropCopy";
 
@@ -8,7 +9,7 @@ import type { SessionEndKind } from "./dropCopy";
  * link shows WifiOff, a process exit shows a terminal.
  */
 export const SESSION_END_ICONS: Record<SessionEndKind, typeof WifiOff> = {
-  exited: SquareTerminal,
+  exited: MEANING_ICONS.terminal,
   ended: CheckCircle2,
   user: Unplug,
   device: Usb,

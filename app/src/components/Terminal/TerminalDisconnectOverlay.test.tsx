@@ -26,7 +26,8 @@ const TAB = "tab-1";
 // Stub lucide-react icons used in the overlay
 vi.mock("lucide-react", () => ({
   RotateCcw: () => null,
-  SquareTerminal: () => null,
+  PanelBottom: () => null,
+  ChevronsRight: () => null,
   Usb: () => null,
   WifiOff: () => null,
   RefreshCw: () => null,

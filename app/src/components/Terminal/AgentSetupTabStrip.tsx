@@ -7,7 +7,7 @@ import {
   Plug,
   RefreshCw,
   RotateCcw,
-  SquareTerminal,
+  ScanSearch,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -168,7 +168,7 @@ const ICONS: Record<AgentSetupTabNotice["kind"], LucideIcon> = {
   installed: CheckCircle2,
   failed: AlertTriangle,
   cancelled: Ban,
-  checking: SquareTerminal,
+  checking: ScanSearch,
   unknown: CircleHelp,
 };
 

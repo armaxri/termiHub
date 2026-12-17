@@ -15,7 +15,8 @@ import {
 // Unplug + Plus).
 vi.mock("lucide-react", () => ({
   RotateCcw: () => null,
-  SquareTerminal: () => null,
+  PanelBottom: () => null,
+  ChevronsRight: () => null,
   Usb: () => null,
   WifiOff: () => null,
   RefreshCw: () => null,

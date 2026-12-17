@@ -1,0 +1,116 @@
+// @vitest-environment node
+/**
+ * One glyph, one meaning (#8078). A connection type's glyph is how a user
+ * tells an SSH row from a local one at a glance, so it must not also mean
+ * "terminal", "command" or "checking" elsewhere. This guard scans the app's
+ * production sources for lucide imports that resolve to a guarded
+ * connection-type glyph (aliases such as `TerminalSquare` included) and fails
+ * unless the file is listed for that type, i.e. it draws the glyph for the
+ * same type. Generic meanings take their glyph from `MEANING_ICONS`.
+ */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as lucide from "lucide-react";
+import { getConnectionTypeIconInfo } from "./connectionIcons";
+
+const SRC = fileURLToPath(new URL("..", import.meta.url));
+const TYPE_ICON_MAP = path.join("utils", "connectionIcons.tsx");
+
+/**
+ * Guarded types and the files allowed to draw their glyph directly, besides
+ * the type-icon map itself. Every entry draws the glyph for that same type.
+ */
+const ALLOWED: Record<string, string[]> = {
+  ssh: [],
+  serial: [
+    // Settings ▸ Serial, the agent's "New serial session", the serial status
+    // chip and the serial port quick picks: all mean a serial connection.
+    path.join("components", "Settings", "SettingsPanel.tsx"),
+    path.join("components", "Sidebar", "AgentNewSerialSessionItem.tsx"),
+    path.join("components", "StatusBar", "SessionChips.tsx"),
+    path.join("components", "Terminal", "SerialPortQuickPicks.tsx"),
+  ],
+  telnet: [],
+  // The spawn picker's container target is a Docker/Podman container.
+  docker: [path.join("components", "Spawn", "SpawnPicker.tsx")],
+  vnc: [],
+  rdp: [],
+};
+
+/** Production `.ts`/`.tsx` files under app/src, relative to it. */
+function productionSources(dir = SRC): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) {
+      if (name === "test" || name === "node_modules") continue;
+      out.push(...productionSources(full));
+    } else if (
+      /\.tsx?$/.test(name) &&
+      !/\.(test|spec)\.tsx?$/.test(name) &&
+      !/\.d\.ts$/.test(name)
+    ) {
+      out.push(path.relative(SRC, full));
+    }
+  }
+  return out;
+}
+
+const LUCIDE_IMPORT = /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*["']lucide-react["']/g;
+
+/** The lucide export names a source file imports. */
+function lucideImports(text: string): string[] {
+  const names: string[] = [];
+  for (const match of text.matchAll(LUCIDE_IMPORT)) {
+    for (const raw of match[1].split(",")) {
+      const name = raw
+        .trim()
+        .replace(/^type\s+/, "")
+        .split(/\s+as\s+/)[0];
+      if (name) names.push(name);
+    }
+  }
+  return names;
+}
+
+const LUCIDE = lucide as unknown as Record<string, unknown>;
+const SOURCES = productionSources().map((file) => ({
+  file,
+  imports: lucideImports(readFileSync(path.join(SRC, file), "utf8")),
+}));
+
+describe("connection-type glyphs mean their type only (#8078)", () => {
+  it("scans the sources and resolves every guarded type's glyph", () => {
+    expect(SOURCES.length).toBeGreaterThan(100);
+    expect(SOURCES.find((s) => s.file === TYPE_ICON_MAP)?.imports).toContain("SquareTerminal");
+    const unresolved = Object.keys(ALLOWED).filter((t) => !getConnectionTypeIconInfo(t).component);
+    expect(unresolved).toEqual([]);
+  });
+
+  it.each(Object.keys(ALLOWED))(
+    "only the type-icon map and %s's own surfaces import its glyph",
+    (type) => {
+      const glyph = getConnectionTypeIconInfo(type).component;
+      const allowed = new Set([TYPE_ICON_MAP, ...ALLOWED[type]]);
+      const offenders = SOURCES.filter(
+        ({ file, imports }) => !allowed.has(file) && imports.some((n) => LUCIDE[n] === glyph)
+      ).map(({ file }) => file);
+      // A generic meaning takes its glyph from MEANING_ICONS (utils/meaningIcons.ts).
+      expect(offenders).toEqual([]);
+    }
+  );
+
+  it("keeps the allowlist honest: every listed file still draws the glyph", () => {
+    const stale = Object.entries(ALLOWED).flatMap(([type, files]) => {
+      const glyph = getConnectionTypeIconInfo(type).component;
+      return files
+        .filter((file) => {
+          const source = SOURCES.find((s) => s.file === file);
+          return !source?.imports.some((n) => LUCIDE[n] === glyph);
+        })
+        .map((file) => `${type}: ${file}`);
+    });
+    expect(stale).toEqual([]);
+  });
+});

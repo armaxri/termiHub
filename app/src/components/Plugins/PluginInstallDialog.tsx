@@ -1,13 +1,6 @@
 import { useState } from "react";
-import {
-  Braces,
-  Cpu,
-  MonitorX,
-  Package,
-  PowerOff,
-  ShieldAlert,
-  SquareTerminal,
-} from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { Braces, Cpu, MonitorX, Package, PowerOff, ShieldAlert } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type {
@@ -443,7 +436,7 @@ export function PluginInstallDialog({
             className="plugin-install__banner plugin-install__banner--warning"
             data-testid="plugin-install-ends-sessions"
           >
-            <SquareTerminal className="plugin-install__banner-icon" aria-hidden="true" />
+            <MEANING_ICONS.terminal className="plugin-install__banner-icon" aria-hidden="true" />
             <div>
               <span className="plugin-install__banner-title">
                 {capitalize(gerund)} ends its {openSessionsText(openSessions)}

@@ -1,4 +1,5 @@
 import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
 import { announceSessionsOnOldSettings } from "@/store/savedConnectionSessions";
@@ -12,7 +13,6 @@ import { iconColorSchema, iconEmojiSchema } from "@/utils/connectionIconStyle";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import {
   PlugZap,
-  TerminalSquare,
   Palette,
   Settings,
   KeyRound,
@@ -224,7 +224,7 @@ const AGENT_DEF_CATEGORIES = [
 
 const EDITOR_ICONS: Record<EditorCategory, LucideIcon> = {
   connection: PlugZap,
-  terminal: TerminalSquare,
+  terminal: MEANING_ICONS.terminal,
   appearance: Palette,
   agent: Settings,
 };
@@ -2422,7 +2422,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           <Button
             variant="secondary"
             size="sm"
-            icon={<TerminalSquare size={ICON_SIZE.xs} aria-hidden />}
+            icon={<MEANING_ICONS.terminal size={ICON_SIZE.xs} aria-hidden />}
             onClick={() => setGitBashSetupOpen(true)}
             data-testid="connection-editor-git-bash-setup"
           >

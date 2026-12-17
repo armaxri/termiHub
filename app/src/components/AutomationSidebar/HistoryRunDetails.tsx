@@ -1,4 +1,5 @@
-import { Pencil, Play, SquareTerminal } from "lucide-react";
+import { Pencil, Play } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BreakableToken, Button } from "@/components/ui";
 import { useAutomationEditor } from "@/components/AutomationEditor";
 import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
@@ -159,7 +160,7 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
           <Button
             variant="ghost"
             size="sm"
-            icon={<SquareTerminal size={ICON_SIZE.xs} />}
+            icon={<MEANING_ICONS.terminal size={ICON_SIZE.xs} />}
             onClick={() => showTerminal(run.tabId ?? "")}
             data-testid={`automation-run-show-${run.id}`}
           >

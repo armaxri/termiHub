@@ -190,6 +190,26 @@ blocks to also answer to `data-reduce-motion` on `<html>`, and `usePrefersReduce
 same attribute. Essential spinners (`.motion-essential-spinner`, used by `Spinner`) stand still
 under reduced motion, beside a text label that carries the progress.
 
+## Icons
+
+One glyph means one thing. A connection type's glyph is how a user tells an SSH row from a local
+one at a glance, so it is drawn only for that type. `TYPE_ICONS` in `utils/connectionIcons.tsx`
+owns the type glyphs; a surface that shows a type draws `ConnectionIcon` or `ConnectionTypeIcon`.
+Generic meanings take their glyph from `MEANING_ICONS` in `utils/meaningIcons.ts`, never a direct
+import of a type's glyph.
+
+| Meaning                                                            | Glyph (lucide)                                   | Owner                    |
+| ------------------------------------------------------------------ | ------------------------------------------------ | ------------------------ |
+| SSH connection                                                     | `square-terminal`                                | `TYPE_ICONS.ssh`         |
+| Local shell connection                                             | `terminal` (`>_`)                                | `TYPE_ICONS.local`       |
+| Serial · Telnet · Docker                                           | `cable` · `router` · `container`                 | `TYPE_ICONS`             |
+| VNC · RDP · WSL · agent                                            | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`             |
+| A terminal: Settings ▸ Terminal, New/Show terminal, exited process | `panel-bottom`                                   | `MEANING_ICONS.terminal` |
+| A palette command without its own glyph                            | `chevrons-right`                                 | `MEANING_ICONS.command`  |
+
+`utils/meaningIcons.guard.test.ts` fails when a production file imports the SSH, serial, Telnet,
+Docker, VNC or RDP glyph outside the type map and that type's own surfaces.
+
 ## Token discipline
 
 `app/src/styles/tokenDiscipline.test.ts` fails the build when component CSS or TSX:
