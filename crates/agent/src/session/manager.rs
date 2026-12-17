@@ -866,7 +866,8 @@ pub const SESSION_TAKEN_OVER: &str = "Session was taken over by another desktop"
 pub const SESSION_HELD_BY_OTHER: &str = "Session is held by another desktop";
 
 /// How often a plain (non-takeover) adoption retries a recovery connect that was
-/// refused as "held by a live peer" before giving up (#3369). Another worker's
+/// refused as "held by a live peer" before giving up (#3369), and how often a
+/// listing retries an ownership probe answered `HeldByPeer` (#7827). Another worker's
 /// ownership probe ([`DaemonClient::probe_holder`]) briefly holds the daemon for
 /// a few milliseconds, so a single refusal is not proof another desktop owns it.
 const ADOPT_PEER_RETRIES: u32 = 3;
@@ -1643,13 +1644,20 @@ impl SessionManager {
             }
             (out, to_probe)
         };
-        for (snapshot, endpoint) in to_probe {
-            let holder = match self.probe_holder(&snapshot.id, &endpoint).await {
-                Ok(ProbeOutcome::HeldByPeer) => SessionHolder::Other,
-                _ => SessionHolder::Nobody,
-            };
-            out.push(HostSessionSnapshot { snapshot, holder });
-        }
+        // Probed concurrently: each may retry a refusal (#7827), and the
+        // retries of different sessions should not add up.
+        out.extend(
+            futures_util::future::join_all(to_probe.into_iter().map(
+                |(snapshot, endpoint)| async move {
+                    let holder = match self.listing_probe(&snapshot.id, &endpoint).await {
+                        Ok(ProbeOutcome::HeldByPeer) => SessionHolder::Other,
+                        _ => SessionHolder::Nobody,
+                    };
+                    HostSessionSnapshot { snapshot, holder }
+                },
+            ))
+            .await,
+        );
         out.extend(self.foreign_host_sessions().await);
         out
     }
@@ -1663,20 +1671,22 @@ impl SessionManager {
     async fn foreign_host_sessions(&self) -> Vec<HostSessionSnapshot> {
         let persisted = self.fresh_persisted_sessions().await;
         let held: HashSet<String> = self.sessions.lock().await.keys().cloned().collect();
-        let mut out = Vec::new();
-        for (id, session) in persisted {
-            if held.contains(&id) {
-                continue;
-            }
-            let Some(holder) = self.classify_persisted(&id, &session).await else {
-                continue;
-            };
-            out.push(HostSessionSnapshot {
-                snapshot: persisted_snapshot(&id, &session),
-                holder,
+        // Classified concurrently, like `list_host`'s own probes (#7827).
+        let classified = persisted
+            .into_iter()
+            .filter(|(id, _)| !held.contains(id))
+            .map(|(id, session)| async move {
+                let holder = self.classify_persisted(&id, &session).await?;
+                Some(HostSessionSnapshot {
+                    snapshot: persisted_snapshot(&id, &session),
+                    holder,
+                })
             });
-        }
-        out
+        futures_util::future::join_all(classified)
+            .await
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     /// Classify a persisted session this worker does not hold (#3369). Returns
@@ -1695,7 +1705,7 @@ impl SessionManager {
             self.forget_dead_session(id).await;
             return None;
         };
-        match self.probe_holder(id, endpoint).await {
+        match self.listing_probe(id, endpoint).await {
             Ok(ProbeOutcome::Free) => Some(SessionHolder::Nobody),
             Ok(ProbeOutcome::HeldByPeer) => Some(SessionHolder::Other),
             Err(e) => {
@@ -1720,6 +1730,24 @@ impl SessionManager {
         let lock = self.probe_lock(id);
         let _serialised = lock.lock().await;
         DaemonClient::probe_holder(id, endpoint).await
+    }
+
+    /// A listing's ownership probe (#7827): [`probe_holder`](Self::probe_holder),
+    /// retrying a `HeldByPeer` answer like a plain adoption does (see
+    /// [`ADOPT_PEER_RETRIES`]). The per-worker probe lock cannot serialise
+    /// another desktop's worker, whose own probe briefly holds the daemon, so
+    /// a single refusal is not proof another desktop owns the session.
+    async fn listing_probe(&self, id: &str, endpoint: &str) -> anyhow::Result<ProbeOutcome> {
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            match self.probe_holder(id, endpoint).await {
+                Ok(ProbeOutcome::HeldByPeer) if attempt < ADOPT_PEER_RETRIES => {
+                    tokio::time::sleep(ADOPT_PEER_RETRY_DELAY).await;
+                }
+                outcome => return outcome,
+            }
+        }
     }
 
     /// Reclaim a dead persisted session: its socket/relay/log files and its
@@ -4146,6 +4174,60 @@ mod tests {
                     );
                 }
             }
+        }
+
+        /// Listings from two **different** workers must not misread an
+        /// unattached session as held by another desktop (#7827). Two desktops
+        /// on one agent host list at the same moment; each worker's ownership
+        /// probe briefly holds the daemon, so the other worker's probe can be
+        /// refused. The per-worker probe lock (#6353) cannot serialise across
+        /// processes, so a listing retries that refusal like a plain adoption.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+        async fn concurrent_lists_from_two_workers_report_an_unattached_session_free() {
+            let id = unique("cross-worker-list");
+            let endpoint = crate::daemon::transport::session_endpoint(&id);
+            let _daemon = spawn_daemon(&endpoint).await;
+
+            // Two desktops' workers sharing one per-user state.json.
+            let tmp = tempfile::tempdir().unwrap();
+            let (a, _rx_a) = manager_with_session(tmp.path(), &id, &endpoint);
+            let (b, _rx_b) = manager_with_session(tmp.path(), &id, &endpoint);
+            let workers = [Arc::new(a), Arc::new(b)];
+
+            for round in 0..10 {
+                let hosts = futures_util::future::join_all(workers.iter().flat_map(|mgr| {
+                    (0..2).map(move |_| {
+                        let mgr = mgr.clone();
+                        async move { mgr.list_host().await }
+                    })
+                }))
+                .await;
+                for (i, listed) in hosts.iter().enumerate() {
+                    assert_eq!(
+                        holder_of(listed, &id),
+                        Some(SessionHolder::Nobody),
+                        "round {round}: concurrent list_host {i} misread the holder"
+                    );
+                }
+                let lists = futures_util::future::join_all(workers.iter().flat_map(|mgr| {
+                    (0..2).map(move |_| {
+                        let mgr = mgr.clone();
+                        async move { mgr.list().await }
+                    })
+                }))
+                .await;
+                for (i, listed) in lists.iter().enumerate() {
+                    assert!(
+                        listed.iter().any(|s| s.id == id),
+                        "round {round}: concurrent list {i} lost the unattached session"
+                    );
+                }
+            }
+            // Nobody adopted it on the way.
+            assert_eq!(
+                DaemonClient::probe_holder(&id, &endpoint).await.unwrap(),
+                ProbeOutcome::Free
+            );
         }
 
         /// `list_host` reports a session another desktop holds as `Other`; plain
