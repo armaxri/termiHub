@@ -190,8 +190,13 @@ export function TransferPane({
   const { reset } = list;
 
   // A new directory starts with the cursor on its first row, no selection and
-  // no filter.
+  // no filter. Only a real path change resets: StrictMode runs effects twice
+  // on mount, and a second reset would clear the seeded selection below after
+  // its once-only guard has already fired (#8011).
+  const resetPathRef = useRef<string | null>(null);
   useEffect(() => {
+    if (resetPathRef.current === path) return;
+    resetPathRef.current = path;
     reset();
     setFilterQuery("");
   }, [path, reset]);
