@@ -4,6 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import type { SshConfigImportConnection } from "@/types/connection";
 import { SshConnectionImportDialog } from "./SshConnectionImportDialog";
 import { importSshConfigConnections } from "@/services/api";
+import { checkA11y } from "@/test/axe";
 
 vi.mock("@/services/api", () => ({
   importSshConfigConnections: vi.fn(),
@@ -137,5 +138,79 @@ describe("SshConnectionImportDialog", () => {
     await flush();
     const warnings = document.querySelector('[data-testid="ssh-config-import-warnings-multi"]');
     expect(warnings?.textContent).toContain("Only the first IdentityFile is used");
+  });
+
+  describe("a ProxyCommand host (#7820)", () => {
+    const PROXIED: SshConfigImportConnection = {
+      name: "corp",
+      host: "corp.internal",
+      port: 22,
+      username: "alice",
+      authMethod: "agent",
+      proxyJump: [],
+      proxyCommand: "ssh -W %h:%p gateway",
+      warnings: [
+        {
+          directive: "ProxyCommand",
+          message: "ProxyCommand isn't supported. Imported, it connects directly.",
+        },
+      ],
+    };
+
+    function renderProxied(onImport = vi.fn(), onOpenChange = vi.fn()) {
+      mockedImport.mockResolvedValue([PROXIED]);
+      render(<SshConnectionImportDialog open onOpenChange={onOpenChange} onImport={onImport} />);
+      return { onImport, onOpenChange };
+    }
+
+    function byTestId(testid: string): HTMLElement | null {
+      return document.querySelector(`[data-testid="${testid}"]`);
+    }
+
+    function idText(el: Element | null, attr: string): string {
+      const ids = el?.getAttribute(attr)?.split(/\s+/).filter(Boolean) ?? [];
+      return ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+    }
+
+    it("tags the row with Connects directly", async () => {
+      renderProxied();
+      await flush();
+      expect(byTestId("ssh-connection-import-direct-corp")?.textContent).toBe("Connects directly");
+    });
+
+    it("asks before taking the host, and imports it on Import anyway", async () => {
+      const { onImport, onOpenChange } = renderProxied();
+      await flush();
+      act(() => byTestId("ssh-connection-import-host-corp")!.click());
+      expect(onImport).not.toHaveBeenCalled();
+      const confirm = byTestId("ssh-connection-import-proxy-confirm");
+      expect(confirm?.textContent).toContain("Import anyway");
+      expect(document.body.textContent).toContain("ssh -W %h:%p gateway");
+
+      act(() => confirm!.click());
+      await flush();
+      expect(onImport).toHaveBeenCalledWith(PROXIED);
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it("imports nothing when the question is cancelled", async () => {
+      const { onImport } = renderProxied();
+      await flush();
+      act(() => byTestId("ssh-connection-import-host-corp")!.click());
+      act(() => byTestId("ssh-connection-import-proxy-cancel")!.click());
+      await flush();
+      expect(onImport).not.toHaveBeenCalled();
+      expect(byTestId("ssh-connection-import-proxy-confirm")).toBeNull();
+    });
+
+    it("names the row by host and describes it by its warnings, without a list", async () => {
+      renderProxied();
+      await flush();
+      const row = byTestId("ssh-connection-import-host-corp");
+      expect(idText(row, "aria-labelledby")).toBe("corp alice@corp.internal Connects directly");
+      expect(idText(row, "aria-describedby")).toContain("ProxyCommand isn't supported");
+      expect(row?.querySelector("ul, ol, li")).toBeNull();
+      expect(await checkA11y()).toHaveNoViolations();
+    });
   });
 });

@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import { FileDown, Server, AlertTriangle } from "lucide-react";
-import { Modal, EmptyState } from "@/components/ui";
+import { useEffect, useId, useState } from "react";
+import { FileDown, Server, AlertTriangle, TriangleAlert } from "lucide-react";
+import { Chip, ConfirmDialog, Modal, EmptyState } from "@/components/ui";
 import type { JumpHostConfig, SshConfigImportConnection } from "@/types/connection";
 import { importSshConfigConnections } from "@/services/api";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { SshConfigImportWarnings } from "./SshConfigImportWarnings";
+import { hasSshConfigImportWarnings, SshConfigImportWarnings } from "./SshConfigImportWarnings";
 import "./SshConfigImportDialog.css";
 
 interface SshConnectionImportDialogProps {
@@ -42,6 +42,11 @@ function chainSuffix(hops: JumpHostConfig[]): string {
  * editor's SSH fields (name, host, user, port, key, and any jump-host chain) for
  * the user to review and edit before saving, then closes.
  *
+ * A host with a `ProxyCommand` carries a visible "Connects directly" tag, and
+ * picking it asks first (#7820): imported, it connects directly instead of
+ * through the command. Each row button is named by the host and its target and
+ * described by its warnings (`aria-describedby`).
+ *
  * A missing / empty / unparseable config yields a friendly empty state, never
  * an error toast — the backend already degrades those cases to an empty list.
  */
@@ -51,11 +56,14 @@ export function SshConnectionImportDialog({
   onImport,
 }: SshConnectionImportDialogProps) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [pendingProxy, setPendingProxy] = useState<SshConfigImportConnection | null>(null);
+  const baseId = useId();
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     setState({ status: "loading" });
+    setPendingProxy(null);
     importSshConfigConnections()
       .then((connections) => {
         if (!cancelled) setState({ status: "ready", connections: connections ?? [] });
@@ -68,9 +76,21 @@ export function SshConnectionImportDialog({
     };
   }, [open]);
 
-  const handleSelect = (conn: SshConfigImportConnection) => {
+  const importHost = (conn: SshConfigImportConnection) => {
     onImport(conn);
     onOpenChange(false);
+  };
+
+  const handleSelect = (conn: SshConfigImportConnection) => {
+    // A ProxyCommand host would connect directly once imported: ask first.
+    if (conn.proxyCommand) setPendingProxy(conn);
+    else importHost(conn);
+  };
+
+  const handleConfirmProxy = () => {
+    const conn = pendingProxy;
+    setPendingProxy(null);
+    if (conn) importHost(conn);
   };
 
   return (
@@ -108,28 +128,75 @@ export function SshConnectionImportDialog({
 
       {state.status === "ready" && state.connections.length > 0 && (
         <ul className="ssh-config-import__list" data-testid="ssh-connection-import-list">
-          {state.connections.map((conn) => (
-            <li key={conn.name}>
-              <button
-                type="button"
-                className="ssh-config-import__row"
-                onClick={() => handleSelect(conn)}
-                data-testid={`ssh-connection-import-host-${conn.name}`}
-              >
-                <FileDown size={ICON_SIZE.sm} aria-hidden className="ssh-config-import__row-icon" />
-                <span className="ssh-config-import__row-text">
-                  <span className="ssh-config-import__row-name">{conn.name}</span>
-                  <span className="ssh-config-import__row-chain">
-                    {targetSummary(conn)}
-                    {chainSuffix(conn.proxyJump)}
+          {state.connections.map((conn, index) => {
+            const rowId = `${baseId}-row-${index}`;
+            const labelledBy = [
+              `${rowId}-name`,
+              `${rowId}-target`,
+              conn.proxyCommand ? `${rowId}-direct` : null,
+            ]
+              .filter(Boolean)
+              .join(" ");
+            return (
+              <li key={conn.name}>
+                <button
+                  type="button"
+                  className="ssh-config-import__row"
+                  onClick={() => handleSelect(conn)}
+                  aria-labelledby={labelledBy}
+                  aria-describedby={
+                    hasSshConfigImportWarnings(conn) ? `${rowId}-warnings` : undefined
+                  }
+                  data-testid={`ssh-connection-import-host-${conn.name}`}
+                >
+                  <FileDown
+                    size={ICON_SIZE.sm}
+                    aria-hidden
+                    className="ssh-config-import__row-icon"
+                  />
+                  <span className="ssh-config-import__row-text">
+                    <span className="ssh-config-import__row-head">
+                      <span id={`${rowId}-name`} className="ssh-config-import__row-name">
+                        {conn.name}
+                      </span>
+                      {conn.proxyCommand && (
+                        <span id={`${rowId}-direct`}>
+                          <Chip
+                            label="Connects directly"
+                            icon={<TriangleAlert size={ICON_SIZE.xs} />}
+                            data-testid={`ssh-connection-import-direct-${conn.name}`}
+                          />
+                        </span>
+                      )}
+                    </span>
+                    <span id={`${rowId}-target`} className="ssh-config-import__row-chain">
+                      {targetSummary(conn)}
+                      {chainSuffix(conn.proxyJump)}
+                    </span>
+                    <SshConfigImportWarnings connection={conn} id={`${rowId}-warnings`} />
                   </span>
-                  <SshConfigImportWarnings connection={conn} />
-                </span>
-              </button>
-            </li>
-          ))}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={pendingProxy !== null}
+        title="Import a ProxyCommand host?"
+        variant="warn"
+        message={
+          pendingProxy
+            ? `“${pendingProxy.name}” uses ProxyCommand (${pendingProxy.proxyCommand}). termiHub can't run it, so the imported connection goes directly to ${pendingProxy.host}, not through the proxy. Import anyway?`
+            : ""
+        }
+        confirmLabel="Import anyway"
+        confirmVariant="primary"
+        testIdBase="ssh-connection-import-proxy"
+        onConfirm={handleConfirmProxy}
+        onCancel={() => setPendingProxy(null)}
+      />
     </Modal>
   );
 }

@@ -8,6 +8,7 @@ import type {
 } from "@/types/connection";
 import { BulkSshImportDialog } from "./BulkSshImportDialog";
 import { importSshConfigConnections } from "@/services/api";
+import { checkA11y } from "@/test/axe";
 
 vi.mock("@/services/api", () => ({
   importSshConfigConnections: vi.fn(),
@@ -375,6 +376,100 @@ describe("BulkSshImportDialog", () => {
       click("bulk-ssh-import");
       const built = onImport.mock.calls[0][0] as SavedConnection[];
       expect(built.map((c) => c.name).sort()).toEqual(["corp", "db", "web"]);
+    });
+
+    /** Text of every element named in `el`'s `aria-describedby`, in order. */
+    function description(el: Element | null): string {
+      const ids = el?.getAttribute("aria-describedby")?.split(/\s+/).filter(Boolean) ?? [];
+      return ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+    }
+
+    it("says why the ProxyCommand host is not selected (#7820)", async () => {
+      renderWarned();
+      await flush();
+      expect(text("bulk-ssh-import-held-back")).toContain(
+        "1 host uses ProxyCommand and is not selected: termiHub would connect to it directly, not through the proxy."
+      );
+      // The select-all box points at the reason.
+      const selectAll = document.querySelector('[data-testid="bulk-ssh-import-select-all"]');
+      expect(description(selectAll)).toContain("uses ProxyCommand and is not selected");
+
+      // Ticked on purpose, the line goes and the summary says it connects directly.
+      click("bulk-ssh-import-check-corp");
+      expect(document.querySelector('[data-testid="bulk-ssh-import-held-back"]')).toBeNull();
+      expect(text("bulk-ssh-import-summary")).toBe(
+        "Adds 3 hosts (1 will connect directly, without its ProxyCommand)."
+      );
+    });
+
+    it("shows no held-back line for a config without ProxyCommand hosts", async () => {
+      mockedImport.mockResolvedValue(CONNECTIONS);
+      render(
+        <BulkSshImportDialog
+          open
+          onOpenChange={() => {}}
+          folders={FOLDERS}
+          existingConnections={[]}
+          onImport={() => {}}
+        />
+      );
+      await flush();
+      expect(document.querySelector('[data-testid="bulk-ssh-import-held-back"]')).toBeNull();
+      expect(
+        document
+          .querySelector('[data-testid="bulk-ssh-import-select-all"]')
+          ?.getAttribute("aria-describedby")
+      ).toBeNull();
+    });
+
+    it("Select all leaves a ProxyCommand host unticked (#7820)", async () => {
+      renderWarned();
+      await flush();
+      const selectAll = document.querySelector('[data-testid="bulk-ssh-import-select-all"]');
+      // Every non-ProxyCommand host is selected, so select-all reads checked.
+      expect(selectAll?.getAttribute("aria-checked")).toBe("true");
+
+      click("bulk-ssh-import-select-all"); // clear
+      expect(text("bulk-ssh-import-summary")).toBe("Select the hosts to import.");
+      click("bulk-ssh-import-select-all"); // select all again
+      expect(
+        document
+          .querySelector('[data-testid="bulk-ssh-import-check-corp"]')
+          ?.getAttribute("aria-checked")
+      ).toBe("false");
+      expect(text("bulk-ssh-import")).toBe("Import 2");
+    });
+
+    it("keeps a ProxyCommand host ticked on purpose when selecting all", async () => {
+      renderWarned();
+      await flush();
+      click("bulk-ssh-import-select-all"); // clear
+      click("bulk-ssh-import-check-corp");
+      click("bulk-ssh-import-select-all"); // add the rest
+      expect(text("bulk-ssh-import")).toBe("Import 3");
+    });
+
+    it("makes the warnings the host checkbox's description (#7820)", async () => {
+      renderWarned();
+      await flush();
+      const check = document.querySelector('[data-testid="bulk-ssh-import-check-corp"]');
+      expect(check?.getAttribute("aria-label")).toBe("Select corp");
+      const desc = description(check);
+      expect(desc).toContain("alice@corp.internal");
+      expect(desc).toContain("ProxyCommand isn't supported");
+      expect(desc).toContain("HostKeyAlias corp-key isn't used.");
+      // A host without warnings is described by its target only.
+      const web = document.querySelector('[data-testid="bulk-ssh-import-check-web"]');
+      expect(description(web)).toBe("alice@web.internal:2022");
+    });
+
+    it("renders the warnings without a list inside the row label", async () => {
+      renderWarned();
+      await flush();
+      const row = document.querySelector('[data-testid="bulk-ssh-import-host-corp"]');
+      expect(row?.tagName).toBe("LABEL");
+      expect(row?.querySelector("ul, ol, li")).toBeNull();
+      expect(await checkA11y()).toHaveNoViolations();
     });
   });
 });
