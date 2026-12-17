@@ -203,35 +203,35 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
           {show("sessionHistoryEnabled") && (
             <SettingsField
               label="Clear session history"
-              layout="inline"
               hint="Remove all recorded sessions, including pinned entries."
-            >
-              <div className="settings-form__action-row" role="group">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={historyCount === 0}
-                  data-testid="settings-clear-session-history"
-                  onClick={() => {
-                    setSessionClearResult(null);
-                    setConfirmSessionClear(true);
-                  }}
-                >
-                  Clear all history
-                </Button>
-                <InlineStatus
-                  kind={sessionClearResult?.kind ?? "success"}
-                  message={sessionClearResult?.message ?? null}
-                  testId="settings-clear-session-history-status"
-                />
-                <ClearSessionHistoryDialog
-                  open={confirmSessionClear}
-                  onClose={closeSessionConfirm}
-                  onCleared={onSessionCleared}
-                  onError={onSessionClearError}
-                />
-              </div>
-            </SettingsField>
+              actions={
+                <>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={historyCount === 0}
+                    data-testid="settings-clear-session-history"
+                    onClick={() => {
+                      setSessionClearResult(null);
+                      setConfirmSessionClear(true);
+                    }}
+                  >
+                    Clear all history
+                  </Button>
+                  <InlineStatus
+                    kind={sessionClearResult?.kind ?? "success"}
+                    message={sessionClearResult?.message ?? null}
+                    testId="settings-clear-session-history-status"
+                  />
+                  <ClearSessionHistoryDialog
+                    open={confirmSessionClear}
+                    onClose={closeSessionConfirm}
+                    onCleared={onSessionCleared}
+                    onError={onSessionClearError}
+                  />
+                </>
+              }
+            />
           )}
         </div>
       )}
@@ -269,35 +269,35 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
 
           <SettingsField
             label="Clear network tool history"
-            layout="inline"
             hint="Remove every recorded network tool run and HTTP monitor check."
-          >
-            <div className="settings-form__action-row" role="group">
-              <Button
-                variant="secondary"
-                size="sm"
-                data-testid="settings-clear-network-tool-history"
-                onClick={() => {
-                  setNetworkClearResult(null);
-                  setConfirmNetworkClear(true);
-                }}
-              >
-                Clear network tool history
-              </Button>
-              <InlineStatus
-                kind={networkClearResult?.kind ?? "success"}
-                message={networkClearResult?.message ?? null}
-                testId="settings-clear-network-tool-history-status"
-              />
-              <ClearNetworkToolHistoryDialog
-                open={confirmNetworkClear}
-                testIdBase="settings-clear-network-tool-history-confirm"
-                onClose={closeNetworkConfirm}
-                onCleared={onNetworkCleared}
-                onError={onNetworkClearError}
-              />
-            </div>
-          </SettingsField>
+            actions={
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="settings-clear-network-tool-history"
+                  onClick={() => {
+                    setNetworkClearResult(null);
+                    setConfirmNetworkClear(true);
+                  }}
+                >
+                  Clear network tool history
+                </Button>
+                <InlineStatus
+                  kind={networkClearResult?.kind ?? "success"}
+                  message={networkClearResult?.message ?? null}
+                  testId="settings-clear-network-tool-history-status"
+                />
+                <ClearNetworkToolHistoryDialog
+                  open={confirmNetworkClear}
+                  testIdBase="settings-clear-network-tool-history-confirm"
+                  onClose={closeNetworkConfirm}
+                  onCleared={onNetworkCleared}
+                  onError={onNetworkClearError}
+                />
+              </>
+            }
+          />
         </div>
       )}
     </>
