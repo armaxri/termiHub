@@ -115,7 +115,10 @@ one list of every automation, run through `runAutomation`, which sends an automa
 types keystrokes to `playMacro` and every other one to `runWorkflow`. Its running markers come from
 the `workflow-run` region and `macroPlayback`, "Waiting for you" from `automationWaits`, its Failed
 marker from the run history (`automationRowInfo.summarizeRuns`: a run failed and nothing completed
-since), and "Cannot run" from `utils/runBlocked.ts`, which the palette and the run picker use too. A
+since), and "Cannot run" from `utils/runBlocked.ts`, which the palette and the run picker use too.
+A run state has one colour wherever it shows: the wait bar, the sidebar markers and lines and the
+tab badge name their state with `runToneClass` (`utils/automationRunTone.ts`) and paint with
+`var(--run-tone)`, which `styles/automationRunTone.css` alone maps from the state (#8062). A
 failed run's toast asks for the editor or the history through window events that
 `AutomationEditorHost` handles, as the stores must not import the views. `runAutomation` asks
 (`RunReplaceDialog`) before a run stops the one in progress, and an On connect trigger never does.
