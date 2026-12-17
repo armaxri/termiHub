@@ -207,7 +207,12 @@ function setClassifiedSpawnError(tabId: string, err: unknown): void {
   const parsed = parseBackendError(err);
   useAppStore
     .getState()
-    .setTerminalSpawnError(tabId, parsed.message, connectionErrorKindFromCode(parsed.code));
+    .setTerminalSpawnError(
+      tabId,
+      parsed.message,
+      connectionErrorKindFromCode(parsed.code),
+      parsed.refusedHostKey
+    );
 }
 
 /**

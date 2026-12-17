@@ -16,6 +16,7 @@
  */
 
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
+import type { RefusedHostKey } from "@/types/generated/RefusedHostKey";
 
 import { errorMessage } from "./errorMessage";
 
@@ -70,6 +71,22 @@ export interface ParsedBackendError {
   code?: string;
   /** The human-readable message with any code marker stripped. */
   message: string;
+  /**
+   * The host key a connect refused because known_hosts marks it revoked, from
+   * the envelope's `details` (#7859). Absent for every other error.
+   */
+  refusedHostKey?: RefusedHostKey;
+}
+
+/** The `details.refusedHostKey` of a structured envelope, when well-formed. */
+function refusedHostKeyOf(details: unknown): RefusedHostKey | undefined {
+  if (typeof details !== "object" || details === null) return undefined;
+  const key = (details as { refusedHostKey?: unknown }).refusedHostKey;
+  if (typeof key !== "object" || key === null) return undefined;
+  const { keyType, fingerprint } = key as Partial<Record<keyof RefusedHostKey, unknown>>;
+  return typeof keyType === "string" && typeof fingerprint === "string"
+    ? { keyType, fingerprint }
+    : undefined;
 }
 
 /**
@@ -103,7 +120,10 @@ function isStructuredBackendError(
  */
 export function parseBackendError(error: unknown): ParsedBackendError {
   if (isStructuredBackendError(error)) {
-    return { code: error.code, message: error.message };
+    const refusedHostKey = refusedHostKeyOf(error.details);
+    return refusedHostKey
+      ? { code: error.code, message: error.message, refusedHostKey }
+      : { code: error.code, message: error.message };
   }
   const raw = errorMessage(error);
   const match = raw.match(CODE_MARKER_RE);
