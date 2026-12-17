@@ -423,6 +423,11 @@ The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
 - **A remedy is a button** beside the reason, when it can be done now: Use 8081, Edit, Connect agent,
   Unlock, Edit connection, Retry now. The reason does not repeat it in words. Keep running, while a
   stop waits for the agent, is the row's run control (#6320).
+- **The fix is the button, not Retry.** When one remedy clears the error (Use 8081, Edit
+  connection, Edit, Choose connection, Unlock, Connect agent, Review key, Choose folder), it is the
+  one bordered button, in Retry's place, and Retry follows it as a quiet word. Only when nothing the
+  user changes helps (a timeout, a target that refuses) is Retry the button. The row, Activity and
+  Open connections show the same order (`serviceFix` in `app/src/utils/serviceModel.ts`, #7874).
 - **Red** is for what needs the user, **amber** for what moves or is in doubt, a grey ring for what
   waits by itself.
 - The run button is a filled square (Stop) or triangle (Start). Giving up waiting or starting is the
