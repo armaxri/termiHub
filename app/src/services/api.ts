@@ -1574,6 +1574,18 @@ export async function getDefaultShell(): Promise<string | null> {
   return await invoke<string | null>("get_default_shell");
 }
 
+/** Why a custom shell path cannot be started (#7896). */
+export type ShellPathProblem = "notFound" | "isDirectory" | "notExecutable";
+
+/**
+ * Check a custom shell path the way a local-shell connection's
+ * `customShellPath` is checked when it connects (#7896): `null` when it can
+ * be started, else why not.
+ */
+export async function checkCustomShellPath(path: string): Promise<ShellPathProblem | null> {
+  return await invoke<ShellPathProblem | null>("check_custom_shell_path", { path });
+}
+
 /** Get the status of the shared X server that termiHub manages or has adopted. */
 export async function xServerStatus(): Promise<XServerStatusReport> {
   return await invoke<XServerStatusReport>("x_server_status");
