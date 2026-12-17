@@ -63,7 +63,11 @@ export function BackupSectionRow({ section, choice, restorable, onChange }: Back
       <div className="backup-restore__body">
         {/* The select sits on its label's line; the explanation goes below (#6732). */}
         <div className="backup-restore__head">
-          <label htmlFor={id} className="backup-restore__label">
+          <label
+            htmlFor={id}
+            className="backup-restore__label"
+            data-disabled={!restorable || undefined}
+          >
             <span className="backup-restore__name">{section.label}</span>
             <span className="backup-restore__detail">
               {restorable ? sectionSummary(section) : section.message}

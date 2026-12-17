@@ -56,7 +56,11 @@ export function BackupCredentialsRow({
       <div className="backup-restore__body">
         {/* The controls sit on the label's line; the explanation goes below (#6732). */}
         <div className="backup-restore__head">
-          <label htmlFor="backup-restore-credentials" className="backup-restore__label">
+          <label
+            htmlFor="backup-restore-credentials"
+            className="backup-restore__label"
+            data-disabled={!credentials.available || undefined}
+          >
             <span className="backup-restore__name">Credentials</span>
             <span
               className="backup-restore__detail"
