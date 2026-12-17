@@ -101,6 +101,46 @@ pub fn fs_path(path: &str) -> std::io::Result<PathBuf> {
     decode_raw_address(path).unwrap_or_else(|| Ok(PathBuf::from(path)))
 }
 
+/// The bytes a raw address names, without asking the local OS (`None` when
+/// `path` is not a raw address or does not decode). Pure, so a desktop on any
+/// OS can build the address of a sibling on a Unix agent (#7842).
+pub fn raw_bytes(path: &str) -> Option<Vec<u8>> {
+    decode_bytes(path.strip_prefix(RAW_PATH_PREFIX)?)
+}
+
+/// The address of a path given as bytes (#7842): the text itself when the
+/// bytes are valid UTF-8, else their raw address. Every layer that builds a
+/// path from bytes uses this, so one location always has one spelling: a raw
+/// folder's child is `raw parent bytes + b"/" + child bytes`, and the parent
+/// of a raw path whose undecodable part is gone is a plain text path again.
+pub fn address_of_bytes(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_string(),
+        Err(_) => raw_address(&encode_bytes(bytes)),
+    }
+}
+
+/// The address of a local path (#7842): its text when it is valid UTF-8,
+/// else its raw address. What a walk hands on for each path it found, so a
+/// later step opens that path and never its lossy twin.
+#[cfg(unix)]
+pub fn address_of(path: &Path) -> String {
+    use std::os::unix::ffi::OsStrExt;
+    address_of_bytes(path.as_os_str().as_bytes())
+}
+
+/// Off Unix a path is UTF-16 and has no raw address (see the module docs).
+#[cfg(not(unix))]
+pub fn address_of(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// Rewrite the bytes of the raw address `path` with `edit` and give the
+/// address of the result (`None` when `path` is not a raw address). Pure.
+pub fn map_raw_bytes(path: &str, edit: impl FnOnce(&[u8]) -> Vec<u8>) -> Option<String> {
+    raw_bytes(path).map(|bytes| address_of_bytes(&edit(&bytes)))
+}
+
 /// `path` for a message: a raw address as its lossy decode, so an error
 /// names the file the way the listing shows it.
 pub fn display_path(path: &str) -> Cow<'_, str> {
@@ -173,6 +213,46 @@ mod tests {
         let address = raw_address(&encode_bytes(b"/tmp/a\0b"));
         assert!(fs_path(&address).is_err());
         assert!(fs_path(&raw_address("")).is_err());
+    }
+
+    #[test]
+    fn an_address_of_bytes_is_text_when_it_decodes() {
+        assert_eq!(address_of_bytes(b"/home/me/a.txt"), "/home/me/a.txt");
+        let raw = address_of_bytes(b"/home/caf\xE9/a.txt");
+        assert!(is_raw_address(&raw));
+        assert_eq!(
+            raw_bytes(&raw).as_deref(),
+            Some(&b"/home/caf\xE9/a.txt"[..])
+        );
+        assert_eq!(raw_bytes("/home/me/a.txt"), None);
+    }
+
+    #[test]
+    fn a_child_of_a_raw_folder_round_trips_to_its_parent() {
+        let folder = address_of_bytes(b"/srv/caf\xE9");
+        let child = map_raw_bytes(&folder, |b| [b, &b"/notes.txt"[..]].concat()).expect("raw");
+        assert_eq!(
+            raw_bytes(&child).as_deref(),
+            Some(&b"/srv/caf\xE9/notes.txt"[..])
+        );
+        let parent = map_raw_bytes(&child, |b| {
+            let at = b.iter().rposition(|&c| c == b'/').expect("slash");
+            b[..at].to_vec()
+        });
+        assert_eq!(parent.as_deref(), Some(folder.as_str()));
+        // Once the undecodable part is gone the parent is plain text again.
+        let grand = map_raw_bytes(&folder, |b| b[..4].to_vec());
+        assert_eq!(grand.as_deref(), Some("/srv"));
+        assert_eq!(map_raw_bytes("/srv/a", |b| b.to_vec()), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_address_of_a_local_path_is_its_raw_address_only_when_needed() {
+        use std::os::unix::ffi::OsStrExt;
+        let raw = Path::new(std::ffi::OsStr::from_bytes(b"/tmp/caf\xE9"));
+        assert_eq!(fs_path(&address_of(raw)).unwrap(), raw);
+        assert_eq!(address_of(Path::new("/tmp/cafe")), "/tmp/cafe");
     }
 
     #[cfg(not(unix))]
