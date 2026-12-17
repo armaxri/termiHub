@@ -17,6 +17,8 @@ import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarn
 import { TooltipProvider } from "@/components/ui";
 import type { SavedConnection, ConnectionFolder, RemoteAgentDefinition } from "@/types/connection";
 import { flushAsync } from "@/test/flushAsync";
+import { installFocusRecovery } from "@/services/focusRecovery";
+import { installClock, type TimerHandle } from "@/utils/clock";
 
 const captured = vi.hoisted(() => ({
   onDragStart: null as ((event: DragStartEvent) => void) | null,
@@ -166,5 +168,51 @@ describe("ConnectionList — focus after a drop (#7991)", () => {
 
     expect(q("connection-item-c1")).toBeNull();
     expect(document.activeElement).toBe(q("connection-item-c2"));
+  });
+
+  it("wins over focus recovery, which would send focus to the activity bar", async () => {
+    // The app's layout: the tree in the sidebar, its view's activity-bar item.
+    const nav = document.createElement("nav");
+    nav.className = "activity-bar";
+    const item = document.createElement("button");
+    item.setAttribute("data-view", "connections");
+    nav.appendChild(item);
+    document.body.appendChild(nav);
+    const aside = document.createElement("aside");
+    aside.className = "sidebar";
+    aside.setAttribute("data-view", "connections");
+    document.body.appendChild(aside);
+    aside.appendChild(container);
+    // Focus recovery runs after the next frame plus a task: both deferred to
+    // the event loop's check phase, which flushAsync waits for.
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      setImmediate(() => cb(0));
+      return 1;
+    });
+    // Longer timers (the drop's watch window) never fire within the test.
+    const restoreClock = installClock({
+      setTimeout: (cb, ms) =>
+        (ms ? undefined : setImmediate(cb as () => void)) as unknown as TimerHandle,
+      clearTimeout: () => {},
+    });
+    const uninstall = installFocusRecovery();
+    try {
+      const c1 = makeConnection("c1", null);
+      await mount([makeFolder("f1", false)], [c1]);
+      act(() => q("connection-item-c1")!.focus());
+
+      await dropOnFolder(c1, "f1");
+      // Let focus recovery's frame and task run.
+      await flushAsync();
+      await flushAsync();
+
+      expect(document.activeElement).toBe(q("folder-toggle-f1"));
+    } finally {
+      uninstall();
+      restoreClock();
+      vi.unstubAllGlobals();
+      nav.remove();
+      aside.remove();
+    }
   });
 });
