@@ -1,0 +1,195 @@
+/**
+ * The one item list of a terminal tab's menus (#7928): which session action an
+ * ended, dropped or failed session offers, and the tab menu built from it.
+ */
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { StripTab, type StripTabActions } from "./StripTab";
+import { sessionMenuActionFor, type SessionMenuAction } from "./terminalTabMenuItems";
+import { TooltipProvider } from "@/components/ui";
+import type { TerminalTab } from "@/types/terminal";
+import type { TabStatus } from "@/utils/tabStatus";
+
+vi.mock("@dnd-kit/sortable", () => ({
+  useSortable: () => ({
+    attributes: {},
+    listeners: {},
+    setNodeRef: () => {},
+    transform: null,
+    transition: undefined,
+    isDragging: false,
+  }),
+}));
+
+const LOCAL = { type: "local", config: {} } as TerminalTab["config"];
+const SSH = {
+  type: "ssh",
+  config: { host: "h", port: 22, username: "u" },
+} as TerminalTab["config"];
+
+function makeTab(config: TerminalTab["config"] = LOCAL): TerminalTab {
+  return {
+    id: "t1",
+    sessionId: "sess-1",
+    title: "bash",
+    connectionType: config.type,
+    contentType: "terminal",
+    config,
+    panelId: "panel-1",
+    isActive: true,
+  };
+}
+
+describe("sessionMenuActionFor (#7928)", () => {
+  const cases: Array<
+    [string, TerminalTab["config"], TabStatus | undefined, SessionMenuAction | null]
+  > = [
+    ["live ssh", SSH, "connected", null],
+    ["connecting ssh", SSH, "connecting", null],
+    ["starting local", LOCAL, "starting", null],
+    ["evicted ssh", SSH, "evicted", null],
+    ["dropped ssh", SSH, "disconnected", "reconnect"],
+    ["failed ssh", SSH, "failed", "reconnect"],
+    ["ended ssh shell", SSH, "exited", "reconnect"],
+    ["exited local shell", LOCAL, "exited", "restart"],
+    ["ended local shell", LOCAL, "disconnected", "restart"],
+    ["local shell that failed to start", LOCAL, "failed", "restart"],
+  ];
+  it.each(cases)("%s", (_name, config, status, expected) => {
+    expect(sessionMenuActionFor(makeTab(config), status)).toBe(expected);
+  });
+
+  it("offers a new shell for a session that could not be recovered (#2512)", () => {
+    expect(sessionMenuActionFor(makeTab(SSH), "disconnected", true)).toBe("new-shell");
+  });
+
+  it("offers nothing on a tab that is not a terminal", () => {
+    const tab = { ...makeTab(SSH), contentType: "settings" as const };
+    expect(sessionMenuActionFor(tab, "disconnected")).toBeNull();
+  });
+});
+
+function makeActions(): StripTabActions {
+  const fn = () => vi.fn();
+  return {
+    activate: fn(),
+    keyboardActivate: fn(),
+    close: fn(),
+    clear: fn(),
+    save: fn(),
+    openInEditor: fn(),
+    copyToClipboard: fn(),
+    toggleHorizontalScrolling: fn(),
+    rename: fn(),
+    closeOthers: fn(),
+    closeToRight: fn(),
+    closeAll: fn(),
+    togglePinned: fn(),
+    setColor: fn(),
+    disconnect: fn(),
+    sessionAction: fn(),
+    contextMenuOpenChange: fn(),
+    moveToNewWindow: fn(),
+    moveToWindow: fn(),
+    moveBy: fn(),
+    moveToNewPanel: fn(),
+    moveToPanel: fn(),
+    stopRecording: fn(),
+    stopAutomation: fn(),
+    runAutomation: fn(),
+    focusOwningWindow: fn(),
+  };
+}
+
+let root: Root | null = null;
+const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+function renderStripTab(
+  tab: TerminalTab,
+  actions: StripTabActions,
+  state: { liveSession: boolean; sessionAction: SessionMenuAction | null }
+) {
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  act(() => {
+    root!.render(
+      <TooltipProvider delayDuration={0}>
+        <StripTab
+          tab={tab}
+          actions={actions}
+          index={0}
+          count={1}
+          pinnedCount={0}
+          liveSession={state.liveSession}
+          sessionAction={state.sessionAction}
+          horizontalScrolling={false}
+          isDirty={false}
+          windows={[]}
+          currentWindowLabel="main"
+          displayTitle={tab.title}
+          otherTitles=""
+          isBroadcast={false}
+          isRecording={false}
+          runningAutomation={null}
+          controlledByWindow={null}
+          moveTargets={[]}
+        />
+      </TooltipProvider>
+    );
+  });
+  act(() => {
+    q("tab-t1")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  });
+}
+
+/** The test ids of the open menu's items, in order. */
+function menuItemIds(): string[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="menu"] [data-testid]'))
+    .map((el) => el.dataset.testid ?? "")
+    .filter((id) => id.startsWith("tab-context-"));
+}
+
+afterEach(() => {
+  if (root) act(() => root!.unmount());
+  root = null;
+  document.body.innerHTML = "";
+});
+
+describe("the tab menu per session state (#7928)", () => {
+  it("a connected session offers End session / Disconnect and no session action", () => {
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    expect(q("tab-context-disconnect")!.textContent?.trim()).toBe("Disconnect");
+    expect(q("tab-context-session-action")).toBeNull();
+  });
+
+  it("a dropped session offers Reconnect first and hides Disconnect", () => {
+    const actions = makeActions();
+    renderStripTab(makeTab(SSH), actions, { liveSession: false, sessionAction: "reconnect" });
+    expect(menuItemIds()[0]).toBe("tab-context-session-action");
+    expect(q("tab-context-session-action")!.textContent?.trim()).toBe("Reconnect");
+    expect(q("tab-context-disconnect")).toBeNull();
+    act(() => q("tab-context-session-action")!.click());
+    expect(actions.sessionAction).toHaveBeenCalledWith("t1", "reconnect");
+  });
+
+  it("an exited local shell offers Restart", () => {
+    const actions = makeActions();
+    renderStripTab(makeTab(LOCAL), actions, { liveSession: false, sessionAction: "restart" });
+    expect(q("tab-context-session-action")!.textContent?.trim()).toBe("Restart");
+    act(() => q("tab-context-session-action")!.click());
+    expect(actions.sessionAction).toHaveBeenCalledWith("t1", "restart");
+  });
+
+  it("a session that could not be recovered offers Start new shell", () => {
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: false, sessionAction: "new-shell" });
+    expect(q("tab-context-session-action")!.textContent?.trim()).toBe("Start new shell");
+  });
+
+  it("words the items once: Rename, Save to file…, Set color…, with the clear key", () => {
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    expect(q("tab-context-rename")!.textContent?.trim()).toBe("Rename");
+    expect(q("tab-context-save")!.textContent?.trim()).toBe("Save to file…");
+    expect(q("tab-context-set-color")!.textContent?.trim()).toBe("Set color…");
+    expect(q("tab-context-clear")!.querySelector(".ui-menu__shortcut")).not.toBeNull();
+  });
+});

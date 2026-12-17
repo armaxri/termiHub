@@ -12,20 +12,11 @@ import {
   FolderUp,
   Puzzle,
   Columns2,
-  Eraser,
-  FileDown,
-  ClipboardCopy,
-  ArrowRightLeft,
-  Check,
-  FileSearch,
   AppWindow,
   Radio,
-  Play,
   LayoutGrid,
   Pin,
   ServerCrash,
-  CircleStop,
-  Unplug,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TerminalTab } from "@/types/terminal";
@@ -37,16 +28,12 @@ import { TabStatusMark } from "./TabStatusMark";
 import { STATUS_LABELS } from "./tabStatusIcons";
 // Re-exported for the tab list and the tests, which read them from here.
 export { STATUS_ICON, STATUS_LABELS } from "./tabStatusIcons";
-import { endSessionMenuLabel, isLocalProcessTab } from "./dropCopy";
 import {
   Tooltip,
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
-  MenuCheckboxItem,
   MenuItem,
-  MenuItemIndicator,
-  MenuSeparator,
 } from "@/components/ui";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { WindowInfo } from "@/types/window";
@@ -59,12 +46,12 @@ import { isUnencryptedSession } from "@/utils/unencryptedSession";
 import { UnencryptedBadge } from "@/components/UnencryptedBadge";
 import { tabTooltipTitle } from "@/utils/tabTitleTruncation";
 import { TabTitle } from "./TabTitle";
+import { TabManagementMove } from "./TabManagementMenu";
 import {
-  TabManagementClose,
-  TabManagementColor,
-  TabManagementMove,
-  TabManagementTop,
-} from "./TabManagementMenu";
+  TabMenuEntries,
+  terminalTabMenuItems,
+  type SessionMenuAction,
+} from "./terminalTabMenuItems";
 import { serviceTabLabel, useServiceTabState } from "./serviceTabState";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -142,6 +129,13 @@ interface TabProps {
    * hold a live session; when omitted, the "Disconnect" item is hidden.
    */
   onDisconnect?: () => void;
+  /**
+   * What the menu offers at the top for an ended, dropped or failed terminal
+   * session (#7928): Reconnect, Restart or Start new shell. `null` while live.
+   */
+  sessionAction?: SessionMenuAction | null;
+  /** Run {@link sessionAction}, as the session-end strip's button does. */
+  onSessionAction?: (action: SessionMenuAction) => void;
   /** Per-tab connection status; drives the status dot. `undefined` hides the dot. */
   status?: TabStatus;
   /**
@@ -245,6 +239,8 @@ export function Tab({
   onPin,
   onSetColor,
   onDisconnect,
+  sessionAction,
+  onSessionAction,
   status,
   statusLabel: statusLabelProp,
   isBroadcast,
@@ -543,104 +539,56 @@ export function Tab({
     </div>
   );
 
-  // Items above the move section: Rename for every kind that can be renamed
-  // (#7061), then a recording's or automation's Stop and a terminal's Disconnect.
-  const hasTopItems =
-    !!onRename ||
-    !!onPin ||
-    (isRecording && !!onStopRecording) ||
-    (!!runningAutomation && !!onStopAutomation) ||
-    (isTerminalTab && !!onRunAutomation) ||
-    (isTerminalTab && !!onDisconnect);
+  // One item list for every tab kind (#7061) and for both of a terminal's
+  // menus (#7928): the shared tab-management items around a terminal's own.
+  const menuEntries = terminalTabMenuItems({
+    config: tab.config,
+    sessionAction: isTerminalTab ? (sessionAction ?? null) : null,
+    onSessionAction,
+    onRename,
+    onPin,
+    pinned,
+    onStopRecording: isRecording ? onStopRecording : undefined,
+    onStopAutomation: runningAutomation ? onStopAutomation : undefined,
+    onRunAutomation: isTerminalTab && !runningAutomation ? onRunAutomation : undefined,
+    onEndSession: isTerminalTab ? onDisconnect : undefined,
+    moveSection: (
+      <TabManagementMove
+        onMoveLeft={onMoveLeft}
+        onMoveRight={onMoveRight}
+        onMoveToNewPanel={onMoveToNewPanel}
+        moveTargets={moveTargets}
+        onMoveToPanel={onMoveToPanel}
+        onMoveToNewWindow={onMoveToNewWindow}
+        onMoveToWindow={onMoveToWindow}
+        windows={windows}
+        currentWindowLabel={currentWindowLabel}
+      />
+    ),
+    ...(isTerminalTab
+      ? {
+          onSave: () => onSave?.(),
+          onOpenInEditor: () => onOpenInEditor?.(),
+          onCopyAll: () => onCopyToClipboard?.(),
+          onClear: () => onClear?.(),
+          horizontalScrolling,
+          onToggleHorizontalScrolling: () => onToggleHorizontalScrolling?.(),
+        }
+      : {}),
+    onSetColor,
+    focusWindowItem: focusOwningWindowItem || undefined,
+    onClose,
+    onCloseOthers,
+    onCloseToRight,
+    onCloseAll,
+    keepsPinned,
+  });
 
-  // One menu for every tab kind (#7061): the shared tab-management section
-  // (rename, move, colour, close) around a terminal's own items.
   return (
     <ContextMenuRoot onOpenChange={(open) => onContextMenuOpenChange?.(open)}>
       <ContextMenuTrigger asChild>{tabElement}</ContextMenuTrigger>
       <ContextMenuContent>
-        <TabManagementTop onRename={onRename} onPin={onPin} pinned={pinned} />
-        {isRecording && onStopRecording && (
-          <MenuItem onSelect={() => onStopRecording()} data-testid="tab-context-stop-recording">
-            <CircleStop size={ICON_SIZE.sm} /> Stop recording
-          </MenuItem>
-        )}
-        {runningAutomation && onStopAutomation && (
-          <MenuItem onSelect={() => onStopAutomation()} data-testid="tab-context-stop-automation">
-            <CircleStop size={ICON_SIZE.sm} /> Stop automation
-          </MenuItem>
-        )}
-        {/* Run into this terminal without making it active first (#7159). */}
-        {isTerminalTab && !runningAutomation && onRunAutomation && (
-          <MenuItem onSelect={() => onRunAutomation()} data-testid="tab-context-run-automation">
-            <Play size={ICON_SIZE.sm} /> Run automation…
-          </MenuItem>
-        )}
-        {isTerminalTab && onDisconnect && (
-          <>
-            <MenuSeparator />
-            <MenuItem onSelect={() => onDisconnect()} data-testid="tab-context-disconnect">
-              {/* A local shell is ended, not disconnected (#7077). */}
-              {isLocalProcessTab(tab.config) ? (
-                <CircleStop size={ICON_SIZE.sm} />
-              ) : (
-                <Unplug size={ICON_SIZE.sm} />
-              )}{" "}
-              {endSessionMenuLabel(tab.config)}
-            </MenuItem>
-          </>
-        )}
-        {hasTopItems && <MenuSeparator />}
-        <TabManagementMove
-          onMoveLeft={onMoveLeft}
-          onMoveRight={onMoveRight}
-          onMoveToNewPanel={onMoveToNewPanel}
-          moveTargets={moveTargets}
-          onMoveToPanel={onMoveToPanel}
-          onMoveToNewWindow={onMoveToNewWindow}
-          onMoveToWindow={onMoveToWindow}
-          windows={windows}
-          currentWindowLabel={currentWindowLabel}
-        />
-        <MenuSeparator />
-        {isTerminalTab && (
-          <>
-            <MenuItem onSelect={() => onSave?.()} data-testid="tab-context-save">
-              <FileDown size={ICON_SIZE.sm} /> Save to file
-            </MenuItem>
-            <MenuItem onSelect={() => onOpenInEditor?.()} data-testid="tab-context-open-in-editor">
-              <FileSearch size={ICON_SIZE.sm} /> Open in editor
-            </MenuItem>
-            <MenuItem onSelect={() => onCopyToClipboard?.()} data-testid="tab-context-copy">
-              <ClipboardCopy size={ICON_SIZE.sm} /> Copy all
-            </MenuItem>
-            <MenuItem onSelect={() => onClear?.()} data-testid="tab-context-clear">
-              <Eraser size={ICON_SIZE.sm} /> Clear terminal
-            </MenuItem>
-            <MenuSeparator />
-            <MenuCheckboxItem
-              checked={horizontalScrolling}
-              onSelect={() => onToggleHorizontalScrolling?.()}
-              data-testid="tab-context-horizontal-scroll"
-            >
-              <MenuItemIndicator>
-                <Check size={ICON_SIZE.sm} />
-              </MenuItemIndicator>
-              <ArrowRightLeft size={ICON_SIZE.sm} /> Horizontal scrolling
-            </MenuCheckboxItem>
-            <MenuSeparator />
-          </>
-        )}
-        <TabManagementColor onSetColor={onSetColor} />
-        {focusOwningWindowItem}
-        {(onSetColor || focusOwningWindowItem) && <MenuSeparator />}
-        <TabManagementClose
-          onClose={onClose}
-          onCloseOthers={onCloseOthers}
-          onCloseToRight={onCloseToRight}
-          onCloseAll={onCloseAll}
-          keepsPinned={keepsPinned}
-        />
+        <TabMenuEntries entries={menuEntries} />
       </ContextMenuContent>
     </ContextMenuRoot>
   );
