@@ -7,6 +7,7 @@ import type {
   FieldSecrets,
   StoredFieldSecretKeys,
 } from "@/services/api";
+import type { FileListPage } from "@/types/connection";
 import type { SwitchCredentialStoreResult } from "@/types/credential";
 import type { ActiveWorkspaceInfo } from "@/types/generated/ActiveWorkspaceInfo";
 import type { AgentAddressesResult } from "@/types/generated/AgentAddressesResult";
@@ -1029,6 +1030,10 @@ export interface Commands {
   session_has_exec_capability: { args: { sessionId: string }; result: boolean };
   session_input_hidden: { args: { sessionId: string }; result: null | boolean };
   session_list_files: { args: { sessionId: string; path: string }; result: Array<FileEntry> };
+  session_list_files_page: {
+    args: { sessionId: string; path: string; cursor: null | string };
+    result: FileListPage;
+  };
   session_logging_start: {
     args: { sessionId: string; path: undefined | string; timestamps: undefined | boolean };
     result: string;

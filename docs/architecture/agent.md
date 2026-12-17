@@ -205,7 +205,9 @@ When an agent connects and the binary is missing or incompatible, the desktop in
    (`app/src-tauri/src/terminal/agent_legacy_service.sh`). It ran the agent as root from a path
    the login user can write. Only a unit with termiHub's description and no `User=` line is
    removed. The setup tab runs it with `sudo`, which may ask for the password; a deploy or
-   update runs it with `sudo -n`, never fails on it, and logs how to remove a unit it could not.
+   update runs it with `sudo -n` and never fails on it. A unit it could not remove is reported in
+   the result (`legacyServiceCommand`, the root command that removes it), and the desktop tells the
+   user.
 
 The desktop installs no service: it starts the agent over SSH (`--stdio`) on every connect.
 

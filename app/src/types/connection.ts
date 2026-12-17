@@ -11,6 +11,7 @@ import type { ConnectionTypeInfo } from "./generated/ConnectionTypeInfo";
 import type { LayoutConfig } from "./generated/LayoutConfig";
 import type { SerialPortScanPrefix } from "./generated/SerialPortScanPrefix";
 import type { CustomLanguageGrammar } from "./generated/CustomLanguageGrammar";
+import type { FileEntry } from "./generated/FileEntry";
 import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { AppSettings } from "./generated/AppSettings";
 import type { AgentCapabilities } from "./generated/AgentCapabilities";
@@ -103,6 +104,12 @@ export type { SshConfigImportHost } from "./generated/SshConfigImportHost";
  * (`commands/ssh_config_import.rs`) via ts-rs.
  */
 export type { SshConfigImportConnection } from "./generated/SshConfigImportConnection";
+/**
+ * A directive an imported `~/.ssh/config` host uses that the connection cannot
+ * carry (#7756), shown on the host in the import preview. Generated from the
+ * Rust `ImportWarning` (`commands/ssh_config_import.rs`) via ts-rs.
+ */
+export type { SshConfigImportWarning } from "./generated/SshConfigImportWarning";
 
 /**
  * One host parsed from a CSV / simple inventory file (#1961), offered to the
@@ -337,6 +344,17 @@ export type { ConfigMigrationResult } from "./generated/ConfigMigrationResult";
  * payloads persisted before those fields existed still decode.
  */
 export type { FileEntry } from "./generated/FileEntry";
+
+/**
+ * One page of a session folder listing (#7747), as `session_list_files_page`
+ * returns it: the page's entries and the cursor of the next page, `null`
+ * when this page ends the folder. A listing carries at most 50,000 entries,
+ * so a larger folder lists in pages.
+ */
+export interface FileListPage {
+  entries: FileEntry[];
+  nextCursor: string | null;
+}
 
 /**
  * Authoritative writability of a specific remote file, decided by a

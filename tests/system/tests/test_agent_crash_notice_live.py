@@ -92,6 +92,8 @@ class TestAgentCrashNoticeLive(
                 pass
         if not self.crash_notice_setting():
             self.set_crash_notice_enabled(True)
+        # A setup dialog a failed deploy left open covers every later click.
+        self.close_agent_setup_if_present()
         self.dismiss_connection_error_if_present()
         for agent in self.remote_agents():
             if agent.get("connectionState") not in (None, "disconnected"):

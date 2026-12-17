@@ -633,6 +633,12 @@ impl HostKeyVerifier for SshHostKeyVerifier {
             }
         }
     }
+
+    /// The key types remembered for `host:port` in termiHub's trust store
+    /// (#7770), so the connect offers them right after known_hosts' own.
+    fn trusted_key_types(&self, host: &str, port: u16) -> Vec<String> {
+        self.trust_store.key_types_for(&format!("{host}:{port}"))
+    }
 }
 
 #[cfg(test)]
@@ -857,6 +863,22 @@ mod tests {
         let key = &store.keys_for("bastion:22")[0];
         assert_eq!(key.key_type.as_deref(), Some("ssh-ed25519"));
         assert!(key.added_at.is_some(), "the date it was trusted is kept");
+    }
+
+    /// #7770: the verifier reports the key types its trust store remembers for
+    /// a `host:port`, so the connect offers them first; another port or an
+    /// unknown host reports none.
+    #[test]
+    fn trusted_key_types_come_from_the_trust_store() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = SshHostKeyVerifier::new(store.clone(), sink);
+        assert!(verifier.trusted_key_types("h", 22).is_empty());
+
+        store.remember_key("h:22", "SHA256:ED", Some("ssh-ed25519"));
+        assert_eq!(verifier.trusted_key_types("h", 22), vec!["ssh-ed25519"]);
+        assert!(verifier.trusted_key_types("h", 2222).is_empty());
+        assert!(verifier.trusted_key_types("other", 22).is_empty());
     }
 
     /// A direct connect's prompt has no role on the wire (#6968).

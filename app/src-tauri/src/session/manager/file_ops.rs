@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use termihub_core::backends::ssh::SftpFileBrowser;
+use termihub_core::files::listing::ListPage;
 use termihub_core::files::FileEntry;
 
 use crate::files::sftp::{ElevatedWriteResult, Writability};
@@ -38,6 +39,20 @@ impl SessionManager {
         path: &str,
     ) -> Result<Vec<FileEntry>, TerminalError> {
         self.file_ops().list_dir(session_id, path).await
+    }
+
+    /// One page of a directory listing via a session's file browser
+    /// capability (#7747); see [`FileOps::list_dir_page`].
+    pub async fn list_files_page(
+        &self,
+        session_id: &str,
+        path: &str,
+        cursor: Option<&str>,
+        limit: Option<u32>,
+    ) -> Result<ListPage, TerminalError> {
+        self.file_ops()
+            .list_dir_page(session_id, path, cursor, limit)
+            .await
     }
 
     /// Read a file via a session's file browser capability.

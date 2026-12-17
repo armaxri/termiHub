@@ -440,6 +440,60 @@ describe("UpdateAgentDialog", () => {
       });
     });
 
+    const LEGACY_COMMAND =
+      "systemctl disable --now termihub-agent; rm /etc/systemd/system/termihub-agent.service; systemctl daemon-reload";
+
+    it("says when the update left the legacy root service in place (#7774)", async () => {
+      mockedUpdateAgent.mockResolvedValue({
+        kind: "deployed",
+        success: true,
+        installedVersion: "0.3.0",
+        legacyServiceCommand: LEGACY_COMMAND,
+      });
+      const calls = recordToastCalls(vi.mocked(toast.info));
+      await confirm();
+      expect(document.querySelector('[data-testid="update-agent-dialog"]')).toBeNull();
+      expect(calls).toEqual([
+        {
+          message: "A root service from an earlier setup is still on prod-server-1",
+          inline: false,
+        },
+      ]);
+      const opts = vi.mocked(toast.info).mock.calls[0][1];
+      expect(opts?.description).toBe(
+        "Run Set up agent again to remove it. It asks for your sudo password."
+      );
+      expect(opts?.details).toEqual([`Or remove it as root: ${LEGACY_COMMAND}`]);
+      expect(opts?.duration).toBe(Infinity);
+      expect(opts?.testId).toBe("update-agent-legacy-service-agent-1");
+      // The update itself still succeeded.
+      expect(toast.success).toHaveBeenCalledWith("Updated the agent on prod-server-1 to v0.3.0.");
+    });
+
+    it("says nothing about a legacy service the update removed (#7774)", async () => {
+      await confirm();
+      expect(toast.info).not.toHaveBeenCalled();
+    });
+
+    it("notes the legacy root service after a rolled-back update too (#7774)", async () => {
+      mockedUpdateAgent.mockResolvedValue({
+        kind: "rolledBack",
+        reason: "the new agent binary failed to start",
+        restoredVersion: "0.2.1",
+        legacyServiceCommand: LEGACY_COMMAND,
+      });
+      await confirm();
+      // The dialog stays open for the failure; the note waits for it to close.
+      expect(toast.info).not.toHaveBeenCalled();
+      await act(async () => {
+        (document.querySelector('[data-testid="update-agent-cancel"]') as HTMLElement).click();
+      });
+      expect(toast.info).toHaveBeenCalledWith(
+        "A root service from an earlier setup is still on prod-server-1",
+        expect.objectContaining({ id: "agent-legacy-service-agent-1" })
+      );
+    });
+
     it.each([
       ["update_signature_rejected", /^Couldn't verify the update — .*signature check/],
       ["update_downgrade_refused", /^Couldn't update the agent on prod-server-1 — .*older version/],

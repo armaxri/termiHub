@@ -32,7 +32,7 @@ termiHub uses a VS Code-inspired three-column layout:
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
-**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). The **Import connections…** icon in the Connections header opens that page. To move all app data to a new machine, use **Settings → Backup & restore**. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config.
+**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). The **Import connections…** icon in the Connections header opens that page. To move all app data to a new machine, use **Settings → Backup & restore**. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Both list, under each host, the settings termiHub cannot take over: a `ProxyCommand` (the connection then goes directly to the host, so such hosts start unselected), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
 
 **External connection files** — Load shared connection configs from external JSON files (e.g., from a git repo). Add them under **Settings → External files → External connection files**. External connections appear read-only with a git-folder icon.
 
@@ -209,6 +209,11 @@ installed and available versions. When other termiHubs are connected to the same
 dialog lists them and the button reads **Tell other termiHubs and update**: they are told, and
 their sessions reconnect on their own when the agent is back. A termiHub whose agent is updated
 by someone else says "… is being updated by another termiHub…".
+
+Earlier versions could install the agent as a root service. An update removes that service when
+the host allows `sudo` without a password. Otherwise termiHub says the service is still there:
+run **Set up agent** again, which asks for your `sudo` password, or run the command it shows as
+root.
 
 When an update is ready while sessions run on the agent, a strip under the agent's row offers
 **Update when sessions close** (the update then waits for the last session to close; **Cancel**

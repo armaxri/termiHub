@@ -731,6 +731,7 @@ async fn update_that_leaves_another_version_installed_is_a_failure() {
             expected_version: NEW_VERSION.to_string(),
             installed_version: "0.8.5".to_string(),
             installed_path: Some(DEFAULT_REMOTE_PATH.to_string()),
+            legacy_service_command: None,
         }
     );
 }

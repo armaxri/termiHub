@@ -22,6 +22,10 @@ vi.mock("@/services/storage", () => ({
   getRecoveryWarnings: vi.fn(() => Promise.resolve([])),
 }));
 
+const { listFilesMock } = vi.hoisted(() => ({
+  listFilesMock: vi.fn((_sessionId: string, _path: string) => Promise.resolve([] as FileEntry[])),
+}));
+
 vi.mock("@/services/api", () => ({
   sftpOpen: vi.fn(),
   sftpClose: vi.fn(),
@@ -42,7 +46,17 @@ vi.mock("@/services/api", () => ({
     })
   ),
   vscodeAvailable: vi.fn(() => Promise.resolve(false)),
-  sessionListFiles: vi.fn(() => Promise.resolve([])),
+  sessionListFiles: listFilesMock,
+  // The file browser lists a folder's first page (#7747); these tests drive
+  // it through the whole-folder `sessionListFiles` mock, called at once so
+  // queued `mockImplementationOnce` answers keep their order.
+  sessionListFirstPage: vi.fn((sessionId: string, path: string) =>
+    Promise.resolve(listFilesMock(sessionId, path)).then((entries) => ({
+      entries,
+      nextCursor: null,
+    }))
+  ),
+  sessionListFilesPage: vi.fn(),
   sessionReadFile: vi.fn(() => Promise.resolve(new Uint8Array())),
   sessionWriteFile: vi.fn(() => Promise.resolve()),
   sessionUploadLocalFile: vi.fn(() => Promise.resolve()),

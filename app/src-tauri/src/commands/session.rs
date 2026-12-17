@@ -869,6 +869,39 @@ pub async fn session_list_files(
     manager.list_files(&session_id, &path).await
 }
 
+/// One page of a session directory listing, as the frontend reads it
+/// (#7747): the page's entries and the cursor of the next page, `null` when
+/// this page ends the folder.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileListPage {
+    pub entries: Vec<FileEntry>,
+    pub next_cursor: Option<String>,
+}
+
+/// List one page of a directory via a session's file browser capability
+/// (#7747). `cursor` is the previous page's `nextCursor` (omit it for the
+/// first page); `limit` caps the page's entries at 1 to 50,000. A folder over
+/// the 50,000-entry bound of `session_list_files` lists in full by following
+/// `nextCursor` until it is `null`.
+#[tauri::command]
+pub async fn session_list_files_page(
+    session_id: String,
+    path: String,
+    cursor: Option<String>,
+    limit: Option<u32>,
+    manager: State<'_, SessionManager>,
+) -> Result<FileListPage, TerminalError> {
+    debug!(session_id, path, ?cursor, "Session file list page");
+    let page = manager
+        .list_files_page(&session_id, &path, cursor.as_deref(), limit)
+        .await?;
+    Ok(FileListPage {
+        entries: page.entries,
+        next_cursor: page.next_cursor,
+    })
+}
+
 /// Encode raw file bytes as a base64 (standard alphabet, padded) string for the
 /// IPC boundary.
 ///

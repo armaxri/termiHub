@@ -13,6 +13,7 @@ import {
 } from "@/services/sshConfigImport";
 import { PRESENT_SKIPPED_LABEL } from "@/services/importPresence";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { SshConfigImportWarnings } from "@/components/ConnectionEditor/SshConfigImportWarnings";
 import "./BulkSshImportDialog.css";
 
 interface BulkSshImportDialogProps {
@@ -63,7 +64,9 @@ function importSummary(adding: number, skipped: number, selected: number): strin
  * the user multi-select several of them, pick a target folder, and create a
  * saved SSH connection per selection in one action (via the store's bulk-add).
  *
- * Every host starts selected (#6698), like the other importers. Hosts already
+ * Every host starts selected (#6698), like the other importers, except hosts
+ * with a `ProxyCommand` (#7756). Each host lists the directives the import
+ * cannot carry ({@link SshConfigImportWarnings}). Hosts already
  * in the chosen folder (same `Host` alias, or the same user, host, port and
  * jump chain — {@link presentSshConfigHosts}) are marked and skipped while
  * "Skip hosts already present" is on (the default), so importing the same
@@ -98,8 +101,10 @@ export function BulkSshImportDialog({
         if (cancelled) return;
         const list = connections ?? [];
         setState({ status: "ready", connections: list });
-        // Start with every host selected, like the other importers (#6698).
-        setSelected(new Set(list.map((c) => c.name)));
+        // Start with every host selected, like the other importers (#6698),
+        // except a ProxyCommand host (#7756): imported it would connect
+        // directly instead of through the user's proxy, so it is opt-in.
+        setSelected(new Set(list.filter((c) => !c.proxyCommand).map((c) => c.name)));
       })
       .catch(() => {
         if (!cancelled) setState({ status: "error" });
@@ -264,6 +269,7 @@ export function BulkSshImportDialog({
                         {targetSummary(conn)}
                         {chainSuffix(conn.proxyJump)}
                       </span>
+                      <SshConfigImportWarnings connection={conn} />
                       {isPresent && (
                         <span
                           className="bulk-ssh-import__present"

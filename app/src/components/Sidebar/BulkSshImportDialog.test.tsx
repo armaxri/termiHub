@@ -313,4 +313,68 @@ describe("BulkSshImportDialog", () => {
     await flush();
     expect(document.querySelector('[data-testid="bulk-ssh-import-error"]')).toBeTruthy();
   });
+
+  describe("directives termiHub can't carry (#7756)", () => {
+    const WARNED: SshConfigImportConnection[] = [
+      ...CONNECTIONS,
+      {
+        name: "corp",
+        host: "corp.internal",
+        port: 22,
+        username: "alice",
+        authMethod: "agent",
+        proxyJump: [],
+        proxyCommand: "ssh -W %h:%p gateway",
+        warnings: [
+          {
+            directive: "ProxyCommand",
+            message: "ProxyCommand isn't supported. Imported, it connects directly.",
+          },
+          {
+            directive: "HostKeyAlias",
+            message: "HostKeyAlias corp-key isn't used.",
+          },
+        ],
+      },
+    ];
+
+    function renderWarned(onImport = vi.fn()) {
+      mockedImport.mockResolvedValue(WARNED);
+      render(
+        <BulkSshImportDialog
+          open
+          onOpenChange={() => {}}
+          folders={FOLDERS}
+          existingConnections={[]}
+          onImport={onImport}
+        />
+      );
+      return onImport;
+    }
+
+    it("shows every warning on its host's row", async () => {
+      renderWarned();
+      await flush();
+      const row = document.querySelector('[data-testid="bulk-ssh-import-host-corp"]');
+      const warnings = row?.querySelector('[data-testid="ssh-config-import-warnings-corp"]');
+      expect(warnings?.textContent).toContain("ProxyCommand isn't supported");
+      expect(warnings?.textContent).toContain("HostKeyAlias corp-key isn't used.");
+      expect(document.querySelector('[data-testid="ssh-config-import-warnings-web"]')).toBeNull();
+    });
+
+    it("leaves a ProxyCommand host unselected until the user opts in", async () => {
+      const onImport = renderWarned();
+      await flush();
+      const importBtn = document.querySelector(
+        '[data-testid="bulk-ssh-import"]'
+      ) as HTMLButtonElement;
+      expect(importBtn.textContent).toBe("Import 2");
+
+      click("bulk-ssh-import-check-corp");
+      expect(importBtn.textContent).toBe("Import 3");
+      click("bulk-ssh-import");
+      const built = onImport.mock.calls[0][0] as SavedConnection[];
+      expect(built.map((c) => c.name).sort()).toEqual(["corp", "db", "web"]);
+    });
+  });
 });
