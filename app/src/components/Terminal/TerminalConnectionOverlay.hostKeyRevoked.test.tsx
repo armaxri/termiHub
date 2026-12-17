@@ -4,10 +4,11 @@
  * A key marked `@revoked` is refused without a prompt (#7754). It used to read
  * as "You rejected the host key" with a **Review key** that only reconnected
  * into the same refusal. This pins the honest screen: its own heading and
- * hint, **Edit connection** as the primary action, and neither Review key nor
- * Retry.
+ * hint, neither Review key nor Retry, and (#7859) the refused key's type and
+ * fingerprint with a copy button that leads, Edit connection only secondary.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 
@@ -17,19 +18,28 @@ import { connectionErrorKindFromCode } from "@/utils/connectionErrorHints";
 
 const TAB_ID = "tab-hkr";
 const PANEL_ID = "panel-hkr";
+const KEY = {
+  keyType: "ssh-ed25519",
+  fingerprint: "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s",
+};
 const REVOKED =
-  "The host key of db.internal:22 is marked as revoked in known_hosts, so the connection was refused";
+  "The host key of db.internal:22 is marked as revoked in known_hosts, so the connection was " +
+  `refused. Refused key: ${KEY.keyType} ${KEY.fingerprint}`;
 
 let container: HTMLDivElement;
 let root: Root;
 const openConnectionEditorTab = vi.fn();
 const retryTerminalSpawn = vi.fn();
 
-function renderRevoked(props: { connectionId?: string } = { connectionId: "conn-1" }) {
+function renderRevoked(
+  props: { connectionId?: string } = { connectionId: "conn-1" },
+  refusedKey: typeof KEY | null = KEY
+) {
   useAppStore.setState({
     terminalSpawnErrors: { [TAB_ID]: REVOKED },
     // The kind the tab derives from the backend's `host_key_revoked` code.
     terminalSpawnErrorKinds: { [TAB_ID]: connectionErrorKindFromCode("host_key_revoked") },
+    terminalRefusedHostKeys: refusedKey ? { [TAB_ID]: refusedKey } : {},
   });
   act(() => {
     root.render(
@@ -58,6 +68,7 @@ describe("TerminalConnectionOverlay — revoked host key (#7818)", () => {
     useAppStore.setState({
       terminalSpawnErrors: {},
       terminalSpawnErrorKinds: {},
+      terminalRefusedHostKeys: {},
       terminalAutoRetryCount: {},
       terminalWaitingForAgent: {},
       terminalRetryCounters: {},
@@ -86,14 +97,41 @@ describe("TerminalConnectionOverlay — revoked host key (#7818)", () => {
     expect(query("terminal-connection-error-details")?.textContent).toContain(REVOKED);
   });
 
-  it("offers Edit connection as the primary action, and no Review key or Retry", () => {
+  it("offers Edit connection only as a secondary action, and no Review key or Retry", () => {
     renderRevoked();
     expect(query("terminal-connection-review-key-btn")).toBeNull();
     expect(query("terminal-connection-retry-btn")).toBeNull();
     const edit = query("terminal-connection-edit-btn");
     expect(edit?.textContent).toBe("Edit connection");
-    expect(edit?.className).toMatch(/primary/);
+    expect(edit?.className).not.toMatch(/primary/);
+    expect(edit?.className).toMatch(/secondary/);
     expect(query("terminal-connection-cancel-btn")).not.toBeNull();
+  });
+
+  it("shows the refused key's type and fingerprint (#7859)", () => {
+    renderRevoked();
+    expect(query("terminal-connection-refused-key-type")?.textContent).toBe("ssh-ed25519");
+    expect(query("terminal-connection-refused-key-fingerprint")?.textContent).toBe(KEY.fingerprint);
+  });
+
+  it("copies the refused key's fingerprint, the action that takes focus (#7859)", async () => {
+    renderRevoked();
+    const copy = query("terminal-connection-refused-key-copy");
+    expect(copy?.getAttribute("aria-label")).toBe("Copy fingerprint");
+    expect(document.activeElement).toBe(copy);
+    await act(async () => copy!.click());
+    expect(writeText).toHaveBeenCalledWith(KEY.fingerprint);
+  });
+
+  it("does not tell the user to remove the revoked entry (#7859)", () => {
+    renderRevoked();
+    expect(container.textContent).not.toMatch(/remove/i);
+  });
+
+  it("shows no key facts when the refusal named no key (an older agent)", () => {
+    renderRevoked(undefined, null);
+    expect(query("terminal-connection-refused-key")).toBeNull();
+    expect(heading()).toBe("This server's host key has been revoked");
   });
 
   it("Edit connection opens the saved connection's editor on the host", () => {

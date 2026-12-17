@@ -10,6 +10,7 @@ import {
 import { monitorKeyForTab } from "../tabQueries";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
+import type { RefusedHostKey } from "@/types/generated/RefusedHostKey";
 import {
   cancelConnecting as apiCancelConnecting,
   closeTerminal as apiCloseTerminal,
@@ -110,6 +111,12 @@ export interface TerminalSessionStateSlice {
    * this and the backend family — never from the message text. Absent = `other`.
    */
   terminalSpawnErrorKinds: Record<string, ConnectionErrorKind>;
+  /**
+   * Per-tab host key the failed connect refused because known_hosts marks it
+   * revoked (#7859), from the backend's structured error details: the failure
+   * screen shows and copies it. Travels with the error, like the kind.
+   */
+  terminalRefusedHostKeys: Record<string, RefusedHostKey>;
   terminalRetryCounters: Record<string, number>;
   /**
    * Per-tab wall-clock deadline (epoch ms + kind) for the active timed
@@ -118,7 +125,12 @@ export interface TerminalSessionStateSlice {
    * remount instead of restarting the countdown (#1263).
    */
   terminalConnectDeadline: Record<string, ConnectDeadline>;
-  setTerminalSpawnError: (tabId: string, error: string | null, kind?: ConnectionErrorKind) => void;
+  setTerminalSpawnError: (
+    tabId: string,
+    error: string | null,
+    kind?: ConnectionErrorKind,
+    refusedHostKey?: RefusedHostKey
+  ) => void;
   retryTerminalSpawn: (tabId: string) => void;
   /**
    * Tabs whose next connect starts their stopped Docker container before
@@ -350,13 +362,14 @@ export const createTerminalSessionStateSlice: StateCreator<
   // Per-tab terminal spawn errors (runtime-only)
   terminalSpawnErrors: {},
   terminalSpawnErrorKinds: {},
+  terminalRefusedHostKeys: {},
   terminalRetryCounters: {},
   terminalConnectDeadline: {},
   terminalStartContainerOnConnect: {},
   terminalAutoRetryCount: {},
   terminalAutoRetryNextAt: {},
   terminalWaitingForAgent: {},
-  setTerminalSpawnError: (tabId, error, kind) => {
+  setTerminalSpawnError: (tabId, error, kind, refusedHostKey) => {
     // #2205 PR-B: the resilient-reconnect loop is owned by the backend redrive,
     // so a spawn error here is a plain error write — the client no longer feeds a
     // failed attempt into a local `driveAutoReconnect` engine. A genuine drop that
@@ -372,12 +385,18 @@ export const createTerminalSessionStateSlice: StateCreator<
         error === null || kind === undefined || kind === "other"
           ? omitKey(state.terminalSpawnErrorKinds, tabId)
           : { ...state.terminalSpawnErrorKinds, [tabId]: kind },
+      // Likewise the refused key: never left over from an earlier error.
+      terminalRefusedHostKeys:
+        error === null || refusedHostKey === undefined
+          ? omitKey(state.terminalRefusedHostKeys, tabId)
+          : { ...state.terminalRefusedHostKeys, [tabId]: refusedHostKey },
     }));
   },
   retryTerminalSpawn: (tabId) =>
     set((state) => ({
       terminalSpawnErrors: omitKey(state.terminalSpawnErrors, tabId),
       terminalSpawnErrorKinds: omitKey(state.terminalSpawnErrorKinds, tabId),
+      terminalRefusedHostKeys: omitKey(state.terminalRefusedHostKeys, tabId),
       terminalAutoRetryCount: omitKey(state.terminalAutoRetryCount, tabId),
       terminalAutoRetryNextAt: omitKey(state.terminalAutoRetryNextAt, tabId),
       terminalWaitingForAgent: omitKey(state.terminalWaitingForAgent, tabId),
@@ -484,6 +503,7 @@ export const createTerminalSessionStateSlice: StateCreator<
           kind === "connecting"
             ? { ...state.terminalSpawnErrorKinds, [tabId]: "timeout" as const }
             : omitKey(state.terminalSpawnErrorKinds, tabId),
+        terminalRefusedHostKeys: omitKey(state.terminalRefusedHostKeys, tabId),
       };
     }),
   abortTerminalConnect: (tabId) =>
@@ -506,6 +526,7 @@ export const createTerminalSessionStateSlice: StateCreator<
           [tabId]: ABORTED_CONNECT_MESSAGE,
         },
         terminalSpawnErrorKinds: omitKey(state.terminalSpawnErrorKinds, tabId),
+        terminalRefusedHostKeys: omitKey(state.terminalRefusedHostKeys, tabId),
       };
     }),
 

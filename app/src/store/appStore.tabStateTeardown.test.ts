@@ -96,6 +96,7 @@ const PER_TAB_MAPS = [
   "terminalSearchVisible",
   "terminalSpawnErrors",
   "terminalSpawnErrorKinds",
+  "terminalRefusedHostKeys",
   "terminalRetryCounters",
   "terminalConnectDeadline",
   "terminalStartContainerOnConnect",
@@ -149,6 +150,8 @@ function sampleValue(key: (typeof PER_TAB_MAPS)[number]): unknown {
       return "boom";
     case "terminalSpawnErrorKinds":
       return "network";
+    case "terminalRefusedHostKeys":
+      return { keyType: "ssh-ed25519", fingerprint: "SHA256:abc" };
     case "terminalRetryCounters":
     case "terminalAutoRetryCount":
       return 2;

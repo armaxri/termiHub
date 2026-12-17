@@ -161,7 +161,7 @@ pub type ForwardedChannelRegistry = Arc<ForwardedChannels>;
 
 /// Why the handshake refused the server's host key (#5185), recorded by the
 /// handler (on russh's session task) for the connecting task to classify.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum HostKeyRefusal {
     /// Not trusted, and nobody was asked: an unattended connect (#3527) or the
     /// strict headless default policy.
@@ -175,8 +175,9 @@ pub(crate) enum HostKeyRefusal {
     /// prompt was dismissed and any later answer is ignored.
     Abandoned,
     /// The key is marked `@revoked` in known_hosts (#7754): refused before
-    /// any verifier or prompt is consulted.
-    Revoked,
+    /// any verifier or prompt is consulted. Carries the refused key, so the
+    /// failure can say which one it was (#7859).
+    Revoked(crate::errors::RefusedHostKey),
 }
 
 /// The slot the handler records a [`HostKeyRefusal`] in.
@@ -466,7 +467,12 @@ impl russh::client::Handler for TermiHubHandler {
                 port = self.port,
                 "refusing an SSH host key that is marked @revoked in known_hosts"
             );
-            return Ok(self.refuse(HostKeyRefusal::Revoked));
+            return Ok(
+                self.refuse(HostKeyRefusal::Revoked(crate::errors::RefusedHostKey {
+                    key_type: super::host_key::key_algorithm(server_public_key),
+                    fingerprint: super::host_key::fingerprint_sha256(server_public_key),
+                })),
+            );
         }
         let info = super::host_key::HostKeyInfo {
             host: self.host.clone(),

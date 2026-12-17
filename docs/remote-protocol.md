@@ -660,13 +660,17 @@ A serial session whose port ModemManager may open adds `"serial_advisory": { "po
 | `busy`                 | The target is held by another application (e.g. a serial port)                              |
 | `auth_failed`          | The server rejected the credentials                                                         |
 | `host_key_untrusted`   | Unattended only: the host key is not already trusted                                        |
-| `host_key_revoked`     | The host key is marked `@revoked` in `known_hosts`; refused without a prompt                |
+| `host_key_revoked`     | The host key is marked `@revoked` in `known_hosts`; refused without a prompt (see below)    |
 | `interaction_required` | Unattended only: a one-time code, a password or a key passphrase would have to be asked for |
 | `refused`              | The host refused the TCP connection: nothing listens on that port                           |
 | `unreachable`          | No route to the host or its network: it is offline, or a VPN / network link is down         |
 | `dns`                  | The host name could not be resolved                                                         |
 
 The member is optional: absent for an untyped failure. Clients must ignore a value they do not recognize.
+
+For `host_key_revoked`, the `message` ends with the refused key, `. Refused key: <key type> <SHA256 fingerprint>`
+(for example `. Refused key: ssh-ed25519 SHA256:uNiVz…`). The desktop reads it back and shows it on the failure screen
+with a copy button. A message without it (from an older agent) simply shows no key.
 
 ---
 

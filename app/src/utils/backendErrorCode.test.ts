@@ -174,3 +174,28 @@ describe("isSessionEndedError (#5384)", () => {
     expect(isSessionEndedError("boom")).toBe(false);
   });
 });
+
+describe("refused host key (#7859)", () => {
+  const key = { keyType: "ssh-ed25519", fingerprint: "SHA256:abc" };
+
+  it("reads the refused key from the envelope's details", () => {
+    const parsed = parseBackendError({
+      code: "host_key_revoked",
+      message: "The host key of h:22 is marked as revoked",
+      details: { refusedHostKey: key },
+    });
+    expect(parsed).toEqual({
+      code: "host_key_revoked",
+      message: "The host key of h:22 is marked as revoked",
+      refusedHostKey: key,
+    });
+  });
+
+  it("carries none for null or malformed details", () => {
+    for (const details of [null, {}, { refusedHostKey: { keyType: "x" } }, "nope"]) {
+      expect(
+        parseBackendError({ code: "c", message: "m", details }).refusedHostKey
+      ).toBeUndefined();
+    }
+  });
+});

@@ -68,6 +68,61 @@ pub fn with_code(code: &str, message: impl std::fmt::Display) -> String {
     format!("{CODE_MARKER_OPEN}{code}] {message}")
 }
 
+/// The host key a connect refused because `known_hosts` marks it `@revoked`
+/// (#7859): its type and SHA-256 fingerprint, so the failure screen can show
+/// which key was refused and the user can hand it to the server's
+/// administrator.
+///
+/// It travels inside the [`ConnectFailureKind::HostKeyRevoked`] failure's
+/// message, written by [`revoked_message`](Self::revoked_message) and read back
+/// by [`from_message`](Self::from_message), so it crosses every text-only
+/// boundary that message already crosses (the agent JSON-RPC relay, the
+/// desktop's `TerminalError`) unchanged. The desktop lifts it into the IPC
+/// envelope's `details` as `{ refusedHostKey: … }`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct RefusedHostKey {
+    /// The key's algorithm name, e.g. `ssh-ed25519`.
+    pub key_type: String,
+    /// The key's SHA-256 fingerprint, e.g. `SHA256:…`.
+    pub fingerprint: String,
+}
+
+impl RefusedHostKey {
+    /// The words that introduce the key at the end of the message.
+    const LEAD: &'static str = ". Refused key: ";
+
+    /// The message of a connect refused because the host key of `at` is
+    /// revoked: the reason, then the refused key. The single format
+    /// [`from_message`](Self::from_message) reads.
+    pub fn revoked_message(&self, at: &str) -> String {
+        format!(
+            "The host key of {at} is marked as revoked in known_hosts, so the connection \
+             was refused{}{} {}",
+            Self::LEAD,
+            self.key_type,
+            self.fingerprint
+        )
+    }
+
+    /// The refused key named at the end of `message`, as
+    /// [`revoked_message`](Self::revoked_message) writes it; `None` for any
+    /// other text, such as an older agent's message without the key.
+    pub fn from_message(message: &str) -> Option<Self> {
+        let start = message.rfind(Self::LEAD)? + Self::LEAD.len();
+        let (key_type, fingerprint) = message[start..].trim_end().split_once(' ')?;
+        let token = |s: &str| !s.is_empty() && !s.contains(char::is_whitespace);
+        (token(key_type) && token(fingerprint) && fingerprint.starts_with("SHA256:")).then(|| {
+            Self {
+                key_type: key_type.to_string(),
+                fingerprint: fingerprint.to_string(),
+            }
+        })
+    }
+}
+
 /// Typed, locale-independent category of a connect/spawn failure.
 ///
 /// Chosen where the failure is detected — from `io::ErrorKind`, a raw OS error
@@ -834,6 +889,55 @@ mod tests {
         assert!(revoked.ends_auto_reconnect());
         assert!(ConnectFailureKind::HostKeyUntrusted.ends_auto_reconnect());
         assert!(!ConnectFailureKind::Refused.ends_auto_reconnect());
+    }
+
+    fn refused_key() -> RefusedHostKey {
+        RefusedHostKey {
+            key_type: "ecdsa-sha2-nistp256".to_string(),
+            fingerprint: "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU".to_string(),
+        }
+    }
+
+    /// The revoked message names the refused key, and reads it back unchanged
+    /// through the agent relay's and the desktop's prefixes (#7859).
+    #[test]
+    fn a_revoked_message_carries_its_refused_key() {
+        let key = refused_key();
+        let message = key.revoked_message("build.example:22");
+        assert!(
+            message.starts_with("The host key of build.example:22 is marked as revoked"),
+            "{message}"
+        );
+        assert!(message.ends_with(&key.fingerprint), "{message}");
+        assert_eq!(RefusedHostKey::from_message(&message), Some(key.clone()));
+        let relayed = format!("SSH error: {}", with_code("host_key_revoked", &message));
+        assert_eq!(RefusedHostKey::from_message(&relayed), Some(key));
+    }
+
+    /// Text without a refused key, such as an older agent's revoked message,
+    /// carries none (#7859).
+    #[test]
+    fn a_message_without_a_refused_key_carries_none() {
+        for text in [
+            "",
+            "The host key of h:22 is marked as revoked in known_hosts, so the connection was refused",
+            "x. Refused key: ssh-ed25519",
+            "x. Refused key: ssh-ed25519 MD5:aa:bb",
+            "x. Refused key:  SHA256:abc",
+        ] {
+            assert_eq!(RefusedHostKey::from_message(text), None, "{text:?}");
+        }
+    }
+
+    /// The refused key serializes in the frontend's camelCase shape (#7859).
+    #[test]
+    fn a_refused_host_key_serializes_camel_case() {
+        let value = serde_json::to_value(refused_key()).unwrap();
+        assert_eq!(value["keyType"], "ecdsa-sha2-nistp256");
+        assert!(value["fingerprint"]
+            .as_str()
+            .unwrap()
+            .starts_with("SHA256:"));
     }
 
     #[test]

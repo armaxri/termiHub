@@ -37,6 +37,8 @@ import {
   restingConnectHeading,
   restingConnectPhase,
 } from "./ConnectFailure";
+import { RefusedHostKeyFacts } from "./RefusedHostKeyFacts";
+import type { RefusedHostKey } from "@/types/generated/RefusedHostKey";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./FileBrowserTab.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
@@ -52,6 +54,8 @@ interface ConnectFailure {
   kind: ConnectionErrorKind;
   message: string;
   aborted: boolean;
+  /** The host key refused because known_hosts marks it revoked (#7859). */
+  refusedHostKey?: RefusedHostKey;
 }
 
 /** One connect attempt: its backend `connectId` and whether it was given up. */
@@ -173,10 +177,12 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
         if (canceled || attempt.abandoned) return;
         // The backend rejects with a structured `{ code, message }` envelope,
         // not an Error — String() rendered it as "[object Object]" (#4017).
+        const parsed = parseBackendError(err);
         setFailure({
-          kind: connectionErrorKindFromCode(parseBackendError(err).code),
+          kind: connectionErrorKindFromCode(parsed.code),
           message: backendErrorMessage(err),
           aborted: false,
+          refusedHostKey: parsed.refusedHostKey,
         });
         setPhase("failed");
       }
@@ -390,7 +396,8 @@ function FailureScreen({
   // server's own words go behind "Details".
   const authFailure = phase === "failed" && failure.kind === "auth";
   // A host key revoked in known_hosts is refused on every attempt (#7818):
-  // the hint says why, Retry is gone, and Edit connection leads.
+  // the hint says why and Retry is gone. The refused key, with its copy
+  // button, leads; Edit connection stays secondary (#7859).
   const hostKeyRevoked = phase === "failed" && failure.kind === "host-key-revoked";
   const detailsOnly =
     phase === "failed" &&
@@ -433,7 +440,6 @@ function FailureScreen({
           onEdit={phase === "aborted" ? undefined : onEdit}
           onClose={onClose}
           retrySecondary={authReentry !== null}
-          editPrimary={hostKeyRevoked}
           testIds={{
             retry: "file-browser-tab-retry",
             edit: "file-browser-tab-edit",
@@ -444,6 +450,9 @@ function FailureScreen({
       data-testid="file-browser-tab-error"
     >
       <ConnectFailureHint hint={hint} />
+      {hostKeyRevoked && failure.refusedHostKey && (
+        <RefusedHostKeyFacts refusedKey={failure.refusedHostKey} testIdPrefix="file-browser-tab" />
+      )}
       {authReentry}
       {detailsOnly && <ConnectErrorDetails error={failure.message} />}
     </ConnectProgress>

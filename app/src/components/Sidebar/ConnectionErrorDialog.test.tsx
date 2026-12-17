@@ -424,4 +424,43 @@ describe("ConnectionErrorDialog", () => {
       expect(q("connection-error-ping")).toBeNull();
     });
   });
+
+  // #7859: a revoked host key shows the refused key to copy; Edit connection
+  // stays, but not as the emphasised action.
+  describe("revoked host key", () => {
+    const key = { keyType: "ssh-ed25519", fingerprint: "SHA256:abcdEFGH1234" };
+    const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+    it("shows the refused key and keeps Edit connection secondary", () => {
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          error={makeError("host-key-revoked", { refusedHostKey: key })}
+          onEditConnection={vi.fn()}
+        />
+      );
+      expect(q("connection-error-refused-key-type")?.textContent).toBe("ssh-ed25519");
+      expect(q("connection-error-refused-key-fingerprint")?.textContent).toBe(key.fingerprint);
+      expect(q("connection-error-refused-key-copy")?.getAttribute("aria-label")).toBe(
+        "Copy fingerprint"
+      );
+      const edit = q("connection-error-edit");
+      expect(edit?.className).toContain("ui-btn--secondary");
+      expect(edit?.className).not.toContain("ui-btn--primary");
+    });
+
+    it("shows no key facts when the refusal named no key", () => {
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          error={makeError("host-key-revoked")}
+          onEditConnection={vi.fn()}
+        />
+      );
+      expect(q("connection-error-refused-key")).toBeNull();
+      expect(q("connection-error-edit")?.className).not.toContain("ui-btn--primary");
+    });
+  });
 });

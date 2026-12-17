@@ -1,4 +1,6 @@
-use termihub_core::errors::{strip_session_error_prefix, FileErrorKind, SessionError};
+use termihub_core::errors::{
+    strip_session_error_prefix, FileErrorKind, RefusedHostKey, SessionError,
+};
 use termihub_core::protocol::errors::UpdateRefusal;
 use thiserror::Error;
 
@@ -700,6 +702,17 @@ impl TerminalError {
         Some(strip_marker(tagged))
     }
 
+    /// The host key a connect refused because known_hosts marks it revoked
+    /// (#7859), read from the failure's own message; `None` for every other
+    /// error, and for a revoked refusal whose message names no key (an older
+    /// agent's).
+    pub(crate) fn refused_host_key(&self) -> Option<RefusedHostKey> {
+        if self.code() != IpcErrorCode::HostKeyRevoked {
+            return None;
+        }
+        RefusedHostKey::from_message(&self.display_message())
+    }
+
     /// Map a core [`SessionError`] to a [`TerminalError`] for a **direct
     /// terminal connect**, preserving the typed [`SessionError::AuthFailed`] as
     /// [`TerminalError::AuthFailed`] and [`SessionError::ConnectionFailed`] as a
@@ -765,7 +778,9 @@ impl serde::Serialize for TerminalError {
     /// - `code` is the stable, locale-independent machine slug ([`IpcErrorCode`]).
     /// - `message` is today's human `Display` text with any `[thub-code:*]` marker
     ///   stripped, so frontend paths reading `.message` are unaffected.
-    /// - `details` is reserved for future structured payloads (currently `null`).
+    /// - `details` carries a structured payload where one exists, else `null`:
+    ///   `{ refusedHostKey: { keyType, fingerprint } }` for a host key revoked
+    ///   in known_hosts (#7859), so the failure screen can show and copy it.
     ///
     /// The frontend `parseBackendError` shim reads both this object shape and the
     /// legacy string during the migration.
@@ -777,7 +792,10 @@ impl serde::Serialize for TerminalError {
         let mut envelope = serializer.serialize_struct("TerminalError", 3)?;
         envelope.serialize_field("code", &self.code())?;
         envelope.serialize_field("message", &self.display_message())?;
-        envelope.serialize_field("details", &Option::<()>::None)?;
+        let details = self
+            .refused_host_key()
+            .map(|key| serde_json::json!({ "refusedHostKey": key }));
+        envelope.serialize_field("details", &details)?;
         envelope.end()
     }
 }
@@ -1424,5 +1442,51 @@ mod tests {
         assert_ne!(timed_out.code(), reported);
         assert_ne!(timed_out.code(), closed);
         assert_ne!(reported, closed);
+    }
+
+    /// A host key revoked in known_hosts carries the refused key in the
+    /// envelope's `details`, whether the desktop or an agent refused it; the
+    /// message stays the backend's sentence (#7859).
+    #[test]
+    fn a_revoked_host_key_carries_its_refused_key_in_details() {
+        use termihub_core::errors::ConnectFailureKind;
+        let key = RefusedHostKey {
+            key_type: "ssh-ed25519".to_string(),
+            fingerprint: "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s".to_string(),
+        };
+        let revoked = SessionError::classified(
+            ConnectFailureKind::HostKeyRevoked,
+            key.revoked_message("h:22"),
+        );
+        for err in [
+            TerminalError::from_session_ssh(revoked),
+            TerminalError::from_session_spawn(SessionError::classified(
+                ConnectFailureKind::HostKeyRevoked,
+                key.revoked_message("h:22"),
+            )),
+        ] {
+            assert_eq!(err.refused_host_key(), Some(key.clone()));
+            let value = serde_json::to_value(&err).expect("serialize");
+            assert_eq!(value["code"], "host_key_revoked");
+            assert_eq!(value["details"]["refusedHostKey"]["keyType"], "ssh-ed25519");
+            assert_eq!(
+                value["details"]["refusedHostKey"]["fingerprint"],
+                key.fingerprint.as_str()
+            );
+            assert!(value["message"]
+                .as_str()
+                .expect("message")
+                .starts_with("The host key of h:22 is marked as revoked"));
+        }
+        // An older agent's message without the key: no details.
+        let bare = TerminalError::from_session_ssh(SessionError::classified(
+            ConnectFailureKind::HostKeyRevoked,
+            "The host key of h:22 is marked as revoked in known_hosts",
+        ));
+        assert_eq!(bare.refused_host_key(), None);
+        assert!(serde_json::to_value(&bare).expect("serialize")["details"].is_null());
+        // Another failure never carries one, even with the words in it.
+        let other = TerminalError::SshError(key.revoked_message("h:22"));
+        assert_eq!(other.refused_host_key(), None);
     }
 }
